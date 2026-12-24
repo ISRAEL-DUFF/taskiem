@@ -30,6 +30,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'discover_settings.dart' show DiscoverHoursSheet;
 import 'give_task.dart' show TkPillChoice;
+import '../kit/open.dart' show TkOpen;
 import 'groups.dart' show askSure, pickOneOf;
 
 const orderPlacesApi = '/v1/order-places';
@@ -86,6 +87,7 @@ Future<String?> pickOrderPlace(BuildContext context, {required List<Map<String, 
   context,
   title: 'Place',
   value: now,
+  open: TkOpen.on(context),
   choices: [
     if (all) ('', 'All places', lines[''] ?? ''),
     for (final p in places) (_str(p['id']), _str(p['name']), lines[_str(p['id'])] ?? ''),

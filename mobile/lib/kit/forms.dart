@@ -253,7 +253,7 @@ class TkSwitchRow extends StatelessWidget {
 /// yet typed: nothing changes, and the number comes back when the box is
 /// left empty.
 class TkStepper extends StatefulWidget {
-  const TkStepper({super.key, required this.label, required this.value, required this.onChanged, this.what, this.max, this.big = false, this.under});
+  const TkStepper({super.key, required this.label, required this.value, required this.onChanged, this.what, this.max, this.big = false, this.under, this.onCleared});
   final String label;
 
   /// The open look: the one figure a sheet is about, large between its − and
@@ -269,6 +269,11 @@ class TkStepper extends StatefulWidget {
 
   /// The most it goes to (what is left of a thing); none when null.
   final int? max;
+
+  /// Told true when its box is emptied and false once a number is in it
+  /// again, for a save that must not take the number it keeps as the answer
+  /// (how many came).
+  final ValueChanged<bool>? onCleared;
 
   @override
   State<TkStepper> createState() => _TkStepperState();
@@ -287,7 +292,9 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
     super.initState();
     // Left empty: the number as it is comes back.
     _focus.addListener(() {
-      if (!_focus.hasFocus && _text.text.isEmpty) _text.text = '${widget.value}';
+      if (_focus.hasFocus || _text.text.isNotEmpty) return;
+      _text.text = '${widget.value}';
+      _clear(false);
     });
   }
 
@@ -311,7 +318,10 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
   /// The number it keeps, shown again before the page saves it.
   @override
   Future<void> settle() async {
-    if (_text.text.isEmpty) _text.text = '${widget.value}';
+    if (_text.text.isEmpty) {
+      _text.text = '${widget.value}';
+      _clear(false);
+    }
     _focus.unfocus();
   }
 
@@ -336,10 +346,27 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
     return n < 0 ? 0 : n;
   }
 
+  bool _cleared = false;
+
+  void _clear(bool on) {
+    if (on == _cleared) return;
+    _cleared = on;
+    widget.onCleared?.call(on);
+  }
+
+  /// − or +: from the number it keeps, shown again.
+  void _step(int to) {
+    final n = _within(to);
+    if (_text.text.isEmpty) _text.text = '$n';
+    _clear(false);
+    widget.onChanged(n);
+  }
+
   void _typed(String v) {
     final n = int.tryParse(v);
     // Empty: not yet typed; nothing changes.
-    if (n == null) return;
+    if (n == null) return _clear(true);
+    _clear(false);
     final kept = _within(n);
     if (kept != n) {
       _text.value = TextEditingValue(text: '$kept', selection: TextSelection.collapsed(offset: '$kept'.length));
@@ -357,11 +384,11 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
         button: true,
         enabled: on,
         label: label,
-        onTap: on ? () => widget.onChanged(_within(to)) : null,
+        onTap: on ? () => _step(to) : null,
         excludeSemantics: true,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: on ? () => widget.onChanged(_within(to)) : null,
+          onTap: on ? () => _step(to) : null,
           child: SizedBox(
             width: 44,
             height: 44,
@@ -414,10 +441,10 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
         button: true,
         enabled: on,
         label: label,
-        onTap: on ? () => widget.onChanged(_within(to)) : null,
+        onTap: on ? () => _step(to) : null,
         excludeSemantics: true,
         child: TkPress(
-          onTap: on ? () => widget.onChanged(_within(to)) : null,
+          onTap: on ? () => _step(to) : null,
           child: Container(
             width: big ? 54 : 40,
             height: big ? 54 : 40,
@@ -532,6 +559,8 @@ class _TkMoneyFieldState extends State<TkMoneyField> {
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       cursorColor: t.text,
                       showCursor: !TkField.debugHideCaret,
+                      // Grouped as it is typed, as the open look's other money.
+                      inputFormatters: open ? [NairaGroups()] : null,
                       style: style,
                       decoration: InputDecoration.collapsed(hintText: open ? widget.hint : null, hintStyle: tkText(size: 18, color: t.muted)),
                     ),

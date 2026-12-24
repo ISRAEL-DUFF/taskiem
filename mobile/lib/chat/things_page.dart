@@ -268,9 +268,8 @@ class _ThingsPageState extends State<_ThingsPageOpen> {
         if (gone.isNotEmpty) TkSection(title: 'No longer had', children: [for (final x in gone) _row(x)]),
         if (list != null && order == null)
           tkOnLine(
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TkInWords(
+            TkWordsLine(
+              TkInWords(
                 label: _all ? 'Hide those no longer had' : 'Show those no longer had',
                 size: 15.5,
                 flush: true,

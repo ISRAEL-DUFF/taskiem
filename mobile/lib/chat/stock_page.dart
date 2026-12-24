@@ -251,13 +251,16 @@ class _StockPageState extends State<_StockPageOpen> {
         '/v1/stock/movements',
         query: {'limit': '50', if (_item.isNotEmpty) 'item': _item, if (_reason.isNotEmpty) 'reason': _reason},
       );
-      if (mounted && asked == _movesAsked) setState(() => _moves = _maps((r as Map)['movements']));
+      if (mounted && asked == _movesAsked) setState(() => (_moves = _maps((r as Map)['movements']), _movesFailed = false));
     } on Object catch (e) {
-      if (mounted && asked == _movesAsked) setState(() => _error = _why(e));
+      if (mounted && asked == _movesAsked) setState(() => (_error = _why(e), _movesFailed = _moves == null));
     }
   }
 
   int _movesAsked = 0;
+
+  /// The changes could not be read at all (why is at the page's top).
+  bool _movesFailed = false;
 
   Future<void> _setup() async {
     setState(() => _busy = true);
@@ -476,9 +479,8 @@ class _StockPageState extends State<_StockPageOpen> {
           ),
           lead: _item.isEmpty
               ? null
-              : Align(
-                  alignment: Alignment.centerLeft,
-                  child: TkInWords(
+              : TkWordsLine(
+                  TkInWords(
                     label: 'Every item',
                     size: 15,
                     onTap: () {
@@ -487,7 +489,7 @@ class _StockPageState extends State<_StockPageOpen> {
                     },
                   ),
                 ),
-          empty: _moves == null ? 'Loading…' : 'No changes yet.',
+          empty: _moves != null ? 'No changes yet.' : (_movesFailed ? 'Could not be read. Pull to try again.' : 'Loading…'),
           children: [
             for (final m in _moves ?? const <Map<String, dynamic>>[])
               TkListRow(
@@ -1120,7 +1122,8 @@ class _MoveFormState extends State<_MoveForm> {
             ),
           ],
         ),
-        if (_error != null || _note.text.length > 200) TkWrong(_error ?? problem!),
+        // Why the button waits, once something was entered.
+        if (_error != null || (problem != null && (_n > 0 || _note.text.length > 200))) TkWrong(_error ?? problem!),
       ],
     );
   }
@@ -1165,7 +1168,9 @@ class _SaleFormState extends State<_SaleForm> {
   @override
   void initState() {
     super.initState();
-    _amount.addListener(_changed);
+    // An amount typed stays in its box, whatever the items then come to: it
+    // is what is recorded.
+    _amount.addListener(() => setState(() => _typing = _typing || _amount.text.isNotEmpty));
     _note.addListener(_changed);
   }
 
@@ -1241,7 +1246,8 @@ class _SaleFormState extends State<_SaleForm> {
   }
 
   /// Another item sold, picked from them all; the same one again is one more
-  /// of it.
+  /// of it, or a line of its own where the first has a price of its own (some
+  /// sold at another price).
   Future<void> _addItem() async {
     final id = await pickOneOf(
       context,
@@ -1252,7 +1258,7 @@ class _SaleFormState extends State<_SaleForm> {
     );
     if (id == null || !mounted) return;
     setState(() {
-      final had = _lines.where((l) => l.item['id'] == id).firstOrNull;
+      final had = _lines.where((l) => l.item['id'] == id && l.price == null).firstOrNull;
       if (had != null) {
         had.quantity++;
       } else {
@@ -1272,8 +1278,9 @@ class _SaleFormState extends State<_SaleForm> {
     final each = l.each;
     final left = _int(l.item['stock']);
     return TkListRow(
-      key: ValueKey(l.item['id']),
+      key: ObjectKey(l),
       title: name,
+      alsoTaps: () => _price(l),
       titleLines: 2,
       leading: _art(name),
       merge: false,
@@ -1557,12 +1564,15 @@ class _CountsCardState extends State<_CountsCard> {
         words: 'Valued at cost. Items with no cost price are always shown.',
         now: _limit,
         usual: 500000,
-        save: (kobo) => _t.send('PUT', '/v1/stock/settings', body: {'count_limit_kobo': kobo}),
+        save: (kobo) async {
+          await _t.send('PUT', '/v1/stock/settings', body: {'count_limit_kobo': kobo});
+          // Read again even where the sheet was put away meanwhile.
+          await _loadLimit();
+        },
       ),
     );
     if (done == null || !mounted) return;
     showTkToast(context, 'Saved');
-    await _loadLimit();
   }
 
   @override
@@ -1793,6 +1803,7 @@ class _CountFormState extends State<_CountForm> {
                 sub: 'Scanned ${e.value == 1 ? 'once' : '${e.value} times'}. Say which item it is, and its count goes there.',
                 subLines: 4,
                 leading: SizedBox(width: 28, child: Center(child: TkIcon('b-alert', size: 26, stroke: 1.8, color: look.orangeInk))),
+                alsoTaps: _naming != null ? null : () => _name(e.key),
                 under: Align(
                   alignment: Alignment.centerLeft,
                   child: TkInWords(label: _naming == e.key ? 'Saving…' : 'Which item?', size: 15, flush: true, onTap: _naming != null ? null : () => _name(e.key)),

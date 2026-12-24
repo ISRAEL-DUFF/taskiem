@@ -132,10 +132,14 @@ String cameraProblemWords(ms.MobileScannerErrorCode code, {required bool typed})
 }
 
 /// The camera through mobile_scanner, for the formats asked.
-Widget _deviceCamera(BuildContext context, List<String> formats, ValueChanged<ScannedCode> onCode, {required bool typed}) => _DeviceCamera(formats: formats, onCode: onCode, typed: typed);
+Widget _deviceCamera(BuildContext context, List<String> formats, ValueChanged<ScannedCode> onCode, {required bool typed, required ValueChanged<bool> onBroken}) =>
+    _DeviceCamera(formats: formats, onCode: onCode, typed: typed, onBroken: onBroken);
 
 class _DeviceCamera extends StatefulWidget {
-  const _DeviceCamera({required this.formats, required this.onCode, required this.typed});
+  const _DeviceCamera({required this.formats, required this.onCode, required this.typed, required this.onBroken});
+
+  /// Told whether the camera cannot be used, as it changes.
+  final ValueChanged<bool> onBroken;
   final List<String> formats;
   final ValueChanged<ScannedCode> onCode;
   final bool typed;
@@ -145,7 +149,11 @@ class _DeviceCamera extends StatefulWidget {
 }
 
 class _DeviceCameraState extends State<_DeviceCamera> {
-  late final _camera = ms.MobileScannerController(formats: [for (final f in widget.formats) _msFormat(f)]);
+  late final _camera = ms.MobileScannerController(formats: [for (final f in widget.formats) _msFormat(f)])..addListener(_state);
+
+  void _state() {
+    if (mounted) widget.onBroken(_camera.value.error != null);
+  }
 
   @override
   void dispose() {
@@ -224,7 +232,18 @@ class _CodeScanScreenState extends State<_CodeScanScreenOpen> {
   final _typed = TextEditingController();
   bool _typing = false;
   bool _done = false;
+
+  /// The camera cannot be used: its words alone, no corners over them.
+  bool _broken = false;
   String? _said;
+
+  void _cameraBroken(bool on) {
+    if (on == _broken) return;
+    // Told while the camera is being built, too: drawn after it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _broken = on);
+    });
+  }
   ScannedCode? _last;
   DateTime _lastAt = DateTime(2000);
 
@@ -274,17 +293,20 @@ class _CodeScanScreenState extends State<_CodeScanScreenOpen> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final camera = _page.camera ?? (c, f, on) => _deviceCamera(c, f, on, typed: _page.allowTyped);
+    final camera = _page.camera ?? (c, f, on) => _deviceCamera(c, f, on, typed: _page.allowTyped, onBroken: _cameraBroken);
     // What was scanned, each code once with how many times, newest first.
     final counts = <ScannedCode, int>{};
     for (final c in _got.reversed) {
       counts[c] = (counts[c] ?? 0) + 1;
     }
     final words = [
-      _page.many ? 'Point the camera at each code in turn. A code is counted each time you scan it.' : 'Point the camera at the code.',
+      if (_broken)
+        ''
+      else
+        _page.many ? 'Point the camera at each code in turn. A code is counted each time you scan it.' : 'Point the camera at the code.',
       // What it is for, said plainly, never "Why: …".
       if (_page.why != null && _page.why!.isNotEmpty) '${_page.why![0].toUpperCase()}${_page.why!.substring(1)}${RegExp(r'[.!?]$').hasMatch(_page.why!) ? '' : '.'}',
-    ].join(' ');
+    ].where((w) => w.isNotEmpty).join(' ');
     final typeIt = _page.allowTyped && !_typing ? TkInWords(label: 'Type the code instead', size: 15, onTap: () => setState(() => _typing = true)) : null;
     return TkPageScreen(
       title: _page.title,
@@ -300,8 +322,8 @@ class _CodeScanScreenState extends State<_CodeScanScreenOpen> {
             fit: StackFit.expand,
             children: [
               Semantics(label: 'The camera, reading codes', child: camera(context, _formats, _seen)),
-              IgnorePointer(child: ExcludeSemantics(child: CustomPaint(painter: _ScanCorners(tkLookOpenPine.limeInk)))),
-              Positioned(
+              if (!_broken) IgnorePointer(child: ExcludeSemantics(child: CustomPaint(painter: _ScanCorners(tkLookOpenPine.limeInk)))),
+              if (words.isNotEmpty) Positioned(
                 left: 0,
                 right: 0,
                 bottom: 0,

@@ -7,11 +7,14 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/chat/approve.dart' show TkTextBox;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/code_scanner.dart';
 import 'package:taskiem/api/api.g.dart' show ListStockItemsResponse, Me;
 import 'package:taskiem/chat/stock_items.dart';
 import 'package:taskiem/chat/stock_page.dart';
+
+import 'package:taskiem/kit/open_money.dart' show TkWrong;
 import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -260,6 +263,54 @@ void main() {
       'POST /v1/stock/sales {"lines":[{"item_id":"indomie","quantity":2},{"item_id":"rice","quantity":1,"price_kobo":230000}],"paid_how":"transfer","note":""}',
     );
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a sale: an amount typed is shown and is what is recorded; an item at a price of its own and at its usual one', (t) async {
+    final sent = await open(t);
+    await t.tap(find.bySemanticsLabel('Record a sale'));
+    await t.pumpAndSettle();
+    Future<void> add(String item, String row) async {
+      await t.tap(find.text(row));
+      await t.pumpAndSettle();
+      await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.text(item)).last);
+      await t.pumpAndSettle();
+    }
+
+    await add('Rice', 'Choose an item');
+    // No price yet: the amount is typed.
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byWidgetPredicate((w) => w is TkTextBox && w.money)).last, '5000');
+    await t.pump();
+    await add('Indomie', 'Add another item');
+    await t.tap(find.bySemanticsLabel('Give the price of one Rice'));
+    await t.pumpAndSettle();
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)).last, '2300');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Use this price'));
+    await t.pumpAndSettle();
+    expect(find.text('5,000'), findsOneWidget, reason: 'what was typed is still seen');
+    expect(find.bySemanticsLabel('Record ₦5,000'), findsOneWidget);
+    // Rice again, at its usual price: a line of its own.
+    await add('Rice', 'Add another item');
+    expect(find.bySemanticsLabel('One more Rice'), findsNWidgets(2));
+    sent.clear();
+    await t.tap(find.bySemanticsLabel('Record ₦5,000'));
+    await settle(t);
+    expect(sent.first, contains('"amount_kobo":500000'));
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('stock recorded: what is missing is said once something is entered', (t) async {
+    await open(t);
+    await t.tap(find.text('Indomie').first);
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Record stock'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Spoilt, lost or found'));
+    await t.pump();
+    expect(find.byType(TkWrong), findsNothing);
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)).at(0), '2');
+    await t.pump();
+    expect(find.byType(TkWrong), findsOneWidget);
   });
 
   testWidgets('no stock kept yet: what it does, and Keep my stock', (t) async {

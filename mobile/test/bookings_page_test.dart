@@ -334,6 +334,16 @@ void main() {
     await settle(t);
     expect(last()['soonest_minutes'], 45);
 
+    // A day in minutes, grouped as it is typed.
+    await t.tap(find.text('Soonest a booking can start'));
+    await settle(t);
+    await t.enterText(find.byType(EditableText), '1440');
+    await t.tap(find.text('Minutes'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    expect(last()['soonest_minutes'], 1440);
+
     // How far ahead, a step at a time.
     await t.tap(find.text('How far ahead'));
     await settle(t);
@@ -347,7 +357,7 @@ void main() {
     // Confirm by themselves: saved at once.
     await t.tap(find.bySemanticsLabel('Confirm bookings automatically'));
     await settle(t);
-    expect(sent, hasLength(5));
+    expect(sent, hasLength(6));
     expect(last()['auto_confirm'], true);
     expect(jsonDecode(sent.last.substring(sent.last.indexOf('{')))['services_table'], 'T1');
   });

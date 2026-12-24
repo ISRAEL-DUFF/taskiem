@@ -10,6 +10,8 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart';
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/look.dart';
 import 'approve.dart' show TkTextBox;
@@ -109,7 +111,7 @@ Future<SavedObject?> saveOrAskName(
   }
   if (!context.mounted) return null;
   ApiError? ended;
-  final x = await showTkSheet<SavedObject>(context, (_) => SaveNameSheet(taken: needed ? '' : name, needed: needed, save: save, ended: (e) => ended = e));
+  final x = await (TkOpen.on(context) ? showTkOpenSheet<SavedObject> : showTkSheet<SavedObject>)(context, (_) => SaveNameSheet(taken: needed ? '' : name, needed: needed, save: save, ended: (e) => ended = e));
   if (ended case final e?) throw e;
   return x;
 }

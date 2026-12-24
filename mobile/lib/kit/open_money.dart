@@ -228,7 +228,8 @@ mixin TkSending<T extends StatefulWidget> on State<T> {
     setState(() => (busy = true, error = null));
     try {
       final out = await f();
-      if (mounted) Navigator.of(context).pop(out);
+      // Put away while it was sent: nothing under it is shut in its place.
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) Navigator.of(context).pop(out);
     } on Object catch (e) {
       if (mounted) setState(() => (error = errorWords(e), busy = false));
     }

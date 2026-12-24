@@ -17,6 +17,7 @@ import '../kit/kit.dart';
 import '../kit/mobile.dart';
 import '../kit/open.dart' show TkInWords;
 import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_stock.dart' show TkFieldNote;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/theme.dart';
@@ -303,8 +304,12 @@ class _GroupSheetState extends State<_GroupSheet> {
     if (mounted) setState(() {});
   }
 
+  /// Typed names are said by the buttons beside them ("Remove Egg from
+  /// Extras"): drawn again as they are typed.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([_g.name, for (final c in _g.choices) c.name]), builder: (context, _) => _form(context));
+
+  Widget _form(BuildContext context) {
     final g = _g;
     final label = g.name.text.trim().isEmpty ? 'these choices' : g.name.text.trim();
     final big = MediaQuery.textScalerOf(context).scale(10) > 13;
@@ -336,6 +341,12 @@ class _GroupSheetState extends State<_GroupSheet> {
                 }),
               ),
             ),
+            // What the way chosen means.
+            TkFieldNote(switch (g.pick) {
+              OptionPick.one => 'One of $label, as a size',
+              OptionPick.any => 'As extras: none, one or all',
+              OptionPick.most => 'For example, up to 2 sauces',
+            }),
           ],
         ),
         if (g.pick == OptionPick.most)

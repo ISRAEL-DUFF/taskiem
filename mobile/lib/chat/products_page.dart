@@ -118,6 +118,7 @@ Future<bool> addProduct(BuildContext context, Auth auth, {Pickers pickers = cons
         auth: auth,
         onCancel: () => Navigator.of(sheet).pop(),
         pickers: pickers,
+        onAdded: () => added = true,
         onSaved: (_) {
           added = true;
           Navigator.of(sheet).pop();
@@ -391,6 +392,7 @@ class _ProductsPageState extends State<_ProductsPageOpen> {
     final v = await pickOneOf(
       context,
       title: 'Category',
+      open: true,
       choices: [(every, 'Every category', ''), for (final c in cats) (c, c, '')],
       value: _category ?? every,
     );

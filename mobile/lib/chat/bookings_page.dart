@@ -140,7 +140,8 @@ class Notice {
 
   /// bookings.ts noticeMinutes: 0 when blank; null when not a number.
   int? get minutes {
-    final v = text.text.trim();
+    // Grouped as it is typed (1,440).
+    final v = text.text.trim().replaceAll(',', '');
     if (v.isEmpty) return 0;
     if (!RegExp(r'^\d+(\.\d+)?$').hasMatch(v)) return null;
     return (double.parse(v) * (hours ? 60 : 1)).round();
@@ -1350,10 +1351,9 @@ class _BookingSheetState extends State<BookingSheet> {
               const TkQuiet('Free times only · the customer is texted the new time'),
             ],
             if (_error != null) TkWrong(_error!),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: tkOnLine(
+            TkWordsLine(
+              top: 12,
+              tkOnLine(
                 TkInWords(
                   label: 'Type a day and time instead',
                   size: 15,

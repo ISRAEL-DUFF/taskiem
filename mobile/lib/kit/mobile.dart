@@ -20,6 +20,8 @@ import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'open.dart';
+import 'open_money.dart' show TkWrong;
+import 'open_stock.dart' show TkCountBox;
 import 'look.dart' show tkTabular, tkFaceGrey, tkFaceTint;
 import 'list.dart' show TkLoading;
 import 'sheet.dart' show TkCta, TkGhostButton, TkSheet;
@@ -883,6 +885,7 @@ class TkListRow extends StatelessWidget {
     this.statusTone = CardTone.plain,
     this.waiting = false,
     this.onTap,
+    this.alsoTaps,
     this.semanticsLabel,
     this.square,
     this.statusAccent,
@@ -1056,6 +1059,10 @@ class TkListRow extends StatelessWidget {
   /// Waits for the business: an amber dot on the tile.
   final bool waiting;
   final VoidCallback? onTap;
+
+  /// What its one worded action does, for a finger anywhere on the row: the
+  /// words are smaller than a finger. Not said again to a screen reader.
+  final VoidCallback? alsoTaps;
   final String? semanticsLabel;
 
   @override
@@ -1329,7 +1336,7 @@ class TkListRow extends StatelessWidget {
         ),
       ),
     );
-    if (foot == null) return row;
+    if (foot == null) return alsoTaps == null ? row : GestureDetector(behavior: HitTestBehavior.opaque, excludeFromSemantics: true, onTap: alsoTaps, child: row);
     // Under the words (past the 40 px tile and its gap), as drawn.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1465,9 +1472,11 @@ class TkMoneyRow extends StatelessWidget {
 /// the text size in force; nought for what is small or not known.
 double _endWide(BuildContext context, Widget end) => switch (end) {
   TkInWords(icon: final i, worded: final w) when i != null && !w => 0,
-  TkInWords(label: final l, size: final s) => tkWordsWide(context, l, tkText(size: s, weight: 600)) + 4,
-  TkSmallButton(label: final l) => tkWordsWide(context, l, tkText(size: 14, weight: 600)) + 30,
-  TkStepper(big: false, value: final v) => 104 + tkWordsWide(context, '$v', tkText(size: 18, weight: 700)),
+  TkInWords(label: final l, size: final s, icon: final i, caret: final c) => tkWordsWide(context, l, tkText(size: s, weight: 600)) + 4 + (i == null ? 0 : 27) + (c ? 18 : 0),
+  TkSmallButton(label: final l, roomy: final r) => tkWordsWide(context, l, tkText(size: r ? 15 : 14, weight: 600)) + (r ? 42 : 30),
+  // The same whatever number it holds: one typed in must not move away.
+  TkStepper(big: false) => 104 + tkWordsWide(context, '000', tkText(size: 18, weight: 700)),
+  TkCountBox() => math.max(82, tkWordsWide(context, '0000', tkText(size: 23, weight: 700))),
   _ => 0,
 };
 
@@ -1663,7 +1672,7 @@ class TkSkeleton extends StatelessWidget {
 /// screens"): the sheet's title large, what it is about over it, the form
 /// on the ground, and its buttons at the foot: the main one last, wide.
 class TkFormSheet extends StatelessWidget {
-  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.danger = false, this.fit = false, this.sub, this.secondUnder = false});
+  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.wrong, this.danger = false, this.fit = false, this.sub, this.secondUnder = false});
   final String title;
 
   /// The quieter button under the main one, in words, not beside it.
@@ -1680,6 +1689,9 @@ class TkFormSheet extends StatelessWidget {
 
   /// A line over the buttons, kept in view (how many, and the total).
   final String? foot;
+
+  /// What is wrong, over the buttons, kept in view: a long form's.
+  final String? wrong;
   final String? crumb;
   final List<Widget> children;
 
@@ -1740,6 +1752,13 @@ class TkFormSheet extends StatelessWidget {
   );
 
   Widget _withFoot(BuildContext context, Widget buttons) {
+    if (wrong != null) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(wrong!)), buttons],
+      );
+    }
     final words = foot;
     if (words == null || words.isEmpty) return buttons;
     final t = TkTheme.tokens(context);

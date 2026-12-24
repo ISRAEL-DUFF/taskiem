@@ -476,6 +476,7 @@ class TkDayStrip extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final open = TkOpen.on(context);
+    final months = plain && days.isNotEmpty && days.first.key.substring(0, 7) != days.last.key.substring(0, 7);
     return Semantics(
       container: true,
       label: label,
@@ -513,7 +514,8 @@ class TkDayStrip extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          d.top,
+                          // Days over more than one month say which.
+                          months ? '${d.top} ${d.said.split(' ').last}' : d.top,
                           style: tkText(size: plain ? 13.5 : 13, weight: plain ? 400 : 500, color: d.key == on ? t.primaryText : (d.free ? (plain ? t.muted : t.text) : t.muted.withValues(alpha: 0.6))),
                         ),
                         Text(

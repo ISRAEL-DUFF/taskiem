@@ -11,6 +11,7 @@ import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/purchases_page.dart';
 import 'package:taskiem/chat/treat_line.dart' show Treat, TreatChoices, askUses, usesQuestion;
+import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -116,6 +117,7 @@ void main() {
     List<Map<String, dynamic>>? list,
     bool keeps = true,
     bool linksFail = false,
+    bool billsFail = false,
     Map<String, List<Map<String, dynamic>>> saved = const {},
     bool savedFails = false,
     SavedStub? stub,
@@ -175,6 +177,7 @@ void main() {
                 ],
                 'settings': {'purchase_limit_kobo': 50000000},
               }),
+              '/v1/bills' when billsFail => http.Response(jsonEncode({'error': 'Something broke.'}), 500, headers: {'content-type': 'application/json'}),
               '/v1/bills' => ok({
                 'bills': [
                   {'link': 'L1', 'supplier': 'B', 'supplier_name': 'Bayo Rice Mills', 'status': 'open', 'due_kobo': 2000000},
@@ -392,6 +395,41 @@ void main() {
     await t.pumpAndSettle();
     expect(sent.last, 'POST /v1/stock/purchases/P1/pay {"amount_kobo":15600000,"paid_how":"cash"}');
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('goods in: a box emptied is nothing came, never what was ordered', (t) async {
+    final sent = await open(t, (c) => SuppliesPage(auth: c.auth, items: const []), purchase: _purchase(link: '', owed: 15600000));
+    await tapOn(t, find.bySemanticsLabel('Goods came in on PO-0012'));
+    final box = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)).first;
+    sent.clear();
+    await t.enterText(box, '');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Record'), warnIfMissed: false);
+    await settle(t);
+    expect(sent, isEmpty);
+    await t.enterText(box, '1');
+    await t.pump();
+    await tapOn(t, find.bySemanticsLabel('Record'));
+    expect(sent.first, 'POST /v1/stock/purchases/P1/receive {"lines":[{"item_id":"IT1","quantity":1}]}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('not all came: a count emptied waits for a number', (t) async {
+    final sent = await open(t, (c) => PurchasePage(auth: c.auth, id: 'P1', follow: false), purchase: _purchase(seller: 'delivered'));
+    await tapOn(t, find.bySemanticsLabel('Not all came'));
+    sent.clear();
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)).first, '');
+    await t.pump();
+    expect(find.textContaining('How many came is a whole number'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Record what came'), warnIfMissed: false);
+    await settle(t);
+    expect(sent, isEmpty);
+  });
+
+  testWidgets('suppliers: bills that cannot be read are said, never nothing owed', (t) async {
+    await open(t, (c) => SuppliersPage(auth: c.auth), billsFail: true);
+    expect(find.textContaining('Bills on Taskiem could not be read'), findsOneWidget);
+    expect(find.text('Nothing owed to your suppliers'), findsNothing);
   });
 
   testWidgets('suppliers: owed, linked, retired; the limit', (t) async {

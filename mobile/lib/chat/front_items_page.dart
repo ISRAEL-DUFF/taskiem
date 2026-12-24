@@ -570,7 +570,15 @@ class _FrontItemPageState extends State<_FrontItemPageOpen> {
     return TkPageScreen(
       title: _new ? 'New item' : name,
       backLabel: 'Back to ${_str(_page.front['name'])}',
-      foot: TkCta(label: _busy ? 'Saving…' : (_new ? 'Add this item' : 'Save'), onTap: _busy || _name.text.trim().isEmpty ? null : () => unawaited(_save())),
+      foot: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Over the button, in view wherever the page stands.
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(_error!)),
+          TkCta(label: _busy ? 'Saving…' : (_new ? 'Add this item' : 'Save'), onTap: _busy || _name.text.trim().isEmpty ? null : () => unawaited(_save())),
+        ],
+      ),
       children: [
         // Its photos, as a product's (a new item's once it is added).
         if (_takes('photo') && !_new)
@@ -617,7 +625,6 @@ class _FrontItemPageState extends State<_FrontItemPageOpen> {
             busy: _busy,
             onChanged: () => setState(() => _error = null),
           ),
-        if (_error != null) TkWrong(_error!),
         if (!_new)
           Center(
             child: TkTextButton(label: 'Remove this item', danger: true, onTap: _busy ? null : () => unawaited(_remove())),

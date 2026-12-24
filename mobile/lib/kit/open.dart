@@ -263,6 +263,22 @@ class TkInWords extends StatelessWidget {
   }
 }
 
+/// Words that act ([TkInWords]) alone on their line: the room over and under
+/// them is a finger's too (a parent only as tall as the words would keep a
+/// press beside them from reaching them).
+class TkWordsLine extends StatelessWidget {
+  const TkWordsLine(this.child, {super.key, this.top = 10, this.bottom = 10});
+  final Widget child;
+  final double top;
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: Padding(padding: EdgeInsets.only(top: top, bottom: bottom), child: child),
+  );
+}
+
 class _Dashes extends CustomPainter {
   _Dashes(this.color);
   final Color color;

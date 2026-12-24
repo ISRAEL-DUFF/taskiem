@@ -19,6 +19,7 @@ import '../kit/look.dart' show TkBill;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection, tkPush;
 import '../kit/motion.dart';
 import '../kit/open.dart';
+import '../kit/notice.dart' show showTkToast;
 import '../kit/open_money.dart';
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
@@ -155,19 +156,48 @@ class _SellSheetState extends State<_SellSheetOpen> with CloseSoon {
     );
   }
 
-  /// How it was paid, on a sheet over this one.
+  /// A sale on its way to being recorded, its sheet put away or not.
+  bool _recording = false;
+
+  /// How it was paid, on a sheet over this one. Put away while the sale is
+  /// being recorded, the sale is still said, or why it was not.
   Future<void> _next() async {
     final sale = saleOf(_items ?? const [], _qty);
-    final sold = await showTkOpenSheet<bool>(context, (_) => _PaidSheet(sale: sale, record: _record));
-    if (sold != true) return;
-    _page.onSold?.call();
-    if (!mounted) return;
+    var away = false;
+    final sold = await showTkOpenSheet<bool>(
+      context,
+      (_) => _PaidSheet(
+        sale: sale,
+        record: (how) async {
+          if (mounted) setState(() => _recording = true);
+          try {
+            await _record(how);
+          } on Object catch (e) {
+            if (mounted) {
+              setState(() => _recording = false);
+              if (away) showTkToast(context, errorWords(e), error: true);
+            }
+            rethrow;
+          }
+          if (mounted) setState(() => _recording = false);
+          _page.onSold?.call();
+          if (away) _sold(sale.total);
+        },
+      ),
+    );
+    away = true;
+    if (sold == true) _sold(sale.total);
+  }
+
+  /// The sale recorded: said, and the sheet goes.
+  void _sold(int total) {
+    if (!mounted || _done != null) return;
     if (_page.inChat) {
       // Its card in the chat says it: the sheet goes at once.
       unawaited(Navigator.of(context).maybePop());
       return;
     }
-    setState(() => _done = 'Sold: ${naira(sale.total)}');
+    setState(() => _done = 'Sold: ${naira(total)}');
     closeSoon();
   }
 
@@ -200,7 +230,7 @@ class _SellSheetState extends State<_SellSheetOpen> with CloseSoon {
             ),
           ),
           const SizedBox(height: 10),
-          TkCta(label: 'Next', waits: false, onTap: sale.lines.isEmpty || _done != null ? null : _next),
+          TkCta(label: _recording ? 'Recording…' : 'Next', waits: false, onTap: sale.lines.isEmpty || _done != null || _recording ? null : _next),
         ],
       ),
       body: items == null
@@ -296,6 +326,7 @@ class _SellSheetState extends State<_SellSheetOpen> with CloseSoon {
       leading: _art(name),
       merge: false,
       sub: [if (price != null) naira(price), sizesWords(sizes.length), '$left left'].join(' · '),
+      alsoTaps: choose,
       under: chosen.isEmpty
           ? null
           : Semantics(

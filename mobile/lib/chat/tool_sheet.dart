@@ -105,7 +105,8 @@ bool _plain(ToolRow r) => r.data != null && ((r.data!['choices'] as List?)?.leng
 
 /// The tools whose forms are drawn in the open look, as their pages are
 /// (docs/spec/mobile-app-look.md, "Products, stock, bookings and suppliers").
-const _openForms = {'products', 'stock', 'services', 'prices', 'purchases'};
+/// An order to a supplier in a chat (PurchaseView) stays as it is.
+const _openForms = {'products', 'stock', 'services', 'prices'};
 
 class ToolSheet extends StatefulWidget {
   const ToolSheet({super.key, required this.tools, required this.tool, this.chip, this.onRow, this.detail, this.footer, this.openId, this.onSaved, this.onTools, this.add = false});
@@ -150,6 +151,9 @@ class _ToolSheetState extends State<ToolSheet> {
   final _search = TextEditingController();
   late String? _chip = widget.chip;
   ToolRow? _open;
+
+  /// One sheet, whatever it shows and in which look: pulled up, it stays up.
+  final _sheet = GlobalKey();
   late bool _adding = widget.add && widget.tool.add != null;
 
   // Make one product with sizes and colours: choosing, then its form.
@@ -206,6 +210,7 @@ class _ToolSheetState extends State<ToolSheet> {
         final detail = open == null && !_adding ? null : widget.detail?.call(context, widget.tool, open, host);
         if ((open != null || _adding) && detail != null) {
           final form = TkSheet(
+            key: _sheet,
             // A row: its name, the tool's above; a new one: its Add's words.
             title: open?.name ?? add ?? title,
             crumb: open == null ? null : title,
@@ -218,6 +223,7 @@ class _ToolSheetState extends State<ToolSheet> {
         }
         if (_grouping && list != null) {
           return TkSheet(
+            key: _sheet,
             title: 'Make one product',
             onBack: () => setState(() => _grouping = false),
             overlay: _saved ? const TkSavedTick() : null,
@@ -242,6 +248,7 @@ class _ToolSheetState extends State<ToolSheet> {
         }
         final adds = canAdd && widget.detail?.call(context, widget.tool, null, host) != null;
         return TkSheet(
+          key: _sheet,
           title: title,
           count: list?.length,
           onBack: _picking

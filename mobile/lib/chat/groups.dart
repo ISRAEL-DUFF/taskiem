@@ -23,6 +23,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/sheet.dart';
 import '../kit/sure.dart';
 import '../theme/look.dart';
@@ -649,7 +650,8 @@ Future<bool> askSure(
 
 /// One of a few actions (key, words, icon, danger), as rows on a card;
 /// [note] under them; null when put away.
-Future<String?> pickAction(BuildContext context, {required String title, required List<(String, String, String, bool)> actions, String? note}) => showTkSheet<String>(
+/// In the look of the page that opens it.
+Future<String?> pickAction(BuildContext context, {required String title, required List<(String, String, String, bool)> actions, String? note}) => (TkOpen.on(context) ? showTkOpenSheet<String> : showTkSheet<String>)(
   context,
   (context) {
     final look = TkLook.of(context);

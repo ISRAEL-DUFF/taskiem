@@ -425,6 +425,7 @@ class _CountedBySheetState extends State<CountedBySheet> {
       context,
       title: 'Counted by',
       value: _chosen,
+      open: true,
       searchHint: _choices.length > 8 ? 'Search your stock items' : null,
       choices: [for (final r in _choices) (r.id, r.name, '${stockQuantity(r.count, r.unit)} · ${soldAsLine(r)}')],
     );

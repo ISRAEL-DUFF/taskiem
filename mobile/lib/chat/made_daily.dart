@@ -19,7 +19,7 @@ import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/market.dart' show TkPickChip;
 import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
-import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine;
+import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine, TkWordsLine;
 import '../kit/open_money.dart' show TkMoneyTop, TkQuiet, TkSheetWords, showTkOpenSheet;
 import '../kit/open_stock.dart' show TkDoneOf;
 import '../kit/page.dart';
@@ -388,6 +388,12 @@ class _HowItIsSoldState extends State<HowItIsSold> {
       return change('limit $place', title, sub, n > 0 ? '$n' : 'None', '$title: ${n > 0 ? '$n' : 'none'}. Change it', _sets && !_busy ? () => unawaited(_limit(place, several ? 'Daily limit at $title' : 'Daily limit')) : null);
     }
 
+    // The place, where there are several: a long name, or large text, on a
+    // line of its own, wrapping; a short one beside the heading.
+    final own = atName.length > 16 || MediaQuery.textScalerOf(context).scale(10) > 12;
+    final place = _choosing && atName.isNotEmpty
+        ? TkPickChip(padding: own ? const EdgeInsets.fromLTRB(4, 0, 4, 4) : const EdgeInsets.fromLTRB(16, 0, 0, 4), words: 'Place: $atName', said: 'Place: $atName. Change the place', onTap: () => unawaited(_choosePlace()))
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -396,7 +402,7 @@ class _HowItIsSoldState extends State<HowItIsSold> {
           inset: 56,
           children: [
             for (final c in soldKinds)
-              Semantics(
+              MergeSemantics(child: Semantics(
                 checked: kind == c.$1,
                 child: TkListRow(
                   key: ValueKey('sold ${c.$1}'),
@@ -408,17 +414,23 @@ class _HowItIsSoldState extends State<HowItIsSold> {
                   trailing: TkRoundTick(kind == c.$1),
                   onTap: _sets && !_busy ? () => _pick(c.$1) : null,
                 ),
-              ),
+              )),
           ],
         ),
         const SizedBox(height: 12),
         TkSection(
           title: 'Today',
           inset: 12,
-          trailing: _choosing && atName.isNotEmpty ? TkPickChip(words: 'Place: $atName', said: 'Place: $atName. Change the place', onTap: () => unawaited(_choosePlace())) : null,
-          lead: kind == 'daily' || kind == 'to_order'
-              ? TkDoneOf(figure: '$sold', words: cap > 0 ? 'sold of $cap' : 'sold', late: _out ? 'out for today' : '', share: cap > 0 ? sold / cap : null)
-              : null,
+          // Beside the heading, or on a line of its own where its name is long.
+          trailing: place == null || own ? null : place,
+          lead: (place == null || !own) && kind != 'daily' && kind != 'to_order' ? null : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (place != null && own) Padding(padding: const EdgeInsets.only(bottom: 8), child: place),
+              if (kind == 'daily' || kind == 'to_order')
+                TkDoneOf(figure: '$sold', words: cap > 0 ? 'sold of $cap' : 'sold', late: _out ? 'out for today' : '', share: cap > 0 ? sold / cap : null),
+            ],
+          ),
           children: [
             if (kind == 'daily' && several)
               for (final p in _places)
@@ -710,7 +722,7 @@ class ItemOrdersPage extends StatelessWidget {
   final List<Map<String, dynamic>> orders;
 
   @override
-  Widget build(BuildContext context) => TkPageScreen(
+  Widget build(BuildContext context) => TkOpen(child: TkPageScreen(
     title: 'Orders with $name',
     sub: orders.length == 1 ? '1 order' : '${orders.length} orders',
     backLabel: 'Back to $name',
@@ -728,7 +740,7 @@ class ItemOrdersPage extends StatelessWidget {
         ],
       ),
     ],
-  );
+  ));
 }
 
 /// To make today's words for a made-daily item, one short line that adds
@@ -997,10 +1009,9 @@ class _ToMakePageState extends State<_ToMakePageOpen> with Polling {
       under: picks.length < 2 || (shown == null && !_all)
           ? null
           : Padding(
-              padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TkInWords(label: 'Place: $chip', size: 15.5, flush: true, caret: true, semantics: 'Place: $chip. Change the place', onTap: () => unawaited(_choosePlace())),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: TkWordsLine(
+                TkInWords(label: 'Place: $chip', size: 15.5, flush: true, caret: true, semantics: 'Place: $chip. Change the place', onTap: () => unawaited(_choosePlace())),
               ),
             ),
       backLabel: 'Back to Orders',

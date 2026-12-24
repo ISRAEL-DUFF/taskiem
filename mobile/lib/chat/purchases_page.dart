@@ -21,7 +21,7 @@ import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/modal.dart';
-import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine, TkPine, tkOpenFigure, tkStandOut;
+import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine, TkPine, TkWordsLine, tkOpenFigure, tkStandOut;
 import '../kit/open_money.dart';
 import '../kit/page.dart';
 import '../kit/polling.dart';
@@ -629,7 +629,9 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
     return TkMoneyTop(
       label: words,
       labelInk: status == 'cancelled' ? null : tkLookOpenPine.limeInk,
-      end: latest.isEmpty ? '' : '${latest.replaceAll('_at', '')} ${when(latest)}',
+      // Drafted, nothing dated yet: the state itself, where the words say
+      // what to do.
+      end: latest.isEmpty ? (words == purchaseStatus(status).label ? '' : purchaseStatus(status).label.toLowerCase()) : '${latest.replaceAll('_at', '')} ${when(latest)}',
       kobo: _int(p['total_kobo']),
       sub: 'To $supplier · received ${naira(_int(p['received_kobo']))} · owed ${naira(_int(p['owed_kobo']))}',
       semanticsLabel: 'The order',
@@ -689,6 +691,15 @@ class _CameSheetState extends State<_CameSheet> with TkSending {
   ];
   final _key = formKey();
 
+  /// Lines whose box was emptied: nothing came of them on goods in; a count
+  /// told to the supplier waits for a number.
+  final _blank = <int>{};
+
+  void _cleared(int i, bool on) => setState(() {
+    on ? _blank.add(i) : _blank.remove(i);
+    if (on && !widget.short) _n[i] = 0;
+  });
+
   Future<void> _save() => sending(() async {
     final path = _purchasePath(_str(widget.purchase['id']), widget.short ? '/not-all-came' : '/receive');
     if (widget.short) {
@@ -714,7 +725,7 @@ class _CameSheetState extends State<_CameSheet> with TkSending {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final p = widget.purchase;
-    final problem = widget.short ? null : receiveProblem([for (final n in _n) '$n']);
+    final problem = widget.short ? (_blank.isEmpty ? null : 'How many came is a whole number, like 20.') : receiveProblem([for (final n in _n) '$n']);
     String about(Map<String, dynamic> l) => widget.short
         ? 'They delivered ${_int(l['delivered'])}'
         : 'Ordered ${_many(_int(l['quantity']), l['unit'])}${_int(l['received']) > 0 ? ' · ${_int(l['received'])} came before' : ''}';
@@ -730,6 +741,7 @@ class _CameSheetState extends State<_CameSheet> with TkSending {
       big: big,
       value: _n[i],
       onChanged: (v) => setState(() => _n[i] = v),
+      onCleared: (on) => _cleared(i, on),
       under: !big
           ? null
           : missing(i).isNotEmpty
@@ -1212,6 +1224,9 @@ class _SuppliersPageState extends State<_SuppliersPageOpen> {
   bool _off = false;
   bool _retired = false;
   List<Map<String, dynamic>> _bills = const [];
+
+  /// Whether the bills were read: null while they are, false when not.
+  bool? _billsKnown;
   Map<String, dynamic>? _deliver;
   bool _busy = false;
 
@@ -1257,9 +1272,11 @@ class _SuppliersPageState extends State<_SuppliersPageOpen> {
       () async {
         try {
           final r = (await t.send('GET', '/v1/bills') as Map).cast<String, dynamic>();
-          if (mounted) setState(() => _bills = _maps(r['bills']));
+          if (mounted) setState(() => (_bills = _maps(r['bills']), _billsKnown = true));
         } on Object {
-          // What linked suppliers are owed, unknown: their own figures show.
+          // What linked suppliers are owed, unknown (or not this person's to
+          // see): said so, never "nothing owed".
+          if (mounted) setState(() => _billsKnown ??= false);
         }
       }(),
       if (_deliver == null)
@@ -1329,7 +1346,13 @@ class _SuppliersPageState extends State<_SuppliersPageOpen> {
     label: 'You owe them',
     end: owed == null || owed.owing == 0 ? '' : (owed.owing == 1 ? '1 supplier' : '${owed.owing} suppliers'),
     kobo: owed == null ? null : owed.bills + owed.orders,
-    sub: owed != null && owed.owing == 0 ? 'Nothing owed to your suppliers' : '',
+    sub: owed == null
+        ? ''
+        : _billsKnown != true
+        ? 'Bills on Taskiem could not be read, so they are not counted here'
+        : owed.bills + owed.orders == 0
+        ? 'Nothing owed to your suppliers'
+        : '',
     semanticsLabel: owed == null ? 'You owe them' : 'You owe your suppliers ${naira(owed.bills + owed.orders)}',
     children: [
       if (owed != null)
@@ -1354,7 +1377,7 @@ class _SuppliersPageState extends State<_SuppliersPageOpen> {
       owedLinked[k] = (name: _str(b['supplier_name']), due: (was?.due ?? 0) + _int(b['due_kobo']), bills: (was?.bills ?? 0) + 1);
     }
     final current = _current;
-    final owed = current == null
+    final owed = current == null || _billsKnown == null
         ? null
         : (
             bills: owedLinked.values.fold(0, (n, o) => n + o.due),
@@ -1366,7 +1389,7 @@ class _SuppliersPageState extends State<_SuppliersPageOpen> {
     // The words that act: at the row's end, under its words with large text.
     final under = MediaQuery.textScalerOf(context).scale(10) > 13;
     Widget change(String words, String semantics, VoidCallback onTap) => TkInWords(label: words, size: 15, flush: under, semantics: semantics, onTap: _busy ? null : onTap);
-    Widget? foot(Widget act) => under ? Padding(padding: const EdgeInsets.fromLTRB(6, 10, 0, 12), child: Align(alignment: Alignment.centerLeft, child: act)) : null;
+    Widget? foot(Widget act) => under ? Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.fromLTRB(6, 10, 0, 12), child: act)) : null;
     final limitAct = change(limit == null ? 'Set' : 'Change', 'Change who sends large orders', _changeLimit);
     final deliverAct = change(address.isEmpty ? 'Set' : 'Change', 'Change where linked suppliers deliver', _changeDeliver);
     return TkPageScreen(
@@ -1511,7 +1534,7 @@ class _SuppliersPageState extends State<_SuppliersPageOpen> {
   Future<void> _menu(Map<String, dynamic> s) async {
     final name = _str(s['name']);
     final link = _str(s['link_id']);
-    final pick = await showTkOpenSheet<String>(context, (_) => _SupplierSheet(supplier: s, owed: _owed(s)));
+    final pick = await showTkOpenSheet<String>(context, (_) => _SupplierSheet(supplier: s, owed: _owed(s), known: _str(s['link_id']).isEmpty || _billsKnown == true));
     if (!mounted || pick == null) return;
     switch (pick) {
       case 'change':
@@ -1611,7 +1634,10 @@ String _openOrders(Map<String, dynamic> s) => switch (_int(s['open'])) {
 /// One supplier: who they are and how orders reach them, what you owe them,
 /// and what can be done. Pops with what was picked.
 class _SupplierSheet extends StatelessWidget {
-  const _SupplierSheet({required this.supplier, required this.owed});
+  const _SupplierSheet({required this.supplier, required this.owed, required this.known});
+
+  /// What is owed could be read (a linked supplier's bills).
+  final bool known;
   final Map<String, dynamic> supplier;
   final int owed;
 
@@ -1672,7 +1698,7 @@ class _SupplierSheet extends StatelessWidget {
             MergeSemantics(
               child: Column(
                 children: [
-                  Text(owed > 0 ? 'You owe' : 'You owe them nothing', style: quiet),
+                  Text(owed > 0 ? 'You owe' : (known ? 'You owe them nothing' : 'What you owe them could not be read'), textAlign: TextAlign.center, style: quiet),
                   if (owed > 0) FittedBox(fit: BoxFit.scaleDown, child: Text(naira(owed), maxLines: 1, style: tkOpenFigure(size: 38, color: t.text))),
                 ],
               ),
@@ -1824,14 +1850,11 @@ class _DeliverSheetState extends State<_DeliverSheet> with TkSending {
         children: [
           TkKitField(
             label: 'Address',
-            under: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TkInWords(label: _picking ? 'Loading…' : 'Pick from your saved places', semantics: 'Pick from your saved places', size: 15, flush: true, onTap: _picking || busy ? null : _fromSaved),
-              ),
+            under: TkWordsLine(
+                top: 12,
+                TkInWords(label: _picking ? 'Loading…' : 'Pick from your saved places', semantics: 'Pick from your saved places', size: 15, flush: true, onTap: _picking || busy ? null : _fromSaved),
             ),
-            child: TkTextBox(controller: _address, max: 300, voice: false, lines: 1, hint: '12 Admiralty Way'),
+            child: TkTextBox(controller: _address, max: 300, lines: 1, hint: '12 Admiralty Way'),
           ),
           TkKitField(
             label: 'Number the rider calls at the door',
@@ -1899,7 +1922,7 @@ class _SupplierFormState extends State<_SupplierForm> with TkSending {
     final adding = s == null;
     final problem = supplierProblem(_name.text, _phone.text, adding);
     // What is wrong is said once something was typed.
-    final said = _name.text.isEmpty && _phone.text.isEmpty ? null : problem;
+    final said = adding && _name.text.isEmpty && _phone.text.isEmpty ? null : problem;
     return TkFormSheet(
       title: adding ? 'Add a supplier' : 'Change ${s['name']}',
       fit: true,

@@ -2,6 +2,7 @@
 // paid and recorded once however often it is tried; the shift handed over
 // with the cash counted against the cash sold.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -29,7 +30,7 @@ void main() {
     expect(cashWords(5000, 10000), '₦50 short');
   });
 
-  Future<({List<String> sent, List<String> keys})> open(WidgetTester t, Widget Function(ChatsData chats) sheet, {bool failOnce = false}) async {
+  Future<({List<String> sent, List<String> keys})> open(WidgetTester t, Widget Function(ChatsData chats) sheet, {bool failOnce = false, Future<void>? held}) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -66,6 +67,7 @@ void main() {
         }
         sent.add('${req.method} $p ${req.body}');
         keys.add(req.headers['Idempotency-Key'] ?? req.headers['idempotency-key'] ?? '');
+        if (held != null) await held;
         if (fail) {
           fail = false;
           return http.Response(jsonEncode({'error': 'Try again.'}), 500, headers: {'content-type': 'application/json'});
@@ -114,6 +116,29 @@ void main() {
     expect(r.sent, List.filled(2, 'POST /v1/stock/sales {"lines":[{"item_id":"coke","quantity":2}],"paid_how":"transfer"}'));
     expect(r.keys[0], r.keys[1], reason: 'the same sale, the same key');
     expect(find.text('Sold: ₦1,000'), findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('sell: the payment sheet put away while it records: no second sale, and the sale is said', (t) async {
+    final held = Completer<void>();
+    final r = await open(t, (chats) => SellSheet(auth: chats.auth), held: held.future);
+    await t.tap(find.bySemanticsLabel('One more Water'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Next'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Record the sale'));
+    await settle(t);
+    Navigator.of(t.element(find.text('How was it paid?'))).pop();
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('How was it paid?'), findsNothing);
+    expect(find.bySemanticsLabel('Next'), findsNothing);
+    expect(find.bySemanticsLabel('Recording…'), findsOneWidget);
+    held.complete();
+    await settle(t);
+    expect(find.text('Sold: ₦200'), findsOneWidget);
+    expect(r.sent, hasLength(1));
     await t.pump(const Duration(seconds: 2));
   });
 

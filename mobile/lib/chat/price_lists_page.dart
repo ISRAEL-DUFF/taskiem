@@ -14,9 +14,9 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../kit/forms.dart' show TkFormRow, TkSwitch, nairaText;
 import '../kit/modal.dart';
-import 'groups.dart' show askSure;
+import 'groups.dart' show askSure, pickAction;
 import '../kit/page.dart';
-import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine, tkOpenFigure;
+import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine, TkWordsLine, tkOpenFigure;
 import '../kit/open_money.dart' show TkQuiet, TkSheetWords, TkWrong, showTkOpenSheet, tkOnLine;
 import '../kit/sheet.dart' show TkKitField;
 import '../kit/shop_art.dart' show TkGoodsArt;
@@ -157,7 +157,7 @@ class _PriceListsPageState extends State<_PriceListsPageOpen> with Polling {
           icon: 'b-more',
           label: 'More for ${l['name']}',
           onTap: () async {
-            final pick = await showTkModalChoices(context, title: l['name'] as String? ?? 'This list', choices: const [('delete', 'Delete')]);
+            final pick = await pickAction(context, title: l['name'] as String? ?? 'This list', actions: const [('delete', 'Delete', 'b-trash', true)]);
             if (pick != 'delete' || !mounted) return;
             final yes = await askSure(
               context,
@@ -425,6 +425,11 @@ class _ListItemsState extends State<_ListItems> {
     return TkFormSheet(
       title: 'Items of ${widget.list['name']}',
       crumb: '$n on the list',
+      wrong: bad != null
+          ? '${bad.item['name']} needs a price and a whole number for “At least”.'
+          : badBreaks != null
+          ? '${badBreaks.r.item['name']}: ${badBreaks.why}'
+          : _error,
       action: _busy ? 'Saving…' : 'Save',
       onAction: _busy || rows == null || bad != null || badBreaks != null ? null : _save,
       second: 'Cancel',
@@ -439,7 +444,7 @@ class _ListItemsState extends State<_ListItems> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (i > 0) const TkOpenLine(),
-              Semantics(
+              MergeSemantics(child: Semantics(
                 checked: r.on,
                 child: TkListRow(
                   title: '${r.item['name']}',
@@ -449,13 +454,10 @@ class _ListItemsState extends State<_ListItems> {
                   trailing: TkRoundTick(r.on),
                   onTap: () => setState(() => r.on = !r.on),
                 ),
-              ),
+              )),
               if (r.on) ...[_open(r), const SizedBox(height: 8)],
             ],
           ),
-        if (bad != null) TkWrong('${bad.item['name']} needs a price and a whole number for “At least”.'),
-        if (badBreaks != null) TkWrong('${badBreaks.r.item['name']}: ${badBreaks.why}'),
-        if (_error != null) TkWrong(_error!),
       ],
     );
   }
@@ -536,9 +538,8 @@ class _ListItemsState extends State<_ListItems> {
             ),
           ),
         if (r.breaks.length < maxBreaks)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TkInWords(flush: true, label: 'Add a lower price for more', semantics: 'Add a lower price for more of ${r.item['name']}', size: 15, onTap: () => _more(r)),
+          TkWordsLine(
+            TkInWords(flush: true, label: 'Add a lower price for more', semantics: 'Add a lower price for more of ${r.item['name']}', size: 15, onTap: () => _more(r)),
           ),
         Row(
           children: [
@@ -600,7 +601,7 @@ class _ShareState extends State<_Share> {
           inset: 66,
           children: [
             for (final l in widget.links)
-              Semantics(
+              MergeSemantics(child: Semantics(
                 checked: _picked.contains(l['id']),
                 child: TkListRow(
                   title: l['name'] as String? ?? '',
@@ -609,7 +610,7 @@ class _ShareState extends State<_Share> {
                   trailing: TkRoundTick(_picked.contains(l['id'])),
                   onTap: () => setState(() => _picked.contains(l['id']) ? _picked.remove(l['id']) : _picked.add(l['id'] as String)),
                 ),
-              ),
+              )),
           ],
         ),
       if (_error != null) TkWrong(_error!),
@@ -689,6 +690,7 @@ class _LinkPricesState extends State<_LinkPrices> {
         items!.where((x) => x['item_id'] == it['item_id'] && x['overridden'] != true).map((x) => _int(x['price_kobo'])).firstOrNull ?? _int(it['price_kobo']) ?? 0;
     return TkFormSheet(
       title: '${widget.name}’s prices',
+      wrong: _error,
       fit: true,
       action: _busy ? 'Saving…' : 'Save',
       onAction: _busy || items == null || bad ? null : _save,
@@ -707,7 +709,6 @@ class _LinkPricesState extends State<_LinkPrices> {
               ),
           ],
         ),
-        if (_error != null) TkWrong(_error!),
       ],
     );
   }

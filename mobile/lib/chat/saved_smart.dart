@@ -18,6 +18,7 @@ import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -90,7 +91,7 @@ Future<SavedObjectResult> saveOrGroup(BuildContext context, SavedApi api, SavedO
 /// The group offer's sheet; the grouped thing as saved, or null when
 /// another name is chosen.
 Future<SavedObjectResult?> offerGroup(BuildContext context, SavedApi api, SavedObjectIn body, SavedGroupOffer offer) async {
-  final r = await showTkSheet<SavedObjectResult>(context, (_) => GroupOfferSheet(api: api, body: body, offer: offer));
+  final r = await (TkOpen.on(context) ? showTkOpenSheet<SavedObjectResult> : showTkSheet<SavedObjectResult>)(context, (_) => GroupOfferSheet(api: api, body: body, offer: offer));
   if (r != null && context.mounted) {
     final names = [for (final p in r.saved.parts ?? const <SavedPart>[]) '@${p.name}'];
     showTkToast(context, names.isEmpty ? 'Grouped under @${offer.name}' : '@${offer.name} now holds ${_and(names)}');

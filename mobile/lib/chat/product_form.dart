@@ -19,7 +19,6 @@ import '../kit/forms.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
-import '../kit/modal.dart' show showTkModalChoices;
 import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
 import '../kit/filters.dart' show TkChoiceChips;
@@ -37,6 +36,7 @@ import 'sizes_forms.dart';
 import 'stock_items.dart' show CountedByRow;
 import 'made_daily.dart' show HowItIsSold;
 import 'products_page.dart' show ProductPhoto;
+import 'groups.dart' show pickOneOf;
 import 'option_groups.dart';
 import 'tags.dart' show quantity;
 import 'tools.dart' show tileLetters;
@@ -482,7 +482,7 @@ class PhotoFailures extends StatelessWidget {
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
-            child: TkSoftButton(label: 'Try again', onTap: busy ? null : onRetry),
+            child: Padding(padding: EdgeInsets.symmetric(vertical: TkOpen.on(context) ? 12 : 0), child: TkSoftButton(label: 'Try again', onTap: busy ? null : onRetry)),
           ),
         ],
       ],
@@ -720,7 +720,8 @@ class _ProductPhotosState extends State<ProductPhotos> {
                 ),
             ],
           ],
-          if (may && _read && (shots.isEmpty || _more)) ...[const SizedBox(height: 16), ways, const SizedBox(height: 8)],
+          // Full of photos: said, as there is no place for another.
+          if (may && _read && (shots.isEmpty || _more || ids.length > maxGallery)) ...[const SizedBox(height: 16), ways, const SizedBox(height: 8)],
           if (_sending != null) ...[const SizedBox(height: 10), Center(child: sendingLine(context, _sending))],
           if (_failed.isNotEmpty) ...[
             const SizedBox(height: 10),
@@ -1143,7 +1144,7 @@ class _ProductFormState extends State<ProductForm> {
                 const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: TkQuiet('No linked businesses yet. Link with a business to share a list.')),
               if (_picking)
                 for (final l in linked)
-                  Semantics(
+                  MergeSemantics(child: Semantics(
                     checked: _sharing.contains(l['id']),
                     child: TkListRow(
                       title: l['name'] as String? ?? '',
@@ -1152,7 +1153,7 @@ class _ProductFormState extends State<ProductForm> {
                       trailing: TkRoundTick(_sharing.contains(l['id'])),
                       onTap: () => setState(() => _share = _sharing.contains(l['id']) ? _sharing.where((x) => x != l['id']).toList() : [..._sharing, l['id'] as String]),
                     ),
-                  ),
+                  )),
             ],
           ),
         TkSection(
@@ -1226,10 +1227,11 @@ class _ListPick extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = lists.where((l) => l['id'] == value).map((l) => l['name'] as String? ?? '').firstOrNull ?? '';
     Future<void> open() async {
-      final v = await showTkModalChoices(
+      final v = await pickOneOf(
         context,
         title: 'Price list',
-        choices: [for (final l in lists) (l['id'] as String, l['name'] as String? ?? '')],
+        open: true,
+        choices: [for (final l in lists) (l['id'] as String, l['name'] as String? ?? '', '')],
         value: value,
       );
       if (v != null) onPick(v);
@@ -1242,7 +1244,10 @@ class _ListPick extends StatelessWidget {
 /// ChatToolForms.tsx ProductAdd: a new product, its name, category,
 /// price, unit and how many; its photos held until it exists, then sent.
 class ProductAdd extends StatefulWidget {
-  const ProductAdd({super.key, required this.auth, required this.onSaved, this.onCancel, this.pickers = const Pickers()});
+  const ProductAdd({super.key, required this.auth, required this.onSaved, this.onCancel, this.onAdded, this.pickers = const Pickers()});
+
+  /// The product is added, though a photo of it did not go: the form stays.
+  final VoidCallback? onAdded;
   final Auth auth;
 
   /// The open look: Cancel beside the button.
@@ -1319,6 +1324,7 @@ class _ProductAddState extends State<ProductAdd> {
         // The page reads them later.
       }
       if (bad.isNotEmpty) {
+        widget.onAdded?.call();
         if (mounted) {
           setState(() {
             _added = id;

@@ -3,12 +3,15 @@
 // suppliers"): the thing a sheet is about, a place for a photo, an amount
 // done of an amount.
 
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
 import 'package:flutter/widgets.dart';
 
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'open.dart';
+import 'mobile.dart' show tkWordsWide;
 import 'tap_area.dart' show TapArea;
 import 'kit.dart' show TkField, TkPress;
 
@@ -30,7 +33,13 @@ class TkThingHead extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final small = tkText(size: 14, lineHeight: 1.4, color: t.muted);
-    final under = MediaQuery.textScalerOf(context).scale(10) > 13 || figure.length > 12;
+    // Beside the figure only where the name's longest word stays whole.
+    final nameStyle = tkText(size: 18, weight: 550, lineHeight: 1.3, color: t.text);
+    final under = MediaQuery.textScalerOf(context).scale(10) > 13 ||
+        figure.length > 12 ||
+        (figure.isNotEmpty &&
+            tkWordsWide(context, title, nameStyle, word: true) >
+                MediaQuery.sizeOf(context).width - 40 - (art == null ? 0 : 80) - 14 - tkWordsWide(context, figure, tkOpenAmount(size: 23, weight: 700, color: t.text)));
     final now = figure.isEmpty
         ? null
         : Column(
@@ -53,7 +62,7 @@ class TkThingHead extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: tkText(size: 18, weight: 550, lineHeight: 1.3, color: t.text)),
+                  Text(title, style: nameStyle),
                   for (final l in lines) Text(l, style: small),
                   if (under && now != null) Padding(padding: const EdgeInsets.only(top: 4), child: now),
                 ],
@@ -208,6 +217,7 @@ class _TkCountBoxState extends State<TkCountBox> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final on = _focus.hasFocus;
+    final style = tkText(size: 23, weight: 700, color: t.text);
     return Semantics(
       label: widget.label,
       textField: true,
@@ -215,7 +225,8 @@ class _TkCountBoxState extends State<TkCountBox> {
         behavior: HitTestBehavior.opaque,
         onTap: _focus.requestFocus,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 82, maxWidth: 110, minHeight: 48),
+          // As wide as six figures at the text size in force.
+          constraints: BoxConstraints(minWidth: 82, maxWidth: math.max(110, tkWordsWide(context, '000000', style) + 8), minHeight: 48),
           child: IntrinsicWidth(
             child: Container(
               alignment: Alignment.centerRight,
@@ -233,7 +244,7 @@ class _TkCountBoxState extends State<TkCountBox> {
                     textAlign: TextAlign.right,
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
-                    style: tkText(size: 23, weight: 700, color: t.text),
+                    style: style,
                     cursorColor: t.text,
                     backgroundCursorColor: t.muted,
                     showCursor: !TkField.debugHideCaret,
