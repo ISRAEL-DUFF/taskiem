@@ -29,7 +29,7 @@ class TkIcon extends StatelessWidget {
   static const _closed = {
     'b-box', 'b-receipt', 'b-money', 'b-cash', 'b-bank', 'b-bolt', 'b-truck', 'b-chat', 'b-home', 'b-bell', 'b-cart', 'b-card', 'b-people', 'b-person', 'b-flow', 'b-warn', //
     'b-pin', 'b-clock', 'b-file', 'b-camera', 'b-wallet', 'b-note', 'b-calendar', 'b-mail', 'b-school', 'b-hand', 'b-bag', 'b-start', 'b-store', 'b-lock', 'b-shield', 'b-group', //
-    'b-table', 'b-mic', 'b-inbox', 'b-tag', 'b-tools', 'b-hash',
+    'b-table', 'b-mic', 'b-inbox', 'b-tag', 'b-tools', 'b-hash', 'b-device', 'b-bookmark',
   };
 
   @override

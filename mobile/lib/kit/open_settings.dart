@@ -1,0 +1,235 @@
+// Parts the open look's settings pages share (docs/spec/mobile-app-look.md,
+// "The open look", "Settings and voice"): whose page it is, a link on the
+// green, one of a few in a sheet, steps in order down a line, and a state in
+// words at a row's end.
+
+import 'package:flutter/widgets.dart';
+
+import '../theme/look.dart';
+import '../theme/theme.dart';
+import 'icon.dart' show TkIcon;
+import 'look.dart' show TkFace;
+import 'mobile.dart' show TkListRow, tkInitials, tkWordsWide;
+import 'open.dart';
+import 'open_money.dart' show TkGoes, tkOnLine;
+import 'open_pay.dart' show TkTaskRing;
+
+/// Whose settings they are, at the top of the page: their face large, their
+/// name as a title, and quiet lines under it (the email, the role).
+class TkWhose extends StatelessWidget {
+  const TkWhose({super.key, required this.name, this.lines = const []});
+  final String name;
+  final List<String> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return tkOnLine(
+      MergeSemantics(
+        child: Row(
+          children: [
+            ExcludeSemantics(child: TkFace(tkInitials(name), size: 74, name: name)),
+            const SizedBox(width: 17),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: tkOpenType(name, size: 26, lineHeight: 1.15, color: t.text)),
+                  const SizedBox(height: 4),
+                  for (final l in lines) Text(l, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A page's own words, large where it has no figure and no green (Work from
+/// your WhatsApp), and what they mean under them.
+class TkPageSays extends StatelessWidget {
+  const TkPageSays(this.title, {super.key, this.line = '', this.size = 26});
+  final String title, line;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return tkOnLine(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(header: true, child: Text(title, style: tkOpenType(title, size: size, lineHeight: 1.2, color: t.text))),
+          if (line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(line, style: tkText(size: 15, lineHeight: 1.45, color: t.muted))),
+        ],
+      ),
+    );
+  }
+}
+
+/// On a page's green, what is linked or set: its icon and how it stands
+/// ([ink] when it wants a look), a quiet line at the end (since when), the
+/// number or name itself, large, and what it does under it.
+class TkPineLinked extends StatelessWidget {
+  const TkPineLinked({super.key, required this.icon, required this.state, this.ink, this.end = '', required this.figure, this.line = '', this.size = 31, this.children = const []});
+  final String icon, state, end, figure, line;
+  final Color? ink;
+  final double size;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = tkText(size: 15, lineHeight: 1.4, color: TkPine.soft);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 10,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ExcludeSemantics(child: TkIcon(icon, size: 19, stroke: 1.7, color: TkPine.soft)),
+                  const SizedBox(width: 8),
+                  Flexible(child: Text(state, style: ink == null ? small : small.merge(tkStandOut(ink)))),
+                ],
+              ),
+              if (end.isNotEmpty) Text(end, style: small),
+            ],
+          ),
+          const SizedBox(height: 8),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(figure, maxLines: 1, style: tkOpenFigure(size: size, color: TkPine.white))),
+          if (line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text(line, style: tkText(size: 15, lineHeight: 1.45, color: TkPine.soft))),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+/// One of a few to choose in a sheet: its words from the edge, the one
+/// chosen bold with a filled tick at its end.
+class TkPickRow extends StatelessWidget {
+  const TkPickRow({super.key, required this.title, this.sub = '', required this.on, this.onTap});
+  final String title, sub;
+  final bool on;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    inMutuallyExclusiveGroup: true,
+    checked: on,
+    child: TkListRow(
+      title: title,
+      sub: sub,
+      subLines: 4,
+      titleLines: 2,
+      strong: on,
+      leading: const SizedBox.shrink(),
+      // The same room whether or not it is chosen, so no words move.
+      trailing: SizedBox(width: 27, height: 27, child: on ? const TkTaskRing(done: true) : null),
+      onTap: onTap,
+    ),
+  );
+}
+
+/// A row's state in words at its end (Linked, Waiting, Not linked), in
+/// [ink] when it says something is on or wants a look.
+class TkEndWords extends StatelessWidget {
+  const TkEndWords(this.words, {super.key, this.ink});
+  final String words;
+  final Color? ink;
+
+  TextStyle _style(Color quiet) => tkText(size: 15, weight: ink == null ? 400 : 600, lineHeight: 1.35, color: ink ?? quiet);
+
+  /// How wide it is, for its row ([TkListRow]).
+  double wide(BuildContext context) => tkWordsWide(context, words, _style(const Color(0xFF000000)));
+
+  @override
+  Widget build(BuildContext context) => Text(words, style: _style(TkTheme.tokens(context).muted));
+}
+
+/// A row that opens a page, how many there are before its arrow (Your
+/// phones, 3).
+class TkEndGoes extends StatelessWidget {
+  const TkEndGoes(this.words, {super.key});
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [Text(words, style: tkOpenAmount(color: TkTheme.tokens(context).text)), const SizedBox(width: 10), const TkGoes()],
+  );
+}
+
+/// One step of [TkStepsDown]: what to do, a line under it, a short action at
+/// its end, and what it needs under them (a field, its button).
+typedef TkStepDown = ({String title, String line, Widget? end, List<Widget> body, bool done});
+
+/// Steps in order down a line, each numbered in a ring, ticked once done.
+class TkStepsDown extends StatelessWidget {
+  const TkStepsDown(this.steps, {super.key});
+  final List<TkStepDown> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, s) in steps.indexed)
+          Stack(
+            children: [
+              if (i < steps.length - 1) Positioned(left: 18, top: 30, bottom: 0, child: ColoredBox(color: look.line, child: const SizedBox(width: 2))),
+              Padding(
+                padding: EdgeInsets.fromLTRB(4, 0, 4, i < steps.length - 1 ? 26 : 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      label: s.done ? 'Step ${i + 1}, done' : 'Step ${i + 1}',
+                      excludeSemantics: true,
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: s.done ? t.primary : null, border: s.done ? null : Border.all(color: tkPinEdge(context), width: 1.6)),
+                        child: s.done
+                            ? TkIcon('b-check', size: 17, stroke: 2.6, color: t.primaryText)
+                            : Text('${i + 1}', textScaler: TextScaler.noScaling, style: tkText(size: 15, weight: 650, lineHeight: 1.2, color: t.text)),
+                      ),
+                    ),
+                    const SizedBox(width: 15),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 30),
+                            child: Row(
+                              children: [
+                                Expanded(child: Text(s.title, style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text))),
+                                if (s.end != null) ...[const SizedBox(width: 12), s.end!],
+                              ],
+                            ),
+                          ),
+                          if (s.line.isNotEmpty) Text(s.line, style: tkText(size: 14, lineHeight: 1.42, color: t.muted)),
+                          ...s.body,
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}

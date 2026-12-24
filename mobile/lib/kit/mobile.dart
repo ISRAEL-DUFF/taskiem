@@ -22,6 +22,7 @@ import 'kit.dart';
 import 'open.dart';
 import 'open_money.dart' show TkWrong;
 import 'open_pay.dart' show TkEndActs, TkTimes;
+import 'open_settings.dart' show TkEndGoes, TkEndWords;
 import 'open_stock.dart' show TkCountBox;
 import 'look.dart' show tkTabular, tkFaceGrey, tkFaceTint;
 import 'list.dart' show TkLoading;
@@ -1508,6 +1509,8 @@ double _endWide(BuildContext context, Widget end) => switch (end) {
   TkStepper(big: false) => 104 + tkWordsWide(context, '000', tkText(size: 18, weight: 700)),
   final TkEndActs e => e.wide(context),
   final TkTimes e => e.wide(context),
+  final TkEndWords e => e.wide(context),
+  TkEndGoes(words: final w) => tkWordsWide(context, w, tkOpenAmount(color: const Color(0xFF000000))) + 30,
   TkCountBox() => math.max(82, tkWordsWide(context, '0000', tkText(size: 23, weight: 700))),
   _ => 0,
 };

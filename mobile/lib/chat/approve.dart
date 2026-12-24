@@ -266,6 +266,7 @@ class TkTextBox extends StatefulWidget {
     this.secretWhat = 'password',
     this.plain = false,
     this.phone = false,
+    this.email = false,
     this.max,
     this.enabled = true,
     this.prefix,
@@ -339,6 +340,9 @@ class TkTextBox extends StatefulWidget {
   /// A phone number (`type="tel"`): the phone's dial pad.
   final bool phone;
 
+  /// An email address: its keyboard, and the phone's own offered.
+  final bool email;
+
   /// `maxLength`: at most this many characters.
   final int? max;
 
@@ -354,7 +358,7 @@ class TkTextBox extends StatefulWidget {
 
   /// Whether this box is one that types by voice (the rule, §31): long,
   /// and words rather than a number, a code, a key or a phone number.
-  bool get long => voice && voiceTypeFits(lines: lines, max: max) && digits == null && !money && !decimal && !signed && !secret && !plain && !phone;
+  bool get long => voice && voiceTypeFits(lines: lines, max: max) && digits == null && !money && !decimal && !signed && !secret && !plain && !phone && !email;
 
   @override
   State<TkTextBox> createState() => _TkTextBoxState();
@@ -538,18 +542,20 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
         maxLines: area || title != null ? null : 1,
         textInputAction: title != null ? TextInputAction.done : null,
         obscureText: widget.secret && !area && !_shown,
-        autocorrect: !(widget.secret || widget.plain),
-        enableSuggestions: !(widget.secret || widget.plain),
+        autocorrect: !(widget.secret || widget.plain || widget.email),
+        enableSuggestions: !(widget.secret || widget.plain || widget.email),
         keyboardType: widget.digits != null
             ? TextInputType.number
             : widget.phone
             ? TextInputType.phone
+            : widget.email
+            ? TextInputType.emailAddress
             : widget.signed
             ? const TextInputType.numberWithOptions(decimal: true, signed: true)
             : widget.money || widget.decimal
             ? const TextInputType.numberWithOptions(decimal: true)
             : (area ? TextInputType.multiline : TextInputType.text),
-        autofillHints: widget.digits != null ? const [AutofillHints.oneTimeCode] : null,
+        autofillHints: widget.digits != null ? const [AutofillHints.oneTimeCode] : (widget.email ? const [AutofillHints.email] : null),
         inputFormatters: [
           if (widget.digits != null) ...[FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.digits)],
           if (widget.max != null) RuneLimit(widget.max!),

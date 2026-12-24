@@ -34,7 +34,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'second_proof.dart';
 import 'settings_more.dart' show SettingsCard, SettingsNote, SettingsPage;
-import 'signed_in.dart' show NotificationsCard;
+import 'signed_in.dart' show NotificationsPage, noGoogleWords;
 
 // --- the photo ---
 
@@ -249,7 +249,7 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
                 title: 'This phone',
                 children: [
                   if (notify.noGoogle)
-                    NotificationsCard(notify: notify)
+                    Text(noGoogleWords, style: tkHint(TkTheme.tokens(context)))
                   else ...[
                     TkSwitchRow(
                       label: 'Notify me on this phone',
@@ -263,7 +263,7 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
                       square: TkLook.of(context).orange,
                       onTap: () => tkPush<void>(
                         context,
-                        SettingsPage(title: 'Notifications on this phone', backLabel: 'Back to Notifications', children: [NotificationsCard(notify: notify)]),
+                        NotificationsPage(notify: notify, title: 'What this phone tells you', backLabel: 'Back to Notifications'),
                       ),
                     ),
                   ],

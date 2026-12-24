@@ -24,6 +24,7 @@ import 'auth_test.dart' show FakeServer;
 import 'guidelines.dart';
 import 'notify_test.dart' show PushServer, signedIn;
 import 'passkey_test.dart' show FakePasskeys;
+import 'looks.dart';
 import 'support.dart' show loadFonts;
 
 http.Response _json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json; charset=utf-8'});
@@ -83,14 +84,16 @@ void main() {
       return _json(list.last, 201);
     };
     final auth = _auth(server, {'totp': true, 'password': true});
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ListView(children: [PasskeysCard(auth: auth)])));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PasskeysPage(auth: auth)));
     await settle(t);
-    expect(find.text('MacBook · synced'), findsOneWidget);
+    expect(find.text('MacBook'), findsOneWidget);
+    expect(find.text('Synced across your devices'), findsOneWidget);
+    await looks(t, 'settings-passkeys');
     await t.enterText(find.byType(EditableText), '123456');
     await t.tap(find.text('Add a passkey on this phone'));
     await settle(t);
     expect(server.calls.firstWhere((c) => c.path == '/v1/me/passkeys/options').body, {'totp': '123456'});
-    expect(find.text('Ada’s Tecno · synced'), findsOneWidget);
+    expect(find.text('Ada’s Tecno'), findsOneWidget);
     expect(phone.asked, hasLength(1));
     await t.pump(const Duration(seconds: 5)); // the toast goes
   });
@@ -99,7 +102,7 @@ void main() {
     passkeys = _NoPasskeys();
     final server = FakeServer();
     server.answers['GET /v1/me/passkeys'] = () => _json({'passkeys': <Object>[]});
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ListView(children: [PasskeysCard(auth: _auth(server, {'password': true}))])));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PasskeysPage(auth: _auth(server, {'password': true}))));
     await settle(t);
     expect(find.textContaining('This phone cannot use passkeys'), findsOneWidget);
     expect(find.text('Add a passkey on this phone'), findsNothing);
@@ -150,7 +153,7 @@ void main() {
         await n.start();
         await n.turnOn();
       });
-      await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: ListView(children: [NotificationsCard(notify: n)])));
+      await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: NotificationsPage(notify: n)));
     });
 
     testWidgets('Passkeys', (t) async {
@@ -159,7 +162,7 @@ void main() {
       server.answers['GET /v1/me/passkeys'] = () => _json({'passkeys': [{'id': 'k1', 'name': 'MacBook', 'synced': true, 'created_at': '2026-11-01T10:00:00Z', 'last_used_at': null}]});
       await expectLargeText(
         t,
-        TaskiemApp(mode: TkMode.dark, home: ListView(children: [PasskeysCard(auth: _auth(server, {'totp': true}))])),
+        TaskiemApp(mode: TkMode.dark, home: PasskeysPage(auth: _auth(server, {'totp': true}))),
         drive: settle,
       );
     });

@@ -28,6 +28,7 @@ import 'package:taskiem/chat/pay_many.dart';
 import 'package:taskiem/chat/pay_sheet.dart';
 import 'package:taskiem/chat/photo_text.dart';
 import 'package:taskiem/chat/saved_accounts.dart' show SavedAccountSheet;
+import 'package:taskiem/kit/forms.dart' show TkSwitch;
 import 'package:taskiem/kit/kit.dart' show TkField;
 import 'package:taskiem/kit/sheet.dart';
 import 'package:taskiem/main.dart';
@@ -281,8 +282,9 @@ void main() {
     final s = await settings(t, roles: ['staff'], perms: ['money.pay'], on: true);
     expect(find.text('Read handwriting with AI'), findsOneWidget);
     expect(find.text('Only an owner can change this'), findsOneWidget);
-    // The chat tools are not theirs: its heading comes with this row.
-    expect(find.text('Chat tools'), findsNothing);
+    // How the chat tools stand is said, with nothing to switch.
+    expect(find.text('Chat tools'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is TkSwitch && w.label == 'Name a business to message it'), findsNothing);
     expect(find.text('For everyone here'), findsOneWidget);
     await t.ensureVisible(find.text('Read handwriting with AI'));
     await t.pump();

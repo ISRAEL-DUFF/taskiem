@@ -58,7 +58,8 @@ class SignInWayCallout extends StatelessWidget {
       sub: signInWayWhy,
       subLines: 3,
       color: look.orange,
-      button: 'Add',
+      under: true,
+      button: 'Add a way',
       semantics: 'Add a way to sign in',
       onPressed: onAdd ??
           () => unawaited(Navigator.of(context).push(TkRoute<void>(

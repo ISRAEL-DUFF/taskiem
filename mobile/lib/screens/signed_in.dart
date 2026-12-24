@@ -7,6 +7,8 @@ import '../chat/chat_link_page.dart' show ChatLinkPage;
 import '../chat/discover_settings.dart' show DiscoverSettingsPage;
 import '../chat/saved_accounts.dart' show SavedAccountsPage;
 import '../chat/order_notices.dart' show OrderNoticesSection, readOrderNotices;
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -17,11 +19,18 @@ import '../app/notify.dart';
 import '../app/passkey.dart';
 import '../app/phone.dart' show showPhone;
 import '../app/prefs.dart';
-import '../kit/forms.dart' show TkSwitchRow;
+import '../chat/pick_problem.dart' show openPhoneSettings;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/icon.dart' show TkIcon;
+import '../kit/look.dart' show TkCallout, TkFace, TkSquare;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkGoes, TkQuiet;
+import '../kit/open_settings.dart';
+import '../kit/sheet.dart' show TkCta;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/kit.dart';
 import '../kit/modal.dart' show showTkToast;
-import '../kit/forms.dart' show TkSwitch;
+import '../kit/forms.dart' show TkSwitch, errorWords;
 import '../kit/list.dart' show TkLoading;
 import '../kit/mobile.dart';
 import '../theme/look.dart';
@@ -153,9 +162,11 @@ class _SignedInScreenState extends State<SignedInScreen> {
     if (mounted) await _load();
   }
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final phones = _phones;
     final prefs = widget.prefs;
@@ -167,13 +178,19 @@ class _SignedInScreenState extends State<SignedInScreen> {
     final waNumber = wa?.number is String ? wa!.number as String : null;
     final keys = _keys;
     String? since(Object? d) => d is String ? 'since ${_short(DateTime.parse(d))}' : (d is DateTime ? 'since ${_short(d)}' : null);
-    Widget quiet(String words) => Text(words, style: tkText(size: 14, color: t.muted));
+    // How a chat stands, in words at its row's end.
+    Widget stands(bool linked, {bool rests = false, bool waits = false}) => rests
+        ? TkEndWords('Resting', ink: look.orangeInk)
+        : waits
+        ? TkEndWords('Waiting', ink: look.orangeInk)
+        : linked
+        ? TkEndWords('Linked', ink: look.accent)
+        : const TkEndWords('Not linked');
     // One list (docs/spec/mobile-app-look.md, "Settings"): you, your
     // businesses, this phone, signing in, the chats you work from and what
     // is for everyone; each that has more opens its own page.
     return TkPageScreen(
       title: 'Settings',
-      titleSize: 30,
       backLabel: 'Back to Chats',
       // What chat tools do, where a member manager sees them.
       description: widget.auth.can('member.manage') ? chatToolsWords : null,
@@ -184,103 +201,96 @@ class _SignedInScreenState extends State<SignedInScreen> {
         // Every business and workflows workspace, a locked one with what it
         // needs; then You or any of them through the switcher.
         if (_businesses.isNotEmpty)
-          TkSection(
-            title: 'Your businesses',
-            inset: 56,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final b in _businesses)
-                TkListRow(
-                  title: b.name,
-                  sub: b.current == true
-                      ? (b.kind == 'workflows' ? 'Workflows · here now' : 'Here now')
-                      : (b.locked ? lockWords(b.lock) : (b.kind == 'workflows' ? 'Workflows' : '')),
-                  icon: b.kind == 'workflows' ? 'b-flow' : 'b-store',
-                  square: b.current == true ? look.lime : look.violet,
-                  trailing: b.current == true ? null : TkSmallButton(label: 'Switch', semantics: 'Switch to ${b.name}', onPressed: () => _switch(b)),
-                ),
-              TkListRow(title: 'Switch to You or a business', icon: 'loop', square: look.teal, onTap: () => _switch(null)),
+              TkSection(title: 'Your businesses', children: [for (final b in _businesses) _business(b, look)]),
+              Padding(
+                padding: const EdgeInsets.only(left: 66),
+                child: TkWordsLine(TkInWords(label: 'Switch to You or a business', size: 15, flush: true, onTap: () => _switch(null)), top: 12),
+              ),
             ],
           ),
         TkSection(
           title: 'This phone',
           inset: 56,
           children: [
-            if (notify != null) ..._phoneRows(notify, look),
-            if (prefs != null)
+            if (notify != null && _notifies)
+              TkListRow(
+                title: 'Notifications',
+                sub: notify.noGoogle ? 'This phone cannot get them' : (!notify.isOn ? 'Off' : (notify.mine?.preview == false ? 'On · says only that something came' : 'On · shows what the message says')),
+                icon: 'b-bell',
+                trailing: const TkGoes(),
+                onTap: () => _open(NotificationsPage(notify: notify)),
+              ),
+            if (prefs != null) ...[
               ListenableBuilder(
                 listenable: prefs,
                 // A switch, as drawn: on locks at once; the row opens when
                 // it locks (at once, after a minute, after half an hour).
                 builder: (context, _) => TkListRow(
                   title: 'App lock',
-                  sub: prefs.lock
-                      ? (prefs.lockAfter == Duration.zero ? 'Every time it opens · tap for when' : '${lockTimeLabel(prefs.lockAfter!)} away · tap for when')
-                      : 'Fingerprint, face or PIN to open',
+                  sub: prefs.lock ? (prefs.lockAfter == Duration.zero ? 'Every time it opens' : '${lockTimeLabel(prefs.lockAfter!)} away') : 'Fingerprint, face or PIN to open',
                   icon: 'b-lock',
-                  square: look.blue,
+                  merge: false,
                   trailing: TkSwitch(label: 'App lock', on: prefs.lock, onChanged: (on) => _lock(prefs, on)),
-                  onTap: () => _open(SettingsPage(title: 'App lock', description: appLockWords, children: [LockCard(prefs: prefs, unlocker: widget.unlocker)])),
+                  onTap: () => unawaited(showAppLock(context, prefs, widget.unlocker)),
                 ),
               ),
+              _Appearance(prefs: prefs),
+            ],
           ],
         ),
         // How the person hears of orders (busy-day.md, phase 4): their own
         // choice, for those who work the orders.
         if (_orderNotices case final mode?) OrderNoticesSection(auth: widget.auth, mode: mode),
-        if (prefs != null) _Appearance(prefs: prefs),
         // Always shown: the phone, the PIN and the fingerprint need no list loaded.
-          TkSection(
-            title: 'Signing in',
-            inset: 56,
-            children: [
-              // The account's phone (§5.5): codes to sign in, and to set the
-              // PIN or turn on the fingerprint; as You's Settings has it.
-              Builder(builder: (context) {
+        TkSection(
+          title: 'Signing in',
+          inset: 56,
+          children: [
+            // The account's phone (§5.5): codes to sign in, and to set the
+            // PIN or turn on the fingerprint; as You's Settings has it.
+            Builder(
+              builder: (context) {
                 final phone = widget.auth.me?.user?.phone as String?;
                 return TkListRow(
                   title: phone == null ? 'Add a phone' : 'Change number',
                   sub: phone == null ? 'To sign in and set your PIN with a code' : showPhone(phone),
                   icon: 'b-phone',
-                  square: look.teal,
+                  trailing: const TkGoes(),
                   onTap: () => _open(ChangeNumberScreen(auth: widget.auth)),
                 );
-              }),
-              if (keys != null)
-                TkListRow(
-                  title: 'Passkeys',
-                  sub: keys.isEmpty ? 'None yet' : '${keys.first['name']}${keys.first['synced'] == true ? ' · synced' : ''}',
-                  icon: 'b-key',
-                  square: look.violet,
-                  trailing: keys.isEmpty ? null : quiet('${keys.length}'),
-                  onTap: () => _open(SettingsPage(title: 'Passkeys', children: [PasskeysCard(auth: widget.auth)])),
-                ),
-              // The person's one PIN: approves on WhatsApp, pays small amounts.
+              },
+            ),
+            if (keys != null)
               TkListRow(
-                title: 'PIN',
-                sub: 'WhatsApp approvals, small payments',
-                icon: 'b-lock',
-                square: look.violet,
-                onTap: () => _open(PinScreen(auth: widget.auth)),
+                title: 'Passkeys',
+                sub: keys.isEmpty ? 'None yet' : '${keys.length} · fingerprint, face or screen lock',
+                icon: 'b-key',
+                trailing: const TkGoes(),
+                onTap: () => _open(PasskeysPage(auth: widget.auth)),
               ),
-              // Paying with this phone's fingerprint (you_fingerprint.dart).
+            // The person's one PIN: approves on WhatsApp, pays small amounts.
+            TkListRow(title: 'PIN', sub: 'WhatsApp approvals, small payments', icon: 'b-lock', trailing: const TkGoes(), onTap: () => _open(PinScreen(auth: widget.auth))),
+            // Paying with this phone's fingerprint (you_fingerprint.dart).
+            TkListRow(
+              title: 'Fingerprint',
+              sub: 'Pays with this phone’s fingerprint or face',
+              icon: 'fingerprint',
+              trailing: const TkGoes(),
+              onTap: () => _open(FingerprintScreen(auth: widget.auth, backLabel: 'Back to Settings')),
+            ),
+            if (phones != null)
               TkListRow(
-                title: 'Fingerprint',
-                sub: 'Pays with this phone’s fingerprint or face',
-                icon: 'fingerprint',
-                square: look.lime,
-                onTap: () => _open(FingerprintScreen(auth: widget.auth, backLabel: 'Back to Settings')),
+                title: 'Your phones',
+                sub: here != null ? '${here.name} · this phone' : '',
+                icon: 'b-device',
+                trailing: TkEndGoes('${phones.length}'),
+                onTap: () => _open(_PhonesPage(auth: widget.auth)),
               ),
-              if (phones != null)
-                TkListRow(
-                  title: 'Your phones',
-                  sub: here != null ? '${here.name} · this phone' : '',
-                  icon: 'b-device',
-                  square: look.teal,
-                  trailing: quiet('${phones.length}'),
-                  onTap: () => _open(_PhonesPage(auth: widget.auth)),
-                ),
-            ],
-          ),
+          ],
+        ),
         if ((wa?.enabled ?? false) || (tg?.enabled ?? false) || (slack?.enabled ?? false))
           TkSection(
             title: 'Chats you work from',
@@ -289,29 +299,26 @@ class _SignedInScreenState extends State<SignedInScreen> {
               if (wa != null && wa.enabled)
                 TkListRow(
                   title: 'WhatsApp',
-                  sub: waNumber != null ? [waNumber, ?since(wa.verifiedAt)].join(' · ') : 'Not linked',
+                  sub: waNumber != null ? [showPhone(waNumber), ?since(wa.verifiedAt)].join(' · ') : 'Approve and run from your chat',
                   icon: 'b-whatsapp',
-                  square: const Color(0xFF25D366),
-                  trailing: waNumber != null ? quiet(wa.dormant == true ? 'Resting' : 'Linked') : null,
-                  onTap: () => _open(SettingsPage(title: 'WhatsApp', children: [WhatsAppCard(auth: widget.auth)])),
+                  trailing: stands(waNumber != null, rests: waNumber != null && wa.dormant == true),
+                  onTap: () => _open(WhatsAppPage(auth: widget.auth)),
                 ),
               if (tg != null && tg.enabled)
                 TkListRow(
                   title: 'Telegram',
-                  sub: tg.linked ? [if ((tg.username ?? '').isNotEmpty) '@${tg.username}', ?since(tg.verifiedAt)].join(' · ') : 'Not linked',
+                  sub: tg.linked ? [if ((tg.username ?? '').isNotEmpty) '@${tg.username}', ?since(tg.verifiedAt)].join(' · ') : 'Approve and run from your chat',
                   icon: 'b-telegram',
-                  square: const Color(0xFF2AABEE),
-                  trailing: tg.linked ? quiet(tg.dormant == true ? 'Resting' : 'Linked') : null,
-                  onTap: () => _open(SettingsPage(title: 'Telegram', children: [TelegramCard(auth: widget.auth)])),
+                  trailing: stands(tg.linked, rests: tg.linked && tg.dormant == true),
+                  onTap: () => _open(TelegramPage(auth: widget.auth)),
                 ),
               if (slack != null && slack.enabled)
                 TkListRow(
                   title: 'Slack',
-                  sub: slack.linked ? ((slack.workspace ?? '').isNotEmpty ? slack.workspace! : 'In your workspace') : (slack.pending ? 'Waiting for your Confirm' : 'Not linked'),
+                  sub: slack.linked ? ((slack.workspace ?? '').isNotEmpty ? slack.workspace! : 'In your workspace') : (slack.pending ? 'Waiting for your Confirm' : 'Approve from your business’s Slack'),
                   icon: 'b-hash',
-                  square: const Color(0xFF611F69),
-                  trailing: slack.linked ? quiet('Linked') : null,
-                  onTap: () => _open(SettingsPage(title: 'Slack', children: [SlackCard(auth: widget.auth)])),
+                  trailing: stands(slack.linked, waits: !slack.linked && slack.pending),
+                  onTap: () => _open(SlackPage(auth: widget.auth)),
                 ),
             ],
           ),
@@ -325,8 +332,8 @@ class _SignedInScreenState extends State<SignedInScreen> {
               TkListRow(
                 title: 'Saved things',
                 sub: 'Accounts, people, places and texts, by name',
-                icon: 'b-bank',
-                square: look.lime,
+                icon: 'b-bookmark',
+                trailing: const TkGoes(),
                 onTap: () => _open(SavedAccountsPage(auth: widget.auth, mine: false)),
               ),
             ],
@@ -338,98 +345,60 @@ class _SignedInScreenState extends State<SignedInScreen> {
             title: 'Customers',
             inset: 56,
             children: [
-              TkListRow(
-                title: 'Customer chats',
-                sub: 'Chat link, QR code, how you answer',
-                icon: 'b-chat',
-                square: look.teal,
-                onTap: () => _open(ChatLinkPage(auth: widget.auth)),
-              ),
+              TkListRow(title: 'Customer chats', sub: 'Chat link, QR code, how you answer', icon: 'b-chat', trailing: const TkGoes(), onTap: () => _open(ChatLinkPage(auth: widget.auth))),
               // Discover (taskiem-for-everyone §10): found by the public in
               // the Taskiem app, apart from Explore.
               if (widget.auth.can('storefront.manage'))
-                TkListRow(
-                  title: 'Discover',
-                  sub: 'Found by the public in the Taskiem app',
-                  icon: 'b-search',
-                  square: look.blue,
-                  onTap: () => _open(DiscoverSettingsPage(auth: widget.auth)),
-                ),
+                TkListRow(title: 'Discover', sub: 'Found by the public in the Taskiem app', icon: 'b-search', trailing: const TkGoes(), onTap: () => _open(DiscoverSettingsPage(auth: widget.auth))),
               // Ratings (§10.1): what people who ordered said, and Report.
-              TkListRow(
-                title: 'Ratings',
-                sub: 'Stars and words from people who ordered',
-                icon: 'b-star',
-                square: look.orange,
-                onTap: () => _open(RatingsPage(auth: widget.auth)),
-              ),
+              TkListRow(title: 'Ratings', sub: 'Stars and words from people who ordered', icon: 'b-star', trailing: const TkGoes(), onTap: () => _open(RatingsPage(auth: widget.auth))),
             ],
           ),
-        // Owners and admins turn chat tools on for everyone.
-        if (widget.auth.can('member.manage')) ChatToolsCard(auth: widget.auth),
-        // Reading photos with AI (I3): an owner turns it on; others see it.
-        if (!widget.auth.personal && (_aiPhoto?.available ?? false)) AIPhotoReadingCard(auth: widget.auth, start: _aiPhoto!, heading: !widget.auth.can('member.manage')),
+        // Owners and admins turn chat tools on for everyone; an owner,
+        // reading photos with AI (I3). Others see how they stand.
+        if (!widget.auth.personal) EveryoneSection(auth: widget.auth, ai: _aiPhoto),
         TkSection(
           inset: 56,
-          children: [
-            TkListRow(title: 'Sign out of this phone', icon: 'b-out', square: look.red, onTap: () => signOutAsking(context, widget.auth)),
-          ],
+          children: [TkListRow(title: 'Sign out of this phone', icon: 'b-out', danger: true, onTap: () => signOutAsking(context, widget.auth))],
         ),
       ],
     );
   }
 
-  /// This phone's notifications: on or off, whether they say what came,
-  /// and a row to the rest (what it tells you, your other devices).
-  List<Widget> _phoneRows(PhoneNotifications n, TkLook look) => [
-    ListenableBuilder(
-      listenable: n,
-      builder: (context, _) {
-        if (n.available != true && !n.noGoogle) return const SizedBox.shrink();
-        final mine = n.mine;
-        final more = SettingsPage(title: 'Notifications on this phone', children: [NotificationsCard(notify: n)]);
-        if (n.noGoogle) {
-          return TkListRow(title: 'Notifications', sub: 'This phone cannot get them', icon: 'b-bell', square: look.orange, onTap: () => _open(more));
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TkListRow(
-              title: 'Notify me on this phone',
-              sub: 'Messages, orders and what needs you',
-              icon: 'b-bell',
-              square: look.orange,
-              trailing: TkSwitch(label: 'Notify me on this phone', on: n.isOn, onChanged: n.busy ? null : (v) => v ? n.turnOn() : n.turnOff()),
-              onTap: n.busy ? null : () => n.isOn ? n.turnOff() : n.turnOn(),
-            ),
-            if (n.isOn && mine != null) ...[
-              _line(context),
-              TkListRow(
-                title: 'Show what the message says',
-                icon: 'b-eye',
-                square: look.orange,
-                trailing: TkSwitch(label: 'Show what the message says', on: mine.preview, onChanged: n.busy ? null : n.setPreview),
-                onTap: n.busy ? null : () => n.setPreview(!mine.preview),
-              ),
-              _line(context),
-              TkListRow(title: 'What this phone tells you', icon: 'b-bell', square: look.orange, onTap: () => _open(more)),
-            ],
-          ],
-        );
-      },
-    ),
-  ];
+  /// One of the person's businesses: the one they are in, or Switch; a
+  /// locked one has its lock, and what it needs is asked for on the way in.
+  Widget _business(BusinessEntry b, TkLook look) {
+    final here = b.current == true;
+    final flows = b.kind == 'workflows';
+    final needs = lockWords(b.lock);
+    return TkListRow(
+      title: b.name,
+      sub: here ? (flows ? 'Workflows · here now' : 'Here now') : (b.locked ? (needs.isEmpty ? 'Locked' : needs) : (flows ? 'Workflows' : '')),
+      subLines: 3,
+      subColor: here ? look.accent : null,
+      face: TkFace(tkInitials(b.name), size: 46, name: b.name),
+      trailing: here
+          ? null
+          : b.locked
+          ? TkIcon('b-lock', size: 20, stroke: 1.8, color: TkTheme.tokens(context).muted)
+          : TkInWords(label: 'Switch', size: 15, semantics: 'Switch to ${b.name}', onTap: () => _switch(b)),
+      semanticsLabel: b.locked && !here ? 'Switch to ${b.name}, locked${needs.isEmpty ? '' : ': $needs'}' : null,
+      onTap: here || !b.locked ? null : () => _switch(b),
+      alsoTaps: here || b.locked ? null : () => _switch(b),
+    );
+  }
 
-  static Widget _line(BuildContext context) => Padding(padding: const EdgeInsets.only(left: 56), child: Container(height: 1, color: TkLook.of(context).line));
+  /// Whether this phone and this server have notifications to choose.
+  bool get _notifies => widget.notify?.available == true || widget.notify?.noGoogle == true;
 
   static String _short(DateTime d) {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     final l = d.toLocal();
-    return '${l.day} ${months[l.month - 1]}';
+    return '${l.day} ${months[l.month - 1]} ${l.year}';
   }
 }
 
-/// Appearance: light, dark or as this phone, on its own card.
+/// Appearance: light, dark or as this phone.
 class _Appearance extends StatelessWidget {
   const _Appearance({required this.prefs});
   final Prefs prefs;
@@ -437,23 +406,16 @@ class _Appearance extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: prefs,
-    builder: (context, _) => Container(
-      decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(20)),
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TkListRow(title: 'Appearance', icon: 'b-moon', square: const Color(0xFF3A3B3A)),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(0, 0, 0, 4),
-            child: TkChips<ThemeChoice>(
-              label: 'Appearance',
-              chips: const [(ThemeChoice.light, 'Light'), (ThemeChoice.dark, 'Dark'), (ThemeChoice.system, 'Match this phone')],
-              on: prefs.theme,
-              onPick: prefs.setTheme,
-            ),
-          ),
-        ],
+    builder: (context, _) => TkListRow(
+      title: 'Appearance',
+      icon: 'b-moon',
+      merge: false,
+      underGap: 12,
+      under: TkChoiceChips<ThemeChoice>(
+        label: 'Appearance',
+        chips: const [(ThemeChoice.light, 'Light'), (ThemeChoice.dark, 'Dark'), (ThemeChoice.system, 'Match this phone')],
+        on: prefs.theme,
+        onPick: prefs.setTheme,
       ),
     ),
   );
@@ -501,11 +463,14 @@ class _PhonesPageState extends State<_PhonesPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final phones = [...?_phones]..sort((a, b) => (b.this_ == true ? 1 : 0) - (a.this_ == true ? 1 : 0));
-    return SettingsPage(
+    return TkPageScreen(
       title: 'Your phones',
+      backLabel: 'Back to Settings',
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (_phones == null && _error == null) const TkLoading(label: 'Loading your phones…'),
@@ -518,12 +483,13 @@ class _PhonesPageState extends State<_PhonesPage> {
                   title: p.name,
                   sub: '${p.platform == 'ios' ? 'iPhone' : 'Android'} · ${p.this_ == true ? 'this phone' : 'last used ${_when(p.lastUsedAt)}'}',
                   icon: 'b-device',
-                  square: look.teal,
-                  trailing: p.this_ == true ? null : TkSmallButton(label: 'Sign out', semantics: 'Sign out ${p.name}', onPressed: () => _remove(p)),
+                  trailing: p.this_ == true
+                      ? TkEndWords('Here', ink: look.accent)
+                      : TkInWords(label: 'Sign out', size: 15, semantics: 'Sign out ${p.name}', danger: true, onTap: () => _remove(p)),
                 ),
             ],
           ),
-        const SettingsNote('Signing a phone out here ends Taskiem on it; it asks to sign in again.'),
+        const TkQuiet('Signing a phone out here ends Taskiem on it; it asks to sign in again.'),
       ],
     );
   }
@@ -539,163 +505,142 @@ class _PhonesPageState extends State<_PhonesPage> {
 }
 
 /// Notifications on this phone (docs/spec/mobile-app-m4.md N4): the web's
-/// ChatPush.tsx, its words. Shown once the server and the phone say they
+/// ChatPush.tsx, its words. Opened where the server and the phone say they
 /// can, or that this phone cannot.
-class NotificationsCard extends StatelessWidget {
-  const NotificationsCard({super.key, required this.notify});
+class NotificationsPage extends StatelessWidget {
+  const NotificationsPage({super.key, required this.notify, this.title = 'Notifications', this.backLabel = 'Back to Settings'});
   final PhoneNotifications notify;
+  final String title, backLabel;
+
+  /// Each kind's icon.
+  static const _icons = {
+    'business': 'b-store',
+    'customers': 'b-people',
+    'orders': 'b-receipt',
+    'approvals': 'b-check-ring',
+    'alerts': 'b-alert',
+    'you': 'b-chat',
+    'person': 'b-person',
+    'request': 'b-inbox',
+  };
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: notify,
-    builder: (context, _) {
-      final t = TkTheme.tokens(context);
-      final n = notify;
-      if (n.available == null && !n.noGoogle) return const SizedBox.shrink();
-      if (n.available != true && !n.noGoogle) return const SizedBox.shrink();
-      final mine = n.mine;
-      final others = (n.view?.devices ?? const <PushDevice>[]).where((d) => d.id != mine?.id).toList();
-      final can = notify.auth.can;
-      final offered = (n.view?.kinds ?? pushKinds).where(
-        (k) => (k != 'business' || can('chat.trade')) && (k != 'customers' || can('storefront.manage|order.handle')),
-      );
-      return Padding(
-        padding: EdgeInsets.zero,
-        child: SettingsCard(
-          title: 'Notifications on this phone',
-          children: [
-            if (n.error != null) TkErrorBox(n.error!),
-            if (n.noGoogle)
-              Text(
-                'This phone cannot get Taskiem’s notifications (it has no Google services). WhatsApp or Telegram can tell you instead: link them below.',
-                style: tkHint(t),
-              )
-            else ...[
-              TkSwitchRow(
-                label: 'Notify me on this phone',
-                hint: n.personal ? 'When a business you buy from answers you, even when Taskiem is closed.' : 'Messages, orders and what needs you, even when Taskiem is closed.',
-                on: n.isOn,
-                onChanged: n.busy ? null : (v) => v ? n.turnOn() : n.turnOff(),
-              ),
-              if (n.blocked && !n.isOn)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Notifications are off for Taskiem in this phone’s settings. Turn them on there (Settings, Apps, Taskiem, Notifications), then try again.',
-                    style: tkHint(t),
-                  ),
-                ),
-              if (n.isOn && mine != null) ...[
-                const SizedBox(height: 12),
-                TkSwitchRow(
-                  label: 'Show what the message says',
-                  hint: mine.preview ? null : 'Off: the notification says only that something came, not what it says.',
-                  on: mine.preview,
-                  onChanged: n.busy ? null : n.setPreview,
-                ),
-                if (offered.length > 1) ...[
-                  const SizedBox(height: 16),
-                  Text('What this phone tells you', style: tkText(size: 14, weight: 600, color: t.text)),
-                  for (final k in offered)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: TkSwitchRow(
-                        label: kindWords[k]!.$1,
-                        hint: kindWords[k]!.$2,
-                        on: mine.kinds.contains(k),
-                        onChanged: n.busy ? null : (v) => n.setKind(k, v),
-                      ),
-                    ),
-                ],
-              ],
-              // From a business: the person's own chats with businesses
-              // (You's), on this phone too.
-              if (!n.personal) ...[
-                const SizedBox(height: 16),
-                TkSwitchRow(
-                  label: kindWords[youKind]!.$1,
-                  hint: 'When a business you buy from answers you, on You. They come here while you work in a business too.',
-                  on: n.youOn,
-                  onChanged: n.busy ? null : n.setYou,
-                ),
-              ],
-              _Devices(
-                title: n.personal ? 'Your other devices' : 'Your other devices here',
-                devices: others,
-                busy: n.busy,
-                onRemove: n.remove,
-              ),
-              if (!n.personal)
-                _Devices(
-                  title: 'Your devices for You',
-                  devices: (n.youView?.devices ?? const <PushDevice>[]).where((d) => d.id != n.youMine?.id).toList(),
-                  busy: n.busy,
-                  onRemove: n.removeYou,
-                ),
-            ],
-          ],
-        ),
-      );
-    },
-  );
-}
+  Widget build(BuildContext context) => TkOpen(child: ListenableBuilder(listenable: notify, builder: (context, _) => _page(context)));
 
-/// A list of the person's other devices that are notified, each with
-/// Remove.
-class _Devices extends StatelessWidget {
-  const _Devices({required this.title, required this.devices, required this.busy, required this.onRemove});
-  final String title;
-  final List<PushDevice> devices;
-  final bool busy;
-  final ValueChanged<String> onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    if (devices.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _page(BuildContext context) {
+    final look = TkLook.of(context);
+    final n = notify;
+    final mine = n.mine;
+    final others = (n.view?.devices ?? const <PushDevice>[]).where((d) => d.id != mine?.id).toList();
+    final can = n.auth.can;
+    final offered = (n.view?.kinds ?? pushKinds).where(
+      (k) => (k != 'business' || can('chat.trade')) && (k != 'customers' || can('storefront.manage|order.handle')),
+    );
+    TkListRow turn(String icon, String title, String line, bool on, ValueChanged<bool>? set) => TkListRow(
+      title: title,
+      sub: line,
+      subLines: 5,
+      icon: icon,
+      trailing: TkSwitch(label: title, on: on, onChanged: n.busy ? null : set),
+      onTap: n.busy || set == null ? null : () => set(!on),
+    );
+    return TkPageScreen(
+      title: title,
+      backLabel: backLabel,
       children: [
-        const SizedBox(height: 16),
-        Text(title, style: tkText(size: 14, weight: 600, color: t.text)),
-        for (final d in devices)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(d.label, style: tkText(size: 14, weight: 500, color: t.text)),
-                      Text(
-                        d.kind == 'fcm' ? (d.platform == 'ios' ? 'Taskiem app on an iPhone' : 'Taskiem app on Android') : 'Browser',
-                        style: tkHint(t),
-                      ),
-                    ],
-                  ),
-                ),
-                TkSmallButton(label: 'Remove', semantics: 'Remove ${d.label}', onPressed: busy ? null : () => onRemove(d.id)),
-              ],
-            ),
+        // Blocked has its own words, with the way out.
+        if (n.error != null && !(n.blocked && !n.isOn)) TkErrorBox(n.error!),
+        if (n.noGoogle)
+          TkCallout(
+            leading: TkSquare('b-bell', color: look.teal),
+            title: 'This phone cannot get them',
+            sub: noGoogleWords,
+            subLines: 6,
+            color: look.teal,
+          )
+        else if (n.available != true)
+          const TkLoading(label: 'Loading your notifications…')
+        else ...[
+          TkSection(
+            inset: 56,
+            children: [
+              turn(
+                'b-bell',
+                'Notify me on this phone',
+                n.personal ? 'When a business you buy from answers you, even when Taskiem is closed.' : 'Messages, orders and what needs you, even when Taskiem is closed.',
+                n.isOn,
+                (v) => v ? n.turnOn() : n.turnOff(),
+              ),
+              if (n.isOn && mine != null)
+                turn('b-eye', 'Show what the message says', mine.preview ? '' : 'Off: the notification says only that something came, not what it says.', mine.preview, n.setPreview),
+            ],
           ),
+          if (n.blocked && !n.isOn)
+            TkCallout(
+              leading: TkSquare('b-alert', color: look.orange),
+              title: 'Blocked in the phone’s settings',
+              sub: 'Notifications are off for Taskiem there. Turn them on (Settings, Apps, Taskiem, Notifications), then try again.',
+              subLines: 5,
+              color: look.orange,
+              under: true,
+              button: 'Open the phone’s settings',
+              onPressed: () => unawaited(openPhoneSettings()),
+            ),
+          if (n.isOn && mine != null && offered.length > 1)
+            TkSection(
+              title: 'What this phone tells you',
+              inset: 56,
+              children: [for (final k in offered) turn(_icons[k] ?? 'b-bell', kindWords[k]!.$1, kindWords[k]!.$2, mine.kinds.contains(k), (v) => n.setKind(k, v))],
+            ),
+          // From a business: the person's own chats with businesses
+          // (You's), on this phone too.
+          if (!n.personal)
+            TkSection(
+              title: 'For You',
+              inset: 56,
+              children: [turn('b-chat', kindWords[youKind]!.$1, 'When a business you buy from answers you, on You. They come here while you work in a business too.', n.youOn, n.setYou)],
+            ),
+          _devices(n.personal ? 'Your other devices' : 'Your other devices here', others, n.remove),
+          if (!n.personal) _devices('Your devices for You', (n.youView?.devices ?? const <PushDevice>[]).where((d) => d.id != n.youMine?.id).toList(), n.removeYou),
+        ].nonNulls,
       ],
     );
   }
+
+  /// The person's other devices that are notified, each with Remove; none,
+  /// no section.
+  Widget? _devices(String title, List<PushDevice> devices, ValueChanged<String> onRemove) => devices.isEmpty
+      ? null
+      : TkSection(
+          title: title,
+          inset: 56,
+          children: [
+            for (final d in devices)
+              TkListRow(
+                title: d.label,
+                sub: d.kind == 'fcm' ? (d.platform == 'ios' ? 'Taskiem app on an iPhone' : 'Taskiem app on Android') : 'Browser',
+                icon: d.kind == 'fcm' ? 'b-device' : 'b-globe',
+                trailing: TkInWords(label: 'Remove', size: 15, semantics: 'Remove ${d.label}', danger: true, onTap: notify.busy ? null : () => onRemove(d.id)),
+              ),
+          ],
+        );
 }
 
+/// Why a phone has no notifications, and what does it instead.
+const noGoogleWords = 'This phone cannot get Taskiem’s notifications (it has no Google services). WhatsApp or Telegram can tell you instead: link them in Settings.';
+
 /// Passkeys (docs/spec/mobile-app-m4.md N6; the web's Account, Passkeys):
-/// the person's passkeys, and adding one on this phone. Shown where the
+/// the person's passkeys, and adding one on this phone. Opened where the
 /// server has passkeys on.
-class PasskeysCard extends StatefulWidget {
-  const PasskeysCard({super.key, required this.auth});
+class PasskeysPage extends StatefulWidget {
+  const PasskeysPage({super.key, required this.auth});
   final Auth auth;
 
   @override
-  State<PasskeysCard> createState() => _PasskeysCardState();
+  State<PasskeysPage> createState() => _PasskeysPageState();
 }
 
-class _PasskeysCardState extends State<PasskeysCard> {
+class _PasskeysPageState extends State<PasskeysPage> {
   List<Map<String, dynamic>>? _keys;
   // Whether this phone can make or use a passkey; said ahead, not after.
   bool _phoneCan = true;
@@ -721,8 +666,9 @@ class _PasskeysCardState extends State<PasskeysCard> {
     try {
       final r = (await widget.auth.transport.send('GET', '/v1/me/passkeys') as Map)['passkeys'] as List;
       if (mounted) setState(() => _keys = [for (final k in r) (k as Map).cast<String, dynamic>()]);
-    } on Object {
-      // Off on this server (501), or offline: the card is not shown.
+    } on Object catch (e) {
+      // Off on this server (501), or offline.
+      if (mounted && _keys == null) setState(() => _error = errorWords(e));
     }
   }
 
@@ -759,52 +705,45 @@ class _PasskeysCardState extends State<PasskeysCard> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
+    final look = TkLook.of(context);
     final keys = _keys;
-    if (keys == null) return const SizedBox.shrink();
-    final t = TkTheme.tokens(context);
-    final asked = proofAsked(widget.auth);
-    return Padding(
-      padding: EdgeInsets.zero,
-      child: SettingsCard(
-        title: 'Passkeys',
-        children: [
-          Text(
-            'Sign in and approve with your phone’s fingerprint, face or screen lock instead of a password. The same passkey works on the web.',
-            style: tkHint(t),
+    return TkPageScreen(
+      title: 'Passkeys',
+      backLabel: 'Back to Settings',
+      children: [
+        const TkQuiet('Sign in and approve with your phone’s fingerprint, face or screen lock instead of a password. The same passkey works on the web.'),
+        if (keys == null && _error == null) const TkLoading(label: 'Loading your passkeys…'),
+        if (keys != null) ...[
+          TkSection(
+            title: 'Yours',
+            count: keys.length,
+            inset: 56,
+            empty: 'None yet.',
+            children: [for (final k in keys) TkListRow(title: '${k['name']}', titleLines: 2, sub: k['synced'] == true ? 'Synced across your devices' : '', icon: 'b-key')],
           ),
-          const SizedBox(height: 8),
-          for (final k in keys)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Text('${k['name']}${k['synced'] == true ? ' · synced' : ''}', style: tkText(size: 14, weight: 500, color: t.text)),
+          if (_phoneCan)
+            TkFormGroup(
+              title: 'Add one',
+              children: [
+                if (const {'totp', 'password'}.contains(proofAsked(widget.auth))) ProofField(auth: widget.auth, controller: _proof),
+                if (_error != null) TkErrorBox(_error!),
+                TkCta(label: _busy ? 'Adding…' : 'Add a passkey on this phone', onTap: _busy ? null : _add),
+              ],
+            )
+          else
+            TkCallout(
+              leading: TkSquare('b-alert', color: look.orange),
+              title: 'This phone cannot use passkeys',
+              sub: 'It needs a screen lock, and Android 9 or later. Your passkeys on other devices still work.',
+              subLines: 5,
+              color: look.orange,
             ),
-          if (_error != null) TkErrorBox(_error!),
-          if (!_phoneCan)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'This phone cannot use passkeys (it needs a screen lock, and Android 9 or later). Your passkeys on other devices still work.',
-                style: tkHint(t),
-              ),
-            ),
-          if (_phoneCan && (asked == 'totp' || asked == 'password'))
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: TkField(
-                label: asked == 'totp' ? 'Authenticator code, to add a passkey' : 'Your password, to add a passkey',
-                controller: _proof,
-                obscure: asked == 'password',
-                digits: asked == 'totp' ? 6 : null,
-                keyboard: asked == 'totp' ? TextInputType.number : null,
-              ),
-            ),
-          if (_phoneCan) ...[
-            const SizedBox(height: 8),
-            TkButton(label: _busy ? 'Adding…' : 'Add a passkey on this phone', enabled: !_busy, onPressed: _add),
-          ],
         ],
-      ),
+        if (_error != null && (keys == null || !_phoneCan)) TkErrorBox(_error!),
+      ],
     );
   }
 }
