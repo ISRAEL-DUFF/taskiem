@@ -329,6 +329,8 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
       }
       if (!mounted) return;
       setState(() => (_list = l.saved, _limit = l.limit, _provider = p, _kinds = kinds, _error = null));
+      // Nothing left to look among: the box goes, and what was typed with it.
+      if (l.saved.isEmpty) _q.clear();
       // The offers, read with the list: shown only when there are some.
       if (_manage && l.saved.length > 1) {
         final offers = await loadSuggestions(widget.auth, widget.mine);
@@ -447,7 +449,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
       case 'change':
         await switch (x.kind) {
           'file' => _editFile(x),
-          'custom' => made == null ? Future<void>.value() : _editCustom(made, x),
+          'custom' => made == null ? Future.sync(() => showTkToast(context, 'Its kind did not load: try again', error: true)) : _editCustom(made, x),
           'bank_account' => _edit(x),
           _ => _editThing(x.kind, x),
         };
@@ -571,6 +573,8 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
     final connect = q.isEmpty && p != null && p.connected == null && p.owner;
     final add = _manage && every != null && !full;
     final finds = cleanSavedName(q);
+    // Not in the kind chosen, but saved: said so, never offered again.
+    final elsewhere = kind.isNotEmpty && q.isNotEmpty && list.isEmpty && (every?.any((x) => savedFound(x, q)) ?? false);
     final cta = TkCta(label: 'Save something', icon: widget.mine ? 'b-plus' : null, onTap: () => unawaited(_add()));
     return TkPageScreen(
       title: 'Saved',
@@ -633,8 +637,10 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
           ),
         if (some && list.isEmpty && q.isNotEmpty)
           TkEmpty(
-            title: 'Nothing called “${_q.text.trim()}”',
-            action: !add ? null : TkInWords(label: savedNameProblem(finds) == null ? 'Save @$finds' : 'Save something', onTap: () => unawaited(_add(savedNameProblem(finds) == null ? finds : ''))),
+            title: elsewhere ? 'Nothing called “${_q.text.trim()}” in ${heldName(kind)}' : 'Nothing called “${_q.text.trim()}”',
+            action: elsewhere
+                ? TkInWords(label: 'Look in everything', onTap: () => setState(() => _kind = ''))
+                : !add ? null : TkInWords(label: savedNameProblem(finds) == null ? 'Save @$finds' : 'Save something', onTap: () => unawaited(_add(savedNameProblem(finds) == null ? finds : ''))),
           ),
         // Kinds the owner made (saved objects S1, part 5).
         if (q.isEmpty && _kinds != null && (made.isNotEmpty || _manage))
@@ -694,6 +700,10 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
   bool _busy = false;
   String? _error;
 
+  /// Why the banks did not load: said until they do (a press on Bank asks
+  /// again), whatever is typed meanwhile.
+  String? _bankError;
+
   @override
   void initState() {
     super.initState();
@@ -715,6 +725,7 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
   }
 
   Future<void> _loadBanks() async {
+    if (_bankError != null) setState(() => _bankError = null);
     try {
       final b = await widget.api.banks();
       if (!mounted) return;
@@ -726,7 +737,7 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
       });
       unawaited(_askName());
     } on Object catch (e) {
-      if (mounted) setState(() => _error = sayFailure(e));
+      if (mounted) setState(() => _bankError = sayFailure(e));
     }
   }
 
@@ -770,7 +781,10 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
 
   Future<void> _pickBank() async {
     final list = _banks;
-    if (list == null) return;
+    if (list == null) {
+      if (_bankError != null) unawaited(_loadBanks());
+      return;
+    }
     final v = await pickOneOf(
       context,
       title: 'Bank',
@@ -830,13 +844,13 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
       fit: true,
       action: _busy ? 'Saving…' : (x == null ? 'Save account' : 'Save changes'),
       onAction: _busy ? null : _save,
-      wrong: _error,
+      wrong: _error ?? _bankError,
       children: [
         TkFormGroup(
           children: [
             savedNameField(_name),
             savedTitleField(_title),
-            TkKitField(label: 'Bank', field: false, child: TkPickBox(label: 'Bank', shown: _banks == null ? 'Loading the banks…' : (b?.name ?? 'Choose the bank'), empty: b == null, onTap: _pickBank)),
+            TkKitField(label: 'Bank', field: false, child: TkPickBox(label: 'Bank', shown: _banks == null ? (_bankError == null ? 'Loading the banks…' : 'Load the banks again') : (b?.name ?? 'Choose the bank'), empty: b == null, onTap: _pickBank)),
             TkKitField(
               label: 'Account number',
               hint: x == null ? null : 'Leave it empty to keep ${x.details.accountNumber ?? 'the number'}',
@@ -986,6 +1000,8 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
     for (final c in [_name, _title, ..._fields.values]) {
       c.addListener(_touched);
     }
+    // A long text's count, as it is typed.
+    _fields['body']?.addListener(() => setState(() {}));
   }
 
   /// Put right as they type: what was wrong is no longer said.

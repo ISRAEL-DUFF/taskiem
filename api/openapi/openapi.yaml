@@ -77126,7 +77126,7 @@ components:
         cash_kobo:
           type: integer
           format: int64
-          description: The cash to collect at the door while the rider holds it (the list and one).
+          description: The cash to collect at the door, while it is on offer and while the rider holds it (the list and one).
         not_home_at:
           type: string
           format: date-time

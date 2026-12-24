@@ -26,8 +26,9 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart' show fileSize;
+import 'customer.dart' show phoneWords;
 import 'my_chat.dart' show sayFailure;
-import 'saved_accounts.dart' show SavedApi, providerTypes, savedCheck, savedField, savedFields, savedKinds;
+import 'saved_accounts.dart' show SavedApi, cleanSavedName, providerTypes, savedCheck, savedField, savedFields, savedKinds;
 import 'saved_files.dart';
 import 'saved_kinds.dart' show savedDateWords, savedFieldTypes, savedShownValue;
 import 'saved_runs.dart' show SavedRunsSection;
@@ -102,9 +103,11 @@ class SavedRow extends StatelessWidget {
 }
 
 /// A number in groups a person can read back: an account's 0123 456 789, a
-/// phone's 0803 123 4567, a meter's in fours. Anything else as it is.
+/// phone's 0803 123 4567 (kept with its country: +234 803 123 4567), a
+/// meter's in fours. Anything else as it is.
 String savedDigits(String v) {
   final s = v.trim();
+  if (s.startsWith('+')) return phoneWords(s);
   if (!RegExp(r'^\d{10,}$').hasMatch(s)) return s;
   if (s.length == 10) return '${s.substring(0, 4)} ${s.substring(4, 7)} ${s.substring(7)}';
   if (s.length == 11) return '${s.substring(0, 4)} ${s.substring(4, 7)} ${s.substring(7)}';
@@ -270,7 +273,7 @@ class _PickSheetState extends State<_PickSheet> {
 bool savedFound(SavedObject x, String typed) {
   final q = typed.trim().toLowerCase();
   if (q.isEmpty) return true;
-  if (q.startsWith('@')) return x.name.contains(q.substring(1));
+  if (q.startsWith('@')) return x.name.contains(cleanSavedName(q));
   return '${x.title}\n${x.name}\n${x.hint}'.toLowerCase().contains(q);
 }
 
@@ -339,7 +342,8 @@ class _SavedOneSheetState extends State<SavedOneSheet> {
       if (_x.check.problem case final String p when !c.checked && p.isNotEmpty)
         () {
           // What is wrong, then what to do about it.
-          final i = p.indexOf(RegExp(r'[:.] '));
+          // A bank's own name may hold a dot ("St. Nicholas").
+          final i = p.lastIndexOf(RegExp(r'(?<=[a-z]{3})[:.] '));
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: TkCallout(
@@ -363,7 +367,7 @@ class _SavedOneSheetState extends State<SavedOneSheet> {
           label: f.label,
           figure: f.key == 'number',
           words: f.key == 'birthday' ? savedDateWords(v) : savedDigits(v),
-          spoken: RegExp(r'^\d{10,}$').hasMatch(v) ? v.split('').join(' ') : null,
+          spoken: RegExp(r'^\+?\d{10,}$').hasMatch(v) ? v.replaceFirst('+', '').split('').join(' ') : null,
           end: const {'phone', 'email', 'address', 'line', 'number'}.contains(f.key) ? _copies(f.label, v) : null,
         ),
   ];
@@ -412,6 +416,8 @@ class _SavedOneSheetState extends State<SavedOneSheet> {
       if (bank) ..._account(),
       if (_x.kind == 'file') ..._file(),
       if (made != null) ..._custom(made),
+      // Its kind did not load: what the list says of it, at least.
+      if (_x.kind == 'custom' && made == null && _x.hint.trim().isNotEmpty) TkShownFact(label: 'What it holds', words: _x.hint.trim()),
       if (_x.kind != 'text') ..._facts(),
       if ((d.note ?? '').trim().isNotEmpty && _x.kind != 'text') TkShownFact(label: 'Note', words: d.note!.trim()),
     ];

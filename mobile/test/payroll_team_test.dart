@@ -386,6 +386,7 @@ void main() {
     await t.tap(find.text('Decide'));
     await settle(t);
     expect(find.text('Approve the account change?'), findsOneWidget);
+    expect(find.text('You’re the only approver, so you can approve it yourself.'), findsOneWidget);
     expect(find.text('Send me a code'), findsOneWidget);
     await t.tap(find.text('Reject'));
     await settle(t);

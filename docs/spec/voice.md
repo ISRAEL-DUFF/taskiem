@@ -2087,7 +2087,8 @@ cash recorded only when it matches what is due, and WhatsApp riders.
   Deliveries list and the page, even when only picked up.
 - Delivered said with the cash (step `cash`) counts as said by voice.
 - A said line shows `told`; the rider's recording is not played there.
-- The list's cash comes from `delivery.cash_kobo`.
+- The list's cash comes from `delivery.cash_kobo`, sent from the offer on:
+  a rider is told what they will collect before they accept.
 
 **Not built yet.**
 - A rider releasing a held delivery themselves: built in VF9 (§37),

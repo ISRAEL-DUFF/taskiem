@@ -508,8 +508,8 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
     final label = needed ? f.label : '${f.label} (optional)';
     final hint = kept ? 'Kept as ${savedMasked(_had[key]!)}' : null;
     final blank = kept ? 'Type it only to change it' : (sealed ? 'Kept sealed' : (needed ? 'Needed' : null));
-    final lock = sealed ? ExcludeSemantics(child: TkIcon('b-lock', size: 19, stroke: 1.8, color: TkTheme.tokens(context).muted)) : null;
-    Widget under(Widget box) => TkKitField(label: label, hint: hint, field: false, picks: true, child: box);
+    final lock = sealed ? Semantics(label: 'Kept sealed', child: TkIcon('b-lock', size: 19, stroke: 1.8, color: TkTheme.tokens(context).muted)) : null;
+    Widget under(Widget box) => TkKitField(label: label, hint: hint ?? (sealed ? 'Kept sealed' : null), field: false, picks: true, child: box);
     final c = _v[key]!;
     return switch (f.type) {
       'file' => () {

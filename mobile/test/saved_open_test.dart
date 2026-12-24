@@ -79,6 +79,7 @@ void main() {
   test('a number in groups, and one kept hidden as long as one is', () {
     expect(savedDigits('0123456789'), '0123 456 789');
     expect(savedDigits('08031234567'), '0803 123 4567');
+    expect(savedDigits('+2348031234567'), '+234 803 123 4567', reason: 'as a phone is kept');
     expect(savedDigits('451022884410'), '4510 2288 4410');
     expect(savedDigits('LND 123 XY'), 'LND 123 XY');
     expect(savedMasked('••6789'), '••••••6789');
@@ -122,6 +123,81 @@ void main() {
     await _away(t);
     await press(t, find.bySemanticsLabel('Clear the search'));
     expect(find.text('Mum'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('looked for in one kind but saved in another: said so, never offered again; its @name found as typed', (t) async {
+    phone(t, 1240);
+    await _open(t, _api());
+    final box = find.bySemanticsLabel('Find a saved thing by name');
+    await press(t, find.text('Accounts'));
+    await typeIn(t, box, 'mum');
+    expect(find.text('Nothing called “mum” in Accounts'), findsOneWidget);
+    expect(find.text('Save @mum'), findsNothing);
+    await press(t, find.text('Look in everything'));
+    expect(find.text('Mum'), findsOneWidget);
+    await typeIn(t, box, '@Price List');
+    expect(find.text('Price list'), findsOneWidget);
+    expect(find.textContaining('Nothing called'), findsNothing);
+    await drain(t);
+  });
+
+  testWidgets('the last one removed while looking for it: the page is as with nothing saved', (t) async {
+    phone(t, 1240);
+    final things = [_things.firstWhere((x) => x['name'] == 'mum')];
+    final api = _api(things);
+    api.routes['DELETE /v1/saved/p1'] = (_) {
+      things.clear();
+      return {'name_back': <Object>[]};
+    };
+    await _open(t, api);
+    await typeIn(t, find.bySemanticsLabel('Find a saved thing by name'), 'mum');
+    expect(find.text('Make a kind'), findsNothing);
+    await press(t, find.text('Mum'));
+    await press(t, find.text('Remove'));
+    await press(t, find.text('Remove').last);
+    await settle(t);
+    expect(find.text('Nothing saved yet'), findsOneWidget);
+    expect(find.text('Make a kind'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('a text’s count moves as it is typed; the banks not loaded: why stays said, a press on Bank asks again', (t) async {
+    phone(t, 1240);
+    final api = _api();
+    final banks = api.routes['GET /v1/banks']!;
+    var down = true;
+    api.routes['GET /v1/banks'] = (r) => down ? answer({'error': 'The bank list did not answer just now.'}, 502) : banks(r);
+    await _open(t, api);
+    await press(t, find.text('Save something'));
+    await press(t, find.text('A text'));
+    expect(find.text('0 of 4,000'), findsOneWidget);
+    await typeIn(t, field('The text'), 'Rice');
+    expect(find.text('4 of 4,000'), findsOneWidget);
+    await _away(t);
+
+    await press(t, find.text('Save something'));
+    await press(t, find.text('A bank account'));
+    expect(find.text('The bank list did not answer just now.'), findsOneWidget);
+    await typeIn(t, field('Name to call it up by'), 'bayo');
+    expect(find.text('The bank list did not answer just now.'), findsOneWidget);
+    down = false;
+    await press(t, find.text('Load the banks again'));
+    expect(find.text('The bank list did not answer just now.'), findsNothing);
+    await press(t, find.text('Choose the bank'));
+    expect(find.text('Zenith Bank'), findsWidgets);
+    await drain(t);
+  });
+
+  testWidgets('an own kind’s thing whose kind did not load: what is known of it, and Change says why not', (t) async {
+    phone(t, 1240);
+    final api = _api();
+    api.routes['GET /v1/saved-kinds'] = (_) => answer({'error': 'down'}, 500);
+    await _open(t, api);
+    await press(t, find.text('Delivery van'));
+    expect(find.text('LND 123 XY · 3 Mar 2027'), findsOneWidget);
+    await press(t, find.text('Change'));
+    expect(find.text('Its kind did not load: try again'), findsOneWidget);
     await drain(t);
   });
 

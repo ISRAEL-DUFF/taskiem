@@ -1004,6 +1004,8 @@ class _PayrollApproveSheetState extends State<PayrollApproveSheet> with TkSendin
           },
         ]),
         const TkOpenLine(dashed: true),
+        if (c.mine && c.onlyApprover == true)
+          TkCallout(leading: TkSquare('b-person', color: TkLook.of(context).teal), title: 'You asked for this', sub: 'You’re the only approver, so you can approve it yourself.', subLines: 3, color: TkLook.of(context).teal),
         if (sent != null)
           PayrollCodeStep(boxKey: const ValueKey('payroll-approve-code'), sentTo: sent.sentTo, safer: sent.safer, code: _code, wrong: error, onChanged: () => setState(() => error = null))
         else
