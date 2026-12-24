@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **VT1 to VT11 are built** (24 December 2026, [voice §40](voice.md#40-what-was-said-before-it-is-recorded-as-built-vt1) to [§50](voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). VT9 is still to be measured with a real model, and VT10's speech service to be chosen on recordings of real people; VT11 has no real figures until it is in use; VT12 is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1 to VT12 are built** (24 December 2026, [voice §40](voice.md#40-what-was-said-before-it-is-recorded-as-built-vt1) to [§51](voice.md#51-yoruba-hausa-and-igbo-as-built-vt12)). VT9 is still to be measured with a real model, and VT10's speech service to be chosen on recordings of real people; VT11 has no real figures until it is in use; VT12's words are drafts until native speakers have checked them. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 
@@ -227,7 +227,9 @@ As built: [voice.md §50](voice.md#50-speed-and-how-it-does-in-real-use-as-built
 
 Time from the end of speaking to the line on screen, in parts (upload, hearing, reading), as a middle and a slowest-in-20 figure. Counts, never words: undone, corrected, asked, not read, by area and language. A page for the team. It can start any time.
 
-### VT12: languages
+### VT12: languages: built as drafts, not checked
+
+As built: [voice.md §51](voice.md#51-yoruba-hausa-and-igbo-as-built-vt12). It reads 26 of 60 sentences it had never seen, and always waits for a tap. Still to do: native speakers' checks (N4, with `go run ./tools/voicesheet`), clips in each language, and §7.
 
 VT1 to VT8's words in Yoruba, Hausa and Igbo, checked by native speakers, then clips in each. A language is *beta* until it passes §7.
 

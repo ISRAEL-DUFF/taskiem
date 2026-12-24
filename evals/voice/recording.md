@@ -8,6 +8,8 @@ How to collect the recordings that choose the speech service (VT10, [voice.md](.
 - On their own phone. Half in a quiet room; half in the shop, the market, or beside a generator.
 - The phone's own recorder is fine (M4A). Also have a few people send five of theirs as WhatsApp voice notes and save those files (OGG), since WhatsApp's sound is different.
 
+**Yoruba, Hausa and Igbo** (VT12): the same again for each, 10 speakers with 20 recordings, from different places (Hausa from Kano and from the south, Igbo from Anambra, Imo and Enugu, Yoruba from Lagos, Ibadan and Ekiti). Ask them to speak as they do in the shop, with English words where they use them. Someone who speaks the language writes down `said`, with tone marks and dots if they can. Do these after the native speaker's check of the words.
+
 ## Consent
 
 Read this to each person, and have them sign it or say yes in a first recording:

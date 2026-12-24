@@ -1180,6 +1180,26 @@ func sold(items []stock.Item) []stock.Item {
 	return out
 }
 
+// saleBuyerRe is who a sale paid for was to, after what was sold or its
+// price; saleBuyerFirstRe, before ("sold Chidi 2 rice").
+var (
+	saleBuyerRe      = regexp.MustCompile(`(?i)\s+to\s+[\p{L}'’-]+(?:\s+[\p{L}'’-]+){0,2}?(\s*,|\s+(?:for|at|cash|transfer|pos|by|₦?\d)|$)`)
+	saleBuyerFirstRe = regexp.MustCompile(`(?i)^(?:to\s+)?[\p{L}'’-]+(?:\s+[\p{L}'’-]+)?\s+(\d.*)$`)
+)
+
+// saleBuyer is a sale's words without who it was to; as they are when they
+// name no one.
+func saleBuyer(args string) string {
+	args = strings.TrimSpace(args)
+	if at := saleBuyerRe.FindStringSubmatchIndex(args); at != nil {
+		return strings.TrimSpace(args[:at[0]] + args[at[2]:])
+	}
+	if m := saleBuyerFirstRe.FindStringSubmatch(args); m != nil {
+		return m[1]
+	}
+	return args
+}
+
 // saleSaid reads a sale's words as the catalogue has its items: a size
 // written out with a comma ("2 Air Max 90 – 42, Black") is one item, not
 // two; and a number after a product sold in sizes that is one of its
@@ -1194,6 +1214,16 @@ func saleSaid(args string, items []stock.Item) (stock.Sold, bool) {
 			}
 		}
 		return len(sd.Items) > 0
+	}
+	// Whom it was sold to is no part of the thing's name: "2 rice to Chidi
+	// 90,000" is 2 rice, when the business sells rice and no "rice to
+	// Chidi".
+	if !ok || !exact(said) {
+		if rest := saleBuyer(args); rest != args {
+			if without, ok2 := stock.ParseSale(rest); ok2 && exact(without) {
+				said, ok, args = without, true, rest
+			}
+		}
 	}
 	if ok && strings.Contains(args, ",") && !exact(said) {
 		if joined, ok2 := stock.ParseSale(strings.ReplaceAll(args, ",", " ")); ok2 && exact(joined) {

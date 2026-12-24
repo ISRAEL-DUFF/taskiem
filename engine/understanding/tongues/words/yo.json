@@ -1,0 +1,1111 @@
+{
+  "language": "yo",
+  "reviewed": false,
+  "reviewers": [],
+  "status": "DRAFT, NOT REVIEWED. Written without a native speaker, and checked only against public pages; do not treat as accurate until reviewed (docs/languages.md).",
+  "numbers": {
+    "units": {
+      "ọ̀kan": 1,
+      "mọ́kàn": 1,
+      "oókàn": 1,
+      "èjì": 2,
+      "méjì": 2,
+      "eéjì": 2,
+      "ẹ̀tà": 3,
+      "mẹ́tà": 3,
+      "ẹẹ́tà": 3,
+      "ẹ̀rìn": 4,
+      "mẹ́rìn": 4,
+      "ẹẹ́rìn": 4,
+      "àrún": 5,
+      "márùn": 5,
+      "aárùn": 5
+    },
+    "tens": {
+      "lógún": 20,
+      "lọ́gbọ̀n": 30,
+      "lógójì": 40,
+      "láàádọ́ta": 50,
+      "lọ́gọ́ta": 60,
+      "láàádọ́rin": 70,
+      "lọ́gọ́rin": 80,
+      "láàádọ́rùn-ún": 90,
+      "láàádọ́rùn": 90,
+      "lọ́gọ́rùn-ún": 100,
+      "lọ́gọ́rùn": 100,
+      "lọ́gọ́fà": 120,
+      "lógóje": 140,
+      "láàádọ́jọ": 150
+    },
+    "words": {
+      "òdo": 0,
+      "kan": 1,
+      "ọ̀kan": 1,
+      "mẹ́ní": 1,
+      "ẹyọkan": 1,
+      "méjì": 2,
+      "èjì": 2,
+      "mẹ́ta": 3,
+      "ẹ̀ta": 3,
+      "mẹ́rin": 4,
+      "ẹ̀rin": 4,
+      "márùn-ún": 5,
+      "márùn": 5,
+      "àrún": 5,
+      "mẹ́fà": 6,
+      "ẹ̀fà": 6,
+      "méje": 7,
+      "èje": 7,
+      "mẹ́jọ": 8,
+      "ẹ̀jọ": 8,
+      "mẹ́sàn-án": 9,
+      "mẹ́sàn": 9,
+      "ẹ̀sán": 9,
+      "mẹ́wàá": 10,
+      "mẹ́wa": 10,
+      "mọ́kànlá": 11,
+      "ọ̀kànlá": 11,
+      "méjìlá": 12,
+      "èjìlá": 12,
+      "mẹ́tàlá": 13,
+      "ẹ̀tàlá": 13,
+      "mẹ́rìnlá": 14,
+      "ẹ̀rìnlá": 14,
+      "mẹ́ẹ̀ẹ́dógún": 15,
+      "ẹ̀ẹ́dógún": 15,
+      "ogún": 20,
+      "mẹ́ẹ̀ẹ́dọ́gbọ̀n": 25,
+      "ẹ̀ẹ́dọ́gbọ̀n": 25,
+      "ọgbọ̀n": 30,
+      "ogójì": 40,
+      "àádọ́ta": 50,
+      "ọgọ́ta": 60,
+      "àádọ́rin": 70,
+      "ọgọ́rin": 80,
+      "àádọ́rùn-ún": 90,
+      "àádọ́rùn": 90,
+      "ọgọ́rùn-ún": 100,
+      "ọgọ́rùn": 100,
+      "ọgọ́fà": 120,
+      "ogóje": 140,
+      "àádọ́jọ": 150,
+      "ọgọ́jọ": 160,
+      "ọgọ́sàn-án": 180,
+      "igba": 200,
+      "àádọ́talénígba": 250,
+      "ọ̀ọ́dúnrún": 300,
+      "irínwó": 400,
+      "ẹ̀ẹ́dẹ́gbẹ̀ta": 500,
+      "ẹgbẹ̀ta": 600,
+      "ẹ̀ẹ́dẹ́gbẹ̀rin": 700,
+      "ẹgbẹ̀rin": 800,
+      "ẹ̀ẹ́dẹ́gbẹ̀rún": 900,
+      "ẹgbẹ̀ẹ́dógún": 3000,
+      "ẹ̀ẹ́dẹ́gbàajì": 3000,
+      "ẹgbàajì": 4000,
+      "ẹ̀ẹ́dẹ́gbàáta": 5000,
+      "ẹgbàáta": 6000,
+      "ẹgbàárin": 8000,
+      "ẹgbàárùn-ún": 10000,
+      "ẹgbàáwàá": 20000
+    },
+    "parts": {
+      "and": [
+        "àti",
+        "lé"
+      ],
+      "thousand": [
+        "ẹgbẹ̀rún"
+      ],
+      "two thousand": [
+        "ẹgbàá",
+        "ẹgbẹ̀wá"
+      ],
+      "twenty thousand": [
+        "ọ̀kẹ́"
+      ],
+      "million": [
+        "mílíọ̀nù",
+        "miliọnu"
+      ],
+      "half": [
+        "ààbọ̀"
+      ],
+      "times": [
+        "lọ́nà"
+      ],
+      "naira": [
+        "náírà"
+      ]
+    },
+    "also": [
+      "igba"
+    ]
+  },
+  "units": {
+    "bucket": [
+      "bokiti",
+      "bọ́kẹ́ẹ̀tì"
+    ],
+    "yard": [
+      "yáàdì"
+    ],
+    "bag": [
+      "àpò"
+    ],
+    "carton": [
+      "páálí",
+      "káàtọ̀nù",
+      "kátọ̀nù"
+    ],
+    "mudu": [
+      "mọ́dù"
+    ],
+    "congo": [
+      "kóńgò"
+    ],
+    "bottle": [
+      "ìgò"
+    ],
+    "crate": [
+      "kírétì"
+    ],
+    "tin": [
+      "agolo"
+    ]
+  },
+  "things": {
+    "cement": [
+      "símẹ́ǹtì",
+      "simenti"
+    ],
+    "battery": [
+      "bátìrì"
+    ],
+    "torch": [
+      "tọ́ọ̀ṣì"
+    ],
+    "paint": [
+      "paint"
+    ],
+    "broom": [
+      "ìgbálẹ̀"
+    ],
+    "waste": [
+      "ìdọ̀tí",
+      "owó ìdọ̀tí"
+    ],
+    "security": [
+      "ọlọ́dẹ",
+      "owó ọlọ́dẹ",
+      "owó security",
+      "ọlọ́dẹ tó ń ṣọ́ ọjà"
+    ],
+    "porter": [
+      "alábàárù"
+    ],
+    "carpenter": [
+      "káfíńtà"
+    ],
+    "tailor": [
+      "télọ̀"
+    ],
+    "market levy": [
+      "owó ọjà",
+      "owó association"
+    ],
+    "park levy": [
+      "àwọn agbèrò",
+      "agbèrò"
+    ],
+    "permit": [
+      "owó permit"
+    ],
+    "lunch": [
+      "oúnjẹ ọ̀sán"
+    ],
+    "electrician": [
+      "oníná"
+    ],
+    "candle": [
+      "àbẹ́là"
+    ],
+    "rice": [
+      "ìrẹsì",
+      "ráìsì"
+    ],
+    "garri": [
+      "gààrí",
+      "gàrí"
+    ],
+    "beans": [
+      "ẹ̀wà"
+    ],
+    "yam": [
+      "iṣu"
+    ],
+    "onions": [
+      "àlùbọ́sà"
+    ],
+    "pepper": [
+      "ata"
+    ],
+    "salt": [
+      "iyọ̀"
+    ],
+    "sugar": [
+      "ṣúgà"
+    ],
+    "bread": [
+      "búrẹ́dì"
+    ],
+    "eggs": [
+      "ẹyin"
+    ],
+    "palm oil": [
+      "epo pupa"
+    ],
+    "water": [
+      "omi"
+    ],
+    "clothes": [
+      "aṣọ"
+    ],
+    "shoes": [
+      "bàtà"
+    ],
+    "soft drink": [
+      "ọtí dídùn"
+    ],
+    "meat": [
+      "ẹran"
+    ],
+    "fish": [
+      "ẹja"
+    ],
+    "yam flour": [
+      "èlùbọ́"
+    ],
+    "maize": [
+      "àgbàdo"
+    ],
+    "groundnuts": [
+      "ẹ̀pà"
+    ],
+    "milk": [
+      "wàrà"
+    ],
+    "soap": [
+      "ọṣẹ"
+    ],
+    "oil": [
+      "òróró"
+    ],
+    "medicine": [
+      "oògùn"
+    ],
+    "books": [
+      "ìwé"
+    ],
+    "salary": [
+      "owó oṣù",
+      "owó iṣẹ́"
+    ],
+    "tax": [
+      "owó orí"
+    ],
+    "phone credit": [
+      "owó fóònù",
+      "káàdì"
+    ],
+    "fuel": [
+      "epo",
+      "epo bẹntiróòlù",
+      "epo ọkọ̀"
+    ],
+    "generator fuel": [
+      "epo jẹnẹrétọ̀",
+      "epo generator"
+    ],
+    "generator": [
+      "jẹnẹrétọ̀"
+    ],
+    "light bill": [
+      "owó iná",
+      "owó iná mọ̀nàmọ́ná",
+      "owó nepa",
+      "iná"
+    ],
+    "transport": [
+      "owó ọkọ̀",
+      "ọkọ̀",
+      "wọ ọkọ̀",
+      "owó mọ́tò",
+      "owó transport"
+    ],
+    "rent": [
+      "owó ilé",
+      "owó rent"
+    ],
+    "shop rent": [
+      "owó ṣọ́ọ̀bù",
+      "owó shop"
+    ],
+    "food": [
+      "oúnjẹ",
+      "owó oúnjẹ"
+    ],
+    "staff": [
+      "àwọn ọmọ iṣẹ́",
+      "ọmọ iṣẹ́",
+      "àwọn òṣìṣẹ́"
+    ],
+    "repair": [
+      "wọ́n tún",
+      "àtúnṣe",
+      "mo tún",
+      "a tún"
+    ],
+    "mechanic": [
+      "mẹkáníìkì"
+    ],
+    "goods": [
+      "ọjà"
+    ]
+  },
+  "words": {
+    "sold": [
+      "la pa",
+      "ló tà",
+      "ti tà",
+      "ti lọ",
+      "ti tà tán",
+      "a pa",
+      "mo pa",
+      "mo ti pa",
+      "mo ta",
+      "mo tà fún",
+      "a tà fún",
+      "mo ti tà á",
+      "ni a ta",
+      "ni a tà",
+      "wọ́n ta",
+      "ọmọ mi ta",
+      "mo rí tà",
+      "a ta",
+      "mo ti ta",
+      "a ti ta",
+      "mo ṣẹ̀ṣẹ̀ ta",
+      "a ṣẹ̀ṣẹ̀ ta",
+      "ni mo ta",
+      "ti mo ta",
+      "ti a ta",
+      "la ta",
+      "mo tà á"
+    ],
+    "bought": [
+      "ló rà á",
+      "ló ra",
+      "wá ra lọ́wọ́ wa",
+      "tó rà",
+      "rà",
+      "ti rà",
+      "ṣẹ̀ṣẹ̀ rà",
+      "ló rà",
+      "wá rà"
+    ],
+    "i_bought": [
+      "ni mo ra á",
+      "mo ra",
+      "mo fowó ra",
+      "a ti lọ ra",
+      "mo rà á",
+      "a ra",
+      "mo ti ra",
+      "a ti ra",
+      "mo ṣẹ̀ṣẹ̀ ra",
+      "mo lọ ra",
+      "a lọ ra",
+      "ti mo ra",
+      "ni mo ra"
+    ],
+    "spent": [
+      "ná mi",
+      "ná mi ní",
+      "ná wa ní",
+      "ti gba owó",
+      "wá gba owó",
+      "ti wá gba owó",
+      "ti gba owó ẹ̀",
+      "ti gba owó rẹ̀",
+      "ni mo dá",
+      "mo dá",
+      "ni mo dá fún",
+      "mo ná",
+      "mo san owó ọkọ̀",
+      "ó ná wa",
+      "ó gbà mí",
+      "ó gba",
+      "mo fowó",
+      "a fowó",
+      "mo ti fi",
+      "a ti fi",
+      "a ná",
+      "mo ti ná",
+      "a ti ná",
+      "ti mo ná",
+      "ti a ná",
+      "ni mo ná",
+      "la ná",
+      "mo náwó",
+      "a náwó",
+      "a ti náwó",
+      "mo fi",
+      "a fi",
+      "ó ná mi"
+    ],
+    "i_paid": [
+      "mo san",
+      "a san",
+      "mo ti san",
+      "a ti san",
+      "ti mo san",
+      "ti a san",
+      "mo sanwó",
+      "a sanwó",
+      "mo fún",
+      "a fún"
+    ],
+    "paid": [
+      "ti settle",
+      "ti pay",
+      "wọ́n ti pay",
+      "ló wá san",
+      "wá san",
+      "ti sanwó tán",
+      "wọ́n fi san",
+      "ni wọ́n fi san",
+      "ti wá san",
+      "sanwó lẹ́sẹ̀kẹsẹ̀",
+      "san",
+      "ti san tán",
+      "san tán",
+      "san díẹ̀",
+      "san padà",
+      "mú wá",
+      "ti mú wá",
+      "kó wá san",
+      "mú owó wá",
+      "ti san",
+      "sanwó",
+      "ti sanwó",
+      "san án",
+      "san an",
+      "ló san",
+      "ti dá",
+      "dá",
+      "fi san",
+      "ti san gbogbo"
+    ],
+    "sent_me": [
+      "ránṣẹ́",
+      "ránṣẹ́ sí mi",
+      "ránṣẹ́ sí wa",
+      "ránṣẹ́ fún mi",
+      "fún mi",
+      "fún wa",
+      "fún mi ní",
+      "fún wa ní",
+      "ó sì fún mi ní",
+      "transfer fún mi"
+    ],
+    "i_got": [
+      "mo gba",
+      "a gba",
+      "mo ti gba",
+      "a ti gba",
+      "a rí",
+      "a ti rí",
+      "mo rí",
+      "mo ti rí"
+    ],
+    "got": [
+      "wọ́n já",
+      "wọ́n já kalẹ̀",
+      "ti dé",
+      "ti kó wá",
+      "ti gbé wá",
+      "=wọlé dé",
+      "já ọjà",
+      "dé",
+      "=wá",
+      "kó wá",
+      "gbé wá"
+    ],
+    "took": [
+      "gba",
+      "mú lọ",
+      "kó lọ",
+      "gbé lọ",
+      "ti gbé lọ",
+      "ti kó lọ",
+      "ti gba",
+      "=kó",
+      "ko ọjà",
+      "gbé",
+      "ti gbé",
+      "mú",
+      "ti kó"
+    ],
+    "owes_me": [
+      "ti di",
+      "gbèsè tó jẹ mí",
+      "owó mi tó wà lọ́rùn",
+      "owó wa tó wà lọ́rùn",
+      "owó mi tó wà lọ́wọ́",
+      "balance tó kù lọ́wọ́",
+      "balance tó kù lọ́rùn",
+      "jẹ mí",
+      "jẹ wá",
+      "jẹ mí lówó",
+      "jẹ wá lówó",
+      "jẹ mí ní gbèsè",
+      "jẹ wá ní gbèsè",
+      "jẹ mí ní",
+      "tó jẹ mí",
+      "tó jẹ",
+      "tí ó jẹ mí",
+      "ṣì jẹ mí",
+      "ṣì jẹ wá",
+      "ń jẹ mí",
+      "ó jẹ mí",
+      "ó jẹ wá",
+      "owó tó jẹ mí",
+      "owó tó jẹ",
+      "owó wa wà lọ́wọ́",
+      "owó mi wà lọ́wọ́",
+      "owó mi wà lọ́rùn",
+      "owó wa wà lọ́rùn",
+      "mo yá",
+      "a yá",
+      "tó yá lọ́wọ́ wa",
+      "tó yá lọ́wọ́ mi",
+      "owó tó yá lọ́wọ́ wa",
+      "owó tó yá lọ́wọ́ mi"
+    ],
+    "i_owe": [
+      "mo jẹ",
+      "a jẹ",
+      "tí mo jẹ",
+      "tí a jẹ",
+      "gbèsè tí mo jẹ",
+      "mo ṣì jẹ",
+      "a ṣì jẹ",
+      "wà lọ́rùn mi",
+      "wà lọ́rùn wa",
+      "ṣì wà lọ́rùn mi",
+      "mo yá owó lọ́wọ́",
+      "mo yáwó"
+    ],
+    "spoilt": [
+      "ti le",
+      "ti ní kòkòrò",
+      "ní kòkòrò",
+      "bàjẹ́",
+      "dàánù",
+      "ti dàánù",
+      "da nù",
+      "jí",
+      "ti jí",
+      "jí gbé",
+      "ti bàjẹ́",
+      "jẹrà",
+      "ti jẹrà",
+      "sọnù",
+      "ti sọnù",
+      "a pàdánù",
+      "mo pàdánù",
+      "eku ti jẹ",
+      "eku jẹ",
+      "ti fọ́",
+      "fọ́",
+      "wọ́n jí"
+    ],
+    "left": [
+      "ló kù lọ́rùn",
+      "kù",
+      "ni ó kù",
+      "ni ó ṣẹ́ kù",
+      "ló ṣẹ́ kù",
+      "tó ṣẹ́ kù",
+      "ló kù",
+      "tó kù",
+      "ó kù",
+      "tí ó kù",
+      "ṣì kù",
+      "ṣẹ́ kù",
+      "ṣẹ́kù",
+      "ti kù"
+    ],
+    "counted": [
+      "mo ka",
+      "mo ka ọjà",
+      "a ka ọjà",
+      "kíkà",
+      "a ka",
+      "mo ṣẹ̀ṣẹ̀ ka",
+      "mo ti ka",
+      "a ti ka",
+      "mo kà á",
+      "mo ṣẹ̀ṣẹ̀ kà á"
+    ],
+    "not": [
+      "kò wọlé",
+      "=ò wọlé",
+      "ò wọlé",
+      "=kò",
+      "=ò",
+      "n kò",
+      "mi ò",
+      "mi ò ní",
+      "a ò",
+      "a kò",
+      "wọn ò",
+      "wọn kò",
+      "kò ní",
+      "ẹ ò",
+      "kì í",
+      "=má",
+      "bẹ́ẹ̀ kọ́",
+      "ko ta",
+      "ko ra",
+      "ko san",
+      "ko na",
+      "ko gba",
+      "ko si",
+      "ko tii",
+      "ko ti",
+      "ko ni",
+      "ko tíì ta",
+      "o tíì",
+      "a ò tíì",
+      "a kò tíì",
+      "mi ò tíì",
+      "kò tí ì",
+      "ò tí ì"
+    ],
+    "not_paid": [
+      "òun máa sanwó",
+      "ló máa san",
+      "ìparí oṣù ló máa san",
+      "ìparí oṣù ló máa sanwó",
+      "kò fún mi lówó",
+      "kò fún wa lówó",
+      "kò tíì fún mi lówó",
+      "kò tíì san",
+      "kò tí ì san",
+      "ko ti san",
+      "ò tíì san",
+      "ó tíì san",
+      "tí kò tíì san",
+      "kò san owó rẹ̀",
+      "kò tíì san owó rẹ̀",
+      "kò tíì san án",
+      "kò tíì sanwó",
+      "kò tí ì sanwó",
+      "kò sanwó",
+      "kò san",
+      "ó máa dá a padà",
+      "ó máa san tó bá yá",
+      "á san tó bá yá"
+    ],
+    "will": [
+      "mo ń gbèrò",
+      "à ń gbèrò",
+      "ń gbèrò",
+      "a fẹ́",
+      "máa",
+      "=màá",
+      "yóò",
+      "=á",
+      "=á ta",
+      "=á ra",
+      "=á san",
+      "fẹ́",
+      "=ọ̀la",
+      "=lọ́la",
+      "à ń lọ",
+      "mo ń lọ",
+      "ọjọ́ iwájú"
+    ],
+    "if": [
+      "bá",
+      "tó bá",
+      "tí ó bá",
+      "bí ó bá",
+      "ká ní",
+      "bí"
+    ],
+    "nearly": [
+      "díẹ̀ ló kù kí",
+      "díẹ̀ báyìí ló kù kí",
+      "ó ku díẹ̀ kí",
+      "díẹ̀ ló kù"
+    ],
+    "doubt": [
+      "=ko",
+      "=ma",
+      "=i"
+    ],
+    "does": [
+      "tà",
+      "rà á",
+      "ná"
+    ],
+    "he": [
+      "=o"
+    ],
+    "asks": [
+      "mo fẹ́ mọ iye tí",
+      "mo fẹ́ mọ iye",
+      "mo fẹ́ mọ",
+      "dárúkọ",
+      "=ṣé",
+      "ǹjẹ́",
+      "ṣe a",
+      "ṣe o",
+      "ṣe ẹ",
+      "ṣe mo",
+      "ṣe wọ́n",
+      "hàn mí",
+      "sọ fún mi"
+    ],
+    "how_much": [
+      "báwo lọjà ṣe lọ",
+      "èló",
+      "èló ni",
+      "èló ló",
+      "eélòó",
+      "kí ni",
+      "kí ló"
+    ],
+    "how_many": [
+      "mélòó",
+      "mélòó ni",
+      "mélòó ló"
+    ],
+    "who": [
+      "ta ni",
+      "ta ló",
+      "tani",
+      "taló",
+      "àwọn wo",
+      "àwọn wo ló"
+    ],
+    "who_owes_me": [
+      "àwọn oníbàárà tí kò tíì sanwó",
+      "àwọn tí kò tíì sanwó",
+      "àwọn tí kò tíì san",
+      "àwọn onígbèsè",
+      "ta ló jẹ mí",
+      "ta ló jẹ wá",
+      "ta ló jẹ mí lówó",
+      "ta ni ó jẹ mí",
+      "àwọn tó jẹ mí",
+      "àwọn tó jẹ wá",
+      "àwọn tó jẹ mí lówó",
+      "àwọn tó jẹ wá ní gbèsè",
+      "àwọn tó jẹ mí ní gbèsè",
+      "àwọn wo ló jẹ mí",
+      "àwọn wo ló jẹ mí lówó",
+      "àwọn tí ó jẹ mí",
+      "àwọn onígbèsè mi"
+    ],
+    "whom_i_owe": [
+      "ta ni mo jẹ",
+      "àwọn tí mo jẹ",
+      "èló ni mo jẹ",
+      "èló ni a jẹ"
+    ],
+    "price": [
+      "èló la ń ta",
+      "èló ni a ń ta",
+      "èló ni mo ń ta",
+      "iye owó",
+      "iye"
+    ],
+    "money_in": [
+      "ló wọlé",
+      "wọlé",
+      "owó tó wọlé",
+      "tó wọlé"
+    ],
+    "each": [
+      "ikọ̀ọ̀kan",
+      "ẹyọ kan jẹ́",
+      "lẹ́yọ kan",
+      "lẹ́yọ",
+      "ọ̀kọ̀ọ̀kan",
+      "kọ̀ọ̀kan",
+      "ní ọ̀kọ̀ọ̀kan",
+      "ẹyọ kọ̀ọ̀kan"
+    ],
+    "in_all": [
+      "lápapọ̀",
+      "àpapọ̀",
+      "gbogbo rẹ̀",
+      "gbogbo ẹ̀",
+      "gbogbo owó rẹ̀",
+      "gbogbo wọn"
+    ],
+    "cash": [
+      "kásì",
+      "owó lọ́wọ́"
+    ],
+    "transfer": [
+      "transfer ti wọlé",
+      "alert ti wọlé",
+      "mo ti rí alert",
+      "mo rí alert",
+      "transfer wọlé",
+      "alert",
+      "tiransifa",
+      "ṣe transfer"
+    ],
+    "credit": [
+      "láwìn",
+      "àwìn",
+      "ní àwìn",
+      "gbàwìn"
+    ],
+    "money": [
+      "owó",
+      "owó rẹ̀",
+      "owó ẹ̀"
+    ],
+    "debt": [
+      "gbogbo nǹkan tó jẹ",
+      "gbogbo ohun tó jẹ",
+      "gbèsè ọkọ rẹ̀",
+      "nǹkan tó jẹ",
+      "gbèsè",
+      "gbèsè rẹ̀",
+      "gbèsè ẹ̀",
+      "nínú gbèsè",
+      "owó tó wà lọ́rùn rẹ̀",
+      "tó wà lọ́rùn rẹ̀",
+      "gbogbo gbèsè rẹ̀"
+    ],
+    "sales": [
+      "ọjà tí mo tà",
+      "ọjà tí a tà",
+      "títà"
+    ],
+    "spending": [
+      "ìnáwó",
+      "owó tí mo ná",
+      "owó tí a ná"
+    ],
+    "fees": [
+      "owó ilé-ìwé",
+      "owó ilé ìwé",
+      "owó iléèwé"
+    ],
+    "to": [
+      "fún",
+      "sí orúkọ",
+      "sí",
+      "ní orúkọ"
+    ],
+    "for": [
+      "lórí",
+      "torí",
+      "nítorí"
+    ],
+    "from": [
+      "lọ́wọ́",
+      "láti ọ̀dọ̀",
+      "láti ọwọ́",
+      "lọ́dọ̀",
+      "gbà lọ́wọ́"
+    ],
+    "and": [
+      "àti",
+      "pẹ̀lú"
+    ],
+    "someone": [
+      "ẹnì kan",
+      "àwọn oníbàárà",
+      "hotel kan",
+      "oníbàárà kan",
+      "oníbàárà",
+      "oníbàárà wa",
+      "ìyá kan",
+      "ọkùnrin kan",
+      "obìnrin kan",
+      "customer kan"
+    ],
+    "parent": [
+      "bàbá",
+      "ìyá"
+    ],
+    "today": [
+      "láti àárọ̀",
+      "láàárọ̀ òní",
+      "lónìí",
+      "òní",
+      "láàárọ̀",
+      "láàárọ̀ yìí",
+      "láàárọ̀ yí"
+    ],
+    "yesterday": [
+      "lánàá",
+      "àná"
+    ],
+    "this_week": [
+      "lọ́sẹ̀ yìí",
+      "ní ọ̀sẹ̀ yìí",
+      "ọ̀sẹ̀ yìí"
+    ],
+    "this_month": [
+      "lóṣù yìí",
+      "ní oṣù yìí",
+      "oṣù yìí"
+    ],
+    "undo": [
+      "fagi lé e",
+      "fagilé e",
+      "fagilé",
+      "yọ ọ́ kúrò",
+      "pa á rẹ́",
+      "cancel ẹ̀"
+    ],
+    "hello": [
+      "ẹ káàárọ̀",
+      "ẹ káàrọ̀",
+      "káàárọ̀",
+      "káàrọ̀",
+      "ẹ káàsán",
+      "ẹ kú ìrọ̀lẹ́",
+      "ẹ káalẹ́",
+      "ẹ kú iṣẹ́",
+      "báwo ni",
+      "ẹ ṣeun",
+      "ẹ ṣé",
+      "o ṣeun",
+      "ó dàbọ̀"
+    ],
+    "filler": [
+      "mo",
+      "ó sì",
+      "mo sì",
+      "sì ti",
+      "ó sì ti",
+      "péré",
+      "ní garage",
+      "lórí shelf",
+      "lọ́rùn ẹ̀",
+      "lọ́rùn rẹ̀",
+      "láti pè",
+      "láti pè supplier",
+      "ó ní tó bá di",
+      "kò jẹ mí ní nǹkan kan",
+      "kò jẹ wá ní nǹkan kan",
+      "kò jẹ mí ní nǹkan kan mọ́",
+      "kò jẹ wá ní nǹkan kan mọ́",
+      "supplier",
+      "balance ẹ̀",
+      "balance rẹ̀",
+      "láti ṣọ́ọ̀bù",
+      "kalẹ̀",
+      "kí n",
+      "lọ́dọ̀ wa",
+      "fún lílo",
+      "lẹ́sẹ̀kẹsẹ̀",
+      "ẹyọ",
+      "nílé",
+      "wò",
+      "rárá",
+      "báyìí",
+      "nísisìyí",
+      "ṣùgbọ́n",
+      "àmọ́",
+      "sì",
+      "òun",
+      "un",
+      "ọwọ́",
+      "ẹ̀",
+      "oh",
+      "ooo",
+      "ilé ìtajà",
+      "níbí",
+      "ibí",
+      "gan an",
+      "gan",
+      "tuntun",
+      "owó rẹ̀ jẹ́",
+      "owó rẹ̀ ni",
+      "ẹ jẹ́ kí n sọ",
+      "mo fẹ́ sọ pé",
+      "jáde",
+      "dúró",
+      "torí náà",
+      "kọ sílẹ̀",
+      "sílẹ̀",
+      "ni owó rẹ̀",
+      "=ó",
+      "ni",
+      "ló",
+      "ti",
+      "tó",
+      "wọ́n",
+      "jẹ́",
+      "rẹ̀",
+      "náà",
+      "pé",
+      "ẹ jọ̀wọ́",
+      "jọ̀wọ́",
+      "nínú",
+      "tán",
+      "padà",
+      "gbogbo",
+      "ṣẹ̀ṣẹ̀",
+      "ṣe",
+      "fi",
+      "tún",
+      "mi",
+      "wa",
+      "yìí",
+      "yí",
+      "àwọn",
+      "ẹ kọ ọ́ pé",
+      "kọ ọ́",
+      "kọ ọ́ sílẹ̀",
+      "ẹ bá mi kọ ọ́ sílẹ̀ pé",
+      "bá mi kọ ọ́",
+      "bá mi kọ",
+      "ko gbèsè",
+      "=kọ",
+      "ni mo ṣe",
+      "lọ́wọ́ mi",
+      "lọ́wọ́ wa",
+      "ṣọ́ọ̀bù",
+      "sínú",
+      "lọ sí ọjà",
+      "sí ọjà",
+      "sí ṣọ́ọ̀bù",
+      "láti kó ọjà wá",
+      "nínú ṣọ́ọ̀bù",
+      "kankan",
+      "lọ",
+      "kó ọjà wá sí ṣọ́ọ̀bù",
+      "láti",
+      "ọjà tuntun",
+      "lọ́sẹ̀ tó ń bọ̀",
+      "tọ́ọ̀mù yìí",
+      "a ò lè tà á mọ́",
+      "gbà",
+      "omi ló wọ inú rẹ̀"
+    ]
+  }
+}

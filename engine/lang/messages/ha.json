@@ -2944,6 +2944,16 @@
       "text": "Don Allah ka rubuta amsarka: saƙon murya don fara sabon abu ne kawai.",
       "reviewed": false
     },
+    "voice.read_as": {
+      "text": "Na karanta wannan a matsayin “{command}”. Har yanzu ina koyon {language}: a duba ko daidai ne.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note said in Yoruba, Hausa or Igbo: what Taskiem read it as, in its own English words, before it asks for a yes; {language} is the language's own name"
+    },
+    "voice.not_done": {
+      "text": "Kamar yadda na ji, abin bai faru ba tukuna, don haka ban rubuta komai ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The answer to a voice note of something that has not happened (a plan, a no, an if), or that asks whether it did, in Yoruba, Hausa or Igbo: nothing is recorded"
+    },
     "voice.took": {
       "text": "Na ɗauki “{heard}” a matsayin {name}.",
       "reviewed": false,

@@ -93,7 +93,24 @@ func spokenReps(text string) []spokenRep {
 			i = end + 1
 			continue
 		}
-		if n, end, ok := spokenAmount(lower, between, i, len(words), spokenBare(text[:words[i][0]])); ok {
+		bare := spokenBare(text[:words[i][0]])
+		if n, end, ok := spokenAmount(lower, between, i, len(words), bare); ok {
+			// "eleven thousand eleven thousand" is one number said twice,
+			// and "five thousand six thousand" two: no number has a second
+			// "thousand" once more has been said.
+			first := -1
+			for j := i; j <= end; j++ {
+				if _, scale := spokenScales[lower(j)]; !scale || lower(j) != "thousand" {
+					continue
+				}
+				if first >= 0 && j > first+1 {
+					if n1, end1, ok := spokenAmount(lower, between, i, first+1, bare); ok {
+						n, end = n1, end1
+					}
+					break
+				}
+				first = j
+			}
 			e := words[end][1]
 			// "five k", "fifty k": the k glued on, as typed.
 			if end+1 < len(words) && between(end, false) && lower(end+1) == "k" {

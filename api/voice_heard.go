@@ -345,10 +345,19 @@ func (s *Server) voiceNamesOf(ctx context.Context, c *chat, words string) (as st
 // chatHeard is a voice note's words as the chat reads them, with what to
 // say under its answer: a name taken for one that sounds like it, a figure
 // or a name the speech service was not sure of. The chat asks for a yes
-// before it records either way.
-func (s *Server) chatHeard(ctx context.Context, c *chat, words string, unsure []string) (as, say string) {
-	as = words
+// before it records either way. command is "" when what is said is all
+// there is to say.
+func (s *Server) chatHeard(ctx context.Context, c *chat, words string, unsure []string) (command, say string) {
 	var lines []string
+	// Said in Yoruba, Hausa or Igbo, where it is on (voice_tongues.go): in
+	// Taskiem's own words, which are said back.
+	as, read, stop := s.chatTongue(ctx, c, words)
+	if stop {
+		return "", read
+	}
+	if read != "" {
+		lines, words = append(lines, read), as
+	}
 	if got, took, which := s.voiceNamesOf(ctx, c, words); len(which) == 0 && len(took) > 0 {
 		as = got
 		for _, t := range took {

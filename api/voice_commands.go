@@ -908,6 +908,8 @@ type voiceSaid struct {
 	// AI is Taskiem's command of what the model read (voice_ai.go): what
 	// Yes does, and an answer completes.
 	AI string `json:"ai,omitempty"`
+	// Tongue is the language AI was read from (voice_tongues.go).
+	Tongue string `json:"tongue,omitempty"`
 	// AmountKobo: a payment asked about, how much it is.
 	AmountKobo int64 `json:"amount_kobo,omitempty"`
 	// PayAsk: what a payment waits for (pay_ask.go).
@@ -1423,7 +1425,7 @@ func (s *Server) voiceSortable(r *http.Request, tx pgx.Tx, id uuid.UUID, states 
 		if err != nil {
 			return j, err
 		}
-		j.found, j.asked, j.replies, j.ai = said.Found, said.Asked, said.Replies, said.AI
+		j.found, j.asked, j.replies, j.ai, j.tongue = said.Found, said.Asked, said.Replies, said.AI, lang.Tag(said.Tongue)
 		if follows == nil {
 			return j, nil
 		}
@@ -1605,10 +1607,10 @@ func (s *Server) voiceSortAndReadAs(w http.ResponseWriter, r *http.Request, word
 		j.follow = picked
 	}
 	if words != "" && !answered {
-		j.follow, j.replies, j.ai = nil, nil, "" // put right by hand: read from the start
+		j.follow, j.replies, j.ai, j.tongue = nil, nil, "", "" // put right by hand: read from the start
 	}
 	if r.Context().Value(voiceAsHeardKey{}) != nil {
-		j.ai, j.asSaid = "", true
+		j.ai, j.tongue, j.asSaid = "", "", true
 	}
 	j.asRead()
 	switch {
@@ -1982,6 +1984,11 @@ type voiceJob struct {
 	ai      string
 	picked  bool
 	aiTried bool
+	// tongue is the language ai was read from, by Taskiem's own words of
+	// it (voice_tongues.go); "" for none.
+	tongue lang.Tag
+	// unknown is a word of it that is in no list, said with the reading.
+	unknown string
 	// heardMs is how long the speech service took; readFrom, when reading
 	// the words started. Only of a command read as sent (voice_measure.go).
 	heardMs  *int
@@ -2124,6 +2131,7 @@ type voiceEnd struct {
 func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 	ctx = context.WithoutCancel(ctx)
 	voiceTookSay(&e, j.took)
+	voiceTongueSay(&e, j)
 	if e.state == "waiting" && e.action == "saved.add" {
 		e.line = voiceLines(e.line, 4) // what is saved, to check it was heard right
 	}
@@ -2199,7 +2207,7 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 				return err
 			}
 		}
-		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Found: e.found, Follow: e.follow, Asked: e.asked, Replies: e.replies, AI: e.ai, AmountKobo: e.payKobo, PayAsk: e.q.pay}); err != nil {
+		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Found: e.found, Follow: e.follow, Asked: e.asked, Replies: e.replies, AI: e.ai, Tongue: string(j.tongue), AmountKobo: e.payKobo, PayAsk: e.q.pay}); err != nil {
 			return err
 		}
 		// One that waited and this one takes the place of: nothing to do.
@@ -2320,6 +2328,14 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			return
 		}
 	}
+	// Said in Yoruba, Hausa or Igbo, where the business has it on (VT12,
+	// voice_tongues.go): read from here as Taskiem's command for it.
+	var several []string
+	if tj, segs, done := s.voiceTongue(ctx, j); done {
+		return
+	} else {
+		j, several = tj, segs
+	}
 	// Said about the last thing said (VT4, voice_follow.go): undone, put
 	// right, repeated.
 	if fj, end, done := s.voiceFollowing(ctx, j); done {
@@ -2336,7 +2352,11 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// the order said. Only as first heard: put right by hand or answered,
 	// a thing is read as it is.
 	if j.parts == 0 && j.follow == nil && j.ai == "" && j.by == uuid.Nil && !j.answered && !voiceNoteLead.MatchString(j.words) {
-		if segs := s.voiceSplit(ctx, j); len(segs) > 1 {
+		segs := several
+		if segs == nil {
+			segs = s.voiceSplit(ctx, j)
+		}
+		if len(segs) > 1 {
 			jobs, err := s.voiceMakeParts(ctx, j, segs)
 			if err == nil {
 				// Each thing its own time to be read (§28, VF7
@@ -2404,6 +2424,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	heard := j.words
 	if j.ai != "" {
 		j.words, end.ai = j.ai, j.ai
+		if j.tongue != "" {
+			heard = j.ai // what is looked for in the words is looked for in English
+		}
 	}
 	j.words = voiceToRead(j.words)
 	asFound := false

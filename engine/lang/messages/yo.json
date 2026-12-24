@@ -2944,6 +2944,16 @@
       "text": "Ẹ jọ̀wọ́ ẹ tẹ ìdáhùn yín: ohùn tí a gbà sílẹ̀ wà fún bíbẹ̀rẹ̀ nǹkan tuntun nìkan.",
       "reviewed": false
     },
+    "voice.read_as": {
+      "text": "Mo kà á sí “{command}”. Mo ṣì ń kọ́ {language}: ẹ yẹ̀ ẹ́ wò bóyá ó tọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note said in Yoruba, Hausa or Igbo: what Taskiem read it as, in its own English words, before it asks for a yes; {language} is the language's own name"
+    },
+    "voice.not_done": {
+      "text": "Gẹ́gẹ́ bí mo ṣe gbọ́ ọ, kò tíì ṣẹlẹ̀, nítorí náà mi ò kọ ohunkóhun sílẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The answer to a voice note of something that has not happened (a plan, a no, an if), or that asks whether it did, in Yoruba, Hausa or Igbo: nothing is recorded"
+    },
     "voice.took": {
       "text": "Mo gba “{heard}” sí {name}.",
       "reviewed": false,

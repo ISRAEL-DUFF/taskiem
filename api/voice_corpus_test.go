@@ -16,6 +16,7 @@ import (
 
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/ai"
+	"github.com/israel-duff/taskiem/engine/lang"
 	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
 )
 
@@ -39,6 +40,10 @@ type saidCase struct {
 		Lacks  []string `json:"lacks,omitempty"`
 	} `json:"want"`
 	Open string `json:"open,omitempty"`
+	// Means is a sentence of another language in English, Doubt what its
+	// writer was not sure of (evals/voice/README.md).
+	Means string `json:"means,omitempty"`
+	Doubt string `json:"doubt,omitempty"`
 }
 
 var saidStates = []string{"recorded", "held", "ready_to_pay", "waiting", "answered", "unsorted", "note", "nothing"}
@@ -160,21 +165,36 @@ func TestVoiceSaidGate(t *testing.T) {
 const voiceUnseenFloor = 27
 
 func TestVoiceSaidUnseen(t *testing.T) {
-	cases := loadSaid(t, "../evals/voice/holdout.jsonl")
+	saidUnseen(t, "../evals/voice/holdout.jsonl", voiceUnseenFloor)
+}
+
+// voiceLanguagesUnseenFloor is the same for the unseen sentences in
+// Yoruba, Hausa and Igbo (evals/voice/languages-holdout.jsonl).
+const voiceLanguagesUnseenFloor = 26
+
+func TestVoiceSaidLanguagesUnseen(t *testing.T) {
+	saidUnseen(t, "../evals/voice/languages-holdout.jsonl", voiceLanguagesUnseenFloor)
+}
+
+func saidUnseen(t *testing.T, path string, floor int) {
+	t.Helper()
+	cases := loadSaid(t, path)
 	var mu sync.Mutex
-	good := 0
+	good := map[string]int{}
+	all := 0
 	saidScore(t, cases, func(t *testing.T, c saidCase, v map[string]any) {
 		mu.Lock()
 		defer mu.Unlock()
 		if c.miss(v) == "" {
-			good++
+			good[c.Area]++
+			all++
 		} else if c.wrongRecord(v) {
 			t.Errorf("%s: in the books and should not be", c.ID)
 		}
 	})
-	t.Logf("unseen: %d of %d", good, len(cases))
-	if good < voiceUnseenFloor {
-		t.Errorf("the unseen sentences: %d right, %d before", good, voiceUnseenFloor)
+	t.Logf("unseen: %d of %d %v", all, len(cases), good)
+	if all < floor {
+		t.Errorf("the unseen sentences: %d right, %d before", all, floor)
 	}
 }
 
@@ -191,6 +211,9 @@ func saidWorldRead(t *testing.T, world, email string, model ai.Provider) (func(s
 	t.Helper()
 	none := strings.NewReplacer()
 	reads := func(srv *api.Server, env *rt.Env, o *client) {
+		if slices.Contains([]string{"yo", "ha", "ig"}, strings.SplitN(email, "-", 2)[0]) {
+			srv.Languages = &api.LanguageSettings{Enabled: []lang.Tag{lang.EN, lang.YO, lang.HA, lang.IG}}
+		}
 		if model == nil {
 			return
 		}
@@ -340,6 +363,12 @@ func TestVoiceSaidOffice(t *testing.T) { saidCorpus(t, "../evals/voice/office.js
 // What a school's own people say (evals/voice/school.jsonl, VT8): the
 // bursar, the head, the front desk.
 func TestVoiceSaidSchool(t *testing.T) { saidCorpus(t, "../evals/voice/school.jsonl") }
+
+// What is said in Yoruba, Hausa and Igbo (evals/voice/yo.jsonl, ha.jsonl,
+// ig.jsonl, VT12), where the three are turned on.
+func TestVoiceSaidYoruba(t *testing.T) { saidCorpus(t, "../evals/voice/yo.jsonl") }
+func TestVoiceSaidHausa(t *testing.T)  { saidCorpus(t, "../evals/voice/ha.jsonl") }
+func TestVoiceSaidIgbo(t *testing.T)   { saidCorpus(t, "../evals/voice/ig.jsonl") }
 
 func saidCorpus(t *testing.T, path string) {
 	t.Helper()

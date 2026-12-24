@@ -86,6 +86,16 @@ The provider is reached through the egress guard, to the configured host only. B
 
 The client was built from OpenAI's public speech-to-text guide and API reference (developers.openai.com: "Speech to text" and "Create transcription", read 8 October 2026), and the WhatsApp side from Meta's public Cloud API media documentation ("Retrieve media URL", "Download media"), under the [clean-room policy](clean-room-policy.md).
 
+## Checking what voice knows
+
+What voice reads in Yoruba, Hausa and Igbo ([voice §51](spec/voice.md#51-yoruba-hausa-and-igbo-as-built-vt12)) comes from word lists of its own, `engine/understanding/tongues/words/<language>.json`. They are drafts too. To have a native speaker check them, make them a sheet that opens in Excel or Google Sheets:
+
+```sh
+go run ./tools/voicesheet yo > yo.csv   # or ha, ig
+```
+
+It has the sentences voice is tested on, the numbers, every word and what Taskiem takes it to mean, and what Taskiem says back. They answer yes or no and write how people really say it. Ask them to start with the sentences, then the words for who owes whom. When their corrections are in, put their name and the date in the file's `"reviewers"`, set `"reviewed": true` and say so in `"status"`. A test refuses a reviewed list with no reviewer.
+
 ## Reviewing a language
 
 A native speaker of the language, ideally two who check each other, reviews it.

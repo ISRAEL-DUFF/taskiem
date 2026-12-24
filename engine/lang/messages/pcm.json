@@ -3049,6 +3049,16 @@
       "text": "Abeg type your answer: voice note na only to start new tin.",
       "reviewed": false
     },
+    "voice.read_as": {
+      "text": "Na “{command}” I hear for there. I still dey learn {language}: check am well.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note said in Yoruba, Hausa or Igbo: what Taskiem read it as, in its own English words, before it asks for a yes; {language} is the language's own name"
+    },
+    "voice.not_done": {
+      "text": "As I hear am, e never happen, so I no record anything.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The answer to a voice note of something that has not happened (a plan, a no, an if), or that asks whether it did, in Yoruba, Hausa or Igbo: nothing is recorded"
+    },
     "voice.took": {
       "text": "I take “{heard}” as {name}.",
       "reviewed": false,

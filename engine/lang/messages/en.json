@@ -3279,6 +3279,16 @@
       "reviewed": true,
       "context": "A voice note in the middle of something"
     },
+    "voice.read_as": {
+      "text": "I read that as “{command}”. I'm still learning {language}: check it is right.",
+      "reviewed": true,
+      "context": "Under the answer to a voice note said in Yoruba, Hausa or Igbo: what Taskiem read it as, in its own English words, before it asks for a yes; {language} is the language's own name"
+    },
+    "voice.not_done": {
+      "text": "That has not happened yet, as I heard it, so I recorded nothing.",
+      "reviewed": true,
+      "context": "The answer to a voice note of something that has not happened (a plan, a no, an if), or that asks whether it did, in Yoruba, Hausa or Igbo: nothing is recorded"
+    },
     "voice.took": {
       "text": "I took “{heard}” for {name}.",
       "reviewed": true,

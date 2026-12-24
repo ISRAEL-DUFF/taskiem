@@ -11,6 +11,8 @@ func TestSpokenNumbers(t *testing.T) {
 		"Ada paid fifty k":                                          "Ada paid 50k",
 		"the generator was one point two million":                   "the generator was 1200000",
 		"a hundred and fifty naira":                                 "150 naira",
+		"eleven thousand eleven thousand":                           "11000 11000",
+		"five thousand six thousand":                                "5000 6000",
 		"two hundred and fifty thousand":                            "250000",
 		"twenty cartons of Peak milk came in":                       "20 cartons of Peak milk came in",
 		"send to zero one two three four five six seven eight nine": "send to 0123456789",

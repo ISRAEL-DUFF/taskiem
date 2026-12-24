@@ -1,0 +1,1168 @@
+{
+  "language": "ha",
+  "reviewed": false,
+  "reviewers": [],
+  "status": "DRAFT, NOT REVIEWED. Written without a native speaker, and checked only against public pages; do not treat as accurate until reviewed (docs/languages.md).",
+  "numbers": {
+    "words": {
+      "sifiri": 0,
+      "sifili": 0,
+      "ɗaya": 1,
+      "daya": 1,
+      "biyu": 2,
+      "uku": 3,
+      "huɗu": 4,
+      "biyar": 5,
+      "shida": 6,
+      "shidda": 6,
+      "bakwai": 7,
+      "takwas": 8,
+      "tara": 9,
+      "goma": 10,
+      "ashirin": 20,
+      "talatin": 30,
+      "arba'in": 40,
+      "hamsin": 50,
+      "sittin": 60,
+      "saba'in": 70,
+      "tamanin": 80,
+      "casa'in": 90,
+      "tis'in": 90,
+      "tasa'in": 90
+    },
+    "parts": {
+      "and": [
+        "da"
+      ],
+      "hundred": [
+        "ɗari"
+      ],
+      "thousand": [
+        "dubu",
+        "alif"
+      ],
+      "million": [
+        "miliyan",
+        "miliyon"
+      ],
+      "half": [
+        "rabi"
+      ],
+      "teen": [
+        "sha"
+      ],
+      "naira": [
+        "naira"
+      ]
+    }
+  },
+  "units": {
+    "crate": [
+      "kiret",
+      "kiretin"
+    ],
+    "pack": [
+      "fakiti",
+      "fakitin"
+    ],
+    "bowl": [
+      "kwano",
+      "kwanon"
+    ],
+    "yard": [
+      "yadi"
+    ],
+    "bundle": [
+      "turmi"
+    ],
+    "bucket": [
+      "bokiti"
+    ],
+    "bag": [
+      "buhu",
+      "buhun",
+      "buhunan",
+      "buhuna"
+    ],
+    "carton": [
+      "kwali",
+      "kwalin",
+      "kwalaye",
+      "katan"
+    ],
+    "mudu": [
+      "mudun"
+    ],
+    "tiya": [
+      "tiya"
+    ],
+    "tin": [
+      "gwangwani",
+      "gwangwanin"
+    ],
+    "bottle": [
+      "kwalba",
+      "kwalbar",
+      "kwalabe"
+    ],
+    "keg": [
+      "jarka",
+      "jarkar"
+    ]
+  },
+  "things": {
+    "cement": [
+      "siminti",
+      "simintin"
+    ],
+    "soft drink": [
+      "lemun kwalba",
+      "lemun"
+    ],
+    "wax print": [
+      "atamfa"
+    ],
+    "brocade": [
+      "shadda"
+    ],
+    "spaghetti": [
+      "taliya"
+    ],
+    "paint": [
+      "fenti",
+      "paint"
+    ],
+    "waste": [
+      "shara",
+      "kuɗin shara"
+    ],
+    "security guard": [
+      "mai gadi",
+      "maigadi"
+    ],
+    "landlord": [
+      "mai gidan haya"
+    ],
+    "light token": [
+      "katin wuta"
+    ],
+    "mosquito coil": [
+      "maganin sauro"
+    ],
+    "door": [
+      "ƙofa",
+      "ƙofar"
+    ],
+    "council": [
+      "ƙaramar hukuma",
+      "yan ƙaramar hukuma"
+    ],
+    "market levy": [
+      "harajin shago",
+      "harajin kasuwa"
+    ],
+    "lunch": [
+      "abincin rana"
+    ],
+    "porter": [
+      "ɗan dako",
+      "yan dako",
+      "kuɗin dako"
+    ],
+    "battery": [
+      "batir"
+    ],
+    "candle": [
+      "kyandir"
+    ],
+    "rice": [
+      "shinkafa",
+      "shinkafar"
+    ],
+    "garri": [
+      "gari",
+      "garin kwaki"
+    ],
+    "beans": [
+      "wake",
+      "waken"
+    ],
+    "maize": [
+      "masara"
+    ],
+    "yam": [
+      "doya"
+    ],
+    "onions": [
+      "albasa"
+    ],
+    "tomatoes": [
+      "tumatir",
+      "tumatirin"
+    ],
+    "salt": [
+      "gishiri",
+      "gishirin"
+    ],
+    "sugar": [
+      "sukari",
+      "sukarin"
+    ],
+    "bread": [
+      "burodi",
+      "biredi"
+    ],
+    "eggs": [
+      "kwai",
+      "ƙwai",
+      "kwan"
+    ],
+    "meat": [
+      "nama"
+    ],
+    "water": [
+      "ruwa",
+      "ledar pure water",
+      "ruwan leda"
+    ],
+    "clothes": [
+      "tufafi",
+      "kayan sawa"
+    ],
+    "shoes": [
+      "takalma"
+    ],
+    "oil": [
+      "man gyaɗa",
+      "man girki"
+    ],
+    "palm oil": [
+      "manja",
+      "man ja"
+    ],
+    "milk": [
+      "madara"
+    ],
+    "fish": [
+      "kifi"
+    ],
+    "soap": [
+      "sabulu",
+      "sabulun"
+    ],
+    "flour": [
+      "fulawa"
+    ],
+    "millet": [
+      "gero"
+    ],
+    "guinea corn": [
+      "dawa"
+    ],
+    "groundnuts": [
+      "gyaɗa"
+    ],
+    "pepper": [
+      "barkono"
+    ],
+    "medicine": [
+      "magani"
+    ],
+    "books": [
+      "littattafai"
+    ],
+    "salary": [
+      "albashi",
+      "albashin"
+    ],
+    "tax": [
+      "haraji",
+      "kuɗin haraji"
+    ],
+    "airtime": [
+      "katin waya",
+      "kuɗin waya"
+    ],
+    "charcoal": [
+      "gawayi"
+    ],
+    "fuel": [
+      "fetur",
+      "man fetur",
+      "mai"
+    ],
+    "generator fuel": [
+      "man janareta",
+      "man generator"
+    ],
+    "generator": [
+      "janareta"
+    ],
+    "light bill": [
+      "wuta",
+      "kuɗin wuta",
+      "wutar lantarki",
+      "kuɗin wutar lantarki",
+      "kuɗin nepa"
+    ],
+    "transport": [
+      "kuɗin mota",
+      "kuɗin transport"
+    ],
+    "rent": [
+      "haya",
+      "kuɗin haya",
+      "kuɗin shago"
+    ],
+    "food": [
+      "abinci",
+      "abincin"
+    ],
+    "staff": [
+      "ma'aikata",
+      "ma'aikatan"
+    ],
+    "repair": [
+      "gyara",
+      "gyaran",
+      "an gyara"
+    ],
+    "mechanic": [
+      "makanike"
+    ],
+    "goods": [
+      "kaya",
+      "kayan"
+    ],
+    "nylon bags": [
+      "leda",
+      "ledoji",
+      "ledojin"
+    ]
+  },
+  "words": {
+    "sold": [
+      "na saida",
+      "mun saida",
+      "na saida wa",
+      "mun saida wa",
+      "na sai da",
+      "suka tafi",
+      "ya fita",
+      "ta fita",
+      "sun fita",
+      "na fitar da",
+      "na bayar da",
+      "nayi sale din",
+      "nayi sale",
+      "na yi sale",
+      "na yi cinikin",
+      "mun yi cinikin",
+      "yaron shagona ya sayar da",
+      "yaron shago ya sayar da",
+      "an sayi a wurina",
+      "na sayar da",
+      "na sayar masa da",
+      "na sayar mata da",
+      "mun sayar masa da",
+      "mun sayar mata da",
+      "an sayar masa da",
+      "na sayar musu da",
+      "yaro na ya sayar da",
+      "yarona ya sayar da",
+      "muka sayar da",
+      "na sayar wa da",
+      "mun sayar wa da",
+      "na sayar",
+      "mun sayar da",
+      "mun sayar",
+      "an sayar da",
+      "an sayar",
+      "na siyar da",
+      "na siyar",
+      "mun siyar da",
+      "mun siyar",
+      "muka sayar",
+      "muka siyar",
+      "aka sayar",
+      "na sayar wa",
+      "mun sayar wa",
+      "na siyar wa",
+      "mun siyar wa"
+    ],
+    "bought": [
+      "ya yanki",
+      "ta yanki",
+      "ya sayi",
+      "ya zo ya saya",
+      "ta zo ta saya",
+      "sun zo sun sayi",
+      "ya sayo",
+      "ta sayo",
+      "ya siyi",
+      "ta siyi",
+      "ta sayi",
+      "ya saya",
+      "ta saya",
+      "ya siya",
+      "ta siya",
+      "ya siyo",
+      "sun sayi",
+      "sun saya",
+      "suka sayi",
+      "ya zo ya sayi",
+      "ta zo ta sayi"
+    ],
+    "i_bought": [
+      "na sayi",
+      "na sayo",
+      "mun sayo",
+      "na siyi",
+      "mun siyi",
+      "na je na sayo",
+      "na je na sayi",
+      "mun je mun sayo",
+      "mun sayi",
+      "na saya",
+      "mun saya",
+      "na siyo",
+      "mun siyo",
+      "na siya",
+      "mun siya",
+      "an sayi",
+      "an sayo"
+    ],
+    "spent": [
+      "ya ci mana",
+      "ta ci",
+      "ta ci mana",
+      "na sa",
+      "mun sa",
+      "an zuba",
+      "an zuba wa",
+      "na tura wa",
+      "mun tura wa",
+      "ya tashi a kan",
+      "sun caje ni",
+      "sun caje mu",
+      "sun karɓi",
+      "sun zo sun karɓi",
+      "da suka fita",
+      "na kashe",
+      "ya ci",
+      "ya cinye",
+      "ya lashe",
+      "na kashe kuɗi",
+      "mun kashe kuɗi",
+      "mun kashe",
+      "an kashe",
+      "muka kashe",
+      "aka kashe",
+      "na bada",
+      "mun bada",
+      "na ba da",
+      "mun ba da"
+    ],
+    "i_paid": [
+      "na bayar",
+      "mun bayar",
+      "na biya",
+      "mun biya",
+      "muka biya",
+      "na ba",
+      "mun ba"
+    ],
+    "paid": [
+      "ya cika min",
+      "ta cika min",
+      "ya sauke bashin",
+      "ta sauke bashin",
+      "ta sauke bashin da ke kanta",
+      "ya sauke bashin da ke kansa",
+      "ya kawo cikon",
+      "ta kawo cikon",
+      "ya bada",
+      "ta bada",
+      "yayi transfer",
+      "yayi transfer din",
+      "ya yi transfer",
+      "ta yi transfer",
+      "tayi transfer",
+      "ya biya",
+      "ya biya bashin",
+      "ya mayar da",
+      "ta mayar da",
+      "ya dawo da",
+      "ta dawo da",
+      "ya ƙara biya",
+      "ta ƙara biya",
+      "ya biya duk",
+      "ta biya duk",
+      "ya gama biya",
+      "ta gama biya",
+      "ya kawo mana",
+      "ta kawo mana",
+      "ya kawo min",
+      "ta kawo min",
+      "ta biya",
+      "sun biya",
+      "ya biya ni",
+      "ta biya ni",
+      "ya biya mu",
+      "ta biya mu",
+      "sun biya mu",
+      "an biya",
+      "an biya ni",
+      "ya kawo",
+      "ta kawo",
+      "ya gama biyan",
+      "ta gama biyan"
+    ],
+    "sent_me": [
+      "ya aiko da",
+      "ta aiko da",
+      "ya turo da",
+      "ta turo da",
+      "ya tura ta",
+      "ya turo",
+      "ta turo",
+      "ya turo mana",
+      "ta turo mana",
+      "ya turo mini",
+      "ta turo min",
+      "ya tura",
+      "ta tura",
+      "ya aiko",
+      "ta aiko",
+      "ya ba ni",
+      "ta ba ni",
+      "ya bani",
+      "ta bani",
+      "ya ba mu",
+      "ta ba mu",
+      "ya bamu",
+      "ta bamu"
+    ],
+    "i_got": [
+      "na karbo",
+      "mun karbo",
+      "na karɓi",
+      "mun karɓi",
+      "na karɓa",
+      "mun karɓa",
+      "na amshi",
+      "mun amshi",
+      "na samu",
+      "mun samu",
+      "an samu"
+    ],
+    "got": [
+      "sun sauka",
+      "ya sauka",
+      "ta sauka",
+      "an kawo mana",
+      "an sauke mana",
+      "an sauke",
+      "sun sauke",
+      "ya kawo mana kaya",
+      "ya sauke mana",
+      "an kawo",
+      "sun kawo",
+      "ya shigo",
+      "sun shigo",
+      "ta shigo",
+      "ya iso",
+      "sun iso",
+      "ya zo mana"
+    ],
+    "took": [
+      "ta zo ta ɗauki",
+      "ya zo ya ɗauki",
+      "ya kwashe",
+      "ta kwashe",
+      "ya ɗauki",
+      "ya tafi da",
+      "ta tafi da",
+      "sun tafi da",
+      "ta ɗauki",
+      "ya ɗauka",
+      "ta ɗauka",
+      "ya karɓi",
+      "ta karɓi",
+      "ya karɓa",
+      "ta karɓa",
+      "ya amshi",
+      "ta amshi",
+      "sun ɗauki"
+    ],
+    "owes_me": [
+      "na bin",
+      "shagonmu na bin",
+      "ana bin",
+      "kuɗina na hannun",
+      "kuɗinmu na hannun",
+      "ta ranci",
+      "ya ranci",
+      "ta ranta",
+      "ya ranta",
+      "kuɗin da nake bin",
+      "kuɗin da muke bin",
+      "kuɗina na kan",
+      "ina bin",
+      "muna bin",
+      "nake bin",
+      "muke bin",
+      "da nake bin ta",
+      "da nake bin sa",
+      "da nake bin shi",
+      "nake bin ta",
+      "nake bin sa",
+      "nake bin shi",
+      "da nake binta",
+      "da nake binsa",
+      "nake binta",
+      "nake binsa",
+      "da muke binta",
+      "da muke binsa",
+      "muke binta",
+      "muke binsa",
+      "da muke bin ta",
+      "da muke bin sa",
+      "ina binta",
+      "ina binsa",
+      "muna binsa",
+      "muna binta",
+      "akwai bashina a kan",
+      "bashina a kan",
+      "bashinmu a kan",
+      "akwai bashinmu a kan",
+      "ya ci bashin",
+      "ta ci bashin",
+      "ya ci bashi",
+      "ta ci bashi",
+      "ya ciwo bashi"
+    ],
+    "i_owe": [
+      "yana bi na",
+      "tana bi na",
+      "yana bina",
+      "tana bina",
+      "na bina",
+      "na bi na",
+      "suna bina",
+      "suna bi na",
+      "yana bin mu",
+      "tana bin mu",
+      "yana binmu",
+      "tana binmu",
+      "suna binmu",
+      "suna bin mu",
+      "ana bin mu",
+      "ana binmu",
+      "ana bina",
+      "ana bi na",
+      "mun ci bashi",
+      "mun ci bashin",
+      "na ci bashi",
+      "na ci bashin",
+      "da yake bi na",
+      "da yake bina",
+      "na karɓi bashi",
+      "mun karɓi bashi",
+      "na ranto"
+    ],
+    "spoilt": [
+      "beraye sun cinye",
+      "bera ya cinye",
+      "ta yi expire",
+      "ya yi expire",
+      "sun yi expire",
+      "ya lalace",
+      "ya ƙare aiki",
+      "ya bata",
+      "ya ɓata",
+      "sun ɓata",
+      "ya baci",
+      "sun baci",
+      "sun bace",
+      "ya bace",
+      "ya tsinke",
+      "beraye sun ci",
+      "bera ya ci",
+      "ta zube",
+      "ta ɓaci",
+      "sun lalace",
+      "ta lalace",
+      "ya ɓaci",
+      "sun ɓaci",
+      "ya ɓace",
+      "sun ɓace",
+      "ya zube",
+      "sun zube",
+      "ya ruɓe",
+      "sun ruɓe",
+      "ya fashe",
+      "sun fashe",
+      "an sace",
+      "na ɓatar da",
+      "mun ɓatar da"
+    ],
+    "left": [
+      "ne a ciki",
+      "muke da",
+      "muke da shi",
+      "saura",
+      "ya yi saura",
+      "suka yi saura",
+      "da ya rage",
+      "da suka rage",
+      "abin da ya rage",
+      "sauran",
+      "ya rage",
+      "suka rage",
+      "sun rage",
+      "ya saura",
+      "suka saura",
+      "ne ya rage",
+      "ya ragu"
+    ],
+    "counted": [
+      "na duba",
+      "da na duba store",
+      "mun duba",
+      "na ƙirga",
+      "na lissafa",
+      "mun lissafa",
+      "an lissafa",
+      "mun ƙirga",
+      "an ƙirga",
+      "na irga"
+    ],
+    "not": [
+      "ba",
+      "ban",
+      "bai",
+      "bata",
+      "ba ta",
+      "bamu",
+      "ba mu",
+      "basu",
+      "ba su",
+      "ba a",
+      "ba ya",
+      "babu",
+      "ya fasa",
+      "ta fasa",
+      "na fasa",
+      "kar",
+      "kada",
+      "a'a"
+    ],
+    "not_paid": [
+      "bai bani kuɗin ba",
+      "sai juma'a zai bada",
+      "sai ƙarshen wata",
+      "ba ta biya ba",
+      "bata biya ba",
+      "bai biya ba",
+      "bai biya ni ba",
+      "ba ta biya ni ba",
+      "bata biya ni ba",
+      "ba su biya ni ba",
+      "basu biya ni ba",
+      "basu biya ba",
+      "ba su biya ba",
+      "ba a biya ba",
+      "za ta biya daga baya",
+      "zai biya daga baya",
+      "ta ce za ta biya daga baya",
+      "ya ce zai biya daga baya"
+    ],
+    "will": [
+      "zan",
+      "za mu",
+      "zamu",
+      "zai",
+      "za ta",
+      "zata",
+      "za su",
+      "zasu",
+      "za a",
+      "za ka",
+      "gobe",
+      "jibi",
+      "ina so",
+      "ina son",
+      "tana so",
+      "tana son",
+      "yana so",
+      "yana son",
+      "muna so",
+      "muna son",
+      "suna so"
+    ],
+    "if": [
+      "idan",
+      "in",
+      "da na",
+      "da mun",
+      "da an",
+      "da ina",
+      "da ace"
+    ],
+    "nearly": [
+      "na kusa",
+      "mun kusa",
+      "ya kusa",
+      "ta kusa",
+      "saura ƙiris",
+      "saura kaɗan"
+    ],
+    "does": [
+      "sayar da",
+      "sayar",
+      "siyar da",
+      "siyar",
+      "biya",
+      "kashe",
+      "turo",
+      "sayi",
+      "saya",
+      "siya"
+    ],
+    "asks": [
+      "fito min da",
+      "shin",
+      "ko",
+      "faɗa min",
+      "faɗa mini",
+      "gaya min",
+      "gaya mini",
+      "nuna min",
+      "nuna mini",
+      "akwai",
+      "kuwa"
+    ],
+    "how_much": [
+      "nawa",
+      "nawa ne",
+      "nawa ce",
+      "me",
+      "menene"
+    ],
+    "how_many": [
+      "guda nawa"
+    ],
+    "who": [
+      "wane ne",
+      "wanene",
+      "waye",
+      "su wa",
+      "su wane ne",
+      "wa ya"
+    ],
+    "who_owes_me": [
+      "sunayen waɗanda nake bi bashi",
+      "sunayen waɗanda nake bi",
+      "waɗanda ba su biya ba",
+      "wa nake bi",
+      "wa nake bi bashi",
+      "su wa nake bi",
+      "su wa nake bi bashi",
+      "wa muke bi",
+      "wa muke bi bashi",
+      "waɗanda nake bi",
+      "waɗanda nake bi bashi",
+      "waɗanda muke bi bashi",
+      "wa ke da bashina",
+      "su wa muke bi bashi"
+    ],
+    "whom_i_owe": [
+      "wa yake bi na",
+      "wa yake bina",
+      "wa ke bina",
+      "wa ke bi na",
+      "wa ke bina bashi",
+      "wa yake bi na bashi",
+      "su wa ke bina",
+      "su wa ke bina bashi",
+      "wane ne yake bina",
+      "wa ke bin mu",
+      "wa ke bin mu bashi"
+    ],
+    "price": [
+      "farashi",
+      "farashin"
+    ],
+    "money_in": [
+      "kuɗin da ya shigo",
+      "ya shigo mana"
+    ],
+    "each": [
+      "kowane",
+      "kowanne",
+      "kowace",
+      "kowannensu",
+      "ko wanne",
+      "ko wane",
+      "kowane ɗaya",
+      "kowanne ɗaya"
+    ],
+    "in_all": [
+      "gabaɗaya",
+      "baki ɗaya",
+      "jimilla",
+      "jimillar",
+      "duka",
+      "duk",
+      "gaba ɗaya",
+      "kuɗinsu duka",
+      "jimla"
+    ],
+    "cash": [
+      "kuɗi hannu",
+      "kuɗi a hannu",
+      "kuɗin hannu",
+      "tsabar kuɗi"
+    ],
+    "transfer": [
+      "ta banki",
+      "tiransifa",
+      "ta transfer",
+      "ta hanyar banki"
+    ],
+    "credit": [
+      "a bashi",
+      "kan bashi"
+    ],
+    "money": [
+      "kuɗi",
+      "kuɗin",
+      "kuɗinsa",
+      "kuɗinta",
+      "kuɗinsu"
+    ],
+    "debt": [
+      "bashinmu",
+      "bashina",
+      "kuɗina",
+      "kuɗinmu",
+      "sauran kuɗina",
+      "bashi",
+      "bashin",
+      "bashinta",
+      "bashinsa",
+      "cikin bashinta",
+      "cikin bashinsa",
+      "cikin bashin",
+      "daga cikin bashin",
+      "duk bashinta",
+      "duk bashinsa",
+      "ta rage bashinta",
+      "ya rage bashinsa"
+    ],
+    "sales": [
+      "ciniki",
+      "cinikin",
+      "cinikinmu",
+      "cinikina"
+    ],
+    "spending": [
+      "kuɗin da na kashe",
+      "kuɗin da muka kashe",
+      "kuɗin da aka kashe"
+    ],
+    "fees": [
+      "kuɗin makaranta",
+      "kuɗin makarantar"
+    ],
+    "to": [
+      "wa",
+      "ga"
+    ],
+    "for": [
+      "a kan",
+      "akan",
+      "don",
+      "domin",
+      "wajen",
+      "wajen sayen",
+      "wajen sayan"
+    ],
+    "from": [
+      "a hannun",
+      "daga hannun",
+      "daga wurin",
+      "a wurin",
+      "daga",
+      "wurin",
+      "daga gurin",
+      "a gurin",
+      "gurin"
+    ],
+    "and": [
+      "da"
+    ],
+    "someone": [
+      "abokin cinikina",
+      "abokiyar ciniki",
+      "customer dina",
+      "customer ɗina",
+      "wani kwastoma",
+      "wata kwastoma",
+      "kwastoma",
+      "kwastoman",
+      "wani",
+      "wata",
+      "wani mutum",
+      "wata mata",
+      "abokin ciniki",
+      "wani abokin ciniki"
+    ],
+    "parent": [
+      "mahaifin",
+      "mahaifiyar",
+      "baban",
+      "maman",
+      "babar"
+    ],
+    "today": [
+      "tun safe",
+      "yau",
+      "a yau",
+      "yau da safe",
+      "da safe",
+      "yau da yamma"
+    ],
+    "yesterday": [
+      "jiya",
+      "a jiya"
+    ],
+    "this_week": [
+      "wannan satin",
+      "a wannan satin",
+      "wannan makon",
+      "a wannan makon"
+    ],
+    "this_month": [
+      "wannan watan",
+      "a wannan watan"
+    ],
+    "undo": [
+      "soke shi",
+      "a soke",
+      "a soke shi",
+      "ka soke",
+      "ka soke shi",
+      "soke",
+      "soke wannan",
+      "goge shi",
+      "ka goge",
+      "ka goge shi",
+      "a goge"
+    ],
+    "hello": [
+      "ina kwana",
+      "ina wuni",
+      "ina yini",
+      "barka da safiya",
+      "barka da rana",
+      "barka da yamma",
+      "sannu",
+      "sannunku",
+      "yaya aiki",
+      "yaya kasuwa",
+      "na gode",
+      "mun gode",
+      "nagode",
+      "sai an jima",
+      "sai gobe"
+    ],
+    "filler": [
+      "a wajena",
+      "a wajenmu",
+      "ɗina",
+      "ɗin",
+      "ka rubuta min",
+      "rubuta min",
+      "na wata",
+      "ladansa na wata",
+      "yamma",
+      "da yamma",
+      "account ɗina",
+      "aikin",
+      "gyaransa",
+      "ni da",
+      "a mita",
+      "amma",
+      "sai",
+      "kuma",
+      "ma",
+      "kawai",
+      "haka",
+      "nan",
+      "can",
+      "yanzu",
+      "to",
+      "ai",
+      "shi",
+      "ita",
+      "su",
+      "shi ne",
+      "su ne",
+      "naira ne",
+      "daga ciki",
+      "a nan",
+      "ka sa",
+      "a sa",
+      "sa",
+      "kasuwa",
+      "a kasuwa",
+      "ga shi",
+      "shagon",
+      "a shagon",
+      "duk da haka",
+      "mai kyau",
+      "babba",
+      "ƙarami",
+      "na",
+      "ne",
+      "ce",
+      "ya",
+      "ta",
+      "ka rubuta",
+      "ka rubuta cewa",
+      "rubuta",
+      "rubuta cewa",
+      "cewa",
+      "don allah",
+      "dan allah",
+      "ƙarin",
+      "sabon",
+      "sabuwar",
+      "sababbin",
+      "shago",
+      "a shago",
+      "a cikin shago",
+      "zuwa kasuwa",
+      "zuwa shago",
+      "a ƙasa",
+      "mana",
+      "tukuna",
+      "tukunna",
+      "har yanzu",
+      "a",
+      "a wurina",
+      "a wurinmu",
+      "a gurina",
+      "a gurinmu",
+      "a hannuna",
+      "a hannunmu",
+      "guda",
+      "na kai kaya shago",
+      "na wannan zangon",
+      "wannan zangon",
+      "cikin"
+    ]
+  }
+}

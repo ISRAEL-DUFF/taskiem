@@ -2572,7 +2572,7 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md) and a hea
 - **Who a sale on credit is to** is asked when the name is no customer's own, not in the book, only close to one, or shared by several: "Who is BC?", the closest names and *Someone new*, as for a debt. An odd price is asked first. Typed, the sale is read back with who owes, as before.
 - **A story before a sale** ("I went to the bank and sold 2 bags") adds nothing to it. A sale naming something that is no thing ("90,000 cash, not 80") waits.
 
-**Not yet:** in Yoruba, Hausa and Igbo voice records nothing at once, true or not; the words are kept as a note (VT12). Money the business owes cannot be kept (D2).
+**Not yet:** in Yoruba, Hausa and Igbo voice records nothing at once; what it was read as is shown and waits for a Yes ([§51](#51-yoruba-hausa-and-igbo-as-built-vt12)). Money the business owes cannot be kept (D2).
 
 ## 41. Nothing lost, as built (VT2)
 
@@ -2838,3 +2838,47 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **There 
 - "Sold 3 bags of rice" was recorded at once as a **₦3** sale: how many was taken for how much. It now asks "How much were the 3 bags of rice?". A figure is the price when it is said as money ("5k", "₦5,000", "5,000 naira"), after "for" or "at", or is ₦100 or more with nothing after it that it could be counting.
 - A sale recorded there could not be undone by voice. It can now, unless it was changed or matched to something since.
 - "Sold 1000 sachets of water" was read as ₦1,000 spent. A sale is never read as spending.
+
+## 51. Yoruba, Hausa and Igbo, as built (VT12)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **Drafts: no native speaker has checked any of it, and no recording in these languages has been tried.** The three stay in beta until a native speaker has been through the words ([the sheet](../languages.md#checking-what-voice-knows)) and each passes [§21](#21-how-we-know-it-works).
+
+**When it is used.** Only where the operator or the business has turned the language on ([Languages](../languages.md#turning-languages-on)). Off, nothing changes. English and Pidgin are read exactly as before, wherever a language is on.
+
+**How it works.** Rules and word lists (`engine/understanding/tongues`) read what was said as one of Taskiem's own commands, in English, which then goes the way any command goes, with the same rights and checks.
+
+| Said | Read as |
+| --- | --- |
+| "Mo ta àpò ìrẹsì méjì, ẹgbẹ̀rún lọ́nà àádọ́rùn-ún, cash" | sold 2 bags of rice for ₦90,000 cash |
+| "Ina bin Bisi dubu uku" | Bisi owes ₦3,000 |
+| "Bisi tana bina dubu uku" (I owe Bisi) | a note: what the business owes is not kept yet |
+| "M ga-ere akpa osikapa abụọ echi" (I will sell) | a note: nothing is recorded |
+| "fagi lé e", "soke shi", "kagbuo ya" | undo that |
+
+What is read: sales, on credit too; money spent; someone paying a debt or school fees; what someone owes; stock in, spoilt and counted; questions about sales, money spent, debts, stock left and prices; undoing the last thing; talk. Several things said together are each read. Everything else in §40 to §47 is English and Pidgin only.
+
+**What keeps it safe:**
+
+- **It always waits for a tap,** whatever the business's setting for recording at once. The question starts "I took that as “…”", and the line says Taskiem is still learning the language. This is stricter than D22.
+- **Every word must be known.** One that is not, in a sentence of five or more, is let by and said ("I don't know the word “…”"). Two, and it asks for it another way or in English. Where the AI reader (§48) is on, it is asked first.
+- What has not happened (a no, a will, an if, a nearly) is never a record.
+- Who owes whom is read by its own words, both ways, and tested.
+- A number that may be two is not read. In Hausa "dubu goma da biyar" is 10,005, and short for 15,000 to some; in Igbo "iri puku anọ" may be 40,000, or ten of something and 4,000.
+- Marks and dots are not needed. Where two words differ only by them, the marks are used when there are any, else Taskiem asks.
+
+**In WhatsApp and Telegram** a voice note is read the same way. Taskiem says what it read it as, in the person's language, and asks for a yes. Typed messages are read as before ([Languages](../languages.md)).
+
+**The score,** the words given as text, AI off:
+
+| Sentences | Before | Now |
+| --- | --- | --- |
+| The 240 the rules were written with | 55 | 239 |
+| 60 never seen while building | 14 | **26** |
+
+**The second line is the honest one.** Nothing was put in the books wrongly in either. A further 210, written after the first rules, were first read at 32; with their words added it is 112. So people say these things in many more ways than the lists have. More made-up sentences help slowly. What should help most is native speakers' own ways of saying it, and the AI reader, which has not been measured (§48).
+
+**Wrong before, and fixed on the way:**
+
+- **Hausa debts were the wrong way round.** "Musa yana bina dubu biyar" (I owe Musa) was recorded as Musa owing the business, and 43 of Taskiem's own Hausa messages said debts backwards. The one who is owed comes first: "ina bin Musa" is Musa owes me ([Kamus](https://kamus.com.ng/owe.html)). A native speaker should check these first. A debt a business recorded in Hausa before this may be the wrong way round.
+- **"Sold 2 cartons of indomie to Chidi", in English,** went down as a product called "indomie to Chidi", and the Indomie stayed in the stock count. The buyer is no longer part of the name.
+- **"Eleven thousand eleven thousand", in English,** was 22,000. It is one number said twice.

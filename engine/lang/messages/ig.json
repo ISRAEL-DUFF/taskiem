@@ -2943,6 +2943,16 @@
       "text": "Biko pịnye azịza gị: ozi olu bụ naanị maka ịmalite ihe ọhụrụ.",
       "reviewed": false
     },
+    "voice.read_as": {
+      "text": "Aghọtara m ya dị ka “{command}”. M ka na-amụ {language}: lelee ma ọ dị mma.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note said in Yoruba, Hausa or Igbo: what Taskiem read it as, in its own English words, before it asks for a yes; {language} is the language's own name"
+    },
+    "voice.not_done": {
+      "text": "Dị ka m siri nụ ya, o mebeghị, ya mere edeghị m ihe ọ bụla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The answer to a voice note of something that has not happened (a plan, a no, an if), or that asks whether it did, in Yoruba, Hausa or Igbo: nothing is recorded"
+    },
     "voice.took": {
       "text": "Ewere m “{heard}” dị ka {name}.",
       "reviewed": false,
