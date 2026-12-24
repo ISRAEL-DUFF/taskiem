@@ -126,7 +126,7 @@ void main() {
   });
 
   testWidgets('hide or show: a switch on each row, saved at once, with Undo', (t) async {
-    final sent = await _open(t, ProductsDo.hide);
+    final sent = await _open(t, ProductsDo.hide, height: 1100);
     expect(find.text('Hide or show'), findsOneWidget);
     expect(find.text('₦700 · hidden'), findsOneWidget);
     await looks(t, 'products-hide');

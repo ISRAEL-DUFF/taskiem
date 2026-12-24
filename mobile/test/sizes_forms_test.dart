@@ -9,10 +9,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/sizes_forms.dart';
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/sheet.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 void main() {
@@ -57,7 +59,7 @@ void main() {
       }),
       now: () => f.at,
     );
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkSheet(title: 'Sizes', body: form(chats, []))));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkOpen(child: TkSheet(title: 'Sizes', body: form(chats, [])))));
     for (var i = 0; i < 6; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
       await t.pump();
@@ -99,8 +101,9 @@ void main() {
     await t.pump();
     await t.enterText(find.descendant(of: find.bySemanticsLabel('Large: how many'), matching: find.byType(EditableText)), '');
     await t.pump();
-    expect(find.text('2 sizes and colours on sale'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Save changes'));
+    expect(find.text('2 on sale'), findsOneWidget);
+    await looks(t, 'sizes-set-up');
+    await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
     expect(sent.single, startsWith('PUT /v1/stock/items/kaftan/variants '));
     final body = jsonDecode(sent.single.substring(sent.single.indexOf('{'))) as Map<String, dynamic>;
@@ -135,10 +138,11 @@ void main() {
         {'id': 'kM', 'name': 'Kaftan – M', 'variant_of': 'kaftan', 'variant': {'Size': 'M'}, 'available': true, 'stock': 6},
       ],
     );
-    expect(find.text('1 now · low'), findsOneWidget);
+    expect(find.text('S · 1 now, low'), findsOneWidget);
     await t.enterText(find.descendant(of: find.bySemanticsLabel('S: how many came in (low)'), matching: find.byType(EditableText)), '5');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Record stock in'));
+    await looks(t, 'sizes-stock-in');
+    await t.tap(find.bySemanticsLabel('Record 5 in'));
     await settle(t);
     expect(sent.single, 'POST /v1/stock/movements/grid {"reason":"received","lines":[{"item_id":"kS","change":5}]}');
   });

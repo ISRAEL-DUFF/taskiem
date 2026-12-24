@@ -12,6 +12,7 @@ import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/front_items_page.dart';
 import 'package:taskiem/chat/product_form.dart' show ProductPhotos;
+import 'package:taskiem/kit/mobile.dart' show TkFormSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -215,29 +216,36 @@ void main() {
     await settle(t);
     await t.tap(find.text('Jollof rice'));
     await settle(t);
-    expect(find.text('Up to a number, or none'), findsOneWidget);
+    expect(find.textContaining('Choose up to 2 · '), findsOneWidget);
     await looks(t, 'front-item');
+    await t.ensureVisible(find.bySemanticsLabel('Change Extras'));
+    await t.tap(find.bySemanticsLabel('Change Extras'));
+    await settle(t);
     await t.tap(find.bySemanticsLabel('Remove Coleslaw from Extras'));
     await t.pump();
     // Two choices left: up to two would be all, so it is said.
+    await t.tap(find.text('Done'));
+    await settle(t);
     await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
     expect(find.text('Say how many of Extras a customer may choose: 1 to 1.'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Customers choose from Extras'));
+    await t.tap(find.bySemanticsLabel('Change Extras'));
     await settle(t);
     await t.tap(find.text('Any number, or none'));
     await settle(t);
-    await t.tap(find.text('Add another group of choices'));
-    await t.pump();
-    final boxes = find.byType(EditableText);
-    final n = boxes.evaluate().length;
+    await t.tap(find.text('Done'));
+    await settle(t);
+    await t.tap(find.text('Add another group'));
+    await settle(t);
+    final boxes = find.descendant(of: find.byType(TkFormSheet), matching: find.byType(EditableText));
     // The new group: its name, then two choices (name, adds) each.
-    await t.enterText(boxes.at(n - 5), 'Size');
-    await t.enterText(boxes.at(n - 4), 'Regular');
-    await t.enterText(boxes.at(n - 2), 'Large');
-    await t.enterText(boxes.at(n - 1), '1,000');
+    await t.enterText(boxes.at(0), 'Size');
+    await t.enterText(boxes.at(1), 'Regular');
+    await t.enterText(boxes.at(3), 'Large');
+    await t.enterText(boxes.at(4), '1,000');
     await t.pump();
-    await t.ensureVisible(find.bySemanticsLabel('Save'));
+    await t.tap(find.text('Done'));
+    await settle(t);
     await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
     expect(

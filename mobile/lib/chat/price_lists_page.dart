@@ -12,13 +12,14 @@ import 'package:flutter/widgets.dart';
 import '../kit/polling.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../kit/forms.dart' show nairaText;
-import '../kit/kit.dart';
+import '../kit/forms.dart' show TkFormRow, TkSwitch, nairaText;
 import '../kit/modal.dart';
 import 'groups.dart' show askSure;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
-import '../kit/look.dart';
+import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine, tkOpenFigure;
+import '../kit/open_money.dart' show TkQuiet, TkSheetWords, TkWrong, showTkOpenSheet, tkOnLine;
+import '../kit/sheet.dart' show TkKitField;
+import '../kit/shop_art.dart' show TkGoodsArt;
 import '../kit/mobile.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -26,6 +27,7 @@ import 'approve.dart' show TkTextBox;
 import 'product_form.dart' show hasSizes, sizesWords;
 import 'sizes_forms.dart' show choicesOf, sizesOf, variantLabel, variantOf;
 import 'stock_page.dart' show feeKobo;
+import 'tools.dart' show tileLetters;
 import 'words.dart' show naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
@@ -48,22 +50,32 @@ String breaksProblem(int min, int price, List<({int? qty, int? price})> breaks) 
   return '';
 }
 
-class PriceListsPage extends StatefulWidget {
+class PriceListsPage extends StatelessWidget {
   const PriceListsPage({super.key, required this.auth});
   final Auth auth;
 
+  // The open look: the lists on the page itself.
   @override
-  State<PriceListsPage> createState() => _PriceListsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _PriceListsPageOpen(this));
 }
 
-class _PriceListsPageState extends State<PriceListsPage> with Polling {
+class _PriceListsPageOpen extends StatefulWidget {
+  const _PriceListsPageOpen(this.page);
+  final PriceListsPage page;
+
+  @override
+  State<_PriceListsPageOpen> createState() => _PriceListsPageState();
+}
+
+class _PriceListsPageState extends State<_PriceListsPageOpen> with Polling {
+  PriceListsPage get _page => widget.page;
   List<Map<String, dynamic>>? _lists;
   List<Map<String, dynamic>> _active = const [];
   String? _error;
   bool _busy = false;
   final _name = TextEditingController();
 
-  Transport get _t => widget.auth.transport;
+  Transport get _t => _page.auth.transport;
 
   @override
   void initState() {
@@ -110,15 +122,10 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _modal(String title, Widget Function(BuildContext) form) async {
-    final saved = await showTkModal<bool>(context, title: title, builder: form);
-    if (saved == true) await _load();
-  }
-
   /// As drawn: a list's items, or who sees it, as a sheet with Cancel and
   /// Save at its foot.
   Future<void> _sheet(Widget Function(BuildContext) form) async {
-    final saved = await showTkSheet<bool>(context, form);
+    final saved = await showTkOpenSheet<bool>(context, form);
     if (saved == true) await _load();
   }
 
@@ -129,7 +136,6 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
   /// A list as drawn: its name and who sees it; tapped, its items; share
   /// and ⋯ (Delete) as round icons.
   Widget _listCard(TkTokens t, Map<String, dynamic> l) {
-    final look = TkLook.of(context);
     final n = _maps(l['items']).length;
     final links = ((l['links'] as List?) ?? const []).whereType<String>().toList();
     // Calm: a row flat on the page, Share and More as plain grey icons.
@@ -139,13 +145,14 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
           child: TkListRow(
             title: l['name'] as String? ?? '',
             sub: '$n item${n == 1 ? '' : 's'} · ${links.isEmpty ? 'not shared' : 'shared with ${links.map(_nameOf).join(', ')}'}',
-            icon: 'tag',
-            square: look.blue,
+            icon: 'b-tag',
+            subLines: 2,
+            chevron: false,
             semanticsLabel: 'Items of ${l['name']}',
-            onTap: () => _sheet((_) => _ListItems(auth: widget.auth, list: l)),
+            onTap: () => _sheet((_) => _ListItems(auth: _page.auth, list: l)),
           ),
         ),
-        TkHeadButton(icon: 'b-share', label: 'Share ${l['name']}', onTap: () => _sheet((_) => _Share(auth: widget.auth, list: l, links: _active))),
+        TkHeadButton(icon: 'b-share', color: TkLook.of(context).accent, label: 'Share ${l['name']}', onTap: () => _sheet((_) => _Share(auth: _page.auth, list: l, links: _active))),
         TkHeadButton(
           icon: 'b-more',
           label: 'More for ${l['name']}',
@@ -169,13 +176,13 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
   }
 
   /// The new list's name, in its sheet; Make sends it.
-  Future<void> _newList() => showTkSheet<void>(
+  Future<void> _newList() => showTkOpenSheet<void>(
     context,
-    (sheet) => TkAppLook(
-      child: ListenableBuilder(
+    (sheet) => ListenableBuilder(
         listenable: _name,
         builder: (ctx, _) => TkFormSheet(
           title: 'New price list',
+          fit: true,
           action: 'Make',
           onAction: _name.text.trim().isEmpty
               ? null
@@ -187,56 +194,67 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
                   }, 'Price list made'));
                 },
           children: [
-            TkKitField(
-              label: 'Its name',
-              child: Semantics(
-                label: 'New price list’s name',
-                child: TkTextBox(controller: _name, hint: 'Like Trade or VIP', max: 80, voice: false, autofocus: true),
-              ),
+            TkFormGroup(
+              children: [
+                TkKitField(
+                  label: 'Its name',
+                  child: Semantics(
+                    label: 'New price list’s name',
+                    child: TkTextBox(controller: _name, hint: 'Like Trade or VIP', max: 80, voice: false, autofocus: true),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
       ),
-    ),
   );
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final lists = _lists;
+    // A new list: a green row, its name asked in a sheet (the review, 22
+    // December 2026).
+    final add = TkListRow(
+      title: 'New price list',
+      icon: 'b-plus',
+      accent: true,
+      chevron: false,
+      onTap: _busy ? null : () => unawaited(_newList()),
+    );
     return TkPageScreen(
       title: 'Price lists',
-      titleSize: 30,
       onRefresh: _load,
       description: 'The prices linked businesses that buy from you see, from your own stock items. Share a list with them, and give one their own prices.',
       children: [
-        if (_error != null) TkErrorBox(_error!),
-        if (lists == null && _error == null) Text('Loading your price lists…', style: tkHint(t)),
+        if (_error != null) TkWrong(_error!),
+        if (lists == null && _error == null) const TkQuiet('Loading your price lists…'),
         if (lists != null) ...[
           if (lists.isNotEmpty)
-            TkTopCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TkEyebrow('Shared', color: TkLook.of(context).blueInk, trailing: lists.length == 1 ? '1 list' : '${lists.length} lists'),
-                  const SizedBox(height: 6),
-                  Text(_sharedWith(lists) == 1 ? '1 business' : '${_sharedWith(lists)} businesses', style: tkFigure(context)),
-                  Text('see a price list from you', style: tkText(size: 13, color: t.muted)),
-                ],
+            tkOnLine(
+              Semantics(
+                container: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      children: [
+                        Text('Shared with', style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                        Text(lists.length == 1 ? '1 list' : '${lists.length} lists', style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                      ],
+                    ),
+                    Text(_sharedWith(lists) == 1 ? '1 business' : '${_sharedWith(lists)} businesses', style: tkOpenFigure(size: 32, color: t.text)),
+                    Text(_sharedWith(lists) == 1 ? 'sees a price list from you' : 'see a price list from you', style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                  ],
+                ),
               ),
             ),
-          TkSection(title: 'Your price lists', inset: 56, children: [for (final l in lists) _listCard(t, l)]),
+          TkSection(title: 'Your price lists', inset: 56, children: [for (final l in lists) _listCard(t, l), if (lists.isNotEmpty) add]),
           if (lists.isEmpty)
-            Text('No price lists yet. Make one, add items from your stock, and share it with the businesses that buy from you.', style: tkHint(t)),
-          // A new list: a green row, its name asked in a sheet (the
-          // review, 22 December 2026).
-          TkListRow(
-            title: 'New price list',
-            icon: 'b-plus',
-            accent: true,
-            chevron: false,
-            onTap: _busy ? null : () => unawaited(_newList()),
-          ),
+            const TkQuiet('No price lists yet. Make one, add items from your stock, and share it with the businesses that buy from you.'),
+          if (lists.isEmpty) add,
           if (lists.any((l) => ((l['links'] as List?) ?? const []).isNotEmpty))
             TkSection(
               title: 'A business’s own prices',
@@ -248,29 +266,21 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
                       letters: _nameOf(id),
                       sub: l['name'] as String? ?? '',
                       chevron: false,
-                      trailing: TkTextButton(
+                      trailing: TkInWords(
+                        size: 15,
                         label: 'Their prices',
                         semantics: 'Their prices for ${_nameOf(id)}',
-                        onTap: () => _modal('${_nameOf(id)}’s prices', (_) => _LinkPrices(auth: widget.auth, link: id, name: _nameOf(id))),
+                        onTap: () => _sheet((_) => _LinkPrices(auth: _page.auth, link: id, name: _nameOf(id))),
                       ),
                     ),
               ],
             ),
-          _Offers(key: const ValueKey('offers'), auth: widget.auth),
+          _Offers(key: const ValueKey('offers'), auth: _page.auth),
         ],
       ],
     );
   }
 }
-
-/// The modal's Save and Cancel, Save first (`.row-actions`).
-Widget _saveCancel(BuildContext context, {required VoidCallback? save, bool busy = false}) => Wrap(
-  spacing: 8,
-  children: [
-    TkButton(label: 'Save', primary: true, enabled: !busy, onPressed: save),
-    TkButton(label: 'Cancel', onPressed: () => Navigator.of(context).pop(false)),
-  ],
-);
 
 /// A price as it is shown to change, as drawn: 39,500 (feeKobo reads the
 /// commas back).
@@ -398,7 +408,6 @@ class _ListItemsState extends State<_ListItems> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final rows = _rows;
     bool badRow(_Row r) =>
         r.on &&
@@ -420,161 +429,124 @@ class _ListItemsState extends State<_ListItems> {
       onAction: _busy || rows == null || bad != null || badBreaks != null ? null : _save,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(false),
-      children: [TkFormGroup(children: [Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      secondUnder: true,
       children: [
-        if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkErrorBox(_error!)),
-        if (rows == null && _error == null) Text('Loading your items…', style: tkHint(t)),
-        if (rows != null && rows.isEmpty) Text('No stock items yet. Add them on the Stock page.', style: tkHint(t)),
-        if (rows != null)
-          for (final r in rows)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TkChoiceRow(
-                    radio: false,
-                    control: TkCheckbox(checked: r.on),
-                    label: Text(
-                      '${r.item['name']}${(r.item['unit'] as String? ?? '').isNotEmpty ? ' (${r.item['unit']})' : ''}',
-                      style: tkText(size: 15, weight: 600, color: t.text),
-                    ),
-                    onTap: () => setState(() => r.on = !r.on),
-                  ),
-                  if (r.on)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 32),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TkKitField(
-                                  label: 'Price (₦)',
-                                  child: TkTextBox(controller: r.price, money: true, height: 44, size: 16),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              SizedBox(
-                                width: 100,
-                                child: TkKitField(
-                                  label: 'At least',
-                                  child: TkTextBox(controller: r.min, digits: 6, height: 44, size: 16),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          TkChoiceRow(
-                            radio: false,
-                            control: TkCheckbox(checked: r.available),
-                            label: Text('Available', style: tkText(size: 15, color: t.text)),
-                            onTap: () => setState(() => r.available = !r.available),
-                          ),
-                          if (hasSizes(r.item)) ...[
-                            TkLink(
-                              label: '${sizesWords(sizesOf(_all, r.item['id'] as String).length)}: some cost more or less',
-                              onTap: () =>
-                                  setState(() => _openSizes.contains(r.item['id']) ? _openSizes.remove(r.item['id']) : _openSizes.add(r.item['id'] as String)),
-                            ),
-                            if (_openSizes.contains(r.item['id'])) ...[
-                              Text('Each goes on the list at the price above unless you give it its own.', style: tkHint(t)),
-                              for (final z in sizesOf(_all, r.item['id'] as String))
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: TkKitField(
-                                    label: '${variantLabel(variantOf(z), choicesOf(r.item))} (₦)',
-                                    child: TkTextBox(
-                                      controller: r.sizePrices.putIfAbsent(z['id'] as String, () => TextEditingController()..addListener(_changed)),
-                                      money: true,
-                                      hint: r.price.text,
-                                      height: 44,
-                                      size: 16,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ],
-                          for (var k = 0; k < r.breaks.length; k++)
-                            Semantics(
-                              container: true,
-                              label: '${r.item['name']}: quantity price ${k + 1}',
-                              explicitChildNodes: true,
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    SizedBox(
-                                      width: 90,
-                                      child: TkKitField(
-                                        label: 'From',
-                                        child: TkTextBox(controller: r.breaks[k].qty, digits: 6, height: 44, size: 16),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: TkKitField(
-                                        label: 'Price (₦)',
-                                        child: TkTextBox(controller: r.breaks[k].price, money: true, height: 44, size: 16),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    TkSmallButton(
-                                      label: 'Remove',
-                                      semantics: 'Remove quantity price ${k + 1} of ${r.item['name']}',
-                                      onPressed: () => setState(() => r.breaks.removeAt(k)),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          if (r.breaks.length < maxBreaks)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                // As drawn: bold pine words, not a button.
-                                child: Semantics(
-                                  button: true,
-                                  label: '+ Lower price for more of ${r.item['name']}',
-                                  excludeSemantics: true,
-                                  onTap: () => setState(() {
-                                    final b = (qty: TextEditingController()..addListener(_changed), price: TextEditingController()..addListener(_changed));
-                                    r.breaks.add(b);
-                                  }),
-                                  child: TkLink(
-                                    label: '+ Lower price for more',
-                                    bold: true,
-                                    onTap: () => setState(() {
-                                      final b = (qty: TextEditingController()..addListener(_changed), price: TextEditingController()..addListener(_changed));
-                                      r.breaks.add(b);
-                                    }),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                ],
+        if (rows == null && _error == null) const TkQuiet('Loading your items…'),
+        if (rows != null && rows.isEmpty) const TkQuiet('No stock items yet. Add them on the Stock page.'),
+        for (final (i, r) in (rows ?? const <_Row>[]).indexed)
+          Column(
+            key: ObjectKey(r),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (i > 0) const TkOpenLine(),
+              Semantics(
+                checked: r.on,
+                child: TkListRow(
+                  title: '${r.item['name']}',
+                  after: r.item['unit'] as String? ?? '',
+                  leading: TkGoodsArt('${r.item['name']}', letters: tileLetters('${r.item['name']}'), side: 46),
+                  chevron: false,
+                  trailing: TkRoundTick(r.on),
+                  onTap: () => setState(() => r.on = !r.on),
+                ),
+              ),
+              if (r.on) ...[_open(r), const SizedBox(height: 8)],
+            ],
+          ),
+        if (bad != null) TkWrong('${bad.item['name']} needs a price and a whole number for “At least”.'),
+        if (badBreaks != null) TkWrong('${badBreaks.r.item['name']}: ${badBreaks.why}'),
+        if (_error != null) TkWrong(_error!),
+      ],
+    );
+  }
+
+  void _more(_Row r) => setState(() {
+    r.breaks.add((qty: TextEditingController()..addListener(_changed), price: TextEditingController()..addListener(_changed)));
+  });
+
+  /// An item on the list: its price and at least how many, its sizes' own
+  /// prices, lower prices for more, and whether it is available.
+  Widget _open(_Row r) {
+    final id = r.item['id'] as String;
+    final sized = hasSizes(r.item);
+    final sizes = sized ? sizesOf(_all, id) : const <Map<String, dynamic>>[];
+    return TkFormGroup(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 5,
+              child: TkKitField(label: 'Price', child: TkTextBox(controller: r.price, money: true, prefix: '₦')),
+            ),
+            const SizedBox(width: 22),
+            Expanded(
+              flex: 2,
+              child: TkKitField(label: 'At least', child: TkTextBox(controller: r.min, digits: 6)),
+            ),
+          ],
+        ),
+        if (sized)
+          TkFormRow(
+            title: sizesWords(sizes.length),
+            sub: 'Some cost more or less',
+            trailing: TkInWords(
+              label: _openSizes.contains(id) ? 'Done' : 'Change',
+              size: 15,
+              semantics: '${sizesWords(sizes.length)}: some cost more or less',
+              onTap: () => setState(() => _openSizes.contains(id) ? _openSizes.remove(id) : _openSizes.add(id)),
+            ),
+          ),
+        if (sized && _openSizes.contains(id)) ...[
+          Text('Each goes on the list at the price above unless you give it its own.', style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted)),
+          for (final z in sizes)
+            TkKitField(
+              label: variantLabel(variantOf(z), choicesOf(r.item)),
+              child: TkTextBox(
+                controller: r.sizePrices.putIfAbsent(z['id'] as String, () => TextEditingController()..addListener(_changed)),
+                money: true,
+                prefix: '₦',
+                hint: r.price.text,
               ),
             ),
-        if (bad != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text('${bad.item['name']} needs a price and a whole number for “At least”.', style: tkHint(t)),
+        ],
+        for (var k = 0; k < r.breaks.length; k++)
+          Semantics(
+            container: true,
+            label: '${r.item['name']}: quantity price ${k + 1}',
+            explicitChildNodes: true,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: TkKitField(label: 'From', child: TkTextBox(controller: r.breaks[k].qty, digits: 6)),
+                ),
+                const SizedBox(width: 22),
+                Expanded(
+                  flex: 5,
+                  child: TkKitField(label: 'Price for more', child: TkTextBox(controller: r.breaks[k].price, money: true, prefix: '₦')),
+                ),
+                TkHeadButton(
+                  icon: 'b-x',
+                  label: 'Remove quantity price ${k + 1} of ${r.item['name']}',
+                  onTap: () => setState(() => r.breaks.removeAt(k)),
+                ),
+              ],
+            ),
           ),
-        if (badBreaks != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Semantics(liveRegion: true, child: Text('${badBreaks.r.item['name']}: ${badBreaks.why}', style: tkHint(t))),
+        if (r.breaks.length < maxBreaks)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TkInWords(flush: true, label: 'Add a lower price for more', semantics: 'Add a lower price for more of ${r.item['name']}', size: 15, onTap: () => _more(r)),
           ),
+        Row(
+          children: [
+            Expanded(child: Text('Available', style: tkText(size: 16.5, weight: 500, color: TkTheme.tokens(context).text))),
+            TkSwitch(label: '${r.item['name']} is available', on: r.available, onChanged: (v) => setState(() => r.available = v)),
+          ],
+        ),
       ],
-    )])],
     );
   }
 }
@@ -610,37 +582,39 @@ class _ShareState extends State<_Share> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return TkFormSheet(
-      title: 'Share ${widget.list['name']}',
-      crumb: 'Who sees it',
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy ? null : _save,
-      second: 'Cancel',
-      onSecond: () => Navigator.of(context).pop(false),
-      children: [
-        Text('A business sees one price list: sharing this one with a business replaces the one it had.', style: tkHint(t)),
-        TkFormGroup(children: [Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.links.isEmpty)
-          Text('No linked businesses yet. Link with them on the Chat page.', style: tkHint(t))
-        else
-          for (final l in widget.links)
-            TkChoiceRow(
-              radio: false,
-              control: TkCheckbox(checked: _picked.contains(l['id'])),
-              label: Text(l['name'] as String? ?? '', style: tkText(size: 15, color: t.text)),
-              onTap: () => setState(() => _picked.contains(l['id']) ? _picked.remove(l['id']) : _picked.add(l['id'] as String)),
-            ),
-      ],
-    )]),
-        if (_error != null) TkErrorBox(_error!),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => TkFormSheet(
+    title: 'Share ${widget.list['name']}',
+    crumb: 'Who sees it',
+    fit: true,
+    action: _busy ? 'Saving…' : 'Save',
+    onAction: _busy ? null : _save,
+    second: 'Cancel',
+    onSecond: () => Navigator.of(context).pop(false),
+    secondUnder: true,
+    children: [
+      const TkSheetWords('A business sees one price list: sharing this one with a business replaces the one it had.'),
+      if (widget.links.isEmpty)
+        const TkQuiet('No linked businesses yet. Link with them on the Chat page.')
+      else
+        TkPanel(
+          inset: 66,
+          children: [
+            for (final l in widget.links)
+              Semantics(
+                checked: _picked.contains(l['id']),
+                child: TkListRow(
+                  title: l['name'] as String? ?? '',
+                  letters: l['name'] as String? ?? '',
+                  chevron: false,
+                  trailing: TkRoundTick(_picked.contains(l['id'])),
+                  onTap: () => setState(() => _picked.contains(l['id']) ? _picked.remove(l['id']) : _picked.add(l['id'] as String)),
+                ),
+              ),
+          ],
+        ),
+      if (_error != null) TkWrong(_error!),
+    ],
+  );
 }
 
 /// PriceLists.tsx LinkPricesModal: one business's own prices over its
@@ -709,28 +683,31 @@ class _LinkPricesState extends State<_LinkPrices> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final items = _items;
     final bad = _prices.values.any((p) => p.text.trim().isNotEmpty && !((feeKobo(p.text) ?? 0) > 0));
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    int listed(Map<String, dynamic> it) =>
+        items!.where((x) => x['item_id'] == it['item_id'] && x['overridden'] != true).map((x) => _int(x['price_kobo'])).firstOrNull ?? _int(it['price_kobo']) ?? 0;
+    return TkFormSheet(
+      title: '${widget.name}’s prices',
+      fit: true,
+      action: _busy ? 'Saving…' : 'Save',
+      onAction: _busy || items == null || bad ? null : _save,
+      second: 'Cancel',
+      onSecond: () => Navigator.of(context).pop(false),
+      secondUnder: true,
       children: [
-        Text('Leave a price empty for the list’s.', style: tkHint(t)),
-        const SizedBox(height: 12),
-        if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkErrorBox(_error!)),
-        if (items == null && _error == null) Text('Loading their prices…', style: tkHint(t)),
-        if (items != null)
-          for (final it in items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: TkKitField(
-                label:
-                    '${it['name']} (list: ${naira(items.where((x) => x['item_id'] == it['item_id'] && x['overridden'] != true).map((x) => _int(x['price_kobo'])).firstOrNull ?? _int(it['price_kobo']) ?? 0)})',
-                child: TkTextBox(controller: _prices[it['item_id']]!, money: true, hint: 'The list’s', height: 44, size: 16),
+        const TkSheetWords('Leave a price empty for the list’s.'),
+        if (items == null && _error == null) const TkQuiet('Loading their prices…'),
+        TkFormGroup(
+          children: [
+            for (final it in items ?? const <Map<String, dynamic>>[])
+              TkKitField(
+                label: '${it['name']} · list ${naira(listed(it))}',
+                child: TkTextBox(controller: _prices[it['item_id']]!, money: true, prefix: '₦', hint: 'The list’s'),
               ),
-            ),
-        _saveCancel(context, busy: _busy, save: items == null || bad ? null : _save),
+          ],
+        ),
+        if (_error != null) TkWrong(_error!),
       ],
     );
   }
@@ -793,12 +770,15 @@ class _OffersState extends State<_Offers> {
       title: 'Offers from buyers',
       inset: 56,
       children: [
-        if (_error != null) TkErrorBox(_error!),
+        if (_error != null) TkWrong(_error!),
         TkListRow(
           title: 'Largest discount staff can agree',
           sub: '${_saved.isEmpty ? 'No limit' : '$_saved%'} · $lowest',
           subLines: 2,
+          titleLines: 2,
           icon: 'b-cash',
+          chevron: false,
+          trailing: _view == null ? null : TkInWords(label: 'Change', size: 15, onTap: () => unawaited(_edit(floors))),
           onTap: _view == null ? null : () => unawaited(_edit(floors)),
         ),
       ],
@@ -818,19 +798,18 @@ class _OffersState extends State<_Offers> {
   Future<void> _edit(int floors) {
     _pct.text = _saved;
     _error = null;
-    return showTkSheet<void>(
+    return showTkOpenSheet<void>(
       context,
-      (sheet) => TkAppLook(
-        child: ListenableBuilder(
+      (sheet) => ListenableBuilder(
           listenable: Listenable.merge([_pct, _tick]),
           builder: (ctx, _) {
-            final t = TkTheme.tokens(ctx);
             final v = _pct.text.trim();
             final n = v.isEmpty ? null : int.tryParse(v);
             final bad = v.isNotEmpty && (n == null || n < 1 || n > 90);
             return TkFormSheet(
               title: 'Largest discount staff can agree',
               crumb: 'Offers from buyers',
+              fit: true,
               action: _busy ? 'Saving…' : 'Save',
               onAction: _busy || bad || v == _saved
                   ? null
@@ -847,31 +826,31 @@ class _OffersState extends State<_Offers> {
                       if (mounted) setState(() => _busy = false);
                     },
               children: [
-                Text(
+                TkSheetWords(
                   'Buyers can offer their own price; you and your staff accept, counter or decline it in the chat. Staff agree down to each product’s lowest price '
                   '(${floors == 0 ? 'none set yet' : '$floors set'}, on the product) and this discount. Under them, the offer waits for your OK.',
-                  style: tkHint(t),
                 ),
-                const SizedBox(height: 12),
-                TkKitField(
-                  label: 'Largest discount (%)',
-                  child: TkTextBox(controller: _pct, digits: 2, hint: 'No limit', height: 44, size: 16),
+                TkFormGroup(
+                  children: [
+                    TkKitField(
+                      label: 'Largest discount',
+                      hint: bad ? null : 'A whole number from 1 to 90. Empty for no limit.',
+                      error: bad ? 'A whole number from 1 to 90.' : null,
+                      child: TkTextBox(
+                        controller: _pct,
+                        digits: 2,
+                        hint: 'No limit',
+                        figure: 31,
+                        end: Text('%', style: tkText(size: 21, color: TkTheme.tokens(ctx).muted)),
+                      ),
+                    ),
+                  ],
                 ),
-                if (bad)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Semantics(liveRegion: true, child: Text('A whole number from 1 to 90.', style: tkHint(t))),
-                  ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Semantics(liveRegion: true, child: Text('Not saved: ${_error!}', style: tkText(size: 14, lineHeight: 1.35, color: t.danger))),
-                  ),
+                if (_error != null) TkWrong('Not saved: ${_error!}'),
               ],
             );
           },
         ),
-      ),
     );
   }
 }

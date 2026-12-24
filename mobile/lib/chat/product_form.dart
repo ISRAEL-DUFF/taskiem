@@ -23,7 +23,11 @@ import '../kit/list.dart';
 import '../kit/modal.dart' show showTkModalChoices;
 import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
-import '../kit/mobile.dart' show TkFormGroup;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkPanel, TkRoundTick, TkSection;
+import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet;
+import '../kit/open_stock.dart' show TkDashedSquare;
 import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -33,6 +37,7 @@ import 'composer.dart' show Pickers;
 import 'sizes_forms.dart';
 import 'stock_items.dart' show CountedByRow;
 import 'made_daily.dart' show HowItIsSold;
+import 'products_page.dart' show ProductPhoto;
 import 'option_groups.dart';
 import 'tags.dart' show quantity;
 import 'tools.dart' show tileLetters;
@@ -198,7 +203,22 @@ class _CategoryFieldState extends State<CategoryField> {
           hint: 'Sneakers, Soft drinks… Search and the chips use it.',
           child: TkTextBox(controller: widget.controller, hint: 'None', max: 60),
         ),
-        if (offer.isNotEmpty) ...[
+        if (offer.isNotEmpty && TkOpen.on(context)) ...[
+          const SizedBox(height: 14),
+          TkKitField(
+            label: 'Categories you use',
+            field: false,
+            child: TkChoiceChips<String>(
+              label: 'Categories you use',
+              chips: [for (final c in offer) (c.name, '${c.name} · ${c.count}')],
+              on: '',
+              onPick: (name) {
+                widget.controller.text = name;
+                widget.controller.selection = TextSelection.collapsed(offset: name.length);
+              },
+            ),
+          ),
+        ] else if (offer.isNotEmpty) ...[
           const SizedBox(height: 8),
           Semantics(
             label: 'Categories you use',
@@ -312,7 +332,17 @@ class _PhotoAddState extends State<PhotoAdd> {
     if (widget.room <= 0) {
       return Text('This product has all the photos it can hold. Remove one to add another.', style: tkHint(t));
     }
-    Widget way(String icon, String label, VoidCallback onTap) => _Way(icon: icon, label: label, onTap: widget.busy ? null : onTap);
+    final open = TkOpen.on(context);
+    Widget way(String icon, String label, VoidCallback onTap) => open
+        ? TkInWords(
+            icon: 'b-$icon',
+            worded: true,
+            size: 14.5,
+            label: switch (icon) { 'camera' => 'Camera', 'image' => 'Gallery', _ => 'Link' },
+            semantics: label,
+            onTap: widget.busy ? null : onTap,
+          )
+        : _Way(icon: icon, label: label, onTap: widget.busy ? null : onTap);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -324,8 +354,8 @@ class _PhotoAddState extends State<PhotoAdd> {
           // As drawn: three round icons, centred; their names are spoken.
           child: Wrap(
             alignment: WrapAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
+            spacing: open ? 28 : 12,
+            runSpacing: open ? 14 : 8,
             children: [
               way('camera', 'Take a photo', () => _take(() async => [?await widget.pickers.camera(side: sendSide)], camera: true)),
               way('image', 'From your phone', () => _take(() => widget.pickers.photos(widget.room, side: sendSide))),
@@ -334,7 +364,7 @@ class _PhotoAddState extends State<PhotoAdd> {
           ),
         ),
         if (_linking) ...[
-          const SizedBox(height: 10),
+          SizedBox(height: open ? 18 : 10),
           TkKitField(
             label: 'Link to a picture',
             hint: 'Taskiem keeps its own copy, so it stays on your page.',
@@ -443,7 +473,7 @@ class PhotoFailures extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TkErrorBox(
+        (TkOpen.on(context) ? TkWrong.new : TkErrorBox.new)(
           [
             failed.length == 1 ? 'A photo did not go:' : '${failed.length} photos did not go:',
             for (final f in failed) '• ${pickName(f.pick)}: ${f.why}',
@@ -647,6 +677,7 @@ class _ProductPhotosState extends State<ProductPhotos> {
     ];
     final ids = _ids;
     final quiet = _sending != null;
+    if (TkOpen.on(context)) return _open(context, shots, ids, may: may, quiet: quiet);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -709,6 +740,137 @@ class _ProductPhotosState extends State<ProductPhotos> {
       ],
     );
   }
+
+  /// The one shown large, of a product's photos (the open look).
+  int _at = 0;
+
+  /// More to add: the ways to, under the photos.
+  bool _more = false;
+
+  /// The open look: the main photo large (its drawing or letters while there
+  /// is none); with photos, all of them small under it, the one shown ringed,
+  /// a place for another, and what to do with the one shown.
+  Widget _open(BuildContext context, List<Map<String, dynamic>> shots, List<String> ids, {required bool may, required bool quiet}) {
+    final at = _at < shots.length ? _at : 0;
+    Widget shot(int i, double side) => ProductPhoto(transport: _t, name: widget.name, photo: _thumb(shots[i]), size: side);
+    final ways = PhotoAdd(
+      pickers: widget.pickers,
+      room: maxGallery + 1 - ids.length,
+      busy: quiet,
+      onPick: (picks) {
+        _more = false;
+        unawaited(_send(picks));
+      },
+      onError: (w) => setState(() => _error = w),
+    );
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: 'Photos of ${widget.name}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (shots.isEmpty)
+            Center(child: Semantics(label: 'No photo yet', child: ProductPhoto(transport: _t, name: widget.name, size: 128)))
+          else ...[
+            Center(
+              child: Semantics(image: true, label: at == 0 ? '${widget.name}, its main photo' : '${widget.name}, photo ${at + 1}', child: shot(at, 190)),
+            ),
+            if (may || shots.length > 1) ...[
+              const SizedBox(height: 18),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var i = 0; i < shots.length; i++)
+                    _SmallShot(on: i == at, said: i == 0 ? 'The main photo' : 'Photo ${i + 1}', onTap: () => setState(() => _at = i), child: shot(i, 56)),
+                  if (may && _read && ids.length <= maxGallery)
+                    Padding(
+                      padding: const EdgeInsets.all(5),
+                      child: TkDashedSquare(
+                        side: 56,
+                        semantics: 'Add a photo',
+                        onTap: quiet ? null : () => setState(() => _more = !_more),
+                        child: TkIcon('b-plus', size: 22, stroke: 1.9, color: TkLook.of(context).accent),
+                      ),
+                    ),
+                ],
+              ),
+              if (may && at < ids.length)
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 20,
+                  children: [
+                    if (at > 0)
+                      TkTextButton(
+                        label: 'Make main',
+                        semantics: 'Make main, photo ${at + 1}',
+                        onTap: quiet
+                            ? null
+                            : () => _act(() async {
+                                await _t.send('PUT', '$_path/main?media=${Uri.encodeQueryComponent(ids[at])}');
+                                _at = 0;
+                              }),
+                      ),
+                    TkTextButton(
+                      label: 'Remove',
+                      semantics: 'Remove, ${at == 0 ? 'the main photo' : 'photo ${at + 1}'}',
+                      danger: true,
+                      onTap: quiet
+                          ? null
+                          : () => _act(() async {
+                              await _t.send('DELETE', '$_path?media=${Uri.encodeQueryComponent(ids[at])}');
+                              _at = 0;
+                            }),
+                    ),
+                  ],
+                ),
+            ],
+          ],
+          if (may && _read && (shots.isEmpty || _more)) ...[const SizedBox(height: 16), ways, const SizedBox(height: 8)],
+          if (_sending != null) ...[const SizedBox(height: 10), Center(child: sendingLine(context, _sending))],
+          if (_failed.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            PhotoFailures(failed: _failed, busy: quiet, onRetry: () => _send([for (final f in _failed) f.pick])),
+          ],
+          if (_error != null) ...[const SizedBox(height: 10), TkWrong(_error!)],
+        ],
+      ),
+    );
+  }
+}
+
+/// A photo small among the others, ringed while it is the one shown large.
+class _SmallShot extends StatelessWidget {
+  const _SmallShot({required this.on, required this.said, required this.onTap, required this.child});
+  final bool on;
+  final String said;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TapArea(
+    child: Semantics(
+      button: true,
+      selected: on,
+      label: said,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: TkPress(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(19),
+            border: Border.all(color: on ? TkLook.of(context).on : const Color(0x00000000), width: 2),
+          ),
+          child: child,
+        ),
+      ),
+    ),
+  );
 }
 
 /// storefront.ts thumb: a picture's small size, through the API.
@@ -730,6 +892,7 @@ class PendingPhotos extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    if (TkOpen.on(context)) return _open(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -788,6 +951,60 @@ class PendingPhotos extends StatelessWidget {
           ),
           const SizedBox(height: 14),
         ],
+        PhotoAdd(pickers: pickers, room: maxGallery + 1 - picks.length, busy: busy, onPick: (more) => onChange([...picks, ...more]), onError: onError),
+      ],
+    );
+  }
+
+  /// The open look: a place for the photo, dashed; those chosen side by
+  /// side, the first (its main one) larger, each with Remove.
+  Widget _open(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    Widget shot(int i) {
+      final side = i == 0 ? 128.0 : 84.0;
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(side * 0.26),
+        child: picks[i].file != null
+            ? Image.memory(picks[i].file!.bytes, width: side, height: side, fit: BoxFit.cover, semanticLabel: 'Photo ${i + 1} to add')
+            : Container(
+                width: side,
+                height: side,
+                padding: const EdgeInsets.all(8),
+                color: TkLook.of(context).soft,
+                alignment: Alignment.center,
+                child: Text(pickName(picks[i]), textAlign: TextAlign.center, style: tkText(size: 12, weight: 600, color: t.text)),
+              ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (picks.isEmpty)
+          Center(child: TkDashedSquare(side: 128, child: TkIcon('b-camera', size: 34, stroke: 1.7, duo: true, color: TkLook.of(context).accent)))
+        else
+          Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: 'Photos to add',
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: 12,
+              runSpacing: 6,
+              children: [
+                for (var i = 0; i < picks.length; i++)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      shot(i),
+                      TkTextButton(label: 'Remove', semantics: 'Remove photo ${i + 1}', danger: true, onTap: busy ? null : () => onChange([...picks]..removeAt(i))),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 16),
         PhotoAdd(pickers: pickers, room: maxGallery + 1 - picks.length, busy: busy, onPick: (more) => onChange([...picks, ...more]), onError: onError),
       ],
     );
@@ -989,17 +1206,13 @@ class _ProductFormState extends State<ProductForm> {
         child: SizesEditor(auth: widget.auth, item: _it, onSaved: widget.onSaved, onCancel: () => setState(() => _sizesOpen = false), pickers: widget.pickers),
       );
     }
+    if (TkOpen.on(context)) return _open(context, chosen: chosen, names: names, sizes: sizes, line: line, tradeKobo: tradeKobo, floorKobo: floorKobo);
     return TkToolForm(
       save: _save,
       onSaved: widget.onSaved,
       canEdit: widget.canEdit,
       onCancel: widget.onCancel,
-      ready:
-          _name.text.trim().isNotEmpty &&
-          (!_groupsChanged || optionsProblem(_groups) == null) &&
-          (_price.text.trim().isEmpty || kobo != null) &&
-          (_tradePrice.text.trim().isEmpty || tradeKobo != null) &&
-          floorKobo != null,
+      ready: _ready(kobo, tradeKobo, floorKobo),
       children: [
         // As drawn (docs/spec/mobile-app-look.md, "The remaining screens"):
         // the photo on its card, then Prices, then who sees it, its sizes
@@ -1206,6 +1419,185 @@ class _ProductFormState extends State<ProductForm> {
       ],
     );
   }
+
+  bool _ready(int? kobo, int? tradeKobo, int? floorKobo) =>
+      _name.text.trim().isNotEmpty &&
+      (!_groupsChanged || optionsProblem(_groups) == null) &&
+      (_price.text.trim().isEmpty || kobo != null) &&
+      (_tradePrice.text.trim().isEmpty || tradeKobo != null) &&
+      floorKobo != null;
+
+  /// Its sizes and colours, on a sheet of their own; saved, the product is.
+  Future<void> _sizesSheet() async {
+    String? said;
+    var saved = false;
+    await showTkOpenSheet<void>(
+      context,
+      (sheet) => TkSheet(
+        title: 'Sizes and colours',
+        crumb: _it['name'] as String? ?? '',
+        body: SizesEditor(
+          auth: widget.auth,
+          item: _it,
+          pickers: widget.pickers,
+          onCancel: () => Navigator.of(sheet).pop(),
+          onSaved: (line) {
+            said = line;
+            saved = true;
+            Navigator.of(sheet).pop();
+          },
+        ),
+      ),
+    );
+    if (saved && mounted) widget.onSaved(said);
+  }
+
+  /// The open look (docs/spec/mobile-app-look.md, "Products, stock, bookings
+  /// and suppliers"): the photo, the prices and who sees them, its stock, how
+  /// it is sold, its name and category, its choices.
+  Widget _open(
+    BuildContext context, {
+    required Map<String, dynamic>? chosen,
+    required Map<String, String> names,
+    required bool sizes,
+    required ({int count, int low, int? stock})? line,
+    required int? tradeKobo,
+    required int? floorKobo,
+  }) {
+    final name = _it['name'] as String? ?? '';
+    final linked = _linked ?? const <Map<String, dynamic>>[];
+    final wide = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final shop = TkMoneyField(label: chosen == null ? 'Price' : 'Storefront price', controller: _price, hint: '0');
+    final trade = chosen == null ? null : TkMoneyField(label: listLabel(chosen['name'] as String? ?? ''), controller: _tradePrice, hint: '0');
+    return TkToolForm(
+      save: _save,
+      onSaved: widget.onSaved,
+      canEdit: widget.canEdit,
+      onCancel: widget.onCancel,
+      ready: _ready(nairaKobo(_price.text), tradeKobo, floorKobo),
+      children: [
+        const SizedBox(height: 2),
+        ProductPhotos(auth: widget.auth, row: _id, name: name, canEdit: widget.canEdit, pickers: widget.pickers),
+        TkFormGroup(
+          title: chosen == null ? null : 'Prices',
+          children: [
+            if (trade == null)
+              shop
+            else if (wide) ...[
+              shop,
+              trade,
+            ] else
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: shop), const SizedBox(width: 22), Expanded(child: trade)]),
+            if (chosen != null && (_lists?.length ?? 0) > 1)
+              _ListPick(
+                lists: _lists!,
+                value: chosen['id'] as String,
+                onPick: (id) => setState(() {
+                  _listId = id;
+                  _tradeTyped = false;
+                  _share = null;
+                  _picking = false;
+                  _fillTyped();
+                }),
+              ),
+            if (chosen != null && _floors != null)
+              TkKitField(
+                label: 'Lowest price',
+                hint: (floorKobo ?? 0) > 0 && (tradeKobo ?? 0) > 0 && floorKobo! > tradeKobo!
+                    ? 'Higher than the trade price: every offer will wait for you.'
+                    : 'Staff can agree offers down to this. Under it, an offer waits for your OK. Buyers never see it.',
+                child: TkTextBox(controller: _floor, money: true, prefix: '₦', hint: 'None set'),
+              ),
+          ],
+        ),
+        if (chosen != null)
+          TkPanel(
+            inset: 12,
+            children: [
+              TkFormRow(
+                title: 'Shared with',
+                sub: sharedWords(_sharing, names),
+                trailing: TkInWords(
+                  label: _picking ? 'Done' : 'Change',
+                  size: 15,
+                  semantics: '${_picking ? 'Done' : 'Change'} who sees the ${chosen['name']} list',
+                  onTap: () => setState(() => _picking = !_picking),
+                ),
+              ),
+              if (_picking && linked.isEmpty)
+                const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: TkQuiet('No linked businesses yet. Link with a business to share a list.')),
+              if (_picking)
+                for (final l in linked)
+                  Semantics(
+                    checked: _sharing.contains(l['id']),
+                    child: TkListRow(
+                      title: l['name'] as String? ?? '',
+                      letters: l['name'] as String? ?? '',
+                      chevron: false,
+                      trailing: TkRoundTick(_sharing.contains(l['id'])),
+                      onTap: () => setState(() => _share = _sharing.contains(l['id']) ? _sharing.where((x) => x != l['id']).toList() : [..._sharing, l['id'] as String]),
+                    ),
+                  ),
+            ],
+          ),
+        TkSection(
+          title: chosen == null ? null : 'Stock',
+          inset: 12,
+          children: [
+            if (!sizes)
+              TkFormRow(
+                title: 'In stock',
+                sub: _count == null ? 'No count yet: set one' : 'Counts down as orders are accepted',
+                trailing: TkStepper(label: 'In stock', value: _count ?? 0, onChanged: (n) => setState(() => _count = n)),
+              ),
+            CountedByRow(
+              auth: widget.auth,
+              product: _id,
+              name: name,
+              sizes: sizes,
+              canEdit: widget.canEdit,
+              onChanged: (n) => setState(() => _count = _countWas = n),
+            ),
+            TkFormRow(
+              title: 'Sizes and colours',
+              sub: !sizes
+                  ? 'A count for each size and colour'
+                  : line == null
+                  ? 'Loading…'
+                  : '${sizesWords(line.count)}${line.stock != null ? ' · ${line.stock} in stock' : ''}${line.low > 0 ? ' · ${line.low} low' : ''}',
+              trailing: widget.canEdit
+                  ? TkInWords(
+                      label: sizes ? 'Change' : 'Set up',
+                      size: 15,
+                      semantics: '${sizes ? 'Change' : 'Set up'} sizes and colours',
+                      onTap: widget.onSizes ?? () => unawaited(_sizesSheet()),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            TkSwitchRow(label: 'Show on your storefront', hint: 'And on price lists you share', on: _shown, onChanged: (v) => setState(() => _shown = v)),
+          ],
+        ),
+        if (widget.auth.can('storefront.manage|order.handle')) TkFormLive(child: HowItIsSold(auth: widget.auth, id: _id, name: name)),
+        TkFormGroup(
+          title: 'Details',
+          children: [
+            TkKitField(
+              label: 'Name',
+              child: TkTextBox(controller: _name, max: 120),
+            ),
+            CategoryField(transport: _t, controller: _category),
+          ],
+        ),
+        if (widget.canEdit && _it['material'] != true) ...[
+          OptionGroupsEditor(groups: _groups, what: name, onChanged: () => setState(() {})),
+          if (_groupsChanged && optionsProblem(_groups) != null) TkWrong(optionsProblem(_groups)!),
+        ],
+        if (!widget.canEdit && _it['material'] != true) OptionGroupsView(groups: _groups),
+        if (chosen != null)
+          TkQuiet('Saving posts a line in this chat and updates the price for every business on the ${listLabel(chosen['name'] as String? ?? '')}.'),
+      ],
+    );
+  }
 }
 
 /// `.tk-list-pick`: "Price list" and the list chosen, pressed to choose.
@@ -1229,6 +1621,7 @@ class _ListPick extends StatelessWidget {
       if (v != null) onPick(v);
     }
 
+    if (TkOpen.on(context)) return TkKitField(label: 'Price list', field: false, child: TkPickBox(label: 'Price list', shown: now, onTap: () => unawaited(open())));
     return Row(
       children: [
         Expanded(
@@ -1274,8 +1667,11 @@ class _ListPick extends StatelessWidget {
 /// ChatToolForms.tsx ProductAdd: a new product, its name, category,
 /// price, unit and how many; its photos held until it exists, then sent.
 class ProductAdd extends StatefulWidget {
-  const ProductAdd({super.key, required this.auth, required this.onSaved, this.pickers = const Pickers()});
+  const ProductAdd({super.key, required this.auth, required this.onSaved, this.onCancel, this.pickers = const Pickers()});
   final Auth auth;
+
+  /// The open look: Cancel beside the button.
+  final VoidCallback? onCancel;
   final void Function(String? line) onSaved;
   final Pickers pickers;
 
@@ -1366,9 +1762,11 @@ class _ProductAddState extends State<ProductAdd> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final kobo = nairaKobo(_price.text);
+    final open = TkOpen.on(context);
     return TkToolForm(
       save: _save,
       onSaved: widget.onSaved,
+      onCancel: widget.onCancel,
       saveWords: _added != null ? 'Send the photos again' : 'Add product',
       ready: _name.text.trim().isNotEmpty && kobo != null && kobo > 0,
       children: [
@@ -1380,10 +1778,32 @@ class _ProductAddState extends State<ProductAdd> {
             PhotoFailures(failed: _failed)
           else
             TkFormGroup(children: [PendingPhotos(picks: _picks, pickers: widget.pickers, onChange: (p) => setState(() => _picks = p), onError: (w) => setState(() => _photoError = w))]),
-        if (_photoError != null) TkErrorBox(_photoError!),
+        if (_photoError != null) (open ? TkWrong.new : TkErrorBox.new)(_photoError!),
         if (_added != null)
           Text('${_name.text.trim()} is in your products.', style: tkFormNow(t))
-        else ...[
+        else if (open) ...[
+          TkFormGroup(
+            children: [
+              TkKitField(
+                label: 'Name',
+                child: TkTextBox(controller: _name, hint: 'Rice, 50kg bag', max: 120),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: TkMoneyField(label: 'Price', controller: _price, hint: '0')),
+                  const SizedBox(width: 22),
+                  Expanded(child: TkKitField(label: 'Sold by the', child: TkTextBox(controller: _unit, hint: 'bag, carton…'))),
+                ],
+              ),
+              CategoryField(transport: _t, controller: _category),
+            ],
+          ),
+          TkFormRow(
+            title: 'In stock now',
+            trailing: TkStepper(label: 'In stock now', value: _count, onChanged: (n) => setState(() => _count = n)),
+          ),
+        ] else ...[
           TkFormGroup(title: 'Details', children: [
             TkKitField(
               label: 'Name',

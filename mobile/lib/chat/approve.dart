@@ -514,7 +514,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
         : tkText(size: size, weight: widget.money ? 650 : 550, lineHeight: 1.4, color: t.text);
     Widget typed(double size) => Material(
       type: MaterialType.transparency,
-      child: _Prefixed(prefix: widget.prefix, style: open ? words(size).copyWith(color: look.accent) : tkText(size: size, weight: 600, lineHeight: 1.5, color: t.muted), close: open, child: TextField(
+      child: _Prefixed(prefix: widget.prefix, style: open ? words(size).copyWith(color: look.accent) : tkText(size: size, weight: 600, lineHeight: 1.5, color: t.muted), close: open, empty: open && RegExp('[A-Za-z]').hasMatch(widget.hint ?? '') ? widget.controller : null, child: TextField(
         controller: widget.controller,
         enabled: widget.enabled,
         focusNode: _focus,
@@ -656,7 +656,11 @@ class _WithEnd extends StatelessWidget {
 
 /// A text box's field with its quiet prefix ("₦") before it, when it has one.
 class _Prefixed extends StatelessWidget {
-  const _Prefixed({required this.prefix, required this.style, required this.child, this.close = false});
+  const _Prefixed({required this.prefix, required this.style, required this.child, this.close = false, this.empty});
+
+  /// What is typed, where the box says words while it is empty (None set):
+  /// no ₦ before those.
+  final TextEditingController? empty;
 
   /// Right against what is typed, as an amount is written (the open look).
   final bool close;
@@ -667,7 +671,16 @@ class _Prefixed extends StatelessWidget {
   @override
   Widget build(BuildContext context) => prefix == null
       ? child
-      : Row(children: [ExcludeSemantics(child: Text(close ? prefix! : '${prefix!} ', style: style)), Expanded(child: child)]);
+      : Row(
+          children: [
+            ExcludeSemantics(
+              child: empty == null
+                  ? Text(close ? prefix! : '${prefix!} ', style: style)
+                  : ValueListenableBuilder(valueListenable: empty!, builder: (_, v, _) => Text(v.text.isEmpty ? '' : prefix!, style: style)),
+            ),
+            Expanded(child: child),
+          ],
+        );
 }
 
 /// Chromium's resize grip: two short diagonal strokes.

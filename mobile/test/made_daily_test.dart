@@ -18,6 +18,7 @@ import 'package:taskiem/chat/orders_tab.dart';
 import 'package:taskiem/chat/product_form.dart';
 import 'package:taskiem/kit/mobile.dart' show TkListRow, TkSection;
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -299,10 +300,12 @@ void main() {
     await settle(t);
   }
 
-  Widget item(Auth a) => TkSheet(
-    title: 'Parfait',
-    crumb: 'Products',
-    body: ProductForm(auth: a, item: _parfait, onSaved: (_) {}, onCancel: () {}),
+  Widget item(Auth a) => TkOpen(
+    child: TkSheet(
+      title: 'Parfait',
+      whole: true,
+      body: ProductForm(auth: a, item: _parfait, onSaved: (_) {}, onCancel: () {}),
+    ),
   );
 
   testWidgets('an item’s page: how it is sold, its limit with today, the choice saved', (t) async {
@@ -313,7 +316,7 @@ void main() {
       expect(find.text(w), findsOneWidget, reason: w);
     }
     expect(find.text('Daily limit'), findsOneWidget);
-    expect(find.text('143 sold of 200 today'), findsOneWidget);
+    expect(find.text('143 sold of 200'), findsOneWidget);
     expect(find.text('200'), findsOneWidget);
     expect(find.text('We’re out for today'), findsOneWidget);
     await looks(t, 'item-how-sold');
@@ -321,8 +324,10 @@ void main() {
     await tap(t, find.text('Made to order'));
     expect(s.sent.last, 'PUT /v1/order-items/parfait/kind {"kind":"to_order"}');
     expect(find.text('Most a day'), findsOneWidget);
-    expect(find.text('143 today'), findsOneWidget);
-    // Its cap, set on its sheet.
+    expect(find.text('143 sold'), findsOneWidget);
+    // Its cap, set on its sheet, once the notice has gone.
+    await t.pump(const Duration(seconds: 4));
+    await settle(t);
     await tap(t, find.bySemanticsLabel(RegExp('^Most a day')));
     await tap(t, find.bySemanticsLabel('One more').last);
     await tap(t, find.bySemanticsLabel('Save'));
@@ -334,7 +339,7 @@ void main() {
     await show(t, item(auth(s)), height: 1800);
     expect(find.text('Main'), findsOneWidget);
     expect(find.text('Ikeja branch'), findsOneWidget);
-    expect(find.text('12 sold today'), findsOneWidget);
+    expect(find.text('Daily limit · 12 sold today'), findsOneWidget);
     await tap(t, find.bySemanticsLabel(RegExp('^Ikeja branch')));
     expect(find.text('Daily limit at Ikeja branch'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('One more').last);
@@ -345,7 +350,7 @@ void main() {
   testWidgets('who handles orders only: seen, not changed; still out for today', (t) async {
     final s = _Server();
     await show(t, item(auth(s, permissions: const ['order.handle'])), height: 1700);
-    expect(find.text('143 sold of 200 today'), findsOneWidget);
+    expect(find.text('143 sold of 200'), findsOneWidget);
     await tap(t, find.text('Counted stock'));
     expect(s.sent, isEmpty);
     await tap(t, find.text('We’re out for today'));
@@ -363,7 +368,7 @@ void main() {
     await tap(t, find.text('Mark out for today'));
     expect(s.sent.last, 'POST /v1/order-items/parfait/out {"orders":"keep"}');
     expect(find.text('Parfait is out for today'), findsOneWidget, reason: 'the toast');
-    expect(find.text('143 sold of 200 today · out for today'), findsOneWidget);
+    expect(find.text('143 sold of 200 · out for today'), findsOneWidget);
     await tap(t, find.text('Back on sale today'));
     expect(s.sent.last, 'DELETE /v1/order-items/parfait/out ');
     expect(find.text('We’re out for today'), findsOneWidget);
@@ -615,8 +620,10 @@ void main() {
       expect(s.sent.last, startsWith('DELETE /v1/order-items/parfait/out'));
       expect(s.asked.last, 'DELETE /v1/order-items/parfait/out $_ikeja');
       expect(find.text('Parfait is on sale again today at Ikeja branch'), findsOneWidget);
-      // Made there.
-      await tap(t, find.bySemanticsLabel(RegExp('^Made today at Ikeja branch')));
+      // Made there, once the notice has gone.
+      await t.pump(const Duration(seconds: 4));
+      await settle(t);
+      await tap(t, find.byKey(const ValueKey('made today')));
       await tap(t, find.bySemanticsLabel('One more').last);
       await tap(t, find.bySemanticsLabel('Save'));
       expect(s.sent.last, 'POST /v1/order-items/parfait/made {"add":1,"place_id":"$_ikeja"}');

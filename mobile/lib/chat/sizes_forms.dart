@@ -6,6 +6,7 @@
 // left empty is one not sold. The words are "sizes and colours" and
 // "choices", never "variant".
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -18,9 +19,13 @@ import '../kit/forms.dart';
 import '../kit/kit.dart';
 import '../kit/icon.dart';
 import '../kit/list.dart';
-import '../kit/mobile.dart' show TkFormGroup;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkPanel;
 import '../kit/modal.dart' show showTkModal;
+import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet, tkOnLine;
 import '../kit/sheet.dart';
+import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'composer.dart' show Pickers;
@@ -181,6 +186,26 @@ class TkFieldset extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    // The open look: a small heading, then what is under it on the page.
+    if (TkOpen.on(context)) {
+      return Semantics(
+        container: true,
+        label: legend,
+        explicitChildNodes: true,
+        child: tkOnLine(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 14, bottom: 4),
+                child: ExcludeSemantics(child: Text(legend, style: tkOpenType(legend, size: 18, lineHeight: 1.3, color: t.text))),
+              ),
+              for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 14), children[i]],
+            ],
+          ),
+        ),
+      );
+    }
     return Semantics(
       container: true,
       label: legend,
@@ -228,11 +253,12 @@ class GridCells extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final cols = math.max(1, ((box.maxWidth + 8) / (84 + 8)).floor());
-      final w = (box.maxWidth - 8 * (cols - 1)) / cols;
+      final gap = TkOpen.on(context) ? 18.0 : 8.0;
+      final cols = math.max(1, ((box.maxWidth + gap) / (84 * (TkOpen.on(context) ? MediaQuery.textScalerOf(context).scale(10) / 10 : 1) + gap)).floor());
+      final w = (box.maxWidth - gap * (cols - 1)) / cols;
       return Wrap(
-        spacing: 8,
-        runSpacing: 8,
+        spacing: gap,
+        runSpacing: gap,
         children: [for (final c in children) SizedBox(width: w, child: c)],
       );
     },
@@ -294,27 +320,30 @@ class _GridCellState extends State<GridCell> {
     super.dispose();
   }
 
+  bool get _isOpen => TkOpen.on(context);
+
   Widget _box(TkTokens t, TextEditingController c, FocusNode f, String label, String hint, ValueChanged<String> onChanged, {bool money = false}) => Semantics(
     label: label,
     textField: true,
     child: Container(
-      height: 40,
-      decoration: tkFieldBox(context, radius: 10),
-      alignment: Alignment.center,
+      height: _isOpen ? null : 40,
+      constraints: _isOpen ? BoxConstraints(minHeight: money ? 38 : 44) : null,
+      decoration: _isOpen ? BoxDecoration(border: Border(bottom: BorderSide(color: TkLook.of(context).line))) : tkFieldBox(context, radius: 10),
+      alignment: _isOpen && !widget.bare ? Alignment.centerLeft : Alignment.center,
       child: Stack(
-        alignment: Alignment.center,
+        alignment: _isOpen && !widget.bare ? Alignment.centerLeft : Alignment.center,
         children: [
           if (c.text.isEmpty)
             ExcludeSemantics(
-              child: Text(hint, style: tkText(size: 15, weight: 600, color: t.muted)),
+              child: Text(hint, style: _isOpen ? tkText(size: money ? 16 : 21, weight: 600, color: t.muted.withValues(alpha: 0.75)) : tkText(size: 15, weight: 600, color: t.muted)),
             ),
           EditableText(
             controller: c,
             focusNode: f,
-            textAlign: TextAlign.center,
+            textAlign: _isOpen && !widget.bare ? TextAlign.start : TextAlign.center,
             keyboardType: money ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.number,
             inputFormatters: money ? const [] : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-            style: tkText(size: 15, weight: 700, color: t.text),
+            style: tkText(size: _isOpen ? (money ? 16 : 21) : 15, weight: 700, color: t.text),
             cursorColor: t.text,
             backgroundCursorColor: t.muted,
             showCursor: !TkField.debugHideCaret,
@@ -332,6 +361,22 @@ class _GridCellState extends State<GridCell> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final ink = widget.low ? t.tkWarnInk : t.text;
+    if (_isOpen && !widget.bare) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // "S · 1 now, low" over the box, amber when low.
+          ExcludeSemantics(
+            child: Text(
+              [widget.name, if (widget.small != null) widget.small!.replaceAll(' · ', ', ')].join(' · '),
+              style: tkText(size: 14, weight: widget.low ? 600 : 400, lineHeight: 1.35, color: widget.low ? TkLook.of(context).orangeInk : t.muted),
+            ),
+          ),
+          _box(t, _count, _countFocus, widget.label, widget.hint, widget.onChanged),
+          if (widget.price != null) _box(t, _price, _priceFocus, widget.price!.label, widget.price!.hint, widget.price!.onChanged, money: true),
+        ],
+      );
+    }
     if (widget.bare) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -517,6 +562,227 @@ class _SizesEditorState extends State<SizesEditor> {
     );
   }
 
+  /// The open look: the same, on a sheet of its own.
+  Future<void> _choiceSheet(int i) => showTkOpenSheet<void>(
+    context,
+    (ctx) => StatefulBuilder(
+      builder: (ctx, again) => TkFormSheet(
+        title: 'Choice ${i + 1}',
+        crumb: _it['name'] as String? ?? '',
+        fit: true,
+        secondUnder: true,
+        action: 'Done',
+        onAction: () => Navigator.of(ctx).pop(),
+        second: _drafts.length > 1 ? 'Remove this choice' : null,
+        secondDanger: true,
+        onSecond: () {
+          final gone = _drafts[i];
+          Navigator.of(ctx).pop();
+          setState(() => _drafts.removeAt(i));
+          unawaited(Future<void>.delayed(const Duration(milliseconds: 600), () {
+            gone.name.dispose();
+            gone.text.dispose();
+          }));
+        },
+        children: [
+          TkFormGroup(
+            children: [
+              TkKitField(label: 'Its name', hint: 'Size, Colour, Material…', child: TkTextBox(controller: _drafts[i].name, max: 30)),
+              TkKitField(label: 'Its values', hint: 'With commas between: 40, 41, 42', child: TkTextBox(controller: _drafts[i].text)),
+              TkKitField(
+                label: 'Ready-made values',
+                field: false,
+                child: TkChoiceChips<String>(
+                  label: 'Ready-made values for choice ${i + 1}',
+                  chips: [for (final p in presets) (p.label, p.label)],
+                  on: '',
+                  onPick: (tag) {
+                    final p = presets.firstWhere((x) => x.label == tag);
+                    if (_drafts[i].name.text.trim().isEmpty) _drafts[i].name.text = p.name;
+                    _drafts[i].text.text = p.values.join(', ');
+                    again(() {});
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _cell(Variant v, List<Choice> cs, int? price, {bool bare = false}) => GridCell(
+    key: ValueKey(keyOf(v)),
+    bare: bare,
+    name: v[cs.last.name] ?? '',
+    label: '${variantLabel(v, cs)}: how many',
+    hint: '–',
+    value: _countOf(v, cs),
+    onChanged: (x) => setState(() => _counts[keyOf(v)] = x),
+    price: _own
+        ? (
+            value: _priceOf(v, cs),
+            hint: price != null ? nairaText(price) : '₦',
+            label: '${variantLabel(v, cs)}: its own price in naira',
+            onChanged: (x) => setState(() => _prices[keyOf(v)] = x),
+          )
+        : null,
+  );
+
+  /// The open look: its choices as rows, then a box for each of them, the
+  /// same number for all, and whether some cost more or less.
+  Widget _open(
+    BuildContext context,
+    Future<String?> Function() save, {
+    required List<Choice> cs,
+    required List<Variant> cells,
+    required List<Variant> sold,
+    required int shelf,
+    required int taken,
+    required String problem,
+    required int? price,
+    required bool dark,
+  }) {
+    final t = TkTheme.tokens(context);
+    final name = _it['name'] as String? ?? '';
+    final table = cs.length == 2 && cs.last.values.length <= 3;
+    final fills = RegExp(r'^\d+$').hasMatch(_fill.text.trim());
+    Widget head(String words, {String end = ''}) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Semantics(header: true, child: Text(words, style: tkOpenType(words, size: 19, lineHeight: 1.3, color: t.text))),
+          if (end.isNotEmpty) Semantics(liveRegion: true, child: Text(end, style: tkText(size: 14, color: t.muted))),
+        ],
+      ),
+    );
+    return TkToolForm(
+      save: save,
+      onSaved: widget.onSaved,
+      onCancel: widget.onCancel,
+      under: true,
+      saveWords: 'Save',
+      ready: cs.isNotEmpty && sold.isNotEmpty && problem.isEmpty,
+      children: [
+        TkQuiet('Each size and colour has its own stock. $name itself keeps none: its stock is theirs together.'),
+        head('Choices'),
+        TkPanel(
+          inset: 12,
+          children: [
+            for (final (i, d) in _drafts.indexed)
+              TkFormRow(
+                title: d.name.text.trim().isEmpty ? 'Choice ${i + 1}' : d.name.text.trim(),
+                sub: parseValues(d.text.text).isEmpty ? 'No values yet' : parseValues(d.text.text).join(', '),
+                trailing: TkInWords(
+                  label: parseValues(d.text.text).isEmpty ? 'Set up' : 'Change',
+                  size: 15,
+                  semantics: 'Change ${d.name.text.trim().isEmpty ? 'Choice ${i + 1}' : d.name.text.trim()}: ${parseValues(d.text.text).isEmpty ? 'no values yet' : parseValues(d.text.text).join(', ')}',
+                  onTap: () => unawaited(_choiceSheet(i)),
+                ),
+              ),
+            if (_drafts.length < maxChoices)
+              TkListRow(
+                title: 'Add a choice',
+                icon: 'b-plus',
+                accent: true,
+                chevron: false,
+                onTap: () {
+                  setState(() => _drafts.add(_draft(_drafts.length == 1 ? 'Colour' : '', '')));
+                  unawaited(_choiceSheet(_drafts.length - 1));
+                },
+              ),
+          ],
+        ),
+        if (cells.isNotEmpty) ...[
+          head('How many of each', end: '${sold.length} on sale'),
+          if (table)
+            tkOnLine(
+              Column(
+                children: [
+                  Row(
+                    children: [
+                      const SizedBox(width: 56),
+                      for (final (i, c) in cs.last.values.indexed) ...[
+                        if (i > 0) const SizedBox(width: 16),
+                        Expanded(child: ExcludeSemantics(child: Text(c, textAlign: TextAlign.center, style: tkText(size: 14, color: t.muted)))),
+                      ],
+                    ],
+                  ),
+                  for (final g in gridGroups(cells, cs))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(width: 56, child: Padding(padding: const EdgeInsets.only(top: 11, right: 6), child: ExcludeSemantics(child: Text(g.label, style: tkText(size: 15.5, weight: 500, color: t.text))))),
+                          for (final (i, c) in cs.last.values.indexed) ...[
+                            if (i > 0) const SizedBox(width: 16),
+                            Expanded(
+                              child: () {
+                                final v = g.cells.where((x) => x[cs.last.name] == c).firstOrNull;
+                                return v == null ? const SizedBox.shrink() : _cell(v, cs, price, bare: true);
+                              }(),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            )
+          else
+            for (final g in gridGroups(cells, cs))
+              if (g.label.isEmpty)
+                tkOnLine(GridCells(children: [for (final v in g.cells) _cell(v, cs, price)]))
+              else
+                TkFieldset(legend: g.label, children: [GridCells(children: [for (final v in g.cells) _cell(v, cs, price)])]),
+          const TkQuiet('Empty a box for one you do not sell.'),
+          tkOnLine(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    hint: 'Then change the ones that differ.',
+                    container: true,
+                    child: TkKitField(label: 'Same number for all', child: TkTextBox(controller: _fill, digits: 6, hint: '0')),
+                  ),
+                ),
+                const SizedBox(width: 18),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 76),
+                  child: TkSmallButton(
+                  label: 'Fill',
+                  roomy: true,
+                  onPressed: fills
+                      ? () => setState(() {
+                          for (final v in cells) {
+                            _counts[keyOf(v)] = _fill.text.trim();
+                          }
+                        })
+                      : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TkSwitchRow(label: 'Some cost more or less than ${price != null ? naira(price) : 'the product'}', on: _own, onChanged: (v) => setState(() => _own = v)),
+          if (shelf > 0)
+            TkQuiet(
+              '$name has $shelf on the shelf now: they move into its sizes and colours, ${taken > shelf ? shelf : taken} counted in so far.'
+              '${taken < shelf ? ' ${shelf - taken} not counted into one will be recorded as missing.' : ''}'
+              '${taken > shelf ? ' ${taken - shelf} more than that will be recorded as new stock.' : ''}',
+            ),
+        ],
+        if (problem.isNotEmpty) TkWrong(problem),
+        if (_was.isNotEmpty) ColourPhotos(auth: widget.auth, item: _it, pickers: widget.pickers),
+        if (_was.isNotEmpty) _StopSizes(auth: widget.auth, item: _it, onSaved: widget.onSaved, dark: dark),
+      ],
+    );
+  }
+
   /// A choice opened: its name, its values (or ready-made ones), Remove.
   Future<void> _editChoice(int i) => showTkModal<void>(
     context,
@@ -618,6 +884,7 @@ class _SizesEditorState extends State<SizesEditor> {
     }
 
     final price = _int(_it['price_kobo']);
+    if (TkOpen.on(context)) return _open(context, save, cs: cs, cells: cells, sold: sold, shelf: shelf, taken: taken, problem: problem, price: price, dark: dark);
     return TkToolForm(
       save: save,
       onSaved: widget.onSaved,
@@ -875,7 +1142,7 @@ class _ColourPhotosState extends State<ColourPhotos> {
           Container(
             padding: const EdgeInsets.symmetric(vertical: 8),
             decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: t.border)),
+              border: Border(top: BorderSide(color: TkOpen.on(context) ? TkLook.of(context).line : t.border)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1038,6 +1305,8 @@ class _GridStockInState extends State<GridStockIn> {
       for (final v in sizes)
         if ((int.tryParse((_came[v['id']] ?? '').trim()) ?? 0) > 0) {'item_id': v['id'], 'change': int.parse(_came[v['id']]!.trim())},
     ];
+    final open = TkOpen.on(context);
+    final came = lines.fold<int>(0, (a, l) => a + (l['change'] as int));
     final bad = _came.values.any((x) => x.trim().isNotEmpty && !RegExp(r'^\d+$').hasMatch(x.trim()));
     Future<String?> save() async {
       await widget.auth.transport.send(
@@ -1053,11 +1322,11 @@ class _GridStockInState extends State<GridStockIn> {
     return TkToolForm(
       save: save,
       onSaved: widget.onSaved,
-      saveWords: 'Record stock in',
+      saveWords: open && came > 0 ? 'Record $came in' : 'Record stock in',
       ready: lines.isNotEmpty && !bad,
       canEdit: widget.canEdit,
       children: [
-        Text('How many of each came in. The low ones are marked.', style: tkFormNow(t)),
+        if (open) const TkQuiet('How many of each came in. The low ones are marked.') else Text('How many of each came in. The low ones are marked.', style: tkFormNow(t)),
         for (final g in gridGroups(cells, cs))
           TkFieldset(
             legend: g.label.isEmpty ? 'Came in' : g.label,

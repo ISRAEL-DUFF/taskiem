@@ -14,6 +14,8 @@ import '../api/transport.dart' show ApiError, Offline;
 import 'boxes.dart' show TkBoxes, TkWaitingBox;
 import 'kit.dart';
 import 'open.dart';
+import 'open_money.dart' show TkWordsFoot;
+import 'icon.dart' show TkIcon;
 import 'sheet.dart';
 import 'tap_area.dart';
 import '../theme/look.dart';
@@ -60,7 +62,12 @@ class TkToolForm extends StatefulWidget {
     this.ready = true,
     this.canEdit = true,
     this.onCancel,
+    this.under = false,
   });
+
+  /// The open look: Cancel under Save, in a sheet of its own; else beside it,
+  /// at the foot of a whole page.
+  final bool under;
   final List<Widget> children;
   final Saver save;
   final void Function(String? line) onSaved;
@@ -95,7 +102,7 @@ class _TkToolFormState extends State<TkToolForm> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final go = _busy || !widget.ready ? null : _submit;
-    final words = _busy ? 'Saving…' : (widget.onCancel != null && widget.saveWords == 'Save' ? 'Save changes' : widget.saveWords);
+    final words = _busy ? 'Saving…' : (widget.onCancel != null && !widget.under && widget.saveWords == 'Save' ? 'Save changes' : widget.saveWords);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -110,12 +117,21 @@ class _TkToolFormState extends State<TkToolForm> {
           ),
         ),
         TkSheetFoot(
+          line: TkOpen.on(context) && widget.onCancel != null && !widget.under,
           child: !widget.canEdit
               ? Text(
                   'You can see this. Changing it needs someone who may edit it.',
                   textAlign: TextAlign.center,
                   style: tkText(size: 14, color: t.muted),
                 )
+              : widget.onCancel != null && TkOpen.on(context)
+              ? widget.under
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [TkCta(label: words, onTap: go), const SizedBox(height: 6), TkGhostButton(label: 'Cancel', onTap: widget.onCancel)],
+                      )
+                    : TkWordsFoot(label: 'Cancel', onTap: widget.onCancel, cta: TkCta(label: words, onTap: go))
               : widget.onCancel != null
               // `.tk-form-foot-two`: Cancel as wide as its words, Save the rest.
               ? Row(
@@ -237,8 +253,13 @@ class TkSwitchRow extends StatelessWidget {
 /// yet typed: nothing changes, and the number comes back when the box is
 /// left empty.
 class TkStepper extends StatefulWidget {
-  const TkStepper({super.key, required this.label, required this.value, required this.onChanged, this.what, this.max});
+  const TkStepper({super.key, required this.label, required this.value, required this.onChanged, this.what, this.max, this.big = false, this.under});
   final String label;
+
+  /// The open look: the one figure a sheet is about, large between its − and
+  /// +, [under] it what it comes to ("2 fewer than now").
+  final bool big;
+  final Widget? under;
 
   /// What is counted, for the − and +'s words ("One more Eggs"); "One
   /// fewer" and "One more" alone when null.
@@ -330,6 +351,7 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final most = widget.max;
+    if (TkOpen.on(context)) return _open(context, t);
     Widget step(String sign, String label, int to, {bool on = true}) => TapArea(
       child: Semantics(
         button: true,
@@ -380,6 +402,80 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
       ),
     );
   }
+
+  /// The open look: a ring for each of − and +, the number between them;
+  /// [TkStepper.big], as wide as the sheet, the number its one large figure.
+  Widget _open(BuildContext context, TkTokens t) {
+    final most = widget.max;
+    final big = widget.big;
+    final what = widget.what == null ? '' : ' ${widget.what}';
+    Widget ring(String icon, String label, int to, bool on) => TapArea(
+      child: Semantics(
+        button: true,
+        enabled: on,
+        label: label,
+        onTap: on ? () => widget.onChanged(_within(to)) : null,
+        excludeSemantics: true,
+        child: TkPress(
+          onTap: on ? () => widget.onChanged(_within(to)) : null,
+          child: Container(
+            width: big ? 54 : 40,
+            height: big ? 54 : 40,
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: tkOpenEdge(context), width: 1.5)),
+            alignment: Alignment.center,
+            child: Opacity(opacity: on ? 1 : 0.35, child: TkIcon(icon, size: big ? 24 : 19, stroke: 1.9, color: TkLook.of(context).accent)),
+          ),
+        ),
+      ),
+    );
+    final box = Semantics(
+      label: widget.label,
+      textField: true,
+      child: EditableText(
+        controller: _text,
+        focusNode: _focus,
+        textAlign: TextAlign.center,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+        style: big ? tkDisplay(size: 46, weight: 700, lineHeight: 1.1, color: t.text) : tkText(size: 18, weight: 700, color: t.text),
+        cursorColor: t.text,
+        backgroundCursorColor: t.muted,
+        showCursor: !TkField.debugHideCaret,
+        onChanged: _typed,
+      ),
+    );
+    final less = ring('b-minus', 'One fewer$what', widget.value - 1, true);
+    final more = ring('b-plus', 'One more$what', widget.value + 1, most == null || widget.value < most);
+    if (!big) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          less,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 40), child: IntrinsicWidth(child: box)),
+          ),
+          more,
+        ],
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              less,
+              // Seven figures at the largest text still have their room.
+              Expanded(child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.2, child: box)),
+              more,
+            ],
+          ),
+          if (widget.under != null) Padding(padding: const EdgeInsets.only(top: 2), child: widget.under),
+        ],
+      ),
+    );
+  }
 }
 
 /// ChatToolForms.tsx Money (`.tk-money`): ₦ and the amount, 20 px bold, in
@@ -418,12 +514,13 @@ class _TkMoneyFieldState extends State<TkMoneyField> {
       child: TapField(
         child: Container(
           constraints: BoxConstraints(minHeight: open ? 48 : 54),
-          padding: EdgeInsets.symmetric(horizontal: open ? 0 : 16),
+          // The open look: its words on the line of a box beside it.
+          padding: open ? const EdgeInsets.only(bottom: 7) : const EdgeInsets.symmetric(horizontal: 16),
           decoration: open ? BoxDecoration(border: Border(bottom: BorderSide(color: TkLook.of(context).line))) : tkFieldBox(context),
           child: Row(
             children: [
               ExcludeSemantics(child: Text('₦', style: open ? style.copyWith(color: TkLook.of(context).accent) : style)),
-              SizedBox(width: open ? 10 : 6),
+              SizedBox(width: open ? 0 : 6),
               Expanded(
                 child: Semantics(
                   label: '${widget.label} in naira',

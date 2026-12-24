@@ -9,15 +9,20 @@ import '../api/api.g.dart' show PutCountedByRequest, StockItemRow, StockItemRowS
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
-import '../kit/forms.dart' show TkFormRow, TkMoneyField, nairaKobo;
+import '../kit/forms.dart' show TkFormRow, TkMoneyField, TkStepper, nairaKobo;
 import '../kit/list.dart' show TkSoftButton;
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkTick;
 import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
 import '../theme/look.dart' show TkLook;
+import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet;
+import '../kit/shop_art.dart' show TkGoodsArt;
+import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'groups.dart' show pickOneOf;
 import 'stock_page.dart' show stockQuantity;
+import 'tools.dart' show tileLetters;
 import 'words.dart' show naira;
 
 int? _int(Object? v) => (v as num?)?.toInt();
@@ -309,7 +314,7 @@ class _CountedByRowState extends State<CountedByRow> {
     final items = _items;
     if (items == null) return;
     final by = _by;
-    final done = await showTkSheet<bool>(
+    final done = await (TkOpen.on(context) ? showTkOpenSheet<bool> : showTkSheet<bool>)(
       context,
       (_) => CountedBySheet(auth: widget.auth, product: widget.product, name: widget.name, items: items, by: by, uses: _uses),
     );
@@ -409,6 +414,7 @@ class _CountedBySheetState extends State<CountedBySheet> {
     final item = _item;
     final n = _n;
     final changed = _chosen != widget.by?.id || n != widget.uses;
+    if (TkOpen.on(context)) return _open(context, item, n, changed: changed);
     return TkFormSheet(
       title: 'Counted by',
       crumb: widget.name,
@@ -437,6 +443,54 @@ class _CountedBySheetState extends State<CountedBySheet> {
           ],
         ),
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+      ],
+    );
+  }
+
+  /// The open look: the item a sale lowers, then how many, large.
+  Widget _open(BuildContext context, StockItemRow? item, int? n, {required bool changed}) {
+    final t = TkTheme.tokens(context);
+    return TkFormSheet(
+      title: 'Counted by',
+      crumb: widget.name,
+      fit: true,
+      secondUnder: true,
+      action: _busy ? 'Saving…' : 'Save',
+      onAction: _busy || _chosen == null || n == null || !changed
+          ? null
+          : () => _send(() => widget.auth.api.putCountedBy(id: widget.product, body: PutCountedByRequest(stockItemId: _chosen!, uses: n))),
+      second: widget.by != null ? 'Count by none' : null,
+      secondDanger: true,
+      onSecond: _busy ? null : () => _send(() => widget.auth.api.deleteCountedBy(id: widget.product)),
+      children: [
+        TkQuiet('What a sale of ${widget.name} lowers'),
+        TkListRow(
+          title: item?.name ?? 'No item yet',
+          sub: item == null ? 'Choose what counts it' : '${stockQuantity(item.count, item.unit)} now',
+          leading: item == null ? const SizedBox(width: 0) : TkGoodsArt(item.name, letters: tileLetters(item.name), side: 46),
+          chevron: false,
+          semanticsLabel: 'Stock item: ${item?.name ?? 'none yet'}. ${item == null ? 'Choose' : 'Change'}',
+          trailing: TkInWords(label: item == null ? 'Choose' : 'Change', size: 15, onTap: _pick),
+          onTap: _pick,
+        ),
+        const SizedBox(height: 4),
+        Text('How many one sale uses', textAlign: TextAlign.center, style: tkText(size: 15, color: t.muted)),
+        TkStepper(
+          label: 'How many one sale uses',
+          big: true,
+          value: n ?? 0,
+          onChanged: (v) => _uses.text = '$v',
+          under: Text(
+            n == null
+                ? 'A whole number, 1 or more'
+                : item == null
+                ? 'A pack of 6 uses 6'
+                : 'One sale of ${widget.name} uses ${stockQuantity(n, item.unit)}',
+            textAlign: TextAlign.center,
+            style: tkText(size: 15, color: n == null ? t.danger : t.muted),
+          ),
+        ),
+        if (_error != null) TkWrong(_error!),
       ],
     );
   }

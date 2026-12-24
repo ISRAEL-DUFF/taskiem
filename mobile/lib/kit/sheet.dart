@@ -142,7 +142,11 @@ class _SheetSteps extends InheritedWidget {
 /// screen; down again, its own height; thrown down, or pulled past a third
 /// of its height, it closes; let go early, it springs back.
 class TkSheet extends StatefulWidget {
-  const TkSheet({super.key, required this.title, required this.body, this.footer, this.onBack, this.overlay, this.semanticsLabel, this.count, this.crumb, this.lead, this.sub, this.bareFooter = false, this.fit = false, this.head = true});
+  const TkSheet({super.key, required this.title, required this.body, this.footer, this.onBack, this.overlay, this.semanticsLabel, this.count, this.crumb, this.lead, this.sub, this.bareFooter = false, this.fit = false, this.head = true, this.whole = false});
+
+  /// The whole screen from the start (a long form: one product), its head
+  /// under the phone's bar; pulled down it is a sheet again.
+  final bool whole;
 
   final String title;
 
@@ -190,7 +194,7 @@ class TkSheet extends StatefulWidget {
 
 class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
   final _steps = <VoidCallback>[];
-  bool _full = false;
+  late bool _full = widget.whole;
 
   /// Drawn as tall as what it holds ([TkSheet.fit], not with large text).
   bool _fits = false;
@@ -337,7 +341,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
         child: LayoutBuilder(
           builder: (context, screen) {
             final fit = _fits = widget.fit && (!big || !widget.head);
-            final top = _full ? pad.top : 84 + pad.top;
+            final top = _full ? (widget.whole ? 0.0 : pad.top) : 84 + pad.top;
             final height = screen.maxHeight - top;
             // Up only a little past where it can go (it gives, then stops);
             // one that fits what it holds does not grow.
@@ -352,7 +356,9 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_full && widget.whole) SizedBox(height: pad.top),
                   // `.tk-sheet-grab`.
+                  if (!(_full && widget.whole))
                   Padding(
                     padding: const EdgeInsets.only(top: 10, bottom: 4),
                     child: Center(
@@ -527,8 +533,9 @@ class TkFormBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final open = TkOpen.on(context);
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
+      padding: open ? const EdgeInsets.fromLTRB(16, 4, 16, 22) : const EdgeInsets.fromLTRB(14, 4, 14, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -942,7 +949,10 @@ class TkCta extends StatelessWidget {
 /// the phone's bottom edge; for a body that draws its own foot (a row's
 /// detail whose buttons follow its state).
 class TkSheetFoot extends StatelessWidget {
-  const TkSheetFoot({super.key, required this.child, this.bare = false});
+  const TkSheetFoot({super.key, required this.child, this.bare = false, this.line = false});
+
+  /// A thin line over it (a whole page's foot, in the open look).
+  final bool line;
   final Widget child;
   final bool bare;
 
@@ -950,6 +960,7 @@ class TkSheetFoot extends StatelessWidget {
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
     return Container(
+      decoration: line ? BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))) : null,
       // On the ground, no line over it.
       padding: EdgeInsets.fromLTRB(TkOpen.on(context) ? 20 : 14, bare ? 0 : 12, TkOpen.on(context) ? 20 : 14, 18 + pad.bottom),
       child: child,

@@ -318,3 +318,22 @@ const tkFaceTintsDark = <(Color, Color)>[
   (Color(0xFF2F2650), Color(0xFFC9B6F7)),
   (Color(0xFF203A1F), Color(0xFFA7E29D)),
 ];
+
+/// A thing with no photo in the open look (a product, a stock item): a pale
+/// ground and a deep ink of one colour, light and dark, chosen by its name.
+const tkGoodsTintsLight = <(Color, Color)>[
+  (Color(0xFFFFDCC7), Color(0xFF8A3A12)),
+  (Color(0xFFC5EDE3), Color(0xFF0B5A49)),
+  (Color(0xFFE1DAFB), Color(0xFF4A379B)),
+  (Color(0xFFCFE5FB), Color(0xFF17508A)),
+  (Color(0xFFFCE5A6), Color(0xFF6E4E00)),
+  (Color(0xFFD5F0B4), Color(0xFF33600E)),
+];
+const tkGoodsTintsDark = <(Color, Color)>[
+  (Color(0xFF4A2716), Color(0xFFFFC2A0)),
+  (Color(0xFF123F36), Color(0xFF8FE5D0)),
+  (Color(0xFF2B2554), Color(0xFFC6B9FF)),
+  (Color(0xFF173452), Color(0xFFA5D2FF)),
+  (Color(0xFF423309), Color(0xFFFFDE82)),
+  (Color(0xFF25400F), Color(0xFFBDEB88)),
+];

@@ -206,7 +206,10 @@ class TkOpenLine extends StatelessWidget {
 /// A short action in a line's own words (Show, beside what is hidden): the
 /// accent, a finger's room round it, no taller than the line.
 class TkInWords extends StatelessWidget {
-  const TkInWords({super.key, required this.label, this.semantics, this.onTap, this.size = 14, this.icon, this.worded = false, this.flush = false});
+  const TkInWords({super.key, required this.label, this.semantics, this.onTap, this.size = 14, this.icon, this.worded = false, this.flush = false, this.danger = false});
+
+  /// In red: it ends or removes something.
+  final bool danger;
 
   /// The [icon] beside the words, not in their place.
   final bool worded;
@@ -223,7 +226,7 @@ class TkInWords extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = onTap == null ? TkTheme.tokens(context).muted : TkLook.of(context).accent;
+    final ink = onTap == null ? TkTheme.tokens(context).muted : (danger ? TkTheme.tokens(context).danger : TkLook.of(context).accent);
     return TapArea(
       child: Semantics(
         button: true,

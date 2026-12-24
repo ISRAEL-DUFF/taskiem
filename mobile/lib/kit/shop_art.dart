@@ -86,3 +86,44 @@ class TkItemArt extends StatelessWidget {
     );
   }
 }
+
+/// A thing of the business's own on its pages (a product, a stock item, what
+/// it bought to keep): its photo, else its drawing, else its [letters] on a
+/// pale ground of its own; the corners as wide as the square asks.
+class TkGoodsArt extends StatelessWidget {
+  const TkGoodsArt(this.name, {super.key, required this.letters, this.side = 54, this.photo, this.faded = false});
+  final String name;
+  final String letters;
+  final double side;
+
+  /// Its photo, given the drawing or the letters to show while it is read.
+  final Widget Function(Widget none)? photo;
+
+  /// Not on sale (hidden): quiet.
+  final bool faded;
+
+  @override
+  Widget build(BuildContext context) {
+    final art = shopArt(name);
+    final tints = TkTheme.of(context).mode == TkMode.dark ? tkGoodsTintsDark : tkGoodsTintsLight;
+    final (ground, ink) = tints[name.trim().toLowerCase().codeUnits.fold(0, (h, c) => (h * 31 + c) & 0x7fffffff) % tints.length];
+    final none = art != null
+        ? ShopArtTile(art, side: side)
+        : Container(
+            width: side,
+            height: side,
+            color: ground,
+            alignment: Alignment.center,
+            child: Text(letters, maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: side * 0.32, weight: 650, color: ink)),
+          );
+    return ExcludeSemantics(
+      child: Opacity(
+        opacity: faded ? 0.45 : 1,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(side * 0.26),
+          child: SizedBox(width: side, height: side, child: photo == null ? none : photo!(none)),
+        ),
+      ),
+    );
+  }
+}

@@ -12,8 +12,8 @@ import 'motion.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
+import 'open.dart' show TkInWords, TkOpen;
 import 'kit.dart';
-import 'open.dart' show TkOpen;
 import 'tap_area.dart';
 
 /// kit.css `.tk-search`: a pill of the soft ground, 46 px, the magnifier and
@@ -561,6 +561,12 @@ class TkSoftButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
+    // The open look: an action in words; the one to do first, filled.
+    if (TkOpen.on(context)) {
+      return primary
+          ? TkSmallButton(label: label, semantics: semanticsLabel, primary: true, roomy: true, onPressed: onTap)
+          : TkInWords(label: label, semantics: semanticsLabel, size: 15, onTap: onTap);
+    }
     // `.tk-btn.soft`: pine words; the text's colour in the dark theme.
     final ink = primary ? const Color(0xFFFFFFFF) : (dark ? t.text : t.brand);
     return TapArea(

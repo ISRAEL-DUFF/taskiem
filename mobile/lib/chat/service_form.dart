@@ -13,7 +13,9 @@ import '../kit/kit.dart';
 import '../kit/list.dart';
 import 'groups.dart' show askSure;
 import '../kit/sheet.dart';
+import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/mobile.dart' show TkFormGroup;
+import '../kit/open_money.dart' show TkWrong;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'words.dart' show naira;
@@ -66,7 +68,8 @@ class _ServiceFormState extends State<ServiceForm> {
   Map<String, dynamic>? _sf;
   String? _error;
   late final _name = TextEditingController(text: widget.service?['name'] as String? ?? '');
-  late int _minutes = _int(widget.service?['duration_minutes']) ?? 30;
+  late final _took = TextEditingController(text: '${_int(widget.service?['duration_minutes']) ?? 30}');
+  int get _minutes => int.tryParse(_took.text) ?? 0;
   late final _price = TextEditingController(text: _int(widget.service?['price_kobo']) != null ? nairaText(_int(widget.service!['price_kobo'])!) : '');
 
   Transport get _t => widget.auth.transport;
@@ -75,6 +78,7 @@ class _ServiceFormState extends State<ServiceForm> {
   void initState() {
     super.initState();
     _name.addListener(() => setState(() {}));
+    _took.addListener(() => setState(() {}));
     _t
         .send('GET', '/v1/storefront')
         .then(
@@ -90,6 +94,7 @@ class _ServiceFormState extends State<ServiceForm> {
   @override
   void dispose() {
     _name.dispose();
+    _took.dispose();
     _price.dispose();
     super.dispose();
   }
@@ -106,7 +111,7 @@ class _ServiceFormState extends State<ServiceForm> {
   Widget build(BuildContext context) {
     final sf = _sf;
     if (sf == null) {
-      return _error != null ? Padding(padding: const EdgeInsets.all(20), child: TkErrorBox(_error!)) : const TkLoading();
+      return _error != null ? Padding(padding: const EdgeInsets.all(20), child: TkWrong(_error!)) : const TkLoading();
     }
     final table = sf['services_table'] as String?;
     if (table == null || table.isEmpty) {
@@ -141,6 +146,12 @@ class _ServiceFormState extends State<ServiceForm> {
       }
     }
 
+    final wide = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final price = TkMoneyField(label: 'Price', controller: _price, hint: '0');
+    final takes = TkKitField(
+      label: 'Takes',
+      child: TkTextBox(controller: _took, digits: 3, hint: '30', end: Text('minutes', style: tkText(size: 17, color: TkTheme.tokens(context).muted))),
+    );
     return TkToolForm(
       save: save,
       onSaved: widget.onSaved,
@@ -148,18 +159,23 @@ class _ServiceFormState extends State<ServiceForm> {
       ready: _name.text.trim().isNotEmpty && _minutes > 0,
       canEdit: widget.canEdit,
       children: [
-        TkKitField(
-          label: 'Name',
-          child: TkTextBox(controller: _name, hint: 'Rice milling, per bag', max: 120),
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: 'Name',
+              child: TkTextBox(controller: _name, hint: 'Rice milling, per bag', max: 120),
+            ),
+            if (wide) ...[takes, price] else Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: takes), const SizedBox(width: 22), Expanded(child: price)]),
+            TkChoiceChips<int>(
+              label: 'How long it takes',
+              chips: const [(30, '30 min'), (60, '1 hour'), (90, '1 hour 30'), (120, '2 hours')],
+              on: _minutes,
+              onPick: (n) => _took.text = '$n',
+            ),
+          ],
         ),
-        TkFormRow(
-          title: 'Takes',
-          sub: 'Minutes',
-          trailing: TkStepper(label: 'Minutes it takes', value: _minutes, onChanged: (n) => setState(() => _minutes = n)),
-        ),
-        TkMoneyField(label: 'Price', controller: _price),
-        if (s != null && widget.canEdit) TkGhostButton(label: 'Remove this service', danger: true, onTap: remove),
-        if (_error != null) TkErrorBox(_error!),
+        if (_error != null) TkWrong(_error!),
+        if (s != null && widget.canEdit) Center(child: TkTextButton(label: 'Remove this service', danger: true, onTap: remove)),
       ],
     );
   }
@@ -228,34 +244,17 @@ class _PriceListFormState extends State<PriceListForm> {
       onSaved: widget.onSaved,
       ready: !bad,
       canEdit: widget.canEdit,
-      // As drawn: each item on one card, its name and unit, its price
-      // beside it.
       children: [
-        TkFormGroup(children: [
-          for (var i = 0; i < _items.length; i++)
-            Row(
-              key: ValueKey(_items[i]['item_id']),
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${_items[i]['name'] ?? ''}', style: tkText(size: 15, weight: 600, color: TkTheme.tokens(context).text)),
-                      if ((_items[i]['unit'] as String? ?? '').isNotEmpty) Text('a ${_items[i]['unit']}', style: tkText(size: 12.5, color: TkTheme.tokens(context).muted)),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: 128,
-                  child: Semantics(
-                    label: '${_items[i]['name'] ?? ''}${(_items[i]['unit'] as String? ?? '').isNotEmpty ? ', a ${_items[i]['unit']}' : ''}',
-                    child: TkTextBox(controller: _prices[i], money: true),
-                  ),
-                ),
-              ],
-            ),
-        ]),
+        TkFormGroup(
+          children: [
+            for (var i = 0; i < _items.length; i++)
+              TkKitField(
+                key: ValueKey(_items[i]['item_id']),
+                label: '${_items[i]['name'] ?? ''}${(_items[i]['unit'] as String? ?? '').isNotEmpty ? ' · a ${_items[i]['unit']}' : ''}',
+                child: TkTextBox(controller: _prices[i], money: true, prefix: '₦'),
+              ),
+          ],
+        ),
       ],
     );
   }

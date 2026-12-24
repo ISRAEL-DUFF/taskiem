@@ -20,6 +20,9 @@ import '../kit/look.dart' show TkCallout, TkEyebrow, TkSquare, tkFigure;
 import '../kit/market.dart' show TkPickChip;
 import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
+import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine;
+import '../kit/open_money.dart' show TkSheetWords, showTkOpenSheet;
+import '../kit/open_stock.dart' show TkDoneOf;
 import '../kit/page.dart';
 import '../kit/polling.dart';
 import '../kit/sheet.dart';
@@ -117,7 +120,7 @@ String outDoneWords(String name, Map<String, dynamic> r) {
 
 /// An order with the item, as a row: "Musa · 4 × Parfait", its reference,
 /// paid or not at its end.
-TkListRow itemOrderRow(Map<String, dynamic> o, String name, {VoidCallback? onTap}) {
+TkListRow itemOrderRow(Map<String, dynamic> o, String name, {VoidCallback? onTap, ({Color fill, Color ink})? paid}) {
   final who = _str(o['customer']).isEmpty ? 'A customer' : _str(o['customer']);
   final stage = orderStageWords(o['stage']);
   return TkListRow(
@@ -127,6 +130,7 @@ TkListRow itemOrderRow(Map<String, dynamic> o, String name, {VoidCallback? onTap
     letters: who,
     sub: '${_str(o['reference'])} · $stage',
     status: o['paid'] == true ? 'paid' : 'not paid',
+    statusAccent: paid,
     chevron: false,
     onTap: onTap,
   );
@@ -188,6 +192,9 @@ class _HowItIsSoldState extends State<HowItIsSold> {
       }(),
     ]);
   }
+
+  /// Its sheets, in the look of the page it is on.
+  Future<T?> _asked<T>(WidgetBuilder sheet) => (TkOpen.on(context) ? showTkOpenSheet<T> : showTkSheet<T>)(context, sheet);
 
   List<Map<String, dynamic>> get _today => _maps(_k?['today']);
 
@@ -253,7 +260,7 @@ class _HowItIsSoldState extends State<HowItIsSold> {
 
   Future<void> _limit(String place, String title) async {
     final now = _limits[place] ?? 0;
-    final n = await showTkSheet<int>(context, (_) => CountSheet(title: title, label: 'Each day', value: now, none: 'No limit'));
+    final n = await _asked<int>((_) => CountSheet(title: title, label: 'Each day', value: now, none: 'No limit'));
     if (n == null || n == now || !mounted) return;
     final limits = {..._limits, place: n}..removeWhere((_, v) => v <= 0);
     await _put({'kind': 'daily', if (limits.isNotEmpty) 'limits': limits}, n > 0 ? 'Up to $n a day' : 'No daily limit');
@@ -261,7 +268,7 @@ class _HowItIsSoldState extends State<HowItIsSold> {
 
   Future<void> _cap() async {
     final now = _int(_k?['day_cap']);
-    final n = await showTkSheet<int>(context, (_) => CountSheet(title: 'Most a day', label: 'Orders a day', value: now, none: 'No limit'));
+    final n = await _asked<int>((_) => CountSheet(title: 'Most a day', label: 'Orders a day', value: now, none: 'No limit'));
     if (n == null || n == now || !mounted) return;
     await _put({'kind': 'to_order', if (n > 0) 'day_cap': n}, n > 0 ? 'Up to $n orders a day' : 'No limit a day');
   }
@@ -271,7 +278,7 @@ class _HowItIsSoldState extends State<HowItIsSold> {
     // With several places it is out at the one shown (the person's first,
     // or the one picked); the sheet names it.
     final place = _atName.isEmpty ? null : _atName;
-    final r = await showTkSheet<Map<String, dynamic>>(context, (_) => ItemOutSheet(auth: _auth, id: widget.id, name: widget.name, place: place, placeId: _sendPlace));
+    final r = await _asked<Map<String, dynamic>>((_) => ItemOutSheet(auth: _auth, id: widget.id, name: widget.name, place: place, placeId: _sendPlace));
     if (r == null || !mounted) return;
     final hand = _int(r['refund_hand_kobo']);
     final done = outDoneWords(widget.name, r);
@@ -305,8 +312,7 @@ class _HowItIsSoldState extends State<HowItIsSold> {
   Future<void> _madeToday() async {
     if (_busy) return;
     final at = _sendPlace;
-    final n = await showTkSheet<int>(
-      context,
+    final n = await _asked<int>(
       (_) => CountSheet(title: _atName.isEmpty ? 'Made today' : 'Made today at $_atName', label: widget.name, value: _int(_day(_at)['made'])),
     );
     if (n == null || !mounted) return;
@@ -381,6 +387,7 @@ class _HowItIsSoldState extends State<HowItIsSold> {
       );
     }
 
+    if (TkOpen.on(context)) return _open(context, kind: kind, several: several, main: main, at: at, atName: atName);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -452,6 +459,101 @@ class _HowItIsSoldState extends State<HowItIsSold> {
       ],
     );
   }
+
+  /// The open look: the four ways with a round tick, then today: how many are
+  /// sold of the limit, its limit and what was made, each with Change, and
+  /// We're out for today in red words.
+  Widget _open(BuildContext context, {required String kind, required bool several, required String main, required String at, required String atName}) {
+    final d = _day(at);
+    final sold = _int(d['sold']);
+    final cap = kind == 'daily' ? (_limits[at] ?? 0) : (kind == 'to_order' ? _int(_k?['day_cap']) : 0);
+    Widget change(String key, String title, String sub, String figure, String said, VoidCallback? onTap) => TkListRow(
+      key: ValueKey(key),
+      leading: const SizedBox(width: 0),
+      title: title,
+      titleLines: 2,
+      sub: sub,
+      subLines: 2,
+      amount: figure,
+      chevron: false,
+      semanticsLabel: onTap == null ? null : said,
+      trailing: onTap == null ? null : TkInWords(label: 'Change', size: 15, onTap: onTap),
+      onTap: onTap,
+    );
+    Widget limitRow(String place, String title, String sub) {
+      final n = _limits[place] ?? 0;
+      return change('limit $place', title, sub, n > 0 ? '$n' : 'None', '$title: ${n > 0 ? '$n' : 'none'}. Change it', _sets && !_busy ? () => unawaited(_limit(place, several ? 'Daily limit at $title' : 'Daily limit')) : null);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TkSection(
+          title: 'How it is sold',
+          inset: 56,
+          children: [
+            for (final c in soldKinds)
+              Semantics(
+                checked: kind == c.$1,
+                child: TkListRow(
+                  key: ValueKey('sold ${c.$1}'),
+                  title: c.$2,
+                  sub: c.$3,
+                  subLines: 2,
+                  icon: c.$4,
+                  chevron: false,
+                  trailing: TkRoundTick(kind == c.$1),
+                  onTap: _sets && !_busy ? () => _pick(c.$1) : null,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TkSection(
+          title: 'Today',
+          inset: 12,
+          trailing: _choosing && atName.isNotEmpty ? TkPickChip(words: 'Place: $atName', said: 'Place: $atName. Change the place', onTap: () => unawaited(_choosePlace())) : null,
+          lead: kind == 'daily' || kind == 'to_order'
+              ? TkDoneOf(figure: '$sold', words: cap > 0 ? 'sold of $cap' : 'sold', late: _out ? 'out for today' : '', share: cap > 0 ? sold / cap : null)
+              : null,
+          children: [
+            if (kind == 'daily' && several)
+              for (final p in _places)
+                limitRow(_str(p['id']), _str(p['name']), 'Daily limit · ${soldTodayLine(_int(_day(_str(p['id']))['sold']), _limits[_str(p['id'])] ?? 0, out: _day(_str(p['id']))['out'] == true)}')
+            else if (kind == 'daily')
+              limitRow(main, 'Daily limit', 'Most a day'),
+            if (kind == 'to_order')
+              change(
+                'cap',
+                'Most a day',
+                'Orders of it',
+                _int(_k?['day_cap']) > 0 ? '${_int(_k?['day_cap'])}' : 'None',
+                'Most a day: ${_int(_k?['day_cap']) > 0 ? '${_int(_k?['day_cap'])}' : 'none'}. Change it',
+                _sets && !_busy ? () => unawaited(_cap()) : null,
+              ),
+            if (kind == 'daily')
+              change(
+                'made today',
+                atName.isEmpty ? 'Made today' : 'Made today at $atName',
+                '',
+                '${_int(d['made'])}',
+                'Made today${atName.isEmpty ? '' : ' at $atName'}: ${_int(d['made'])}. Change it',
+                _busy ? null : () => unawaited(_madeToday()),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 15, 4, 8),
+                child: _out
+                    ? TkInWords(flush: true, size: 16, label: 'Back on sale today', semantics: 'Put ${widget.name} back on sale today', onTap: _busy ? null : () => unawaited(_backOn()))
+                    : TkInWords(flush: true, danger: true, size: 16, label: 'We’re out for today', semantics: '${widget.name}: we’re out for today', onTap: _busy ? null : () => unawaited(_markOut())),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 /// A number typed or stepped (a daily limit, what was made): Save gives
@@ -471,7 +573,7 @@ class _CountSheetState extends State<CountSheet> {
   late int _n = widget.value;
 
   @override
-  Widget build(BuildContext context) => TkFormSheet(
+  Widget build(BuildContext context) => TkOpen.on(context) ? _open(context) : TkFormSheet(
     title: widget.title,
     action: 'Save',
     onAction: () => Navigator.of(context).pop(_n),
@@ -489,6 +591,27 @@ class _CountSheetState extends State<CountSheet> {
             trailing: TkStepper(label: widget.label, value: _n, onChanged: (n) => setState(() => _n = n)),
           ),
         ],
+      ),
+    ],
+  );
+
+  Widget _open(BuildContext context) => TkFormSheet(
+    title: widget.title,
+    fit: true,
+    secondUnder: true,
+    action: 'Save',
+    onAction: () => Navigator.of(context).pop(_n),
+    second: 'Cancel',
+    onSecond: () => Navigator.of(context).pop(),
+    children: [
+      const SizedBox(height: 2),
+      Text(widget.label, textAlign: TextAlign.center, style: tkText(size: 15, color: TkTheme.tokens(context).muted)),
+      TkStepper(
+        label: widget.label,
+        big: true,
+        value: _n,
+        onChanged: (n) => setState(() => _n = n),
+        under: widget.none == null ? null : Text(_n == 0 ? widget.none! : 'most a day', textAlign: TextAlign.center, style: tkText(size: 15, color: TkTheme.tokens(context).muted)),
       ),
     ],
   );
@@ -597,13 +720,14 @@ class _ItemOutSheetState extends State<ItemOutSheet> {
     final name = widget.name;
     final acts = _sets && n > 0;
     final doing = _doing;
+    final open = TkOpen.on(context);
     final idle = doing == null;
     final line = r == null
         ? null
         : 'It shows sold out in your shop until tomorrow.${n == 0 ? '' : ' ${ordersHaveIt(orders)}'}';
     Widget foot(String words) => Padding(
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-      child: Text(words, textAlign: TextAlign.center, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+      child: Text(words, textAlign: TextAlign.center, style: tkText(size: open ? 15 : 13.5, lineHeight: open ? 1.42 : 1.35, color: t.muted)),
     );
     // Mark out for today, the orders kept: also while they cannot be read.
     final keep = TkCta(
@@ -628,6 +752,7 @@ class _ItemOutSheetState extends State<ItemOutSheet> {
             child: TkTextButton(
               label: doing == 'decline' ? 'Declining…' : (n == 1 ? 'Decline the order' : 'Decline all $n'),
               lines: 2,
+              danger: open,
               onTap: idle ? () => unawaited(_go('decline')) : null,
             ),
           ),
@@ -652,10 +777,12 @@ class _ItemOutSheetState extends State<ItemOutSheet> {
     final place = widget.place;
     return TkAppLook(
       child: TkSheet(
+        fit: open,
         title: place == null || place.isEmpty ? '$name is out for today' : '$name is out for today at $place',
         bareFooter: true,
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          shrinkWrap: open,
+          padding: EdgeInsets.fromLTRB(open ? 16 : 14, 0, open ? 16 : 14, 16),
           children: [
             if (_changed) ...[
               TkCallout(leading: TkIcon('b-alert', size: 22, color: look.orange), color: look.orange, title: outChangedLine),
@@ -670,10 +797,10 @@ class _ItemOutSheetState extends State<ItemOutSheet> {
             ] else if (r == null)
               const TkSkeleton(rows: 2, label: 'Loading the orders…')
             else ...[
-              Text(line!, style: tkText(size: 15, lineHeight: 1.45, color: t.text)),
+              if (open) TkSheetWords(line!) else Text(line!, style: tkText(size: 15, lineHeight: 1.45, color: t.text)),
               if (n > 0) ...[
                 const SizedBox(height: 12),
-                TkSection(inset: 66, children: [for (final o in orders.take(3)) itemOrderRow(o, name)]),
+                TkSection(inset: 66, children: [for (final o in orders.take(3)) itemOrderRow(o, name, paid: open && o['paid'] == true ? (fill: look.lime, ink: look.accent) : null)]),
                 if (n > 3)
                   Align(
                     alignment: Alignment.centerLeft,
@@ -683,6 +810,7 @@ class _ItemOutSheetState extends State<ItemOutSheet> {
                       onTap: () => unawaited(tkPush<void>(context, ItemOrdersPage(auth: widget.auth, name: name, orders: orders))),
                     ),
                   ),
+                if (open) const Padding(padding: EdgeInsets.fromLTRB(4, 8, 4, 0), child: TkOpenLine(dashed: true)),
               ],
             ],
           ],

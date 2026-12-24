@@ -442,7 +442,10 @@ class TkScreen extends StatelessWidget {
 
 /// An icon button in a screen's head.
 class TkHeadButton extends StatelessWidget {
-  const TkHeadButton({super.key, required this.icon, required this.label, required this.onTap, this.primary = false, this.onCard = false});
+  const TkHeadButton({super.key, required this.icon, required this.label, required this.onTap, this.primary = false, this.onCard = false, this.color});
+
+  /// The open look: in a colour (a row's own Share, in the accent).
+  final Color? color;
 
   /// On a card rather than the page: the ground's colour, so it shows.
   final bool onCard;
@@ -470,7 +473,7 @@ class TkHeadButton extends StatelessWidget {
                 alignment: Alignment.center,
                 child: TkIcon(icon, size: 21, stroke: 2, color: dark ? t.brandDarkText : TkPine.white),
               )
-            : SizedBox(width: 38, height: 38, child: Center(child: TkIcon(icon, size: 25, stroke: 1.8, color: t.text))),
+            : SizedBox(width: 38, height: 38, child: Center(child: TkIcon(icon, size: 25, stroke: 1.8, color: color ?? t.text))),
         onTap,
       );
     }
@@ -494,7 +497,11 @@ class TkHeadButton extends StatelessWidget {
 
 /// Chips across, scrolling sideways: one on (a period, a filter).
 class TkChips<T> extends StatelessWidget {
-  const TkChips({super.key, required this.chips, required this.on, required this.onPick, this.label = 'Show', this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 10), this.off = const {}, this.line = true});
+  const TkChips({super.key, required this.chips, required this.on, required this.onPick, this.label = 'Show', this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 10), this.off = const {}, this.line = true, this.opens = const {}});
+
+  /// Those that open a choice of their own (Category): a small caret after
+  /// their words in the open look.
+  final Set<T> opens;
 
   /// The open look: false where the row it is in draws the line.
   final bool line;
@@ -537,7 +544,11 @@ class TkChips<T> extends StatelessWidget {
                   scale: 0.96,
                   child: TkTabMark(
                     on: v == on,
-                    child: Text(words, style: tkText(size: 15.5, weight: v == on ? 600 : 500, lineHeight: 1.35, color: v == on ? t.text : (off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : t.muted))),
+                    child: () {
+                      final ink = v == on ? t.text : (off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : t.muted);
+                      final said = Text(words, style: tkText(size: 15.5, weight: v == on ? 600 : 500, lineHeight: 1.35, color: ink));
+                      return opens.contains(v) ? Row(mainAxisSize: MainAxisSize.min, children: [said, const SizedBox(width: 4), TkIcon('b-caret', size: 14, stroke: 2, color: ink)]) : said;
+                    }(),
                   ),
                 ),
               ),
@@ -894,7 +905,19 @@ class TkListRow extends StatelessWidget {
     this.accent = false,
     this.strong = false,
     this.over = '',
+    this.amountLead = '',
+    this.after = '',
+    this.subEnd = '',
   });
+
+  /// Quiet, right after the title (what it is counted in: Rice, bag).
+  final String after;
+
+  /// Words that end [sub], dark and bold (a page's Off).
+  final String subEnd;
+
+  /// Quiet words before the amount ("from" ₦6,500).
+  final String amountLead;
 
   /// What the title is, small and grey over it (How, over Transfer).
   final String over;
@@ -1089,8 +1112,8 @@ class TkListRow extends StatelessWidget {
       CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
       CardTone.plain => (t.tkSoft, t.muted),
     };
-    final name = Text(
-      title,
+    final name = Text.rich(
+      TextSpan(text: title, children: [if (after.isNotEmpty) TextSpan(text: ' $after', style: TextStyle(fontWeight: FontWeight.w400, color: t.muted))]),
       // A setting's words wrap beside its switch, as drawn.
       maxLines: wraps ? math.max(4, titleLines ?? 0) : titleLines ?? (trailing is TkSwitch ? 2 : 1),
       overflow: TextOverflow.ellipsis,
@@ -1159,6 +1182,7 @@ class TkListRow extends StatelessWidget {
                                   children: [
                                     if (subStart != null) TextSpan(text: '$subStart ', style: TextStyle(fontWeight: FontWeight.w600, color: t.text)),
                                     TextSpan(text: sub),
+                                    if (subEnd.isNotEmpty) TextSpan(text: ' · $subEnd', style: TextStyle(fontWeight: FontWeight.w600, color: t.text)),
                                   ],
                                 )
                               : TextSpan(children: [WidgetSpan(alignment: PlaceholderAlignment.middle, child: subLead!), TextSpan(text: ' $sub')]),
@@ -1213,7 +1237,7 @@ class TkListRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       // Never cut: the words beside it give way.
-                      if (shown != null && !below) Text(shown, maxLines: 1, softWrap: false, style: amountStyle),
+                      if (shown != null && !below) amountLead.isEmpty ? Text(shown, maxLines: 1, softWrap: false, style: amountStyle) : Text.rich(TextSpan(text: amountLead, style: tkText(size: 14, color: t.muted), children: [TextSpan(text: shown, style: amountStyle)]), maxLines: 1, softWrap: false),
                       if (amountSub != null) ...[
                         if (shown != null && !below) const SizedBox(height: 2),
                         Text(amountSub!, maxLines: 1, softWrap: false, style: tkText(size: open ? 14 : 13, weight: amountSubColor == null ? 400 : 600, color: amountSubColor ?? t.muted)),

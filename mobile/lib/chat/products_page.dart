@@ -13,16 +13,21 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../kit/api_image.dart';
 import '../kit/filters.dart' show TkChoiceChips;
-import '../kit/forms.dart' show TkMoneyField, TkStepper, TkSwitch, nairaKobo;
+import '../kit/forms.dart' show TkStepper, TkSwitch, nairaKobo;
 import '../kit/list.dart' show TkLoading, TkSearchBox;
 import '../kit/kit.dart';
 import '../kit/look.dart';
 import '../kit/modal.dart';
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_stock.dart' show TkThingHead;
+import '../kit/shop_art.dart' show TkGoodsArt;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, TkSheet, showTkSheet;
+import '../kit/sheet.dart' show TkKitField, TkSheet;
 import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkRoute, TkSection;
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'approve.dart' show TkTextBox;
 import 'chats.dart' show toneColours;
 import 'book_sheet.dart' show dayLabel, lagosDay;
 import 'composer.dart' show Pickers;
@@ -104,12 +109,14 @@ bool openActionInApp(BuildContext context, Auth auth, ChatAction a, {Map<String,
 /// Add product, in its sheet; true once added.
 Future<bool> addProduct(BuildContext context, Auth auth, {Pickers pickers = const Pickers()}) async {
   var added = false;
-  await showTkSheet<void>(
+  await showTkOpenSheet<void>(
     context,
     (sheet) => TkSheet(
       title: 'Add product',
+      whole: true,
       body: ProductAdd(
         auth: auth,
+        onCancel: () => Navigator.of(sheet).pop(),
         pickers: pickers,
         onSaved: (_) {
           added = true;
@@ -199,6 +206,10 @@ class ProductPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (TkOpen.on(context)) {
+      final p = photo;
+      return TkGoodsArt(name, letters: tileLetters(name), side: size, faded: faded, photo: p == null ? null : (none) => ApiImage(transport: transport, path: p, width: size, height: size, placeholder: none));
+    }
     final t = TkTheme.tokens(context);
     final (bg, ink) = toneColours(t, toneOf(name));
     final letters = Container(
@@ -228,7 +239,7 @@ class ProductPhoto extends StatelessWidget {
 /// The products: a search fixed under the head, filters, the products in
 /// their categories. [does] says what a row's tap does: open it, show or
 /// hide it (its switch), or change its price.
-class ProductsPage extends StatefulWidget {
+class ProductsPage extends StatelessWidget {
   const ProductsPage({
     super.key,
     required this.auth,
@@ -262,28 +273,38 @@ class ProductsPage extends StatefulWidget {
   final String backLabel;
   final Pickers pickers;
 
+  // The open look: the products on the page itself.
   @override
-  State<ProductsPage> createState() => _ProductsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _ProductsPageOpen(this));
 }
 
-class _ProductsPageState extends State<ProductsPage> {
-  Transport get _t => widget.auth.transport;
+class _ProductsPageOpen extends StatefulWidget {
+  const _ProductsPageOpen(this.page);
+  final ProductsPage page;
+
+  @override
+  State<_ProductsPageOpen> createState() => _ProductsPageState();
+}
+
+class _ProductsPageState extends State<_ProductsPageOpen> {
+  ProductsPage get _page => widget.page;
+  Transport get _t => _page.auth.transport;
   final _search = TextEditingController();
   List<Product>? _all;
   String? _error;
-  late String _on = widget.does == ProductsDo.hide && widget.showing ? 'hidden' : 'all';
+  late String _on = _page.does == ProductsDo.hide && _page.showing ? 'hidden' : 'all';
   String? _category;
 
   /// How many rows are drawn; Show more draws more.
   int _shown = 60;
   bool _asked = false;
 
-  bool get _mayEdit => widget.auth.can('table.edit');
+  bool get _mayEdit => _page.auth.can('table.edit');
 
   @override
   void initState() {
     super.initState();
-    _search.text = widget.does == ProductsDo.hide ? widget.name ?? '' : '';
+    _search.text = _page.does == ProductsDo.hide ? _page.name ?? '' : '';
     _search.addListener(() => setState(() => _shown = 60));
     unawaited(_load());
   }
@@ -300,7 +321,7 @@ class _ProductsPageState extends State<ProductsPage> {
       final items = [for (final x in (v['items'] as List? ?? const [])) (x as Map).cast<String, dynamic>()];
       final all = [
         for (final it in items)
-          if (it['variant_of'] == null && (it['material'] != true || widget.does == ProductsDo.count)) Product(it, items),
+          if (it['variant_of'] == null && (it['material'] != true || _page.does == ProductsDo.count)) Product(it, items),
       ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       if (!mounted) return;
       setState(() => (_all = all, _error = null));
@@ -314,7 +335,7 @@ class _ProductsPageState extends State<ProductsPage> {
   /// The photos, from the storefront's copy of the catalogue (only those
   /// who look after the storefront read it).
   Future<void> _photos(List<Product> all) async {
-    if (!widget.auth.can('storefront.manage')) return;
+    if (!_page.auth.can('storefront.manage')) return;
     try {
       final c = await _t.send('GET', '/v1/storefront/catalogue') as Map<String, dynamic>;
       final by = <String, String>{};
@@ -337,18 +358,18 @@ class _ProductsPageState extends State<ProductsPage> {
 
   /// Change a price with a product named: its sheet, once.
   void _askOnce(List<Product> all) {
-    final name = widget.name?.trim().toLowerCase() ?? '';
-    if (_asked || (widget.does != ProductsDo.price && widget.does != ProductsDo.count) || name.isEmpty) return;
+    final name = _page.name?.trim().toLowerCase() ?? '';
+    if (_asked || (_page.does != ProductsDo.price && _page.does != ProductsDo.count) || name.isEmpty) return;
     _asked = true;
     final same = all.where((p) => p.name.toLowerCase() == name).toList();
     final like = same.isNotEmpty ? same : all.where((p) => p.name.toLowerCase().contains(name)).toList();
     if (like.length == 1) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        unawaited(widget.does == ProductsDo.count ? _pickCount(like.single, by: widget.price) : _price(like.single, typed: widget.price));
+        unawaited(_page.does == ProductsDo.count ? _pickCount(like.single, by: _page.price) : _price(like.single, typed: _page.price));
       });
     } else {
-      _search.text = widget.name!.trim();
+      _search.text = _page.name!.trim();
     }
   }
 
@@ -411,7 +432,7 @@ class _ProductsPageState extends State<ProductsPage> {
   }
 
   Future<void> _price(Product p, {String? typed}) async {
-    final got = await showTkSheet<PriceSaved>(context, (_) => PriceSheet(auth: widget.auth, product: p, typed: typed));
+    final got = await showTkOpenSheet<PriceSaved>(context, (_) => PriceSheet(auth: _page.auth, product: p, typed: typed));
     if (got == null || !mounted) return;
     final kobo = got.kobo;
     setState(() => p.item['price_kobo'] = kobo);
@@ -425,7 +446,7 @@ class _ProductsPageState extends State<ProductsPage> {
   /// own sheet; any other, its count sheet.
   Future<void> _pickCount(Product p, {String? by}) async {
     if (p.sizes > 0 || !_mayEdit) return _open(p);
-    final n = await showTkSheet<int>(context, (_) => CountSheet(auth: widget.auth, product: p, by: by, why: widget.why));
+    final n = await showTkOpenSheet<int>(context, (_) => CountSheet(auth: _page.auth, product: p, by: by, why: _page.why));
     if (n == null || !mounted) return;
     setState(() => p.item['stock'] = n);
     showTkToast(context, '${p.name}: ${quantity(n, p.unit.isEmpty ? null : p.unit)} now');
@@ -434,16 +455,16 @@ class _ProductsPageState extends State<ProductsPage> {
 
   Future<void> _open(Product p) async {
     var saved = false;
-    await showTkSheet<void>(
+    await showTkOpenSheet<void>(
       context,
       (sheet) => TkSheet(
         title: p.name,
-        crumb: 'Products',
+        whole: true,
         body: ProductForm(
-          auth: widget.auth,
+          auth: _page.auth,
           item: p.item,
           canEdit: _mayEdit,
-          pickers: widget.pickers,
+          pickers: _page.pickers,
           onCancel: () => Navigator.of(sheet).pop(),
           onSaved: (_) {
             saved = true;
@@ -461,8 +482,8 @@ class _ProductsPageState extends State<ProductsPage> {
 
   TkListRow _row(Product p) {
     final look = TkLook.of(context);
-    final photo = ProductPhoto(transport: _t, name: p.name, photo: p.photo, faded: !p.shown);
-    if (widget.does == ProductsDo.hide) {
+    final photo = ProductPhoto(transport: _t, name: p.name, photo: p.photo, size: 54, faded: !p.shown);
+    if (_page.does == ProductsDo.hide) {
       final words = '${p.priceWords} · ${p.shown ? 'on your page' : 'hidden'}';
       return TkListRow(
         title: p.name,
@@ -474,9 +495,9 @@ class _ProductsPageState extends State<ProductsPage> {
         trailing: TkSwitch(label: 'Show ${p.name} on your page', on: p.shown, onChanged: _mayEdit ? (v) => unawaited(_toggle(p, v)) : null),
       );
     }
-    if (widget.does == ProductsDo.count) {
+    if (_page.does == ProductsDo.count) {
       final n = p.stock;
-      final photo = ProductPhoto(transport: _t, name: p.name, photo: p.photo);
+      final photo = ProductPhoto(transport: _t, name: p.name, photo: p.photo, size: 54);
       final unit = p.unit.isEmpty ? p.sizeUnit : p.unit;
       final low = n == 0 ? 'Out' : (p.low ? 'Low' : null);
       return TkListRow(
@@ -502,18 +523,19 @@ class _ProductsPageState extends State<ProductsPage> {
       sub: p.line,
       leading: photo,
       chevron: false,
-      amount: p.priceWords,
+      amount: p.from == null ? p.priceWords : naira(p.from!),
+      amountLead: p.from == null ? '' : 'from ',
       amountColor: p.priceKobo == null ? TkTheme.tokens(context).muted : null,
       amountSub: under,
       amountSubColor: under == 'Low' || under == 'Out' ? look.orange : null,
-      onTap: widget.does == ProductsDo.price ? (_mayEdit ? () => unawaited(_price(p)) : null) : () => unawaited(_open(p)),
+      onTap: _page.does == ProductsDo.price ? (_mayEdit ? () => unawaited(_price(p)) : null) : () => unawaited(_open(p)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final all = _all;
-    final title = widget.title ?? switch (widget.does) {
+    final title = _page.title ?? switch (_page.does) {
       ProductsDo.count => 'Correct a count',
       ProductsDo.list => 'Products',
       ProductsDo.hide => 'Hide or show',
@@ -524,15 +546,15 @@ class _ProductsPageState extends State<ProductsPage> {
     final low = (all ?? const <Product>[]).where((p) => p.low).length;
     final chips = <(String, String)>[
       ('all', 'All'),
-      if (widget.does == ProductsDo.hide) ('shown', 'Shown'),
-      if (widget.does != ProductsDo.count && (hidden > 0 || _on == 'hidden')) ('hidden', 'Hidden $hidden'),
-      if ((widget.does == ProductsDo.list || widget.does == ProductsDo.count) && (low > 0 || _on == 'low')) ('low', 'Low $low'),
+      if (_page.does == ProductsDo.hide) ('shown', 'Shown'),
+      if (_page.does != ProductsDo.count && (hidden > 0 || _on == 'hidden')) ('hidden', 'Hidden $hidden'),
+      if ((_page.does == ProductsDo.list || _page.does == ProductsDo.count) && (low > 0 || _on == 'low')) ('low', 'Low $low'),
       if (cats.length > 1) ('cat', _category ?? 'Category'),
     ];
     final n = all?.length ?? 0;
     final search = TkSearchBox(
       controller: _search,
-      hint: switch (widget.does) {
+      hint: switch (_page.does) {
         ProductsDo.price => n > 1 ? 'Which product? $n of them' : 'Which product?',
         ProductsDo.count => n > 1 ? 'Which item? $n of them' : 'Which item?',
         _ => n > 1 ? 'Search $n products' : 'Search products',
@@ -554,22 +576,22 @@ class _ProductsPageState extends State<ProductsPage> {
     }
     return TkPageScreen(
       title: title,
-      backLabel: widget.backLabel,
+      backLabel: _page.backLabel,
       onRefresh: _load,
-      action: widget.does == ProductsDo.list && _mayEdit
+      action: _page.does == ProductsDo.list && _mayEdit
           ? TkHeadButton(
               icon: 'b-plus',
               label: 'Add product',
-              onTap: () => unawaited(addProduct(context, widget.auth, pickers: widget.pickers).then((added) {
+              onTap: () => unawaited(addProduct(context, _page.auth, pickers: _page.pickers).then((added) {
                 if (added && mounted) unawaited(_load());
               })),
             )
           : null,
-      menu: widget.does == ProductsDo.list
+      menu: _page.does == ProductsDo.list
           ? [
-              if (_mayEdit) ('Hide or show products', () => _go(ProductsPage(auth: widget.auth, does: ProductsDo.hide, backLabel: 'Back to Products'))),
-              if (_mayEdit) ('Change a price', () => _go(ProductsPage(auth: widget.auth, does: ProductsDo.price, backLabel: 'Back to Products'))),
-              if (widget.auth.can('storefront.manage')) ('Price lists', () => _go(PriceListsPage(auth: widget.auth))),
+              if (_mayEdit) ('Hide or show products', () => _go(ProductsPage(auth: _page.auth, does: ProductsDo.hide, backLabel: 'Back to Products'))),
+              if (_mayEdit) ('Change a price', () => _go(ProductsPage(auth: _page.auth, does: ProductsDo.price, backLabel: 'Back to Products'))),
+              if (_page.auth.can('storefront.manage')) ('Price lists', () => _go(PriceListsPage(auth: _page.auth))),
             ]
           : const [],
       under: Column(
@@ -580,6 +602,7 @@ class _ProductsPageState extends State<ProductsPage> {
             TkChips<String>(
               label: 'Show',
               chips: chips,
+              opens: const {'cat'},
               on: _on,
               onPick: (v) {
                 if (v == 'cat') {
@@ -593,7 +616,7 @@ class _ProductsPageState extends State<ProductsPage> {
         ],
       ),
       children: [
-        if ((widget.does == ProductsDo.hide || widget.does == ProductsDo.price || (widget.does == ProductsDo.count && widget.title == null)) && !_mayEdit && all != null && all.isNotEmpty)
+        if ((_page.does == ProductsDo.hide || _page.does == ProductsDo.price || (_page.does == ProductsDo.count && _page.title == null)) && !_mayEdit && all != null && all.isNotEmpty)
           TkCallout(
             leading: TkSquare('b-lock', color: TkLook.of(context).orange),
             title: 'You can look, not change',
@@ -631,6 +654,7 @@ class _ProductsPageState extends State<ProductsPage> {
             TkSection(
               title: k.isEmpty ? (keys.length == 1 ? null : 'Others') : groups[k]!.first.category,
               count: keys.length == 1 && k.isEmpty ? null : counts[k],
+              inset: 82,
               children: [for (final p in groups[k]!) _row(p)],
             ),
           if (found.length > drawn.length)
@@ -739,30 +763,30 @@ class _PriceSheetState extends State<PriceSheet> {
     ];
     return TkFormSheet(
       title: 'Change a price',
+      fit: true,
       action: ok ? 'Change to ${naira(kobo)}' : 'Change the price',
       onAction: ok && !_busy ? () => unawaited(_save(kobo)) : null,
       children: [
-        TkListRow(title: _p.name, sub: about, leading: ProductPhoto(transport: widget.auth.transport, name: _p.name, photo: _p.photo, size: 56), chevron: false),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-          child: Semantics(
-            container: true,
-            label: 'Now ${now == null ? 'no price yet' : naira(now)}',
-            excludeSemantics: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Now', style: tkText(size: 13, color: t.muted)),
-                const SizedBox(height: 2),
-                Text(now == null ? 'No price yet' : naira(now), style: tkFigure(context, size: now == null ? 20 : 28)),
-                for (final w in notes) ...[const SizedBox(height: 3), Text(w, style: tkText(size: 13.5, color: t.muted))],
-              ],
-            ),
-          ),
+        TkThingHead(
+          art: ProductPhoto(transport: widget.auth.transport, name: _p.name, photo: _p.photo, size: 64),
+          title: _p.name,
+          lines: [about],
+          label: 'Now',
+          figure: now == null ? 'No price yet' : naira(now),
+          semanticsLabel: '${_p.name}, $about. Now ${now == null ? 'no price yet' : naira(now)}',
         ),
         TkFormGroup(
           children: [
-            TkMoneyField(label: 'New price', controller: _box, hint: diff),
+            TkKitField(
+              label: 'New price',
+              under: diff == null ? null : Text(diff, style: tkText(size: 14, weight: 600, color: TkLook.of(context).accent)),
+              child: TkTextBox(controller: _box, money: true, prefix: '₦', figure: 31, hint: '0'),
+            ),
+            if (notes.isNotEmpty)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (final w in notes) Text(w, style: tkText(size: 15, lineHeight: 1.42, color: t.muted))],
+              ),
           ],
         ),
       ],
@@ -858,48 +882,46 @@ class _CountSheetState extends State<CountSheet> {
     final ok = (now == null || d != 0) && (_why.isNotEmpty || now == null);
     final unit = _p.unit.isEmpty ? 'How many you have' : '${_cap(quantity(2, _p.unit).substring(2))} you have';
     final about = [if (_p.category.isNotEmpty) _p.category, if (_p.priceKobo != null) '${naira(_p.priceKobo!)}${_p.unit.isEmpty ? '' : ' a ${_p.unit}'}'].join(' · ');
+    final counted = countedLine(_p.item);
     return TkFormSheet(
       title: 'Correct a count',
+      fit: true,
       action: ok ? 'Change to ${_qty(_n)}' : 'Change the count',
       onAction: ok && !_busy ? () => unawaited(_save()) : null,
       children: [
-        TkListRow(title: _p.name, sub: about, leading: ProductPhoto(transport: widget.auth.transport, name: _p.name, photo: _p.photo, size: 56), chevron: false),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-          child: Semantics(
-            container: true,
-            label: ['Now ${now == null ? 'not counted yet' : _qty(now)}', if (countedLine(_p.item).isNotEmpty) countedLine(_p.item)].join(', '),
-            excludeSemantics: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Now', style: tkText(size: 13, color: t.muted)),
-                const SizedBox(height: 2),
-                Text(now == null ? 'Not counted yet' : _qty(now), style: tkFigure(context, size: now == null ? 20 : 28)),
-                if (countedLine(_p.item).isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(countedLine(_p.item), style: tkText(size: 13.5, color: t.muted)),
-                ],
-              ],
-            ),
-          ),
+        TkThingHead(
+          art: ProductPhoto(transport: widget.auth.transport, name: _p.name, photo: _p.photo, size: 64),
+          title: _p.name,
+          lines: [if (about.isNotEmpty) about, if (counted.isNotEmpty) counted],
+          label: 'Now',
+          figure: now == null ? 'No count' : '$now',
+          semanticsLabel: [_p.name, if (about.isNotEmpty) about, 'Now ${now == null ? 'not counted yet' : _qty(now)}', if (counted.isNotEmpty) counted].join(', '),
         ),
-        TkFormGroup(
-          children: [
-            TkKitField(
-              label: unit,
-              field: false,
-              hint: d == null || d == 0 ? (d == 0 ? 'The same as now' : null) : '${d.abs()} ${d > 0 ? 'more' : 'fewer'} than now',
-              child: Align(alignment: Alignment.centerLeft, child: TkStepper(label: unit, value: _n, onChanged: (v) => setState(() => _n = v))),
-            ),
-            if (now != null)
+        const SizedBox(height: 2),
+        Text(unit, textAlign: TextAlign.center, style: tkText(size: 15, color: t.muted)),
+        TkStepper(
+          label: unit,
+          big: true,
+          value: _n,
+          onChanged: (v) => setState(() => _n = v),
+          under: d == null
+              ? null
+              : Text(
+                  d == 0 ? 'The same as now' : '${d.abs()} ${d > 0 ? 'more' : 'fewer'} than now',
+                  textAlign: TextAlign.center,
+                  style: tkText(size: 15, weight: d < 0 ? 600 : 400, color: d < 0 ? TkLook.of(context).orangeInk : t.muted),
+                ),
+        ),
+        if (now != null)
+          TkFormGroup(
+            children: [
               TkKitField(
                 label: 'Why',
                 field: false,
                 child: TkChoiceChips<String>(label: 'Why', chips: countWhys, on: _why, onPick: (v) => setState(() => _why = v)),
               ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
   }

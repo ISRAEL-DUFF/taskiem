@@ -10,6 +10,7 @@ import '../app/auth.dart';
 import '../kit/motion.dart';
 import '../kit/list.dart';
 import '../kit/modal.dart' show showComingSoon;
+import '../kit/open.dart' show TkOpen;
 import '../kit/sheet.dart';
 import '../kit/kit.dart';
 import '../theme/theme.dart';
@@ -101,6 +102,10 @@ class ToolHost {
 
 /// A product not sold in sizes and colours already (ChatTools.tsx plainItem).
 bool _plain(ToolRow r) => r.data != null && ((r.data!['choices'] as List?)?.length ?? 0) == 0 && r.data!['variant_of'] == null;
+
+/// The tools whose forms are drawn in the open look, as their pages are
+/// (docs/spec/mobile-app-look.md, "Products, stock, bookings and suppliers").
+const _openForms = {'products', 'stock', 'services', 'prices', 'purchases'};
 
 class ToolSheet extends StatefulWidget {
   const ToolSheet({super.key, required this.tools, required this.tool, this.chip, this.onRow, this.detail, this.footer, this.openId, this.onSaved, this.onTools, this.add = false});
@@ -200,7 +205,7 @@ class _ToolSheetState extends State<ToolSheet> {
         final host = ToolHost(done: _done, back: () => setState(() => (_open = null, _adding = false)), canEdit: mayEdit(tool.key, c.can));
         final detail = open == null && !_adding ? null : widget.detail?.call(context, widget.tool, open, host);
         if ((open != null || _adding) && detail != null) {
-          return TkSheet(
+          final form = TkSheet(
             // A row: its name, the tool's above; a new one: its Add's words.
             title: open?.name ?? add ?? title,
             crumb: open == null ? null : title,
@@ -208,6 +213,8 @@ class _ToolSheetState extends State<ToolSheet> {
             overlay: _saved ? const TkSavedTick() : null,
             body: detail,
           );
+          // A form of the pages the open look has taken: in it too.
+          return _openForms.contains(tool.key) ? TkOpen(child: form) : form;
         }
         if (_grouping && list != null) {
           return TkSheet(
