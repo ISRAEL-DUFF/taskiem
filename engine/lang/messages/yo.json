@@ -11108,7 +11108,7 @@
       "reviewed": false
     },
     "wa.smart.grouped": {
-      "text": "A ti kó wọn jọ sábẹ́ @{name}: {parts}. Ẹ tẹ @{name} láti rí wọn; \"send 20k to @{name}\" yóò sanwó sí àkáǹtì rẹ̀ tó ṣe pàtàkì.",
+      "text": "A ti kó wọn jọ sábẹ́ @{name}: {parts}. Ẹ tẹ @{name} láti rí wọn. Tí méjì bá wà nínú irú kan, Taskiem yóò béèrè èwo ni.",
       "reviewed": false
     },
     "wa.smart.group_how": {

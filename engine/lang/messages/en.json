@@ -12765,7 +12765,7 @@
       "context": "Saving in words under a name already used: the two are offered to be grouped under it (a Smarto); Save, Keep it to myself and Cancel follow"
     },
     "wa.smart.grouped": {
-      "text": "Grouped under @{name}: {parts}. Type @{name} to see them; \"send 20k to @{name}\" pays its main account.",
+      "text": "Grouped under @{name}: {parts}. Type @{name} to see them. When there are two of a kind, Taskiem asks which.",
       "reviewed": true,
       "context": "Saved things were grouped under one @name (a Smarto); its parts follow, each @name (label)"
     },

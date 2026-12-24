@@ -68,7 +68,7 @@ On **Yes**:
 3. Both become its parts, each the default of its kind.
 4. Taskiem says what happened: "@adeyemi now holds his GTB account and his phone. Each is still there on its own as @adeyemi-gtb and @adeyemi-phone."
 
-Saving a third thing under `@adeyemi` adds it straight away (the Smarto exists), saying so: "Added his home to @adeyemi." A second thing of a kind already there (an Opay account) is added, not made the default; Taskiem says which is: "GTB stays the account used when you don't say which."
+Saving a third thing under `@adeyemi` adds it straight away (the Smarto exists), saying so: "Added his home to @adeyemi." A second thing of a kind already there (an Opay account) is added, not made the default; Taskiem says which is: "GTB stays the account used when you don't say which." The reply after grouping lists the parts and says that when there are two of a kind, Taskiem asks which.
 
 Everything said or written with `@adeyemi` before keeps working, because `@adeyemi` now gives the account to a payment, as before.
 

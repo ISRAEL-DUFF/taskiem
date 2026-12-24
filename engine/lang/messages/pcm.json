@@ -11341,7 +11341,7 @@
       "reviewed": false
     },
     "wa.smart.grouped": {
-      "text": "Dem don join together under @{name}: {parts}. Type @{name} to see dem; \"send 20k to @{name}\" go pay im main account.",
+      "text": "Dem don join together under @{name}: {parts}. Type @{name} to see dem. If two of one kind dey, Taskiem go ask which one.",
       "reviewed": false
     },
     "wa.smart.group_how": {

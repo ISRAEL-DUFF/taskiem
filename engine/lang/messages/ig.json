@@ -11106,7 +11106,7 @@
       "reviewed": false
     },
     "wa.smart.grouped": {
-      "text": "Ejikọtala ha n'okpuru @{name}: {parts}. Pịa @{name} ka ịhụ ha; \"send 20k to @{name}\" ga-akwụ ụgwọ na akaụntụ isi ya.",
+      "text": "Ejikọtala ha n'okpuru @{name}: {parts}. Pịa @{name} ka ịhụ ha. Ọ bụrụ na e nwere abụọ n'otu ụdị, Taskiem ga-ajụ nke ọ bụ.",
       "reviewed": false
     },
     "wa.smart.group_how": {
