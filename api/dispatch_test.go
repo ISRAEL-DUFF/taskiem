@@ -141,6 +141,51 @@ func (w *dispatchWorld) submit(t *testing.T, payment string) string {
 	return ref
 }
 
+// TestRiderForAnAppOrder: an order a person made from their own Taskiem
+// (kind app), accepted and then paid, needs a rider, may be given to one,
+// and is completed by the rider's Delivered, as one from the page is.
+func TestRiderForAnAppOrder(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	ctx := context.Background()
+	bayo := ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Bayo", "phone": "08031234567", "zones": []string{"Lekki"}})
+	id, _ := bayo["id"].(string)
+	if id == "" {
+		id = bayo["rider"].(map[string]any)["id"].(string)
+	}
+	ref := w.order(t, "after_accept")
+	// Stored as the inbox stores one made in the app; its payment link sent.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET kind = 'app', status = 'awaiting_payment' WHERE reference = $1`, ref); err != nil {
+		t.Fatal(err)
+	}
+	path := "/v1/storefront/orders/" + ref
+	if got := ada.must(200, "GET", path+"/deliveries", nil); got["not_ready"] == "" {
+		t.Fatalf("not paid yet: %v", got)
+	}
+	var c storefront.Counted
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) (err error) {
+		c, err = w.orders.CountPayment(ctx, tx, w.biz, ref, storefront.PaymentIn{AmountKobo: 650000, How: "exact", By: "check"})
+		return err
+	}); err != nil || !c.Became {
+		t.Fatalf("paid: %+v %v", c, err)
+	}
+	o := ada.must(200, "GET", path, nil)["order"].(map[string]any)
+	if o["kind"] != "app" || o["status"] != "paid" || o["fulfilment"] != "delivery" {
+		t.Fatalf("the order: %v", o)
+	}
+	if got := ada.must(200, "GET", "/v1/orders/today", nil); got["need_rider"] != float64(1) {
+		t.Fatalf("needs a rider: %v", got)
+	}
+	if got := ada.must(200, "GET", path+"/deliveries", nil); got["not_ready"] != "" {
+		t.Fatalf("ready for a rider: %v", got)
+	}
+	if got := ada.must(200, "POST", path+"/offer", map[string]any{"rider_id": id}); got["status"] != "offered" || got["rider"] != "Bayo" {
+		t.Fatalf("offered: %v", got)
+	}
+	if got := ada.must(200, "GET", "/v1/orders/today", nil); got["need_rider"] != float64(0) {
+		t.Fatalf("offered, it needs none: %v", got)
+	}
+}
+
 // TestDispatchInChat (dispatch D2, D3): an order offered to a rider in
 // their WhatsApp with Accept and Can't, the rider's taps and words run it
 // to completed, their buttons work only for them, their photo and

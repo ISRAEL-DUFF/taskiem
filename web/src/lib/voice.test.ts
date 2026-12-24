@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heldWords, toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFirstOf, type VoiceCommand } from "./voice";
+import { groupedNumber, numberProblem, nameWritten, payAskOf, payAskWords, voicePayChoices, voicePayOpens, voicePayRanOut, heldWords, toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFirstOf, type VoiceCommand } from "./voice";
 
 const cmd = (over: Partial<VoiceCommand> = {}): VoiceCommand => ({
   id: "c1",
@@ -115,5 +115,57 @@ describe("heldWords", () => {
   it("names a held run Run, a held message Send (VC5)", () => {
     expect(heldWords({ action: "auto.run" })).toEqual({ go: "Run", stop: "Don't run" });
     expect(heldWords({ action: "owe.send" })).toEqual({ go: "Send", stop: "Don't send" });
+  });
+});
+
+describe("paying by voice (§38)", () => {
+  const pay = cmd({ state: "ready_to_pay", action: "pay.person", made_kind: "payment", made_id: "p1", line: "Ready to pay ₦2,000 to Mum.\nThe bank says GRACE OKAFOR.", words: "send 2k to mum" });
+  const which = cmd({
+    state: "unsorted",
+    action: "pay.person",
+    question: "Which account for @mum?",
+    choices: [
+      { label: "GTB: ••6789", value: "t:1" },
+      { label: "Continue in chat", value: "continue" },
+    ],
+  });
+  it("opens for a payment, or the question of which account", () => {
+    expect(voicePayOpens(pay)).toBe(true);
+    expect(voicePayOpens(which)).toBe(true);
+    expect(voicePayChoices(which).map((c) => c.value)).toEqual(["t:1"]);
+    expect(voicePayOpens(cmd())).toBe(false);
+    expect(voicePayOpens({ ...pay, can_sort: false })).toBe(false);
+    expect(voicePayOpens({ ...pay, parts: 2 })).toBe(false);
+    expect(voicePayOpens({ ...which, choices: [{ label: "Continue in chat", value: "continue" }] })).toBe(false);
+  });
+  it("asks for the one thing missing (§39)", () => {
+    const ask = { need: "number", why: "digits", amount_kobo: 300000, number: "012345678", bank: "Access Bank" } as const;
+    const c = { ...which, choices: [{ label: "Continue in chat", value: "continue" }], pay_ask: ask };
+    expect(voicePayOpens(c)).toBe(true);
+    expect(payAskOf({ ...c, state: "ready_to_pay" })).toBeUndefined();
+    expect(payAskWords(ask)).toEqual({ title: "A digit is missing", sub: "₦3,000 · Access Bank", why: "I heard 9 digits. Account numbers have 10." });
+    expect(payAskWords({ ...ask, number: "01234567890" }).title).toBe("Check the number");
+    expect(payAskWords({ ...ask, why: "bank", number: "0123456789" }).why).toBe("This is not an Access Bank number. One digit may be wrong.");
+    expect(payAskWords({ ...ask, why: "bank", bank: "UBA" }).why).toBe("This is not a UBA number. One digit may be wrong.");
+    expect(payAskWords({ ...ask, why: "none" }).why).toBe("Access Bank has no account with this number. One digit may be wrong.");
+    expect(payAskWords({ need: "bank", amount_kobo: 300000, number: "0123456784" })).toEqual({ title: "Which bank?", sub: "₦3,000 to 0123 456 784", why: "" });
+    expect(payAskWords({ need: "amount", category: "airtime", number: "08031234567" }).title).toBe("How much airtime?");
+    expect(payAskWords({ need: "number", category: "airtime", amount_kobo: 50000, number: "0803123456" })).toEqual({ title: "Check the phone number", sub: "₦500 airtime", why: "" });
+    expect(payAskWords({ need: "number", category: "electricity" }).title).toBe("Which meter number?");
+    expect(numberProblem("0803123456", "airtime")).toBe("That is 10 digits. Phone numbers have 11.");
+    expect(numberProblem("08031234567", "airtime")).toBeUndefined();
+    expect(numberProblem("012345678")).toBe("That is 9 digits. Account numbers have 10.");
+    expect(numberProblem("45012345678", "electricity")).toBeUndefined();
+  });
+  it("writes a number and a name as people do", () => {
+    expect(groupedNumber("08031234567")).toBe("0803 123 4567");
+    expect(groupedNumber("012345678")).toBe("0123 456 78");
+    expect(nameWritten("BAYO RICE-MILLS (NIG) LTD")).toBe("Bayo Rice-Mills (Nig) Ltd");
+    expect(nameWritten("Mum")).toBe("Mum");
+  });
+  it("says so in its quiet line, and when it ran out", () => {
+    expect(voiceNotice(pay)).toEqual({ text: "Ready to pay ₦2,000 to Mum.", kind: "info", linkText: "Pay" });
+    expect(voicePayRanOut(pay)).toBe(false);
+    expect(voicePayRanOut({ ...pay, payment: { status: "prepared", amount_kobo: 200000, ran_out: true } })).toBe(true);
   });
 });

@@ -1139,6 +1139,11 @@
       "reviewed": true,
       "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.money.invoice.ask.by": {
+      "text": "When is it due?",
+      "reviewed": true,
+      "context": "A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.money.invoice.ask.for": {
       "text": "For what? Send skip if nothing.",
       "reviewed": true,
@@ -1311,6 +1316,11 @@
     },
     "menu.owe.add.ask.amount": {
       "text": "How much?",
+      "reviewed": true,
+      "context": "A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.owe.add.ask.by": {
+      "text": "When is it due?",
       "reviewed": true,
       "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -7510,7 +7520,7 @@
       "context": "several customers match a name"
     },
     "wa.debt.ask_terms": {
-      "text": "How long do you give customers to pay what they owe? Reminders go only after this.\n{list}\n\nSend a number. You can change it later with *credit terms 14 days*.",
+      "text": "How long do you give customers to pay what they owe? Reminders go only after this.\n{list}\n\nSend its number, or your own time, like *5 days* or *1 day by 5pm*. You can change it later with *credit terms 14 days*.",
       "reviewed": true,
       "context": "the owner's credit terms, asked once before the first notebook debt"
     },
@@ -7518,6 +7528,26 @@
       "text": "No fixed time (no reminders)",
       "reviewed": true,
       "context": "credit terms: no fixed time"
+    },
+    "wa.debt.one_day": {
+      "text": "1 day",
+      "reviewed": true,
+      "context": "credit terms: one day"
+    },
+    "wa.debt.same_day": {
+      "text": "the same day",
+      "reviewed": true,
+      "context": "credit terms: due the day it is recorded"
+    },
+    "wa.debt.terms_by": {
+      "text": "{terms}, by {time},",
+      "reviewed": true,
+      "context": "credit terms with a time of day, inside \"Customers now have … to pay\": \"1 day, by 5:00 pm,\""
+    },
+    "wa.debt.terms_again": {
+      "text": "I did not get how long. It can be the *same day*, or 1 to 365 days: send a time like *5 days*, *2 weeks* or *1 day by 5pm*, or a number from the list.\n{list}",
+      "reviewed": true,
+      "context": "the reply to the credit terms question was not a time from 1 to 365 days"
     },
     "wa.debt.days": {
       "text": "{days} days",
@@ -7538,6 +7568,16 @@
       "text": "Due {date}.",
       "reviewed": true,
       "context": "read-back: due date"
+    },
+    "wa.debt.today": {
+      "text": "today",
+      "reviewed": true,
+      "context": "when a debt is due, before a time: \"today, 5:00 pm\""
+    },
+    "wa.debt.tomorrow": {
+      "text": "tomorrow",
+      "reviewed": true,
+      "context": "when a debt is due, before a time: \"tomorrow, 5:00 pm\""
     },
     "wa.debt.confirm_owes": {
       "text": "Record that {name} owes {amount}? {due}\n{name} will owe {total} in all. Nothing is sent to them.\n\nReply *yes* or *cancel*.",
@@ -7650,7 +7690,7 @@
       "context": "a debt or payment declined"
     },
     "wa.debt.terms_bad": {
-      "text": "Credit terms are 1 to 365 days, or *credit terms none*.",
+      "text": "Credit terms are *same day* or 1 to 365 days, with a time if you like (*credit terms 1 day by 5pm*), or *credit terms none*.",
       "reviewed": true,
       "context": "credit terms out of range"
     },
@@ -7658,6 +7698,11 @@
       "text": "Customers now have {terms} to pay what they owe. New debts follow this.",
       "reviewed": true,
       "context": "credit terms kept"
+    },
+    "wa.debt.terms_set_end": {
+      "text": "Customers now have {terms} to pay what they owe, to the end of the day. New debts follow this.",
+      "reviewed": true,
+      "context": "credit terms kept, that had a time of day before and have none now"
     },
     "wa.debt.terms_none_note": {
       "text": "Notebook debts will have no due date and no reminders.",
@@ -10880,9 +10925,29 @@
       "context": "Paying a name no saved account has: let go"
     },
     "wa.pay.which_bank": {
-      "text": "Which bank is the account with? Send it again with the bank, like: send 45k to 0123456789 gtbank for stock bought.",
+      "text": "Which bank is {number} with?",
       "reviewed": true,
-      "context": "Paying an account number from the chat: the bank was not named"
+      "context": "Paying an account number: the bank was not named; answered with a bank"
+    },
+    "wa.pay.or_type": {
+      "text": "Tap one, or type your own.",
+      "reviewed": true,
+      "context": "After a question with buttons (an amount, a bank)"
+    },
+    "wa.pay.digits": {
+      "text": "That is {count} digits. Account numbers have 10. What is the number?",
+      "reviewed": true,
+      "context": "An account number with a digit missing or too many"
+    },
+    "wa.pay.not_that_bank": {
+      "text": "{number} is not a number of {bank}. One digit may be wrong. What is the number?",
+      "reviewed": true,
+      "context": "The account number's check digit does not fit the bank"
+    },
+    "wa.pay.no_account": {
+      "text": "{bank} has no account {number}. What is the number?",
+      "reviewed": true,
+      "context": "The bank says it has no such account"
     },
     "wa.pay.not": {
       "text": "Not prepared: {reason}",
@@ -10893,6 +10958,11 @@
       "text": "Ready to pay {amount} to {to}, {bank} {account}, for {for}.",
       "reviewed": true,
       "context": "A payment prepared from the chat, not yet sent: amount, payee (with the bank's name for the account), bank, masked account, what for"
+    },
+    "wa.pay.prepared_plain": {
+      "text": "Ready to pay {amount} to {to}, {bank} {account}.",
+      "reviewed": true,
+      "context": "A payment prepared, with nothing said about what it is for"
     },
     "wa.pay.first": {
       "text": "This is the first payment to this account.",
@@ -11085,7 +11155,7 @@
       "context": "A payment prepared from the chat: the balance once it and its fee are paid"
     },
     "wa.pay.fwd.ask": {
-      "text": "Pay {name} ({bank} {account}) how much, and for what?",
+      "text": "Pay {name} ({bank} {account}) how much?",
       "reviewed": true,
       "context": "Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
@@ -12960,12 +13030,17 @@
       "context": "The same purchase was made in the last day"
     },
     "wa.bill.which": {
-      "text": "{question} {choices}. Say it again with your choice.",
+      "text": "{question} {choices}.",
       "reviewed": true,
-      "context": "A purchase misses a piece: the question (Which electricity company? Which DStv bouquet?) and the choices, separated by semicolons"
+      "context": "A purchase needs a company or a plan: the question, and the choices"
+    },
+    "wa.bill.which_number": {
+      "text": "Which {what}?",
+      "reviewed": true,
+      "context": "A purchase's number is missing or not a whole one: phone number, meter number"
     },
     "wa.bill.how_much": {
-      "text": "How much {what}? Say it again with the amount.",
+      "text": "How much {what}?",
       "reviewed": true,
       "context": "A purchase was read with no amount (airtime, electricity)"
     },
@@ -13480,7 +13555,7 @@
       "context": "A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
     "wa.pay.pasted.ask": {
-      "text": "That is {name}'s account ({bank} {account}). To pay, send how much and what for, like 5k for stock. To keep it in Saved, send save {save}.",
+      "text": "That is {name}'s account ({bank} {account}). To pay, send how much, like 5k. To keep it in Saved, send save {save}.",
       "reviewed": true,
       "context": "Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
     },
@@ -14093,6 +14168,101 @@
       "text": "This business has used its voice minutes for the month. Please type your message.",
       "reviewed": true,
       "context": "A voice note to Taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "button.deliver_self": {
+      "text": "I'll deliver it",
+      "reviewed": true,
+      "context": "a button: the business delivers the order itself, no rider"
+    },
+    "button.order_ready": {
+      "text": "It's ready",
+      "reviewed": true,
+      "context": "a button: an order to be collected is ready"
+    },
+    "button.collected": {
+      "text": "It's collected",
+      "reviewed": true,
+      "context": "a button: the customer has collected the order"
+    },
+    "wa.finish.the_rider": {
+      "text": "The rider",
+      "reviewed": true,
+      "context": "a rider whose name is not known, starting a sentence"
+    },
+    "wa.finish.needs_rider": {
+      "text": "Order {ref} needs a rider: {items}, {total}.\n\nGive it to one: *order {ref} to Musa*. Or take it out yourself: *order {ref} on the way*",
+      "reviewed": true,
+      "context": "an accepted order for delivery, the business has riders; {items} like 1 Yam, {total} a sum"
+    },
+    "wa.finish.no_riders": {
+      "text": "Order {ref} is for delivery: {items}, {total}.\n\nWhen you take it out, reply *order {ref} on the way*. To use a rider, add one first: *add rider Musa 08031234567*",
+      "reviewed": true,
+      "context": "an accepted order for delivery, the business has no riders"
+    },
+    "wa.finish.with_rider": {
+      "text": "{rider} has been asked to take order {ref}: {items}, {total}.",
+      "reviewed": true,
+      "context": "an accepted order for delivery a rider was asked to take"
+    },
+    "wa.finish.pickup": {
+      "text": "Order {ref} is to be collected: {items}, {total}.\n\nWhen it is ready, reply *order {ref} ready*: the customer is told.",
+      "reviewed": true,
+      "context": "an accepted order the customer will collect"
+    },
+    "wa.finish.collect": {
+      "text": "Order {ref} is waiting to be collected: {items}, {total}.\n\nOnce they have it, reply *order {ref} collected*",
+      "reviewed": true,
+      "context": "an order ready and waiting for the customer to collect it"
+    },
+    "wa.finish.paid": {
+      "text": "It is paid.",
+      "reviewed": true,
+      "context": "under an order: it is paid"
+    },
+    "wa.finish.not_paid": {
+      "text": "It is not paid yet.",
+      "reviewed": true,
+      "context": "under an order: not paid yet"
+    },
+    "wa.finish.not_out_needs_taking": {
+      "text": "Order {ref} has not gone out yet. Give it to a rider: *order {ref} to Musa*. Or take it out yourself: *order {ref} on the way*",
+      "reviewed": true,
+      "context": "order <ref> delivered, refused: nobody took it out yet"
+    },
+    "wa.finish.not_out_rider_asked": {
+      "text": "{rider} has been asked to take order {ref} and has not accepted yet. To take it back: *release {ref}*",
+      "reviewed": true,
+      "context": "order <ref> delivered, refused: the rider asked has not accepted"
+    },
+    "wa.finish.not_out_not_picked_up": {
+      "text": "{rider} has not picked up order {ref} yet. To take it back: *release {ref}*",
+      "reviewed": true,
+      "context": "order <ref> delivered, refused: the rider has not picked it up"
+    },
+    "wa.finish.rider_has": {
+      "text": "Order {ref} is with {rider}. To take it out yourself, take it back first: *release {ref}*",
+      "reviewed": true,
+      "context": "order <ref> on the way, refused: a rider was asked or has it"
+    },
+    "wa.finish.is_pickup": {
+      "text": "Order {ref} is to be collected. Say *order {ref} ready* when it is ready.",
+      "reviewed": true,
+      "context": "order <ref> on the way, refused: the customer collects it"
+    },
+    "wa.finish.cannot_go": {
+      "text": "Order {ref} is {status} and cannot go out now.",
+      "reviewed": true,
+      "context": "order <ref> on the way, refused in its status"
+    },
+    "wa.shop.confirm_on_way": {
+      "text": "Are you taking order {ref} out yourself? The customer is told it is on the way.",
+      "reviewed": true,
+      "context": "Confirming order <ref> on the way"
+    },
+    "wa.shop.on_way_sent": {
+      "text": "Order {ref} is on the way, with you. Reply *order {ref} delivered* once they have it.",
+      "reviewed": true,
+      "context": "order <ref> on the way, done"
     }
   }
 }

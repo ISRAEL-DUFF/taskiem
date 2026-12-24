@@ -143,8 +143,11 @@ Voice is there as a **beta** ([decision 0029](../decisions/0029-languages-and-vo
   WebM; one it cannot measure is refused). The language the person uses
   in their Taskiem chat is sent to the speech service as a hint (the
   server looks it up; the phone and the web send none).
-- **Off unless switched on twice**: the deployment needs a provider, and the
-  business turns voice notes on (Settings › Languages, `voice_notes`).
+- **One switch**: the deployment needs a provider, and the business has
+  voice on (Settings › Voice, on unless turned off). The separate *Voice
+  notes on WhatsApp* setting (`voice_notes`) is gone (the founder, 23
+  December 2026): voice notes in the Taskiem chat, on You, WhatsApp and
+  Telegram, and customers' and riders' voice notes, follow Settings › Voice.
 - **To Taskiem on WhatsApp** (`api/whatsapp_voice.go`): a voice note is
   put in words and read **exactly as if it had been typed**; the reply says
   it is a beta and what was heard. Only new requests are taken by voice: an
@@ -1408,8 +1411,8 @@ buddy's words: what it hears better, and more of what is said is done.
   *Beta: more waits for you to check* until then), English and the
   operator's always on, the others switched on or off; *I answer in*, the
   business's language (each person can still choose their own in their
-  chat); and *Voice notes on WhatsApp*, offered where a speech service
-  is set up. It is `GET`/`PUT /v1/languages`.
+  chat). It is `GET`/`PUT /v1/languages`. (Its *Voice notes on WhatsApp*
+  switch is gone: voice notes follow Settings › Voice.)
 - **Not done yet:** Yoruba, Hausa and Igbo numbers wait for native
   speakers (§15).
 
@@ -2435,3 +2438,119 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 - A recording's length is what it plays (Opus packets, AAC samples, fragments included); a WebM or Ogg whose times go back, or of another codec, is refused.
 - A record undone where it is kept no longer blocks reading its command again.
 - Signing out on the web while recording keeps nothing.
+
+## 38. Paying by voice (24 December 2026)
+
+"Send 2k to @mum" said to the microphone never pays. It prepares the
+payment, and the person confirms it with their PIN, fingerprint or passkey,
+as any payment. The voice is never the proof.
+
+**One sheet.** What was said opens as one sheet over the page the person is
+on: how much, the bank's name for the account, the warnings any payment has
+(first payment, a changed account, paid already today), "Heard: “send 2k to
+@mum”" with **Change**, and the PIN. The fingerprint is not asked for by
+itself: they tap for it. Change opens the usual form filled in, and the
+payment said waits until the new one is sent; a bill's Change opens that
+bill's page.
+
+**When it opens by itself.** Only when all of these hold; otherwise a quiet
+line, "Ready to pay ₦2,000 to Mum", with Pay:
+- it is the last thing they said, no more than 30 seconds ago;
+- they are still where they said it, the app or tab in front;
+- nothing else is open, nothing is being typed, and they are not talking
+  again;
+- the recording held that one thing, and they may pay (`money.pay`).
+
+**Which account.** With two or more accounts saved for the person and none
+hinted, the accounts are asked first ("Which account for @mum?"), a tap
+each, or said on the phone; then the sheet.
+
+**Much more than usual.** An amount 5 times or more what the business
+usually sends (the middle of its payments of the last 90 days; with fewer
+than 5 of them, over its big figure) is said in amber on the sheet: "Much
+more than you usually send. Check the amount."
+
+**It waits 1 hour** (`payments.expires_at`). Closed, nothing is sent and it
+waits in To sort. After the hour every way to confirm it is refused (409
+`ran_out`) and it leaves To sort. Its page and sheet say "This payment ran
+out" with **Prepare it again** (`POST /v1/payments/{id}/again`): a new
+payment with an hour of its own, the account checked again.
+
+**Who.** Staff who may not pay never see the sheet. On You there is no
+microphone for voice commands: a voice note to the Taskiem chat gives the
+chat's Ready to pay card, confirmed there.
+
+**Where.** Server `api/voice_pay.go`; phone `voice/voice_pay.dart`
+(`openVoicePay`, `voicePayNow`); web `pages/VoicePay.tsx`, opened from
+`voice.tsx`. Tests: `api/voice_pay_sheet_test.go`,
+`mobile/test/voice_pay_test.dart`, `web/e2e/voice-pay.spec.ts`.
+
+## 39. Only what is missing (24 December 2026)
+
+"Send 3k to this account number 0123456784", "recharge this MTN phone number
+0803 123 4567": what was said is kept, and only the one thing missing or in
+doubt is asked. Nothing is ever paid by an answer: the sheet of §38, with
+the PIN, is always last.
+
+**The questions**, each its own sheet on the phone, in the payment's own
+dialog on the web, and a message with buttons in the Taskiem chat; answered
+by a tap, typed or said:
+- **How much airtime?** ₦100, ₦200, ₦500, ₦1,000, ₦2,000, Another amount, Say
+  the amount (electricity from ₦1,000). For an account, the amount typed or
+  said.
+- **Which bank?** The banks the number's check digit fits, those paid most
+  first, four at most; Another bank; Say the bank.
+- **A digit is missing.** "I heard 9 digits. Account numbers have 10.": the
+  number to put right, or say again.
+- **Check the number.** When the bank says it has no such account, or could
+  not be asked and the check digit does not fit the bank. The check digit
+  alone never refuses a number the bank accepts: it misses some wrong
+  numbers, and some banks (OPay) have no code to check with.
+
+- **Check the phone number.** Airtime and data go to a whole phone number
+  only (11 digits, 0803 123 4567); a meter or smartcard the company does not
+  have is asked for again. What was said after the number ("… for
+  08031234567 500") is the amount.
+
+Two things missing are asked one after the other. An answer that is not one
+("the usual one" for a bank) is asked again, with why; so is one that could
+not be prepared (more than there is, less than is sold, not whole naira:
+`problem`). Another command in the chat lets the question go. An answer goes
+in the place of what was missing and the payment is prepared from its parts:
+nothing is read again from words put together, and what was heard stays as
+it was heard. A button tapped under an earlier question answers nothing.
+The questions are the same on You.
+
+**Which bank, exactly.** A bank by its whole name in the payments account's
+own list comes before the closest one Taskiem knows ("Sterling Mobile" is not
+Sterling Bank). A bank's name in passing ("I don't have access to it"), or
+two of them, is no answer. A number saved at two banks is asked about.
+
+**What is it for?** is no longer asked, by voice or in the chat. The payment
+forms still show it, and it may be left empty.
+
+**The number in full.** For a number said (an account, or a purchase's phone,
+meter or smartcard; not a saved thing's, a rider's or staff's) the payment's `voice.account` has the whole number: large, in
+groups, under the bank's name for it, "Check the name and number." Everyone
+else, and every list, sees its last four digits as before.
+
+**Save this account?** Once it is paid, the account is offered a name to call
+it up by ("Next time, say “send 3k to Bayo”."), saved in a tap
+(`voice.save_as`): only to who may manage saved things, and not when it is
+saved already. A number already saved is paid as that saved account.
+
+**The model reads before a note is kept.** Words no command was read in were
+kept as a note at once. Now the model (where the plan and the business have
+it) reads them first, the numbers masked as in the chat: something to do is
+done as if typed in the chat, with its tap or PIN; talk, a doubt, or no
+answer stays a note. Words that start as a note ("note that …") and forwarded
+ones are never sent to it for this.
+
+**Who.** Only an owner pays an account number; staff pay saved accounts.
+
+**Where.** `pay_ask` on the voice command, `account` and `save_as` on the
+payment's `voice` (`api/openapi/openapi.yaml`). Server `api/pay_ask.go` (one
+structure for the chat and voice), `voiceMeansCommand` in
+`api/voice_commands.go`; phone `voice/voice_pay_ask.dart`; web
+`pages/VoicePayAsk.tsx`. Tests: `api/pay_ask_test.go`,
+`mobile/test/voice_pay_test.dart`, `web/e2e/voice-pay.spec.ts`.

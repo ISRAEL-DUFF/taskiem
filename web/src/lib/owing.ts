@@ -2,6 +2,7 @@
 // api/debtors.go): what a customer owes said as the founder's drawings say
 // it, the same words as the phone app's owing.dart.
 
+import { atClock, clockWords, lagosNow } from "./due";
 import { naira } from "./invoices";
 
 /** A customer who owes (GET /v1/debtors, /v1/debtors/search). */
@@ -14,6 +15,10 @@ export interface Debtor {
   owed_kobo: number;
   open: number;
   oldest_due?: string;
+  /** The time of that day (HH:MM, Lagos); left out for its end. */
+  oldest_time?: string;
+  /** Past its due day, or the time of it (days_late is then 0). */
+  late?: boolean;
   days_late: number;
   due_soon: boolean;
   credit_kobo: number;
@@ -35,6 +40,10 @@ export interface PlannedPart {
   number: string;
   description: string;
   due_on?: string;
+  /** The time of that day (HH:MM, Lagos); left out for its end. */
+  due_time?: string;
+  /** Past its due day, or the time of it (days_late is then 0). */
+  late?: boolean;
   days_late: number;
   due_kobo: number;
   pays_kobo: number;
@@ -94,23 +103,28 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** A due date as said: today, tomorrow, the weekday within the week, else
- * "20 Dec". */
+ * "20 Dec"; the days Lagos's. */
 export function dueDay(on: string, now: Date = new Date()): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(on);
   if (!m) return on;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const days = Math.round((d.getTime() - today.getTime()) / 86400000);
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  const days = Math.round((d.getTime() - Date.parse(`${lagosNow(now).toISOString().slice(0, 10)}T00:00:00Z`)) / 86400000);
   if (days === 0) return "today";
   if (days === 1) return "tomorrow";
-  if (days > 1 && days < 7) return DAYS[d.getDay()] ?? on;
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  if (days > 1 && days < 7) return DAYS[d.getUTCDay()] ?? on;
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
-/** How late, or when due soon: "38 days late", "due Fri"; "" otherwise. */
+/** Past its due day, or the time of it a debt is due by. */
+export const isLate = (d: Pick<Debtor, "days_late" | "late">) => d.days_late > 0 || d.late === true;
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** How late, or when due soon: "38 days late", "late since 5:00 pm", "due Fri"; "" otherwise. */
 export function lateWords(d: Debtor, now: Date = new Date()): string {
   if (d.days_late > 0) return d.days_late === 1 ? "1 day late" : `${d.days_late} days late`;
-  if (d.due_soon && d.oldest_due) return `due ${dueDay(d.oldest_due, now)}`;
+  if (isLate(d)) return `late since ${clockWords(d.oldest_time)}`;
+  if (d.due_soon && d.oldest_due) return `due ${dueDay(d.oldest_due, now)}${atClock(d.oldest_time)}`;
   return "";
 }
 
@@ -128,16 +142,20 @@ export function owesLine(d: Debtor, now: Date = new Date()): string {
 /** The card's line under a name: how late, or how many debts. */
 export function rowLine(d: Debtor, now: Date = new Date()): string {
   const late = lateWords(d, now);
-  if (d.days_late > 0) return late;
-  return [debtsWords(d.open), late].filter(Boolean).join(" · ");
+  if (isLate(d)) return capital(late);
+  if (!d.oldest_due) return debtsWords(d.open);
+  // One debt says when alone ("Today, 5:00 pm", "Due 30 Dec"); several, how many first.
+  const when = `${dueDay(d.oldest_due, now)}${atClock(d.oldest_time)}`;
+  if (d.open !== 1) return `${debtsWords(d.open)} · due ${when}`;
+  return clockWords(d.oldest_time) ? capital(when) : `Due ${when}`;
 }
 
 /** The tone of what a customer owes: late, due soon, or plain. */
-export const owesTone = (d: Debtor): "late" | "soon" | "" => (d.days_late > 0 ? "late" : d.due_soon ? "soon" : "");
+export const owesTone = (d: Debtor): "late" | "soon" | "" => (isLate(d) ? "late" : d.due_soon ? "soon" : "");
 
 /** An invoice a payment pays, under its number: "due 4 Dec · 13 days late". */
 export function partLine(p: PlannedPart, now: Date = new Date()): string {
-  return [p.due_on ? `due ${dueDay(p.due_on, now)}` : "", p.days_late > 0 ? (p.days_late === 1 ? "1 day late" : `${p.days_late} days late`) : ""].filter(Boolean).join(" · ");
+  return [p.due_on ? `due ${dueDay(p.due_on, now)}${atClock(p.due_time)}` : "", p.days_late > 0 ? (p.days_late === 1 ? "1 day late" : `${p.days_late} days late`) : p.late ? "late" : ""].filter(Boolean).join(" · ");
 }
 
 /** An account's name as typed for a transfer ("GTBank shop") as the money
@@ -180,7 +198,7 @@ export function owedFilter(list: Debtor[], search: string, chip: OwedChip): Debt
   const q = search.trim().toLowerCase();
   const digits = q.replace(/\D/g, "");
   const found = list.filter((d) => {
-    if (chip === "late" && d.days_late <= 0) return false;
+    if (chip === "late" && !isLate(d)) return false;
     if (chip === "soon" && !d.due_soon) return false;
     if (!q) return true;
     if (d.name.toLowerCase().includes(q)) return true;

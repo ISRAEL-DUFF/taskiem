@@ -4,6 +4,7 @@
 // shows it where it is worked on; the card's one action (send, remind,
 // pay, message) is there for those who may.
 
+import { atClock } from "../lib/due";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { get, postOnce } from "../api";
@@ -177,7 +178,7 @@ export function RefCard({
             <b>{naira(c.due_kobo && c.due_kobo > 0 ? c.due_kobo : (c.total_kobo ?? 0))}</b>
             <span>
               {c.due_kobo && c.due_kobo > 0
-                ? `to pay of ${naira(c.total_kobo ?? 0)}${c.due_on ? ` · due ${shortDate(c.due_on)}` : ""}`
+                ? `to pay of ${naira(c.total_kobo ?? 0)}${c.due_on ? ` · due ${shortDate(c.due_on)}${atClock(c.due_time)}` : ""}`
                 : "total"}
             </span>
           </span>

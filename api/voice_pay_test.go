@@ -99,7 +99,7 @@ func TestVoicePaysByName(t *testing.T) {
 	ready("send 5,000 to Chidi for delivery", g.say(t, "send 5,000 to Chidi for delivery"), "Chidi Okeke")
 	ready("send 5k to Chidi Okeke for delivery", g.say(t, "send 5k to Chidi Okeke for delivery"), "Chidi Okeke")
 	ready("pay Chidi 5k", g.say(t, "pay Chidi 5k"), "Chidi Okeke")
-	if v := g.say(t, "pay Chidi 5k"); strings.Contains(v["question"].(string), "The fee") || !strings.HasSuffix(v["question"].(string), "for other?") {
+	if v := g.say(t, "pay Chidi 5k"); strings.Contains(v["question"].(string), "The fee") || strings.Contains(v["question"].(string), "for other") {
 		t.Fatalf("the read-back is the payment, no more: %v", v["question"])
 	}
 

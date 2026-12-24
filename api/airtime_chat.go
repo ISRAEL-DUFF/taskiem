@@ -25,14 +25,18 @@ import (
 
 var (
 	airtimeWords = regexp.MustCompile(`(?i)\b(airtime|recharge|credit|data|top\s*-?\s*up)\b`)
-	airtimeTo    = regexp.MustCompile(`(?i)\b(?:to|for|on)\s+(@[a-z0-9][a-z0-9_-]{0,31}|\+?\d[\d\s-]{9,15}\d)`)
-	// A phone number said last: a Nigerian number's shape (0 or +234, then
-	// ten digits, spaced or not), so a figure said before it is never taken
-	// into it ("recharge airtime 500 08031234567").
-	airtimeLast = regexp.MustCompile(`(?:^|\s)((?:\+?234[\s-]?|0)[789][01](?:[\s-]?\d){8})\s*[.!]?\s*$`)
+	airtimeAt    = regexp.MustCompile(`(?i)\b(?:to|for|on)\s+(@[a-z0-9][a-z0-9_-]{0,31})`)
+	// A phone number, wherever it is said: a Nigerian number's shape (0 or
+	// +234, then ten digits, spaced or not), so a figure said before it or
+	// after it is never taken into it ("recharge airtime 500 08031234567",
+	// "airtime for 08031234567 500").
+	airtimePhone = regexp.MustCompile(`(?:^|[^\d+])((?:\+?234[\s-]?0?|0)[\s-]?[789][\s-]?[01](?:[\s-]?\d){8})\b`)
+	// A number meant for a phone that is not a whole one: asked for again.
+	airtimeRun = regexp.MustCompile(`(?i)(?:^|[^\d+])(\+?(?:234|0)(?:[\s-]?\d){6,16})\b|\b(?:to|for|on)\s+(\+?\d(?:\s?\d){7,16})\b`)
 	// The one recharged said first, right after the verb ("recharge @ade
-	// N500 MTN airtime", "top up 08031234567 with 1k"): who, then the rest.
-	airtimeFirst = regexp.MustCompile(`(?is)^(recharge|top\s*-?\s*up|buy|send|load|get)\s+(@[a-z0-9][a-z0-9_-]{0,31}|(?:\+?234[\s-]?|0)[789][01](?:[\s-]?\d){8}\b)(?:['’]s)?(?:\s+(.*))?$`)
+	// N500 MTN airtime"): who, then the rest. A number said first is found
+	// as any other (airtimePhone).
+	airtimeFirst = regexp.MustCompile(`(?is)^(recharge|top\s*-?\s*up|buy|send|load|get)\s+(@[a-z0-9][a-z0-9_-]{0,31})(?:['’]s)?(?:\s+(.*))?$`)
 	// Airtime or data named by itself; "recharge" and "credit" may be of
 	// other things ("recharge @shop light 5k").
 	airtimeSaid = regexp.MustCompile(`(?i)\b(airtime|data)\b`)
@@ -74,31 +78,39 @@ func readAirtime(text string) (airtimeAsk, bool) {
 	if a, ok := readAirtimeFirst(t); ok {
 		return a, true
 	}
-	to := airtimeTo.FindStringSubmatch(t)
-	if to == nil {
-		// "recharge 1k airtime 08031234567": the number said last, with
-		// no "to" or "for" (as said aloud).
-		to = airtimeLast.FindStringSubmatch(t)
+	var a airtimeAsk
+	var before, after string
+	if m := airtimeAt.FindStringSubmatchIndex(t); m != nil {
+		a.To, before = t[m[2]:m[3]], t[:m[0]]
+	} else {
+		m := airtimePhone.FindStringSubmatchIndex(t)
+		if m == nil {
+			m = airtimeRun.FindStringSubmatchIndex(t)
+		}
+		if m == nil {
+			return airtimeAsk{}, false
+		}
+		if m[2] < 0 {
+			m[2], m[3] = m[4], m[5]
+		}
+		a.To, before, after = strings.TrimSpace(t[m[2]:m[3]]), t[:m[2]], t[m[3]:]
 	}
-	if to == nil {
-		return airtimeAsk{}, false
-	}
-	a := airtimeAsk{To: strings.TrimSpace(to[1]), Network: airtimeNetwork(t)}
-	a.read(t[:strings.Index(t, to[0])])
+	a.Network = airtimeNetwork(t)
+	a.read(before + " , " + after)
 	return a, true
 }
 
 // read takes how much airtime, or how big a data plan, from the words
 // that say it.
-func (a *airtimeAsk) read(before string) {
-	if d := airtimeData.FindStringSubmatch(before); d != nil {
+func (a *airtimeAsk) read(rest string) {
+	if d := airtimeData.FindStringSubmatch(rest); d != nil {
 		a.Data, a.Size = true, d[1]+strings.ToUpper(d[2])
-	} else if strings.Contains(strings.ToLower(before), "data") {
+	} else if strings.Contains(strings.ToLower(rest), "data") {
 		a.Data = true
 	}
 	if !a.Data {
 		// The first word that is an amount ("N500", "₦1,000", "1k", "500").
-		for _, tok := range strings.Fields(before) {
+		for _, tok := range strings.Fields(wholeFigures(rest)) {
 			if k, ok := parseKobo(strings.Trim(tok, ".,;:")); ok && k > 0 {
 				a.AmountKobo = k
 				break
@@ -107,16 +119,16 @@ func (a *airtimeAsk) read(before string) {
 	}
 }
 
-// readAirtimeFirst reads a recharge whose person or number comes right
-// after the verb: "recharge @ade N500 MTN airtime", "top up @ade 1k", "send
-// @ade 500 airtime". Words that say someone else, or a purpose ("send @ade
-// 5k for data": a payment), are not one.
+// readAirtimeFirst reads a recharge whose person comes right after the
+// verb: "recharge @ade N500 MTN airtime", "top up @ade 1k", "send @ade 500
+// airtime". Words that say someone else, or a purpose ("send @ade 5k for
+// data": a payment), are not one.
 func readAirtimeFirst(t string) (airtimeAsk, bool) {
 	m := airtimeFirst.FindStringSubmatch(t)
-	if m == nil || strings.Contains(m[3], "@") || airtimeTo.MatchString(t) || airtimeFor.MatchString(m[3]) {
+	if m == nil || strings.Contains(m[3], "@") || airtimePhone.MatchString(m[3]) || airtimeRun.MatchString(m[3]) || airtimeFor.MatchString(m[3]) {
 		return airtimeAsk{}, false
 	}
-	a := airtimeAsk{To: strings.TrimSpace(m[2]), Network: airtimeNetwork(m[3])}
+	a := airtimeAsk{To: m[2], Network: airtimeNetwork(m[3])}
 	a.read(m[3])
 	switch strings.ToLower(m[1]) {
 	case "buy", "send", "load", "get":

@@ -285,6 +285,7 @@ class CardPill extends StatelessWidget {
       CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
       CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
       CardTone.plain => (t.tkSoft, t.muted),
+      CardTone.blue => (look.blue.withValues(alpha: 0.16), look.blueInk),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),

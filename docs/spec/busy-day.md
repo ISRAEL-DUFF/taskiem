@@ -159,18 +159,20 @@ order it took (`POST /v1/storefront/orders/{reference}/cancel`).
 
 ## Phase 4: the Taskiem chat and notifications (migrations 01515, 01517)
 
-The Taskiem chat stays a conversation. No order has a card or an alert of
-its own in it any more: not the page order card, not "New order" from a
-linked business, not the requests to accept or to finish (mark delivered)
-a shop order, not "needs a rider" (all are worked in the Orders tab; the
-alerts' read leaves the shop's order steps out in its query). Offers from a
+The Taskiem chat stays a conversation. No new order has a card or an alert
+of its own in it: not "New order" from a linked business, not the request
+to accept a shop order, not "needs a rider" (all are worked in the Orders
+tab; the alerts' read leaves the shop's order steps out in its query). An
+order that comes to be finished has one card ("One order card", below). Offers from a
 linked business and deliveries offered to a rider are still answered in
 the chat. Orders reach it as:
 
 - **The pinned bar** under the chat's head, from `GET /v1/orders/today`:
   "214 orders today · 3 need you · 2 need a rider ›" (`need_you`: to
   accept; `need_rider`: paid for delivery with no rider asked yet, where the
-  business has riders), opening the Orders tab, refreshed every 15 seconds
+  business has riders), opening the Orders tab, or, when only a rider is
+  wanted, those orders to give (`GET /v1/orders/queue?needs_rider=true` on
+  the web), refreshed every 15 seconds
   while the chat is in front and after live events (at most one read every
   two seconds); hidden when no order is open and for those who do not work
   the orders. `to_make` says whether To make today has anything to show.
@@ -194,6 +196,37 @@ locked so two replicas never send a record twice. A day closed more than
 three days late (the API was down) closes without being told. A card open
 past its day's end (before the sweep closes it) shows its day's name, not
 "Today's orders".
+
+### One order card, asking only what comes next (24 December 2026)
+
+A customer's order that is accepted (and paid, where it is paid online)
+used to ask "Approve this? Delivered by the rider, or collected" before
+anyone had taken it. It is now one card in the Taskiem chat
+(`page_order`, `api/order_finish.go`), written when its workflow comes to
+its finish step, changing in place, with one thing to press:
+
+| The order | The card asks | Also |
+| --- | --- | --- |
+| For delivery, the business has riders | **Give to a rider** | I'll deliver it myself |
+| For delivery, no active riders (or deliveries not set up) | **I'll deliver it myself** | Add a rider |
+| A rider was asked, or accepted | nothing | Give to someone else |
+| Picked up, at the door | nothing (Call) | in the ⋯: Mark delivered for Musa |
+| Out with the business | **I've delivered it** | Give to a rider instead |
+| Delivered by a rider, the fee not paid | nothing | Pay Musa's fee |
+| To be collected | **It's ready**, then **They've collected it** | |
+
+A pickup never mentions a rider. The rule behind it is the server's, on
+every road (the approval, WhatsApp, Telegram, the Orders tab, the order's
+page, the batch): an order for delivery is **delivered only once a rider
+picked it up or the business took it out** (`engine/storefront/finish.go`,
+`CanFinishTx`); refused, it says which ("Give it to a rider first, or say
+you will deliver it yourself."). Taken out by the business is the stage
+`on_the_way` with no rider (`deliver_self` in `POST /v1/orders/batch`,
+"order REF on the way" in chat): the customer is told. Offered to a rider
+after all, it goes back to `ready`. A linked business's order keeps its own
+steps. Requests kept from before become the card when the chat is read.
+In WhatsApp and Telegram the same step is a message saying what it needs,
+with a button for what can be done there.
 
 ### Notifications
 

@@ -81,6 +81,7 @@ billing_payments.status
 billing_payments.tenant_id
 bills.amount_kobo
 bills.due_on
+bills.due_time
 bills.id
 bills.link_id
 bills.paid_kobo
@@ -357,6 +358,7 @@ customer_invoices.customer_id
 customer_invoices.customer_key
 customer_invoices.disputed
 customer_invoices.due_on
+customer_invoices.due_time
 customer_invoices.fee_paid_by
 customer_invoices.id
 customer_invoices.kind

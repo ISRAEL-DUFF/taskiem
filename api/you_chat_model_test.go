@@ -1,12 +1,16 @@
 package api_test
 
 import (
+	"bytes"
+	"mime/multipart"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/voice"
 )
 
 // The Taskiem chat on You reads with the model too (the founder, 22
@@ -109,5 +113,53 @@ func TestYouChatRealModel(t *testing.T) {
 			t.Logf("%q: %q", c.say, got)
 		}
 		youSays(t, tolu, "cancel")
+	}
+}
+
+// A voice note in the Taskiem chat on You (the founder, 23 December
+// 2026): put in words and read as typed, by You's own reading; a photo
+// is refused there.
+func TestYouChatVoiceNote(t *testing.T) {
+	w := newYouPayWorld(t)
+	w.srv.Media = newProjectStorage(t).service()
+	tr := &voice.Fake{Text: "balance"}
+	w.srv.Voice = &api.VoiceSettings{Provider: tr, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 30 * time.Second}, Retention: time.Hour}
+	tolu, toluID, _, _ := w.person(t, "+2348031119053")
+	w.pin(t, toluID)
+	send := func(name string, data []byte) (int, map[string]any) {
+		t.Helper()
+		var b bytes.Buffer
+		mw := multipart.NewWriter(&b)
+		fw, _ := mw.CreateFormFile("file", name)
+		_, _ = fw.Write(data)
+		_ = mw.Close()
+		return tolu.rawPost(t, "/v1/me/taskiem-chat/files", mw.FormDataContentType(), b.Bytes())
+	}
+	code, said := send("voice-note.ogg", voice.TestOgg(3, 50))
+	if code != 200 || !strings.Contains(jsonText(said), "Your Taskiem wallet holds") || len(tr.Calls()) != 1 {
+		t.Fatalf("a voice note on You: %d %v (%d calls)", code, said, len(tr.Calls()))
+	}
+	// What was heard is the reply's quote, as in a business's chat.
+	vm := said["messages"].([]any)
+	if heard, _ := vm[len(vm)-1].(map[string]any)["heard"].(map[string]any); vm[0].(map[string]any)["kind"] != "voice" || heard["words"] != "balance" {
+		t.Fatalf("heard on You: %v", vm)
+	}
+	// Its recording kept (where the deployment keeps files), played and
+	// deleted at You's own address.
+	note := vm[0].(map[string]any)["id"].(string)
+	if v, _ := vm[0].(map[string]any)["voice"].(map[string]any); v["playable"] != true {
+		t.Fatalf("the recording not kept on You: %v", vm[0])
+	}
+	{
+		if code, _, _ := tolu.rawGet(t, "/v1/me/taskiem-chat/"+note+"/recording"); code != 200 {
+			t.Fatalf("played on You: %d", code)
+		}
+		tolu.must(204, "DELETE", "/v1/me/taskiem-chat/"+note+"/recording", nil)
+		if code, _, _ := tolu.rawGet(t, "/v1/me/taskiem-chat/"+note+"/recording"); code != 410 {
+			t.Fatalf("deleted on You: %d", code)
+		}
+	}
+	if code, _ := send("cake.jpg", photo(t)); code != 400 {
+		t.Fatalf("a photo on You: %d", code)
 	}
 }

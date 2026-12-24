@@ -194,6 +194,7 @@ class TkPill extends StatelessWidget {
       CardTone.warn => (t.tkWarnBg, t.tkWarnInk),
       CardTone.danger => (t.tkDangerBg, t.tkDangerInk),
       CardTone.plain => (t.tkSoft, t.text),
+      CardTone.blue => (TkLook.of(context).blue.withValues(alpha: 0.16), TkLook.of(context).blueInk),
     };
     return Container(
       padding: small ? const EdgeInsets.symmetric(horizontal: 7, vertical: 2) : const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
