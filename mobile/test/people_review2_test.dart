@@ -362,7 +362,7 @@ void main() {
     });
 
     test('the explainer says how to turn it off', () {
-      expect(contactsAskWords.join(' '), contains('Check my contacts daily in Privacy with people'));
+      expect(contactsAskPoints.map((p) => p.$3).join(' '), contains('Check my contacts daily in Privacy with people'));
     });
   });
 

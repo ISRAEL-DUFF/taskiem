@@ -4,19 +4,24 @@
 // (`/v1/me/privacy/people`); and the people you blocked, each unblocked
 // in one tap (`/v1/me/people/blocked`).
 
+import 'dart:async' show unawaited;
+
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../app/prefs.dart' show Prefs;
-import '../kit/forms.dart' show TkFormRow, TkSwitchRow;
+import '../kit/forms.dart' show TkSwitch;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
-import '../screens/settings_more.dart' show SettingsCard, SettingsNote, SettingsPage;
+import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/open_money.dart' show TkGoes, TkQuiet;
+import '../kit/open_settings.dart' show TkNotLoaded, showTkPick;
+import '../kit/page.dart';
 import 'my_chat.dart' show sayFailure;
-import 'groups.dart' show askSure, pickOneOf;
+import 'groups.dart' show askSure;
 import 'people.dart';
 import 'people_standing.dart' show openTransparency;
 import 'words.dart';
@@ -109,42 +114,64 @@ class _PeoplePrivacyPageState extends State<PeoplePrivacyPage> {
     );
   }
 
-  // The app's sheet of choices (groups.dart pickOneOf), as "Who can add
-  // you to groups" is chosen.
-  Future<String?> _choose(String title, String value, {bool message = false}) => pickOneOf(
-    context,
-    title: title,
-    value: value,
-    choices: [for (final a in _audiences) (a, message ? messageWords(a) : audienceWords(a), '')],
-  );
+  /// One of a few in a sheet, the one chosen ticked.
+  Future<String?> _choose(String title, String value, {String Function(String)? line}) =>
+      showTkPick<String>(context, title: title, value: value, choices: [for (final a in _audiences) (a, line == null ? audienceWords(a) : messageWords(a), line?.call(a) ?? '')]);
+
+  /// What each choice of who can message you means.
+  static String _messageLine(String a) => switch (a) {
+    'everyone' => 'People you haven’t added wait in Requests',
+    'contacts' => 'Only people you added',
+    _ => 'No one can start a chat with you',
+  };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final p = _p;
-    Widget choice(String title, String sub, String value, Future<void> Function() onTap) => TkFormRow(
+    // What is chosen in green on the row's own line; a tap changes it.
+    Widget choice(String icon, String title, String sub, String value, Future<void> Function() onTap) => TkListRow(
+      title: title,
+      titleLines: 3,
+      sub: sub,
+      subLines: 5,
+      icon: icon,
+      status: value,
+      statusTone: CardTone.lime,
+      stateUp: true,
+      onTap: _busy ? null : () => unawaited(onTap()),
+    );
+    Widget turn(String icon, String title, String sub, bool on, ValueChanged<bool>? set) => TkListRow(
       title: title,
       sub: sub,
-      trailing: TkSmallButton(label: value, semantics: '$title: $value. Change', onPressed: _busy ? null : onTap),
+      subLines: 6,
+      icon: icon,
+      trailing: TkSwitch(label: title, on: on, onChanged: set),
+      onTap: set == null ? null : () => set(!on),
     );
-    return SettingsPage(
+    return TkPageScreen(
       title: 'Privacy with people',
       backLabel: 'Back to Settings',
+      onRefresh: _load,
       children: [
-        if (_error != null) TkErrorBox(_error!),
+        if (_error != null && p == null) TkNotLoaded('Couldn’t load your choices', why: _error!, onTry: _load),
         if (p == null && _error == null) const TkLoading(label: 'Loading…'),
         if (p != null) ...[
-          SettingsCard(
+          TkSection(
             title: 'Who can find you',
+            inset: 56,
             children: [
-              choice('By my number', 'Who finds you when they type your number', audienceWords(p.findByNumber), () async {
+              choice('b-search', 'By my number', 'Who finds you when they type your number', audienceWords(p.findByNumber), () async {
                 final v = await _choose('Who can find you by your number', p.findByNumber);
                 if (v != null && v != p.findByNumber) await _put(PutMyPeoplePrivacyRequest(findByNumber: v), _with(findByNumber: v));
               }),
-              TkSwitchRow(
-                label: 'From their contacts',
-                hint: 'People with your number in their phone can find you, as far as By my number lets them',
-                on: p.findFromContacts,
-                onChanged: _busy ? null : (v) => _put(PutMyPeoplePrivacyRequest(findFromContacts: v), _with(findFromContacts: v)),
+              turn(
+                'b-phone',
+                'From their contacts',
+                'People with your number in their phone can find you, as far as By my number lets them',
+                p.findFromContacts,
+                _busy ? null : (v) => _put(PutMyPeoplePrivacyRequest(findFromContacts: v), _with(findFromContacts: v)),
               ),
             ],
           ),
@@ -153,83 +180,95 @@ class _PeoplePrivacyPageState extends State<PeoplePrivacyPage> {
           // forgotten and nothing is checked by itself. Turned on again only
           // by checking From your contacts (the explainer first).
           if (widget.prefs case final prefs?)
-            SettingsCard(
+            TkSection(
               title: 'Your phone’s contacts',
+              inset: 56,
               children: [
                 ListenableBuilder(
                   listenable: prefs,
                   builder: (context, _) {
                     final on = prefs.contactsChecked != null;
-                    return TkSwitchRow(
-                      label: checkContactsDaily,
-                      hint: on ? checkContactsDailyOn : checkContactsDailyOff,
-                      on: on,
-                      onChanged: on ? (_) => prefs.setContactsChecked(null) : null,
-                    );
+                    return turn('b-people', checkContactsDaily, on ? checkContactsDailyOn : checkContactsDailyOff, on, on ? (_) => prefs.setContactsChecked(null) : null);
                   },
                 ),
               ],
             ),
-          SettingsCard(
+          TkSection(
             title: 'Who can message you',
+            inset: 56,
             children: [
-              choice('New chats', p.message == 'everyone' ? 'People you haven’t added wait in Requests' : (p.message == 'contacts' ? 'Only people you added' : 'No one can start a chat with you'), messageWords(p.message), () async {
-                final v = await _choose('Who can message you', p.message, message: true);
+              choice('b-chat', 'New chats', _messageLine(p.message), messageWords(p.message), () async {
+                final v = await _choose('Who can message you', p.message, line: _messageLine);
                 if (v != null && v != p.message) await _put(PutMyPeoplePrivacyRequest(message: v), _with(message: v));
               }),
             ],
           ),
           // Who can add me to groups (§9, A3): anyone else sends an invite.
-          SettingsCard(
+          TkSection(
             title: 'Groups',
+            inset: 56,
             children: [
-              choice('Who can add me to groups', 'People you haven’t added send you an invite instead', groupsAddWords(p.groupsAdd), () async {
-                final v = await pickOneOf(context, title: 'Who can add you to groups', value: p.groupsAdd, note: 'Anyone else who tries sends you an invite, which waits in your Requests.', choices: const [
-                  ('contacts', 'My contacts', 'Only people you added'),
-                  ('everyone', 'Everyone', 'Anyone who has you as a contact'),
-                  ('nobody', 'Nobody', 'Everyone sends an invite'),
-                ]);
+              choice('b-group', 'Who can add me to groups', 'People you haven’t added send you an invite instead', groupsAddWords(p.groupsAdd), () async {
+                final v = await showTkPick<String>(
+                  context,
+                  title: 'Who can add you to groups',
+                  value: p.groupsAdd,
+                  sub: 'Anyone else who tries sends you an invite, which waits in your Requests.',
+                  choices: const [
+                    ('contacts', 'My contacts', 'Only people you added'),
+                    ('everyone', 'Everyone', 'Anyone who has you as a contact'),
+                    ('nobody', 'Nobody', 'Everyone sends an invite'),
+                  ],
+                );
                 if (v != null && v != p.groupsAdd) await _put(PutMyPeoplePrivacyRequest(groupsAdd: v), _with(groupsAdd: v));
               }),
             ],
           ),
-          SettingsCard(
+          TkSection(
             title: 'What people see',
+            inset: 56,
             children: [
-              choice('Last seen and online', 'If you hide yours, you don’t see theirs', audienceWords(p.lastSeen), () async {
+              choice('b-clock', 'Last seen and online', 'If you hide yours, you don’t see theirs', audienceWords(p.lastSeen), () async {
                 final v = await _choose('Who sees your last seen and online', p.lastSeen);
                 if (v != null && v != p.lastSeen) await _put(PutMyPeoplePrivacyRequest(lastSeen: v), _with(lastSeen: v));
               }),
-              choice('Profile photo', 'Who sees your photo', audienceWords(p.photo), () async {
+              choice('b-image', 'Profile photo', 'Who sees your photo', audienceWords(p.photo), () async {
                 final v = await _choose('Who sees your photo', p.photo);
                 if (v != null && v != p.photo) await _put(PutMyPeoplePrivacyRequest(photo: v), _with(photo: v));
               }),
-              TkSwitchRow(
-                label: 'Show my number',
-                hint: 'To people you chat with or added. Off: they see only your name',
-                on: p.showNumber,
-                onChanged: _busy ? null : (v) => _put(PutMyPeoplePrivacyRequest(showNumber: v), _with(showNumber: v)),
+              turn(
+                'b-hash',
+                'Show my number',
+                'To people you chat with or added. Off: they see only your name',
+                p.showNumber,
+                _busy ? null : (v) => _put(PutMyPeoplePrivacyRequest(showNumber: v), _with(showNumber: v)),
               ),
-              TkSwitchRow(
-                label: 'Read ticks',
-                hint: 'Off: people don’t see when you read, and you don’t see when they do',
-                on: p.readTicks,
-                onChanged: _busy ? null : (v) => _put(PutMyPeoplePrivacyRequest(readTicks: v), _with(readTicks: v)),
+              turn(
+                'b-check',
+                'Read ticks',
+                'Off: people don’t see when you read, and you don’t see when they do',
+                p.readTicks,
+                _busy ? null : (v) => _put(PutMyPeoplePrivacyRequest(readTicks: v), _with(readTicks: v)),
               ),
             ],
           ),
-          const SettingsNote(peopleKeptWords),
           // Lawful requests are counted and published (§8.5).
-          SettingsCard(
+          TkSection(
             title: 'Requests from the authorities',
+            inset: 56,
             children: [
-              TkFormRow(
+              TkListRow(
                 title: 'How many Taskiem received',
+                titleLines: 2,
                 sub: 'Taskiem answers only proper legal process and publishes the count every half-year',
-                trailing: TkSmallButton(label: 'See', semantics: 'See how many requests from the authorities Taskiem received', onPressed: () => openTransparency(context)),
+                subLines: 5,
+                icon: 'b-shield',
+                trailing: const TkGoes(),
+                onTap: () => openTransparency(context),
               ),
             ],
           ),
+          const TkQuiet(peopleKeptWords),
         ],
       ],
     );
@@ -292,25 +331,31 @@ class _BlockedPeopleScreenState extends State<BlockedPeopleScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final list = _people;
     final now = widget.now();
-    return TkScreen(
+    return TkPageScreen(
       title: 'Blocked people',
+      backLabel: 'Back to Settings',
       onRefresh: _load,
       children: [
-        if (_error != null) TkErrorBox(_error!),
+        if (_error != null) list == null ? TkNotLoaded('Couldn’t load who you blocked', why: _error!, onTry: _load) : TkErrorBox(_error!),
         if (list == null && _error == null) const TkLoading(label: 'Loading…'),
-        if (list != null && list.isEmpty) const TkPanel(children: [TkEmpty(icon: 'b-x-ring', title: 'No one blocked', line: 'People you block show here.')]),
+        if (list != null && list.isEmpty) const TkEmpty(mark: 'b-person', ring: true, title: 'No one blocked', line: 'People you block show here.'),
         if (list != null && list.isNotEmpty)
           TkPanel(
             children: [
               for (final p in list)
                 TkListRow(
                   title: p.name,
+                  titleLines: 2,
                   sub: 'Blocked ${blockedDay(p.at, now)}',
                   letters: p.name,
-                  trailing: TkSmallButton(label: 'Unblock', semantics: 'Unblock ${p.name}', onPressed: () => _unblock(p)),
+                  merge: false,
+                  alsoTaps: () => unawaited(_unblock(p)),
+                  trailing: TkInWords(label: 'Unblock', semantics: 'Unblock ${p.name}', size: 15, room: const EdgeInsets.symmetric(vertical: 14), onTap: () => unawaited(_unblock(p))),
                 ),
             ],
           ),

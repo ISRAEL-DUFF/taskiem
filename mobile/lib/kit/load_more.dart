@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'kit.dart';
+import 'open.dart' show TkOpen;
+import 'open_settings.dart' show TkMiddleWords;
 
 /// Put at the end of a list with more pages: reads the next with [onMore]
 /// as it comes within [ahead] of the screen, one at a time.
@@ -65,6 +67,7 @@ class _TkLoadMoreState extends State<TkLoadMore> {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Center(child: TkSmallButton(label: _busy ? 'Loading…' : widget.label, onPressed: _busy ? null : _go)),
+    // The open look: in words, in the middle.
+    child: TkOpen.on(context) ? TkMiddleWords(_busy ? 'Loading…' : widget.label, onTap: _busy ? null : _go) : Center(child: TkSmallButton(label: _busy ? 'Loading…' : widget.label, onPressed: _busy ? null : _go)),
   );
 }

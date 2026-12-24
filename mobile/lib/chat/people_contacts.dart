@@ -27,9 +27,14 @@ import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/mobile.dart';
 import '../kit/look.dart';
 import '../kit/modal.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkQuiet, tkOnLine;
+import '../kit/open_saved.dart' show showTkActs;
+import '../kit/open_settings.dart' show TkMiddleWords, TkNotLoaded, TkPoint;
+import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta;
 import '../theme/look.dart';
-import 'groups.dart' show askSure, pickAction;
+import 'groups.dart' show askSure;
 import '../theme/theme.dart';
 import 'my_chat.dart' show sayFailure;
 import 'people.dart';
@@ -167,14 +172,34 @@ List<String> dayShare(List<String> all, int perDay, String? day) {
 /// The explainer, said before the phone is asked (§5.3): what is sent, what
 /// is kept, and the method's limit.
 const contactsAskTitle = 'Find friends from your contacts?';
-const contactsAskWords = [
-  'Taskiem can check which of the people in your phone’s contacts are on Taskiem, so you can chat with them.',
-  'Their numbers are not sent to us in readable form. Each number is scrambled on this phone with a key from Taskiem (a keyed hash), and only the scrambled numbers are sent. Taskiem answers which are people whose settings let you find them this way, then forgets what was sent. Nothing of your contacts is kept, on this phone or by Taskiem.',
-  'The honest limit: Taskiem holds the key, and phone numbers are few enough to try them all. So this protects your contacts if what is sent is seen by someone else, but not from Taskiem itself.',
-  'Once you agree, Taskiem checks again by itself at most once a day when you open it, while your phone still allows it, and keeps only the day it last checked. Turn it off with Check my contacts daily in Privacy with people, or by not allowing Contacts for Taskiem in your phone’s settings.',
-  'Only people who allow it can be found, and you can stop at any time.',
-  'When you tap Add, that person and the name you give them are kept in your contacts on Taskiem, which only you see.',
+const contactsAskFirst = 'Taskiem can check which of the people in your phone’s contacts are on Taskiem, so you can chat with them.';
+
+/// What is said after it, each with its icon and a few words over it.
+const contactsAskPoints = [
+  (
+    'b-lock',
+    'Scrambled on this phone',
+    'Their numbers are not sent to us in readable form. Each number is scrambled on this phone with a key from Taskiem (a keyed hash), and only the scrambled numbers are sent. Taskiem answers which are people whose settings let you find them this way, then forgets what was sent. Nothing of your contacts is kept, on this phone or by Taskiem.',
+  ),
+  (
+    'b-eye',
+    'The honest limit',
+    'Taskiem holds the key, and phone numbers are few enough to try them all. So this protects your contacts if what is sent is seen by someone else, but not from Taskiem itself.',
+  ),
+  (
+    'b-clock',
+    'Checked again once a day',
+    'Once you agree, Taskiem checks again by itself at most once a day when you open it, while your phone still allows it, and keeps only the day it last checked. Turn it off with Check my contacts daily in Privacy with people, or by not allowing Contacts for Taskiem in your phone’s settings.',
+  ),
+  ('b-shield', 'You can stop', 'Only people who allow it can be found, and you can stop at any time.'),
+  ('b-person', 'Who you add', 'When you tap Add, that person and the name you give them are kept in your contacts on Taskiem, which only you see.'),
 ];
+
+/// 1,000, as said.
+String _thousands(int n) => '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+
+/// Said under who was found: what was kept.
+const contactsKeptWords = 'Nothing of your contacts was kept, on this phone or by Taskiem, except the people you add and the day they were last checked.';
 
 /// A day as kept for the daily re-check: `2026-11-18`, in Lagos time.
 String contactsDay(DateTime at) {
@@ -254,7 +279,7 @@ class _ContactsMatchScreenState extends State<ContactsMatchScreen> {
 
   Future<void> _add(ContactMatch m) async {
     // The name kept is the one given here: the phone's, unless changed.
-    final name = await askContactName(context, initial: m.phoneName, theirs: m.person.name);
+    final name = await askContactName(context, initial: m.phoneName, theirs: m.person.name, open: true);
     if (name == null || !mounted) return;
     try {
       await widget.auth.api.addContact(body: AddContactRequest(personId: m.person.id, addToken: m.addToken, from: 'contacts', name: name.isEmpty ? null : name));
@@ -267,70 +292,82 @@ class _ContactsMatchScreenState extends State<ContactsMatchScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return TkScreen(
-      title: 'From your contacts',
-      children: switch (_step) {
-        _Step.ask => [
-          // The ask on a top card; the app's main button, Not now a link.
-          TkTopCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(header: true, child: Text(contactsAskTitle, style: tkDisplay(size: 20, color: t.text))),
-                const SizedBox(height: 10),
-                for (final w in contactsAskWords) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(w, style: tkText(size: 14, lineHeight: 1.45, color: t.text))),
-              ],
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) => TkPageScreen(
+    title: 'From your contacts',
+    foot: _step != _Step.ask
+        ? null
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: TkErrorBox(_error!)),
+              TkCta(label: 'Agree and check my contacts', onTap: _agree),
+              TkMiddleWords('Not now', onTap: () => Navigator.of(context).maybePop()),
+            ],
+          ),
+    children: switch (_step) {
+      _Step.ask => [
+        tkOnLine(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 4),
+              Semantics(header: true, child: Text(contactsAskTitle, style: tkOpenType(contactsAskTitle, size: 27, lineHeight: 1.18, color: TkTheme.tokens(context).text))),
+              const SizedBox(height: 10),
+              Text(contactsAskFirst, style: tkText(size: 16, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
+            ],
+          ),
+        ),
+        for (final (icon, title, words) in contactsAskPoints) TkPoint(icon: icon, title: title, words: words),
+      ],
+      _Step.checking => [const TkLoading(label: 'Checking your contacts…')],
+      _Step.refused => [
+        const TkEmpty(mark: 'b-alert', ring: true, amber: true, title: 'Contacts not allowed', line: 'The phone did not let Taskiem read your contacts. You can still find people by their number or their link.'),
+      ],
+      _Step.found => [
+        if (_stopped != null)
+          Semantics(
+            liveRegion: true,
+            child: TkCallout(
+              leading: TkSquare('b-clock', color: TkLook.of(context).orange),
+              title: 'Checked ${_thousands(_stopped!.checked)} of your ${_thousands(_stopped!.total)} numbers',
+              sub: 'That is as many as can be checked in a day. Try again tomorrow for the rest.',
+              subLines: 3,
+              color: TkLook.of(context).orange,
             ),
           ),
-          TkCta(label: 'Agree and check my contacts', onTap: _agree),
-          Center(child: TkLink(label: 'Not now', bold: true, onTap: () => Navigator.of(context).maybePop())),
-          if (_error != null) TkErrorBox(_error!),
-        ],
-        _Step.checking => [const TkLoading(label: 'Checking your contacts…')],
-        _Step.refused => [
-          const TkPanel(children: [TkEmpty(icon: 'b-people', title: 'Contacts not allowed', line: 'The phone did not let Taskiem read your contacts. You can still find people by their number or their link.')]),
-        ],
-        _Step.found => [
-          if (_stopped != null)
-            Semantics(
-              liveRegion: true,
-              child: TkCallout(
-                leading: TkSquare('b-clock', color: TkLook.of(context).orange),
-                title: 'Checked ${_stopped!.checked} of your ${_stopped!.total} numbers',
-                sub: 'That is as many as can be checked in a day. Try again tomorrow for the rest.',
-                subLines: 3,
-                color: TkLook.of(context).orange,
-              ),
-            ),
-          if (_found.isEmpty)
-            const TkPanel(children: [TkEmpty(icon: 'b-people', title: 'No one found yet', line: 'None of your contacts can be found on Taskiem now. Share your link to invite them.')])
-          else
-            TkSection(
-              title: 'On Taskiem',
-              count: _found.length,
-              children: [
-                for (final m in _found)
-                  TkListRow(
-                    title: m.phoneName.isEmpty ? m.person.name : m.phoneName,
-                    sub: m.phoneName.isEmpty || m.phoneName == m.person.name ? 'On Taskiem' : 'On Taskiem as ${m.person.name}',
-                    face: PersonFace(name: m.person.name, transport: widget.auth.transport, photo: m.person.photo, size: 40),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!m.person.inContacts && !_added.contains(m.person.id)) ...[TkSmallButton(label: 'Add', onPressed: () => _add(m)), const SizedBox(width: 6)],
-                        TkSmallButton(label: 'Chat', primary: true, onPressed: () => widget.onChat(m.person.id)),
-                      ],
-                    ),
+        if (_found.isEmpty)
+          const TkEmpty(mark: 'b-people', ring: true, title: 'No one found yet', line: 'None of your contacts can be found on Taskiem now. Share your link to invite them.')
+        else
+          TkSection(
+            title: 'On Taskiem',
+            count: _found.length,
+            inset: 66,
+            children: [
+              for (final m in _found)
+                TkListRow(
+                  title: m.phoneName.isEmpty ? m.person.name : m.phoneName,
+                  titleLines: 2,
+                  sub: m.phoneName.isEmpty || m.phoneName == m.person.name ? 'On Taskiem' : 'On Taskiem as ${m.person.name}',
+                  merge: false,
+                  face: PersonFace(name: m.person.name, transport: widget.auth.transport, photo: m.person.photo, size: 46),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!m.person.inContacts && !_added.contains(m.person.id))
+                        TkInWords(label: 'Add', semantics: 'Add ${m.phoneName.isEmpty ? m.person.name : m.phoneName} to your contacts', size: 15, room: const EdgeInsets.symmetric(horizontal: 10, vertical: 14), onTap: () => _add(m)),
+                      TkSmallButton(label: 'Chat', semantics: 'Chat with ${m.phoneName.isEmpty ? m.person.name : m.phoneName}', roomy: true, onPressed: () => widget.onChat(m.person.id)),
+                    ],
                   ),
-              ],
-            ),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text('Nothing of your contacts was kept, on this phone or by Taskiem, except the people you add and the day they were last checked.', style: tkHint(t))),
-        ],
-      },
-    );
-  }
+                ),
+            ],
+          ),
+        const TkQuiet(contactsKeptWords),
+      ],
+    },
+  );
 }
 
 // --- Your contacts ---
@@ -338,12 +375,13 @@ class _ContactsMatchScreenState extends State<ContactsMatchScreen> {
 /// Your contacts (`GET /v1/me/contacts`): the people you added, by the
 /// name you see; each with Chat, Rename and Remove.
 class PeopleContactsScreen extends StatefulWidget {
-  const PeopleContactsScreen({super.key, required this.auth, required this.onChat, this.onFind});
+  const PeopleContactsScreen({super.key, required this.auth, required this.onChat, this.onFind, this.now = DateTime.now});
+  final DateTime Function() now;
   final Auth auth;
   final Future<void> Function(String personId) onChat;
 
   /// Finding more people (New chat).
-  final VoidCallback? onFind;
+  final Future<void> Function()? onFind;
 
   @override
   State<PeopleContactsScreen> createState() => _PeopleContactsScreenState();
@@ -369,7 +407,7 @@ class _PeopleContactsScreenState extends State<PeopleContactsScreen> {
   }
 
   Future<void> _rename(PersonContact c) async {
-    final name = await askContactName(context, initial: c.contactName is String ? c.contactName as String : '', theirs: c.name);
+    final name = await askContactName(context, initial: c.contactName is String ? c.contactName as String : '', theirs: c.name, open: true);
     if (name == null || !mounted) return;
     try {
       await widget.auth.api.renameContact(person: c.id, body: RenameContactRequest(name: name.isEmpty ? null : name));
@@ -400,12 +438,28 @@ class _PeopleContactsScreenState extends State<PeopleContactsScreen> {
 
   static String _shown(PersonContact c) => c.contactName is String && (c.contactName as String).isNotEmpty ? c.contactName as String : c.name;
 
+  /// When they were last here, as far as they let you see.
+  static String? _seen(PersonContact c, DateTime now) =>
+      lastSeenWords(PersonCard(id: c.id, name: c.name, deleted: c.deleted, inContacts: true, readTicks: c.readTicks, theyAddedYou: c.theyAddedYou, lastSeenAt: c.lastSeenAt, online: c.online), now);
+
+  Future<void> _find() async {
+    await widget.onFind!();
+    if (mounted) await _load();
+  }
+
   Future<void> _open(PersonContact c) async {
-    // The app's sheet of actions (groups.dart pickAction).
-    final what = await pickAction(
+    final name = _shown(c);
+    final what = await showTkActs(
       context,
-      title: _shown(c),
-      actions: [if (!c.deleted) ('chat', 'Chat', 'b-chat', false), ('rename', 'Rename', 'b-note', false), ('remove', 'Remove from contacts', 'b-x', true)],
+      title: name,
+      sub: [if (c.deleted) deletedAccount else ...[if (name != c.name) c.name, ?_seen(c, widget.now())]].join(' · '),
+      lead: PersonFace(name: name, transport: widget.auth.transport, photo: c.photo, size: 58),
+      goes: true,
+      rows: [
+        if (!c.deleted) (key: 'chat', words: 'Chat', sub: '', icon: 'b-chat', danger: false),
+        (key: 'rename', words: 'Rename', sub: 'Only you see the name you give them', icon: 'b-note', danger: false),
+        (key: 'remove', words: 'Remove from contacts', sub: 'Your chat with them stays', icon: 'b-x', danger: true),
+      ],
     );
     if (!mounted) return;
     switch (what) {
@@ -419,26 +473,36 @@ class _PeopleContactsScreenState extends State<PeopleContactsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final contacts = _contacts;
-    final now = DateTime.now();
-    return TkScreen(
+    final now = widget.now();
+    return TkPageScreen(
       title: 'Your contacts',
       onRefresh: _load,
-      actions: [if (widget.onFind != null) TkHeadButton(icon: 'b-plus', label: 'Find people', onTap: widget.onFind!)],
+      action: widget.onFind == null ? null : TkHeadButton(icon: 'b-plus', label: 'Find people', onTap: _find),
       children: [
-        if (_error != null) TkErrorBox(_error!),
+        if (_error != null) contacts == null ? TkNotLoaded('Couldn’t load your contacts', why: _error!, onTry: _load) : TkErrorBox(_error!),
         if (contacts == null && _error == null) const TkLoading(label: 'Loading…'),
         if (contacts != null && contacts.isEmpty)
-          const TkPanel(children: [TkEmpty(icon: 'b-people', title: 'No contacts yet', line: 'Add people you find by their number, their link, or your phone’s contacts.')]),
+          TkEmpty(
+            mark: 'b-people',
+            ring: true,
+            title: 'No contacts yet',
+            line: 'Add people you find by their number, their link, or your phone’s contacts.',
+            action: widget.onFind == null ? null : TkMiddleWords('Find people', onTap: _find),
+          ),
         if (contacts != null && contacts.isNotEmpty)
           TkPanel(
             children: [
               for (final c in contacts)
                 TkListRow(
                   title: _shown(c),
-                  sub: c.deleted ? deletedAccount : (lastSeenWords(PersonCard(id: c.id, name: c.name, deleted: c.deleted, inContacts: true, readTicks: c.readTicks, theyAddedYou: c.theyAddedYou, lastSeenAt: c.lastSeenAt, online: c.online), now) ?? (_shown(c) == c.name ? '' : c.name)),
-                  face: PersonFace(name: _shown(c), transport: widget.auth.transport, photo: c.photo, size: 40, online: c.online == true),
+                  titleLines: 2,
+                  sub: c.deleted ? deletedAccount : (_seen(c, now) ?? (_shown(c) == c.name ? '' : c.name)),
+                  subColor: !c.deleted && c.online == true ? TkLook.of(context).accent : null,
+                  face: PersonFace(name: _shown(c), transport: widget.auth.transport, photo: c.photo, size: 46, online: c.online == true),
                   onTap: () => _open(c),
                 ),
             ],

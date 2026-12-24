@@ -734,8 +734,8 @@ void main() {
       await settle(t);
       expect(find.text('Who can add me to groups'), findsOneWidget);
       expect(find.text('People you haven’t added send you an invite instead'), findsOneWidget);
-      await press(t, find.bySemanticsLabel('Who can add me to groups: My contacts. Change'));
-      await press(t, find.text('Nobody'));
+      await press(t, find.text('Who can add me to groups'));
+      await press(t, find.text('Nobody').last);
       expect(api.body(api.sent('PUT', '/v1/me/privacy/people').single), {'groups_add': 'nobody'});
       await drain(t);
     });

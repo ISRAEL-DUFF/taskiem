@@ -558,8 +558,11 @@ void main() {
         return null;
       });
       addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await press(t, find.text('Open their link'));
       await press(t, find.text('Paste'));
-      expect(api.sent('GET', '/v1/people/links/k7m2q9x4pz'), hasLength(2));
+      expect(api.sent('GET', '/v1/people/links/k7m2q9x4pz'), hasLength(2), reason: 'read once, shown on its page');
+      expect(find.text('Chat on Taskiem'), findsOneWidget);
+      expect(find.text('Ada Obi'), findsOneWidget);
       await drain(t);
     });
   });
@@ -696,10 +699,11 @@ void main() {
       expect(find.textContaining('Many people reported scam messages from you.'), findsOneWidget);
       expect(api.sent('POST', '/v1/me/standing/seen'), hasLength(1), reason: 'opened: seen');
       await looks(t, 'your-standing');
-      await press(t, find.bySemanticsLabel(RegExp(r'^Warning, ')));
-      expect(find.text('A moderator looked at your appeal and kept the decision. They said: The messages were spam.'), findsOneWidget);
+      await press(t, find.text('Warning'));
+      expect(find.text('A moderator kept the decision'), findsOneWidget);
+      expect(find.textContaining('They said: The messages were spam.'), findsOneWidget);
       await press(t, find.bySemanticsLabel('Close').last);
-      await press(t, find.bySemanticsLabel(RegExp(r'^Suspension, .*Open it to appeal')));
+      await press(t, find.text('Suspension'));
       await press(t, find.text('Appeal').last);
       await press(t, find.text('Send the appeal'));
       expect(find.text('Write why you think this decision is wrong.'), findsOneWidget);
@@ -710,8 +714,9 @@ void main() {
       await press(t, find.text('Send the appeal'));
       expect(api.body(api.sent('POST', '/v1/me/standing/appeals').last), {'action_id': 'a2', 'text': 'Those were my own family.'});
       expect(find.text('Your appeal was sent. A moderator will read it.'), findsOneWidget);
-      await press(t, find.bySemanticsLabel(RegExp(r'^Suspension, ')));
-      expect(find.text('You appealed. A moderator will read it and we will tell you what they decide.'), findsOneWidget);
+      await press(t, find.text('Suspension'));
+      expect(find.text('You appealed'), findsOneWidget);
+      expect(find.text('A moderator will read it and we will tell you what they decide.'), findsOneWidget);
       expect(find.text('Appeal'), findsNothing, reason: 'once');
       await press(t, find.bySemanticsLabel('Close').last);
 
@@ -722,7 +727,7 @@ void main() {
         return true;
       };
       addTearDown(() => openInBrowser = was);
-      await press(t, find.text('Requests from the authorities'));
+      await press(t, find.text('How many Taskiem received'));
       expect(opened.single.path, '/transparency');
       await drain(t);
     });
@@ -793,7 +798,7 @@ void main() {
       addTearDown(() => openInBrowser = was);
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PeoplePrivacyPage(auth: api.auth())));
       await settle(t);
-      await press(t, find.bySemanticsLabel('See how many requests from the authorities Taskiem received'));
+      await press(t, find.text('How many Taskiem received'));
       expect(opened.single.toString(), endsWith('/transparency'));
       await drain(t);
     });

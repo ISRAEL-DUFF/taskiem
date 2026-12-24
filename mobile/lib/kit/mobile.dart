@@ -1402,7 +1402,7 @@ class TkListRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         row,
-        Padding(padding: EdgeInsets.fromLTRB(4 + size + gap - 6, 0, 4, 4), child: Align(alignment: Alignment.centerLeft, child: foot!)),
+        Padding(padding: EdgeInsets.fromLTRB(open && gap == 0 ? 4 : 4 + size + gap - 6, 0, 4, 4), child: Align(alignment: Alignment.centerLeft, child: foot!)),
       ],
     );
   }

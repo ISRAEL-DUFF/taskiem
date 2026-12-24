@@ -36,6 +36,7 @@ import '../kit/list.dart' show TkEmpty;
 import '../kit/load_more.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../kit/page.dart' show TkPageScreen;
 import '../kit/polling.dart';
 import '../kit/sheet.dart';
 import '../theme/look.dart';
@@ -453,24 +454,31 @@ class ArchivedChatsScreen extends StatefulWidget {
 
 class _ArchivedChatsScreenState extends State<ArchivedChatsScreen> {
   @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
+  Widget build(BuildContext context) => TkOpen(
+    child: ListenableBuilder(
       listenable: Listenable.merge([widget.data, ?widget.data.live]),
-      builder: (context, _) => TkScreen(
+      builder: (context, _) => TkPageScreen(
         title: 'Archived',
+        backLabel: 'Back to Chats',
         onRefresh: widget.data.load,
         children: [
           if (widget.data.archived.isEmpty)
-            const TkPanel(children: [TkEmpty(icon: 'chat', title: 'No archived chats', line: 'Chats you archive show here.')])
+            const TkEmpty(mark: 'b-inbox', ring: true, title: 'No archived chats', line: 'Chats you archive show here.')
           else
-            TkPanel(
-              children: [MyChatRows(chats: widget.data.archived, now: widget.now(), onOpen: widget.onOpen, transport: widget.data.auth.transport, live: widget.data.live)],
+            Builder(
+              builder: (context) => TkPanel(
+                inset: 82,
+                children: [
+                  for (final r in MyChatRows(chats: widget.data.archived, now: widget.now(), onOpen: widget.onOpen, transport: widget.data.auth.transport, live: widget.data.live).rows(context))
+                    Padding(padding: const EdgeInsets.only(left: 4), child: r),
+                ],
+              ),
             ),
           if (widget.data.moreArchived) TkLoadMore(label: 'Show more chats', onMore: () => widget.data.loadMore(archivedOnes: true)),
         ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 // --- one conversation ---

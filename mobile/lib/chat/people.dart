@@ -15,6 +15,8 @@ import '../kit/api_image.dart';
 import '../kit/icon.dart';
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection;
 import '../kit/kit.dart' show TkAppLook;
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/sheet.dart' show TkKitField, TkSheet, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -215,8 +217,9 @@ const peopleReportReasons = [('spam', 'Spam'), ('scam', 'A scam or fraud'), ('ab
 
 /// The name you give someone in your contacts (only you see it): asked in
 /// a modal; empty for their own name; null when put away.
-Future<String?> askContactName(BuildContext context, {required String initial, required String theirs}) =>
-    showTkSheet<String>(context, (_) => _NameForm(initial: initial, theirs: theirs));
+/// [open]: over a page in the open look, in the same look.
+Future<String?> askContactName(BuildContext context, {required String initial, required String theirs, bool open = false}) =>
+    open ? showTkOpenSheet<String>(context, (_) => _NameForm(initial: initial, theirs: theirs)) : showTkSheet<String>(context, (_) => _NameForm(initial: initial, theirs: theirs));
 
 class _NameForm extends StatefulWidget {
   const _NameForm({required this.initial, required this.theirs});
@@ -245,9 +248,19 @@ class _NameFormState extends State<_NameForm> {
     action: 'Save',
     onAction: () => Navigator.of(context).pop(_box.text.trim()),
     second: 'Cancel',
+    secondUnder: TkOpen.on(context),
+    fit: TkOpen.on(context),
     onSecond: () => Navigator.of(context).pop(),
     children: [
-      TkFormGroup(children: [TkKitField(label: 'Name', hint: 'Leave it empty for their own name.', child: TkTextBox(controller: _box, hint: widget.theirs, max: 80, size: 15, height: 46))]),
+      TkFormGroup(
+        children: [
+          TkKitField(
+            label: 'Name',
+            hint: 'Leave it empty for their own name.',
+            child: TkOpen.on(context) ? TkTextBox(controller: _box, hint: widget.theirs, max: 80, title: 25) : TkTextBox(controller: _box, hint: widget.theirs, max: 80, size: 15, height: 46),
+          ),
+        ],
+      ),
     ],
   );
 }

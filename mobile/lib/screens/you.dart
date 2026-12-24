@@ -60,7 +60,7 @@ import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/look.dart';
 import '../kit/page.dart';
-import '../chat/groups.dart' show askSure, pickAction;
+import '../chat/groups.dart' show OpenGroup, askSure, pickAction;
 import '../kit/sheet.dart' show TkKitField, TkCta;
 import 'sign_in.dart' show CodeBoxes;
 import '../theme/theme.dart';
@@ -550,7 +550,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     if (!mounted || k == null) return;
     switch (k) {
       case 'settings':
-        await tkPush<void>(context, YouSettingsScreen(auth: auth, notify: widget.notify, onOpenChat: _openId, onOpenPerson: _openPerson, now: widget.now, prefs: widget.prefs));
+        await tkPush<void>(context, YouSettingsScreen(auth: auth, notify: widget.notify, onOpenChat: _openId, onOpenPerson: _openPerson, onOpenGroup: _openGroup, contacts: widget.contacts, onContactsChecked: _contactsChecked, now: widget.now, prefs: widget.prefs));
       case 'switch':
         await showSwitcher(context, auth);
       case 'start':
@@ -857,7 +857,7 @@ class _InvitationRow extends StatelessWidget {
 /// their phone with Change number, saved addresses, notifications, privacy,
 /// signing out and deleting the account.
 class YouSettingsScreen extends StatelessWidget {
-  const YouSettingsScreen({super.key, required this.auth, this.notify, this.onOpenChat, this.onOpenPerson, this.pickers = const Pickers(), this.now = DateTime.now, this.prefs});
+  const YouSettingsScreen({super.key, required this.auth, this.notify, this.onOpenChat, this.onOpenPerson, this.onOpenGroup, this.contacts = const DevicePhoneContacts(), this.onContactsChecked, this.pickers = const Pickers(), this.now = DateTime.now, this.prefs});
   final Auth auth;
 
   /// What this phone keeps (the daily contacts re-check's day).
@@ -865,6 +865,12 @@ class YouSettingsScreen extends StatelessWidget {
 
   /// Opens a chat with a person (Your contacts' Chat); else it is pushed.
   final OpenPeopleChat? onOpenPerson;
+
+  /// For Find people, from Your contacts: opens a group, the phone's own
+  /// contacts, and told once they were checked (as New chat's).
+  final OpenGroup? onOpenGroup;
+  final PhoneContacts contacts;
+  final VoidCallback? onContactsChecked;
 
   /// Notifications on this phone, for You.
   final PhoneNotifications? notify;
@@ -878,6 +884,10 @@ class YouSettingsScreen extends StatelessWidget {
       tkPush<void>(context, MyChatScreen(data: MyChatData(auth, id, notice: notice, prefs: prefs, now: now), draft: draft, notify: notify, tool: tool));
 
   // The open look (docs/spec/mobile-app-look.md, "The open look").
+  /// Opens a chat with a person: as You does, else over this page.
+  OpenPeopleChat _person(BuildContext context) =>
+      onOpenPerson ?? (id, {started}) => tkPush<void>(context, PeopleChatScreen(data: PeopleChatData(auth, id, now: now, started: started), notify: notify));
+
   @override
   Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
 
@@ -1026,12 +1036,9 @@ class YouSettingsScreen extends StatelessWidget {
                     context,
                     PeopleContactsScreen(
                       auth: auth,
-                      onChat: (person) => chatWithPerson(
-                        context,
-                        auth,
-                        onOpenPerson ?? (id, {started}) => tkPush<void>(context, PeopleChatScreen(data: PeopleChatData(auth, id, now: now, started: started), notify: notify)),
-                        person: person,
-                      ),
+                      now: now,
+                      onFind: () => tkPush<void>(context, NewPeopleChatScreen(auth: auth, openChat: _person(context), contacts: contacts, onContactsChecked: onContactsChecked, openGroup: onOpenGroup)),
+                      onChat: (person) => chatWithPerson(context, auth, _person(context), person: person),
                     ),
                   ),
                 ),

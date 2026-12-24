@@ -14,26 +14,28 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/notify.dart' show PhoneNotifications;
 import '../app/passkey.dart' show PasskeyCancelled, passkeys;
-import '../app/phone.dart' show showPhone;
+import '../app/phone.dart' show keepPhonesWhole, showPhone;
 import '../chat/approve.dart' show TkTextBox;
 import '../chat/composer.dart' show Pickers;
 import '../chat/my_chat.dart';
 import '../kit/api_image.dart';
-import '../kit/forms.dart' show TkSwitchRow;
+import '../kit/forms.dart' show TkSwitch;
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkEmpty, TkLoading;
+import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
 import '../kit/open.dart';
+import '../kit/open_money.dart' show TkGoes, TkQuiet, tkOnLine;
+import '../kit/open_settings.dart' show TkEndWords, TkMiddleWords, TkNotLoaded, TkPageSays;
+import '../kit/page.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../chat/groups.dart' show askSure;
-import '../kit/sheet.dart' show TkCta, TkKitField, TkLines;
+import '../kit/sheet.dart' show TkCta, TkKitField;
 import 'sign_in.dart' show CodeBoxes;
 import 'test_code.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'second_proof.dart';
-import 'settings_more.dart' show SettingsCard, SettingsNote, SettingsPage;
 import 'signed_in.dart' show NotificationsPage, noGoogleWords;
 
 // --- the photo ---
@@ -233,34 +235,52 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
     }
   }
 
+  /// One kind: a switch at its row's end; the row turns it too.
+  Widget _turn(String icon, String title, String line, bool on, ValueChanged<bool>? set) => TkListRow(
+    title: title,
+    sub: line,
+    subLines: 5,
+    icon: icon,
+    trailing: TkSwitch(label: title, on: on, onChanged: set),
+    onTap: set == null ? null : () => set(!on),
+  );
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final n = _n;
     final notify = widget.notify;
-    return SettingsPage(
+    ValueChanged<bool>? put(PutMyNotificationsRequest Function(bool) body, YouNotifications Function(bool) shown) => _busy ? null : (v) => _set(body(v), shown(v));
+    return TkPageScreen(
       title: 'Notifications',
+      backLabel: 'Back to Settings',
+      onRefresh: _load,
       children: [
         if (notify != null)
           ListenableBuilder(
             listenable: notify,
             builder: (context, _) {
               if (notify.available != true && !notify.noGoogle) return const SizedBox.shrink();
-              return SettingsCard(
+              return TkSection(
                 title: 'This phone',
+                inset: 56,
                 children: [
                   if (notify.noGoogle)
-                    Text(noGoogleWords, style: tkHint(TkTheme.tokens(context)))
+                    const Padding(padding: EdgeInsets.only(top: 6), child: TkQuiet(noGoogleWords))
                   else ...[
-                    TkSwitchRow(
-                      label: 'Notify me on this phone',
-                      hint: notify.isOn ? 'Businesses’ news comes to this phone as you choose below.' : 'This phone gets none until you turn this on.',
-                      on: notify.isOn,
-                      onChanged: notify.busy ? null : (v) => v ? notify.turnOn() : notify.turnOff(),
+                    _turn(
+                      'b-device',
+                      'Notify me on this phone',
+                      notify.isOn ? 'Businesses’ news comes to this phone as you choose below' : 'This phone gets none until you turn this on',
+                      notify.isOn,
+                      notify.busy ? null : (v) => v ? notify.turnOn() : notify.turnOff(),
                     ),
                     TkListRow(
                       title: 'What this phone tells you',
-                      icon: 'b-bell',
-                      square: TkLook.of(context).orange,
+                      sub: 'Chats, orders, what a message says',
+                      icon: 'b-eye',
+                      trailing: const TkGoes(),
                       onTap: () => tkPush<void>(
                         context,
                         NotificationsPage(notify: notify, title: 'What this phone tells you', backLabel: 'Back to Notifications'),
@@ -271,77 +291,42 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
               );
             },
           ),
-        if (_error != null) TkErrorBox(_error!),
+        if (_error != null && n == null) TkNotLoaded('Couldn’t load your notifications', why: _error!, onTry: _load),
         if (n == null && _error == null) const TkLoading(label: 'Loading your notifications…'),
-        if (n != null)
-          SettingsCard(
+        if (n != null) ...[
+          TkSection(
             title: 'What businesses may tell you',
+            inset: 56,
             children: [
-              TkSwitchRow(
-                label: 'Messages',
-                hint: 'When someone at a business writes to you',
-                on: n.messages,
-                onChanged: _busy ? null : (v) => _set(PutMyNotificationsRequest(messages: v), _with(n, messages: v)),
-              ),
-              TkSwitchRow(
-                label: 'Updates',
-                hint: 'News of your orders and bookings',
-                on: n.updates,
-                onChanged: _busy ? null : (v) => _set(PutMyNotificationsRequest(updates: v), _with(n, updates: v)),
-              ),
-              TkSwitchRow(
-                label: 'Offers',
-                hint: 'From businesses you said yes to',
-                on: n.offers,
-                onChanged: _busy ? null : (v) => _set(PutMyNotificationsRequest(offers: v), _with(n, offers: v)),
-              ),
+              _turn('b-chat', 'Messages', 'When someone at a business writes to you', n.messages, put((v) => PutMyNotificationsRequest(messages: v), (v) => _with(n, messages: v))),
+              _turn('b-bell', 'Updates', 'News of your orders and bookings', n.updates, put((v) => PutMyNotificationsRequest(updates: v), (v) => _with(n, updates: v))),
+              _turn('b-tag', 'Offers', 'From businesses you said yes to', n.offers, put((v) => PutMyNotificationsRequest(offers: v), (v) => _with(n, offers: v))),
             ],
           ),
-        // People chats (people-chatting §13): a person's message, and a
-        // stranger's first message waiting in Requests.
-        if (n != null)
-          SettingsCard(
+          // People chats (people-chatting §13): a person's message, and a
+          // stranger's first message waiting in Requests. Groups (§9, §13):
+          // their messages; a mention still comes in a muted group unless
+          // turned off there (A7). Invites to groups come with message
+          // requests.
+          TkSection(
             title: 'Chats with people',
+            inset: 56,
             children: [
-              TkSwitchRow(
-                label: 'Messages from people',
-                hint: 'When someone you chat with writes to you',
-                on: n.people,
-                onChanged: _busy ? null : (v) => _set(PutMyNotificationsRequest(people: v), _with(n, people: v)),
-              ),
-              TkSwitchRow(
-                label: 'Message requests',
-                hint: 'When someone new writes to you first',
-                on: n.requests,
-                onChanged: _busy ? null : (v) => _set(PutMyNotificationsRequest(requests: v), _with(n, requests: v)),
-              ),
-              // Groups (people-chatting §9, §13): their messages; a mention
-              // still comes in a muted group unless turned off there (A7).
-              // Invites to groups come with message requests.
-              TkSwitchRow(
-                label: 'Groups',
-                hint: 'New messages in your groups. Invites come with message requests',
-                on: n.groups,
-                onChanged: _busy ? null : (v) => _set(PutMyNotificationsRequest(groups: v), _with(n, groups: v)),
-              ),
+              _turn('b-person', 'Messages from people', 'When someone you chat with writes to you', n.people, put((v) => PutMyNotificationsRequest(people: v), (v) => _with(n, people: v))),
+              _turn('b-hand', 'Message requests', 'When someone new writes to you first', n.requests, put((v) => PutMyNotificationsRequest(requests: v), (v) => _with(n, requests: v))),
+              _turn('b-group', 'Groups', 'New messages in your groups. Invites come with message requests', n.groups, put((v) => PutMyNotificationsRequest(groups: v), (v) => _with(n, groups: v))),
             ],
           ),
-        // Your own wallet (personal-money.md): money coming in. How a
-        // withdrawal ended, and a change to your bank account, are always
-        // told.
-        if (n != null)
-          SettingsCard(
+          // Your own wallet (personal-money.md): money coming in. How a
+          // withdrawal ended, and a change to your bank account, are always
+          // told.
+          TkSection(
             title: 'Your wallet',
-            children: [
-              TkSwitchRow(
-                label: 'Money coming in',
-                hint: 'When money comes into your Taskiem wallet',
-                on: n.money,
-                onChanged: _busy ? null : (v) => _set(PutMyNotificationsRequest(money: v), _with(n, money: v)),
-              ),
-            ],
+            inset: 56,
+            children: [_turn('b-money-in', 'Money coming in', 'When money comes into your Taskiem wallet', n.money, put((v) => PutMyNotificationsRequest(money: v), (v) => _with(n, money: v)))],
           ),
-        if (n != null) const SettingsNote('These are for every phone you use Taskiem on. What is turned off still waits for you in the chat.'),
+          const TkQuiet('These are for every phone you use Taskiem on. What is turned off still waits for you in the chat.'),
+        ],
       ],
     );
   }
@@ -393,75 +378,81 @@ class _YouPrivacyPageState extends State<YouPrivacyPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final p = _p;
     final phone = p?.shownToBusinesses.phone;
-    return SettingsPage(
+    // What a business sees, each with its words at the row's end.
+    Widget seen(String icon, String title, String words) => TkListRow(title: title, icon: icon, chevron: false, trailing: TkEndWords(words));
+    return TkPageScreen(
       title: 'Privacy',
+      backLabel: 'Back to Settings',
+      onRefresh: _load,
       children: [
-        if (_error != null) TkErrorBox(_error!),
+        if (_error != null && p == null) TkNotLoaded('Couldn’t load this page', why: _error!, onTry: _load),
         if (p == null && _error == null) const TkLoading(label: 'Loading…'),
         if (p != null) ...[
-          SettingsCard(
+          TkSection(
             title: 'What businesses see',
+            inset: 56,
             children: [
-              // The app's label and value lines.
-              TkLines([
-                ('Your name', p.shownToBusinesses.name.isEmpty ? 'No name yet' : p.shownToBusinesses.name),
-                ('Your phone', phone is String && phone.isNotEmpty ? showPhone(phone) : 'No phone on your account'),
-                ('Your photo', 'Never. Only you see it.'),
-              ]),
-              Text('A business sees these when you chat with it or order from it.', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
+              seen('b-person', 'Your name', p.shownToBusinesses.name.isEmpty ? 'No name yet' : p.shownToBusinesses.name),
+              seen('b-phone', 'Your phone', phone is String && phone.isNotEmpty ? showPhone(phone) : 'No phone on your account'),
+              seen('b-image', 'Your photo', 'Never. Only you see it.'),
             ],
           ),
+          const TkQuiet('A business sees these when you chat with it or order from it.'),
           TkSection(
             title: 'Businesses that have your number',
-            inset: 68,
+            count: p.businesses.isEmpty ? null : p.businesses.length,
+            inset: 66,
             children: [
               if (p.businesses.isEmpty)
-                const TkEmpty(icon: 'b-lock', title: 'None yet', line: 'A business has your number once you chat with it or order from it.')
+                const TkListRow(title: 'None yet', sub: 'A business has your number once you chat with it or order from it.', subLines: 3, icon: 'b-store', chevron: false)
               else
                 for (final b in p.businesses)
                   TkListRow(
                     key: ValueKey('privacy ${b.businessId}'),
                     title: b.business,
+                    titleLines: 2,
                     sub: _line(b),
-                    // In green words: the page has no filled button per row.
-                    trailing: TkTextButton(
+                    merge: false,
+                    trailing: TkInWords(
                       label: 'Ask to erase',
                       semantics: 'Ask ${b.business} to erase your details',
-                      onTap: () => chatWithBusiness(
-                        context,
-                        widget.auth,
-                        widget.onOpenChat,
-                        business: b.businessId,
-                        chat: b.chatId is String ? b.chatId as String : null,
-                        from: 'order',
-                        draft: eraseDraft,
-                      ),
+                      size: 15,
+                      room: const EdgeInsets.symmetric(vertical: 14),
+                      onTap: () => _erase(b),
                     ),
+                    alsoTaps: () => _erase(b),
                   ),
             ],
           ),
-          SettingsCard(
+          TkSection(
             title: 'Having your details erased',
             children: [
-              Text(p.erase.words, style: tkText(size: 14, lineHeight: 1.45, color: t.text)),
-              Row(
-                children: [
-                  TkSquare('b-chat', color: look.teal, size: 26),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text('Ask to erase opens your chat with that business, the request written for you.', style: tkText(size: 13, lineHeight: 1.4, color: t.muted))),
-                ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+                child: Text(p.erase.words, style: tkText(size: 16, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
               ),
             ],
           ),
+          const TkQuiet('Ask to erase opens your chat with that business, the request written for you.'),
         ],
       ],
     );
   }
+
+  void _erase(MyPrivacyResponseBusinessesItem b) => chatWithBusiness(
+    context,
+    widget.auth,
+    widget.onOpenChat,
+    business: b.businessId,
+    chat: b.chatId is String ? b.chatId as String : null,
+    from: 'order',
+    draft: eraseDraft,
+  );
 }
 
 /// The day and month ("15 Nov"), with the year when it is not this one.
@@ -612,77 +603,99 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  void initState() {
+    super.initState();
+    // Delete waits for the whole code.
+    _code.addListener(() => setState(() {}));
+  }
+
+  @override
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  /// Where the code went, under Type the code.
+  String _sentWords() {
+    final phone = showPhone(_phone ?? '');
+    return _sentVia == null ? 'Sent to $phone.' : '${sentToWords(_sentVia, phone)}.';
+  }
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
-    final phone = _phone ?? '';
-    return SettingsPage(
+    final way = _blocked == null ? _way : null;
+    return TkPageScreen(
       title: 'Delete your account',
-      children: [
-        SettingsCard(
-          title: 'What happens',
-          children: [
-            // Each as a row, said whole (the review, 22 December 2026).
-            TkSection(
-              inset: 56,
+      backLabel: 'Back to Settings',
+      foot: way == null
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final (icon, title, sub) in const [
-                  ('b-x', 'Your things are deleted', 'Your chats, saved addresses, photo and notification choices; you are signed out everywhere'),
-                  ('b-person', 'Each business you chat with is told', '“This customer left Taskiem.”'),
-                  ('b-file', 'Businesses keep their own records', 'Of your orders and chats, as the law asks of them. To have those erased, ask each one first (Privacy)'),
-                  ('b-alert', 'This cannot be undone', ''),
-                ])
-                  TkListRow(title: title, sub: sub, subLines: 4, icon: icon, chevron: false),
+                TkCta(
+                  label: _busy ? 'Deleting…' : 'Delete my account',
+                  danger: true,
+                  onTap: _busy || (way == _Proof.code && _code.text.trim().length != 6) ? null : (way == _Proof.code ? _withCode : _withPassword),
+                ),
+                TkMiddleWords('Another way', onTap: _busy ? null : () => setState(() => (_way = null, _error = null))),
               ],
             ),
-          ],
-        ),
-        if (_blocked != null)
-          Semantics(
-            liveRegion: true,
-            child: TkCallout(leading: TkSquare('b-alert', color: look.orange), title: 'Not yet', sub: _blocked!, subLines: 8, color: look.orange),
-          )
-        else ...[
-          SettingsCard(
-            title: 'Confirm it is you',
+      children: switch (way) {
+        null => [
+          if (_blocked != null)
+            Semantics(
+              liveRegion: true,
+              child: TkCallout(leading: TkSquare('b-alert', color: look.orange), title: 'Not yet', sub: _blocked!, subLines: 8, color: look.orange),
+            ),
+          TkSection(
+            title: 'What happens',
+            inset: 56,
             children: [
-              // The ways to confirm as the app's rows; the code as six
-              // boxes; deleting is red.
-              if (_way == null)
-                TkSection(
-                  inset: 56,
-                  children: [
-                    if (_hasPhone)
-                      TkListRow(title: _busy ? 'Sending…' : 'Send a code to ${showPhone(phone)}', icon: 'b-phone', square: look.teal, onTap: _busy ? null : _sendCode),
-                    TkListRow(title: 'Use my passkey', icon: 'b-key', square: look.lime, onTap: _busy ? null : _withPasskey),
-                    TkListRow(title: 'Use my password', icon: 'b-lock', square: look.blue, onTap: _busy ? null : () => setState(() => _way = _Proof.password)),
-                  ],
-                ),
-              if (_way == _Proof.code) ...[
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    testModeVia(_sentVia)
-                        ? '${sentToWords(_sentVia, showPhone(phone))}.'
-                        : 'We sent a code to ${showPhone(phone)}${_sentVia == 'sms' ? ' by SMS' : (_sentVia == null ? '' : ' on ${_sentVia == 'telegram' ? 'Telegram' : 'WhatsApp'}')}.',
-                    style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
-                  ),
-                ),
-                if (_testCode case final code?) TestCodeCallout(code: code, onFill: _busy ? null : () => setState(() => _code.text = code)),
-                TkKitField(label: 'Code', field: false, child: CodeBoxes(key: const ValueKey('delete-code'), controller: _code)),
-                if (_sentVia != 'sms' && !testModeVia(_sentVia)) Center(child: TkLink(bold: true, label: 'Send by SMS instead', onTap: _busy ? null : () => _sendCode(sms: true))),
-                TkCta(label: _busy ? 'Deleting…' : 'Delete my account', danger: true, onTap: _busy ? null : _withCode),
-              ],
-              if (_way == _Proof.password) ...[
-                TkKitField(label: 'Your password', child: TkTextBox(key: const ValueKey('delete-password'), controller: _password, secret: true, size: 15, height: 46)),
-                TkCta(label: _busy ? 'Deleting…' : 'Delete my account', danger: true, onTap: _busy ? null : _withPassword),
-              ],
-              if (_way != null) Center(child: TkLink(bold: true, label: 'Another way', onTap: _busy ? null : () => setState(() => (_way = null, _error = null)))),
+              // Each as a row, said whole (the review, 22 December 2026).
+              for (final (icon, title, sub) in const [
+                ('b-trash', 'Your things are deleted', 'Your chats, saved addresses, photo and notification choices; you are signed out everywhere'),
+                ('b-store', 'Each business you chat with is told', '“This customer left Taskiem.”'),
+                ('b-file', 'Businesses keep their own records', 'Of your orders and chats, as the law asks of them. To have those erased, ask each one first (Privacy)'),
+              ])
+                TkListRow(title: title, titleLines: 3, sub: sub, subLines: 6, icon: icon, chevron: false),
+              const TkListRow(title: 'This cannot be undone', titleLines: 2, icon: 'b-alert', danger: true, chevron: false),
             ],
           ),
-          if (_error != null) Semantics(liveRegion: true, child: TkErrorBox(_error!)),
+          if (_error != null) TkErrorBox(_error!),
+          if (_blocked == null)
+            TkSection(
+              title: 'Confirm it is you',
+              inset: 56,
+              children: [
+                if (_hasPhone)
+                  TkListRow(title: _busy ? 'Sending…' : 'Send a code to ${keepPhonesWhole(showPhone(_phone!))}', titleLines: 3, icon: 'b-phone', trailing: const TkGoes(), onTap: _busy ? null : _sendCode),
+                TkListRow(title: 'Use my passkey', icon: 'b-key', trailing: const TkGoes(), onTap: _busy ? null : _withPasskey),
+                TkListRow(title: 'Use my password', icon: 'b-lock', trailing: const TkGoes(), onTap: _busy ? null : () => setState(() => (_way = _Proof.password, _error = null))),
+              ],
+            ),
         ],
-      ],
+        _Proof.code => [
+          Semantics(liveRegion: true, container: true, child: TkPageSays('Type the code', line: keepPhonesWhole(_sentWords()))),
+          if (_testCode case final code?) TestCodeCallout(code: code, onFill: _busy ? null : () => setState(() => _code.text = code)),
+          tkOnLine(CodeBoxes(key: const ValueKey('delete-code'), controller: _code, lined: true)),
+          if (_error != null) TkErrorBox(_error!),
+          if (_sentVia != 'sms' && !testModeVia(_sentVia))
+            TkWordsLine(tkOnLine(TkInWords(label: 'Send by SMS instead', size: 15.5, flush: true, onTap: _busy ? null : () => _sendCode(sms: true)))),
+          _onceMore(context),
+        ],
+        _Proof.password => [
+          const TkPageSays('Your password'),
+          TkFormGroup(children: [TkKitField(label: 'Password', child: TkTextBox(key: const ValueKey('delete-password'), controller: _password, secret: true))]),
+          if (_error != null) TkErrorBox(_error!),
+          _onceMore(context),
+        ],
+      },
     );
   }
+
+  /// Under the proof: what the button does, and that it asks again.
+  Widget _onceMore(BuildContext context) => TkCallout(
+    leading: TkSquare('b-alert', color: TkLook.of(context).red),
+    title: 'This cannot be undone',
+    sub: 'You are asked once more before it goes.',
+    color: TkLook.of(context).orange,
+  );
 }

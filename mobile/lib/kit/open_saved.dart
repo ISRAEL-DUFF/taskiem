@@ -262,7 +262,7 @@ Future<String?> showTkActs(BuildContext context, {required String title, String 
         children: [
           TkPanel(
             inset: 56,
-            children: [for (final r in rows) TkListRow(title: r.words, titleLines: 2, sub: r.sub, icon: r.icon, danger: r.danger, trailing: goes ? const TkGoes() : null, onTap: () => Navigator.of(context).pop(r.key))],
+            children: [for (final r in rows) TkListRow(title: r.words, titleLines: 2, sub: r.sub, icon: r.icon, danger: r.danger, trailing: goes && !r.danger ? const TkGoes() : null, onTap: () => Navigator.of(context).pop(r.key))],
           ),
         ],
       ),

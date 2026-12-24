@@ -256,6 +256,41 @@ class TkPineCta extends StatelessWidget {
   );
 }
 
+/// A second button on a page's green beside the main one (Copy by Share):
+/// as tall, a little lighter than the green.
+class TkPineQuietCta extends StatelessWidget {
+  const TkPineQuietCta({super.key, required this.label, required this.icon, required this.onTap, this.semantics});
+  final String label, icon;
+  final String? semantics;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: onTap != null,
+    label: semantics ?? label,
+    onTap: onTap,
+    excludeSemantics: true,
+    child: TkPress(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: TkPine.white.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(999)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TkIcon(icon, size: 21, stroke: 1.9, color: TkPine.white),
+            const SizedBox(width: 9),
+            Flexible(child: Text(label, style: tkText(size: 16, weight: 650, lineHeight: 1.2, color: TkPine.white))),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// Under a bar and its key on the green: what the parts are of, under a
 /// line (Before deductions, ₦1,000,000).
 class TkPineWhole extends StatelessWidget {

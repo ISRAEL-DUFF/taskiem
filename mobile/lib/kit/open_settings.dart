@@ -18,6 +18,7 @@ import 'open.dart';
 import 'open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet, tkOnLine;
 import 'open_pay.dart' show TkTaskRing;
 import 'sheet.dart' show TkSheet;
+import 'sure.dart' show TkEvenText;
 
 /// Whose settings they are, at the top of the page: their face large, their
 /// name as a title, and quiet lines under it (the email, the role).
@@ -386,3 +387,63 @@ Future<T?> showTkPickChips<T extends Object>(BuildContext context, {required Str
     ),
   ),
 );
+
+/// Who a page is about, in its middle: the [face] large, the name, a line
+/// under it (how many are in the group, when last seen), and quiet [words]
+/// (what happens next). What to do about it is at the page's foot.
+class TkMeet extends StatelessWidget {
+  const TkMeet({super.key, required this.face, required this.name, this.line = '', this.words = ''});
+  final Widget face;
+  final String name, line, words;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 34, 20, 8),
+      child: Column(
+        children: [
+          ExcludeSemantics(child: face),
+          const SizedBox(height: 16),
+          Semantics(header: true, child: Text(name, textAlign: TextAlign.center, style: tkOpenType(name, size: 28, lineHeight: 1.2, color: t.text))),
+          if (line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(line, textAlign: TextAlign.center, style: tkText(size: 16, lineHeight: 1.4, color: t.muted))),
+          if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 20), child: TkEvenText(words, style: tkText(size: 15, lineHeight: 1.45, color: t.muted))),
+        ],
+      ),
+    );
+  }
+}
+
+/// One thing to know before agreeing: its icon, a few words, and the whole
+/// of it under them.
+class TkPoint extends StatelessWidget {
+  const TkPoint({super.key, required this.icon, required this.title, required this.words});
+  final String icon, title, words;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(child: SizedBox(width: 28, child: Center(child: TkIcon(icon, size: 25, stroke: 1.7, duo: true, color: TkLook.of(context).icon)))),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: tkText(size: 16.5, weight: 500, lineHeight: 1.35, color: t.text)),
+                  const SizedBox(height: 2),
+                  Text(words, style: tkText(size: 14.5, lineHeight: 1.48, color: t.muted)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

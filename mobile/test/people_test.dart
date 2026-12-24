@@ -276,7 +276,7 @@ void main() {
     expect(peopleKeptWords, contains('not end-to-end encrypted'));
     expect(peopleKeptWords, contains('when you report a chat'));
     expect(peopleKeptWords, contains('when the law requires it'));
-    expect(contactsAskWords.join(' '), contains('Taskiem holds the key'));
+    expect(contactsAskPoints.map((p) => p.$3).join(' '), contains('Taskiem holds the key'));
     // Every mention of encryption in the people chats' code says it is not.
     for (final f in Directory('lib/chat').listSync().whereType<File>().where((f) => f.path.contains('people'))) {
       final text = f.readAsStringSync().toLowerCase();
@@ -622,13 +622,13 @@ void main() {
     api.routes['GET /v1/me/link/qr'] = (_) => http.Response.bytes(base64.decode(_png), 200, headers: {'content-type': 'image/png'});
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyPersonLinkScreen(auth: api.auth())));
     await settle(t);
-    expect(find.text('https://taskiem.app/p/code0'), findsOneWidget);
+    expect(find.text('taskiem.app/p/code0'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Your QR code')), findsOneWidget);
     expect(api.sent('GET', '/v1/me/link/qr').single.url.queryParameters['format'], 'png');
     await press(t, find.text('Replace the link'));
     await press(t, find.text('Replace link'));
     expect(api.sent('POST', '/v1/me/link'), hasLength(1));
-    expect(find.text('https://taskiem.app/p/code1'), findsOneWidget);
+    expect(find.text('taskiem.app/p/code1'), findsOneWidget);
     await drain(t);
   });
 

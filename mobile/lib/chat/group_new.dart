@@ -19,6 +19,9 @@ import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/open_settings.dart' show TkMeet, TkNotLoaded;
+import '../kit/page.dart';
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -234,47 +237,49 @@ class _GroupJoinScreenState extends State<GroupJoinScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final g = _g;
-    return TkScreen(
+    return TkPageScreen(
       title: 'Join a group',
       onRefresh: _load,
-      children: [
-        if (g == null && _error == null) const TkLoading(label: 'Loading…'),
-        if (g != null)
-          TkTopCard(
-            child: Column(
+      foot: g == null
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(child: PersonFace(name: g.name, transport: widget.auth.transport, photo: g.photo, size: 96, letterSize: 32)),
-                const SizedBox(height: 12),
-                Semantics(header: true, child: Text(g.name, textAlign: TextAlign.center, style: tkDisplay(size: 22, color: t.text))),
-                const SizedBox(height: 2),
-                Text('Group · ${g.members == 1 ? '1 member' : '${g.members} members'}', textAlign: TextAlign.center, style: tkHint(t)),
-                const SizedBox(height: 16),
+                if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: TkErrorBox(_error!)),
                 if (_waiting) ...[
-                  TkCallout(
-                    leading: TkSquare('b-clock', color: look.orange),
-                    title: 'Waiting for an admin to let you in',
-                    sub: 'You’ll find the group in your chats once they do.',
-                    color: look.orange,
+                  Semantics(
+                    liveRegion: true,
+                    child: TkCallout(
+                      leading: TkSquare('b-clock', color: look.orange),
+                      title: 'Waiting for an admin to let you in',
+                      sub: 'You’ll find the group in your chats once they do.',
+                      color: look.orange,
+                    ),
                   ),
-                  const SizedBox(height: 10),
-                  TkSmallButton(label: 'Take back my request', onPressed: _busy ? null : _withdraw),
+                  const SizedBox(height: 8),
+                  Center(child: TkInWords(label: 'Take back my request', size: 15.5, danger: true, room: const EdgeInsets.fromLTRB(16, 12, 20, 12), onTap: _busy ? null : _withdraw)),
                 ] else if (g.full)
-                  TkCallout(leading: TkSquare('b-people', color: look.red), title: 'This group is full', sub: 'A group holds $groupMost people.', color: look.red)
+                  TkCallout(leading: TkSquare('b-people', color: look.orange), title: 'This group is full', sub: 'A group holds $groupMost people.', color: look.orange)
                 else
                   TkCta(label: _busy ? 'Joining…' : 'Join the group', icon: 'b-people', onTap: _busy ? null : _join),
               ],
             ),
+      children: [
+        if (g == null && _error == null) const TkLoading(label: 'Loading…'),
+        if (g == null && _error != null) TkNotLoaded('Couldn’t open this link', why: _error!, onTry: _load),
+        if (g != null)
+          TkMeet(
+            face: PersonFace(name: g.name, transport: widget.auth.transport, photo: g.photo, size: 104, letterSize: 34),
+            name: g.name,
+            line: 'Group · ${g.members == 1 ? '1 member' : '${g.members} members'}',
+            words: 'Members see your name and photo as your settings allow, and messages from when you join. Your number stays hidden unless you chose to show it.',
           ),
-        if (_error != null) TkErrorBox(_error!),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('Members see your name and photo as your settings allow, and messages from when you join. Your number stays hidden unless you chose to show it.', style: tkHint(t)),
-        ),
       ],
     );
   }
@@ -370,21 +375,25 @@ class _GroupInvitesSectionState extends State<GroupInvitesSection> {
     return TkSection(
       title: 'Invites to groups',
       count: list.length,
+      inset: 82,
       children: [
         for (final i in list)
           TkListRow(
             key: ValueKey('invite ${i.groupId}'),
             title: i.name,
+            titleLines: 2,
             sub: '${i.by} invited you · ${dayWords(i.at, widget.now())}',
-            face: PersonFace(name: i.name, transport: widget.auth.transport, photo: i.photo, size: 40),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
+            merge: false,
+            leading: SizedBox(width: 54, height: 54, child: PersonFace(name: i.name, transport: widget.auth.transport, photo: i.photo, size: 54)),
+            under: Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                TkSmallButton(label: 'Accept', semantics: 'Accept the invite to ${i.name}', primary: true, onPressed: _busy.contains(i.groupId) ? null : () => _accept(i)),
-                const SizedBox(width: 6),
-                TkSmallButton(label: 'Decline', semantics: 'Decline the invite to ${i.name}', onPressed: _busy.contains(i.groupId) ? null : () => _decline(i)),
+                TkSmallButton(label: 'Accept', semantics: 'Accept the invite to ${i.name}', primary: true, roomy: true, onPressed: _busy.contains(i.groupId) ? null : () => _accept(i)),
+                TkInWords(label: 'Decline', semantics: 'Decline the invite to ${i.name}', size: 15, room: const EdgeInsets.symmetric(horizontal: 12, vertical: 13), onTap: _busy.contains(i.groupId) ? null : () => _decline(i)),
               ],
             ),
+            underGap: 8,
           ),
       ],
     );
