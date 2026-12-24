@@ -1,0 +1,231 @@
+# Reconciliation: the design and the plan
+
+Date: 24 December 2026 · Status: **proposed**, nothing here is built yet. The open choices are in [§8](#8-decisions-to-make).
+
+What exists today is in [the money log](../money-log.md), [matching](../matching.md), [leaks](../leaks.md) and [POS terminals](../strategy/pos-terminals.md). This plan is about what is missing.
+
+## 1. The promise
+
+An owner should be able to ask, for any day and any place they are paid:
+
+1. **What did I sell?** Every payment, from every terminal, gateway and account.
+2. **Did it reach my bank, in full and on time?**
+3. **If not, which money, how much, and who has it?**
+4. **How sure are you?** Taskiem says what it has not seen, and never shows a day as fine when a source was silent.
+
+Questions 1 and 3 are partly answered today. Questions 2 and 4 are not.
+
+## 2. What is wrong today
+
+Read from the code on 24 December 2026.
+
+| # | Fault | Where |
+| --- | --- | --- |
+| 1 | **The same money can count twice.** A POS sale is income when it happens; its payout, as a line of an uploaded bank statement, is income again unless a person marks it "From our own account" | `engine/moneyreport` `inByKind` |
+| 2 | **The words we suggest make it worse.** "POS settlement" is our own example of *Other*, which counts as other income | [money not for an invoice](money-in-not-for-an-invoice.md) |
+| 3 | **Payouts are not known.** Paystack, Flutterwave and Monnify can say what they paid out; Monnify even sends Taskiem a settlement event, and the money log does not record it | `connectors/*/manifest.yaml` |
+| 4 | **What will reach the bank is dropped.** OPay reports it for each sale (`settled_kobo`); the money log does not keep it | `moneylog.FromEvent` |
+| 5 | **The terminal is only words in a note**, so money cannot be totalled by terminal on the Money page | `moneylog.FromEvent` |
+| 6 | **A cash withdrawal at a terminal counts as a sale.** The shop gave out cash for it; only its charge is income | Moniepoint POS mapping to `pos.sale` |
+| 7 | **Silence looks like no sales.** Only Paystack is polled for every payment. If another provider's notices stop, nobody is told | `engine/ingest/poll.go`, `engine/lookback` |
+| 8 | **A statement is not checked against its own balance**, so a missing page goes unseen | `moneylog.ImportStatement` |
+| 9 | **Nothing has been tried on a real account** | [needs people](../needs-people.md) P1, P15, P16 |
+
+## 3. The design: from the sale to the bank
+
+### 3.1 The idea
+
+A sale and the bank alert for it are **one piece of money at two moments**. It moves through places:
+
+> **Customer paid** → **held by the provider** → **paid out** → **arrived in the bank**
+
+The sale is counted as income once, at the first step. Every later step only *moves* it. What is still in "held by the provider" after it should have left is late; what left but was less than it should be is short.
+
+### 3.2 A worked example
+
+Monday, on Paystack: three sales, ₦50,000, ₦30,000 and ₦20,000. Say the charges are ₦1,800.
+
+| | Amount |
+| --- | --- |
+| Sold | ₦100,000 |
+| Charges | − ₦1,800 |
+| **Expected in the bank on Tuesday** | **₦98,200** |
+
+- **₦98,200 arrives on Tuesday.** Matched: income ₦100,000, charges ₦1,800, nothing owed.
+- **₦93,200 arrives.** Matched, and *₦5,000 short*, naming the sale left out where the provider lists what it paid.
+- **Nothing arrives by the end of Wednesday.** *₦98,200 late*, with Paystack.
+- **Today, without this:** the owner sees ₦100,000 and then ₦98,200 more, ₦198,200 of income, unless someone marks the bank line by hand.
+
+### 3.3 Two kinds of provider
+
+They do not all pay the same way, and one rule for all of them would be wrong.
+
+| | **Pays in batches** | **The provider is the bank** |
+| --- | --- | --- |
+| Who | Paystack, Flutterwave, Monnify, most banks' own terminals | Moniepoint, OPay (and Nomba, PalmPay, to be confirmed) |
+| What happens | Many sales, less charges, arrive as one sum in the business's bank | Each sale lands in the business's own account *at the provider*; the owner moves it on later, or never |
+| What to check | The batch against its sales, then the bank line against the batch | Each sale's amount against what landed; the balance; then the owner's own transfers out, paired with where they arrived |
+| "Late" means | The batch is past its day | The sale did not land |
+
+Which kind a connection is, is a setting with a default for each provider, because one business may be set up differently.
+
+### 3.4 What is kept
+
+- **Money accounts.** One for each place money can sit: a bank account, a provider's balance, the till. Today a "channel" is only a name such as `paystack/main`. An account also says what kind it is, which account it pays into, when (at once, the next working day, a number of days) and the agreed charge (the fee rates that exist already).
+- **Payouts.** One row for each sum a provider sent: from which account to which, when, gross, charges, taken back (refunds, disputes), net, the provider's reference, and **how it is known** (§3.5).
+- **Payout lines.** Which sales and refunds it is made of. A sale is in one payout at most, and the database enforces it, as it does for matches.
+- **The arrival.** The bank line that is this payout, explained as *From our own account* and paired with it, on the machinery that already pairs a wallet withdrawal with the bank line it became. So income, the journal and To match need no second set of rules.
+
+Nothing in the money log is changed or deleted. A payout is a record *about* entries, and undoing a pairing adds a row, as undoing a match does.
+
+### 3.5 How a payout is known, best evidence first
+
+1. **The provider lists its sales.** Paystack lists settlements and the transactions in each. Compared line by line, with nothing guessed.
+2. **The provider says what each sale pays.** OPay gives the charge and the amount for each payment.
+3. **The provider names only the sum.** Taskiem finds the days whose sales make it up, and says so.
+4. **The provider says nothing.** Taskiem works out what is due from the sales, the agreed charge and the usual day, and looks for it in the bank.
+
+The screen says which it was: "Paystack says" is not the same as "we worked it out".
+
+### 3.6 Finding it in the bank
+
+A bank line is matched to a payout by its reference if it carries one, else by amount, day and the provider's name in the description.
+
+- **Paired by itself** only when the amount is exact (or the reference is), it is inside the window, and **no other** payout or line fits.
+- **Offered, never paired by itself,** when the amount differs, when two fit, when one line holds two payouts, or when one payout came in two parts.
+- A bank line that names a provider and fits no payout is not left as unexplained income: it is held as "a payout from OPay we have no sales for", which usually means **Taskiem missed sales**.
+- With no view of the bank, a payout stops at **"paid out; we cannot see your bank"**. It is never shown as arrived.
+
+### 3.7 What can be wrong, and what the owner is told
+
+| State | Example |
+| --- | --- |
+| On its way | ₦98,200 from Paystack, due Tuesday |
+| Arrived | ₦98,200 reached GTBank on Tuesday |
+| Late | ₦98,200 from Paystack was due on Tuesday. It is a day late |
+| Short | Paystack sent ₦93,200. ₦5,000 is missing: the sale of ₦5,000 at 14:10 is not in it |
+| Charged too much | You agreed 1.5%. This payout was charged 1.9%, ₦400 more |
+| Taken back | ₦20,000 was held for a customer's dispute |
+| More than we know | OPay paid ₦12,000 more than the sales we heard of. We may have missed some |
+
+Late, short and overcharged become [leaks](../leaks.md): assigned, chased, closed as recovered. "Late" counts working days, so weekends and public holidays need a calendar the operator can edit, since some holidays are announced only days before.
+
+### 3.8 Proving nothing is missing
+
+This is what makes it reconciliation rather than a list of payments.
+
+- **Balances.** For each account: opening balance + in − out = closing balance. If it does not add up, something is missing, and the gap is an amount and a date.
+- **Every naira is in exactly one state.** A check runs each night: held + on its way + arrived + charges + taken back + short = sold.
+- **Every source has a pulse.** "Last heard from Moniepoint 09:14". A shop that sells every hour and goes quiet for three is told that day.
+- **A second look.** Wherever a provider can list past payments, Taskiem reads them back and adds what the notices missed.
+
+## 4. What the providers offer
+
+Checked by search on 24 December 2026. "To confirm" means no first-hand source was found; none of it has been tried.
+
+| Provider | Tells us of sales | Tells us of payouts | Past payments |
+| --- | --- | --- | --- |
+| Paystack | Notices and polling (built) | Yes: settlements, and the transactions in each | Yes |
+| Flutterwave | Notices (built) | Yes: settlements; whether version 3 lists each one's transactions, to confirm | Yes |
+| Monnify | Notices (built) | Yes: a notice, and a look-up by settlement or transaction | To confirm |
+| Moniepoint POS | Notices (built); **card sales to confirm** | None. Moniepoint advertises instant payment into the business's own account | No: its export only |
+| OPay Business | Notices (built); **walk-up sales to confirm** | By payment. Timing to confirm | Yes, seven days at a time |
+| Nomba | Documented, including terminals (not built) | To confirm | To confirm |
+| PalmPay | No public documents found | Unknown | Unknown |
+| Banks, through Mono | Statements and balances (connector built, not used) | n/a | Yes |
+
+**Two cautions about bank data.** Mono is now part of Flutterwave; one public tracker lists Kuda and OPay among its Nigerian institutions but not Moniepoint or PalmPay, and says nothing of business accounts. And the Central Bank's open banking system, planned for August 2025, had no confirmed launch in anything found. So **statement upload has to be good in its own right**, not a stopgap.
+
+## 5. The plan
+
+Each phase is useful by itself and ends with a test an owner would recognise.
+
+### R0. Make today's figures right
+
+- "POS settlement" becomes a reason of its own meaning *a payout of sales already counted*, and never income. Money already explained that way is listed for the owner to confirm, not changed behind them.
+- Terminal, how the customer paid, and what will reach the bank are kept as fields of their own; the Money page totals by terminal, with the owner's name for each ("Counter 1").
+- Cash withdrawals at a terminal are a kind of their own: cash out of the till, with only the charge as income.
+- **Done when:** a shop with POS sales and its bank statement for the same week sees its income once.
+
+### R1. Money accounts, and payouts matched to the bank
+
+- Money accounts, payouts, payout lines and arrivals (§3.4), pairing (§3.6), the states and their leaks (§3.7), the working-day calendar.
+- **Paystack first**, end to end. It is the best evidence (§3.5, first kind), any business can open an account, and it needs no agreement with a partner.
+- **Done when:** the example in §3.2 comes out right in all four cases, and an undo puts everything back.
+
+### R2. Every connected provider's payouts
+
+- A `settlement` event and a `list_settlements` capability, so any provider joins by its manifest: Flutterwave, Monnify, then OPay by payment.
+- Moniepoint and OPay as "the provider is the bank" (§3.3).
+- The gaps in what is heard: OPay Checkout's callback, and Interswitch, Remita and Lenco.
+- **Done when:** each provider's payouts show with how they are known.
+
+### R3. Seeing the bank
+
+- Statements as **Excel and PDF**, not only CSV; ready-made column layouts for the main banks, Moniepoint and OPay, so nobody matches columns.
+- The running balance is checked line by line. A gap or a missing page is refused with the dates to upload.
+- Mono: link a bank once, and lines arrive each day. First confirm coverage of business accounts, and the price.
+- **Done when:** a real statement from each of the six banks our first shops use goes in unaided, and a statement with a page removed is caught.
+
+### R4. Nothing missed
+
+- Balance proofs, the nightly check, each source's pulse, and read-back for every provider that can list past payments (§3.8).
+- **Done when:** notices are switched off for a day in a test and the day still ends correct, or says exactly what it could not see.
+
+### R5. One page, and the day closed
+
+- **Reconcile**, on the web and in the app: each place money is, what it holds, what is on its way, what is wrong. One line when all is well.
+- The evening message: "₦412,000 sold. ₦398,500 arrived. ₦13,500 due tomorrow. Nothing is missing."
+- **Close the day:** cash counted against the till, terminals against the sales book, any difference with a reason and a name. A closed day changes only by a correction that shows.
+- A month's reconciliation for an accountant, as PDF and CSV.
+- **Done when:** an owner can close a normal day from a phone in under two minutes.
+
+### R6. More places, easier to join
+
+- Nomba, whose terminals are documented. PalmPay and the banks' own terminals by statement, until they offer more.
+- Connecting from the phone: one guided page for each provider, with pictures, tested before it is saved, that ends "We heard your first sale".
+- **Done when:** nine shops in ten connect without help.
+
+### F. Real accounts, from the first day
+
+This runs beside R0 to R6 and is the biggest risk. **No amount of building replaces it.**
+
+| Needed | Settles |
+| --- | --- |
+| A Moniepoint Business account with a terminal | Whether card sales reach us at all; how fast money lands |
+| An OPay Business conversation and test business | Whether walk-up sales reach us; when they pay |
+| A live Paystack account taking small real payments | That R1 is right with real money |
+| Real statements, names removed, from the main banks | R3's layouts |
+| Three to five shops for a month | Everything else |
+
+If Moniepoint does not report card sales, Moniepoint becomes a statement source, and we should know that before promising it to anyone.
+
+## 6. The order, and why
+
+**R0 → R1 → R3 → R2 → R4 → R5 → R6**, with F throughout.
+
+R0 is first because wrong income is worse than missing features. R3 comes before R2 because a payout cannot be shown to have arrived without the bank, whichever provider sent it. R5 waits for R4 because a page that says "nothing is missing" must be able to prove it.
+
+## 7. How we will know it is right
+
+- **A made-up month, checked every time the code changes.** A test invents shops, sales and payouts, then breaks them on purpose: a lost notice, one heard twice, a short payout, a late one, two merged, one split, a refund after the payout, a bank holiday. Taskiem must find each fault, name its amount, and **report none that is not there**.
+- **Never sure when wrong.** A wrong automatic pairing is worse than a question, so pairings Taskiem makes by itself are measured apart from its suggestions, and the target for wrong ones is none.
+- **In the pilot:** naira explained without a person (target 95%), faults found that the owner agrees with, money recovered, and minutes to close a day.
+
+## 8. Decisions to make
+
+| # | Question | Recommended |
+| --- | --- | --- |
+| 1 | May Taskiem pair a payout with its bank line by itself? | Yes, only when certain (§3.6), always undoable, with a switch |
+| 2 | When is a payout late? | One working day after the provider's usual day; the owner can change it |
+| 3 | Which provider first? | Paystack, while Moniepoint's real account is found |
+| 4 | Who pays for Mono, if its coverage is good enough? | Decide after R3's statements, with its price known |
+| 5 | Are withdrawals at a terminal shown to every shop? | Only to shops that have them |
+
+## 9. Not in this plan
+
+Lending on the record ([decision 0045](../decisions/0045-tally-in-taskiem.md)), raising disputes with a provider automatically, and tax returns.
+
+## Sources
+
+Read 24 December 2026, by search summaries unless our own guide is named: [Paystack settlements](https://paystack.com/docs/api/settlement/), [Paystack settlement transactions](https://paystack.com/docs/payments/settlement-transactions/), [Flutterwave settlements](https://developer.flutterwave.com/v3.0/docs/settlements), [Monnify settlements](https://developers.monnify.com/docs/collections/settlements), [Moniepoint terminals](https://www.moniepoint.com/ng/payment/pos-terminals), [Nomba webhooks](https://developer.nomba.com/docs/api-basics/webhook), [Mono's institutions, a third-party tracker](https://openbankingtracker.com/api-aggregators/mono-co), [open banking's status, October 2026](https://www.techcrier.com/2026/10/what-is-open-banking-and-is-nigeria.html); our guides to [Moniepoint POS](../integrations/moniepoint_pos.md), [OPay Business](../integrations/opay_business.md), [Monnify](../integrations/moniepoint.md) and [Mono](../integrations/mono.md).
