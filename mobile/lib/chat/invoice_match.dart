@@ -749,6 +749,7 @@ class _WaitingCardState extends State<_WaitingCard> {
       children: [
         TkListRow(
           title: kindWords(_p.kind),
+          titleLines: 2,
           icon: 'b-money-in',
           // Where and its reference under the title, when under the amount.
           sub: [
