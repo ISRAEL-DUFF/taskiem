@@ -1071,7 +1071,7 @@ class _ReadingScoreSheetState extends State<ReadingScoreSheet> {
               label: 'Score',
               hint: widget.heard.isEmpty ? null : 'Heard “${widget.heard}”',
               error: typed.ok ? null : 'A number from 0 to ${num2(widget.max)}',
-              child: TkTextBox(controller: _c, money: true, figure: 31, autofocus: true, end: Text('of ${num2(widget.max)}', style: tkText(size: 18, color: TkTheme.tokens(context).muted))),
+              child: TkTextBox(controller: _c, decimal: true, figure: 31, autofocus: true, end: Text('of ${num2(widget.max)}', style: tkText(size: 18, color: TkTheme.tokens(context).muted))),
             ),
           ],
         ),

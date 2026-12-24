@@ -188,7 +188,7 @@ class _TermsPageState extends State<_TermsPageOpen> {
         ],
         TkSection(
           title: 'Classes',
-          count: _classes.isEmpty ? null : _classes.length,
+          countWords: _classes.isEmpty ? null : '${_classes.length}',
           empty: 'No classes yet.',
           inset: 12,
           children: [
@@ -700,6 +700,7 @@ class _ClassFeesPageState extends State<_ClassFeesPageOpen> {
                   TkListRow(
                     leading: const SizedBox.shrink(),
                     title: r.name,
+                    titleLines: 3,
                     sub: [if (r.optional) 'Optional', if (r.forWhom.isNotEmpty) '${r.optional ? 'collected' : 'Collected'} for ${r.forWhom}'].join(' · '),
                     subLines: 2,
                     semanticsLabel: '${r.name}, ${r.optional ? 'optional' : 'every student pays it'}${r.forWhom.isEmpty ? '' : ', collected for ${r.forWhom}'}${_editable ? ': change' : ''}',
@@ -894,7 +895,7 @@ class _InvoiceTermSheetState extends State<InvoiceTermSheet> with TkSending {
       title: 'Invoice the term',
       crumb: widget.termName,
       wrong: error,
-      action: busy ? 'Invoicing…' : (p != null && n == 0 ? 'Nothing to invoice' : (_send ? 'Invoice and send $n' : 'Invoice $n as drafts')),
+      action: busy ? 'Invoicing…' : (p == null ? 'Invoice the term' : n == 0 ? 'Nothing to invoice' : (_send ? 'Invoice and send $n' : 'Invoice $n as drafts')),
       actionIcon: _send && n > 0 && !busy ? 'b-send' : null,
       onAction: busy || p == null || n == 0 ? null : _confirm,
       secondUnder: true,
@@ -994,28 +995,50 @@ class _TermInvoicesPageState extends State<_TermInvoicesPageOpen> {
     _load();
   }
 
+  Future<List<Map<String, dynamic>>> _read(String status) async => maps(
+    mapOf(await _page.auth.transport.send('GET', '$schoolApi/terms/${str(_page.term['id'])}/invoices', query: {if (status.isNotEmpty) 'status': status, if (_page.auth.mayReveal) 'reveal': 'true'}))?['invoices'],
+  );
+
   Future<void> _load() async {
     final asked = _status;
     try {
-      final r = mapOf(await _page.auth.transport.send('GET', '$schoolApi/terms/${str(_page.term['id'])}/invoices', query: {if (_status.isNotEmpty) 'status': _status, if (_page.auth.mayReveal) 'reveal': 'true'}));
-      if (!mounted || asked != _status) return;
+      final rows = await _read(asked);
+      if (!mounted) return;
       setState(() {
-        _rows = maps(r?['invoices']);
-        if (asked.isEmpty) _all = _rows;
-        _error = null;
+        // All of them are the green's, though a filter was chosen meanwhile.
+        if (asked.isEmpty) _all = rows;
+        if (asked == _status) {
+          _rows = rows;
+          _error = null;
+        }
       });
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted && asked == _status) setState(() => _error = errorWords(e));
+    }
+    if (mounted && _status.isNotEmpty && _all == null) await _whole();
+  }
+
+  /// The green's figures on their own, while the list is filtered.
+  Future<void> _whole() async {
+    try {
+      final all = await _read('');
+      if (mounted) setState(() => _all = all);
+    } on Object {
+      // The figures stay as they were; the list says what went wrong.
     }
   }
 
+  Future<void> _refresh() => Future.wait([_load(), if (_status.isNotEmpty && _all != null) _whole()]);
+
   /// The green: what the term billed, how much of it is in.
   Widget _green() {
-    final all = _all;
+    // A void one bills nothing: its due is nothing too, which is not paid.
+    final all = _all?.where((r) => str(r['status']) != 'void').toList();
     int sum(Iterable<Map<String, dynamic>> x, String k) => x.fold(0, (n, r) => n + kobo(r[k]));
     final name = str(_page.term['name']);
     if (all == null) return TkMoneyTop(label: 'Billed for $name', kobo: null);
     final billed = sum(all, 'total_kobo');
+    final paid = sum(all, 'paid_kobo');
     final due = sum(all, 'due_kobo');
     final late = sum(all.where((r) => str(r['status']) == 'overdue'), 'due_kobo');
     return TkMoneyTop(
@@ -1025,7 +1048,7 @@ class _TermInvoicesPageState extends State<_TermInvoicesPageOpen> {
       sub: str(_page.term['fees_due_on']).isEmpty ? '' : 'Fees due ${dayWords(str(_page.term['fees_due_on']), weekday: false)}',
       children: [
         TkMoneyShares([
-          (color: tkLookOpenPine.teal, words: 'Paid', kobo: billed - due, amount: naira(billed - due)),
+          (color: tkLookOpenPine.teal, words: 'Paid', kobo: paid, amount: naira(paid)),
           (color: tkLookOpenPine.limeInk, words: 'Still due', kobo: due - late, amount: naira(due - late)),
           if (late > 0) (color: TkPine.late, words: 'Overdue', kobo: late, amount: naira(late)),
         ], whole: true),
@@ -1039,7 +1062,7 @@ class _TermInvoicesPageState extends State<_TermInvoicesPageOpen> {
     return TkPageScreen(
       title: 'Invoices',
       backLabel: 'Back to Classes and terms',
-      onRefresh: _load,
+      onRefresh: _refresh,
       hero: _all == null && _error != null ? null : _green(),
       children: [
         TkWide(
@@ -1098,7 +1121,7 @@ class _ImportStudentsPageState extends State<ImportStudentsPage> with TkSending 
   Future<void> _pick() async {
     final f = await pickStatement();
     if (f == null) return;
-    setState(() => (_name = f.name, _csv = utf8.decode(f.bytes, allowMalformed: true), _plan = null, _refused = null, _error = null, _busy = true));
+    setState(() => (_name = f.name, _csv = utf8.decode(f.bytes, allowMalformed: true), _plan = null, _refused = null, _error = null, error = null, _busy = true));
     try {
       final r = mapOf(await widget.auth.transport.send('POST', '$schoolApi/students/import', body: {'csv': _csv}));
       if (mounted) setState(() => (_plan = r, _busy = false));
@@ -1157,7 +1180,7 @@ class _ImportStudentsPageState extends State<ImportStudentsPage> with TkSending 
         if (problems.isNotEmpty)
           TkSection(
             title: 'What to fix',
-            count: wrong,
+            countWords: '$wrong',
             inset: 12,
             children: [
               for (final pr in problems.take(30)) TkListRow(leading: const SizedBox.shrink(), title: 'Line ${kobo(pr['row'])}', sub: str(pr['why']), subLines: 4),
@@ -1444,9 +1467,9 @@ class _PromotionPageState extends State<_PromotionPageOpen> {
           if (!done)
             TkSection(
               title: 'Exceptions',
-              count: () {
+              countWords: () {
                 final n = students.where((s) => action(s) == 'repeat' || action(s) == 'leave').length;
-                return n == 0 ? null : n;
+                return n == 0 ? null : '$n';
               }(),
               children: [
                 for (final s in students)

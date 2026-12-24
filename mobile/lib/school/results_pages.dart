@@ -923,9 +923,9 @@ class _ClassResultsPageState extends State<_ClassResultsPageOpen> {
       // While it collects: what is missing first, then what is in, then the
       // students as they stand.
       if (open && !done) ...[
-        if (waiting.isNotEmpty || subjects.isEmpty) _subjects(c, results, open, waiting, title: 'Not in yet'),
-        if (ins.isNotEmpty) _subjects(c, results, open, ins, title: 'Subjects in'),
-        ..._students(c, results),
+        if (waiting.isNotEmpty || subjects.isEmpty) _subjects(c, results, open, waiting, title: 'Not in yet', session: bySession ? session : null),
+        if (ins.isNotEmpty) _subjects(c, results, open, ins, title: 'Subjects in', session: bySession ? session : null),
+        if (!bySession) ..._students(c, results),
       ] else
         _subjects(c, results, open, subjects, title: 'Subjects', session: bySession ? session : null),
       if (decided.isNotEmpty)

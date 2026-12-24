@@ -12,7 +12,6 @@ import 'package:flutter/widgets.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
-import '../chat/give_task.dart' show TkPillChoice;
 import '../chat/groups.dart' show pickOneOf;
 import '../chat/invoices_page.dart' show openInvoice;
 import '../chat/saved_fill.dart' show SavedButton, pickSavedPhone;
@@ -40,30 +39,6 @@ import 'school_money.dart' show CashSheet, ReceiptsPage;
 import 'school_setup.dart' show ImportStudentsPage;
 import 'school_tab.dart' show QuietValue, pushSchool, said, schoolSheet;
 import 'school_words.dart';
-
-/// A row of choices as pills that scroll sideways (classes, filters).
-class SchoolPills<T> extends StatelessWidget {
-  const SchoolPills({super.key, required this.choices, required this.on, required this.onPick, this.label = 'Show'});
-  final List<(T, String)> choices;
-  final T on;
-  final ValueChanged<T> onPick;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    label: label,
-    explicitChildNodes: true,
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final (i, (v, w)) in choices.indexed) ...[if (i > 0) const SizedBox(width: 6), TkPillChoice(label: w, on: v == on, onTap: () => onPick(v))],
-        ],
-      ),
-    ),
-  );
-}
 
 /// The school's classes, read once a screen (for chips and pickers).
 Future<List<Map<String, dynamic>>> loadClasses(Auth auth) async => maps(mapOf(await auth.transport.send('GET', '$schoolApi/classes'))?['classes']);
@@ -762,6 +737,7 @@ class _StudentPageState extends State<_StudentPageOpen> {
     final open = st == 'open' && manage;
     return TkListRow(
       title: 'Promised by ${dayWords(str(p['promised_on']))}',
+      titleLines: 2,
       sub: ['${naira(kobo(p['balance_kobo']))} due when made', if (str(p['note']).isNotEmpty) '“${str(p['note'])}”'].join(' · '),
       subLines: 3,
       icon: 'b-hand',

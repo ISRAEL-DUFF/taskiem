@@ -224,6 +224,7 @@ class _SchoolTabState extends State<_SchoolTabOpen> {
                 sub: _yours.length == 1
                     ? '${nameOr(_yours.first)}, ${naira(kobo(_yours.first['amount_kobo']))} · ${str(_yours.first['approver']).isEmpty ? 'a second person' : str(_yours.first['approver'])} approves'
                     : 'A second person approves each',
+                subLines: 3,
                 icon: 'b-cash',
                 trailing: const TkGoes(),
                 onTap: () => _go(PaymentsPage(auth: _auth, status: 'pending')),
@@ -373,6 +374,6 @@ class QuietValue extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 120),
-    child: Text(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14.5, color: TkTheme.tokens(context).muted)),
+    child: Text(words, maxLines: 4, textAlign: TextAlign.end, overflow: TextOverflow.ellipsis, style: tkText(size: 14.5, color: TkTheme.tokens(context).muted)),
   );
 }

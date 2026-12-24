@@ -225,18 +225,22 @@ class _ResultsSetupPageState extends State<_ResultsSetupPageOpen> {
   }
 
   Future<void> _subject([Map<String, dynamic>? x]) async {
+    // Part of it saved (its name, not a class) and the sheet put away: read
+    // again all the same, so the page shows what is there now.
+    var part = false;
     final done = await schoolSheet(
       context,
       _SubjectSheet(
         auth: _auth,
         subject: x,
+        onPart: () => part = true,
         classes: [
           for (final c in _classes ?? const <Map<String, dynamic>>[])
             if (_classSubjects[str(c['id'])] case final now?) (id: str(c['id']), label: str(c['label']), now: now),
         ],
       ),
     );
-    if (done) await _load();
+    if (done || part) await _load();
   }
 
   Future<void> _head() async {
@@ -682,12 +686,15 @@ class _RowsPageState extends State<_RowsPage> {
 
 /// A subject: its name, its short name, and the classes that take it.
 class _SubjectSheet extends StatefulWidget {
-  const _SubjectSheet({required this.auth, this.subject, this.classes = const []});
+  const _SubjectSheet({required this.auth, this.subject, this.classes = const [], this.onPart});
   final Auth auth;
   final Map<String, dynamic>? subject;
 
   /// The school's classes, each with its subjects as they are now.
   final List<({String id, String label, Map<String, dynamic> now})> classes;
+
+  /// Something of it is saved, whatever becomes of the rest.
+  final VoidCallback? onPart;
 
   @override
   State<_SubjectSheet> createState() => _SubjectSheetState();
@@ -717,6 +724,7 @@ class _SubjectSheetState extends State<_SubjectSheet> with TkSending {
     final t = widget.auth.transport;
     final body = {'name': _name.text.trim(), 'short_name': _short.text.trim()};
     final r = mapOf(_id.isEmpty ? await t.send('POST', '$resultsApi/subjects', body: body) : await t.send('PUT', '$resultsApi/subjects/${Uri.encodeComponent(_id)}', body: body));
+    widget.onPart?.call();
     if (_id.isEmpty) _id = str(r?['id']);
     final id = _id;
     // A class's subjects are saved whole, with their teachers as they are.
@@ -724,6 +732,12 @@ class _SubjectSheetState extends State<_SubjectSheet> with TkSending {
       if (id.isEmpty || _by.contains(c.id) == _had.contains(c.id)) continue;
       final path = '$resultsApi/classes/${Uri.encodeComponent(c.id)}/subjects';
       final now = mapOf(await t.send('GET', path)) ?? c.now;
+      // Already so (changed by someone else since the page was read): left as
+      // it is, with the teacher they gave it.
+      if (maps(now['subjects']).any((s) => str(s['subject_id']) == id) == _by.contains(c.id)) {
+        _by.contains(c.id) ? _had.add(c.id) : _had.remove(c.id);
+        continue;
+      }
       final teacher = str(mapOf(now['class_teacher'])?['user_id']);
       await t.send(
         'PUT',
@@ -823,7 +837,19 @@ class _CardSheetState extends State<_CardSheet> with TkSending {
   }
 
   Future<void> _save() => sending(() async {
-    await widget.auth.transport.send('PUT', '$resultsApi/cards/setup', body: {'address': _address.text.trim(), 'head_name': _name.text.trim(), 'head_title': _title.text.trim()});
+    // The server keeps the three together: what this sheet does not show is
+    // sent back as it is now, never as it was when the page was read.
+    final t = widget.auth.transport;
+    final now = mapOf(await t.send('GET', '$resultsApi/cards/setup')) ?? widget.x;
+    await t.send(
+      'PUT',
+      '$resultsApi/cards/setup',
+      body: {
+        'address': widget.head ? str(now['address']) : _address.text.trim(),
+        'head_name': widget.head ? _name.text.trim() : str(now['head_name']),
+        'head_title': widget.head ? _title.text.trim() : str(now['head_title']),
+      },
+    );
     return 'Report card saved';
   });
 
@@ -885,6 +911,9 @@ class _ClassSubjectsPageState extends State<_ClassSubjectsPageOpen> {
   List<Map<String, dynamic>> _all = const [];
   List<Map<String, dynamic>> _staff = const [];
   Map<String, String?> _taken = {};
+
+  /// Those unticked, with who taught each: a tap by mistake loses no one.
+  final _let = <String, String?>{};
   String _classTeacher = '';
   String? _error;
   bool _busy = false;
@@ -1036,7 +1065,8 @@ class _ClassSubjectsPageState extends State<_ClassSubjectsPageOpen> {
                   final on = _taken.containsKey(id);
                   final who = _name(_taken[id]);
                   void turn() => setState(() {
-                    on ? _taken.remove(id) : _taken[id] = null;
+                    // Ticked again, its teacher is who it was.
+                    on ? _let[id] = _taken.remove(id) : _taken[id] = _let[id];
                     _dirty = true;
                   });
                   return TkListRow(

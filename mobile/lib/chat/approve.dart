@@ -259,6 +259,7 @@ class TkTextBox extends StatefulWidget {
     this.size = 17,
     this.hint,
     this.money = false,
+    this.decimal = false,
     this.signed = false,
     this.secret = false,
     this.secretWhat = 'password',
@@ -309,6 +310,11 @@ class TkTextBox extends StatefulWidget {
   /// A price typed (`inputmode="decimal"`).
   final bool money;
 
+  /// A number that is no amount (a score): the decimal keypad and a money
+  /// box's look, but a comma stays the comma typed, never taken for the
+  /// thousands ("6,5" is six and a half).
+  final bool decimal;
+
   /// A number that may be below nothing (`inputmode="text"` on the web):
   /// the keypad with its minus.
   final bool signed;
@@ -342,7 +348,7 @@ class TkTextBox extends StatefulWidget {
 
   /// Whether this box is one that types by voice (the rule, §31): long,
   /// and words rather than a number, a code, a key or a phone number.
-  bool get long => voice && voiceTypeFits(lines: lines, max: max) && digits == null && !money && !signed && !secret && !plain && !phone;
+  bool get long => voice && voiceTypeFits(lines: lines, max: max) && digits == null && !money && !decimal && !signed && !secret && !plain && !phone;
 
   @override
   State<TkTextBox> createState() => _TkTextBoxState();
@@ -511,7 +517,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
         ? tkText(size: size, weight: 600, lineHeight: 1.5, color: t.text)
         : figure != null
         ? tkDisplay(size: size, weight: 700, lineHeight: 1.15, color: t.text)
-        : tkText(size: size, weight: widget.money ? 650 : 550, lineHeight: 1.4, color: t.text);
+        : tkText(size: size, weight: widget.money || widget.decimal ? 650 : 550, lineHeight: 1.4, color: t.text);
     Widget typed(double size) => Material(
       type: MaterialType.transparency,
       child: _Prefixed(prefix: widget.prefix, style: open ? words(size).copyWith(color: look.accent) : tkText(size: size, weight: 600, lineHeight: 1.5, color: t.muted), close: open, empty: open && RegExp('[A-Za-z]').hasMatch(widget.hint ?? '') ? widget.controller : null, child: TextField(
@@ -530,7 +536,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
             ? TextInputType.phone
             : widget.signed
             ? const TextInputType.numberWithOptions(decimal: true, signed: true)
-            : widget.money
+            : widget.money || widget.decimal
             ? const TextInputType.numberWithOptions(decimal: true)
             : (area ? TextInputType.multiline : TextInputType.text),
         autofillHints: widget.digits != null ? const [AutofillHints.oneTimeCode] : null,

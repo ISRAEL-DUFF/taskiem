@@ -838,7 +838,7 @@ class ScoreFields extends StatelessWidget {
               error: edits._ok(i) ? null : 'From 0 to ${num2(edits._max(x.which))}, or blank',
               child: TkTextBox(
                 controller: x.to,
-                money: true,
+                decimal: true,
                 figure: 24,
                 hint: x.which == edits.assessments.length - 1 ? 'Absent' : 'Blank',
                 end: Text('of ${num2(edits._max(x.which))}', style: tkText(size: 16, color: t.muted)),
@@ -986,8 +986,9 @@ class _DecideSheetState extends State<DecideSheet> with TkSending {
     final s = mapOf(k['summary']) ?? const {};
     final changes = maps(s['changes']);
     final records = maps(s['records']);
-    // One score of one student: as it is and as it would be, large.
-    final one = changes.length == 1 && records.isEmpty && kobo(s['more']) == 0 ? changes.single : null;
+    // One score of one student: as it is and as it would be, large. A sheet's
+    // title names no one, so its one change is a row that does.
+    final one = str(k['kind']) != 'sheet' && changes.length == 1 && records.isEmpty && kobo(s['more']) == 0 ? changes.single : null;
     String stand(String when) => [
       str(one?['${when}_grade']),
       if (kobo(one?['${when}_position']) > 0) '${ordinal(kobo(one?['${when}_position']))}${one?['${when}_tied'] == true ? ' (tied)' : ''}',
@@ -1088,7 +1089,9 @@ class _CorrectionPageState extends State<_CorrectionPageOpen> {
   @override
   void initState() {
     super.initState();
-    _reason.addListener(_changed);
+    // Why is not part of what it changes: typed, nothing is worked out again
+    // (a corrected sheet would be sent each time).
+    _reason.addListener(() => setState(() {}));
   }
 
   @override
@@ -1099,7 +1102,13 @@ class _CorrectionPageState extends State<_CorrectionPageOpen> {
     super.dispose();
   }
 
-  bool get _ready => _reason.text.trim().isNotEmpty && _reason.text.runes.length <= 500 && (_mode == 'score' ? _edits.ok && _edits.changed : _file != null);
+  /// There is something to work out.
+  bool get _ready => _mode == 'score' ? _edits.ok && _edits.changed : _file != null;
+
+  bool get _why => _reason.text.trim().isNotEmpty && _reason.text.runes.length <= 500;
+
+  /// Worked out, and it did not come back (the connection, the server).
+  bool get _again => _ready && _plan == null && !_checking && _wrong != null;
 
   void _changed() {
     _asked++;
@@ -1139,7 +1148,7 @@ class _CorrectionPageState extends State<_CorrectionPageOpen> {
 
   Future<void> _check() async {
     final n = ++_asked;
-    setState(() => _checking = true);
+    setState(() => (_checking = true, _wrong = null));
     try {
       final p = mapOf(await _auth.transport.send('POST', _url, body: _body()));
       if (mounted && n == _asked) setState(() => (_plan = p, _checking = false));
@@ -1157,14 +1166,18 @@ class _CorrectionPageState extends State<_CorrectionPageOpen> {
   Future<void> _go() async {
     final plan = _plan;
     if (plan == null || _busy) return;
-    setState(() => _busy = true);
+    setState(() => (_busy = true, _wrong = null));
     try {
       await _auth.transport.send('POST', _url, body: {..._body(), 'confirm': str(plan['hash'])});
       if (!mounted) return;
       said(context, 'Correction asked for: a second person decides it');
       Navigator.of(context).pop(true);
     } on Object catch (e) {
-      if (mounted) setState(() => (_wrong = errorWords(e), _busy = false));
+      if (!mounted) return;
+      // Refused as it stands (someone changed the class meanwhile): worked
+      // out again before it is asked for again.
+      if (e is ApiError && e.status == 409) _plan = null;
+      setState(() => (_wrong = errorWords(e), _busy = false));
     }
   }
 
@@ -1183,7 +1196,10 @@ class _CorrectionPageState extends State<_CorrectionPageOpen> {
       title: 'Ask for a correction',
       backLabel: 'Back to ${str(c['class'])}',
       description: '${str(c['class'])} is published. A correction changes it once a second person who approves results agrees; until then the published card stands.',
-      foot: TkCta(label: _busy ? 'Asking…' : (_checking ? 'Working out what it changes…' : 'Ask for the correction'), onTap: _busy || plan == null ? null : _go),
+      foot: TkCta(
+        label: _busy ? 'Asking…' : (_checking ? 'Working out what it changes…' : (_again ? 'Try again' : 'Ask for the correction')),
+        onTap: _again ? _check : (_busy || plan == null || !_why ? null : _go),
+      ),
       children: [
         TkQuiet('${str(c['class'])} is published. Another person approves the change; then new cards go out.'),
         TkWide(

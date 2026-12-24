@@ -475,8 +475,8 @@ waiting), for a teacher's tab.
   a correction, position and average, what checking a replaced code says)
   with Share, and what the family was told (as the web's, with when they
   were told of a correction, and Clear by override for a held result, for
-  `school.approve`); **Report card** at the foot once there is a current
-  one; Before and Next under ⋮.
+  `school.approve`); **Share** on the report card's row once there is a
+  current one; Before and Next under ⋮.
 - **Records**: one student at a time (Fill in, one by one, or a student's
   row). The days the school opened are the class's: changed on the
   records page for everyone (`PUT …/records {days_open}`); a student's

@@ -447,7 +447,8 @@ String scaleProblem(List<Map<String, String>> rows, String? pass) {
     if (!grades.add(grade.toLowerCase())) return 'Two bands are graded $grade.';
     final from = _whole(b['from']);
     final to = _whole(b['to']);
-    if (from == null || to == null || from > to || to > 100) return 'Grade $grade needs marks from a lower to a higher number, 0 to 100.';
+    if (from == null || from > 100) return 'Say where grade $grade starts: a whole number from 0 to 100.';
+    if (to == null || from > to || to > 100) return 'Grade $grade starts where the grade above it does.';
     if (to > top) return 'Grade $grade overlaps the grade above it.';
     if (to < top) return 'Totals ${to + 1} to $top have no grade.';
     top = from - 1;

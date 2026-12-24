@@ -205,8 +205,8 @@ void main() {
     await t.tap(find.text('Next: Amina'));
     await _settle(t);
     expect(server.typed, 1);
-    expect(find.text('Amina Yusuf · 72.4'), findsOneWidget, reason: 'moved on once the words were in');
-    expect(find.widgetWithText(TkListRow, 'An excellent term.'), findsOneWidget, reason: 'Chidinma’s row');
+    expect(find.bySemanticsLabel('Open the head’s comment for Amina Yusuf'), findsNothing, reason: 'moved on once the words were in: hers is the box open now');
+    expect(find.widgetWithText(TkListRow, '“An excellent term.”'), findsOneWidget, reason: 'Chidinma’s row');
     expect(find.text('Save 1 change'), findsOneWidget);
     await t.pump(const Duration(seconds: 6));
   });
