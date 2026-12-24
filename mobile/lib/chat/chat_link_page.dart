@@ -1,6 +1,6 @@
 // Customer chats (docs/spec/taskiem-for-everyone.md §8.2, §8.6, §12, §15),
 // from Settings > Customers > Customer chats and the chat's Customers tool,
-// in the app's settings look (docs/spec/mobile-app-look.md, "Settings"):
+// in the open look (docs/spec/mobile-app-look.md, "Settings and voice"):
 // your chat link with its QR code to print, the words to paste (to the
 // phone's share sheet), **Make a new link** (the old one says "This link no
 // longer works" for 30 days); whether the business takes chats (never while
@@ -24,12 +24,16 @@ import '../app/session.dart' show uuid4;
 import '../kit/forms.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
-import '../kit/look.dart' show TkButtonRow, TkEyebrow, TkTopCard;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/page.dart' show TkPageScreen;
+import '../kit/round_actions.dart' show TkRoundAction;
 import 'groups.dart' show askSure;
 import '../kit/sheet.dart';
-import '../screens/settings_more.dart' show SettingsCard, SettingsPage;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -157,7 +161,9 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
   }, done: 'Saved');
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final l = _link;
@@ -165,141 +171,209 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
     final r = _replies;
     final can = _manage && !_busy;
     final ordersOff = s?.ordersOff == true;
-    return SettingsPage(
+    return TkPageScreen(
       title: 'Customer chats',
+      backLabel: 'Back to Settings',
+      hero: l == null ? null : _Link(link: l, qr: _qr, faint: ordersOff, onNew: _manage ? (_busy ? () {} : _newLink) : null),
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (l == null && _error == null) const TkLoading(label: 'Loading your chat link…'),
-        if (l != null)
-          // The link large on the top card, its QR code to print, and what
-          // to do with it.
-          TkTopCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TkEyebrow('Your chat link', color: look.limeInk, icon: 'b-qr'),
-                const SizedBox(height: 6),
-                Text('Customers who open it chat with you here, in the Taskiem app or their browser.', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-                if (_qr != null) ...[
-                  const SizedBox(height: 14),
-                  Center(
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: t.qrGround, borderRadius: BorderRadius.circular(16)),
-                      child: Semantics(image: true, label: 'QR code of your chat link, to print', child: Image.memory(_qr!, width: 180, height: 180, excludeFromSemantics: true)),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                Text(l.url, textAlign: TextAlign.center, style: tkDisplay(size: 17, lineHeight: 1.3, color: t.text)),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
-                  child: Semantics(label: 'Words to paste: ${l.words}', excludeSemantics: true, child: Text(l.words, style: tkText(size: 14, lineHeight: 1.4, color: t.text))),
-                ),
-                const SizedBox(height: 14),
-                TkButtonRow([
-                  TkSmallButton(label: 'Share', icon: 'b-share', primary: true, onPressed: () => shareWords(l.words)),
-                  TkSmallButton(label: 'Copy the link', onPressed: () => copyLink(context, l.url)),
-                ]),
-                if (_manage) ...[
-                  const SizedBox(height: 4),
-                  Center(child: TkLink(label: 'Make a new link', bold: true, onTap: _busy ? null : _newLink)),
-                ],
-              ],
+        if (ordersOff)
+          Semantics(
+            liveRegion: true,
+            child: TkCallout(
+              leading: TkSquare('b-alert', color: look.orange),
+              title: 'Your Orders area is off',
+              sub: 'Customers can’t start chats with you. Turn Orders on to take chats again.',
+              subLines: 5,
+              color: look.orange,
             ),
           ),
-        if (s != null)
-          SettingsCard(
-            title: 'Chats in the app',
+        if (l != null)
+          TkSection(
+            title: 'Words to paste',
             children: [
-              if (ordersOff)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    'Your Orders area is off, so customers can’t start chats with you. Turn Orders on to take chats again.',
-                    style: tkText(size: 13.5, lineHeight: 1.4, color: look.orangeInk),
+              tkOnLine(
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        label: 'Words to paste: ${l.words}',
+                        excludeSemantics: true,
+                        child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(l.words.replaceAll('https://', ''), style: tkText(size: 16, lineHeight: 1.45, color: t.text))),
+                      ),
+                    ),
+                    TkInWords(label: 'Copy', semantics: 'Copy the words', size: 15, room: const EdgeInsets.fromLTRB(10, 7, 0, 21), onTap: () => copyLink(context, l.words)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        if (s != null)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkSection(
+                title: 'Chats in the app',
+                inset: 12,
+                children: [
+                  TkSwitchRow(
+                    label: 'Take chats in the Taskiem app',
+                    hint: ordersOff ? 'Off while Orders is off.' : 'Off: no new chats start. Chats already open go on.',
+                    on: s.takesChats,
+                    onChanged: can && !ordersOff ? (v) => _settings(PutChatSettingsRequest(takesChats: v)) : null,
                   ),
+                  // Only for a business with its own WhatsApp number, as the web
+                  // shows it (stage 4, §11; `own_number`).
+                  if (s.linkWhatsapp != null && (s.ownNumber ?? '').isNotEmpty)
+                    TkSwitchRow(
+                      label: 'Offer WhatsApp on your chat link',
+                      hint: 'Beside Chat on Taskiem, on your own number ${phoneWords(s.ownNumber!)}. A customer on both is one chat here.',
+                      on: s.linkWhatsapp!,
+                      onChanged: can ? (v) => _settings(PutChatSettingsRequest(linkWhatsapp: v)) : null,
+                    ),
+                  TkSwitchRow(
+                    label: 'Your link at the end of updates',
+                    hint: 'On updates you send from Taskiem’s WhatsApp number: “Reply in the Taskiem app”.',
+                    on: s.updatesLink,
+                    onChanged: can ? (v) => _settings(PutChatSettingsRequest(linkInUpdates: v)) : null,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              tkOnLine(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Your shop’s chat button', style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text)),
+                    const SizedBox(height: 11),
+                    TkChoiceChips<String>(
+                      label: 'Your shop’s chat button',
+                      chips: const [('both', 'Both'), ('taskiem', 'In Taskiem'), ('whatsapp', 'WhatsApp')],
+                      on: s.storefrontButton,
+                      off: can ? const {} : {for (final k in const ['both', 'taskiem', 'whatsapp']) if (k != s.storefrontButton) k: ''},
+                      onPick: (k) {
+                        if (can && s.storefrontButton != k) _settings(PutChatSettingsRequest(storefrontButton: k));
+                      },
+                    ),
+                    const SizedBox(height: 11),
+                  ],
                 ),
-              TkSwitchRow(
-                label: 'Take chats in the Taskiem app',
-                hint: ordersOff ? 'Off while Orders is off.' : 'Off: no new chats start. Chats already open go on.',
-                on: s.takesChats,
-                onChanged: can && !ordersOff ? (v) => _settings(PutChatSettingsRequest(takesChats: v)) : null,
               ),
-              // Only for a business with its own WhatsApp number, as the web
-              // shows it (stage 4, §11; `own_number`).
-              if (s.linkWhatsapp != null && (s.ownNumber ?? '').isNotEmpty)
-                TkSwitchRow(
-                  label: 'Offer WhatsApp on your chat link',
-                  hint: 'Your link offers Chat on WhatsApp, on your own number ${phoneWords(s.ownNumber!)}, beside Chat on Taskiem. A customer on both is one chat here.',
-                  on: s.linkWhatsapp!,
-                  onChanged: can ? (v) => _settings(PutChatSettingsRequest(linkWhatsapp: v)) : null,
-                ),
-              TkSwitchRow(
-                label: 'Your link at the end of updates',
-                hint: 'On updates you send from Taskiem’s WhatsApp number: “Reply in the Taskiem app”.',
-                on: s.updatesLink,
-                onChanged: can ? (v) => _settings(PutChatSettingsRequest(linkInUpdates: v)) : null,
-              ),
-              const SizedBox(height: 8),
-              Text('Your shop’s chat button', style: tkText(size: 15, weight: 600, color: t.text)),
-              // As the spec draws it: the app's switch of three.
-              TkChips<String>(
-                label: 'Your shop’s chat button',
-                padding: EdgeInsets.zero,
-                chips: const [('both', 'Both'), ('taskiem', 'In Taskiem'), ('whatsapp', 'WhatsApp')],
-                on: s.storefrontButton,
-                onPick: (k) {
-                  if (can && s.storefrontButton != k) _settings(PutChatSettingsRequest(storefrontButton: k));
-                },
-              ),
-              Text(
-                switch (s.storefrontButton) {
-                  'taskiem' => 'Chat with us, in Taskiem.',
-                  'whatsapp' => 'Chat on WhatsApp.',
-                  _ => 'Chat with us, and Chat on WhatsApp.',
-                },
-                style: tkHint(t),
-              ),
+              TkQuiet(switch (s.storefrontButton) {
+                'taskiem' => 'Chat with us, in Taskiem.',
+                'whatsapp' => 'Chat on WhatsApp.',
+                _ => 'Chat with us, and Chat on WhatsApp.',
+              }),
             ],
           ),
         if (r != null)
-          SettingsCard(
-            title: 'When nobody answers',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkSwitchRow(
-                label: 'Answer when you’re closed',
-                hint: 'Once a day, in your name, to a customer who writes while your shop is closed.',
-                on: r.closedReply,
-                onChanged: can ? (v) => _replyWith(PutCustomerChatSettingsRequest(closedReply: v)) : null,
+              TkSection(
+                title: 'When nobody answers',
+                inset: 12,
+                children: [
+                  TkSwitchRow(
+                    label: 'Answer when you’re closed',
+                    hint: 'Once a day, in your name, to a customer who writes while your shop is closed.',
+                    on: r.closedReply,
+                    onChanged: can ? (v) => _replyWith(PutCustomerChatSettingsRequest(closedReply: v)) : null,
+                  ),
+                ],
               ),
               if (r.closedReply) ...[
-                TkKitField(
-                  label: 'Your words',
-                  hint: 'Empty: “$closedDefault”',
-                  child: TkTextBox(controller: _words, lines: 2, max: 300, enabled: _manage, hint: closedDefault),
+                tkOnLine(
+                  TkKitField(
+                    label: 'Your words',
+                    child: TkTextBox(controller: _words, lines: 2, max: 300, enabled: _manage, hint: closedDefault),
+                  ),
                 ),
-                if (_manage) Align(alignment: Alignment.centerLeft, child: TkBoxesWait(onTap: _busy ? null : () => _replyWith(PutCustomerChatSettingsRequest(closedWords: _words.text.trim())), builder: (go) => TkSmallButton(label: 'Save the words', onPressed: go))),
+                if (_manage)
+                  tkOnLine(
+                    TkBoxesWait(
+                      onTap: _busy ? null : () => _replyWith(PutCustomerChatSettingsRequest(closedWords: _words.text.trim())),
+                      builder: (go) => TkWordsLine(TkInWords(label: 'Save the words', size: 15, flush: true, onTap: go), top: 12, bottom: 6),
+                    ),
+                  ),
               ],
-              TkSwitchRow(
-                label: 'Needs you',
-                hint: 'A customer waiting 30 minutes while you’re open shows in Needs you.',
-                on: r.needsYou,
-                onChanged: can ? (v) => _replyWith(PutCustomerChatSettingsRequest(needsYou: v)) : null,
-              ),
-              TkSwitchRow(
-                label: 'Tell the owner',
-                hint: 'After 2 hours with no answer, the owner is told.',
-                on: r.tellOwner,
-                onChanged: can ? (v) => _replyWith(PutCustomerChatSettingsRequest(tellOwner: v)) : null,
+              TkSection(
+                inset: 12,
+                children: [
+                  TkSwitchRow(
+                    label: 'Needs you',
+                    hint: 'A customer waiting 30 minutes while you’re open shows in Needs you.',
+                    on: r.needsYou,
+                    onChanged: can ? (v) => _replyWith(PutCustomerChatSettingsRequest(needsYou: v)) : null,
+                  ),
+                  TkSwitchRow(
+                    label: 'Tell the owner',
+                    hint: 'After 2 hours with no answer, the owner is told.',
+                    on: r.tellOwner,
+                    onChanged: can ? (v) => _replyWith(PutCustomerChatSettingsRequest(tellOwner: v)) : null,
+                  ),
+                ],
               ),
             ],
           ),
-        if (!_manage && l != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text('The owner, or someone who manages your shop, changes these.', style: tkHint(t))),
-        if (l != null) SettingsCard(title: 'Send an offer', children: [SendOffer(auth: _auth)]),
+        if (!_manage && l != null) const TkQuiet('The owner, or someone who manages your shop, changes these.'),
+        if (l != null) SendOffer(auth: _auth),
       ],
+    );
+  }
+}
+
+/// The address as people read it, without its https://.
+String _bare(String url) => url.replaceFirst(RegExp('^https?://'), '');
+
+/// On the green: the link's QR code to print, the link large, and what to do
+/// with it. [faint] while no one can start a chat by it.
+class _Link extends StatelessWidget {
+  const _Link({required this.link, this.qr, required this.faint, this.onNew});
+  final ChatLink link;
+  final Uint8List? qr;
+  final bool faint;
+
+  /// Null for who may not change it.
+  final VoidCallback? onNew;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final size = faint ? 120.0 : 176.0;
+    final acts = [
+      TkRoundAction(label: 'Share', icon: 'b-share', onTap: () => shareWords(link.words)),
+      TkRoundAction(label: 'Copy link', icon: 'b-copy', semantics: 'Copy the link', onTap: () => copyLink(context, link.url)),
+      if (onNew != null) TkRoundAction(label: 'New link', icon: 'b-swap', semantics: 'Make a new link', onTap: onNew),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (qr != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 18),
+              child: Center(
+                child: Opacity(
+                  opacity: faint ? 0.55 : 1,
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: t.qrGround, borderRadius: BorderRadius.circular(18)),
+                    child: Semantics(image: true, label: 'QR code of your chat link, to print', child: Image.memory(qr!, width: size, height: size, excludeFromSemantics: true)),
+                  ),
+                ),
+              ),
+            ),
+          // Whole on its line, however long.
+          FittedBox(fit: BoxFit.scaleDown, child: Text(_bare(link.url), maxLines: 1, style: tkText(size: 19, weight: 700, lineHeight: 1.35, color: TkPine.white))),
+          const SizedBox(height: 5),
+          Text('Customers who open it chat with you here, in the Taskiem app or their browser.', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.42, color: TkPine.soft)),
+          Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: 106.0 * acts.length), child: TkPineActions(items: acts))),
+        ],
+      ),
     );
   }
 }
@@ -319,7 +393,8 @@ class _SendOfferState extends State<SendOffer> {
   final _text = TextEditingController();
   bool _busy = false;
   String? _error;
-  String? _done;
+  /// How it went: a few words, and a line under them.
+  (String, String)? _done;
 
   /// One id for the same words: sent again after an answer that never
   /// came, the offer goes once.
@@ -354,11 +429,8 @@ class _SendOfferState extends State<SendOffer> {
       setState(() {
         _busy = false;
         _done = r.sent == 0 && r.skipped == 0
-            ? 'No customer has said yes to offers yet.'
-            : [
-                'Sent to ${r.sent} ${r.sent == 1 ? 'customer' : 'customers'}.',
-                if (r.skipped > 0) '${r.skipped} skipped: they had 2 offers this week, or stopped messages.',
-              ].join(' ');
+            ? ('No customer has said yes to offers yet.', '')
+            : ('Sent to ${r.sent} ${r.sent == 1 ? 'customer' : 'customers'}', r.skipped > 0 ? '${r.skipped} skipped: they had 2 offers this week, or stopped messages.' : '');
       });
     } on Object catch (e) {
       if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
@@ -367,21 +439,24 @@ class _SendOfferState extends State<SendOffer> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     final may = widget.auth.can('storefront.manage|order.handle');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final sent = _done;
+    return TkFormGroup(
+      title: 'Send an offer',
       children: [
-        Text('To every customer who said yes to offers from you, in their chat with you, marked Offer. At most 2 a week each.', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-        const SizedBox(height: 10),
-        TkKitField(label: 'Your offer', child: TkTextBox(controller: _text, lines: 3, max: 1000, enabled: may, hint: 'Small chops, 20% off this weekend')),
-        const SizedBox(height: 10),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TkSmallButton(label: _busy ? 'Sending…' : 'Send the offer', primary: true, onPressed: !may || _busy || _text.text.trim().isEmpty ? null : _send),
+        Text(
+          'To every customer who said yes to offers from you, in their chat with you, marked Offer. At most 2 a week each.',
+          style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted),
         ),
-        if (_done != null) Padding(padding: const EdgeInsets.only(top: 10), child: Semantics(liveRegion: true, child: Text(_done!, style: tkText(size: 14, color: t.text)))),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
+        if (sent != null)
+          Semantics(
+            liveRegion: true,
+            child: TkCallout(leading: TkSquare('b-check-ring', color: look.lime), title: sent.$1, sub: sent.$2.isEmpty ? null : sent.$2, subLines: 5, color: look.lime),
+          ),
+        TkKitField(label: 'Your offer', child: TkTextBox(controller: _text, lines: 2, max: 1000, enabled: may, hint: 'Small chops, 20% off this weekend')),
+        if (_error != null) TkErrorBox(_error!),
+        TkCta(label: _busy ? 'Sending…' : 'Send the offer', onTap: !may || _busy || _text.text.trim().isEmpty ? null : _send),
       ],
     );
   }
@@ -389,7 +464,7 @@ class _SendOfferState extends State<SendOffer> {
 
 /// The chat's Customers tool: your chat link to share, and an offer to
 /// those who said yes, in a sheet; the rest of Customer chats a row away.
-Future<void> showCustomersSheet(BuildContext context, Auth auth) => showTkSheet<void>(context, (_) => _CustomersSheet(auth: auth));
+Future<void> showCustomersSheet(BuildContext context, Auth auth) => showTkOpenSheet<void>(context, (_) => _CustomersSheet(auth: auth));
 
 class _CustomersSheet extends StatefulWidget {
   const _CustomersSheet({required this.auth});
@@ -415,39 +490,38 @@ class _CustomersSheetState extends State<_CustomersSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final l = _link;
-    return TkAppLook(
-      child: TkSheet(
-        title: 'Customers',
-        crumb: 'Customers who chat with you in the app',
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-          children: [
-            if (_error != null) TkErrorBox(_error!),
-            if (l == null && _error == null) const TkLoading(label: 'Loading your chat link…'),
-            if (l != null) ...[
-              TkSection(
-                title: 'Your chat link',
-                inset: 56,
-                children: [
-                  TkListRow(title: l.url, sub: 'On your shop, a flyer or a receipt', icon: 'b-qr', square: look.teal),
-                  TkListRow(title: 'Share the link', icon: 'b-share', square: look.lime, onTap: () => shareWords(l.words)),
-                  TkListRow(title: 'Copy the link', icon: 'b-note', square: look.blue, onTap: () => copyLink(context, l.url)),
-                  TkListRow(
-                    title: 'QR code and settings',
-                    sub: l.settings.takesChats ? 'Taking chats' : 'Not taking chats now',
-                    icon: 'b-tools',
-                    square: look.violet,
-                    onTap: () => tkPush<void>(context, ChatLinkPage(auth: widget.auth)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              TkFormGroup(title: 'Send an offer', children: [SendOffer(auth: widget.auth)]),
-            ],
+    return TkSheet(
+      title: 'Customers',
+      crumb: 'Customers who chat with you in the app',
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 22 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          if (_error != null) TkErrorBox(_error!),
+          if (l == null && _error == null) const TkLoading(label: 'Loading your chat link…'),
+          if (l != null) ...[
+            TkSection(
+              title: 'Your chat link',
+              inset: 56,
+              children: [
+                TkListRow(title: _bare(l.url), titleLines: 2, sub: 'On your shop, a flyer or a receipt', icon: 'b-qr'),
+                TkListRow(title: 'Share the link', icon: 'b-share', trailing: const TkGoes(), onTap: () => shareWords(l.words)),
+                TkListRow(title: 'Copy the link', icon: 'b-copy', trailing: const TkGoes(), onTap: () => copyLink(context, l.url)),
+                TkListRow(
+                  title: 'QR code and settings',
+                  sub: l.settings.takesChats ? 'Taking chats' : 'Not taking chats now',
+                  icon: 'b-gear',
+                  trailing: const TkGoes(),
+                  onTap: () => tkPush<void>(context, ChatLinkPage(auth: widget.auth)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            SendOffer(auth: widget.auth),
           ],
-        ),
+        ],
       ),
     );
   }

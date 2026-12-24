@@ -693,7 +693,7 @@ void main() {
       },
     );
     expect(find.text('School words'), findsOneWidget);
-    expect(find.text('Sent with each voice note'), findsOneWidget);
+    expect(find.text('Sent with each voice note.'), findsOneWidget);
     expect(find.text('SS 1 Science'), findsOneWidget);
     expect(find.text('+12'), findsOneWidget);
     expect(find.text('Students’ and families’ names'), findsOneWidget);

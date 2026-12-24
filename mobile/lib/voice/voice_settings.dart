@@ -2,8 +2,9 @@
 // for the business, recording at once on or off, how long recordings are
 // kept, the big figure that waits for a tap (learnt, or the owner's own),
 // and the month's use (shown to those who manage the team, when the server
-// gives it). Those who manage the business change them; anyone else sees
-// them. What is read or saved shows or hides the bar's microphone at once.
+// gives it). In the open look (docs/spec/mobile-app-look.md, "Settings and
+// voice"): the month's minutes on the green. Those who manage the business
+// change them; anyone else reads how they stand, in words. What is read or saved shows or hides the bar's microphone at once.
 
 import 'dart:async';
 
@@ -11,20 +12,24 @@ import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
-import '../chat/groups.dart' show pickOneOf;
 import '../chat/stock_page.dart' show feeKobo;
 import '../chat/words.dart' show naira;
 import '../kit/filters.dart' show TkPills;
 import '../kit/forms.dart' show TkSwitch, errorWords;
 import '../kit/kit.dart';
+import '../kit/list.dart' show TkLoading;
+import '../kit/look.dart' show TkProgress;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet;
+import '../kit/open_pay.dart' show TkPineFigure, TkPineSays;
+import '../kit/open_settings.dart' show TkEndWords, showTkPick;
+import '../kit/open_voice.dart' show TkVoiceWave;
 import '../kit/page.dart';
-import '../kit/icon.dart';
-import '../kit/look.dart';
+import '../kit/sheet.dart' show TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import 'voice_customers.dart' show CustomerVoicePage;
 import 'voice_list.dart' show VoiceTab, voiceOpenList;
 import 'voice_queue.dart' show voiceSettingsSaved;
@@ -83,11 +88,11 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
   }
 
   Future<void> _keep() async {
-    final pick = await pickOneOf(
+    final pick = await showTkPick<String>(
       context,
       title: 'Keep recordings',
       value: '${_s?['keep_days']}',
-      note: 'The words stay with the record as long as the record.',
+      sub: 'The words stay with the record as long as the record.',
       choices: const [('30', '30 days', ''), ('90', '90 days', 'Most businesses'), ('365', 'A year', '')],
     );
     if (pick != null) await _save({'keep_days': int.parse(pick)});
@@ -95,21 +100,23 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
 
   Future<void> _bigFigure() async {
     final learnt = _int(_s?['big_figure_learnt_kobo']);
-    final pick = await pickOneOf(
+    final pick = await showTkPick<String>(
       context,
       title: 'A big figure waits',
       value: _s?['big_figure_kobo'] == null ? 'learnt' : 'own',
-      note: 'An amount over it is not recorded at once: it waits for a tap.',
+      sub: 'An amount over it is not recorded at once: it waits for a tap.',
       choices: [('learnt', 'Learnt', 'Ten times your usual sale · now ${naira(learnt)}'), ('own', 'Your own amount', _s?['big_figure_kobo'] == null ? '' : naira(_int(_s?['big_figure_kobo'])))],
     );
     if (!mounted || pick == null) return;
     if (pick == 'learnt') return _save({'big_figure_kobo': null});
-    final kobo = await showTkSheet<int>(context, (_) => _AmountSheet(kobo: _s?['big_figure_kobo'] == null ? learnt : _int(_s?['big_figure_kobo'])));
+    final kobo = await showTkOpenSheet<int>(context, (_) => _AmountSheet(kobo: _s?['big_figure_kobo'] == null ? learnt : _int(_s?['big_figure_kobo'])));
     if (kobo != null) await _save({'big_figure_kobo': kobo});
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final s = _s;
     final on = s?['on'] == true, atOnce = s?['at_once'] != false, evening = s?['remind_evening'] != false, back = s?['bring_back'] != false;
     final keep = _int(s?['keep_days']);
@@ -119,54 +126,42 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
     final month = (s?['month'] as Map?)?.cast<String, dynamic>() ?? const {};
     final minutes = (_int(month['seconds']) / 60).ceil();
     final limit = _int(month['limit_minutes']);
-    final over = limit > 0 && _int(month['seconds']) >= limit * 60;
     final edit = _manages && !_busy;
+    // A switch for who may turn it; how it stands, in words, for the rest.
+    TkListRow row(String title, String sub, String icon, String key, bool value, {bool always = false}) {
+      final may = edit && (on || always);
+      return TkListRow(
+        title: title,
+        sub: sub,
+        subLines: 2,
+        icon: icon,
+        trailing: _manages ? TkSwitch(label: title, on: value, onChanged: may ? (v) => unawaited(_save({key: v})) : null) : TkEndWords(value ? 'On' : 'Off'),
+        onTap: may ? () => unawaited(_save({key: !value})) : null,
+      );
+    }
+
+    final keepWords = keep == 365 ? 'A year' : '$keep days';
     return TkPageScreen(
       title: 'Voice',
       backLabel: 'Back to Settings',
       description: 'Talking to Taskiem: what is said is recorded, kept and read for everyone in the business. ${_manages ? '' : 'Those who manage the business change these.'}',
       onRefresh: _load,
+      hero: shown ? _Month(seconds: _int(month['seconds']), minutes: minutes, limit: limit, commands: _int(month['commands']), people: _int(month['people'])) : null,
       children: [
         if (_error != null) TkErrorBox(_error!),
-        if (s == null && _error == null) const TkSection(empty: 'Loading…', children: []),
+        if (s == null && _error == null) const TkLoading(label: 'Loading…'),
         if (s != null) ...[
           TkSection(
-            title: 'Voice',
+            title: shown ? null : 'Voice',
             inset: 56,
+            lead: _manages ? null : const Padding(padding: EdgeInsets.only(bottom: 4), child: TkQuiet('Those who manage the business change these.')),
             children: [
-              TkListRow(
-                title: 'Use your voice',
-                sub: 'For everyone in the business',
-                icon: 'b-mic',
-                chevron: false,
-                trailing: TkSwitch(label: 'Use your voice', on: on, onChanged: edit ? (v) => unawaited(_save({'on': v})) : null),
-              ),
-              TkListRow(
-                title: 'Record at once',
-                sub: 'No tap needed · paying always asks',
-                icon: 'b-bolt',
-                chevron: false,
-                trailing: TkSwitch(label: 'Record at once', on: atOnce, onChanged: edit && on ? (v) => unawaited(_save({'at_once': v})) : null),
-              ),
-              TkListRow(
-                title: 'Remind me in the evening',
-                sub: 'After closing, if I have a question',
-                icon: 'b-bell',
-                chevron: false,
-                trailing: TkSwitch(label: 'Remind me in the evening', on: evening, onChanged: edit && on ? (v) => unawaited(_save({'remind_evening': v})) : null),
-              ),
-              TkListRow(
-                title: 'Bring notes back on their day',
-                sub: 'Shows on Today that morning',
-                icon: 'b-note',
-                chevron: false,
-                trailing: TkSwitch(label: 'Bring notes back on their day', on: back, onChanged: edit && on ? (v) => unawaited(_save({'bring_back': v})) : null),
-              ),
+              row('Use your voice', 'For everyone in the business', 'b-mic', 'on', on, always: true),
+              row('Record at once', 'No tap needed · paying always asks', 'b-bolt', 'at_once', atOnce),
+              row('Remind me in the evening', 'After closing, if I have a question', 'b-bell', 'remind_evening', evening),
+              row('Bring notes back on their day', 'Shows on Today that morning', 'b-note', 'bring_back', back),
             ],
           ),
-          // Typing by voice in long boxes (docs/spec/voice.md §31,
-          // drawing 9): each person's own, kept on this phone.
-          ..._typing(context, on: on && s['available'] == true, minutes: shown ? (minutes, limit) : null),
           TkSection(
             title: 'Hearing',
             inset: 56,
@@ -174,7 +169,9 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
               TkListRow(
                 title: 'Names I listen for',
                 sub: widget.auth.me?.delivers == true ? 'Businesses, references and areas' : 'Products and people’s first names',
+                subLines: 2,
                 icon: 'b-person',
+                trailing: const TkGoes(),
                 onTap: () => unawaited(tkPush<void>(context, VoiceNamesPage(auth: widget.auth))),
               ),
               // Languages need who may change the business's secrets (A4).
@@ -182,7 +179,9 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
                 TkListRow(
                   title: 'Languages',
                   sub: 'What I hear and answer in, and voice notes on WhatsApp',
+                  subLines: 2,
                   icon: 'b-globe',
+                  trailing: const TkGoes(),
                   onTap: () => unawaited(tkPush<void>(context, VoiceLanguagesPage(auth: widget.auth))),
                 ),
             ],
@@ -193,14 +192,23 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
             children: [
               // What was said so far, and what each came to (the Voice list).
               if (voiceOpenList != null)
-                TkListRow(title: 'Your recordings', sub: 'What you said, and what each came to', icon: 'b-mic', onTap: () => voiceOpenList!(VoiceTab.all)),
-              TkListRow(title: 'Keep recordings', sub: 'The words stay with the record', icon: 'b-clock', amount: keep == 365 ? 'A year' : '$keep days', chevron: false, onTap: edit ? _keep : null),
+                TkListRow(title: 'Your recordings', sub: 'What you said, and what each came to', subLines: 2, icon: 'b-wave', trailing: const TkGoes(), onTap: () => voiceOpenList!(VoiceTab.all)),
+              TkListRow(
+                title: 'Keep recordings',
+                sub: 'The words stay with the record',
+                subLines: 2,
+                icon: 'b-clock',
+                amount: keepWords,
+                trailing: _manages ? const TkGoes() : null,
+                onTap: edit ? _keep : null,
+              ),
               TkListRow(
                 title: 'A big figure waits',
                 sub: own == null ? 'Learnt · ten times your usual sale' : 'Your own amount',
+                subLines: 2,
                 icon: 'b-gauge',
                 amountKobo: own ?? _int(s['big_figure_learnt_kobo']),
-                chevron: false,
+                trailing: _manages ? const TkGoes() : null,
                 onTap: edit ? _bigFigure : null,
               ),
               // Customers' and parents' voice notes (V7, §35 drawing 4).
@@ -208,37 +216,47 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
                 TkListRow(
                   title: 'Customers’ voice notes',
                   sub: (s['customers'] as Map)['answer_at_once'] == false ? 'Kept to play back · all come to you' : 'Kept to play back · answers at once',
-                  icon: 'b-chat',
+                  subLines: 2,
+                  icon: 'b-person',
+                  trailing: const TkGoes(),
                   onTap: () => unawaited(tkPush<void>(context, CustomerVoicePage(auth: widget.auth, settings: s)).then((_) => _load())),
                 ),
             ],
           ),
-          if (shown)
-          TkSection(
-            title: 'This month',
-            inset: 56,
-            children: [
-              TkListRow(
-                title: 'Minutes used',
-                sub: [
-                  _int(month['commands']) == 1 ? '1 voice note' : '${_int(month['commands'])} voice notes',
-                  _int(month['people']) == 1 ? '1 person' : '${_int(month['people'])} people',
-                ].join(' · '),
-                icon: 'b-mic',
-                amount: limit > 0 ? '$minutes of $limit' : '$minutes',
-                chevron: false,
-              ),
-            ],
-          ),
-          if (shown && over)
-            TkCallout(
-              leading: TkIcon('b-alert', size: 20, color: TkLook.of(context).orangeInk),
-              title: 'This month\'s voice is used up',
-              sub: 'What is said is still kept, in To sort, to play and fill in by hand. More minutes come with a bigger plan.',
-              subLines: 3,
-              color: TkLook.of(context).orange,
-            ),
+          // Typing by voice in long boxes (docs/spec/voice.md §31,
+          // drawing 9): each person's own, kept on this phone.
+          _Typing(on: on && s['available'] == true, minutes: shown ? (minutes, limit) : null),
         ],
+      ],
+    );
+  }
+}
+
+/// On the green: the month's voice minutes, of the plan's, and what used
+/// them. Used up, in amber, with what happens to what is said.
+class _Month extends StatelessWidget {
+  const _Month({required this.seconds, required this.minutes, required this.limit, required this.commands, required this.people});
+  final int seconds, minutes, limit, commands, people;
+
+  @override
+  Widget build(BuildContext context) {
+    final over = limit > 0 && seconds >= limit * 60;
+    final small = tkText(size: 15, lineHeight: 1.45, color: TkPine.soft);
+    final use = ['$commands ${commands == 1 ? 'voice note' : 'voice notes'}', '$people ${people == 1 ? 'person' : 'people'}'].join(' · ');
+    return TkPineFigure(
+      label: 'Voice minutes this month',
+      end: over ? 'Used up' : '',
+      endInk: TkPine.late,
+      figure: '$minutes',
+      after: limit > 0 ? 'of $limit' : '',
+      children: [
+        if (limit > 0) ...[
+          const SizedBox(height: 16),
+          TkProgress(seconds / (limit * 60), color: over ? TkPine.late : TkTheme.tokens(context).primary, semanticsLabel: over ? 'All $limit minutes used' : '$minutes of $limit minutes used'),
+        ],
+        const SizedBox(height: 11),
+        Text(use, style: small),
+        if (over) Padding(padding: const EdgeInsets.only(top: 6), child: Text('What is said is still kept, in Questions, to play and fill in by hand. More minutes come with a bigger plan.', style: small)),
       ],
     );
   }
@@ -249,35 +267,42 @@ int _int(Object? v) => (v as num?)?.toInt() ?? 0;
 /// Settings › Voice › Typing by voice (drawing 9): on or off for this
 /// person, in the app's language, what is kept, how it is counted.
 /// [minutes]: the month's use and its limit, when the server gives them.
-List<Widget> _typing(BuildContext context, {required bool on, (int, int)? minutes}) {
-  final t = TkTheme.tokens(context);
-  final used = minutes == null ? '' : (minutes.$2 > 0 ? ' · ${minutes.$1} of ${minutes.$2} used' : ' · ${minutes.$1} used');
-  return [
-    ValueListenableBuilder<bool>(
-      valueListenable: VoiceTyping.mine,
-      builder: (context, mine, _) => TkSection(
-        title: 'Typing by voice',
-        inset: 56,
-        children: [
-          TkListRow(
-            title: 'In long boxes',
-            sub: on ? 'Comments, notes, descriptions, reasons' : 'Off while voice is off for the business',
-            subLines: 2,
-            icon: 'b-mic',
-            chevron: false,
-            trailing: TkSwitch(label: 'Typing by voice in long boxes', on: on && mine, onChanged: on ? (v) => unawaited(VoiceTyping.setMine(v)) : null),
+class _Typing extends StatelessWidget {
+  const _Typing({required this.on, this.minutes});
+  final bool on;
+  final (int, int)? minutes;
+
+  @override
+  Widget build(BuildContext context) {
+    final used = minutes == null ? '' : (minutes!.$2 > 0 ? ' · ${minutes!.$1} of ${minutes!.$2} used' : ' · ${minutes!.$1} used');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ValueListenableBuilder<bool>(
+          valueListenable: VoiceTyping.mine,
+          builder: (context, mine, _) => TkSection(
+            title: 'Typing by voice',
+            inset: 56,
+            children: [
+              TkListRow(
+                title: 'In long boxes',
+                sub: on ? 'Comments, notes, descriptions, reasons. On this phone, for you.' : 'Off while voice is off for the business',
+                subLines: 3,
+                icon: 'b-mic',
+                trailing: TkSwitch(label: 'Typing by voice in long boxes', on: on && mine, onChanged: on ? (v) => unawaited(VoiceTyping.setMine(v)) : null),
+                onTap: on ? () => unawaited(VoiceTyping.setMine(!mine)) : null,
+              ),
+              const TkListRow(title: 'Language', sub: 'As the app: English · Pidgin, Yorùbá, Hausa, Igbo in beta', subLines: 3, icon: 'b-globe'),
+              const TkListRow(title: 'Kept', sub: 'Only the words you keep in the box. The recording is not kept.', subLines: 3, icon: 'b-lock'),
+              TkListRow(title: 'Counted', sub: 'In this month’s voice minutes$used', subLines: 2, icon: 'b-gauge'),
+            ],
           ),
-          const TkListRow(title: 'Language', sub: 'As the app: English · Pidgin, Yorùbá, Hausa, Igbo in beta', subLines: 2, icon: 'b-globe', chevron: false),
-          const TkListRow(title: 'Kept', sub: 'Only the words you keep in the box. The recording is not kept.', subLines: 2, icon: 'b-lock', chevron: false),
-          TkListRow(title: 'Counted', sub: 'In this month’s voice minutes$used', subLines: 2, icon: 'b-gauge', chevron: false),
-        ],
-      ),
-    ),
-    Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Text('Voice off for the business turns this off too.', textAlign: TextAlign.center, style: tkText(size: 13, color: t.muted)),
-    ),
-  ];
+        ),
+        const SizedBox(height: 6),
+        const TkQuiet('Voice off for the business turns this off too.'),
+      ],
+    );
+  }
 }
 
 class _AmountSheet extends StatefulWidget {
@@ -312,16 +337,18 @@ class _AmountSheetState extends State<_AmountSheet> {
   Widget build(BuildContext context) => TkFormSheet(
     title: 'A big figure waits',
     crumb: 'Over it, a voice command waits for a tap',
+    fit: true,
     action: 'Save',
     onAction: _kobo == null ? null : () => Navigator.of(context).pop(_kobo),
     second: 'Cancel',
+    secondUnder: true,
     onSecond: () => Navigator.of(context).pop(),
     children: [
       TkFormGroup(
         children: [
           TkKitField(
             label: 'Amount',
-            child: TkTextBox(controller: _amount, money: true),
+            child: TkTextBox(controller: _amount, money: true, figure: 38, prefix: '₦', autofocus: true),
           ),
         ],
       ),
@@ -359,12 +386,10 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
     }
   }
 
-  Widget _names(List<String> names, int count) => TkPills(words: names, more: count - names.length);
-
-  List<Widget> _school(Map<String, dynamic> n, List<String> words, List<String> products, List<String> people) => _schoolNames(context, n, words, products, people);
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final n = _n;
     List<String> list(String k) => [
       for (final x in (n?[k] as List? ?? const []))
@@ -372,33 +397,41 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
     ];
     final products = list('products');
     final people = list('people');
+    final school = n != null && n['school_words'] is List;
+    // A rider business (V6, §33 drawing 9): the businesses it delivers for,
+    // the references and areas it holds, the step words.
+    final rider = !school && n != null && n['rider_words'] is List;
     return TkPageScreen(
       title: 'Names I listen for',
       backLabel: 'Back to voice',
       description: 'Sent with each recording so I hear them right. Customers\' and suppliers\' names never leave Taskiem.',
+      hero: n == null
+          ? null
+          : TkPineSays(
+              title: school ? 'The words your school uses' : (rider ? 'The names on your rides' : 'Said your way, heard right'),
+              children: [const SizedBox(height: 20), TkVoiceWave(ink: tkLookOpenPine.limeInk, seed: school ? 11 : (rider ? 9 : 7))],
+            ),
       children: [
-        if (_error != null) TkSection(empty: _error!, children: const []),
-        if (n == null && _error == null) const TkSection(empty: 'Loading…', children: []),
-        if (n != null && n['school_words'] is List) ..._school(n, list('school_words'), products, people)
-        // A rider business (V6, §33 drawing 9): the businesses it delivers
-        // for, the references and areas it holds, the step words.
-        else if (n != null && n['rider_words'] is List) ..._riderNames(context, list('rider_words'), products, people, n)
+        if (_error != null) TkErrorBox(_error!),
+        if (n == null && _error == null) const TkLoading(label: 'Loading…'),
+        if (school)
+          ..._schoolNames(n, list('school_words'), products, people)
+        else if (rider)
+          ..._riderNames(list('rider_words'), products, people, n)
         else if (n != null) ...[
-          TkSection(title: 'Your products · ${_int(n['products_count'])}', empty: 'No products yet', children: [if (products.isNotEmpty) _names(products, _int(n['products_count']))]),
-          TkSection(title: 'Staff and riders, first names only · ${_int(n['people_count'])}', empty: 'Nobody yet', children: [if (people.isNotEmpty) _names(people, _int(n['people_count']))]),
+          _Words('Your products', products, count: _int(n['products_count']), empty: 'No products yet'),
+          _Words('Staff and riders', people, count: _int(n['people_count']), lead: 'First names only.', empty: 'Nobody yet'),
           const TkSection(
             title: 'Never sent',
             inset: 56,
-            children: [
-              TkListRow(title: 'Customers’ and suppliers’ names', sub: 'Matched here, after the words come back, one letter off as when you type', subLines: 2, icon: 'b-lock', chevron: false),
-            ],
+            children: [TkListRow(title: 'Customers’ and suppliers’ names', titleLines: 2, sub: 'Matched here, after the words come back, one letter off as when you type', subLines: 4, icon: 'b-lock')],
           ),
           const TkSection(
             title: 'Numbers',
             inset: 56,
             children: [
-              TkListRow(title: 'Said as you say them', sub: '“forty-five thousand”, “five k”, “one point two million”, “double five”', subLines: 2, icon: 'b-hash', chevron: false),
-              TkListRow(title: 'Account numbers are never guessed', sub: 'Nine or eleven digits heard: I ask', icon: 'b-gauge', chevron: false),
+              TkListRow(title: 'Said as you say them', titleLines: 2, sub: '“forty-five thousand”, “five k”, “one point two million”, “double five”', subLines: 4, icon: 'b-hash'),
+              TkListRow(title: 'Account numbers are never guessed', titleLines: 2, sub: 'Nine or eleven digits heard: I ask', subLines: 4, icon: 'b-shield'),
             ],
           ),
         ],
@@ -407,74 +440,76 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
   }
 }
 
+/// Some of the words sent, how many there are by the heading, and how many
+/// more after them.
+class _Words extends StatelessWidget {
+  const _Words(this.title, this.words, {this.count, this.lead = '', this.empty = 'None yet', this.shown});
+  final String title, lead, empty;
+  final List<String> words;
+
+  /// How many there are, by the heading; null for none said there.
+  final int? count;
+
+  /// At most this many shown.
+  final int? shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final show = words.take(shown ?? words.length).toList();
+    return TkSection(
+      title: title,
+      countWords: (count ?? 0) > 0 ? '$count' : null,
+      lead: lead.isEmpty || words.isEmpty ? null : Padding(padding: const EdgeInsets.only(bottom: 6), child: TkQuiet(lead)),
+      empty: empty,
+      children: [if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: TkPills(words: show, more: (count ?? words.length) - show.length, lined: true))],
+    );
+  }
+}
+
 /// Names I listen for, for a rider (V6 drawing 9): the words sent (the
 /// businesses, references, areas and step words); customers' names never
 /// sent, matched to the deliveries held; references said as you say them.
-List<Widget> _riderNames(BuildContext context, List<String> words, List<String> products, List<String> people, Map<String, dynamic> n) {
-  const shown = 12;
-  return [
-    TkSection(
-      title: 'For a rider',
-      empty: 'None yet',
-      // Said in grey, not a green word that looks pressable (the review,
-      // 22 December 2026).
-      children: [if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Sent with each voice note', style: tkText(size: 13.5, color: TkTheme.tokens(context).muted))), if (words.isNotEmpty) TkPills(words: words.take(shown).toList(), more: words.length - shown)],
-    ),
-    if (products.isNotEmpty) TkSection(title: 'Your products · ${_int(n['products_count'])}', children: [TkPills(words: products, more: _int(n['products_count']) - products.length)]),
-    if (people.isNotEmpty) TkSection(title: 'Staff, first names only · ${_int(n['people_count'])}', children: [TkPills(words: people, more: _int(n['people_count']) - people.length)]),
-    TkSection(
-      title: 'Customers’ names',
-      inset: 56,
-      children: [
-        TkListRow(title: 'Never sent', sub: 'Matched here, after the words come back, to the deliveries you hold', subLines: 2, icon: 'b-lock', square: TkLook.of(context).blue, chevron: false),
-        TkListRow(title: 'References said as you say them', sub: '“Q7R8”, “Q-seven-R-eight”, “the Yaba one”', subLines: 2, icon: 'b-hash', square: TkLook.of(context).blue, chevron: false),
-      ],
-    ),
-  ];
-}
+List<Widget> _riderNames(List<String> words, List<String> products, List<String> people, Map<String, dynamic> n) => [
+  _Words('For a rider', words, lead: 'Sent with each voice note.', shown: 12),
+  if (products.isNotEmpty) _Words('Your products', products, count: _int(n['products_count'])),
+  if (people.isNotEmpty) _Words('Staff', people, count: _int(n['people_count']), lead: 'First names only.'),
+  const TkSection(
+    title: 'Customers’ names',
+    inset: 56,
+    children: [
+      TkListRow(title: 'Never sent', sub: 'Matched here, after the words come back, to the deliveries you hold', subLines: 4, icon: 'b-lock'),
+      TkListRow(title: 'References said as you say them', titleLines: 2, sub: '“Q7R8”, “Q-seven-R-eight”, “the Yaba one”', subLines: 4, icon: 'b-hash'),
+    ],
+  ),
+];
 
 /// Names I listen for, for a school (V4 drawing 11): the school's words
 /// sent (assessments, classes, subjects, fees); students' and families'
 /// names never sent, matched here; scores read as said.
-List<Widget> _schoolNames(BuildContext context, Map<String, dynamic> n, List<String> words, List<String> products, List<String> people) {
-  const shown = 9;
-  return [
-    TkSection(
-      title: 'School words',
-      empty: 'None yet',
-      // Said in grey, not a green word that looks pressable (the review,
-      // 22 December 2026).
-      children: [if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Sent with each voice note', style: tkText(size: 13.5, color: TkTheme.tokens(context).muted))), if (words.isNotEmpty) TkPills(words: words.take(shown).toList(), more: words.length - shown)],
-    ),
-    if (products.isNotEmpty) TkSection(title: 'Your products · ${_int(n['products_count'])}', children: [TkPills(words: products, more: _int(n['products_count']) - products.length)]),
-    if (people.isNotEmpty) TkSection(title: 'Staff, first names only · ${_int(n['people_count'])}', children: [TkPills(words: people, more: _int(n['people_count']) - people.length)]),
-    const TkSection(
-      title: 'Students’ and families’ names',
-      inset: 56,
-      children: [
-        TkListRow(
-          title: 'Never sent',
-          sub: 'Matched here, after the words come back: to the class register for scores, to the school’s students for fees',
-          subLines: 3,
-          icon: 'b-lock',
-          chevron: false,
-        ),
-        TkListRow(title: 'One I can’t place is asked', sub: '“Chinedu”: not in SS 1 Science · Who is it?', subLines: 2, icon: 'b-person', chevron: false),
-      ],
-    ),
-    const TkSection(
-      title: 'Scores',
-      inset: 56,
-      children: [
-        TkListRow(title: 'Said as you say them', sub: '“eight”, “seven and a half”, “ten over ten”, “absent”', subLines: 2, icon: 'b-hash', chevron: false),
-        TkListRow(title: 'Over the column’s top mark is asked', sub: '12 for a CA out of 10: 1.2, 10, or type it', subLines: 2, icon: 'b-gauge', chevron: false),
-      ],
-    ),
-  ];
-}
+List<Widget> _schoolNames(Map<String, dynamic> n, List<String> words, List<String> products, List<String> people) => [
+  _Words('School words', words, lead: 'Sent with each voice note.', shown: 9),
+  if (products.isNotEmpty) _Words('Your products', products, count: _int(n['products_count'])),
+  if (people.isNotEmpty) _Words('Staff', people, count: _int(n['people_count']), lead: 'First names only.'),
+  const TkSection(
+    title: 'Students’ and families’ names',
+    inset: 56,
+    children: [
+      TkListRow(title: 'Never sent', sub: 'Matched here, after the words come back: to the class register for scores, to the school’s students for fees', subLines: 5, icon: 'b-lock'),
+      TkListRow(title: 'One I can’t place is asked', titleLines: 2, sub: '“Chinedu”: not in SS 1 Science · Who is it?', subLines: 4, icon: 'b-query'),
+    ],
+  ),
+  const TkSection(
+    title: 'Scores',
+    inset: 56,
+    children: [
+      TkListRow(title: 'Said as you say them', titleLines: 2, sub: '“eight”, “seven and a half”, “ten over ten”, “absent”', subLines: 4, icon: 'b-hash'),
+      TkListRow(title: 'Over the column’s top mark is asked', titleLines: 2, sub: '12 for a CA out of 10: 1.2, 10, or type it', subLines: 4, icon: 'b-gauge'),
+    ],
+  ),
+];
 
 /// The languages Taskiem knows, in the words a person says them.
-const voiceLanguageNames = {'en': 'English', 'pcm': 'Pidgin', 'yo': 'Yoruba', 'ha': 'Hausa', 'ig': 'Igbo'};
+const voiceLanguageNames = {'en': 'English', 'pcm': 'Pidgin', 'yo': 'Yorùbá', 'ha': 'Hausa', 'ig': 'Igbo'};
 
 /// Settings › Voice › Hearing › Languages (docs/spec/voice.md §15, V3):
 /// each language on or off with its state (ready, or beta while native
@@ -530,18 +565,21 @@ class _VoiceLanguagesPageState extends State<VoiceLanguagesPage> {
 
   Future<void> _answerIn() async {
     final on = _tags('on');
-    final pick = await pickOneOf(
+    final pick = await showTkPick<String>(
       context,
       title: 'I answer in',
+      crumb: 'Languages',
       value: '${_l?['default_language']}',
-      note: 'Each person can still choose their own in their chat.',
+      foot: 'Each person can still choose their own in their chat.',
       choices: [for (final t in on) (t, voiceLanguageNames[t] ?? t, '')],
     );
     if (pick != null) await _save({'default_language': pick});
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final l = _l;
     final operator = _tags('operator');
     final mine = _tags('languages');
@@ -550,61 +588,63 @@ class _VoiceLanguagesPageState extends State<VoiceLanguagesPage> {
         if (p is Map && p['reviewed'] == true) p['language'],
     };
     final edit = !_busy;
-    String state(String t) => t == 'en' || reviewed.contains(t) ? 'Ready' : 'Beta: more waits for you to check';
+    void turn(String tag, bool on) => unawaited(
+      _save({
+        'languages': on
+            ? [...mine, tag]
+            : [
+                for (final t in mine)
+                  if (t != tag) t,
+              ],
+        if (!on && l?['default_language'] == tag) 'default_language': 'en',
+      }),
+    );
+    final notes = l?['voice_available'] == true;
     return TkPageScreen(
       title: 'Languages',
       backLabel: 'Back to voice',
       description: 'The languages I hear and answer in. In a language still in beta, more of what you say waits for you to check.',
       children: [
-        if (_error != null) TkSection(empty: _error!, children: const []),
-        if (l == null && _error == null) const TkSection(empty: 'Loading…', children: []),
+        if (_error != null) TkErrorBox(_error!),
+        if (l == null && _error == null) const TkLoading(label: 'Loading…'),
         if (l != null) ...[
           TkSection(
-            title: 'Languages',
-            inset: 56,
+            title: 'I hear',
+            inset: 12,
             children: [
               for (final e in voiceLanguageNames.entries)
-                TkListRow(
-                  title: e.value,
-                  sub: e.key == 'en' || operator.contains(e.key) ? '${state(e.key)} · Always on' : state(e.key),
-                  icon: 'b-globe',
-                  chevron: false,
-                  trailing: e.key == 'en' || operator.contains(e.key)
-                      ? null
-                      : TkSwitch(
-                          label: e.value,
-                          on: mine.contains(e.key),
-                          onChanged: edit
-                              ? (v) => unawaited(
-                                  _save({
-                                    'languages': v
-                                        ? [...mine, e.key]
-                                        : [
-                                            for (final t in mine)
-                                              if (t != e.key) t,
-                                          ],
-                                    if (!v && l['default_language'] == e.key) 'default_language': 'en',
-                                  }),
-                                )
-                              : null,
-                        ),
-                ),
+                () {
+                  final always = e.key == 'en' || operator.contains(e.key);
+                  final on = mine.contains(e.key);
+                  return TkListRow(
+                    title: e.value,
+                    sub: e.key == 'en' || reviewed.contains(e.key) ? 'Ready' : 'Beta: more waits for you to check',
+                    subLines: 2,
+                    leading: const SizedBox.shrink(),
+                    trailing: always ? const TkEndWords('Always on') : TkSwitch(label: e.value, on: on, onChanged: edit ? (v) => turn(e.key, v) : null),
+                    onTap: always || !edit ? null : () => turn(e.key, !on),
+                  );
+                }(),
             ],
           ),
           TkSection(
+            title: 'And',
             inset: 56,
             children: [
-              TkListRow(title: 'I answer in', sub: voiceLanguageNames[l['default_language']] ?? '${l['default_language']}', icon: 'b-chat', onTap: edit ? () => unawaited(_answerIn()) : null),
+              TkListRow(
+                title: 'I answer in',
+                icon: 'b-chat',
+                amount: voiceLanguageNames[l['default_language']] ?? '${l['default_language']}',
+                trailing: const TkGoes(),
+                onTap: edit ? () => unawaited(_answerIn()) : null,
+              ),
               TkListRow(
                 title: 'Voice notes on WhatsApp',
-                sub: l['voice_available'] == true ? 'Read as you say them' : 'Not offered here yet',
-                icon: 'b-mic',
-                chevron: false,
-                trailing: TkSwitch(
-                  label: 'Voice notes on WhatsApp',
-                  on: l['voice_notes'] == true,
-                  onChanged: edit && l['voice_available'] == true ? (v) => unawaited(_save({'voice_notes': v})) : null,
-                ),
+                sub: notes ? 'Read as you say them' : 'Not offered here yet',
+                subLines: 2,
+                icon: 'b-whatsapp',
+                trailing: TkSwitch(label: 'Voice notes on WhatsApp', on: l['voice_notes'] == true, onChanged: edit && notes ? (v) => unawaited(_save({'voice_notes': v})) : null),
+                onTap: edit && notes ? () => unawaited(_save({'voice_notes': l['voice_notes'] != true})) : null,
               ),
             ],
           ),

@@ -15,16 +15,20 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../chat/attachments.dart' show ChatFiles, VoicePlayer;
 import '../chat/door.dart' show doorFileMessage;
-import '../chat/groups.dart' show pickOneOf;
 import '../chat/cards.dart' show cardDecoration, onChatCard;
 import '../chat/thread.dart' show BubbleFrame;
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show TkSwitch, errorWords;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart' show tkTabular;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show TkGoes, TkQuiet;
+import '../kit/open_settings.dart' show TkEndWords, showTkPick;
+import '../kit/open_voice.dart' show TkToldWords;
 import '../kit/page.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -624,11 +628,11 @@ class _CustomerVoicePageState extends State<CustomerVoicePage> {
   }
 
   Future<void> _keep(int days) async {
-    final pick = await pickOneOf(
+    final pick = await showTkPick<String>(
       context,
       title: 'Keep customers’ voice notes',
       value: '$days',
-      note: 'The words stay in the thread. Customers are told how long.',
+      sub: 'The words stay in the thread. Customers are told how long.',
       choices: const [('30', '30 days', ''), ('90', '90 days', ''), ('365', 'A year', '')],
     );
     if (pick != null) await _save({'keep_days': int.parse(pick)});
@@ -655,41 +659,44 @@ class _CustomerVoicePageState extends State<CustomerVoicePage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final s = _s;
     final c = _m(s?['customers']) ?? const {};
     final days = _i(c['keep_days']) > 0 ? _i(c['keep_days']) : (_i(s?['keep_days']) > 0 ? _i(s?['keep_days']) : 30);
     final keep = days == 365 ? 'A year' : '$days days';
-    final on = c['answer_at_once'] != false;
     final voiceOn = s?['on'] == true;
+    final on = voiceOn && c['answer_at_once'] != false;
+    final may = _manages && voiceOn && !_busy;
     return TkPageScreen(
       title: 'Customers’ voice notes',
       backLabel: 'Back to voice',
       description: 'Voice notes customers send you on WhatsApp, Telegram or in the app. Nothing a customer says is recorded at once: an order waits for you, as a typed one does. ${_manages ? '' : 'Those who manage the business change these.'}',
       onRefresh: _load,
       children: [
-        if (_error != null) TkSection(empty: _error!, children: const []),
-        if (s == null && _error == null) const TkSection(empty: 'Loading…', children: []),
+        if (_error != null) TkErrorBox(_error!),
+        if (s == null && _error == null) const TkLoading(label: 'Loading…'),
         if (s != null) ...[
           TkSection(
             title: 'Kept',
             inset: 56,
+            lead: _manages ? null : const Padding(padding: EdgeInsets.only(bottom: 4), child: TkQuiet('Those who manage the business change these.')),
             children: [
               TkListRow(
                 title: 'Kept to play back',
-                sub: '$keep, as your own voice notes · in the customer’s thread',
+                sub: 'In the customer’s chat',
                 subLines: 2,
                 icon: 'b-clock',
                 amount: keep,
-                chevron: false,
+                trailing: _manages ? const TkGoes() : null,
                 onTap: _manages && !_busy ? () => unawaited(_keep(days)) : null,
               ),
               TkListRow(
                 title: 'Customers are told',
-                sub: 'Once, the first time: “${customerVoiceNotice(days, '')}”',
-                subLines: 3,
+                sub: 'Once, the first time',
                 icon: 'b-send',
-                chevron: false,
+                under: Padding(padding: const EdgeInsets.only(top: 6), child: TkToldWords(customerVoiceNotice(days, ''))),
               ),
             ],
           ),
@@ -699,21 +706,20 @@ class _CustomerVoicePageState extends State<CustomerVoicePage> {
             children: [
               TkListRow(
                 title: 'Their own questions',
+                titleLines: 2,
                 sub: voiceOn ? 'What they owe, is my order ready, where is my delivery: from their own records' : 'Off while voice is off for the business',
-                subLines: 3,
-                icon: 'b-check',
-                chevron: false,
-                trailing: TkSwitch(label: 'Answer their own questions at once', on: voiceOn && on, onChanged: _manages && voiceOn && !_busy ? (v) => unawaited(_save({'answer_at_once': v})) : null),
+                subLines: 5,
+                icon: 'b-check-ring',
+                trailing: _manages ? TkSwitch(label: 'Answer their own questions at once', on: on, onChanged: may ? (v) => unawaited(_save({'answer_at_once': v})) : null) : TkEndWords(on ? 'On' : 'Off'),
+                onTap: may ? () => unawaited(_save({'answer_at_once': !on})) : null,
               ),
-              const TkListRow(title: 'Everything else', sub: 'Comes to you, in words, with Play', icon: 'b-person', chevron: false),
+              const TkListRow(title: 'Everything else', sub: 'Comes to you, in words, with Play', subLines: 2, icon: 'b-person'),
             ],
           ),
           const TkSection(
             title: 'Counted',
             inset: 56,
-            children: [
-              TkListRow(title: 'In this month’s voice minutes', sub: 'Over them, a voice note is kept but not put in words', subLines: 2, icon: 'b-gauge', chevron: false),
-            ],
+            children: [TkListRow(title: 'In this month’s voice minutes', titleLines: 2, sub: 'Over them, a voice note is kept but not put in words', subLines: 3, icon: 'b-gauge')],
           ),
         ],
       ],

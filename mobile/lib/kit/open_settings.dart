@@ -9,10 +9,11 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart' show TkIcon;
 import 'look.dart' show TkFace;
-import 'mobile.dart' show TkListRow, tkInitials, tkWordsWide;
+import 'mobile.dart' show TkListRow, TkPanel, tkInitials, tkWordsWide;
 import 'open.dart';
-import 'open_money.dart' show TkGoes, tkOnLine;
+import 'open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet, tkOnLine;
 import 'open_pay.dart' show TkTaskRing;
+import 'sheet.dart' show TkSheet;
 
 /// Whose settings they are, at the top of the page: their face large, their
 /// name as a title, and quiet lines under it (the email, the role).
@@ -145,6 +146,37 @@ class TkPickRow extends StatelessWidget {
     ),
   );
 }
+
+/// One of a few to choose, in a sheet over a page in the open look: the one
+/// chosen ticked, or with [goes] each an arrow (nothing is chosen yet: why a
+/// rating is reported). [sub] under the title, [foot] under the choices.
+/// Null when put away.
+Future<T?> showTkPick<T>(BuildContext context, {required String title, String? crumb, String? sub, String foot = '', required List<(T, String, String)> choices, T? value, bool goes = false}) =>
+    showTkOpenSheet<T>(
+      context,
+      (context) => TkSheet(
+        title: title,
+        crumb: crumb,
+        sub: sub,
+        fit: true,
+        body: ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 22 + MediaQuery.paddingOf(context).bottom),
+          children: [
+            TkPanel(
+              inset: 12,
+              children: [
+                for (final (v, words, what) in choices)
+                  goes
+                      ? TkListRow(title: words, titleLines: 2, sub: what, subLines: 4, leading: const SizedBox.shrink(), trailing: const TkGoes(), onTap: () => Navigator.of(context).pop(v))
+                      : TkPickRow(title: words, sub: what, on: v == value, onTap: () => Navigator.of(context).pop(v)),
+              ],
+            ),
+            if (foot.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: TkQuiet(foot)),
+          ],
+        ),
+      ),
+    );
 
 /// A row's state in words at its end (Linked, Waiting, Not linked), in
 /// [ink] when it says something is on or wants a look.

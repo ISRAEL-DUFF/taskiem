@@ -457,7 +457,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatLinkPage(auth: api.auth(permissions: const ['storefront.manage', 'order.handle'], personal: false))));
     await settle(t);
     expect(find.text('Offer WhatsApp on your chat link'), findsOneWidget);
-    expect(find.textContaining('on your own number +234 803 123 4567,'), findsOneWidget, reason: 'the number as people write it');
+    expect(find.textContaining('on your own number +234 803 123 4567.'), findsOneWidget, reason: 'the number as people write it');
     await press(t, find.bySemanticsLabel('Offer WhatsApp on your chat link').last);
     expect(api.body(api.sent('PUT', '/v1/customers/chat-settings').single), {'link_whatsapp': false});
     await drain(t);

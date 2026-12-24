@@ -380,7 +380,7 @@ void main() {
       };
     await open(t, (a) => VoiceNamesPage(auth: a), rider: r);
     expect(find.text('For a rider'), findsOneWidget);
-    expect(find.text('Sent with each voice note'), findsOneWidget);
+    expect(find.text('Sent with each voice note.'), findsOneWidget);
     expect(find.text('Mama Put'), findsOneWidget);
     expect(find.text('Customers’ names'), findsOneWidget);
     expect(find.text('Never sent'), findsOneWidget);

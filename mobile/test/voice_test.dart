@@ -765,7 +765,12 @@ void main() {
 
   testWidgets('Settings › Voice: on, at once, keeping, the big figure, the month', (t) async {
     final s = _Server();
-    final a = _auth(s);
+    s.settings = {
+      ...s.settings,
+      'month': {'seconds': 3470, 'commands': 612, 'people': 4, 'limit_minutes': 300},
+      'customers': {'answer_at_once': true, 'keep_days': 30},
+    };
+    final a = _auth(s)..me = Me.fromJson({...Fixture('chats').json('/v1/me'), 'permissions': ['member.manage']});
     await t.pumpWidget(
       TaskiemApp(
         mode: TkMode.light,
@@ -778,10 +783,32 @@ void main() {
     expect(find.text('90 days'), findsOneWidget);
     expect(find.text('Learnt · ten times your usual sale'), findsOneWidget);
     expect(find.text('₦25,000'), findsOneWidget);
-    expect(find.text('58'), findsOneWidget, reason: '3,470 seconds: 58 minutes');
+    expect(find.textContaining(RegExp(r'^58.*of 300$')), findsOneWidget, reason: '3,470 seconds: 58 minutes');
     expect(find.text('612 voice notes · 4 people'), findsOneWidget);
     expect(find.text('Remind me in the evening'), findsOneWidget);
     await looks(t, 'voice-settings');
+    await t.ensureVisible(find.text('Keep recordings'));
+    await t.tap(find.text('Keep recordings'));
+    await t.pumpAndSettle();
+    expect(find.text('The words stay with the record as long as the record.'), findsOneWidget);
+    await looks(t, 'voice-settings-keep');
+    await t.tap(find.text('A year'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.puts.last, {'keep_days': 365});
+    expect(find.text('A year'), findsOneWidget);
+    await t.tap(find.text('A big figure waits'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Your own amount'));
+    await t.pumpAndSettle();
+    expect(find.text('Over it, a voice command waits for a tap'), findsOneWidget);
+    await t.enterText(find.byType(EditableText).last, '50000');
+    await t.pump();
+    await looks(t, 'voice-settings-amount');
+    await t.tap(find.text('Save'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.puts.last, {'big_figure_kobo': 5000000});
 
     await t.pumpWidget(const SizedBox());
   });
@@ -970,7 +997,7 @@ void main() {
       ...s.settings,
       'month': {'seconds': 18000, 'commands': 900, 'people': 4, 'limit_minutes': 300},
     };
-    final a = _auth(s);
+    final a = _auth(s)..me = Me.fromJson({...Fixture('chats').json('/v1/me'), 'permissions': ['member.manage']});
     await t.pumpWidget(
       TaskiemApp(
         mode: TkMode.light,
@@ -979,8 +1006,9 @@ void main() {
     );
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    expect(find.text('300 of 300'), findsOneWidget);
-    expect(find.text('This month\'s voice is used up'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^300.*of 300$')), findsOneWidget);
+    expect(find.text('Used up'), findsOneWidget);
+    expect(find.textContaining('What is said is still kept, in Questions'), findsOneWidget);
     await looks(t, 'voice-settings-over');
     await t.pumpWidget(const SizedBox());
   });
@@ -1335,7 +1363,8 @@ void main() {
     await t.tap(find.text('Names I listen for'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    expect(find.text('Your products · 42'), findsOneWidget);
+    expect(find.text('Your products'), findsOneWidget);
+    expect(find.text('42'), findsOneWidget);
     expect(find.text('Rice (bag)'), findsOneWidget);
     expect(find.text('+34'), findsOneWidget);
     expect(find.text('Tunde'), findsOneWidget);
@@ -1360,11 +1389,17 @@ void main() {
     await t.tap(find.text('Languages'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    expect(find.text('Ready · Always on'), findsOneWidget);
+    expect(find.text('Always on'), findsOneWidget);
+    expect(find.text('Ready'), findsNWidgets(2));
     expect(find.text('Pidgin'), findsOneWidget);
     expect(find.text('Beta: more waits for you to check'), findsNWidgets(3));
     await looks(t, 'voice-languages');
-    await t.tap(find.bySemanticsLabel('Yoruba'));
+    await t.tap(find.text('I answer in'));
+    await t.pumpAndSettle();
+    await looks(t, 'voice-languages-answer');
+    await t.tap(find.bySemanticsLabel('Close').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Yorùbá'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(s.puts.last['languages'], ['pcm', 'yo']);
@@ -2409,8 +2444,10 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Names I listen for'), findsOneWidget);
     expect(find.text('Languages'), findsNothing);
-    expect(find.text('This month'), findsNothing);
-    expect(find.text('Minutes used'), findsNothing);
+    expect(find.text('Voice minutes this month'), findsNothing);
+    // Who does not manage the business reads how they stand, in words.
+    expect(find.text('Those who manage the business change these.'), findsOneWidget);
+    expect(find.text('On'), findsNWidgets(4));
     await looks(t, 'voice-settings-staff');
     await t.pumpWidget(const SizedBox());
   });

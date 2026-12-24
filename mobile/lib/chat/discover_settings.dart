@@ -9,31 +9,33 @@
 // suspended); why it shows without Chat; and the listing as customers see
 // it (`GET`/`PUT /v1/settings/discover`). Its pin on the map is not here
 // yet. Only for `storefront.manage`, as the web's: Settings lists it for
-// them alone (the server reads it for no one else).
+// them alone (the server reads it for no one else). In the open look
+// (docs/spec/mobile-app-look.md, "Settings and voice"): the listing on the
+// green; its hours sheet is also a place's (order_places.dart), in the calm
+// look there.
 
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../app/auth.dart';
-import '../kit/icon.dart' show TkIcon;
-import '../kit/forms.dart' show TkSwitch, TkSwitchRow;
+import '../kit/forms.dart' show TkSwitch;
+import '../kit/hours.dart' show tkHoursSummary, tkHoursWeek, tkWeekDays;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
-import 'cards.dart' show CardPill;
-import 'groups.dart' show pickOneOf;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/open_settings.dart' show TkEndWords, showTkPick;
+import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
-import '../screens/chat_link.dart' show hoursLines;
-import '../screens/settings_more.dart' show SettingsCard, SettingsNote, SettingsPage;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'door.dart' show BusinessFace;
 import 'explore.dart' show exploreCategoryNames;
 import 'my_chat.dart' show sayFailure;
-import 'words.dart' show CardTone;
 
 /// Why a listing that is on is not shown.
 String? discoverHiddenWords(String? hidden) => switch (hidden) {
@@ -43,10 +45,17 @@ String? discoverHiddenWords(String? hidden) => switch (hidden) {
   _ => null,
 };
 
-/// Why a listing shows without its Chat button.
+/// The same in a few words, over [discoverHiddenWords].
+String _hiddenTitle(String? hidden) => switch (hidden) {
+  'removed' => 'Taken out of Discover',
+  'reported' => 'Hidden while it is looked at',
+  _ => 'Hidden with your shop page',
+};
+
+/// Why a listing shows without its Chat button, under those words.
 String? discoverChatOffWords(String? off) => switch (off) {
-  'orders_off' => 'Your Orders area is off, so your listing shows without Chat.',
-  'chats_off' => 'You aren’t taking chats in the app, so your listing shows without Chat.',
+  'orders_off' => 'Your Orders area is off.',
+  'chats_off' => 'You aren’t taking chats in the app.',
   _ => null,
 };
 
@@ -130,8 +139,7 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
 
   Future<void> _category() async {
     final s = _s!;
-    // The app's own sheet of choices (groups.dart pickOneOf).
-    final pick = await pickOneOf(
+    final pick = await showTkPick<String>(
       context,
       title: 'Your category in Discover',
       value: s.category ?? '',
@@ -146,11 +154,13 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
   }
 
   Future<void> _areaSheet() async {
-    await showTkSheet<void>(
+    await showTkOpenSheet<void>(
       context,
       (sheet) => StatefulBuilder(
         builder: (ctx, set) => TkFormSheet(
           title: 'Area',
+          crumb: 'Discover',
+          fit: true,
           action: _busy ? 'Saving…' : 'Save',
           onAction: _busy
               ? null
@@ -160,9 +170,18 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
                   if (_areaError == null && sheet.mounted) Navigator.of(sheet).pop();
                   if (sheet.mounted) set(() {});
                 },
+          second: 'Cancel',
+          secondUnder: true,
+          onSecond: () => Navigator.of(sheet).pop(),
           children: [
-            TkKitField(label: 'Where customers find you', child: TkTextBox(controller: _area, max: 80, hint: _s?.listing.area ?? 'Yaba')),
-            if (_areaError != null) TkErrorBox(_areaError!),
+            tkOnLine(
+              TkKitField(
+                label: 'Where customers find you',
+                error: _areaError,
+                hint: 'Empty: your shop’s own area.',
+                child: TkTextBox(controller: _area, max: 80, hint: _s?.listing.area ?? 'Yaba'),
+              ),
+            ),
           ],
         ),
       ),
@@ -171,89 +190,105 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
 
   Future<void> _hours() async {
     final s = _s!;
-    final hours = await showTkSheet<Map<String, dynamic>>(context, (_) => DiscoverHoursSheet(hours: s.hours ?? s.listing.hours));
+    final hours = await showTkOpenSheet<Map<String, dynamic>>(context, (_) => DiscoverHoursSheet(hours: s.hours ?? s.listing.hours));
     if (hours != null && mounted) await _put(PutDiscoverSettingsRequest(hours: hours));
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final s = _s;
-    return SettingsPage(
+    final workspace = s?.workspace == true;
+    // What to know, each with its icon; amber when customers see nothing.
+    Widget note(String icon, String title, String line, {bool wrong = false}) => Semantics(
+      liveRegion: true,
+      child: TkCallout(leading: TkSquare(icon, color: wrong ? look.orange : look.icon), title: title, sub: line, subLines: 8, color: wrong ? look.orange : look.icon),
+    );
+    return TkPageScreen(
       title: 'Discover',
+      backLabel: 'Back to Settings',
+      hero: s == null ? null : _Listing(s: s),
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (s == null && _error == null) const TkLoading(label: 'Loading your listing…'),
         if (s != null) ...[
-          _Preview(s: s),
-          SettingsCard(
-            title: 'Discover',
+          if (discoverHiddenWords(s.hidden) != null)
+            note('b-alert', _hiddenTitle(s.hidden), [discoverHiddenWords(s.hidden)!, if ((s.removedNote ?? '').isNotEmpty) '“${s.removedNote}”'].join(' '), wrong: true),
+          if (discoverChatOffWords(s.chatOff) != null) note('b-chat', 'Shows without Chat', discoverChatOffWords(s.chatOff)!),
+          // A suggestion: the listing is shown without these.
+          if (s.listed && (s.missingLine ?? '').isNotEmpty) note('b-plus', _missing(s.missingLine!).$1, _missing(s.missingLine!).$2),
+          TkSection(
+            inset: 56,
             children: [
-              TkSwitchRow(
-                label: 'Found by the public in the Taskiem app',
-                hint: s.workspace == true
-                    ? 'A workflows workspace isn’t listed in Discover.'
-                    : 'Customers find you here and chat with you',
-                on: s.listed,
-                onChanged: _busy || s.workspace == true ? null : (v) => _put(PutDiscoverSettingsRequest(listed: v)),
-              ),
-              if (s.chosen != null && s.workspace != true)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TkLinkButton(
-                    label: s.default_ ? 'Use the default: on while you’re found in Explore' : 'Use the default: off while you aren’t found in Explore',
-                    onPressed: _busy ? null : () => _put(const PutDiscoverSettingsRequest(default_: true)),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TkListRow(
+                    title: 'Found by the public in the Taskiem app',
+                    titleLines: 3,
+                    sub: workspace ? 'A workflows workspace isn’t listed in Discover.' : 'Customers find you here and chat with you',
+                    subLines: 3,
+                    icon: 'b-search',
+                    trailing: TkSwitch(label: 'Found by the public in the Taskiem app', on: s.listed, onChanged: _busy || workspace ? null : (v) => _put(PutDiscoverSettingsRequest(listed: v))),
+                    onTap: _busy || workspace ? null : () => _put(PutDiscoverSettingsRequest(listed: !s.listed)),
                   ),
-                ),
+                  if (s.chosen != null && !workspace)
+                    Padding(
+                      // Under the row's own words.
+                      padding: const EdgeInsets.only(left: 48, right: 4),
+                      child: TkWordsLine(
+                        TkInWords(
+                          label: s.default_ ? 'Use the default: on while you’re found in Explore' : 'Use the default: off while you aren’t found in Explore',
+                          size: 15,
+                          flush: true,
+                          onTap: _busy ? null : () => _put(const PutDiscoverSettingsRequest(default_: true)),
+                        ),
+                        top: 4,
+                        bottom: 8,
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
-          if (s.listed && (s.missingLine ?? '').isNotEmpty)
-            // A suggestion: the listing is shown without these.
-            _Note(words: s.missingLine!, colour: look.teal, icon: 'b-plus'),
-          if (discoverHiddenWords(s.hidden) != null)
-            _Note(words: [discoverHiddenWords(s.hidden)!, if ((s.removedNote ?? '').isNotEmpty) '“${s.removedNote}”'].join(' '), colour: look.red, icon: 'b-x-ring'),
-          if (discoverChatOffWords(s.chatOff) != null) _Note(words: discoverChatOffWords(s.chatOff)!, colour: look.blue, icon: 'b-chat'),
-          if (s.workspace != true)
+          if (!workspace)
             TkSection(
-              title: 'Your listing',
+              title: 'What it says',
               inset: 56,
               children: [
-                TkListRow(
-                  title: 'Category',
-                  sub: _categoryWords(s),
-                  icon: 'b-bag',
-                  square: s.missing.contains('category') ? look.orange : look.teal,
-                  onTap: _busy ? null : _category,
-                ),
-                TkListRow(
-                  title: 'Opening hours',
-                  sub: _hoursWords(s),
-                  icon: 'b-clock',
-                  square: s.missing.contains('hours') ? look.orange : look.blue,
-                  onTap: _busy ? null : _hours,
-                ),
+                TkListRow(title: 'Category', sub: _categoryWords(s), subLines: 2, icon: 'b-tag', trailing: const TkGoes(), onTap: _busy ? null : _category),
+                TkListRow(title: 'Opening hours', sub: _hoursWords(s), subLines: 3, icon: 'b-clock', trailing: const TkGoes(), onTap: _busy ? null : _hours),
                 if (s.hours != null)
-                  TkListRow(title: 'Use your shop’s hours', icon: 'b-store', square: look.violet, onTap: _busy ? null : () => _put(const PutDiscoverSettingsRequest(clearHours: true))),
-              ],
-            ),
-          // As drawn (21 December 2026): the area a row like the others,
-          // its box on its own sheet; never "Empty: …" under an empty box.
-          if (s.workspace != true)
-            TkSection(
-              children: [
+                  TkListRow(
+                    title: 'Use your shop’s hours',
+                    sub: 'In place of these',
+                    icon: 'b-store',
+                    trailing: TkEndWords('Use', ink: look.accent),
+                    onTap: _busy ? null : () => _put(const PutDiscoverSettingsRequest(clearHours: true)),
+                  ),
                 TkListRow(
                   title: 'Area',
                   sub: (s.area ?? '').isNotEmpty ? s.area! : ((s.listing.area ?? '').isEmpty ? 'Not set yet' : '${s.listing.area} · from your shop'),
+                  subLines: 2,
                   icon: 'b-pin',
+                  trailing: const TkGoes(),
                   onTap: _busy ? null : _areaSheet,
                 ),
               ],
             ),
-          if (s.missing.contains('photo')) const SettingsNote('Without a photo, customers see your initials. Your photo comes from your profile or your shop: add a logo there.'),
-
+          if (s.missing.contains('photo')) note('b-image', 'No photo yet', 'Without a photo, customers see your initials. Your photo comes from your profile or your shop: add a logo there.'),
         ],
       ],
     );
+  }
+
+  /// "Add your category so customers can see more.", the server's, as a few
+  /// words and the line under them.
+  static (String, String) _missing(String line) {
+    final at = line.indexOf(' so ');
+    return at < 0 ? (line, '') : (line.substring(0, at), 'So ${line.substring(at + 4)}');
   }
 
   String _categoryWords(DiscoverSettings s) {
@@ -263,95 +298,96 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
     return (s.category ?? '').isEmpty ? 'From my profile: $name' : name;
   }
 
+  /// The week in a line: "Mon to Sat, 08:00 to 18:30; Sun closed".
   String _hoursWords(DiscoverSettings s) {
-    final lines = hoursLines(s.hours ?? s.listing.hours);
-    final open = lines.where((l) => l.$2 != 'Closed').toList();
-    if (open.isEmpty) return 'Not set yet';
-    final first = '${open.first.$1} ${open.first.$2}';
-    final from = s.hours == null ? ' · from your shop' : '';
-    return open.length == 1 ? '$first$from' : '$first and ${open.length - 1} more days$from';
+    final week = tkHoursWeek(s.hours ?? s.listing.hours);
+    final line = tkHoursSummary(week).replaceAll('–', ' to ');
+    if (line.isEmpty) return 'Not set yet';
+    final shut = [for (var i = 0; i < 7; i++) if (week[i].closed) tkWeekDays[i]];
+    return '$line${shut.length == 1 ? '; ${shut.single} closed' : ''}${s.hours == null ? ' · from your shop' : ''}';
   }
 }
 
-/// A line of what to know, with its icon, on a card.
-class _Note extends StatelessWidget {
-  const _Note({required this.words, required this.colour, required this.icon});
-  final String words;
-  final Color colour;
-  final String icon;
-
-  // As the app's callout (TkCallout), calm: a quiet soft note with its grey
-  // line icon (red stays red), the words (all of them: a callout cuts at
-  // two lines).
-  @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
-    return Semantics(
-      liveRegion: true,
-      // Calm (21 December 2026): a quiet grey line with its icon, never a
-      // box (red only when the listing was taken out).
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TkIcon(icon, size: 18, color: colour == look.red ? TkTheme.tokens(context).danger : look.icon),
-            const SizedBox(width: 10),
-            Expanded(child: Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: colour == look.red ? TkTheme.tokens(context).danger : TkTheme.tokens(context).muted))),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The listing as customers see it in Discover.
-class _Preview extends StatelessWidget {
-  const _Preview({required this.s});
+/// On the green: the listing as customers see it in Discover (faint while it
+/// is hidden), and where it stands.
+class _Listing extends StatelessWidget {
+  const _Listing({required this.s});
   final DiscoverSettings s;
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final l = s.listing;
     final category = l.category == null ? null : exploreCategoryNames[l.category] ?? l.category;
     final now = discoverStanding(s);
-    return TkTopCard(
+    final small = tkText(size: 15, lineHeight: 1.4, color: TkPine.soft);
+    final ink = now.tag == 'Listed' ? tkLookOpenPine.limeInk : (now.tag == 'Off' ? TkPine.soft : TkPine.late);
+    Widget pill(String words) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        border: Border.all(color: TkPine.white.withValues(alpha: 0.28), width: 1.4),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(words, style: tkText(size: 14, weight: 600, lineHeight: 1.4, color: TkPine.white)),
+    );
+    final offers = [
+      if (l.canChat) 'Chat',
+      if (l.hasShop) 'Their shop',
+      if (l.hasBook) 'Book',
+      if (l.photos.isNotEmpty) l.photos.length == 1 ? '1 photo' : '${l.photos.length} photos',
+    ];
+    final where = [?category, if ((l.area ?? '').isNotEmpty) l.area!].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TkEyebrow('Your listing', color: look.limeInk, icon: 'b-search', trailing: now.tag),
-          const SizedBox(height: 12),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 10,
             children: [
-              BusinessFace(name: l.name, urls: l.photo?.urls, size: 52),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l.name, style: tkDisplay(size: 19, letterSpacing: -0.3, color: t.text)),
-                    if ((l.tagline ?? '').isNotEmpty) Text(l.tagline!, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13, color: t.muted)),
-                    Text([?category, if ((l.area ?? '').isNotEmpty) l.area!].join(' · '), style: tkText(size: 13, color: t.muted)),
-                  ],
-                ),
+              Text('Your listing', style: small),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: ink)),
+                  const SizedBox(width: 7),
+                  Flexible(child: Text(now.tag, style: small.merge(tkStandOut(ink)))),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              if (l.canChat) const CardPill('Chat', CardTone.plain),
-              if (l.hasShop) const CardPill('Their shop', CardTone.plain),
-              if (l.hasBook) const CardPill('Book', CardTone.plain),
-              if (l.photos.isNotEmpty) CardPill(l.photos.length == 1 ? '1 photo' : '${l.photos.length} photos', CardTone.plain),
-            ],
+          const SizedBox(height: 16),
+          Opacity(
+            opacity: s.hidden == null ? 1 : 0.6,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    ExcludeSemantics(child: BusinessFace(name: l.name, urls: l.photo?.urls, size: 66, letterSize: 22)),
+                    const SizedBox(width: 15),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l.name, style: tkOpenType(l.name, size: 23, lineHeight: 1.2, color: TkPine.white)),
+                          if ((l.tagline ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(l.tagline!, maxLines: 2, overflow: TextOverflow.ellipsis, style: small)),
+                          if (where.isNotEmpty) Text(where, style: small),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (offers.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 18), child: Wrap(spacing: 8, runSpacing: 8, children: [for (final o in offers) pill(o)])),
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
-          Text(now.line, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
+          Container(
+            margin: const EdgeInsets.only(top: 16),
+            padding: const EdgeInsets.only(top: 14),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: TkPine.white.withValues(alpha: 0.16)))),
+            child: Text(now.line, style: small),
+          ),
         ],
       ),
     );
@@ -451,7 +487,76 @@ class _DiscoverHoursSheetState extends State<DiscoverHoursSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen.on(context) ? _openSheet(context) : _calmSheet(context);
+
+  /// As drawn over Discover: a line between the days, each time typed on a
+  /// line of its own width.
+  Widget _openSheet(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final wide = MediaQuery.textScalerOf(context).scale(19) * 3.1;
+    Widget time(String said, TextEditingController c, String hint) => SizedBox(
+      width: wide,
+      child: MergeSemantics(child: Semantics(label: said, child: TkTextBox(controller: c, plain: true, hint: hint, max: 5))),
+    );
+    return TkFormSheet(
+      title: 'Opening hours',
+      crumb: widget.crumb,
+      wrong: _error,
+      action: 'Save',
+      onAction: _save,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
+      children: [
+        TkPanel(
+          inset: 12,
+          children: [
+            for (var i = 0; i < 7; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 13),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text(_days[i], style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: _open[i] ? t.text : t.muted))),
+                        Text(_open[i] ? 'Open' : 'Closed', style: tkText(size: 14, color: t.muted)),
+                        const SizedBox(width: 12),
+                        TkSwitch(label: '${_days[i]} open', on: _open[i], onChanged: (v) => setState(() => _open[i] = v)),
+                      ],
+                    ),
+                    if (_open[i]) ...[
+                      for (var k = 0; k < _openings[i].length; k++)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 11,
+                                children: [
+                                  time('${_days[i]} ${k == 0 ? 'opens' : 'opens again'}', _openings[i][k].from, '09:00'),
+                                  Text('to', style: tkText(size: 14, color: t.muted)),
+                                  time('${_days[i]} closes', _openings[i][k].to, '18:00'),
+                                ],
+                              ),
+                            ),
+                            if (_openings[i].length > 1) TkHeadButton(icon: 'b-x', label: 'Take away ${_days[i]}’s opening ${k + 1}', onTap: () => _remove(i, k)),
+                          ],
+                        ),
+                      if (_openings[i].length < _most)
+                        TkWordsLine(TkInWords(label: 'Add an opening', semantics: 'Add an opening on ${_days[i]}', size: 15, flush: true, onTap: () => _add(i)), top: 13, bottom: 4),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        ),
+        const TkQuiet('A day can open more than once, as with a break at midday.'),
+      ],
+    );
+  }
+
+  Widget _calmSheet(BuildContext context) {
     final t = TkTheme.tokens(context);
     return TkFormSheet(
       title: 'Opening hours',

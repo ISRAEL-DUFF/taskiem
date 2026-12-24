@@ -336,7 +336,10 @@ class TkAnswers extends StatelessWidget {
 /// Words shown as grey pills that wrap, none to tap (the names Voice
 /// listens for): [more] adds a muted "+N" for those not shown.
 class TkPills extends StatelessWidget {
-  const TkPills({super.key, required this.words, this.more = 0, this.label});
+  const TkPills({super.key, required this.words, this.more = 0, this.label, this.lined = false});
+
+  /// The open look's settings: a line round each, not a soft ground.
+  final bool lined;
 
   final List<String> words;
 
@@ -349,7 +352,13 @@ class TkPills extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    Widget pill(String w, Color ink) => Container(
+    Widget pill(String w, Color ink, {bool more = false}) => lined
+        ? Container(
+            padding: EdgeInsets.symmetric(horizontal: more ? 4 : 15, vertical: 8),
+            decoration: more ? null : BoxDecoration(border: Border.all(color: tkOpenEdge(context), width: 1.3), borderRadius: BorderRadius.circular(999)),
+            child: Text(w, style: tkText(size: 15, weight: 500, lineHeight: 1.3, color: ink)),
+          )
+        : Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
       child: Text(w, style: tkText(size: 14, lineHeight: 1.25, color: ink)),
@@ -360,11 +369,11 @@ class TkPills extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
         child: Wrap(
-          spacing: 7,
-          runSpacing: 7,
+          spacing: lined ? 9 : 7,
+          runSpacing: lined ? 9 : 7,
           children: [
             for (final w in words) pill(w, t.text),
-            if (more > 0) Semantics(label: '$more more', excludeSemantics: true, child: pill('+$more', t.muted)),
+            if (more > 0) Semantics(label: '$more more', excludeSemantics: true, child: pill('+$more', t.muted, more: true)),
           ],
         ),
       ),

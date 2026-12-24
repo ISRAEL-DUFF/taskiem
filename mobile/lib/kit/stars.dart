@@ -9,8 +9,11 @@ import 'package:flutter/widgets.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'look.dart' show tkTabular;
-import 'open.dart' show TkOpen;
+import 'open.dart' show TkOpen, TkPine, tkOpenEdge;
 import 'kit.dart' show TkPress;
+
+/// A star on the green, in either theme (the dark theme's own).
+const _onPine = Color(0xFFF5B82E);
 
 /// "4.7": an average as the stars' line says it.
 String tkStarsWords(double avg) => avg.toStringAsFixed(1);
@@ -21,7 +24,10 @@ String tkStarCount(int n) => n == 1 ? '1 star' : '$n stars';
 /// Five stars showing [value] (rounded to whole stars), the rest soft.
 /// Seen only: the words beside them say the figure.
 class TkStars extends StatelessWidget {
-  const TkStars({super.key, required this.value, this.size = 13, this.gap = 1});
+  const TkStars({super.key, required this.value, this.size = 13, this.gap = 1, this.pine = false});
+
+  /// On a page's green: the brighter star, the ones not given faint white.
+  final bool pine;
   final double value;
   final double size;
   final double gap;
@@ -30,6 +36,9 @@ class TkStars extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final on = value.round().clamp(0, 5);
+    final ink = pine ? _onPine : t.star;
+    // The open look: a star not given is grey, not a pale one.
+    final rest = pine ? TkPine.white.withValues(alpha: 0.22) : (TkOpen.on(context) ? tkOpenEdge(context) : t.star.withValues(alpha: 0.3));
     return ExcludeSemantics(
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -37,7 +46,7 @@ class TkStars extends StatelessWidget {
           for (var i = 0; i < 5; i++)
             Padding(
               padding: EdgeInsets.only(right: i < 4 ? gap : 0),
-              child: TkIcon('b-star', size: size, fill: true, color: i < on ? t.star : t.star.withValues(alpha: 0.3)),
+              child: TkIcon('b-star', size: size, fill: true, color: i < on ? ink : rest),
             ),
         ],
       ),

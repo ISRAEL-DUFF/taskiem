@@ -412,7 +412,7 @@ void main() {
     expect(find.byType(CustomerVoicePage), findsOneWidget);
     expect(find.text('Kept to play back'), findsOneWidget);
     expect(find.text('30 days'), findsOneWidget);
-    expect(find.text('Once, the first time: “Voice notes you send are kept 30 days so we can play them back.”'), findsOneWidget);
+    expect(find.text('Voice notes you send are kept 30 days so we can play them back.'), findsOneWidget);
     expect(find.text('Their own questions'), findsOneWidget);
     expect(find.text('Everything else'), findsOneWidget);
     expect(find.text('Comes to you, in words, with Play'), findsOneWidget);
@@ -426,7 +426,7 @@ void main() {
     await press(t, find.text('Kept to play back'));
     await press(t, find.text('90 days').last);
     expect(api.body(api.sent('PUT', '/v1/voice/settings').last), {'customers': {'keep_days': 90}});
-    expect(find.text('Once, the first time: “Voice notes you send are kept 90 days so we can play them back.”'), findsOneWidget);
+    expect(find.text('Voice notes you send are kept 90 days so we can play them back.'), findsOneWidget);
     await press(t, find.bySemanticsLabel('Back to voice').first);
     expect(find.text('Kept to play back · all come to you'), findsOneWidget);
   });
@@ -438,7 +438,8 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.dark, home: CustomerVoicePage(auth: api.auth(personal: false))));
     await settle(t);
     expect(find.text('90 days'), findsOneWidget);
-    await press(t, find.bySemanticsLabel('Answer their own questions at once'));
+    expect(find.text('On'), findsOneWidget);
+    await press(t, find.text('Their own questions'));
     expect(api.sent('PUT', '/v1/voice/settings'), isEmpty);
   });
 }

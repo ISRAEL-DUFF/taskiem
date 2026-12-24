@@ -220,11 +220,25 @@ void main() {
 
     await press(t, find.bySemanticsLabel('Report this rating').last);
     expect(find.text('Why report it?'), findsOneWidget);
+    await looks(t, 'business-ratings-report');
     await press(t, find.text('Spam or fake'));
     expect(api.body(api.sent('POST', '/v1/ratings/r2/report').single), {'reason': 'Spam or fake'});
     expect(find.text('Reported. Hidden while Taskiem looks at it'), findsOneWidget);
     expect(find.text('Hidden while Taskiem looks at it'), findsOneWidget);
     expect(find.bySemanticsLabel('Report this rating'), findsOneWidget);
+    await looks(t, 'business-ratings-reported');
+    await drain(t);
+  });
+
+  testWidgets('A business no one has rated: said, and how ratings work', (t) async {
+    phone(t);
+    final api = Api();
+    api.routes['GET /v1/ratings'] = (_) => {'rating_avg': null, 'rating_count': 0, 'ratings': <Object>[]};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: RatingsPage(auth: api.auth(personal: false, permissions: ['storefront.manage']))));
+    await settle(t);
+    expect(find.text('No ratings yet'), findsOneWidget);
+    expect(find.text('Only people who bought'), findsOneWidget);
+    await looks(t, 'business-ratings-none');
     await drain(t);
   });
 

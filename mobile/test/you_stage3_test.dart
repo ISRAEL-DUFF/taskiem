@@ -683,18 +683,32 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: DiscoverSettingsPage(auth: api.auth(permissions: ['storefront.manage'], personal: false))));
     await settle(t);
-    expect(find.text('Add your category so customers can see more.'), findsOneWidget);
-    expect(find.text('Your Orders area is off, so your listing shows without Chat.'), findsOneWidget);
+    expect(find.text('Add your category'), findsOneWidget);
+    expect(find.text('So customers can see more.'), findsOneWidget);
+    expect(find.text('Shows without Chat'), findsOneWidget);
+    expect(find.text('Your Orders area is off.'), findsOneWidget);
     expect(find.text('Their shop'), findsOneWidget, reason: 'the listing\'s preview');
     await looks(t, 'discover-settings');
 
     await press(t, find.text('Category'));
+    await looks(t, 'discover-category');
     await press(t, find.text('Food and drinks'));
     expect(api.body(api.sent('PUT', '/v1/settings/discover').last), {'category': 'food'});
     expect(find.text('Your listing is hidden while Taskiem’s moderators look at reports about it.'), findsOneWidget);
+    await looks(t, 'discover-settings-hidden');
 
+    await press(t, find.text('Area'));
+    await looks(t, 'discover-area');
+    await press(t, find.text('Cancel'));
     await press(t, find.text('Opening hours'));
     await press(t, find.bySemanticsLabel('Tuesday open'));
+    // A time that is none, said over Save; then put right.
+    final tuesday = find.descendant(of: find.bySemanticsLabel('Tuesday opens'), matching: find.byType(EditableText));
+    await t.enterText(tuesday, '9am');
+    await press(t, find.text('Save').last);
+    expect(find.textContaining('(Tuesday)'), findsOneWidget);
+    await looks(t, 'discover-hours');
+    await t.enterText(tuesday, '09:00');
     await press(t, find.text('Save').last);
     final hours = api.body(api.sent('PUT', '/v1/settings/discover').last)['hours'] as Map<String, dynamic>;
     expect((hours['days'] as List)[1], [
@@ -759,7 +773,7 @@ void main() {
     expect(hoursAfterMark('Closed now. Opens tomorrow at 09:00', false), 'Opens tomorrow at 09:00');
     expect(hoursAfterMark('Open 24 hours', true), 'Open 24 hours');
     expect(discoverHiddenWords('removed'), 'Taskiem’s moderators took your listing out of Discover.');
-    expect(discoverChatOffWords('chats_off'), 'You aren’t taking chats in the app, so your listing shows without Chat.');
+    expect(discoverChatOffWords('chats_off'), 'You aren’t taking chats in the app.');
     expect(discoverHiddenWords(null), isNull);
   });
 }

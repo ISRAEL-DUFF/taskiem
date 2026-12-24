@@ -24,8 +24,11 @@ const tkPineTeal = Color(0xFF7FD6BF);
 /// or another figure that is no money (15h 10m): what it is over it, a line
 /// under, then whatever comes after.
 class TkPineFigure extends StatelessWidget {
-  const TkPineFigure({super.key, required this.label, this.end = '', required this.figure, this.after = '', this.sub = '', this.semanticsLabel, this.children = const [], this.bottom = 26});
+  const TkPineFigure({super.key, required this.label, this.end = '', required this.figure, this.after = '', this.sub = '', this.semanticsLabel, this.children = const [], this.bottom = 26, this.endInk});
   final String label, end, figure, after, sub;
+
+  /// [end] in a colour of its own, bold: it wants a look (Used up).
+  final Color? endInk;
 
   /// What a screen reader hears the whole as.
   final String? semanticsLabel;
@@ -49,7 +52,7 @@ class TkPineFigure extends StatelessWidget {
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               spacing: 10,
-              children: [Text(label, style: small), if (end.isNotEmpty) Text(end, style: small)],
+              children: [Text(label, style: small), if (end.isNotEmpty) Text(end, style: endInk == null ? small : small.merge(tkStandOut(endInk!)))],
             ),
             const SizedBox(height: 4),
             FittedBox(

@@ -7,7 +7,10 @@
 // new link) and the customer chat settings.
 
 
+import 'dart:convert' show base64Decode;
+
 import 'package:flutter/widgets.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
 import 'package:taskiem/chat/pick_problem.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +29,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'my_chats_test.dart' show Api, answer, at, drain, press, settle, phone;
 import 'guidelines.dart';
+import 'looks.dart';
 import 'support.dart' show loadFonts;
 
 Map<String, dynamic> thread({bool stopped = false, bool blocked = false, bool typing = false, String offers = 'yes'}) => {
@@ -259,16 +263,16 @@ void main() {
 
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatLinkPage(auth: api.auth(permissions: const ['storefront.manage', 'order.handle'], personal: false))));
     await settle(t);
-    expect(find.text('https://app.taskiem.com/m/k7m2q9x4pz'), findsOneWidget);
+    expect(find.text('app.taskiem.com/m/k7m2q9x4pz'), findsOneWidget);
     expect(api.sent('GET', '/v1/customers/chat-link/qr'), hasLength(1));
     await press(t, find.text('Share'));
     expect(shared, ['Chat with Mama’s Kitchen on Taskiem: https://app.taskiem.com/m/k7m2q9x4pz']);
 
-    await press(t, find.text('Make a new link'));
+    await press(t, find.text('New link'));
     expect(find.textContaining('“This link no longer works” for 30 days'), findsOneWidget);
     await press(t, find.text('Make a new link').last);
     expect(api.sent('POST', '/v1/customers/chat-link'), hasLength(1));
-    expect(find.text('https://app.taskiem.com/m/n3wc0de456'), findsOneWidget);
+    expect(find.text('app.taskiem.com/m/n3wc0de456'), findsOneWidget);
 
     await press(t, find.bySemanticsLabel('Take chats in the Taskiem app').last);
     expect(api.body(api.sent('PUT', '/v1/customers/chat-settings').single), {'takes_chats': false});
@@ -281,6 +285,29 @@ void main() {
     expect(api.body(api.sent('PUT', '/v1/settings/customer-chats').single), {'closed_words': 'Closed for prayers. Back at 2pm.'});
     await press(t, find.bySemanticsLabel('Needs you').last);
     expect(api.body(api.sent('PUT', '/v1/settings/customer-chats').last), {'needs_you': false});
+    await drain(t);
+  });
+
+  testWidgets('Customer chats as drawn: the link and its QR code on the green, the switches, an offer', (t) async {
+    phone(t, 2200);
+    final api = Api();
+    api.routes['GET /v1/customers/chat-link'] = (_) => {
+      'code': 'k7m2q9x4pz',
+      'url': 'https://app.taskiem.com/m/k7m2q9x4pz',
+      'created_at': '2026-11-16T08:00:00Z',
+      'words': 'Chat with Mama’s Kitchen on Taskiem: https://app.taskiem.com/m/k7m2q9x4pz',
+      'qr': '/v1/customers/chat-link/qr',
+      'settings': {'takes_chats': true, 'storefront_button': 'both', 'link_in_updates': null, 'updates_link': false, 'link_whatsapp': true, 'own_number': '+2348035550101'},
+    };
+    api.routes['GET /v1/customers/chat-link/qr'] = (_) => http.Response.bytes(base64Decode(_qr), 200, headers: {'content-type': 'image/png'});
+    api.routes['GET /v1/settings/customer-chats'] = (_) => {'closed_reply': true, 'closed_words': '', 'needs_you': true, 'tell_owner': true};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatLinkPage(auth: api.auth(permissions: const ['storefront.manage', 'order.handle'], personal: false))));
+    await settle(t);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    await settle(t);
+    expect(find.bySemanticsLabel('QR code of your chat link, to print'), findsOneWidget);
+    await looks(t, 'customer-chats-link');
+    await expectPressable(t);
     await drain(t);
   });
 
@@ -298,7 +325,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatLinkPage(auth: api.auth(permissions: const ['order.handle'], personal: false))));
     await settle(t);
     expect(find.text('Share'), findsOneWidget);
-    expect(find.text('Make a new link'), findsNothing);
+    expect(find.text('New link'), findsNothing);
     expect(find.text('The owner, or someone who manages your shop, changes these.'), findsOneWidget);
     await expectPressable(t);
     await drain(t);
@@ -478,7 +505,7 @@ void main() {
     expect(toolsFor((_) => false).map((x) => x.key), isNot(contains('customers')));
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: Builder(builder: (context) => Center(child: TkButton(label: 'Open', onPressed: () => showCustomersSheet(context, auth))))));
     await press(t, find.text('Open'));
-    expect(find.text('https://app.taskiem.com/m/k7m2q9x4pz'), findsOneWidget);
+    expect(find.text('app.taskiem.com/m/k7m2q9x4pz'), findsOneWidget);
     await press(t, find.text('Share the link'));
     expect(shared, ['Chat with Mama’s Kitchen on Taskiem: https://app.taskiem.com/m/k7m2q9x4pz']);
     await t.enterText(find.byType(EditableText).last, 'Small chops, 20% off this weekend');
@@ -490,7 +517,9 @@ void main() {
     expect(sent, hasLength(2));
     expect(api.body(sent[1])['text'], 'Small chops, 20% off this weekend');
     expect(api.body(sent[1])['client_id'], api.body(sent[0])['client_id'], reason: 'one offer, however often pressed');
-    expect(find.textContaining('Sent to 12 customers. 3 skipped'), findsOneWidget);
+    expect(find.text('Sent to 12 customers'), findsOneWidget);
+    expect(find.textContaining('3 skipped'), findsOneWidget);
+    await looks(t, 'customers-sheet');
     await drain(t);
   });
 
@@ -507,7 +536,8 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatLinkPage(auth: api.auth(permissions: const ['storefront.manage', 'order.handle'], personal: false))));
     await settle(t);
-    expect(find.textContaining('Your Orders area is off'), findsOneWidget);
+    expect(find.text('Your Orders area is off'), findsOneWidget);
+    await looks(t, 'customer-chats-link-off');
     await press(t, find.bySemanticsLabel('Take chats in the Taskiem app').last);
     expect(api.sent('PUT', '/v1/customers/chat-settings'), isEmpty);
     await drain(t);
@@ -534,3 +564,7 @@ void main() {
     await drain(t);
   });
 }
+
+/// A real QR code of the link, as the server answers it.
+const _qr =
+    'iVBORw0KGgoAAAANSUhEUgAAAOgAAADoAQAAAADN0pXVAAABJUlEQVR42t2YQW7EMAwDh4v+/8vTg2zHaYHeyyyQw+ZEUCIpwjwqggjMC/jw1/Mfv34NtgDEBIQsxGnEu9BFyA0eLOT3+RrEkOSMczVezdreIbh1fx82icRItmT14T3s/vi18hvP+rIVK8X7G8zwOzK1rGj91zjP3sO8JtmVQBr53bBvneqd53EiPHkSfeSrEK/3MHvCtIKVeF/b62IXS/f3k0mR+ywK6LhSGuf5IxnIhmw7Gn1OqT6b40xjyEJMrf96hOrlv7145eo2tinZqc+DdsM9Tix2+u+kDW6Kn5luvo+uw2i6ne771ytLbp4t7idzSqxzNMXSe/B0Gp4Xvfp8heilVetYKu3rXuCz241Aox/tit3fJYCd+/ukymd1d+Low/sNtT3kFt/ow2UAAAAASUVORK5CYII=';
