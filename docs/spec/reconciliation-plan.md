@@ -1,6 +1,6 @@
 # Reconciliation: the design and the plan
 
-Date: 24 December 2026 · Status: **approved**; R0 is built, R1 is being built. The choices made are in [§8](#8-decisions-made).
+Date: 24 December 2026 · Status: **approved**; R0 and R1 are built (R1 not yet tried on a live account), R2 is being built. The choices made are in [§8](#8-decisions-made).
 
 What exists today is in [the money log](../money-log.md), [matching](../matching.md), [leaks](../leaks.md) and [POS terminals](../strategy/pos-terminals.md). This plan is about what is missing.
 
@@ -87,14 +87,16 @@ Nothing in the money log is changed or deleted. A payout is a record *about* ent
 
 The screen says which it was: "Paystack says" is not the same as "we worked it out".
 
-### 3.6 Finding it in the bank
+### 3.6 Finding it in the bank (optional)
+
+Only for a business that gives Taskiem a view of its bank (R3). Without one, the company's word stands (R1).
 
 A bank line is matched to a payout by its reference if it carries one, else by amount, day and the provider's name in the description.
 
 - **Paired by itself** only when the amount is exact (or the reference is), it is inside the window, and **no other** payout or line fits.
 - **Offered, never paired by itself,** when the amount differs, when two fit, when one line holds two payouts, or when one payout came in two parts.
 - A bank line that names a provider and fits no payout is not left as unexplained income: it is held as "a payout from OPay we have no sales for", which usually means **Taskiem missed sales**.
-- With no view of the bank, a payout stops at **"paid out; we cannot see your bank"**. It is never shown as arrived.
+- With no view of the bank, a payout is said in the company's words: **"Paystack paid this to your bank"**, never "it arrived".
 
 ### 3.7 What can be wrong, and what the owner is told
 
@@ -149,42 +151,61 @@ Each phase is useful by itself and ends with a test an owner would recognise.
 - Cash withdrawals at a terminal are a kind of their own: cash out of the till, with only the charge as income.
 - **Done when:** a shop with POS sales and its bank statement for the same week sees its income once.
 
-### R1. Money accounts, and payouts matched to the bank
+### R1. What the payment company paid you
 
-- Money accounts, payouts, payout lines and arrivals (§3.4), pairing (§3.6), the states and their leaks (§3.7), the working-day calendar.
-- **Paystack first**, end to end. It is the best evidence (§3.5, first kind), any business can open an account, and it needs no agreement with a partner.
-- **Done when:** the example in §3.2 comes out right in all four cases, and an undo puts everything back.
+**Changed by the founder, 24 December 2026.** The first plan looked for every payout in a bank statement. A Nigerian business can rarely get one easily, and asking for it would keep most shops out. So:
 
-**How it is built**, one step at a time:
+1. **The payment company's word is the answer.** "Paystack paid ₦98,200 to your bank on 22 December." Nothing is asked for, and nobody is nagged for a statement.
+2. **One tap when it is wrong.** "I didn't get this" keeps the payout under Leaks and gives the owner the words to send the company, with the payout's number and a request for the bank's session ID.
+3. **The bank is a second check for those who want one** (an accountant, mostly): R3.
+4. **The other companies come before the bank**: R2 before R3.
+
+What this cannot see: a customer's transfer straight into the shop's own bank account, which no payment company hears of. The better answer there is an account number for each customer from a connected company (built), not a statement.
+
+**Built for Paystack, 24 December 2026.** Not yet tried on a live account (F).
 
 | Step | What | State |
 | --- | --- | --- |
-| 1 | The Paystack connection reads its payouts and the payments in each (`list_settlements`, `settlement_payments`) | Built, 24 December 2026 |
-| 2 | Taskiem keeps them: read back every few hours over an overlapping window, each payout once, its payments joined to the money log by reference | Next |
-| 3 | Each payout checked against its sales: missing, charged too much, taken back | |
-| 4 | Each payout found in the bank statement, paired when certain, offered when not, undone when wrong | |
-| 5 | Late, short and overcharged become leaks; the working-day calendar | |
-| 6 | The web, the app and the chat | |
+| 1 | The connection reads its payouts and the payments in each (`list_settlements`, `settlement_payments`) | Built |
+| 2 | Taskiem keeps them (`engine/settlements`): read every 3 hours, 60 days back at first and then the last 21, each payout once, its payments joined to the money log by reference. A payout is a record about sales already counted, never money in | Built |
+| 3 | Each payout against its sales: the charge, what else was taken off, payments Taskiem never heard of, a sale left out | Built |
+| 4 | "I didn't get this", and "It has arrived" to take it back (`invoice.manage`, audited) | Built |
+| 5 | Leaks: a payout late or failed, one that did not arrive, a sale in no payout; working days with public holidays | Built ([leaks](../leaks.md)) |
+| 6 | Money › Paid to your bank on the web (`MoneyPayouts.tsx`) and in the app (`payouts_page.dart`), with the last payout and what is still held on the Money page | Built |
+| 7 | Asked in the chat ("has Paystack paid me?") | Not built |
+
+**What the page says, and does not.** A payout is *Paid* only when the company says so. *Late* is one a whole working day past the company's own date, or one it says failed. A status the company has not explained is "Not known yet". Money in no payout yet is **still held**, never late.
+
+- **Done when:** a shop sees each payout with its sales, and an owner who did not get one can say so and has the words to send. An undo puts everything back.
 
 **What was learned about Paystack** (24 December 2026):
 
 - Its reference has two calls: the settlements, and the payments in one. The fields read (`total_processed`, `total_fees`, `effective_amount`, `status`, `settlement_date`) are named by a published client (pypaystack2); Paystack's own pages refuse automated reading. **To confirm on a live account:** that `effective_amount` is what reaches the bank, the words `status` takes, and whether the path ends in `/transactions` (its reference) or `/transaction` (its SDK); both are tried, and a status not known is never taken as paid.
-- No field names the bank account paid. The owner says which account Paystack pays into.
+- No field names the bank account paid.
 - Automatic payouts arrive the next working day in Nigeria ([Paystack support](https://support.paystack.com/en/articles/2123586)).
 - A business can choose [manual payouts](https://support.paystack.com/hc/en-us/articles/11399428430108-Manual-payouts) and leave its money with Paystack. So a sale in no payout yet is **held by Paystack**, never late: only a payout Paystack says it made can be late.
 - Shares of a payment that go to subaccounts are other people's money and are left out.
 
-### R2. Every connected provider's payouts
+### R2. Every connected company's payouts
 
-- A `settlement` event and a `list_settlements` capability, so any provider joins by its manifest: Flutterwave, Monnify, then OPay by payment.
-- Moniepoint and OPay as "the provider is the bank" (§3.3).
+| Company | How its payouts are known | State |
+| --- | --- | --- |
+| Flutterwave | Listed, with the payments in each. A payout can go to the business's **balance with Flutterwave** instead of its bank (`destination`): the page says so, and does not offer "I didn't get this" for it | Built, 24 December 2026 |
+| Monnify (Moniepoint's gateway) | Told: its settlement notice makes the payout (`settlement.paid`), then the payments in it are read by its reference. No list of payouts was found, and a notice can be missed, so nothing is said of what Monnify still holds or left out. The shop must point Monnify's Settlement URL at Taskiem | Built, 24 December 2026 |
+| OPay | By payment | Not built |
+| Moniepoint and OPay terminals | "The provider is the bank" (§3.3): each sale's amount against what landed | Not built |
+
+- To confirm on live accounts: Flutterwave's status words, and that `autowallet` is its balance; that Monnify's `settlementReference` finds the payments, and that its amount is what reaches the bank.
 - The gaps in what is heard: OPay Checkout's callback, and Interswitch, Remita and Lenco.
-- **Done when:** each provider's payouts show with how they are known.
+- **Done when:** each company's payouts show with how they are known.
 
-### R3. Seeing the bank
+### R3. Seeing the bank, for those who want it
+
+Optional: nothing before it needs a statement, and no shop is asked for one.
 
 - Statements as **Excel and PDF**, not only CSV; ready-made column layouts for the main banks, Moniepoint and OPay, so nobody matches columns.
 - The running balance is checked line by line. A gap or a missing page is refused with the dates to upload.
+- Payouts found in the bank by the rules of §3.6: paired when certain, offered when not, undone when wrong.
 - Mono: link a bank once, and lines arrive each day. First confirm coverage of business accounts, and the price.
 - **Done when:** a real statement from each of the six banks our first shops use goes in unaided, and a statement with a page removed is caught.
 
@@ -223,9 +244,9 @@ If Moniepoint does not report card sales, Moniepoint becomes a statement source,
 
 ## 6. The order, and why
 
-**R0 → R1 → R3 → R2 → R4 → R5 → R6**, with F throughout.
+**R0 → R1 → R2 → R3 → R4 → R5 → R6**, with F throughout.
 
-R0 is first because wrong income is worse than missing features. R3 comes before R2 because a payout cannot be shown to have arrived without the bank, whichever provider sent it. R5 waits for R4 because a page that says "nothing is missing" must be able to prove it.
+R0 is first because wrong income is worse than missing features. R2 comes before R3 because the company's word is the answer for most shops, and few can get a bank statement easily (the founder, 24 December 2026). R5 waits for R4 because a page that says "nothing is missing" must be able to prove it.
 
 ## 7. How we will know it is right
 
@@ -235,15 +256,16 @@ R0 is first because wrong income is worse than missing features. R3 comes before
 
 ## 8. Decisions made
 
-The founder approved every recommendation on 24 December 2026.
+The founder approved every recommendation on 24 December 2026, and the same day changed R1 so that no bank statement is needed (R1, decision 6).
 
 | # | Question | Decided |
 | --- | --- | --- |
-| 1 | May Taskiem pair a payout with its bank line by itself? | Yes, only when certain (§3.6), always undoable, with a switch |
-| 2 | When is a payout late? | One working day after the provider's usual day; the owner can change it |
+| 1 | May Taskiem pair a payout with its bank line by itself? (R3 only) | Yes, only when certain (§3.6), always undoable, with a switch |
+| 2 | When is a payout late? | When a whole working day has passed after the day the company itself gave, or when it says the payout failed |
 | 3 | Which provider first? | Paystack, while Moniepoint's real account is found |
 | 4 | Who pays for Mono, if its coverage is good enough? | Decide after R3's statements, with its price known |
 | 5 | Are withdrawals at a terminal shown to every shop? | Only to shops that have them |
+| 6 | Must a payout be found in the bank? | No. The company's word is enough; the owner says when it is wrong. The bank is an optional second check |
 
 ## 9. Not in this plan
 

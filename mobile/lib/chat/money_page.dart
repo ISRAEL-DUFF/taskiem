@@ -40,6 +40,7 @@ import 'attachments.dart' show handOffFile;
 import 'bills_page.dart' show BillsPage;
 import 'invoice_match.dart' show InvoiceMatchPage, channelWords, unmatchedPath;
 import 'labels_page.dart' show LabelsPage;
+import 'payouts_page.dart' show PaidOutSection, PayoutPage, PayoutsPage, payoutsPath;
 import 'settlements.dart' show MoneyMoved, TerminalsSection;
 import 'spending.dart' show SpendingCard;
 import 'things_page.dart' show ThingsPage, thingsOnly;
@@ -298,6 +299,9 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
   /// Payouts of sales that may be counted twice, asked on To match.
   Map<String, dynamic>? _twice;
 
+  /// What payment companies paid to the bank, and still hold.
+  Map<String, dynamic>? _payouts;
+
   int _asked = 0;
 
   /// The period's last few transactions (Recent), as a bank app's home.
@@ -377,6 +381,21 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
     } on Object {
       // Nothing waiting, as far as is known.
     }
+    await _loadPayouts();
+  }
+
+  Future<void> _loadPayouts() async {
+    try {
+      final r = (await widget.auth.transport.send('GET', payoutsPath) as Map).cast<String, dynamic>();
+      if (mounted) setState(() => _payouts = r);
+    } on Object {
+      // No payouts shown; the rest of the page stands.
+    }
+  }
+
+  Future<void> _openPayouts(Widget page) async {
+    await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page));
+    if (mounted) await _loadPayouts();
   }
 
   void _choose(String v) {
@@ -562,6 +581,14 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               ),
           ],
         ),
+        // What the payment companies paid to the bank, on their own word
+        // (docs/spec/reconciliation-plan.md, R1).
+        if (_payouts case final Map<String, dynamic> x when _maps(x['settlements']).isNotEmpty || _maps(x['held']).isNotEmpty)
+          PaidOutSection(
+            payouts: x,
+            onOpen: (id) => _openPayouts(PayoutPage(auth: widget.auth, id: id, now: widget.now, backLabel: 'Back to Money')),
+            onAll: () => _openPayouts(PayoutsPage(auth: widget.auth, now: widget.now)),
+          ),
         if (s != null && _int(s['in_settled_kobo']) > 0 && channels.any((c) => _int(c['in_settled_kobo']) > 0))
           () {
             final total = _int(s['in_settled_kobo']);
@@ -658,7 +685,8 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
           tiles: [
             (icon: 'b-receipt', label: 'Invoices', badge: 0, onTap: () => _push(context, InvoicesPage(auth: widget.auth, backLabel: 'Back to Money')), semantics: null),
             (icon: 'b-receipt', label: 'Bills', badge: 0, onTap: () => _push(context, BillsPage(auth: widget.auth, backLabel: 'Back to Money', now: widget.now)), semantics: null),
-            (icon: 'b-bank', label: 'Bank statement', badge: 0, onTap: () => _push(context, MoneyStatementsPage(auth: widget.auth)), semantics: null),
+            (icon: 'b-bank', label: 'Payouts', badge: 0, onTap: () => _openPayouts(PayoutsPage(auth: widget.auth, now: widget.now)), semantics: null),
+            (icon: 'b-file', label: 'Bank statement', badge: 0, onTap: () => _push(context, MoneyStatementsPage(auth: widget.auth)), semantics: null),
             (icon: 'b-cash', label: 'Cash and expenses', badge: 0, onTap: () => _push(context, MoneyEntriesPage(auth: widget.auth)), semantics: null),
             (icon: 'b-card', label: 'Fees', badge: 0, onTap: () => _push(context, MoneyFeesPage(auth: widget.auth)), semantics: null),
             if (widget.auth.can('table.read')) (icon: 'b-hash', label: 'Things we have', badge: 0, onTap: () => _push(context, ThingsPage(auth: widget.auth)), semantics: null),

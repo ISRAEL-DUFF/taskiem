@@ -58,6 +58,19 @@ A purchase of airtime, data, electricity or TV ([bills](spec/bills-airtime.md)) 
 - **A payout of sales is not new money.** When a POS or payment company sends the day's sales to the bank, the sales were counted as customers paid. The statement's line is explained as **A payout of our sales** ([matching](matching.md#money-that-is-not-for-an-invoice)) and shown apart as **Payouts of your sales**. A terminal or service that is not connected has no sales in the log: its payout is then the only record of them and stays money in.
 - **Terminals by name.** The Overview's **By terminal** totals each terminal's sales, withdrawals and fees in the period. Someone with `invoice.manage` gives a terminal a name, such as *Counter 1* (`PUT /v1/money/terminals`, audited).
 
+## Payouts to the business's bank
+
+Payment companies hold what customers paid and send it to the business's bank in payouts. Taskiem keeps each one, following the [reconciliation plan](spec/reconciliation-plan.md) (R1 and R2), and shows it on **Money › Paid to your bank**. The company's word is the answer; no bank statement is asked for.
+
+- **Never money in.** The sales in a payout were counted when customers paid. A payout is kept beside the log (`money_settlements`, `money_settlement_payments`), not in it.
+- **How it is known.** Paystack and Flutterwave are asked every 3 hours. Monnify tells Taskiem of each one as it is paid, if its Settlement URL points here.
+- **What a payout says:** when, how much customers paid, the company's charges, what else was taken off, its number, and the sales in it. A payment in it that the log never heard of is counted: "1 payment in it is not in your records".
+- **Where it went.** Flutterwave can pay into the business's balance with it; the page then says "your Flutterwave balance", not the bank.
+- **I didn't get this.** Someone with `invoice.manage` says a payout did not arrive. It is a [leak](leaks.md) until they say it has, and the page gives the words to send the company. Both are audited.
+- **Still held.** Payments in no payout yet, before charges, for the companies that list their payouts.
+
+API: `GET /v1/money/settlements` (`before` for older), `GET /v1/money/settlements/{id}`, `POST /v1/money/settlements/{id}/missing` with `{"missing": true}`. People with `invoice.read` can see them. Public holidays announced late are set by the operator ([`TASKIEM_PUBLIC_HOLIDAYS`](operations.md)).
+
 ## Where to see it
 
 The log is copied to a data table named `money_log`, a [kept table](data-tables.md#kept-tables): it can be read, searched and exported like any table, and read by workflows and templates, but no person or workflow can add, change or delete its rows through Taskiem. Copying happens within a minute of the entry being recorded; a business without data tables yet keeps its entries until it has them.

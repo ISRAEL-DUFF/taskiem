@@ -98,7 +98,7 @@ export function MoneyPayouts() {
           {d.sources.length === 0 ? "Connect Paystack, Flutterwave or Moniepoint, and each payout to your bank shows here, with the sales in it." : "No payouts yet. Each one shows here when it is made."}
         </EmptyState>
       )}
-      {read && <p className="hint">Read {fmtTime(read)}.</p>}
+      {read && <p className="hint">Last checked: {fmtTime(read)}</p>}
     </>
   );
 }

@@ -12,6 +12,9 @@ A leak is money a business may be losing: money that came in and belongs to noth
 | **Overpaid** | Money paid into the account number Taskiem gave for an invoice beyond what was due on it (paid twice, or too much): the invoice counts only what was due and the rest is kept as the customer's credit ([matching](matching.md#more-than-is-due)), listed here while any of it is unused. Also an invoice that counted more than its total before invoices took only what is due | The excess |
 | **Paid after it was voided** | Money paid into an account number Taskiem gave for an invoice that was then voided | The payment |
 | **Fee above the agreed rate** | A payment whose fee is above the rate the owner set for its connection | The difference |
+| **Payout late or failed** | A payment company's payout a whole working day past the day it gave, that it does not say it has paid; or one it says failed ([payouts](money-log.md#payouts-to-the-businesss-bank)) | The payout |
+| **Payout did not arrive** | A payout the company says it paid to the bank, and someone here said "I didn't get this" | The payout |
+| **Sale not paid out** | A payment through a company that lists its payouts, in none of them, though payments more than 5 days newer were paid out | The payment |
 | **Cash a rider owes** | Cash a rider took at the door and has not handed in, above the business's limit ([dispatch](dispatch.md#paying-at-the-door)) | What they owe |
 | **Sold more than the stock** | A sale of more of an item than the stock held ([stock](stock.md#counts-shrinkage-and-leaks)) | What was sold beyond it, at cost |
 | **Stock below zero** | An item's count went below zero in the catalogue table (a hand edit) | The count below zero, at cost |
@@ -39,7 +42,7 @@ A leak whose cause goes away before anyone closes it closes itself as **resolved
 
 ## Agreed fees
 
-Under the Money pages, the owner sets the fee agreed with each connection: a percent of the amount, plus a flat fee, up to a cap. A payment whose fee is above that rate is a leak for the difference. Payment services report fees only on some events, so a missing fee is not a leak.
+Under the Money pages, the owner sets the fee agreed with each connection: a percent of the amount, plus a flat fee, up to a cap. A payment whose fee is above that rate is a leak for the difference. Payment services report fees only on some events, so a missing fee is not a leak. Where the payment's own message has none, the fee in the company's payout is read.
 
 ## API
 
@@ -47,5 +50,5 @@ Under the Money pages, the owner sets the fee agreed with each connection: a per
 
 ## Not yet
 
-- Short or late settlement, and a customer debited while the business was never credited: these need each payment service's settlement report, rail by rail.
+- A customer debited while the business was never credited.
 - Leaks are not sent in chat; the daily summary (T7) will include the ones opened.
