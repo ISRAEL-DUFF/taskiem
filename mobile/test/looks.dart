@@ -13,19 +13,26 @@
 //
 //   flutter test --update-goldens test/today_tab_test.dart
 //
+// The pictures are lossless WebP: a third of the size of PNG and the same to
+// the pixel. Every version of a picture stays in the repository's history,
+// so one that has not changed is left as it is, not written again.
+//
 // Pictures are compared on Linux only (the CI's machine; macOS draws text
 // with its own engine), as the parity test is. A pixel counts as different
 // when any of its colours is more than a shade off, and a screen fails when
 // more than [looksAllowed] pixels differ. On a failure
-// the new picture and one marking what differs are written to build/looks/.
+// the kept picture, the new one and one marking what differs are written to
+// build/looks/, as PNG.
 
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show OffsetLayer, RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:taskiem/kit/mobile.dart' show TkListRow;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -102,46 +109,38 @@ Future<void> _store(WidgetTester t, String name) async {
 
 Future<void> _check(WidgetTester t, String name) async {
   await _store(t, name);
-  final file = File('test/looks/$name.png');
-  final shot = await t.runAsync(() async {
+  final file = File('test/looks/$name.webp');
+  final shot = (await t.runAsync(() async {
     final view = t.binding.renderViews.first;
     final size = view.paintBounds;
     final bounds = Rect.fromLTWH(0, 0, size.width, size.height.clamp(0, _tallest));
     // ignore: invalid_use_of_protected_member
     final layer = view.debugLayer! as OffsetLayer;
-    final image = await layer.toImage(bounds);
-    final png = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
-    final rgba = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer.asUint8List();
-    return (png: png, rgba: rgba, w: image.width, h: image.height);
-  });
+    return _pixels(await layer.toImage(bounds));
+  }))!;
+  final kept = !file.existsSync()
+      ? null
+      : await t.runAsync(() async {
+          final codec = await ui.instantiateImageCodec(file.readAsBytesSync());
+          return _pixels((await codec.getNextFrame()).image);
+        });
+  final same = kept != null && kept.w == shot.w && kept.h == shot.h;
   if (autoUpdateGoldenFiles) {
+    if (same && listEquals(kept.rgba, shot.rgba)) return;
     file.parent.createSync(recursive: true);
-    file.writeAsBytesSync(shot!.png);
+    file.writeAsBytesSync(img.encodeWebP(_image(shot)));
     return;
   }
   if (!Platform.isLinux) return;
-  expect(file.existsSync(), isTrue, reason: 'no picture for $name in test/looks/: write it with `flutter test --update-goldens <this test>`, and look at it');
-  final kept = await t.runAsync(() async {
-    final codec = await ui.instantiateImageCodec(file.readAsBytesSync());
-    final image = (await codec.getNextFrame()).image;
-    return (rgba: (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer.asUint8List(), w: image.width, h: image.height);
-  });
-  final same = kept!.w == shot!.w && kept.h == shot.h;
+  expect(kept, isNotNull, reason: 'no picture for $name in test/looks/: write it with `flutter test --update-goldens <this test>`, and look at it');
   final marks = same ? Uint8List.fromList(shot.rgba) : null;
   final n = same ? _differs(shot.rgba, kept.rgba, shot.w, shot.h, marks!) : shot.w * shot.h;
   if (n > looksAllowed) {
     final out = Directory('build/looks')..createSync(recursive: true);
-    File('${out.path}/$name-new.png').writeAsBytesSync(shot.png);
-    file.copySync('${out.path}/$name-kept.png');
-    if (marks != null) {
-      await t.runAsync(() async {
-        final buffer = await ui.ImmutableBuffer.fromUint8List(marks);
-        final desc = ui.ImageDescriptor.raw(buffer, width: shot.w, height: shot.h, pixelFormat: ui.PixelFormat.rgba8888);
-        final image = (await (await desc.instantiateCodec()).getNextFrame()).image;
-        final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('${out.path}/$name-differs.png').writeAsBytesSync(png!.buffer.asUint8List());
-      });
-    }
+    void write(String which, _Pixels p) => File('${out.path}/$name-$which.png').writeAsBytesSync(img.encodePng(_image(p)));
+    write('new', shot);
+    write('kept', kept!);
+    if (marks != null) write('differs', (rgba: marks, w: shot.w, h: shot.h));
   }
   expect(
     n,
@@ -149,9 +148,17 @@ Future<void> _check(WidgetTester t, String name) async {
     reason: same
         ? '$name looks different from its picture ($n pixels); see build/looks/. '
             'If the change is meant, write the picture again with --update-goldens and look at it.'
-        : '$name is a different size (${shot.w}×${shot.h}, its picture ${kept.w}×${kept.h}); see build/looks/',
+        : '$name is a different size (${shot.w}×${shot.h}, its picture ${kept!.w}×${kept.h}); see build/looks/',
   );
 }
+
+/// A picture's pixels, not premultiplied, as the files keep them.
+typedef _Pixels = ({Uint8List rgba, int w, int h});
+
+Future<_Pixels> _pixels(ui.Image image) async =>
+    (rgba: (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!.buffer.asUint8List(), w: image.width, h: image.height);
+
+img.Image _image(_Pixels p) => img.Image.fromBytes(width: p.w, height: p.h, bytes: p.rgba.buffer, bytesOffset: p.rgba.offsetInBytes, numChannels: 4);
 
 /// How many pixels differ by more than a shade in any colour;
 /// each one painted red in [marks]. The same engine drew both pictures, so
