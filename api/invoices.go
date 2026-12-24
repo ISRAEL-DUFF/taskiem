@@ -463,8 +463,9 @@ func (s *Server) putInvoiceSettings(w http.ResponseWriter, r *http.Request) {
 // recorded (decision 0060, R5).
 func (s *Server) putCreditTerms(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		CreditDays *int `json:"credit_days"`
-		ApplyOpen  bool `json:"apply_open"`
+		CreditDays *int   `json:"credit_days"`
+		CreditTime string `json:"credit_time"`
+		ApplyOpen  bool   `json:"apply_open"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -474,7 +475,7 @@ func (s *Server) putCreditTerms(w http.ResponseWriter, r *http.Request) {
 	var st invoicing.Settings
 	applied := 0
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		if err := invoicing.SetCreditTerms(r.Context(), tx, p.TenantID, req.CreditDays, p.Actor()); err != nil {
+		if err := invoicing.SetCreditTerms(r.Context(), tx, p.TenantID, req.CreditDays, req.CreditTime, p.Actor()); err != nil {
 			return invoiceErr(err)
 		}
 		if req.ApplyOpen {
@@ -493,8 +494,26 @@ func (s *Server) putCreditTerms(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"settings": st, "applied": applied})
 }
 
-// RunInvoices moves invoices past their due date to overdue, hourly (the
-// check is cheap and the date turns at midnight in Lagos).
+// runOverdue moves invoices and debts past their due date, or its time of
+// day, to overdue, every minute: some are due at 5:00 pm, and the check
+// reads only the open ones due by today (customer_invoices_due).
+func (s *Server) runOverdue(ctx context.Context) {
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	for {
+		if _, err := s.Invoices.Overdue(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: overdue", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// RunInvoices runs what invoices need in the background: the overdue check
+// (runOverdue), payments, the schools' hourly checks.
 func (s *Server) RunInvoices(ctx context.Context) error {
 	s.chatHooks()
 	// Explore's scores (explore.go), whatever else runs here.
@@ -521,12 +540,10 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.runLinkMirrors(ctx) // linked invoices into their buyers' bills (bills.go)
 	go s.runSchoolAccounts(ctx)
 	go s.runSchoolFamilyInbox(ctx)
+	go s.runOverdue(ctx)
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
 	for {
-		if _, err := s.Invoices.Overdue(ctx); err != nil && ctx.Err() == nil {
-			s.Logger.Error("invoices: overdue", "err", err)
-		}
 		// Schools' promises past their date and plans' instalments missed
 		// (docs/schools.md#promises), each decided once.
 		if _, err := s.schoolsSvc().CheckAllChasing(ctx); err != nil && ctx.Err() == nil {

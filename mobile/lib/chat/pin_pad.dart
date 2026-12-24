@@ -49,13 +49,16 @@ enum PinOutcome { done, cancelled, fingerprint, passkey, forgot }
 
 /// What the PIN sheet asks for.
 class PinAsk {
-  const PinAsk({required this.line, required this.submit, this.title = 'Enter your PIN', this.note, this.fingerprint = false, this.passkey = false, this.head, this.passkeyWords = 'Use passkey instead'});
+  const PinAsk({required this.line, required this.submit, this.title = 'Enter your PIN', this.note, this.fingerprint = false, this.passkey = false, this.head, this.tight = false, this.passkeyWords = 'Use passkey instead'});
   final String title;
 
   /// Over the dots: what else the sheet says before the PIN (a bill paid
   /// from the wallet: how it goes, the balance, a warning). The sheet's
   /// body scrolls then.
   final Widget? head;
+
+  /// A long head (an account number in full): lower keys on a short phone.
+  final bool tight;
 
   /// The passkey's words on the sheet.
   final String passkeyWords;
@@ -136,6 +139,8 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final a = widget.ask;
+    // A long head on a short phone: lower keys, so the ways under them show.
+    final keyHeight = a.tight && MediaQuery.sizeOf(context).height < 840 ? 50.0 : 56.0;
     final dots = AnimatedBuilder(
       animation: _shake,
       builder: (context, child) => Transform.translate(offset: Offset(math.sin(_shake.value * math.pi * 6) * 10 * (1 - _shake.value), 0), child: child),
@@ -184,7 +189,7 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
                 onTap: onTap,
                 scale: 0.94,
                 child: Container(
-                  height: 56,
+                  height: keyHeight,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: digit ? look.soft : null, borderRadius: BorderRadius.circular(14)),
                   child: switch (k) {
@@ -200,7 +205,7 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
       );
     }
 
-    Widget row(List<String> ks) => Row(children: [for (final k in ks) k.isEmpty ? const Expanded(child: SizedBox(height: 66)) : key(k)]);
+    Widget row(List<String> ks) => Row(children: [for (final k in ks) k.isEmpty ? Expanded(child: SizedBox(height: keyHeight + 10)) : key(k)]);
     return TkSheet(
       title: a.title,
       sub: a.line,

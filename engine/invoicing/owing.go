@@ -37,6 +37,10 @@ type Debtor struct {
 	// OldestDue is the earliest due date of their open invoices (YYYY-MM-DD),
 	// "" when none has one.
 	OldestDue string `json:"oldest_due,omitempty"`
+	// OldestTime is the time of that day it is due by (HH:MM), "" for its
+	// end; Late whether that moment is past.
+	OldestTime string `json:"oldest_time,omitempty"`
+	Late       bool   `json:"late,omitempty"`
 	// DaysLate is how many days that date is past, Lagos time; 0 when it is
 	// not past.
 	DaysLate int `json:"days_late"`
@@ -55,7 +59,8 @@ type Debtor struct {
 // then the rest by what they owe, biggest first; and the total owed.
 func (s *Invoices) Debtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Debtor, int64, error) {
 	rows, err := tx.Query(ctx, `SELECT customer_id, sum(total_kobo - paid_kobo)::bigint, count(*)::int,
-		COALESCE(to_char(min(due_on), 'YYYY-MM-DD'), ''), (array_agg(id ORDER BY COALESCE(sent_at, recorded_at, created_at) DESC, id))[1]
+		COALESCE(to_char((array_agg(due_on ORDER BY due_on NULLS LAST, due_time NULLS LAST))[1], 'YYYY-MM-DD'), ''),
+		COALESCE(to_char((array_agg(due_time ORDER BY due_on NULLS LAST, due_time NULLS LAST))[1], 'HH24:MI'), ''), (array_agg(id ORDER BY COALESCE(sent_at, recorded_at, created_at) DESC, id))[1]
 		FROM customer_invoices WHERE tenant_id = $1 AND status IN `+openStatuses+`
 		GROUP BY customer_id HAVING sum(total_kobo - paid_kobo) > 0`, tenant)
 	if err != nil {
@@ -67,7 +72,7 @@ func (s *Invoices) Debtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]
 	}
 	got, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
-		return x, r.Scan(&x.CustomerID, &x.OwedKobo, &x.Open, &x.OldestDue, &x.latest)
+		return x, r.Scan(&x.CustomerID, &x.OwedKobo, &x.Open, &x.OldestDue, &x.OldestTime, &x.latest)
 	})
 	if err != nil {
 		return nil, 0, err
@@ -80,7 +85,7 @@ func (s *Invoices) Debtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]
 	if err != nil {
 		return nil, 0, err
 	}
-	today := lagosToday(s.now())
+	now := s.now()
 	out := make([]Debtor, 0, len(got))
 	var total int64
 	for _, x := range got {
@@ -97,7 +102,7 @@ func (s *Invoices) Debtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]
 		if d.Name == "" {
 			d.Name = "(erased)"
 		}
-		d.DaysLate, d.DueSoon = lateness(today, d.OldestDue)
+		d.lateBy(now)
 		if d.CreditKobo, err = CreditOf(ctx, tx, tenant, d.CustomerID); err != nil {
 			return nil, 0, err
 		}
@@ -113,8 +118,8 @@ func (s *Invoices) Debtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]
 func SortDebtors(list []Debtor) {
 	slices.SortStableFunc(list, func(a, b Debtor) int {
 		switch {
-		case (a.DaysLate > 0) != (b.DaysLate > 0):
-			if a.DaysLate > 0 {
+		case a.Late != b.Late:
+			if a.Late {
 				return -1
 			}
 			return 1
@@ -172,6 +177,14 @@ func (s *Invoices) bookRecords(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		out[c.CustomerID] = c
 	}
 	return out, nil
+}
+
+// lateBy fills in how late the customer is at a moment. Due soon is not
+// late yet.
+func (d *Debtor) lateBy(now time.Time) {
+	d.DaysLate, d.DueSoon = lateness(lagosToday(now), d.OldestDue)
+	d.Late = DuePast(d.OldestDue, d.OldestTime, now)
+	d.DueSoon = d.DueSoon && !d.Late
 }
 
 // lateness is how many days late a due date (YYYY-MM-DD) is on today, and

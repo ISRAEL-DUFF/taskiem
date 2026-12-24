@@ -40,7 +40,7 @@ Over the API a line can also say who it is collected for (`pass_through_for`, su
 | Overdue | Past its due date and not paid in full |
 | Void | Cancelled, with the reason; it takes no new payment |
 
-Taskiem works the status out from the invoice and its payments; an invoice becomes overdue the day after its due date (Lagos time). The list's **Show** filter has each status and **Notebook debts** (`GET /v1/invoices?kind=credit`); a notebook debt's own page says it was recorded in chat, and **Send** sends it like a draft.
+Taskiem works the status out from the invoice and its payments; an invoice becomes overdue the day after its due date or, when it is due by a time (`due_time`, HH:MM in Lagos, beside `due_on`), at that time. The time is optional everywhere: without one, a day is due by its end. Pages, the PDF, chat and the customer's page say it ("24 Dec 2026, by 5:00 pm"); reminders go as before, the day after the due date. The list's **Show** filter has each status and **Notebook debts** (`GET /v1/invoices?kind=credit`); a notebook debt's own page says it was recorded in chat, and **Send** sends it like a draft.
 
 ## The debtor book
 
@@ -50,7 +50,7 @@ Money customers owe is kept as invoices, whether it was invoiced or only written
   - **With a phone,** they are that phone's customer, as an invoice sent to the number is: their lines carry no key, so what they owe in notebook debts and in invoices sent to that number is one balance, with one statement, one payment link and one credit. A phone has one record: recording someone new under a number already in the book finds that customer.
   - **Without a phone,** they are a record of their own, keyed `book:<id>` on every line of theirs, so their payments and credit group by it; two customers of the same name are two records. A phone given later is set on the record and on their lines not yet sent, and they stay keyed by the record: invoices sent to that number before stay apart.
   - **Finding them by name.** Chat looks a name up in the book (the exact name, else names starting with the words, else names containing them, nine at most), and among customers the business sent invoices to by phone who are not in the book yet, the 200 most recently sent to, whose names are opened to be compared and kept nowhere. The book's own come first. Choosing a customer of a sent invoice puts them in the book as their phone's customer, with the name and number of the invoice last sent to them.
-- **When a line is due.** The owner chooses how long customers have to pay (**Credit terms**: a number of days, or no fixed time). Until they choose, and with no fixed time, a line has no due date and is never overdue. A line's due date is set when it is recorded; a change of terms moves the open lines only when the owner asks for that.
+- **When a line is due.** The owner chooses how long customers have to pay (**Credit terms**: the same day, a number of days up to 365, or no fixed time; and by a time of that day, or its end). In chat: `5 days`, `same day`, `1 day by 5pm`, or later `credit terms 5 days 5pm`. A debt may say its own (`Musa owes 12,000 by 5pm today`), and then the terms are not asked. With the same day and a time already past, the debt is due at that time the next day. Until they choose, and with no fixed time, a line has no due date and is never overdue. A line's due date is set when it is recorded; a change of terms moves the open lines only when the owner asks for that.
 - **Receipts.** `notify_customer` on a line with no phone or email sends nothing and answers `sent: false` (`reason: no_address`), which is not a failure.
 - **Credit.** Money a customer paid beyond what they owed is their credit, and it pays their next line as soon as the line is recorded, as it pays an invoice when it is sent.
 - **Their balance in one message.** `send Ada her balance` in chat sends the customer one SMS (and email, when they have one, and on WhatsApp or Telegram when they asked the business for updates there, as the `taskiem_balance` [template](whatsapp.md#templates) outside WhatsApp's 24-hour window once Meta approves it) naming their open invoices and debts with what is due on each, the total, and one way to pay it: their own account number when they have one, else their payment link (below). Their recorded lines are sent with it, together; nothing is folded into another invoice or voided, so each keeps its history. It needs a phone or an email; without one, chat asks for it first.
@@ -163,7 +163,7 @@ Under **Invoices > Settings**:
 | Who pays the transfer fee | The business | Or the customer, where the payments provider takes only the exact amount ([0045](decisions/0045-tally-in-taskiem.md)) |
 | Customers may pay part | Off | When on, a customer can pay part of an invoice |
 | Match strong suggestions automatically | Off | See [Matching](#matching) |
-| Credit terms | Not set | How long customers have to pay a notebook debt, in days, or no fixed time; until set, notebook debts have no due date and are never reminded ([the debtor book](#the-debtor-book)). Its own card, **Save credit terms** (`PUT /v1/invoice-settings/credit-terms`), with **Also date the open debts by these terms** to date the open ones from the day each was recorded |
+| Credit terms | Not set | How long customers have to pay a notebook debt, in days, or no fixed time; until set, notebook debts have no due date and are never reminded ([the debtor book](#the-debtor-book)). Its own card, **Save credit terms** (`PUT /v1/invoice-settings/credit-terms`), with **Change open debts too** to date the open ones from the day each was recorded |
 
 Each invoice can override the connection, the fee and part payments.
 
@@ -182,7 +182,7 @@ The **Invoices** platform connector (`invoices@1`, no connection needed) acts on
 
 | Action | Does |
 | --- | --- |
-| `create` | A draft, from `customer` and `amount_kobo` (with `description`) or `lines`, optionally `due_on`, `note` and the payment settings. A retry of the step finds the invoice it made rather than taking another number |
+| `create` | A draft, from `customer` and `amount_kobo` (with `description`) or `lines`, optionally `due_on` (and `due_time`), `note` and the payment settings. A retry of the step finds the invoice it made rather than taking another number |
 | `send` | Sends it, as above |
 | `get` | Its status, total, what was paid and what is still due |
 | `void` | Voids it, with a `reason` |

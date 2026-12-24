@@ -67,12 +67,18 @@ export function OrderDelivery({
   reference,
   delivery,
   orderSaid,
+  self,
+  mayOffer = true,
   onChanged,
 }: {
   reference: string;
   delivery: boolean;
   /** What the order's riders said by voice, when its delivery has none. */
   orderSaid?: SaidLine[];
+  /** The business is delivering it itself. */
+  self?: boolean;
+  /** There are riders to offer it to. */
+  mayOffer?: boolean;
   onChanged: () => void;
 }) {
   const ref = encodeURIComponent(reference);
@@ -193,16 +199,18 @@ export function OrderDelivery({
         <p className="hint">
           {v.not_ready
             ? `Not ready for a rider: ${v.not_ready}.`
-            : "No rider has it yet."}
+            : self
+              ? "You are delivering it yourself."
+              : "No rider has it yet."}
         </p>
       )}
       {v && (
         <div className="toolbar">
-          {!v.not_ready && (!cur || cur.status === "offered") && (
+          {mayOffer && !v.not_ready && (!cur || cur.status === "offered") && (
             <>
               <button
                 type="button"
-                className="primary"
+                className={self ? undefined : "primary"}
                 disabled={act.busy}
                 onClick={() => void offer()}
               >

@@ -213,6 +213,12 @@ void main() {
     expect(lateWords(s, _now), '38 days late');
     expect(owesLine(s, _now), 'Owes ₦6,500 · 1 debt · 38 days late');
     expect(lateWords(v, _now), 'due tomorrow');
+    // Due by a time today: late from that time, though no whole day late.
+    final at = Debtor.fromJson({..._debtor('c', 'Musa', 1200000, due: '2026-12-17'), 'oldest_time': '17:00', 'late': true});
+    expect(isLate(at), isTrue);
+    expect(lateWords(at, _now), 'late since 5:00 pm');
+    final soon = Debtor.fromJson({..._debtor('c', 'Musa', 1200000, soon: true, due: '2026-12-17'), 'oldest_time': '17:00', 'late': false});
+    expect(lateWords(soon, _now), 'due today, 5:00 pm');
     expect(owesLine(Debtor.fromJson(_debtors[2]), _now), 'Owes ₦21,700 · 2 debts');
     // Found outside the book: where.
     for (final (from, words) in [('link', 'A linked business'), ('chat', 'Chatted with you'), ('saved', 'Saved')]) {
@@ -220,6 +226,8 @@ void main() {
       expect(owesLine(d, _now), words);
     }
     expect(dueDay('2026-12-18', _now), 'tomorrow');
+    // The days are Lagos's, wherever the phone is: 23:30 UTC is tomorrow there.
+    expect(dueDay('2026-12-18', DateTime.utc(2026, 12, 17, 23, 30)), 'today');
     expect(dueDay('2026-12-22', _now), 'Tue');
     expect(dueDay('2026-11-09', _now), '9 Nov');
     pickedNames['phone:x'] = 'Xenos cloud technologies';

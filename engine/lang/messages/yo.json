@@ -1054,6 +1054,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.money.invoice.ask.by": {
+      "text": "Ìgbà wo ni yóò san án?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.money.invoice.ask.for": {
       "text": "Fún kí ni? Fi skip ránṣẹ́ bí kò bá sí.",
       "reviewed": false,
@@ -1226,6 +1231,11 @@
     },
     "menu.owe.add.ask.amount": {
       "text": "Èló ni?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.owe.add.ask.by": {
+      "text": "Ìgbà wo ni yóò san án?",
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -6397,11 +6407,27 @@
       "reviewed": false
     },
     "wa.debt.ask_terms": {
-      "text": "Ìgbà mélòó lẹ máa ń fún àwọn oníbàárà láti san ohun tí wọ́n jẹ? Ìránnilétí yóò lọ lẹ́yìn èyí nìkan.\n{list}\n\nẸ fi nọ́ńbà ránṣẹ́. Ẹ lè yí i padà lẹ́yìn pẹ̀lú *credit terms 14 days*.",
+      "text": "Ìgbà mélòó lẹ máa ń fún àwọn oníbàárà láti san ohun tí wọ́n jẹ? Ìránnilétí yóò lọ lẹ́yìn èyí nìkan.\n{list}\n\nẸ fi nọ́ńbà rẹ̀ ránṣẹ́, tàbí àkókò tiyín, bíi *5 days* tàbí *1 day by 5pm*. Ẹ lè yí i padà lẹ́yìn pẹ̀lú *credit terms 14 days*.",
       "reviewed": false
     },
     "wa.debt.no_fixed_time": {
       "text": "Kò sí àkókò kan pàtó (kò sí ìránnilétí)",
+      "reviewed": false
+    },
+    "wa.debt.one_day": {
+      "text": "Ọjọ́ 1",
+      "reviewed": false
+    },
+    "wa.debt.same_day": {
+      "text": "ọjọ́ náà gan-an",
+      "reviewed": false
+    },
+    "wa.debt.terms_by": {
+      "text": "{terms}, kí ó tó di {time},",
+      "reviewed": false
+    },
+    "wa.debt.terms_again": {
+      "text": "Iye àkókò náà kò yé mi. Ó lè jẹ́ *same day* (ọjọ́ náà), tàbí ọjọ́ 1 sí 365: ẹ fi àkókò ránṣẹ́ bíi *5 days*, *2 weeks* tàbí *1 day by 5pm*, tàbí nọ́ńbà láti inú àkójọ náà.\n{list}",
       "reviewed": false
     },
     "wa.debt.days": {
@@ -6418,6 +6444,14 @@
     },
     "wa.debt.due_on": {
       "text": "Ọjọ́ ìsanwó: {date}.",
+      "reviewed": false
+    },
+    "wa.debt.today": {
+      "text": "òní",
+      "reviewed": false
+    },
+    "wa.debt.tomorrow": {
+      "text": "ọ̀la",
       "reviewed": false
     },
     "wa.debt.confirm_owes": {
@@ -6509,11 +6543,15 @@
       "reviewed": false
     },
     "wa.debt.terms_bad": {
-      "text": "Àwọn òfin kírẹ́dìtì jẹ́ ọjọ́ 1 sí 365, tàbí *credit terms none*.",
+      "text": "Àwọn òfin kírẹ́dìtì jẹ́ *same day* (ọjọ́ náà) tàbí ọjọ́ 1 sí 365, pẹ̀lú àkókò tí ẹ bá fẹ́ (*credit terms 1 day by 5pm*), tàbí *credit terms none*.",
       "reviewed": false
     },
     "wa.debt.terms_set": {
       "text": "Àwọn oníbàárà ní {terms} báyìí láti san ohun tí wọ́n jẹ. Àwọn gbèsè tuntun yóò tẹ̀lé èyí.",
+      "reviewed": false
+    },
+    "wa.debt.terms_set_end": {
+      "text": "Àwọn oníbàárà ní {terms} báyìí láti san ohun tí wọ́n jẹ, títí di òpin ọjọ́ náà. Àwọn gbèsè tuntun yóò tẹ̀lé èyí.",
       "reviewed": false
     },
     "wa.debt.terms_none_note": {
@@ -9157,8 +9195,29 @@
       "context": "Draft, not reviewed: Paying a name no saved account has: let go"
     },
     "wa.pay.which_bank": {
-      "text": "Báńkì wo ni àkáǹtì náà wà? Ẹ tún un fi ránṣẹ́ pẹ̀lú báńkì náà, bíi: send 45k to 0123456789 gtbank for stock bought.",
-      "reviewed": false
+      "text": "Báńkì wo ni {number} wà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paying an account number: the bank was not named; answered with a bank"
+    },
+    "wa.pay.or_type": {
+      "text": "Tẹ ọ̀kan, tàbí kọ tìrẹ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after a question with buttons (an amount, a bank)"
+    },
+    "wa.pay.digits": {
+      "text": "Nọ́ńbà {count} nìyẹn. Nọ́ńbà àkáǹtì máa ń jẹ́ 10. Kí ni nọ́ńbà náà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an account number with a digit missing or too many"
+    },
+    "wa.pay.not_that_bank": {
+      "text": "{number} kì í ṣe nọ́ńbà {bank}. Nọ́ńbà kan lè má tọ̀nà. Kí ni nọ́ńbà náà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the account number's check digit does not fit the bank"
+    },
+    "wa.pay.no_account": {
+      "text": "{bank} kò ní àkáǹtì {number}. Kí ni nọ́ńbà náà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the bank says it has no such account"
     },
     "wa.pay.not": {
       "text": "A kò ṣètò rẹ̀: {reason}",
@@ -9167,6 +9226,11 @@
     "wa.pay.prepared": {
       "text": "Ó ti ṣetán láti san {amount} sí {to}, {bank} {account}, fún {for}.",
       "reviewed": false
+    },
+    "wa.pay.prepared_plain": {
+      "text": "Ó ti ṣetán láti san {amount} sí {to}, {bank} {account}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
     },
     "wa.pay.first": {
       "text": "Èyí ni ìsanwó àkọ́kọ́ sí àkáǹtì yìí.",
@@ -9348,7 +9412,7 @@
       "context": "Draft, not reviewed: A payment prepared from the chat: the balance once it and its fee are paid"
     },
     "wa.pay.fwd.ask": {
-      "text": "Sanwó fún {name} ({bank} {account}) mélòó, àti fún kí ni?",
+      "text": "Sanwó fún {name} ({bank} {account}) mélòó?",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
@@ -11244,11 +11308,17 @@
       "reviewed": false
     },
     "wa.bill.which": {
-      "text": "{question} {choices}. Tún sọ ọ́ pẹ̀lú èyí tí o yàn.",
-      "reviewed": false
+      "text": "{question} {choices}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.bill.which_number": {
+      "text": "{what} wo ni?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a purchase's number is missing or not a whole one: phone number, meter number"
     },
     "wa.bill.how_much": {
-      "text": "Èló ni {what}? Tún sọ ọ́ pẹ̀lú iye owó náà.",
+      "text": "Èló ni {what}?",
       "reviewed": false
     },
     "wa.bill.result.paid": {
@@ -11704,7 +11774,7 @@
       "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
     "wa.pay.pasted.ask": {
-      "text": "Àkáǹtì {name} nìyí ({bank} {account}). Láti sanwó, fi iye àti ohun tí ó jẹ́ fún ránṣẹ́, bíi 5k for stock. Láti tọ́jú rẹ̀ sí Saved, fi save {save} ránṣẹ́.",
+      "text": "Àkáǹtì {name} nìyí ({bank} {account}). Láti sanwó, fi iye ránṣẹ́, bíi 5k. Láti tọ́jú rẹ̀ sí Saved, fi save {save} ránṣẹ́.",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
     },
@@ -12198,6 +12268,82 @@
       "text": "Iṣẹ́ yìí ti lo ìṣẹ́jú ohùn rẹ̀ fún oṣù yìí tán. Jọ̀wọ́ tẹ ọ̀rọ̀ rẹ.",
       "reviewed": false,
       "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "button.deliver_self": {
+      "text": "Èmi yóò fi jíṣẹ́",
+      "reviewed": false
+    },
+    "button.order_ready": {
+      "text": "Ó ti ṣetán",
+      "reviewed": false
+    },
+    "button.collected": {
+      "text": "Wọ́n ti gbà á",
+      "reviewed": false
+    },
+    "wa.finish.the_rider": {
+      "text": "Ọlọ́kadà náà",
+      "reviewed": false
+    },
+    "wa.finish.needs_rider": {
+      "text": "Ìbéèrè {ref} nílò ọlọ́kadà: {items}, {total}.\n\nFún ọ̀kan: *order {ref} to Musa*. Tàbí gbé e lọ fúnra rẹ: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.no_riders": {
+      "text": "Ìbéèrè {ref} jẹ́ fún ìfijíṣẹ́: {items}, {total}.\n\nNígbà tí o bá gbé e lọ, fèsì *order {ref} on the way*. Láti lo ọlọ́kadà, kọ́kọ́ fi ọ̀kan kún un: *add rider Musa 08031234567*",
+      "reviewed": false
+    },
+    "wa.finish.with_rider": {
+      "text": "A ti ní kí {rider} gbé ìbéèrè {ref}: {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.finish.pickup": {
+      "text": "Oníbàárà yóò wá gba ìbéèrè {ref}: {items}, {total}.\n\nNígbà tí ó bá ṣetán, fèsì *order {ref} ready*: a ó sọ fún oníbàárà.",
+      "reviewed": false
+    },
+    "wa.finish.collect": {
+      "text": "Ìbéèrè {ref} ń dúró kí wọ́n wá gbà á: {items}, {total}.\n\nNígbà tí wọ́n bá gbà á, fèsì *order {ref} collected*",
+      "reviewed": false
+    },
+    "wa.finish.paid": {
+      "text": "Wọ́n ti sanwó rẹ̀.",
+      "reviewed": false
+    },
+    "wa.finish.not_paid": {
+      "text": "Wọn kò tíì sanwó rẹ̀.",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_taking": {
+      "text": "Ìbéèrè {ref} kò tíì jáde. Fún ọlọ́kadà: *order {ref} to Musa*. Tàbí gbé e lọ fúnra rẹ: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_rider_asked": {
+      "text": "A ti ní kí {rider} gbé ìbéèrè {ref}, kò tíì gbà. Láti gbà á padà: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_not_picked_up": {
+      "text": "{rider} kò tíì gbé ìbéèrè {ref}. Láti gbà á padà: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.rider_has": {
+      "text": "Ìbéèrè {ref} wà lọ́wọ́ {rider}. Láti gbé e lọ fúnra rẹ, kọ́kọ́ gbà á padà: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.is_pickup": {
+      "text": "Oníbàárà yóò wá gba ìbéèrè {ref}. Sọ *order {ref} ready* nígbà tí ó bá ṣetán.",
+      "reviewed": false
+    },
+    "wa.finish.cannot_go": {
+      "text": "Ìbéèrè {ref} wà ní {status}, kò lè jáde báyìí.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_on_way": {
+      "text": "Ṣé ìwọ fúnra rẹ ni o ń gbé ìbéèrè {ref} lọ? A ó sọ fún oníbàárà pé ó ń bọ̀.",
+      "reviewed": false
+    },
+    "wa.shop.on_way_sent": {
+      "text": "Ìbéèrè {ref} wà lójú ọ̀nà, lọ́wọ́ rẹ. Fèsì *order {ref} delivered* nígbà tí wọ́n bá gbà á.",
+      "reviewed": false
     }
   }
 }

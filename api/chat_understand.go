@@ -312,20 +312,38 @@ func (s *Server) waUnderstandFirst(ctx context.Context, c *chat, text string) (b
 	return s.understandWith(ctx, c, text, true)
 }
 
-func (s *Server) understandWith(ctx context.Context, c *chat, text string, first bool) (bool, error) {
+// modelRead is the model's reading of a message, before anything is done
+// with it.
+type modelRead struct {
+	text     string
+	window   []windowLine
+	res      understand.Result
+	unmasked bool
+	outcome  string
+}
+
+// askModel has the model read a message; nil when it is not there, not on
+// the plan, out of budget or limit, or its answer cannot be used. A voice
+// command's is read once: what voiceMeansCommand read is what is done.
+func (s *Server) askModel(ctx context.Context, c *chat, text string) (*modelRead, error) {
+	v, _ := c.ch.(*voiceChannel)
+	if v != nil && v.model != nil && v.model.text == text {
+		return v.model, nil
+	}
+
 	model := s.chatModel()
 	if model == nil || c.p == nil || strings.TrimSpace(text) == "" || !s.modelOnPlan(ctx, c) {
-		return false, nil
+		return nil, nil
 	}
 	limit, used, err := s.aiBudget(ctx, c.tenant.ID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if limit > 0 && used >= limit {
-		return false, nil
+		return nil, nil
 	}
 	if !s.limiter("wa-understand:"+c.tenant.ID.String()+":"+c.addr, time.Hour/understandPerHour, understandPerHour).Allow() {
-		return false, nil
+		return nil, nil
 	}
 	info, _ := lang.Lookup(c.lang.Tag)
 	if info.Tag == "" {
@@ -351,7 +369,7 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 		Waiting: masked.Hide(cmp.Or(s.waitingWords(c), c.waitingWas)), Hint: hint}
 	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.RequestFor(in, 0).Estimate(), chatAIReservation)
 	if err != nil {
-		return false, nil //nolint:nilerr // over the budget: the short answer follows
+		return nil, nil //nolint:nilerr // over the budget: the short answer follows
 	}
 	defer release()
 	res, resp, err := (&understand.Helper{Provider: model}).UnderstandIn(ctx, in)
@@ -374,8 +392,21 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 		if !errors.Is(err, understand.ErrUnusable) && !errors.Is(err, ai.ErrNotConfigured) {
 			s.Logger.Warn("chat: asking the model about a message", "err", err)
 		}
-		return false, nil
+		return nil, nil
 	}
+	got := &modelRead{text: text, window: window, res: res, unmasked: unmasked, outcome: outcome}
+	if v != nil {
+		v.model = got
+	}
+	return got, nil
+}
+
+func (s *Server) understandWith(ctx context.Context, c *chat, text string, first bool) (bool, error) {
+	got, err := s.askModel(ctx, c, text)
+	if got == nil || err != nil {
+		return false, err
+	}
+	window, res, unmasked, outcome := got.window, got.res, got.unmasked, got.outcome
 	switch res.Kind {
 	case understand.Action, understand.Topic:
 		if outcome == "refused" {
@@ -412,6 +443,14 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 		}
 		return true, s.waToolProposed(ctx, c, res)
 	case understand.Ask:
+		if er := c.engine; er != nil && er.Action == "pay.account" {
+			// What a payment to an account number needs is asked by
+			// Taskiem itself, with the banks it can be at (pay_ask.go).
+			if p, ok := payAskFromAction(text, sureValues(er.Values, er.Unsure)); ok {
+				c.engine = nil
+				return true, s.askPay(ctx, c, p)
+			}
+		}
 		// The answer comes next, read with this message.
 		if err := s.saveSession(ctx, c, stateCollecting, chatData{Understand: &chatUnderstand{Said: text}}, waPendingTTL); err != nil {
 			return true, err
@@ -896,6 +935,13 @@ func (s *Server) modelPicked(ctx context.Context, c *chat, res understand.Result
 		}
 		return s.stepsDone(ctx, c, a, &chatSteps{Action: a.ID, Values: values})
 	}
+	// An account number to pay, in part: only what is missing is asked
+	// (pay_ask.go), its digits checked.
+	if a.ID == "pay.account" {
+		if p, ok := payAskFromAction(c.in.Text, values); ok {
+			return s.askPay(ctx, c, p)
+		}
+	}
 	// In the app and on the web: the action's row, picked and filled in,
 	// opens its form there (M4); and under it the first question missing,
 	// in words, kept waiting as on WhatsApp, so typed words answer it
@@ -1002,6 +1048,11 @@ func (s *Server) ownForm(ctx context.Context, c *chat, text string) bool {
 		return true
 	}
 	if savedNameAlone.MatchString(t) || orderLinesRe.MatchString(t) || s.mentionOrderTo(ctx, c, t) || s.callsOwnTool(ctx, c, t) {
+		return true
+	}
+	// A recharge with no amount anywhere in it: how much is asked
+	// (pay_ask.go).
+	if airtimeNoAmount(t) {
 		return true
 	}
 	return s.wholeCommand(ctx, c, t)

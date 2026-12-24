@@ -23,6 +23,7 @@ export interface Bill {
   paid_kobo: number;
   due_kobo: number;
   due_on?: string;
+  due_time?: string;
   status: BillStatus;
   allow_part_payments: boolean;
   disputed: boolean;

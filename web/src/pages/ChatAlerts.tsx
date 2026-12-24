@@ -874,6 +874,7 @@ const offerWords: Record<string, string> = {
 export function RiderSheet({
   a,
   zone,
+  release,
   from,
   onClose,
   onDone,
@@ -881,11 +882,14 @@ export function RiderSheet({
   a: ChatAlert;
   /** The order's delivery area. */
   zone?: string;
+  /** The rider who said yes to it, let go before another is asked. */
+  release?: string;
   from?: DOMRect;
   onClose: () => void;
   onDone: () => void;
 }) {
   const [riders, setRiders] = useState<Rider[]>();
+  const released = useRef(false);
   const [error, setError] = useState<unknown>();
   const [note, setNote] = useState<string>();
   const act = useAction();
@@ -900,6 +904,10 @@ export function RiderSheet({
   const offer = (r?: Rider) =>
     void act.run(async () => {
       setNote(undefined);
+      if (release && !released.current) {
+        await post(`/v1/storefront/orders/${encodeURIComponent(a.reference ?? "")}/release`);
+        released.current = true;
+      }
       const out = await post<{ status: string; rider?: string }>(
         `/v1/storefront/orders/${encodeURIComponent(a.reference ?? "")}/offer`,
         r ? { rider_id: r.id } : {},
@@ -925,6 +933,7 @@ export function RiderSheet({
     >
       {saved && <SavedTick words={saved} />}
       <p className="tk-form-now tk-alert-pad">{a.line}</p>
+      {release && <p className="tk-form-now tk-alert-pad">{release} has it now. They are told it goes to someone else.</p>}
       {note && (
         <p className="tk-form-now tk-alert-pad" role="status">
           {note}
@@ -934,8 +943,8 @@ export function RiderSheet({
       {!riders ? (
         !error && <KitLoading rows={2} label="Loading your riders…" />
       ) : riders.length === 0 ? (
-        <KitEmpty icon="store" title="No riders on duty">
-          Add riders on the Deliveries page.
+        <KitEmpty icon="store" title="No riders yet">
+          <Link to="/storefront/riders">Add a rider</Link>
         </KitEmpty>
       ) : (
         <ul className="tk-sheet-list tk-alert-rows">

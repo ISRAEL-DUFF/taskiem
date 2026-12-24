@@ -5,6 +5,7 @@ import {
   taskiemVoiceURL,
   voiceNoteState,
 } from "./taskiemvoice";
+import { setYouMoney } from "./youMoney";
 
 describe("a voice note in the Taskiem chat", () => {
   it("plays while its recording is kept, and says when it is not", () => {
@@ -46,6 +47,17 @@ describe("a voice note in the Taskiem chat", () => {
     expect(taskiemVoiceURL("0190-ab")).toBe(
       "/v1/taskiem-chat/0190-ab/recording",
     );
+  });
+
+  it("plays from the person's own address on You", () => {
+    setYouMoney(true);
+    try {
+      expect(taskiemVoiceURL("0190-ab")).toBe(
+        "/v1/me/taskiem-chat/0190-ab/recording",
+      );
+    } finally {
+      setYouMoney(false);
+    }
   });
 
   it("quotes what was heard at the top of the reply", () => {

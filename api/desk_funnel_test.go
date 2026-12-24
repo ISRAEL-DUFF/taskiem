@@ -88,6 +88,10 @@ func TestDeskFunnel(t *testing.T) {
 		return nil
 	}
 
+	// Counting began today: set, not left to the day the migrated test
+	// database was made (taskiem_form_visits_began keeps the day its
+	// migration ran, which a database made before midnight is not).
+	began(today)
 	// Before anything: the day counting began, the form on the desk with
 	// nothing yet, and no rate (never 0%).
 	f := funnel(ada, "7")
