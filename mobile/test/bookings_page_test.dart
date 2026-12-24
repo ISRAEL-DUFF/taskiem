@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/bookings_page.dart';
 import 'package:taskiem/chat/chats.dart';
-import 'package:taskiem/kit/modal.dart' show TkModal;
+import 'package:taskiem/kit/mobile.dart' show TkFormSheet;
 import 'package:taskiem/chat/words.dart' show Tone;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -28,6 +28,14 @@ void main() {
     expect(isDay('2026-02-30'), isFalse);
     expect(isDay('2026-13-01'), isFalse);
     expect(isDay('25/12/2026'), isFalse);
+    // As people write one, in the box a booking is moved with.
+    expect(dayTyped('14 Nov 2026'), '2026-11-14');
+    expect(dayTyped('4 november 2026'), '2026-11-04');
+    expect(dayTyped('25/12/2026'), '2026-12-25');
+    expect(dayTyped('2026-11-14'), '2026-11-14');
+    expect(dayTyped('30 Feb 2026'), isNull);
+    expect(dayTyped('5 Foo 2026'), isNull);
+    expect(dayWritten('2026-11-04'), '4 Nov 2026');
     expect(orderStatus('refund_due'), (label: 'Refund due', tone: Tone.danger));
     expect(orderStatus('price_changed').label, 'Waiting for the customer to confirm new prices');
   });
@@ -140,6 +148,15 @@ void main() {
     return sent;
   }
 
+  /// A sheet's picture, on a phone's own screen.
+  Future<void> sheetLooks(WidgetTester t, String name) async {
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, name);
+    t.view.physicalSize = const Size(390, 5000);
+    await t.pumpAndSettle();
+  }
+
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 6; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
@@ -151,19 +168,23 @@ void main() {
   testWidgets('a booking moved and cancelled; the services listed', (t) async {
     final sent = await open(t);
     await looks(t, 'bookings');
-    expect(find.textContaining('10:00–11:30', findRichText: true), findsOneWidget);
-    expect(find.text('Ngozi · Braids'), findsOneWidget);
+    expect(find.text('10:00'), findsOneWidget);
+    expect(find.text('11:30'), findsOneWidget);
+    expect(find.text('Ngozi'), findsOneWidget);
+    expect(find.text('Braids'), findsOneWidget);
+    expect(find.textContaining('Accepted · BK-1', findRichText: true), findsOneWidget);
     expect(find.text('Braids · 1 hour 30 min · ₦15,000'), findsOneWidget);
     // The booking opens its sheet: a free time picked by day and time.
     await t.tap(find.bySemanticsLabel(RegExp('^Move or cancel Braids BK-1')));
     await settle(t);
-    expect(find.text('Booking BK-1'), findsOneWidget);
+    expect(find.textContaining('Booking BK-1'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Call 0803')), findsWidgets);
     await t.tap(find.bySemanticsLabel('Sat 14 Nov'));
     await settle(t);
-    await t.tap(find.bySemanticsLabel('Sat 14 Nov, 11:00'));
+    await t.tap(find.text('11:00'));
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Move'));
+    await sheetLooks(t, 'booking');
+    await t.tap(find.text('Move to Sat 14 Nov, 11:00'));
     await settle(t);
     expect(sent.single, 'POST /v1/storefront/bookings/BK-1/move {"starts_at":"2099-11-14T10:00:00Z"}');
     expect(find.text('BK-1 is moved to Sat 14 Nov, 11:00; the customer is told.'), findsOneWidget);
@@ -198,7 +219,8 @@ void main() {
         b('4', 'cancelled', 'Braids', '2099-11-14T12:00:00Z', '2099-11-14T13:30:00Z', 'Tunde Bakare', '08035550000'),
       ],
     );
-    expect(find.text('Halima Bello · Wash and set'), findsOneWidget);
+    expect(find.text('Halima Bello'), findsOneWidget);
+    expect(find.text('Wash and set'), findsOneWidget);
     await looks(t, 'bookings-days');
   });
 
@@ -210,18 +232,19 @@ void main() {
     await settle(t);
     await t.tap(find.text('Type a day and time instead'));
     await t.pumpAndSettle();
-    final inModal = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
+    final inModal = find.descendant(of: find.byType(TkFormSheet), matching: find.byType(EditableText));
     await t.enterText(inModal.at(1), '11:00');
+    await sheetLooks(t, 'booking-typed');
     await t.enterText(inModal.at(0), '2099-02-30');
     await t.pump();
     expect(find.text('That is not a date.'), findsOneWidget);
     await t.enterText(inModal.at(0), '2020-01-01');
     await t.pump();
     expect(find.text('Choose a date from today.'), findsOneWidget);
-    await t.enterText(inModal.at(0), '2099-11-14');
+    await t.enterText(inModal.at(0), '14 Nov 2099');
     await t.enterText(inModal.at(1), '11:00');
     await t.pump();
-    await t.tap(find.descendant(of: find.byType(TkModal), matching: find.bySemanticsLabel('Move')).first);
+    await t.tap(find.descendant(of: find.byType(TkFormSheet), matching: find.bySemanticsLabel('Move')).first);
     await settle(t);
     expect(sent.single, 'POST /v1/storefront/bookings/BK-1/move {"starts_at":"2099-11-14T11:00:00+01:00"}');
     expect(find.text('BK-1 is moved to Sat 14 Nov, 11:00; the customer is told.'), findsOneWidget);
@@ -249,11 +272,11 @@ void main() {
     expect(stub.calls, containsAll(['GET /v1/me/saved-kinds', 'GET /v1/saved-kinds']));
     await t.tap(find.text('@van · Service due · 14 Nov 2099'));
     await t.pumpAndSettle();
-    final inModal = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
-    expect(t.widget<EditableText>(inModal.at(0)).controller.text, '2099-11-14');
+    final inModal = find.descendant(of: find.byType(TkFormSheet), matching: find.byType(EditableText));
+    expect(t.widget<EditableText>(inModal.at(0)).controller.text, '14 Nov 2099');
     await t.enterText(inModal.at(1), '11:00');
     await t.pump();
-    await t.tap(find.descendant(of: find.byType(TkModal), matching: find.bySemanticsLabel('Move')).first);
+    await t.tap(find.descendant(of: find.byType(TkFormSheet), matching: find.bySemanticsLabel('Move')).first);
     await settle(t);
     expect(sent.single, 'POST /v1/storefront/bookings/BK-1/move {"starts_at":"2099-11-14T11:00:00+01:00"}');
   });
@@ -270,7 +293,7 @@ void main() {
     await settle(t);
     await t.tap(find.text('Tuesday'));
     await t.pump();
-    await looks(t, 'bookings-hours');
+    await sheetLooks(t, 'bookings-hours');
     await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
     expect(sent, hasLength(1));
@@ -292,7 +315,7 @@ void main() {
     // Days off: the past ones removed.
     await t.tap(find.text('Days off'));
     await settle(t);
-    await looks(t, 'bookings-days-off');
+    await sheetLooks(t, 'bookings-days-off');
     await t.tap(find.text('Remove past days off'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save'));
@@ -300,10 +323,31 @@ void main() {
     expect(sent, hasLength(2));
     expect(last().containsKey('off'), isFalse);
 
+    // The soonest: minutes, not hours.
+    await t.tap(find.text('Soonest a booking can start'));
+    await settle(t);
+    await t.enterText(find.byType(EditableText), '45');
+    await t.tap(find.text('Minutes'));
+    await t.pump();
+    await sheetLooks(t, 'bookings-soonest');
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    expect(last()['soonest_minutes'], 45);
+
+    // How far ahead, a step at a time.
+    await t.tap(find.text('How far ahead'));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel(RegExp('^One more')));
+    await t.pump();
+    await sheetLooks(t, 'bookings-ahead');
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    expect(last()['ahead_days'], 31);
+
     // Confirm by themselves: saved at once.
     await t.tap(find.bySemanticsLabel('Confirm bookings automatically'));
     await settle(t);
-    expect(sent, hasLength(3));
+    expect(sent, hasLength(5));
     expect(last()['auto_confirm'], true);
     expect(jsonDecode(sent.last.substring(sent.last.indexOf('{')))['services_table'], 'T1');
   });

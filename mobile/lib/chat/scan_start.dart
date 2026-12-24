@@ -16,11 +16,14 @@ import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show errorWords;
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkSection;
+import '../kit/mobile.dart' show TkListRow, TkSection;
+import '../kit/open.dart' show TkOpen;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkLines;
 import '../theme/look.dart';
+import '../kit/icon.dart' show TkIcon;
+import '../theme/theme.dart';
 import 'code_scanner.dart';
 import 'groups.dart' show askSure;
 
@@ -43,17 +46,27 @@ Future<void> scanFromHome(BuildContext context, {required Auth auth, required Op
 }
 
 /// What a scanned code can start.
-class ScanOffersScreen extends StatefulWidget {
+class ScanOffersScreen extends StatelessWidget {
   const ScanOffersScreen({super.key, required this.auth, required this.code, required this.openTool});
   final Auth auth;
   final ScannedCode code;
   final OpenToolWith openTool;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<ScanOffersScreen> createState() => _ScanOffersScreenState();
+  Widget build(BuildContext context) => TkOpen(child: _ScanOffersScreenOpen(this));
 }
 
-class _ScanOffersScreenState extends State<ScanOffersScreen> {
+class _ScanOffersScreenOpen extends StatefulWidget {
+  const _ScanOffersScreenOpen(this.page);
+  final ScanOffersScreen page;
+
+  @override
+  State<_ScanOffersScreenOpen> createState() => _ScanOffersScreenState();
+}
+
+class _ScanOffersScreenState extends State<_ScanOffersScreenOpen> {
+  ScanOffersScreen get _page => widget.page;
   List<ScanOffer>? _offers;
   String? _error;
   String? _starting;
@@ -68,7 +81,7 @@ class _ScanOffersScreenState extends State<ScanOffersScreen> {
     setState(() => _error = null);
     try {
       // Only the code's kind is sent: what it starts depends on nothing else.
-      final r = await widget.auth.api.scanOffers(format: widget.code.format);
+      final r = await _page.auth.api.scanOffers(format: _page.code.format);
       if (mounted) setState(() => _offers = r.offers);
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
@@ -76,17 +89,17 @@ class _ScanOffersScreenState extends State<ScanOffersScreen> {
   }
 
   Future<void> _open(ScanOffer o) async {
-    final initial = <String, dynamic>{o.input: widget.code.toJson()};
+    final initial = <String, dynamic>{o.input: _page.code.toJson()};
     if (o.kind == 'tool' && o.command != null) {
-      widget.openTool(o.command!, initial);
+      _page.openTool(o.command!, initial);
       return;
     }
     if (o.asks.isNotEmpty) return;
-    final yes = await askSure(context, title: 'Start ${o.name}?', body: 'With the code ${widget.code.text}. It runs as you.', ok: 'Start', icon: 'b-start');
+    final yes = await askSure(context, title: 'Start ${o.name}?', body: 'With the code ${_page.code.text}. It runs as you.', ok: 'Start', icon: 'b-start');
     if (!yes || !mounted) return;
     setState(() => _starting = o.workflowId);
     try {
-      await widget.auth.transport.send(
+      await _page.auth.transport.send(
         'POST',
         '/v1/workflows/${Uri.encodeComponent(o.workflowId)}/runs',
         body: {'input': initial, 'environment': o.environment},
@@ -120,7 +133,8 @@ class _ScanOffersScreenState extends State<ScanOffersScreen> {
         icon: o.kind == 'tool' ? 'b-bolt' : 'b-flow',
         square: o.kind == 'tool' ? look.violet : (ready ? look.teal : look.blue),
         status: _starting == o.workflowId ? 'Starting…' : null,
-        chevron: ready,
+        chevron: false,
+        trailing: ready && _starting != o.workflowId ? TkIcon('chevron', size: 20, color: TkTheme.tokens(context).muted) : null,
         onTap: ready && _starting == null ? () => unawaited(_open(o)) : null,
         semanticsLabel: '${o.kind == 'tool' ? 'Open' : 'Start'} ${o.name}',
       );
@@ -128,12 +142,9 @@ class _ScanOffersScreenState extends State<ScanOffersScreen> {
 
     return TkPageScreen(
       title: 'What this code starts',
-      titleSize: 22,
       backLabel: 'Back to Taskiem',
       children: [
-        TkFormGroup(children: [
-          TkLines([('Code', widget.code.text), ('Kind', formatWords(widget.code.format))]),
-        ]),
+        TkLines([('Code', _page.code.text), ('Kind', formatWords(_page.code.format))]),
         if (_error != null)
           TkCallout(leading: TkSquare('b-alert', color: look.orange), title: 'This could not be read', sub: _error, color: look.orange, button: 'Try again', onPressed: _load),
         if (offers == null && _error == null) const TkLoading(rows: 2, label: 'Finding what takes this code…'),
@@ -141,7 +152,7 @@ class _ScanOffersScreenState extends State<ScanOffersScreen> {
           TkCallout(
             leading: TkSquare('b-qr', color: look.blue),
             title: 'Nothing takes this code yet',
-            sub: 'None of your business’s tools or workflows takes ${aFormat(widget.code.format)}. A workflow takes one when one of its inputs is a scan.',
+            sub: 'None of your business’s tools or workflows takes ${aFormat(_page.code.format)}. A workflow takes one when one of its inputs is a scan.',
             subLines: 4,
             color: look.blue,
           ),

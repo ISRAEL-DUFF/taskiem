@@ -461,7 +461,11 @@ typedef TkDay = ({String key, String top, String number, String said, bool free}
 /// A service's days across, scrolling sideways: a day with a free time
 /// can be chosen (the one chosen pine), the others quiet and off.
 class TkDayStrip extends StatelessWidget {
-  const TkDayStrip({super.key, required this.days, required this.on, required this.onPick, this.label = 'Days'});
+  const TkDayStrip({super.key, required this.days, required this.on, required this.onPick, this.label = 'Days', this.plain = false});
+
+  /// The open look, on a sheet: no line round each day, only the one chosen
+  /// filled (moving a booking).
+  final bool plain;
   final List<TkDay> days;
   final String? on;
   final ValueChanged<String> onPick;
@@ -501,7 +505,7 @@ class TkDayStrip extends StatelessWidget {
                     decoration: open
                         ? BoxDecoration(
                             color: d.key == on ? t.primary : null,
-                            border: Border.all(color: d.key == on ? t.primary : tkOpenEdge(context).withValues(alpha: d.free ? 1 : 0.5), width: 1.4, strokeAlign: BorderSide.strokeAlignInside),
+                            border: plain ? null : Border.all(color: d.key == on ? t.primary : tkOpenEdge(context).withValues(alpha: d.free ? 1 : 0.5), width: 1.4, strokeAlign: BorderSide.strokeAlignInside),
                             borderRadius: BorderRadius.circular(17),
                           )
                         : BoxDecoration(color: d.key == on ? t.primary : look.soft, borderRadius: BorderRadius.circular(14)),
@@ -510,11 +514,11 @@ class TkDayStrip extends StatelessWidget {
                       children: [
                         Text(
                           d.top,
-                          style: tkText(size: 13, weight: 500, color: d.key == on ? t.primaryText : (d.free ? t.text : t.muted.withValues(alpha: 0.6))),
+                          style: tkText(size: plain ? 13.5 : 13, weight: plain ? 400 : 500, color: d.key == on ? t.primaryText : (d.free ? (plain ? t.muted : t.text) : t.muted.withValues(alpha: 0.6))),
                         ),
                         Text(
                           d.number,
-                          style: tkText(size: 17, weight: 600, color: d.key == on ? t.primaryText : (d.free ? t.text : t.muted.withValues(alpha: 0.6))),
+                          style: tkText(size: plain ? 21 : 17, weight: plain ? 700 : 600, color: d.key == on ? t.primaryText : (d.free ? t.text : t.muted.withValues(alpha: 0.6))),
                         ),
                       ],
                     ),

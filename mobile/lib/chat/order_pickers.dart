@@ -18,13 +18,17 @@ import '../kit/list.dart' show TkLoading, TkSearchBox;
 import '../kit/look.dart';
 import '../kit/modal.dart';
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/sheet.dart' show TkKitField, TkLines, showTkSheet;
 import '../kit/mobile.dart';
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show TkSheetWords, showTkOpenSheet;
+import '../kit/open_stock.dart' show TkThingHead;
 import '../theme/look.dart';
+import '../kit/icon.dart' show TkIcon;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show dayLabel, lagosDay, lagosTime, whenLabel;
-import 'bookings_page.dart' show addDays, canChange, cancelBooking, groupByDay, moveBooking;
+import 'bookings_page.dart' show BookingRow, addDays, canChange, cancelBooking, groupByDay, moveBooking;
 import 'groups.dart' show askSure;
 import 'menu_card.dart' show runActionHere;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, deliveryStatus, isHeld, offerOutcome, orderWhat, relativeAge;
@@ -664,7 +668,7 @@ enum BookingsDo { cancel, move }
 /// Cancel or Move a booking (as drawn): the bookings to come, by day,
 /// then Cancel's sheet (who, when, what was paid; "Cancel and tell Halima",
 /// or Move it instead) or Move's own sheet of free times.
-class BookingsPickPage extends StatefulWidget {
+class BookingsPickPage extends StatelessWidget {
   const BookingsPickPage({super.key, required this.auth, required this.does, this.ref, this.backLabel = 'Back', this.now});
   final Auth auth;
   final BookingsDo does;
@@ -672,11 +676,21 @@ class BookingsPickPage extends StatefulWidget {
   final String backLabel;
   final DateTime Function()? now;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<BookingsPickPage> createState() => _BookingsPickPageState();
+  Widget build(BuildContext context) => TkOpen(child: _BookingsPickPageOpen(this));
 }
 
-class _BookingsPickPageState extends State<BookingsPickPage> {
+class _BookingsPickPageOpen extends StatefulWidget {
+  const _BookingsPickPageOpen(this.page);
+  final BookingsPickPage page;
+
+  @override
+  State<_BookingsPickPageOpen> createState() => _BookingsPickPageState();
+}
+
+class _BookingsPickPageState extends State<_BookingsPickPageOpen> {
+  BookingsPickPage get _page => widget.page;
   final _search = TextEditingController();
   List<Map<String, dynamic>>? _all;
   String? _error;
@@ -696,18 +710,18 @@ class _BookingsPickPageState extends State<BookingsPickPage> {
   }
 
   Future<void> _load() async {
-    final from = lagosDay((widget.now ?? DateTime.now)().toUtc().toIso8601String());
+    final from = lagosDay((_page.now ?? DateTime.now)().toUtc().toIso8601String());
     try {
-      final r = await widget.auth.transport.send('GET', '/v1/storefront/bookings', query: {'from': from, 'to': addDays(from, 62)});
+      final r = await _page.auth.transport.send('GET', '/v1/storefront/bookings', query: {'from': from, 'to': addDays(from, 62)});
       final list = [for (final b in _maps((r as Map)['bookings'])) if (canChange(b)) b];
       if (!mounted) return;
       setState(() => (_all = list, _error = null));
-      final ref = widget.ref?.trim().toUpperCase() ?? '';
+      final ref = _page.ref?.trim().toUpperCase() ?? '';
       if (!_asked && ref.isNotEmpty) {
         _asked = true;
         final b = list.where((x) => _str(x['reference']).toUpperCase() == ref).firstOrNull;
         if (b == null) {
-          _search.text = widget.ref!.trim();
+          _search.text = _page.ref!.trim();
         } else {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) unawaited(_pick(b));
@@ -721,12 +735,12 @@ class _BookingsPickPageState extends State<BookingsPickPage> {
 
   Future<void> _pick(Map<String, dynamic> b) async {
     String? said;
-    if (widget.does == BookingsDo.move) {
-      said = await moveBooking(context, widget.auth, b);
+    if (_page.does == BookingsDo.move) {
+      said = await moveBooking(context, _page.auth, b);
     } else {
-      final r = await showTkSheet<String>(context, (_) => CancelBookingSheet(auth: widget.auth, booking: b));
+      final r = await showTkOpenSheet<String>(context, (_) => CancelBookingSheet(auth: _page.auth, booking: b));
       if (r == 'move' && mounted) {
-        said = await moveBooking(context, widget.auth, b);
+        said = await moveBooking(context, _page.auth, b);
       } else {
         said = r;
       }
@@ -749,12 +763,12 @@ class _BookingsPickPageState extends State<BookingsPickPage> {
     final look = TkLook.of(context);
     final all = _all;
     final found = [for (final b in all ?? const <Map<String, dynamic>>[]) if (_has(b)) b];
-    final today = lagosDay((widget.now ?? DateTime.now)().toUtc().toIso8601String());
+    final today = lagosDay((_page.now ?? DateTime.now)().toUtc().toIso8601String());
     return TkPageScreen(
-      title: widget.does == BookingsDo.cancel ? 'Cancel a booking' : 'Move a booking',
-      backLabel: widget.backLabel,
+      title: _page.does == BookingsDo.cancel ? 'Cancel a booking' : 'Move a booking',
+      backLabel: _page.backLabel,
       onRefresh: _load,
-      under: TkSearchBox(controller: _search, hint: 'Search a name or reference', margin: const EdgeInsets.fromLTRB(16, 4, 16, 4)),
+      under: TkSearchBox(controller: _search, hint: 'Which booking?', label: 'Search a name or reference', margin: const EdgeInsets.fromLTRB(20, 4, 20, 4)),
       children: [
         if (_error case final e?)
           TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Your bookings did not load', sub: e, color: look.red, subLines: 3)
@@ -777,22 +791,32 @@ class _BookingsPickPageState extends State<BookingsPickPage> {
               title: g.day == today ? 'Today, ${g.label}' : g.label,
               count: g.bookings.length,
               children: [
-                for (final b in g.bookings)
-                  TkListRow(
-                    title: customerOf(b),
-                    sub: [_str(b['service_name']), _span(b)].where((x) => x.isNotEmpty).join(' · '),
-                    subLines: 1,
-                    face: _face(customerOf(b)),
-                    chevron: false,
-                    amountKobo: _int(b['total_kobo']) > 0 ? _int(b['total_kobo']) : null,
-                    amountSub: _str(b['paid_at']).isNotEmpty ? 'Paid' : 'Pays there',
-                    onTap: () => unawaited(_pick(b)),
-                  ),
+                Column(
+                  children: [
+                    for (final b in g.bookings)
+                      BookingRow(
+                        booking: b,
+                        money: _worth(b),
+                        onTap: () => unawaited(_pick(b)),
+                        end: ExcludeSemantics(child: TkIcon('chevron', size: 20, color: TkTheme.tokens(context).muted)),
+                      ),
+                  ],
+                ),
               ],
             ),
       ],
     );
   }
+}
+
+/// What a booking is worth, beside its state: "paid ₦15,000", "pays ₦15,000
+/// there"; the amount alone when its state says Paid.
+String _worth(Map<String, dynamic> b) {
+  final kobo = _int(b['total_kobo']);
+  final paid = _str(b['paid_at']).isNotEmpty;
+  if (kobo <= 0) return _str(b['status']) == 'paid' ? '' : (paid ? 'paid' : 'pays there');
+  if (_str(b['status']) == 'paid') return naira(kobo);
+  return paid ? 'paid ${naira(kobo)}' : 'pays ${naira(kobo)} there';
 }
 
 String _span(Map<String, dynamic> b) {
@@ -856,7 +880,6 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final b = widget.booking;
     final name = customerOf(b);
     final starts = _str(b['starts_at']);
@@ -864,47 +887,52 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
     final kobo = refundKoboOf(b);
     return TkFormSheet(
       title: 'Cancel a booking',
+      fit: true,
       action: 'Cancel and tell ${_first(name)}',
       danger: true,
       onAction: _busy ? null : () => unawaited(_cancel()),
+      second: 'Move it instead',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop('move'),
       children: [
-        TkListRow(title: name, sub: '${b['reference']} · booked ${whenLabel(_str(b['created_at']))}', face: _face(name, size: 48), chevron: false),
-        _figure(
-          context,
-          starts.isEmpty ? 'When' : dayLabel(lagosDay(starts)),
-          starts.isEmpty ? 'No time' : _span(b),
-          [
-            [_str(b['service_name']), if (kobo > 0) paid ? 'paid ${naira(kobo)}' : 'pays ${naira(kobo)} there'].where((x) => x.isNotEmpty).join(' · '),
+        TkThingHead(
+          art: _face(name, size: 56),
+          title: name,
+          lines: [
+            [_str(b['service_name']), _str(b['reference'])].where((x) => x.isNotEmpty).join(' · '),
           ],
         ),
+        TkLines([
+          (starts.isEmpty ? 'When' : dayLabel(lagosDay(starts)), starts.isEmpty ? 'No time' : _span(b)),
+          if (kobo > 0) (paid ? 'Paid' : 'Pays there', naira(kobo)),
+          if (_str(b['created_at']).isNotEmpty) ('Booked', whenLabel(_str(b['created_at']))),
+        ]),
         TkFormGroup(
           children: [
             TkKitField(
               label: 'Why',
               field: false,
-              child: TkChoiceChips<String>(
-                label: 'Why',
-                chips: cancelWhys,
-                on: _why,
-                onPick: (v) => setState(() {
-                  _why = _why == v ? '' : v;
-                  if (_why.isNotEmpty) _own.clear();
-                }),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: TkChoiceChips<String>(
+                  label: 'Why',
+                  chips: cancelWhys,
+                  on: _why,
+                  onPick: (v) => setState(() {
+                    _why = _why == v ? '' : v;
+                    if (_why.isNotEmpty) _own.clear();
+                  }),
+                ),
               ),
             ),
-            TkKitField(label: 'Or write why', child: TkTextBox(controller: _own, max: 200, size: 15, height: 46, hint: 'We had a power cut')),
+            TkKitField(label: 'Or write why', child: TkTextBox(controller: _own, max: 200, hint: 'We had a power cut')),
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            paid
-                ? 'The time is freed and ${_first(name)} is texted${_reason.isEmpty ? '' : ' the reason'}. Then refund the ${naira(kobo)} from Refund an order'
-                : 'The time is freed and ${_first(name)} is texted${_reason.isEmpty ? '' : ' the reason'}',
-            style: tkText(size: 13.5, color: t.muted),
-          ),
+        TkSheetWords(
+          paid
+              ? 'The time is freed and ${_first(name)} is texted${_reason.isEmpty ? '' : ' the reason'}. Then refund the ${naira(kobo)} from Refund an order.'
+              : 'The time is freed and ${_first(name)} is texted${_reason.isEmpty ? '' : ' the reason'}.',
         ),
-        Center(child: TkTextButton(label: 'Move it instead', onTap: () => Navigator.of(context).pop('move'))),
       ],
     );
   }

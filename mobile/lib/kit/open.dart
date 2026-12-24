@@ -206,7 +206,10 @@ class TkOpenLine extends StatelessWidget {
 /// A short action in a line's own words (Show, beside what is hidden): the
 /// accent, a finger's room round it, no taller than the line.
 class TkInWords extends StatelessWidget {
-  const TkInWords({super.key, required this.label, this.semantics, this.onTap, this.size = 14, this.icon, this.worded = false, this.flush = false, this.danger = false, this.caret = false});
+  const TkInWords({super.key, required this.label, this.semantics, this.onTap, this.size = 14, this.icon, this.worded = false, this.flush = false, this.danger = false, this.caret = false, this.iconSize});
+
+  /// The icon's own size (a call at a booking's end); 19 alone, 20 beside words.
+  final double? iconSize;
 
   /// A small caret after the words: they open a choice (Every reason).
 
@@ -244,11 +247,11 @@ class TkInWords extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.only(left: flush ? 0 : 4),
             child: icon != null && !worded
-                ? TkIcon(icon!, size: 19, stroke: 1.9, color: ink)
+                ? TkIcon(icon!, size: iconSize ?? 19, stroke: 1.9, color: ink)
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (icon != null) ...[TkIcon(icon!, size: 20, stroke: 1.8, color: ink), const SizedBox(width: 7)],
+                      if (icon != null) ...[TkIcon(icon!, size: iconSize ?? 20, stroke: 1.8, color: ink), const SizedBox(width: 7)],
                       Flexible(child: Text(label, style: tkText(size: size, weight: 600, lineHeight: 1.35, color: ink))),
                       if (caret) ...[const SizedBox(width: 4), TkIcon('b-caret', size: 14, stroke: 2.2, color: ink)],
                     ],

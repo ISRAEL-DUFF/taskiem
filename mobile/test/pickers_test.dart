@@ -241,7 +241,8 @@ void main() {
   testWidgets('Cancel a booking: by day, then who and when, red; Move it instead', (t) async {
     final (_, sent) = await _app(t, (c) => BookingsPickPage(auth: c.auth, does: BookingsDo.cancel, now: () => DateTime.utc(2026, 12, 9, 9)));
     expect(find.text('Halima Bello'), findsOneWidget);
-    expect(find.text('Braids · 10:00 to 11:30'), findsOneWidget);
+    expect(find.text('Braids'), findsWidgets);
+    expect(find.text('10:00'), findsWidgets);
     await looks(t, 'pick-bookings');
     await t.tap(find.text('Halima Bello'));
     await _settle(t);
