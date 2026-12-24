@@ -113,19 +113,20 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('the gate: a name, then CLEARED; never an amount', (t) async {
+  testWidgets('the gate: a name, then Cleared; never an amount', (t) async {
     await open(t, (c) => GateScreen(auth: c.auth, onSignOut: () {}));
     await t.enterText(find.byType(EditableText), 'ama');
     await t.pump(const Duration(milliseconds: 400));
     await settle(t);
     await t.tap(find.text('Amaka Obi'));
     await settle(t);
-    expect(find.text('CLEARED'), findsOneWidget);
-    expect(find.text('Amaka Obi · JSS 1A'), findsOneWidget);
+    expect(find.text('Cleared'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cleared. Come in. Amaka Obi, JSS 1A'), findsOneWidget);
     await t.tap(find.text('Check another child'));
     await settle(t);
-    expect(find.text('CLEARED'), findsNothing);
+    expect(find.text('Check another child'), findsNothing);
     expect(find.text('Amaka Obi'), findsWidgets, reason: 'in the list just checked');
+    expect(find.text('Just checked'), findsOneWidget);
   });
 
   testWidgets('the gate will not show an answer carrying an amount', (t) async {
@@ -141,7 +142,7 @@ void main() {
     await settle(t);
     await t.tap(find.text('Amaka Obi'));
     await settle(t);
-    expect(find.text('CLEARED'), findsNothing);
+    expect(find.text('Cleared'), findsNothing);
     expect(find.textContaining('₦'), findsNothing);
   });
 
@@ -149,8 +150,18 @@ void main() {
     await open(t, (c) => CloseDayPage(auth: c.auth, day: '2026-11-16'));
     expect(find.text('Does not reconcile'), findsWidgets, reason: 'the label over the figure, and the line');
     expect(find.text('Transfer from ADEBAYO O.'), findsOneWidget);
-    expect(find.text('No student’s account; ref 118204'), findsOneWidget);
+    expect(find.text('Not matched · no student’s account; ref 118204'), findsOneWidget);
+    expect(find.text('Cash for JSS1A/014'), findsOneWidget);
+    expect(find.text('Waits for a second person · asked by Bisi at 15:40'), findsOneWidget);
     expect(find.text('Fix it'), findsWidgets);
+  });
+
+  test('the close’s sentences as the server writes them: a name and a line, nothing lost', () {
+    expect(closeItemWords('pending', '₦20,000 posted for JSS1A/014 (cash) waits for a second person since 2 Jan'), ('Cash for JSS1A/014', 'Waits for a second person since 2 Jan'));
+    expect(closeItemWords('pending', 'a discount of ₦5,000 for JSS1A/014 waits for a second person'), ('Discount for JSS1A/014', 'Waits for a second person'));
+    expect(closeItemWords('claims', 'the family of JSS1A/014 says it paid ₦30,000 by transfer on Thu 12 Nov; the money is not found yet'), ('The family of JSS1A/014 says it paid', 'By transfer on Thu 12 Nov · the money is not found yet'));
+    expect(closeItemWords('pending', '₦20,000 posted for JSS1A/014 (cash) waits for a second person since 2 Jan', money: false).$1, '₦20,000 posted for JSS1A/014 (cash) waits for a second person since 2 Jan', reason: 'no amount beside it: whole');
+    expect(closeItemWords('problem_list', 'receipt R-1 (JSS1A/014, ₦5) is still valid although its payment was reversed'), ('Receipt R-1 (JSS1A/014, ₦5) is still valid although its payment was reversed', 'Does not reconcile'));
   });
 
   testWidgets('students: the list and its count', (t) async {
@@ -191,7 +202,7 @@ void main() {
     await t.tap(find.text('Approve').last);
     await settle(t);
     expect(find.text('You are the second person'), findsOneWidget);
-    await t.tap(find.text('Approve').last);
+    await t.tap(find.text('Approve ₦50,000'));
     await settle(t);
     final post = sent.singleWhere((s) => s.path == '/v1/schools/approvals/P1');
     expect((post.body! as Map<String, dynamic>)['decision'], 'approved');

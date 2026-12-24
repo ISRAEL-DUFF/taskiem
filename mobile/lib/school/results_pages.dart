@@ -32,7 +32,7 @@ import 'results_sheets.dart';
 import 'results_words.dart';
 import 'school_clearance.dart' show OverrideSheet;
 import 'school_setup.dart' show TermsPage;
-import 'school_tab.dart' show pushSchool, said;
+import 'school_tab.dart' show pushSchool, said, schoolSheet;
 import 'school_words.dart';
 import 'score_reading.dart';
 
@@ -295,8 +295,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
   Future<void> _go(Widget page) => pushSchool<void>(context, page).then((_) => _load());
 
   Future<void> _sheet(Widget sheet) async {
-    final done = await showTkSheet<bool>(context, (_) => TkAppLook(child: sheet));
-    if (done == true) await _load();
+    if (await schoolSheet(context, sheet)) await _load();
   }
 
   Future<void> _publish(Map<String, dynamic> c) async {
@@ -1394,13 +1393,7 @@ class _StudentResultPageState extends State<StudentResultPage> {
                       label: 'Clear',
                       semantics: 'Clear ${str(r['name'])} by override',
                       onTap: () async {
-                        final done = await showTkSheet<bool>(
-                          context,
-                          (_) => TkAppLook(
-                            child: OverrideSheet(auth: _auth, term: termId, student: {'id': r['student_id'], 'name': r['name'], 'class': x['class']}),
-                          ),
-                        );
-                        if (done == true) await _load();
+                        if (await schoolSheet(context, OverrideSheet(auth: _auth, term: termId, student: {'id': r['student_id'], 'name': r['name'], 'class': x['class']}))) await _load();
                       },
                     )
                   : null,

@@ -655,8 +655,7 @@ void main() {
     await openVoice(t, (a) => SchoolTab(auth: a), commands: [reminder]);
     expect(find.text('Needs you'), findsOneWidget);
     expect(find.text('1 cash payment waiting'), findsOneWidget);
-    expect(find.text('Ada Obi, ₦120,000'), findsOneWidget);
-    expect(find.text('Mrs Bello approves'), findsOneWidget);
+    expect(find.text('Ada Obi, ₦120,000 · Mrs Bello approves'), findsOneWidget);
     expect(find.text('1 reminder not sent'), findsOneWidget);
     expect(find.text('The Okafors · 2 children'), findsOneWidget);
     await snap(t, 'school-needs-you');

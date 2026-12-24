@@ -28,7 +28,7 @@ const buckets = ['not_due', '0_7', '7_14', '14_30', 'over_30'];
 const bucketWords = {'not_due': 'Not yet due', '0_7': '0 to 7 days', '7_14': '7 to 14 days', '14_30': '14 to 30 days', 'over_30': 'Over 30 days'};
 
 /// How parents paid (close.go PaidByWords), short.
-const howPaidWords = {'account': 'Into accounts', 'card': 'Card or POS', 'cash': 'Cash', 'transfer': 'Transfer', 'other': 'Other'};
+const howPaidWords = {'account': 'Into their accounts', 'card': 'Card or POS', 'cash': 'Cash', 'transfer': 'Transfer', 'other': 'Other'};
 
 /// How a payment at the desk was made (cash.go).
 const deskWays = [('cash', 'Cash'), ('transfer', 'Transfer'), ('pos', 'POS'), ('other', 'Other')];

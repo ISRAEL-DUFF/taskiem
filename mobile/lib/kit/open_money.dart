@@ -3,6 +3,8 @@
 // page's green, a row as wide as the phone among a page's parts, and what a
 // sheet that sends something needs.
 
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -12,9 +14,10 @@ import 'forms.dart' show errorWords;
 import 'icon.dart' show TkIcon;
 import 'kit.dart' show TkAppLook, TkPress, TkTextButton;
 import 'look.dart' show TkSplitBar;
-import 'mobile.dart' show TkCountUp;
+import 'mobile.dart' show TkCountUp, tkAmountFits, tkWordsWide;
 import 'notice.dart' show showTkToast;
 import 'open.dart';
+import 'round_actions.dart' show TkRoundAction;
 import 'sheet.dart' show showTkSheet;
 import 'tap_area.dart' show TapArea;
 
@@ -134,6 +137,349 @@ class TkPineCounts extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Two figures side by side on the green, a thin line over and between them
+/// (Still owed, This week): what each is, the figure, a line under it, in
+/// amber when [late]. One that opens something is pressed whole.
+class TkPineTwo extends StatelessWidget {
+  const TkPineTwo(this.two, {super.key});
+  final List<({String words, String figure, String line, bool late, VoidCallback? onTap})> two;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = BorderSide(color: TkLook.of(context).line);
+    Widget one(({String words, String figure, String line, bool late, VoidCallback? onTap}) f) => MergeSemantics(
+      child: Semantics(
+        button: f.onTap != null,
+        child: TkPress(
+          onTap: f.onTap,
+          scale: 0.98,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(f.words, style: tkText(size: 15, lineHeight: 1.4, color: TkPine.soft)),
+              const SizedBox(height: 2),
+              FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(f.figure, maxLines: 1, style: tkOpenFigure(size: 21, color: TkPine.white))),
+              const SizedBox(height: 2),
+              if (f.line.isNotEmpty) Text(f.line, style: tkText(size: 14, weight: f.late ? 600 : 400, lineHeight: 1.4, color: f.late ? TkPine.late : TkPine.soft)),
+            ],
+          ),
+        ),
+      ),
+    );
+    final stacked = MediaQuery.textScalerOf(context).scale(10) > 15;
+    return Container(
+      margin: const EdgeInsets.only(top: 22),
+      padding: const EdgeInsets.only(top: 15),
+      decoration: BoxDecoration(border: Border(top: line)),
+      child: stacked
+          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final (i, f) in two.indexed) ...[if (i > 0) const SizedBox(height: 14), one(f)]])
+          : IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, f) in two.indexed)
+                    Expanded(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(border: i > 0 ? Border(left: line) : null),
+                        child: Padding(padding: EdgeInsets.only(left: i > 0 ? 18 : 0, right: i < two.length - 1 ? 14 : 0), child: one(f)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+/// What a page on the green does, as round buttons (one student's: Record
+/// cash, Remind, A promise, Receipts): the [main] one lime, the others a line
+/// round their icon.
+class TkPineActions extends StatelessWidget {
+  const TkPineActions({super.key, required this.items, this.main = true});
+  final List<TkRoundAction> items;
+
+  /// The first is the page's main one, filled.
+  final bool main;
+
+  @override
+  Widget build(BuildContext context) {
+    // Two across with large text, so no word is broken.
+    final across = MediaQuery.textScalerOf(context).scale(10) > 13 && items.length > 2 ? 2 : items.length;
+    Widget one(TkRoundAction a, bool lime) => TapArea(
+      child: Semantics(
+        button: true,
+        enabled: a.onTap != null,
+        label: a.semantics ?? a.label,
+        excludeSemantics: true,
+        onTap: a.onTap,
+        child: TkPress(
+          onTap: a.onTap,
+          child: Opacity(
+            opacity: a.onTap == null ? 0.5 : 1,
+            child: Column(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: lime ? TkTheme.tokens(context).primary : null,
+                    border: lime ? null : Border.all(color: TkPine.white.withValues(alpha: 0.28), width: 1.4),
+                  ),
+                  alignment: Alignment.center,
+                  child: TkIcon(a.icon, size: 24, stroke: 1.8, color: lime ? TkTheme.tokens(context).primaryText : TkPine.white),
+                ),
+                const SizedBox(height: 8),
+                FittedBox(fit: BoxFit.scaleDown, child: Text(a.label, maxLines: 1, style: tkText(size: 13, weight: 600, lineHeight: 1.35, color: TkPine.white))),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 22),
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i += across) ...[
+            if (i > 0) const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final (k, a) in items.skip(i).take(across).indexed) Expanded(child: one(a, main && i + k == 0))],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// How many stand at each age, as coloured columns side by side, cool to
+/// hot (who owes, by how late): the count over each, what it is under. On a
+/// page's green or on the page itself. A tap picks one; the others go faint.
+class TkAgeColumns<T> extends StatelessWidget {
+  const TkAgeColumns({super.key, required this.ages, this.on, required this.onPick, this.height = 74});
+  final List<({T key, String words, String said, int count})> ages;
+  final T? on;
+  final ValueChanged<T> onPick;
+  final double height;
+
+  static const _onDark = [Color(0xFF7FD6BF), Color(0xFFC8F169), Color(0xFFFFDE82), Color(0xFFFFB45E), Color(0xFFFF8A80)];
+  static const _onLight = [Color(0xFF7FCDB6), Color(0xFF8CC63F), Color(0xFFF2C14E), Color(0xFFF0913A), Color(0xFFD9483F)];
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final colours = TkLook.of(context).onPine || TkTheme.of(context).mode == TkMode.dark ? _onDark : _onLight;
+    final most = ages.fold(0, (n, a) => a.count > n ? a.count : n);
+    return LayoutBuilder(
+      builder: (context, box) {
+        const gap = 10.0;
+        // The names all of one size, the longest whole over its column.
+        final part = (box.maxWidth - gap * (ages.length - 1)) / ages.length;
+        final widest = ages.fold<double>(1, (a, x) => math.max(a, tkWordsWide(context, x.words, tkText(size: 12.5, weight: 600))));
+        final size = 12.5 * math.min(1.0, part / widest);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (final (i, a) in ages.indexed) ...[
+              if (i > 0) const SizedBox(width: gap),
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: a.key == on,
+                  label: a.said,
+                  excludeSemantics: true,
+                  onTap: () => onPick(a.key),
+                  child: TkPress(
+                    onTap: () => onPick(a.key),
+                    scale: 0.96,
+                    child: Opacity(
+                      opacity: on == null || a.key == on ? 1 : 0.45,
+                      child: Column(
+                        children: [
+                          FittedBox(fit: BoxFit.scaleDown, child: Text('${a.count}', maxLines: 1, style: tkOpenAmount(size: 17, weight: 700, color: t.text))),
+                          const SizedBox(height: 6),
+                          Container(
+                            height: a.count <= 0 || most <= 0 ? 3 : math.max(8, height * a.count / most),
+                            decoration: BoxDecoration(
+                              color: a.count <= 0 ? colours[i % colours.length].withValues(alpha: 0.4) : colours[i % colours.length],
+                              borderRadius: BorderRadius.vertical(top: Radius.circular(a.count <= 0 ? 2 : 9), bottom: Radius.circular(a.count <= 0 ? 2 : 3)),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          FittedBox(fit: BoxFit.scaleDown, child: Text(a.words, maxLines: 1, style: tkText(size: size, weight: a.key == on ? 600 : 400, lineHeight: 1.35, color: a.key == on ? t.text : t.muted))),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// The next few days to choose from, side by side across the page (a promise
+/// to pay): the day's name over its number, the one chosen filled.
+class TkDayBoxes extends StatelessWidget {
+  const TkDayBoxes({super.key, required this.days, required this.on, required this.onPick, this.label = 'Days'});
+  final List<({String key, String top, String number, String said})> days;
+  final String? on;
+  final ValueChanged<String> onPick;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Semantics(
+      container: true,
+      label: label,
+      explicitChildNodes: true,
+      child: Row(
+        children: [
+          for (final (i, d) in days.indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: d.key == on,
+                label: d.said,
+                excludeSemantics: true,
+                onTap: () => onPick(d.key),
+                child: TkPress(
+                  onTap: () => onPick(d.key),
+                  scale: 0.95,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 66),
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: d.key == on ? t.primary : null,
+                      border: Border.all(color: d.key == on ? t.primary : tkOpenEdge(context), width: 1.4),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FittedBox(fit: BoxFit.scaleDown, child: Text(d.top, maxLines: 1, style: tkText(size: 13, lineHeight: 1.3, color: d.key == on ? t.primaryText : t.muted))),
+                        FittedBox(fit: BoxFit.scaleDown, child: Text(d.number, maxLines: 1, style: tkText(size: 19, weight: 700, lineHeight: 1.3, color: d.key == on ? t.primaryText : t.text))),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Lines of what something is made of, each with its money at the end (a
+/// term's fees), quiet words after a name ([note]: optional, for WAEC), and
+/// their [total] under a line. A line with no money says its words there
+/// (a class).
+class TkFactLines extends StatelessWidget {
+  const TkFactLines(this.lines, {super.key, this.total, this.totalLabel = 'Total'});
+  final List<({String words, String note, String end})> lines;
+  final String? total;
+  final String totalLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final style = tkText(size: 16, lineHeight: 1.35, color: t.text);
+    final money = tkOpenAmount(color: t.text);
+    // Beside a long amount a word would break: the amount goes under.
+    final room = MediaQuery.sizeOf(context).width - 40 - 14;
+    final below = lines.any((l) => tkWordsWide(context, l.words, style, word: true) + tkWordsWide(context, l.end, money) > room || !tkAmountFits(context, l.end, money, share: 0.55));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final l in lines)
+          MergeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text.rich(TextSpan(text: l.words, children: [if (l.note.isNotEmpty) TextSpan(text: ' · ${l.note}', style: tkText(size: 14, lineHeight: 1.35, color: t.muted))]), style: style),
+                        if (below && l.end.isNotEmpty) FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(l.end, maxLines: 1, style: money)),
+                      ],
+                    ),
+                  ),
+                  if (!below && l.end.isNotEmpty) ...[const SizedBox(width: 14), Text(l.end, style: money)],
+                ],
+              ),
+            ),
+          ),
+        if (total != null) ...[
+          const SizedBox(height: 8),
+          const TkOpenLine(),
+          MergeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 14, 4, 4),
+              child: Row(
+                children: [
+                  Text(totalLabel, style: tkText(size: 16, lineHeight: 1.35, color: t.muted)),
+                  const SizedBox(width: 14),
+                  Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(total!, maxLines: 1, style: tkOpenFigure(size: 26, color: t.text)))),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The small arrow at the end of a row that opens a page of its own.
+class TkGoes extends StatelessWidget {
+  const TkGoes({super.key});
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(child: TkIcon('chevron', size: 20, color: TkTheme.tokens(context).muted));
+}
+
+/// A page's foot while several are chosen: how many, what will be done, and
+/// the button that does it.
+class TkChosenFoot extends StatelessWidget {
+  const TkChosenFoot({super.key, required this.words, this.line = '', required this.cta});
+  final String words, line;
+  final Widget cta;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final said = Semantics(
+      liveRegion: true,
+      container: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(words, style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text)),
+          if (line.isNotEmpty) Text(line, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+        ],
+      ),
+    );
+    if (MediaQuery.textScalerOf(context).scale(10) > 13) {
+      return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [said, const SizedBox(height: 10), cta]);
+    }
+    return Row(children: [Expanded(flex: 3, child: said), const SizedBox(width: 14), Expanded(flex: 2, child: cta)]);
   }
 }
 

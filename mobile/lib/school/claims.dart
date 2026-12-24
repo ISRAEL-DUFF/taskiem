@@ -13,14 +13,12 @@ import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
 import '../chat/invoice_match.dart' show channelWords;
 import '../chat/money_in.dart' show reasonIcon, undoExplanation, whoDid;
-import '../chat/words.dart' show CardTone, naira;
-import '../kit/forms.dart' show errorWords;
+import '../chat/words.dart' show naira;
 import '../kit/kit.dart' show TkTextButton;
-import '../kit/look.dart' show TkCallout, TkSquare;
-import '../theme/look.dart';
-import '../kit/open.dart' show TkOpen;
+import '../kit/open.dart' show TkInWords;
+import '../kit/open_money.dart' show TkSending, showTkOpenSheet;
 import '../kit/mobile.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/sheet.dart' show TkKitField;
 import 'school_words.dart';
 
 /// How the family says it paid.
@@ -92,20 +90,20 @@ class _ClaimCardState extends State<ClaimCard> {
   }
 
   Future<void> _dismiss() async {
-    final done = await showTkSheet<bool>(context, (_) => DismissClaimSheet(auth: widget.auth, claim: _c));
+    final done = await showTkOpenSheet<bool>(context, (_) => DismissClaimSheet(auth: widget.auth, claim: _c));
     if (done == true) widget.onDone('The claim of ${naira(kobo(_c['amount_kobo']))} is dismissed.');
   }
 
+  String _undoSaid(Map<String, dynamic> x) => 'Undo: ${str(x['what_it_was']).replaceAll("'", '’')}, ${naira(kobo(x['amount_kobo']))}. The money goes back to To match';
+
   @override
   Widget build(BuildContext context) {
-    // To match is in the open look; the school's own pages are not yet.
-    final open = TkOpen.on(context);
     final amount = naira(kobo(_c['amount_kobo']));
     final undo = widget.auth.can('invoice.manage');
     final me = widget.auth.me?.user?.id;
     final explained = maps(_c['explained']);
     Widget words(List<Widget> buttons) => Padding(
-      padding: EdgeInsets.only(left: open ? 40 : 50),
+      padding: const EdgeInsets.only(left: 40),
       child: Wrap(spacing: 8, children: buttons),
     );
     return Column(
@@ -120,7 +118,6 @@ class _ClaimCardState extends State<ClaimCard> {
               sub: claimLine(_c, student: widget.student),
               subLines: 3,
               icon: 'b-query',
-              tone: open ? null : CardTone.warn,
               chevron: false,
             ),
             for (final x in explained)
@@ -134,12 +131,14 @@ class _ClaimCardState extends State<ClaimCard> {
                     subLines: 3,
                     icon: reasonIcon(str(x['reason'])),
                     chevron: false,
+                    // On the student's own page it stands at the row's end.
+                    trailing: undo && !widget.student ? TkInWords(label: 'Undo', semantics: _undoSaid(x), size: 15, onTap: _busy ? null : () => _undo(x)) : null,
                   ),
-                  if (undo)
+                  if (undo && widget.student)
                     words([
                       TkTextButton(
                         label: 'Undo',
-                        semantics: 'Undo: ${str(x['what_it_was']).replaceAll("'", '’')}, ${naira(kobo(x['amount_kobo']))}. The money goes back to To match',
+                        semantics: _undoSaid(x),
                         onTap: _busy ? null : () => _undo(x),
                       ),
                     ]),
@@ -147,7 +146,7 @@ class _ClaimCardState extends State<ClaimCard> {
               ),
           ],
         ),
-        if (widget.auth.schoolManage) words([TkTextButton(label: 'Dismiss', semantics: 'Dismiss the claim of $amount', onTap: _busy ? null : _dismiss)]),
+        if (widget.auth.schoolManage) words([TkTextButton(label: 'Dismiss', danger: !widget.student, semantics: 'Dismiss the claim of $amount', onTap: _busy ? null : _dismiss)]),
       ],
     );
   }
@@ -164,10 +163,8 @@ class DismissClaimSheet extends StatefulWidget {
   State<DismissClaimSheet> createState() => _DismissClaimSheetState();
 }
 
-class _DismissClaimSheetState extends State<DismissClaimSheet> {
+class _DismissClaimSheetState extends State<DismissClaimSheet> with TkSending {
   final _reason = TextEditingController();
-  bool _busy = false;
-  String? _error;
 
   @override
   void initState() {
@@ -181,27 +178,25 @@ class _DismissClaimSheetState extends State<DismissClaimSheet> {
     super.dispose();
   }
 
-  Future<void> _go() async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      await widget.auth.transport.send('POST', '$schoolApi/claims/${str(widget.claim['id'])}/resolve', body: {'reason': _reason.text.trim()});
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-    }
-  }
+  Future<void> _go() => sending(() async {
+    await widget.auth.transport.send('POST', '$schoolApi/claims/${str(widget.claim['id'])}/resolve', body: {'reason': _reason.text.trim()});
+    return true;
+  });
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
-    title: 'Dismiss the claim',
-    crumb: '${naira(kobo(widget.claim['amount_kobo']))} the family says it paid',
-    action: _busy ? 'Dismissing…' : 'Dismiss it',
-    onAction: _busy || _reason.text.trim().isEmpty ? null : _go,
+    fit: true,
+    title: 'Dismiss what they said?',
+    crumb: '${naira(kobo(widget.claim['amount_kobo']))} by ${claimHowWords(str(widget.claim['how']))} · ${dayWords(str(widget.claim['paid_on']))}',
+    wrong: error,
+    danger: true,
+    action: busy ? 'Dismissing…' : 'Dismiss it',
+    onAction: busy || _reason.text.trim().isEmpty ? null : _go,
+    secondUnder: true,
     second: 'Keep it',
     onSecond: () => Navigator.of(context).pop(),
     children: [
-      TkFormGroup(children: [TkKitField(label: 'Why', child: TkTextBox(controller: _reason, max: 300, size: 15, height: 46))]),
-      if (_error != null) TkCallout(leading: TkSquare('b-alert', color: TkLook.of(context).red), title: _error!, color: TkLook.of(context).red, subLines: 3),
+      TkFormGroup(children: [TkKitField(label: 'Why', hint: 'Kept with what they said.', child: TkTextBox(controller: _reason, max: 300, lines: 2))]),
     ],
   );
 }

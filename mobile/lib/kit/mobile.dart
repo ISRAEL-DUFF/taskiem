@@ -920,7 +920,11 @@ class TkListRow extends StatelessWidget {
     this.amountLead = '',
     this.after = '',
     this.subEnd = '',
+    this.subEndColor,
   });
+
+  /// [subEnd] in a colour (how late: "41 days late", in red).
+  final Color? subEndColor;
 
   /// Quiet, right after the title (what it is counted in: Rice, bag).
   final String after;
@@ -1214,7 +1218,7 @@ class TkListRow extends StatelessWidget {
                           children: [
                             if (subStart != null) TextSpan(text: '$subStart ', style: TextStyle(fontWeight: FontWeight.w600, color: t.text)),
                             TextSpan(text: sub),
-                            if (subEnd.isNotEmpty) TextSpan(text: ' · $subEnd', style: TextStyle(fontWeight: FontWeight.w600, color: t.text)),
+                            if (subEnd.isNotEmpty) TextSpan(text: ' · $subEnd', style: subEndColor == null ? TextStyle(fontWeight: FontWeight.w600, color: t.text) : tkStandOut(subEndColor)),
                           ],
                         )
                       : TextSpan(children: [WidgetSpan(alignment: PlaceholderAlignment.middle, child: subLead!), TextSpan(text: ' $sub')]),

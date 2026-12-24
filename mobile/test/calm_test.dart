@@ -75,7 +75,7 @@ void main() {
   test('the open look’s type only on the screens moved to it', () {
     // docs/spec/mobile-app-look.md, "The open look": a page is moved over
     // whole (a TkOpen above it), never given a large title on its own.
-    const open = {'lib/chat/today_tab.dart', 'lib/chat/wallet_page.dart', 'lib/chat/orders_tab.dart', 'lib/chat/shop.dart', 'lib/chat/chats.dart', 'lib/chat/storefront_orders_page.dart', 'lib/chat/transactions_page.dart', 'lib/chat/money_page.dart', 'lib/chat/pay_sheet.dart', 'lib/chat/bills.dart', 'lib/chat/bills_page.dart', 'lib/chat/withdraw.dart', 'lib/chat/pin_pad.dart', 'lib/chat/you_wallet.dart', 'lib/chat/your_orders.dart', 'lib/chat/market.dart', 'lib/chat/invoices_page.dart', 'lib/chat/invoice_match.dart', 'lib/chat/owing.dart', 'lib/chat/sales.dart', 'lib/chat/sale_page.dart', 'lib/chat/statement_page.dart', 'lib/chat/receipts.dart', 'lib/chat/stock_page.dart', 'lib/chat/bookings_page.dart', 'lib/chat/purchases_page.dart'};
+    const open = {'lib/chat/today_tab.dart', 'lib/chat/wallet_page.dart', 'lib/chat/orders_tab.dart', 'lib/chat/shop.dart', 'lib/chat/chats.dart', 'lib/chat/storefront_orders_page.dart', 'lib/chat/transactions_page.dart', 'lib/chat/money_page.dart', 'lib/chat/pay_sheet.dart', 'lib/chat/bills.dart', 'lib/chat/bills_page.dart', 'lib/chat/withdraw.dart', 'lib/chat/pin_pad.dart', 'lib/chat/you_wallet.dart', 'lib/chat/your_orders.dart', 'lib/chat/market.dart', 'lib/chat/invoices_page.dart', 'lib/chat/invoice_match.dart', 'lib/chat/owing.dart', 'lib/chat/sales.dart', 'lib/chat/sale_page.dart', 'lib/chat/statement_page.dart', 'lib/chat/receipts.dart', 'lib/chat/stock_page.dart', 'lib/chat/bookings_page.dart', 'lib/chat/purchases_page.dart', 'lib/school/school_tab.dart', 'lib/school/school_chasing.dart', 'lib/school/school_clearance.dart'};
     // Parts pages of both looks draw with (Discover and Find a business; You's
     // Settings): they ask which look they are in.
     const both = {'lib/chat/biz_page.dart', 'lib/chat/find_look.dart', 'lib/screens/you_account.dart', 'lib/chat/sizes_forms.dart'};
@@ -96,13 +96,12 @@ void main() {
   test('no icon white on a coloured square (the kit draws grey line icons)', () {
     // Allowed, each for its reason: the chat's own parts, as the web chat's
     // (a pay chip, the list collected from messages, the tools panel's
-    // tiles, the topics card in a chat), and the gate's cleared stamp.
+    // tiles, the topics card in a chat).
     const allowed = {
       'lib/chat/pay_chip.dart',
       'lib/chat/pay_collect.dart',
       'lib/chat/tools_panel.dart',
       'lib/chat/menu_card.dart',
-      'lib/school/school_clearance.dart',
     };
     expect(found(RegExp(r'TkIcon\([^)]*color: const Color\(0xFFFFFFFF\)'), (_) => true).where((x) => !allowed.contains(x.split(':').first)), isEmpty);
   });

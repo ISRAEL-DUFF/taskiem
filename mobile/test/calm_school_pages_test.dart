@@ -55,7 +55,7 @@ void main() {
 
   testWidgets('clearance: cleared of all on top, who is not, and why', (t) async {
     await open(t, (c) => ClearancePage(auth: c.auth));
-    expect(find.text('341 of 418'), findsOneWidget);
+    expect(find.bySemanticsLabel('341 of 418 cleared'), findsOneWidget);
     await t.tap(find.text('Everyone'));
     await settle(t);
     expect(find.text('Tolu Adeyemi'), findsOneWidget);
@@ -72,7 +72,7 @@ void main() {
 
   testWidgets('receipts: each with its amount and what is left', (t) async {
     await open(t, (c) => ReceiptsPage(auth: c.auth));
-    expect(find.text('R-00433'), findsOneWidget);
+    expect(find.text('R-00433 · INV-0412'), findsOneWidget);
     await looks(t, 'school-receipts');
   });
 

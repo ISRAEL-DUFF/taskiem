@@ -976,7 +976,10 @@ class TkSheetFoot extends StatelessWidget {
 /// field's ground with a chevron; a tap opens the choices (a sheet, a
 /// date). Inside a [TkKitField] with `field: false`.
 class TkPickBox extends StatelessWidget {
-  const TkPickBox({super.key, required this.label, required this.shown, required this.onTap, this.empty = false});
+  const TkPickBox({super.key, required this.label, required this.shown, required this.onTap, this.empty = false, this.icon = ''});
+
+  /// In place of the arrow in the open look: a day's calendar.
+  final String icon;
 
   /// Nothing is chosen yet: [shown] asks for it, in quiet words (the open
   /// look).
@@ -1010,7 +1013,7 @@ class TkPickBox extends StatelessWidget {
           child: Row(
             children: [
               Expanded(child: Text(shown, style: !open ? tkText(size: 15, color: t.text) : (empty ? tkText(size: 17, lineHeight: 1.5, color: t.muted) : tkText(size: 19, weight: 550, lineHeight: 1.4, color: t.text)))),
-              TkIcon('chevron', size: open ? 20 : 18, color: t.muted),
+              open && icon.isNotEmpty ? TkIcon(icon, size: 21, stroke: 1.7, color: TkLook.of(context).accent) : TkIcon('chevron', size: open ? 20 : 18, color: t.muted),
             ],
           ),
         ),

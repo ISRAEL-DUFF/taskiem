@@ -28,7 +28,7 @@ import 'results_sheets.dart' show PickedSheet, pickWhichSheet, takeSheet;
 import 'results_words.dart';
 import 'school_chasing.dart' show RemindSheet;
 import 'school_clearance.dart' show OverrideSheet;
-import 'school_tab.dart' show pushSchool, said;
+import 'school_tab.dart' show pushSchool, said, schoolSheet;
 import 'school_words.dart';
 import 'students_page.dart' show StudentPage;
 
@@ -1212,8 +1212,7 @@ class _FamiliesPageState extends State<FamiliesPage> {
   }
 
   Future<void> _sheet(Widget sheet) async {
-    final done = await showTkSheet<bool>(context, (_) => TkAppLook(child: sheet));
-    if (done == true) await _load();
+    if (await schoolSheet(context, sheet)) await _load();
   }
 
   @override

@@ -13,22 +13,25 @@ import '../app/session.dart' show uuid4;
 import '../chat/approve.dart' show TkTextBox;
 import '../chat/attachments.dart' show handOffFile;
 import '../chat/words.dart' show naira;
+import '../kit/open.dart';
+import '../chat/thread.dart' show ChatHeadBar;
+import '../theme/theme.dart';
 import '../kit/forms.dart' show errorWords, nairaKobo;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading, TkSearchBox;
 import '../kit/icon.dart';
 import '../kit/look.dart';
-import '../kit/modal.dart' show showTkModalChoices;
+import '../chat/groups.dart' show pickOneOf;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/open_money.dart';
 import '../kit/mobile.dart';
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, TkLines, TkSheet, TkFormBody, TkFootTwo, TkGhostButton, TkCta, TkSavedTick, showTkSheet;
+import '../kit/sheet.dart' show TkKitField, TkLines, TkPickBox, TkSheet, TkGhostButton, TkCta, TkSavedTick;
 import '../theme/look.dart';
 import '../chat/words.dart' show CardTone;
-import '../theme/theme.dart';
 import 'school_tab.dart' show pushSchool, said;
 import 'school_words.dart';
-import 'students_page.dart' show SchoolPills, StudentPage;
-import '../kit/boxes.dart' show TkBoxesWait;
+import 'students_page.dart' show StudentPage;
 
 // --- Record a payment at the desk ---
 
@@ -43,14 +46,12 @@ class CashSheet extends StatefulWidget {
   State<CashSheet> createState() => _CashSheetState();
 }
 
-class _CashSheetState extends State<CashSheet> {
+class _CashSheetState extends State<CashSheet> with TkSending {
   final _amount = TextEditingController();
   final _note = TextEditingController();
   String _how = 'cash';
   int _daysAgo = 0;
   int? _threshold;
-  bool _busy = false;
-  String? _error;
   final _key = uuid4();
 
   @override
@@ -75,8 +76,7 @@ class _CashSheetState extends State<CashSheet> {
   Future<void> _post() async {
     final k = nairaKobo(_amount.text);
     if (k == null || k <= 0) return;
-    setState(() => (_busy = true, _error = null));
-    try {
+    await sending(() async {
       final r = mapOf(await widget.auth.transport.send(
         'POST',
         '$schoolApi/payments',
@@ -89,85 +89,57 @@ class _CashSheetState extends State<CashSheet> {
         },
         headers: {'Idempotency-Key': _key},
       ));
-      if (!mounted) return;
-      said(context, str(r?['code']) == 'needs_approval' ? 'Sent for a second person to approve' : 'Posted ${naira(k)}; the receipt goes to the family');
-      Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-    }
+      return str(r?['code']) == 'needs_approval' ? 'Sent for a second person to approve' : 'Posted ${naira(k)}; the receipt goes to the family';
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final k = nairaKobo(_amount.text) ?? 0;
     final waits = _threshold != null && k >= _threshold!;
     return TkFormSheet(
+      fit: true,
       title: 'Record a payment',
       crumb: '${nameOr(widget.student)} · ${str(widget.student['admission_number'])}',
-      action: _busy ? 'Posting…' : 'Post the payment',
-      onAction: _busy || k <= 0 ? null : _post,
+      wrong: error,
+      action: busy ? 'Posting…' : 'Post the payment',
+      onAction: busy || k <= 0 ? null : _post,
+      secondUnder: true,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkTopCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: Text('Amount', style: tkText(size: 13, weight: 600, color: t.muted))),
-                  // As drawn: the day as a small pill; Yesterday for money
-                  // counted late.
-                  Semantics(
-                    button: true,
-                    label: 'Paid ${_daysAgo == 0 ? 'today' : 'yesterday'}; change',
-                    excludeSemantics: true,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () async {
-                        final v = await showTkModalChoices(context, title: 'Paid', value: '$_daysAgo', choices: const [('0', 'Today'), ('1', 'Yesterday')]);
-                        if (v != null) setState(() => _daysAgo = int.parse(v));
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
-                        decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            TkIcon('b-calendar', size: 14, stroke: 2, color: t.text),
-                            const SizedBox(width: 5),
-                            Text(_daysAgo == 0 ? 'Today' : 'Yesterday', style: tkText(size: 13, weight: 650, color: t.text)),
-                            const SizedBox(width: 2),
-                            TkIcon('b-caret', size: 14, stroke: 2.2, color: t.text),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              TkTextBox(controller: _amount, money: true, hint: '₦ 0', size: 30, height: 56),
-              if (widget.balance > 0) Text('${naira(widget.balance)} still to pay', style: tkText(size: 13, color: t.muted)),
-            ],
-          ),
-        ),
         TkFormGroup(
           children: [
-            TkKitField(label: 'How it was paid', field: false, child: SchoolPills<String>(label: 'How it was paid', choices: deskWays, on: _how, onPick: (v) => setState(() => _how = v))),
-            TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, max: 300, size: 15, height: 46)),
+            TkKitField(
+              label: 'How much?',
+              hint: widget.balance > 0 ? '${naira(widget.balance)} still to pay' : null,
+              child: TkTextBox(controller: _amount, money: true, prefix: '₦', hint: '0', figure: 31),
+            ),
+            TkKitField(label: 'How it was paid', field: false, child: TkChoiceChips<String>(label: 'How it was paid', chips: deskWays, on: _how, onPick: (v) => setState(() => _how = v))),
+            // The day: yesterday for money counted late.
+            TkKitField(
+              label: 'Paid',
+              field: false,
+              child: TkPickBox(
+                label: 'Paid',
+                shown: _daysAgo == 0 ? 'Today' : 'Yesterday',
+                onTap: () async {
+                  final v = await pickOneOf(context, open: true, title: 'Paid', value: '$_daysAgo', choices: const [('0', 'Today', ''), ('1', 'Yesterday', '')]);
+                  if (v != null && mounted) setState(() => _daysAgo = int.parse(v));
+                },
+              ),
+            ),
+            TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, max: 300)),
           ],
         ),
         if (waits)
           TkCallout(
-            leading: TkSquare('b-person', color: look.orange),
+            leading: TkIcon('b-person', size: 26, stroke: 1.7, color: look.orangeInk),
             title: 'A second person approves this',
             sub: 'Cash at or above ${naira(_threshold!)} waits for an owner; then it counts and the receipt goes out.',
             color: look.orange,
           ),
-        if (_error != null) TkErrorBox(_error!),
       ],
     );
   }
@@ -183,21 +155,31 @@ String _kindWords(String k) => const {
   'term_invoice': 'Term invoice',
 }[k] ?? k;
 
-class PaymentsPage extends StatefulWidget {
+class PaymentsPage extends StatelessWidget {
   const PaymentsPage({super.key, required this.auth, this.status = ''});
   final Auth auth;
   final String status;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
-  State<PaymentsPage> createState() => _PaymentsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _PaymentsPageOpen(this));
 }
 
-class _PaymentsPageState extends State<PaymentsPage> {
-  late String _status = widget.status;
+class _PaymentsPageOpen extends StatefulWidget {
+  const _PaymentsPageOpen(this.page);
+  final PaymentsPage page;
+
+  @override
+  State<_PaymentsPageOpen> createState() => _PaymentsPageState();
+}
+
+class _PaymentsPageState extends State<_PaymentsPageOpen> {
+  PaymentsPage get _page => widget.page;
+  late String _status = _page.status;
   List<Map<String, dynamic>>? _rows;
   String? _error;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => _page.auth;
 
   @override
   void initState() {
@@ -219,21 +201,19 @@ class _PaymentsPageState extends State<PaymentsPage> {
     final rows = _rows;
     return TkPageScreen(
       title: 'Payments and cash',
-      titleSize: 30,
       backLabel: 'Back to School',
       onRefresh: _load,
       description: 'Cash posted at the desk and discounts given; those at or above the owner’s amount wait for a second person.',
+      under: TkChips<String>(
+        label: 'Show',
+        chips: const [('', 'All'), ('pending', 'Waiting'), ('posted', 'Posted'), ('declined', 'Declined')],
+        on: _status,
+        onPick: (v) {
+          setState(() => (_status = v, _rows = null));
+          _load();
+        },
+      ),
       children: [
-        TkChips<String>(
-          label: 'Show',
-          padding: EdgeInsets.zero,
-          chips: const [('', 'All'), ('pending', 'Waiting'), ('posted', 'Posted'), ('declined', 'Declined')],
-          on: _status,
-          onPick: (v) {
-            setState(() => (_status = v, _rows = null));
-            _load();
-          },
-        ),
         if (_error != null) TkErrorBox(_error!),
         if (rows == null && _error == null) const TkLoading(rows: 4, label: 'Loading payments…'),
         if (rows != null)
@@ -248,27 +228,39 @@ class _PaymentsPageState extends State<PaymentsPage> {
   Widget _posting(Map<String, dynamic> p) {
     final st = str(p['status']);
     final d = mapOf(p['details']) ?? const {};
-    final what = [_kindWords(str(p['kind'])), str(p['class']), str(p['invoice_number'])].where((x) => x.isNotEmpty).join(' · ');
-    final by = [
-      'By ${_asker(p)} ${dayWords(str(p['requested_at']), weekday: false)} ${lagosClock(str(p['requested_at']))}',
-      if (str(d['how']).isNotEmpty) deskWay(str(d['how'])).toLowerCase(),
-      if (str(d['reason']).isNotEmpty) str(d['reason']),
-      if (st == 'declined' && str(p['decision_reason']).isNotEmpty) 'declined: ${str(p['decision_reason'])}',
-      if (st == 'posted' && str(p['decided_email']).isNotEmpty) 'approved by ${str(p['decided_email'])}',
-    ].join(' · ');
+    final how = str(d['how']);
+    final kind = str(p['kind']);
+    final what = [
+      [
+        // Cash at the desk may be a transfer or a POS slip: what it was.
+        kind == 'cash_posting' && how.isNotEmpty ? deskWay(how) : _kindWords(kind),
+        if (str(d['kind']).isNotEmpty) str(d['kind']).replaceAll('_', ' '),
+        if (kind != 'cash_posting' && how.isNotEmpty) deskWay(how).toLowerCase(),
+      ].join(', '),
+      str(p['class']),
+      str(p['invoice_number']),
+    ].where((x) => x.isNotEmpty).join(' · ');
+    final reason = str(d['reason']);
+    final lines = [
+      what,
+      if (reason.isNotEmpty && reason != str(d['kind']).replaceAll('_', ' ')) reason,
+      'By ${_asker(p)}, ${dayWords(str(p['requested_at']), weekday: false)} ${lagosClock(str(p['requested_at']))}',
+      if (st == 'declined' && str(p['decision_reason']).isNotEmpty) 'Declined: ${str(p['decision_reason'])}',
+      if (st == 'posted' && str(p['decided_email']).isNotEmpty) 'Approved by ${str(p['decided_email'])}',
+    ];
     final canDecide = st == 'pending' && _auth.schoolApprove && p['yours'] != true;
     return TkListRow(
       title: nameOr(p),
-      // Who asked and when wrap to a third line rather than be cut.
-      sub: '$what\n$by',
-      subLines: 3,
+      // Who asked, when and who decided: a line each, none cut.
+      sub: lines.join('\n'),
+      subLines: 8,
       letters: nameOr(p),
       amountKobo: kobo(p['amount_kobo']),
       status: st == 'pending' ? 'Waiting' : (st == 'posted' ? 'Posted' : 'Declined'),
-      statusTone: st == 'pending' ? CardTone.warn : (st == 'posted' ? CardTone.lime : CardTone.danger),
+      statusTone: st == 'pending' ? CardTone.warn : (st == 'posted' ? CardTone.plain : CardTone.danger),
       onTap: canDecide
           ? () async {
-              final done = await showTkSheet<bool>(context, (_) => SchoolApproveSheet(auth: _auth, request: p));
+              final done = await showTkOpenSheet<bool>(context, (_) => SchoolApproveSheet(auth: _auth, request: p));
               if (done == true) await _load();
             }
           : (str(p['student_id']).isEmpty ? null : () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(p['student_id'])))),
@@ -326,51 +318,97 @@ class _SchoolApproveSheetState extends State<SchoolApproveSheet> {
     }
   }
 
+  // From a chat's card too, whose page is not in the open look: the sheet
+  // brings it.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkAppLook(child: TkOpen(child: Builder(builder: _sheet)));
+
+  Widget _sheet(BuildContext context) {
+    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final p = widget.request;
     final d = mapOf(p['details']) ?? const {};
     final kind = str(p['kind']);
+    final how = str(d['how']);
+    final cash = kind.startsWith('cash');
+    final amount = naira(kobo(p['amount_kobo']));
+    final name = nameOr(p);
+    final who = [if (name != str(p['admission_number'])) str(p['admission_number']), str(p['class'])].where((x) => x.isNotEmpty).join(' · ');
+    final what = kind == 'cash_posting' && how.isNotEmpty ? deskWay(how) : _kindWords(kind);
     final rows = <(String, String)>[
-      ('Amount', naira(kobo(p['amount_kobo']))),
-      ('Student', [str(p['admission_number']), str(p['class'])].where((x) => x.isNotEmpty).join(' · ')),
-      if (str(d['how']).isNotEmpty) ('How', '${deskWay(str(d['how']))}${str(d['date']).isEmpty ? '' : ', ${nearDayWords(str(d['date']))}'}'),
-      if (str(d['kind']).isNotEmpty) ('Discount', '${str(d['kind']).replaceAll('_', ' ')}${d['percent'] != null ? ' ${kobo(d['percent'])}%' : ''}'),
-      if (str(d['reason']).isNotEmpty) ('Why', str(d['reason'])),
-      if (str(d['note']).isNotEmpty) ('Note', str(d['note'])),
       if (str(p['invoice_number']).isNotEmpty) ('Invoice', str(p['invoice_number'])),
+      if (str(d['kind']).isNotEmpty) ('Discount', '${str(d['kind']).replaceAll('_', ' ')}${d['percent'] != null ? ' ${kobo(d['percent'])}%' : ''}'),
+      if (how.isNotEmpty) ('Paid', '${deskWay(how)}${str(d['date']).isEmpty ? '' : ', ${nearDayWords(str(d['date']))}'}'),
+      if (str(d['reason']).isNotEmpty) ('Why', str(d['reason'])),
+      (cash ? 'Recorded by' : 'Asked by', _asker(p)),
+      if (str(p['requested_at']).isNotEmpty) ('When', '${dayWords(str(p['requested_at']), weekday: false)}, ${lagosClock(str(p['requested_at']))}'),
+      if (str(d['note']).isNotEmpty) ('Note', str(d['note'])),
     ];
-    return TkAppLook(
-      child: TkSheet(
-        title: 'Approve ${_kindWords(kind).toLowerCase()}?',
-        crumb: 'School · asked by ${_asker(p)} at ${lagosClock(str(p['requested_at']))}',
-        overlay: _saved ? const TkSavedTick() : null,
-        body: TkFormBody(
-          children: [
-            TkFormGroup(children: [TkLines(rows)]),
-            TkCallout(
-              leading: TkSquare('b-person', color: look.orange),
-              title: 'You are the second person',
-              sub: kind.startsWith('cash')
-                  ? 'Approved, it is counted on ${str(p['invoice_number']).isEmpty ? 'the invoice' : str(p['invoice_number'])} and the receipt goes to the family.'
-                  : 'Approved, the discount is on the student’s invoice.',
-              color: look.orange,
-            ),
-            if (_declining) TkFormGroup(children: [TkKitField(label: 'Why decline (the person who asked is told)', child: TkTextBox(controller: _reason, max: 300, size: 15, height: 46))]),
-            if (_error != null) TkErrorBox(_error!),
-          ],
-        ),
-        footer: TkFootTwo(
-          firstOwn: 38,
-          secondOwn: 28,
-          // Decline it sends the reason typed: it waits on the box (boxes.dart).
-          first: TkBoxesWait(
-            onTap: _busy || (_declining && _reason.text.trim().isEmpty) ? null : () => _declining ? _decide('declined') : setState(() => _declining = true),
-            builder: (go) => TkGhostButton(label: _declining ? 'Decline it' : 'Decline', danger: _declining, onTap: go),
+    void close() => Navigator.of(context).pop();
+    return TkSheet(
+      title: 'Approve ${_kindWords(kind).toLowerCase()}?',
+      head: false,
+      fit: true,
+      bareFooter: true,
+      overlay: _saved ? const TkSavedTick() : null,
+      body: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          Stack(
+            children: [
+              Semantics(
+                container: true,
+                label: '$what ${cash ? 'from' : 'for'} $name, $amount${who.isEmpty ? '' : ', $who'}',
+                excludeSemantics: true,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.only(top: 14),
+                  child: TkReceiptTop(
+                    mark: TkFace(tkInitials(name), size: 64, name: name),
+                    words: '$what ${cash ? 'from' : 'for'} $name',
+                    amount: amount,
+                    children: [if (who.isNotEmpty) Text(who, textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted))],
+                  ),
+                ),
+              ),
+              Positioned(top: 0, right: -4, child: ChatHeadBar.iconButton('Close', TkIcon('b-x', size: 24, color: t.muted), close)),
+            ],
           ),
-          second: TkCta(label: 'Approve', onTap: _busy ? null : () => _decide('approved')),
-        ),
+          const SizedBox(height: 14),
+          const TkOpenLine(dashed: true),
+          const SizedBox(height: 7),
+          TkLines(rows),
+          const SizedBox(height: 10),
+          TkCallout(
+            leading: TkIcon('b-shield', size: 26, stroke: 1.7, color: look.accent),
+            title: 'You are the second person',
+            sub: cash
+                ? 'Approved, it is counted on ${str(p['invoice_number']).isEmpty ? 'the invoice' : str(p['invoice_number'])} and the receipt goes to the family.'
+                : 'Approved, the discount is on the student’s invoice.',
+            color: look.accent,
+          ),
+          if (_declining) ...[
+            const SizedBox(height: 12),
+            TkFormGroup(children: [TkKitField(label: 'Why decline', hint: 'The person who asked is told.', child: TkTextBox(controller: _reason, max: 300))]),
+          ],
+        ],
+      ),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(_error!)),
+          if (_declining) ...[
+            TkCta(label: 'Decline it', danger: true, onTap: _busy || _reason.text.trim().isEmpty ? null : () => _decide('declined')),
+            const SizedBox(height: 6),
+            TkGhostButton(label: 'Don’t decline', onTap: _busy ? null : (widget.declining ? close : () => setState(() => _declining = false))),
+          ] else ...[
+            TkCta(label: 'Approve $amount', onTap: _busy ? null : () => _decide('approved')),
+            const SizedBox(height: 6),
+            TkGhostButton(label: 'Decline', danger: true, onTap: _busy ? null : () => setState(() => _declining = true)),
+          ],
+        ],
       ),
     );
   }
@@ -378,22 +416,32 @@ class _SchoolApproveSheetState extends State<SchoolApproveSheet> {
 
 // --- Receipts ---
 
-class ReceiptsPage extends StatefulWidget {
+class ReceiptsPage extends StatelessWidget {
   const ReceiptsPage({super.key, required this.auth, this.number, this.student});
   final Auth auth;
   final String? number;
   final String? student;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
-  State<ReceiptsPage> createState() => _ReceiptsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _ReceiptsPageOpen(this));
 }
 
-class _ReceiptsPageState extends State<ReceiptsPage> {
-  late final _find = TextEditingController(text: widget.number ?? '');
+class _ReceiptsPageOpen extends StatefulWidget {
+  const _ReceiptsPageOpen(this.page);
+  final ReceiptsPage page;
+
+  @override
+  State<_ReceiptsPageOpen> createState() => _ReceiptsPageState();
+}
+
+class _ReceiptsPageState extends State<_ReceiptsPageOpen> {
+  ReceiptsPage get _page => widget.page;
+  late final _find = TextEditingController(text: _page.number ?? '');
   List<Map<String, dynamic>>? _rows;
   String? _error;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => _page.auth;
 
   @override
   void initState() {
@@ -414,7 +462,7 @@ class _ReceiptsPageState extends State<ReceiptsPage> {
     try {
       final r = mapOf(await _auth.transport.send('GET', '$schoolApi/receipts', query: {
         if (_find.text.trim().isNotEmpty) 'number': _find.text.trim(),
-        if ((widget.student ?? '').isNotEmpty) 'student': widget.student!,
+        if ((_page.student ?? '').isNotEmpty) 'student': _page.student!,
         'limit': '50',
         if (_auth.mayReveal) 'reveal': 'true',
       }));
@@ -435,45 +483,45 @@ class _ReceiptsPageState extends State<ReceiptsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final rows = _rows;
     return TkPageScreen(
       title: 'Receipts',
-      titleSize: 30,
-      backLabel: widget.student == null ? 'Back to School' : 'Back',
+      backLabel: _page.student == null ? 'Back to School' : 'Back',
       onRefresh: _load,
+      under: _page.student == null ? TkSearchBox(controller: _find, hint: 'Receipt number', margin: const EdgeInsets.fromLTRB(20, 4, 20, 8)) : null,
       children: [
-        if (widget.student == null) TkSearchBox(controller: _find, hint: 'Receipt number', margin: EdgeInsets.zero),
         if (_error != null) TkErrorBox(_error!),
         if (rows == null && _error == null) const TkLoading(rows: 3, label: 'Loading receipts…'),
-        if (rows != null)
-          TkSection(
-            inset: 56,
-            empty: 'No receipts here yet.',
-            children: [
-              for (final r in rows)
-                TkListRow(
-                  title: str(r['number']),
-                  sub: [
-                    [nameOr(r), str(r['class']), str(r['invoice_number'])].where((x) => x.isNotEmpty).join(' · '),
-                    [
-                      if (r['voided'] != true) kobo(r['balance_after_kobo']) <= 0 ? 'Paid in full' : '${naira(kobo(r['balance_after_kobo']))} left',
-                      str(r['how']) == 'account' ? 'Into their account' : deskWay(str(r['how'])),
-                      '${dayWords(str(r['paid_at']), weekday: false)} ${lagosClock(str(r['paid_at']))}',
-                    ].join(' · '),
-                  ].join('\n'),
-                  subLines: 3,
-                  icon: 'b-receipt',
-                  square: look.lime,
-                  amountKobo: kobo(r['amount_kobo']),
-                  status: r['voided'] == true ? 'Voided' : null,
-                  statusTone: CardTone.danger,
-                  semanticsLabel: 'Receipt ${str(r['number'])}, ${naira(kobo(r['amount_kobo']))}: open its PDF',
-                  onTap: () => _pdf(r),
-                ),
-            ],
-          ),
+        if (rows != null) TkSection(empty: 'No receipts here yet.', children: [for (final r in rows) _receipt(r)]),
       ],
+    );
+  }
+
+  Widget _receipt(Map<String, dynamic> r) {
+    final void_ = r['voided'] == true;
+    final how = str(r['how']) == 'account' ? 'into their account' : (str(r['how']) == 'pos' ? 'POS' : deskWay(str(r['how'])).toLowerCase());
+    final when = '${dayWords(str(r['paid_at']), weekday: false)}, ${lagosClock(str(r['paid_at']))}';
+    return TkListRow(
+      title: nameOr(r),
+      sub: [
+        [str(r['number']), str(r['invoice_number'])].where((x) => x.isNotEmpty).join(' · '),
+        [
+          str(r['class']),
+          how,
+          if (!void_) kobo(r['balance_after_kobo']) <= 0 ? 'paid in full' : '${naira(kobo(r['balance_after_kobo']))} left',
+        ].where((x) => x.isNotEmpty).join(' · '),
+        // Voided takes the day's place at the end.
+        if (void_) when,
+      ].join('\n'),
+      subLines: 6,
+      letters: nameOr(r),
+      amountKobo: kobo(r['amount_kobo']),
+      amountStruck: void_,
+      amountSub: void_ ? null : when,
+      status: void_ ? 'Voided' : null,
+      statusTone: CardTone.danger,
+      semanticsLabel: 'Receipt ${str(r['number'])}, ${nameOr(r)}, ${naira(kobo(r['amount_kobo']))}${void_ ? ', voided' : ''}: open its PDF',
+      onTap: () => _pdf(r),
     );
   }
 }

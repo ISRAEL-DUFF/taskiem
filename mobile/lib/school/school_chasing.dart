@@ -11,21 +11,22 @@ import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
 import '../chat/approve.dart' show TkTextBox;
 import '../chat/attachments.dart' show handOffFile;
-import '../chat/give_task.dart' show TkPillChoice;
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
+import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart';
 import '../kit/page.dart';
-import '../kit/market.dart' show TkPickChip;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/open.dart';
+import '../kit/open_money.dart';
 import '../chat/groups.dart' show pickOneOf;
-import '../kit/sheet.dart' show TkKitField, TkLines, showTkSheet;
-import '../theme/look.dart';
+import '../kit/sheet.dart' show TkCta, TkKitField;
 import '../theme/theme.dart';
-import 'school_tab.dart' show AgeBars, pushSchool, said;
+import 'school_tab.dart' show AgeColumns, lateInk, pushSchool, said, schoolSheet;
 import 'school_words.dart';
-import 'students_page.dart' show SchoolPills, StudentPage, loadClasses;
+import 'students_page.dart' show StudentPage, loadClasses;
 
 /// The CSV the server makes, handed to the phone to share (Q2).
 Future<void> shareCsv(BuildContext context, Auth auth, String path, String name) async {
@@ -39,7 +40,7 @@ Future<void> shareCsv(BuildContext context, Auth auth, String path, String name)
 
 // --- Debtors ---
 
-class DebtorsPage extends StatefulWidget {
+class DebtorsPage extends StatelessWidget {
   const DebtorsPage({super.key, required this.auth, this.bucket, this.klass = '', this.level = ''});
   final Auth auth;
   final String? bucket;
@@ -51,22 +52,32 @@ class DebtorsPage extends StatefulWidget {
   /// answer's `level=`), sent as `level=` (docs/spec/voice.md §29).
   final String level;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
-  State<DebtorsPage> createState() => _DebtorsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _DebtorsPageOpen(this));
 }
 
-class _DebtorsPageState extends State<DebtorsPage> {
-  late String? _bucket = widget.bucket;
+class _DebtorsPageOpen extends StatefulWidget {
+  const _DebtorsPageOpen(this.page);
+  final DebtorsPage page;
+
+  @override
+  State<_DebtorsPageOpen> createState() => _DebtorsPageState();
+}
+
+class _DebtorsPageState extends State<_DebtorsPageOpen> {
+  DebtorsPage get _page => widget.page;
+  late String? _bucket = _page.bucket;
   String _has = '';
-  late String _class = widget.klass;
-  late String _level = widget.klass.isEmpty ? widget.level : '';
+  late String _class = _page.klass;
+  late String _level = _page.klass.isEmpty ? _page.level : '';
   List<Map<String, dynamic>> _classes = const [];
   Map<String, dynamic>? _r;
   final _chosen = <String>{};
   String? _error;
   bool _busy = false;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => _page.auth;
 
   @override
   void initState() {
@@ -105,124 +116,138 @@ class _DebtorsPageState extends State<DebtorsPage> {
     if (mounted) setState(() => _busy = false);
   }
 
+  Future<void> _pickClass() async {
+    final v = await pickOneOf(
+      context,
+      open: true,
+      title: 'Class',
+      value: _class,
+      choices: [('', 'All classes', ''), for (final c in _classes) (str(c['id']), str(c['label']), '')],
+    );
+    if (v == null || !mounted) return;
+    setState(() {
+      _class = v;
+      _level = '';
+      _chosen.clear();
+    });
+    _load();
+  }
+
+  Future<void> _remind(List<Map<String, dynamic>> chosen, int rung) async {
+    final done = await schoolSheet(context, RemindSheet(auth: _auth, students: chosen, balances: [for (final d in chosen) kobo(d['balance_kobo'])], rung: rung));
+    if (done && mounted) {
+      setState(_chosen.clear);
+      await _load();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final r = _r;
     final debtors = maps(r?['debtors']);
     final manage = _auth.schoolManage;
     final chosen = debtors.where((d) => _chosen.contains(str(d['student_id']))).toList();
     final days = chosen.fold(0, (n, d) => kobo(d['days_past_due']) > n ? kobo(d['days_past_due']) : n);
     final query = Uri(queryParameters: {..._query, 'format': 'csv'}).query;
+    final totals = mapOf(r?['totals']) ?? const {};
+    final overdue = buckets.skip(1).fold(0, (n, b) => n + kobo(mapOf(totals[b])?['balance_kobo']));
+    final n = kobo(r?['students']);
+    // The class, a choice of its own, then who, by what they said.
+    const pick = '#class';
+    final className = _class.isNotEmpty
+        ? str(_classes.firstWhere((c) => str(c['id']) == _class, orElse: () => const {})['label'])
+        : (_level.isNotEmpty ? _level : 'All classes');
     return TkPageScreen(
       title: 'Debtors',
-      titleSize: 30,
       backLabel: 'Back to School',
       onRefresh: _load,
       action: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (manage) TkHeadButton(icon: 'b-bolt', label: 'Check promises and plans now', onTap: _busy ? () {} : _check),
-          if (manage) const SizedBox(width: 8),
           TkHeadButton(icon: 'b-share', label: 'Share as a spreadsheet', onTap: () => shareCsv(context, _auth, '$schoolApi/debtors?$query', 'debtors.csv')),
         ],
       ),
-      children: [
-        if (r != null) AgeBars(totals: mapOf(r['totals']) ?? const {}, on: _bucket, onPick: (b) {
-          setState(() {
-            _bucket = b;
-            _chosen.clear();
-          });
-          _load();
-        }),
-        // The class: one pick over the chips (the review, 22 December
-        // 2026), a level opened by voice shown as it.
-        if (_classes.isNotEmpty || _level.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TkPickChip(
-              padding: const EdgeInsets.only(bottom: 4),
-              words: _class.isNotEmpty ? str(_classes.firstWhere((c) => str(c['id']) == _class, orElse: () => const {})['label']) : (_level.isNotEmpty ? _level : 'All classes'),
-              said: 'Class: ${_class.isNotEmpty ? str(_classes.firstWhere((c) => str(c['id']) == _class, orElse: () => const {})['label']) : (_level.isNotEmpty ? _level : 'all classes')}. Change the class',
-              onTap: () async {
-                final v = await pickOneOf(
-                  context,
-                  title: 'Class',
-                  value: _class,
-                  choices: [('', 'All classes', ''), for (final c in _classes) (str(c['id']), str(c['label']), '')],
-                );
-                if (v == null || !mounted) return;
-                setState(() {
-                  _class = v;
-                  _level = '';
-                  _chosen.clear();
-                });
-                _load();
-              },
+      hero: r == null && _error != null
+          ? null
+          : TkMoneyTop(
+              label: r == null ? 'Owed' : '$n ${n == 1 ? 'student owes' : 'students owe'}',
+              end: overdue > 0 ? '${naira(overdue)} overdue' : '',
+              kobo: r == null ? null : kobo(r['balance_kobo']),
+              sub: r == null || _auth.mayReveal ? '' : 'names hidden',
+              children: [
+                if (r != null) ...[
+                  const SizedBox(height: 18),
+                  AgeColumns(
+                    totals: totals,
+                    on: _bucket,
+                    onPick: (b) {
+                      setState(() {
+                        _bucket = _bucket == b ? null : b;
+                        _chosen.clear();
+                      });
+                      _load();
+                    },
+                  ),
+                ],
+              ],
             ),
+      foot: manage && chosen.isNotEmpty
+          ? TkChosenFoot(
+              words: '${chosen.length} ${chosen.length == 1 ? 'family' : 'families'} chosen',
+              line: 'Reminder ${rungFor(days)}, ${rungName(rungFor(days)).toLowerCase()}',
+              cta: TkCta(label: 'Send', semantics: 'Send a reminder', onTap: () => _remind(chosen, rungFor(days))),
+            )
+          : null,
+      children: [
+        TkWide(
+          child: TkChips<String>(
+            label: 'Show',
+            opens: const {pick},
+            chips: [
+              if (_classes.isNotEmpty || _level.isNotEmpty) (pick, className),
+              ('', 'Everyone'),
+              ('promise', 'With a promise'),
+              ('missed', 'Missed a promise'),
+              ('plan', 'On a plan'),
+              ('arrears', 'Behind on a plan'),
+              ('none', 'Nothing yet'),
+            ],
+            on: _has,
+            onPick: (v) {
+              if (v == pick) {
+                _pickClass();
+                return;
+              }
+              setState(() {
+                _has = v;
+                _chosen.clear();
+              });
+              _load();
+            },
           ),
-        SchoolPills<String>(
-          label: 'Show',
-          choices: const [('', 'Everyone'), ('promise', 'With a promise'), ('missed', 'Missed a promise'), ('plan', 'On a plan'), ('arrears', 'Behind on a plan'), ('none', 'Nothing yet')],
-          on: _has,
-          onPick: (v) {
-            setState(() {
-              _has = v;
-              _chosen.clear();
-            });
-            _load();
-          },
         ),
         if (_error != null) TkErrorBox(_error!),
         if (r == null && _error == null) const TkLoading(rows: 4, label: 'Loading who owes…'),
-        if (r != null) Text('${kobo(r['students'])} owe ${naira(kobo(r['balance_kobo']))}${_auth.mayReveal ? '' : ' · names hidden'}', style: tkText(size: 13, color: t.muted)),
         if (r != null)
           TkSection(
-            inset: 56,
+            inset: 66,
             empty: 'Nobody here owes anything.',
             children: [
               for (final d in debtors)
-                TkListRow(
-                  title: nameOr(d),
-                  sub: [
-                    '${str(d['class'])} · ${lateWords(kobo(d['days_past_due']), dueOn: str(d['due_on']))}',
-                    _chaseLine(d),
-                  ].where((x) => x.isNotEmpty).join('\n'),
-                  amountKobo: kobo(d['balance_kobo']),
-                  semanticsLabel: '${nameOr(d)}, ${naira(kobo(d['balance_kobo']))}${_chosen.contains(str(d['student_id'])) ? ', chosen' : ''}',
-                  letters: nameOr(d),
-                  subLines: 3,
-                  merge: !manage,
-                  trailing: manage
-                      ? _Tick(
-                          on: _chosen.contains(str(d['student_id'])),
-                          label: 'Choose ${nameOr(d)}',
-                          onTap: () => setState(() {
-                            final id = str(d['student_id']);
-                            if (!_chosen.remove(id) && _chosen.length < 50) _chosen.add(id);
-                          }),
-                        )
+                _DebtorRow(
+                  d: d,
+                  chase: _chaseLine(d),
+                  chosen: _chosen.contains(str(d['student_id'])),
+                  onChoose: manage
+                      ? () => setState(() {
+                          final id = str(d['student_id']);
+                          if (!_chosen.remove(id) && _chosen.length < 50) _chosen.add(id);
+                        })
                       : null,
                   onTap: () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(d['student_id']))).then((_) => _load()),
                 ),
             ],
-          ),
-        if (manage && chosen.isNotEmpty)
-          _SendBar(
-            words: '${chosen.length} ${chosen.length == 1 ? 'family' : 'families'} chosen',
-            line: 'Reminder ${rungFor(days)}, ${rungName(rungFor(days)).toLowerCase()}',
-            look: look,
-            onSend: () async {
-              final done = await showTkSheet<bool>(
-                context,
-                (_) => RemindSheet(auth: _auth, students: chosen, balances: [for (final d in chosen) kobo(d['balance_kobo'])], rung: rungFor(days)),
-              );
-              if (done == true) {
-                setState(_chosen.clear);
-                await _load();
-              }
-            },
           ),
       ],
     );
@@ -234,58 +259,90 @@ class _DebtorsPageState extends State<DebtorsPage> {
     final plan = mapOf(d['plan']);
     return [
       if (last != null) 'Reminder ${kobo(last['rung'])} · ${dayWords(str(last['at']), weekday: false)}${last['nobody'] == true ? ' (nobody reached)' : ''}',
-      if (p != null) d['promise_missed'] == true ? 'missed a promise' : 'promised by ${dayWords(str(p['promised_on']))}',
-      if (plan != null) str(plan['state']) == 'arrears' ? 'plan behind' : 'on a plan',
+      if (p != null) d['promise_missed'] == true ? '${last == null ? 'M' : 'm'}issed a promise' : '${last == null ? 'P' : 'p'}romised by ${dayWords(str(p['promised_on']))}',
+      if (plan != null) str(plan['state']) == 'arrears' ? '${last == null && p == null ? 'P' : 'p'}lan behind' : '${last == null && p == null ? 'O' : 'o'}n a plan',
     ].join(' · ');
   }
 }
 
-class _Tick extends StatelessWidget {
-  const _Tick({required this.on, required this.label, required this.onTap});
-  final bool on;
-  final String label;
+/// One who owes: their name and what they owe on one line, how late and how
+/// they were chased under them the row's whole width, and a round tick.
+class _DebtorRow extends StatelessWidget {
+  const _DebtorRow({required this.d, required this.chase, required this.chosen, this.onChoose, required this.onTap});
+  final Map<String, dynamic> d;
+  final String chase;
+  final bool chosen;
+  final VoidCallback? onChoose;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    checked: on,
-    label: label,
-    onTap: onTap,
-    excludeSemantics: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      // A round tick at the row's end, as WhatsApp's (never a box).
-      child: SizedBox(width: 48, height: 48, child: Center(child: TkRoundTick(on))),
-    ),
-  );
-}
-
-class _SendBar extends StatelessWidget {
-  const _SendBar({required this.words, required this.line, required this.look, required this.onSend});
-  final String words;
-  final String line;
-  final TkLook look;
-  final VoidCallback onSend;
-
-  @override
   Widget build(BuildContext context) {
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-      decoration: BoxDecoration(color: dark ? const Color(0xFF1D3A2D) : const Color(0xFF0D3B2E), borderRadius: BorderRadius.circular(18)),
+    final t = TkTheme.tokens(context);
+    final small = tkText(size: 14, lineHeight: 1.4, color: t.muted);
+    final days = kobo(d['days_past_due']);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 14),
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(words, style: tkText(size: 15, weight: 700, color: const Color(0xFFFFFFFF))),
-                Text(line, style: tkText(size: 12.5, color: const Color(0xBFFFFFFF))),
-              ],
+            child: Semantics(
+              button: true,
+              label: '${nameOr(d)}, ${naira(kobo(d['balance_kobo']))}${chosen ? ', chosen' : ''}',
+              onTap: onTap,
+              child: MergeSemantics(
+                child: TkPress(
+                  onTap: onTap,
+                  scale: 0.985,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: TkFace(tkInitials(nameOr(d)), size: 46, name: nameOr(d)),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // A long name or amount, or large text: one under the other.
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              spacing: 10,
+                              children: [
+                                Text(nameOr(d), style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text)),
+                                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(kobo(d['balance_kobo'])), maxLines: 1, style: tkOpenAmount(color: t.text))),
+                              ],
+                            ),
+                            Text.rich(
+                              TextSpan(
+                                text: '${str(d['class'])} · ',
+                                children: [TextSpan(text: lateWords(days, dueOn: str(d['due_on'])), style: days > 14 ? tkStandOut(lateInk(context, days)) : null)],
+                              ),
+                              style: small,
+                            ),
+                            if (chase.isNotEmpty) Text(chase, style: small),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-          TkSmallButton(label: 'Send', semantics: 'Send a reminder', primary: true, onPressed: onSend),
+          if (onChoose != null)
+            Semantics(
+              checked: chosen,
+              label: 'Choose ${nameOr(d)}',
+              onTap: onChoose,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onChoose,
+                // A round tick at the row's end, as WhatsApp's (never a box).
+                child: SizedBox(width: 48, height: 48, child: Align(alignment: Alignment.centerRight, child: TkRoundTick(chosen))),
+              ),
+            ),
         ],
       ),
     );
@@ -305,52 +362,48 @@ class RemindSheet extends StatefulWidget {
   State<RemindSheet> createState() => _RemindSheetState();
 }
 
-class _RemindSheetState extends State<RemindSheet> {
+class _RemindSheetState extends State<RemindSheet> with TkSending {
   late int _rung = widget.rung;
-  bool _busy = false;
-  String? _error;
   final _key = uuid4();
 
-  Future<void> _send() async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      final r = mapOf(await widget.auth.transport.send(
-        'POST',
-        '$schoolApi/reminders',
-        body: {
-          'students': [for (final s in widget.students) str(s['student_id']).isEmpty ? str(s['id']) : str(s['student_id'])],
-          'rung': _rung,
-        },
-        headers: {'Idempotency-Key': '$_key-$_rung'},
-      ));
-      if (!mounted) return;
-      final sent = kobo(r?['sent']);
-      final skipped = kobo(r?['skipped']);
-      said(context, 'Sent to $sent ${sent == 1 ? 'family' : 'families'}${skipped > 0 ? '; $skipped not sent' : ''}');
-      Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-    }
-  }
+  Future<void> _send() => sending(() async {
+    final r = mapOf(await widget.auth.transport.send(
+      'POST',
+      '$schoolApi/reminders',
+      body: {
+        'students': [for (final s in widget.students) str(s['student_id']).isEmpty ? str(s['id']) : str(s['student_id'])],
+        'rung': _rung,
+      },
+      headers: {'Idempotency-Key': '$_key-$_rung'},
+    ));
+    final sent = kobo(r?['sent']);
+    final skipped = kobo(r?['skipped']);
+    return 'Sent to $sent ${sent == 1 ? 'family' : 'families'}${skipped > 0 ? '; $skipped not sent' : ''}';
+  });
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final n = widget.students.length;
     final r = rungs.firstWhere((x) => x.n == _rung);
     return TkFormSheet(
+      fit: true,
       title: 'Send a reminder',
-      crumb: '${n == 1 ? nameOr(widget.students.single) : '$n families'} · Debtors',
-      action: _busy ? 'Sending…' : (n == 1 ? 'Send it' : 'Send to $n'),
+      crumb: n == 1 ? '${nameOr(widget.students.single)} · ${str(widget.students.single['class'])}' : '$n families',
+      wrong: error,
+      action: busy ? 'Sending…' : (n == 1 ? 'Send it' : 'Send to $n'),
       actionIcon: 'b-send',
-      onAction: _busy ? null : _send,
+      onAction: busy ? null : _send,
+      secondUnder: true,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkChips<int>(label: 'Which reminder', padding: EdgeInsets.zero, chips: [for (final x in rungs) (x.n, '${x.n} ${x.name}')], on: _rung, onPick: (v) => setState(() => _rung = v)),
-        Text('${r.says} Each family gets it on WhatsApp, or by SMS where WhatsApp cannot reach them.', style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)),
-        TkFormGroup(children: [TkLines([for (var i = 0; i < n; i++) ('${nameOr(widget.students[i])} · ${str(widget.students[i]['class'])}', naira(widget.balances[i]))])]),
-        if (_error != null) TkErrorBox(_error!),
+        tkOnLine(TkChoiceChips<int>(label: 'Which reminder', chips: [for (final x in rungs) (x.n, '${x.n} ${x.name}')], on: _rung, onPick: (v) => setState(() => _rung = v))),
+        TkSheetWords('${r.says} Each family gets it on WhatsApp, or by SMS where WhatsApp cannot reach them.'),
+        const TkOpenLine(dashed: true),
+        TkFactLines([
+          for (var i = 0; i < n; i++)
+            (words: [nameOr(widget.students[i]), str(widget.students[i]['class'])].where((x) => x.isNotEmpty).join(' · '), note: '', end: naira(widget.balances[i])),
+        ]),
       ],
     );
   }
@@ -369,11 +422,9 @@ class PromiseSheet extends StatefulWidget {
   State<PromiseSheet> createState() => _PromiseSheetState();
 }
 
-class _PromiseSheetState extends State<PromiseSheet> {
+class _PromiseSheetState extends State<PromiseSheet> with TkSending {
   final _note = TextEditingController();
   late DateTime _day = _days.first;
-  bool _busy = false;
-  String? _error;
 
   DateTime get _today {
     final n = (widget.now ?? DateTime.now)();
@@ -397,20 +448,14 @@ class _PromiseSheetState extends State<PromiseSheet> {
     super.dispose();
   }
 
-  Future<void> _save() async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      await widget.auth.transport.send('POST', '$schoolApi/students/${str(widget.student['id'])}/promise', body: {
-        'date': dayKey(_day),
-        if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
-      });
-      if (!mounted) return;
-      said(context, 'Promise recorded for ${dayWords(dayKey(_day))}');
-      Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-    }
-  }
+  Future<void> _save() => sending(() async {
+    final day = dayKey(_day);
+    await widget.auth.transport.send('POST', '$schoolApi/students/${str(widget.student['id'])}/promise', body: {
+      'date': day,
+      if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+    });
+    return 'Promise recorded for ${dayWords(day)}';
+  });
 
   Future<void> _pick() async {
     final d = await showDatePicker(context: context, initialDate: _day, firstDate: _today, lastDate: _today.add(const Duration(days: 365)));
@@ -419,29 +464,46 @@ class _PromiseSheetState extends State<PromiseSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final days = _days;
+    final other = !days.any((d) => dayKey(d) == dayKey(_day));
     return TkFormSheet(
+      fit: true,
       title: 'A promise to pay',
       crumb: '${nameOr(widget.student)} · ${str(widget.student['class'])}',
-      action: _busy ? 'Recording…' : 'Record the promise',
-      onAction: _busy ? null : _save,
+      wrong: error,
+      action: busy ? 'Recording…' : 'Record the promise',
+      onAction: busy ? null : _save,
+      secondUnder: true,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(),
       children: [
-        Text('${naira(widget.balance)} is owed. If it is not paid by the day, the promise is marked missed and reminders carry on.', style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)),
-        Text('Promised to pay by', style: tkText(size: 13, weight: 600, color: t.muted)),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        TkSheetWords('${naira(widget.balance)} is owed. If it is not paid by the day, the promise is marked missed and reminders carry on.'),
+        TkFormGroup(
           children: [
-            for (final d in days) TkPillChoice(label: dayWords(dayKey(d)).split(' ').take(2).join(' '), semantics: dayWords(dayKey(d)), large: true, on: dayKey(d) == dayKey(_day), onTap: () => setState(() => _day = d)),
-            if (!days.any((d) => dayKey(d) == dayKey(_day))) TkPillChoice(label: dayWords(dayKey(_day)), large: true, on: true, onTap: _pick),
-            TkPillChoice(label: 'Another day', semantics: 'Another day', large: true, on: false, onTap: _pick),
+            TkKitField(
+              label: 'Promised to pay by',
+              field: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TkDayBoxes(
+                    label: 'Promised to pay by',
+                    days: [for (final d in days) (key: dayKey(d), top: dayWords(dayKey(d)).split(' ').first, number: '${d.day}', said: dayWords(dayKey(d)))],
+                    on: dayKey(_day),
+                    onPick: (k) => setState(() => _day = days.firstWhere((d) => dayKey(d) == k)),
+                  ),
+                  // A day past these is said here, in the choice that gave it.
+                  TkWordsLine(
+                    top: 14,
+                    bottom: 2,
+                    TkInWords(label: other ? 'By ${dayWords(dayKey(_day))}' : 'Another day', semantics: other ? 'By ${dayWords(dayKey(_day))}. Another day' : 'Another day', icon: 'b-calendar', worded: true, flush: true, size: 15.5, caret: other, onTap: _pick),
+                  ),
+                ],
+              ),
+            ),
+            TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, max: 300)),
           ],
         ),
-        TkFormGroup(children: [TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, max: 300, size: 15, height: 46))]),
-        if (_error != null) TkErrorBox(_error!),
       ],
     );
   }
@@ -458,16 +520,8 @@ class PlanSheet extends StatefulWidget {
   State<PlanSheet> createState() => _PlanSheetState();
 }
 
-class _PlanSheetState extends State<PlanSheet> {
+class _PlanSheetState extends State<PlanSheet> with TkSending {
   final _note = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _note.addListener(() => setState(() {}));
-  }
 
   @override
   void dispose() {
@@ -499,62 +553,60 @@ class _PlanSheetState extends State<PlanSheet> {
   }
 
   Future<void> _decide(String d) async {
-    setState(() => (_busy = true, _error = null));
-    try {
+    if (d == 'declined' && _note.text.trim().isEmpty) {
+      setState(() => error = 'To decline, write the family why in the note.');
+      return;
+    }
+    await sending(() async {
       await widget.auth.transport.send('POST', '$schoolApi/plans/${str(widget.plan['id'])}', body: {
         'decision': d,
         if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
         if (d == 'approved' && _parts != maps(widget.plan['instalments']).length) 'instalments': _instalments,
       });
-      if (!mounted) return;
-      said(context, d == 'approved' ? 'Plan approved; the family is told' : 'Plan declined; the family is told');
-      Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-    }
+      return d == 'approved' ? 'Plan approved; the family is told' : 'Plan declined; the family is told';
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final p = widget.plan;
+    final asked = maps(p['instalments']).length;
+    final message = str(p['message']);
     return TkFormSheet(
+      fit: true,
       title: 'A payment plan asked for',
       crumb: [nameOr(p), str(p['class'])].where((x) => x.isNotEmpty).join(' · '),
-      action: _busy ? 'Saving…' : 'Approve the plan',
-      onAction: _busy ? null : () => _decide('approved'),
+      wrong: error,
+      action: busy ? 'Saving…' : 'Approve the plan',
+      onAction: busy ? null : () => _decide('approved'),
+      secondUnder: true,
+      secondDanger: true,
       second: 'Decline',
-      onSecond: _busy || _note.text.trim().isEmpty ? null : () => _decide('declined'),
+      onSecond: busy ? null : () => _decide('declined'),
       children: [
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(18)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        tkOnLine(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (str(p['message']).isNotEmpty) Text('“${str(p['message'])}”', style: tkText(size: 14.5, lineHeight: 1.4, color: t.text)),
-              const SizedBox(height: 4),
-              Text('From the family page · ${maps(p['instalments']).length} instalments · ${nearDayWords(str(p['created_at']))} ${lagosClock(str(p['created_at']))}', style: tkText(size: 12.5, color: t.muted)),
+              if (message.isNotEmpty) Text('“$message”', style: tkOpenType(message, size: 19, lineHeight: 1.4, color: t.text)),
+              if (message.isNotEmpty) const SizedBox(height: 6),
+              Text('From the family page · $asked ${asked == 1 ? 'instalment' : 'instalments'} · ${nearDayWords(str(p['created_at']))} ${lagosClock(str(p['created_at']))}', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
             ],
           ),
         ),
-        // As drawn: the parts the bursar approves, 2, 3 or 4, then each by
-        // its day, and the note.
-        TkChips<int>(
-          label: 'Parts',
-          padding: EdgeInsets.zero,
-          chips: [for (final n in {2, 3, 4, maps(p['instalments']).length}.toList()..sort()) (n, '$n')],
-          on: _parts,
-          onPick: (v) => setState(() => _parts = v),
-        ),
+        // The parts the bursar approves, 2, 3 or 4, then each by its day.
         TkFormGroup(
           children: [
-            TkLines([for (final i in _instalments) (naira(kobo(i['amount_kobo'])), 'by ${dayWords(str(i['due_on']))}')]),
-            TkKitField(label: 'Note to the family (needed to decline)', child: TkTextBox(controller: _note, max: 300, size: 15, height: 46)),
+            TkKitField(
+              label: 'In how many parts',
+              field: false,
+              child: TkChoiceChips<int>(label: 'In how many parts', chips: [for (final n in {2, 3, 4, asked}.toList()..sort()) (n, '$n')], on: _parts, onPick: (v) => setState(() => _parts = v)),
+            ),
           ],
         ),
-        if (_error != null) TkErrorBox(_error!),
+        TkRail(ahead: true, steps: [for (final i in _instalments) (title: 'by ${dayWords(str(i['due_on']))}', line: '', amount: naira(kobo(i['amount_kobo'])))]),
+        TkFormGroup(children: [TkKitField(label: 'Note to the family (needed to decline)', child: TkTextBox(controller: _note, max: 300))]),
       ],
     );
   }

@@ -363,7 +363,11 @@ class TkTabMark extends StatelessWidget {
 /// What happened, in order, down a line: a ring each, the last filled, its
 /// words, when and how under them, and its money at the end.
 class TkRail extends StatelessWidget {
-  const TkRail({super.key, required this.steps});
+  const TkRail({super.key, required this.steps, this.ahead = false});
+
+  /// Steps still to come (the parts of a payment plan): no ring filled, the
+  /// words quiet.
+  final bool ahead;
   final List<({String title, String line, String amount})> steps;
 
   @override
@@ -391,7 +395,7 @@ class TkRail extends StatelessWidget {
                   child: Container(
                     width: 14,
                     height: 14,
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: i == steps.length - 1 ? look.on : null, border: Border.all(color: look.on, width: 2.4)),
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: i == steps.length - 1 && !ahead ? look.on : null, border: Border.all(color: look.on, width: 2.4)),
                   ),
                 ),
                 Padding(
@@ -403,7 +407,7 @@ class TkRail extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(s.title, style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text)),
+                            Text(s.title, style: tkText(size: 16.5, weight: ahead ? 400 : 500, lineHeight: 1.3, color: ahead ? t.muted : t.text)),
                             if (s.line.isNotEmpty) Text(s.line, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
                             if (below && s.amount.isNotEmpty) figure(s.amount),
                           ],
@@ -437,7 +441,10 @@ class TkKeyDot extends StatelessWidget {
 /// A [TkSplitBar]'s key, a line each: its dot, its words, its money at the
 /// end, whole.
 class TkKeyLines extends StatelessWidget {
-  const TkKeyLines(this.lines, {super.key});
+  const TkKeyLines(this.lines, {super.key, this.large = false});
+
+  /// On the page itself, each a row with a hairline under it.
+  final bool large;
   final List<({Color color, String words, String amount})> lines;
 
   @override
@@ -445,25 +452,27 @@ class TkKeyLines extends StatelessWidget {
     final t = TkTheme.tokens(context);
     return Column(
       children: [
-        for (final l in lines)
+        for (final (i, l) in lines.indexed) ...[
+          if (large && i > 0) Padding(padding: const EdgeInsets.only(left: 30, right: 4), child: ColoredBox(color: TkLook.of(context).line, child: const SizedBox(height: 1, width: double.infinity))),
           MergeSemantics(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
+              padding: large ? const EdgeInsets.symmetric(horizontal: 4, vertical: 11) : const EdgeInsets.symmetric(vertical: 3),
               child: Row(
                 children: [
                   TkKeyDot(l.color, room: 11),
-                  const SizedBox(width: 9),
-                  Expanded(child: Text(l.words, style: tkText(size: 14, lineHeight: 1.35, color: t.muted))),
+                  SizedBox(width: large ? 15 : 9),
+                  Expanded(child: Text(l.words, style: large ? tkText(size: 15.5, weight: 500, lineHeight: 1.35, color: t.text) : tkText(size: 14, lineHeight: 1.35, color: t.muted))),
                   const SizedBox(width: 10),
                   // Whole beside its words, billions at the largest text too.
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.55),
-                    child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(l.amount, maxLines: 1, style: tkOpenAmount(size: 14, weight: 650, color: t.text))),
+                    child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(l.amount, maxLines: 1, style: tkOpenAmount(size: large ? 16 : 14, weight: large ? 600 : 650, color: t.text))),
                   ),
                 ],
               ),
             ),
           ),
+        ],
       ],
     );
   }
