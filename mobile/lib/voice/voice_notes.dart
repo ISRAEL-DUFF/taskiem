@@ -12,13 +12,20 @@ import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart' show ChatRef, StockItem;
 import '../app/auth.dart';
+import '../chat/words.dart' show dayWords;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart' show TkErrorBox;
-import '../kit/list.dart' show TkSearchBox;
+import '../kit/icon.dart';
+import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
+import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart';
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show TkGoes;
+import '../kit/open_stock.dart' show TkThingHead;
 import '../kit/page.dart';
+import '../theme/look.dart';
 import 'voice_command.dart';
-import 'voice_list.dart' show voiceRow;
+import 'voice_list.dart' show voiceDay, voiceDayWords, voiceRow;
 import 'voice_queue.dart';
 
 /// What a link is, in words, under its name.
@@ -80,9 +87,17 @@ class _VoiceAboutPageState extends State<VoiceAboutPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final now = widget.now();
-    final name = widget.link.name.isNotEmpty ? widget.link.name : voiceLinkWords(widget.link.kind);
+    final link = widget.link;
+    final name = link.name.isNotEmpty ? link.name : voiceLinkWords(link.kind);
+    final list = _list;
+    final days = <String, List<VoiceCommand>>{};
+    for (final c in list ?? const <VoiceCommand>[]) {
+      days.putIfAbsent(voiceDay(c.saidAt, now), () => []).add(c);
+    }
     return TkPageScreen(
       title: 'Notes about $name',
       backLabel: 'Back',
@@ -90,13 +105,35 @@ class _VoiceAboutPageState extends State<VoiceAboutPage> {
       onRefresh: _load,
       children: [
         if (_error != null) TkErrorBox(_error!),
-        TkSection(
-          inset: 56,
-          empty: _list == null ? 'Loading…' : 'Nothing said about $name yet.',
-          children: [for (final c in _list ?? const <VoiceCommand>[]) voiceRow(c, now, onTap: () => _open(c))],
-        ),
+        if (list == null && _error == null) const TkLoading(label: 'Loading…'),
+        if (list != null)
+          TkThingHead(
+            art: link.kind == 'product' ? TkIcon(voiceLinkIcon(link.kind), size: 34, stroke: 1.6, duo: true, color: TkLook.of(context).icon) : TkFace(tkInitials(name), size: 56, name: name),
+            title: name,
+            lines: [
+              if (list.isEmpty) 'Nothing said about $name yet.' else [list.length == 1 ? '1 note' : '${list.length} notes', 'the newest ${dayWords(list.first.saidAt, now)}'].join(' · '),
+            ],
+          ),
+        for (final d in days.entries)
+          TkSection(
+            title: d.key,
+            inset: 56,
+            children: [for (final c in d.value) voiceRow(c, now, clockOnly: true, title: _about(c), onTap: () => _open(c))],
+          ),
       ],
     );
+  }
+
+  /// A note's title among those about one: what else it is about, this one
+  /// being the page's.
+  String? _about(VoiceCommand c) {
+    if (c.state != 'note') return null;
+    final rest = [
+      for (final l in c.links)
+        if (l.id != widget.link.id || l.kind != widget.link.kind) l.name,
+      if (c.aboutOn != null) voiceDayWords(c.aboutOn!),
+    ];
+    return rest.isEmpty ? 'Kept as a note' : rest.join(' · ');
   }
 }
 
@@ -158,7 +195,9 @@ class _VoiceJoinPageState extends State<VoiceJoinPage> {
   bool _isJoined(String kind, String id) => widget.joined.any((l) => l.kind == kind && l.id == id);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final words = _q.text.trim().toLowerCase();
     final products = [
       for (final p in _products ?? const <StockItem>[])
@@ -177,7 +216,7 @@ class _VoiceJoinPageState extends State<VoiceJoinPage> {
         controller: _q,
         hint: 'Search customers and products',
         label: 'Search customers and products',
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        margin: const EdgeInsets.fromLTRB(20, 4, 20, 8),
         onChanged: (_) {
           setState(() {});
           _typing?.cancel();
@@ -185,23 +224,21 @@ class _VoiceJoinPageState extends State<VoiceJoinPage> {
         },
       ),
       children: [
-        if (_error != null) TkSection(empty: _error!, children: const []),
+        if (_error != null) TkErrorBox(_error!),
         if (loading)
-          const TkSection(empty: 'Loading…', children: [])
+          const TkLoading(label: 'Loading…')
         else if (customers.isEmpty && products.isEmpty)
-          TkSection(empty: words.isEmpty ? 'No customers or products yet.' : 'Nothing called that.', children: const [])
+          TkEmpty(title: words.isEmpty ? 'No customers or products yet' : 'Nothing called that')
         else ...[
           if (customers.isNotEmpty)
             TkSection(
               title: 'Customers',
-              inset: 56,
               children: [
                 for (final c in customers)
                   TkListRow(
                     title: c.name,
                     sub: c.party ?? '',
-                    icon: 'b-person',
-                    chevron: false,
+                    trailing: const TkGoes(),
                     onTap: () => Navigator.of(context).pop<VoiceLink>((kind: 'customer', id: c.id, name: c.name)),
                   ),
               ],
@@ -216,7 +253,7 @@ class _VoiceJoinPageState extends State<VoiceJoinPage> {
                     title: p.name,
                     sub: p.category ?? '',
                     icon: 'b-box',
-                    chevron: false,
+                    trailing: const TkGoes(),
                     onTap: () => Navigator.of(context).pop<VoiceLink>((kind: 'product', id: p.id, name: p.name)),
                   ),
               ],

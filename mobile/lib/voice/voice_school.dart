@@ -13,6 +13,7 @@ import '../app/auth.dart';
 import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart';
 import '../kit/open.dart';
+import '../kit/open_voice.dart' show TkToldWords;
 import '../kit/open_stock.dart';
 import '../kit/page.dart';
 import '../school/results_pages.dart' show ClassResultsPage, ResultsPage;
@@ -21,7 +22,6 @@ import '../school/school_money.dart' show PaymentsPage;
 import '../school/school_words.dart';
 import '../school/students_page.dart' show StudentPage;
 import '../theme/look.dart';
-import '../theme/theme.dart';
 import 'voice_command.dart' show VoiceCommandPage;
 import 'voice_queue.dart';
 
@@ -89,7 +89,6 @@ class VoiceReminderBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final r = voiceReminderOf(command);
     final kids = r.children;
     final who = r.guardian.isNotEmpty ? r.guardian : (r.to.isEmpty ? '' : '${r.to[0].toUpperCase()}${r.to.substring(1)}');
@@ -116,12 +115,12 @@ class VoiceReminderBody extends StatelessWidget {
         if (r.message.isNotEmpty) ...[
           const SizedBox(height: 12),
           TkSection(
-            title: 'The message',
+            title: 'What it says',
             trailing: TkInWords(label: 'Change it', semantics: 'Change the message', size: 15, onTap: onChange),
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-                child: Text(r.message, style: tkText(size: 17, lineHeight: 1.5, color: t.text)),
+                child: TkToldWords(r.message),
               ),
             ],
           ),

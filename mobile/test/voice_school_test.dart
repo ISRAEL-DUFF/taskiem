@@ -637,7 +637,7 @@ void main() {
   testWidgets('a reminder said by voice is held as drawn: to the guardian, the children, the message, Send', (t) async {
     final sent = await openVoice(t, (a) => VoiceCommandPage(auth: a, command: VoiceCommand(reminder), now: () => _now), commands: [reminder]);
     expect(find.text('Reminder'), findsOneWidget);
-    expect(find.text('From your voice note · 10:12'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^.+, \d\d:12')), findsOneWidget, reason: 'when it was said');
     expect(find.text('To the Okafors'), findsOneWidget);
     expect(find.text('Mrs Okafor'), findsOneWidget);
     expect(find.text('By WhatsApp · the family’s guardian'), findsOneWidget);

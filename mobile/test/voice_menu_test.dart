@@ -25,6 +25,7 @@ import 'package:taskiem/voice/voice_settings.dart';
 
 import 'guidelines.dart';
 import 'lock_test.dart' show FakeUnlocker;
+import 'looks.dart';
 import 'support.dart';
 
 /// A microphone that records: what was said comes back when let go.
@@ -237,6 +238,8 @@ void main() {
     expect(find.text('Talk'), findsNothing, reason: 'the menu closed');
     expect(find.text('Listening…'), findsOneWidget);
     expect(find.text('Let go to send'), findsOneWidget);
+    expect((t.getCenter(find.text('Let go to send')).dy - t.getCenter(find.byType(VoiceMicFace).last).dy).abs(), lessThan(12), reason: 'in line with the microphone');
+    await looks(t, 'voice-held-in-bar');
     await t.pump(const Duration(milliseconds: 1200));
     await g.up();
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));

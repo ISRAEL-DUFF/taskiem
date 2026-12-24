@@ -19,11 +19,12 @@ import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/main.dart' show TaskiemApp;
 import 'package:taskiem/theme/theme.dart';
+import 'package:taskiem/chat/pick_problem.dart' show openPhoneSettings;
 import 'package:taskiem/chat/sale_page.dart';
-import 'package:taskiem/kit/mobile.dart' show TkListRow, TkRowEnd;
+import 'package:taskiem/kit/mobile.dart' show TkRowEnd;
 import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_list.dart';
-import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder, voiceMenuHint;
+import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder, showVoiceIntro, voiceMenuHint;
 import 'package:taskiem/voice/voice_player.dart' show VoiceRecording, voiceSweepTemp;
 import 'package:taskiem/voice/voice_sign_out.dart' show signOutAsking;
 import 'package:taskiem/app/route.dart';
@@ -358,6 +359,16 @@ class _Server {
   http.Response _json(Object o, [int status = 200]) => http.Response(jsonEncode(o), status, headers: {'content-type': 'application/json'});
 }
 
+/// A page's picture at a phone's width, as tall as its page.
+Future<void> _looks(WidgetTester t, String name) async {
+  t.view.physicalSize = const Size(390, 844);
+  t.view.devicePixelRatio = 1;
+  await t.pumpAndSettle();
+  await looks(t, name);
+  t.view.reset();
+  await t.pumpAndSettle();
+}
+
 Auth _auth(_Server s) {
   final a = Auth(
     transport: Transport(base: 'http://localhost', token: 'fixture', client: MockClient(s.answer)),
@@ -513,7 +524,7 @@ void main() {
     expect(find.text('₦5,000'), findsOneWidget, reason: 'its likely answers as taps');
     expect(find.text('“sold 1 rice”'), findsNothing, reason: 'recorded: not in Questions');
     expect(find.text('Questions (1)'), findsOneWidget);
-    await looks(t, 'voice-questions');
+    await _looks(t, 'voice-questions');
     await t.tap(find.text('How much was the 2 rice?'));
     await t.pumpAndSettle();
     expect(find.text('Change what I heard'), findsOneWidget);
@@ -533,7 +544,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('“sold 1 rice”'), findsOneWidget);
     await t.pump(const Duration(seconds: 10));
-    await looks(t, 'voice-list');
+    await _looks(t, 'voice-list');
     await t.pumpWidget(const SizedBox());
     q.dispose();
   });
@@ -601,7 +612,7 @@ void main() {
     expect(find.text('Change what I heard'), findsOneWidget);
     expect(find.text('Just keep it'), findsOneWidget);
     expect(find.bySemanticsLabel('What was said, 0:06'), findsOneWidget);
-    await looks(t, 'voice-command');
+    await _looks(t, 'voice-command');
     // A tap answers it.
     await t.tap(find.text('₦4,500'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -716,7 +727,7 @@ void main() {
     expect(find.text('Message to check'), findsOneWidget);
     expect(find.text('Will be made when you send'), findsOneWidget);
     expect(find.text("Don't send"), findsOneWidget);
-    await looks(t, 'voice-held');
+    await _looks(t, 'voice-held');
     await t.tap(find.text('Send'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
@@ -752,6 +763,9 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Run to check'), findsOneWidget);
     expect(find.text('Runs when you tap Run'), findsOneWidget);
+    expect(find.text('Start Salary reminders'), findsOneWidget);
+    expect(find.text('Version 1 · in prod'), findsOneWidget);
+    await _looks(t, 'voice-run');
     expect(find.text('Send'), findsNothing, reason: 'a run is never called Send');
     expect(find.text("Don't run"), findsOneWidget);
     await t.tap(find.text('Run'));
@@ -786,12 +800,12 @@ void main() {
     expect(find.textContaining(RegExp(r'^58.*of 300$')), findsOneWidget, reason: '3,470 seconds: 58 minutes');
     expect(find.text('612 voice notes · 4 people'), findsOneWidget);
     expect(find.text('Remind me in the evening'), findsOneWidget);
-    await looks(t, 'voice-settings');
+    await _looks(t, 'voice-settings');
     await t.ensureVisible(find.text('Keep recordings'));
     await t.tap(find.text('Keep recordings'));
     await t.pumpAndSettle();
     expect(find.text('The words stay with the record as long as the record.'), findsOneWidget);
-    await looks(t, 'voice-settings-keep');
+    await _looks(t, 'voice-settings-keep');
     await t.tap(find.text('A year'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
@@ -804,7 +818,7 @@ void main() {
     expect(find.text('Over it, a voice command waits for a tap'), findsOneWidget);
     await t.enterText(find.byType(EditableText).last, '50000');
     await t.pump();
-    await looks(t, 'voice-settings-amount');
+    await _looks(t, 'voice-settings-amount');
     await t.tap(find.text('Save'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
@@ -859,7 +873,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    await looks(t, 'voice-undo');
+    await _looks(t, 'voice-undo');
     await t.tap(find.text('Undo this sale'));
     await t.pumpAndSettle();
     expect(find.textContaining('its stock goes back'), findsOneWidget);
@@ -954,11 +968,11 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(find.text('Made, not sent yet'), findsOneWidget);
-    expect(find.textContaining('only its message waits'), findsNothing, reason: 'in the About of the page');
+    expect(find.textContaining('only its message waits'), findsOneWidget);
     expect(find.text('Invoice INV-0012'), findsOneWidget);
     expect(find.text('₦18,500'), findsOneWidget);
     expect(find.text('Undo this invoice'), findsOneWidget);
-    await looks(t, 'voice-held-made');
+    await _looks(t, 'voice-held-made');
     await t.pumpWidget(const SizedBox());
     q.dispose();
   });
@@ -978,8 +992,8 @@ void main() {
     expect(page.ids.length, 3);
     await t.tap(find.text('Send the messages (3)'));
     await t.pumpAndSettle();
-    await looks(t, 'voice-send-all');
-    await t.tap(find.text('Invoice to Bola, ₦2,000'));
+    await _looks(t, 'voice-send-all');
+    await t.tap(find.text('Invoice to Bola').last);
     await t.pumpAndSettle();
     await t.tap(find.text('Send 2'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -1009,7 +1023,7 @@ void main() {
     expect(find.textContaining(RegExp(r'^300.*of 300$')), findsOneWidget);
     expect(find.text('Used up'), findsOneWidget);
     expect(find.textContaining('What is said is still kept, in Questions'), findsOneWidget);
-    await looks(t, 'voice-settings-over');
+    await _looks(t, 'voice-settings-over');
     await t.pumpWidget(const SizedBox());
   });
 
@@ -1050,7 +1064,7 @@ void main() {
     expect(find.textContaining('Ada Obi · Friday 11 December'), findsOneWidget);
     expect(find.textContaining('Bread'), findsOneWidget);
     expect(find.textContaining('Kept, nothing'), findsNothing);
-    await looks(t, 'voice-notes');
+    await _looks(t, 'voice-notes');
     // A search, asked of the server.
     await t.enterText(find.byType(EditableText), 'shelf');
     await t.pump(const Duration(milliseconds: 400));
@@ -1073,12 +1087,13 @@ void main() {
     expect(find.text('What you said'), findsOneWidget);
     expect(find.text('Ada Obi'), findsOneWidget);
     expect(find.text('Friday 11 December'), findsOneWidget);
-    await looks(t, 'voice-note');
+    await _looks(t, 'voice-note');
     await t.tap(find.text('Ada Obi'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(find.byType(VoiceAboutPage), findsOneWidget);
     expect(find.text('Notes about Ada Obi'), findsOneWidget);
+    await _looks(t, 'voice-about');
     expect(s.asked.last, contains('about=customer%3Akey%3Abook%3A1'));
     await t.tap(find.bySemanticsLabel('Back'));
     await t.pumpAndSettle();
@@ -1138,7 +1153,7 @@ void main() {
     expect(find.text('“Ada said she will pay on Friday”'), findsOneWidget);
     expect(find.text('Your note on Tuesday · Ada Obi'), findsOneWidget);
     expect(find.text('Your note on 20 November · Ada Obi'), findsOneWidget);
-    await looks(t, 'voice-from-notes');
+    await _looks(t, 'voice-from-notes');
     await t.pumpWidget(const SizedBox());
     // A note made into a debt: its words put as they should be read; the
     // note stays, and shows what it made.
@@ -1256,7 +1271,7 @@ void main() {
     );
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    await looks(t, 'voice-parts');
+    await _looks(t, 'voice-parts');
     await t.ensureVisible(find.text('3 things in this voice note'));
     expect(find.text('This one · Recorded'), findsOneWidget);
     expect(find.text('How much was the gas?'), findsOneWidget);
@@ -1267,7 +1282,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
 
     // In the list, each its own row, saying which.
-    expect(((voiceRow(VoiceCommand(s.partsOf[first]!.first), DateTime.utc(2026, 11, 2, 12)) as TkListRow).trailing! as TkRowEnd).under, contains('2 of 3'));
+    expect((voiceRow(VoiceCommand(s.partsOf[first]!.first), DateTime.utc(2026, 11, 2, 12)).trailing! as TkRowEnd).under, contains('2 of 3'));
     q.dispose();
   });
 
@@ -1300,7 +1315,7 @@ void main() {
     expect(find.text('₦5,000'), findsOneWidget, reason: 'its figure at the row\'s end');
     expect(find.text('came in today · 14 sales'), findsOneWidget, reason: 'the figure is not said again');
     expect(find.text('Only shown: nothing is recorded when you ask.'), findsOneWidget);
-    await looks(t, 'voice-answer');
+    await _looks(t, 'voice-answer');
     await t.ensureVisible(find.text('See today’s money'));
     await t.pumpAndSettle();
     await t.tap(find.text('See today’s money'));
@@ -1369,7 +1384,7 @@ void main() {
     expect(find.text('+34'), findsOneWidget);
     expect(find.text('Tunde'), findsOneWidget);
     expect(find.text('Customers’ and suppliers’ names'), findsOneWidget);
-    await looks(t, 'voice-names');
+    await _looks(t, 'voice-names');
     await t.pumpWidget(const SizedBox());
     q.dispose();
   });
@@ -1393,10 +1408,10 @@ void main() {
     expect(find.text('Ready'), findsNWidgets(2));
     expect(find.text('Pidgin'), findsOneWidget);
     expect(find.text('Beta: more waits for you to check'), findsNWidgets(3));
-    await looks(t, 'voice-languages');
+    await _looks(t, 'voice-languages');
     await t.tap(find.text('I answer in'));
     await t.pumpAndSettle();
-    await looks(t, 'voice-languages-answer');
+    await _looks(t, 'voice-languages-answer');
     await t.tap(find.bySemanticsLabel('Close').last);
     await t.pumpAndSettle();
     await t.tap(find.text('Yorùbá'));
@@ -1845,6 +1860,150 @@ void main() {
     q.dispose();
   });
 
+  testWidgets('the open look: listening, held, no microphone, the first time', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    // The recorder stops outside the test's own clock.
+    Future<void> ended() async {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pumpAndSettle();
+    }
+
+    var opened = 0;
+    final was = openPhoneSettings;
+    openPhoneSettings = () async => opened++;
+    addTearDown(() => openPhoneSettings = was);
+    final s = _Server();
+    s.down = true;
+    final q = VoiceQueue(_auth(s), retries: const [Duration(hours: 1)]);
+    await t.runAsync(() async {
+      for (final i in [1, 2]) {
+        await q.add(_rec(i), where: 'today', seconds: 3);
+      }
+    });
+    final mic = _LoudMic();
+    VoiceRecorder used = mic;
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(padding: const EdgeInsets.only(bottom: 24), child: VoiceMicButton(queue: q, where: () => 'today', recorder: () => used)),
+        ),
+      ),
+    );
+    Future<void> say() async {
+      for (final l in const [0.3, 0.8, 0.5, 0.95, 0.4, 0.7, 0.2, 0.6, 0.9, 0.35]) {
+        mic.levels.add(l);
+        await t.pump(const Duration(milliseconds: 120));
+      }
+    }
+
+    await _talk(t);
+    await t.pump(const Duration(milliseconds: 600));
+    await say();
+    expect(find.text('Waiting to send (2)'), findsOneWidget);
+    await looks(t, 'voice-listening');
+    await t.tap(find.text('Cancel'));
+    await ended();
+    expect(q.waitingCount, 2, reason: 'nothing kept');
+    // Held: the words either side of the microphone, never under it.
+    final g = await t.startGesture(t.getCenter(find.bySemanticsLabel('Voice')));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.pump(const Duration(milliseconds: 400));
+    await say();
+    final face = t.getRect(find.byType(VoiceMicFace).last).inflate(10);
+    expect(t.getRect(find.text('Slide left to cancel')).overlaps(face), isFalse);
+    expect(t.getRect(find.text('Let go to send')).overlaps(face), isFalse);
+    await looks(t, 'voice-held-talk');
+    await g.moveBy(const Offset(-140, 0));
+    await g.up();
+    await ended();
+    // The phone does not allow it: its settings, one tap away.
+    used = _NoMic();
+    await _talk(t);
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('No microphone'), findsOneWidget);
+    await looks(t, 'voice-no-mic');
+    await t.tap(find.text('Open settings'));
+    expect(opened, 1);
+    await t.tap(find.text('Done'));
+    await ended();
+    expect(find.text('No microphone'), findsNothing);
+    // The first time.
+    final ctx = t.element(find.byType(VoiceMicButton));
+    bool? go;
+    unawaited(showVoiceIntro(ctx).then((v) => go = v));
+    await ended();
+    await looks(t, 'voice-first-time');
+    await t.tap(find.text('Start talking'));
+    await ended();
+    expect(go, isTrue);
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('the open look: nothing waiting, one refused, and each state of one', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s), retries: const [Duration(hours: 1)], now: () => DateTime(2026, 12, 5, 13, 4));
+    DateTime now() => DateTime(2026, 11, 2, 12);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceListPage(queue: q, now: now)));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await _looks(t, 'voice-none');
+    s.refuse.add((400, {'error': 'That recording is too long.'}));
+    await t.runAsync(() async {
+      await q.add(_rec(1), where: 'today', seconds: 61);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+    });
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceListPage(queue: q, tab: VoiceTab.phone, now: now)));
+    await t.pumpAndSettle();
+    expect(find.text('Let it go'), findsOneWidget);
+    await _looks(t, 'voice-refused');
+
+    const id = '66666666-6666-4666-8666-666666666666';
+    Future<void> show(String look, Map<String, dynamic> with_) async {
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(
+        TaskiemApp(
+          mode: TkMode.light,
+          home: VoiceCommandPage(auth: q.auth, now: now, onOpenPath: (_) {}, command: VoiceCommand({...s.cmd(id), ...with_})),
+        ),
+      );
+      await t.pumpAndSettle();
+      await _looks(t, look);
+    }
+
+    await show('voice-ready-to-pay', {'state': 'ready_to_pay', 'action': 'money.send', 'words': 'send Dele Foods 40,000', 'line': '₦40,000 to Dele Foods, ready to pay', 'made_kind': 'payment', 'made_id': 'p1'});
+    expect(find.text('Pay ₦40,000'), findsOneWidget);
+    await show('voice-needs-photo', {
+      'state': 'needs_photo', 'words': 'delivered the Lekki one', 'line': 'Waiting for the photo', 'made_kind': 'delivery_step', 'made_id': 'd1',
+      'delivery': {'ref': 'DL-204', 'business': 'Mama Tee Kitchen', 'area': 'Lekki Phase 1', 'step': 'delivered'},
+    });
+    await show('voice-twice', {'state': 'recorded', 'words': 'sold 3 indomie 1500', 'line': 'Sale recorded: 3 Indomie, ₦1,500', 'made_kind': 'sale', 'made_id': 's1', 'twice': true, 'can_undo': true, 'wrong': true});
+    await show('voice-one-of-several', {'state': 'recorded', 'words': 'sold 1 rice', 'all_words': 'sold 1 rice, and Ada paid 5,000 cash', 'part': 1, 'parts': 2, 'line': 'Sale recorded: 1 rice, ₦4,500', 'made_kind': 'sale', 'made_id': 's1', 'has_recording': false, 'can_undo': true});
+    await show('voice-nothing-heard', {'state': 'unsorted', 'words': '', 'question': '', 'reason': 'I couldn’t hear anything', 'choices': <Object>[]});
+    await t.tap(find.text('Type it'));
+    await t.pumpAndSettle();
+    await _looks(t, 'voice-type-answer');
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    await show('voice-long-note', {'state': 'note', 'words': 'Ada owes 5,000, she will pay at the end of the month when her salary comes in, and she wants two more bags of rice kept for her until then'});
+    await t.ensureVisible(find.text('Make it into something'));
+    await t.tap(find.text('Make it into something'));
+    await t.pumpAndSettle();
+    await _looks(t, 'voice-make-into');
+    await t.tap(find.text('A debt'));
+    await t.pumpAndSettle();
+    await _looks(t, 'voice-make-debt');
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 10));
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
   testWidgets('VF6: a page opened over Talk ends it, keeping what was said, and closes only the sheet', (t) async {
     final s = _Server();
     final q = VoiceQueue(_auth(s));
@@ -1916,7 +2075,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('The microphone is busy'), findsOneWidget);
     expect(find.textContaining('Allow it'), findsNothing);
-    await t.tap(find.text('Cancel'));
+    expect(find.text('Open settings'), findsNothing, reason: 'nothing to allow');
+    await t.tap(find.text('Done'));
     await t.pumpAndSettle();
     await t.pumpWidget(const SizedBox());
     q.dispose();
@@ -2065,7 +2225,7 @@ void main() {
     expect(find.text('Something went wrong. Try again.'), findsNothing, reason: 'the callout says it, no toast on top');
     await t.ensureVisible(find.text('You said'));
     await t.pumpAndSettle();
-    await looks(t, 'voice-answer-failed');
+    await _looks(t, 'voice-answer-failed');
     // Leaving asks first: the answer is not lost without a word.
     await t.tap(find.bySemanticsLabel('Back to voice'));
     await t.pumpAndSettle();
@@ -2149,7 +2309,7 @@ void main() {
     expect(find.byType(VoiceJoinPage), findsOneWidget);
     expect(find.text('Ada Obi'), findsOneWidget);
     expect(find.text('Bread'), findsOneWidget);
-    await looks(t, 'voice-join');
+    await _looks(t, 'voice-join');
     await t.enterText(find.byType(EditableText), 'bre');
     await t.pump(const Duration(milliseconds: 400));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -2345,25 +2505,21 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceListPage(queue: q, tab: VoiceTab.phone, now: () => DateTime(2026, 12, 5, 13, 10))));
     await t.pumpAndSettle();
     expect(find.text('Waiting to send (3)'), findsOneWidget);
-    // One row for the three (the review, 22 December 2026), each opened.
-    expect(find.text('3 voice notes to send'), findsOneWidget);
-    expect(find.text('Recorded 13:04 · sent once online'), findsOneWidget);
+    // Each its own row, with its length and its time.
+    expect(find.text('Voice note · 0:03'), findsNWidgets(3));
+    expect(find.text('Waiting'), findsNWidgets(3));
+    expect(find.text('13:04'), findsNWidgets(3));
+    expect(find.text('They are safe on this phone and go by themselves, recorded at the time you said them.'), findsOneWidget);
     expect(find.text('Today’s figures show +3 waiting until they are read.'), findsOneWidget);
-    await looks(t, 'voice-waiting');
-    await t.tap(find.text('3 voice notes to send'));
-    await t.pumpAndSettle();
-    expect(find.text('Safe on this phone, recorded at the time you said them'), findsOneWidget);
-    expect(find.text('Waiting to send'), findsNWidgets(3), reason: 'each note, with its own time');
-    await t.tapAt(const Offset(10, 10));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Try now'));
+    await _looks(t, 'voice-waiting');
+    await t.tap(find.text('Try sending now'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    expect(find.text('3 voice notes to send'), findsOneWidget, reason: 'still on the phone');
+    expect(find.text('Voice note · 0:03'), findsNWidgets(3), reason: 'still on the phone');
     s.down = false;
     await t.pump(const Duration(seconds: 6));
     await t.pumpAndSettle();
-    await t.tap(find.text('Try now'));
+    await t.tap(find.text('Try sending now'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
     await t.pumpAndSettle();
     expect(q.waitingCount, 0);
@@ -2448,7 +2604,7 @@ void main() {
     // Who does not manage the business reads how they stand, in words.
     expect(find.text('Those who manage the business change these.'), findsOneWidget);
     expect(find.text('On'), findsNWidgets(4));
-    await looks(t, 'voice-settings-staff');
+    await _looks(t, 'voice-settings-staff');
     await t.pumpWidget(const SizedBox());
   });
 
@@ -2485,6 +2641,12 @@ Future<void> _readerTap(WidgetTester t, Finder f) async {
   // The sheet comes up over the next frames.
   await t.pump();
   await t.pump(const Duration(milliseconds: 16));
+}
+
+/// A microphone the phone does not let Taskiem use.
+class _NoMic extends _Mic {
+  @override
+  Future<bool> start() async => false;
 }
 
 /// A microphone whose loudness the test sets.

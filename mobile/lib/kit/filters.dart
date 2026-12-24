@@ -8,6 +8,7 @@
 
 import 'package:flutter/widgets.dart';
 
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
@@ -284,7 +285,11 @@ class TkChoiceChips<T> extends StatelessWidget {
 /// grey pills that wrap, each answering at once ("₦1,500", "Yes",
 /// "Someone new"). Not a choice that stays chosen: [TkChoiceChips] is that.
 class TkAnswers extends StatelessWidget {
-  const TkAnswers({super.key, required this.answers, this.label = 'Answers', this.enabled = true});
+  const TkAnswers({super.key, required this.answers, this.label = 'Answers', this.enabled = true, this.strong = false});
+
+  /// The open look: each in the accent under a darker line, where they are
+  /// what the page asks (a voice note's question).
+  final bool strong;
 
   /// Each answer's words, and what tapping it does.
   final List<(String, VoidCallback)> answers;
@@ -316,13 +321,13 @@ class TkAnswers extends StatelessWidget {
                   onTap: enabled ? onTap : null,
                   scale: 0.95,
                   child: Container(
-                    constraints: const BoxConstraints(minHeight: 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    constraints: BoxConstraints(minHeight: strong ? 46 : 40),
+                    padding: EdgeInsets.symmetric(horizontal: strong ? 20 : 16, vertical: strong ? 12.5 : 10),
                     // The open look: a line round each, nothing filled.
                     decoration: TkOpen.on(context)
-                        ? BoxDecoration(border: Border.all(color: tkOpenEdge(context), width: 1.4), borderRadius: BorderRadius.circular(999))
+                        ? BoxDecoration(border: Border.all(color: !strong || !enabled ? tkOpenEdge(context) : TkLook.of(context).on, width: strong ? 1.6 : 1.4), borderRadius: BorderRadius.circular(999))
                         : BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                    child: Text(words, style: tkText(size: 15, weight: 500, lineHeight: 1.2, color: enabled ? t.text : t.muted)),
+                    child: Text(words, style: tkText(size: strong ? 16.5 : 15, weight: strong ? 650 : 500, lineHeight: 1.2, color: enabled ? (strong ? TkLook.of(context).accent : t.text) : t.muted)),
                   ),
                 ),
               ),

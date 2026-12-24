@@ -8,7 +8,8 @@
 // another app taking the sound, or the app going to the background ends
 // it too, keeping what was said. The first time, a short note says what
 // voice does and what is kept. With 200 recordings waiting to be sent, the
-// microphone asks to connect first.
+// microphone asks to connect first. It listens on a green sheet in the
+// open look (docs/spec/mobile-app-look.md, "Settings and voice").
 
 import 'dart:async';
 import 'dart:math';
@@ -20,11 +21,17 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import '../app/prefs.dart';
+import '../chat/pick_problem.dart' show openPhoneSettings;
 import '../kit/icon.dart';
-import '../kit/kit.dart';
 import '../kit/arc_menu.dart';
-import '../kit/mobile.dart' show tkPush;
+import '../kit/kit.dart' show TkAppLook;
+import '../kit/mobile.dart' show TkListRow, TkPanel, tkPush;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkQuiet, tkOnLine;
+import '../kit/open_school.dart' show TkHearingButton;
+import '../kit/open_settings.dart' show TkMiddleWords;
+import '../kit/open_voice.dart';
 import '../kit/sheet.dart' show TkCta;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -219,9 +226,18 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
       recorder: (widget.recorder ?? PhoneRecorder.new)(),
       hold: hold,
       link: _link,
+      micUp: _micUp(),
       face: (context) => _face(context, hold),
     );
     _release(hold);
+  }
+
+  /// How far the microphone's middle is from the bottom of the screen: the
+  /// words of the held sheet sit either side of it.
+  double? _micUp() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    return MediaQuery.sizeOf(context).height - box.localToGlobal(box.size.center(Offset.zero)).dy;
   }
 
   void _release(VoiceHold hold) {
@@ -394,7 +410,7 @@ class VoiceMicFace extends StatelessWidget {
               curve: Curves.easeOut,
               width: size * scale + 2 * halo,
               height: size * scale + 2 * halo,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: look.chipOn.withValues(alpha: grow.clamp(0.0, 1.0))),
+              decoration: BoxDecoration(shape: BoxShape.circle, color: (recording ? tkLookOpenPine.limeInk : look.chipOn).withValues(alpha: (recording ? 0.2 : 1) * grow.clamp(0.0, 1.0))),
             ),
             Transform.scale(
               scale: scale,
@@ -456,7 +472,7 @@ Future<T?> _panel<T>(BuildContext context, WidgetBuilder builder) {
       barrierDismissible: false,
       transitionDuration: still ? Duration.zero : const Duration(milliseconds: 260),
       reverseTransitionDuration: still ? Duration.zero : const Duration(milliseconds: 180),
-      pageBuilder: (context, _, _) => builder(context),
+      pageBuilder: (context, _, _) => TkAppLook(child: TkOpen(child: Builder(builder: builder))),
       transitionsBuilder: (context, a, _, child) {
         final c = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
         return Stack(
@@ -478,88 +494,68 @@ Future<T?> _panel<T>(BuildContext context, WidgetBuilder builder) {
   );
 }
 
-class _PanelBody extends StatelessWidget {
-  const _PanelBody({required this.children});
-  final List<Widget> children;
-  @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
-    final pad = MediaQuery.paddingOf(context).bottom;
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: Container(
-        width: double.infinity,
-        padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + pad),
-        decoration: BoxDecoration(
-          color: look.card,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(color: look.line, borderRadius: BorderRadius.circular(2)),
-              ),
-            ),
-            const SizedBox(height: 16),
-            ...children,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// The first-time note (drawing 4): true to start talking. [holding]: it
 /// came up from a hold of the microphone, which it ended; the next hold
 /// records ("Got it").
 Future<bool?> showVoiceIntro(BuildContext context, {bool holding = false}) => _panel<bool>(context, (context) {
-  final t = TkTheme.tokens(context);
   final look = TkLook.of(context);
-  Widget line(String icon, String words) => Padding(
-    padding: const EdgeInsets.only(top: 14),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TkIcon(icon, size: 20, color: look.icon),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(words, style: tkText(size: 14.5, lineHeight: 1.45, color: t.text)),
-        ),
-      ],
+  const title = 'I’m listening';
+  return Align(
+    alignment: Alignment.bottomCenter,
+    child: Container(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top - 10),
+      decoration: BoxDecoration(color: look.card, borderRadius: const BorderRadius.vertical(top: Radius.circular(34))),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: look.line, borderRadius: BorderRadius.circular(2)))),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  tkOnLine(TkGreenPanel(radius: 26, padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 22), child: TkVoiceWave(ink: tkLookOpenPine.limeInk, seed: 4, height: 56))),
+                  const SizedBox(height: 20),
+                  tkOnLine(Semantics(header: true, child: Text(title, style: tkOpenType(title, size: 27, color: TkTheme.tokens(context).text)))),
+                  const SizedBox(height: 6),
+                  const TkQuiet('Tell me your sales, stock and payments, or anything you want to remember, and keep going. I record what I can, keep your notes, and ask you when I’m not sure.'),
+                  const SizedBox(height: 6),
+                  TkPanel(
+                    inset: 56,
+                    children: [
+                      for (final (icon, what, how) in const [
+                        ('b-mic', 'Hold while you talk', 'Let go to send. Slide left to throw it away.'),
+                        ('b-note', 'Say “note”, or just say it', 'What isn’t a sale or a payment, I keep as a note for you.'),
+                        ('b-refund', 'It can be undone', 'Paying and messages always wait for you.'),
+                        ('b-clock', 'Kept to play back', 'For your business’s keeping time; you can delete it.'),
+                        ('b-lock', 'Put in words by a speech service', 'It is not used to train it.'),
+                      ])
+                        TkListRow(title: what, titleLines: 2, sub: how, subLines: 3, icon: icon, under: const SizedBox.shrink(), underGap: 0),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, 8, 20, 12 + MediaQuery.paddingOf(context).bottom),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TkCta(label: holding ? 'Got it' : 'Start talking', onTap: () => Navigator.of(context).pop(true)),
+                const SizedBox(height: 4),
+                TkMiddleWords('Not now', onTap: () => Navigator.of(context).pop(false)),
+              ],
+            ),
+          ),
+        ],
+      ),
     ),
-  );
-  return _PanelBody(
-    children: [
-      Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(color: look.chipOn, shape: BoxShape.circle),
-        child: Center(child: TkIcon('b-mic', size: 26, color: look.accent)),
-      ),
-      const SizedBox(height: 14),
-      Text('I’m listening', style: tkText(size: 20, weight: 600, color: t.text)),
-      const SizedBox(height: 6),
-      Text(
-        'Tell me your sales, stock and payments, or anything you want to remember, and keep going. I record what I can, keep your notes, and ask you when I’m not sure.',
-        style: tkText(size: 15, lineHeight: 1.5, color: t.muted),
-      ),
-      line('b-mic', 'Hold the microphone while you talk, and let go to send. Slide left to throw it away.'),
-      line('b-note', 'Say “note” or just say it: what isn’t a sale or a payment, I keep as a note for you.'),
-      line('b-refund', 'What I record can be undone. Paying and messages always wait for you.'),
-      line('b-clock', 'Your recording is kept for your business’s keeping time so you can play it back; you can delete it.'),
-      line('b-lock', 'It is sent to a speech service to be put in words, and not used to train it.'),
-      const SizedBox(height: 22),
-      TkCta(label: holding ? 'Got it' : 'Start talking', onTap: () => Navigator.of(context).pop(true)),
-      const SizedBox(height: 6),
-      Center(
-        child: TkTextButton(label: 'Not now', onTap: () => Navigator.of(context).pop(false)),
-      ),
-    ],
   );
 });
 
@@ -570,8 +566,8 @@ Future<bool?> showVoiceIntro(BuildContext context, {bool holding = false}) => _p
 /// Held, it is laid over the app rather than pushed as a page: a page
 /// pushed would take the finger away (the navigator cancels the pointers
 /// on the screen as a page comes), and the hold would end at once. The
-/// page dims, the microphone ([face], at [link]) stays lit over it, and a
-/// small card above it says what it hears; nothing in it takes the finger.
+/// page dims, the microphone ([face], at [link]) stays lit over the green
+/// sheet that says what it hears; nothing in it takes the finger.
 Future<void> showListening(
   BuildContext context, {
   required VoiceQueue queue,
@@ -579,6 +575,7 @@ Future<void> showListening(
   required VoiceRecorder recorder,
   VoiceHold? hold,
   LayerLink? link,
+  double? micUp,
   WidgetBuilder? face,
 }) {
   if (hold == null || link == null) return _panel<void>(context, (_) => _Listening(queue: queue, where: where, recorder: recorder));
@@ -596,7 +593,7 @@ Future<void> showListening(
       child: Stack(
         children: [
           Positioned.fill(child: ColoredBox(color: TkTheme.tokens(context).tkVeil)),
-          _Listening(queue: queue, where: where, recorder: recorder, hold: hold, link: link, onClose: close),
+          TkAppLook(child: TkOpen(child: _Listening(queue: queue, where: where, recorder: recorder, hold: hold, micUp: micUp, onClose: close))),
           if (face != null)
             CompositedTransformFollower(
               link: link,
@@ -619,12 +616,12 @@ Future<void> showAnswering(BuildContext context, {required String question, requ
     _panel<void>(context, (_) => _Listening(recorder: recorder, question: question, onKept: onKept));
 
 class _Listening extends StatefulWidget {
-  const _Listening({this.queue, this.where = '', required this.recorder, this.question, this.onKept, this.hold, this.link, this.onClose});
+  const _Listening({this.queue, this.where = '', required this.recorder, this.question, this.onKept, this.hold, this.micUp, this.onClose});
   final VoiceQueue? queue;
   final String where;
   final VoiceRecorder recorder;
   final VoiceHold? hold;
-  final LayerLink? link;
+  final double? micUp;
 
   /// Closes the sheet when it is laid over the app (held), not a page.
   final VoidCallback? onClose;
@@ -647,6 +644,9 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
   Duration _quietSince = Duration.zero;
   bool _ending = false;
   String? _refused;
+
+  /// The phone does not let Taskiem use it: its settings are offered.
+  bool _blocked = false;
 
   @override
   void initState() {
@@ -689,9 +689,9 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
     }
     if (!ok) {
       setState(
-        () => _refused = busy
+        () => (_blocked = !busy, _refused = busy
             ? 'The microphone is busy: another app or a call has it. Try again in a moment.'
-            : 'Taskiem may not use the microphone. Allow it in the phone’s settings.',
+            : 'Taskiem may not use the microphone. Allow it in the phone’s settings.'),
       );
       return;
     }
@@ -714,7 +714,7 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       _levels.add(v);
-      if (_levels.length > 64) _levels.removeAt(0);
+      if (_levels.length > 90) _levels.removeAt(0);
     });
     widget.hold?.level.value = v;
     if (v > 0.35) {
@@ -780,152 +780,128 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// Held: a small card just above the microphone (which stays lit over
-  /// the dimmed page): what it hears, the clock, and how to send or throw
-  /// it away. Nothing in it is pressed: the finger stays on the microphone.
-  Widget _held(BuildContext context, LayerLink link, Widget? counter) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final s = _clock.elapsed.inSeconds;
-    final width = MediaQuery.sizeOf(context).width - 32;
-    return CompositedTransformFollower(
-      link: link,
-      targetAnchor: Alignment.topCenter,
-      followerAnchor: Alignment.bottomCenter,
-      offset: const Offset(0, -26),
-      child: SizedBox(
-        width: width,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-          decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(18)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(_refused == null ? 'Listening…' : 'No microphone', style: tkText(size: 18, weight: 600, color: t.text)),
-                    ),
-                  ),
-                  ?counter,
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(_refused ?? 'Say a sale, stock, a payment or a question', style: tkText(size: 14, color: t.muted)),
-              if (_refused == null) ...[
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(height: 36, child: CustomPaint(painter: VoiceWave(_levels, look.accent))),
-                    ),
-                    const SizedBox(width: 14),
-                    Text(voiceClock(min(s, voiceMaxSeconds)), style: tkText(size: 15, weight: 500, color: t.muted)),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    TkIcon('back', size: 16, color: look.icon),
-                    const SizedBox(width: 6),
-                    Text('Slide left to cancel', style: tkText(size: 13, color: t.muted)),
-                    const Spacer(),
-                    Text('Let go to send', style: tkText(size: 13, weight: 500, color: look.accent)),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final (bg, ink) = dark ? (t.brandDark, t.brandDarkText) : (t.brand, TkLook.of(context).ground);
-    final s = _clock.elapsed.inSeconds;
     final q = widget.queue;
     // Each counted as what it is: one still on the phone is not "being read".
     final reading = q?.readingCount ?? 0;
     final waiting = q?.waitingCount ?? 0;
-    final counter = waiting > 0
-        ? VoiceCounter(words: 'Waiting to send ($waiting)', icon: 'b-cloud-off')
-        : (reading > 0 ? VoiceCounter(words: '$reading being read', icon: 'b-clock') : null);
-    final link = widget.link;
-    if (widget.hold != null && link != null) return _held(context, link, counter);
+    final count = waiting > 0
+        ? _Count('Waiting to send ($waiting)', 'b-cloud-off', waits: true)
+        : (reading > 0 ? _Count('$reading being read', 'b-clock') : null);
+    final held = widget.hold != null;
+    final refused = _refused;
+    final secs = voiceClock(min(_clock.elapsed.inSeconds, voiceMaxSeconds));
+    final sheet = TkGreenSheet(
+      title: refused == null ? 'Listening…' : (_blocked ? 'No microphone' : 'Not listening'),
+      end: count,
+      line: refused ?? widget.question ?? 'Say a sale, stock, a payment or a question',
+      footToEdge: held,
+      foot: held
+          ? _HeldFoot(listening: refused == null, micUp: widget.micUp)
+          : Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: refused != null
+                  ? Row(
+                      children: [
+                        Expanded(flex: 10, child: TkHearingButton('Done', semantics: 'Done, nothing recorded', bare: _blocked, filled: !_blocked, onTap: () => unawaited(_end(keep: false)))),
+                        if (_blocked) ...[
+                          const SizedBox(width: 12),
+                          Expanded(flex: 17, child: TkHearingButton('Open settings', semantics: 'Open the phone’s settings', filled: true, onTap: () => unawaited(openPhoneSettings()))),
+                        ],
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(flex: 10, child: TkHearingButton('Cancel', semantics: 'Cancel, keep nothing', bare: true, onTap: () => unawaited(_end(keep: false)))),
+                            const SizedBox(width: 12),
+                            Expanded(flex: 17, child: TkHearingButton('Done', filled: true, onTap: () => unawaited(_end(keep: true)))),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Text('Stops by itself when you stop talking', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: TkPine.soft)),
+                      ],
+                    ),
+            ),
+      children: [
+        if (refused == null) ...[
+          const SizedBox(height: 24),
+          SizedBox(height: 86, child: CustomPaint(painter: VoiceWave(_levels, tkLookOpenPine.limeInk, quiet: TkPine.white.withValues(alpha: 0.28)))),
+          const SizedBox(height: 18),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(secs, style: tkOpenFigure(size: 46, color: TkPine.white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]))),
+        ],
+      ],
+    );
+    if (held) return sheet;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) unawaited(_end(keep: false));
       },
-      child: _PanelBody(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(_refused == null ? 'Listening…' : 'No microphone', style: tkText(size: 18, weight: 600, color: t.text)),
-                ),
-              ),
-              ?counter,
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(_refused ?? widget.question ?? 'Say a sale, stock, a payment or a question', style: tkText(size: 14, color: t.muted)),
-          const SizedBox(height: 26),
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(height: 40, child: CustomPaint(painter: VoiceWave(_levels, look.accent))),
-              ),
-              const SizedBox(width: 14),
-              Text(voiceClock(min(s, voiceMaxSeconds)), style: tkText(size: 15, weight: 500, color: t.muted)),
-            ],
-          ),
-          const SizedBox(height: 26),
-          Row(
-            children: [
-              TkTextButton(label: 'Cancel', semantics: 'Cancel, keep nothing', onTap: () => unawaited(_end(keep: false))),
-              const Spacer(),
-              Semantics(
-                button: true,
-                label: 'Done',
-                excludeSemantics: true,
-                onTap: _refused == null ? () => unawaited(_end(keep: true)) : null,
-                child: TapArea(
-                  child: GestureDetector(
-                    onTap: _refused == null ? () => unawaited(_end(keep: true)) : null,
-                    child: Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        color: bg,
-                        shape: BoxShape.circle,
-                        boxShadow: [BoxShadow(color: look.chipOn, spreadRadius: 10)],
-                      ),
-                      child: Center(child: TkIcon('b-check', size: 30, stroke: 2.4, color: ink)),
+      child: sheet,
+    );
+  }
+}
+
+/// How to throw it away and how to send it, either side of the microphone
+/// that is held (which stays lit between them).
+class _HeldFoot extends StatelessWidget {
+  const _HeldFoot({required this.listening, this.micUp});
+  final bool listening;
+
+  /// The microphone's middle, from the bottom of the screen.
+  final double? micUp;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = tkText(size: 15, lineHeight: 1.35, color: TkPine.white.withValues(alpha: 0.86));
+    return Padding(
+      // Around the microphone's middle, whatever bar it sits in.
+      padding: EdgeInsets.only(top: 34, bottom: max(0, (micUp ?? 52 + MediaQuery.paddingOf(context).bottom) - 32)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 64),
+        child: !listening
+            ? null
+            : Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        TkIcon('back', size: 19, color: TkPine.soft),
+                        const SizedBox(width: 6),
+                        Flexible(child: Text('Slide left to cancel', style: small)),
+                      ],
                     ),
                   ),
-                ),
+                  const SizedBox(width: 104),
+                  Expanded(child: Text('Let go to send', textAlign: TextAlign.end, style: small.copyWith(color: tkLookOpenPine.limeInk).merge(tkStandOut()))),
+                ],
               ),
-              const Spacer(),
-              TkTextButton(label: 'Done', onTap: _refused == null ? () => unawaited(_end(keep: true)) : null),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Center(
-            child: Text('Stops by itself when you stop talking', style: tkText(size: 13, color: t.muted)),
-          ),
-        ],
       ),
+    );
+  }
+}
+
+/// How many wait to be sent (amber) or are being read, on the green.
+class _Count extends StatelessWidget {
+  const _Count(this.words, this.icon, {this.waits = false});
+  final String words, icon;
+  final bool waits;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = waits ? TkPine.late : TkPine.soft;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TkIcon(icon, size: 18, color: ink),
+        const SizedBox(width: 7),
+        Flexible(child: Text(words, style: tkText(size: 15, weight: 600, color: ink))),
+      ],
     );
   }
 }

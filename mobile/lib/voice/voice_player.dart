@@ -21,7 +21,8 @@ import 'package:path_provider/path_provider.dart';
 import '../app/auth.dart';
 import '../chat/attachments.dart' show VoiceBars;
 import '../kit/icon.dart';
-import '../kit/open.dart' show TkOpen;
+import '../kit/open.dart' show TkOpen, TkPine;
+import '../kit/open_voice.dart' show TkVoiceWave;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -240,7 +241,9 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
     final ink = dark ? t.brandDarkText : t.tkOnPine;
     // The open look: on the page itself, its button larger, no pill round it.
     final open = !widget.bubble && TkOpen.on(context);
-    final round = open ? 46.0 : 36.0;
+    // On a page's green: larger, its button and bars lime.
+    final green = open && look.onPine;
+    final round = green ? 52.0 : (open ? 46.0 : 36.0);
     return Semantics(
       label: '${widget.label}, ${_clock(length)}',
       value: _loading ? 'Loading' : (_failed ? "Couldn't load the recording" : null),
@@ -253,7 +256,7 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
           behavior: HitTestBehavior.opaque,
           onTap: _toggle,
           child: Container(
-            height: 48,
+            height: green ? 54 : 48,
             padding: widget.bubble || open ? EdgeInsets.zero : const EdgeInsets.fromLTRB(6, 6, 14, 6),
             decoration: widget.bubble || open ? null : BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(24)),
             child: Row(
@@ -261,15 +264,15 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
                 Container(
                   width: round,
                   height: round,
-                  decoration: BoxDecoration(color: dark ? t.brandDark : t.brand, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: green ? t.primary : (dark ? t.brandDark : t.brand), shape: BoxShape.circle),
                   alignment: Alignment.center,
                   child: _loading
                       // Loading: a ring turning, at once on the tap.
                       ? RotationTransition(
                           turns: _turn,
-                          child: CustomPaint(size: const Size(18, 18), painter: _Ring(ink)),
+                          child: CustomPaint(size: const Size(18, 18), painter: _Ring(green ? t.primaryText : ink)),
                         )
-                      : TkIcon(_failed ? 'b-refund' : (_playing ? 'pause' : 'play'), size: open ? 17 : 14, fill: !_failed, color: ink),
+                      : TkIcon(_failed ? 'b-refund' : (_playing ? 'pause' : 'play'), size: green ? 20 : (open ? 17 : 14), fill: !_failed, color: green ? t.primaryText : ink),
                 ),
                 SizedBox(width: open ? 14 : 12),
                 Expanded(
@@ -289,7 +292,9 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
                           animation: _turn,
                           // Loading: the bars breathe.
                           builder: (context, child) => Opacity(opacity: _loading ? 0.45 + 0.35 * (1 - (2 * _turn.value - 1).abs()) : 1, child: child),
-                          child: CustomPaint(
+                          child: green
+                              ? TkVoiceWave(ink: t.primary, rest: progress > 0 ? TkPine.white.withValues(alpha: 0.3) : null, played: progress, seed: widget.id.hashCode & 0xffff)
+                              : CustomPaint(
                             size: const Size(double.infinity, 24),
                             painter: VoiceBars(seed: widget.id.hashCode, progress: progress, color: widget.bubble ? t.text : look.accent),
                           ),
@@ -298,7 +303,7 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
                 const SizedBox(width: 12),
                 Text(
                   _clock(_at > Duration.zero ? _at : length),
-                  style: tkText(size: widget.bubble ? 12 : 13, lineHeight: 1, color: widget.bubble ? t.chatOutMeta : t.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                  style: tkText(size: widget.bubble ? 12 : (green ? 15 : 13), lineHeight: 1, color: widget.bubble ? t.chatOutMeta : t.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
                 ),
               ],
             ),

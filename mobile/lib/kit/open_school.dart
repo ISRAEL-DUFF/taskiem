@@ -836,7 +836,10 @@ class TkHearing extends StatelessWidget {
 
 /// A button on [TkHearing]: filled in lime, or a line round it.
 class TkHearingButton extends StatelessWidget {
-  const TkHearingButton(this.label, {super.key, this.semantics, this.filled = false, this.onTap});
+  const TkHearingButton(this.label, {super.key, this.semantics, this.filled = false, this.bare = false, this.onTap});
+
+  /// Words alone, no line round them (Cancel, beside Done).
+  final bool bare;
   final String label;
   final String? semantics;
   final bool filled;
@@ -861,7 +864,7 @@ class TkHearingButton extends StatelessWidget {
             decoration: BoxDecoration(
               color: filled ? t.primary : null,
               borderRadius: BorderRadius.circular(999),
-              border: filled ? null : Border.all(color: TkPine.white.withValues(alpha: 0.3), width: 1.5),
+              border: filled || bare ? null : Border.all(color: TkPine.white.withValues(alpha: 0.3), width: 1.5),
             ),
             child: Text(label, maxLines: 1, style: tkText(size: 17, weight: 650, color: filled ? t.primaryText : TkPine.white)),
           ),

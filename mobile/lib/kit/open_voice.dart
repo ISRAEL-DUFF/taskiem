@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../theme/look.dart';
+import 'open.dart';
 import '../theme/theme.dart';
 
 /// A voice as a line of bars, the same each time for the same [seed]: a
@@ -56,6 +57,21 @@ class _Bars extends CustomPainter {
   bool shouldRepaint(_Bars old) => old.played != played || old.ink != ink || old.rest != rest || old.seed != seed;
 }
 
+/// The brand's green as a rounded panel in a page or a sheet (the wave over
+/// the first-time note, a long box while it listens).
+class TkGreenPanel extends StatelessWidget {
+  const TkGreenPanel({super.key, required this.child, this.radius = 22, this.padding = const EdgeInsets.all(18)});
+  final Widget child;
+  final double radius;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: TkPine(child: Padding(padding: padding, child: child)),
+  );
+}
+
 /// Words as they are sent to someone (the notice customers are given): a
 /// line in the accent down their side.
 class TkToldWords extends StatelessWidget {
@@ -67,5 +83,66 @@ class TkToldWords extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(14, 2, 0, 2),
     decoration: BoxDecoration(border: Border(left: BorderSide(color: TkLook.of(context).accent, width: 3))),
     child: Text(words, style: tkText(size: 15.5, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
+  );
+}
+
+/// The green sheet that listens, up from the bottom of the page: its title,
+/// how many wait to be sent at its end, a line under, then what it holds.
+/// Taller than the screen (large text), it scrolls. [foot] stays under it.
+class TkGreenSheet extends StatelessWidget {
+  const TkGreenSheet({super.key, required this.title, this.end, required this.line, this.children = const [], this.foot, this.footToEdge = false});
+  final String title, line;
+  final Widget? end;
+  final List<Widget> children;
+  final Widget? foot;
+
+  /// The foot keeps its own room from the bottom of the screen.
+  final bool footToEdge;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.bottomCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top - 24),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(34)),
+        child: TkPine(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 16),
+                child: Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: TkPine.white.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2)))),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        runSpacing: 6,
+                        children: [
+                          Semantics(liveRegion: true, child: Text(title, style: tkOpenType(title, size: 25, color: TkPine.white))),
+                          ?end,
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(line, style: tkText(size: 15.5, lineHeight: 1.45, color: TkPine.white.withValues(alpha: 0.86))),
+                      ...children,
+                    ],
+                  ),
+                ),
+              ),
+              if (foot != null) Padding(padding: EdgeInsets.fromLTRB(20, 0, 20, footToEdge ? 0 : 20 + MediaQuery.paddingOf(context).bottom), child: foot),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 }

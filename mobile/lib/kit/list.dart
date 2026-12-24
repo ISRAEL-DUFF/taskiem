@@ -341,8 +341,11 @@ class TkRow extends StatelessWidget {
 /// kit.tsx KitEmpty: the icon on the lime tint, a title, a line, and a
 /// button when there is one.
 class TkEmpty extends StatelessWidget {
-  const TkEmpty({super.key, this.icon = 'info', required this.title, this.line, this.action, this.calm = false});
+  const TkEmpty({super.key, this.icon = 'info', required this.title, this.line, this.action, this.calm = false, this.mark});
   final String icon;
+
+  /// The open look: a large line icon over the words (a tick: all is done).
+  final String? mark;
 
   /// A grey round with a grey icon, as the calm look's rows (Chats with
   /// nothing yet), not the green square.
@@ -362,6 +365,7 @@ class TkEmpty extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (mark != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: ExcludeSemantics(child: TkIcon(mark!, size: 50, stroke: 1.6, duo: true, color: TkLook.of(context).accent))),
             Text(title, textAlign: TextAlign.center, style: tkOpenType(title, size: 24, color: t.text)),
             if (line != null) ...[const SizedBox(height: 7), Text(line!, textAlign: TextAlign.center, style: tkText(size: 16, lineHeight: 1.45, color: t.muted))],
             if (action != null) ...[const SizedBox(height: 16), action!],

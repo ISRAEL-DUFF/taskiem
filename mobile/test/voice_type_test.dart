@@ -235,7 +235,7 @@ void main() {
     expect(find.text('Up to five minutes. Nothing is kept but the words.'), findsOneWidget);
     mic.levels.add(0.7);
     await t.pump(const Duration(seconds: 21));
-    expect(find.text('0:21 / 5:00'), findsOneWidget);
+    expect(find.text('0:21'), findsOneWidget);
     await t.tap(_doneKey);
     await t.pump();
     expect(find.text('Writing it down…'), findsOneWidget);

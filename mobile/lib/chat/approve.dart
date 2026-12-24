@@ -522,7 +522,36 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
     // only to say it listens, or is over its limit, never for focus.
     final Color? border = listening ? look.accent : (over > 0 ? t.danger : null);
     final edge = border == null ? 1.5 : 0.0;
-    final open = TkOpen.on(context) && !listening;
+    if (listening && TkOpen.on(context)) {
+      // The open look: what is typed stays in its box, and it listens on a
+      // green panel under it. One node to a screen reader, as ever.
+      final said = widget.controller.text;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            customSemanticsActions: {if (v.phase == VoiceTypePhase.listening) const CustomSemanticsAction(label: 'Done'): () => unawaited(v.finish())},
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (said.trim().isNotEmpty)
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    padding: const EdgeInsets.fromLTRB(0, 6, 0, 10.5),
+                    alignment: Alignment.centerLeft,
+                    decoration: widget.bare ? null : tkFieldLine(context, on: true),
+                    child: Text(said, style: title != null ? tkOpenType(said, size: title, lineHeight: 1.25, color: t.text) : tkText(size: area ? widget.size : 19, weight: 550, lineHeight: 1.4, color: t.text)),
+                  ),
+                Padding(padding: const EdgeInsets.only(top: 14), child: VoiceTypeListening(typer: v, size: widget.size)),
+              ],
+            ),
+          ),
+          VoiceTypeLines(typer: v, how: false, over: over),
+        ],
+      );
+    }
+    final open = TkOpen.on(context);
     final figure = open ? widget.figure : null;
     TextStyle words(double size) => !open
         ? tkText(size: size, weight: 600, lineHeight: 1.5, color: t.text)

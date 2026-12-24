@@ -937,7 +937,16 @@ class TkListRow extends StatelessWidget {
     this.subEndColor,
     this.subStartColor,
     this.quiet = false,
+    this.iconColor,
+    this.waits = false,
   });
+
+  /// The open look's line icon in amber: it waits for an answer.
+  final bool waits;
+
+  /// The open look's line icon in a colour of its own: amber for what waits
+  /// for an answer, red for what was refused.
+  final Color? iconColor;
 
   /// [subStart] in a colour (the time a late task was due by, in amber).
   final Color? subStartColor;
@@ -1115,7 +1124,7 @@ class TkListRow extends StatelessWidget {
     if (this.face != null) {
       face = SizedBox(width: size, height: size, child: this.face);
     } else if (bare) {
-      face = Center(child: TkIcon(icon!, size: 26, stroke: 1.7, duo: true, color: danger ? t.danger : (accent ? look.accent : look.icon)));
+      face = Center(child: TkIcon(icon!, size: 26, stroke: 1.7, duo: true, color: iconColor ?? (waits ? look.orangeInk : null) ?? (danger ? t.danger : (accent ? look.accent : look.icon))));
     } else {
       final (bg, ink) = switch (tone) {
         CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
@@ -1244,8 +1253,8 @@ class TkListRow extends StatelessWidget {
                           ],
                         )
                       : TextSpan(children: [WidgetSpan(alignment: PlaceholderAlignment.middle, child: subLead!), TextSpan(text: ' $sub')]),
-                  maxLines: wraps ? math.max(24, subLines) : (subFade ? 1 : (open ? math.max(2, subLines) : subLines)),
-                  softWrap: wraps || !subFade,
+                  maxLines: wraps ? math.max(24, subLines) : (subFade ? (open ? subLines : 1) : (open ? math.max(2, subLines) : subLines)),
+                  softWrap: wraps || !subFade || (open && subLines > 1),
                   overflow: subFade ? TextOverflow.fade : TextOverflow.ellipsis,
                   style: tkText(size: open ? 14 : 13.5, weight: subColor == null ? 400 : 600, lineHeight: 1.35, color: subColor ?? t.muted),
                 ),
@@ -1511,6 +1520,7 @@ double _endWide(BuildContext context, Widget end) => switch (end) {
   final TkTimes e => e.wide(context),
   final TkEndWords e => e.wide(context),
   TkEndGoes(words: final w) => tkWordsWide(context, w, tkOpenAmount(color: const Color(0xFF000000))) + 30,
+  TkRowEnd(top: final a, under: final b) => math.max(tkWordsWide(context, a, tkText(size: 14)), b == null ? 0.0 : tkWordsWide(context, b, tkText(size: 14))),
   TkCountBox() => math.max(82, tkWordsWide(context, '0000', tkText(size: 23, weight: 700))),
   _ => 0,
 };
@@ -1901,17 +1911,19 @@ class TkRowEnd extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final accent = TkLook.of(context).accent;
+    // The open look: both lines as the words beside them.
+    final open = TkOpen.on(context);
     return Padding(
-      padding: const EdgeInsets.only(left: 2),
+      padding: EdgeInsets.only(left: 2, top: open ? 2 : 0),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(top, maxLines: 1, softWrap: false, style: tkText(size: 14, weight: 500, color: t.muted).copyWith(fontFeatures: tkTabular)),
+          Text(top, maxLines: 1, softWrap: false, style: tkText(size: 14, weight: open ? 400 : 500, color: t.muted).copyWith(fontFeatures: tkTabular)),
           if (under != null && under!.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 3),
-              child: Text(under!, maxLines: 1, softWrap: false, style: tkText(size: 13, weight: action ? 600 : 400, color: action ? accent : t.muted)),
+              child: Text(under!, maxLines: 1, softWrap: false, style: tkText(size: open ? 14 : 13, weight: action ? 600 : 400, color: action ? accent : t.muted)),
             ),
         ],
       ),
