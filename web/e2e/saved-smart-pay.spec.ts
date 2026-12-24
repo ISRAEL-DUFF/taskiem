@@ -276,3 +276,30 @@ test("the Pay sheet asks which account of a Smarto, at 360 px", async ({ page })
   expect(posted.map((b) => b.payee)).toEqual(["@adeyemi", `@${opay.name}`]);
   await axeBoth(page, "prepared to the part picked", width, "smart-pay-sheet-prepared");
 });
+
+test("a name being typed on the Pay sheet is kept when the saved accounts come in", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await seed(page);
+  // The saved accounts are slow to come: held until some of the name is typed.
+  let come = () => {};
+  const held = new Promise<void>((done) => (come = done));
+  await page.route(
+    (u) => /^\/v1\/chat\/actions\/[^/]+\/choices$/.test(u.pathname),
+    async (r) => {
+      await held;
+      await r.continue();
+    },
+  );
+  await page.goto("/payments");
+  await page.getByTestId("pay-someone").click();
+  const sheet = page.getByTestId("pay-sheet");
+  const who = sheet.getByTestId("pay-field-who");
+  await who.click();
+  await page.keyboard.type("@ade");
+  come();
+  await expect(sheet.getByRole("group", { name: "Who are you paying?" }).getByRole("button", { name: "@adeyemi", exact: true })).toBeVisible();
+  // Still in the same box: what is typed next goes on.
+  await expect(who).toBeFocused();
+  await page.keyboard.type("yemi");
+  await expect(who).toHaveValue("@adeyemi");
+});
