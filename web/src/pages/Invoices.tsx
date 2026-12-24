@@ -1,3 +1,4 @@
+import { atClock, DUE_TIME_FIRST } from "../lib/due";
 import { voiceAboutPath } from "../lib/voice";
 import { Fragment, useCallback, useState } from "react";
 import { VoiceOrigin } from "./Voice";
@@ -149,6 +150,8 @@ import { invoicePDF,
   customerAccountsPath,
   issuerOf,
   issuerWords,
+  creditDueLine,
+  dueLong,
   newAccountForm,
   toKobo,
 } from "../lib/invoices";
@@ -918,7 +921,7 @@ function CustomerMatching({
                     tone={o.status === "overdue" ? "danger" : undefined}
                     title={o.kind === "credit" ? `${o.number} · notebook debt` : o.number}
                     side={naira(o.due_kobo)}
-                    sub={o.due_on ? `due ${dateLabel(o.due_on)}` : "no due date"}
+                    sub={o.due_on ? `due ${dateLabel(o.due_on)}${atClock(o.due_time)}` : "no due date"}
                     sideSub={<StatusPill status={o.status} />}
                   />
                 ))}
@@ -1269,7 +1272,7 @@ export function Invoices() {
               sub={
                 <>
                   {x.number}
-                  {x.due_on ? ` · due ${dateLabel(x.due_on)}` : ""}
+                  {x.due_on ? ` · due ${dateLabel(x.due_on)}${atClock(x.due_time)}` : ""}
                   {x.status !== "void" &&
                   x.status !== "paid" &&
                   x.due_kobo !== x.total_kobo
@@ -1574,13 +1577,25 @@ function InvoiceEditor({
 
       <h2>When and a note</h2>
       <div className="row">
-        <Field label="Due date" hint="Optional. It is overdue the day after.">
+        <Field label="Due date" hint="Optional.">
           <input
             type="date"
             value={form.dueOn}
             onChange={(e) => set({ dueOn: e.target.value })}
           />
         </Field>
+        {form.dueOn && (
+          <Field
+            label="Due by (Lagos time)"
+            hint="Optional. Without a time, the end of that day."
+          >
+            <input
+              type="time"
+              value={form.dueTime}
+              onChange={(e) => set({ dueTime: e.target.value })}
+            />
+          </Field>
+        )}
         <Field label="Note for the customer" hint="Optional.">
           <VoiceTextarea
             value={form.note}
@@ -1965,9 +1980,9 @@ export function InvoicePage() {
               <dd>
                 <StatusPill status={x.status} />
               </dd>
-              <dt>Due date</dt>
+              <dt>Due</dt>
               <dd>
-                {dateLabel(x.due_on) || <span className="hint">None</span>}
+                {dueLong(x.due_on, x.due_time) || <span className="hint">None</span>}
               </dd>
               <dt>Made</dt>
               <dd>{fmtTime(x.created_at)}</dd>
@@ -2124,7 +2139,11 @@ function InvoiceHero({ invoice: x }: { invoice: CustomerInvoice }) {
         </div>
         <div>
           <dt>Due</dt>
-          <dd>{dateLabel(x.due_on) || "No date set"}</dd>
+          <dd>
+            {x.due_on
+              ? `${x.status === "overdue" ? "Was due " : ""}${dateLabel(x.due_on)}${atClock(x.due_time)}`
+              : "No date set"}
+          </dd>
         </div>
       </dl>
     </section>
@@ -2843,11 +2862,14 @@ function CreditTerms({ saved: initial }: { saved: InvoiceSettings }) {
   const start = creditChoice(initial.credit_days, !!initial.credit_terms_at);
   const [choice, setChoice] = useState(start.choice);
   const [other, setOther] = useState(start.other);
+  const [at, setAt] = useState(initial.credit_time ?? "");
+  const [timed, setTimed] = useState(!!initial.credit_time);
   const [applyOpen, setApplyOpen] = useState(false);
   const [said, setSaid] = useState("");
   const [tried, setTried] = useState(false);
   const act = useAction();
-  const problem = creditProblem(choice, other);
+  const problem = creditProblem(choice, other) ?? (choice !== "none" && timed && !at ? "Give the time, or choose End of the day." : null);
+  const due = creditDueLine(choice, other, timed ? at : "");
   return (
     <form
       className="card"
@@ -2859,7 +2881,7 @@ function CreditTerms({ saved: initial }: { saved: InvoiceSettings }) {
         setTried(true);
         if (problem || !manage) return;
         void act.run(async () => {
-          const r = await plainly(put<{ settings: InvoiceSettings; applied: number }>(CREDIT_TERMS_PATH, creditRequest(choice, other, applyOpen)));
+          const r = await plainly(put<{ settings: InvoiceSettings; applied: number }>(CREDIT_TERMS_PATH, creditRequest(choice, other, applyOpen, timed ? at : "")));
           setSaved(r.settings);
           setSaid(applyOpen ? `${r.applied} open ${r.applied === 1 ? "debt" : "debts"} now follow these terms.` : "");
           setApplyOpen(false);
@@ -2869,7 +2891,7 @@ function CreditTerms({ saved: initial }: { saved: InvoiceSettings }) {
     >
       <h2 id="credit-terms-h">Credit terms</h2>
       <p className="hint">
-        How long customers have to pay a debt you write down in chat (Ada owes 5,000). A debt is due that many days after it is recorded, and reminders go only once it is overdue. Now:{" "}
+        How long customers have to pay a debt you write down in chat. Now:{" "}
         {creditTermsWords(saved)}
       </p>
       <fieldset disabled={!manage} className="sf-choices">
@@ -2885,10 +2907,43 @@ function CreditTerms({ saved: initial }: { saved: InvoiceSettings }) {
             <input type="number" inputMode="numeric" min={1} max={365} step={1} value={other} onChange={(e) => setOther(e.target.value)} />
           </Field>
         )}
+      </fieldset>
+      {choice !== "none" && (
+        <fieldset disabled={!manage} className="sf-choices">
+          <legend>Due by</legend>
+          <label className="row">
+            <input type="radio" name="credit-due-by" checked={!timed} onChange={() => setTimed(false)} />
+            <span>End of the day</span>
+          </label>
+          <label className="row">
+            <input
+              type="radio"
+              name="credit-due-by"
+              checked={timed}
+              onChange={() => {
+                setTimed(true);
+                if (!at) setAt(DUE_TIME_FIRST);
+              }}
+            />
+            <span>A time</span>
+          </label>
+          {timed && (
+            <Field label="Time (Lagos)">
+              <input type="time" value={at} onChange={(e) => setAt(e.target.value)} />
+            </Field>
+          )}
+          {due && (
+            <p className="hint" data-testid="credit-due">
+              {due}
+            </p>
+          )}
+        </fieldset>
+      )}
+      <fieldset disabled={!manage} className="sf-choices">
         <label className="row">
           <input type="checkbox" checked={applyOpen} onChange={(e) => setApplyOpen(e.target.checked)} />
           <span>
-            Also date the open debts by these terms <span className="hint">Each from the day it was recorded. Otherwise only new debts follow them.</span>
+            Change open debts too <span className="hint">Each from the day it was recorded.</span>
           </span>
         </label>
       </fieldset>

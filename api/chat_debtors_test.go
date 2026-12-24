@@ -5,6 +5,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/ai"
@@ -385,7 +386,7 @@ func TestChatCreditTermsOwnTime(t *testing.T) {
 		t.Helper()
 		w.srv.ResetLimiters()
 		w.say(t, on, "cancel")
-		if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE customer_invoice_settings SET credit_days = NULL, credit_terms_at = NULL`); err != nil {
+		if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE customer_invoice_settings SET credit_days = NULL, credit_time = NULL, credit_terms_at = NULL`); err != nil {
 			t.Fatal(err)
 		}
 		w.say(t, on, "Ada owes 5,000")
@@ -414,6 +415,16 @@ func TestChatCreditTermsOwnTime(t *testing.T) {
 			t.Errorf("%q: %q", text, r)
 		}
 	}
+	// A time of the day beside the days, or the same day.
+	for text, want := range map[string]string{"1 day by 5pm": "1 day, by 5:00 pm,", "5 days 17:30": "5 days, by 5:30 pm,", "same day": "the same day ",
+		"same day by noon": "the same day, by 12:00 pm,"} {
+		r := answer(asked(), text)
+		if !strings.Contains(r, "Customers now have "+want) || !strings.Contains(r, "Record that Ada owes ₦5,000?") ||
+			strings.Contains(want, "5:00") && !strings.Contains(r, "Due tomorrow, 5:00 pm.") {
+			t.Errorf("%q: %q", text, r)
+		}
+	}
+	asked()
 	if r := answer(on, "none"); !strings.Contains(r, "No fixed time") || !strings.Contains(r, "Record that Ada owes ₦5,000?") {
 		t.Errorf("none: %q", r)
 	}
@@ -422,6 +433,33 @@ func TestChatCreditTermsOwnTime(t *testing.T) {
 	}
 	if r := w.say(t, on, "credit terms 3 weeks"); !strings.Contains(r, "Customers now have 21 days") {
 		t.Errorf("the command: %q", r)
+	}
+
+	if r := w.say(t, on, "credit terms 5 days 5pm"); !strings.Contains(r, "Customers now have 5 days, by 5:00 pm, to pay what they owe. New debts follow this.") {
+		t.Errorf("with a time: %q", r)
+	}
+	if r := w.say(t, on, "credit terms 5 days"); !strings.Contains(r, "5 days to pay what they owe, to the end of the day.") {
+		t.Errorf("the time taken off: %q", r)
+	}
+
+	// One debt's own time, said with it: no terms asked, and kept on it.
+	asked()
+	w.say(t, on, "cancel")
+	w.say(t, on, "Musa owes 12,000 for rice by 5pm tomorrow")
+	if r := w.say(t, on, "skip"); strings.Contains(r, ask) || !strings.Contains(r, "Record that Musa owes ₦12,000? Due tomorrow, 5:00 pm.") {
+		t.Errorf("its own time: %q", r)
+	}
+	w.say(t, on, "yes")
+	var dueAt, what string
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT to_char(due_on + due_time, 'YYYY-MM-DD HH24:MI'), lines->0->>'description' FROM customer_invoices
+		WHERE total_kobo = 1200000`).Scan(&dueAt, &what); err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Now().UTC().Add(time.Hour).AddDate(0, 0, 1).Format(time.DateOnly) + " 17:00"; dueAt != want || what != "rice" {
+		t.Errorf("kept: %q %q, want %q rice", dueAt, what, want)
+	}
+	if r := w.say(t, on, "who owes me"); !strings.Contains(r, "due tomorrow, 5:00 pm") {
+		t.Errorf("who owes me: %q", r)
 	}
 
 	// In other words: the model is given the question, its answer read by

@@ -14,6 +14,7 @@ package api
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -100,6 +101,27 @@ func typedShape(a chatAction, with int) map[string]string {
 		v[fl.Key] = typedSentinel + fl.Key + typedSentinel
 	}
 	return v
+}
+
+// typedShapes are an action's values as typedShape gives them, all that
+// may be left out first; and before the last of them, one with only what
+// is taken when said (chatField.Said): "Ada owes 5,000 by 5pm" says no for.
+func typedShapes(a chatAction) []map[string]string {
+	var out []map[string]string
+	n := optionalFields(a)
+	for with := n; with >= 0; with-- {
+		out = append(out, typedShape(a, with))
+	}
+	if n > 1 && slices.ContainsFunc(a.Fields, func(f chatField) bool { return f.Said }) {
+		v := typedShape(a, 0)
+		for _, f := range a.Fields {
+			if f.Said {
+				v[f.Key] = typedSentinel + f.Key + typedSentinel
+			}
+		}
+		out = slices.Insert(out, len(out)-1, v)
+	}
+	return out
 }
 
 // typedPatternOf reads a command made with sentinels back as a pattern.
@@ -238,8 +260,7 @@ func typedValues(a chatAction, command string) map[string]string {
 	cmd := strings.Trim(strings.Join(strings.Fields(command), " "), " ?!.")
 	// With all that may be left out, then without the last of them, then
 	// the one before it: "send 5k to @chidi for a bill" has no note.
-	for with := optionalFields(a); with >= 0; with-- {
-		v := typedShape(a, with)
+	for _, v := range typedShapes(a) {
 		parts := strings.Split(a.Make(v), typedSentinel)
 		kinds := map[string]string{}
 		for _, fl := range a.Fields {

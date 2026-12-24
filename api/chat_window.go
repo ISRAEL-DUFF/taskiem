@@ -186,7 +186,7 @@ func (s *Server) waitingWords(c *chat) string {
 			w += ": " + v
 		}
 		for _, fl := range a.Fields {
-			if _, done := c.data.Steps.Values[fl.Key]; !done {
+			if _, done := c.data.Steps.Values[fl.Key]; !done && !fl.Said {
 				return w + "; asked: " + fl.Ask
 			}
 		}

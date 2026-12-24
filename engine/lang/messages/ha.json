@@ -1229,6 +1229,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.owe.add.ask.by": {
+      "text": "Yaushe za a biya?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.owe.add.ask.for": {
       "text": "Don me? Aika skip idan babu.",
       "reviewed": false,
@@ -6396,7 +6401,7 @@
       "reviewed": false
     },
     "wa.debt.ask_terms": {
-      "text": "Tsawon wane lokaci kake bai wa abokan ciniki don biyan abin da suke bi? Tunatarwa za ta tafi bayan haka kawai.\n{list}\n\nAika lambarta, ko lokacin da kake so, kamar *5 days*. Kana iya canza shi daga baya da *credit terms 14 days*.",
+      "text": "Tsawon wane lokaci kake bai wa abokan ciniki don biyan abin da suke bi? Tunatarwa za ta tafi bayan haka kawai.\n{list}\n\nAika lambarta, ko lokacin da kake so, kamar *5 days* ko *1 day by 5pm*. Kana iya canza shi daga baya da *credit terms 14 days*.",
       "reviewed": false
     },
     "wa.debt.no_fixed_time": {
@@ -6407,8 +6412,16 @@
       "text": "Kwana 1",
       "reviewed": false
     },
+    "wa.debt.same_day": {
+      "text": "ranar da aka rubuta",
+      "reviewed": false
+    },
+    "wa.debt.terms_by": {
+      "text": "{terms}, kafin {time},",
+      "reviewed": false
+    },
     "wa.debt.terms_again": {
-      "text": "Ban gane tsawon lokacin ba. Zai iya zama kwanaki 1 zuwa 365: aika lokaci kamar *5 days* ko *2 weeks*, ko lamba daga jerin.\n{list}",
+      "text": "Ban gane tsawon lokacin ba. Zai iya zama *same day* (a ranar), ko kwanaki 1 zuwa 365: aika lokaci kamar *5 days*, *2 weeks* ko *1 day by 5pm*, ko lamba daga jerin.\n{list}",
       "reviewed": false
     },
     "wa.debt.days": {
@@ -6425,6 +6438,14 @@
     },
     "wa.debt.due_on": {
       "text": "Ranar biya: {date}.",
+      "reviewed": false
+    },
+    "wa.debt.today": {
+      "text": "yau",
+      "reviewed": false
+    },
+    "wa.debt.tomorrow": {
+      "text": "gobe",
       "reviewed": false
     },
     "wa.debt.confirm_owes": {
@@ -6516,11 +6537,15 @@
       "reviewed": false
     },
     "wa.debt.terms_bad": {
-      "text": "Sharuɗɗan kiredit kwanaki 1 zuwa 365 ne, ko *credit terms none*.",
+      "text": "Sharuɗɗan kiredit *same day* (a ranar) ne ko kwanaki 1 zuwa 365, da lokaci idan kana so (*credit terms 1 day by 5pm*), ko *credit terms none*.",
       "reviewed": false
     },
     "wa.debt.terms_set": {
       "text": "Abokan ciniki yanzu suna da {terms} don biyan abin da suke bi. Sabbin basussuka za su bi wannan.",
+      "reviewed": false
+    },
+    "wa.debt.terms_set_end": {
+      "text": "Abokan ciniki yanzu suna da {terms} don biyan abin da suke bi, har ƙarshen ranar. Sabbin basussuka za su bi wannan.",
       "reviewed": false
     },
     "wa.debt.terms_none_note": {

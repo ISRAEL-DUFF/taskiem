@@ -282,6 +282,7 @@ type cardOrder struct {
 type chatCard struct {
 	chatRef
 	DueOn    string     `json:"due_on,omitempty"`
+	DueTime  string     `json:"due_time,omitempty"`
 	PaidKobo *int64     `json:"paid_kobo,omitempty"`
 	DueKobo  *int64     `json:"due_kobo,omitempty"`
 	Lines    []cardLine `json:"lines,omitempty"`
@@ -332,7 +333,7 @@ func (s *Server) chatCardTx(ctx context.Context, tx pgx.Tx, p *Principal, kind, 
 			when = *x.SentAt
 		}
 		c := chatCard{chatRef: chatRef{Kind: kind, ID: x.ID.String(), Name: x.Number, Party: partyName(x.Customer.Name, linked),
-			When: when, TotalKobo: koboPtr(x.TotalKobo), Status: x.Status}, DueOn: x.DueOn, PaidKobo: koboPtr(x.PaidKobo), DueKobo: koboPtr(x.DueKobo)}
+			When: when, TotalKobo: koboPtr(x.TotalKobo), Status: x.Status}, DueOn: x.DueOn, DueTime: x.DueTime, PaidKobo: koboPtr(x.PaidKobo), DueKobo: koboPtr(x.DueKobo)}
 		var ls []cardLine
 		for _, l := range x.Lines {
 			ls = append(ls, cardLine{Name: l.Description, Quantity: l.Quantity, TotalKobo: l.Quantity * l.UnitKobo})
@@ -359,7 +360,7 @@ func (s *Server) chatCardTx(ctx context.Context, tx pgx.Tx, p *Principal, kind, 
 			return chatCard{}, err
 		}
 		c := chatCard{chatRef: chatRef{Kind: kind, ID: b.ID.String(), Name: b.Reference, Party: b.SupplierName,
-			When: b.CreatedAt, TotalKobo: koboPtr(b.AmountKobo), Status: b.Status}, DueOn: b.DueOn, PaidKobo: koboPtr(b.PaidKobo), DueKobo: koboPtr(b.DueKobo)}
+			When: b.CreatedAt, TotalKobo: koboPtr(b.AmountKobo), Status: b.Status}, DueOn: b.DueOn, DueTime: b.DueTime, PaidKobo: koboPtr(b.PaidKobo), DueKobo: koboPtr(b.DueKobo)}
 		var raw []struct {
 			Description string `json:"description"`
 			Quantity    int64  `json:"quantity"`

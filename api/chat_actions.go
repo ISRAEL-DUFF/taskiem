@@ -62,6 +62,9 @@ type chatField struct {
 	// Choices are the fixed choices of a "choice" field.
 	Choices  []string
 	Optional bool
+	// Said is a value taken when the person's words say it (when a debt is
+	// due), never asked for and never on a form.
+	Said bool
 	// Picker is how a form fills a text field from the business's records:
 	// customer, the customer picker (GET /v1/debtors/search), whose value is
 	// the customer's id (Invoice.CustomerID) or, for someone new, the name
@@ -450,8 +453,9 @@ var chatActions = []chatAction{
 		Shortcut: "who owes me", may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "owe.add", Topic: "owe", Title: "Someone owes you", Line: "Write it in the book", Icon: "customers", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "Ada owes 5,000",
-		Fields:   []chatField{customerPicked("who", "Who owes you?"), f("amount", "How much?", "money"), opt(f("for", "For what? Send skip if nothing.", "text"))},
-		Make:     fill("{who} owes {amount}[ for {for}]"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
+		Fields: []chatField{customerPicked("who", "Who owes you?"), f("amount", "How much?", "money"), opt(f("for", "For what? Send skip if nothing.", "text")),
+			{Key: "by", Ask: "When is it due?", Kind: "text", Optional: true, Said: true}},
+		Make: fill("{who} owes {amount}[ for {for}][ by {by}]"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "owe.paid", Topic: "owe", Title: "Someone paid", Line: "Counted against what they owe", Icon: "customers", Does: doesChanges, Opens: opensQuestions,
 		Shortcut: "Ada paid 2,000 cash",
 		Fields:   []chatField{customerPicked("who", "Who paid?"), f("amount", "How much?", "money"), choice("how", "Cash, or transfer?", "cash", "transfer")},
@@ -919,6 +923,9 @@ func actionOut(l lang.Tag, a chatAction) chatActionOut {
 	out := chatActionOut{ID: a.ID, Title: word(l, titleWordID(a), a.Title), Line: word(l, lineWordID(a), a.Line), Icon: a.Icon, Does: a.Does, Opens: a.Opens,
 		Shortcut: a.Shortcut, Tool: a.Tool, Add: a.Add, Page: a.Page, Confirm: a.Confirm}
 	for _, f := range a.Fields {
+		if f.Said {
+			continue
+		}
 		label, hint := askLabel(l, a, f)
 		out.Fields = append(out.Fields, chatFieldOut{Key: f.Key, Label: label, Hint: hint, Kind: f.Kind, Choices: f.Choices, Optional: f.Optional, Picker: f.Picker})
 	}

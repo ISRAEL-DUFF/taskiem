@@ -14494,11 +14494,14 @@ class ConnectionWebhook {
 }
 
 class ChatCard {
-  const ChatCard({this.action, this.dueKobo, this.dueOn, required this.id, required this.kind, this.lastOrder, this.lines, this.more, required this.name, this.orders, this.owesKobo, this.paidKobo, this.party, this.status, this.totalKobo, required this.when});
+  const ChatCard({this.action, this.dueKobo, this.dueOn, this.dueTime, required this.id, required this.kind, this.lastOrder, this.lines, this.more, required this.name, this.orders, this.owesKobo, this.paidKobo, this.party, this.status, this.totalKobo, required this.when});
 
   final String? action;
   final int? dueKobo;
   final String? dueOn;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? dueTime;
   final String id;
   final String kind;
   final ChatCardLastOrder? lastOrder;
@@ -14518,6 +14521,7 @@ class ChatCard {
         action: j['action'] == null ? null : j['action'] as String,
         dueKobo: j['due_kobo'] == null ? null : (j['due_kobo'] as num).toInt(),
         dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        dueTime: j['due_time'] == null ? null : j['due_time'] as String,
         id: j['id'] as String,
         kind: j['kind'] as String,
         lastOrder: j['last_order'] == null ? null : ChatCardLastOrder.fromJson(j['last_order'] as Map<String, dynamic>),
@@ -14537,6 +14541,7 @@ class ChatCard {
         'action': ?action,
         'due_kobo': ?dueKobo,
         'due_on': ?dueOn,
+        'due_time': ?dueTime,
         'id': id,
         'kind': kind,
         'last_order': ?lastOrder?.toJson(),
@@ -23770,7 +23775,7 @@ class AskBillTransferRequest {
 }
 
 class Bill {
-  const Bill({required this.allowPartPayments, required this.amountKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, required this.id, required this.lines, required this.link, required this.mirroredAt, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payLink, this.payNow, required this.payingKobo, this.pending, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
+  const Bill({required this.allowPartPayments, required this.amountKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, this.dueTime, required this.id, required this.lines, required this.link, required this.mirroredAt, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payLink, this.payNow, required this.payingKobo, this.pending, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
 
   final bool allowPartPayments;
   final int amountKobo;
@@ -23782,6 +23787,9 @@ class Bill {
   /// (uncounted_kobo) is not due again
   final int dueKobo;
   final String? dueOn;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? dueTime;
   final String id;
   final List<Map<String, dynamic>> lines;
   final String link;
@@ -23838,6 +23846,7 @@ class Bill {
         disputed: j['disputed'] as bool,
         dueKobo: (j['due_kobo'] as num).toInt(),
         dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        dueTime: j['due_time'] == null ? null : j['due_time'] as String,
         id: j['id'] as String,
         lines: (j['lines'] as List).map((e) => e as Map<String, dynamic>).toList(),
         link: j['link'] as String,
@@ -23867,6 +23876,7 @@ class Bill {
         'disputed': disputed,
         'due_kobo': dueKobo,
         'due_on': ?dueOn,
+        'due_time': ?dueTime,
         'id': id,
         'lines': lines.map((e) => e).toList(),
         'link': link,
@@ -24887,21 +24897,26 @@ class PutCustomerDocOrdersLinkRequest {
 }
 
 class InvoiceStorefrontOrderRequest {
-  const InvoiceStorefrontOrderRequest({this.dueOn, this.note, this.send});
+  const InvoiceStorefrontOrderRequest({this.dueOn, this.dueTime, this.note, this.send});
 
   final String? dueOn;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? dueTime;
   final String? note;
   /// false keeps it a draft (default true, sent).
   final bool? send;
 
   factory InvoiceStorefrontOrderRequest.fromJson(Map<String, dynamic> j) => InvoiceStorefrontOrderRequest(
         dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        dueTime: j['due_time'] == null ? null : j['due_time'] as String,
         note: j['note'] == null ? null : j['note'] as String,
         send: j['send'] == null ? null : j['send'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
         'due_on': ?dueOn,
+        'due_time': ?dueTime,
         'note': ?note,
         'send': ?send,
       };
@@ -24937,7 +24952,7 @@ class OrderInvoiced {
 /// An invoice the business sends a customer. Status and paid_kobo come only
 /// from the payments counted towards it.
 class CustomerInvoice {
-  const CustomerInvoice({required this.allowPartPayments, this.amendments, required this.connection, required this.createdAt, required this.createdBy, required this.currency, required this.customer, this.disputed, required this.dueKobo, this.dueOn, required this.feePaidBy, required this.id, this.kind, required this.lines, this.note, required this.number, this.paidAt, required this.paidKobo, this.payments, this.recordedAt, this.sentAt, required this.status, required this.totalKobo, this.voidReason, this.voidedAt});
+  const CustomerInvoice({required this.allowPartPayments, this.amendments, required this.connection, required this.createdAt, required this.createdBy, required this.currency, required this.customer, this.disputed, required this.dueKobo, this.dueOn, this.dueTime, required this.feePaidBy, required this.id, this.kind, required this.lines, this.note, required this.number, this.paidAt, required this.paidKobo, this.payments, this.recordedAt, this.sentAt, required this.status, required this.totalKobo, this.voidReason, this.voidedAt});
 
   final bool allowPartPayments;
   final List<InvoiceAmendment>? amendments;
@@ -24951,6 +24966,9 @@ class CustomerInvoice {
   final bool? disputed;
   final int dueKobo;
   final String? dueOn;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? dueTime;
   final String feePaidBy;
   final String id;
   /// credit is a notebook debt recorded in chat (Ada owes 5,000), never sent
@@ -24980,6 +24998,7 @@ class CustomerInvoice {
         disputed: j['disputed'] == null ? null : j['disputed'] as bool,
         dueKobo: (j['due_kobo'] as num).toInt(),
         dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        dueTime: j['due_time'] == null ? null : j['due_time'] as String,
         feePaidBy: j['fee_paid_by'] as String,
         id: j['id'] as String,
         kind: j['kind'] == null ? null : j['kind'] as String,
@@ -25008,6 +25027,7 @@ class CustomerInvoice {
         'disputed': ?disputed,
         'due_kobo': dueKobo,
         'due_on': ?dueOn,
+        'due_time': ?dueTime,
         'fee_paid_by': feePaidBy,
         'id': id,
         'kind': ?kind,
@@ -33031,7 +33051,7 @@ class ListDebtorsResponse {
 
 /// A customer who owes, as Who owes you shows them
 class Debtor {
-  const Debtor({this.book, required this.creditKobo, required this.customerId, required this.daysLate, required this.dueSoon, this.email, this.from, required this.name, this.oldestDue, required this.open, required this.owedKobo, this.phone, this.score});
+  const Debtor({this.book, required this.creditKobo, required this.customerId, required this.daysLate, required this.dueSoon, this.email, this.from, this.late, required this.name, this.oldestDue, this.oldestTime, required this.open, required this.owedKobo, this.phone, this.score});
 
   /// Their record in the book `(book:<id>),` when it keeps one
   final String? book;
@@ -33049,8 +33069,14 @@ class Debtor {
   /// takes, making them a customer of the book; a linked business's record is
   /// private, never an invoice it sees.
   final String? from;
+  /// The oldest is past its due date, or its time that day (days_late is then
+  /// 0)
+  final bool? late;
   final String name;
   final String? oldestDue;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? oldestTime;
   /// How many open invoices and notebook debts
   final int open;
   final int owedKobo;
@@ -33067,8 +33093,10 @@ class Debtor {
         dueSoon: j['due_soon'] as bool,
         email: j['email'] == null ? null : j['email'] as String,
         from: j['from'] == null ? null : j['from'] as String,
+        late: j['late'] == null ? null : j['late'] as bool,
         name: j['name'] as String,
         oldestDue: j['oldest_due'] == null ? null : j['oldest_due'] as String,
+        oldestTime: j['oldest_time'] == null ? null : j['oldest_time'] as String,
         open: (j['open'] as num).toInt(),
         owedKobo: (j['owed_kobo'] as num).toInt(),
         phone: j['phone'] == null ? null : j['phone'] as String,
@@ -33083,8 +33111,10 @@ class Debtor {
         'due_soon': dueSoon,
         'email': ?email,
         'from': ?from,
+        'late': ?late,
         'name': name,
         'oldest_due': ?oldestDue,
+        'oldest_time': ?oldestTime,
         'open': open,
         'owed_kobo': owedKobo,
         'phone': ?phone,
@@ -33164,12 +33194,15 @@ class ListDebtAccountsResponseAccountsItem {
 }
 
 class RecordDebtRequest {
-  const RecordDebtRequest({required this.amountKobo, this.customerId, this.description, this.dueOn, this.name, this.phone});
+  const RecordDebtRequest({required this.amountKobo, this.customerId, this.description, this.dueOn, this.dueTime, this.name, this.phone});
 
   final int amountKobo;
   final String? customerId;
   final String? description;
   final String? dueOn;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? dueTime;
   final String? name;
   final String? phone;
 
@@ -33178,6 +33211,7 @@ class RecordDebtRequest {
         customerId: j['customer_id'] == null ? null : j['customer_id'] as String,
         description: j['description'] == null ? null : j['description'] as String,
         dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        dueTime: j['due_time'] == null ? null : j['due_time'] as String,
         name: j['name'] == null ? null : j['name'] as String,
         phone: j['phone'] == null ? null : j['phone'] as String,
       );
@@ -33187,6 +33221,7 @@ class RecordDebtRequest {
         'customer_id': ?customerId,
         'description': ?description,
         'due_on': ?dueOn,
+        'due_time': ?dueTime,
         'name': ?name,
         'phone': ?phone,
       };
@@ -33276,15 +33311,20 @@ class PlanDebtPaymentResponse {
 }
 
 class PlannedPayment {
-  const PlannedPayment({required this.daysLate, required this.description, required this.dueKobo, this.dueOn, required this.full, required this.invoiceId, required this.number, required this.paysKobo});
+  const PlannedPayment({required this.daysLate, required this.description, required this.dueKobo, this.dueOn, this.dueTime, required this.full, required this.invoiceId, this.late, required this.number, required this.paysKobo});
 
   final int daysLate;
   final String description;
   /// What it owes before the payment
   final int dueKobo;
   final String? dueOn;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? dueTime;
   final bool full;
   final String invoiceId;
+  /// Past its due date, or its time that day (days_late is then 0)
+  final bool? late;
   final String number;
   final int paysKobo;
 
@@ -33293,8 +33333,10 @@ class PlannedPayment {
         description: j['description'] as String,
         dueKobo: (j['due_kobo'] as num).toInt(),
         dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        dueTime: j['due_time'] == null ? null : j['due_time'] as String,
         full: j['full'] as bool,
         invoiceId: j['invoice_id'] as String,
+        late: j['late'] == null ? null : j['late'] as bool,
         number: j['number'] as String,
         paysKobo: (j['pays_kobo'] as num).toInt(),
       );
@@ -33304,8 +33346,10 @@ class PlannedPayment {
         'description': description,
         'due_kobo': dueKobo,
         'due_on': ?dueOn,
+        'due_time': ?dueTime,
         'full': full,
         'invoice_id': invoiceId,
+        'late': ?late,
         'number': number,
         'pays_kobo': paysKobo,
       };

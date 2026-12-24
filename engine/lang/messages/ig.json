@@ -1228,6 +1228,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.owe.add.ask.by": {
+      "text": "Olee mgbe a ga-akwụ ya?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.owe.add.ask.for": {
       "text": "Maka gịnị? Zipu skip ma ọ bụrụ na ọ dịghị.",
       "reviewed": false,
@@ -6395,7 +6400,7 @@
       "reviewed": false
     },
     "wa.debt.ask_terms": {
-      "text": "Ogologo oge ole ka ị na-enye ndị ahịa ka ha kwụọ ihe ha ji? Ncheta ga-aga naanị mgbe nke a gachara.\n{list}\n\nZiga nọmba ya, ma ọ bụ oge nke gị, dịka *5 days*. Ị nwere ike ịgbanwe ya ma emechaa site na *credit terms 14 days*.",
+      "text": "Ogologo oge ole ka ị na-enye ndị ahịa ka ha kwụọ ihe ha ji? Ncheta ga-aga naanị mgbe nke a gachara.\n{list}\n\nZiga nọmba ya, ma ọ bụ oge nke gị, dịka *5 days* ma ọ bụ *1 day by 5pm*. Ị nwere ike ịgbanwe ya ma emechaa site na *credit terms 14 days*.",
       "reviewed": false
     },
     "wa.debt.no_fixed_time": {
@@ -6406,8 +6411,16 @@
       "text": "Ụbọchị 1",
       "reviewed": false
     },
+    "wa.debt.same_day": {
+      "text": "otu ụbọchị ahụ",
+      "reviewed": false
+    },
+    "wa.debt.terms_by": {
+      "text": "{terms}, tupu {time},",
+      "reviewed": false
+    },
     "wa.debt.terms_again": {
-      "text": "Aghọtaghị m ogologo oge ahụ. O nwere ike ịbụ ụbọchị 1 ruo 365: ziga oge dịka *5 days* ma ọ bụ *2 weeks*, ma ọ bụ nọmba sitere na ndepụta ahụ.\n{list}",
+      "text": "Aghọtaghị m ogologo oge ahụ. O nwere ike ịbụ *same day* (otu ụbọchị ahụ), ma ọ bụ ụbọchị 1 ruo 365: ziga oge dịka *5 days*, *2 weeks* ma ọ bụ *1 day by 5pm*, ma ọ bụ nọmba sitere na ndepụta ahụ.\n{list}",
       "reviewed": false
     },
     "wa.debt.days": {
@@ -6424,6 +6437,14 @@
     },
     "wa.debt.due_on": {
       "text": "Ụbọchị ịkwụ ụgwọ: {date}.",
+      "reviewed": false
+    },
+    "wa.debt.today": {
+      "text": "taa",
+      "reviewed": false
+    },
+    "wa.debt.tomorrow": {
+      "text": "echi",
       "reviewed": false
     },
     "wa.debt.confirm_owes": {
@@ -6515,11 +6536,15 @@
       "reviewed": false
     },
     "wa.debt.terms_bad": {
-      "text": "Usoro kredit bụ ụbọchị 1 ruo 365, ma ọ bụ *credit terms none*.",
+      "text": "Usoro kredit bụ *same day* (otu ụbọchị ahụ) ma ọ bụ ụbọchị 1 ruo 365, ya na oge ma ị chọọ (*credit terms 1 day by 5pm*), ma ọ bụ *credit terms none*.",
       "reviewed": false
     },
     "wa.debt.terms_set": {
       "text": "Ndị ahịa nwere {terms} ugbu a ịkwụ ihe ha ji. Ụgwọ ọhụrụ ga-agbaso nke a.",
+      "reviewed": false
+    },
+    "wa.debt.terms_set_end": {
+      "text": "Ndị ahịa nwere {terms} ugbu a ịkwụ ihe ha ji, ruo na njedebe ụbọchị ahụ. Ụgwọ ọhụrụ ga-agbaso nke a.",
       "reviewed": false
     },
     "wa.debt.terms_none_note": {

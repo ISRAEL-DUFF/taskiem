@@ -1276,6 +1276,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.owe.add.ask.by": {
+      "text": "When dem go pay?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.owe.add.ask.for": {
       "text": "For wetin? Send skip if nothing.",
       "reviewed": false,
@@ -6568,7 +6573,7 @@
       "reviewed": false
     },
     "wa.debt.ask_terms": {
-      "text": "How long you dey give customers to pay wetin dem owe? Reminder go only after this time.\n{list}\n\nSend the number, or your own time, like *5 days*. You fit change am later with *credit terms 14 days*.",
+      "text": "How long you dey give customers to pay wetin dem owe? Reminder go only after this time.\n{list}\n\nSend the number, or your own time, like *5 days* or *1 day by 5pm*. You fit change am later with *credit terms 14 days*.",
       "reviewed": false
     },
     "wa.debt.no_fixed_time": {
@@ -6580,8 +6585,18 @@
       "reviewed": false,
       "same": true
     },
+    "wa.debt.same_day": {
+      "text": "the same day",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.debt.terms_by": {
+      "text": "{terms}, by {time},",
+      "reviewed": false,
+      "same": true
+    },
     "wa.debt.terms_again": {
-      "text": "I no get how long. E fit be 1 reach 365 days: send time like *5 days* or *2 weeks*, or number from the list.\n{list}",
+      "text": "I no get how long. E fit be *same day*, or 1 reach 365 days: send time like *5 days*, *2 weeks* or *1 day by 5pm*, or number from the list.\n{list}",
       "reviewed": false
     },
     "wa.debt.days": {
@@ -6601,6 +6616,16 @@
     "wa.debt.due_on": {
       "text": "E due {date}.",
       "reviewed": false
+    },
+    "wa.debt.today": {
+      "text": "today",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.debt.tomorrow": {
+      "text": "tomorrow",
+      "reviewed": false,
+      "same": true
     },
     "wa.debt.confirm_owes": {
       "text": "Make I write say {name} dey owe {amount}? {due}\n{name} go owe {total} for everything. Nothing go reach dem.\n\nReply *yes* or *cancel*.",
@@ -6693,11 +6718,15 @@
       "reviewed": false
     },
     "wa.debt.terms_bad": {
-      "text": "Credit terms na 1 reach 365 days, or *credit terms none*.",
+      "text": "Credit terms na *same day* or 1 reach 365 days, with time if you want (*credit terms 1 day by 5pm*), or *credit terms none*.",
       "reviewed": false
     },
     "wa.debt.terms_set": {
       "text": "Customers now get {terms} to pay wetin dem owe. New debt go follow am.",
+      "reviewed": false
+    },
+    "wa.debt.terms_set_end": {
+      "text": "Customers now get {terms} to pay wetin dem owe, reach end of the day. New debt go follow am.",
       "reviewed": false
     },
     "wa.debt.terms_none_note": {

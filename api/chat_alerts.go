@@ -583,7 +583,7 @@ func (s *Server) overdueAlerts(ctx context.Context, p *Principal) ([]chatAlert, 
 		line := x.Customer.Name + " · " + invoicing.Naira(due) + " to pay"
 		if d, err := time.Parse("2006-01-02", x.DueOn); err == nil {
 			at = d
-			line += fmt.Sprintf(" · due %s", d.Format("2 Jan"))
+			line += fmt.Sprintf(" · due %s", invoicing.DueWords(x.DueOn, x.DueTime, "2 Jan"))
 		}
 		out = append(out, chatAlert{Key: "overdue:" + x.ID.String(), Kind: "overdue", At: at, ID: x.ID.String(), Reference: x.Number,
 			Title: "Invoice " + x.Number + " is overdue", Line: line, AmountKobo: &due})

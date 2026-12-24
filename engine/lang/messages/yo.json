@@ -1229,6 +1229,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.owe.add.ask.by": {
+      "text": "Ìgbà wo ni yóò san án?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.owe.add.ask.for": {
       "text": "Fún kí ni? Fi skip ránṣẹ́ bí kò bá sí.",
       "reviewed": false,
@@ -6397,7 +6402,7 @@
       "reviewed": false
     },
     "wa.debt.ask_terms": {
-      "text": "Ìgbà mélòó lẹ máa ń fún àwọn oníbàárà láti san ohun tí wọ́n jẹ? Ìránnilétí yóò lọ lẹ́yìn èyí nìkan.\n{list}\n\nẸ fi nọ́ńbà rẹ̀ ránṣẹ́, tàbí àkókò tiyín, bíi *5 days*. Ẹ lè yí i padà lẹ́yìn pẹ̀lú *credit terms 14 days*.",
+      "text": "Ìgbà mélòó lẹ máa ń fún àwọn oníbàárà láti san ohun tí wọ́n jẹ? Ìránnilétí yóò lọ lẹ́yìn èyí nìkan.\n{list}\n\nẸ fi nọ́ńbà rẹ̀ ránṣẹ́, tàbí àkókò tiyín, bíi *5 days* tàbí *1 day by 5pm*. Ẹ lè yí i padà lẹ́yìn pẹ̀lú *credit terms 14 days*.",
       "reviewed": false
     },
     "wa.debt.no_fixed_time": {
@@ -6408,8 +6413,16 @@
       "text": "Ọjọ́ 1",
       "reviewed": false
     },
+    "wa.debt.same_day": {
+      "text": "ọjọ́ náà gan-an",
+      "reviewed": false
+    },
+    "wa.debt.terms_by": {
+      "text": "{terms}, kí ó tó di {time},",
+      "reviewed": false
+    },
     "wa.debt.terms_again": {
-      "text": "Iye àkókò náà kò yé mi. Ó lè jẹ́ ọjọ́ 1 sí 365: ẹ fi àkókò ránṣẹ́ bíi *5 days* tàbí *2 weeks*, tàbí nọ́ńbà láti inú àkójọ náà.\n{list}",
+      "text": "Iye àkókò náà kò yé mi. Ó lè jẹ́ *same day* (ọjọ́ náà), tàbí ọjọ́ 1 sí 365: ẹ fi àkókò ránṣẹ́ bíi *5 days*, *2 weeks* tàbí *1 day by 5pm*, tàbí nọ́ńbà láti inú àkójọ náà.\n{list}",
       "reviewed": false
     },
     "wa.debt.days": {
@@ -6426,6 +6439,14 @@
     },
     "wa.debt.due_on": {
       "text": "Ọjọ́ ìsanwó: {date}.",
+      "reviewed": false
+    },
+    "wa.debt.today": {
+      "text": "òní",
+      "reviewed": false
+    },
+    "wa.debt.tomorrow": {
+      "text": "ọ̀la",
       "reviewed": false
     },
     "wa.debt.confirm_owes": {
@@ -6517,11 +6538,15 @@
       "reviewed": false
     },
     "wa.debt.terms_bad": {
-      "text": "Àwọn òfin kírẹ́dìtì jẹ́ ọjọ́ 1 sí 365, tàbí *credit terms none*.",
+      "text": "Àwọn òfin kírẹ́dìtì jẹ́ *same day* (ọjọ́ náà) tàbí ọjọ́ 1 sí 365, pẹ̀lú àkókò tí ẹ bá fẹ́ (*credit terms 1 day by 5pm*), tàbí *credit terms none*.",
       "reviewed": false
     },
     "wa.debt.terms_set": {
       "text": "Àwọn oníbàárà ní {terms} báyìí láti san ohun tí wọ́n jẹ. Àwọn gbèsè tuntun yóò tẹ̀lé èyí.",
+      "reviewed": false
+    },
+    "wa.debt.terms_set_end": {
+      "text": "Àwọn oníbàárà ní {terms} báyìí láti san ohun tí wọ́n jẹ, títí di òpin ọjọ́ náà. Àwọn gbèsè tuntun yóò tẹ̀lé èyí.",
       "reviewed": false
     },
     "wa.debt.terms_none_note": {

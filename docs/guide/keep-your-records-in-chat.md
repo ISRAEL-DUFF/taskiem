@@ -20,13 +20,14 @@ Send the file in the chat: a CSV or Excel file (the first sheet), up to 5,000 ro
 
 Debts are kept with your invoices, so a debt you write down and an invoice you sent are one balance.
 
-- *Ada owes 5,000 for rice* writes it down. The first time, Taskiem asks how long your customers have to pay (7, 14 or 30 days, or no fixed time). If Ada is new, it asks for her phone number so reminders and receipts can reach her; you can skip it.
+- *Ada owes 5,000 for rice* writes it down. The first time, Taskiem asks how long your customers have to pay (7, 14 or 30 days, no fixed time, or your own, such as *5 days*, *same day* or *1 day by 5pm*). If Ada is new, it asks for her phone number so reminders and receipts can reach her; you can skip it.
 - *Ada paid 2,000 cash* counts it towards her oldest debt first. Say *transfer* instead of *cash*, and Taskiem asks which account it went into; your bank statement will not count it twice.
 - *who owes me?* lists everyone who owes you, the biggest first.
 - *balance Ada* shows what Ada owes, line by line.
 - *send Ada her balance* sends her one message with everything she owes and a way to pay it all or part: her own account number, or a link.
 - *sold 3 bags of rice 45,000 credit to Ada* takes the rice off your stock and writes down what she owes.
-- *credit terms 14 days* changes how long customers have to pay: any time from 1 day to 365, or *credit terms none*.
+- *credit terms 14 days* changes how long customers have to pay: *same day*, any number of days up to 365, or *credit terms none*. Add a time if you want one: *credit terms 5 days 5pm*. Without a time, it is the end of that day.
+- *Musa owes 12,000 by 5pm today* gives one debt its own time.
 
 To remind everyone who owes you, pick the template **Chase overdue invoices every day** with **One message per customer**, or tell Taskiem *remind my customers who owe me*.
 

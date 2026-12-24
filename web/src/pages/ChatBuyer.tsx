@@ -1,3 +1,4 @@
+import { atClock } from "../lib/due";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post, postOnce, put } from "../api";
@@ -1351,7 +1352,7 @@ export function BillView({
         weekday: "long",
         day: "numeric",
         month: "short",
-      })
+      }) + atClock(bill.due_time)
     : "";
   const run = async (path: string, body: unknown, words: string) => {
     setBusy(true);

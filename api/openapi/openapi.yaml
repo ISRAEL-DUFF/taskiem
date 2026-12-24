@@ -3497,6 +3497,10 @@ paths:
                         due_on:
                           type: string
                           format: date
+                        due_time:
+                          type: string
+                          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                          description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
                   owed_kobo:
                     type: integer
                     description: What is due on them in all
@@ -3682,6 +3686,10 @@ paths:
                 due_on:
                   type: string
                   format: date
+                due_time:
+                  type: string
+                  pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                  description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
       responses:
         '201':
           description: The debt recorded
@@ -15246,6 +15254,10 @@ paths:
                                 due_on:
                                   type: string
                                   format: date
+                                due_time:
+                                  type: string
+                                  pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                                  description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
                                 overdue:
                                   type: boolean
                                 disputed:
@@ -15295,6 +15307,10 @@ paths:
                                 due_on:
                                   type: string
                                   format: date
+                                due_time:
+                                  type: string
+                                  pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                                  description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
                                 overdue:
                                   type: boolean
                                 disputed:
@@ -23635,7 +23651,7 @@ paths:
       tags:
       - Invoices
       summary: Set how long customers have to pay a notebook debt
-      description: "credit_days for lines recorded from now on (null: no fixed time, so notebook debts are never overdue or reminded); apply_open dates the open notebook debts by it too, each from the day it was recorded."
+      description: "credit_days for lines recorded from now on (0: the same day; null: no fixed time, so notebook debts are never overdue or reminded); apply_open dates the open notebook debts by it too, each from the day it was recorded."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -23652,8 +23668,12 @@ paths:
               properties:
                 credit_days:
                   type: [integer, "null"]
-                  minimum: 1
+                  minimum: 0
                   maximum: 365
+                credit_time:
+                  type: string
+                  pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                  description: 'The time of the day a debt is due by (HH:MM, Lagos time), with credit_days; left out for the end of the day'
                 apply_open:
                   type: boolean
       responses:
@@ -23880,6 +23900,10 @@ paths:
                 due_on:
                   type: string
                   format: date
+                due_time:
+                  type: string
+                  pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                  description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
                 note:
                   type: string
                   maxLength: 500
@@ -73129,6 +73153,10 @@ components:
           type: string
         due_on:
           type: string
+        due_time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
         paid_kobo:
           type: integer
         due_kobo:
@@ -77916,6 +77944,10 @@ components:
         due_on:
           type: string
           format: date
+        due_time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
         note:
           type: string
           maxLength: 500
@@ -78034,6 +78066,13 @@ components:
         oldest_due:
           type: string
           format: date
+        oldest_time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
+        late:
+          type: boolean
+          description: The oldest is past its due date, or its time that day (days_late is then 0)
         days_late:
           type: integer
         due_soon:
@@ -78085,8 +78124,15 @@ components:
         due_on:
           type: string
           format: date
+        due_time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
         days_late:
           type: integer
+        late:
+          type: boolean
+          description: Past its due date, or its time that day (days_late is then 0)
         due_kobo:
           type: integer
           description: What it owes before the payment
@@ -78148,6 +78194,10 @@ components:
         due_on:
           type: string
           format: date
+        due_time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
         note:
           type: string
         connection:
@@ -80047,6 +80097,10 @@ components:
         due_on:
           type: string
           format: date
+        due_time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
         status:
           type: string
           enum: [open, paying, part_paid, paid, disputed, void]
@@ -80524,7 +80578,11 @@ components:
           type:
           - integer
           - 'null'
-          description: How long a customer has to pay a notebook debt, in days; null for no fixed time (no reminders). Set from chat or with credit_terms; read-only here
+          description: How long a customer has to pay a notebook debt, in days (0 the same day); null for no fixed time (no reminders). Set from chat or with credit_terms; read-only here
+        credit_time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: 'The time of the day a debt is due by (HH:MM, Lagos time); left out for the end of the day'
         credit_terms_at:
           $ref: '#/components/schemas/NullableTimestamp'
     OrderQueue:

@@ -27,6 +27,8 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'alerts.dart' show AlertPill, alertCardLook;
 import 'approve.dart' show TkTextBox;
+import '../kit/time_wheel.dart' show clockWords;
+import 'due_when.dart' show atClock;
 import 'groups.dart' show askSure, pickOneOf;
 import 'receipts.dart' show openReceiptPage;
 import 'words.dart' show initialsOf, naira;
@@ -46,11 +48,24 @@ String shownValue(ChatField f, String v) => f.picker == 'customer' ? (pickedName
 /// "1 debt", "3 debts".
 String debtsWords(int n) => n == 1 ? '1 debt' : '$n debts';
 
-/// How late, or when due soon: "38 days late", "1 day late", "due Fri"; ''
-/// otherwise.
+/// Past its due day, or the time of it a debt is due by.
+bool isLate(Debtor d) => d.daysLate > 0 || d.late == true;
+
+/// An invoice a payment pays, or one still open: "due 4 Dec · 13 days
+/// late", "due today, 5:00 pm · late".
+String partLine(PlannedPayment x, DateTime now) => [
+  if (x.dueOn != null) 'due ${dueDay(x.dueOn!, now)}${atClock(x.dueTime)}',
+  if (x.daysLate > 0) x.daysLate == 1 ? '1 day late' : '${x.daysLate} days late' else if (x.late == true) 'late',
+].join(' · ');
+
+bool _partLate(PlannedPayment x) => x.daysLate > 0 || x.late == true;
+
+/// How late, or when due soon: "38 days late", "1 day late", "late since
+/// 5:00 pm" (due by a time today), "due Fri"; '' otherwise.
 String lateWords(Debtor d, DateTime now) {
   if (d.daysLate > 0) return d.daysLate == 1 ? '1 day late' : '${d.daysLate} days late';
-  if (d.dueSoon && d.oldestDue != null) return 'due ${dueDay(d.oldestDue!, now)}';
+  if (isLate(d)) return 'late since ${clockWords(d.oldestTime)}';
+  if (d.dueSoon && d.oldestDue != null) return 'due ${dueDay(d.oldestDue!, now)}${atClock(d.oldestTime)}';
   return '';
 }
 
@@ -93,7 +108,7 @@ String owesLine(Debtor d, DateTime now) {
 /// Red when late, amber when due soon, else grey.
 Color owesColor(BuildContext context, Debtor d) {
   final look = TkLook.of(context);
-  if (d.daysLate > 0) return look.redInk;
+  if (isLate(d)) return look.redInk;
   if (d.dueSoon) return look.orangeInk;
   return TkTheme.tokens(context).muted;
 }
@@ -115,11 +130,19 @@ Widget debtorRow(BuildContext context, Debtor d, {VoidCallback? onTap, bool amou
   );
 }
 
-/// The card's line under a name: how late, or how many debts.
+String _capital(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+/// The card's line under a name: how late, or when it is due.
 String _rowLine(Debtor d, DateTime now) {
   final late = lateWords(d, now);
-  if (d.daysLate > 0) return late;
-  return [debtsWords(d.open), if (late.isNotEmpty) late].join(' · ');
+  if (isLate(d)) return _capital(late);
+  final on = d.oldestDue;
+  if (on == null) return debtsWords(d.open);
+  // One debt says when alone ("Today, 5:00 pm", "Due 30 Dec"); several,
+  // how many first.
+  final when = '${dueDay(on, now)}${atClock(d.oldestTime)}';
+  if (d.open != 1) return '${debtsWords(d.open)} · due $when';
+  return clockWords(d.oldestTime).isEmpty ? 'Due $when' : _capital(when);
 }
 
 /// The customer picked, in its soft box with Change (drawings 3, 7, 8).
@@ -554,8 +577,8 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
                   subLines: 2,
                   title: x.description.isEmpty ? x.number : '${x.number} · ${x.description}',
                   titleLines: 2,
-                  sub: [if (x.dueOn != null) 'due ${dueDay(x.dueOn!, now)}', if (x.daysLate > 0) x.daysLate == 1 ? '1 day late' : '${x.daysLate} days late'].join(' · '),
-                  subColor: x.daysLate > 0 ? look.redInk : t.muted,
+                  sub: partLine(x, now),
+                  subColor: _partLate(x) ? look.redInk : t.muted,
                   amountKobo: x.dueKobo,
                   amountSub: x.full ? 'Paid in full' : '${naira(x.paysKobo)} of it',
                   amountSubColor: look.accent,
@@ -786,7 +809,7 @@ class _DebtorsChatCardState extends State<DebtorsChatCard> {
     final total = l?.totalKobo ?? widget.card.totalKobo;
     final list = l?.debtors ?? const <Debtor>[];
     final count = l == null ? widget.card.count : list.length;
-    final late = list.where((d) => d.daysLate > 0).length;
+    final late = list.where(isLate).length;
     final may = widget.auth.can('invoice.manage');
     final shown = list.take(DebtorsChatCard.rows).toList();
     final merge = l != null && l.canMerge ? l.merges.firstOrNull : null;
@@ -1011,12 +1034,12 @@ class _WhoOwesPageState extends State<WhoOwesPage> {
     final now = widget.now?.call() ?? owingNow();
     final l = _list;
     final all = l?.debtors ?? const <Debtor>[];
-    final late = all.where((d) => d.daysLate > 0).length;
+    final late = all.where(isLate).length;
     final soon = all.where((d) => d.dueSoon).length;
     final may = widget.auth.can('invoice.manage');
     final found = [
       for (final d in all)
-        if ((_on != _Show.late || d.daysLate > 0) && (_on != _Show.soon || d.dueSoon) && debtorMatches(d, _search.text)) d,
+        if ((_on != _Show.late || isLate(d)) && (_on != _Show.soon || d.dueSoon) && debtorMatches(d, _search.text)) d,
     ];
     if (_on == _Show.big) found.sort((a, b) => b.owedKobo.compareTo(a.owedKobo));
     final drawn = found.take(_shown).toList();
@@ -1298,8 +1321,8 @@ class _CustomerOwingSheetState extends State<CustomerOwingSheet> {
                     subLines: 2,
                     title: x.description.isEmpty ? x.number : x.description,
                     titleLines: 2,
-                    sub: [x.number, if (x.dueOn != null) 'due ${dueDay(x.dueOn!, now)}', if (x.daysLate > 0) x.daysLate == 1 ? '1 day late' : '${x.daysLate} days late'].join(' · '),
-                    subColor: x.daysLate > 0 ? look.redInk : t.muted,
+                    sub: [x.number, if (partLine(x, now).isNotEmpty) partLine(x, now)].join(' · '),
+                    subColor: _partLate(x) ? look.redInk : t.muted,
                     amountKobo: x.dueKobo,
                     chevron: false,
                   ),

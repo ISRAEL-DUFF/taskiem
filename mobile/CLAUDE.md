@@ -71,6 +71,7 @@ render and compare.
 | A code | `CodeBoxes` (from `screens/sign_in.dart`), inside a `TkFormGroup` |
 | A code the test server answered (staging's test mode, `sent_via: test`) | `TestCodeCallout(code:, onFill:)` above the code boxes; `sentWords`/`sentToWords` for where a code went (`screens/test_code.dart`, `app/phone.dart`) |
 | A field chosen, not typed (a bank, a class, a date) | `TkKitField(field: false, child: TkPickBox(label:, shown:, onTap:))`, opening `pickOneOf` or a date |
+| A time of day, or a due day with a time | `TkTimeWheel(value: 'HH:MM', onChanged:)` (`kit/time_wheel.dart`): the hour, the quarters and am or pm on soft wheels, each a slider to a screen reader; `clockWords` for its words ("5:00 pm"). `pickDue(context, on:, at:)` (`chat/due_when.dart`) is the sheet "When is it due?", `pickClock` the time alone; `dueShort`, `dueLong` and `atClock` for a due day's words, `duePast` for whether it is late. The time is always optional: none is the end of the day |
 | The page's main button | `TkCta(label:)`; `danger: true` to delete |
 | Two buttons side by side | `TkButtonRow([...])` |
 | A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`); on a simple page, an action in words: `TkTextButton` (`danger: true` for Remove, Unlink, Withdraw; `quiet: true` for an answer that is not the way forward, a form's Can't; `lines: 2…` for one alone on its line, so large text wraps it rather than cut it) |

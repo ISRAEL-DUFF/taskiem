@@ -50,6 +50,10 @@ type chatInvoice struct {
 	// Lines are the invoice's lines when several were said (VC3,
 	// invoice_lines.go); AmountKobo is then their total, For their words.
 	Lines []invoicing.Line `json:"lines,omitempty"`
+	// DueOn and DueTime are when it is due, when the debt it was said as
+	// had its own (chat_debtors.go dueSaid).
+	DueOn   string `json:"due_on,omitempty"`
+	DueTime string `json:"due_time,omitempty"`
 }
 
 // linkedPick is a linked business an invoice's customer name could mean.
@@ -308,9 +312,9 @@ func (s *Server) waInvoiceBegin(ctx context.Context, c *chat, name string, kobo 
 // were said, else one line of its amount and what it is for.
 func invoiceDraft(cust invoicing.Customer, inv *chatInvoice) invoicing.Draft {
 	if len(inv.Lines) > 0 {
-		return invoicing.Draft{Customer: cust, Lines: inv.Lines}
+		return invoicing.Draft{Customer: cust, Lines: inv.Lines, DueOn: inv.DueOn, DueTime: inv.DueTime}
 	}
-	return invoicing.Draft{Customer: cust, AmountKobo: inv.AmountKobo, Description: inv.For}
+	return invoicing.Draft{Customer: cust, AmountKobo: inv.AmountKobo, Description: inv.For, DueOn: inv.DueOn, DueTime: inv.DueTime}
 }
 
 // waInvoiceKnown readies an invoice to the one customer known by the name
@@ -361,8 +365,12 @@ func (s *Server) waInvoiceConfirmLinked(ctx context.Context, c *chat, inv *chatI
 	if what == "" {
 		what = c.t("wa.invoice.amount_due")
 	}
+	due := ""
+	if inv.DueOn != "" {
+		due = " " + c.t("wa.debt.due_on", "date", dueDate(c, inv.DueOn, inv.DueTime))
+	}
 	return c.say(ctx, s, c.t("wa.invoice.confirm_linked", "name", whatsapp.SafeText(inv.LinkName), "amount", invoicing.Naira(inv.AmountKobo),
-		"for", whatsapp.SafeText(what)), confirmButtons(c)...)
+		"for", whatsapp.SafeText(what))+due, confirmButtons(c)...)
 }
 
 // waInvoiceConfirm shows an invoice to a customer's address and waits for

@@ -1,3 +1,4 @@
+import { atClock } from "../lib/due";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { get, post, put } from "../api";
 import { useAuth } from "../auth";
@@ -73,7 +74,7 @@ export function BillsPage() {
 }
 
 function BillRow({ b }: { b: Bill }) {
-  const due = b.due_on ? `due ${dateLabel(b.due_on)}` : "no due date";
+  const due = b.due_on ? `due ${dateLabel(b.due_on)}${atClock(b.due_time)}` : "no due date";
   return (
     <Item
       to={`/bills/${encodeURIComponent(b.id)}`}
@@ -141,7 +142,7 @@ export function BillPage() {
               </div>
               <div>
                 <dt>Due</dt>
-                <dd>{dateLabel(b.due_on) || "No date set"}</dd>
+                <dd>{b.due_on ? `${dateLabel(b.due_on)}${atClock(b.due_time)}` : "No date set"}</dd>
               </div>
             </dl>
           </section>

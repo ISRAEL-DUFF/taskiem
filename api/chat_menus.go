@@ -439,6 +439,9 @@ func (s *Server) stepsNext(ctx context.Context, c *chat, a chatAction, st *chatS
 			// question.
 			continue
 		}
+		if a.Fields[i].Said {
+			continue
+		}
 		if _, ok := st.Values[a.Fields[i].Key]; !ok {
 			next = &a.Fields[i]
 			break
@@ -550,7 +553,7 @@ func (s *Server) stepsAnswer(ctx context.Context, c *chat, text string) error {
 	}
 	var fl chatField
 	for _, x := range a.Fields {
-		if _, done := st.Values[x.Key]; !done {
+		if _, done := st.Values[x.Key]; !done && !x.Said {
 			fl = x
 			break
 		}

@@ -113,7 +113,8 @@ type Draft struct {
 	Lines             []Line   `json:"lines,omitempty"`
 	AmountKobo        int64    `json:"amount_kobo,omitempty"`
 	Description       string   `json:"description,omitempty"`
-	DueOn             string   `json:"due_on,omitempty"` // YYYY-MM-DD
+	DueOn             string   `json:"due_on,omitempty"`   // YYYY-MM-DD
+	DueTime           string   `json:"due_time,omitempty"` // HH:MM, Lagos time; "" for the end of the day
 	Note              string   `json:"note,omitempty"`
 	Connection        string   `json:"connection,omitempty"`
 	FeePaidBy         string   `json:"fee_paid_by,omitempty"`
@@ -135,6 +136,7 @@ type Invoice struct {
 	DueKobo           int64     `json:"due_kobo"`
 	Currency          string    `json:"currency"`
 	DueOn             string    `json:"due_on,omitempty"`
+	DueTime           string    `json:"due_time,omitempty"`
 	Note              string    `json:"note,omitempty"`
 	Connection        string    `json:"connection"`
 	FeePaidBy         string    `json:"fee_paid_by"`
@@ -233,6 +235,9 @@ type Settings struct {
 	// them as they are; SetCreditTerms sets them.
 	CreditDays    *int       `json:"credit_days"`
 	CreditTermsAt *time.Time `json:"credit_terms_at"`
+	// CreditTime is the time of the day it is due by (HH:MM, Lagos time);
+	// "" for the end of that day.
+	CreditTime string `json:"credit_time,omitempty"`
 }
 
 // Invoices runs a business's invoices.
@@ -341,9 +346,9 @@ func invalid(format string, a ...any) error {
 // has none.
 func GetSettings(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (Settings, error) {
 	st := Settings{Prefix: "INV-", NextNumber: 1, Connection: "main", FeePaidBy: "business"}
-	err := tx.QueryRow(ctx, `SELECT prefix, next_number, connection, fee_paid_by, allow_part_payments, auto_match, credit_days, credit_terms_at
+	err := tx.QueryRow(ctx, `SELECT prefix, next_number, connection, fee_paid_by, allow_part_payments, auto_match, credit_days, credit_terms_at, COALESCE(to_char(credit_time, 'HH24:MI'), '')
 		FROM customer_invoice_settings WHERE tenant_id = $1`, tenant).
-		Scan(&st.Prefix, &st.NextNumber, &st.Connection, &st.FeePaidBy, &st.AllowPartPayments, &st.AutoMatch, &st.CreditDays, &st.CreditTermsAt)
+		Scan(&st.Prefix, &st.NextNumber, &st.Connection, &st.FeePaidBy, &st.AllowPartPayments, &st.AutoMatch, &st.CreditDays, &st.CreditTermsAt, &st.CreditTime)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, nil
 	}
@@ -414,14 +419,14 @@ func nextNumber(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (string, Setti
 
 const cols = `id, number, status, customer, subject_id, lines, total_kobo, paid_kobo, currency, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''),
 	COALESCE(note, ''), connection, fee_paid_by, allow_part_payments, sent_at, paid_at, voided_at, COALESCE(void_reason, ''), created_by, created_at, page_token, customer_id,
-	kind, recorded_at, disputed`
+	kind, recorded_at, disputed, COALESCE(to_char(due_time, 'HH24:MI'), '')`
 
 func scan(r pgx.Row) (Invoice, error) {
 	var x Invoice
 	var cust, lines, token []byte
 	err := r.Scan(&x.ID, &x.Number, &x.Status, &cust, &x.subject, &lines, &x.TotalKobo, &x.PaidKobo, &x.Currency, &x.DueOn,
 		&x.Note, &x.Connection, &x.FeePaidBy, &x.AllowPartPayments, &x.SentAt, &x.PaidAt, &x.VoidedAt, &x.VoidReason, &x.CreatedBy, &x.CreatedAt, &token, &x.customerID,
-		&x.Kind, &x.RecordedAt, &x.Disputed)
+		&x.Kind, &x.RecordedAt, &x.Disputed, &x.DueTime)
 	if err != nil {
 		return x, err
 	}
@@ -650,6 +655,9 @@ func check(d Draft) ([]Line, int64, error) {
 			return nil, 0, invalid("due_on is a date, YYYY-MM-DD")
 		}
 	}
+	if d.DueTime != "" && (d.DueOn == "" || !ValidDueTime(d.DueTime)) {
+		return nil, 0, invalid("due_time is a time of the due date, HH:MM")
+	}
 	if len(d.Note) > 500 {
 		return nil, 0, invalid("the note has at most 500 characters")
 	}
@@ -751,8 +759,9 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	linesRaw, _ := json.Marshal(lines)
 	id := uuid.New()
 	if _, err := tx.Exec(ctx, `INSERT INTO customer_invoices (id, tenant_id, number, customer, subject_id, lines, total_kobo, due_on, note,
-		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, order_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16)`,
-		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(ckey), d.Order); err != nil {
+		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, order_id, due_time)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16, $17::time)`,
+		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(ckey), d.Order, nullable(d.DueTime)); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.created", number, map[string]any{"total_kobo": total}); err != nil {
@@ -796,8 +805,8 @@ func (s *Invoices) Update(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOr
 	custRaw, _ := json.Marshal(cust)
 	linesRaw, _ := json.Marshal(lines)
 	if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET customer = $3, subject_id = $4, lines = $5, total_kobo = $6, due_on = $7::date, note = $8,
-		connection = $9, fee_paid_by = $10, allow_part_payments = $11, customer_key = $12, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
-		tenant, cur.ID, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, nullable(ckey)); err != nil {
+		connection = $9, fee_paid_by = $10, allow_part_payments = $11, customer_key = $12, due_time = $13::time, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
+		tenant, cur.ID, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, nullable(ckey), nullable(d.DueTime)); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.updated", cur.Number, map[string]any{"total_kobo": total}); err != nil {
@@ -1038,9 +1047,7 @@ func familySendText(business string, x Invoice, link string) string {
 			b.WriteString(" still to pay")
 		}
 		if x.DueOn != "" {
-			if d, err := time.Parse(time.DateOnly, x.DueOn); err == nil {
-				fmt.Fprintf(&b, " due %s", d.Format("2 Jan 2006"))
-			}
+			fmt.Fprintf(&b, " due %s", DueWords(x.DueOn, x.DueTime, "2 Jan 2006"))
 		}
 		b.WriteString(".")
 	}
@@ -1066,9 +1073,7 @@ func sendText(business string, x Invoice, link string) string {
 		b.WriteString(" still to pay")
 	}
 	if x.DueOn != "" {
-		if d, err := time.Parse(time.DateOnly, x.DueOn); err == nil {
-			fmt.Fprintf(&b, ", due %s", d.Format("2 Jan 2006"))
-		}
+		fmt.Fprintf(&b, ", due %s", DueWords(x.DueOn, x.DueTime, "2 Jan 2006"))
 	}
 	b.WriteString(".")
 	if link != "" {
@@ -1546,7 +1551,7 @@ func (s *Invoices) Paid(ctx context.Context, tenant uuid.UUID, x Invoice) error 
 }
 
 // Overdue moves sent and part-paid invoices past their due date to
-// overdue, for every tenant. Run it daily (and at start).
+// overdue, for every tenant. Run it every minute: some are due at a time.
 func (s *Invoices) Overdue(ctx context.Context) (int, error) {
 	rows, err := s.Pool.Query(ctx, `SELECT tenant_id, id, number FROM taskiem_customer_invoices_overdue()`)
 	if err != nil {

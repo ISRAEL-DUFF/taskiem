@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { accountChannel, dueDay, foldedLine, isFolded, owedFilter, owedSub, setFolded, lateWords, owesLine, parseDebtPaid, parseDebtors, partLine, pickedNames, rowLine, shownValue, type Debtor } from "./owing";
+import { accountChannel, dueDay, foldedLine, isFolded, isLate, owedFilter, owedSub, setFolded, lateWords, owesLine, parseDebtPaid, parseDebtors, partLine, pickedNames, rowLine, shownValue, type Debtor } from "./owing";
 
 // Who owes you's words, as the phone app's owing.dart says them.
 const now = new Date(2026, 11, 17, 22, 5);
@@ -19,6 +19,15 @@ describe("who owes you", () => {
     expect(owesLine(d({ from: "link" }), now)).toBe("A linked business");
     expect(owesLine(d({ from: "chat" }), now)).toBe("Chatted with you");
     expect(owesLine(d({ from: "saved" }), now)).toBe("Saved");
+  });
+  it("says the time a debt is due by", () => {
+    // Late from its time that day, though no whole day late.
+    const late = d({ owed_kobo: 1_200_000, oldest_due: "2026-12-17", oldest_time: "17:00", late: true });
+    expect(isLate(late)).toBe(true);
+    expect(rowLine(late, now)).toBe("Late since 5:00 pm");
+    expect(rowLine({ ...late, late: false, oldest_time: "23:00", due_soon: true }, now)).toBe("Today, 11:00 pm");
+    expect(rowLine(d({ oldest_due: "2026-12-30" }), now)).toBe("Due 30 Dec");
+    expect(partLine({ invoice_id: "i", number: "INV-0007", description: "", due_on: "2026-12-17", due_time: "17:00", late: true, days_late: 0, due_kobo: 1, pays_kobo: 1, full: true }, now)).toBe("due today, 5:00 pm · late");
   });
   it("says due dates as people do", () => {
     expect(dueDay("2026-12-17", now)).toBe("today");

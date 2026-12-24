@@ -95,6 +95,7 @@ type Invoice struct {
 	TotalKobo int64
 	PaidKobo  int64
 	DueOn     string
+	DueTime   string // HH:MM, or "" for the end of the day
 	Note      string
 	SentAt    *time.Time
 	CreatedAt time.Time
@@ -291,7 +292,7 @@ func Seller(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p Party) (Book, er
 	customers := p.customers()
 	// An order's invoice not sent yet is read too (the seller's side
 	// only), as the order's; any other draft is no sale.
-	rows, err = tx.Query(ctx, `SELECT i.id, i.number, i.status, i.kind, `+linesCol+`, i.total_kobo, i.paid_kobo, COALESCE(to_char(i.due_on, 'YYYY-MM-DD'), ''), COALESCE(i.note, ''),
+	rows, err = tx.Query(ctx, `SELECT i.id, i.number, i.status, i.kind, `+linesCol+`, i.total_kobo, i.paid_kobo, COALESCE(to_char(i.due_on, 'YYYY-MM-DD'), ''), COALESCE(to_char(i.due_time, 'HH24:MI'), ''), COALESCE(i.note, ''),
 			COALESCE(i.sent_at, i.recorded_at), i.created_at, i.voided_at, i.order_id,
 			COALESCE((SELECT -sum((l->>'quantity')::bigint * (l->>'unit_kobo')::bigint) FROM jsonb_array_elements(i.lines) l
 			  WHERE l->>'kind' = 'discount' AND l->>'description' LIKE 'Paid already on order %'), 0)::bigint
@@ -306,7 +307,7 @@ func Seller(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p Party) (Book, er
 	invoices, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (*Invoice, error) {
 		x := &Invoice{}
 		var lines []byte
-		if err := r.Scan(&x.ID, &x.Number, &x.Status, &x.Kind, &lines, &x.TotalKobo, &x.PaidKobo, &x.DueOn, &x.Note, &x.SentAt, &x.CreatedAt, &x.VoidedAt, &x.OrderID,
+		if err := r.Scan(&x.ID, &x.Number, &x.Status, &x.Kind, &lines, &x.TotalKobo, &x.PaidKobo, &x.DueOn, &x.DueTime, &x.Note, &x.SentAt, &x.CreatedAt, &x.VoidedAt, &x.OrderID,
 			&x.PaidBefore); err != nil {
 			return nil, err
 		}
@@ -740,7 +741,7 @@ func Buyer(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Book, error)
 			return Book{}, err
 		}
 	}
-	rows, err = tx.Query(ctx, `SELECT id, source_id, reference, status, lines, amount_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''), created_at, voided, purchase_id
+	rows, err = tx.Query(ctx, `SELECT id, source_id, reference, status, lines, amount_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''), COALESCE(to_char(due_time, 'HH24:MI'), ''), created_at, voided, purchase_id
 		FROM bills WHERE tenant_id = $1 AND link_id = $2 ORDER BY created_at DESC LIMIT `+strconv.Itoa(most), tenant, link)
 	if err != nil {
 		return Book{}, err
@@ -749,7 +750,7 @@ func Buyer(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Book, error)
 		x := &Invoice{Kind: "bill"}
 		var lines []byte
 		var voided bool
-		if err := r.Scan(&x.ID, &x.Source, &x.Number, &x.Status, &lines, &x.TotalKobo, &x.PaidKobo, &x.DueOn, &x.CreatedAt, &voided, &x.OrderID); err != nil {
+		if err := r.Scan(&x.ID, &x.Source, &x.Number, &x.Status, &lines, &x.TotalKobo, &x.PaidKobo, &x.DueOn, &x.DueTime, &x.CreatedAt, &voided, &x.OrderID); err != nil {
 			return nil, err
 		}
 		if voided || x.Status == "void" {
