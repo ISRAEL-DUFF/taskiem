@@ -293,6 +293,9 @@ void main() {
     expect(find.text('Musa I. Ali'), findsOneWidget);
     expect(find.text('₦50,000 of the monthly pay is in none of these.'), findsOneWidget);
     await looks(t, 'payroll-add-sheet');
+    await t.drag(find.text('Monthly pay'), const Offset(0, 600));
+    await t.pumpAndSettle();
+    await looks(t, 'payroll-add-sheet-top');
     await t.tap(find.text('Add to payroll').last);
     await settle(t);
     final body = api.sent('POST', '/v1/payroll/team').single;

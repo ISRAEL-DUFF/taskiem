@@ -410,7 +410,6 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
       children: [
-        const SizedBox(height: 14),
         TkFormGroup(
           title: 'Who',
           children: [
