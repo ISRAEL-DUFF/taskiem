@@ -27,7 +27,7 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkAppLook, tkHint;
+import '../kit/kit.dart' show tkHint;
 import '../kit/list.dart' show TkEmpty, TkSearchBox;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
@@ -38,7 +38,7 @@ import '../kit/open_pages.dart';
 import '../kit/open_pay.dart' show TkPineCta, TkPineFigure, TkPineQuietCta, TkTaskRing;
 import '../kit/open_settings.dart' show TkMiddleWords, TkNotLoaded, showTkPick;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkCta, TkFormBody, TkLines, TkSheet, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkFormBody, TkLines, TkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show ApproveSheet;
@@ -616,7 +616,7 @@ class _PageScreenState extends State<PageScreen> {
           final ap = r.approval;
           if (ap == null) return;
           final card = ChatAlert(at: DateTime.now(), key: 'page:${widget.name}', kind: 'approval', title: ap.workflow, line: ap.stepName, approval: ap);
-          await showTkSheet<bool>(context, (_) => TkAppLook(child: ApproveSheet(a: card, decision: 'approved', auth: widget.auth)));
+          await showTkOpenSheet<bool>(context, (_) => ApproveSheet(a: card, decision: 'approved', auth: widget.auth));
       }
       if (mounted) unawaited(_load());
     } on Object catch (e) {

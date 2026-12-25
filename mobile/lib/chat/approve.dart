@@ -21,17 +21,17 @@ import '../kit/boxes.dart';
 import '../kit/forms.dart' show NairaGroups, RuneLimit;
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkFormGroup;
-import '../kit/open.dart' show TkOpen;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet;
+import '../kit/open.dart' show TkOpen, TkOpenLine;
 import '../kit/open.dart' show TkInWords;
+import '../kit/open_money.dart' show TkQuiet, TkSheetWords, tkOnLine;
+import '../kit/open_school.dart' show TkPageFigure;
 import '../kit/sheet.dart';
 import '../theme/look.dart' show TkLook;
 import '../kit/tap_area.dart';
 import '../theme/theme.dart';
 import '../voice/voice_type.dart';
 import 'alerts.dart';
-import 'cards.dart' show CardPill;
-import 'words.dart';
 
 /// The approve sheet; it closes with true once decided.
 /// The decision, as the sheet sends it (POST /v1/approvals/{run}/{step}):
@@ -136,109 +136,82 @@ class _ApproveSheetState extends State<ApproveSheet> {
     }
   }
 
+  // The open look (docs/spec/mobile-app-look.md, "The last pages"): what it
+  // is and its money, large, then its facts; the code behind words.
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final a = widget.a;
     final ap = a.approval!;
     final w = subjectWords(ap.subject);
     final passkeyOnly = _stepUp == 'passkey';
+    final amount = w.amount;
+    // The money is under the words: not twice.
+    final what = amount == null ? a.title : a.title.replaceFirst(amount, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final steps = [
+      if (ap.levels > 1) 'Level ${ap.level} of ${ap.levels}',
+      if (ap.required > 1) '${ap.approvals} of ${ap.required} approvals',
+    ].join(' · ');
     final rows = <(String, String)>[
-      if (w.amount != null) ('Amount', w.amount!),
       if (w.to != null) ('To', w.to!),
       if (w.account != null) ('Account', w.account!),
       ...w.rest,
     ];
-    final notes = <Widget>[
-      if (ap.firstPayment == true) const CardPill('First payment to this account', CardTone.warn),
-      if (ap.levels > 1) CardPill('Level ${ap.level} of ${ap.levels}', CardTone.plain),
-      if (ap.required > 1) CardPill('${ap.approvals} of ${ap.required} approvals', CardTone.plain),
-    ];
     // With a confirmation asked, the phone's passkey, or a whole code.
     final ready = !_busy && !(_stepUp != null && !passkeyOnly && _code.text.isNotEmpty && _code.text.length != 6);
     final look = TkLook.of(context);
-    // In the app's own look, as drawn: what it is on cards, the first
-    // payment as a warning, the code behind a link.
-    return TkAppLook(child: TkSheet(
+    return TkFormSheet(
       title: _approve ? 'Approve it?' : 'Decline it?',
+      crumb: a.who == null ? null : '${a.who} asks',
+      fit: true,
       overlay: _saved ? TkSavedTick(words: _approve ? 'Approved' : 'Declined') : null,
-      body: TkFormBody(
-        children: [
-          // As drawn: who asks for what, and under it, small, from where.
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(a.who != null ? '${a.who} asks: ${a.title}' : a.title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text)),
-              const SizedBox(height: 3),
-              Text('From ${ap.workflow}. Your decision and what you were shown are recorded.', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-            ],
-          ),
-          if (notes.isNotEmpty) Wrap(spacing: 6, runSpacing: 6, children: notes),
-          if (rows.isNotEmpty) TkFormGroup(children: [TkLines(rows)]),
-          if (ap.firstPayment == true && _approve)
-            TkCallout(
-              leading: TkSquare('b-alert', color: look.orange),
-              title: 'First payment to this account',
-              sub: 'Check the account number and name with them before you approve.',
-              color: look.orange,
-            ),
-          TkFormGroup(
-            children: [
-              TkKitField(
-                label: 'A comment (optional, recorded)',
-                child: TkTextBox(controller: _comment, size: 15, height: 42),
-              ),
-            ],
-          ),
-          if (_stepUp != null && !passkeyOnly && _useCode)
-            TkFormGroup(
-              children: [
-                TkKitField(
-                  label: 'Or a code from your authenticator app',
-                  hint: 'No passkey on this phone? Add one in Settings.',
-                  child: TkTextBox(controller: _code, lines: 1, digits: 6),
-                ),
-              ],
-            ),
-          if (_error != null) TkErrorBox(_error!),
-          if (_stepUp != null && !passkeyOnly && !_useCode)
-            Center(
-              child: TapArea(
-                child: Semantics(
-                  button: true,
-                  label: 'Use a code from your authenticator instead',
-                  onTap: () => setState(() => _useCode = true),
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _useCode = true),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Text(
-                        'Use a code from your authenticator instead',
-                        style: tkText(size: 14, weight: 700, color: TkTheme.of(context).mode == TkMode.dark ? t.brandDark : t.brand),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+      action: _approve ? 'Approve' : 'Decline',
+      danger: !_approve,
+      // The passkey it asks for, on the button.
+      actionIcon: _stepUp != null && _code.text.isEmpty ? 'fingerprint' : null,
+      onAction: ready ? _confirm : null,
+      second: 'Not now',
+      secondUnder: true,
+      onSecond: _busy ? null : () => Navigator.of(context).pop(false),
+      wrong: _error,
+      children: [
+        if (amount != null)
+          TkPageFigure(label: what, figure: amount, line: steps, semanticsLabel: [what, amount, if (steps.isNotEmpty) steps].join(', '))
+        else ...[
+          TkSheetWords(what, loud: true),
+          if (steps.isNotEmpty) TkSheetWords(steps),
         ],
-      ),
-      footer: TkFootTwo(
-        // `.tk-btn.ghost`: 18 px each side and its line; `.tk-cta`: 14 px.
-        firstOwn: 38,
-        secondOwn: 28,
-        first: TkGhostButton(label: 'Not now', onTap: _busy ? null : () => Navigator.of(context).pop(false)),
-        second: TkCta(
-          label: _approve ? 'Approve' : 'Decline',
-          danger: !_approve,
-          // The passkey it asks for, on the button (as drawn).
-          icon: _stepUp != null && _code.text.isEmpty ? 'fingerprint' : null,
-          onTap: ready ? _confirm : null,
+        if (ap.firstPayment == true)
+          TkCallout(
+            leading: TkSquare('b-alert', color: look.orange),
+            title: 'First payment to this account',
+            sub: _approve ? 'Check the account number and name with them before you approve.' : null,
+            color: look.orange,
+          ),
+        if (rows.isNotEmpty) ...[const TkOpenLine(dashed: true), TkLines(rows)],
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: _approve ? 'A comment (optional, recorded)' : 'Why (optional, recorded)',
+              child: TkTextBox(controller: _comment),
+            ),
+            if (_stepUp != null && !passkeyOnly && _useCode)
+              TkKitField(
+                label: 'Or a code from your authenticator app',
+                hint: 'No passkey on this phone? Add one in Settings.',
+                child: TkTextBox(controller: _code, lines: 1, digits: 6, hint: '6 digits'),
+              ),
+          ],
         ),
-      ),
-    ));
+        if (_stepUp != null && !passkeyOnly && !_useCode)
+          tkOnLine(
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TkInWords(label: 'Use a code from your authenticator instead', size: 15.5, flush: true, onTap: () => setState(() => _useCode = true)),
+            ),
+          ),
+        TkQuiet('From ${ap.workflow}. Your decision and what you were shown are recorded.'),
+      ],
+    );
   }
 }
 

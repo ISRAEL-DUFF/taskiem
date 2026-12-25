@@ -16,10 +16,11 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError, Offline;
 import '../app/auth.dart';
+import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/kit.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/mobile.dart';
-import '../kit/open.dart' show TkOpen;
+import '../kit/open.dart' show TkInWords, TkOpen;
 import '../kit/sheet.dart';
 import 'approve.dart' show TkTextBox;
 import 'bills.dart' show buyBills;
@@ -31,6 +32,8 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'owing.dart' show CustomerPickField, shownValue;
 import '../kit/look.dart' show TkFace;
+import '../kit/open_money.dart' show showTkOpenSheet, tkOnLine;
+import '../kit/open_school.dart' show TkPageFigure;
 import 'words.dart' show initialsOf;
 
 /// At most this many of a topic's rows show in the chat (§6.1).
@@ -157,6 +160,8 @@ class MenuCard extends StatefulWidget {
     this.tiles,
     this.onTopic,
     this.shortcuts = false,
+    this.sheet = false,
+    this.onTopics,
   });
 
   /// Today's shortcuts (calm, docs/spec/mobile-app-look.md): five across,
@@ -175,6 +180,11 @@ class MenuCard extends StatefulWidget {
   /// The topics' own heading ("What would you like to do?"): not in the
   /// tools panel, whose chip says it.
   final bool head;
+
+  /// A topic's rows on a sheet of their own (Today's): all of them, on the
+  /// sheet itself. [onTopics]: All topics pressed there.
+  final bool sheet;
+  final VoidCallback? onTopics;
   final Auth auth;
 
   /// The menu message's id, to close it; null for the menu in the tools
@@ -295,7 +305,7 @@ class _MenuCardState extends State<MenuCard> {
     // An action that takes values: its form here (M4), filled with what
     // Taskiem took from the message.
     if (fields.isNotEmpty) {
-      final values = await showTkSheet<Map<String, String>>(
+      final values = await showTkOpenSheet<Map<String, String>>(
         context,
         (_) => ActionFormSheet(auth: widget.auth, action: a, initial: picked ? widget.menu.values : const {}),
       );
@@ -309,16 +319,37 @@ class _MenuCardState extends State<MenuCard> {
     widget.onAct(a);
   }
 
-  Future<void> _all(ChatTopic t, List<ChatAction> acts) => showTkSheet<void>(
+  Future<void> _all(ChatTopic t, List<ChatAction> acts) => showTkOpenSheet<void>(
     context,
     (sheet) => TkSheet(
+      fit: true,
       title: t.name,
       count: acts.length,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [for (final a in acts) _row(t, a, close: () => Navigator.of(sheet).pop())],
+      crumb: 'What would you like to do?',
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+        child: _rows(
+          t,
+          acts,
+          close: () => Navigator.of(sheet).pop(),
+          topics: () {
+            Navigator.of(sheet).pop();
+            setState(() => _topic = null);
+          },
+        ),
       ),
     ),
+  );
+
+  /// A topic's rows in a sheet, all of them, and the way to the others.
+  Widget _rows(ChatTopic t, List<ChatAction> acts, {VoidCallback? close, required VoidCallback topics}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TkPanel(inset: 56, children: [for (final a in acts) _row(t, a, close: close)]),
+      Center(
+        child: TkInWords(label: 'All topics', size: 16, room: const EdgeInsets.symmetric(horizontal: 14, vertical: 14), onTap: topics),
+      ),
+    ],
   );
 
   Widget _row(ChatTopic t, ChatAction a, {VoidCallback? close}) {
@@ -328,8 +359,8 @@ class _MenuCardState extends State<MenuCard> {
     return TkListRow(
       title: name == null ? a.title : '${a.title}: $name',
       sub: a.line,
-      subLines: 1,
-      titleLines: 1,
+      subLines: widget.sheet || close != null ? 2 : 1,
+      titleLines: widget.sheet || close != null ? 2 : 1,
       icon: menuIcon(a.icon),
       square: topicColor(look, t.color),
       semanticsLabel: '${a.title}. ${a.line}.',
@@ -569,6 +600,7 @@ class _MenuCardState extends State<MenuCard> {
     }
 
     final acts = orderedActions(topic, _topic == widget.menu.topic ? widget.menu.pick : null);
+    if (widget.sheet) return _rows(topic, acts, topics: () => widget.onTopics == null ? setState(() => _topic = null) : widget.onTopics!());
     final tip = widget.menu.tip;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -660,12 +692,14 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
     super.dispose();
   }
 
-  Widget _chips(ChatField f) => TkChips<String>(
-    label: f.label,
-    padding: EdgeInsets.zero,
-    chips: [for (final c in f.choices ?? _choices[f.key] ?? const <String>[]) (c, c)],
-    on: _boxes[f.key]!.text,
-    onPick: (v) => _boxes[f.key]!.text = v,
+  Widget _chips(ChatField f) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: TkChoiceChips<String>(
+      label: f.label,
+      chips: [for (final c in f.choices ?? _choices[f.key] ?? const <String>[]) (c, c)],
+      on: _boxes[f.key]!.text,
+      onPick: (v) => _boxes[f.key]!.text = v,
+    ),
   );
 
   Future<void> _pickSaved(ChatField f) async {
@@ -675,6 +709,7 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
       title: f.label,
       choices: [for (final c in all) (c, c, '')],
       value: _boxes[f.key]!.text,
+      open: true,
       searchHint: all.length > 8 ? 'Search your saved things' : null,
     );
     if (v != null && mounted) _boxes[f.key]!.text = v;
@@ -697,16 +732,10 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
     _ => widget.action.title,
   };
 
-  /// A new debt is drawn in the open look, with the rest of Who owes you
-  /// (docs/spec/mobile-app-look.md); the other forms are not yet.
-  bool get _open => widget.action.id == 'owe.add';
-
   @override
-  Widget build(BuildContext context) => _open ? TkAppLook(child: TkOpen(child: Builder(builder: _form))) : _form(context);
-
-  Widget _form(BuildContext context) => TkFormSheet(
-    fit: _open,
-    secondUnder: _open,
+  Widget build(BuildContext context) => TkFormSheet(
+    fit: true,
+    secondUnder: true,
     title: widget.action.title,
     action: _doWords,
     onAction: _ready ? () => Navigator.of(context).pop({for (final f in _fields) f.key: _answer(f)}) : null,
@@ -741,6 +770,7 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
                 child: TkPickBox(
                   label: f.label,
                   shown: _boxes[f.key]!.text.isEmpty ? 'Choose…' : _boxes[f.key]!.text,
+                  empty: _boxes[f.key]!.text.isEmpty,
                   onTap: () => unawaited(_pickSaved(f)),
                 ),
               )
@@ -750,13 +780,11 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
                 hint: f.hint,
                 child: TkTextBox(
                   controller: _boxes[f.key]!,
-                  size: 15,
-                  height: 46,
                   max: 150,
                   money: f.kind == 'money',
                   prefix: f.kind == 'money' ? '₦' : null,
-                  figure: _open && f.kind == 'money' ? 31 : null,
-                  hint: !_open ? null : (f.kind == 'money' ? '0' : (f.key == 'for' ? 'Such as cloud hosting' : null)),
+                  figure: f.kind == 'money' ? 31 : null,
+                  hint: f.kind == 'money' ? '0' : (widget.action.id == 'owe.add' && f.key == 'for' ? 'Such as cloud hosting' : null),
                   signed: f.kind == 'signed',
                   digits: f.kind == 'number' ? 6 : null,
                 ),
@@ -794,7 +822,7 @@ String plainPlurals(String words) => words.replaceAllMapped(RegExp(r'\b(\d[\d,]*
 /// (answered here, the answer said in turn), and the way to the Taskiem
 /// chat, where all of it is kept.
 Future<void> showActionAnswer(BuildContext context, Auth auth, String title, List<TaskiemMessage> said, {VoidCallback? onOpenChat}) =>
-    showTkSheet<void>(context, (sheet) => _ActionAnswer(auth: auth, title: title, said: said, onOpenChat: onOpenChat == null ? null : () {
+    showTkOpenSheet<void>(context, (sheet) => _ActionAnswer(auth: auth, title: title, said: said, onOpenChat: onOpenChat == null ? null : () {
       Navigator.of(sheet).pop();
       onOpenChat();
     }));
@@ -844,46 +872,41 @@ class _ActionAnswerState extends State<_ActionAnswer> {
       }
       buttons.addAll((m.buttons ?? const []).where((b) => b.id != null));
     }
+    final said = plainPlurals(words.isEmpty ? 'Done. It is in your Taskiem chat.' : words.join('\n\n'));
+    final list = answerList(said);
+    // "2 customers owe you ₦61,500": the amount as the sheet's figure, what
+    // it is over it.
+    final sum = list == null ? null : RegExp(r'^(.+?):? (-?₦[\d,]+(?:\.\d+)?)$').firstMatch(list.head);
     return TkFormSheet(
+      fit: true,
+      secondUnder: true,
       title: widget.title,
       action: 'Done',
       onAction: () => Navigator.of(context).pop(),
-      second: widget.onOpenChat == null ? null : 'Taskiem chat',
+      second: widget.onOpenChat == null ? null : 'Open your Taskiem chat',
       onSecond: widget.onOpenChat,
       children: [
-        TkFormGroup(
-          children: [
-            ...() {
-              final said = plainPlurals(words.isEmpty ? 'Done. It is in your Taskiem chat.' : words.join('\n\n'));
-              final list = answerList(said);
-              if (list == null) return [Text(said, key: const ValueKey('action-answer'), style: tkText(size: 15, lineHeight: 1.45, color: t.text))];
-              // A numbered list of names and amounts as rows, the line over
-              // them (the review, 22 December 2026).
-              return [
-                Text(list.head, key: const ValueKey('action-answer'), style: tkText(size: 15, lineHeight: 1.45, color: t.text)),
-                TkSection(
-                  inset: 56,
-                  children: [
-                    for (final (name, amount) in list.items) TkListRow(face: TkFace(initialsOf(name), size: 40), title: name, amount: amount, titleLines: 2, chevron: false, semanticsLabel: '$name, $amount'),
-                  ],
-                ),
-              ];
-            }(),
-            if (buttons.isNotEmpty)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final (i, b) in buttons.indexed) TkSmallButton(label: b.title, primary: i == 0, onPressed: _busy ? null : () => unawaited(_press(b))),
-                ],
-              ),
-          ],
-        ),
+        if (sum != null)
+          TkPageFigure(key: const ValueKey('action-answer'), label: sum[1]!, figure: sum[2]!, semanticsLabel: list!.head)
+        else
+          tkOnLine(Text(list?.head ?? said, key: const ValueKey('action-answer'), style: tkText(size: 16.5, lineHeight: 1.45, color: t.text))),
+        if (list != null)
+          TkPanel(
+            inset: 66,
+            children: [for (final (name, amount) in list.items) TkListRow(face: TkFace(initialsOf(name), size: 46, name: name), title: name, amount: amount, titleLines: 2, chevron: false)],
+          ),
+        if (buttons.isNotEmpty)
+          tkOnLine(
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [for (final (i, b) in buttons.indexed) TkSmallButton(label: b.title, primary: i == 0, onPressed: _busy ? null : () => unawaited(_press(b)))],
+            ),
+          ),
       ],
     );
   }
 }
-
 
 /// A row pressed outside the Taskiem chat (menus-everywhere.md §3): done
 /// through the Taskiem chat (POST /v1/chat/actions/{id}/run), its answer in

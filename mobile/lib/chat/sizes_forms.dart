@@ -21,7 +21,7 @@ import '../kit/list.dart';
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkPanel;
 import '../kit/open.dart' show TkInWords, TkOpen;
-import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet, tkOnLine;
+import '../kit/open_money.dart' show TkQuiet, TkSheetWords, TkWrong, showTkOpenSheet, tkOnLine;
 import '../kit/sheet.dart';
 import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
@@ -1106,7 +1106,6 @@ class _GroupFormState extends State<GroupForm> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final named = [for (final c in _choices) c.text.trim()];
     final filled = [
       for (final it in widget.items) {for (var i = 0; i < named.length; i++) named[i]: _values[it['id']]![i].text.trim()},
@@ -1139,32 +1138,42 @@ class _GroupFormState extends State<GroupForm> {
       return '${_name.text.trim()}: ${sizesWords(widget.items.length)}';
     }
 
+    // Two side by side: short values (41, 42).
+    Widget values(Map<String, dynamic> it, int i, String label) => TkKitField(label: label, child: TkTextBox(controller: _values[it['id']]![i], max: 30));
+    String choice(int i) => _choices[i].text.trim().isEmpty ? 'Choice ${i + 1}' : _choices[i].text.trim();
+    final one = _choices.length == 1;
     return TkToolForm(
       save: save,
       onSaved: widget.onSaved,
       onCancel: widget.onCancel,
+      under: true,
       saveWords: 'Make one product',
       ready: problem.isEmpty,
       children: [
-        Text('These ${widget.items.length} become one product’s sizes and colours. Each keeps its own stock, history and price.', style: tkFormNow(t)),
-        TkKitField(
-          label: 'The product’s name',
-          child: TkTextBox(controller: _name, max: 120),
-        ),
-        TkFieldset(
-          legend: 'Its choices',
+        TkSheetWords('These ${widget.items.length} become one product’s sizes and colours. Each keeps its own stock, history and price.'),
+        TkFormGroup(
           children: [
+            TkKitField(label: 'The product’s name', child: TkTextBox(controller: _name, max: 120)),
             for (var i = 0; i < _choices.length; i++)
               TkKitField(
                 label: 'Choice ${i + 1}',
-                hint: 'Size, Colour, Style…',
+                hint: 'What makes them different: Size, Colour, Style…',
                 child: TkTextBox(controller: _choices[i], max: 30),
               ),
-            if (_choices.length < maxChoices)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TkSoftButton(
+          ],
+        ),
+        tkOnLine(
+          Wrap(
+            spacing: 22,
+            children: [
+              if (_choices.length < maxChoices)
+                TkInWords(
                   label: 'Add a choice',
+                  icon: 'b-plus',
+                  worded: true,
+                  flush: true,
+                  size: 15.5,
+                  room: const EdgeInsets.symmetric(vertical: 8),
                   onTap: () => setState(() {
                     _choices.add(_ctl(''));
                     for (final v in _values.values) {
@@ -1172,12 +1181,13 @@ class _GroupFormState extends State<GroupForm> {
                     }
                   }),
                 ),
-              ),
-            if (_choices.length > 1)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TkSoftButton(
+              if (_choices.length > 1)
+                TkInWords(
                   label: 'Take away ${_choices.last.text.trim().isEmpty ? 'the last choice' : _choices.last.text.trim()}',
+                  flush: true,
+                  quiet: true,
+                  size: 15.5,
+                  room: const EdgeInsets.symmetric(vertical: 8),
                   onTap: () => setState(() {
                     _choices.removeLast().dispose();
                     for (final v in _values.values) {
@@ -1185,21 +1195,18 @@ class _GroupFormState extends State<GroupForm> {
                     }
                   }),
                 ),
-              ),
-          ],
-        ),
-        for (final it in widget.items)
-          TkFieldset(
-            legend: it['name'] as String? ?? '',
-            children: [
-              for (var i = 0; i < _choices.length; i++)
-                TkKitField(
-                  label: _choices[i].text.trim().isEmpty ? 'Choice ${i + 1}' : _choices[i].text.trim(),
-                  child: TkTextBox(controller: _values[it['id']]![i], max: 30),
-                ),
             ],
           ),
-        if (problem.isNotEmpty) Semantics(liveRegion: true, child: Text(problem, style: tkFormNow(t))),
+        ),
+        if (one)
+          TkFormGroup(
+            title: 'The ${choice(0).toLowerCase()} of each',
+            children: [for (final it in widget.items) values(it, 0, it['name'] as String? ?? '')],
+          )
+        else
+          for (final it in widget.items)
+            TkFormGroup(title: it['name'] as String? ?? '', children: [for (var i = 0; i < _choices.length; i++) values(it, i, choice(i))]),
+        if (problem.isNotEmpty) Semantics(liveRegion: true, child: TkSheetWords(problem)),
       ],
     );
   }

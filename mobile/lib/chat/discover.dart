@@ -31,16 +31,18 @@ import '../kit/list.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/open.dart';
+import '../kit/open_chats.dart' show TkMiddleSheet;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/round_actions.dart';
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
-import 'approve.dart' show TkTextBox;
 import 'biz_page.dart';
 import 'door.dart' show BusinessFace, photoUrl;
 import 'explore.dart' show categoryLook;
 import 'find_look.dart';
 import 'market.dart';
 import 'my_chat.dart';
+import 'people.dart' show PeopleReportFields;
 import 'people_cards.dart' show shareWithPeople;
 
 /// The reasons a business is reported for in Discover, in the web's words
@@ -659,7 +661,7 @@ class _DiscoverProfileScreenState extends State<_DiscoverProfileScreenOpen> {
       onMap: p == null || (p.mapLink ?? '').isEmpty ? null : () => openOrSay(context, () => openInBrowser(Uri.parse(p.mapLink!)), 'The map didn’t open. Try again.'),
       // Their page on the web, under Where they are.
       onVisit: shop.isNotEmpty ? () => _visit(shop) : null,
-      onReport: p == null ? null : () => showTkSheet<void>(context, (_) => TkOpen(child: DiscoverReportSheet(auth: _page.auth, business: p.business, name: p.name))),
+      onReport: p == null ? null : () => showTkOpenSheet<void>(context, (_) => DiscoverReportSheet(auth: _page.auth, business: p.business, name: p.name)),
     );
   }
 }
@@ -722,35 +724,28 @@ class _DiscoverReportSheetState extends State<DiscoverReportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    if (_done != null) {
-      return TkAppLook(
-        child: TkSheet(
-          title: 'Report sent',
-          body: TkFormBody(children: [Semantics(liveRegion: true, child: Text(_done!, style: tkText(size: 15, color: t.text)))]),
-          footer: TkCta(label: 'Done', onTap: () => Navigator.of(context).maybePop()),
-        ),
+    if (_done case final said?) {
+      return TkMiddleSheet(
+        icon: 'b-check',
+        title: 'Report sent',
+        line: said,
+        footer: TkCta(label: 'Done', waits: false, onTap: () => Navigator.of(context).maybePop()),
       );
     }
-    return TkAppLook(
-      child: TkSheet(
-        title: 'Report ${widget.name}',
-        crumb: 'Taskiem’s moderators look at every report',
-        footer: TkCta(label: _busy ? 'Sending…' : 'Send report', danger: true, onTap: _busy ? null : _send),
-        body: TkFormBody(
-          children: [
-            TkFormGroup(
-              title: 'Why',
-              children: [
-                for (final (k, words) in discoverReportReasons)
-                  TkChoiceRow(control: TkRadio(checked: _reason == k), label: Text(words, style: tkText(size: 15, color: t.text)), onTap: () => setState(() => _reason = k)),
-              ],
-            ),
-            TkFormGroup(children: [TkKitField(label: 'What happened', hint: 'Optional', child: TkTextBox(controller: _note, lines: 3, max: 500))]),
-            if (_error != null) TkErrorBox(_error!),
-          ],
-        ),
-      ),
+    return TkFormSheet(
+      title: 'Report ${widget.name}',
+      crumb: 'Taskiem’s moderators look at every report',
+      fit: true,
+      action: _busy ? 'Sending…' : 'Send report',
+      danger: true,
+      onAction: _busy ? null : _send,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
+      wrong: _error,
+      children: [
+        PeopleReportFields(reasons: discoverReportReasons, max: 500, reason: _reason, onReason: (k) => setState(() => (_reason = k, _error = null)), note: _note),
+      ],
     );
   }
 }

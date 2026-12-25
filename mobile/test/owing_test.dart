@@ -19,8 +19,8 @@ import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/menu_card.dart' show ActionFormSheet;
 import 'package:taskiem/chat/owing.dart';
 import 'package:taskiem/kit/mobile.dart' show TkListRow;
+import 'package:taskiem/kit/open_money.dart' show showTkOpenSheet;
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
-import 'package:taskiem/kit/sheet.dart' show showTkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -428,7 +428,7 @@ void main() {
             title: 'Taskiem',
             children: [
               GestureDetector(
-                onTap: () async => values = await showTkSheet<Map<String, String>>(context, (_) => ActionFormSheet(auth: auth, action: action)),
+                onTap: () async => values = await showTkOpenSheet<Map<String, String>>(context, (_) => ActionFormSheet(auth: auth, action: action)),
                 child: const Text('Open'),
               ),
             ],

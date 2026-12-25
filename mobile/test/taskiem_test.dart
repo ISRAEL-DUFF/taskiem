@@ -723,7 +723,8 @@ void main() {
     final decided = await openApproval(t, 'Approve');
     expect(find.text('Approve it?'), findsOneWidget);
     expect(find.text('Bank code'), findsOneWidget);
-    expect(find.text('First payment to this account'), findsWidgets, reason: 'its pill and its warning');
+    await looks(t, 'approve-sheet');
+    expect(find.text('First payment to this account'), findsWidgets, reason: 'its warning');
     await t.enterText(find.byType(EditableText).last, 'Checked with Bayo');
     await t.tap(find.bySemanticsLabel('Approve'));
     await settle(t);
@@ -759,6 +760,7 @@ void main() {
   testWidgets('declining: the red Decline, and Not now leaves it be', (t) async {
     var decided = await openApproval(t, 'Decline');
     expect(find.text('Decline it?'), findsOneWidget);
+    await looks(t, 'decline-sheet');
     await t.tap(find.bySemanticsLabel('Not now'));
     await t.pumpAndSettle();
     expect(find.text('Decline it?'), findsNothing);

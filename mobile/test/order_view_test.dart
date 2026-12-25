@@ -15,10 +15,13 @@ import 'package:taskiem/chat/attachments.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/composer.dart';
 import 'package:taskiem/chat/order_view.dart';
+import 'package:taskiem/kit/kit.dart' show TkAppLook;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/sheet.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'guidelines.dart';
 import 'support.dart';
 
@@ -85,7 +88,7 @@ void main() {
     await t.pumpWidget(
       TaskiemApp(
         mode: TkMode.light,
-        home: TkSheet(title: 'Orders', body: OrderView(auth: chats.auth, order: o, onSaved: lines.add, pickers: pickers)),
+        home: TkAppLook(child: TkOpen(child: TkSheet(title: 'Orders', body: OrderView(auth: chats.auth, order: o, onSaved: lines.add, pickers: pickers)))),
       ),
     );
     await t.pumpAndSettle();
@@ -104,8 +107,9 @@ void main() {
     expect(find.text('2 × Rice 50kg'), findsOneWidget);
     expect(find.text('₦10,000'), findsOneWidget);
     expect(find.text('No price'), findsOneWidget);
+    await looks(t, 'tool-order');
     expect(find.text('₦15,000'), findsWidgets);
-    expect(find.text('Their note: “By Friday”'), findsOneWidget);
+    expect(find.text('“By Friday”'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Placed, done; Accepted, not yet')), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Accept'));
     await t.pumpAndSettle();
@@ -148,6 +152,7 @@ void main() {
     addTearDown(() => callPhone = was);
     final r = await open(t, delivery('received'));
     expect(find.text('12 Allen Avenue'), findsOneWidget);
+    await looks(t, 'tool-delivery');
     expect(find.text('4 Herbert Macaulay (Yaba)'), findsOneWidget);
     expect(find.text('By the church'), findsOneWidget);
     expect(find.text('Your fee · they pay at the door'), findsOneWidget);

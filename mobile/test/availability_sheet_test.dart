@@ -13,6 +13,10 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
+import 'package:taskiem/kit/kit.dart' show TkAppLook, TkSmallButton;
+import 'package:taskiem/kit/open.dart' show TkOpen;
+import 'package:taskiem/kit/page.dart' show TkPageScreen;
+import 'looks.dart';
 import 'support.dart';
 
 void main() {
@@ -43,7 +47,7 @@ void main() {
       }),
       now: () => f.at,
     );
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: AvailabilitySheet(auth: chats.auth, onChanged: () => changed++)));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkAppLook(child: TkOpen(child: AvailabilitySheet(auth: chats.auth, onChanged: () => changed++)))));
     await settle(t);
     expect(find.text('Free'), findsWidgets);
     expect(find.text('The 2 businesses you deliver for see this when they offer a delivery.'), findsOneWidget);
@@ -67,7 +71,39 @@ void main() {
     expect(find.text('Off today'), findsWidgets);
     expect(changed, 3);
     await t.pump(const Duration(seconds: 2));
-    await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: AvailabilitySheet(auth: chats.auth)), drive: settle);
+    await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: TkAppLook(child: TkOpen(child: AvailabilitySheet(auth: chats.auth)))), drive: settle);
+  });
+
+  testWidgets('as drawn: busy till a time, over the page it was asked on', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final f = Fixture('chats');
+    http.Response ok(Object body) => http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json'});
+    final chats = ChatsData(
+      f.auth(also: (req) async => req.url.path == '/v1/availability' ? ok({'state': 'busy', 'until': '2026-11-16T16:00:00Z', 'businesses': 2, 'open': 2}) : null),
+      now: () => f.at,
+    );
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: TkOpen(
+          child: TkPageScreen(
+            title: 'Deliveries',
+            children: [Builder(builder: (context) => TkSmallButton(label: 'Your availability', onPressed: () => showAvailabilitySheet(context, auth: chats.auth)))],
+          ),
+        ),
+      ),
+    );
+    availabilityClock = () => DateTime.utc(2026, 11, 16, 9);
+    addTearDown(() => availabilityClock = DateTime.now);
+    await t.tap(find.text('Your availability'));
+    await settle(t);
+    await t.pumpAndSettle();
+    await looks(t, 'availability');
+    await t.tap(find.bySemanticsLabel('Another time'));
+    await t.pumpAndSettle();
+    await looks(t, 'availability-another-time');
   });
 
   testWidgets('refused: a time already past, none who use you; the box still while it sends', (t) async {
@@ -89,7 +125,7 @@ void main() {
       }),
       now: () => f.at,
     );
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: AvailabilitySheet(auth: chats.auth)));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkAppLook(child: TkOpen(child: AvailabilitySheet(auth: chats.auth)))));
     await settle(t);
     await t.tap(find.bySemanticsLabel('Another time'));
     await t.pump();

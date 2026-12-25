@@ -21,21 +21,25 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show GetMoneyEntryResponse, MoneyExplanation, ListMoneyEntriesResponse, ListMoneyEntriesResponseEntriesItem, MoneyTotals;
 import '../app/auth.dart';
 import '../kit/filters.dart' show TkChoiceChips, TkFilterBar;
-import '../kit/forms.dart' show errorWords;
+import '../kit/forms.dart' show TkSwitchRow, errorWords;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart' show TkSmallButton, TkTextButton;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkMoneyRow, TkRoute, TkSection, TkTick;
+import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkMoneyRow, TkPanel, TkRoute, TkSection;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
+import '../kit/open_money.dart' show TkFactLines, TkWrong, showTkOpenSheet, tkOnLine;
+import '../kit/open_pay.dart' show TkTaskRing;
+import '../kit/open_stock.dart' show TkTwoFields;
 import '../kit/page.dart' show TkPageScreen;
-import '../kit/sheet.dart' show TkCta, TkKitField, TkLines, TkPickBox, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart' show handOffFile;
 import 'book_sheet.dart' show lagosDay, lagosTime;
 import 'chat_link_page.dart' show shareWords;
+import 'groups.dart' show pickOneOf;
 import 'invoice_match.dart' show InvoiceMatchPage, channelWords;
 import 'invoices_page.dart' show openInvoice;
 import 'money_in.dart' show WhatItWasSection, offerStopRule, showExplainSheet, undoExplanation;
@@ -519,22 +523,7 @@ class _TransactionsState extends State<_Transactions> {
     _load();
   }
 
-  Future<ListMoneyEntriesResponse> _ask({String? cursor}) {
-    final q = _f.queryAt(_now);
-    return _page.auth.api.listMoneyEntries(
-      movements: 'true',
-      from: q['from'],
-      to: q['to'],
-      direction: q['direction'],
-      status: q['status'],
-      channel: q['channel'],
-      matched: q['matched'],
-      reason: q['reason'],
-      sales: q['sales'],
-      q: q['q'],
-      cursor: cursor,
-    );
-  }
+  Future<ListMoneyEntriesResponse> _ask({String? cursor}) => _askFor(_page.auth, _f, _now, cursor: cursor);
 
   Future<void> _load() async {
     if (_f.problemAt(_now) != null) {
@@ -574,7 +563,7 @@ class _TransactionsState extends State<_Transactions> {
   }
 
   Future<void> _filters() async {
-    final f = await showTkSheet<TxFilter>(context, (_) => TxFilterSheet(filter: _f, channels: _channels, now: _now, you: _page.auth.isYou));
+    final f = await showTkOpenSheet<TxFilter>(context, (_) => TxFilterSheet(auth: _page.auth, filter: _f, shown: _totals?.count, channels: _channels, now: _now));
     if (f != null && mounted) _set(f.copy(q: _f.q));
   }
 
@@ -717,15 +706,40 @@ class _TransactionsState extends State<_Transactions> {
   }
 }
 
-/// The Filters sheet: when (a period, or dates from and to), money in or
-/// out, a status, an account, matched or not; Clear all, and Apply.
-class TxFilterSheet extends StatefulWidget {
-  const TxFilterSheet({super.key, required this.filter, required this.channels, required this.now, this.you = false});
+/// The transactions [f] shows; the first page has their totals.
+Future<ListMoneyEntriesResponse> _askFor(Auth auth, TxFilter f, DateTime now, {String? cursor, String? limit}) {
+  final q = f.queryAt(now);
+  return auth.api.listMoneyEntries(
+    movements: 'true',
+    from: q['from'],
+    to: q['to'],
+    direction: q['direction'],
+    status: q['status'],
+    channel: q['channel'],
+    matched: q['matched'],
+    reason: q['reason'],
+    sales: q['sales'],
+    q: q['q'],
+    cursor: cursor,
+    limit: limit,
+  );
+}
 
-  /// On You (personal-money.md §7): without the business's filters (the
-  /// account, matched).
-  final bool you;
+String _howMany(int n) => '${naira(n * 100).substring(1)} transaction${n == 1 ? '' : 's'}';
+
+/// The Filters sheet: when (a period, or dates from and to), money in or
+/// out, a status, an account, matched or not; its button says how many it
+/// will show, Clear all under it.
+class TxFilterSheet extends StatefulWidget {
+  const TxFilterSheet({super.key, required this.auth, required this.filter, required this.channels, required this.now, this.shown});
+
+  /// On You (personal-money.md §7) it is without the business's filters
+  /// (the account, matched).
+  final Auth auth;
   final TxFilter filter;
+
+  /// How many the list shows now, once known.
+  final int? shown;
   final List<String> channels;
   final DateTime now;
 
@@ -735,6 +749,33 @@ class TxFilterSheet extends StatefulWidget {
 
 class _TxFilterSheetState extends State<TxFilterSheet> {
   late TxFilter _f = widget.filter;
+
+  /// How many [_f] shows, asked again (after a moment) as it changes; null
+  /// while not known, and where it could not be read.
+  late int? _count = widget.shown;
+  Timer? _soon;
+  int _asked = 0;
+
+  @override
+  void dispose() {
+    _soon?.cancel();
+    super.dispose();
+  }
+
+  void _set(TxFilter f) {
+    setState(() => (_f = f, _count = null));
+    _soon?.cancel();
+    final asked = ++_asked;
+    if (f.problemAt(widget.now) != null) return;
+    _soon = Timer(const Duration(milliseconds: 250), () async {
+      try {
+        final r = await _askFor(widget.auth, f, widget.now, limit: '1');
+        if (mounted && asked == _asked) setState(() => _count = r.totals?.count);
+      } on Object {
+        // The button without a number.
+      }
+    });
+  }
 
   Future<void> _date(bool first) async {
     final now = widget.now;
@@ -747,86 +788,78 @@ class _TxFilterSheetState extends State<TxFilterSheet> {
     final d = await showDatePicker(context: context, initialDate: start.isAfter(today) ? today : start, firstDate: DateTime(today.year - 5), lastDate: today);
     if (d == null || !mounted) return;
     final day = '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-    setState(() => _f = _f.copy(period: 'custom', custom: first ? (from: day, to: base.to) : (from: base.from, to: day)));
+    _set(_f.copy(period: 'custom', custom: first ? (from: day, to: base.to) : (from: base.from, to: day)));
+  }
+
+  Future<void> _account(List<String> channels) async {
+    final v = await pickOneOf(
+      context,
+      title: 'Account',
+      value: _f.channel,
+      open: true,
+      choices: [
+        ('', 'Every account', ''),
+        for (final c in channels) (c, whereWords(c), c == 'cash' ? 'Cash taken and paid by hand' : ''),
+      ],
+    );
+    if (v != null && mounted) _set(_f.copy(channel: v));
+  }
+
+  Future<void> _reason() async {
+    final v = await pickOneOf(context, title: 'What it was', value: _f.reason, open: true, choices: [for (final (v, w) in txReasons) (v, v.isEmpty ? 'Anything' : w, '')]);
+    if (v != null && mounted) _set(_f.copy(reason: v));
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final now = widget.now;
     final n = _f.chipsAt(now).length;
     final problem = _f.problemAt(now);
-    final shown = _f.periodAt(now);
+    final period = _f.periodAt(now);
     final channels = {...widget.channels, if (_f.channel.isNotEmpty) _f.channel}.toList();
-    Widget chips(String label, List<(String, String)> list, String on, ValueChanged<String> pick) => TkFormGroup(
-      title: label,
-      children: [TkChoiceChips<String>(label: label, chips: list, on: on, onPick: pick)],
+    final you = widget.auth.isYou;
+    Widget chips(String label, List<(String, String)> list, String on, ValueChanged<String> pick) => TkKitField(
+      label: label,
+      field: false,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: TkChoiceChips<String>(label: label, chips: list, on: on, onPick: pick),
+      ),
     );
     return TkFormSheet(
       title: 'Filters',
-      crumb: n == 0 ? 'All transactions' : (n == 1 ? '1 on' : '$n on'),
+      crumb: [if (widget.shown != null) _howMany(widget.shown!) else if (n == 0) 'All transactions', if (n > 0) '$n on'].join(' · '),
+      fit: true,
+      secondUnder: true,
       second: 'Clear all',
-      onSecond: n == 0 ? null : () => setState(() => _f = const TxFilter()),
-      action: 'Apply',
+      onSecond: n == 0 ? null : () => _set(TxFilter(q: _f.q)),
+      action: _count == null ? 'Show transactions' : 'Show ${_howMany(_count!)}',
       onAction: problem != null ? null : () => Navigator.of(context).pop(_f),
       children: [
+        const SizedBox(height: 2),
         TkFormGroup(
-          title: 'Date',
           children: [
-            TkChoiceChips<String>(
-              label: 'Date',
-              chips: [for (final c in txPeriods) if (c.$1 != 'custom') c],
-              on: _f.period,
-              onPick: (v) => setState(() => _f = _f.copy(period: v)),
+            chips('Date', [for (final c in txPeriods) if (c.$1 != 'custom') c], _f.period, (v) => _set(_f.copy(period: v))),
+            TkTwoFields(
+              TkKitField(label: 'From', field: false, child: TkPickBox(label: 'From', shown: period == null || period.from.isEmpty ? 'Any day' : dateLabel(period.from), empty: period == null || period.from.isEmpty, icon: 'b-calendar', onTap: () => _date(true))),
+              TkKitField(label: 'To', field: false, child: TkPickBox(label: 'To', shown: period == null || period.to.isEmpty || period.to == lagosDate(now) ? 'Today' : dateLabel(period.to), icon: 'b-calendar', onTap: () => _date(false))),
             ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TkKitField(label: 'From', field: false, child: TkPickBox(label: 'From', shown: shown == null || shown.from.isEmpty ? 'Any day' : dateLabel(shown.from), onTap: () => _date(true))),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TkKitField(label: 'To', field: false, child: TkPickBox(label: 'To', shown: shown == null || shown.to.isEmpty ? 'Today' : dateLabel(shown.to), onTap: () => _date(false))),
-                ),
-              ],
-            ),
-            if (problem != null)
-              Semantics(
-                liveRegion: true,
-                child: Padding(padding: const EdgeInsets.only(top: 8), child: Text(problem, style: tkText(size: 13, weight: 600, color: t.danger))),
+            if (problem != null) TkWrong(problem),
+            chips('Type', txDirections, _f.direction, (v) => _set(_f.copy(direction: v))),
+            chips('Status', txStatuses, _f.status, (v) => _set(_f.copy(status: v))),
+            if (channels.isNotEmpty && !you)
+              TkKitField(label: 'Account', field: false, child: TkPickBox(label: 'Account', shown: _f.channel.isEmpty ? 'Every account' : whereWords(_f.channel), onTap: () => _account(channels))),
+            if (!you) ...[
+              chips('Matched to an invoice or order', txMatched, _f.matched, (v) => _set(_f.copy(matched: v))),
+              TkKitField(
+                label: 'Not for an invoice: what it was',
+                field: false,
+                child: TkPickBox(label: 'Not for an invoice: what it was', shown: _f.reason.isEmpty ? 'Anything' : txReasons.firstWhere((r) => r.$1 == _f.reason).$2, empty: _f.reason.isEmpty, onTap: _reason),
               ),
+            ],
           ],
         ),
-        chips('Type', txDirections, _f.direction, (v) => setState(() => _f = _f.copy(direction: v))),
-        chips('Status', txStatuses, _f.status, (v) => setState(() => _f = _f.copy(status: v))),
-        if (channels.isNotEmpty && !widget.you)
-          TkSection(
-            title: 'Account',
-            inset: 56,
-            children: [
-              for (final c in ['', ...channels])
-                Semantics(
-                  checked: _f.channel == c,
-                  child: TkListRow(
-                    key: ValueKey('channel $c'),
-                    title: c.isEmpty ? 'Every account' : whereWords(c),
-                    sub: c == 'cash' ? 'Cash taken and paid by hand' : '',
-                    subLines: 1,
-                    icon: c == 'cash' ? 'b-cash' : 'b-bank',
-                    square: look.violet,
-                    chevron: false,
-                    trailing: TkTick(_f.channel == c),
-                    onTap: () => setState(() => _f = _f.copy(channel: c)),
-                  ),
-                ),
-            ],
-          ),
-        if (!widget.you) chips('Matched to an invoice or order', txMatched, _f.matched, (v) => setState(() => _f = _f.copy(matched: v))),
-        if (!widget.you) chips('Not for an invoice: what it was', txReasons, _f.reason, (v) => setState(() => _f = _f.copy(reason: v))),
-        if (!widget.you) chips('Sales: takings and sales with no invoice', txSales, _f.sales, (v) => setState(() => _f = _f.copy(sales: v))),
+        if (!you) TkSwitchRow(label: 'Sales only', hint: 'Takings and sales with no invoice', on: _f.sales == 'all', onChanged: (on) => _set(_f.copy(sales: on ? 'all' : ''))),
       ],
     );
   }
@@ -838,7 +871,7 @@ class _TxFilterSheetState extends State<TxFilterSheet> {
 /// a period (the list's own, or this month for all time: an export is at
 /// most 400 days), through the phone's share sheet.
 Future<void> showTxExport(BuildContext context, Auth auth, TxFilter f, {required DateTime now}) =>
-    showTkSheet<void>(context, (_) => TxExportSheet(auth: auth, filter: f, now: now));
+    showTkOpenSheet<void>(context, (_) => TxExportSheet(auth: auth, filter: f, now: now));
 
 class TxExportSheet extends StatefulWidget {
   const TxExportSheet({super.key, required this.auth, required this.filter, required this.now});
@@ -891,31 +924,39 @@ class _TxExportSheetState extends State<TxExportSheet> {
         key: ValueKey('format $v'),
         title: title,
         sub: sub,
+        subLines: 2,
         icon: icon,
-        square: v == 'pdf' ? look.red : look.teal,
+        iconColor: look.accent,
         chevron: false,
-        trailing: TkTick(_format == v),
+        trailing: TkTaskRing(done: _format == v),
         onTap: () => setState(() => _format = v),
       ),
     );
     return TkFormSheet(
       title: 'Export',
       crumb: on.isEmpty ? 'Every transaction of the period' : 'Only what the filters show',
+      fit: true,
+      actionIcon: _busy ? null : 'b-share',
       action: _busy ? 'Getting it…' : (_format == 'pdf' ? 'Share the statement' : 'Share the CSV'),
       onAction: _busy ? null : _go,
       children: [
-        TkFormGroup(
-          title: 'Period',
-          children: [TkChoiceChips<String>(label: 'Period to export', chips: periods, on: _period, onPick: (v) => setState(() => _period = v))],
-        ),
-        if (on.isNotEmpty) TkFormGroup(title: 'Filters', children: [TkLines([('Only', on.join(' · '))])]),
-        TkSection(
-          title: 'Format',
-          inset: 56,
-          children: [
-            format('pdf', 'PDF statement', 'To send or print: the totals and each transaction', 'b-note'),
-            format('csv', 'CSV spreadsheet', 'For your accountant or a spreadsheet', 'b-list'),
-          ],
+        const SizedBox(height: 2),
+        TkFormGroup(children: [TkKitField(
+          label: 'Period',
+          field: false,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: TkChoiceChips<String>(label: 'Period to export', chips: periods, on: _period, onPick: (v) => setState(() => _period = v)),
+          ),
+        )]),
+        if (on.isNotEmpty) TkFactLines([(words: 'Only', note: '', end: on.join(' · '))]),
+        tkOnLine(Text('Format', style: tkText(size: 14, color: TkTheme.tokens(context).muted))),
+        TkPanel(
+            inset: 56,
+            children: [
+              format('pdf', 'PDF statement', 'To send or print: the totals and each transaction', 'b-note'),
+              format('csv', 'CSV spreadsheet', 'For your accountant or a spreadsheet', 'b-table'),
+            ],
         ),
       ],
     );

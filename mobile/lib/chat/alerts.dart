@@ -16,7 +16,7 @@ import '../kit/motion.dart';
 import '../kit/notice.dart' show showTkToast;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
-import '../kit/sheet.dart';
+import '../kit/open_money.dart' show showTkOpenSheet;
 import 'approve.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart' show TkLook;
@@ -595,7 +595,7 @@ class _AlertCardsState extends State<AlertCards> {
                         a: a,
                         now: widget.now,
                         onDecide: (d) async {
-                          final decided = await showTkSheet<bool>(
+                          final decided = await showTkOpenSheet<bool>(
                             context,
                             (_) => SchoolApproveSheet(auth: widget.auth, request: schoolRequestMap(a.school!), declining: d == 'rejected'),
                           );
@@ -607,7 +607,7 @@ class _AlertCardsState extends State<AlertCards> {
                         a: a,
                         now: widget.now,
                         onDecide: (d) async {
-                          final decided = await showTkSheet<bool>(context, (_) => ApproveSheet(a: a, decision: d, auth: widget.auth));
+                          final decided = await showTkOpenSheet<bool>(context, (_) => ApproveSheet(a: a, decision: d, auth: widget.auth));
                           if (decided == true) _done(a);
                         },
                       )

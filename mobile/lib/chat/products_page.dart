@@ -193,6 +193,27 @@ class Product {
 
 String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
+/// The storefront catalogue's photos, by the item's id: each a path through
+/// the API ([ProductPhoto]). Only those who look after the storefront read
+/// it.
+Future<Map<String, String>> cataloguePhotos(Transport transport) async {
+  final c = await transport.send('GET', '/v1/storefront/catalogue') as Map<String, dynamic>;
+  final by = <String, String>{};
+  for (final x in (c['items'] as List? ?? const [])) {
+    final m = (x as Map).cast<String, dynamic>();
+    if (cataloguePhoto(m) case final u?) by['${m['id']}'] = u;
+  }
+  return by;
+}
+
+/// One catalogue item's photo, small, as a path through the API; null where
+/// it has none.
+String? cataloguePhoto(Map<String, dynamic> item) {
+  final img = (item['photo'] as Map?)?.cast<String, dynamic>();
+  final u = img == null ? null : img['320'] ?? img['800'] ?? img['2000'];
+  return u is String ? '/v1/storefront/image?src=${Uri.encodeQueryComponent(u)}' : null;
+}
+
 /// A product's photo (its small size, through the API), else its letters
 /// on its name's tone: square with round corners, as the shop's.
 class ProductPhoto extends StatelessWidget {
@@ -338,14 +359,7 @@ class _ProductsPageState extends State<_ProductsPageOpen> {
   Future<void> _photos(List<Product> all) async {
     if (!_page.auth.can('storefront.manage')) return;
     try {
-      final c = await _t.send('GET', '/v1/storefront/catalogue') as Map<String, dynamic>;
-      final by = <String, String>{};
-      for (final x in (c['items'] as List? ?? const [])) {
-        final m = (x as Map).cast<String, dynamic>();
-        final img = (m['photo'] as Map?)?.cast<String, dynamic>();
-        final u = img == null ? null : img['320'] ?? img['800'] ?? img['2000'];
-        if (u is String) by['${m['id']}'] = '/v1/storefront/image?src=${Uri.encodeQueryComponent(u)}';
-      }
+      final by = await cataloguePhotos(_t);
       if (!mounted) return;
       setState(() {
         for (final p in all) {

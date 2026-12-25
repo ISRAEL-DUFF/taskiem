@@ -118,7 +118,10 @@ class TkRatingLine extends StatelessWidget {
 /// star colour, the rest soft grey; each labelled "N stars" (with [what],
 /// "N stars for Jollof rice"), selected when it is the one given.
 class TkStarPick extends StatelessWidget {
-  const TkStarPick({super.key, required this.value, required this.onPick, this.what, this.size = 28, this.center = false});
+  const TkStarPick({super.key, required this.value, required this.onPick, this.what, this.size = 28, this.center = false, this.outline = false});
+
+  /// The open look: a star not given is a line round its shape, not grey.
+  final bool outline;
 
   /// The stars given (0 for none yet).
   final int value;
@@ -150,7 +153,11 @@ class TkStarPick extends StatelessWidget {
               child: SizedBox(
                 width: cell,
                 height: cell,
-                child: Center(child: TkIcon('b-star', size: size, fill: true, color: n <= value ? t.star : t.muted.withValues(alpha: 0.35))),
+                child: Center(
+                  child: outline && n > value
+                      ? TkIcon('b-star', size: size, stroke: 1.6, color: t.muted)
+                      : TkIcon('b-star', size: size, fill: true, color: n <= value ? t.star : t.muted.withValues(alpha: 0.35)),
+                ),
               ),
             ),
           ),

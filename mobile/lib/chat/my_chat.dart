@@ -36,12 +36,13 @@ import '../kit/list.dart' show TkEmpty;
 import '../kit/load_more.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../kit/open_chats.dart' show TkMiddleSheet;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/polling.dart';
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
 import 'book_sheet.dart' show showBookSheet;
 import 'cards.dart' show CardButton, DiaryLine, PayButtons, PayingNote, cardDecoration, chatCardColor, onChatCard;
@@ -61,7 +62,7 @@ import 'made_tools.dart' show MadeRun;
 import 'my_chat_their_tools.dart' show TheirAnswer, TheirRuns;
 import 'shop.dart' show openShop;
 import 'my_chat_tools.dart';
-import 'people.dart' show PersonFace;
+import 'people.dart' show PeopleReportFields, PersonFace;
 import 'groups.dart' show askSure, groupListLine;
 import 'people_cards.dart' show shareWithPeople;
 import 'people_live.dart';
@@ -1063,7 +1064,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
         ),
         if (c.offers == 'yes') ('Stop offers from ${c.name}', _stopOffers) else ('Get offers from ${c.name}', () => _say(d.put(offers: true), 'You’ll get offers from ${c.name}')),
         if (c.blocked) ('Unblock ${c.name}', () => _say(d.block(false), 'Unblocked ${c.name}')) else ('Block ${c.name}', _block),
-        ('Report ${c.name}', () => showReportSheet(context, d)),
+        ('Report ${c.name}', () => showReportSheet(context, d, onBlock: c.blocked ? null : _block)),
         // Their card into a chat with a person (people-chatting §10.1).
         ('Share ${c.name} with someone', () => shareWithPeople(context, d.auth, SendPeopleMessageRequestCard(type: 'business', businessId: c.business), what: c.name)),
       ],
@@ -2041,18 +2042,19 @@ class _Note extends StatelessWidget {
 
 /// Report (§15): why, a note, and consent to send the last 20 messages to
 /// Taskiem's moderators.
-Future<void> showReportSheet(BuildContext context, MyChatData d) => showTkSheet<void>(context, (_) => TkAppLook(child: _ReportSheet(d: d)));
+/// [onBlock]: offered once it is sent, where they are not blocked yet.
+Future<void> showReportSheet(BuildContext context, MyChatData d, {VoidCallback? onBlock}) => showTkOpenSheet<void>(context, (_) => _ReportSheet(d: d, onBlock: onBlock));
 
 class _ReportSheet extends StatefulWidget {
-  const _ReportSheet({required this.d});
+  const _ReportSheet({required this.d, this.onBlock});
   final MyChatData d;
+  final VoidCallback? onBlock;
 
   @override
   State<_ReportSheet> createState() => _ReportSheetState();
 }
 
 class _ReportSheetState extends State<_ReportSheet> {
-  static const _reasons = [('spam', 'Spam'), ('scam', 'A scam or fraud'), ('abuse', 'Abuse or threats'), ('other', 'Something else')];
   String? _reason;
   bool _consent = false;
   bool _busy = false;
@@ -2081,40 +2083,53 @@ class _ReportSheetState extends State<_ReportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final name = widget.d.name;
-    if (_done != null) {
-      return TkSheet(
+    if (_done case final said?) {
+      return TkMiddleSheet(
+        icon: 'b-check',
         title: 'Report sent',
-        body: TkFormBody(children: [Semantics(liveRegion: true, child: Text(_done!, style: tkText(size: 15, color: t.text)))]),
-        footer: TkCta(label: 'Done', onTap: () => Navigator.of(context).maybePop()),
+        line: said,
+        footer: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TkCta(label: 'Done', waits: false, onTap: () => Navigator.of(context).maybePop()),
+            if (widget.onBlock case final block?) ...[
+              const SizedBox(height: 6),
+              TkGhostButton(
+                label: 'Block $name',
+                danger: true,
+                onTap: () {
+                  Navigator.of(context).pop();
+                  block();
+                },
+              ),
+            ],
+          ],
+        ),
       );
     }
-    // As the group's report (group_info.dart): a form sheet, the reason
-    // and the consent as rows with the app's ticks.
+    // As a person's and a group's report (people.dart).
     return TkFormSheet(
       title: 'Report $name',
       crumb: 'Taskiem’s moderators read it',
+      fit: true,
       action: _busy ? 'Sending…' : 'Send report',
+      danger: true,
       onAction: _busy ? null : _send,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
+      wrong: _error,
       children: [
-        TkFormGroup(
-          title: 'Why',
-          children: [
-            for (final (k, words) in _reasons)
-              Semantics(selected: _reason == k, child: TkListRow(title: words, leading: TkCheckbox(checked: _reason == k), onTap: () => setState(() => _reason = k))),
-          ],
+        PeopleReportFields(
+          reason: _reason,
+          onReason: (k) => setState(() => (_reason = k, _error = null)),
+          note: _note,
+          agree: 'Send the last 20 messages of this chat to Taskiem’s moderators',
+          agreed: _consent,
+          onAgree: () => setState(() => (_consent = !_consent, _error = null)),
         ),
-        TkFormGroup(children: [TkKitField(label: 'What happened', hint: 'Optional', child: TkTextBox(controller: _note, lines: 3, max: 1000))]),
-        TkFormGroup(
-          children: [
-            Semantics(
-              checked: _consent,
-              child: TkListRow(title: 'Send the last 20 messages of this chat to Taskiem’s moderators', titleLines: 3, leading: TkCheckbox(checked: _consent), onTap: () => setState(() => _consent = !_consent)),
-            ),
-          ],
-        ),
-        if (_error != null) TkErrorBox(_error!),
       ],
     );
   }

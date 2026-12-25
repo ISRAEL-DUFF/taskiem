@@ -7,22 +7,26 @@
 // entries matched to an invoice, and cash or an expense added. Each change
 // is told as a diary line by the server.
 
+import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../app/links.dart';
 import '../kit/forms.dart' show errorWords, nairaKobo;
-import '../kit/kit.dart';
-import '../kit/look.dart' show TkActionTiles;
-import '../kit/mobile.dart' show TkFormGroup;
-import '../kit/modal.dart' show openOrSay, showComingSoon, showTkModalChoices;
+import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkPanel;
+import '../kit/modal.dart' show openOrSay, showComingSoon;
 import '../kit/sheet.dart';
+import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
 import 'due_when.dart' show atClock;
 import 'approve.dart' show TkTextBox;
+import 'groups.dart' show pickOneOf;
 import 'product_form.dart' show SaveKey, formKey;
 import 'words.dart' show CardTone, naira;
 import '../kit/boxes.dart' show TkBoxesWait;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/open_money.dart' show TkFactLines, TkSheetWords, TkWrong;
+import '../kit/open_school.dart' show TkPageFigure;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -192,7 +196,8 @@ String? entryProblem({required String kind, required String amount, required Str
 
 // --- the parts the sheets share ---
 
-/// `.tk-bill-hero`: pine, a kicker, the figure large, a line, a pill.
+/// The figure a sheet is about: what it is and how it stands over it, a
+/// line under it.
 class BillHero extends StatelessWidget {
   const BillHero({super.key, required this.kicker, required this.amount, required this.sub, this.pill, this.label});
   final String kicker;
@@ -204,92 +209,80 @@ class BillHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return Semantics(
-      container: true,
-      label: label,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: t.brand, borderRadius: BorderRadius.circular(22)),
-        // As drawn: the state beside the kicker only; the amount and its
-        // line the card's whole width.
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text(kicker, style: tkText(size: 13, weight: 500, color: t.brandDark))),
-                if (pill != null) ...[const SizedBox(width: 8), _PinePill(pill!.text, tone: pill!.tone)],
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(amount, style: tkText(size: 30, weight: 700, letterSpacing: -0.64, color: t.tkOnPine)),
-            const SizedBox(height: 4),
-            Text(sub, style: tkText(size: 13, color: t.tkOnPine.withValues(alpha: 0.82))),
-          ],
-        ),
-      ),
+    final look = TkLook.of(context);
+    return TkPageFigure(
+      label: kicker,
+      end: pill?.text ?? '',
+      endInk: switch (pill?.tone) {
+        CardTone.warn => look.orangeInk,
+        CardTone.danger => look.redInk,
+        CardTone.lime => look.accent,
+        _ => t.text,
+      },
+      figure: amount,
+      line: sub,
+      semanticsLabel: label,
     );
   }
 }
 
-/// A state on the pine (as drawn): red-tinted for one past due or queried,
-/// lime for paid, else a light wash.
-class _PinePill extends StatelessWidget {
-  const _PinePill(this.text, {required this.tone});
-  final String text;
-  final CardTone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final (bg, ink) = switch (tone) {
-      CardTone.warn || CardTone.danger => (const Color(0x40FF5A5A), const Color(0xFFFFB3B3)),
-      CardTone.lime => (const Color(0xFFC8F169), const Color(0xFF0D3B2E)),
-      _ => (const Color(0x26FFFFFF), const Color(0xFFFFFFFF)),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-      child: Text(text, style: tkText(size: 12, weight: 700, color: ink)),
-    );
-  }
+/// A sheet's foot: its one button (the last), the others in words under it;
+/// with large text one under another.
+Widget sheetFoot(BuildContext context, List<Widget> buttons) {
+  final others = buttons.sublist(0, buttons.length - 1);
+  return TkSheetFoot(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        buttons.last,
+        if (others.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          if (others.length > 1 && MediaQuery.textScalerOf(context).scale(10) <= 13) Row(children: [for (final o in others) Expanded(child: o)]) else ...others,
+        ],
+      ],
+    ),
+  );
 }
 
-/// `.tk-foot-two`: side by side; with large text one under another.
-Widget sheetFoot(BuildContext context, List<Widget> buttons) => TkSheetFoot(
-  child: buttons.length > 1 && MediaQuery.textScalerOf(context).scale(10) > 15
-      ? Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(height: 10), buttons[i]],
-          ],
-        )
-      : Row(
-          children: [
-            for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(width: 10), Expanded(child: buttons[i])],
-          ],
-        ),
+/// One of a few: chips; of many ([long]): the one now, pressed to choose
+/// another.
+Widget choiceBox(BuildContext context, {required String label, required String value, required List<(String, String)> choices, required ValueChanged<String> onPick, bool long = false}) {
+  final now = choices.where((c) => c.$1 == value).map((c) => c.$2).firstOrNull;
+  return TkKitField(
+    field: false,
+    label: label,
+    child: long
+        ? TkPickBox(
+            label: label,
+            shown: now ?? 'Choose',
+            empty: now == null,
+            onTap: () async {
+              final pick = await pickOneOf(context, title: label, value: value, choices: [for (final (v, w) in choices) (v, w, '')], open: true);
+              if (pick != null) onPick(pick);
+            },
+          )
+        : Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: TkChoiceChips<String>(label: label, chips: choices, on: value, onPick: onPick),
+          ),
+  );
+}
+
+/// What else can be done with it: a row each.
+Widget _acts(List<({String icon, String label, String? semantics, VoidCallback? onTap, bool danger})> acts) => TkPanel(
+  inset: 56,
+  children: [
+    for (final a in acts)
+      TkListRow(title: a.label, icon: a.icon, danger: a.danger, quiet: a.onTap == null, semanticsLabel: a.semantics, onTap: a.onTap),
+  ],
 );
 
-/// A `<select>` on a phone: the choice now, pressed to choose another.
-Widget choiceBox(BuildContext context, {required String label, required String value, required List<(String, String)> choices, required ValueChanged<String> onPick}) =>
-    TkKitField(
-      field: false,
-      label: label,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: TkSmallButton(
-          label: choices.where((c) => c.$1 == value).map((c) => c.$2).firstOrNull ?? value,
-          semantics: '$label: ${choices.where((c) => c.$1 == value).map((c) => c.$2).firstOrNull ?? value}',
-          onPressed: () async {
-            final pick = await showTkModalChoices(context, title: label, value: value, choices: choices);
-            if (pick != null) onPick(pick);
-          },
-        ),
-      ),
-    );
-
-/// `.tk-form-now`: a line of what is now.
-Widget _now(TkTokens t, String s) => Text(s, style: tkText(size: 14, color: t.muted));
+/// Its lines, each with its amount.
+Widget _lines(Object? lines) => TkFactLines([
+  for (final l in _maps(lines))
+    (words: '${l['quantity'] ?? 1} × ${_str(l['description'])}', note: '', end: naira(((l['quantity'] as num? ?? 1) * _int(l['unit_kobo'])).round())),
+]);
 
 // --- InvoiceView ---
 
@@ -350,7 +343,6 @@ class _InvoiceViewState extends State<InvoiceView> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final x = _x;
     final acts = invoiceActions(_str(x['status']), widget.auth.can);
     final st = invoiceStatus(_str(x['status']));
@@ -383,6 +375,7 @@ class _InvoiceViewState extends State<InvoiceView> {
       else if (_mode == 'void')
         TkCta(
           label: 'Cancel $_number',
+          danger: true,
           onTap: _busy || _reason.text.trim().isEmpty
               ? null
               : () => _run(() => widget.auth.transport.send('POST', invoicePath(t2, '/void'), body: {'reason': _reason.text.trim()}), 'Cancelled $_number'),
@@ -418,39 +411,35 @@ class _InvoiceViewState extends State<InvoiceView> {
                 pill: (text: st.label, tone: st.tone),
               ),
               if (_mode.isEmpty)
-                TkActionTiles([
-                  if (widget.canEdit && owed) (icon: 'b-cash', label: 'Record a payment', semantics: null, onTap: () => setState(() => _mode = 'pay')),
-                  if (widget.canEdit && acts.voids) (icon: 'b-x-ring', label: 'Cancel it', semantics: 'Cancel invoice', onTap: () => setState(() => _mode = 'void')),
+                _acts([
+                  if (widget.canEdit && owed) (icon: 'b-cash', label: 'Record a payment', semantics: null, danger: false, onTap: () => setState(() => _mode = 'pay')),
+                  if (widget.canEdit && acts.voids) (icon: 'b-x-ring', label: 'Cancel the invoice', semantics: null, danger: true, onTap: () => setState(() => _mode = 'void')),
                   (
                     icon: 'b-receipt',
-                    label: 'Open it',
-                    semantics: 'Open the invoice',
+                    label: 'Open the invoice',
+                    semantics: null,
+                    danger: false,
                     onTap: widget.onOpen == null ? () => showComingSoon(context) : () => widget.onOpen!(context, t2),
                   ),
                 ]),
-              TkFormGroup(children: [
-                TkLines([
-                  for (final l in _maps(x['lines']))
-                    ('${l['quantity'] ?? 1} × ${_str(l['description'])}', naira(((l['quantity'] as num? ?? 1) * _int(l['unit_kobo'])).round())),
-                ]),
-              ]),
-              if (x['status'] == 'void' && _str(x['void_reason']).isNotEmpty) _now(t, 'Cancelled: ${x['void_reason']}'),
-              if (_mode == 'pay') ...[
+              _lines(x['lines']),
+              if (x['status'] == 'void' && _str(x['void_reason']).isNotEmpty) TkSheetWords('Cancelled: ${x['void_reason']}'),
+              if (_mode == 'pay') TkFormGroup(children: [
                 TkKitField(
-                  label: 'What they paid (₦)',
+                  label: 'What they paid',
                   hint: 'It goes in the money log and counts towards this invoice.',
                   error: _amount.text.trim().isNotEmpty && kobo == null ? 'An amount in naira, like 25,000.' : null,
-                  child: TkTextBox(controller: _amount, money: true, hint: '25000'),
+                  child: TkTextBox(controller: _amount, money: true, prefix: '₦', figure: 31, hint: '0'),
                 ),
                 choiceBox(context, label: 'How', value: _how, choices: const [('cash', 'In cash'), ('transfer', 'By transfer')], onPick: (v) => setState(() => _how = v)),
-              ],
+              ]),
               if (_mode == 'void')
                 TkKitField(
                   label: 'Why cancel $_number?',
                   hint: 'Kept with the invoice. The customer can no longer pay it.',
                   child: TkTextBox(controller: _reason, lines: 2, hint: 'Made by mistake', max: 500),
                 ),
-              if (_error != null) TkErrorBox(_error!),
+              if (_error != null) TkWrong(_error!),
             ],
           ),
         ),
@@ -522,29 +511,35 @@ class _InvoiceAddState extends State<InvoiceAdd> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final to = widget.to;
     final kobo = nairaKobo(_amount.text);
     final ready = _name.text.trim().isNotEmpty && (to != null || _phone.text.trim().isNotEmpty) && _what.text.trim().isNotEmpty && kobo != null && kobo > 0;
+    // To one business, in a sheet of its own: as tall as what it asks.
     return Column(
+      mainAxisSize: to == null ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
+        Flexible(
+          fit: to == null ? FlexFit.tight : FlexFit.loose,
           child: TkFormBody(
             children: [
               if (to != null)
-                _now(t, 'To ${to.name}: it reaches them on Taskiem, with their bills.')
-              else ...[
-                TkKitField(label: 'Customer’s name', child: TkTextBox(controller: _name, hint: 'Bisi Okafor', max: 120)),
-                TkKitField(label: 'Their phone number', hint: 'The invoice is sent here.', child: TkTextBox(controller: _phone, phone: true, hint: '0803 000 0000')),
-              ],
-              TkKitField(label: 'What it is for', child: TkTextBox(controller: _what, hint: 'Catering for 50', max: 200)),
-              TkKitField(
-                label: 'Amount (₦)',
-                error: _amount.text.trim().isNotEmpty && kobo == null ? 'An amount in naira, like 45,000.' : null,
-                child: TkTextBox(controller: _amount, money: true, hint: '45000'),
+                TkSheetWords('To ${to.name}: it reaches them on Taskiem, with their bills.'),
+              TkFormGroup(
+                children: [
+                  if (to == null) ...[
+                    TkKitField(label: 'Customer’s name', child: TkTextBox(controller: _name, hint: 'Bisi Okafor', max: 120)),
+                    TkKitField(label: 'Their phone number', hint: 'The invoice is sent here.', child: TkTextBox(controller: _phone, phone: true, hint: '0803 000 0000')),
+                  ],
+                  TkKitField(label: 'What it is for', child: TkTextBox(controller: _what, hint: 'Catering for 50', max: 200)),
+                  TkKitField(
+                    label: 'Amount',
+                    error: _amount.text.trim().isNotEmpty && kobo == null ? 'An amount in naira, like 45,000.' : null,
+                    child: TkTextBox(controller: _amount, money: true, prefix: '₦', figure: 31, hint: '0'),
+                  ),
+                ],
               ),
-              if (_error != null) TkErrorBox(_error!),
+              if (_error != null) TkWrong(_error!),
             ],
           ),
         ),
@@ -620,7 +615,6 @@ class _BillViewState extends State<BillView> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final b = _b;
     final hero = billHero(b);
     final st = billStatus(billState(b));
@@ -667,30 +661,24 @@ class _BillViewState extends State<BillView> {
                 sub: hero.sub,
                 pill: st.label != hero.label ? (text: st.label, tone: st.tone) : null,
               ),
-              if (sentLine(b).isNotEmpty) _now(t, sentLine(b)),
+              if (sentLine(b).isNotEmpty) TkSheetWords(sentLine(b)),
               if (_mode.isEmpty)
-                TkActionTiles([
+                _acts([
                   if (widget.canEdit && due > 0) ...[
                     (
                       icon: 'b-query',
                       label: b['disputed'] == true ? 'Questioned' : 'Question it',
                       semantics: null,
+                      danger: false,
                       onTap: b['disputed'] == true ? null : () => setState(() => _mode = 'query'),
                     ),
-                    (icon: 'b-check-ring', label: 'Paid outside', semantics: 'I paid outside Taskiem', onTap: () => setState(() => _mode = 'paid')),
+                    (icon: 'b-check-ring', label: 'I paid outside Taskiem', semantics: null, danger: false, onTap: () => setState(() => _mode = 'paid')),
                   ],
-                  (icon: 'b-receipt', label: 'Open it', semantics: 'Open the bill', onTap: _open),
+                  (icon: 'b-receipt', label: 'Open the bill', semantics: null, danger: false, onTap: _open),
                 ]),
-              TkFormGroup(children: [
-                TkLines([
-                  for (final l in _maps(b['lines']))
-                    ('${l['quantity'] ?? 1} × ${_str(l['description'])}', naira(((l['quantity'] as num? ?? 1) * _int(l['unit_kobo'])).round())),
-                ]),
-              ]),
+              _lines(b['lines']),
               if (_str(b['pay_account_number']).isNotEmpty && due > 0)
-                _now(
-                  t,
-                  'Or transfer to ${b['pay_account_number']}${_str(b['pay_bank_name']).isNotEmpty ? ' (${b['pay_bank_name']})' : ''} with $_ref in the note: it is counted by itself.',
+                TkSheetWords('Or transfer to ${b['pay_account_number']}${_str(b['pay_bank_name']).isNotEmpty ? ' (${b['pay_bank_name']})' : ''} with $_ref in the note: it is counted by itself.',
                 ),
               if (_mode == 'query')
                 TkKitField(
@@ -698,12 +686,12 @@ class _BillViewState extends State<BillView> {
                   hint: '$_supplier is told, and it is not paid from Taskiem until it is settled.',
                   child: TkTextBox(controller: _reason, lines: 3, hint: 'Ten bags were torn', max: 500),
                 ),
-              if (_mode == 'paid') ...[
+              if (_mode == 'paid') TkFormGroup(children: [
                 TkKitField(
-                  label: 'What you paid outside Taskiem (₦)',
+                  label: 'What you paid outside Taskiem',
                   hint: '$_supplier is told. It counts as paid when their Taskiem matches the money.',
                   error: _amount.text.trim().isNotEmpty && kobo == null ? 'An amount in naira, like 25,000.' : null,
-                  child: TkTextBox(controller: _amount, money: true, hint: '25,000'),
+                  child: TkTextBox(controller: _amount, money: true, prefix: '₦', figure: 31, hint: '0'),
                 ),
                 choiceBox(
                   context,
@@ -712,8 +700,8 @@ class _BillViewState extends State<BillView> {
                   choices: const [('transfer', 'By transfer'), ('cash', 'In cash'), ('other', 'Another way')],
                   onPick: (v) => setState(() => _how = v),
                 ),
-              ],
-              if (_error != null) TkErrorBox(_error!),
+              ]),
+              if (_error != null) TkWrong(_error!),
             ],
           ),
         ),
@@ -769,7 +757,6 @@ class _MoneyEntryViewState extends State<MoneyEntryView> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final e = _e;
     final pill = entryPill(e);
     final when = _str(e['when']);
@@ -796,25 +783,25 @@ class _MoneyEntryViewState extends State<MoneyEntryView> {
                 if (_int(e['fee_kobo']) > 0) ('Fee', naira(_int(e['fee_kobo']))),
                 if (left > 0 && e['amount_kobo'] != null && left < _int(e['amount_kobo'])) ('Left to match', naira(left)),
               ]),
-              if (words.isNotEmpty) _now(t, words),
+              if (words.isNotEmpty) TkSheetWords(words),
               if (_picking)
                 if (owed == null)
                   // Its error, when reading them failed, says so instead.
-                  (_error == null ? _now(t, 'Loading invoices…') : const SizedBox.shrink())
+                  (_error == null ? TkSheetWords('Loading invoices…') : const SizedBox.shrink())
                 else if (owed.isEmpty)
-                  _now(t, 'No invoices are waiting to be paid.')
+                  TkSheetWords('No invoices are waiting to be paid.')
                 else
                   choiceBox(
                     context,
                     label: 'The invoice it pays',
                     value: _chosen.isEmpty ? '' : _chosen,
+                    long: true,
                     choices: [
-                      if (_chosen.isEmpty) ('', 'Choose an invoice'),
                       for (final x in owed) (_str(x['number']), '${x['number']} · ${_str((x['customer'] as Map?)?['name'])} · ${naira(_int(x['due_kobo']))} to pay'),
                     ],
                     onPick: (v) => setState(() => _chosen = v),
                   ),
-              if (_error != null) TkErrorBox(_error!),
+              if (_error != null) TkWrong(_error!),
             ],
           ),
         ),
@@ -885,6 +872,12 @@ class _MoneyAddState extends State<MoneyAdd> {
     now: (widget.now ?? DateTime.now)(),
   );
 
+  Future<void> _pickDate() async {
+    final now = (widget.now ?? DateTime.now)();
+    final d = await showDatePicker(context: context, initialDate: DateTime.tryParse(_date.text) ?? now, firstDate: DateTime(now.year - 5), lastDate: now);
+    if (d != null && mounted) _date.text = _today(d);
+  }
+
   Future<void> _save() async {
     setState(() => _tried = true);
     if (_problem != null) return;
@@ -907,7 +900,6 @@ class _MoneyAddState extends State<MoneyAdd> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final kind = entryKinds.firstWhere((k) => k.$1 == _kind);
     final problem = _problem;
     return Column(
@@ -916,17 +908,21 @@ class _MoneyAddState extends State<MoneyAdd> {
         Expanded(
           child: TkFormBody(
             children: [
-              choiceBox(context, label: 'What it is', value: _kind, choices: [for (final k in entryKinds) (k.$1, k.$2)], onPick: (v) => setState(() => _kind = v)),
-              Text(kind.$3, style: tkHint(t)),
-              TkKitField(label: 'Amount (₦)', child: TkTextBox(controller: _amount, money: true, hint: '12000')),
-              TkKitField(
-                label: 'What it was for',
-                child: TkTextBox(controller: _description, hint: _kind == 'expense' ? 'Diesel for the generator' : 'Cash sales', max: 200),
+              TkFormGroup(
+                children: [
+                  choiceBox(context, label: 'What it is', value: _kind, choices: [for (final k in entryKinds) (k.$1, k.$2)], onPick: (v) => setState(() => _kind = v)),
+                  TkSheetWords(kind.$3),
+                  TkKitField(label: 'Amount', child: TkTextBox(controller: _amount, money: true, prefix: '₦', figure: 31, hint: '0')),
+                  TkKitField(
+                    label: 'What it was for',
+                    child: TkTextBox(controller: _description, hint: _kind == 'expense' ? 'Diesel for the generator' : 'Cash sales', max: 200),
+                  ),
+                  if (_kind == 'expense') TkKitField(label: 'Paid to (if you like)', child: TkTextBox(controller: _vendor, hint: 'Total filling station', max: 120)),
+                  TkKitField(label: 'Date', field: false, child: TkPickBox(label: 'Date', shown: _date.text == _today((widget.now ?? DateTime.now)()) ? 'Today' : dateLabel(_date.text), icon: 'b-calendar', onTap: _pickDate)),
+                ],
               ),
-              if (_kind == 'expense') TkKitField(label: 'Paid to (if you like)', child: TkTextBox(controller: _vendor, hint: 'Total filling station', max: 120)),
-              TkKitField(label: 'Date', hint: 'As 2026-11-12', child: TkTextBox(controller: _date, hint: _today((widget.now ?? DateTime.now)()))),
-              if (_tried && problem != null) Semantics(liveRegion: true, child: Text(problem, style: tkText(size: 13, weight: 600, color: t.danger))),
-              if (_error != null) TkErrorBox(_error!),
+              if (_tried && problem != null) TkWrong(problem),
+              if (_error != null) TkWrong(_error!),
             ],
           ),
         ),

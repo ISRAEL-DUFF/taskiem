@@ -30,7 +30,7 @@ import '../kit/open_money.dart' show TkGoes, showTkOpenSheet, tkOnLine;
 import '../kit/open_settings.dart' show TkMiddleWords;
 import '../kit/modal.dart';
 import '../kit/round_actions.dart';
-import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkKitField;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -1840,7 +1840,7 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
       onMap: (p?.mapLink ?? '').isEmpty ? null : () => openOrSay(context, () => openInBrowser(Uri.parse(p!.mapLink!)), 'The map didn’t open. Try again.'),
       // Their page, when Their shop above does not open it.
       onVisit: shop.isNotEmpty && !(hasShop && !linked) ? () => _visit(shop) : null,
-      onReport: p?.listed == true ? () => showTkSheet<void>(context, (_) => TkOpen(child: DiscoverReportSheet(auth: d.auth, business: c.business, name: c.name))) : null,
+      onReport: p?.listed == true ? () => showTkOpenSheet<void>(context, (_) => DiscoverReportSheet(auth: d.auth, business: c.business, name: c.name)) : null,
     );
   }
 }

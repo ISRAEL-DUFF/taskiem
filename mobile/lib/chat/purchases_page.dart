@@ -663,12 +663,17 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
   }
 
   Future<void> _short(Map<String, dynamic> p) async {
-    final done = await showTkOpenSheet<bool>(context, (_) => _CameSheet.short(auth: _auth, purchase: p));
-    if (done != true || !mounted) return;
+    final done = await showNotAllCame(context, _auth, p);
+    if (!done || !mounted) return;
     showTkToast(context, 'Recorded, and the supplier is told');
     await _load();
   }
 }
+
+/// Not all came of a supplier's delivery: how many of each did. True once
+/// recorded.
+Future<bool> showNotAllCame(BuildContext context, Auth auth, Map<String, dynamic> purchase) async =>
+    await showTkOpenSheet<bool>(context, (_) => _CameSheet.short(auth: auth, purchase: purchase)) ?? false;
 
 /// How many of each line came: goods in on an order ([_CameSheet.new]), or
 /// their delivery counted again (Not all came, [_CameSheet.short]). One line
@@ -687,7 +692,7 @@ class _CameSheet extends StatefulWidget {
 class _CameSheetState extends State<_CameSheet> with TkSending {
   late final List<Map<String, dynamic>> _lines = _maps(widget.purchase['lines']);
   late final List<int> _n = [
-    for (final l in _lines) widget.short ? _int(l['delivered']) : (_int(l['quantity']) - _int(l['received'])).clamp(0, 1 << 31),
+    for (final l in _lines) widget.short ? _int(l['delivered'] ?? l['quantity']) : (_int(l['quantity']) - _int(l['received'])).clamp(0, 1 << 31),
   ];
   final _key = formKey();
 
@@ -727,16 +732,16 @@ class _CameSheetState extends State<_CameSheet> with TkSending {
     final p = widget.purchase;
     final problem = widget.short ? (_blank.isEmpty ? null : 'How many came is a whole number, like 20.') : receiveProblem([for (final n in _n) '$n']);
     String about(Map<String, dynamic> l) => widget.short
-        ? 'They delivered ${_int(l['delivered'])}'
+        ? 'They delivered ${_int(l['delivered'] ?? l['quantity'])}'
         : 'Ordered ${_many(_int(l['quantity']), l['unit'])}${_int(l['received']) > 0 ? ' · ${_int(l['received'])} came before' : ''}';
     // "1 bag short", or nothing when their count stands.
     String missing(int i) {
-      final less = widget.short ? _int(_lines[i]['delivered']) - _n[i] : 0;
+      final less = widget.short ? _int(_lines[i]['delivered'] ?? _lines[i]['quantity']) - _n[i] : 0;
       return less > 0 ? '${_many(less, _lines[i]['unit'])} short' : '';
     }
 
     Widget step(int i, {bool big = false}) => TkStepper(
-      label: widget.short ? '${_lines[i]['item']} (delivered ${_int(_lines[i]['delivered'])})' : '${_lines[i]['item']}: how many came',
+      label: widget.short ? '${_lines[i]['item']} (delivered ${_int(_lines[i]['delivered'] ?? _lines[i]['quantity'])})' : '${_lines[i]['item']}: how many came',
       what: _str(_lines[i]['item']),
       big: big,
       value: _n[i],

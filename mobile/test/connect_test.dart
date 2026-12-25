@@ -20,6 +20,8 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'pay_test.dart' show payment;
+import 'package:taskiem/kit/sheet.dart' show TkCta;
+import 'looks.dart';
 import 'support.dart';
 
 const _tok = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
@@ -214,25 +216,27 @@ void main() {
       final posted = await ask(t, '$_said\nConnect Paystack: $_link');
       await tapLink(t, _link);
       expect(opened, isEmpty, reason: 'a key is typed here, never in a browser or the chat');
-      expect(find.text("Connect Paystack to Ada's Kitchen"), findsOneWidget);
+      expect(find.text("Ada's Kitchen"), findsWidgets);
       await t.enterText(find.byType(EditableText).last, 'sk_test_1');
       await t.pump();
       expect(find.text('That is a test (practice) secret key, but you chose live (real money); copy the live (real money) secret key instead.'), findsOneWidget);
-      expect(find.bySemanticsLabel('Connect Paystack'), findsOneWidget);
+      expect(find.byWidgetPredicate((w) => w is TkCta && w.label == 'Connect Paystack'), findsOneWidget);
       await t.enterText(find.byType(EditableText).last, 'sk_live_bad');
       await t.pump();
-      await t.tap(find.bySemanticsLabel('Connect Paystack'));
+      await t.tap(find.bySemanticsLabel('Connect Paystack').last);
       await settle(t);
       expect(find.text('Paystack refused that key: check it and try again.'), findsOneWidget);
+      await looks(t, 'connect-key');
       await t.enterText(find.byType(EditableText).last, 'sk_live_good');
       await t.pump();
-      await t.tap(find.bySemanticsLabel('Connect Paystack'));
+      await t.tap(find.bySemanticsLabel('Connect Paystack').last);
       await settle(t);
       expect(posted.last, {
         'credentials': {'secret_key': 'sk_live_good'},
         'mode': 'live',
       });
       expect(find.text('Paystack is connected'), findsOneWidget);
+      await looks(t, 'connect-done');
       expect(find.text('https://taskiem.test/hooks/paystack/abc'), findsOneWidget);
       await t.tap(find.bySemanticsLabel('Done'));
       await t.pumpAndSettle();
@@ -250,7 +254,7 @@ void main() {
       await ask(t, 'Tap the button below to connect Google Sheets.\nConnect Google Sheets: $_link', oauth: true);
       await tapLink(t, _link);
       expect(opened, [Uri.parse(_link)]);
-      expect(find.textContaining('Connect Google Sheets to'), findsNothing);
+      expect(find.text('Connect Google Sheets'), findsNothing);
     });
 
     testWidgets('a payment the chat prepared: "Tap to check it and pay" is a link, and opens its Confirm page here', (t) async {

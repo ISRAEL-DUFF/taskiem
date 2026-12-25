@@ -186,6 +186,8 @@ void main() {
     await t.tap(find.text('Change'));
     await settle(t);
     expect(find.text('Change the expense'), findsOneWidget);
+    await t.pump(const Duration(milliseconds: 600));
+    await looks(t, 'expense-change');
     expect(find.text('Diesel (new)'), findsOneWidget);
     expect(find.text('Generator'), findsOneWidget);
     await t.tap(find.text('Fuel'));

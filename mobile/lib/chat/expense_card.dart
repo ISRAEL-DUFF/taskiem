@@ -14,9 +14,10 @@ import '../api/api.g.dart' show SaveChatExpenseRequest, ListSpendLabelsResponse;
 import '../app/auth.dart';
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show errorWords;
-import '../kit/mobile.dart' show TkFormSheet, TkRoute;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkRoute;
 import '../kit/modal.dart' show showTkToast;
-import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/sheet.dart' show TkKitField, TkPickBox;
 import '../theme/theme.dart';
 import 'cards.dart' show CardButton, CardPill;
 import 'invoice_match.dart' show channelWords, unmatchedPath;
@@ -212,7 +213,7 @@ class _ExpenseChatCardState extends State<ExpenseChatCard> {
   }
 
   Future<void> _change() async {
-    final c = await showTkSheet<ExpenseCardData>(context, (_) => ExpenseChangeSheet(auth: widget.auth, card: _now, was: widget.card, now: widget.now));
+    final c = await showTkOpenSheet<ExpenseCardData>(context, (_) => ExpenseChangeSheet(auth: widget.auth, card: _now, was: widget.card, now: widget.now));
     if (c != null && mounted) setState(() => _now = c);
   }
 
@@ -366,31 +367,44 @@ class _ExpenseChangeSheetState extends State<ExpenseChangeSheet> {
     final accounts = accountChoices(_known, _f.channel);
     final when = expenseWhen(_f.occurredAt, (widget.now ?? DateTime.now)());
     return TkFormSheet(
+      fit: true,
       title: 'Change the expense',
+      crumb: '${naira(widget.card.amountKobo)} · ${widget.was.what}',
       action: 'Done',
       onAction: () => Navigator.of(context).pop(_f),
       children: [
-        TkKitField(
-          label: 'Label',
-          field: false,
-          child: TkChoiceChips<int>(
-            label: 'Label',
-            chips: [for (var i = 0; i < labels.length; i++) (i, labels[i].id == null ? '${labels[i].name} (new)' : labels[i].name)],
-            on: on,
-            onPick: (i) => setState(() => _f = labels[i].id == null ? _f.copy(label: labels[i].name, clearLabelId: true) : _f.copy(label: labels[i].name, labelId: labels[i].id)),
-          ),
+        const SizedBox(height: 2),
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: 'Label',
+              field: false,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: TkChoiceChips<int>(
+                  label: 'Label',
+                  chips: [for (var i = 0; i < labels.length; i++) (i, labels[i].id == null ? '${labels[i].name} (new)' : labels[i].name)],
+                  on: on,
+                  onPick: (i) => setState(() => _f = labels[i].id == null ? _f.copy(label: labels[i].name, clearLabelId: true) : _f.copy(label: labels[i].name, labelId: labels[i].id)),
+                ),
+              ),
+            ),
+            TkKitField(
+              label: 'Paid from',
+              field: false,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: TkChoiceChips<String>(
+                  label: 'Paid from',
+                  chips: [for (final a in accounts) (a, accountName(a))],
+                  on: _f.channel,
+                  onPick: (a) => setState(() => _f = _f.copy(channel: a)),
+                ),
+              ),
+            ),
+            TkKitField(label: 'When', field: false, child: TkPickBox(label: 'When', shown: when, icon: 'b-calendar', onTap: () => unawaited(_day()))),
+          ],
         ),
-        TkKitField(
-          label: 'Paid from',
-          field: false,
-          child: TkChoiceChips<String>(
-            label: 'Paid from',
-            chips: [for (final a in accounts) (a, accountName(a))],
-            on: _f.channel,
-            onPick: (a) => setState(() => _f = _f.copy(channel: a)),
-          ),
-        ),
-        TkKitField(label: 'When', field: false, child: TkPickBox(label: 'When', shown: when, onTap: () => unawaited(_day()))),
       ],
     );
   }

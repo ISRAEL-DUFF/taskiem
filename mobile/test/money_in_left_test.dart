@@ -402,7 +402,7 @@ void main() {
     await t.ensureVisible(only);
     await t.tap(only);
     await t.pump();
-    await t.tap(find.text('Apply'));
+    await t.tap(find.textContaining(RegExp(r'^Show .*transactions?$')));
     await settle(t);
     expect(find.bySemanticsLabel('Remove Sales'), findsOneWidget);
     final f = const TxFilter().copy(sales: 'all');

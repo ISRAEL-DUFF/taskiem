@@ -168,6 +168,7 @@ void main() {
     await press(t, more);
     await press(t, find.text('A product'));
     expect(find.text('Jollof rice (big)'), findsNothing, reason: 'sizes are sent with their product');
+    await looks(t, 'send-a-product');
     await press(t, find.text('Jollof rice'));
     expect(sent.last['card'], {'type': 'product', 'item_id': 'i1'});
 
@@ -365,9 +366,11 @@ void main() {
     final more = find.bySemanticsLabel('Send an order, a pay link, a booking, a product or a file');
     await press(t, more);
     expect(find.text('A delivery'), findsOneWidget);
+    await looks(t, 'send-a-card');
     await press(t, find.text('An invoice'));
     expect(find.text('Invoice INV-0009'), findsNothing, reason: 'a draft is not for customers');
     expect(find.text('Tolu Ade · this customer'), findsOneWidget, reason: 'theirs first');
+    await looks(t, 'send-an-invoice');
     await press(t, find.text('Invoice INV-0007'));
     expect(sent.single['card'], {'type': 'invoice', 'invoice_id': 'inv7'});
     expect(find.text('Bad gateway'), findsOneWidget);

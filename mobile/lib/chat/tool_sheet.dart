@@ -4,15 +4,17 @@
 // tool's own (M6 selling, M7 orders, M8 money); a tool without one says it
 // is coming, as the panel's button did.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../kit/motion.dart';
 import '../kit/list.dart';
 import '../kit/modal.dart' show showComingSoon;
-import '../kit/open.dart' show TkOpen;
+import '../kit/open.dart' show TkInWords, TkOpenLine;
 import '../kit/sheet.dart';
-import '../kit/kit.dart';
+import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
 import 'sizes_forms.dart' show GroupForm;
 import 'bills_page.dart' show BillsPage;
@@ -23,11 +25,15 @@ import 'purchases_page.dart' show SuppliersPage;
 import 'price_lists_page.dart' show PriceListsPage;
 import 'stock_page.dart' show StockPage;
 import 'tools.dart';
-import 'products_page.dart' show ProductsPage;
+import 'products_page.dart' show ProductPhoto, ProductsPage, cataloguePhotos;
 import 'tools_panel.dart';
 import 'table_tool.dart' show TablesPage;
 import 'trade_orders_page.dart' show TradeOrdersPage;
-import '../kit/mobile.dart' show TkRoute;
+import 'words.dart' show CardTone;
+import '../kit/mobile.dart' show TkChips, TkListRow, TkRoute;
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_pay.dart' show TkTaskRing;
+import '../kit/open_settings.dart' show TkNotLoaded;
 
 /// A tool's "Open …": the page it leads to (tools.ts `page`), where the
 /// app has it as a screen; the rest say they are coming.
@@ -74,7 +80,7 @@ Future<void> showToolSheet(
   bool add = false,
 }) {
   tools.chats.prefs?.rememberTool(tool.key);
-  return showTkSheet<void>(
+  return showTkOpenSheet<void>(
     context,
     // Back from the list: the tools panel again (kit.tsx ToolSheet onTools).
     (_) => ToolSheet(tools: tools, tool: tool, chip: chip, onRow: onRow, detail: detail, footer: footer, openId: openId, onSaved: onSaved, onTools: tools.toggle, add: add),
@@ -102,11 +108,6 @@ class ToolHost {
 
 /// A product not sold in sizes and colours already (ChatTools.tsx plainItem).
 bool _plain(ToolRow r) => r.data != null && ((r.data!['choices'] as List?)?.length ?? 0) == 0 && r.data!['variant_of'] == null;
-
-/// The tools whose forms are drawn in the open look, as their pages are
-/// (docs/spec/mobile-app-look.md, "Products, stock, bookings and suppliers").
-/// An order to a supplier in a chat (PurchaseView) stays as it is.
-const _openForms = {'products', 'stock', 'services', 'prices'};
 
 class ToolSheet extends StatefulWidget {
   const ToolSheet({super.key, required this.tools, required this.tool, this.chip, this.onRow, this.detail, this.footer, this.openId, this.onSaved, this.onTools, this.add = false});
@@ -179,7 +180,23 @@ class _ToolSheetState extends State<ToolSheet> {
     super.initState();
     _search.addListener(() => setState(() {}));
     widget.tools.load([widget.tool], again: true);
+    if (_goods && widget.tools.can('storefront.manage')) unawaited(_readPhotos());
   }
+
+  /// Things sold: a photo (or the drawing of one) before each.
+  bool get _goods => widget.tool.key == 'products' || widget.tool.key == 'stock';
+  Map<String, String> _photos = const {};
+
+  Future<void> _readPhotos() async {
+    try {
+      final by = await cataloguePhotos(widget.tools.chats.auth.transport);
+      if (mounted) setState(() => _photos = by);
+    } on Object {
+      // The drawings stay.
+    }
+  }
+
+  Widget _art(ToolRow r) => ProductPhoto(transport: widget.tools.chats.auth.transport, name: r.name, photo: _photos[r.id], size: 46);
 
   @override
   void dispose() {
@@ -209,7 +226,7 @@ class _ToolSheetState extends State<ToolSheet> {
         final host = ToolHost(done: _done, back: () => setState(() => (_open = null, _adding = false)), canEdit: mayEdit(tool.key, c.can));
         final detail = open == null && !_adding ? null : widget.detail?.call(context, widget.tool, open, host);
         if ((open != null || _adding) && detail != null) {
-          final form = TkSheet(
+          return TkSheet(
             key: _sheet,
             // A row: its name, the tool's above; a new one: its Add's words.
             title: open?.name ?? add ?? title,
@@ -218,8 +235,6 @@ class _ToolSheetState extends State<ToolSheet> {
             overlay: _saved ? const TkSavedTick() : null,
             body: detail,
           );
-          // A form of the pages the open look has taken: in it too.
-          return _openForms.contains(tool.key) ? TkOpen(child: form) : form;
         }
         if (_grouping && list != null) {
           return TkSheet(
@@ -271,53 +286,46 @@ class _ToolSheetState extends State<ToolSheet> {
               : widget.footer ??
                     TkCta(
                       label: canAdd ? add : tool.more,
-                      icon: canAdd ? 'plus' : null,
+                      icon: canAdd ? 'b-plus' : null,
                       onTap: adds ? () => setState(() => _adding = true) : () => openToolPage(context, tool, c.chats.auth),
                     ),
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkSearchBox(controller: _search, hint: 'Search $name'),
+              TkSearchBox(controller: _search, hint: 'Search $name', margin: const EdgeInsets.fromLTRB(20, 2, 20, 6)),
               if (list != null && (tool.chips.isNotEmpty || categoryChips(list, _chip).isNotEmpty))
-                TkChipRow(
+                TkChips<String>(
+                  label: 'Show',
                   chips: [
-                    for (final ch in [...tool.chips, ...categoryChips(list, _chip)])
-                      (label: '${ch.label} · ${list.where((r) => r.tags.contains(ch.tag)).length}', tag: ch.tag),
+                    ('', 'All'),
+                    for (final ch in [...tool.chips, ...categoryChips(list, _chip)]) (ch.tag, '${ch.label} · ${list.where((r) => r.tags.contains(ch.tag)).length}'),
                   ],
-                  on: _chip,
-                  onPick: (tag) => setState(() => _chip = tag),
+                  on: _chip ?? '',
+                  onPick: (tag) => setState(() => _chip = tag.isEmpty ? null : tag),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                 ),
-              // Make one product with sizes and colours (Products, for those who
-              // may change them, with two plain items): `.tk-group-bar`.
-              if (tool.key == 'products' && mayEdit(tool.key, c.can) && (list ?? const []).where(_plain).length >= 2)
+              if (_picking)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: _picking
-                      ? Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                'Choose the items that are one product in sizes and colours.',
-                                style: tkText(size: 15, color: TkTheme.tokens(context).muted),
-                              ),
-                            ),
-                            TkSoftButton(
-                              label: 'Cancel',
-                              onTap: () => setState(() {
-                                _picking = false;
-                                _picked.clear();
-                              }),
-                            ),
-                          ],
-                        )
-                      : Align(
-                          alignment: Alignment.centerLeft,
-                          child: TkSoftButton(label: 'Make one product with sizes and colours', onTap: () => setState(() => _picking = true)),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text('Choose the items that are one product in sizes and colours.', style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted)),
                         ),
+                      ),
+                      const SizedBox(width: 14),
+                      TkInWords(
+                        label: 'Cancel',
+                        size: 15.5,
+                        onTap: () => setState(() {
+                          _picking = false;
+                          _picked.clear();
+                        }),
+                      ),
+                    ],
+                  ),
                 ),
               Expanded(child: _list(context, list, name)),
             ],
@@ -330,19 +338,9 @@ class _ToolSheetState extends State<ToolSheet> {
   Widget _list(BuildContext context, List<ToolRow>? list, String name) {
     final c = widget.tools;
     final tool = widget.tool;
-    // `.tk-sheet-list { padding: 0 12px }`
-    const pad = EdgeInsets.symmetric(horizontal: 12);
+    const pad = EdgeInsets.fromLTRB(16, 4, 16, 16);
     if (c.failed(tool)) {
-      return ListView(
-        padding: pad,
-        children: [
-          TkEmpty(
-            title: 'Your $name could not be loaded',
-            line: 'Check your connection, then try again.',
-            action: TkSoftButton(label: 'Try again', onTap: () => c.retry(tool)),
-          ),
-        ],
-      );
+      return ListView(padding: pad, children: [TkNotLoaded('Your $name could not be loaded', why: 'Check your connection, then try again.', onTry: () async => c.retry(tool))]);
     }
     if (list == null) {
       return ListView(padding: pad, children: [TkLoading(label: 'Loading $name…')]);
@@ -354,51 +352,119 @@ class _ToolSheetState extends State<ToolSheet> {
         children: [
           list.isEmpty
               ? TkEmpty(
-                  icon: tool.icon,
+                  mark: _marks[tool.key] ?? 'b-list',
+                  ring: true,
                   title: 'No $name yet',
                   line: tool.add != null ? '${tool.add} to put the first one here.' : '${tool.more} to add the first.',
                 )
-              : const TkEmpty(icon: 'search', title: 'Nothing matches', line: 'Try another word, or show all.'),
+              : const TkEmpty(mark: 'b-search', ring: true, title: 'Nothing matches', line: 'Try another word, or show all.'),
         ],
       );
     }
+    // Make one product with sizes and colours (Products, for those who may
+    // change them, with two plain items): over the list.
+    final groups = !_picking && tool.key == 'products' && mayEdit(tool.key, c.can) && list.where(_plain).length >= 2;
     // ChatTools.tsx `.tk-stagger`: the rows follow the sheet up as it
     // opens; ones scrolled to later are simply there.
     final listedAt = _listedAt ??= DateTime.now();
     final rising = DateTime.now().difference(listedAt) < const Duration(milliseconds: 300);
+    // The line under each row but the last starts at its words, as on a
+    // page (TkPanel): the list is long, so its rows are made as they show.
+    final inset = _goods || tool.rowIcon == null ? 66.0 : 56.0;
+    Widget lined(int i, Widget row) => i == shown.length - 1
+        ? row
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [row, Padding(padding: EdgeInsets.only(left: inset, right: 4), child: const TkOpenLine())],
+          );
+    final first = groups ? 1 : 0;
     return ListView.builder(
       padding: pad,
-      itemCount: shown.length + 1,
-      itemBuilder: (context, i) {
+      itemCount: shown.length + first + 1,
+      itemBuilder: (context, at) {
+        if (at < first) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkListRow(title: 'Make one product with sizes and colours', titleLines: 2, icon: 'b-box', accent: true, chevron: false, onTap: () => setState(() => _picking = true)),
+              const TkOpenLine(),
+            ],
+          );
+        }
+        final i = at - first;
         if (i == shown.length) {
           // The rest, for what the sheet does not do, after the list.
-          return Padding(padding: const EdgeInsets.only(top: 6), child: TkSheetMore(label: tool.more, onTap: () => openToolPage(context, tool, c.chats.auth)));
+          return Center(
+            child: TkInWords(label: tool.more, size: 16, room: const EdgeInsets.symmetric(horizontal: 14, vertical: 14), onTap: () => openToolPage(context, tool, c.chats.auth)),
+          );
         }
         final r = shown[i];
-        if (_picking) return _pickRow(context, r);
-        final row = TkRow(
-          name: r.name,
-          sub: r.sub,
-          letters: tool.rowIcon == null ? tileLetters(r.name) : null,
-          icon: tool.rowIcon,
-          pill: r.pill == null ? null : TkPill(r.pill!.text, tone: r.pill!.tone),
-          onTap: () => widget.detail?.call(context, widget.tool, r, ToolHost(done: _done, back: () {}, canEdit: false)) != null
-              ? setState(() => _open = r)
-              : widget.onRow != null
-              ? widget.onRow!(context, r)
-              : showComingSoon(context),
-        );
-        // The rows on one card (docs/spec/mobile-app-look.md, "The chat").
-        final carded = TkCardSlice(first: i == 0, last: i == shown.length - 1, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: row));
-        return rising ? TkIn.sheetRow(key: ValueKey('rise ${r.id}'), index: i, child: carded) : carded;
+        if (_picking) return lined(i, _pickRow(context, r));
+        return rising ? TkIn.sheetRow(key: ValueKey('rise ${r.id}'), index: i, child: lined(i, _row(context, r))) : lined(i, _row(context, r));
       },
     );
   }
 
-  /// `.tk-row.tk-pick`: a box to choose it; one sold in sizes already is
+  /// The mark over an empty list's words.
+  static const _marks = {
+    'products': 'b-tag',
+    'stock': 'b-box',
+    'services': 'b-calendar',
+    'prices': 'b-list',
+    'orders': 'b-bag',
+    'tables': 'b-table',
+    'purchases': 'b-truck',
+    'bills': 'b-receipt',
+    'invoices': 'b-receipt',
+    'money': 'b-cash',
+  };
+
+  Widget _row(BuildContext context, ToolRow r) {
+    final look = TkLook.of(context);
+    final tool = widget.tool;
+    final pill = r.pill;
+    void open() {
+      if (widget.detail?.call(context, tool, r, ToolHost(done: _done, back: () {}, canEdit: false)) != null) return setState(() => _open = r);
+      if (widget.onRow != null) return widget.onRow!(context, r);
+      showComingSoon(context);
+    }
+
+    // Goods: the price at the end, how many there are under the name.
+    if (_goods) {
+      final hidden = r.tags.contains('hidden');
+      final low = pill?.tone == CardTone.warn;
+      return TkListRow(
+        title: r.name,
+        titleLines: 2,
+        leading: _art(r),
+        sub: [if (!low) pill?.text ?? '', r.about ?? '', if (hidden) 'Hidden'].where((x) => x.isNotEmpty).join(' · '),
+        subStart: low ? pill!.text : null,
+        subStartColor: look.orangeInk,
+        subLines: 2,
+        amount: r.amount,
+        amountSub: r.amountSub,
+        chevron: false,
+        onTap: open,
+      );
+    }
+    return TkListRow(
+      title: r.name,
+      titleLines: 2,
+      sub: r.sub,
+      subLines: 3,
+      icon: tool.rowIcon == null ? null : _marks[tool.key],
+      iconColor: look.accent,
+      letters: tool.rowIcon == null ? r.name : null,
+      status: pill?.text,
+      statusTone: pill?.tone ?? CardTone.plain,
+      chevron: false,
+      onTap: open,
+    );
+  }
+
+  /// `.tk-row.tk-pick`: a tick to choose it; one sold in sizes already is
   /// shown, not to be chosen.
   Widget _pickRow(BuildContext context, ToolRow r) {
-    final t = TkTheme.tokens(context);
     final ok = _plain(r);
     final on = _picked.contains(r.id);
     return Semantics(
@@ -406,27 +472,16 @@ class _ToolSheetState extends State<ToolSheet> {
       enabled: ok,
       label: r.name,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: TkListRow(
+        title: r.name,
+        titleLines: 2,
+        sub: ok ? r.sub : 'Already sold in sizes and colours',
+        subLines: 2,
+        quiet: !ok,
+        leading: _art(r),
+        chevron: false,
+        trailing: ok ? TkTaskRing(done: on) : const SizedBox(width: 27),
         onTap: !ok ? null : () => setState(() => on ? _picked.remove(r.id) : _picked.add(r.id)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-          child: Row(
-            children: [
-              TkCheckbox(checked: on),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(r.name, style: tkText(size: 16, weight: 600, color: ok ? t.text : t.muted)),
-                    Text(ok ? r.sub : 'Already sold in sizes and colours', style: tkText(size: 14, color: t.muted)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

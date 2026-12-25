@@ -25,6 +25,8 @@ import 'guidelines.dart';
 import 'notify_test.dart' show PushServer, signedIn;
 import 'passkey_test.dart' show FakePasskeys;
 import 'looks.dart';
+import 'package:taskiem/kit/kit.dart' show TkAppLook;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'support.dart' show loadFonts;
 
 http.Response _json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json; charset=utf-8'});
@@ -118,7 +120,7 @@ void main() {
     server.answers['POST /v1/me/step-up/options'] = () => _json({'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.example', 'userVerification': 'required', 'timeout': 60000}});
     server.answers['POST /v1/approvals/r1/pay'] = () => _json({'status': 'approved'});
     final auth = _auth(server, {'passkey': true});
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ApproveSheet(a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: auth)));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkAppLook(child: TkOpen(child: ApproveSheet(a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: auth)))));
     await settle(t);
     // As drawn: the passkey asked for is the fingerprint on Approve.
     await t.tap(find.text('Approve').last);
@@ -132,7 +134,7 @@ void main() {
     await t.pump();
     passkeys = _NoPasskeys();
     server.calls.clear();
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ApproveSheet(key: const ValueKey('again'), a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: auth)));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkAppLook(child: TkOpen(child: ApproveSheet(key: const ValueKey('again'), a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: auth)))));
     await settle(t);
     // As drawn: the authenticator's code behind a link, until asked for.
     expect(find.text('Or a code from your authenticator app'), findsNothing);
@@ -171,7 +173,7 @@ void main() {
       passkeys = FakePasskeys();
       await expectLargeText(
         t,
-        TaskiemApp(mode: TkMode.light, home: ApproveSheet(a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: _auth(FakeServer(), {'passkey': true}))),
+        TaskiemApp(mode: TkMode.light, home: TkAppLook(child: TkOpen(child: ApproveSheet(a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: _auth(FakeServer(), {'passkey': true}))))),
       );
     });
 

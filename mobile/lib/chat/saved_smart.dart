@@ -445,8 +445,8 @@ Future<SavedPart?> pickSmartAccount(BuildContext context, {required String name,
     title: 'Which account for @$name?',
     choices: [for (final p in parts) (p.id, p.label.isEmpty ? p.title : p.label, p.hint.isEmpty ? '@${p.name}' : p.hint)],
     value: taken,
-    icon: taken == null ? 'b-bank' : null,
-    open: TkOpen.on(context),
+    faces: true,
+    open: true,
     status: {for (final p in parts) if (p.main) p.id: 'Main'},
   );
   return parts.where((p) => p.id == id).firstOrNull;

@@ -26,7 +26,6 @@ import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/kit/kit.dart';
-import 'package:taskiem/kit/list.dart' show TkRow;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/chats.dart';
@@ -36,6 +35,7 @@ import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/deal.dart';
 import 'package:taskiem/chat/customer.dart';
 import 'package:taskiem/chat/alerts.dart';
+import 'package:taskiem/chat/products_page.dart' show ProductPhoto;
 import 'package:taskiem/chat/taskiem.dart';
 import 'package:taskiem/chat/thread.dart';
 import 'package:taskiem/screens/sign_in.dart';
@@ -357,7 +357,7 @@ final screens = <String, Screen>{
       await _loaded(t);
       await t.tap(find.bySemanticsLabel(RegExp('^Products')));
       await _loaded(t);
-      await t.tap(find.byType(TkRow).first);
+      await t.tap(find.byType(ProductPhoto).first);
       await _loaded(t);
     },
   ),

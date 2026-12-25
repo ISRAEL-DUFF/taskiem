@@ -516,10 +516,12 @@ void main() {
     Finder inSheet(String label) => find.descendant(of: find.byType(TxFilterSheet), matching: find.bySemanticsLabel(label));
     await t.ensureVisible(inSheet('Not for an invoice'));
     await t.tap(inSheet('Not for an invoice'));
-    await t.ensureVisible(inSheet('A loan'));
-    await t.tap(inSheet('A loan'));
-    await t.pump();
-    await t.tap(find.text('Apply'));
+    await t.ensureVisible(find.descendant(of: find.byType(TxFilterSheet), matching: find.text('Anything')));
+    await t.tap(find.descendant(of: find.byType(TxFilterSheet), matching: find.text('Anything')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('A loan'));
+    await settle(t);
+    await t.tap(find.textContaining(RegExp(r'^Show .*transactions?$')));
     await settle(t);
     expect(s.sent.where((x) => x.startsWith('GET /v1/money/entries ')).last, 'GET /v1/money/entries movements=true&matched=explained&reason=loan');
     expect(find.bySemanticsLabel('Remove Not for an invoice'), findsOneWidget);

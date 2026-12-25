@@ -23,7 +23,14 @@ class ToolRow {
     this.words,
     this.data,
     this.link,
+    this.amount,
+    this.amountSub,
+    this.about,
   });
+
+  /// The open look: its price at the row's end, what the price is of (a
+  /// portion) under it, and what is left of [sub] without it.
+  final String? amount, amountSub, about;
 
   final String id;
   final String name;
@@ -47,7 +54,7 @@ class ToolRow {
   final String? link;
 
   ToolRow withPill(ToolPill? p) =>
-      ToolRow(id: id, name: name, sub: sub, pill: p, tags: tags, category: category, words: words, data: data, link: link);
+      ToolRow(id: id, name: name, sub: sub, pill: p, tags: tags, category: category, words: words, data: data, link: link, amount: amount, amountSub: amountSub, about: about);
 }
 
 class Tool {
@@ -170,6 +177,9 @@ List<ToolRow> stockRows(Object? data) {
           id: id,
           name: _str(it['name']),
           sub: hasSizes ? '${sizesWords(sizes)}${sizesLow > 0 ? ' · $sizesLow low' : ''} · $price' : price,
+          amount: kobo == null ? null : naira(kobo),
+          amountSub: kobo == null || unit.isEmpty ? null : 'a $unit',
+          about: [if (hasSizes) '${sizesWords(sizes)}${sizesLow > 0 ? ' · $sizesLow low' : ''}', if (kobo == null) 'No price yet'].join(' · '),
           pill: _stockPill(stock, low),
           tags: [if (low) 'low', if (it['available'] != true) 'hidden', if (category != null && category.isNotEmpty) categoryTag(category)],
           category: category,

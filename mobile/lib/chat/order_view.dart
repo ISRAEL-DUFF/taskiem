@@ -16,12 +16,15 @@ import 'order_decide.dart' show askDelivery, askTradeOrder;
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
 import '../kit/look.dart';
-import '../kit/mobile.dart' show TkHeadButton;
+import '../kit/mobile.dart' show TkHeadButton, TkListRow;
+import '../kit/open_money.dart' show TkSheetWords, TkWrong;
+import '../kit/open_school.dart' show TkPageFigure;
 import '../theme/look.dart';
 import 'composer.dart' show Pickers;
 import 'customer.dart' show phoneWords;
 import 'storefront_orders_page.dart' show groupedPhone;
 import 'attachments.dart' show PickedFile;
+import 'money_sheets.dart' show sheetFoot;
 import 'words.dart';
 import 'pick_problem.dart';
 
@@ -100,22 +103,6 @@ class OrderView extends StatelessWidget {
       : _TradeOrderView(auth: auth, order: order, onSaved: onSaved, canEdit: canEdit);
 }
 
-/// `.tk-foot-two`: side by side; with large text one under another.
-Widget _foot(BuildContext context, List<Widget> buttons) => TkSheetFoot(
-  child: buttons.length > 1 && MediaQuery.textScalerOf(context).scale(10) > 15
-      ? Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(height: 10), buttons[i]],
-          ],
-        )
-      : Row(
-          children: [
-            for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(width: 10), Expanded(child: buttons[i])],
-          ],
-        ),
-);
-
 class _TradeOrderView extends StatefulWidget {
   const _TradeOrderView({required this.auth, required this.order, required this.onSaved, required this.canEdit});
   final Auth auth;
@@ -185,57 +172,43 @@ class _TradeOrderViewState extends State<_TradeOrderView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          // The cards on the page's ground, as a phone's grouped sheet.
-          child: ColoredBox(
-            color: look.ground,
-            child: TkFormBody(
-              children: [
-                TkTopCard(
-                  semanticsLabel: 'The order',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TkEyebrow(status == 'received' ? 'New · answer them' : (tradeStatusWords[status] ?? status), color: ink, trailing: _ref),
-                      const SizedBox(height: 6),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 30)),
-                      ),
-                      Text('From ${_str(_o['buyer_name'])}', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-                      if (step != null) ...[
-                        const SizedBox(height: 14),
-                        TkSteps(steps: [for (final (i, s) in orderSteps.indexed) (label: s, when: '', done: i <= step)]),
-                      ],
-                    ],
-                  ),
-                ),
-                TkBill(
-                  lines: [
-                    for (final l in _maps(_o['lines']))
-                      (
-                        name: '${_int(l['quantity'])} × ${_str(l['item'])}',
-                        sub: '',
-                        under: null,
-                        amount: _int(l['price_kobo']) > 0 ? naira(_int(l['quantity']) * _int(l['price_kobo'])) : 'No price',
-                      ),
+          child: TkFormBody(
+            children: [
+              TkPageFigure(
+                semanticsLabel: 'The order',
+                label: status == 'received' ? 'New · answer them' : (tradeStatusWords[status] ?? status),
+                labelInk: ink,
+                end: _ref,
+                figure: naira(_int(_o['total_kobo'])),
+                line: 'From ${_str(_o['buyer_name'])}',
+                children: [
+                  if (step != null) ...[
+                    const SizedBox(height: 16),
+                    TkSteps(steps: [for (final (i, s) in orderSteps.indexed) (label: s, when: '', done: i <= step)]),
                   ],
-                  total: naira(_int(_o['total_kobo'])),
-                ),
-                if (note.isNotEmpty) Text('Their note: “$note”', style: tkText(size: 14, color: t.muted)),
-                if (_waits != null)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(_waits!, style: tkText(size: 14, weight: 600, color: t.text)),
-                  ),
-                if (_error != null) TkErrorBox(_error!),
-              ],
-            ),
+                ],
+              ),
+              TkBill(
+                lines: [
+                  for (final l in _maps(_o['lines']))
+                    (
+                      name: '${_int(l['quantity'])} × ${_str(l['item'])}',
+                      sub: '',
+                      under: null,
+                      amount: _int(l['price_kobo']) > 0 ? naira(_int(l['quantity']) * _int(l['price_kobo'])) : 'No price',
+                    ),
+                ],
+                total: naira(_int(_o['total_kobo'])),
+              ),
+              if (note.isNotEmpty) TkListRow(title: '“$note”', titleLines: 6, icon: 'b-chat', chevron: false),
+              if (_waits != null) Semantics(liveRegion: true, child: TkSheetWords(_waits!, loud: true)),
+              if (_error != null) TkWrong(_error!),
+            ],
           ),
         ),
         if (open)
-          _foot(context, [
-            TkGhostButton(label: 'Decline', onTap: _busy ? null : () => _act('decline')),
+          sheetFoot(context, [
+            TkGhostButton(label: 'Decline', danger: true, onTap: _busy ? null : () => _act('decline')),
             if (accept) TkCta(label: 'Accept', onTap: _busy || _waits != null ? null : () => _act('accept')),
           ]),
       ],

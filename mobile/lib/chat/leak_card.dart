@@ -14,15 +14,17 @@ import '../api/api.g.dart' show AssignMoneyLeakRequest, CloseMoneyLeakRequest, M
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords, nairaKobo;
 import '../kit/kit.dart' show TkTextButton;
-import '../kit/mobile.dart' show TkFormSheet, TkRoute;
-import '../kit/modal.dart' show showTkModalChoices, showTkToast;
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkRoute;
+import '../kit/modal.dart' show showTkToast;
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/sheet.dart' show TkKitField;
 import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
 import 'alerts.dart' show alertCardLook, alertTile;
 import 'approve.dart' show TkTextBox;
 import 'cards.dart' show CardButton;
 import 'expense_card.dart' show expenseWhen;
+import 'groups.dart' show pickOneOf;
 import 'money_page.dart' show MoneyLeaksPage, leakKindWords, leakStatus, plainSentence;
 import 'stock_page.dart' show feeInput;
 import 'words.dart' show naira;
@@ -202,7 +204,7 @@ class _LeakChatCardState extends State<LeakChatCard> {
   });
 
   Future<void> _recovered() async {
-    final got = await showTkSheet<({int kobo, String note})>(context, (_) => LeakRecoveredSheet(card: _now));
+    final got = await showTkOpenSheet<({int kobo, String note})>(context, (_) => LeakRecoveredSheet(card: _now));
     if (got != null && mounted) await _close('recovered', recovered: got.kobo, note: got.note);
   }
 
@@ -233,11 +235,14 @@ class _LeakChatCardState extends State<LeakChatCard> {
     if (people.isEmpty && me?.id != null) people = [(id: me!.id!, name: (me.name ?? '').isNotEmpty ? me.name! : (me.email ?? ''))];
     if (!mounted) return;
     final now = _now.assignedTo ?? '';
-    final v = await showTkModalChoices(
+    final v = await pickOneOf(
       context,
       title: 'Assign to',
       value: now,
-      choices: [('', 'No one'), for (final c in people) (c.id, c.id == me?.id ? 'Me (${c.name})' : c.name)],
+      open: true,
+      faces: true,
+      icons: const {'': 'b-person'},
+      choices: [('', 'No one', ''), for (final c in people) (c.id, c.name, c.id == me?.id ? 'You' : '')],
     );
     if (v == null || v == now || !mounted) return;
     final name = people.where((c) => c.id == v).map((c) => c.name).firstOrNull ?? 'a member';
@@ -420,6 +425,8 @@ class _LeakRecoveredSheetState extends State<LeakRecoveredSheet> {
   Widget build(BuildContext context) {
     final problem = _tried ? _problem : null;
     return TkFormSheet(
+      fit: true,
+      secondUnder: true,
       title: 'Recovered',
       crumb: '${naira(widget.card.amountKobo)} · ${leakKindWords(widget.card.kind)}',
       action: 'Close the leak',
@@ -431,12 +438,17 @@ class _LeakRecoveredSheetState extends State<LeakRecoveredSheet> {
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkKitField(
-          label: 'How much came back?',
-          error: problem,
-          child: TkTextBox(controller: _amount, money: true),
+        const SizedBox(height: 2),
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: 'How much came back?',
+              error: problem,
+              child: TkTextBox(controller: _amount, money: true, prefix: '₦', figure: 31),
+            ),
+            TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, lines: 2, max: 500, hint: 'Such as: they refunded the difference')),
+          ],
         ),
-        TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, lines: 2, max: 500)),
       ],
     );
   }

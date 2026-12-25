@@ -27,7 +27,7 @@ import '../kit/look.dart';
 import '../kit/modal.dart' show openOrSay;
 import '../kit/open.dart';
 import '../kit/polling.dart';
-import '../kit/sheet.dart' show TkSheet, showTkSheet;
+import '../kit/sheet.dart' show TkSheet;
 import 'menu_card.dart' show MenuCard, MenuMessage, catalogueOf, formOf, runActionHere;
 import '../theme/theme.dart';
 import 'alerts.dart' show subjectWords;
@@ -43,6 +43,7 @@ import 'wallet_page.dart' show WalletPage;
 import 'words.dart' show naira;
 import 'form_request.dart' show FormRequestScreen, sendKeptFormAnswers;
 import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkScreen, TkSection, tkAmountFits, tkInitials;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../theme/look.dart';
 import 'taskiem.dart' show appPageOf, openAppPage;
 import 'products_page.dart' show ProductsPage;
@@ -510,17 +511,19 @@ class _TodayTabState extends State<_Today> with Polling {
     final topics = await catalogueOf(_auth).catchError((Object _) => <ChatTopic>[]);
     final t = topics.where((x) => x.id == topic).firstOrNull;
     if (t == null || !mounted) return;
-    await showTkSheet<void>(
+    await showTkOpenSheet<void>(
       context,
       (sheet) => TkSheet(
+        fit: true,
         title: t.name,
+        crumb: 'What would you like to do?',
         body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Products: the list itself first, then what is done to them.
-              if (topic == 'products' && _auth.can('table.read'))
+              if (topic == 'products' && _auth.can('table.read')) ...[
                 TkListRow(
                   title: 'Your products',
                   sub: 'Search them, see every price',
@@ -530,11 +533,16 @@ class _TodayTabState extends State<_Today> with Polling {
                     unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => ProductsPage(auth: _auth, backLabel: 'Back to Today'))));
                   },
                 ),
+                const Padding(padding: EdgeInsets.only(left: 56, right: 4), child: TkOpenLine()),
+              ],
               MenuCard(
                 auth: _auth,
                 menu: MenuMessage(topic: topic),
                 open: true,
                 head: false,
+                shortcuts: true,
+                sheet: true,
+                onTopics: () => Navigator.of(sheet).pop(),
                 onAct: (a) {
                   Navigator.of(sheet).pop();
                   unawaited(runActionHere(context, _auth, a.id, a.title, null));
@@ -573,7 +581,7 @@ class _TodayTabState extends State<_Today> with Polling {
   Future<void> _approve(Map<String, dynamic> a) async {
     final ap = Approval.fromJson(a);
     final card = ChatAlert(at: ap.requestedAt, key: 'approval:${ap.runId}:${ap.stepId}', kind: 'approval', line: ap.workflow, title: ap.stepName, approval: ap);
-    final done = await showTkSheet<bool>(context, (_) => ApproveSheet(a: card, decision: 'approved', auth: _auth));
+    final done = await showTkOpenSheet<bool>(context, (_) => ApproveSheet(a: card, decision: 'approved', auth: _auth));
     if (done == true) await _load();
   }
 

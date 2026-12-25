@@ -189,7 +189,7 @@ void main() {
     await settle(t);
     await t.tap(find.text('Assign to'));
     await settle(t);
-    await t.tap(find.text('Me (Ada Obi)'));
+    await t.tap(find.text('Ada Obi'));
     await settle(t);
     expect(api.sent('POST', '/v1/money/leaks/l1/assign').single, {'member': 'u1'});
     expect(find.text('Assigned to you'), findsOneWidget);

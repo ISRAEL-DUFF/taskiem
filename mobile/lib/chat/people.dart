@@ -213,13 +213,18 @@ const peopleReportReasons = [('spam', 'Spam'), ('scam', 'A scam or fraud'), ('ab
 /// [peopleReportReasons]), what happened, and to agree to what is sent;
 /// [more] under it.
 class PeopleReportFields extends StatelessWidget {
-  const PeopleReportFields({super.key, required this.reason, required this.onReason, required this.note, required this.agree, required this.agreed, required this.onAgree, this.more = const []});
+  const PeopleReportFields({super.key, required this.reason, required this.onReason, required this.note, this.agree = '', this.agreed = false, this.onAgree, this.reasons = peopleReportReasons, this.max = 1000, this.more = const []});
   final String? reason;
   final ValueChanged<String> onReason;
   final TextEditingController note;
+  /// What they agree to send with it; empty where nothing more is sent.
   final String agree;
   final bool agreed;
-  final VoidCallback onAgree;
+  final VoidCallback? onAgree;
+
+  /// Why, as (what is sent, the words); how long the note may be.
+  final List<(String, String)> reasons;
+  final int max;
   final List<Widget> more;
 
   @override
@@ -229,12 +234,11 @@ class PeopleReportFields extends StatelessWidget {
       TkSection(
         title: 'Why',
         inset: 12,
-        children: [for (final (k, words) in peopleReportReasons) TkPickRow(title: words, on: reason == k, ring: true, onTap: () => onReason(k))],
+        children: [for (final (k, words) in reasons) TkPickRow(title: words, on: reason == k, ring: true, onTap: () => onReason(k))],
       ),
       const SizedBox(height: 14),
-      TkFormGroup(children: [TkKitField(label: 'What happened', child: TkTextBox(controller: note, lines: 3, max: 1000, hint: 'Optional'))]),
-      const SizedBox(height: 6),
-      TkAgree(agree, on: agreed, onTap: onAgree),
+      TkFormGroup(children: [TkKitField(label: 'What happened', child: TkTextBox(controller: note, lines: 3, max: max, hint: 'Optional'))]),
+      if (agree.isNotEmpty) ...[const SizedBox(height: 6), TkAgree(agree, on: agreed, onTap: onAgree ?? () {})],
       ...more,
     ],
   );

@@ -401,17 +401,26 @@ void main() {
     expect(api.sent('DELETE', '/v1/me/chats/c1/block'), hasLength(1));
     expect(find.byType(EditableText), findsOneWidget);
 
+    // The toast that said it was unblocked goes first.
+    await t.pump(const Duration(seconds: 6));
     await menu('Report Mama’s Kitchen');
     await press(t, find.text('Send report'));
     expect(find.text('Choose why you are reporting them.'), findsOneWidget);
     await press(t, find.text('A scam or fraud'));
     await press(t, find.text('Send report'));
     expect(find.textContaining('Agree to send the last 20 messages'), findsOneWidget);
+    await looks(t, 'chat-report');
     expect(api.sent('POST', '/v1/me/chats/c1/report'), isEmpty, reason: 'nothing sent without consent');
     await press(t, find.textContaining('Send the last 20 messages of this chat'));
     await press(t, find.text('Send report'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/report').single), {'reason': 'scam', 'consent': true});
     expect(find.textContaining('Taskiem’s moderators will look at this conversation'), findsOneWidget);
+    await looks(t, 'chat-reported');
+    // Blocking them is a tap away, asked first.
+    await press(t, find.text('Block Mama’s Kitchen'));
+    expect(find.text('Block Mama’s Kitchen?'), findsOneWidget);
+    await press(t, find.text('Block').last);
+    expect(api.sent('POST', '/v1/me/chats/c1/block'), hasLength(2));
     await drain(t);
   });
 

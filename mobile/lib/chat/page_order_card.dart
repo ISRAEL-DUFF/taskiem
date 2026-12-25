@@ -25,7 +25,6 @@ import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart' show TkRoute, tkInitials;
 import '../kit/modal.dart' show openOrSay, showTkToast;
 import '../kit/open_money.dart' show showTkOpenSheet;
-import '../kit/sheet.dart' show showTkSheet;
 import '../kit/tap_area.dart' show TapArea;
 import '../theme/theme.dart';
 import 'alerts.dart' show alertCardLook;
@@ -396,7 +395,7 @@ class _PageOrderChatCardState extends State<PageOrderChatCard> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final done = await showTkSheet<bool>(context, (_) => ApproveSheet(a: _asAlert, decision: decision, auth: widget.auth));
+      final done = await showTkOpenSheet<bool>(context, (_) => ApproveSheet(a: _asAlert, decision: decision, auth: widget.auth));
       if (done == true) await _again();
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);

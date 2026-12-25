@@ -22,6 +22,7 @@ import '../kit/kit.dart';
 import '../kit/modal.dart';
 import 'groups.dart' show askSure;
 import '../kit/mobile.dart' show afterSlideIn, tkInitials;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart';
@@ -50,7 +51,7 @@ import 'purchases_page.dart' show openPurchase;
 import 'statement_page.dart' show openStatement;
 import 'tool_forms.dart' show toolDetail;
 import '../app/store.dart' show KeptOut;
-import '../kit/sheet.dart' show TkCta, TkSheet, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkSheet;
 import 'composer.dart';
 import 'edits.dart';
 import 'sell_sheet.dart' show showHandoverSheet, showSellSheet;
@@ -1310,10 +1311,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Future<void> _invoiceThem() async {
     final d = widget.data;
     _tools.close();
-    await showTkSheet<void>(
+    await showTkOpenSheet<void>(
       context,
       (sheet) => TkSheet(
         title: 'Invoice ${d.conv.name}',
+        fit: true,
         body: InvoiceAdd(
           auth: d.chats.auth,
           to: (name: d.conv.name, key: 'link:${d.conv.business}'),

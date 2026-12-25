@@ -8,16 +8,19 @@ import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../api/transport.dart';
-import '../kit/kit.dart';
 import '../kit/list.dart';
+import '../kit/look.dart' show TkBill, TkSteps;
+import '../kit/mobile.dart' show TkListRow;
+import '../kit/open.dart' show tkStandOut;
+import '../kit/open_money.dart' show TkSheetWords, TkWrong, tkOnLine;
 import 'groups.dart' show askSure;
 import '../kit/sheet.dart';
+import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
-import 'approve.dart' show TkTextBox;
-import 'cards.dart' show CardProgress;
+import 'purchases_page.dart' show showNotAllCame;
 import 'tools.dart' show purchaseState;
 import 'treat_line.dart';
-import 'words.dart' show naira, orderSteps;
+import 'words.dart' show CardTone, naira, orderSteps;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -57,7 +60,7 @@ class PurchaseView extends StatefulWidget {
   State<PurchaseView> createState() => _PurchaseViewState();
 }
 
-enum _Mode { none, confirm, short }
+enum _Mode { none, confirm }
 
 class _PurchaseViewState extends State<PurchaseView> {
   Map<String, dynamic> get _p => widget.purchase;
@@ -67,16 +70,10 @@ class _PurchaseViewState extends State<PurchaseView> {
   _Mode _mode = _Mode.none;
   final Map<int, Treat> _chosen = {};
   late final TreatChoices _choices = TreatChoices(widget.auth);
-  late final List<TextEditingController> _counts = [
-    for (final l in _maps(_p['lines'])) TextEditingController(text: '${_int(l['delivered'] ?? l['quantity'])}'),
-  ];
 
   @override
   void initState() {
     super.initState();
-    for (final c in _counts) {
-      c.addListener(() => setState(() {}));
-    }
     _choices.addListener(_changed);
   }
 
@@ -87,9 +84,6 @@ class _PurchaseViewState extends State<PurchaseView> {
   @override
   void dispose() {
     _choices.removeListener(_changed);
-    for (final c in _counts) {
-      c.dispose();
-    }
     super.dispose();
   }
 
@@ -149,6 +143,7 @@ class _PurchaseViewState extends State<PurchaseView> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     final can = widget.auth.can;
     final manage = can('storefront.manage');
     final receive = can('table.edit');
@@ -167,31 +162,35 @@ class _PurchaseViewState extends State<PurchaseView> {
         : _int(_p['total_kobo']);
     final ordered = _maps(_p['lines']);
     final delivered = DateTime.tryParse(_p['delivered_at'] as String? ?? '')?.toLocal();
-    Widget note(String s) => Text(s, style: tkText(size: 14, color: t.muted));
-    final back = TkGhostButton(label: 'Not now', onTap: _busy ? null : () => setState(() => (_mode = _Mode.none, _error = null)));
-    Widget cta(String label, VoidCallback? onTap) => TkCta(label: label, onTap: onTap);
-
-    final buttons = <Widget>[
-      if (_mode == _Mode.confirm) ...[
-        back,
-        cta('Confirm the order', _busy || !_choices.ready || [for (var i = 0; i < ordered.length; i++) _chosen[i] ?? Treat.ofLine(ordered[i], _choices)].any((x) => !x.ready)
+    // Under the one button, in words: the other things it may do.
+    final Widget? main;
+    final others = <Widget>[];
+    if (_mode == _Mode.confirm) {
+      main = TkCta(
+        label: _busy ? 'Confirming…' : 'Confirm the order',
+        onTap: _busy || !_choices.ready || [for (var i = 0; i < ordered.length; i++) _chosen[i] ?? Treat.ofLine(ordered[i], _choices)].any((x) => !x.ready)
             ? null
-            : () => _confirm(ordered)),
-      ] else if (_mode == _Mode.short) ...[
-        back,
-        cta('Tell $_supplier', _busy || _counts.any((c) => c.text.isEmpty)
-            ? null
-            : () => _act('not-all-came', 'Told $_supplier what came of $_ref', {'counts': [for (final c in _counts) int.parse(c.text)]})),
-      ] else ...[
-        if (manage && steps.confirmProposed) cta('Confirm their quote', _busy ? null : _confirmMode),
-        if (manage && steps.acceptChange) cta('Accept the change', _busy ? null : () => _act('accept-change', 'Accepted the change to $_ref')),
-        if (receive && delivery) ...[
-          TkGhostButton(label: 'Not all came', onTap: _busy ? null : () => setState(() => _mode = _Mode.short)),
-          cta('All came', _busy ? null : () => _act('all-came', 'All of $_ref came')),
-        ],
-        if (manage && steps.cancel && !delivery)
+            : () => _confirm(ordered),
+      );
+      others.add(TkGhostButton(label: 'Not now', onTap: _busy ? null : () => setState(() => (_mode = _Mode.none, _error = null))));
+    } else {
+      final reorder = widget.onReorder != null && !delivery;
+      main = manage && steps.confirmProposed
+          ? TkCta(label: 'Confirm their quote', onTap: _busy ? null : _confirmMode)
+          : manage && steps.acceptChange
+          ? TkCta(label: 'Accept the change', onTap: _busy ? null : () => _act('accept-change', 'Accepted the change to $_ref'))
+          : receive && delivery
+          ? TkCta(label: 'All came', onTap: _busy ? null : () => _act('all-came', 'All of $_ref came'))
+          : reorder
+          ? TkCta(label: 'Reorder', onTap: () => widget.onReorder!(_p))
+          : null;
+      if (receive && delivery) others.add(TkGhostButton(label: 'Not all came', onTap: _busy ? null : _short));
+      if (reorder && (steps.confirmProposed || steps.acceptChange)) others.add(TkGhostButton(label: 'Reorder', onTap: () => widget.onReorder!(_p)));
+      if (manage && steps.cancel && !delivery) {
+        others.add(
           TkGhostButton(
-            label: steps.confirmProposed ? 'Decline' : 'Cancel',
+            label: steps.confirmProposed ? 'Decline' : 'Cancel the order',
+            danger: true,
             onTap: _busy
                 ? null
                 : () async {
@@ -199,42 +198,77 @@ class _PurchaseViewState extends State<PurchaseView> {
                     if (yes) await _act('cancel', 'Cancelled $_ref');
                   },
           ),
-        if (widget.onReorder != null && !delivery)
-          steps.confirmProposed || steps.acceptChange
-              ? TkGhostButton(label: 'Reorder', onTap: () => widget.onReorder!(_p))
-              : cta('Reorder', () => widget.onReorder!(_p)),
-      ],
-    ];
+        );
+      }
+    }
+    final quiet = tkText(size: 14, lineHeight: 1.4, color: t.muted);
+    const struck = TextStyle(decoration: TextDecoration.lineThrough);
+    final note = _p['seller_note'] as String? ?? '';
 
     return TkSheetStep(
       open: _mode != _Mode.none,
       onBack: () => setState(() => (_mode = _Mode.none, _error = null)),
       child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: TkFormBody(
-            children: [
-              Row(
-                children: [
-                  Expanded(child: Text(_supplier, style: tkText(size: 14, color: t.muted))),
-                  const SizedBox(width: 8),
-                  TkPill(st.word, tone: st.tone),
-                ],
-              ),
-              if (st.step != null) CardProgress(steps: orderSteps, step: st.step!),
-              if (steps.acceptChange)
-                note('$_supplier changed it${(_p['counter'] as String? ?? '').isNotEmpty ? ': “${_p['counter']}”' : ''}. It comes to ${naira(total)} now, from ${naira(_int(_p['total_kobo']))}.'),
-              if (_mode == _Mode.none)
-                TkLines([
-                  for (final l in lines)
-                    ('${_int(l['quantity'])} × ${l['item'] ?? ''}', _int(l['cost_kobo']) != 0 ? naira(_int(l['quantity']) * _int(l['cost_kobo'])) : 'No price'),
-                  if (fee > 0) (zone.isEmpty ? 'Delivery' : 'Delivery · $zone', naira(fee)),
-                  ('Total', naira(total)),
-                ]),
-              if (_mode == _Mode.none && pickupPlace.isNotEmpty) note('Pick up from $pickupPlace'),
-              if (_mode == _Mode.confirm)
-                if (!_choices.ready)
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: TkFormBody(
+              children: [
+                tkOnLine(
+                  Text.rich(
+                    TextSpan(
+                      text: '$_supplier · ',
+                      children: [
+                        TextSpan(
+                          text: st.word,
+                          style: tkStandOut(st.tone == CardTone.danger ? look.redInk : st.tone == CardTone.warn ? look.orangeInk : look.accent),
+                        ),
+                      ],
+                    ),
+                    style: tkText(size: 15, lineHeight: 1.4, color: t.muted),
+                  ),
+                ),
+                if (st.step != null) tkOnLine(TkSteps(steps: [for (final (i, s) in orderSteps.indexed) (label: s, when: '', done: i <= st.step!)])),
+                if (steps.acceptChange)
+                  TkSheetWords('$_supplier changed it${(_p['counter'] as String? ?? '').isNotEmpty ? ': “${_p['counter']}”' : ''}. It comes to ${naira(total)} now, from ${naira(_int(_p['total_kobo']))}.'),
+                if (_mode == _Mode.none) ...[
+                  TkBill(
+                    lines: [
+                      for (final (i, l) in lines.indexed)
+                        () {
+                          final n = _int(l['quantity']);
+                          final each = _int(l['cost_kobo']);
+                          // Their change: what it was, struck through.
+                          final was = identical(lines, change) ? ordered.where((o) => o['item_id'] == l['item_id'] && l['item_id'] != null).firstOrNull ?? (ordered.length == change.length ? ordered[i] : null) : null;
+                          final fewer = was != null && _int(was['quantity']) != n;
+                          final dearer = was != null && _int(was['cost_kobo']) != each;
+                          return (
+                            name: '$n × ${l['item'] ?? ''}',
+                            sub: '',
+                            under: each == 0
+                                ? null
+                                : Text.rich(
+                                    TextSpan(
+                                      children: [
+                                        if (fewer) ...[TextSpan(text: '${_int(was['quantity'])}', style: struck), TextSpan(text: ' $n · ', style: tkStandOut(look.orangeInk))],
+                                        if (dearer) TextSpan(text: naira(_int(was['cost_kobo'])), style: struck),
+                                        TextSpan(text: '${dearer ? ' ' : ''}${naira(each)} each', style: dearer ? tkStandOut(look.orangeInk) : null),
+                                      ],
+                                    ),
+                                    semanticsLabel: '${fewer ? 'not ${_int(was['quantity'])}, $n · ' : ''}${dearer ? 'not ${naira(_int(was['cost_kobo']))}, ' : ''}${naira(each)} each',
+                                    style: quiet,
+                                  ),
+                            amount: each != 0 ? naira(n * each) : 'No price',
+                          );
+                        }(),
+                      if (fee > 0) (name: zone.isEmpty ? 'Delivery' : 'Delivery · $zone', sub: '', under: null, amount: naira(fee)),
+                    ],
+                    total: naira(total),
+                  ),
+                  if (pickupPlace.isNotEmpty) TkListRow(title: 'Pick up from $pickupPlace', titleLines: 3, icon: 'b-pin', chevron: false),
+                  if (note.isNotEmpty) TkListRow(title: '“$note”', titleLines: 6, icon: 'b-chat', chevron: false),
+                  if (delivered != null) TkSheetWords('Delivered ${delivered.day} ${_months[delivered.month - 1]}'),
+                ] else if (!_choices.ready)
                   const TkLoading(rows: 2, label: 'Loading your stock items and labels…')
                 else
                   for (var i = 0; i < ordered.length; i++)
@@ -249,42 +283,37 @@ class _PurchaseViewState extends State<PurchaseView> {
                       asked: ordered[i]['unconfirmed'] == true,
                       onChanged: _busy ? null : (v) => setState(() => _chosen[i] = v),
                     ),
-              if (_mode == _Mode.short) ...[
-                note('How many of each came? $_supplier is told, and agrees the count or talks to you.'),
-                for (var i = 0; i < ordered.length; i++)
-                  TkKitField(
-                    label: '${ordered[i]['item'] ?? ''}: of ${_int(ordered[i]['quantity'])}',
-                    child: TkTextBox(controller: _counts[i], height: 50, size: 16, hint: '0', digits: 6),
-                  ),
+                if (_error != null) TkWrong(_error!),
               ],
-              if ((_p['seller_note'] as String? ?? '').isNotEmpty && _mode == _Mode.none) note('Their note: “${_p['seller_note']}”'),
-              if (delivered != null && _mode == _Mode.none) note('Delivered ${delivered.day} ${_months[delivered.month - 1]}'),
-              if (_error != null) TkErrorBox(_error!),
-            ],
+            ),
           ),
-        ),
-        if (buttons.isNotEmpty)
-          TkSheetFoot(
-            // `.tk-foot-two`: side by side, as the web; with large text one
-            // under another, the whole width, so each keeps its words.
-            child: buttons.length > 1 && MediaQuery.textScalerOf(context).scale(10) > 15
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(height: 10), buttons[i]],
-                    ],
-                  )
-                : Row(
-                    children: [
-                      for (var i = 0; i < buttons.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 10),
-                        Expanded(child: buttons[i]),
-                      ],
-                    ],
-                  ),
-          ),
-      ],
-    ),
+          if (main != null || others.isNotEmpty)
+            TkSheetFoot(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ?main,
+                  if (others.isNotEmpty) ...[
+                    if (main != null) const SizedBox(height: 6),
+                    // Side by side; with large text one under another, so
+                    // each keeps its words.
+                    if (others.length > 1 && MediaQuery.textScalerOf(context).scale(10) <= 13)
+                      Row(children: [for (final o in others) Expanded(child: o)])
+                    else
+                      ...others,
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
     );
+  }
+
+  /// How many of each came, in a sheet over this one.
+  Future<void> _short() async {
+    final done = await showNotAllCame(context, widget.auth, _p);
+    if (done && mounted) widget.onSaved('Told $_supplier what came of $_ref');
   }
 }

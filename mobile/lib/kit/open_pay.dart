@@ -527,8 +527,11 @@ class TkPaidInto extends StatelessWidget {
 /// Whose it is, in words large in a sheet (an account's name), with a line
 /// under.
 class TkSheetName extends StatelessWidget {
-  const TkSheetName(this.name, {super.key, this.line = ''});
+  const TkSheetName(this.name, {super.key, this.line = '', this.size = 22});
   final String name, line;
+
+  /// Larger where it is what the sheet is about (Busy till 15:30).
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -538,7 +541,7 @@ class TkSheetName extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(name, style: tkOpenType(name, size: 22, lineHeight: 1.25, color: t.text)),
+            Text(name, style: tkOpenType(name, size: size, lineHeight: 1.25, color: t.text)),
             if (line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(line, style: tkText(size: 15, lineHeight: 1.4, color: t.muted))),
           ],
         ),

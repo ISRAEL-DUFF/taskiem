@@ -17,6 +17,7 @@ import 'package:taskiem/chat/taskiem.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 void main() {
@@ -77,6 +78,7 @@ void main() {
     await settle(t);
     expect(find.text('Tools'), findsNothing, reason: 'the panel put away');
     expect(find.textContaining(RegExp(r'^Products.*34$'), findRichText: true), findsOneWidget, reason: 'the count by the title');
+    await looks(t, 'tool-products');
     expect(find.text('Afang soup and fufu'), findsOneWidget);
     // Low stock: its five.
     await t.tap(find.bySemanticsLabel('Low stock · 5'));
@@ -254,8 +256,10 @@ void main() {
     await t.pump();
     await t.tap(find.bySemanticsLabel('Afang soup and fufu'));
     await t.pump();
+    await looks(t, 'tool-choose-sizes');
     await t.tap(find.bySemanticsLabel('Make one product of 2'));
     await settle(t);
+    await looks(t, 'tool-make-one');
     expect(find.text('These 2 become one product’s sizes and colours. Each keeps its own stock, history and price.'), findsOneWidget);
   });
 }

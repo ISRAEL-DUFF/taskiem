@@ -386,6 +386,8 @@ void main() {
     await t.pump();
     await t.tap(find.descendant(of: menu, matching: find.text('Sales')));
     await settle(t);
+    await t.pump(const Duration(milliseconds: 600)); // the sheet arrives
+    await looks(t, 'today-topic');
     expect(find.byType(TkSheet), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp(r"^Today's sales\. ")));
     await settle(t);
