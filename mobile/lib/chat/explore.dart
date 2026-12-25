@@ -23,8 +23,10 @@ import '../app/openers.dart';
 import '../app/store.dart' show LocalStore, keepMediaBytes, keptMedia;
 import '../kit/filters.dart';
 import '../kit/kit.dart';
-import '../kit/mobile.dart' show tkPush;
+import '../kit/forms.dart' show TkSwitch;
+import '../kit/mobile.dart' show TkListRow, TkSection, tkPush;
 import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine;
+import '../kit/open_money.dart' show TkGoes;
 import '../kit/open_settings.dart' show TkMiddleWords;
 import '../kit/modal.dart';
 import '../kit/round_actions.dart';
@@ -283,18 +285,28 @@ Future<void> showExplore(BuildContext context, {required ChatsData chats, requir
   );
 }
 
-class ExploreScreen extends StatefulWidget {
+class ExploreScreen extends StatelessWidget {
   const ExploreScreen({super.key, required this.chats, required this.onOpen});
   final ChatsData chats;
 
   /// A linked business's conversation, opened in Explore's place.
   final ValueChanged<LinkConversation> onOpen;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<ExploreScreen> createState() => _ExploreScreenState();
+  Widget build(BuildContext context) => TkOpen(child: _Explore(chats: chats, onOpen: onOpen));
 }
 
-class _ExploreScreenState extends State<ExploreScreen> {
+class _Explore extends StatefulWidget {
+  const _Explore({required this.chats, required this.onOpen});
+  final ChatsData chats;
+  final ValueChanged<LinkConversation> onOpen;
+
+  @override
+  State<_Explore> createState() => _ExploreState();
+}
+
+class _ExploreState extends State<_Explore> {
   final _q = TextEditingController();
   late final _pictures = _Pictures(widget.chats.auth.transport);
   ExploreResult? _start;
@@ -369,7 +381,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final h = _market;
     if (h == null || (h.rows.isEmpty && h.book.isEmpty)) return const [];
     return [
-      marketTiles(context, first: businessTiles, onPick: (k) => _openMarket(category: k)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+        child: marketTiles(context, first: businessTiles, onPick: (k) => _openMarket(category: k)),
+      ),
       for (final r in h.rows) ...marketRow(context, _reader, title: r.name, items: r.items, onSeeAll: () => _openMarket(category: 'wholesale')),
       if (h.book.isNotEmpty)
         ...marketRow(
@@ -449,6 +464,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       choices: [for (final c in s.categoryList) (key: c.key, name: c.name, count: c.n)],
       chosen: {..._cats},
       look: categoryLook,
+      open: true,
     );
     if (picked != null && mounted) unawaited(_choose(picked));
   }
@@ -838,8 +854,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
-  /// The start page (§2.1): the first section the data has as cards (Near
-  /// you; Across Nigeria in its place; else the first), the rest as rows
+  /// Lets other businesses find us, then asks what we sell.
+  Future<void> _beFound() async {
+    await _run(() async {
+      await d.auth.transport.send('PUT', '/v1/link-settings', body: {'findable': true});
+      await d.load();
+      return 'Other businesses can find you';
+    });
+    if (mounted && d.linkSettings?.findableNow == true) await askCategories(context, d.auth.transport);
+  }
+
+  /// Nothing where we looked: look anywhere.
+  Widget _anywhereWords() => TkInWords(label: 'Look anywhere in Nigeria', size: 16, onTap: () => unawaited(_lookIn(const FindWhere.anywhere())));
+
+  /// Whether a business is where the page looks ("Yaba", "Yaba, Lagos").
+  bool _here(ExploreCard c) {
+    List<String> parts(String a) => [for (final p in a.toLowerCase().split(',')) if (p.trim().isNotEmpty) p.trim()];
+    final a = parts(c.area ?? ''), b = parts(_whereName);
+    if (_where.anywhere || a.isEmpty || b.isEmpty || a.first != b.first) return false;
+    return a.length < 2 || b.length < 2 || a[1] == b[1];
+  }
+
+  /// The start page (§2.1): the first section the data has as covers (Near
+  /// you; Across Nigeria in its place; else the first), Featured too, the rest as rows
   /// under their names, each business once.
   List<Widget> _sections(BuildContext context, ExploreResult s) {
     final none = s.near.isEmpty && s.acrossCards.isEmpty && s.fresh.isEmpty && s.delivery.isEmpty && s.featuredCards.isEmpty && s.trustedCards.isEmpty && s.popularCards.isEmpty;
@@ -847,26 +884,27 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final out = <Widget>[];
     if (none) {
       final ls = d.linkSettings;
+      final profile = Openers.businessProfile;
+      out.add(const FindEmpty(mark: 'b-store', title: 'No other business can be found yet', words: 'They show here as they choose to be found. You can be the first.'));
       out.add(
-        FindEmpty(
-          words: 'No other business can be found yet: businesses appear here once they choose to be found. Be one of the first, so suppliers and customers find you.',
-          actions: [
-            if (d.manage && ls != null && !ls.findableNow)
-              _Pill(
-                label: 'Let other businesses find me',
-                onTap: _busy
-                    ? null
-                    : () async {
-                        await _run(() async {
-                          await d.auth.transport.send('PUT', '/v1/link-settings', body: {'findable': true});
-                          await d.load();
-                          return 'Other businesses can find you';
-                        });
-                        if (mounted && d.linkSettings?.findableNow == true) await askCategories(this.context, d.auth.transport);
-                      },
-              ),
-            if (Openers.businessProfile != null) TkLink(label: 'Your business in Explore', bold: true, onTap: () => Openers.businessProfile!(context)),
-          ],
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TkSection(
+            inset: 56,
+            children: [
+              if (d.manage && ls != null && !ls.findableNow)
+                TkListRow(
+                  title: 'Let other businesses find me',
+                  titleLines: 2,
+                  sub: 'Your name, what you sell and your area',
+                  subLines: 3,
+                  icon: 'b-eye',
+                  trailing: TkSwitch(label: 'Let other businesses find me', on: false, onChanged: _busy ? null : (_) => unawaited(_beFound())),
+                ),
+              if (profile != null)
+                TkListRow(title: 'Your business in Explore', titleLines: 2, sub: 'What they see of you', subLines: 2, icon: 'b-store', trailing: const TkGoes(), onTap: () => profile(context)),
+            ],
+          ),
         ),
       );
     }
@@ -874,8 +912,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (asked != null && s.near.isEmpty && !none) {
       out.add(
         FindEmpty(
-          words: 'No business in $asked can be found yet. Try Anywhere in Nigeria.',
-          actions: [TkLink(label: 'Anywhere in Nigeria', bold: true, onTap: () => unawaited(_lookIn(const FindWhere.anywhere())))],
+          mark: 'b-pin',
+          title: 'No business in $asked can be found yet',
+          words: 'Look further, or try another place.',
+          actions: [_anywhereWords()],
         ),
       );
     }
@@ -911,9 +951,26 @@ class _ExploreScreenState extends State<ExploreScreen> {
         onMore: _busy ? null : () => _more(section),
       );
       out.add(head);
-      out.add(i == 0 ? FindCarousel(label: '$title businesses', items: [for (final c in cards) _biz(c, trusted)]) : FindRows(items: [for (final c in cards) _biz(c, trusted)]));
+      out.add(i == 0 || section == 'featured' ? FindCarousel(label: '$title businesses', items: [for (final c in cards) _biz(c, trusted)]) : FindRows(items: [for (final c in cards) _biz(c, trusted)]));
     }
     return out;
+  }
+
+  /// Over what a search found: how many, Clear (when filters are on too)
+  /// and Filters.
+  Widget _foundBar(BuildContext context, int n) {
+    final on = _cats.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: Row(
+        children: [
+          Expanded(child: n == 0 ? const SizedBox.shrink() : Semantics(liveRegion: true, child: Text('$n found', style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted)))),
+          if (on > 0) ...[TkInWords(label: 'Clear', semantics: 'Clear the search and filters', size: 15, onTap: _clear), const SizedBox(width: 14)],
+          if (_start?.categoryList.isNotEmpty ?? false)
+            TkInWords(label: on == 0 ? 'Filters' : 'Filters $on', semantics: on == 0 ? 'Filters: all categories' : 'Filters, $on on', icon: 'b-filter', worded: true, size: 15, onTap: _openFilters),
+        ],
+      ),
+    );
   }
 
   Widget _page(BuildContext context) {
@@ -924,13 +981,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final start = typed.isEmpty && _cats.isEmpty && s != null;
     final body = <Widget>[
       if (start) ..._marketRows(context),
-      if (s != null)
+      // A search: how many it found and Filters over them, below.
+      if (s != null && typed.isEmpty)
         FindChips(
           categories: [for (final c in s.categoryList) (c.key, c.name)],
           on: {..._cats},
           onPick: (k) => unawaited(_choose(k == null ? const {} : (_cats.contains(k) ? ({..._cats}..remove(k)) : {..._cats, k}))),
           onFilters: s.categoryList.isEmpty ? null : _openFilters,
-          onClear: _cats.isEmpty && typed.isEmpty ? null : _clear,
+          onClear: _cats.isEmpty ? null : _clear,
         ),
       if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: TkErrorBox(_error!)),
     ];
@@ -939,46 +997,67 @@ class _ExploreScreenState extends State<ExploreScreen> {
         body.add(Semantics(label: 'Searching businesses…', child: const SizedBox(height: 120)));
       } else if (results.blind != null) {
         final b = results.blind!;
-        body.add(const SizedBox(height: 8));
-        body.add(
-          FindRow(
-            b: FindBiz(
-              id: 'blind',
-              name: 'Send a link request to ${b.shown}',
-              what: blindRowLine(b.kind),
-              category: 'blind',
-              action: !d.manage
-                  ? null
-                  : _blindSent == typed
-                  ? Text('Request sent', style: tkText(size: 13, weight: 600, color: TkTheme.tokens(context).muted))
-                  : _Pill(label: 'Send request', onTap: _busy ? null : () => _blind(b.shown)),
-            ),
-          ),
-        );
-      } else if (_inChosen(results.results).isEmpty) {
+        final sent = _blindSent == typed;
         body.add(
           FindEmpty(
-            words: _cats.isEmpty
-                ? 'No business found for “$typed”. Only businesses that chose to be found are listed.'
-                : 'No business found for “$typed” in ${categoriesWords([for (final k in _cats) _categoryName(k)])}. Try other words or fewer filters. Only businesses that chose to be found are listed.',
+            mark: sent ? 'b-check' : (b.kind == 'phone' ? 'b-phone' : 'b-link'),
+            title: sent ? 'Request sent' : 'Ask ${b.shown} to link?',
+            words: blindRowLine(b.kind),
           ),
         );
+        if (!d.manage) {
+          body.add(Center(child: Text('An owner or admin can connect.', textAlign: TextAlign.center, style: tkHint(TkTheme.tokens(context)))));
+        } else if (!sent) {
+          body.add(Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TkCta(label: _busy ? 'Sending…' : 'Send request', onTap: _busy ? null : () => _blind(b.shown))));
+        }
       } else {
-        body.add(const SizedBox(height: 8));
-        body.add(Semantics(container: true, label: 'Businesses found', explicitChildNodes: true, child: FindRows(items: [for (final c in _inChosen(results.results)) _biz(c, trusted)])));
+        final found = _inChosen(results.results);
+        if (found.isNotEmpty || _cats.isNotEmpty) body.add(_foundBar(context, found.length));
+        if (found.isEmpty) {
+          body.add(
+            FindEmpty(
+              mark: 'b-search',
+              title: 'No business found for “$typed”',
+              words: _cats.isNotEmpty
+                  ? 'Not in ${categoriesWords([for (final k in _cats) _categoryName(k)])}. Try other words or fewer filters.'
+                  : _where.anywhere || _whereName.isEmpty
+                  ? 'Try another word.'
+                  : 'Try another word, or look further than $_whereName.',
+              actions: [if (!_where.anywhere) _anywhereWords()],
+            ),
+          );
+        } else {
+          body.add(Semantics(container: true, label: 'Businesses found', explicitChildNodes: true, child: FindRows(items: [for (final c in found) _biz(c, trusted)])));
+        }
       }
     } else if (s == null) {
       body.add(Semantics(label: 'Loading businesses…', child: const SizedBox(height: 120)));
     } else if (_cats.isNotEmpty) {
       final r = _inCategory;
       final name = categoriesWords([for (final k in _cats) _categoryName(k)]);
-      body.add(FindSectionHead(title: name, more: (r?.moreInCategory ?? false) ? 'Show more' : null, moreSaid: 'Show more businesses in $name', onMore: _busy ? null : () => _more('category')));
       if (r == null) {
         body.add(Semantics(label: 'Loading $name…', child: const SizedBox(height: 120)));
       } else if (r.categoryCards.isEmpty) {
-        body.add(FindEmpty(words: 'No business in $name can be found yet. Businesses choose their categories in Your business in Explore. Try fewer filters.'));
+        body.add(FindEmpty(mark: 'b-store', title: 'No business in $name can be found yet', words: 'Businesses choose their categories in Your business in Explore. Try fewer filters.'));
       } else {
-        body.add(Semantics(container: true, label: name, explicitChildNodes: true, child: FindRows(items: [for (final c in r.categoryCards) _biz(c, trusted)])));
+        // Those where we look as covers, the rest of the country as rows.
+        final here = [for (final c in r.categoryCards) if (_here(c)) c];
+        final rest = [for (final c in r.categoryCards) if (!_here(c)) c];
+        Widget head(String title, {int? count, bool last = false}) => FindSectionHead(
+          title: title,
+          count: count,
+          more: last && r.moreInCategory ? 'Show more' : null,
+          moreSaid: 'Show more businesses in $name',
+          onMore: _busy ? null : () => _more('category'),
+        );
+        if (here.isNotEmpty) {
+          body.add(head('In $_whereName', count: r.moreInCategory ? null : here.length, last: rest.isEmpty));
+          body.add(Semantics(container: true, label: '$name in $_whereName', explicitChildNodes: true, child: FindCarousel(label: '$name businesses', items: [for (final c in here) _biz(c, trusted)])));
+        }
+        if (rest.isNotEmpty) {
+          body.add(head('Across Nigeria', last: true));
+          body.add(Semantics(container: true, label: name, explicitChildNodes: true, child: FindRows(items: [for (final c in rest) _biz(c, trusted)])));
+        }
       }
     } else {
       body.addAll(_sections(context, s));
@@ -1004,6 +1083,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           controller: _q,
           label: 'Search businesses',
           hint: 'A name, or what they sell',
+          clears: true,
           // Where to look: near us (our own area), anywhere, or an area.
           area: s == null && _where.near ? null : where,
           areaLabel: where.isEmpty ? 'Choose where to look' : 'Looking in $where. Change where to look',
@@ -1086,6 +1166,9 @@ Widget? exploreAction(
   VoidCallback? onWithdraw,
   ValueChanged<String>? onAnswer,
 }) {
+  // On Find a business the words themselves; the card over a chat keeps
+  // its pills.
+  if (TkOpen.on(context)) return _wordsAction(context, c, offer: offer, manage: manage, busy: busy, canWithdraw: canWithdraw, onConnect: onConnect, onMessage: onMessage, onWithdraw: onWithdraw, onAnswer: onAnswer);
   final t = TkTheme.tokens(context);
   final pill = CardPillWords;
   Widget? act;
@@ -1158,6 +1241,35 @@ Widget? exploreAction(
           : pill('Asked you', lime: true, t: t);
   }
   return act;
+}
+
+Widget? _wordsAction(
+  BuildContext context,
+  ExploreCard c, {
+  required String? offer,
+  required bool manage,
+  required bool busy,
+  required bool canWithdraw,
+  required VoidCallback onConnect,
+  required VoidCallback onMessage,
+  VoidCallback? onWithdraw,
+  ValueChanged<String>? onAnswer,
+}) {
+  Widget words(String label, String said, VoidCallback? tap, {bool quiet = false}) => TkInWords(label: label, semantics: said, size: 15.5, quiet: quiet, flush: true, onTap: busy && label != 'Message' ? null : tap);
+  Widget state(String s) => Text(s, style: tkText(size: 14.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted));
+  Widget two(Widget a, Widget b) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [a, b]);
+  return switch (offer) {
+    'connect' => manage ? words('Connect', 'Connect with ${c.name}', onConnect) : state('Not linked'),
+    'requested' => manage && canWithdraw ? two(state('Requested'), words('Withdraw', 'Withdraw request to ${c.name}', onWithdraw)) : state('Requested'),
+    'message' => words('Message', 'Message ${c.name}', onMessage),
+    'asked' => manage && onAnswer != null
+        ? two(
+            words('Accept', "Accept ${c.name}'s request to link", () => onAnswer('accept')),
+            Padding(padding: const EdgeInsets.only(top: 10), child: words('Not now', 'Not now: say no to ${c.name}', () => onAnswer('decline'), quiet: true)),
+          )
+        : state('Asked you'),
+    _ => null,
+  };
 }
 
 /// Explore.tsx Card.

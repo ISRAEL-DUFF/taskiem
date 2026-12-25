@@ -121,11 +121,11 @@ void main() {
     await t.tap(find.text('Use my location'));
     await settle(t);
     expect(places.asked, 1);
-    expect(find.text('Read by your phone, to within 12 m'), findsOneWidget);
+    expect(find.text('To within 12 m'), findsOneWidget);
     await t.tap(find.text('Take a photo'));
     await settle(t);
     expect(photos, 1);
-    expect(find.text('Taken with your camera now'), findsOneWidget);
+    expect(find.text('Taken with your camera'), findsOneWidget);
     await looks(t, 'form-request');
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
@@ -146,8 +146,8 @@ void main() {
     final o = await open(t);
     await t.tap(find.text('Use my location'));
     await settle(t);
-    expect(find.text('Your location was not read'), findsOneWidget);
-    await t.tap(find.text('Settings'));
+    expect(find.text('Your phone would not say where it is'), findsOneWidget);
+    await t.tap(find.text('Turn it on in Settings'));
     await settle(t);
     expect(places.settings, [PlaceProblem.refusedForever]);
     await t.tap(find.bySemanticsLabel('I can’t answer Proof'));

@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/kit/open.dart';
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/form_request.dart';
 import 'package:taskiem/chat/made_tools.dart';
@@ -98,7 +99,7 @@ void main() {
       },
     );
     final tool = MadeTool.fromJson(_visit);
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MadeToolSheet(auth: auth, tool: tool)));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkOpen(child: MadeToolSheet(auth: auth, tool: tool))));
     await settle(t);
     // Nothing is asked of the phone before the tap; each says why.
     expect(places.asked, 0);
@@ -111,10 +112,10 @@ void main() {
     await t.tap(find.text('Use my location'));
     await settle(t);
     expect(places.asked, 1);
-    expect(find.text('Read by your phone, to within 12 m'), findsOneWidget);
+    expect(find.text('To within 12 m'), findsOneWidget);
     await t.tap(find.text('Take a photo'));
     await settle(t);
-    expect(find.text('Taken with your camera now'), findsOneWidget);
+    expect(find.text('Taken with your camera'), findsOneWidget);
     await t.tap(find.text('Sign on the screen'));
     await settle(t);
     await signPad(t);
@@ -158,7 +159,7 @@ void main() {
     await settle(t);
     await t.tap(find.text('Use my location'));
     await settle(t);
-    expect(find.text('You said you can’t answer this'), findsOneWidget);
+    expect(find.text('Your phone would not say where it is'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('I can’t answer Proof'));
     await settle(t);
     await t.tap(find.text('Run it'));

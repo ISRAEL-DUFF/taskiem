@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'forms.dart' show TkSwitch;
 import 'icon.dart' show TkIcon;
 import 'kit.dart' show TkPress;
 import 'look.dart' show TkSplitBar;
@@ -308,6 +309,192 @@ class TkSheetGroup extends StatelessWidget {
         child: Semantics(header: true, child: Text(title, style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: TkTheme.tokens(context).muted))),
       ),
       TkPanel(inset: inset, children: children),
+    ],
+  );
+}
+
+/// What the phone is asked for (where it is, a photo, a code, a signature):
+/// its [label], what to press in words beside its [icon], why under it, and
+/// Can't at its end; once it is [answered], what came with a tick (or its
+/// [picture]) and how to do it again; [trouble]: in amber, why it did not
+/// go, and what puts it right under that.
+class TkPhoneAsks extends StatelessWidget {
+  const TkPhoneAsks({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.act,
+    this.why = '',
+    this.answered = '',
+    this.line = '',
+    this.picture,
+    this.cant = false,
+    this.needed = false,
+    this.trouble = '',
+    this.fix,
+    this.onFix,
+    required this.onAct,
+    required this.onCant,
+  });
+  final String label, icon, act, why;
+
+  /// What came, and a line under it (To within 12 m); '' until it is.
+  final String answered, line;
+  final Widget? picture;
+
+  /// They said they can't.
+  final bool cant;
+
+  /// Send was pressed without it.
+  final bool needed;
+
+  /// Why the phone did not answer ([line] says more).
+  final String trouble;
+  final String? fix;
+  final VoidCallback? onFix;
+  final VoidCallback? onAct, onCant;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final said = answered.isNotEmpty || cant;
+    final act = TkInWords(label: this.act, semantics: '${this.act}: $label', size: said ? 15.5 : 17, flush: large || !said, room: const EdgeInsets.symmetric(vertical: 13), onTap: onAct);
+    final cannot = TkInWords(label: 'Can’t', semantics: 'I can’t answer $label', size: 15.5, quiet: true, flush: large || trouble.isNotEmpty, room: const EdgeInsets.symmetric(vertical: 13), onTap: onCant);
+    Widget words(String title, String sub) => MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: tkText(size: 16, weight: 500, lineHeight: 1.35, color: t.text)),
+          if (sub.isNotEmpty) Text(sub, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+        ],
+      ),
+    );
+    final Widget body;
+    if (trouble.isNotEmpty) {
+      body = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 28, child: Center(child: TkIcon(icon, size: 24, stroke: 1.8, color: look.orangeInk))),
+          const SizedBox(width: 20),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(liveRegion: true, child: words(trouble, line)),
+                Wrap(
+                  spacing: 24,
+                  children: [
+                    if (fix case final f?) TkInWords(label: f, size: 15.5, flush: true, room: const EdgeInsets.symmetric(vertical: 13), onTap: onFix),
+                    TkInWords(label: this.act, semantics: '${this.act}: $label', size: 15.5, flush: true, room: const EdgeInsets.symmetric(vertical: 13), onTap: onAct),
+                    cannot,
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    } else if (said) {
+      final mark = Container(
+        width: 44,
+        height: 44,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: cant ? t.muted.withValues(alpha: 0.12) : tkMarkGround(context)),
+        child: TkIcon(cant ? 'b-minus' : 'b-check', size: 21, stroke: 2.2, color: cant ? t.muted : look.accent),
+      );
+      body = Row(
+        children: [
+          if (picture != null && !cant) picture! else ExcludeSemantics(child: mark),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                words(cant ? 'You said you can’t' : answered, cant ? '' : line),
+                if (large) Align(alignment: Alignment.centerLeft, child: act),
+              ],
+            ),
+          ),
+          if (!large) ...[const SizedBox(width: 12), act],
+        ],
+      );
+    } else {
+      body = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: SizedBox(width: 28, child: Center(child: ExcludeSemantics(child: TkIcon(icon, size: 24, stroke: 1.8, duo: true, color: look.accent)))),
+          ),
+          const SizedBox(width: 20),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Align(alignment: Alignment.centerLeft, child: act)),
+                    if (!large) cannot,
+                  ],
+                ),
+                if (why.isNotEmpty) Transform.translate(offset: const Offset(0, -9), child: Text(why, style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted))),
+                if (large) Align(alignment: Alignment.centerLeft, child: cannot),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+          if (said || trouble.isNotEmpty) const SizedBox(height: 8),
+          body,
+          if (said && trouble.isEmpty) const SizedBox(height: 8),
+          if (needed) Text('Answer this, or say you can’t', style: tkText(size: 13.5, weight: 600, lineHeight: 1.4, color: t.danger)),
+        ],
+      ),
+    );
+  }
+}
+
+/// A picture that was just made (a photo, a signature), small, at the start
+/// of its line; a signature keeps its paper.
+class TkMadePicture extends StatelessWidget {
+  const TkMadePicture(this.image, {super.key, required this.says, this.paper = false});
+  final ImageProvider image;
+  final String says;
+  final bool paper;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(12),
+    child: ColoredBox(
+      color: paper ? TkPine.white : TkTheme.tokens(context).muted.withValues(alpha: 0.14),
+      child: Image(image: image, width: paper ? 64 : 56, height: paper ? 40 : 56, fit: paper ? BoxFit.contain : BoxFit.cover, semanticLabel: says, errorBuilder: (_, _, _) => SizedBox(width: paper ? 64 : 56, height: paper ? 40 : 56)),
+    ),
+  );
+}
+
+/// Yes or no, as a switch at the end of its question.
+class TkYesNo extends StatelessWidget {
+  const TkYesNo(this.label, {super.key, required this.on, required this.onChanged});
+  final String label;
+  final bool on;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(child: Text(label, style: tkText(size: 16.5, weight: 500, lineHeight: 1.35, color: TkTheme.tokens(context).text))),
+      const SizedBox(width: 14),
+      TkSwitch(label: label, on: on, onChanged: onChanged),
     ],
   );
 }

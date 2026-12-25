@@ -21,6 +21,7 @@ import '../kit/list.dart';
 import '../kit/look.dart' show tkTabular;
 import '../kit/mobile.dart' show TkListRow, TkPanel, TkSection;
 import '../kit/modal.dart';
+import '../kit/open_money.dart' show TkGoes, showTkOpenSheet;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -45,7 +46,7 @@ import 'words.dart';
 /// The tools button: what a customer can do with the business.
 Future<void> showMyChatTools(BuildContext context, MyChatData d) async {
   final tools = <CustomerTool>[];
-  final pick = await showTkSheet<String>(context, (_) => _ToolsSheet(d: d, tools: tools));
+  final pick = await showTkOpenSheet<String>(context, (_) => _ToolsSheet(d: d, tools: tools));
   if (pick == null || !context.mounted) return;
   if (pick.startsWith('tool:')) {
     final tool = tools.where((t) => 'tool:${t.command}' == pick).firstOrNull;
@@ -92,39 +93,38 @@ class _ToolsSheetState extends State<_ToolsSheet> {
   @override
   Widget build(BuildContext context) {
     final name = widget.d.name;
-    final look = TkLook.of(context);
-    Widget row(String key, String icon, Color colour, String title, String sub) => TkListRow(
+    Widget row(String key, String icon, String title, String sub) => TkListRow(
       title: title,
+      titleLines: 2,
       sub: sub,
+      subLines: 2,
       icon: icon,
-      square: colour,
+      trailing: const TkGoes(),
       onTap: () => Navigator.of(context).pop(key),
     );
-    // As the chat's tools are drawn: each on its accent's square, the rows
-    // on one card on the sheet's ground.
-    return TkAppLook(
-      child: TkSheet(
-        title: 'With $name',
-        lead: ChatAvatar(name: name, size: 38, letterSize: 13),
-        crumb: 'Order, book and pay here in the chat',
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-          children: [
-            TkSection(
-              inset: 56,
-              children: [
-                row('shop', 'b-store', look.lime, 'Their shop', 'What they sell, at their shop’s prices'),
-                row('book', 'b-calendar', look.violet, 'Book', 'Their services and free times'),
-                row('orders', 'b-box', look.teal, 'Your orders with them', 'What you ordered and booked here'),
-                row('pay', 'b-card', look.orange, 'Pay', 'What’s due on your orders'),
-              ],
-            ),
-            if (widget.tools.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              TheirToolsSection(tools: widget.tools, onPick: (t) => Navigator.of(context).pop('tool:${t.command}')),
+    return TkSheet(
+      title: name,
+      lead: ChatAvatar(name: name, size: 56, letterSize: 19),
+      sub: 'Order, book and pay here in the chat',
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.fromLTRB(16, 6, 16, 18 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          TkPanel(
+            inset: 56,
+            children: [
+              row('shop', 'b-store', 'Their shop', 'What they sell, at their shop’s prices'),
+              row('book', 'b-calendar', 'Book', 'Their services and free times'),
+              row('orders', 'b-box', 'Your orders with them', 'What you ordered and booked here'),
+              row('pay', 'b-card', 'Pay', 'What’s due on your orders'),
             ],
+          ),
+          if (widget.tools.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            TheirToolsSection(tools: widget.tools, onPick: (t) => Navigator.of(context).pop('tool:${t.command}')),
           ],
-        ),
+        ],
       ),
     );
   }

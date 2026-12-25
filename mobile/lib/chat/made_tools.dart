@@ -8,6 +8,7 @@
 // a card, a list).
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
@@ -18,9 +19,14 @@ import '../app/links.dart' show openInBrowser;
 import '../app/passkey.dart';
 import '../kit/forms.dart' show TkSwitch, errorWords, nairaKobo;
 import '../kit/icon.dart' show TkIcon;
+import '../kit/list.dart' show TkEmpty;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkSheetWords, showTkOpenSheet;
+import '../kit/open_pages.dart';
+import '../kit/open_saved.dart' show TkShownFact, showTkActs;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/kit.dart';
-import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/sheet.dart';
@@ -34,7 +40,7 @@ import 'code_scanner.dart';
 import 'form_request.dart' show formPlaceFinder, takeFormPhoto;
 import 'people_place.dart' show PlaceProblem, PlaceRefused, placeProblemWords;
 import 'signature_pad.dart' show Signed, signOnScreen;
-import 'groups.dart' show pickAction, pickOneOf;
+import 'groups.dart' show pickOneOf;
 import 'saved_fill.dart';
 import 'words.dart';
 
@@ -368,6 +374,10 @@ class _FormValues {
   final photos = <String, ({List<int> bytes, String name})>{};
   final signed = <String, Signed>{};
 
+  /// Why the phone would not say where it is, until it is asked again or
+  /// they say they can't.
+  final trouble = <String, PlaceProblem>{};
+
   /// Whether a device field holds an answer, a refusal included.
   bool answered(SchemaField f) => read.containsKey(f.name) || photos.containsKey(f.name) || signed.containsKey(f.name);
 
@@ -375,6 +385,7 @@ class _FormValues {
   void cannot(SchemaField f) {
     photos.remove(f.name);
     signed.remove(f.name);
+    trouble.remove(f.name);
     read[f.name] = {'state': 'refused', 'reason': 'I cannot answer this here'};
   }
 
@@ -383,9 +394,9 @@ class _FormValues {
   final picked = <String, Object?>{};
 
   /// Values read from words (POST /v1/tools/{command}/read) into the
-  /// fields they name; those that fit no field left out. How many filled.
-  int fill(Map<String, dynamic> values) {
-    var n = 0;
+  /// fields they name; those that fit no field left out. The filled ones.
+  List<String> fill(Map<String, dynamic> values) {
+    final n = <String>[];
     for (final f in fields) {
       if (!values.containsKey(f.name)) continue;
       final v = values[f.name];
@@ -393,22 +404,22 @@ class _FormValues {
         case 'yes_no':
           if (v is bool) {
             picked[f.name] = v;
-            n++;
+            n.add(f.label);
           }
         case 'choice':
           final c = f.choices.where((c) => '$c' == '$v').firstOrNull;
           if (c != null) {
             picked[f.name] = c;
-            n++;
+            n.add(f.label);
           }
         case 'choices':
           if (v is List) {
             picked[f.name] = [for (final c in f.choices) if (v.any((x) => '$x' == '$c')) c];
-            n++;
+            n.add(f.label);
           }
         case 'text' || 'long' || 'number' || 'money' || 'scan':
           boxes[f.name]!.text = v is Map ? '${v['text'] ?? ''}' : _shown(v);
-          n++;
+          n.add(f.label);
       }
     }
     return n;
@@ -519,63 +530,59 @@ class _SchemaForm extends StatelessWidget {
     final cant = got?['state'] != null;
     final photo = values.photos[f.name];
     final sign = values.signed[f.name];
-    final why = f.prop['why'] is String && (f.prop['why'] as String).isNotEmpty ? '${(f.prop['why'] as String)[0].toUpperCase()}${(f.prop['why'] as String).substring(1)}' : f.hint;
-    final (String action, String icon, String? said) = switch (kind) {
+    final trouble = values.trouble[f.name];
+    final why = f.prop['why'] is String && (f.prop['why'] as String).isNotEmpty ? '${(f.prop['why'] as String)[0].toUpperCase()}${(f.prop['why'] as String).substring(1)}' : f.hint ?? '';
+    final read = got != null && !cant;
+    final settings = trouble == PlaceProblem.refusedForever || trouble == PlaceProblem.off;
+    final (String act, String icon, String answered, String line) = switch (kind) {
       'location' => (
-        got != null && !cant ? 'Read it again' : 'Use my location',
+        read ? 'Read it again' : (trouble != null ? 'Try again' : 'Use my location'),
         'b-pin',
-        got != null && !cant ? (got['accuracy_m'] != null ? 'Read by your phone, to within ${got['accuracy_m']} m' : 'Read by your phone') : null,
+        read ? 'Read by your phone' : '',
+        read && got['accuracy_m'] != null ? 'To within ${got['accuracy_m']} m' : '',
       ),
-      'photo' => (photo != null ? 'Take it again' : 'Take a photo', 'b-camera', photo != null ? 'Taken with your camera now' : null),
+      'photo' => (photo != null ? 'Take it again' : 'Take a photo', 'b-camera', photo != null ? 'Taken with your camera' : '', photo != null ? 'Just now' : ''),
       _ => (
         sign != null ? 'Sign again' : 'Sign on the screen',
         'b-note',
-        sign != null ? (sign.name != null ? 'Signed by ${sign.name}' : 'Signed on this phone') : null,
+        sign != null ? (sign.name != null ? 'Signed by ${sign.name}' : 'Signed on this phone') : '',
+        sign != null ? 'Just now' : '',
       ),
     };
-    return TkKitField(
+    return TkPhoneAsks(
       label: _label(f),
-      hint: cant ? 'You said you can’t answer this' : (said ?? why),
-      field: false,
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          TkSmallButton(label: action, icon: icon, primary: !values.answered(f), semantics: '$action: ${f.label}', onPressed: busy || onDevice == null ? null : () => onDevice!(f)),
-          if (!values.answered(f))
-            TkSmallButton(
-              label: 'Can’t',
-              semantics: 'I can’t answer ${f.label}',
-              onPressed: busy
-                  ? null
-                  : () {
-                      values.cannot(f);
-                      onChanged();
-                    },
-            ),
-        ],
-      ),
+      icon: icon,
+      act: act,
+      why: why,
+      answered: answered,
+      line: trouble != null ? placeProblemWords(trouble) : line,
+      picture: photo != null
+          ? TkMadePicture(MemoryImage(Uint8List.fromList(photo.bytes)), says: 'The photo you took')
+          : (sign != null ? TkMadePicture(MemoryImage(sign.png), says: 'The signature', paper: true) : null),
+      cant: cant && trouble == null,
+      trouble: trouble == null ? '' : 'Your phone would not say where it is',
+      fix: settings ? 'Turn it on in Settings' : null,
+      onFix: settings ? () => formPlaceFinder.openSettings(trouble!) : null,
+      onAct: busy || onDevice == null ? null : () => onDevice!(f),
+      onCant: busy
+          ? null
+          : () {
+              values.cannot(f);
+              onChanged();
+            },
     );
   }
 
   Widget _field(BuildContext context, SchemaField f) {
-    final t = TkTheme.tokens(context);
     switch (f.kind) {
       case 'yes_no':
-        return Row(
-          children: [
-            Expanded(
-              child: Text(f.label, style: tkText(size: 15, weight: 600, color: t.text)),
-            ),
-            TkSwitch(
-              label: f.label,
-              on: values.picked[f.name] == true,
-              onChanged: (v) {
-                values.picked[f.name] = v;
-                onChanged();
-              },
-            ),
-          ],
+        return TkYesNo(
+          f.label,
+          on: values.picked[f.name] == true,
+          onChanged: (v) {
+            values.picked[f.name] = v;
+            onChanged();
+          },
         );
       case 'choice':
         final on = values.picked[f.name];
@@ -584,9 +591,8 @@ class _SchemaForm extends StatelessWidget {
             label: _label(f),
             hint: f.hint,
             field: false,
-            child: TkChips<Object?>(
+            child: TkChoiceChips<Object?>(
               label: f.label,
-              padding: EdgeInsets.zero,
               chips: [for (final c in f.choices) (c, '$c')],
               on: on,
               onPick: (v) {
@@ -603,8 +609,9 @@ class _SchemaForm extends StatelessWidget {
           child: TkPickBox(
             label: f.label,
             shown: on == null ? 'Choose…' : '$on',
+            empty: on == null,
             onTap: () async {
-              final got = await pickOneOf(context, title: f.label, value: on == null ? null : '$on', choices: [for (final c in f.choices) ('$c', '$c', '')]);
+              final got = await pickOneOf(context, open: true, title: f.label, value: on == null ? null : '$on', choices: [for (final c in f.choices) ('$c', '$c', '')]);
               if (got == null) return;
               values.picked[f.name] = f.choices.firstWhere((c) => '$c' == got, orElse: () => got);
               onChanged();
@@ -619,14 +626,11 @@ class _SchemaForm extends StatelessWidget {
         return TkKitField(
           label: _label(f),
           hint: read != null && read.text.trim() == typed ? 'Read by the camera: ${aFormat(read.format)}' : (f.hint ?? f.prop['why'] as String?),
-          child: Row(
-            children: [
-              Expanded(child: TkTextBox(controller: values.boxes[f.name]!, size: 15, height: 46, max: 2000, voice: false)),
-              if (onScan != null) ...[
-                const SizedBox(width: 8),
-                TkSmallButton(label: 'Scan', icon: 'b-qr', semantics: 'Scan ${f.label}', onPressed: busy ? null : () => onScan!(f)),
-              ],
-            ],
+          child: TkTextBox(
+            controller: values.boxes[f.name]!,
+            max: 2000,
+            voice: false,
+            end: onScan == null ? null : TkInWords(label: 'Scan', icon: 'b-qr', worded: true, size: 15.5, semantics: 'Scan ${f.label}', onTap: busy ? null : () => onScan!(f)),
           ),
         );
       case 'choices':
@@ -643,7 +647,8 @@ class _SchemaForm extends StatelessWidget {
                   checked: on.contains(c),
                   child: TkListRow(
                     title: '$c',
-                    leading: TkCheckbox(checked: on.contains(c)),
+                    titleLines: 3,
+                    leading: TkCheckbox(checked: on.contains(c), deep: true),
                     onTap: () {
                       on.contains(c) ? on.remove(c) : on.add(c);
                       onChanged();
@@ -654,38 +659,28 @@ class _SchemaForm extends StatelessWidget {
           ),
         );
     }
+    final saved = onSaved == null ? null : toolSavedKind(f);
     final box = TkTextBox(
       controller: values.boxes[f.name]!,
-      size: 15,
-      height: 46,
       lines: f.kind == 'long' ? 3 : 1,
       money: f.kind == 'money',
+      // The first amount is what the tool is about.
+      figure: f.kind == 'money' && f == values.fields.where((x) => x.kind == 'money').first ? 31 : null,
+      hint: f.kind == 'money' ? '0' : (f.required ? null : 'None'),
+      end: saved == null
+          ? null
+          : SavedButton(
+              semantics: _savedSemantics(saved, f.label),
+              picking: picking == f.name,
+              busy: busy || (picking != null && picking != f.name),
+              onPressed: () => onSaved!(f, saved),
+            ),
       signed: f.kind == 'number',
       prefix: f.kind == 'money' ? '₦' : null,
       phone: f.prop['format'] == 'phone-ng',
       max: f.kind == 'long' ? 2000 : 300,
     );
-    final saved = onSaved == null ? null : toolSavedKind(f);
-    return TkKitField(
-      label: _label(f),
-      hint: f.hint,
-      error: values.problem(f),
-      child: saved == null
-          ? box
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: box),
-                const SizedBox(width: 8),
-                SavedButton(
-                  semantics: _savedSemantics(saved, f.label),
-                  picking: picking == f.name,
-                  busy: busy || (picking != null && picking != f.name),
-                  onPressed: () => onSaved!(f, saved),
-                ),
-              ],
-            ),
-    );
+    return TkKitField(label: _label(f), hint: f.hint, error: values.problem(f), child: box);
   }
 }
 
@@ -706,7 +701,7 @@ Future<MadeStarted?> showMadeToolSheet(
   String? words,
   String? button,
   ValueChanged<bool>? onAlwaysAsk,
-}) => showTkSheet<MadeStarted>(context, (_) => MadeToolSheet(auth: auth, tool: tool, initial: initial, words: words, button: button, onAlwaysAsk: onAlwaysAsk));
+}) => showTkOpenSheet<MadeStarted>(context, (_) => MadeToolSheet(auth: auth, tool: tool, initial: initial, words: words, button: button, onAlwaysAsk: onAlwaysAsk));
 
 class MadeToolSheet extends StatefulWidget {
   const MadeToolSheet({super.key, required this.auth, required this.tool, this.initial = const {}, this.words, this.button, this.onAlwaysAsk});
@@ -787,9 +782,9 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
       final n = _values.fill(r.values);
       setState(() {
         _readNotes = r.notes;
-        _readSaid = n == 0
+        _readSaid = n.isEmpty
             ? (r.notes.isEmpty ? 'Nothing in those words fits its fields. Fill them in below.' : null)
-            : 'Filled ${n == 1 ? 'one field' : '$n fields'} from your words. Check them before you go on.';
+            : 'Filled: ${n.join(', ')}. Check ${n.length == 1 ? 'it' : 'them'} before you go on.';
       });
     } on Object catch (e) {
       if (!mounted) return;
@@ -843,15 +838,16 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
         final at = await formPlaceFinder.here();
         if (!mounted) return;
         final now = DateTime.now().toUtc().toIso8601String().split('.').first;
+        _values.trouble.remove(f.name);
         setState(() => _values.read[f.name] = {'lat': at.lat, 'lng': at.lng, 'accuracy_m': ?at.accuracy?.round(), 'at': '${now}Z', 'fix': 'gps'});
       } on PlaceRefused catch (e) {
         if (!mounted) return;
+        _values.trouble[f.name] = e.problem;
         setState(
           () => _values.read[f.name] = e.problem == PlaceProblem.refused || e.problem == PlaceProblem.refusedForever
               ? {'state': 'refused', 'reason': 'the phone was not allowed to read where I am'}
               : {'state': 'unavailable', 'reason': 'the phone could not read where I am'},
         );
-        showTkToast(context, placeProblemWords(e.problem), error: true);
       }
       return;
     }
@@ -987,117 +983,137 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
   Widget build(BuildContext context) => _confirm != null ? _summary(context) : _form(context);
 
   Widget _form(BuildContext context) {
-    final look = TkLook.of(context);
     final t = TkTheme.tokens(context);
     final shown = _values.fields.where((f) => f.kind != 'other');
     final typed = shown.where((f) => f.kind != 'device');
     return TkFormSheet(
       title: widget.tool.name,
       crumb: '/${widget.tool.command}',
+      fit: true,
       action: _busy ? 'Starting…' : (_asks ? 'Next' : 'Run it'),
       onAction: _busy || !_values.ready ? null : _start,
       children: [
+        const SizedBox.shrink(),
         if (typed.isNotEmpty)
           TkFormGroup(
-            title: 'Fill from words',
             children: [
-              Row(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Semantics(
-                      label: 'Fill from words',
-                      child: TkTextBox(controller: _words, size: 15, height: 46, max: 300, hint: 'Say it as you would in the chat'),
+                  TkKitField(
+                    label: 'Fill from words',
+                    child: TkTextBox(
+                      controller: _words,
+                      max: 300,
+                      hint: 'Say it as you would in the chat',
+                      end: TkInWords(
+                        label: _reading ? 'Reading…' : 'Fill',
+                        semantics: 'Fill the form from these words',
+                        size: 16,
+                        onTap: _reading || _words.text.trim().isEmpty ? null : _read,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  TkSmallButton(
-                    label: _reading ? 'Reading…' : 'Fill',
-                    semantics: 'Fill the form from these words',
-                    onPressed: _reading || _words.text.trim().isEmpty ? null : _read,
-                  ),
+                  if (_readSaid != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Semantics(liveRegion: true, child: Text(_readSaid!, style: tkText(size: 15, lineHeight: 1.42, color: t.muted))),
+                    ),
+                  for (final n in _readNotes)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(n, style: tkText(size: 15, weight: 500, lineHeight: 1.42, color: t.text)),
+                    ),
                 ],
               ),
-              if (_readSaid != null) Text(_readSaid!, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-              for (final n in _readNotes) Text(n, style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: t.text)),
             ],
           ),
         if (shown.isNotEmpty)
-          _SchemaForm(values: _values, onChanged: () => setState(() {}), onSaved: _fromSaved, onScan: _scanInto, onDevice: _askDevice, picking: _picking, busy: _busy)
+          Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: _SchemaForm(values: _values, onChanged: () => setState(() {}), onSaved: _fromSaved, onScan: _scanInto, onDevice: _askDevice, picking: _picking, busy: _busy),
+          )
         else
-          TkFormGroup(
-            children: [
-              Text(widget.tool.about.isEmpty ? 'It needs nothing from you.' : widget.tool.about, style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
-            ],
-          ),
-        if (_problems != null)
-          TkCallout(
-            leading: TkSquare('b-alert', color: look.orange),
-            title: 'Check these',
-            sub: _problems!.map(_sentence).join('\n'),
-            subLines: 6,
-            color: look.orange,
-          ),
+          TkSheetWords(widget.tool.about.isEmpty ? 'It needs nothing from you.' : widget.tool.about, loud: true),
+        if (_problems != null) TkErrorBox('Check these\n${_problems!.map(_sentence).join('\n')}'),
         if (isOwner(widget.auth))
-          TkFormGroup(
-            children: [
-              TkListRow(
-                title: 'Always ask before it runs',
-                icon: 'b-shield',
-                square: look.violet,
-                sub: widget.tool.care.level == 'answers' ? 'It only reads, so it runs at once' : 'It asks: its steps change things',
-                titleLines: 2,
-                chevron: false,
-                trailing: TkSwitch(
-                  label: 'Always ask before it runs',
-                  on: _alwaysAsk || widget.tool.care.level != 'answers',
-                  onChanged: _saving || widget.tool.care.level != 'answers' ? null : _setAlwaysAsk,
-                ),
-              ),
-            ],
+          TkListRow(
+            title: 'Always ask before it runs',
+            icon: 'b-shield',
+            sub: widget.tool.care.level == 'answers' ? 'It only reads, so it runs at once' : 'It asks: its steps change things',
+            subLines: 3,
+            titleLines: 2,
+            trailing: TkSwitch(
+              label: 'Always ask before it runs',
+              on: _alwaysAsk || widget.tool.care.level != 'answers',
+              onChanged: _saving || widget.tool.care.level != 'answers' ? null : _setAlwaysAsk,
+            ),
           ),
       ],
     );
   }
 
   Widget _summary(BuildContext context) {
-    final look = TkLook.of(context);
     final c = _confirm!;
     final money = c.care == 'step_up';
     final because = widget.tool.care.because ?? const [];
+    // An amount reads as one: the first large, the rest on their lines.
+    final amounts = {for (final f in _values.fields) if (f.kind == 'money') f.label};
+    String said(String label, String value) => amounts.contains(label) ? switch (nairaKobo(value)) { final int k => naira(k), _ => value } : value;
+    final top = c.values.where((v) => amounts.contains(v.label) && nairaKobo(v.value) != null).firstOrNull;
+    final lines = [for (final v in c.values) if (v != top) (v.label, said(v.label, v.value))];
     return TkFormSheet(
       title: widget.tool.name,
       crumb: money ? 'Check it, then confirm with your passkey' : 'Check it before it runs',
+      fit: true,
       second: 'Change',
+      secondUnder: true,
       onSecond: _busy ? null : () => setState(() => _confirm = null),
       action: _busy ? 'Starting…' : (money ? 'Yes, with passkey' : 'Yes, run it'),
       actionIcon: money ? 'b-key' : null,
       onAction: _busy ? null : _yes,
       children: [
-        TkFormGroup(
-          title: 'What will run',
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            c.values.isEmpty ? TkLines([('Values', 'None')]) : TkLines([for (final v in c.values) (v.label, v.value)]),
+            if (top != null) TkShownFact(label: top.label, words: naira(nairaKobo(top.value)!), figure: true),
+            if (lines.isNotEmpty) TkLines(lines),
+            if (c.values.isEmpty) const TkSheetWords('It needs nothing from you.'),
           ],
         ),
-        if (because.isNotEmpty || money)
-          TkCallout(
-            leading: TkSquare(money ? 'b-lock' : 'b-check', color: money ? look.orange : look.blue),
-            title: money ? 'It moves money out of the business' : 'Why it asks',
-            sub: because.isEmpty ? null : because.map(_sentence).join('\n'),
-            subLines: 4,
-            color: money ? look.orange : look.blue,
+        if (because.isNotEmpty)
+          TkSheetGroup(
+            'What will run',
+            children: [for (final b in because) TkListRow(title: _willRun(b), titleLines: 4, icon: _runIcon(b))],
           ),
-        if (_error != null)
-          TkCallout(
-            leading: TkSquare('b-x', color: look.red),
-            title: 'Not started',
-            sub: _error,
-            subLines: 4,
-            color: look.red,
+        if (money)
+          TkListRow(title: 'It moves money out of the business', titleLines: 3, sub: 'Your passkey is asked for before it runs.', subLines: 3, icon: 'b-warn', iconColor: TkLook.of(context).orangeInk)
+        else
+          TkListRow(
+            title: 'Why it asks',
+            sub: because.isEmpty ? 'An owner chose that it always asks before it runs.' : 'Its steps change things, so it runs only when you say yes.',
+            subLines: 3,
+            icon: 'b-shield',
           ),
+        if (_error != null) TkErrorBox('Not started. ${_error!}'),
       ],
     );
   }
+}
+
+/// A step that asks, as what will run: "It adds a row to Expenses" is "Adds
+/// a row to Expenses".
+String _willRun(String because) {
+  final w = because.trim().replaceFirst(RegExp(r'^it (?=[a-z])', caseSensitive: false), '').replaceFirst(RegExp(r'\.$'), '');
+  return w.isEmpty ? w : w[0].toUpperCase() + w.substring(1);
+}
+
+String _runIcon(String because) {
+  final w = because.toLowerCase();
+  if (RegExp(r'\bpays?\b|\bmoney\b|\btransfer|\bbank\b|\brefund').hasMatch(w)) return 'b-bank';
+  if (RegExp(r'\brow\b|\btable\b|\brecord').hasMatch(w)) return 'b-table';
+  if (RegExp(r'\bmessage|\btells?\b|\bsends?\b|\bemail|\bwhatsapp|\bsms\b').hasMatch(w)) return 'b-send';
+  return 'b-bolt';
 }
 
 /// The server's words as a sentence: a capital, a full stop.
@@ -1530,20 +1546,23 @@ class MadeListPage extends StatelessWidget {
   final OnAnswerButton onButton;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _screen));
+
+  Widget _screen(BuildContext context) {
     final a = run.answer!;
     final rows = a.rows ?? const <ToolAnswerRowsItem>[];
     final look = TkLook.of(context);
-    return TkAppLook(
-      child: TkPageScreen(
-        title: (a.title ?? '').isEmpty ? run.name : a.title!,
-        backLabel: 'Back to Taskiem',
-        titleSize: 30,
-        children: [
+    final title = (a.title ?? '').isEmpty ? run.name : a.title!;
+    return TkPageScreen(
+      title: title,
+      backLabel: 'Back to Taskiem',
+      titleSize: 30,
+      children: [
+        if (rows.isEmpty)
+          TkEmpty(mark: 'b-list', ring: true, title: 'Nothing to show', line: a.empty)
+        else
           TkSection(
             title: rows.length == 1 ? '1 row' : '${rows.length} rows',
-            inset: 56,
-            empty: (a.empty ?? '').isEmpty ? 'Nothing to show.' : a.empty,
             children: [
               for (final (i, r) in rows.indexed)
                 () {
@@ -1555,21 +1574,21 @@ class MadeListPage extends StatelessWidget {
                   ];
                   return TkListRow(
                     title: r.title,
+                    titleLines: 2,
+                    letters: tkInitials(r.title),
                     sub: r.sub ?? '',
+                    subLines: 2,
                     // The row's buttons at its end in the accent: its tap does them.
                     amountSub: acts.isEmpty ? null : acts.map((a) => a.$2.label).join(' · '),
                     amountSubColor: look.accent,
-                    icon: madeIconFor(run),
-                    square: acts.isEmpty ? look.blue : look.teal,
                     status: (r.state?.text ?? '').isEmpty ? null : r.state!.text,
                     statusTone: answerTone(r.state?.tone),
-                    chevron: acts.isNotEmpty,
                     onTap: acts.isEmpty
                         ? null
                         : () async {
                             final key = acts.length == 1
                                 ? '${acts.single.$1}'
-                                : await pickAction(context, title: r.title, actions: [for (final (j, b) in acts) ('$j', b.label, 'b-bolt', false)]);
+                                : await showTkActs(context, title: r.title, goes: true, rows: [for (final (j, b) in acts) (key: '$j', words: b.label, sub: '', icon: 'b-bolt', danger: false)]);
                             if (key == null || !context.mounted) return;
                             final j = int.parse(key);
                             Navigator.of(context).pop();
@@ -1579,11 +1598,7 @@ class MadeListPage extends StatelessWidget {
                 }(),
             ],
           ),
-        ],
-      ),
+      ],
     );
   }
 }
-
-/// A row's icon on the list page.
-String madeIconFor(MadeRun r) => 'b-bolt';

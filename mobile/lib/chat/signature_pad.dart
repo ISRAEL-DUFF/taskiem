@@ -10,8 +10,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
-import '../kit/kit.dart';
 import '../kit/mobile.dart' show TkFormGroup, tkPush;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkQuiet, tkOnLine;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField;
 import '../theme/theme.dart';
@@ -76,15 +77,19 @@ class SignatureStrokes extends ChangeNotifier {
 
 void _paint(Canvas canvas, Size size, List<List<Offset>> strokes) {
   canvas.drawRect(Offset.zero & size, Paint()..color = _paper);
+  _draw(canvas, strokes, _ink);
+}
+
+void _draw(Canvas canvas, List<List<Offset>> strokes, Color ink) {
   final pen = Paint()
-    ..color = _ink
+    ..color = ink
     ..strokeWidth = 2.6
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round
     ..style = PaintingStyle.stroke;
   for (final s in strokes) {
     if (s.length == 1) {
-      canvas.drawCircle(s.first, 1.4, Paint()..color = _ink);
+      canvas.drawCircle(s.first, 1.4, Paint()..color = ink);
       continue;
     }
     final path = Path()..moveTo(s.first.dx, s.first.dy);
@@ -96,16 +101,17 @@ void _paint(Canvas canvas, Size size, List<List<Offset>> strokes) {
 }
 
 class _StrokesPainter extends CustomPainter {
-  _StrokesPainter(this.strokes, this.line) : super(repaint: strokes);
+  _StrokesPainter(this.strokes, this.line, this.ink) : super(repaint: strokes);
+  final Color ink;
   final SignatureStrokes strokes;
   final Color line;
 
   @override
   void paint(Canvas canvas, Size size) {
-    _paint(canvas, size, strokes.strokes);
-    // The line to sign on, as on paper.
-    final y = size.height - 34;
-    canvas.drawLine(Offset(18, y), Offset(size.width - 18, y), Paint()
+    // On the page itself, in its ink; what is kept is on paper ([png]).
+    _draw(canvas, strokes.strokes, ink);
+    // The line to sign on.
+    canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), Paint()
       ..color = line
       ..strokeWidth = 1);
   }
@@ -114,9 +120,9 @@ class _StrokesPainter extends CustomPainter {
   bool shouldRepaint(_StrokesPainter old) => true;
 }
 
-/// The pad: a box of paper that takes a finger's strokes.
+/// The pad: room on the page over a line, that takes a finger's strokes.
 class SignaturePad extends StatelessWidget {
-  const SignaturePad({super.key, required this.strokes, this.height = 200, this.label = 'Sign here with your finger'});
+  const SignaturePad({super.key, required this.strokes, this.height = 230, this.label = 'Sign here with your finger'});
   final SignatureStrokes strokes;
   final double height;
   final String label;
@@ -127,8 +133,7 @@ class SignaturePad extends StatelessWidget {
     return Semantics(
       label: label,
       image: true,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
+      child: ClipRect(
         child: SizedBox(
           height: height,
           child: RawGestureDetector(
@@ -140,7 +145,7 @@ class SignaturePad extends StatelessWidget {
                   ..onUpdate = ((d) => strokes.add(d.localPosition)),
               ),
             },
-            child: CustomPaint(painter: _StrokesPainter(strokes, t.muted.withValues(alpha: 0.5)), size: Size.infinite),
+            child: CustomPaint(painter: _StrokesPainter(strokes, t.muted.withValues(alpha: 0.35), t.text), size: Size.infinite),
           ),
         ),
       ),
@@ -197,37 +202,50 @@ class _SignatureScreenState extends State<SignatureScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return TkPageScreen(
-      title: widget.title,
-      titleSize: 22,
-      backLabel: widget.backLabel,
-      children: [
-        if (widget.why != null && widget.why!.isNotEmpty) Text('${widget.why![0].toUpperCase()}${widget.why!.substring(1)}', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-        TkFormGroup(
-          children: [
-            TkKitField(
-              label: 'Signature',
-              field: false,
-              hint: _strokes.isEmpty ? 'Sign in the box with a finger.' : 'Not right? Clear it and sign again.',
-              child: SignaturePad(key: _pad, strokes: _strokes),
-            ),
-            if (!_strokes.isEmpty)
-              Align(alignment: Alignment.centerRight, child: TkTextButton(label: 'Clear', semantics: 'Clear the signature', onTap: _strokes.clear)),
-          ],
-        ),
-        if (widget.askName)
-          TkFormGroup(
-            children: [
-              TkKitField(
-                label: 'Name of who signed',
-                child: TkTextBox(controller: _name, size: 15, height: 46, max: 120),
-              ),
-            ],
+  Widget build(BuildContext context) => TkOpen(
+    child: Builder(
+      builder: (context) => TkPageScreen(
+        title: widget.title,
+        titleSize: 22,
+        backLabel: widget.backLabel,
+        children: [
+          if (widget.why != null && widget.why!.isNotEmpty) TkQuiet('${widget.why![0].toUpperCase()}${widget.why!.substring(1)}'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: SignaturePad(key: _pad, strokes: _strokes),
           ),
-        TkCta(label: _busy ? 'Saving…' : 'Use this signature', onTap: _ready && !_busy ? _use : null),
-      ],
-    );
-  }
+          tkOnLine(
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _strokes.isEmpty ? 'Sign above the line with a finger.' : 'Not right? Clear it and sign again.',
+                      style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted),
+                    ),
+                  ),
+                  if (!_strokes.isEmpty) ...[
+                    const SizedBox(width: 12),
+                    TkInWords(label: 'Clear', semantics: 'Clear the signature', size: 16, room: const EdgeInsets.symmetric(vertical: 13), onTap: _strokes.clear),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (widget.askName)
+            TkFormGroup(
+              children: [
+                TkKitField(
+                  label: 'Name of who signed',
+                  child: TkTextBox(controller: _name, max: 120),
+                ),
+              ],
+            ),
+          const SizedBox(height: 4),
+          TkCta(label: _busy ? 'Saving…' : 'Use this signature', onTap: _ready && !_busy ? _use : null),
+        ],
+      ),
+    ),
+  );
 }

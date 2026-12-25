@@ -15,19 +15,21 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../kit/forms.dart' show TkSwitch, nairaKobo;
-import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkListRow, TkSection;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/forms.dart' show nairaKobo;
+import '../kit/kit.dart' show TkErrorBox;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow;
 import '../kit/modal.dart';
+import '../kit/open_money.dart' show TkGoes, TkSheetWords, showTkOpenSheet;
+import '../kit/open_pages.dart' show TkSheetGroup, TkYesNo;
 import '../kit/sheet.dart';
-import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'cards.dart' show CardPill, cardDecoration, onChatCard;
 import 'groups.dart' show pickOneOf;
 import 'made_tools.dart' show MadeAnswerCard, MadeRun, SchemaField, schemaFields;
 import 'my_chat.dart' show MyChatData, sayFailure;
-import 'words.dart' show CardTone;
+import 'words.dart' show CardTone, naira;
 
 /// The business's tools for its customers; none when it has none, or they
 /// could not be read (the tools sheet then shows its own rows only).
@@ -46,28 +48,17 @@ class TheirToolsSection extends StatelessWidget {
   final void Function(CustomerTool) onPick;
 
   @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
-    return TkSection(
-      title: 'Their tools',
-      inset: 56,
-      children: [
-        for (final tool in tools)
-          TkListRow(
-            title: tool.name,
-            sub: tool.about ?? '',
-            icon: 'b-bolt',
-            square: look.blue,
-            onTap: () => onPick(tool),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => TkSheetGroup(
+    'Their tools',
+    children: [
+      for (final tool in tools) TkListRow(title: tool.name, titleLines: 2, sub: tool.about ?? '', subLines: 2, icon: 'b-bolt', trailing: const TkGoes(), onTap: () => onPick(tool)),
+    ],
+  );
 }
 
 /// Opens one of their tools: its sheet, filled in with [initial].
 Future<void> showTheirToolSheet(BuildContext context, MyChatData d, CustomerTool tool, {List<CustomerTool> all = const [], Map<String, dynamic> initial = const {}}) async {
-  await showTkSheet<void>(context, (_) => TheirToolSheet(d: d, tool: tool, all: all, initial: initial));
+  await showTkOpenSheet<void>(context, (_) => TheirToolSheet(d: d, tool: tool, all: all, initial: initial));
 }
 
 String _shown(Object? v) => switch (v) {
@@ -217,63 +208,47 @@ class _TheirToolSheetState extends State<TheirToolSheet> {
   Widget build(BuildContext context) {
     final tool = widget.tool;
     if (_start != null) {
-      final values = _start!.values;
+      final amounts = {for (final f in _fields) if (f.kind == 'money') f.label};
       return TkFormSheet(
         title: tool.name,
         crumb: 'Check, then say yes',
-        action: _busy ? 'Starting…' : 'Yes, go ahead',
+        fit: true,
+        action: _busy ? 'Asking…' : 'Yes, ask them',
         onAction: _busy ? null : _yes,
-        second: 'Back',
+        second: 'Change',
+        secondUnder: true,
         onSecond: _busy ? null : () => setState(() => (_start = null, _error = null)),
         children: [
-          TkFormGroup(
-            title: 'What you’re asking for',
-            children: [
-              if (values.isEmpty)
-                Text('Nothing to fill in.', style: tkText(size: 14.5, color: TkTheme.tokens(context).muted))
-              else
-                TkLines([for (final v in values) (v.label, v.value)]),
-            ],
-          ),
-          if (_error != null) _errorNote(context),
+          TkLines([
+            ('Asking', widget.d.name),
+            for (final v in _start!.values) (v.label, amounts.contains(v.label) ? switch (nairaKobo(v.value)) { final int k => naira(k), _ => v.value } : v.value),
+          ]),
+          if (_error != null) TkErrorBox(_error!),
         ],
       );
     }
     return TkFormSheet(
       title: tool.name,
-      crumb: (tool.about ?? '').isEmpty ? 'Their tools' : tool.about,
+      crumb: widget.d.name,
+      sub: (tool.about ?? '').isEmpty ? null : tool.about,
+      fit: true,
       action: _busy ? 'Checking…' : 'Next',
       onAction: _busy || !_ready ? null : _next,
       children: [
+        const SizedBox.shrink(),
         if (_fields.isNotEmpty) TkFormGroup(children: [for (final f in _fields) _field(context, f)]),
-        if (_fields.isEmpty) Text('Nothing to fill in. Next shows what will happen, and you say yes.', style: tkText(size: 14.5, color: TkTheme.tokens(context).muted)),
-        if (_error != null) _errorNote(context),
+        if (_fields.isEmpty) const TkSheetWords('Nothing to fill in. Next shows what will happen, and you say yes.'),
+        if (_error != null) TkErrorBox(_error!),
       ],
-    );
-  }
-
-  Widget _errorNote(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return TkCallout(
-      leading: TkSquare('b-alert', color: TkLook.of(context).red),
-      title: _error!,
-      color: t.danger,
-      subLines: 3,
     );
   }
 
   String _label(SchemaField f) => f.required || f.kind == 'yes_no' ? f.label : '${f.label} (optional)';
 
   Widget _field(BuildContext context, SchemaField f) {
-    final t = TkTheme.tokens(context);
     switch (f.kind) {
       case 'yes_no':
-        return Row(
-          children: [
-            Expanded(child: Text(f.label, style: tkText(size: 15, weight: 600, color: t.text))),
-            TkSwitch(label: f.label, on: _picked[f.name] == true, onChanged: (v) => setState(() => _picked[f.name] = v)),
-          ],
-        );
+        return TkYesNo(f.label, on: _picked[f.name] == true, onChanged: (v) => setState(() => _picked[f.name] = v));
       case 'choice':
         final on = _picked[f.name];
         if (f.choices.length <= 3 && f.choices.every((c) => '$c'.length <= 12)) {
@@ -281,9 +256,8 @@ class _TheirToolSheetState extends State<TheirToolSheet> {
             label: _label(f),
             hint: f.hint,
             field: false,
-            child: TkChips<Object?>(
+            child: TkChoiceChips<Object?>(
               label: f.label,
-              padding: EdgeInsets.zero,
               chips: [for (final c in f.choices) (c, '$c')],
               on: on,
               onPick: (v) => setState(() => _picked[f.name] = v),
@@ -297,8 +271,9 @@ class _TheirToolSheetState extends State<TheirToolSheet> {
           child: TkPickBox(
             label: f.label,
             shown: on == null ? 'Choose…' : '$on',
+            empty: on == null,
             onTap: () async {
-              final got = await pickOneOf(context, title: f.label, value: on == null ? null : '$on', choices: [for (final c in f.choices) ('$c', '$c', '')]);
+              final got = await pickOneOf(context, open: true, title: f.label, value: on == null ? null : '$on', choices: [for (final c in f.choices) ('$c', '$c', '')]);
               if (got == null) return;
               setState(() => _picked[f.name] = f.choices.firstWhere((c) => '$c' == got, orElse: () => got));
             },
@@ -310,11 +285,11 @@ class _TheirToolSheetState extends State<TheirToolSheet> {
           label: _label(f),
           hint: f.hint,
           field: false,
-          child: TkChips<Object?>(
+          child: TkChoiceChips<Object?>(
             label: f.label,
-            padding: EdgeInsets.zero,
-            chips: [for (final c in f.choices) (c, on.contains(c) ? '✓ $c' : '$c')],
+            chips: [for (final c in f.choices) (c, '$c')],
             on: null,
+            ons: {...on},
             onPick: (c) => setState(() => on.contains(c) ? on.remove(c) : on.add(c)),
           ),
         );
@@ -325,10 +300,9 @@ class _TheirToolSheetState extends State<TheirToolSheet> {
       error: _problem(f),
       child: TkTextBox(
         controller: _boxes[f.name]!,
-        size: 15,
-        height: 46,
         lines: f.kind == 'long' ? 3 : 1,
         money: f.kind == 'money',
+        hint: f.kind == 'money' ? '0' : (f.required ? null : 'None'),
         signed: f.kind == 'number',
         prefix: f.kind == 'money' ? '₦' : null,
         phone: f.prop['format'] == 'phone-ng',

@@ -166,7 +166,7 @@ void main() {
     expect(start.body['input'], {'amount': 4500, 'what': 'Diesel for the generator', 'paid': 'Cash'});
     expect(find.text('What will run'), findsOneWidget);
     expect(find.text('Diesel for the generator'), findsOneWidget);
-    expect(find.text('It adds a row to Expenses.'), findsOneWidget);
+    expect(find.text('Adds a row to Expenses'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Yes, run it'));
     await settle(t);
     final confirm = server.sent.last;
@@ -337,9 +337,9 @@ void main() {
     server.refuse = (status: 422, body: {'error': "the values do not fit the tool's form", 'problems': ['name: must be at least 5 characters']});
     await t.tap(find.bySemanticsLabel('Run it'));
     await settle(t);
-    expect(find.text('Check these'), findsOneWidget);
+    expect(find.textContaining('Check these'), findsOneWidget);
     await snap(t, 'made-422');
-    expect(find.text('Name: must be at least 5 characters.'), findsOneWidget);
+    expect(find.textContaining('Name: must be at least 5 characters.'), findsOneWidget);
     server.refuse = (status: 403, body: {'error': 'only managers may use Leave left'});
     await t.tap(find.bySemanticsLabel('Run it'));
     await t.pump();
