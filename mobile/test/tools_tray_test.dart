@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/app/prefs.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/chats.dart';
@@ -32,7 +33,7 @@ void main() {
 
   final said = <String>[];
 
-  Future<void> chat(WidgetTester t, {bool topics = true, double text = 1, Size size = const Size(390, 844)}) async {
+  Future<void> chat(WidgetTester t, {bool topics = true, double text = 1, Size size = const Size(390, 844), Map<String, Object?> who = const {}}) async {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     t.platformDispatcher.textScaleFactorTestValue = text;
@@ -43,8 +44,7 @@ void main() {
     final prefs = Prefs(MemoryKeyStore());
     await t.runAsync(prefs.load);
     const json = {'content-type': 'application/json; charset=utf-8'};
-    final chats = ChatsData(
-      f.auth(
+    final auth = f.auth(
         also: (req) async {
           if (req.url.path == '/v1/chat/actions') return topics ? http.Response(jsonEncode(topicsAnswer), 200, headers: json) : http.Response('{}', 500, headers: json);
           if (req.url.path == '/v1/customers/chat-link') return http.Response(jsonEncode({'url': 'https://taskiem.com/c/ada'}), 200, headers: json);
@@ -54,10 +54,9 @@ void main() {
           }
           return null;
         },
-      ),
-      now: () => f.at,
-      prefs: prefs,
-    )..load();
+    );
+    if (who.isNotEmpty) auth.me = Me.fromJson({...f.json('/v1/me'), ...who});
+    final chats = ChatsData(auth, now: () => f.at, prefs: prefs)..load();
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TaskiemScreen(data: TaskiemData(chats, follow: false))));
     await settle(t);
   }
@@ -73,7 +72,7 @@ void main() {
     await chat(t);
     final was = t.getTopLeft(box).dy;
     await open(t);
-    expect(t.getTopLeft(box).dy, closeTo(was - 288, 14), reason: 'the box moved up by the tray');
+    expect(t.getTopLeft(box).dy, closeTo(was - 300, 14), reason: 'the box moved up by the tray');
     expect(t.getTopLeft(tile('Sell')).dy, greaterThan(t.getBottomLeft(box).dy));
     expect(tile('Tasks'), findsNothing);
     await looks(t, 'tools-tray');
@@ -203,6 +202,32 @@ void main() {
     await t.tapAt(const Offset(4, 300));
     await settle(t);
     expect(t.getTopLeft(box).dy, rest);
+  });
+
+  testWidgets('a school: its own tools first, then its invoices and money', (t) async {
+    await chat(t, who: {'schools': true});
+    await open(t);
+    final names = ['Students', 'Record a payment', 'Debtors', 'Clearance', 'Invoices', 'Money', 'Customers', 'Bills'];
+    for (final (i, n) in names.indexed) {
+      expect(tile(n), findsOneWidget, reason: n);
+      if (i > 0) expect(t.getTopLeft(tile(n)).dx > t.getTopLeft(tile(names[i - 1])).dx, i != 4, reason: n);
+    }
+    // A name of two lines is clear of the count under it.
+    final name = t.getRect(find.text('Record a payment'));
+    expect(name.height, greaterThan(25));
+    expect(t.getTopLeft(find.text('1').at(1)).dy, greaterThan(name.bottom));
+    await looks(t, 'tools-tray-school');
+  });
+
+  testWidgets('a staff member: Clock in, Clock out and Handover first', (t) async {
+    final all = Fixture('chat-tools').json('/v1/me')['permissions'] as List;
+    await chat(t, who: {'roles': ['shift_manager'], 'permissions': [for (final x in all) if (x != 'member.manage' && x != 'workflow.edit') x]});
+    await open(t);
+    expect(t.getTopLeft(tile('Clock in')).dx, lessThan(t.getTopLeft(tile('Clock out')).dx));
+    expect(t.getTopLeft(tile('Clock out')).dx, lessThan(t.getTopLeft(tile('Handover')).dx));
+    expect(t.getTopLeft(tile('Handover')).dx, lessThan(t.getTopLeft(tile('Sell')).dx));
+    expect(t.getTopLeft(tile('Clock in')).dy, t.getTopLeft(tile('Sell')).dy);
+    await looks(t, 'tools-tray-staff');
   });
 
   testWidgets('motion turned down on the phone: there at once, gone at once', (t) async {

@@ -420,7 +420,7 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
     // Two rows, the dots, the words, and the phone's own bar under them.
     final row = _rowHeight(scale);
     final foot = 40 + scale.scale(13.5) * 1.3 + math.max(12.0, safe);
-    final want = 14 + 2 * row + 10 + foot;
+    final want = 14 + 2 * row + 4 + foot;
     // Never more than a little over half the screen: its pages scroll then.
     final screen = MediaQuery.sizeOf(context).height;
     _height = math.min(want, math.max(220, screen * 0.56)).roundToDouble();
@@ -697,8 +697,8 @@ class _Slide extends StatelessWidget {
 
 const _tileSide = 60.0;
 
-/// A tile and two lines of its name.
-double _rowHeight(TextScaler s) => _tileSide + 7 + 2 * s.scale(12.5) * 1.2;
+/// A tile and two lines of its name, clear of the count over the tile below.
+double _rowHeight(TextScaler s) => _tileSide + 7 + 2 * s.scale(12.5) * 1.2 + 9;
 
 /// The size a name is drawn at under a tile: 12.5, or a little smaller
 /// where, at the phone's large text, a word of it is wider than the tile's
