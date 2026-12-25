@@ -196,7 +196,7 @@ void main() {
     await press(t, 'Sign in with email');
     expect(find.byType(SignInScreen), findsOneWidget);
     expect(find.text('Create an account'), findsNothing);
-    await press(t, 'Use your phone number instead');
+    await press(t, 'Use your phone number');
     expect(find.byType(WelcomeScreen), findsOneWidget);
 
     await typeIn(t, find.byKey(const ValueKey('phone')), '+2348031230000');
@@ -272,6 +272,7 @@ void main() {
     expect(find.text('Your password'), findsOneWidget);
     expect(find.textContaining('PIN'), findsNothing, reason: 'the PIN pays and approves only');
     await snap(t, 'switcher-proof');
+    await looks(t, 'switcher-proof');
     expect(auth.state, AuthState.signedIn, reason: 'asked for a step, still signed in');
 
     await typeIn(t, labelled('Your password'), 'not my password');
@@ -395,6 +396,47 @@ void main() {
     expect(server.calls.lastWhere((c) => c.path == '/v1/me/start').body, {'kind': 'workflows'});
     expect(auth.transport.token, 'tok-w');
     expect(auth.me?.tenantKind, 'workflows');
+  });
+
+  testWidgets('The switcher: the link to an email, a business that opens with a passkey or the organisation’s sign-in, and starting one', (t) async {
+    phone(t);
+    final businesses = [_business, {..._business, 'id': 'b3', 'name': 'Grace School'}, {..._business, 'id': 'b4', 'name': 'Bola Catering'}];
+    final server = FakeServer();
+    server.answers['GET /v1/me'] = () => _json(personalMe(businesses: businesses));
+    server.answers['GET /v1/me/businesses'] = () => _json({'personal': true, 'businesses': businesses});
+    server.answers['POST /v1/me/switch'] = () => switch (server.calls.last.body!['tenant_id']) {
+      'b1' => _json({'error': 'Confirm it is you first.', 'second_proof_required': true, 'ways': {'email': true}}, 401),
+      'b3' => _json({'error': 'It opens with its own sign-in.', 'sso_required': true}, 401),
+      _ => _json({'error': 'It opens with a passkey.', 'passkey_required': true}, 401),
+    };
+    server.answers['POST /v1/auth/second-proof/email/start'] = () => _json({'sent_to': 'a•••@adastores.ng', 'expires_in': 900}, 202);
+    final auth = _auth(server);
+    auth.transport.token = 'tok-p';
+    auth.me = Me.fromJson(personalMe(businesses: businesses));
+    auth.state = AuthState.signedIn;
+    await t.pumpWidget(TaskiemApp(home: Builder(builder: (c) => GestureDetector(onTap: () => showSwitcher(c, auth), child: const Text('open')))));
+    await t.tap(find.text('open'));
+    await settle(t);
+    await press(t, 'Grace School');
+    expect(find.text('Open Grace School'), findsOneWidget);
+    await looks(t, 'switcher-sso');
+    await press(t, 'Not now');
+    await press(t, 'Bola Catering');
+    expect(find.text('Use your passkey'), findsOneWidget);
+    await looks(t, 'switcher-passkey');
+    await press(t, 'Not now');
+    await press(t, 'Mama’s Kitchen');
+    await press(t, 'Email me a link');
+    expect(find.text('We sent a link to a•••@adastores.ng'), findsOneWidget);
+    await looks(t, 'switcher-link-sent');
+    await press(t, 'I’ve opened the link');
+    expect(find.text('The link has not been opened yet. Open it from the email, then try again.'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Mama’s Kitchen: back to the list'));
+    await settle(t);
+    await press(t, 'Start a business or workflows');
+    expect(find.text('What do you want to start?'), findsOneWidget);
+    await press(t, 'Workflows');
+    await looks(t, 'start-something-workflows');
   });
 
   testWidgets('You: invitations waiting, joined; Settings with the phone and Change number', (t) async {
@@ -582,6 +624,7 @@ void main() {
     await t.tap(find.text('open'));
     await settle(t);
     await press(t, 'Mama’s Kitchen');
+    await looks(t, 'switcher-proof-passkey');
     await press(t, 'Use your passkey');
     final proof = server.calls.firstWhere((c) => c.path == '/v1/auth/second-proof/passkey');
     expect((proof.body!['credential'] as Map)['id'], 'k1');

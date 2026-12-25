@@ -67,7 +67,9 @@ class _TkSearchBoxState extends State<TkSearchBox> {
                 Expanded(
                   child: Material(
                     type: MaterialType.transparency,
-                    child: TextField(
+                    child: ValueListenableBuilder(
+                      valueListenable: widget.controller,
+                      builder: (context, typed, _) => TextField(
                       controller: widget.controller,
                       focusNode: _focus,
                       onChanged: widget.onChanged,
@@ -80,8 +82,11 @@ class _TkSearchBoxState extends State<TkSearchBox> {
                       decoration: InputDecoration(
                         isCollapsed: true,
                         border: InputBorder.none,
-                        hint: ExcludeSemantics(child: Text(widget.hint, style: tkFieldHint(context, tkText(size: 15)))),
+                        // Gone once something is typed: a hint of two lines
+                        // (large text) would keep the box as tall.
+                        hint: typed.text.isNotEmpty ? null : ExcludeSemantics(child: Text(widget.hint, style: tkFieldHint(context, tkText(size: 15)))),
                       ),
+                    ),
                     ),
                   ),
                 ),

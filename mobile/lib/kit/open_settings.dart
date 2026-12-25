@@ -282,6 +282,37 @@ class TkStepsDown extends StatelessWidget {
   }
 }
 
+/// What a sheet asks before it goes on, in its middle: a mark, [title] when
+/// it has one of its own, and the words.
+class TkAsks extends StatelessWidget {
+  const TkAsks({super.key, required this.icon, this.title = '', required this.words, this.amber = false});
+  final String icon, title, words;
+
+  /// It cannot go on here.
+  final bool amber;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+        child: Column(
+          children: [
+            TkMark(icon, duo: true, ink: amber ? look.orangeInk : look.accent, ground: amber ? tkAmberGround(context) : tkMarkGround(context)),
+            const SizedBox(height: 16),
+            if (title.isNotEmpty) ...[Text(title, textAlign: TextAlign.center, style: tkOpenType(title, size: 23, lineHeight: 1.25, color: t.text)), const SizedBox(height: 8)],
+            TkEvenText(words, style: tkText(size: 16, lineHeight: 1.48, color: t.muted)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A quieter thing to do under a page's main button, in words, in the
 /// middle: another way, or a way out ([quiet], in grey).
 class TkMiddleWords extends StatelessWidget {

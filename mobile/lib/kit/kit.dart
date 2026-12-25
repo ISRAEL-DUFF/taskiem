@@ -224,9 +224,12 @@ class _TkFieldState extends State<TkField> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    // In the app's own look (the sign-in card), as drawn: the words small
-    // and muted over the box, its corners rounder.
+    // In the app's own look: the words small and muted over the box, its
+    // corners rounder. In the open look what is typed is on a line of the
+    // page, as TkTextBox's.
     final own = TkAppLook.on(context);
+    final open = TkOpen.on(context);
+    final typed = open ? tkText(size: 19, weight: 550, lineHeight: 1.4, color: t.text) : tkText(size: own ? 15 : 14, color: t.text);
     final field = Material(
       type: MaterialType.transparency,
       child: TextField(
@@ -238,15 +241,40 @@ class _TkFieldState extends State<TkField> {
         autofillHints: widget.autofill,
         onSubmitted: widget.onSubmitted,
         onChanged: widget.onChanged,
-        cursorColor: t.text,
+        cursorColor: open ? TkLook.of(context).on : t.text,
         showCursor: !TkField.debugHideCaret,
-        style: tkText(size: own ? 15 : 14, color: t.text),
-        decoration: InputDecoration.collapsed(hintText: widget.hint, hintStyle: tkFieldHint(context, tkText(size: own ? 15 : 14))),
+        style: typed,
+        decoration: InputDecoration.collapsed(hintText: widget.hint, hintStyle: tkFieldHint(context, open ? tkText(size: 17, lineHeight: 1.4) : tkText(size: own ? 15 : 14))),
         inputFormatters: widget.digits == null
             ? const <TextInputFormatter>[]
             : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.digits)],
       ),
     );
+    final row = Row(children: [
+      Expanded(child: field),
+      if (widget.obscure) TkSecretEye(shown: _shown, onTap: () => setState(() => _shown = !_shown)),
+    ]);
+    if (open) {
+      return TapField(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.label, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+            ListenableBuilder(
+              listenable: _focus,
+              builder: (context, child) => Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: EdgeInsets.fromLTRB(0, 6, 0, _focus.hasFocus ? 10.5 : 11),
+                alignment: Alignment.centerLeft,
+                decoration: tkFieldLine(context, on: _focus.hasFocus),
+                child: child,
+              ),
+              child: row,
+            ),
+          ],
+        ),
+      );
+    }
     // The words and the field are one to a screen reader and a finger.
     return TapField(child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -260,10 +288,7 @@ class _TkFieldState extends State<TkField> {
           padding: EdgeInsets.only(left: 12, right: widget.obscure ? 4 : 12),
           alignment: Alignment.centerLeft,
           decoration: tkFieldBox(context, radius: own ? 12 : Tk.radiusSm),
-          child: Row(children: [
-            Expanded(child: field),
-            if (widget.obscure) TkSecretEye(shown: _shown, onTap: () => setState(() => _shown = !_shown)),
-          ]),
+          child: row,
         ),
       ],
     ));
@@ -727,8 +752,10 @@ class TkChoiceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = control;
     final on = checked ?? (c is TkRadio ? c.checked : (c is TkCheckbox ? c.checked : null));
+    // The open look: from the page's edge, its words beside the box's top.
+    final open = TkOpen.on(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.only(bottom: open ? 14 : 16),
       child: TapArea(
         child: Semantics(
           inMutuallyExclusiveGroup: radio,
@@ -738,10 +765,11 @@ class TkChoiceRow extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
             child: Row(
+              crossAxisAlignment: open ? CrossAxisAlignment.start : CrossAxisAlignment.center,
               children: [
-                Padding(padding: const EdgeInsets.fromLTRB(5, 3, 3, 0), child: control),
-                const SizedBox(width: 8),
-                Expanded(child: label),
+                Padding(padding: open ? EdgeInsets.zero : const EdgeInsets.fromLTRB(5, 3, 3, 0), child: control),
+                SizedBox(width: open ? 14 : 8),
+                Expanded(child: open ? Padding(padding: const EdgeInsets.only(top: 2), child: label) : label),
               ],
             ),
           ),

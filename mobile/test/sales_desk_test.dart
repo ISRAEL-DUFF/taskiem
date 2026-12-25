@@ -12,6 +12,7 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 http.Response _ok(Object body) => http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json'});
@@ -76,9 +77,13 @@ void main() {
     expect(asked, ['GET /v1/desk/orders?waiting=false']);
     expect(find.text('Desk'), findsOneWidget);
     expect(find.text('1 × Smart Ear Cleaner'), findsOneWidget);
-    expect(find.text('₦26,500 · Delivery to Lekki · From ig-ad1'), findsOneWidget);
+    expect(find.text('₦26,500'), findsOneWidget);
+    expect(find.text('Delivery to Lekki · From ig-ad1'), findsOneWidget);
     expect(find.text('DE-2'), findsOneWidget, reason: 'an order with no summary shows its reference');
-    expect(find.text('₦45,000 · Pickup · Not reached twice'), findsOneWidget);
+    expect(find.text('₦45,000'), findsOneWidget);
+    expect(find.text('Pickup'), findsOneWidget);
+    expect(find.text('Not reached twice'), findsOneWidget);
+    await looks(t, 'sales-desk');
     expect(find.textContaining('Bola'), findsNothing);
     await t.tap(find.text('Call back'));
     await settle(t);
@@ -110,6 +115,7 @@ void main() {
     await settle(t);
     expect(asked.last, 'GET /v1/desk/orders?only=failed');
     expect(find.textContaining('The buyer refused the goods'), findsOneWidget);
+    await looks(t, 'sales-desk-failed');
     Future<void> openOrder() async {
       await t.tap(find.text('1 × Smart Ear Cleaner'));
       await settle(t);
@@ -117,6 +123,7 @@ void main() {
 
     await openOrder();
     expect(find.text('Confirmed'), findsOneWidget, reason: 'its state, not the button');
+    await looks(t, 'sales-desk-order-failed');
     await t.tap(find.text('Try again'));
     await settle(t);
     expect(sent.last, {'action': 'try_again'});
@@ -136,6 +143,7 @@ void main() {
   testWidgets('nothing to call', (t) async {
     await open(t, []);
     expect(find.text('No order is waiting for you'), findsOneWidget);
+    await looks(t, 'sales-desk-none');
   });
 
   testWidgets('an order: the buyer, a call, and the four answers', (t) async {
@@ -157,7 +165,8 @@ void main() {
     expect(asked.last, 'GET /v1/desk/orders/DE-1');
     expect(find.text('Bola Ade'), findsOneWidget);
     expect(find.text('12 Admiralty Way'), findsOneWidget);
-    await t.tap(find.text('+2348035551234'));
+    await looks(t, 'sales-desk-order');
+    await t.tap(find.text('+234 803 555 1234'));
     expect(called, ['+2348035551234']);
 
     await t.tap(find.text('Not reached'));
@@ -169,13 +178,16 @@ void main() {
     await t.tap(find.text('Not now'));
     await settle(t);
     expect(find.text('Which day does the buyer want it?'), findsOneWidget);
+    await looks(t, 'sales-desk-later');
     await t.tap(find.text('Tomorrow'));
     await settle(t);
     expect(sent.last, {'answer': 'not_now', 'day': '2026-12-29'});
 
     await openOrder();
+    await t.pump(const Duration(seconds: 8));
     await t.tap(find.text('Cancelled'));
     await settle(t);
+    await looks(t, 'sales-desk-why');
     await t.tap(find.text('Wrong number'));
     await settle(t);
     expect(sent.last, {'answer': 'cancelled', 'reason': 'wrong_number'});

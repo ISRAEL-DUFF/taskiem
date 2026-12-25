@@ -1,8 +1,7 @@
-// Signing in: the web's sign-in page (web/src/App.tsx, signed out; and
-// pages/Login.tsx), drawn the same: the brand on pine above, one card over
-// its edge. Sizes are the web's at a phone's width (styles.css: .auth-side,
-// .auth-brand, .auth-line, .auth-main .login). Two ways, as on the web:
-// email and password, and a code sent to the person's WhatsApp or Telegram.
+// Signing in, in the open look: the brand on the page's green above, the
+// fields on the page ([WayIn], which every page of the way in is drawn on).
+// Two ways, as on the web (web/src/pages/Login.tsx): email and password, and
+// a code sent to the person's WhatsApp or Telegram.
 
 import 'dart:math' as math;
 
@@ -15,11 +14,15 @@ import '../theme/look.dart' show TkLook;
 
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../app/links.dart' show openInBrowser;
 import '../app/phone.dart';
 import '../app/passkey.dart';
-import '../kit/icon.dart';
 import '../kit/kit.dart';
-import '../kit/open.dart' show tkOpenEdge;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkQuiet;
+import '../kit/open_settings.dart' show TkMiddleWords;
+import '../kit/sheet.dart' show TkCta;
+import '../kit/open_pages.dart' show TkSoftCta;
 import '../kit/tap_area.dart';
 import '../theme/theme.dart';
 
@@ -52,55 +55,20 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _withChat = false;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return ColoredBox(
-      color: TkLook.of(context).ground,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const AuthSide(),
-            AuthCard(
-              children: [
-                AuthTitle(_withChat ? 'Sign in with a code' : 'Sign in to Taskiem'),
-                if (_withChat)
-                  _ChatSignIn(auth: widget.auth, onBack: () => setState(() => _withChat = false))
-                else
-                  _EmailSignIn(
-                    auth: widget.auth,
-                    onChat: () => setState(() => _withChat = true),
-                    onForgot: widget.onForgot,
-                    onPasskey: widget.onPasskey,
-                    passkeys: widget.passkeys,
-                  ),
-                // Back to the phone way in (the web's "Use your phone number
-                // instead", shown under either way).
-                if (widget.onPhone != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Center(child: AuthLink(label: 'Use your phone number instead', onTap: widget.onPhone)),
-                  ),
-                if (widget.signup && !_withChat)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    // It wraps when the words are large.
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text('New to Taskiem? ', style: tkText(size: 13.5, color: t.muted)),
-                        AuthLink(label: 'Create an account', onTap: widget.onSignUp, size: 13.5),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _withChat
+      // Back to the phone way in (the web's "Use your phone number
+      // instead", shown under either way).
+      ? _ChatSignIn(auth: widget.auth, onBack: () => setState(() => _withChat = false), onPhone: widget.onPhone)
+      : _EmailSignIn(
+          auth: widget.auth,
+          onChat: () => setState(() => _withChat = true),
+          onForgot: widget.onForgot,
+          onPasskey: widget.onPasskey,
+          passkeys: widget.passkeys,
+          onPhone: widget.onPhone,
+          signup: widget.signup,
+          onSignUp: widget.onSignUp,
+        );
 }
 
 /// A sign-in or sign-up action's run: busy while it runs, its error kept to
@@ -141,12 +109,16 @@ mixin AuthActing<T extends StatefulWidget> on State<T> {
 }
 
 class _EmailSignIn extends StatefulWidget {
-  const _EmailSignIn({this.auth, this.onChat, this.onForgot, this.onPasskey, this.passkeys = true});
+  const _EmailSignIn({this.auth, this.onChat, this.onForgot, this.onPasskey, this.passkeys = true, this.onPhone, this.signup = true, this.onSignUp});
   final Auth? auth;
   final VoidCallback? onChat;
   final ValueChanged<String>? onForgot;
   final VoidCallback? onPasskey;
   final bool passkeys;
+
+  /// To the phone way in; to the email sign-up, where it is open.
+  final VoidCallback? onPhone, onSignUp;
+  final bool signup;
 
   @override
   State<_EmailSignIn> createState() => _EmailSignInState();
@@ -170,72 +142,76 @@ class _EmailSignInState extends State<_EmailSignIn> with AuthActing {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TkField(
-          label: 'Email',
-          controller: _email,
-          autofocus: true,
-          keyboard: TextInputType.emailAddress,
-          autofill: const [AutofillHints.username, AutofillHints.email],
-          minHeight: 44,
+  Widget build(BuildContext context) => WayIn(
+    title: 'Sign in to Taskiem',
+    children: [
+      TkField(
+        label: 'Email',
+        hint: 'you@business.com',
+        controller: _email,
+        autofocus: true,
+        keyboard: TextInputType.emailAddress,
+        autofill: const [AutofillHints.username, AutofillHints.email],
+      ),
+      const SizedBox(height: 17),
+      TkField(
+        label: 'Password',
+        hint: 'Your password',
+        controller: _password,
+        obscure: true,
+        autofill: const [AutofillHints.password],
+        onSubmitted: (_) => _submit(),
+      ),
+      WayInError(error),
+      if (passkeyRequired) const Padding(padding: EdgeInsets.only(bottom: 14), child: TkQuiet('Sign in with your passkey.')),
+      AuthButton(label: busy ? 'Signing in…' : 'Sign in', enabled: !busy, onTap: _submit),
+      const SizedBox(height: 6),
+      AuthLink(label: 'Forgot password?', onTap: widget.onForgot == null ? null : () => widget.onForgot!(_email.text.trim())),
+      Builder(
+        builder: (context) {
+          // As drawn: a line, "or", a line.
+          final line = Expanded(child: Container(height: 1, color: TkLook.of(context).line));
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(0, 16, 0, 20),
+            child: Row(
+              children: [
+                line,
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Text('or', style: tkText(size: 14, color: TkTheme.tokens(context).muted))),
+                line,
+              ],
+            ),
+          );
+        },
+      ),
+      if (widget.passkeys) ...[
+        AuthButton(
+          label: 'Sign in with a passkey',
+          icon: 'b-key',
+          soft: true,
+          // The phone's own passkey (lib/app/passkey.dart; M4 N6).
+          onTap: widget.onPasskey ?? (widget.auth == null || busy ? null : () => act(() => signInWithPasskey(widget.auth!))),
         ),
-        const SizedBox(height: 16),
-        TkField(
-          label: 'Password',
-          controller: _password,
-          obscure: true,
-          autofill: const [AutofillHints.password],
-          minHeight: 44,
-          onSubmitted: (_) => _submit(),
-        ),
-        if (error != null) ...[const SizedBox(height: 4), TkErrorBox(error!)] else const SizedBox(height: 16),
-        AuthButton(label: busy ? 'Signing in…' : 'Sign in', enabled: !busy, onTap: _submit),
-        const SizedBox(height: 8),
-        Center(child: AuthLink(label: 'Forgot password?', onTap: widget.onForgot == null ? null : () => widget.onForgot!(_email.text.trim()))),
-        const SizedBox(height: 4),
-        // As drawn: a line, "or", a line.
-        Row(
-          children: [
-            Expanded(child: Container(height: 1, color: t.border)),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text('or', style: tkText(size: 13, color: t.muted))),
-            Expanded(child: Container(height: 1, color: t.border)),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (widget.passkeys) ...[
-          AuthButton(
-            label: 'Sign in with a passkey',
-            icon: 'fingerprint',
-            soft: true,
-            // The phone's own passkey (lib/app/passkey.dart; M4 N6).
-            onTap: widget.onPasskey ?? (widget.auth == null || busy ? null : () => act(() => signInWithPasskey(widget.auth!))),
-          ),
-          const SizedBox(height: 14),
-        ],
-        // As drawn: the two apps' logos, not a long button; either asks for
-        // the number, and the code goes to whichever the person has.
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _ChatLogo(app: 'WhatsApp', onTap: widget.onChat),
-            const SizedBox(width: 18),
-            _ChatLogo(app: 'Telegram', onTap: widget.onChat),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ExcludeSemantics(child: Text('A code on WhatsApp or Telegram', textAlign: TextAlign.center, style: tkText(size: 12.5, color: t.muted))),
-        if (passkeyRequired)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text('Sign in with your passkey.', style: tkHint(t)),
-          ),
+        const SizedBox(height: 26),
       ],
-    );
-  }
+      // As drawn: the two apps' logos, not a long button; either asks for
+      // the number, and the code goes to whichever the person has.
+      Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 40,
+        runSpacing: 14,
+        children: [
+          _ChatLogo(app: 'WhatsApp', onTap: widget.onChat),
+          _ChatLogo(app: 'Telegram', onTap: widget.onChat),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Builder(builder: (context) => ExcludeSemantics(child: Text('A code on WhatsApp or Telegram', textAlign: TextAlign.center, style: tkText(size: 15, color: TkTheme.tokens(context).muted)))),
+      if (widget.onPhone != null)
+        WayInOther(words: 'New to Taskiem?', label: 'Use your phone number', semantics: 'Use your phone number instead', onTap: widget.onPhone)
+      else if (widget.signup)
+        WayInOther(words: 'New to Taskiem?', label: 'Create an account', onTap: widget.onSignUp),
+    ],
+  );
 }
 
 /// WhatsApp's or Telegram's logo, round in its own colour (as drawn).
@@ -259,12 +235,19 @@ class _ChatLogo extends StatelessWidget {
         excludeSemantics: true,
         child: TkPress(
           onTap: onTap,
-          child: Container(
-            width: 52,
-            height: 52,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: wa ? const Color(0xFF25D366) : const Color(0xFF2AABEE), shape: BoxShape.circle),
-            child: SvgPicture.string(wa ? _wa : _tg, width: 30, height: 30),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 58,
+                height: 58,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: wa ? const Color(0xFF25D366) : const Color(0xFF2AABEE), shape: BoxShape.circle),
+                child: SvgPicture.string(wa ? _wa : _tg, width: 33, height: 33),
+              ),
+              const SizedBox(height: 9),
+              Text(app, style: tkText(size: 14, weight: 550, lineHeight: 1.3, color: TkTheme.tokens(context).text)),
+            ],
           ),
         ),
       ),
@@ -272,8 +255,8 @@ class _ChatLogo extends StatelessWidget {
   }
 }
 
-/// The sign-in card's buttons, as drawn: a pine pill (lime in the dark
-/// theme), or a soft one; with an icon before the words.
+/// The way in's buttons: the page's own ([TkCta]), or a soft one for another
+/// way ([soft]), with an icon before the words.
 class AuthButton extends StatelessWidget {
   const AuthButton({super.key, required this.label, this.onTap, this.enabled = true, this.soft = false, this.icon});
   final String label;
@@ -284,67 +267,112 @@ class AuthButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final (bg, ink) = soft ? (t.field, t.text) : (dark ? t.brandDark : t.brand, dark ? t.brandDarkText : const Color(0xFFFFFFFF));
     final on = enabled && onTap != null;
-    return TapArea(
-      child: Semantics(
-        button: true,
-        enabled: on,
-        label: label,
-        onTap: on ? onTap : null,
-        excludeSemantics: true,
-        child: Opacity(
-          opacity: on ? 1 : 0.45,
-          child: TkPress(
-            onTap: on ? onTap : null,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[TkIcon(icon!, size: 18, color: ink), const SizedBox(width: 8)],
-                  Flexible(child: Text(label, textAlign: TextAlign.center, style: tkText(size: 15, weight: 700, lineHeight: 1.2, color: ink))),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    if (!soft) return TkCta(label: label, icon: icon, onTap: on ? onTap : null);
+    return TkSoftCta(label: label, icon: icon, onTap: on ? onTap : null);
   }
 }
 
-/// A link on the sign-in card, as drawn: bold, pine (lime in the dark), no
-/// line under it.
+/// Another way, or a way out, in words in the middle.
 class AuthLink extends StatelessWidget {
-  const AuthLink({super.key, required this.label, this.onTap, this.size = 14});
+  const AuthLink({super.key, required this.label, this.onTap});
   final String label;
   final VoidCallback? onTap;
-  final double size;
+
+  @override
+  Widget build(BuildContext context) => TkMiddleWords(label, onTap: onTap);
+}
+
+/// A quiet question and the words that answer it on one line ("New to
+/// Taskiem? Use your phone number"); it wraps when the words are large.
+class WayInOther extends StatelessWidget {
+  const WayInOther({super.key, required this.words, required this.label, this.semantics, this.onTap});
+  final String words, label;
+  final String? semantics;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 15),
+    child: Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(words, style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted)),
+        TkInWords(label: label, semantics: semantics, size: 15, room: const EdgeInsets.fromLTRB(0, 9, 8, 9), onTap: onTap),
+      ],
+    ),
+  );
+}
+
+/// What is wrong, over the button; the same room when nothing is.
+class WayInError extends StatelessWidget {
+  const WayInError(this.error, {super.key});
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) => error == null ? const SizedBox(height: 26) : Padding(padding: const EdgeInsets.fromLTRB(0, 8, 0, 14), child: TkErrorBox(error!));
+}
+
+/// Quiet words under a field.
+class WayInHint extends StatelessWidget {
+  const WayInHint(this.words, {super.key, this.top = 8});
+  final String words;
+  final double top;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(top: top),
+    child: Text(words, style: tkText(size: 14, lineHeight: 1.42, color: TkTheme.tokens(context).muted)),
+  );
+}
+
+/// Something to say yes to, its tick before it.
+class WayInTick extends StatelessWidget {
+  const WayInTick({super.key, required this.on, this.words = '', this.label, required this.onTap});
+  final bool on;
+  final String words;
+  final Widget? label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => TkChoiceRow(
+    radio: false,
+    control: TkCheckbox(checked: on, deep: true),
+    label: label ?? Text(words, style: tkText(size: 15.5, lineHeight: 1.42, color: TkTheme.tokens(context).text)),
+    onTap: onTap,
+  );
+}
+
+/// "I agree to Taskiem's terms and privacy notice", its words opening the
+/// terms ([url]) where the server gives them.
+class WayInTerms extends StatelessWidget {
+  const WayInTerms({super.key, required this.on, required this.url, required this.onTap});
+  final bool on;
+  final String? url;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    return TapArea(
-      child: Semantics(
-        link: true,
-        enabled: onTap != null,
-        label: label,
-        onTap: onTap,
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Text(label, textAlign: TextAlign.center, style: tkText(size: size, weight: 700, color: dark ? t.brandDark : t.brand)),
-          ),
+    final words = tkText(size: 15.5, lineHeight: 1.42, color: TkTheme.tokens(context).text);
+    final link = url;
+    return WayInTick(
+      on: on,
+      onTap: onTap,
+      label: Text.rich(
+        TextSpan(
+          style: words,
+          children: [
+            const TextSpan(text: 'I agree to Taskiem\'s '),
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: GestureDetector(
+                onTap: link == null ? null : () => openInBrowser(Uri.parse(link)),
+                child: Text('terms and privacy notice', style: words.merge(tkStandOut(TkLook.of(context).accent))),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -354,9 +382,10 @@ class AuthLink extends StatelessWidget {
 /// Signing in with the chat (docs/spec/chat-sign-in.md): the phone number of
 /// the person's WhatsApp or Telegram, then the six-digit code sent there.
 class _ChatSignIn extends StatefulWidget {
-  const _ChatSignIn({this.auth, required this.onBack});
+  const _ChatSignIn({this.auth, required this.onBack, this.onPhone});
   final Auth? auth;
   final VoidCallback onBack;
+  final VoidCallback? onPhone;
 
   @override
   State<_ChatSignIn> createState() => _ChatSignInState();
@@ -391,58 +420,54 @@ class _ChatSignInState extends State<_ChatSignIn> with AuthActing {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final sent = _sent;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return WayIn(
+      small: true,
+      title: sent == null ? 'Sign in with a code' : 'Enter the code',
+      line: sent ?? 'We send a code to the WhatsApp or Telegram on your Taskiem account.',
+      live: sent != null,
       children: [
         if (sent == null) ...[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text('We send a code to the WhatsApp or Telegram on your Taskiem account.', style: tkText(size: 14, lineHeight: 1.45, color: t.muted)),
-          ),
           TkField(
             key: const ValueKey('phone'),
             label: 'Phone number',
+            hint: '0803 123 4567',
             controller: _phone,
             autofocus: true,
             keyboard: TextInputType.phone,
             autofill: const [AutofillHints.telephoneNumber],
-            minHeight: 44,
             onSubmitted: (_) => _send(),
           ),
-          if (error != null) ...[const SizedBox(height: 4), TkErrorBox(error!)] else const SizedBox(height: 16),
+          WayInError(error),
           AuthButton(label: busy ? 'Sending…' : 'Send me a code', enabled: !busy, onTap: _send),
+          const SizedBox(height: 6),
         ] else ...[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Semantics(liveRegion: true, child: Text(sent, style: tkText(size: 14, lineHeight: 1.45, color: t.muted))),
-          ),
           CodeBoxes(
             key: const ValueKey('code'),
+            lined: true,
+            wrong: error != null,
             controller: _code,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => setState(() => error = null),
             onSubmitted: (_) => _verify(),
           ),
-          if (error != null) ...[const SizedBox(height: 4), TkErrorBox(error!)] else const SizedBox(height: 16),
+          WayInError(error),
           AuthButton(
             label: busy ? 'Signing in…' : 'Sign in',
             enabled: !busy && _code.text.length == 6,
             onTap: _verify,
           ),
           const SizedBox(height: 6),
-          Center(
-            child: AuthLink(
-              label: 'Send a new code',
-              onTap: () => setState(() {
-                _sent = null;
-                _code.clear();
-                error = null;
-              }),
-            ),
+          AuthLink(
+            label: 'Send a new code',
+            onTap: () => setState(() {
+              _sent = null;
+              _code.clear();
+              error = null;
+            }),
           ),
         ],
-        Center(child: AuthLink(label: 'Sign in with your email instead', onTap: widget.onBack)),
+        AuthLink(label: 'Sign in with your email instead', onTap: widget.onBack),
+        if (widget.onPhone != null) AuthLink(label: 'Use your phone number instead', onTap: widget.onPhone),
       ],
     );
   }
@@ -560,110 +585,123 @@ class _CodeBoxesState extends State<CodeBoxes> {
   }
 }
 
-/// The card over the pine's edge (.auth-main .login): 16 px at the sides,
-/// 32 below; it rides 40 px up.
-class AuthCard extends StatelessWidget {
-  const AuthCard({super.key, required this.children});
+/// A page of the way in, in the open look: the brand on the page's green from
+/// the top of the phone, what the page is, then its fields on the page. The
+/// first page of a way in says what it is on the green; the steps after it
+/// ([small]) have the brand alone there and their [title] on the page.
+class WayIn extends StatelessWidget {
+  const WayIn({super.key, required this.title, this.line = 'Orders, payments and approvals for your business, in one place.', this.small = false, this.mark, this.live = false, this.bare = false, required this.children});
+  final String title;
+
+  /// The line under the title; none when "".
+  final String line;
+  final bool small;
+
+  /// No title at all: the page is about who it shows first (a business
+  /// that takes no chats here).
+  final bool bare;
+
+  /// A round mark over the title, all in the middle (Check your email,
+  /// Password saved): its icon.
+  final String? mark;
+
+  /// The [line] says what was just done: read out as it comes.
+  final bool live;
   final List<Widget> children;
 
-  @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    // As drawn: the card 14 px from the sides, 46 px up over the pine; its
-    // fields and soft buttons on the page's ground (black in the dark).
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 32),
-      child: Transform.translate(
-        offset: const Offset(0, -46),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
-          decoration: BoxDecoration(
-            color: look.card,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: dark ? null : const [BoxShadow(color: Color(0x40000000), offset: Offset(0, 10), blurRadius: 30, spreadRadius: -14)],
-          ),
-          child: TkAppLook(
-            child: TkTheme.recolour(
-              context,
-              (x) => x.copyWith(field: look.soft, panel: look.card),
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-            ),
-          ),
+  static const _white = TkPine.white;
+
+  Widget _brand(double mark, double words) => Semantics(
+    label: 'Taskiem',
+    excludeSemantics: true,
+    child: Row(
+      children: [
+        // Its "t" in line with the words under it: the file has room round it.
+        SizedBox(
+          width: mark * 0.86,
+          height: mark,
+          child: OverflowBox(alignment: Alignment.centerRight, maxWidth: mark, child: TkPineMark(size: mark)),
         ),
-      ),
-    );
-  }
-}
-
-/// The card's title (.auth-main .login h1).
-class AuthTitle extends StatelessWidget {
-  const AuthTitle(this.text, {super.key, this.bottom = 14});
-  final String text;
-
-  /// The space under it: 14, as drawn; 8 where a line follows it (the
-  /// web's `.way-in-line`).
-  final double bottom;
+        SizedBox(width: small ? 5 : 6),
+        SvgPicture.asset('assets/brand/wordmark-reversed.svg', height: words),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottom),
-      child: Semantics(
-        header: true,
-        child: Text(text, style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -0.6, color: TkTheme.tokens(context).text)),
+    final top = MediaQuery.paddingOf(context).top;
+    final green = TkPine(
+      rounded: true,
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
+        child: Stack(children: [
+          Positioned(right: small ? -52 : -96, top: small ? -66 + top / 2 : 6 + top / 2, child: TkPineMark(size: small ? 230 : 290, faint: true)),
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, math.max(small ? 24 : 38, top + (small ? 8 : 18)), 24, small ? 16 : 30),
+            child: small
+                ? _brand(46, 21)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _brand(56, 25),
+                      const SizedBox(height: 24),
+                      Padding(padding: const EdgeInsets.only(left: 4), child: Semantics(header: true, child: Text(title, style: tkOpenType(title, size: 27, color: _white)))),
+                      if (line.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 8, 20, 0),
+                          child: Text(line, style: tkText(size: 16, lineHeight: 1.45, color: TkPine.soft)),
+                        ),
+                    ],
+                  ),
+          ),
+        ]),
       ),
     );
-  }
-}
-
-/// The brand on pine, as the web's `.auth-brand`: Taskiem's mark and its
-/// wordmark, the brand's own files (assets/brand, never redrawn), then the
-/// line.
-class AuthSide extends StatelessWidget {
-  const AuthSide({super.key, this.line = 'Orders, payments and approvals for your business, in one place.'});
-
-  /// The line under the brand.
-  final String line;
-
-  @override
-  Widget build(BuildContext context) {
-    const white = Color(0xFFFFFFFF);
-    final line = tkText(size: 14, weight: 500, lineHeight: 1.4, color: white.withValues(alpha: 0.8));
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: Container(
-        color: const Color(0xFF0D3B2E),
-        padding: EdgeInsets.fromLTRB(22, 60 + MediaQuery.paddingOf(context).top, 22, 70),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              header: true,
-              label: 'Taskiem',
-              excludeSemantics: true,
-              child: Row(
-                children: [
-                  SvgPicture.asset('assets/brand/mark.svg', width: 40, height: 40),
-                  const SizedBox(width: 12),
-                  SvgPicture.asset('assets/brand/wordmark-reversed.svg', height: 22),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            ConstrainedBox(
-              // `max-width: 30ch`: thirty of the font's zeros.
-              constraints: BoxConstraints(maxWidth: 30 * _zero(line)),
-              child: Text(this.line, style: line),
-            ),
-          ],
+      child: TkAppLook(
+        child: TkOpen(
+          child: Builder(
+            builder: (context) {
+              final t = TkTheme.tokens(context);
+              final middle = mark != null;
+              final words = tkText(size: 15.5, lineHeight: 1.45, color: t.muted);
+              return ColoredBox(
+                color: TkLook.of(context).ground,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      green,
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(20, 0, 20, 36 + MediaQuery.paddingOf(context).bottom),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (middle) Padding(padding: const EdgeInsets.fromLTRB(0, 34, 0, 18), child: Center(child: TkMark(mark!, ink: TkLook.of(context).accent, ground: tkMarkGround(context)))),
+                            if ((small || middle) && !bare) ...[
+                              if (!middle) const SizedBox(height: 30),
+                              Semantics(header: true, child: Text(title, textAlign: middle ? TextAlign.center : null, style: tkOpenType(title, size: 27, lineHeight: 1.15, color: t.text))),
+                              if (line.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Semantics(liveRegion: live, child: Text(line, textAlign: middle ? TextAlign.center : null, style: words)),
+                                ),
+                            ],
+                            const SizedBox(height: 22),
+                            ...children,
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
-  }
-
-  static double _zero(TextStyle s) {
-    final p = TextPainter(text: TextSpan(text: '0', style: s), textDirection: TextDirection.ltr)..layout();
-    return p.width;
   }
 }

@@ -91,15 +91,6 @@ class TkBalanceCard extends StatelessWidget {
   static final _balanceStyle = tkDisplay(size: 30, weight: 700, lineHeight: 1.15, color: _white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
   static final _numberStyle = tkText(size: 19, weight: 700, letterSpacing: 0.6, color: _white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
-  /// Colours as they are; seen by how much red they hold (the mark's
-  /// ground has almost none, its lime and white plenty).
-  static const _brightOnly = ColorFilter.matrix([
-    1, 0, 0, 0, 0, //
-    0, 1, 0, 0, 0, //
-    0, 0, 1, 0, 0, //
-    1.6, 0, 0, 0, -45, //
-  ]);
-
   /// The eye beside the caption.
   Widget _eye(Color ink) => TapArea(
     child: Semantics(
@@ -178,19 +169,7 @@ class TkBalanceCard extends StatelessWidget {
           }();
     return Stack(
       children: [
-        // The mark's own file, nothing redrawn. Its ground is dark where the
-        // "t" and its dot are bright: the filter lets only the bright
-        // through, so no edge of the ground shows on the green's light.
-        Positioned(
-          right: -104,
-          top: -28,
-          child: ExcludeSemantics(
-            child: Opacity(
-              opacity: 0.1,
-              child: ColorFiltered(colorFilter: _brightOnly, child: SvgPicture.asset('assets/brand/mark.svg', width: 330, height: 330)),
-            ),
-          ),
-        ),
+        const Positioned(right: -104, top: -28, child: TkPineMark(size: 330, faint: true)),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
           child: Column(

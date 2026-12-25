@@ -14,14 +14,17 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
-import '../kit/kit.dart';
-import '../kit/look.dart';
 import '../kit/mobile.dart';
-import '../theme/look.dart';
+import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet;
+import '../kit/open_pay.dart' show TkTaskRing;
+import '../kit/open_settings.dart' show TkAsks, TkMiddleWords;
+import '../kit/icon.dart';
 import '../kit/sheet.dart';
+import '../theme/look.dart';
 import '../theme/theme.dart';
-import '../voice/voice_sign_out.dart' show switchAsking;
+import '../voice/voice_sign_out.dart' show signOutAsking, switchAsking;
 import 'second_proof.dart';
+import 'start_something.dart';
 
 /// What a lock asks, in a few words under the business's name.
 String lockWords(Object? lock) => switch (lock) {
@@ -45,12 +48,12 @@ String businessLine(BusinessEntry b) {
 
 /// Opens the switcher over [context]; [open] switches to that business at
 /// once, asking for its step if it has one.
-Future<void> showSwitcher(BuildContext context, Auth auth, {BusinessEntry? open}) => showTkSheet<void>(context, (_) => TkAppLook(child: SwitcherSheet(auth: auth, open: open)));
+Future<void> showSwitcher(BuildContext context, Auth auth, {BusinessEntry? open}) => showTkOpenSheet<void>(context, (_) => SwitcherSheet(auth: auth, open: open));
 
 /// A business's step asked for outside the switcher (an invitation
 /// accepted): the step's sheet, then the business.
 Future<void> showBusinessStep(BuildContext context, Auth auth, {required BusinessEntry to, required String need, ProofWays? ways}) =>
-    showTkSheet<void>(context, (_) => TkAppLook(child: SwitcherSheet(auth: auth, to: to, need: need, ways: ways)));
+    showTkOpenSheet<void>(context, (_) => SwitcherSheet(auth: auth, to: to, need: need, ways: ways));
 
 class SwitcherSheet extends StatefulWidget {
   const SwitcherSheet({super.key, required this.auth, this.businesses, this.to, this.need, this.ways, this.open});
@@ -164,6 +167,21 @@ class _SwitcherSheetState extends State<SwitcherSheet> {
     });
   }
 
+  /// Another of one's own: a business, or workflows.
+  void _startOne() {
+    final nav = Navigator.of(context);
+    nav.pop();
+    unawaited(nav.push<void>(TkRoute<void>(pageBuilder: (_, _, _) => StartSomethingScreen(auth: widget.auth))));
+  }
+
+  /// Out of Taskiem, to come back with the organisation's sign-in.
+  void _signOut() {
+    final nav = Navigator.of(context);
+    final under = nav.context;
+    nav.pop();
+    unawaited(signOutAsking(under, widget.auth));
+  }
+
   void _back() {
     // Opened on the step (an invitation): back closes it.
     if (widget.to != null) {
@@ -184,32 +202,40 @@ class _SwitcherSheetState extends State<SwitcherSheet> {
     final t = TkTheme.tokens(context);
     final list = _list ?? const <BusinessEntry>[];
     final you = widget.auth.personal;
+    final name = (widget.auth.me?.user?.name ?? '').trim();
     return TkSheet(
       title: 'Switch to',
+      fit: true,
       body: TkFormBody(
         children: [
           TkPanel(
             children: [
               TkListRow(
                 title: 'You',
-                icon: 'home',
+                letters: name.isEmpty ? 'You' : name,
                 sub: you ? 'Open now' : 'Your own chats and orders',
+                trailing: you ? const TkTaskRing(done: true) : null,
                 onTap: () => _pick(null),
               ),
               for (final b in list)
                 TkListRow(
                   title: b.name,
                   sub: businessLine(b),
-                  // A workflows workspace shows the workflows mark.
-                  icon: b.kind == 'workflows' ? 'workflows' : (b.locked ? 'lock' : null),
+                  subLines: 2,
                   letters: b.name,
+                  trailing: b.current == true
+                      ? const TkTaskRing(done: true)
+                      : b.locked
+                      ? ExcludeSemantics(child: SizedBox(width: 27, child: Center(child: TkIcon('b-lock', size: 21, stroke: 1.8, color: t.muted))))
+                      : null,
                   semanticsLabel: '${b.name}, ${b.kind == 'workflows' ? 'workflows' : 'business'}${b.locked ? ', ${lockWords(b.lock)}' : ''}',
                   onTap: () => _pick(b),
                 ),
+              TkListRow(title: 'Start a business or workflows', titleLines: 2, face: Center(child: TkIcon('b-plus', size: 26, stroke: 1.7, color: TkLook.of(context).accent)), accent: true, onTap: _busy ? null : _startOne),
             ],
           ),
-          if (_busy) Text('Switching…', style: tkFormNow(t)),
-          if (_error != null) TkErrorBox(_error!),
+          if (_busy) const TkQuiet('Switching…'),
+          if (_error != null) TkWrong(_error!),
         ],
       ),
     );
@@ -217,11 +243,12 @@ class _SwitcherSheetState extends State<SwitcherSheet> {
 
   /// What the business asks before it opens.
   Widget _step(BuildContext context, BusinessEntry b, String need) {
-    final t = TkTheme.tokens(context);
     if (need == 'second_proof_required') {
       final auth = widget.auth;
       return TkSheet(
         title: 'Prove it\'s you',
+        crumb: b.name,
+        fit: true,
         onBack: _busy ? null : _back,
         body: SecondProof(
           auth: auth,
@@ -232,26 +259,23 @@ class _SwitcherSheetState extends State<SwitcherSheet> {
         ),
       );
     }
-    final List<Widget> body;
-    if (need == 'sso_required') {
-      body = [
-        TkCallout(
-          leading: TkSquare('b-lock', color: TkLook.of(context).blue),
-          title: '${b.name} asks for your organisation\'s sign-in',
-          sub: 'Sign out, then sign in to ${b.name} with your organisation\'s email.',
-          color: TkLook.of(context).blue,
-        ),
-      ];
-    } else {
-      body = [
-        Text('${b.name} opens with your passkey: your phone\'s fingerprint, face or PIN.', style: tkText(size: 14, lineHeight: 1.45, color: t.muted)),
-        TkCta(label: 'Use your passkey', icon: 'fingerprint', onTap: _busy ? null : _passkey),
-      ];
-    }
+    final sso = need == 'sso_required';
     return TkSheet(
       title: 'Open ${b.name}',
-      onBack: _busy ? null : _back,
-      body: TkFormBody(children: [...body, if (_error != null) TkErrorBox(_error!)]),
+      fit: true,
+      body: TkFormBody(
+        children: [
+          TkAsks(
+            icon: sso ? 'b-lock' : 'fingerprint',
+            words: sso
+                ? '${b.name} asks for your organisation\'s sign-in. Sign out, then sign in to Taskiem with your organisation\'s email.'
+                : '${b.name} opens with your passkey: your phone\'s fingerprint, face or PIN.',
+          ),
+          if (_error != null) TkWrong(_error!),
+          sso ? TkCta(label: 'Sign out', waits: false, onTap: _busy ? null : _signOut) : TkCta(label: 'Use your passkey', waits: false, onTap: _busy ? null : _passkey),
+          TkMiddleWords('Not now', onTap: _busy ? null : _back),
+        ],
+      ),
     );
   }
 }

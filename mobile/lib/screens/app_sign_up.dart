@@ -13,9 +13,8 @@ import '../app/auth.dart';
 import '../chat/taskiem.dart' show TaskiemSignupBubble;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
-import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
-import 'sign_in.dart' show AuthButton, AuthCard, AuthLink, AuthSide, AuthTitle, CodeBoxes;
+import 'sign_in.dart' show AuthButton, AuthLink, CodeBoxes, WayIn, WayInError, WayInHint, WayInOther;
 
 class AppSignUpScreen extends StatefulWidget {
   const AppSignUpScreen({super.key, required this.auth, this.onSignIn, this.onEmail, this.signup});
@@ -80,59 +79,33 @@ class _AppSignUpScreenState extends State<AppSignUpScreen> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     if (_s.step == AppSignupStep.chat || _s.step == AppSignupStep.ended) return _chat(t);
-    return ColoredBox(
-      color: TkLook.of(context).ground,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const AuthSide(),
-            AuthCard(
-              children: [
-                const AuthTitle('Get started'),
-                if (_s.step == AppSignupStep.phone) ...[
-                  Text('Your business on Taskiem in a few minutes, as on WhatsApp. First, your WhatsApp number: we send a code to it.', style: _lede(t)),
-                  const SizedBox(height: 12),
-                  TkField(label: 'Your WhatsApp number', controller: _phone, keyboard: TextInputType.phone, autofill: const [AutofillHints.telephoneNumber], minHeight: 44),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, bottom: 12),
-                    child: Text('With the country code, e.g. +2348012345678', style: tkText(size: 12.5, color: t.muted)),
-                  ),
-                  if (_s.error != null) TkErrorBox(_s.error!),
-                  AuthButton(label: _s.busy ? 'Sending…' : 'Send me a code', enabled: !_s.busy, onTap: () => _s.sendCode(_phone.text)),
-                ] else if (_s.step == AppSignupStep.code) ...[
-                  Text(_s.sent ?? 'We sent a code to your WhatsApp.', style: _lede(t)),
-                  const SizedBox(height: 12),
-                  CodeBoxes(controller: _code, onSubmitted: (_) => _s.verify(_code.text)),
-                  const SizedBox(height: 14),
-                  if (_s.error != null) TkErrorBox(_s.error!),
-                  AuthButton(label: _s.busy ? 'Checking…' : 'Continue', enabled: !_s.busy, onTap: () => _s.verify(_code.text)),
-                  const SizedBox(height: 6),
-                  Center(child: AuthLink(label: 'Use another number', onTap: _s.busy ? null : _s.restart)),
-                ] else if (_s.step == AppSignupStep.signIn) ...[
-                  if (_s.error != null) TkErrorBox(_s.error!),
-                  AuthButton(label: 'Sign in', onTap: widget.onSignIn),
-                ],
-                const SizedBox(height: 8),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text('Already on Taskiem? ', style: tkText(size: 13.5, color: t.muted)),
-                    AuthLink(label: 'Sign in', onTap: widget.onSignIn, size: 13.5),
-                  ],
-                ),
-                if (widget.onEmail != null)
-                  Center(child: AuthLink(label: 'Sign up with email instead', onTap: widget.onEmail, size: 13.5)),
-              ],
-            ),
-          ],
-        ),
-      ),
+    final code = _s.step == AppSignupStep.code;
+    return WayIn(
+      small: code,
+      title: code ? 'Enter the code' : 'Get started',
+      line: code ? _s.sent ?? 'We sent a code to your WhatsApp.' : 'Your business on Taskiem in a few minutes, as on WhatsApp. First, your WhatsApp number: we send a code to it.',
+      live: code,
+      children: [
+        if (_s.step == AppSignupStep.phone) ...[
+          TkField(label: 'Your WhatsApp number', controller: _phone, keyboard: TextInputType.phone, autofill: const [AutofillHints.telephoneNumber]),
+          const WayInHint('With the country code, e.g. +2348012345678'),
+          WayInError(_s.error),
+          AuthButton(label: _s.busy ? 'Sending…' : 'Send me a code', enabled: !_s.busy, onTap: () => _s.sendCode(_phone.text)),
+        ] else if (code) ...[
+          CodeBoxes(controller: _code, lined: true, wrong: _s.error != null, onSubmitted: (_) => _s.verify(_code.text)),
+          WayInError(_s.error),
+          AuthButton(label: _s.busy ? 'Checking…' : 'Continue', enabled: !_s.busy, onTap: () => _s.verify(_code.text)),
+          const SizedBox(height: 6),
+          AuthLink(label: 'Use another number', onTap: _s.busy ? null : _s.restart),
+        ] else if (_s.step == AppSignupStep.signIn) ...[
+          WayInError(_s.error),
+          AuthButton(label: 'Sign in', onTap: widget.onSignIn),
+        ],
+        WayInOther(words: 'Already on Taskiem?', label: 'Sign in', onTap: widget.onSignIn),
+        if (widget.onEmail != null) AuthLink(label: 'Sign up with email instead', onTap: widget.onEmail),
+      ],
     );
   }
-
-  TextStyle _lede(TkTokens t) => tkText(size: 14, lineHeight: 1.45, color: t.muted);
 
   /// The conversation with Taskiem: its questions on the left, the answers
   /// on the right, its buttons under its last question, a box to type in.

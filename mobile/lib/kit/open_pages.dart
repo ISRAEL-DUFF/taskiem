@@ -506,3 +506,55 @@ class TkYesNo extends StatelessWidget {
     ],
   );
 }
+
+/// A page's second way, as wide as its button and softer: on a pale green
+/// ground (Sign in with a passkey, Chat on WhatsApp).
+class TkSoftCta extends StatelessWidget {
+  const TkSoftCta({super.key, required this.label, this.icon, this.semantics, this.onTap});
+  final String label;
+  final String? icon, semantics;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final ink = onTap == null ? t.muted : t.text;
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: onTap != null,
+      label: semantics ?? label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: onTap == null ? TkLook.of(context).soft : tkMarkGround(context), borderRadius: BorderRadius.circular(999)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[TkIcon(icon!, size: 21, stroke: 1.8, color: ink), const SizedBox(width: 10)],
+              Flexible(child: Text(label, textAlign: TextAlign.center, style: tkText(size: 16.5, weight: 650, lineHeight: 1.2, color: ink))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A heading between two parts of a page that are not lists (Or sign in to
+/// Taskiem), as a section's.
+class TkGroupHead extends StatelessWidget {
+  const TkGroupHead(this.title, {super.key});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 34, 0, 14),
+    child: Semantics(header: true, child: Text(title, style: tkOpenType(title, size: 20, lineHeight: 1.25, color: TkTheme.tokens(context).text))),
+  );
+}

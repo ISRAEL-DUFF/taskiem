@@ -701,8 +701,10 @@ void main() {
     await settle(t);
     expect(find.text('Jollof, small chops and cakes'), findsOneWidget);
     expect(find.text('Open now'), findsOneWidget);
-    expect(find.text('09:00–18:00'), findsOneWidget);
-    expect(find.text('Closed'), findsNWidgets(6));
+    // Days in a row with the same hours on one line.
+    expect(find.text('09:00 to 18:00'), findsOneWidget);
+    expect(find.text('Tue to Sun'), findsOneWidget);
+    expect(find.text('Closed'), findsOneWidget);
     await press(t, find.text('Chat with Mama’s Kitchen'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'code': 'k7m2q9x4pz'});
     expect(find.text('Mama’s Kitchen will see your name and phone number, for your orders and deliveries.'), findsOneWidget);
@@ -732,8 +734,7 @@ void main() {
     links.receive(Uri.parse('$taskiemUrl/m/k7m2q9x4pz'));
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, auth: auth, links: links));
     await settle(t);
-    expect(find.text('Sign in to chat with Mama’s Kitchen.'), findsOneWidget);
-    expect(find.text('Welcome to Taskiem'), findsOneWidget);
+    expect(find.text('Sign in to chat with Mama’s Kitchen'), findsOneWidget);
     await typeIn(t, find.byKey(const ValueKey('phone')), '0803 123 0000');
     await press(t, find.text('Continue'));
     expect(api.body(api.sent('POST', '/v1/auth/phone/start').single), {'phone': '+2348031230000', 'chat_code': 'k7m2q9x4pz'});

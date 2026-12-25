@@ -14,12 +14,10 @@ import '../app/auth.dart';
 import '../app/passkey.dart';
 import '../app/phone.dart';
 import '../chat/approve.dart' show TkTextBox;
-import '../kit/kit.dart';
-import '../kit/look.dart';
 import '../kit/mobile.dart';
+import '../kit/open_money.dart' show TkGoes, TkSheetWords, TkWrong, showTkOpenSheet;
+import '../kit/open_settings.dart' show TkAsks, TkMiddleWords;
 import '../kit/sheet.dart';
-import '../theme/look.dart';
-import '../theme/theme.dart';
 
 /// The ways this person can prove a new phone is theirs: never the PIN,
 /// which pays and approves only (founder, 25 November 2026).
@@ -161,68 +159,50 @@ class _SecondProofState extends State<SecondProof> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final ways = widget.ways;
     final sent = _sentTo;
     final what = widget.business == null ? 'First' : 'Before ${widget.business} opens';
-    final look = TkLook.of(context);
-    // The app's own look: what to do as a callout, the ways in as rows of
-    // a section, a password in a form group with its button.
-    final List<Widget> body = sent != null
-        ? [
-            Semantics(
-              liveRegion: true,
-              child: TkCallout(
-                leading: TkSquare('b-mail', color: look.teal),
-                title: 'We sent a link to $sent',
-                sub: 'Open it on this phone within 15 minutes, then come back here and say so.',
-                subLines: 3,
-                color: look.teal,
-              ),
-            ),
-            TkCta(label: _busy ? 'Checking…' : 'I’ve opened the link', onTap: _busy ? null : _opened),
-            Center(child: TkLink(bold: true, label: 'Send it again', onTap: _busy ? null : _emailLink)),
-          ]
-        : [
-            Text(
-              'This is a new device for your account. $what, prove it\'s you another way. This keeps your businesses safe if your number ever goes to someone else.',
-              style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
-            ),
-            if (ways.passkey || ways.email)
-              TkSection(
-                inset: 56,
-                children: [
-                  if (ways.passkey)
-                    TkListRow(title: 'Use your passkey', sub: 'Your fingerprint, face or screen lock', icon: 'b-key', square: look.lime, onTap: _busy ? null : _passkey),
-                  if (ways.email)
-                    TkListRow(title: 'Email me a link', sub: 'To the email on your account', icon: 'b-mail', square: look.teal, onTap: _busy ? null : _emailLink),
-                ],
-              ),
-            if (ways.password) ...[
-              TkFormGroup(children: [TkKitField(label: 'Your password', child: TkTextBox(key: const ValueKey('proof-password'), controller: _password, secret: true))]),
-              TkCta(label: _busy ? 'Checking…' : 'Confirm with my password', onTap: _busy ? null : _usePassword),
+    final wrong = _error == null ? null : TkWrong(_error!);
+    if (sent != null) {
+      return TkFormBody(
+        children: [
+          TkAsks(icon: 'b-mail', title: 'We sent a link to $sent', words: 'Open it on this phone within 15 minutes, then come back here and say so.'),
+          ?wrong,
+          TkCta(label: _busy ? 'Checking…' : 'I’ve opened the link', waits: false, onTap: _busy ? null : _opened),
+          TkMiddleWords('Send it again', onTap: _busy ? null : _emailLink),
+        ],
+      );
+    }
+    return TkFormBody(
+      children: [
+        TkSheetWords('This is a new device for your account. $what, prove it\'s you another way. This keeps your businesses safe if your number ever goes to someone else.'),
+        if (ways.passkey || ways.email)
+          TkPanel(
+            inset: 56,
+            children: [
+              if (ways.passkey) TkListRow(title: 'Use your passkey', sub: 'Your fingerprint, face or screen lock', icon: 'fingerprint', trailing: const TkGoes(), onTap: _busy ? null : _passkey),
+              if (ways.email) TkListRow(title: 'Email me a link', sub: 'To the email on your account', icon: 'b-mail', trailing: const TkGoes(), onTap: _busy ? null : _emailLink),
             ],
-            if (ways.none)
-              TkCallout(
-                leading: TkSquare('b-alert', color: look.orange),
-                title: 'No other way on this phone',
-                sub: noWayHere,
-                subLines: 4,
-                color: look.orange,
-              ),
-          ];
-    return TkFormBody(children: [...body, if (_error != null) TkErrorBox(_error!)]);
+          ),
+        if (ways.password) TkFormGroup(children: [TkKitField(label: 'Your password', child: TkTextBox(key: const ValueKey('proof-password'), controller: _password, secret: true))]),
+        ?wrong,
+        if (ways.password && wrong == null) const SizedBox(height: 2),
+        if (ways.password) TkCta(label: _busy ? 'Checking…' : 'Confirm with my password', onTap: _busy ? null : _usePassword),
+        if (ways.none) const TkAsks(icon: 'b-alert', amber: true, title: 'No other way on this phone', words: noWayHere),
+      ],
+    );
   }
 }
 
 /// The second proof as a sheet of its own (You, Change number, an
 /// invitation): closed once [onProved] has run.
 Future<void> showSecondProof(BuildContext context, Auth auth, {required ProofWays ways, required Future<void> Function() onProved, String? business}) =>
-    showTkSheet<void>(
+    showTkOpenSheet<void>(
       context,
-      (c) => TkAppLook(
-        child: TkSheet(
+      (c) => TkSheet(
         title: 'Prove it\'s you',
+        crumb: business,
+        fit: true,
         body: SecondProof(
           auth: auth,
           ways: ways,
@@ -232,6 +212,5 @@ Future<void> showSecondProof(BuildContext context, Auth auth, {required ProofWay
             if (c.mounted) Navigator.of(c).maybePop();
           },
         ),
-      ),
       ),
     );

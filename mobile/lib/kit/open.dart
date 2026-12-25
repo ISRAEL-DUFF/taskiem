@@ -12,6 +12,7 @@
 import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -150,6 +151,31 @@ class _RenderPine extends RenderProxyBox {
       Paint()..shader = _light.createShader(screen),
     );
     super.paint(context, offset);
+  }
+}
+
+/// Taskiem's mark on the page's green, the brand's own file with nothing
+/// redrawn: its ground is dark where the "t" and its dot are bright, and the
+/// filter lets only the bright through, so no edge of the ground shows on the
+/// green's light. [faint]: large and pale behind what a page says.
+class TkPineMark extends StatelessWidget {
+  const TkPineMark({super.key, required this.size, this.faint = false});
+  final double size;
+  final bool faint;
+
+  /// Colours as they are; seen by how much red they hold (the mark's
+  /// ground has almost none, its lime and white plenty).
+  static const _brightOnly = ColorFilter.matrix([
+    1, 0, 0, 0, 0, //
+    0, 1, 0, 0, 0, //
+    0, 0, 1, 0, 0, //
+    1.6, 0, 0, 0, -45, //
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final mark = ColorFiltered(colorFilter: _brightOnly, child: SvgPicture.asset('assets/brand/mark.svg', width: size, height: size));
+    return ExcludeSemantics(child: faint ? Opacity(opacity: 0.1, child: mark) : mark);
   }
 }
 

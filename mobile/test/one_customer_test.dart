@@ -404,9 +404,8 @@ void main() {
     links.receive(Uri.parse('$taskiemUrl/m/k7m2q9x4pz'));
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, auth: auth, links: links));
     await settle(t);
-    expect(find.text('Welcome to Taskiem'), findsOneWidget);
-    expect(find.text('Sign in to chat with Mama’s Kitchen.'), findsOneWidget);
-    await press(t, find.text('Chat on WhatsApp'));
+    expect(find.text('Sign in to chat with Mama’s Kitchen'), findsOneWidget);
+    await press(t, find.text('Chat on WhatsApp instead'));
     expect(opened, [Uri.parse('https://wa.me/2348031112222')]);
     await drain(t);
   });
@@ -428,7 +427,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, auth: auth, links: links));
     await settle(t);
     expect(find.text('Mama’s Kitchen isn’t taking chats in Taskiem right now.'), findsOneWidget);
-    expect(find.text('Sign in to chat with Mama’s Kitchen.'), findsNothing, reason: 'signing in is not for chatting with them');
+    expect(find.text('Sign in to chat with Mama’s Kitchen'), findsNothing, reason: 'signing in is not for chatting with them');
     await press(t, find.text('Chat on WhatsApp'));
     expect(opened, [Uri.parse('https://wa.me/2348031112222')]);
     await drain(t);

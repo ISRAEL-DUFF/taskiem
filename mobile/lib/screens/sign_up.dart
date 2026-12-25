@@ -1,5 +1,5 @@
-// Signing up: the web's page (web/src/pages/Signup.tsx), drawn the same,
-// over the same brand on pine as signing in. A business and its owner, signed
+// Signing up: the web's page (web/src/pages/Signup.tsx), on
+// the way in's own page as signing in. A business and its owner, signed
 // in at once on this phone (a device session, docs/spec/mobile-app.md §3.6).
 
 import 'package:flutter/widgets.dart';
@@ -7,14 +7,14 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../kit/icon.dart';
 import '../kit/kit.dart';
-import '../theme/look.dart' show TkLook;
-import '../theme/theme.dart';
+import '../kit/mobile.dart' show TkListRow, TkPanel;
+import '../kit/open_pages.dart' show TkGroupHead;
+import '../kit/open_pay.dart' show TkTaskRing;
 import 'sign_in.dart';
 
 /// What a business says it does, in its own words (as the web's SIGNUP_KINDS),
-/// and the tile's shorter words and icon (as drawn).
+/// and its row's shorter words and icon (as drawn).
 const signupKinds = <({String id, String label, String short, String icon})>[
   (id: 'shop', label: 'I sell things', short: 'I sell things', icon: 'b-bag'),
   (id: 'service', label: 'I bill customers for a service', short: 'I bill for a service', icon: 'b-receipt'),
@@ -115,133 +115,60 @@ class _SignUpScreenState extends State<SignUpScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final hint = tkHint(t);
-    final words = tkText(size: 14, color: t.text);
-    return ColoredBox(
-      color: TkLook.of(context).ground,
-      child: SingleChildScrollView(
+  Widget build(BuildContext context) => WayIn(
+    small: true,
+    title: 'Start with Taskiem',
+    // Email signs up a business; a personal account is the phone's
+    // (decision 0068), as the web's form says.
+    line: 'For a business, with an email and a password. Only buying from or chatting with businesses? Use your phone number.',
+    children: [
+      TkField(label: 'Business or organisation name', controller: _tenant, autofocus: true, autofill: const [AutofillHints.organizationName]),
+      Semantics(
+        label: 'What does your business do?',
+        container: true,
+        explicitChildNodes: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const AuthSide(),
-            AuthCard(
-              children: [
-                const AuthTitle('Start with Taskiem'),
-                // Email signs up a business; a personal account is the phone's
-                // (decision 0068), as the web's form says.
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Text('For a business, with an email and a password. Only buying from or chatting with businesses? Use your phone number.', style: hint),
-                ),
-                TkField(label: 'Business or organisation name', controller: _tenant, autofocus: true, autofill: const [AutofillHints.organizationName], minHeight: 44),
-                const SizedBox(height: 16),
-                Semantics(
-                  label: 'What does your business do?',
-                  container: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: ExcludeSemantics(child: Text('What does your business do?', style: tkText(size: 12.5, weight: 600, color: t.muted))),
-                      ),
-                      // As drawn: tiles, two to a row, an icon and short words.
-                      LayoutBuilder(
-                        builder: (context, box) {
-                          final w = (box.maxWidth - 8) / 2;
-                          return Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [for (final k in signupKinds) SizedBox(width: w, child: KindTile(kind: k, on: _kind == k.id, onTap: () => setState(() => _kind = k.id)))],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                  ),
-                ),
-                TkField(label: 'Your name', controller: _name, autofill: const [AutofillHints.name], minHeight: 44),
-                const SizedBox(height: 16),
-                TkField(label: 'Email', controller: _email, keyboard: TextInputType.emailAddress, autofill: const [AutofillHints.email], minHeight: 44),
-                const SizedBox(height: 16),
-                TkField(label: 'Password', controller: _password, obscure: true, autofill: const [AutofillHints.newPassword], minHeight: 44),
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text('At least 12 characters. A short sentence is easy to remember.', style: hint),
-                ),
-                const SizedBox(height: 16),
-                if (_terms != null)
-                  TkChoiceRow(
-                    radio: false,
-                    control: TkCheckbox(checked: _accept),
-                    label: Text.rich(TextSpan(style: words, children: [
-                      const TextSpan(text: 'I agree to Taskiem\'s '),
-                      TextSpan(text: 'terms and privacy notice', style: words.copyWith(color: t.accent, decoration: TextDecoration.underline, decorationColor: t.accent)),
-                    ])),
-                    onTap: () => setState(() => _accept = !_accept),
-                  ),
-                if (_error != null) ...[TkErrorBox(_error!)],
-                if (_error == null) const SizedBox(height: 4),
-                AuthButton(label: _busy ? 'Creating…' : 'Create account', enabled: !_busy, onTap: _submit),
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  // It wraps when the words are large.
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text('Already have an account? ', style: tkText(size: 13.5, color: t.muted)),
-                      AuthLink(label: 'Sign in', onTap: widget.onSignIn, size: 13.5),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            const ExcludeSemantics(child: TkGroupHead('What does your business do?')),
+            TkPanel(inset: 56, children: [for (final k in signupKinds) KindRow(kind: k, on: _kind == k.id, onTap: () => setState(() => _kind = k.id))]),
           ],
         ),
       ),
-    );
-  }
+      const TkGroupHead('You'),
+      TkField(label: 'Your name', controller: _name, autofill: const [AutofillHints.name]),
+      const SizedBox(height: 17),
+      TkField(label: 'Email', controller: _email, keyboard: TextInputType.emailAddress, autofill: const [AutofillHints.email]),
+      const SizedBox(height: 17),
+      TkField(label: 'Password', controller: _password, obscure: true, autofill: const [AutofillHints.newPassword]),
+      const WayInHint('At least 12 characters. A short sentence is easy to remember.'),
+      if (_terms != null) ...[
+        const SizedBox(height: 24),
+        WayInTerms(on: _accept, url: _terms?.url, onTap: () => setState(() => _accept = !_accept)),
+      ],
+      WayInError(_error),
+      AuthButton(label: _busy ? 'Creating…' : 'Create account', enabled: !_busy, onTap: _submit),
+      WayInOther(words: 'Already have an account?', label: 'Sign in', onTap: widget.onSignIn),
+    ],
+  );
 }
 
-/// A kind of business as a tile (as drawn): pine when chosen.
-/// A kind of business as a tile (as drawn): its icon and short words.
-class KindTile extends StatelessWidget {
-  const KindTile({super.key, required this.kind, required this.on, required this.onTap});
+/// A kind of business to choose: its icon, short words and a ring that is
+/// ticked once chosen.
+class KindRow extends StatelessWidget {
+  const KindRow({super.key, required this.kind, required this.on, required this.onTap});
   final ({String id, String label, String short, String icon}) kind;
   final bool on;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final (bg, ink) = on ? (dark ? (t.brandDark, t.brandDarkText) : (t.brand, const Color(0xFFFFFFFF))) : (t.field, t.text);
-    return Semantics(
-      button: true,
-      selected: on,
-      inMutuallyExclusiveGroup: true,
-      label: kind.label,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: TkPress(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          constraints: const BoxConstraints(minHeight: 60),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
-          child: Row(
-            children: [
-              TkIcon(kind.icon, size: 20, color: ink),
-              const SizedBox(width: 10),
-              Expanded(child: Text(kind.short, style: tkText(size: 13.5, weight: 600, lineHeight: 1.25, color: ink))),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: on,
+    inMutuallyExclusiveGroup: true,
+    label: kind.label,
+    onTap: onTap,
+    excludeSemantics: true,
+    child: TkListRow(title: kind.short, icon: kind.icon, chevron: false, trailing: TkTaskRing(done: on), onTap: onTap),
+  );
 }
