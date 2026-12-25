@@ -178,6 +178,9 @@ The picker over the message box ("/product", "/invoice", "@"):
   takes values without them is refused (400), as are values it does not have;
   with `link`, what Taskiem said is kept in that conversation as the note
   "@Taskiem" leaves (kind `taskiem`), answered as `note`.
+- **In the app's Taskiem chat** (25 December 2026) the topics are the Tools
+  tray's tab **Ask Taskiem** (`tools_tray.dart`), a topic's rows inside it
+  (`MenuCard(tray: true)`); below is a business's conversation, and the web.
 - **The tools panel's second view** (app `tools_panel.dart`, web
   `ChatTools.tsx`): two chips under its heading, **Tools** and **What would
   you like to do?**; it opens on the one used last; "/" and a word is always

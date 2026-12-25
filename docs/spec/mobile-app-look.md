@@ -1283,6 +1283,42 @@ businesses with several"). `chat/order_places.dart`:
 | `showTkArcMenu` | A round button's menu as round buttons in an arc (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu") and the Orders tab's + ("New order") |
 | `showTkGridSheet` | A sheet of round buttons from the bottom, four to a row, no title, each in its colour (`TkGridItem`, `TkGridColour`; `lib/kit/grid_sheet.dart`): a chat's Attach ("Attach's and Send's arcs") |
 
+## The Tools tray (25 December 2026)
+
+The founder's choice of three drawings, for the Taskiem chat (a business's
+conversation keeps its panel until that one is drawn). `ToolsTray` and
+`ToolsFind` in `chat/tools_tray.dart`, its colours `TkTrayLook` in
+`theme/look.dart`.
+
+- **Where.** Under the message box, where the keyboard sits: the box moves
+  up, the chat stays in view and in use. A press on the chat, a pull down, the
+  button, or the phone's back puts it away.
+- **What.** Eight tools to a page (four across), swiped sideways; 60 px
+  rounded squares, a tinted line icon in its kind's colour (selling green,
+  goods orange, money blue, work purple, yours teal, asking pine), the name
+  under it. Dots when a tab has more than one page.
+- **Three words** under them: **Tools**; **Yours**, the business's own tools
+  and pinned pages (not there with none); **Ask Taskiem**, the topics. A
+  topic opens its choices inside the tray, its arrow back to the topics. It
+  opens on the tab used last.
+- **Order.** The two used last first, then a school's own or a staff
+  member's (Clock in, Clock out, Handover), then the rest as `_drawn` lists
+  them. None moves while the tray is open.
+- **At the corner**, how many need a look (99+ at most), or a short word
+  ("Busy"); a grey "!" when its list did not load. What the number is of is
+  said to a screen reader and seen in the tool.
+- **"/" and a word**: what it finds in one row over the box, the keyboard
+  staying up.
+- **Large text**: the names on a page one size, never cut; the tray at most
+  56% of the screen, its pages scrolling when they need more.
+- **Motion**, once and then still: the keyboard and the tray give way to
+  each other with the box never dipping (`KeyboardRoom.heightOf`); the tiles
+  rise in a wave from the top left, their counts popping after; the pill, the
+  dots and a small lag between columns follow the finger; a tile gives under a
+  press and springs back; the tools button's squares turn a quarter; found
+  tools slide together as others go. Nothing repeats. Motion turned down on
+  the phone: all of it simply there.
+
 ## Motion
 
 All of it stands still when the phone asks for less motion.
@@ -1297,7 +1333,7 @@ All of it stands still when the phone asks for less motion.
   - a swiped bubble shows the reply arrow and springs back, with a tick of the phone at the point it replies;
   - the round jump button fades and grows in;
   - the recording dot breathes;
-  - the tools panel springs up from the box and drops away as it closes, as the web chat's does;
+  - a business's conversation's tools panel springs up from the box and drops away as it closes, as the web chat's does; the Taskiem chat's tray has its own ("The Tools tray");
   - the head's ⋯ menu grows from its button as it fades in.
 
 ## Sheets
@@ -2839,7 +2875,7 @@ its name under the page's title, its groups headed by their own names
 (red and the page's other colours kept); one money column at the row's
 end; yes/no cells a round tick; every pick-one sheet ticks the chosen at
 its end (no square boxes, no letters); the Taskiem chat's tools panel grey
-round icons, lines whole; a numbered answer of names and amounts as rows;
+round icons, lines whole (a tray since 25 December); a numbered answer of names and amounts as rows;
 "How your chats are kept" a row on a person's and a group's info, the words
 a tap away; the "/" picker's kind starts the line, its figure and state at
 the end; a chat head's line in two lines, never cut; Settings', App lock's,
