@@ -50,7 +50,7 @@ enum PinOutcome { done, cancelled, fingerprint, passkey, forgot }
 
 /// What the PIN sheet asks for.
 class PinAsk {
-  const PinAsk({required this.line, required this.submit, this.title, this.note, this.fingerprint = false, this.passkey = false, this.head, this.passkeyWords = 'Use passkey'});
+  const PinAsk({required this.line, required this.submit, this.title, this.note, this.fingerprint = false, this.passkey = false, this.head, this.tight = false, this.passkeyWords = 'Use passkey'});
   /// What the sheet is titled, over [line]; [line] itself when null.
   final String? title;
 
@@ -58,6 +58,9 @@ class PinAsk {
   /// from the wallet: how it goes, the balance, a warning). The sheet's
   /// body scrolls then.
   final Widget? head;
+
+  /// A long head (an account number in full): lower keys on a short phone.
+  final bool tight;
 
   /// The passkey's words on the sheet.
   final String passkeyWords;
@@ -140,6 +143,8 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final a = widget.ask;
+    // A long head on a short phone: lower keys, so the ways under them show.
+    final keyHeight = a.tight && MediaQuery.sizeOf(context).height < 900 ? 50.0 : 60.0;
     final dots = AnimatedBuilder(
       animation: _shake,
       builder: (context, child) => Transform.translate(offset: Offset(math.sin(_shake.value * math.pi * 6) * 10 * (1 - _shake.value), 0), child: child),
@@ -187,7 +192,7 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
                 onTap: onTap,
                 scale: 0.94,
                 child: Container(
-                  height: 60,
+                  height: keyHeight,
                   alignment: Alignment.center,
                   // Hit anywhere in it: no box is drawn.
                   color: const Color(0x00000000),
@@ -204,7 +209,7 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
       );
     }
 
-    Widget row(List<String> ks) => Row(children: [for (final k in ks) k.isEmpty ? const Expanded(child: SizedBox(height: 70)) : key(k)]);
+    Widget row(List<String> ks) => Row(children: [for (final k in ks) k.isEmpty ? Expanded(child: SizedBox(height: keyHeight + 10)) : key(k)]);
     return TkSheet(
       title: a.title ?? a.line,
       sub: a.title == null ? null : a.line,

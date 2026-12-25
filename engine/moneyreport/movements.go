@@ -33,7 +33,7 @@ type Filter struct {
 	// (docs/spec/money-in-not-for-an-invoice.md).
 	Matched string
 	// Reason: money in explained with this reason (owner_money, loan,
-	// own_transfer, sale, not_ours, other).
+	// own_transfer, settlement, sale, not_ours, other).
 	Reason string
 	// Sales: "all" for every sale, as Money in by kind counts Sales:
 	// settled naira money in, part of which is not counted towards an
@@ -54,13 +54,13 @@ type Filter struct {
 
 // Reasons are what money in can be said to be when it is not for an
 // invoice (engine/matching, explain.go), for the filter.
-var Reasons = []string{"owner_money", "loan", "own_transfer", "sale", "not_ours", "other"}
+var Reasons = []string{"owner_money", "loan", "own_transfer", "settlement", "sale", "not_ours", "other"}
 
 // WhatItWasSQL is an explanation row (alias x) in words, as
 // matching.WhatItWas writes it: "A loan: From Mama Bisi".
 func WhatItWasSQL(x string) string {
 	return `(CASE ` + x + `.reason WHEN 'owner_money' THEN 'Owner''s money' WHEN 'loan' THEN 'A loan' WHEN 'own_transfer' THEN 'From our own account'
-		WHEN 'sale' THEN 'A sale with no invoice' WHEN 'not_ours' THEN 'Not ours: to send back' ELSE ` + x + `.words END
+		WHEN 'settlement' THEN 'A payout of our sales' WHEN 'sale' THEN 'A sale with no invoice' WHEN 'not_ours' THEN 'Not ours: to send back' ELSE ` + x + `.words END
 		|| CASE WHEN ` + x + `.note <> '' THEN ': ' || ` + x + `.note ELSE '' END)`
 }
 
@@ -116,7 +116,12 @@ type Totals struct {
 	OutSettled int64 `json:"out_settled_kobo"`
 	OutPending int64 `json:"out_pending_kobo"`
 	FeesKobo   int64 `json:"fees_kobo"`
-	Other      int   `json:"other_currencies"`
+	// PayoutsKobo and WithdrawnKobo are payouts of sales already counted
+	// and cash withdrawn at terminals, in none of the sums above
+	// (Summary).
+	PayoutsKobo   int64 `json:"payouts_kobo"`
+	WithdrawnKobo int64 `json:"withdrawn_kobo"`
+	Other         int   `json:"other_currencies"`
 }
 
 // Cursor is where a page ends: the next page is the movements after it.
@@ -225,6 +230,7 @@ func movementsFrom(f Filter, args []any) (string, []any, error) {
 	       COALESCE(f.occurred_at, f.recorded_at) AS at,
 	       COALESCE(m.description, f.description, '') AS description, COALESCE(m.vendor, f.vendor, '') AS vendor,
 	       COALESCE(m.category, f.category, '') AS category, COALESCE(m.note, f.note, '') AS note,
+	       CASE WHEN m.direction = 'in' AND m.kind <> 'pos_withdrawal' THEN ` + payoutOfSales + ` ELSE 0 END AS payout,
 	       (SELECT x.id FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = m.movement OR x.corrects = m.movement)
 	         ORDER BY (x.direction = 'in' AND x.status = 'settled') DESC, x.recorded_at, x.id LIMIT 1) AS pick,
 	       (SELECT count(*) FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = m.movement OR x.corrects = m.movement))::int AS statuses
@@ -292,7 +298,7 @@ func later(f Filter, args []any) (string, []any, error) {
 	case "yes":
 		where = append(where, "r.towards <> ''")
 	case "no":
-		where = append(where, "r.towards = '' AND r.what_it_was = '' AND r.direction = 'in' AND r.status = 'settled' AND r.currency = 'NGN'")
+		where = append(where, "r.towards = '' AND r.what_it_was = '' AND r.direction = 'in' AND r.kind <> 'pos_withdrawal' AND r.status = 'settled' AND r.currency = 'NGN'")
 	case "explained":
 		where = append(where, "r.what_it_was <> ''")
 	default:
@@ -300,7 +306,7 @@ func later(f Filter, args []any) (string, []any, error) {
 	}
 	if f.Reason != "" {
 		if !slices.Contains(Reasons, f.Reason) {
-			return "", nil, fmt.Errorf("%w: reason is owner_money, loan, own_transfer, sale, not_ours or other", ErrBadFilter)
+			return "", nil, fmt.Errorf("%w: reason is owner_money, loan, own_transfer, settlement, sale, not_ours or other", ErrBadFilter)
 		}
 		where = append(where, arg(f.Reason)+" = ANY (r.reasons)")
 	}
@@ -410,11 +416,17 @@ func SumMovements(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f Filter) (T
 	sum := func(dir, status string) string {
 		return fmt.Sprintf("COALESCE(sum(r.amount) FILTER (WHERE r.currency = 'NGN' AND r.direction = '%s' AND r.status = '%s'), 0)::bigint", dir, status)
 	}
+	// Money in as the summary counts it (cameIn).
+	in := func(status string) string {
+		return fmt.Sprintf("COALESCE(sum(GREATEST(r.amount - r.payout, 0)) FILTER (WHERE r.currency = 'NGN' AND r.direction = 'in' AND r.kind <> 'pos_withdrawal' AND r.status = '%s'), 0)::bigint", status)
+	}
 	err = tx.QueryRow(ctx, with+`
-SELECT count(*)::int, `+sum("in", "settled")+`, `+sum("in", "pending")+`, `+sum("out", "settled")+`, `+sum("out", "pending")+`,
+SELECT count(*)::int, `+in("settled")+`, `+in("pending")+`, `+sum("out", "settled")+`, `+sum("out", "pending")+`,
        COALESCE(sum(r.fee) FILTER (WHERE r.currency = 'NGN' AND r.status = 'settled'), 0)::bigint,
+       COALESCE(sum(LEAST(r.payout, r.amount)) FILTER (WHERE r.currency = 'NGN' AND r.direction = 'in' AND r.status = 'settled'), 0)::bigint,
+       COALESCE(sum(r.amount) FILTER (WHERE r.currency = 'NGN' AND r.kind = 'pos_withdrawal' AND r.status = 'settled'), 0)::bigint,
        (count(*) FILTER (WHERE r.currency <> 'NGN'))::int
-  FROM mv r WHERE TRUE`+cond, args...).Scan(&t.Count, &t.InSettled, &t.InPending, &t.OutSettled, &t.OutPending, &t.FeesKobo, &t.Other)
+  FROM mv r WHERE TRUE`+cond, args...).Scan(&t.Count, &t.InSettled, &t.InPending, &t.OutSettled, &t.OutPending, &t.FeesKobo, &t.PayoutsKobo, &t.WithdrawnKobo, &t.Other)
 	return t, err
 }
 

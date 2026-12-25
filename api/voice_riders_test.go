@@ -836,6 +836,8 @@ func TestVoiceRidersTwoBusinesses(t *testing.T) {
 	rv := newRiderVoice(w)
 	ada.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
 	bisi, bisiID, bisiOrder := otherShop(t, w, "Bisi Foods", "bisi@bisi.test", "bisi-foods")
+	// Voice off at Bisi's (Settings › Voice: on by default).
+	bisi.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": false, "keep_days": 90})
 	const musa = "+2348031110101"
 	riderIn := func(c *client) string {
 		t.Helper()
@@ -872,7 +874,7 @@ func TestVoiceRidersTwoBusinesses(t *testing.T) {
 		t.Fatalf("said at Bisi's: %d", n)
 	}
 	// Voice on at Bisi's: the note moves it, counted there.
-	bisi.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
+	bisi.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 90})
 	if got := riderNote(t, w, rv, musa, "I don reach"); !strings.Contains(got, bref+" at the door") {
 		t.Fatalf("at the door at Bisi's: %q", got)
 	}

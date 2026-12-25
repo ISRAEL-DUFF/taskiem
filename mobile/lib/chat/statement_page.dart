@@ -19,6 +19,7 @@ import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'due_when.dart' show atClock;
 import 'bills_page.dart' show openBill;
 import 'invoices_page.dart' show openInvoice;
 import 'money_sheets.dart' show dateLabel;
@@ -233,7 +234,7 @@ class _StatementPageState extends State<_StatementPageOpen> with Polling {
   Widget _doc(Map<String, dynamic> d, String kind) {
     final t = TkTheme.tokens(context);
     final large = MediaQuery.textScalerOf(context).scale(10) >= 14;
-    final due = _str(d['due_on']).isNotEmpty ? 'Due ${dateLabel(_str(d['due_on']))}' : 'No due date';
+    final due = _str(d['due_on']).isNotEmpty ? 'Due ${dateLabel(_str(d['due_on']))}${atClock(d['due_time'])}' : 'No due date';
     final late = d['overdue'] == true;
     return TkListRow(
       title: _str(d['reference']),

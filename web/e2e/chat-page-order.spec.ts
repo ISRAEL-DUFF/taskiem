@@ -3,7 +3,8 @@ import { axe, describe } from "./a11y";
 
 // The page order card of the Taskiem chat: an order from the business's
 // page, followed from New to Delivered, with Decline and Accept while new,
-// Assign rider once accepted, the rider's steps and the customer's rating.
+// what it needs next once accepted (a rider, or the business itself; a
+// pickup ready), the rider and the customer's rating.
 // Each state is drawn from its chat history row, on a phone and a computer,
 // in light and dark, with nothing scrolling sideways; then the rider sheet,
 // free riders first and the ones off or elsewhere last, greyed. The rows'
@@ -52,9 +53,12 @@ function messages(at: string) {
   const card = (id: string, v: object) => ({ id, channel: "web", inbound: false, kind: "page_order", created_at: at, text: JSON.stringify(v) });
   return [
     card("p1", { reference: "AK-7QX4KD", status: "received", ...ORDER, approval: approval(at) }),
-    card("p2", { reference: "AK-3MPA9R", status: "accepted", ...ORDER, customer: "Bola", assign: true }),
-    card("p3", { reference: "AK-9TRW2C", status: "dispatched", ...ORDER, customer: "Emeka", rider: { name: "Musa", status: "arrived" } }),
-    card("p4", { reference: "AK-5HJK8D", status: "completed", ...ORDER, rider: { name: "Musa", status: "delivered", rating: 5 } }),
+    card("p2", { reference: "AK-3MPA9R", status: "accepted", ...ORDER, customer: "Bola", next: "give_rider", also: ["deliver_self"] }),
+    card("p3", { reference: "AK-9TRW2C", status: "dispatched", ...ORDER, customer: "Emeka", also: ["delivered_for_rider"], rider: { name: "Musa", status: "arrived", phone: "+2348030000002" } }),
+    card("p4", { reference: "AK-5HJK8D", status: "completed", ...ORDER, also: ["pay_fee"], rider: { name: "Musa", status: "delivered", rating: 5, fee_kobo: 150_000 } }),
+    card("p5", { reference: "AK-4SLF2A", status: "accepted", ...ORDER, stage: "on_the_way", self: true, next: "delivered", also: ["give_rider"] }),
+    card("p6", { reference: "AK-2PCK7B", status: "accepted", ...ORDER, fulfilment: "pickup", zone: "", delivery_kobo: 0, next: "ready" }),
+    card("p7", { reference: "AK-8NRD5C", status: "accepted", ...ORDER, next: "deliver_self", also: ["add_rider"] }),
   ];
 }
 
@@ -82,30 +86,42 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await page.goto("/chat?with=taskiem");
     const pane = page.getByTestId("taskiem-pane");
     const cards = pane.getByTestId("page-order-card");
-    await expect(cards).toHaveCount(4);
+    await expect(cards).toHaveCount(7);
 
     const fresh = cards.nth(0);
     await expect(fresh).toContainText("Order · AK-7QX4KD");
     await expect(fresh.getByTestId("page-order-pill")).toHaveText("Paid");
     await expect(fresh).toContainText("₦12,500");
-    await expect(fresh).toContainText("Chiamaka · 2 Jollof rice, 1 Chicken · delivery to Yaba");
-    await expect(fresh).toContainText("Paid by transfer · ₦1,500 delivery inside");
+    await expect(fresh).toContainText("Chiamaka · 2 Jollof rice, 1 Chicken · Paid by transfer · delivery to Yaba, ₦1,500 inside");
     await expect(fresh.getByRole("button", { name: /Accept/ })).toBeVisible();
     await expect(fresh.getByRole("button", { name: /Decline/ })).toBeVisible();
 
     const accepted = cards.nth(1);
-    await expect(accepted.getByTestId("page-order-pill")).toHaveText("Accepted");
-    await expect(accepted.getByRole("button", { name: /Assign rider/ })).toBeVisible();
+    await expect(accepted.getByTestId("page-order-pill")).toHaveText("Needs a rider");
+    await expect(accepted.getByRole("button", { name: /Give to a rider/ })).toBeVisible();
+    await expect(accepted.getByRole("button", { name: /deliver it myself/ })).toBeVisible();
+    await expect(accepted.getByRole("button", { name: /elivered/ })).toHaveCount(0);
     await expect(accepted.getByRole("button", { name: /Accept/ })).toHaveCount(0);
 
     const out = cards.nth(2);
-    await expect(out.getByTestId("page-order-pill")).toHaveText("On the way");
+    await expect(out.getByTestId("page-order-pill")).toHaveText("At the door");
     await expect(out.getByTestId("page-order-rider")).toContainText("Musa");
     await expect(out.getByTestId("page-order-rider-state")).toHaveText("At the door");
 
     const done = cards.nth(3);
     await expect(done.getByTestId("page-order-pill")).toHaveText("Delivered");
     await expect(done.getByTestId("page-order-rating")).toContainText("Chiamaka rated the delivery 5 of 5");
+    await expect(done.getByRole("button", { name: /Pay Musa's fee, ₦1,500/ })).toBeVisible();
+
+    const mine = cards.nth(4);
+    await expect(mine.getByTestId("page-order-pill")).toHaveText("You have it");
+    await expect(mine.getByRole("button", { name: /I've delivered it/ })).toBeVisible();
+    const collect = cards.nth(5);
+    await expect(collect.getByRole("button", { name: /It's ready/ })).toBeVisible();
+    await expect(collect).not.toContainText("rider");
+    const alone = cards.nth(6);
+    await expect(alone.getByRole("button", { name: /I'll deliver it myself/ })).toBeVisible();
+    await expect(alone.getByRole("link", { name: "Add a rider" })).toHaveAttribute("href", "/storefront/riders");
 
     await axeBoth(page, "the page order cards");
     const wide = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -113,7 +129,7 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     if (size === "a phone") {
       for (const scheme of ["light", "dark"] as const) {
         await page.evaluate((t) => (t === "dark" ? (document.documentElement.dataset.theme = "dark") : delete document.documentElement.dataset.theme), scheme);
-        for (const [n, c] of [[1, fresh], [2, out], [3, done]] as const) {
+        for (const [n, c] of [[1, fresh], [2, out], [3, done], [4, mine], [5, alone]] as const) {
           await c.scrollIntoViewIfNeeded();
           await page.waitForTimeout(250);
           await page.screenshot({ path: `test-results/page-order-${n}-${scheme}.png` });
@@ -122,9 +138,9 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
       await page.evaluate(() => delete document.documentElement.dataset.theme);
     }
 
-    // Assign rider: the riders who cover Yaba and are free first, then the
+    // Give to a rider: the riders who cover Yaba and are free first, then the
     // busy, then the ones off or elsewhere, greyed; fee and rating at the end.
-    await accepted.getByRole("button", { name: /Assign rider/ }).click();
+    await accepted.getByRole("button", { name: /Give to a rider/ }).click();
     const sheet = page.getByTestId("rider-sheet");
     await expect(sheet).toBeVisible();
     const rows = sheet.getByTestId("rider-row");

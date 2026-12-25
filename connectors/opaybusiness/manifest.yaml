@@ -261,6 +261,45 @@ triggers:
     events: [payment]
     event_type: '="payment"'
     dedup: '=has(body.sign) ? string(body.sign) : ""'
+# A terminal's sales read back (rule 16): each as the notification's
+# pos.sale would be, with the same reference (payNo, else orderNo), so a
+# sale heard and read back is one. OPay takes Nigerian days, seven at most.
+capabilities:
+  list_sales:
+    action: list_terminal_transactions
+    input:
+      terminal_serial: =input.terminal
+      from: "=string(timestamp(input.since) + duration('1h')).substring(0, 10)"
+      to: "=string(timestamp(input.until) + duration('1h')).substring(0, 10)"
+      all: true
+    output:
+      sales: >-
+        =output.records.filter(r, (r.pay_no != '' || r.order_no != '') && has(r.amount)).map(r, {'reference': r.pay_no != '' ? r.pay_no : r.order_no,
+        'amount_kobo': r.amount, ?'fee_kobo': r.?fee, ?'settled_kobo': r.?settlement_amount,
+        'status': r.status == 'SUCCESS' ? 'approved' : r.status in ['FAIL', 'CLOSE', 'CANCEL'] ? 'declined' : r.status.startsWith('REVERS') ? 'reversed' : 'pending',
+        ?'terminal': r.terminal_serial != '' ? optional.of(r.terminal_serial) : optional.none(),
+        ?'occurred_at': r.completed_time != '' ? optional.of(r.completed_time) : r.transaction_time != '' ? optional.of(r.transaction_time) : optional.none(),
+        'method': {'bankcard': 'card', 'banktransfer': 'transfer', 'bankaccount': 'transfer', 'balancepayment': 'wallet', 'ussd': 'ussd', 'qrcode': 'qr'}[?r.pay_method.lowerAscii()]
+        .orValue(r.pay_method == '' && (r.remark + ' ' + r.transaction_name).matches('(?i)virtual account|transfer') ? 'transfer' : 'other'),
+        ?'payer_name': r.sender_name != '' ? optional.of(r.sender_name) : optional.none()})
+      truncated: "=has(output.next_page)"
+  # A sale as it stands now: the list above has only successful ones (TN
+  # Integration API: "status currently supports only SUCCESS"), so one that
+  # was reversed is found by asking for it. OPay's sample asks for an order
+  # by the number its answer calls payNo.
+  get_sale:
+    action: get_transaction
+    input:
+      order_no: =input.reference
+    output:
+      sale: >-
+        =[output].map(r, {'reference': r.pay_no == input.reference || r.order_no == input.reference ? input.reference : r.pay_no,
+        'amount_kobo': r.amount, ?'fee_kobo': r.?fee, ?'settled_kobo': r.?settlement_amount,
+        'status': r.status == 'SUCCESS' ? 'approved' : r.status in ['FAIL', 'CLOSE', 'CANCEL'] ? 'declined' : r.status.startsWith('REVERS') ? 'reversed' : 'pending',
+        ?'terminal': r.terminal_serial != '' ? optional.of(r.terminal_serial) : optional.none(),
+        ?'occurred_at': r.completed_time != '' ? optional.of(r.completed_time) : r.transaction_time != '' ? optional.of(r.transaction_time) : optional.none(),
+        'method': {'bankcard': 'card', 'banktransfer': 'transfer', 'bankaccount': 'transfer', 'balancepayment': 'wallet', 'ussd': 'ussd', 'qrcode': 'qr'}[?r.pay_method.lowerAscii()].orValue('other'),
+        ?'payer_name': r.sender_name != '' ? optional.of(r.sender_name) : optional.none()})[0]
 # What a payment is in Taskiem's words (rule 16,
 # schemas/capabilities-v1.json): a pos.sale, which Taskiem's money log
 # records, declined ones included. The fields are read from OPay's plain

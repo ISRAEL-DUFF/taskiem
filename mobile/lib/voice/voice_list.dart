@@ -30,6 +30,7 @@ import '../kit/sheet.dart' show TkCta;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'voice_command.dart';
+import 'voice_pay.dart';
 import 'voice_queue.dart';
 
 enum VoiceTab { toSort, notes, all, phone }
@@ -278,10 +279,15 @@ class _VoiceListPageState extends State<VoiceListPage> {
     if (mounted) await _load();
   }
 
+  /// Pay: its sheet (§38), then the list as it is now.
+  Future<void> _pay(VoiceCommand c) async {
+    await openVoicePay(context, widget.queue.auth, c, onOpenPath: widget.onOpenPath);
+    if (mounted) await _load();
+  }
+
   /// One question in the Questions tab (drawing 3): its sentence, what
   /// was said and when, and its likely answers as taps.
   Widget _question(VoiceCommand c, DateTime now) {
-    final open = widget.onOpenPath;
     final madeId = c.j['made_id'] as String?;
     final asked = c.question.isNotEmpty ? c.question : (c.reason.isNotEmpty ? c.reason : voiceTitle(c));
     final taps = c.canSort && c.answerable ? c.choices : const <({String label, String value})>[];
@@ -298,7 +304,7 @@ class _VoiceListPageState extends State<VoiceListPage> {
       if (c.canSort) ...[
         if (c.state == 'held') act(c.heldWords.$1, () => unawaited(_tap(c, 'send'))),
         if (c.state == 'held') act(c.heldWords.$2, () => unawaited(_tap(c, 'dont-send')), danger: true),
-        if (c.state == 'ready_to_pay' && madeId != null && open != null) act('Pay', () => open('/payments/$madeId')),
+        if (c.state == 'ready_to_pay' && madeId != null) act(voicePayWords(c), () => unawaited(_pay(c))),
         if (c.answerable && taps.isEmpty) act('Answer', () => unawaited(_open(c))),
         if (c.answerable) act('Just keep it', () => unawaited(_tap(c, 'keep'))),
       ],
@@ -526,6 +532,7 @@ String voiceTitle(VoiceCommand c) {
     // Its Send or Pay below it says what waits; someone else's, with none,
     // says it here.
     'held' => c.canSort && line.isNotEmpty ? line : or('Held', 'Held: not sent yet'),
+    'ready_to_pay' when voicePayRanOut(c) => 'This payment ran out',
     'ready_to_pay' => c.canSort && line.isNotEmpty ? line : or('Ready to pay', 'Ready to pay'),
     'undone' => or('Undone', 'Undone'),
     'dont_send' => or('Not sent', 'Not sent'),
@@ -611,7 +618,7 @@ String? _act(VoiceCommand c) => c.canSort
         'waiting' => 'Confirm',
         'unsorted' => 'Answer',
         'held' => c.heldWords.$1,
-        'ready_to_pay' => 'Pay',
+        'ready_to_pay' => voicePayWords(c),
         _ => null,
       }
     : null;

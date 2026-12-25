@@ -1197,6 +1197,7 @@ class TkListRow extends StatelessWidget {
       CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
       CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
       CardTone.plain => (t.tkSoft, t.muted),
+      CardTone.blue => (look.blue.withValues(alpha: 0.16), look.blueInk),
     };
     final name = Text.rich(
       TextSpan(text: title, children: [if (after.isNotEmpty) TextSpan(text: afterInk == null ? ' $after' : '  $after', style: afterInk == null ? TextStyle(fontWeight: FontWeight.w400, color: t.muted) : tkStandOut(afterInk!).copyWith(fontSize: 14))]),

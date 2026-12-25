@@ -287,6 +287,7 @@ class CardPill extends StatelessWidget {
       CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
       CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
       CardTone.plain => (t.tkSoft, t.muted),
+      CardTone.blue => (look.blue.withValues(alpha: 0.16), look.blueInk),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -310,6 +311,7 @@ class CardStands extends StatelessWidget {
     final dot = switch (tone) {
       CardTone.warn => look.orangeInk,
       CardTone.danger => look.redInk,
+      CardTone.blue => look.blueInk,
       _ => look.lime,
     };
     final ink = switch (tone) {
@@ -317,6 +319,7 @@ class CardStands extends StatelessWidget {
       CardTone.danger => look.redInk,
       CardTone.lime => look.accent,
       CardTone.plain => TkTheme.tokens(context).muted,
+      CardTone.blue => look.blueInk,
     };
     return Row(
       mainAxisSize: MainAxisSize.min,

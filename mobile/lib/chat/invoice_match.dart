@@ -20,12 +20,14 @@ import '../kit/page.dart';
 import '../kit/polling.dart';
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
+import 'due_when.dart' show atClock;
 import 'approve.dart' show TkTextBox;
 import 'groups.dart' show pickOneOf;
 import 'invoices_page.dart' show invoiceAccent, openInvoice;
 import 'money_sheets.dart' show dateLabel, invoiceStatus;
 import 'money_in_card.dart' show MatchAnswer, matchBody, moneyMatchPath;
-import 'money_in.dart' show Recognised, RecognisedRow, acceptRecognised, recognisedFrom, ExplainDraft, ExplainFields, Reasons, explainRefusal, loadReasons, moneyReasons, offeredSaleLine, showExplainSheet, showSentBackSheet, takeOfferedSale, undoExplanation;
+import 'settlements.dart' show CountedTwiceCard;
+import 'money_in.dart' show Recognised, RecognisedRow, acceptRecognised, recognisedFrom, ExplainDraft, ExplainFields, Reasons, explainRefusal, loadReasons, offeredReasons, offeredSaleLine, showExplainSheet, showSentBackSheet, takeOfferedSale, undoExplanation;
 import '../app/you_money.dart' show RequestKey;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
 import 'transactions_page.dart' show txStamp;
@@ -61,6 +63,7 @@ String kindWords(String kind) => switch (kind) {
   'payment' => 'Payment',
   'account_credit' => 'Transfer into an account',
   'pos_sale' => 'POS sale',
+  'pos_withdrawal' => 'Cash withdrawn at a terminal',
   'statement' => 'Line of a bank statement',
   'cash' => 'Cash',
   _ => kind.replaceAll('_', ' '),
@@ -440,6 +443,7 @@ class _InvoiceMatchPageState extends State<_InvoiceMatchPageOpen> with Polling {
   List<Waiting>? _waiting;
   List<Waiting> _unmatched = const [];
   List<Map<String, dynamic>> _toSendBack = const [];
+  Map<String, dynamic>? _twice;
   List<Map<String, dynamic>> _orders = const [];
   List<Map<String, dynamic>> _claims = const [];
   List<Map<String, dynamic>> _invoices = const [];
@@ -478,6 +482,7 @@ class _InvoiceMatchPageState extends State<_InvoiceMatchPageOpen> with Polling {
             setState(() {
               _unmatched = unmatchedPayments(_maps(r['payments']));
               _toSendBack = _maps(r['to_send_back']);
+              _twice = (r['counted_twice'] as Map?)?.cast<String, dynamic>();
               _orders = _maps(r['orders']);
               _claims = _maps(r['claims']);
               _leftError = null;
@@ -530,9 +535,10 @@ class _InvoiceMatchPageState extends State<_InvoiceMatchPageOpen> with Polling {
       onRefresh: _load,
       children: [
         if (_said.isNotEmpty) TkSaid([_said]),
+        if (_twice != null) CountedTwiceCard(auth: _page.auth, twice: _twice!, manage: _manage, onDone: _done),
         if (_error != null) TkErrorBox(_error!),
         if (waiting == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading payments to match…'),
-        if (waiting != null && waiting.isEmpty && _unmatched.isEmpty && _toSendBack.isEmpty && _claims.isEmpty)
+        if (waiting != null && waiting.isEmpty && _unmatched.isEmpty && _toSendBack.isEmpty && _claims.isEmpty && _twice == null)
           const TkEmpty(
             icon: 'invoices',
             title: 'Nothing to match',
@@ -1199,7 +1205,7 @@ class _RestPartState extends State<_RestPart> {
         _tick('The rest is not for an invoice (${naira(widget.rest)})', widget.on, () => widget.onChanged(!widget.on)),
         if (widget.on) ...[
           const SizedBox(height: 8),
-          ExplainFields(draft: widget.draft, withAmount: false, reasons: _reasons?.reasons ?? moneyReasons, words: _reasons?.words ?? const []),
+          ExplainFields(draft: widget.draft, withAmount: false, reasons: _reasons?.reasons ?? offeredReasons, words: _reasons?.words ?? const []),
           const SizedBox(height: 8),
         ],
       ],
@@ -1286,7 +1292,7 @@ class _CustomerMatchingState extends State<CustomerMatching> {
                   TkListRow(
                     title: o['kind'] == 'credit' ? '${o['number']} · notebook debt' : _str(o['number']),
                     icon: 'b-receipt',
-                    sub: _str(o['due_on']).isNotEmpty ? 'due ${dateLabel(_str(o['due_on']))}' : 'no due date',
+                    sub: _str(o['due_on']).isNotEmpty ? 'due ${dateLabel(_str(o['due_on']))}${atClock(o['due_time'])}' : 'no due date',
                     amountKobo: _int(o['due_kobo']),
                     status: invoiceStatus(_str(o['status'])).label,
                     statusAccent: const {'overdue', 'part_paid'}.contains(o['status']) ? invoiceAccent(TkLook.of(context), _str(o['status'])) : null,

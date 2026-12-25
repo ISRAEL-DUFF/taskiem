@@ -24,6 +24,8 @@ import '../kit/polling.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'due_when.dart' show atClock, duePast, dueShort;
+import '../kit/time_wheel.dart' show clockWords;
 import 'approve.dart' show TkTextBox;
 import 'bill_pay_now.dart' show approversWords;
 import 'doc_thread.dart' show DocThread;
@@ -80,15 +82,23 @@ int? daysUntil(String dueOn, DateTime now) {
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /// "today", "tomorrow", "Mon", "late since 12 Nov", or the date.
-String dueWords(String dueOn, DateTime now) {
+String dueWords(String dueOn, DateTime now, [Object? at]) {
   final n = daysUntil(dueOn, now);
   if (n == null) return '';
-  if (n == 0) return 'today';
-  if (n == 1) return 'tomorrow';
+  if (n == 0 && duePast(dueOn, at, now)) return 'late since ${clockWords(at)}';
+  if (n == 0) return 'today${atClock(at)}';
+  if (n == 1) return 'tomorrow${atClock(at)}';
   if (n < 0) return 'late since ${shortDay(dueOn, now)}';
-  if (n < 7) return _days[DateTime.parse('${dueOn}T00:00:00Z').weekday - 1];
-  return shortDay(dueOn, now);
+  if (n < 7) return _days[DateTime.parse('${dueOn}T00:00:00Z').weekday - 1] + atClock(at);
+  return shortDay(dueOn, now) + atClock(at);
 }
+
+/// A bill's due day in its row: "due tomorrow, 5:00 pm", "late since 5:00
+/// pm".
+String dueWithWord(Map<String, dynamic> b, DateTime now) => 'due ${dueWords(_str(b['due_on']), now, b['due_time'])}'.replaceFirst('due late', 'late');
+
+/// A bill's due day and time to sort by: a day alone ends after its times.
+String _byDue(Map<String, dynamic> b) => '${_str(b['due_on'])} ${_str(b['due_time']).isEmpty ? '24:00' : _str(b['due_time'])}';
 
 /// What falls due each day of the week ahead, today first (what is late
 /// counted today).
@@ -294,7 +304,7 @@ class _BillsPageState extends State<_BillsPage> with Polling {
       'paying' => (label: st.label, accent: (fill: look.violet, ink: look.violetInk)),
       'disputed' || 'part_paid' => (label: st.label, accent: (fill: look.orange, ink: look.orangeInk)),
       'void' => (label: st.label, accent: (fill: TkTheme.tokens(context).muted, ink: TkTheme.tokens(context).muted)),
-      _ when days != null && days < 0 => (label: 'Overdue', accent: (fill: look.red, ink: look.redInk)),
+      _ when duePast(b['due_on'], b['due_time'], now) => (label: 'Overdue', accent: (fill: look.red, ink: look.redInk)),
       _ when days != null && days <= 2 => (label: 'Due soon', accent: (fill: look.orange, ink: look.orangeInk)),
       _ => (label: st.label, accent: (fill: look.blue, ink: look.blueInk)),
     };
@@ -308,7 +318,7 @@ class _BillsPageState extends State<_BillsPage> with Polling {
     return TkListRow(
       title: _str(b['supplier_name']),
       letters: _str(b['supplier_name']),
-      sub: '${b['reference']} · ${paid ? 'paid' : (_str(b['due_on']).isNotEmpty ? 'due ${dueWords(_str(b['due_on']), now)}' : 'no due date')}',
+      sub: '${b['reference']} · ${paid ? 'paid' : (_str(b['due_on']).isNotEmpty ? dueWithWord(b, now) : 'no due date')}',
       subLines: 2,
       amountKobo: paid ? _int(b['amount_kobo']) : _int(b['due_kobo']),
       status: s.label,
@@ -376,7 +386,7 @@ class _BillsPageState extends State<_BillsPage> with Polling {
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('$who${_str(next['due_on']).isEmpty ? '' : ', ${dueWords(_str(next['due_on']), now)}'}', style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: TkPine.white)),
+        Text('$who${_str(next['due_on']).isEmpty ? '' : ', ${dueWords(_str(next['due_on']), now, next['due_time'])}'}', style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: TkPine.white)),
         Text('${next['reference']} · ${naira(_int(next['due_kobo']))}', style: small),
       ],
     );
@@ -396,7 +406,7 @@ class _BillsPageState extends State<_BillsPage> with Polling {
     final now = _now;
     final list = _open;
     final toPay = (list ?? const <Map<String, dynamic>>[]).where((b) => b['status'] != 'void' && _int(b['due_kobo']) > 0).toList()
-      ..sort((a, b) => _str(a['due_on']).isEmpty ? 1 : (_str(b['due_on']).isEmpty ? -1 : _str(a['due_on']).compareTo(_str(b['due_on']))));
+      ..sort((a, b) => _str(a['due_on']).isEmpty ? 1 : (_str(b['due_on']).isEmpty ? -1 : _byDue(a).compareTo(_byDue(b))));
     return TkPageScreen(
       title: 'Bills',
       titleSize: 30,
@@ -699,9 +709,8 @@ class _BillPageState extends State<_BillPage> with Polling {
   Widget _hero(Map<String, dynamic> b) {
     final h = billHero(b);
     final now = (_page.now ?? DateTime.now)();
-    final days = daysUntil(_str(b['due_on']), now);
-    final late = days != null && days < 0;
-    final due = _str(b['due_on']).isEmpty ? '' : (late ? 'was due ${shortDay(_str(b['due_on']), now)}' : 'due ${dueWords(_str(b['due_on']), now)}');
+    final late = duePast(b['due_on'], b['due_time'], now);
+    final due = _str(b['due_on']).isEmpty ? '' : (late ? 'was due ${dueShort(b['due_on'], b['due_time'], now)}' : 'due ${dueWords(_str(b['due_on']), now, b['due_time'])}');
     final ways = [for (final w in (b['ways_to_pay'] as List? ?? const [])) if (w is String) w];
     final small = tkText(size: 14, lineHeight: 1.4, color: TkPine.soft);
     return Semantics(

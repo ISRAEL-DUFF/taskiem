@@ -103,6 +103,12 @@ void main() {
     expect(rows.single.undoneBy?['id'], 'P2');
     expect(numberPreview('INV-', 7), 'INV-0007');
     expect(creditTermsWords({'credit_terms_at': '2026-01-01', 'credit_days': 14}), '14 days from the day a debt is recorded.');
+    expect(creditTermsWords({'credit_terms_at': '2026-01-01', 'credit_days': 1, 'credit_time': '17:00'}), '1 day from the day a debt is recorded, by 5:00 pm.');
+    expect(creditTermsWords({'credit_terms_at': '2026-01-01', 'credit_days': 0}), 'The day a debt is recorded.');
+    expect(creditDueLine(0, ''), 'Due the day it is recorded, by the end of the day.');
+    expect(creditDueLine(1, '17:00'), 'Due the day after it is recorded, at 5:00 pm.');
+    expect(creditDueLine(7, '09:30'), 'Due 7 days after it is recorded, at 9:30 am.');
+    expect(creditDueLine(null, '17:00'), '');
     expect(fmtTime('2026-11-12T13:05:00Z'), '12 Nov 2026, 14:05');
   });
 
@@ -536,7 +542,7 @@ void main() {
     expect(find.textContaining('@mum · Birthday'), findsOneWidget);
     await t.tap(find.text('@car · Insurance due · 3 Mar 2027'));
     await t.pumpAndSettle();
-    expect(find.text('2027-03-03'), findsOneWidget);
+    expect(find.text('Wed 3 March 2027'), findsOneWidget);
   });
 
   testWidgets('a new invoice: nothing saved of the kind is said', (t) async {
@@ -582,6 +588,67 @@ void main() {
     expect(sent.last, 'PUT /v1/invoice-settings/credit-terms {"credit_days":30,"apply_open":true}');
     expect(find.text('3 open debts now follow these terms.'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('credit terms: the same day, or your own days, by a time', (t) async {
+    final sent = await open(t, (c) => InvoiceSettingsPage(auth: c.auth), height: 1500);
+    Future<void> tap(Finder f) async {
+      await t.ensureVisible(f);
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.text('Same day'));
+    expect(find.text('Due the day it is recorded, by the end of the day.'), findsOneWidget);
+    await tap(find.text('No fixed time'));
+    expect(find.text('Due by'), findsNothing, reason: 'no day, no time of it');
+    await tap(find.text('Other'));
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Days')), matching: find.byType(EditableText)), '1');
+    await t.pump();
+    await tap(find.text('A time'));
+    expect(find.text('5:00 pm'), findsOneWidget);
+    expect(find.text('Due the day after it is recorded, at 5:00 pm.'), findsOneWidget);
+    await looks(t, 'credit-terms');
+    await tap(find.bySemanticsLabel('Change the time'));
+    t.semantics.increase(find.semantics.byLabel('Hour'));
+    await t.pumpAndSettle();
+    await tap(find.bySemanticsLabel('Set'));
+    expect(find.text('6:00 pm'), findsOneWidget);
+    await tap(find.bySemanticsLabel('Save credit terms'));
+    await settle(t);
+    expect(sent.last, 'PUT /v1/invoice-settings/credit-terms {"credit_days":1,"credit_time":"18:00","apply_open":false}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a draft’s due day, by a time picked on the sheet, then taken off', (t) async {
+    final x = {..._invoice(status: 'draft'), 'due_on': '2026-12-25', 'due_time': '17:00'};
+    final sent = await open(t, (c) => InvoiceEditorPage(auth: c.auth, existing: x), invoice: x);
+    final box = find.bySemanticsLabel('When is it due?');
+    expect(find.text('Fri 25 December 2026, 5:00 pm'), findsOneWidget);
+    await t.ensureVisible(box.last);
+    await t.tap(find.text('Fri 25 December 2026, 5:00 pm'));
+    await t.pumpAndSettle();
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, 'due-sheet');
+    t.semantics.increase(find.semantics.byLabel('Minutes'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Set'));
+    await t.pumpAndSettle();
+    expect(find.text('Fri 25 December 2026, 5:15 pm'), findsOneWidget);
+    t.view.physicalSize = const Size(390, 2400);
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Save draft'));
+    await settle(t);
+    expect(sent.last, contains('"due_on":"2026-12-25","due_time":"17:15"'));
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('an invoice says the time it was due', (t) async {
+    await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false), invoice: {..._invoice(status: 'overdue'), 'due_time': '17:00'});
+    expect(find.textContaining('was due 20 Nov'), findsOneWidget);
+    expect(find.text('Fri 20 November 2026, 5:00 pm'), findsOneWidget);
+    await looks(t, 'invoice-overdue');
   });
 
   testWidgets('M8 fixes 6, 23, 29: a line added after sending says so; the query asks its question; the payments say where matching is', (t) async {

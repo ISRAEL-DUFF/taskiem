@@ -1054,6 +1054,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.money.invoice.ask.by": {
+      "text": "Yaushe za a biya?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.money.invoice.ask.for": {
       "text": "Don me? Aika skip idan babu.",
       "reviewed": false,
@@ -1226,6 +1231,11 @@
     },
     "menu.owe.add.ask.amount": {
       "text": "Nawa?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.owe.add.ask.by": {
+      "text": "Yaushe za a biya?",
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -3407,6 +3417,10 @@
       "text": "@{name} {kind} ne: invoice yana zuwa ga mutum ko kasuwanci. Rubuta: invoice @someone 25k for …",
       "reviewed": false
     },
+    "wa.deliver.rider": {
+      "text": "Mai kawowa zai kira {phone}.",
+      "reviewed": false
+    },
     "wa.deliver.to": {
       "text": "Za a kai wa @{name}: {address}.",
       "reviewed": false
@@ -3425,6 +3439,14 @@
     },
     "wa.deliver.no_phone": {
       "text": "@{name} ba shi da lambar waya don mai kai kaya. Ƙara ɗaya a shafin Saved, sannan ka sake gwadawa.",
+      "reviewed": false
+    },
+    "wa.deliver.which_supplier": {
+      "text": "Daga wa za a kawo? Masu sayar da {items}:\n{list}\nAmsa da lambar.",
+      "reviewed": false
+    },
+    "wa.deliver.no_supplier": {
+      "text": "Babu {items} a jerin farashin masu kawo maka kaya da kuke haɗe. Faɗi daga wa: *deliver {items} from @supplier to @{name}*",
       "reviewed": false
     },
     "wa.deliver.not": {
@@ -6396,11 +6418,27 @@
       "reviewed": false
     },
     "wa.debt.ask_terms": {
-      "text": "Tsawon wane lokaci kake bai wa abokan ciniki don biyan abin da suke bi? Tunatarwa za ta tafi bayan haka kawai.\n{list}\n\nAika lamba. Kana iya canza shi daga baya da *credit terms 14 days*.",
+      "text": "Tsawon wane lokaci kake bai wa abokan ciniki don biyan abin da suke bi? Tunatarwa za ta tafi bayan haka kawai.\n{list}\n\nAika lambarta, ko lokacin da kake so, kamar *5 days* ko *1 day by 5pm*. Kana iya canza shi daga baya da *credit terms 14 days*.",
       "reviewed": false
     },
     "wa.debt.no_fixed_time": {
       "text": "Babu ƙayyadadden lokaci (babu tunatarwa)",
+      "reviewed": false
+    },
+    "wa.debt.one_day": {
+      "text": "Kwana 1",
+      "reviewed": false
+    },
+    "wa.debt.same_day": {
+      "text": "ranar da aka rubuta",
+      "reviewed": false
+    },
+    "wa.debt.terms_by": {
+      "text": "{terms}, kafin {time},",
+      "reviewed": false
+    },
+    "wa.debt.terms_again": {
+      "text": "Ban gane tsawon lokacin ba. Zai iya zama *same day* (a ranar), ko kwanaki 1 zuwa 365: aika lokaci kamar *5 days*, *2 weeks* ko *1 day by 5pm*, ko lamba daga jerin.\n{list}",
       "reviewed": false
     },
     "wa.debt.days": {
@@ -6417,6 +6455,14 @@
     },
     "wa.debt.due_on": {
       "text": "Ranar biya: {date}.",
+      "reviewed": false
+    },
+    "wa.debt.today": {
+      "text": "yau",
+      "reviewed": false
+    },
+    "wa.debt.tomorrow": {
+      "text": "gobe",
       "reviewed": false
     },
     "wa.debt.confirm_owes": {
@@ -6508,11 +6554,15 @@
       "reviewed": false
     },
     "wa.debt.terms_bad": {
-      "text": "Sharuɗɗan kiredit kwanaki 1 zuwa 365 ne, ko *credit terms none*.",
+      "text": "Sharuɗɗan kiredit *same day* (a ranar) ne ko kwanaki 1 zuwa 365, da lokaci idan kana so (*credit terms 1 day by 5pm*), ko *credit terms none*.",
       "reviewed": false
     },
     "wa.debt.terms_set": {
       "text": "Abokan ciniki yanzu suna da {terms} don biyan abin da suke bi. Sabbin basussuka za su bi wannan.",
+      "reviewed": false
+    },
+    "wa.debt.terms_set_end": {
+      "text": "Abokan ciniki yanzu suna da {terms} don biyan abin da suke bi, har ƙarshen ranar. Sabbin basussuka za su bi wannan.",
       "reviewed": false
     },
     "wa.debt.terms_none_note": {
@@ -6601,6 +6651,10 @@
     },
     "wa.debt.phone_set": {
       "text": "Lambar {name} ita ce {phone} yanzu: rasit da tunatarwa za su iya isa gare su.",
+      "reviewed": false
+    },
+    "wa.help.buy": {
+      "text": "• *recharge 500 MTN airtime to @mum*, *buy 1GB data for @mum*, *pay light bill for @shop 10k*, *renew DStv compact for @home*: sayi airtime, data da bills daga kuɗinku",
       "reviewed": false
     },
     "wa.help.debts": {
@@ -8279,6 +8333,10 @@
       "text": "*{name}* ba su raba jerin farashi da kai ba. Ka tambaye su, ko ka aika *order from {name}*.",
       "reviewed": false
     },
+    "wa.prices.which": {
+      "text": "*{name}* na da fiye da ɗaya da ya dace: {list}. Sake aikawa da cikakken suna.",
+      "reviewed": false
+    },
     "wa.prices.no_item": {
       "text": "Babu *{item}* a jerin farashin *{name}*. Aika *prices from {name}* don ganin su.",
       "reviewed": false
@@ -9152,8 +9210,29 @@
       "context": "Draft, not reviewed: Paying a name no saved account has: let go"
     },
     "wa.pay.which_bank": {
-      "text": "A wane banki asusun yake? Sake aika da bankin, kamar: send 45k to 0123456789 gtbank for stock bought.",
-      "reviewed": false
+      "text": "A wane banki {number} yake?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paying an account number: the bank was not named; answered with a bank"
+    },
+    "wa.pay.or_type": {
+      "text": "Taɓa ɗaya, ko rubuta naka.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after a question with buttons (an amount, a bank)"
+    },
+    "wa.pay.digits": {
+      "text": "Wannan lambobi {count} ne. Lambar asusu tana da 10. Mece ce lambar?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an account number with a digit missing or too many"
+    },
+    "wa.pay.not_that_bank": {
+      "text": "{number} ba lambar {bank} ba ce. Wata lamba ɗaya na iya zama kuskure. Mece ce lambar?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the account number's check digit does not fit the bank"
+    },
+    "wa.pay.no_account": {
+      "text": "{bank} ba shi da asusu {number}. Mece ce lambar?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the bank says it has no such account"
     },
     "wa.pay.not": {
       "text": "Ba a shirya ba: {reason}",
@@ -9162,6 +9241,11 @@
     "wa.pay.prepared": {
       "text": "An shirya biyan {amount} ga {to}, {bank} {account}, don {for}.",
       "reviewed": false
+    },
+    "wa.pay.prepared_plain": {
+      "text": "An shirya biyan {amount} ga {to}, {bank} {account}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
     },
     "wa.pay.first": {
       "text": "Wannan ne biya na farko zuwa wannan asusun.",
@@ -9343,7 +9427,7 @@
       "context": "Draft, not reviewed: A payment prepared from the chat: the balance once it and its fee are paid"
     },
     "wa.pay.fwd.ask": {
-      "text": "A biya {name} ({bank} {account}) nawa, kuma domin me?",
+      "text": "A biya {name} ({bank} {account}) nawa?",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
@@ -11087,7 +11171,7 @@
       "reviewed": false
     },
     "wa.smart.grouped": {
-      "text": "An haɗa su ƙarƙashin @{name}: {parts}. Rubuta @{name} don ganin su; \"send 20k to @{name}\" zai biya babban asusunsa.",
+      "text": "An haɗa su ƙarƙashin @{name}: {parts}. Rubuta @{name} don ganin su. Idan akwai biyu na iri ɗaya, Taskiem zai tambaya wanne.",
       "reviewed": false
     },
     "wa.smart.group_how": {
@@ -11144,6 +11228,10 @@
     },
     "wa.smart.which_person": {
       "text": "Wanne daga cikin bayanan @{name}?\n{list}\n\nAmsa da lambar.",
+      "reviewed": false
+    },
+    "wa.smart.which_email": {
+      "text": "Wane imel ne na @{name}?\n{list}\n\nAmsa da lambar ko sunansa.",
       "reviewed": false
     },
     "wa.smart.which_part": {
@@ -11239,11 +11327,17 @@
       "reviewed": false
     },
     "wa.bill.which": {
-      "text": "{question} {choices}. Sake faɗa tare da zaɓinka.",
-      "reviewed": false
+      "text": "{question} {choices}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.bill.which_number": {
+      "text": "Wace {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a purchase's number is missing or not a whole one: phone number, meter number"
     },
     "wa.bill.how_much": {
-      "text": "{what} nawa? Sake faɗa tare da adadin.",
+      "text": "{what} nawa?",
       "reviewed": false
     },
     "wa.bill.result.paid": {
@@ -11699,7 +11793,7 @@
       "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
     "wa.pay.pasted.ask": {
-      "text": "Wannan asusun {name} ne ({bank} {account}). Don biya, aika nawa kuma domin me, kamar 5k for stock. Don ajiye shi a Saved, aika save {save}.",
+      "text": "Wannan asusun {name} ne ({bank} {account}). Don biya, aika nawa, kamar 5k. Don ajiye shi a Saved, aika save {save}.",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
     },
@@ -11723,6 +11817,10 @@
       "text": "Daga asusunmu",
       "reviewed": false
     },
+    "wa.explain.reason.settlement": {
+      "text": "Kuɗin POS ɗinmu",
+      "reviewed": false
+    },
     "wa.explain.reason.sale": {
       "text": "Sayarwa ba takarda",
       "reviewed": false
@@ -11736,7 +11834,7 @@
       "reviewed": false
     },
     "wa.explain.words_ask": {
-      "text": "Menene shi? Faɗa a ƙananan kalmomi, kamar *POS settlement* (har harafi 60).",
+      "text": "Menene shi? Faɗa a ƙananan kalmomi, kamar *Tallafin gwamnati* (har harafi 60).",
       "reviewed": false
     },
     "wa.explain.words_long": {
@@ -11761,6 +11859,10 @@
     },
     "wa.explain.said.own_transfer": {
       "text": "kuɗi daga asusunmu",
+      "reviewed": false
+    },
+    "wa.explain.said.settlement": {
+      "text": "kuɗin sayarwa da aka riga aka ƙirga",
       "reviewed": false
     },
     "wa.explain.said.sale": {
@@ -12193,6 +12295,82 @@
       "text": "Wannan kasuwanci ya gama mintunan murya na wannan wata. Da fatan za ka rubuta saƙonka.",
       "reviewed": false,
       "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "button.deliver_self": {
+      "text": "Zan kai da kaina",
+      "reviewed": false
+    },
+    "button.order_ready": {
+      "text": "Ya shirya",
+      "reviewed": false
+    },
+    "button.collected": {
+      "text": "An karɓa",
+      "reviewed": false
+    },
+    "wa.finish.the_rider": {
+      "text": "Mai kai kaya",
+      "reviewed": false
+    },
+    "wa.finish.needs_rider": {
+      "text": "Odar {ref} na buƙatar mai kai kaya: {items}, {total}.\n\nBa wani: *order {ref} to Musa*. Ko ka kai da kanka: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.no_riders": {
+      "text": "Odar {ref} ta kaiwa ce: {items}, {total}.\n\nIdan ka fita da ita, amsa *order {ref} on the way*. Don amfani da mai kai kaya, fara ƙara ɗaya: *add rider Musa 08031234567*",
+      "reviewed": false
+    },
+    "wa.finish.with_rider": {
+      "text": "An nemi {rider} ya ɗauki odar {ref}: {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.finish.pickup": {
+      "text": "Za a zo karɓar odar {ref}: {items}, {total}.\n\nIdan ta shirya, amsa *order {ref} ready*: za a gaya wa abokin ciniki.",
+      "reviewed": false
+    },
+    "wa.finish.collect": {
+      "text": "Odar {ref} na jiran a karɓa: {items}, {total}.\n\nIdan sun karɓa, amsa *order {ref} collected*",
+      "reviewed": false
+    },
+    "wa.finish.paid": {
+      "text": "An biya kuɗinta.",
+      "reviewed": false
+    },
+    "wa.finish.not_paid": {
+      "text": "Ba a biya ba tukuna.",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_taking": {
+      "text": "Odar {ref} ba ta fita ba tukuna. Ba mai kai kaya: *order {ref} to Musa*. Ko ka kai da kanka: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_rider_asked": {
+      "text": "An nemi {rider} ya ɗauki odar {ref}, bai karɓa ba tukuna. Don karɓo ta: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_not_picked_up": {
+      "text": "{rider} bai ɗauki odar {ref} ba tukuna. Don karɓo ta: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.rider_has": {
+      "text": "Odar {ref} na wurin {rider}. Don ka kai da kanka, fara karɓo ta: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.is_pickup": {
+      "text": "Za a zo karɓar odar {ref}. Ce *order {ref} ready* idan ta shirya.",
+      "reviewed": false
+    },
+    "wa.finish.cannot_go": {
+      "text": "Odar {ref} yana {status} kuma ba zai iya fita yanzu ba.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_on_way": {
+      "text": "Kai da kanka za ka kai odar {ref}? Za a gaya wa abokin ciniki tana hanya.",
+      "reviewed": false
+    },
+    "wa.shop.on_way_sent": {
+      "text": "Odar {ref} na kan hanya, tana wurinka. Amsa *order {ref} delivered* idan sun karɓa.",
+      "reviewed": false
     }
   }
 }

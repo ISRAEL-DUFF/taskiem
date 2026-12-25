@@ -81,6 +81,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Writes the screenshot tests' pictures as lossless WebP (test/looks.dart).
+  image: ^4.13.1
 
 hooks:
   user_defines:

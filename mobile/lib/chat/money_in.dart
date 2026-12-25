@@ -57,15 +57,22 @@ const noteMax = 120;
 /// A reason as the sheet offers it.
 typedef MoneyReason = ({String reason, String label, String meaning});
 
-/// The five reasons and Other, as the server gives them (GET
-/// /v1/money/reasons); shown at once, before the server answers.
-const moneyReasons = <MoneyReason>[
+/// The reasons and Other, shown at once, before the server answers (GET
+/// /v1/money/reasons). A payout of our sales is not among them: the server
+/// offers it when there are sales it could be of.
+const offeredReasons = <MoneyReason>[
   (reason: 'owner_money', label: 'Owner’s money', meaning: 'Put in by the owner or a partner'),
   (reason: 'loan', label: 'A loan', meaning: 'Money borrowed, to be paid back'),
   (reason: 'own_transfer', label: 'From our own account', meaning: 'Moved from another of our accounts'),
   (reason: 'sale', label: 'A sale with no invoice', meaning: 'Paid for something not invoiced'),
   (reason: 'not_ours', label: 'Not ours: to send back', meaning: 'Sent to us by mistake'),
   (reason: 'other', label: 'Other', meaning: 'Your own words; other income'),
+];
+
+/// Every reason the app has words for.
+const moneyReasons = <MoneyReason>[
+  ...offeredReasons,
+  (reason: 'settlement', label: 'A payout of our sales', meaning: 'Sales already counted here'),
 ];
 
 /// A reason's meaning in one short line (premium: never cut): the app's
@@ -76,6 +83,7 @@ const _reasonIcons = {
   'owner_money': 'b-person',
   'loan': 'b-hand',
   'own_transfer': 'b-swap',
+  'settlement': 'b-bank',
   'sale': 'b-bag',
   'not_ours': 'b-refund',
   'other': 'b-note',
@@ -95,7 +103,7 @@ Reasons reasonsFrom(Map<String, dynamic> r) {
       if (_str(x['reason']).isNotEmpty) (reason: _str(x['reason']), label: _str(x['label']).replaceAll("'", '’'), meaning: _str(x['meaning'])),
   ];
   return (
-    reasons: reasons.isEmpty ? moneyReasons : reasons,
+    reasons: reasons.isEmpty ? offeredReasons : reasons,
     words: [
       for (final w in _maps(r['words']))
         if (_str(w['words']).isNotEmpty) (words: _str(w['words']), uses: _int(w['uses'])),
@@ -298,7 +306,7 @@ class ExplainDraft extends ChangeNotifier {
 /// The reasons with their meanings, the business's own words (most used
 /// first) and Other… to type, a note, and the amount: what money in was.
 class ExplainFields extends StatelessWidget {
-  const ExplainFields({super.key, required this.draft, this.reasons = moneyReasons, this.words = const [], this.withAmount = true, this.withNote = true, this.unknown = false, this.afterReasons});
+  const ExplainFields({super.key, required this.draft, this.reasons = offeredReasons, this.words = const [], this.withAmount = true, this.withNote = true, this.unknown = false, this.afterReasons});
   final ExplainDraft draft;
 
   /// Under the reasons: more about the one chosen (a sale's items).
@@ -366,7 +374,7 @@ class ExplainFields extends StatelessWidget {
               choice(
                 key: 'other',
                 title: 'Other…',
-                sub: other == null ? moneyReasons.last.meaning : reasonMeaning(other),
+                sub: other == null ? offeredReasons.last.meaning : reasonMeaning(other),
                 icon: 'b-plus',
                 on: d.reason == 'other' && d.typing,
                 onTap: () => d.pick('other', typing: true),
@@ -441,7 +449,7 @@ class ExplainSheet extends StatefulWidget {
 
 class _ExplainSheetState extends State<ExplainSheet> {
   late final _draft = ExplainDraft(left: widget.left);
-  List<MoneyReason> _reasons = moneyReasons;
+  List<MoneyReason> _reasons = offeredReasons;
   List<({String words, int uses})> _words = const [];
   bool _tried = false;
   bool _busy = false;

@@ -148,6 +148,9 @@ func (a *actions) get(ctx context.Context, req connector.Request) (connector.Res
 	if x.DueOn != "" {
 		out["due_on"] = x.DueOn
 	}
+	if x.DueTime != "" {
+		out["due_time"] = x.DueTime
+	}
 	return connector.Response{Output: out}, nil
 }
 

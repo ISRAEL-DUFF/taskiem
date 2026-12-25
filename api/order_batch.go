@@ -62,6 +62,16 @@ type queueRow struct {
 	CreatedAt  time.Time     `json:"created_at"`
 	Auto       bool          `json:"accepted_by_itself,omitempty"`
 	Taken      *queueTakenBy `json:"taken,omitempty"`
+	// Rider is who was asked to deliver it, or has it, and how far: offered,
+	// accepted, picked_up, arrived.
+	Rider *queueRider `json:"rider,omitempty"`
+	// Self: the business is delivering it itself.
+	Self bool `json:"self,omitempty"`
+}
+
+type queueRider struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
 }
 
 type queueTakenBy struct {
@@ -165,6 +175,7 @@ func (s *Server) orderQueue(w http.ResponseWriter, r *http.Request) {
 		}
 		q.AfterAt, q.AfterID = at, id
 	}
+	q.NeedsRider = qv.Get("needs_rider") == "true"
 	q.Limit, _ = strconv.Atoi(qv.Get("limit"))
 	if q.Limit <= 0 || q.Limit > 200 {
 		q.Limit = 50
@@ -183,11 +194,19 @@ func (s *Server) orderQueue(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("%w: stage is one of %s", errBadRequest, strings.Join(set.Used(), ", "))
 		}
 		q.Stages, q.Day = set.Members(stage), set.Day(time.Now())
+		if q.NeedsRider {
+			// Of every stage between accepted and out.
+			q.Stages = []string{orderqueue.Working, orderqueue.Working2, orderqueue.Ready}
+		}
 		// A member limited to places sees only theirs (phase 7).
 		if q.Places, err = placeScopeTx(r.Context(), tx, p, asked); err != nil {
 			return err
 		}
 		list, err := s.Orders.QueueTx(r.Context(), tx, p.TenantID, q)
+		if err != nil {
+			return err
+		}
+		held, err := s.ridersOnTx(r.Context(), tx, p.TenantID, list)
 		if err != nil {
 			return err
 		}
@@ -201,6 +220,18 @@ func (s *Server) orderQueue(w http.ResponseWriter, r *http.Request) {
 			x.StageName = set.Name(x.Stage)
 			if n := set.Next(x.Stage, o.Fulfilment == "pickup"); n != "" {
 				x.Next, x.NextName = n, set.Name(n)
+			}
+			if storefront.TakenOut(o.Order) && x.Next != "" {
+				// Delivered only once somebody took it out: a rider's taps
+				// move it, else the business says it is taking it.
+				switch d := held[o.ID]; {
+				case d != nil:
+					x.Rider, x.Next, x.NextName = d, "", ""
+				case o.Stage == orderqueue.OnTheWay:
+					x.Self = true
+				case x.Next == orderqueue.Done:
+					x.Next, x.NextName = nextDeliverSelf, "I'll deliver it"
+				}
 			}
 			if o.Kind == "trade" {
 				x.Who = o.BuyerName
@@ -247,6 +278,39 @@ func (s *Server) orderQueue(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// ridersOnTx are the riders asked for, or having, each of some orders.
+func (s *Server) ridersOnTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, list []storefront.QueueRow) (map[uuid.UUID]*queueRider, error) {
+	out := map[uuid.UUID]*queueRider{}
+	if !s.Dispatch.Ready() {
+		return out, nil
+	}
+	var ids []uuid.UUID
+	for _, o := range list {
+		if storefront.TakenOut(o.Order) {
+			ids = append(ids, o.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT order_id FROM deliveries WHERE tenant_id = $1 AND order_id = ANY ($2) AND status IN ('offered', 'accepted', 'picked_up', 'arrived')`, tenant, ids)
+	if err != nil {
+		return nil, err
+	}
+	on, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range on {
+		d, err := s.Dispatch.HeldTx(ctx, tx, tenant, id)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = &queueRider{Name: d.Rider, Status: d.Status}
+	}
+	return out, nil
+}
+
 func slicesContains(list []string, v string) bool {
 	for _, x := range list {
 		if x == v {
@@ -260,6 +324,7 @@ func slicesContains(list []string, v string) bool {
 var orderBatchActions = map[string]bool{
 	"accept": true, "decline": true, "take": true, "let_go": true,
 	orderqueue.Working: true, orderqueue.Working2: true, orderqueue.Ready: true, orderqueue.OnTheWay: true, "done": true,
+	nextDeliverSelf: true,
 }
 
 // maxOrderBatch is the most orders one batch takes.
@@ -295,7 +360,7 @@ func (s *Server) orderBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case !orderBatchActions[in.Action]:
-		s.fail(w, r, fmt.Errorf("%w: action is accept, decline, take, let_go, working, working2, ready, on_the_way or done", errBadRequest))
+		s.fail(w, r, fmt.Errorf("%w: action is accept, decline, take, let_go, working, working2, ready, on_the_way, deliver_self or done", errBadRequest))
 		return
 	case len(in.References) == 0 || len(in.References) > maxOrderBatch:
 		s.fail(w, r, fmt.Errorf("%w: 1 to %d orders at a time", errBadRequest, maxOrderBatch))
@@ -383,6 +448,7 @@ func (s *Server) orderBatch(w http.ResponseWriter, r *http.Request) {
 
 // orderBatchRow is what a batch reads of an order before taking it.
 type orderBatchRow struct {
+	id                              uuid.UUID
 	kind, status, stage, fulfilment string
 	run                             *uuid.UUID
 	takenBy                         *uuid.UUID
@@ -401,8 +467,8 @@ func (s *Server) batchOne(r *http.Request, p *Principal, ref, action, note strin
 		if set, err = orderqueue.SettingsTx(ctx, tx, p.TenantID); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `SELECT kind, status, stage, COALESCE(fulfilment, ''), run_id, taken_by, taken_active_at, place_id FROM storefront_orders
-			WHERE tenant_id = $1 AND reference = $2`, p.TenantID, ref).Scan(&o.kind, &o.status, &o.stage, &o.fulfilment, &o.run, &o.takenBy, &o.takenActive, &o.place); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT id, kind, status, stage, COALESCE(fulfilment, ''), run_id, taken_by, taken_active_at, place_id FROM storefront_orders
+			WHERE tenant_id = $1 AND reference = $2`, p.TenantID, ref).Scan(&o.id, &o.kind, &o.status, &o.stage, &o.fulfilment, &o.run, &o.takenBy, &o.takenActive, &o.place); err != nil {
 			return err
 		}
 		// A member limited to places works only theirs (phase 7).
@@ -470,16 +536,35 @@ func (s *Server) batchOne(r *http.Request, p *Principal, ref, action, note strin
 			return s.subCall(r, s.tradeOrderStep, map[string]string{"id": ref, "step": "delivered"}, map[string]any{})
 		}
 		if o.run != nil {
-			for _, step := range []string{"done", "done_paid"} {
+			for _, step := range finishSteps {
 				if s.approvalOpen(ctx, p.TenantID, *o.run, step) {
-					return s.subCall(r, s.decide, map[string]string{"run": o.run.String(), "step": step}, map[string]any{"decision": "approved"})
+					if why := s.subCall(r, s.decide, map[string]string{"run": o.run.String(), "step": step}, map[string]any{"decision": "approved"}); why != "" {
+						return why
+					}
+					if s.approvalOpen(ctx, p.TenantID, *o.run, step) {
+						return "" // it needs someone else's yes too
+					}
+					break
 				}
 			}
 		}
+		// The order at once, not when its workflow comes to it.
 		if _, err := s.Orders.Decide(ctx, p.TenantID, ref, "complete", "", p.Actor()); err != nil {
+			if no := s.nameRider(ctx, p.TenantID, ref, err); no != nil {
+				return no.Words()
+			}
 			return batchWhy(err)
 		}
 		return ""
+	case nextDeliverSelf:
+		if o.stage == orderqueue.ToAccept || o.stage == orderqueue.Awaiting {
+			return "Accept it first."
+		}
+		why := s.batchTx(r, func(tx pgx.Tx) error { return s.deliverSelfTx(ctx, tx, p, ref) })
+		if why == "" {
+			s.tellMoved(ctx, p.TenantID, ref, orderqueue.OnTheWay)
+		}
+		return why
 	}
 	// A move a person makes: working, its second step, ready, on the way.
 	if !slicesContains(set.Used(), action) {
@@ -500,6 +585,15 @@ func (s *Server) batchOne(r *http.Request, p *Principal, ref, action, note strin
 		// where it did not (a second step left).
 	}
 	why := s.batchTx(r, func(tx pgx.Tx) error {
+		if action == orderqueue.OnTheWay && o.kind != "trade" {
+			// Out with the business itself: not while a rider has it.
+			if err := tx.QueryRow(ctx, `SELECT 1 FROM storefront_orders WHERE tenant_id = $1 AND reference = $2 FOR UPDATE`, p.TenantID, ref).Scan(new(int)); err != nil {
+				return err
+			}
+			if err := s.noRiderTx(ctx, tx, p.TenantID, o.id); err != nil {
+				return err
+			}
+		}
 		was, err := orderqueue.MoveTx(ctx, tx, p.TenantID, ref, action, p.UserID, false)
 		if errors.Is(err, orderqueue.ErrMove) && o.kind == "trade" && was == action {
 			return nil
@@ -529,7 +623,13 @@ func batchWhy(err error) string {
 		return ""
 	}
 	err = queueErr(err)
+	var self *selfError
+	var no *storefront.NotOutError
 	switch {
+	case errors.As(err, &self):
+		return self.Error()
+	case errors.As(err, &no):
+		return no.Words()
 	case errors.Is(err, pgx.ErrNoRows), errors.Is(err, storefront.ErrNoOrder):
 		return "There is no such order."
 	case errors.Is(err, storefront.ErrDecision):

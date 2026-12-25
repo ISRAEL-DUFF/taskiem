@@ -34,6 +34,7 @@ type InvoicePage struct {
 	TotalKobo int64
 	PaidKobo  int64
 	DueOn     *time.Time
+	DueTime   string // HH:MM, Lagos time; "" for the end of the day
 	Note      string
 	// LinkCode is the business's link code, printed for a customer that
 	// is a business on Taskiem too (business links); empty when it has none.
@@ -51,10 +52,10 @@ func DBInvoices(pool *pgxpool.Pool) Invoices {
 		var p InvoicePage
 		var lines []byte
 		var business, note, code *string
-		err := pool.QueryRow(ctx, `SELECT i.tenant_id, i.number, i.status, i.lines, i.total_kobo, i.paid_kobo, i.due_on, i.note,
+		err := pool.QueryRow(ctx, `SELECT i.tenant_id, i.number, i.status, i.lines, i.total_kobo, i.paid_kobo, i.due_on, COALESCE(to_char(i.due_time, 'HH24:MI'), ''), i.note,
 			taskiem_public_brand(i.tenant_id)->>'name', taskiem_public_link_code(i.tenant_id)
 			FROM taskiem_public_customer_invoice($1) i`, tokenHash).
-			Scan(&p.Tenant, &p.Number, &p.Status, &lines, &p.TotalKobo, &p.PaidKobo, &p.DueOn, &note, &business, &code)
+			Scan(&p.Tenant, &p.Number, &p.Status, &lines, &p.TotalKobo, &p.PaidKobo, &p.DueOn, &p.DueTime, &note, &business, &code)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return InvoicePage{}, false, nil
 		}
@@ -194,7 +195,7 @@ func (s *Server) serveInvoice(w http.ResponseWriter, r *http.Request, token, sub
 			d.Due = invoicing.Naira(due)
 		}
 		if p.DueOn != nil {
-			d.DueOn = "Due " + p.DueOn.Format("2 Jan 2006")
+			d.DueOn = "Due " + dueBy(*p.DueOn, p.DueTime)
 		}
 		d.Payable = true
 		if s.InvoicePay != nil && p.TotalKobo > p.PaidKobo {
@@ -213,4 +214,13 @@ func (s *Server) serveInvoice(w http.ResponseWriter, r *http.Request, token, sub
 func (s *Server) invoiceNotFound(w http.ResponseWriter, r *http.Request) {
 	s.renderPrivate(w, r, http.StatusNotFound, "formclosed.html", closedData{pageData: pageData{Title: "Invoice not found", Lang: "en"},
 		Business: "Taskiem", Message: "This invoice was not found."})
+}
+
+// dueBy is when an invoice is due as its page says it: "25 Dec 2026, by
+// 5:00 pm", or the day alone.
+func dueBy(on time.Time, at string) string {
+	if c := invoicing.ClockWords(at); c != "" {
+		return on.Format("2 Jan 2006") + ", by " + c
+	}
+	return on.Format("2 Jan 2006")
 }

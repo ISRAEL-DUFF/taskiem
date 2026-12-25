@@ -529,7 +529,7 @@ class PayConfirm extends ChangeNotifier {
       final title = _p.pays == null ? null : youPaysTitle(code);
       if (title != null) errorTitle = title;
     }
-    if (code == 'not_prepared' || (_p.pays != null && (code == 'changed' || code == 'already_paid' || code == 'closed'))) _reload();
+    if (code == 'not_prepared' || code == 'ran_out' || (_p.pays != null && (code == 'changed' || code == 'already_paid' || code == 'closed'))) _reload();
   }
 
   Future<void> _reload() async {

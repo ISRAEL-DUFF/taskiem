@@ -282,7 +282,8 @@ String nairaShort(int kobo) {
 
 // --- cards (web/src/lib/cardframe.ts, linkchat.ts) ---
 
-enum CardTone { lime, warn, danger, plain }
+/// blue: it is moving, with nothing for you to do.
+enum CardTone { lime, warn, danger, plain, blue }
 
 typedef CardStatus = ({String word, CardTone tone, int? step});
 

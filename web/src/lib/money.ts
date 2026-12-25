@@ -16,6 +16,10 @@ export type LeakKind =
   | "duplicate"
   | "overpaid"
   | "void_paid"
+  | "payout_late"
+  | "payout_missing"
+  | "not_paid_out"
+  | "sale_missing"
   | "fee"
   | "rider_owes"
   | "stock_short"
@@ -157,6 +161,10 @@ const LEAK_KINDS: Record<LeakKind, string> = {
   stock_short: "Sold more than the stock",
   stock_negative: "Stock below zero",
   stock_count: "Missing at a count",
+  payout_late: "Payout not on time",
+  payout_missing: "Payout you did not get",
+  not_paid_out: "Sale left out of your payouts",
+  sale_missing: "Sale you did not get",
 };
 
 /** A leak's kind in words. */
@@ -581,6 +589,33 @@ export interface ChannelSummary {
   fees_kobo: number;
   fee_rate_bp?: number | null;
   movements: number;
+  /** Payouts of sales already counted, and cash withdrawn at its terminals: in none of the sums. */
+  payouts_kobo?: number;
+  withdrawn_kobo?: number;
+}
+
+/** One POS terminal's period (MoneySummary.terminals). */
+export interface TerminalSummary {
+  channel: string;
+  /** Its serial number. */
+  terminal: string;
+  /** What the business calls it ("Counter 1"). */
+  name?: string;
+  sales_kobo: number;
+  sales: number;
+  withdrawn_kobo: number;
+  withdrawals: number;
+  fees_kobo: number;
+}
+
+export const TERMINALS_PATH = "/v1/money/terminals";
+
+/** A terminal's line: "12 sales · 3 withdrawals, ₦20,000 cash out · fees ₦250". */
+export function terminalLine(t: TerminalSummary): string {
+  const parts = [t.sales === 1 ? "1 sale" : `${t.sales} sales`];
+  if (t.withdrawals) parts.push(`${t.withdrawals === 1 ? "1 withdrawal" : `${t.withdrawals} withdrawals`}, ${naira(t.withdrawn_kobo)} cash out`);
+  if (t.fees_kobo) parts.push(`fees ${naira(t.fees_kobo)}`);
+  return parts.join(" · ");
 }
 
 /** A period's money (MoneySummary). */
@@ -619,6 +654,11 @@ export interface MoneySummary {
   /** Payments in To match now that could not be owed, and what is left of them. */
   not_explained?: number;
   not_explained_kobo?: number;
+  /** Money that moved and did not come in: payouts of sales already counted, and cash customers withdrew at terminals. */
+  payouts_kobo?: number;
+  withdrawn_kobo?: number;
+  /** Its POS terminals in the period, the most sales first. */
+  terminals?: TerminalSummary[] | null;
 }
 
 /** A rider's deliveries, money at the door and what they owe, in a period. */

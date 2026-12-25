@@ -83,6 +83,8 @@ A rider has the offer window to answer (5 minutes by default). **Can't**, or no 
 
 **Take it back** (or `release AK-7QX4KD` in chat) takes an order back from its rider, who is told, and leaves it ready to offer again.
 
+**Without a rider.** The business may deliver an order itself: **I'll deliver it myself** on its card, its page or the Orders tab (or `order AK-7QX4KD on the way` in chat). The customer is told it is on the way, and only then can it be marked delivered. An order for delivery that nobody has taken cannot be marked delivered. While a rider was asked or has it, take it back first; once a rider picked it up, the business can mark it delivered for them (the ⋯ on its card).
+
 ## The delivery
 
 The rider's taps, each a button in their chat (or the words `picked up`, `arrived`, `delivered` and `cash`):

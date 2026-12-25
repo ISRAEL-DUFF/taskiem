@@ -1455,6 +1455,11 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .money-sum dt { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .money-sum dd { margin: 2px 0 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .money-sum .net dd { color: var(--accent); }
+.payout-sum { margin: 0 0 16px; }
+.payout-sum > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
+.payout-sum > div:first-child { border-top: 0; }
+.payout-sum dt { color: var(--muted); }
+.payout-sum dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
 .money-sum .pending { display: block; font-size: 12px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
 .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .swatch.in { background: var(--chart-in); }
@@ -2812,6 +2817,21 @@ img.chat-avatar { object-fit: cover; background: var(--tint); }
 .pay-warn { padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.45; }
 .pay-warn.warn { color: color-mix(in srgb, var(--warn) 70%, var(--text)); background: color-mix(in srgb, var(--warn) 9%, var(--panel)); border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); }
 .pay-warn.danger { color: color-mix(in srgb, var(--danger) 82%, var(--text)); background: color-mix(in srgb, var(--danger) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); font-weight: 600; }
+.voice-pay { display: grid; gap: 12px; min-width: 0; }
+.voice-pay > p { margin: 0; }
+.voice-pay-amount { font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.voice-pay-who strong { font-size: 16px; overflow-wrap: anywhere; }
+.voice-pay-heard { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--panel-2, var(--panel)); font-size: 14px; }
+.voice-pay-heard svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.voice-pay-heard span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.card .voice-pay-heard, .card .voice-pay-check { margin-top: 12px; }
+.voice-pay strong.voice-pay-number { font-size: 22px; line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.voice-pay-to { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.voice-pay-amounts { display: flex; flex-wrap: wrap; gap: 8px; }
+.voice-pay-amounts button { min-height: 44px; padding: 8px 18px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.voice-pay-form { display: grid; gap: 12px; min-width: 0; }
+.voice-pay-save { padding-top: 14px; border-top: 1px solid var(--border); }
+.voice-pay-save h3 { margin: 0; font-size: 17px; }
 .pay-code { display: flex; flex-direction: column; gap: 10px; }
 .pay-sent { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .pay-sent p { margin: 0; }

@@ -17,6 +17,7 @@ import '../api/transport.dart';
 import '../app/openers.dart';
 import '../app/auth.dart';
 import '../app/links.dart';
+import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show CloseSoon, TkSwitch, TkSwitchRow, errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading, TkRow;
@@ -117,9 +118,20 @@ Map<String, String> ordersQuery(String filter, [String front = '']) => {
   if (front.isNotEmpty) 'front': front,
 };
 
+/// orders.ts isShopOrder: an order for things, wherever the customer made
+/// it: the business's page ('order'), a person's own Taskiem ('app') or a
+/// message ('chat'). A linked business's ('trade') is asked for by name.
+bool isShopOrder(Object? kind) => kind == 'order' || kind == 'app' || kind == 'chat';
+
+/// Whether an order of this kind can go out with a rider
+/// (dispatch.ReadyReason's kinds).
+bool ridersCarry(Object? kind) => isShopOrder(kind) || kind == 'trade';
+
 /// orders.ts KIND_LABEL.
 const kindLabel = {
   'order': 'Order',
+  'app': 'Order in the app',
+  'chat': 'Order from a chat',
   'enquiry': 'Question',
   'callback': 'Call-back',
   'booking': 'Booking',
@@ -202,7 +214,7 @@ String orderWhat(Map<String, dynamic> o) {
 /// orders.ts orderTotal: a booking without a price is paid on the day.
 String orderTotal(Map<String, dynamic> o) {
   if (o['kind'] == 'booking') return _int(o['total_kobo']) > 0 ? naira(_int(o['total_kobo'])) : 'Price on the day';
-  return o['kind'] == 'order' ? naira(_int(o['total_kobo'])) : '—';
+  return isShopOrder(o['kind']) ? naira(_int(o['total_kobo'])) : '—';
 }
 
 /// orders.ts priceChangeLine.
@@ -222,8 +234,8 @@ String paymentSummary(Map<String, dynamic> o) {
     final deposit = _int(o['deposit_kobo']) > 0 ? ' · deposit ${naira(_int(o['deposit_kobo']))}' : '';
     return '$when$deposit · $paid';
   }
-  if (o['kind'] == 'order' && payment == 'on_delivery') return 'Pays at the door · $paid';
-  if (o['kind'] != 'order' || payment == 'none') return 'No online payment';
+  if (isShopOrder(o['kind']) && payment == 'on_delivery') return 'Pays at the door · $paid';
+  if (!isShopOrder(o['kind']) || payment == 'none') return 'No online payment';
   return '${payment == 'at_order' ? 'Pays when ordering' : 'Pays after you accept'} · $paid';
 }
 
@@ -559,7 +571,7 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                   return TkListRow(
                     title: [_str(c['name']), _str(c['phone'])].firstWhere((x) => x.isNotEmpty, orElse: () => 'A customer'),
                     semanticsLabel: '${kindLabel[o['kind']] ?? o['kind']}${front != null ? ', $front' : ''}',
-                    icon: o['status'] == 'refund_due' ? 'refund' : (o['kind'] == 'booking' ? 'clock' : (o['kind'] == 'order' || o['kind'] == 'trade' ? null : 'inbox')),
+                    icon: o['status'] == 'refund_due' ? 'refund' : (o['kind'] == 'booking' ? 'clock' : (ridersCarry(o['kind']) ? null : 'inbox')),
                     // As drawn (21 December 2026): who, then what and how it
                     // is paid and when; the phone and the order's code are on
                     // its own page, not crammed in the line.
@@ -569,8 +581,8 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                       relativeAge(_str(o['created_at']), now),
                     ].join(' · '),
                     subLines: o['status'] == 'refund_due' || o['status'] == 'price_changed' ? 4 : 2,
-                    amount: _int(o['total_kobo']) > 0 && (o['kind'] == 'order' || o['kind'] == 'booking') ? null : (orderTotal(o).isEmpty ? null : orderTotal(o)),
-                    amountKobo: _int(o['total_kobo']) > 0 && (o['kind'] == 'order' || o['kind'] == 'booking') ? _int(o['total_kobo']) : null,
+                    amount: _int(o['total_kobo']) > 0 && (isShopOrder(o['kind']) || o['kind'] == 'booking') ? null : (orderTotal(o).isEmpty ? null : orderTotal(o)),
+                    amountKobo: _int(o['total_kobo']) > 0 && (isShopOrder(o['kind']) || o['kind'] == 'booking') ? _int(o['total_kobo']) : null,
                     status: st.label,
                     statusTone: _pillTone(st.tone),
                     // StorefrontOrders.tsx WAITING: the dot; a refund due, red.
@@ -767,7 +779,7 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
     final t = TkTheme.tokens(context);
     final o = _view == null ? null : _map(_view!['order']);
     return TkPageScreen(
-      title: '${o == null ? 'Order' : (kindLabel[o['kind']] ?? 'Order')} ${_page.reference}',
+      title: '${o == null || isShopOrder(o['kind']) ? 'Order' : (kindLabel[o['kind']] ?? 'Order')} ${_page.reference}',
       titleSize: 22,
       backLabel: _page.backLabel,
       onRefresh: _load,
@@ -778,6 +790,7 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
       menu: [
         if (_invoiceable) (_unsent ? 'Send invoice' : 'Invoice this order', () => unawaited(_invoice())),
         if (_holder != null) ('Take it back from $_holder', _takeBack),
+        if (_holder case final rider? when _also('delivered_for_rider')) ('Mark delivered for $rider', () => unawaited(_deliveredFor(rider))),
       ],
       children: [
         if (_error != null) TkErrorBox(_error!),
@@ -785,6 +798,49 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
         if (o != null) ..._order(t, o),
       ],
     );
+  }
+
+  /// What it needs now and what else can be done, as its card in the
+  /// Taskiem chat asks.
+  Map<String, dynamic> get _needs => _map(_view?['needs']);
+  bool _also(String what) => (_needs['also'] as List? ?? const []).contains(what);
+
+  /// Ready, out with the business, or delivered: POST /v1/orders/batch.
+  Future<void> _step(String action, String said) => _run(() async {
+    final a = await _auth.transport.send('POST', '/v1/orders/batch', body: {'action': action, 'references': [_page.reference], 'key': _stepKey.of({'action': action})});
+    _stepKey.done();
+    final not = a is Map ? _maps(a['not_moved']).firstOrNull : null;
+    if (not != null) throw ApiError(409, {'error': _str(not['why'])});
+  }, said);
+  final _stepKey = RequestKey(prefix: 'order');
+
+  Future<void> _deliveredFor(String rider) async {
+    final sure = await askSure(
+      context,
+      title: 'Mark ${_page.reference} delivered for $rider?',
+      body: 'Only when it reached the customer. They are told, and the order is done.',
+      ok: 'It’s delivered',
+      cancel: 'Not yet',
+    );
+    if (sure && mounted) await _step('done', '${_page.reference} is delivered');
+  }
+
+  /// The one step the business itself takes now (a rider is given it
+  /// under Delivery), and the other way.
+  List<OrderAct> _steps() {
+    final ref = _page.reference;
+    void Function()? act(String action, String said) => _busy ? null : () => unawaited(_step(action, said));
+    final self = act('deliver_self', 'You have $ref. The customer is told it’s on the way');
+    return switch (_needs['next']) {
+      'ready' => [(label: 'It’s ready', semantics: null, primary: true, onTap: act('ready', '$ref is ready. The customer is told'))],
+      'collected' => [(label: 'They’ve collected it', semantics: null, primary: true, onTap: act('done', '$ref is collected'))],
+      'delivered' => [(label: 'I’ve delivered it', semantics: null, primary: true, onTap: act('done', '$ref is delivered'))],
+      'deliver_self' => [
+        (label: 'I’ll deliver it myself', semantics: null, primary: true, onTap: self),
+        if (_also('add_rider')) (label: 'Add a rider', semantics: null, primary: false, onTap: () => openRiders(context, _auth)),
+      ],
+      _ => [if (_also('deliver_self')) (label: 'I’ll deliver it myself', semantics: null, primary: false, onTap: self)],
+    };
   }
 
   /// ⋯: take it back from its rider.
@@ -818,7 +874,7 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
       if (status == 'awaiting_payment' && _str(o['expires_at']).isNotEmpty)
         TkListRow(title: 'Payment expires', sub: whenLabel(_str(o['expires_at'])), icon: 'b-clock', square: look.orange),
       // When it came, where no steps say it.
-      if (!booking && !(kind == 'order' && _flowing.contains(status)) && _str(o['created_at']).isNotEmpty)
+      if (!booking && !(isShopOrder(kind) && _flowing.contains(status)) && _str(o['created_at']).isNotEmpty)
         TkListRow(title: 'Ordered', sub: whenLabel(_str(o['created_at'])), icon: 'b-clock', square: look.blue),
       if (_str(o['decided_at']).isNotEmpty)
         TkListRow(
@@ -1098,7 +1154,8 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
         title = 'No time';
       }
     }
-    final accepted = const {'accepted', 'dispatched', 'on_the_way', 'arrived', 'completed'}.contains(status);
+    // Paid after it was accepted, or waiting for that payment: accepted.
+    final accepted = const {'accepted', 'paid', 'dispatched', 'on_the_way', 'arrived', 'completed'}.contains(status) || (status == 'awaiting_payment' && decided.isNotEmpty);
     final out = const {'dispatched', 'on_the_way', 'arrived', 'completed'}.contains(status);
     String at(String k) => _str(o[k]).isEmpty ? '' : lagosTime(_str(o[k]));
     final refund = <OrderAct>[
@@ -1228,7 +1285,7 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
             pad(Text(priceChangeLine(_map(o['price_change'])), style: tkText(size: 16, weight: 600, lineHeight: 1.4, color: t.text))),
             pad(Text('The customer is asked to agree to the new total before the order goes on.', style: sub)),
           ],
-          if (kind == 'order' && flowing) ...[
+          if (isShopOrder(kind) && flowing) ...[
             const SizedBox(height: 14),
             pad(
               TkSteps(
@@ -1297,7 +1354,7 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
             ),
           ],
           // No rider for an order that will not go out.
-          if ((kind == 'order' || kind == 'trade') && delivery && !const {'refund_due', 'refunded', 'declined', 'cancelled', 'expired', 'no_show'}.contains(status))
+          if (ridersCarry(kind) && delivery && !const {'refund_due', 'refunded', 'declined', 'cancelled', 'expired', 'no_show'}.contains(status))
             OrderDelivery(
               key: _delivery,
               onHolder: (r) {
@@ -1308,7 +1365,10 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
               onChanged: _load,
               reads: _loads,
               manage: _auth.can('storefront.manage'),
+              self: _needs['self'] == true,
+              mayOffer: _needs['next'] != 'deliver_self',
             ),
+          if (_steps() case final steps when steps.isNotEmpty) ...[const SizedBox(height: 14), pad(orderActions(steps))],
         ],
       ),
     );
@@ -1377,7 +1437,7 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
             children: [
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: o['kind'] == 'order'
+                child: isShopOrder(o['kind'])
                     ? TkCountUp(_int(o['total_kobo']), style: tkOpenAmount(size: 26, weight: 700, color: t.text))
                     : Text(orderTotal(o), maxLines: 1, style: tkOpenAmount(size: 26, weight: 700, color: t.text)),
               ),
@@ -1532,7 +1592,7 @@ extension on String {
 /// it got, with Offer, Choose the rider, Confirm the fee and Take it back.
 /// Nothing with riders off.
 class OrderDelivery extends StatefulWidget {
-  const OrderDelivery({super.key, required this.auth, required this.reference, required this.onChanged, this.reads = 0, this.manage = true, this.onHolder});
+  const OrderDelivery({super.key, required this.auth, required this.reference, required this.onChanged, this.reads = 0, this.manage = true, this.onHolder, this.self = false, this.mayOffer = true});
   final Auth auth;
   final String reference;
   final Future<void> Function() onChanged;
@@ -1543,6 +1603,12 @@ class OrderDelivery extends StatefulWidget {
 
   /// May confirm the rider's fee (storefront.manage).
   final bool manage;
+
+  /// The business is delivering it itself.
+  final bool self;
+
+  /// There are riders to offer it to.
+  final bool mayOffer;
 
   /// Told who has it, or was offered it (null: nobody), each time it is
   /// read: the page's ⋯ offers Take it back from them.
@@ -1649,8 +1715,8 @@ class OrderDeliveryState extends State<OrderDelivery> {
     final notReady = _str(v?['not_ready']);
     final small = tkText(size: 14, lineHeight: 1.4, color: t.muted);
     final buttons = <OrderAct>[
-      if (v != null && notReady.isEmpty && (cur == null || cur['status'] == 'offered')) ...[
-        (label: cur != null ? 'Offer to the next free rider' : 'Offer to a free rider', semantics: null, primary: true, onTap: _busy ? null : () => _offer()),
+      if (v != null && widget.mayOffer && notReady.isEmpty && (cur == null || cur['status'] == 'offered')) ...[
+        (label: cur != null ? 'Offer to the next free rider' : 'Offer to a free rider', semantics: null, primary: !widget.self, onTap: _busy ? null : () => _offer()),
         (label: 'Choose the rider', semantics: null, primary: false, onTap: _busy ? null : _choose),
       ],
       if (widget.manage && cur != null && cur['status'] == 'delivered' && _str(cur['fee_paid']).isEmpty) ...[
@@ -1785,7 +1851,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
               const SizedBox(width: 4),
               ExcludeSemantics(child: TkIcon('b-bike', size: 26, stroke: 1.7, duo: true, color: look.icon)),
               const SizedBox(width: 16),
-              Expanded(child: Text(notReady.isNotEmpty ? 'Not ready for a rider: $notReady.' : 'No rider has it yet.', style: tkText(size: 16, lineHeight: 1.35, color: t.text))),
+              Expanded(child: Text(notReady.isNotEmpty ? 'Not ready for a rider: $notReady.' : (widget.self ? 'You are delivering it yourself.' : 'No rider has it yet.'), style: tkText(size: 16, lineHeight: 1.35, color: t.text))),
             ],
           ),
         if (buttons.isNotEmpty) ...[const SizedBox(height: 14), Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: orderActions(buttons))],

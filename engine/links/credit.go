@@ -15,6 +15,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/invoicing"
 )
 
 // openInvoiceStatuses are an invoice's statuses while something is owed.
@@ -133,6 +135,7 @@ type StatementDoc struct {
 	PaidKobo  int64     `json:"paid_kobo"`
 	DueKobo   int64     `json:"due_kobo"`
 	DueOn     string    `json:"due_on,omitempty"`
+	DueTime   string    `json:"due_time,omitempty"`
 	Overdue   bool      `json:"overdue"`
 	Disputed  bool      `json:"disputed"`
 	IssuedAt  time.Time `json:"issued_at"`
@@ -168,16 +171,16 @@ func StatementTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Statem
 		return Statement{}, err
 	}
 	st := Statement{LinkID: link, Business: l.Name}
-	today := time.Now().In(lagos).Format(time.DateOnly)
+	now := time.Now()
 
 	// What they owe us: our open invoices to them, and our terms.
-	rows, err := tx.Query(ctx, `SELECT id, number, status, total_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''), disputed, COALESCE(sent_at, created_at)
-		FROM customer_invoices WHERE tenant_id = $1 AND customer_key = $2 AND status = ANY ($3) ORDER BY due_on NULLS LAST, number`,
+	rows, err := tx.Query(ctx, `SELECT id, number, status, total_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''), COALESCE(to_char(due_time, 'HH24:MI'), ''), disputed, COALESCE(sent_at, created_at)
+		FROM customer_invoices WHERE tenant_id = $1 AND customer_key = $2 AND status = ANY ($3) ORDER BY due_on NULLS LAST, due_time NULLS LAST, number`,
 		tenant, KeyPrefix+l.Business.String(), openInvoiceStatuses)
 	if err != nil {
 		return st, err
 	}
-	theirs, err := statementDocs(rows, today)
+	theirs, err := statementDocs(rows, now)
 	if err != nil {
 		return st, err
 	}
@@ -201,12 +204,12 @@ func StatementTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Statem
 	}
 
 	// What we owe them: their open bills to us, and the terms they give us.
-	rows, err = tx.Query(ctx, `SELECT id, reference, status, amount_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''), disputed, created_at
-		FROM bills WHERE tenant_id = $1 AND link_id = $2 AND status NOT IN ('paid', 'void') AND NOT voided ORDER BY due_on NULLS LAST, reference`, tenant, link)
+	rows, err = tx.Query(ctx, `SELECT id, reference, status, amount_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''), COALESCE(to_char(due_time, 'HH24:MI'), ''), disputed, created_at
+		FROM bills WHERE tenant_id = $1 AND link_id = $2 AND status NOT IN ('paid', 'void') AND NOT voided ORDER BY due_on NULLS LAST, due_time NULLS LAST, reference`, tenant, link)
 	if err != nil {
 		return st, err
 	}
-	ours, err := statementDocs(rows, today)
+	ours, err := statementDocs(rows, now)
 	if err != nil {
 		return st, err
 	}
@@ -256,12 +259,12 @@ var lagos = func() *time.Location {
 	return l
 }()
 
-func statementDocs(rows pgx.Rows, today string) ([]StatementDoc, error) {
+func statementDocs(rows pgx.Rows, now time.Time) ([]StatementDoc, error) {
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (StatementDoc, error) {
 		var d StatementDoc
-		err := r.Scan(&d.ID, &d.Reference, &d.Status, &d.TotalKobo, &d.PaidKobo, &d.DueOn, &d.Disputed, &d.IssuedAt)
+		err := r.Scan(&d.ID, &d.Reference, &d.Status, &d.TotalKobo, &d.PaidKobo, &d.DueOn, &d.DueTime, &d.Disputed, &d.IssuedAt)
 		d.DueKobo = d.TotalKobo - d.PaidKobo
-		d.Overdue = d.DueOn != "" && d.DueOn < today && d.DueKobo > 0
+		d.Overdue = d.DueKobo > 0 && invoicing.DuePast(d.DueOn, d.DueTime, now)
 		return d, err
 	})
 	if out == nil {

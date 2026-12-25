@@ -1,0 +1,99 @@
+{
+  "number": 8,
+  "slug": "sell-to-dealers",
+  "title": "Sell to dealers",
+  "headline": "Sell to *dealers*",
+  "sub": "A price list, an offer, and a deal within your limits.",
+  "mood": "sparse",
+  "films": [
+    "gadgets-price-list",
+    "gadgets-a-deal"
+  ],
+  "recap": {
+    "en": "Kehinde wants twenty phones.",
+    "pcm": "Kehinde want twenty phones."
+  },
+  "bridge": {
+    "en": "A big deal, orders, money, a team. How does Ikenna see it all first thing in the morning?",
+    "pcm": "Big deal, orders, money, team. How Ikenna go see everything for morning?"
+  },
+  "next": {
+    "number": 9,
+    "title": "Know your numbers",
+    "headline": "Know your *numbers*"
+  },
+  "flow": [
+    {
+      "id": "E8-C1",
+      "who": "Kehinde Alabi",
+      "purpose": "the reseller opens the haggle",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Taps a pen twice on a small notebook, looks up, tilts her head with one brow raised and a knowing half-smile",
+      "setting": "a bright market-street phone shop in Ibadan: phones on a back-lit shelf, a counter with a cash box, a rusted corrugated roof outside",
+      "camera": "medium close-up, locked-off, shallow depth of field"
+    },
+    {
+      "id": "E8-C2",
+      "who": "Ikenna Nwachukwu",
+      "purpose": "he agrees",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Reads his phone, gives a firm nod, then breaks into a wide grin",
+      "setting": "Techline Gadgets in Computer Village, Ikeja: a narrow shop with a glass display counter, shelves of plain unbranded phone boxes, a wall of chargers and cables on hooks, warm bulbs, a roll-up shutter",
+      "camera": "close-up, eye-level"
+    }
+  ],
+  "narration": {
+    "gadgets-price-list": {
+      "en": [
+        "Ikenna shares a price list with Kehinde Alabi.",
+        "He opens Price lists, then the one for Kehinde Alabi.",
+        "He taps Lower price for more.",
+        "From 10 phones, ₦178,000 each.",
+        "He taps Save, and it is kept.",
+        "He opens the list again, and from 10 phones the price is lower.",
+        "Next, Products, then the Nova X5.",
+        "On the product, he sets a lowest price: ₦172,500.",
+        "Save changes. Staff cannot go under it."
+      ],
+      "pcm": [
+        "Ikenna dey share price list with Kehinde Alabi.",
+        "He open Price lists, then the one for Kehinde Alabi.",
+        "He tap Lower price for more.",
+        "From 10 phones, ₦178,000 each.",
+        "He tap Save, and e don keep.",
+        "He open the list again, and from 10 phones the price don drop.",
+        "Next, Products, then the Nova X5.",
+        "On the product, he set lowest price: ₦172,500.",
+        "Save changes. Staff no fit go under am."
+      ]
+    },
+    "gadgets-a-deal": {
+      "en": [
+        "Kehinde offers ₦3,400,000 for 20 Nova X5.",
+        "Maryam taps Counter to ask more.",
+        "She types ₦3,600,000, which is 3% off.",
+        "She taps Send counter.",
+        "Kehinde counters ₦3,450,000, under Ikenna's lowest price.",
+        "Maryam taps Accept.",
+        "It waits for Ikenna's OK.",
+        "Ikenna sees it, and why it waits.",
+        "He taps Agree ₦3,450,000.",
+        "Agreed at ₦3,450,000, and the card goes."
+      ],
+      "pcm": [
+        "Kehinde offer ₦3,400,000 for 20 Nova X5.",
+        "Maryam tap Counter to ask more.",
+        "She type ₦3,600,000, wey be 3% off.",
+        "She tap Send counter.",
+        "Kehinde counter ₦3,450,000, under Ikenna lowest price.",
+        "Maryam tap Accept.",
+        "E dey wait for Ikenna OK.",
+        "Ikenna see am and why e wait.",
+        "He tap Agree ₦3,450,000.",
+        "Dem agree ₦3,450,000, and the card go."
+      ]
+    }
+  }
+}

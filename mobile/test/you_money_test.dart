@@ -10,7 +10,9 @@
 // and dark.
 
 import 'dart:async' show Completer;
+import 'dart:convert' show utf8;
 import 'dart:io' show File;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +27,7 @@ import 'package:taskiem/chat/bills.dart' show buyBills;
 import 'package:taskiem/chat/people_cards.dart' show PayoutAccountPage;
 import 'package:taskiem/chat/saved_accounts.dart' show SavedAccountsPage;
 import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
+import 'package:taskiem/chat/attachments.dart' show PickedFile;
 import 'package:taskiem/chat/taskiem.dart' show TaskiemScreen;
 import 'package:taskiem/chat/transactions_page.dart' show MoneyTransactionsPage, TxFilterSheet;
 import 'package:taskiem/chat/wallet_page.dart' show forgetWalletHidden, walletSend;
@@ -140,6 +143,9 @@ void main() {
       expect(youPath('/v1/money/exports/log?from=2026-11-01&to=2026-11-30&format=pdf'), '/v1/me/statement?from=2026-11-01&to=2026-11-30&format=pdf');
       expect(youPath('/v1/taskiem-chat'), '/v1/me/taskiem-chat');
       expect(youPath('/v1/taskiem-chat/menus/m1/close'), '/v1/me/taskiem-chat/menus/m1/close');
+      // A voice note in the Taskiem chat on You (23 December 2026).
+      expect(youPath('/v1/taskiem-chat/files'), '/v1/me/taskiem-chat/files');
+      expect(youPath('/v1/taskiem-chat/n1/recording'), '/v1/me/taskiem-chat/n1/recording');
       expect(youPath('/v1/chat/stream'), '/v1/me/taskiem-chat/stream');
       expect(youPath('/v1/chat/actions'), '/v1/me/chat/actions');
       expect(youPath('/v1/chat/actions/pay.account/choices'), '/v1/me/chat/actions/pay.account/choices');
@@ -859,6 +865,33 @@ void main() {
     await press(t, find.text('Start something').last);
     expect(find.byType(StartSomethingScreen), findsOneWidget);
     expect(api.sent('POST', '/v1/me/taskiem-chat'), hasLength(1), reason: 'the button opens Start something; nothing is said');
+    onlyYou(api);
+    await drain(t);
+  });
+
+  testWidgets('the Taskiem chat on You: a voice note goes to You’s own address; a photo is not read there', (t) async {
+    phone(t);
+    final api = money();
+    api.routes['GET /v1/me/taskiem-chat'] = (_) => {'messages': <Object>[]};
+    api.routes['GET /v1/me/chat/actions'] = (_) => {'topics': <Object>[]};
+    api.routes['POST /v1/me/taskiem-chat/files'] = (_) => {
+      'messages': [
+        {'id': 'v1', 'channel': 'web', 'inbound': true, 'kind': 'voice', 'text': 'balance', 'created_at': '2026-11-16T10:01:00Z'},
+        {'id': 'v2', 'channel': 'web', 'inbound': false, 'kind': 'text', 'text': 'Your Taskiem wallet holds ₦45,300 now.', 'created_at': '2026-11-16T10:01:01Z', 'heard': {'words': 'balance'}},
+      ],
+    };
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouTaskiemScreen(auth: api.auth(), follow: false, now: () => at)));
+    await settle(t);
+    final data = t.widget<TaskiemScreen>(find.byType(TaskiemScreen)).data;
+    await t.runAsync(() => data.sendFile(PickedFile(bytes: Uint8List.fromList(utf8.encode('OggS')), name: 'voice-note.ogg', type: 'audio/ogg'), ''));
+    await settle(t);
+    expect(api.sent('POST', '/v1/me/taskiem-chat/files'), hasLength(1));
+    expect(find.textContaining('Your Taskiem wallet holds ₦45,300 now.', findRichText: true), findsOneWidget);
+    // A photo: not sent, said in words.
+    await t.runAsync(() => data.sendFile(PickedFile(bytes: Uint8List.fromList([0xff, 0xd8, 0xff]), name: 'cake.jpg', type: 'image/jpeg'), ''));
+    await settle(t);
+    expect(api.sent('POST', '/v1/me/taskiem-chat/files'), hasLength(1));
+    expect(data.error, 'Photos are not read here. Write it instead.');
     onlyYou(api);
     await drain(t);
   });

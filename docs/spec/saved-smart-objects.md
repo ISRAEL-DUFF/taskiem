@@ -68,7 +68,7 @@ On **Yes**:
 3. Both become its parts, each the default of its kind.
 4. Taskiem says what happened: "@adeyemi now holds his GTB account and his phone. Each is still there on its own as @adeyemi-gtb and @adeyemi-phone."
 
-Saving a third thing under `@adeyemi` adds it straight away (the Smarto exists), saying so: "Added his home to @adeyemi." A second thing of a kind already there (an Opay account) is added, not made the default; Taskiem says which is: "GTB stays the account used when you don't say which."
+Saving a third thing under `@adeyemi` adds it straight away (the Smarto exists), saying so: "Added his home to @adeyemi." A second thing of a kind already there (an Opay account) is added, not made the default; Taskiem says which is: "GTB stays the account used when you don't say which." The reply after grouping lists the parts and says that when there are two of a kind, Taskiem asks which.
 
 Everything said or written with `@adeyemi` before keeps working, because `@adeyemi` now gives the account to a payment, as before.
 
@@ -93,7 +93,8 @@ A part's label is taken when it is grouped, and the owner can change it (1 to 20
 
 - a bank account: the bank's short name ("GTB", "Opay", "Access");
 - a phone (a person's phone, or an account with a provider for a phone): its network from the number's prefix ("MTN", "Airtel", "Glo", "9mobile");
-- a place: its title, or "home" for the owner's default place;
+- a place: its title, or "home" for the owner's default place; its area when the title is only the Smarto's own name again ("save adeyemi: 12 Allen Avenue, Ikeja": "Ikeja", `@adeyemi-ikeja`);
+- a person with an email and no phone: "Email";
 - anything else: its kind ("email", "file", "car").
 
 Two parts with one label get a number ("GTB 2").
@@ -142,6 +143,18 @@ With **none** of that kind it says so and offers what can be done: "Adeyemi has 
 A phone's network from its prefix is a guess (numbers move between networks), so an airtime purchase shows the network and the number on its confirmation, never buys on the guess alone.
 
 **One detail from two parts.** A person part carries one phone and one address of its own; a place part is an address too. A Smarto with a person part (his address: Yaba) and a place part (Office, Ikeja) has two addresses for a delivery: both are candidates, labelled "home (from his details)" and "office", and the order above picks or asks. The same for phones (a person's phone and an account with a provider for a phone), and for a made-up kind with a bank account field, which is an account part like a saved account.
+
+How it is said (from 24 December 2026, with no model needed):
+
+- **The person first too**: "recharge @adeyemi N500 MTN airtime", "top up @adeyemi 1k", "send @adeyemi 500 airtime", as "recharge N500 MTN airtime to @adeyemi".
+- **An invoice as people ask for it**: "send a 50k invoice to @adeyemi for cleaning services rendered", "send @adeyemi an invoice of 50k for cleaning", "create a 50k invoice for @adeyemi for cleaning", as "invoice @adeyemi 50k for cleaning". "Create" with a schedule or an event ("every month", "when an order is paid") or a workflow still builds.
+- **A delivery with no supplier said**: "deliver 2 bags of rice to @adeyemi" is an order to a linked supplier whose shared prices have everything asked. One has it: that one. Several: Taskiem asks which, with what each would cost. None: it says how to name one ("deliver 2 bags of rice from @supplier to @adeyemi"). The draft names the supplier, the total and the address, and is sent only on Yes. It does not take from the business's own stock.
+
+**What a part is called** (`Part.Called`, `engine/saved/smart.go`), in a request right after the name and in the answer to "which?": its label; its bank's or provider's own name, short or the first word ("opay" for OPay Digital Services Limited); a place's area ("oshodi"); an email's words before the @ and its domain's first ("bookings" for bookings@adelodge.example). An answer that is one part's whole name is that part ("ade 2", not "ade"). Two that fit are asked again.
+
+- **A delivery**: "deliver 2 bags of rice to @adeyemi oshodi", "buy … from @supplier, deliver to @adeyemi's Oshodi". Words after the name that are none of his places ("tomorrow") are not guessed at.
+- **An invoice** goes to an email first: with one email that is the one, with two Taskiem asks "Which email for @adeyemi?", listing them masked. "send a 50k invoice to @adeyemi bookings for …" says which.
+- **The rider's phone** is the address's own, else the Smarto's. With several phones it is the main one, and the draft says so before anything is sent: "The rider calls MTN ••4567."
 
 ### 6.3 Money is never guessed
 

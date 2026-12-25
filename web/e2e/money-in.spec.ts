@@ -240,6 +240,71 @@ for (const scheme of ["light", "dark"] as const)
       expect(closed).toEqual({ status: "not_a_leak", explain: { reason: "sale" } });
     });
 
+// --- today's figures made right (docs/spec/reconciliation-plan.md, R0) ---
+
+for (const scheme of ["light", "dark"] as const)
+  for (const width of [360, 390, 1280])
+    test(`payouts of sales counted once, by terminal, at ${width} px, ${scheme} theme`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      await signIn(page);
+      const asked: { path: string; body: unknown }[] = [];
+      let twice: unknown = { count: 2, amount_kobo: 11_940_000, words: ["POS settlement"] };
+      await page.route("**/v1/money/suggestions", (r) => r.fulfill(json({ suggestions: [] })));
+      await page.route(/\/v1\/invoices(\?|$)/, (r) => r.fulfill(json({ invoices: [] })));
+      await page.route(/\/v1\/money\/unmatched(\?|$)/, (r) => r.fulfill(json({ payments: [], orders: [], claims: [], to_send_back: [], ...(twice ? { counted_twice: twice } : {}) })));
+      await page.route("**/v1/money/settlements/review", (r) => {
+        asked.push({ path: "review", body: r.request().postDataJSON() });
+        twice = undefined;
+        return r.fulfill(json({ changed: 2, amount_kobo: 11_940_000 }));
+      });
+      let name = "";
+      await page.route("**/v1/money/terminals", (r) => {
+        const body = r.request().postDataJSON() as { name: string };
+        asked.push({ path: "terminal", body });
+        name = body.name;
+        return r.fulfill(json(body));
+      });
+      await page.route(/\/v1\/money\/summary\?/, (r) =>
+        r.fulfill(
+          json({
+            from: ago(7), to: now, in_settled_kobo: 10_500_000, in_pending_kobo: 0, out_settled_kobo: 0, out_pending_kobo: 0, fees_kobo: 60_000, invoices_paid: 0, invoices_paid_kobo: 0,
+            leaks_opened: 0, leaks_opened_kobo: 0, leaks_open: 0, leaks_open_kobo: 0, recovered_kobo: 0, income_kobo: 10_500_000, not_explained: 0, not_explained_kobo: 0, payouts_kobo: 11_940_000, withdrawn_kobo: 2_000_000,
+            channels: [{ channel: "moniepoint_pos/shop", in_settled_kobo: 10_000_000, in_pending_kobo: 0, out_settled_kobo: 0, out_pending_kobo: 0, fees_kobo: 60_000, movements: 4, withdrawn_kobo: 2_000_000 }],
+            terminals: [
+              { channel: "moniepoint_pos/shop", terminal: "P260302358597", ...(name ? { name } : {}), sales_kobo: 7_000_000, sales: 2, withdrawn_kobo: 0, withdrawals: 0, fees_kobo: 35_000 },
+              { channel: "moniepoint_pos/shop", terminal: "P260302358611", name: "Counter 2", sales_kobo: 3_000_000, sales: 1, withdrawn_kobo: 2_000_000, withdrawals: 1, fees_kobo: 25_000 },
+            ],
+            in_by_kind: { invoices_and_orders_kobo: 0, sales_kobo: 10_000_000, owner_money_kobo: 0, loans_kobo: 0, own_transfers_kobo: 0, other_kobo: 0, other_by_words: [], to_send_back_kobo: 0, customer_credit_kobo: 0, not_explained_kobo: 500_000 },
+          }),
+        ),
+      );
+
+      await page.goto("/money?period=week");
+      await expect(page.getByTestId("money-in")).toContainText("₦105,000");
+      const moved = page.getByTestId("money-moved");
+      await expect(moved).toContainText("₦119,400");
+      await expect(moved).toContainText("₦20,000");
+      await expect(moved.getByTestId("moved-payouts")).toHaveAttribute("href", /reason=settlement/);
+      await expect(page.getByTestId("overview-counted-twice")).toContainText("Counted twice?₦119,400 in");
+      await check(page, "the overview with payouts and terminals", width, scheme, "20-overview");
+      await page.getByRole("button", { name: "Name terminal P260302358597" }).click();
+      await page.getByRole("dialog").getByLabel(/^Name/).fill("Counter 1");
+      await check(page, "naming a terminal", width, scheme, "21-name-terminal");
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByTestId("terminal-row").first()).toContainText("Counter 1");
+      expect(asked.at(-1)).toEqual({ path: "terminal", body: { channel: "moniepoint_pos/shop", terminal: "P260302358597", name: "Counter 1" } });
+
+      await page.getByTestId("overview-counted-twice").click();
+      const card = page.getByTestId("counted-twice");
+      await expect(card).toContainText("₦119,400 marked “POS settlement” may be counted twice");
+      await check(page, "To match asking about payouts", width, scheme, "22-counted-twice");
+      await card.getByRole("button", { name: "Yes, count it once" }).click();
+      await expect(card).toHaveCount(0);
+      await expect(page.getByTestId("match-status")).toContainText("no longer counted twice");
+      expect(asked.at(-1)).toEqual({ path: "review", body: { payouts: true } });
+    });
+
 // --- the phase 2 leftovers: Record what was sold, the offered sale, a
 // family's claim beside explained money, the Sales filter, names ---
 

@@ -179,7 +179,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
               if (s['can_languages'] == true)
                 TkListRow(
                   title: 'Languages',
-                  sub: 'What I hear and answer in, and voice notes on WhatsApp',
+                  sub: 'What I hear and answer in',
                   subLines: 2,
                   icon: 'b-globe',
                   trailing: const TkGoes(),
@@ -514,8 +514,7 @@ const voiceLanguageNames = {'en': 'English', 'pcm': 'Pidgin', 'yo': 'Yorùbá', 
 
 /// Settings › Voice › Hearing › Languages (docs/spec/voice.md §15, V3):
 /// each language on or off with its state (ready, or beta while native
-/// speakers check it), the one Taskiem answers in, and voice notes on
-/// WhatsApp. The owner changes them; anyone else is told so.
+/// speakers check it), and the one Taskiem answers in. The owner changes them; anyone else is told so.
 class VoiceLanguagesPage extends StatefulWidget {
   const VoiceLanguagesPage({super.key, required this.auth});
   final Auth auth;
@@ -552,7 +551,9 @@ class _VoiceLanguagesPageState extends State<VoiceLanguagesPage> {
   Future<void> _save(Map<String, dynamic> change) async {
     final l = _l;
     if (l == null || _busy) return;
-    final next = {'languages': _tags('languages'), 'default_language': l['default_language'], 'voice_notes': l['voice_notes'] == true, ...change};
+    // Voice notes follow Voice's own switch: no "on WhatsApp" setting of
+    // their own (23 December 2026).
+    final next = {'languages': _tags('languages'), 'default_language': l['default_language'], ...change};
     setState(() => _busy = true);
     try {
       final res = await widget.auth.transport.send('PUT', '/v1/languages', body: next);
@@ -600,7 +601,6 @@ class _VoiceLanguagesPageState extends State<VoiceLanguagesPage> {
         if (!on && l?['default_language'] == tag) 'default_language': 'en',
       }),
     );
-    final notes = l?['voice_available'] == true;
     return TkPageScreen(
       title: 'Languages',
       backLabel: 'Back to voice',
@@ -638,14 +638,6 @@ class _VoiceLanguagesPageState extends State<VoiceLanguagesPage> {
                 amount: voiceLanguageNames[l['default_language']] ?? '${l['default_language']}',
                 trailing: const TkGoes(),
                 onTap: edit ? () => unawaited(_answerIn()) : null,
-              ),
-              TkListRow(
-                title: 'Voice notes on WhatsApp',
-                sub: notes ? 'Read as you say them' : 'Not offered here yet',
-                subLines: 2,
-                icon: 'b-whatsapp',
-                trailing: TkSwitch(label: 'Voice notes on WhatsApp', on: l['voice_notes'] == true, onChanged: edit && notes ? (v) => unawaited(_save({'voice_notes': v})) : null),
-                onTap: edit && notes ? () => unawaited(_save({'voice_notes': l['voice_notes'] != true})) : null,
               ),
             ],
           ),

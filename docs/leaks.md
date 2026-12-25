@@ -12,10 +12,16 @@ A leak is money a business may be losing: money that came in and belongs to noth
 | **Overpaid** | Money paid into the account number Taskiem gave for an invoice beyond what was due on it (paid twice, or too much): the invoice counts only what was due and the rest is kept as the customer's credit ([matching](matching.md#more-than-is-due)), listed here while any of it is unused. Also an invoice that counted more than its total before invoices took only what is due | The excess |
 | **Paid after it was voided** | Money paid into an account number Taskiem gave for an invoice that was then voided | The payment |
 | **Fee above the agreed rate** | A payment whose fee is above the rate the owner set for its connection | The difference |
+| **Payout late or failed** | A payment company's payout a whole working day past the day it gave, that it does not say it has paid; or one it says failed ([payouts](money-log.md#payouts-to-the-businesss-bank)) | The payout |
+| **Payout did not arrive** | A payout the company says it paid to the bank, and someone here said "I didn't get this" | The payout |
+| **Sale did not arrive** | A sale on an OPay or Moniepoint terminal the company says went through, and someone here said "I didn't get this" ([terminals](money-log.md#terminals-paid-sale-by-sale)) | The sale |
+| **Sale not paid out** | A payment through a company that lists its payouts, in none of them, though payments more than 5 days newer were paid out | The payment |
 | **Cash a rider owes** | Cash a rider took at the door and has not handed in, above the business's limit ([dispatch](dispatch.md#paying-at-the-door)) | What they owe |
 | **Sold more than the stock** | A sale of more of an item than the stock held ([stock](stock.md#counts-shrinkage-and-leaks)) | What was sold beyond it, at cost |
 | **Stock below zero** | An item's count went below zero in the catalogue table (a hand edit) | The count below zero, at cost |
 | **Missing at a count** | A count found fewer than recorded, worth more than the business's limit at cost (₦5,000 unless set; always, for an item with no cost price) | What was missing, at cost |
+
+A leak closes by itself when its cause goes away. A payout or a sale Taskiem cannot see whole (the company does not answer, or a payout's payments are not read yet) is not one that is fine: its leak stays open. **Payout late or failed** goes when the company says it paid it or sent it again, or, for a late one, once the company is no longer connected (its note says so); **Sale not paid out**, when a payout has it. If the cause of one of the four payout and sale leaks comes back after it closed by itself, it opens again and the owners are told; one a person closed stays closed.
 
 Stock leaks are valued at the item's cost price when it moved (else its last known one; ₦0, in units only, when it never had one), and stay open until closed: they are about something that happened, not a balance that can come right.
 
@@ -39,7 +45,7 @@ A leak whose cause goes away before anyone closes it closes itself as **resolved
 
 ## Agreed fees
 
-Under the Money pages, the owner sets the fee agreed with each connection: a percent of the amount, plus a flat fee, up to a cap. A payment whose fee is above that rate is a leak for the difference. Payment services report fees only on some events, so a missing fee is not a leak.
+Under the Money pages, the owner sets the fee agreed with each connection: a percent of the amount, plus a flat fee, up to a cap. A payment whose fee is above that rate is a leak for the difference. Payment services report fees only on some events, so a missing fee is not a leak. Where the payment's own message has none, the fee in the company's payout is read.
 
 ## API
 
@@ -47,5 +53,5 @@ Under the Money pages, the owner sets the fee agreed with each connection: a per
 
 ## Not yet
 
-- Short or late settlement, and a customer debited while the business was never credited: these need each payment service's settlement report, rail by rail.
+- A customer debited while the business was never credited.
 - Leaks are not sent in chat; the daily summary (T7) will include the ones opened.

@@ -3,6 +3,7 @@
 // words for Taskiem's questions. The phone has
 // the same words (mobile/lib/voice/voice_list.dart, voice_command.dart).
 
+import { naira } from "./invoices";
 import type { CustomerVoiceSettings } from "./customervoice";
 import type { VoiceDelivery } from "./ridervoice";
 
@@ -37,6 +38,12 @@ export interface VoiceCommand {
   ask?: "amount" | "customer" | "confirm" | "again" | "words" | "delivery" | "cash" | "which" | "pick";
   question?: string;
   choices?: { label: string; value: string }[];
+  /** A payment said: how much it is. */
+  amount_kobo?: number;
+  /** What a payment said still needs, while it is unsorted (§39). */
+  pay_ask?: PayAsk;
+  /** How the payment it made stands now (§38). */
+  payment?: { status: string; amount_kobo: number; expires_at?: string; ran_out: boolean };
   /** The notes an answer came from ("what did Ada say about paying?"). */
   from_notes?: string[];
   /** The note this was made from (Make it into something). */
@@ -60,6 +67,22 @@ export interface VoiceCommand {
   wrong?: boolean;
   /** Delivered waits for the photo (state needs_photo): the delivery. */
   delivery_ref?: string;
+}
+
+/** The one thing a payment or a purchase said still needs; everything else
+ * said is kept (§39). */
+export interface PayAsk {
+  need: "amount" | "bank" | "number";
+  /** Why the number is asked: not 10 digits, its check digit does not fit
+   * the bank, or the bank has no such account. */
+  why?: "digits" | "bank" | "none";
+  category?: string;
+  amount_kobo?: number;
+  number?: string;
+  bank?: string;
+  network?: string;
+  /** Why the last answer could not be prepared, in words. */
+  problem?: string;
 }
 
 export interface VoiceAnswer {
@@ -378,6 +401,69 @@ export function voiceSortWords(by: VoiceList["to_sort_by"]): string {
 export const voiceClock = (secs: number) =>
   `${Math.floor(secs / 60)}:${String(Math.max(0, Math.round(secs)) % 60).padStart(2, "0")}`;
 
+/** The accounts or people a payment's question can be answered with by a
+ * tap (never Continue in chat). */
+export const voicePayChoices = (c: Pick<VoiceCommand, "state" | "action" | "choices">) =>
+  c.state === "unsorted" && (c.action?.startsWith("pay.") || c.action === "bills.buy") ? (c.choices ?? []).filter((x) => x.value !== "continue") : [];
+
+/** What a payment said still needs, or undefined. */
+export const payAskOf = (c: Pick<VoiceCommand, "state" | "pay_ask">) => (c.state === "unsorted" ? c.pay_ask : undefined);
+
+/** An account number or a phone as people read one out: 0123 456 784. */
+export const groupedNumber = (d: string) => [d.slice(0, 4), d.slice(4, 7), d.slice(7)].filter(Boolean).join(" ");
+
+/** "BAYO RICE MILLS" as people write it: Bayo Rice Mills. A name with
+ * small letters already is left as it is. */
+export const nameWritten = (n: string) => (n !== n.toUpperCase() ? n : n.toLowerCase().replace(/(^|[\s\-(])([^\s(])/g, (_, a: string, b: string) => a + b.toUpperCase()));
+
+/** What a purchase's number is; undefined for an account's. */
+export const buyNumberName = (category?: string) =>
+  category ? (({ electricity: "meter number", tv: "smartcard number" } as Record<string, string>)[category] ?? "phone number") : undefined;
+
+/** What is wrong with a number typed, before it is sent; undefined when
+ * nothing is. */
+export function numberProblem(d: string, category?: string): string | undefined {
+  const what = buyNumberName(category);
+  if (!what) return d.length === 10 ? undefined : `That is ${d.length} digits. Account numbers have 10.`;
+  if (what === "phone number") return d.length === 11 ? undefined : `That is ${d.length} digits. Phone numbers have 11.`;
+  return d.length >= 8 ? undefined : `That is ${d.length} digits. Type the whole ${what}.`;
+}
+
+/** The question's title, the line under it and why, in words. */
+export function payAskWords(a: PayAsk): { title: string; sub: string; why: string } {
+  const amount = a.amount_kobo ? naira(a.amount_kobo) : "";
+  const number = a.number ?? "";
+  const bank = a.bank ?? "";
+  if (a.need === "amount") return { title: `How much${a.category === "airtime" || a.category === "electricity" ? ` ${a.category}` : ""}?`, sub: "", why: "" };
+  if (a.need === "bank") return { title: "Which bank?", sub: amount ? `${amount} to ${groupedNumber(number)}` : groupedNumber(number), why: "" };
+  const what = buyNumberName(a.category);
+  if (what) return { title: number ? `Check the ${what}` : `Which ${what}?`, sub: [amount, a.network, a.category === "tv" ? "TV" : a.category].filter(Boolean).join(" ").replace(/^[a-z]/, (l) => l.toUpperCase()), why: "" };
+  const sub = [amount, bank].filter(Boolean).join(" · ");
+  const n = number.length;
+  switch (a.why) {
+    case "digits":
+      return { title: n === 9 ? "A digit is missing" : n < 10 ? "Some digits are missing" : "Check the number", sub, why: `I heard ${n} digits. Account numbers have 10.` };
+    case "bank":
+      return { title: "Check the number", sub, why: `This is not ${/^[AEIO]/.test(bank) ? "an" : "a"} ${bank} number. One digit may be wrong.` };
+    case "none":
+      return { title: "Check the number", sub, why: `${bank} has no account with this number. One digit may be wrong.` };
+    default:
+      return { title: "Which account number?", sub, why: "" };
+  }
+}
+
+/** Whether what was said is a payment to go on with now: ready to pay, or
+ * only asking for one thing (which account, how much, which bank, a number
+ * misheard). */
+export const voicePayOpens = (c: VoiceCommand) =>
+  c.can_sort !== false && (c.parts ?? 1) === 1 && ((c.state === "ready_to_pay" && !!c.made_id) || voicePayChoices(c).length > 0 || !!payAskOf(c));
+
+/** How long after it was said a payment may open its dialog by itself. */
+export const VOICE_JUST_SAID_MS = 30_000;
+
+/** Said after its hour: prepared again, not paid. */
+export const voicePayRanOut = (c: Pick<VoiceCommand, "state" | "payment">) => c.state === "ready_to_pay" && c.payment?.ran_out === true;
+
 /** What a just-read command shows in the quiet line: its line, or what
  * waits, with where to go. */
 export function voiceNotice(c: VoiceCommand): {
@@ -393,6 +479,11 @@ export function voiceNotice(c: VoiceCommand): {
       kind: "info",
       linkText: "Answer",
     };
+  if (c.state === "ready_to_pay" && c.line) {
+    // Its first line: "Ready to pay ₦2,000 to Mum", "Ready to buy …".
+    const [first = ""] = c.line.split("\n");
+    return { text: /^ready to /i.test(first) ? first : `Ready to pay ${first}`, kind: "info", linkText: "Pay" };
+  }
   if (toSort(c)) {
     const text = c.reason || voiceTitle(c);
     return {

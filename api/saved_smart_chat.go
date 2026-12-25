@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -151,7 +152,7 @@ func (s *Server) smartGroup(ctx context.Context, c *chat, parts []string, name s
 		var in []savedPartIn
 		for _, n := range parts {
 			x := got[n]
-			l := saved.Label(x.Kind, x.Title, x.Details)
+			l := saved.LabelIn(name, x.Kind, x.Title, x.Details)
 			if x.Name == name {
 				// The part with the name gives it to the Smarto.
 				where, owner := ownerWhere(o)
@@ -428,7 +429,6 @@ func (s *Server) smartFor(ctx context.Context, c *chat, f savedFound, need, word
 		o = savedOwner{tenant: c.tenant.ID, by: c.p.UserID}
 	}
 	var x savedRow
-	var by string
 	err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
 		var err error
 		if c.smartChoice != uuid.Nil {
@@ -439,11 +439,10 @@ func (s *Server) smartFor(ctx context.Context, c *chat, f savedFound, need, word
 			}
 			if n > 0 {
 				x, err = savedRowTx(ctx, tx, o, c.smartChoice, false)
-				by = "said"
 				return err
 			}
 		}
-		x, by, err = smartPickTx(ctx, tx, o, f.row, saved.Ask{Need: need, Words: words, Prefer: c.smartPrefer})
+		x, _, err = smartPickTx(ctx, tx, o, f.row, saved.Ask{Need: need, Words: words, Prefer: c.smartPrefer})
 		return err
 	})
 	var which errSmartWhich
@@ -457,11 +456,6 @@ func (s *Server) smartFor(ctx context.Context, c *chat, f savedFound, need, word
 	if err != nil {
 		return f, false, err
 	}
-	if by == "said" {
-		if err := s.smartPicked(ctx, c, o, f.row, x); err != nil {
-			return f, false, err
-		}
-	}
 	if need == saved.NeedPlace {
 		x = personAsPlace(x)
 		// One detail from another part (§6.2): a place with no phone
@@ -469,6 +463,13 @@ func (s *Server) smartFor(ctx context.Context, c *chat, f savedFound, need, word
 		if v, _ := x.Details["phone"].(string); v == "" {
 			if err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
 				ph, err := smartPartTx(ctx, tx, o, f.row, saved.NeedPhone, "")
+				if errors.As(err, &which) {
+					// Several: the main one, said with the address before
+					// anything is sent (never in silence).
+					main := which.rows[max(0, slices.IndexFunc(which.rows, func(p partRow) bool { return p.view.Main }))]
+					c.riderPhone = main.view.Label + " " + main.chatHint()
+					ph, err = savedRowTx(ctx, tx, o, main.view.ID, false)
+				}
 				if err == nil {
 					d := map[string]any{}
 					for k, v := range x.Details {
@@ -504,11 +505,17 @@ func personAsPlace(x savedRow) savedRow {
 func (s *Server) askSmartPart(ctx context.Context, c *chat, f savedFound, which errSmartWhich, pick chatSavedPick) error {
 	sp := &chatSmartPick{Pick: pick, Mine: f.mine, Name: which.name}
 	lines := make([]string, 0, len(which.rows))
+	emails := 0
 	for i, p := range which.rows {
 		// No "(main)": two that fit are always asked about, so none is
 		// the one taken by default.
-		lines = append(lines, strconv.Itoa(i+1)+". "+p.view.Label+": "+p.chatHint())
 		str := func(k string) string { v, _ := p.details[k].(string); return v }
+		hint := p.chatHint()
+		if m := saved.MaskEmail(str("email")); pick.Kind == "invoice" && m != "" {
+			// An invoice goes to the email first.
+			hint, emails = m, emails+1
+		}
+		lines = append(lines, strconv.Itoa(i+1)+". "+partLine(p.view.Label, hint))
 		d := str("last4")
 		if d == "" {
 			d = smartLast4(str("phone"))
@@ -525,8 +532,21 @@ func (s *Server) askSmartPart(ctx context.Context, c *chat, f savedFound, which 
 	}
 	what := map[string]string{saved.NeedAccount: "wa.smart.which_account", saved.NeedPhone: "wa.smart.which_phone",
 		saved.NeedPlace: "wa.smart.which_place", saved.NeedPerson: "wa.smart.which_person"}[which.need]
+	if emails == len(which.rows) {
+		what = "wa.smart.which_email"
+	}
 	if what == "" {
 		what = "wa.smart.which_part"
+	}
+	if len(lines) <= 10 {
+		// Said by voice: a tap each, its number as typed.
+		head, _, _ := strings.Cut(c.t(what, "name", which.name, "list", ""), "\n")
+		q := voiceQuestion{ask: "chat", text: strings.TrimSpace(head)}
+		for i, l := range lines {
+			n := strconv.Itoa(i + 1)
+			q.choices = append(q.choices, VoiceChoice{Label: strings.TrimPrefix(l, n+". "), Value: "t:" + n})
+		}
+		voiceAsk(c, q)
 	}
 	return c.say(ctx, s, c.t(what, "name", which.name, "list", strings.Join(lines, "\n")))
 }
@@ -566,11 +586,9 @@ func (s *Server) waSmartPickReply(ctx context.Context, c *chat, cmd string) (boo
 	if n, err := strconv.Atoi(answer); err == nil && n >= 1 && n <= len(sp.Choices) && len(answer) < 3 {
 		got = []smartChoice{sp.Choices[n-1]}
 	} else {
-		for _, ch := range sp.Choices {
-			l := strings.ToLower(ch.Label)
-			if answer == l || strings.Contains(" "+answer+" ", " "+l+" ") || ch.Digits != "" && strings.HasSuffix(answer, ch.Digits) && len(answer) >= 4 {
-				got = append(got, ch)
-			}
+		var err error
+		if got, err = s.smartChoicesSaid(ctx, c, sp, answer); err != nil {
+			return true, err
 		}
 	}
 	if len(got) != 1 {
@@ -604,15 +622,79 @@ func (s *Server) waSmartPickReply(ctx context.Context, c *chat, cmd string) (boo
 	return false, nil
 }
 
-// smartPicked counts a part chosen that is not the main one of its kind;
-// the second time, making it the main one is offered, once, after the
-// command (smartMainOffer).
-func (s *Server) smartPicked(context.Context, *chat, savedOwner, savedRow, savedRow) error {
-	// No longer offered: a part made main is never taken in silence (two
-	// that fit are always asked about, the founder, 21 December 2026), so
-	// making one main would change nothing a person notices. An offer
-	// already sent still answers (waSmartMainReply).
-	return nil
+// smartChoicesSaid are the parts offered that an answer names: by the
+// digits they end with, or by what they are called (saved.Part.Called:
+// "opay", "oshodi", "bookings"), said alone ("ade 2", not "ade") before
+// among other words ("the opay one").
+func (s *Server) smartChoicesSaid(ctx context.Context, c *chat, sp chatSmartPick, answer string) ([]smartChoice, error) {
+	o := savedOwner{person: c.p.UserID, by: c.p.UserID}
+	if !sp.Mine {
+		o = savedOwner{tenant: c.tenant.ID, by: c.p.UserID}
+	}
+	var alone, among []smartChoice
+	err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		for _, ch := range sp.Choices {
+			names := []string{ch.Label}
+			x, err := savedRowTx(ctx, tx, o, ch.ID, false)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if err == nil {
+				names = saved.Part{Kind: x.Kind, Label: ch.Label, Details: x.Details}.Called()
+			}
+			is := func(ok func(name string) bool) bool {
+				return slices.ContainsFunc(names, func(n string) bool { return ok(strings.ToLower(n)) })
+			}
+			switch {
+			case is(func(n string) bool { return answer == n }),
+				ch.Digits != "" && strings.HasSuffix(answer, ch.Digits) && len(answer) >= 4:
+				alone = append(alone, ch)
+			case is(func(n string) bool { return strings.Contains(" "+answer+" ", " "+n+" ") }):
+				among = append(among, ch)
+			}
+		}
+		return nil
+	})
+	if len(alone) > 0 {
+		return alone, err
+	}
+	return among, err
+}
+
+// smartCalled are the parts, of the Smartos found, that give what is
+// needed and are called name ("@ade oshodi": the place in Oshodi).
+func (s *Server) smartCalled(ctx context.Context, c *chat, found []savedFound, need, name string) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for _, f := range found {
+		if f.row.Kind != saved.KindSmart {
+			continue
+		}
+		o := savedOwner{person: c.p.UserID, by: c.p.UserID}
+		if !f.mine {
+			o = savedOwner{tenant: c.tenant.ID, by: c.p.UserID}
+		}
+		if err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
+			rows, err := partsOfTx(ctx, tx, []uuid.UUID{f.row.ID})
+			if err != nil {
+				return err
+			}
+			var ps []saved.Part
+			for _, p := range rows[f.row.ID] {
+				ps = append(ps, p.enginePart())
+			}
+			for _, p := range saved.CalledBy(ps, need, name) {
+				id, err := uuid.Parse(p.ID)
+				if err != nil {
+					return err
+				}
+				out = append(out, id)
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // smartMainOffer is making a part the main one of its kind, offered once

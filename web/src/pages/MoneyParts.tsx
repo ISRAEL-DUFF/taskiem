@@ -6,9 +6,11 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { naira, channelWords } from "../lib/invoices";
-import type { ChannelSummary } from "../lib/money";
+import { TERMINALS_PATH, terminalLine, type ChannelSummary, type TerminalSummary } from "../lib/money";
 import { bucketLong, bucketShort, dayLine, hourWords, linePath, openBucket, type MoneyBucket } from "../lib/moneyChart";
-import { useCountUp } from "../ui";
+import { put } from "../api";
+import { Icon } from "../icons";
+import { ErrorBox, Field, Items, Modal, Row, useAction, useCountUp } from "../ui";
 
 /** Home's card: money in today, the day's line, money out and what waits to be matched. */
 export function MoneyCard({ inKobo, payments, outKobo, buckets, toMatch, label = "Money in today", to = "/money" }: {
@@ -165,5 +167,114 @@ export function MoneySources({ channels, total }: { channels: ChannelSummary[]; 
         })}
       </ul>
     </section>
+  );
+}
+
+/** Money that moved and did not come in (docs/spec/reconciliation-plan.md, R0): payouts of
+ * sales already counted, and cash customers withdrew at the business's terminals. */
+export function MoneyMoved({ payoutsKobo = 0, withdrawnKobo = 0, payoutsLink }: { payoutsKobo?: number; withdrawnKobo?: number; payoutsLink: string }) {
+  if (!payoutsKobo && !withdrawnKobo) return null;
+  return (
+    <section className="money-panel" aria-labelledby="moved-h" data-testid="money-moved">
+      <h2 id="moved-h">Moved, not money in</h2>
+      {payoutsKobo > 0 && (
+        <Link className="list-row" to={payoutsLink} data-testid="moved-payouts">
+          <span className="grow">
+            <span className="item-top">
+              <span className="title">Payouts of your sales</span>
+              <span className="item-figure">{naira(payoutsKobo)}</span>
+            </span>
+            <span className="sub">Counted once, when customers paid</span>
+          </span>
+          <Icon name="chevron" className="go" />
+        </Link>
+      )}
+      {withdrawnKobo > 0 && (
+        <div className="list-row" data-testid="moved-withdrawn">
+          <span className="grow">
+            <span className="item-top">
+              <span className="title">Cash given out at your POS</span>
+              <span className="item-figure">{naira(withdrawnKobo)}</span>
+            </span>
+            <span className="sub">Withdrawn by customers, not a sale</span>
+          </span>
+        </div>
+      )}
+      {withdrawnKobo > 0 && <p className="hint">Record the charge you took on withdrawals as cash in: the terminal does not say it.</p>}
+    </section>
+  );
+}
+
+/** Each POS terminal's sales and withdrawals in the period, named by the business. */
+export function MoneyTerminals({ terminals, period, manage, onNamed }: { terminals: TerminalSummary[] | null | undefined; period: string; manage: boolean; onNamed: () => void }) {
+  const [naming, setNaming] = useState<TerminalSummary | null>(null);
+  if (!terminals?.length) return null;
+  return (
+    <>
+      <h2>By terminal</h2>
+      <Items label={`POS terminals, ${period}`}>
+        {terminals.map((t) => (
+          <Row
+            key={`${t.channel} ${t.terminal}`}
+            icon="money"
+            title={t.name || `Terminal ${t.terminal}`}
+            side={<span className="item-figure">{naira(t.sales_kobo)}</span>}
+            sub={<span className="sub">{[terminalLine(t), t.name ? t.terminal : "", channelWords(t.channel)].filter(Boolean).join(" · ")}</span>}
+            testid="terminal-row"
+          >
+            {manage && (
+              <button type="button" onClick={() => setNaming(t)} aria-label={`${t.name ? "Rename" : "Name"} ${t.name || `terminal ${t.terminal}`}`}>
+                {t.name ? "Rename" : "Name"}
+              </button>
+            )}
+          </Row>
+        ))}
+      </Items>
+      {naming && (
+        <NameTerminal
+          terminal={naming}
+          onClose={() => setNaming(null)}
+          onDone={() => {
+            setNaming(null);
+            onNamed();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function NameTerminal({ terminal: t, onClose, onDone }: { terminal: TerminalSummary; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState(t.name ?? "");
+  const act = useAction();
+  return (
+    <Modal title="Name this terminal" onClose={onClose}>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act.run(async () => {
+            await put(TERMINALS_PATH, { channel: t.channel, terminal: t.terminal, name: name.trim() });
+            onDone();
+          }, false);
+        }}
+      >
+        <p className="hint">
+          Terminal {t.terminal}, {channelWords(t.channel)}.
+        </p>
+        <Field label="Name" hint="What you call it, like Counter 1">
+          <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <ErrorBox error={act.error} />
+        <div className="actions">
+          <button type="submit" className="primary" disabled={act.busy}>
+            Save
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

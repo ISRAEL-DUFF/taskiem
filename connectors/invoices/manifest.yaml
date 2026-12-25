@@ -45,6 +45,7 @@ actions:
               quantity:    { type: integer, minimum: 1 }
               unit_kobo:   { type: integer, minimum: 1 }
         due_on:              { type: string, description: YYYY-MM-DD }
+        due_time:            { type: string, description: "The time of that day it is due by, HH:MM in Lagos; the end of the day when left out" }
         note:                { type: string }
         connection:          { type: string, description: The payments connection; the business's default when left out }
         fee_paid_by:         { type: string, enum: [business, customer] }
@@ -100,6 +101,7 @@ actions:
         total:      { type: string }
         due:        { type: string }
         due_on:     { type: string }
+        due_time:   { type: string, description: "HH:MM in Lagos, when it is due by a time" }
         customer_name: { type: string }
     pii:
       - { field: output.customer_name, category: name }

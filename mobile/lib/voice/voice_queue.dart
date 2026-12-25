@@ -13,6 +13,9 @@ import '../api/transport.dart' show ApiError, Offline, Transport;
 import '../app/auth.dart';
 import '../app/store.dart' show VoiceWaiting;
 
+/// How long after it was said a payment may open its sheet by itself.
+const voiceJustSaid = Duration(seconds: 30);
+
 /// Where the voice commands live on the server.
 const voiceApi = '/v1/voice/commands';
 
@@ -266,6 +269,22 @@ class VoiceQueue extends ChangeNotifier {
   /// The microphone is shown: voice on and a speech service set up (A4).
   final mic = ValueNotifier<bool>(false);
 
+  /// The microphone in use: recording, or its menu open. Nothing opens over
+  /// it by itself.
+  int micInUse = 0;
+
+  /// The last thing said on this phone since the app came to the front:
+  /// its id, when, and the tab it was said on.
+  ({String id, DateTime at, String where})? _lastSaid;
+
+  /// The tab [id] was said on, when it is the last thing said and was said
+  /// within [voiceJustSaid]: what it came to may open by itself there
+  /// (§38). Null otherwise.
+  String? justSaidOn(String id) {
+    final l = _lastSaid;
+    return l != null && l.id == id && !_now().isAfter(l.at.add(voiceJustSaid)) ? l.where : null;
+  }
+
   bool _sending = false;
   Timer? _follow;
   Timer? _retry;
@@ -377,6 +396,7 @@ class VoiceQueue extends ChangeNotifier {
     if (_stopped) return;
     _away = !front;
     if (_away) {
+      _lastSaid = null;
       _retry?.cancel();
       _follow?.cancel();
       if (waitingCount > 0) sendLater?.call();
@@ -392,6 +412,7 @@ class VoiceQueue extends ChangeNotifier {
   Future<bool> add(Uint8List bytes, {required String where, required int seconds, String type = 'audio/mp4'}) async {
     if (full || _stopped || noBusiness) return false;
     final v = (id: _newId(), at: _now(), json: <String, dynamic>{'where': where, 'seconds': seconds, 'type': type, 'tenant': ?tenant}, file: bytes);
+    _lastSaid = (id: v.id, at: v.at, where: where);
     final local = auth.local;
     if (local != null) {
       local.keepVoice(v);

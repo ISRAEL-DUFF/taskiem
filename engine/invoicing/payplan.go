@@ -22,7 +22,9 @@ type PlannedPart struct {
 	Number      string    `json:"number"`
 	Description string    `json:"description"`
 	DueOn       string    `json:"due_on,omitempty"`
+	DueTime     string    `json:"due_time,omitempty"`
 	DaysLate    int       `json:"days_late"`
+	Late        bool      `json:"late,omitempty"`
 	// DueKobo is what the invoice still owes before this payment.
 	DueKobo  int64 `json:"due_kobo"`
 	PaysKobo int64 `json:"pays_kobo"`
@@ -57,7 +59,7 @@ func (s *Invoices) PlanPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		return PaymentPlan{}, err
 	}
 	open = FirstInvoices(open, first)
-	today := lagosToday(s.now())
+	now := s.now()
 	plan := PaymentPlan{CustomerID: customer, AmountKobo: amount, Parts: []PlannedPart{}, Open: []PlannedPart{}}
 	left := amount
 	for _, x := range open {
@@ -66,8 +68,8 @@ func (s *Invoices) PlanPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		if len(x.Lines) > 0 {
 			desc = x.Lines[0].Description
 		}
-		p := PlannedPart{InvoiceID: x.ID, Number: x.Number, Description: desc, DueOn: x.DueOn, DueKobo: x.DueKobo}
-		p.DaysLate, _ = lateness(today, x.DueOn)
+		p := PlannedPart{InvoiceID: x.ID, Number: x.Number, Description: desc, DueOn: x.DueOn, DueTime: x.DueTime, Late: DuePast(x.DueOn, x.DueTime, now), DueKobo: x.DueKobo}
+		p.DaysLate, _ = lateness(lagosToday(now), x.DueOn)
 		if pays := min(left, x.DueKobo); pays > 0 {
 			p.PaysKobo, p.Full = pays, pays == x.DueKobo
 			left -= pays

@@ -434,7 +434,7 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 			return err
 		}
 		bill = links.Mirror{Link: link, Supplier: seller, SupplierName: name, Source: x.ID, Reference: x.Number, Lines: lines,
-			AmountKobo: x.TotalKobo, PaidKobo: x.PaidKobo, DueOn: x.DueOn, Voided: x.VoidedAt != nil, AllowParts: x.AllowPartPayments}
+			AmountKobo: x.TotalKobo, PaidKobo: x.PaidKobo, DueOn: x.DueOn, DueTime: x.DueTime, Voided: x.VoidedAt != nil, AllowParts: x.AllowPartPayments}
 		// The buyer's purchase order it was raised for, when it was (sales).
 		var purchase uuid.UUID
 		switch err := tx.QueryRow(ctx, `SELECT source_id FROM link_orders WHERE tenant_id = $1 AND link_id = $2
@@ -712,9 +712,7 @@ func holdingAll(perms ...string) []string {
 func billWords(l lang.Tag, b links.Mirror) (string, string) {
 	due := ""
 	if b.DueOn != "" {
-		if d, err := time.Parse("2006-01-02", b.DueOn); err == nil {
-			due = tr(l, "bill.due_on", "date", d.Format("2 Jan 2006"))
-		}
+		due = tr(l, "bill.due_on", "date", invoicing.DueWords(b.DueOn, b.DueTime, "2 Jan 2006"))
 	}
 	return tr(l, "bill.arrived_title", "supplier", b.SupplierName),
 		strings.TrimSpace(tr(l, "bill.arrived_body", "supplier", whatsapp.SafeText(b.SupplierName), "reference", b.Reference,
@@ -792,11 +790,7 @@ func billDue(l lang.Tag, b links.Bill) string {
 	if b.DueOn == "" {
 		return ""
 	}
-	d, err := time.Parse("2006-01-02", b.DueOn)
-	if err != nil {
-		return ""
-	}
-	return " " + tr(l, "bill.due_on", "date", d.Format("2 Jan 2006"))
+	return " " + tr(l, "bill.due_on", "date", invoicing.DueWords(b.DueOn, b.DueTime, "2 Jan 2006"))
 }
 
 // billDetail is one bill in chat: who sent it, its lines, what is paid and

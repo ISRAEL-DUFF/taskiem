@@ -23,21 +23,23 @@ import '../kit/list.dart' show TkEmpty;
 import '../kit/modal.dart';
 import '../kit/page.dart';
 import '../kit/polling.dart';
-import '../kit/sheet.dart' show TkCta, TkGhostButton, TkKitField, TkLines, TkSheet;
-import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/sheet.dart' show TkCta, TkGhostButton, TkKitField, TkLines, TkPickBox, TkSheet;
 import '../kit/sure.dart' show TkEvenText;
 import '../kit/look.dart';
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/time_wheel.dart' show clockWords;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart' show handOffFile;
 import 'doc_thread.dart' show DocThread;
+import 'due_when.dart' show DueByChips, DueRow, dueLong, dueShort, dueTimeFirst, pickClock, pickDue;
 import 'groups.dart' show askSure;
 import '../voice/voice_notes.dart' show VoiceAboutPage;
 import 'claims.dart' show claimHowWords, openConfirmClaim, openDeclineClaim;
 import 'invoice_bank.dart' show BankAccountChange, bankAccountLine, bankAccountOf, bankAccountPath, openBankAccountSheet, ownBankPaymentWords, paidIntoOwnBank;
 import 'invoice_match.dart' show CustomerMatching, InvoiceMatchPage, groupSuggestions, suggestionsPath;
-import 'money_sheets.dart' show InvoiceActions, dateLabel, invoiceActions, invoicePath, invoiceStatus, owing;
+import 'money_sheets.dart' show InvoiceActions, invoiceActions, invoicePath, invoiceStatus, owing;
 import 'product_form.dart' show SaveKey, formKey;
 import 'saved_fill.dart' show SavedButton, pickSaved, pickSavedDate;
 import 'storefront_orders_page.dart' show isMasked;
@@ -347,7 +349,7 @@ class _InvoicesPageState extends State<_InvoicesPageOpen> with Polling {
         letters: name.isEmpty ? '?' : name,
         sub: [
           '${x['number']}',
-          if (part) '${naira(_int(x['due_kobo']))} still due' else if (_str(x['due_on']).isNotEmpty) 'due ${shortDay(_str(x['due_on']))}',
+          if (part) '${naira(_int(x['due_kobo']))} still due' else if (_str(x['due_on']).isNotEmpty) 'due ${dueShort(x['due_on'], x['due_time'], DateTime.now())}',
         ].join(' · '),
         amountKobo: _int(x['total_kobo']),
         status: st.label,
@@ -687,7 +689,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
   Widget _hero(Map<String, dynamic> x, InvoiceActions may, String link) {
     final h = invoiceHero(x);
     final status = _str(x['status']);
-    final due = shortDay(_str(x['due_on']));
+    final due = dueShort(x['due_on'], x['due_time'], DateTime.now());
     final late = status == 'overdue';
     final name = _str(_map(x['customer'])['name']);
     final send = may.send ? 'Send' : (may.sendAgain ? 'Send again' : null);
@@ -890,7 +892,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
     final lines = _maps(x['lines']);
     final key = _str(_map(x['customer'])['key']);
     final sent = _sent;
-    final due = dateLabel(_str(x['due_on']));
+    final due = dueLong(x['due_on'], x['due_time']);
     final thread = !key.startsWith('link:') ? null : DocThread(key: ValueKey('thread $number'), auth: _auth, doc: 'invoice', reference: number, follow: _page.follow);
     return [
       if (sent != null) TkSaid(sentLines(sent), icon: 'b-send'),
@@ -1438,7 +1440,9 @@ class _InvoiceEditorPageState extends State<_InvoiceEditorPageOpen> {
   final _amount = TextEditingController();
   final _description = TextEditingController();
   late List<_Item> _items = [_Item(_changed)];
-  final _dueOn = TextEditingController();
+  // When it is due: the day ('' for none), and a time of it ('' its end).
+  String _dueOn = '';
+  String _dueTime = '';
   final _note = TextEditingController();
   final _connection = TextEditingController();
   String _fee = 'business';
@@ -1458,7 +1462,7 @@ class _InvoiceEditorPageState extends State<_InvoiceEditorPageOpen> {
   final _sendKey = formKey();
   Map<String, dynamic>? _saved;
 
-  List<TextEditingController> get _boxes => [_name, _phone, _email, _amount, _description, _dueOn, _note, _connection];
+  List<TextEditingController> get _boxes => [_name, _phone, _email, _amount, _description, _note, _connection];
 
   void _changed() => setState(() {});
 
@@ -1529,7 +1533,8 @@ class _InvoiceEditorPageState extends State<_InvoiceEditorPageOpen> {
         for (final l in lines) _Item(_changed, description: _str(l['description']), quantity: '${l['quantity'] ?? 1}', price: _koboInput(_int(l['unit_kobo']))),
       ];
     }
-    _dueOn.text = _str(x['due_on']).length >= 10 ? _str(x['due_on']).substring(0, 10) : '';
+    _dueOn = _str(x['due_on']).length >= 10 ? _str(x['due_on']).substring(0, 10) : '';
+    _dueTime = _str(x['due_time']);
     _note.text = _str(x['note']);
     _connection.text = _str(x['connection']);
     _fee = x['fee_paid_by'] == 'customer' ? 'customer' : 'business';
@@ -1572,7 +1577,6 @@ class _InvoiceEditorPageState extends State<_InvoiceEditorPageOpen> {
         if (p == null || p <= 0) return '$which’s price is a number of naira, such as 1500 or 1500.50.';
       }
     }
-    if (_dueOn.text.trim().isNotEmpty && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(_dueOn.text.trim())) return 'The due date does not look right.';
     return null;
   }
 
@@ -1592,7 +1596,8 @@ class _InvoiceEditorPageState extends State<_InvoiceEditorPageOpen> {
       'lines': [
         for (final i in _items) {'description': i.description.text.trim(), 'quantity': i.qty, 'unit_kobo': nairaKobo(i.price.text) ?? 0},
       ],
-    if (_dueOn.text.trim().isNotEmpty) 'due_on': _dueOn.text.trim(),
+    if (_dueOn.isNotEmpty) 'due_on': _dueOn,
+    if (_dueOn.isNotEmpty && _dueTime.isNotEmpty) 'due_time': _dueTime,
     if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
     if (_connection.text.trim().isNotEmpty) 'connection': _connection.text.trim(),
     'fee_paid_by': _fee,
@@ -1683,8 +1688,14 @@ class _InvoiceEditorPageState extends State<_InvoiceEditorPageOpen> {
   /// A date saved on one of the owner's things, as the due date.
   Future<void> _dueFromSaved() => _pick('date', () async {
     final d = await pickSavedDate(context, _page.auth);
-    if (d != null && mounted) setState(() => _dueOn.text = d);
+    if (d != null && mounted) setState(() => _dueOn = d);
   });
+
+  /// When it is due, on its sheet: the day, and a time of it if wanted.
+  Future<void> _pickDue() async {
+    final d = await pickDue(context, on: _dueOn, at: _dueTime);
+    if (d != null && mounted) setState(() => (_dueOn = d.on, _dueTime = d.at));
+  }
 
   /// A linked business by its face, or someone else: the one chosen ringed.
   Widget _whoFace(TkTokens t, String name, bool on, VoidCallback tap) {
@@ -1938,12 +1949,14 @@ class _InvoiceEditorPageState extends State<_InvoiceEditorPageOpen> {
                 title: 'When and a note',
                 children: [
                   TkKitField(
-                    label: 'Due date',
-                    hint: 'Optional. It is overdue the day after.',
-                    child: TkTextBox(
-                      controller: _dueOn,
-                      hint: '2026-12-01',
-                      end: SavedButton(semantics: 'Pick a date from your saved things', picking: _picking == 'date', busy: _busy || _picking != null, onPressed: _dueFromSaved),
+                    label: 'When is it due?',
+                    field: false,
+                    child: Row(
+                      children: [
+                        Expanded(child: TkPickBox(label: 'When is it due?', shown: _dueOn.isEmpty ? 'No due date' : dueLong(_dueOn, _dueTime), onTap: _pickDue)),
+                        const SizedBox(width: 8),
+                        SavedButton(semantics: 'Pick a date from your saved things', picking: _picking == 'date', busy: _busy || _picking != null, onPressed: _dueFromSaved),
+                      ],
                     ),
                   ),
                   TkKitField(label: 'Note for the customer', child: TkTextBox(controller: _note, lines: 2, max: 500, hint: 'Optional')),
@@ -2027,7 +2040,23 @@ String creditTermsWords(Map<String, dynamic> s) {
   if (_str(s['credit_terms_at']).isEmpty) return 'Not chosen yet: notebook debts have no due date until you choose.';
   if (s['credit_days'] == null) return 'No fixed time: notebook debts are never overdue or reminded.';
   final d = _int(s['credit_days']);
-  return '$d ${d == 1 ? 'day' : 'days'} from the day a debt is recorded.';
+  final at = clockWords(s['credit_time']);
+  final by = at.isEmpty ? '' : ', by $at';
+  if (d == 0) return 'The day a debt is recorded$by.';
+  return '$d ${d == 1 ? 'day' : 'days'} from the day a debt is recorded$by.';
+}
+
+/// invoices.ts creditDueLine: what the terms chosen mean, "Due the day
+/// after it is recorded, at 5:00 pm."; '' with no fixed time.
+String creditDueLine(int? days, String at) {
+  if (days == null) return '';
+  final when = switch (days) {
+    0 => 'the day it is recorded',
+    1 => 'the day after it is recorded',
+    _ => '$days days after it is recorded',
+  };
+  final c = clockWords(at);
+  return 'Due $when, ${c.isEmpty ? 'by the end of the day' : 'at $c'}.';
 }
 
 /// Invoice settings: numbering, the usual payment options, matching, and
@@ -2066,6 +2095,8 @@ class _InvoiceSettingsPageState extends State<_InvoiceSettingsPageOpen> {
   // Credit terms.
   String _choice = '14';
   final _other = TextEditingController();
+  // The time of the day a debt is due by: '' for its end.
+  String _dueAt = '';
   bool _applyOpen = false;
   String _said = '';
   String? _creditError;
@@ -2114,11 +2145,14 @@ class _InvoiceSettingsPageState extends State<_InvoiceSettingsPageOpen> {
   /// The credit terms card's form, from what was saved.
   void _fillCredit(Map<String, dynamic> s) {
     _saved = {...?_saved, ...s};
+    _dueAt = _str(s['credit_time']);
     // invoices.ts creditChoice.
     if (_str(s['credit_terms_at']).isEmpty) {
       _choice = '14';
     } else if (s['credit_days'] == null) {
       _choice = 'none';
+    } else if (_int(s['credit_days']) == 0) {
+      _choice = '0';
     } else if (const ['7', '14', '30'].contains('${_int(s['credit_days'])}')) {
       _choice = '${_int(s['credit_days'])}';
     } else {
@@ -2210,6 +2244,38 @@ class _InvoiceSettingsPageState extends State<_InvoiceSettingsPageOpen> {
     if (_choice != 'other') return null;
     final n = int.tryParse(_other.text.trim());
     return n != null && n >= 1 && n <= 365 ? null : 'Type a number of days from 1 to 365.';
+  }
+
+  /// The days chosen; null for no fixed time, or a number not typed yet.
+  int? get _creditDays => _choice == 'none' || _creditProblem != null ? null : int.parse(_choice == 'other' ? _other.text.trim() : _choice);
+
+  Future<void> _saveCredit() async {
+    setState(() => (_busy = true, _creditError = null));
+    try {
+      final days = _creditDays;
+      final r = (await _page.auth.transport.send(
+        'PUT',
+        '/v1/invoice-settings/credit-terms',
+        body: {'credit_days': days, if (days != null && _dueAt.isNotEmpty) 'credit_time': _dueAt, 'apply_open': _applyOpen},
+      ) as Map).cast<String, dynamic>();
+      final applied = _int(r['applied']);
+      if (mounted) {
+        showTkToast(context, 'Credit terms saved');
+        setState(() {
+          _said = _applyOpen ? '$applied open ${applied == 1 ? 'debt' : 'debts'} now follow these terms.' : '';
+          _applyOpen = false;
+          _fillCredit(_map(r['settings']));
+        });
+      }
+    } on Object catch (e) {
+      if (mounted) setState(() => _creditError = errorWords(e));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _changeDueAt() async {
+    final at = await pickClock(context, _dueAt);
+    if (at != null && mounted) setState(() => _dueAt = at);
   }
 
   @override
@@ -2334,7 +2400,7 @@ class _InvoiceSettingsPageState extends State<_InvoiceSettingsPageOpen> {
                     hint: _choice == 'none' ? 'No reminders go.' : null,
                     child: TkChoiceChips<String>(
                       label: 'Customers have',
-                      chips: const [('7', '7 days'), ('14', '14 days'), ('30', '30 days'), ('none', 'No fixed time'), ('other', 'Other')],
+                      chips: const [('0', 'Same day'), ('7', '7 days'), ('14', '14 days'), ('30', '30 days'), ('none', 'No fixed time'), ('other', 'Other')],
                       on: _choice,
                       onPick: (v) => setState(() => _choice = v),
                     ),
@@ -2344,6 +2410,21 @@ class _InvoiceSettingsPageState extends State<_InvoiceSettingsPageOpen> {
               if (_choice == 'other') ...[
                 const SizedBox(height: 17),
                 tkOnLine(TkKitField(label: 'Days', error: _other.text.isEmpty ? null : _creditProblem, child: TkTextBox(controller: _other, digits: 3, enabled: manage))),
+              ],
+              if (_choice != 'none') ...[
+                const SizedBox(height: 17),
+                IgnorePointer(
+                  ignoring: !manage,
+                  child: tkOnLine(
+                    TkKitField(
+                      label: 'Due by',
+                      field: false,
+                      child: DueByChips(timed: _dueAt.isNotEmpty, onPick: (v) => setState(() => _dueAt = v ? (_dueAt.isEmpty ? dueTimeFirst : _dueAt) : '')),
+                    ),
+                  ),
+                ),
+                if (_dueAt.isNotEmpty) DueRow(icon: 'b-clock', title: clockWords(_dueAt), sub: 'Lagos time', what: 'the time', onChange: manage ? _changeDueAt : null),
+                if (_creditDays != null) ...[const SizedBox(height: 10), TkQuiet(creditDueLine(_creditDays, _dueAt))],
               ],
               const SizedBox(height: 10),
               TkSwitchRow(
@@ -2391,32 +2472,6 @@ class _InvoiceSettingsPageState extends State<_InvoiceSettingsPageOpen> {
       }
     } on Object catch (e) {
       if (mounted) setState(() => _saveError = errorWords(e));
-    }
-    if (mounted) setState(() => _busy = false);
-  }
-
-  Future<void> _saveCredit() async {
-    setState(() => (_busy = true, _creditError = null));
-    try {
-      final r = (await _page.auth.transport.send(
-        'PUT',
-        '/v1/invoice-settings/credit-terms',
-        body: {
-          'credit_days': _choice == 'none' ? null : (_choice == 'other' ? int.parse(_other.text.trim()) : int.parse(_choice)),
-          'apply_open': _applyOpen,
-        },
-      ) as Map).cast<String, dynamic>();
-      final applied = _int(r['applied']);
-      if (mounted) {
-        showTkToast(context, 'Credit terms saved');
-        setState(() {
-          _said = _applyOpen ? '$applied open ${applied == 1 ? 'debt' : 'debts'} now follow these terms.' : '';
-          _applyOpen = false;
-          _fillCredit(_map(r['settings']));
-        });
-      }
-    } on Object catch (e) {
-      if (mounted) setState(() => _creditError = errorWords(e));
     }
     if (mounted) setState(() => _busy = false);
   }

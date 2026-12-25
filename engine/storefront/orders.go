@@ -1678,6 +1678,12 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 				next = ord.Status
 			case "received", "accepted", "paid", "dispatched", "on_the_way", "arrived":
 				next = "completed"
+				// Delivered only once a rider or the business took it out.
+				if !ownDelivery(actor) {
+					if err := CanFinishTx(ctx, tx, tenant, ord); err != nil {
+						return err
+					}
+				}
 			}
 		case "no_show":
 			switch ord.Status {

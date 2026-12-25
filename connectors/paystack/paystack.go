@@ -59,6 +59,9 @@ func New(o Options) *connector.Connector {
 
 		"create_dedicated_account": connector.ActionFunc(c.createDedicatedAccount),
 		"list_payments":            connector.ActionFunc(c.listPayments),
+
+		"list_settlements":             connector.ActionFunc(c.listSettlements),
+		"list_settlement_transactions": connector.ActionFunc(c.listSettlementTransactions),
 	}}
 }
 
@@ -673,27 +676,70 @@ const maxPaymentPages = 20
 // listPayments lists successful payments in a window, every page
 // (GET /transaction with from, to, status=success, 100 a page).
 func (c *client) listPayments(ctx context.Context, req connector.Request) (connector.Response, error) {
-	q := url.Values{"status": {"success"}, "perPage": {"100"}}
+	q, err := windowQuery(req, "list_payments")
+	if err != nil {
+		return connector.Response{}, err
+	}
+	q.Set("status", "success")
+	return c.listAll(ctx, req, "/transaction", q)
+}
+
+// listSettlements lists what Paystack paid to the business's bank in a
+// window (GET /settlement). subaccount=none leaves out the shares of
+// payments paid to others' subaccounts, which never reach this business.
+func (c *client) listSettlements(ctx context.Context, req connector.Request) (connector.Response, error) {
+	q, err := windowQuery(req, "list_settlements")
+	if err != nil {
+		return connector.Response{}, err
+	}
+	q.Set("subaccount", "none")
+	return c.listAll(ctx, req, "/settlement", q)
+}
+
+// settlementID is a settlement's id: a number.
+var settlementID = regexp.MustCompile(`^[0-9]{1,20}$`)
+
+// listSettlementTransactions lists the payments in one settlement. The
+// path is /transactions in Paystack's reference and /transaction in its
+// own SDK (1.2.2), so the second is asked where the first is not found.
+func (c *client) listSettlementTransactions(ctx context.Context, req connector.Request) (connector.Response, error) {
+	id, _ := req.Input["id"].(string)
+	if !settlementID.MatchString(id) {
+		return connector.Response{}, fmt.Errorf("paystack: a settlement's id is a number: %w", effects.ErrFatal)
+	}
+	res, err := c.listAll(ctx, req, "/settlement/"+id+"/transactions", url.Values{})
+	if isNotFound(err) {
+		return c.listAll(ctx, req, "/settlement/"+id+"/transaction", url.Values{})
+	}
+	return res, err
+}
+
+// windowQuery is the from and to of a listing's input, from required.
+func windowQuery(req connector.Request, action string) (url.Values, error) {
+	q := url.Values{}
 	for _, k := range []string{"from", "to"} {
 		v, _ := req.Input[k].(string)
 		if v == "" {
 			continue
 		}
 		if _, err := time.Parse(time.RFC3339, v); err != nil {
-			return connector.Response{}, fmt.Errorf("paystack: %s must be a time (RFC 3339): %w", k, effects.ErrFatal)
+			return nil, fmt.Errorf("paystack: %s must be a time (RFC 3339): %w", k, effects.ErrFatal)
 		}
 		q.Set(k, v)
 	}
 	if q.Get("from") == "" {
-		return connector.Response{}, fmt.Errorf("paystack: list_payments needs from: %w", effects.ErrFatal)
+		return nil, fmt.Errorf("paystack: %s needs from: %w", action, effects.ErrFatal)
 	}
+	return q, nil
+}
+
+// listAll reads every page of a listing, 100 a page, up to
+// maxPaymentPages; truncated says there was more.
+func (c *client) listAll(ctx context.Context, req connector.Request, path string, q url.Values) (connector.Response, error) {
+	const per = 100
+	q.Set("perPage", fmt.Sprint(per))
 	data := []any{}
-	truncated := false
-	for page := 1; ; page++ {
-		if page > maxPaymentPages {
-			truncated = true
-			break
-		}
+	for page := 1; page <= maxPaymentPages; page++ {
 		q.Set("page", fmt.Sprint(page))
 		var env struct {
 			Data []map[string]any `json:"data"`
@@ -701,17 +747,19 @@ func (c *client) listPayments(ctx context.Context, req connector.Request) (conne
 				PageCount int `json:"pageCount"`
 			} `json:"meta"`
 		}
-		if err := c.do(ctx, req, http.MethodGet, "/transaction?"+q.Encode(), nil, &env); err != nil {
+		if err := c.do(ctx, req, http.MethodGet, path+"?"+q.Encode(), nil, &env); err != nil {
 			return connector.Response{}, err
 		}
 		for _, d := range env.Data {
 			data = append(data, d)
 		}
-		if len(env.Data) == 0 || page >= env.Meta.PageCount {
-			break
+		// The last page by Paystack's count or, where it gives none, a
+		// page that is not full.
+		if len(env.Data) == 0 || (env.Meta.PageCount > 0 && page >= env.Meta.PageCount) || (env.Meta.PageCount == 0 && len(env.Data) < per) {
+			return connector.Response{Output: map[string]any{"data": data, "truncated": false}}, nil
 		}
 	}
-	return connector.Response{Output: map[string]any{"data": data, "truncated": truncated}}, nil
+	return connector.Response{Output: map[string]any{"data": data, "truncated": true}}, nil
 }
 
 var accountNumber = regexp.MustCompile(`^\d{10}$`)

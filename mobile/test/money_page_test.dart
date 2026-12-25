@@ -179,6 +179,16 @@ void main() {
                 'totals': {'count': 0, 'in_settled_kobo': 0, 'in_pending_kobo': 0, 'out_settled_kobo': 0, 'out_pending_kobo': 0, 'fees_kobo': 0, 'other_currencies': 0},
                 'channels': [],
               }),
+              '/v1/money/settlements' => ok({
+                'settlements': [
+                  {'id': 'P1', 'channel': 'paystack/main', 'name': 'Paystack', 'payout_id': '3090024', 'status': 'paid', 'net_kobo': 9820000, 'taken_kobo': 0, 'currency': 'NGN', 'destination': 'bank', 'settled_at': '2026-11-11T00:00:00Z', 'late': false, 'payments': 4, 'unheard': 0},
+                ],
+                'more': false,
+                'held': [
+                  {'channel': 'paystack/main', 'name': 'Paystack', 'kobo': 4000000, 'payments': 4, 'since': '2026-11-12T08:00:00Z'},
+                ],
+                'sources': <Object>[],
+              }),
               '/v1/money/unmatched' => ok({
                 'payments': [
                   {'entry_id': 'E1', 'amount_kobo': 300000},
@@ -244,6 +254,8 @@ void main() {
     final sent = await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now));
     await settle(t); // the spending card reads after the period's money
     expect(find.text('Spending by label'), findsOneWidget);
+    expect(find.text('Paid to your bank'), findsOneWidget);
+    expect(find.text('Paystack still holds'), findsOneWidget);
     await looks(t, 'money');
     expect(sent.where((s) => s.startsWith('GET /v1/money/summary')).first, 'GET /v1/money/summary from=2026-11-12&to=2026-11-12');
     expect(find.text('₦50,000'), findsWidgets);

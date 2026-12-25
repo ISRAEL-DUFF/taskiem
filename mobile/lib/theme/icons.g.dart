@@ -94,6 +94,7 @@ const tkIconPaths = <String, String>{
   'file': 'M6 3h9l4 4v14H6zM14 3v5h5',
   'box': 'M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10',
   'grid': 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  'bank': 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18',
   'store': 'M4 20V10l8-6 8 6v10zM9 20v-6h6v6',
   'tag': 'M20 12l-8 8-9-9V3h8zM7.5 7.5h.01',
   'heart': 'M12 20s-7.5-4.6-7.5-10.2a4.3 4.3 0 0 1 7.5-2.9a4.3 4.3 0 0 1 7.5 2.9C19.5 15.4 12 20 12 20z',
