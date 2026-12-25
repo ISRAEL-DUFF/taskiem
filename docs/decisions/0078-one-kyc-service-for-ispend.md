@@ -40,3 +40,13 @@ On 25 December 2026 the founder asked for a robust KYC platform across all three
 ## Provenance
 
 The founder's instruction and three answers of 25 December 2026 in the working session; the survey of what Taskiem, iswallet and Payrolla did before, in the [design](../spec/kyc-platform.md) §1; Xenibase's published API at its release 4.2.4.
+
+## Amendment, 25 December 2026: after a review of the build
+
+The service was reviewed after it was built (its `docs/status.md`, "Reviewed"). Nothing in the decision changes; three of its points are now held more exactly than first built:
+
+- **Point 6, reliance waits on consent.** It now holds for facts and for businesses too: a product is shown only the facts its own checks verified, and a business counts its people only at the level the declaring product knows them at, until the person agrees. A consent is always one product's leave to rely on the others' checks, and the hosted page's wording now says so; it had promised the reverse.
+- **Point 6, one person recognised across products.** Two records are not joined, and a reviewer looks, when any product knows both, when they hold different numbers of another kind, or when the number's former holder was erased.
+- **Point 5, levels.** A face match and a liveness check count only as a pair on one picture, and once a register has confirmed who a subject is, every later number or document must be that same person's.
+
+The findings for Taskiem grew to fifteen: the Termii connector takes a phone without its plus while the rest of Taskiem writes one with it, and Prembly's "blocked or watch-listed" answer reads as "no record" unless a caller knows to look at `blocked`.
