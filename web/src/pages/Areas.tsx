@@ -38,6 +38,17 @@ export function Areas() {
   const [desk, setDesk] = useState(false);
   const [deskRole, setDeskRole] = useState(true);
   const rows = list.data?.areas;
+  // On without its Desk manager role (left out, or turned on before every
+  // plan had it): the role can still be added. Unknown while it loads.
+  const deskOn = owner && !!rows?.some((r) => r.area === "ecommerce" && r.enabled);
+  const roles = useLoad(() => (deskOn ? get<{ roles: { name: string }[] }>("/v1/roles").then((v) => v.roles.map((r) => r.name)) : Promise.resolve(null)), [deskOn]);
+  const noDeskManager = deskOn && !!roles.data && !roles.data.includes("desk_manager");
+
+  async function addDeskManager() {
+    await put("/v1/settings/areas", { areas: { ecommerce: true }, desk_manager_role: true });
+    roles.reload();
+    toast("Desk manager role added");
+  }
 
   async function send(change: Partial<Record<AreaKey, boolean>>, confirm: boolean, deskManager = false) {
     const before = new Set((rows ?? []).filter((r) => r.enabled).map((r) => r.area));
@@ -105,6 +116,11 @@ export function Areas() {
                       <span className="hint" id={`${r.area}-locked`}>
                         {lock}
                       </span>
+                    )}
+                    {r.area === "ecommerce" && noDeskManager && (
+                      <button type="button" className="small" disabled={act.busy} onClick={() => void act.run(addDeskManager, false)}>
+                        Add a Desk manager role
+                      </button>
                     )}
                   </>
                 ) : null}

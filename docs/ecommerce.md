@@ -13,7 +13,7 @@ Turning it on changes no order form. A form's orders go to the desk only when yo
 | Role | What they can do |
 | --- | --- |
 | **Sales person** (`sales`) | Answer the orders given to them. Their session shows the desk and nothing else: not your other orders, not your customers as a list, not costs or reports. The server refuses everything else, it is not only hidden. |
-| **Desk manager** (offered when you turn the area on, where your plan has custom roles) | See every order on the desk, give an order to somebody else, answer any order. |
+| **Desk manager** (offered when you turn the area on, on every plan; if you left it out, add it later under Settings > What your business uses) | See every order on the desk, give an order to somebody else, answer any order. |
 | Owner and admin | Everything a desk manager can, and putting forms on the desk. |
 | Operator | Answer orders given to them, beside their other work. |
 

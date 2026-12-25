@@ -92,6 +92,15 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await check(page, "Turn on E-commerce");
   await ask.getByRole("button", { name: "Turn on" }).click();
   await expect(page.getByTestId("area-ecommerce")).toHaveAttribute("data-on", "true");
+  // The Desk manager role came with it; without one, it is added from here.
+  const addRole = page.getByRole("button", { name: "Add a Desk manager role" });
+  sql(`DELETE FROM roles WHERE tenant_id = '${tenant}' AND name = 'desk_manager'`);
+  await page.reload();
+  await expect(addRole).toBeVisible();
+  await check(page, "E-commerce on with no Desk manager role");
+  await addRole.click();
+  await expect(page.getByText("Desk manager role added")).toBeVisible();
+  await expect(addRole).toHaveCount(0);
 
   // The desk: nothing to call yet; the shop's form goes on it.
   await page.goto("/desk");

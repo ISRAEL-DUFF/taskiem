@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
@@ -277,7 +278,10 @@ func (s *Service) blockers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p P
 	}{
 		{FeatureSSO, `SELECT count(*) FROM sso_connections WHERE tenant_id = $1`, "delete the single sign-on connections"},
 		{FeatureSCIM, `SELECT count(*) FROM scim_config WHERE tenant_id = $1`, "turn off SCIM provisioning"},
-		{FeatureCustomRoles, `SELECT count(*) FROM roles WHERE tenant_id = $1`, "delete the custom roles"},
+		// The Desk manager role comes with E-commerce on every plan; changed
+		// from what it is added with, it is a custom role like any other.
+		{FeatureCustomRoles, `SELECT count(*) FROM roles WHERE tenant_id = $1
+			AND NOT (name = $2 AND permissions @> $3::text[] AND permissions <@ $3::text[])`, "delete the custom roles"},
 		{FeatureGit, `SELECT count(*) FROM git_connections WHERE tenant_id = $1`, "disconnect Git from every environment"},
 		{FeatureEmbedded, `SELECT count(*) FROM embed_apps WHERE tenant_id = $1`, "delete the embed apps"},
 		{FeatureWhiteLabel, `SELECT count(*) FROM embed_app_domains WHERE tenant_id = $1`, "remove the embed apps' custom domains"},
@@ -287,8 +291,12 @@ func (s *Service) blockers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p P
 		if p.Has(f.feature) {
 			continue
 		}
+		args := []any{tenant}
+		if f.feature == FeatureCustomRoles {
+			args = append(args, access.DeskManager, access.DeskManagerPermissions)
+		}
 		var n int64
-		if err := tx.QueryRow(ctx, f.q, tenant).Scan(&n); err != nil {
+		if err := tx.QueryRow(ctx, f.q, args...).Scan(&n); err != nil {
 			return nil, err
 		}
 		if n > 0 {

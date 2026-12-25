@@ -249,8 +249,8 @@ func (s *Server) putAreas(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Areas   map[string]bool `json:"areas"`
 		Confirm bool            `json:"confirm"`
-		// DeskManagerRole adds the Desk manager role when E-commerce is
-		// turned on, where the plan has custom roles (desk.go).
+		// DeskManagerRole adds the Desk manager role, with E-commerce being
+		// turned on or already on (desk.go).
 		DeskManagerRole bool `json:"desk_manager_role"`
 	}
 	if err := decodeBody(r, &req); err != nil {
@@ -306,6 +306,11 @@ func (s *Server) putAreas(w http.ResponseWriter, r *http.Request) {
 		if len(affected) > 0 && !req.Confirm {
 			return nil
 		}
+		if req.DeskManagerRole && after.On(areas.Ecommerce) {
+			if err := s.deskManagerOffered(r, tx, p); err != nil {
+				return err
+			}
+		}
 		if len(changes) == 0 {
 			return nil
 		}
@@ -335,11 +340,6 @@ func (s *Server) putAreas(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := auditTx(r, tx, "settings.areas", p.TenantID.String(), map[string]any{"changes": changes}); err != nil {
 			return err
-		}
-		if req.DeskManagerRole && !before.On(areas.Ecommerce) && after.On(areas.Ecommerce) {
-			if err := s.deskManagerOffered(r, tx, p); err != nil {
-				return err
-			}
 		}
 		return followKindTx(r, tx, p.TenantID, after)
 	})

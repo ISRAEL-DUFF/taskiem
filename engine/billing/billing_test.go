@@ -790,7 +790,8 @@ func TestPlanChanges(t *testing.T) {
 				return err
 			}
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO roles (tenant_id, name, permissions, created_by) VALUES ($1, 'clerk', '{run.read}', 'u')`, tenant)
+		_, err := tx.Exec(ctx, `INSERT INTO roles (tenant_id, name, permissions, created_by) VALUES ($1, 'clerk', '{run.read}', 'u'),
+			($1, 'desk_manager', '{order.handle,desk.work,desk.manage}', 'u')`, tenant)
 		return err
 	})
 	if err != nil {
@@ -811,12 +812,27 @@ func TestPlanChanges(t *testing.T) {
 	if _, ok := got["feature:sso"]; ok {
 		t.Fatalf("no SSO in use: %+v", de.Blockers)
 	}
+	// The Desk manager role comes with E-commerce: it is not one of them.
 	if b := got["feature:custom_roles"]; b.Used != 1 {
 		t.Fatalf("custom roles blocker: %+v", de.Blockers)
 	}
+	// Given more than it is added with, it is a custom role like any other.
+	setPerms := func(perms string) {
+		t.Helper()
+		if _, err := w.e.DB.Admin.Exec(ctx, `UPDATE roles SET permissions = $2::text[] WHERE tenant_id = $1 AND name = 'desk_manager'`, tenant, perms); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setPerms("{order.handle,desk.work,desk.manage,run.read}")
+	de = nil
+	if _, err = w.svc.ChangePlan(ctx, tenant, "growth", "monthly", "user:u1"); !errors.As(err, &de) || len(de.Blockers) != 1 || de.Blockers[0].Used != 2 {
+		t.Fatalf("a changed desk manager role: %v", err)
+	}
+	setPerms("{order.handle,desk.work,desk.manage}")
 
-	// To growth (100 workflows; custom roles: none in growth either) once the role is gone.
-	if _, err := w.e.DB.Admin.Exec(ctx, `DELETE FROM roles WHERE tenant_id = $1`, tenant); err != nil {
+	// To growth (100 workflows; custom roles: none in growth either) once
+	// the business's own role is gone, the Desk manager role kept.
+	if _, err := w.e.DB.Admin.Exec(ctx, `DELETE FROM roles WHERE tenant_id = $1 AND name = 'clerk'`, tenant); err != nil {
 		t.Fatal(err)
 	}
 	res, err = w.svc.ChangePlan(ctx, tenant, "growth", "monthly", "user:u1")
