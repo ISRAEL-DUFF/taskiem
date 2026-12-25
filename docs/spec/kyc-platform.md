@@ -1,10 +1,11 @@
 # One KYC platform for Taskiem, iswallet and Payrolla
 
-Status: **Draft for the founder, 25 December 2026.** Nothing here is built.
-The founder asked for a robust KYC platform that serves every ISPEND
-product. This page is the design, what it changes in decisions already
-made, and the questions only the founder, compliance and counsel can
-answer (§14). The decision record is written once §14.1 is settled.
+Status: **Design; §14.1 settled by the founder, 25 December 2026.** Nothing
+here is built. The founder asked for a robust KYC platform that serves
+every ISPEND product. This page is the design, what it changes in
+decisions already made, and the questions for compliance, counsel and the
+product teams (§14). Where §11 and the sections before it disagree, §11
+is what the founder settled.
 
 ## 1. Why
 
@@ -300,20 +301,44 @@ data-processing terms are a counsel item.
 
 ## 11. Where it lives
 
-**Recommended: in this repository, as its own role of the one binary.**
-A package `engine/identity`, routes under `/identity/v1` served by
-`taskiem serve --role identity` on its own listener, its own database
-login and (when wanted) its own database, its own OpenAPI document. It
-reuses the vault, the audit chain, the connectors, the sender, the egress
-guard and the operator console, which are most of the work of a KYC
-service and already tested here. It can be lifted into its own repository
-later without changing the API the products see.
+**Settled by the founder, 25 December 2026: a new repository and a
+service of its own, built on Taskiem's workflows and on Xenibase.** "This
+KYC service uses the workflow system that Taskiem already provides. It
+will also use Xenibase and its services as much as possible", so that it
+is a dogfood of both.
+
+1. **Its own repository and deployment.** The service owns the model of
+   §4, the API of §7, the level policy, consent and the reviewer's
+   screens. It is not a role of the Taskiem binary and has no Taskiem
+   database login (§9's `taskiem_identity` login is therefore not made).
+2. **Taskiem runs the work.** The service is a Taskiem customer like any
+   other: one business in Taskiem holding the platform's own Prembly,
+   Youverify and Dojah connections. Each check is a workflow run (the
+   provider step, fail-over to the next provider, the wait for a
+   provider's later answer, the hand-off to a reviewer), started and read
+   over Taskiem's public API and signed webhooks. Durable retries,
+   exactly-once provider calls and run history come from Taskiem and are
+   not rebuilt.
+3. **Xenibase holds the data.** The service's database and its private
+   file storage (selfies, document images) are a Xenibase project's.
+   Evidence files are still encrypted one by one before they are stored
+   (§9), because Taskiem's own media layer does not encrypt and a private
+   bucket alone is too little for identity documents.
+4. **Sealing is the service's own.** Taskiem's vault seals inside
+   Taskiem; the service keeps the same design (a key per subject, wrapped
+   by a key in a KMS, erasure by destroying the key) in its own code.
+   Provider answers pass through Taskiem's run history sealed by the
+   connectors' declared personal fields, and are kept there only as long
+   as the run's retention.
+5. **Whatever Taskiem or Xenibase lacks is a finding**, fixed in that
+   product through its public surface and recorded, never worked around
+   with a private path ([decision 0018](../decisions/0018-pgdock-integration-principles.md)).
 
 | Option | Why not |
 | --- | --- |
-| A new repository and service | The cleanest ownership, and the right end state if the platform gets its own team. Today it would mean rebuilding sealing, audit, provider connectors and operator sign-in, or copying them. |
-| A feature inside Taskiem's API | Fast, but iswallet and Payrolla would then depend on Taskiem's tenancy and sign-in, and identity data would sit beside every Taskiem feature. |
-| Buy a KYC orchestration service | Still needs the model, levels, consent and events here; adds a foreign processor for the most sensitive data the company holds. The providers already connected cover the checks. |
+| A role of the Taskiem binary | Was the draft's recommendation: it reuses the vault and audit chain directly. The founder chose separate ownership and a real dogfood of the two platforms over that reuse. |
+| A feature inside Taskiem's API | iswallet and Payrolla would depend on Taskiem's tenancy and sign-in, and identity data would sit beside every Taskiem feature. |
+| Buy a KYC orchestration service | Still needs the model, levels, consent and events; adds a foreign processor for the most sensitive data the company holds. |
 
 ## 12. Phases
 
@@ -340,21 +365,19 @@ OpenAPI entries, a guide page, and its rows in the
 
 ## 14. Open questions
 
-### 14.1 For the founder, before building
+### 14.1 Settled by the founder, 25 December 2026
 
-- **A. Where it lives** (§11). Recommended: this repository, its own role.
-- **B. What is kept of a BVN or NIN.**
-  - *B1 (recommended to start):* the fingerprint, the last four digits and
-    the verified facts. A product that must send the number to a bank
-    asks the person for it again.
-  - *B2:* also the number, sealed, released only by §7.2's release call.
-    The person types it once across all products; ISPEND holds a store of
-    identity numbers and the duty that comes with it.
-  - *B3:* nothing, not even a fingerprint. Then one person cannot be
-    recognised across products and duplicates cannot be caught, which is
-    most of the platform's worth.
-- **C. What to build first** (§12). Recommended: phases 1 and 2, people
-  before businesses, because wallets are where the limits bite today.
+- **A. Where it lives:** a new repository and service, on Taskiem's
+  workflows and Xenibase (§11).
+- **B. What is kept of a BVN or NIN:** the keyed fingerprint, the last
+  four digits, the verified facts, **and the number itself, sealed**,
+  released only by §7.2's release call to a client holding
+  `numbers:release` with the person's consent, each release audited by
+  name. The person types it once across all products. The "kept nowhere"
+  promise is reworded everywhere before the first live verification (§9).
+- **C. What is built first:** phases 1 to 3 (§12): people, faces and
+  review, then businesses and screening, before any product moves onto
+  it.
 
 ### 14.2 For compliance and counsel
 
