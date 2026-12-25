@@ -23,7 +23,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
-import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet;
+import '../kit/open_money.dart' show TkQuiet, TkSheetWords, TkWrong, showTkOpenSheet;
 import '../kit/open_pay.dart' show TkTaskRing;
 import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/sheet.dart';
@@ -160,12 +160,12 @@ Future<String?> pickOneOf(
   Map<String, String> status = const {},
   Map<String, String> icons = const {},
   int subLines = 1,
-  bool open = false,
+  bool open = true,
   bool faces = false,
 }) {
   final sheet = _PickOne(title: title, choices: choices, value: value, note: note, searchHint: searchHint, icon: icon, status: status, icons: icons, subLines: subLines, faces: faces);
   // [faces]: the choices are people, each with their letters.
-  // [open]: in the open look, over a page that is (kit/open.dart).
+  // [open]: in the open look (kit/open.dart); false over a page that is not.
   return showTkSheet<String>(context, (_) => TkAppLook(child: open ? TkOpen(child: sheet) : sheet));
 }
 
@@ -685,30 +685,25 @@ Future<bool> askSure(
 }
 
 /// One of a few actions (key, words, icon, danger), as rows on a card;
-/// [note] under them; null when put away.
-/// In the look of the page that opens it.
-Future<String?> pickAction(BuildContext context, {required String title, required List<(String, String, String, bool)> actions, String? note}) => (TkOpen.on(context) ? showTkOpenSheet<String> : showTkSheet<String>)(
+/// [note] over them; null when put away.
+Future<String?> pickAction(BuildContext context, {required String title, required List<(String, String, String, bool)> actions, String? note}) => showTkOpenSheet<String>(
   context,
-  (context) {
-    final look = TkLook.of(context);
-    return TkAppLook(
-      child: TkSheet(
+  (context) => TkSheet(
         title: title,
+        fit: true,
         body: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           children: [
-            if (note != null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 12), child: Text(note, style: tkHint(TkTheme.tokens(context)))),
+            if (note != null) TkSheetWords(note),
             TkSection(
               inset: 56,
               children: [
                 for (final (k, words, icon, danger) in actions)
-                  TkListRow(title: words, icon: icon, square: danger ? look.red : look.teal, onTap: () => Navigator.of(context).pop(k)),
+                  TkListRow(title: words, icon: icon, danger: danger, chevron: false, onTap: () => Navigator.of(context).pop(k)),
               ],
             ),
           ],
         ),
       ),
-    );
-  },
 );

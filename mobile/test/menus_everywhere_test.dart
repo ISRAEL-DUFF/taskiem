@@ -110,7 +110,7 @@ void main() {
     await looks(t, 'tools-panel-answer');
     // The note is there already, behind the sheet.
     expect(find.byKey(const ValueKey('taskiem-note'), skipOffstage: false), findsOneWidget);
-    await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.text('Taskiem chat')));
+    await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.text('Open your Taskiem chat')));
     await settle(t);
     expect(opened, ['taskiem']);
     // The note, here, only ours.

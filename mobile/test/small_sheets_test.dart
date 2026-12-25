@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/app/auth.dart';
+import 'package:taskiem/chat/groups.dart' show pickAction;
 import 'package:taskiem/chat/menu_card.dart' show showActionAnswer;
 import 'package:taskiem/chat/money_sheets.dart' show InvoiceAdd;
 import 'package:taskiem/chat/saved_smart.dart' show pickSmartAccount;
@@ -89,5 +90,14 @@ void main() {
     await t.tap(find.text('OPay'));
     await t.pumpAndSettle();
     expect(got?.id, '2');
+  });
+
+  testWidgets('a few actions, the one that removes in red; a choice among a few', (t) async {
+    String? got;
+    await open(t, (c, a) async => got = await pickAction(c, title: 'Delete this message?', note: 'Each person sees that it was deleted.', actions: const [('all', 'Delete for everyone', 'b-trash', true), ('me', 'Delete for me', 'b-x', false)]));
+    await looks(t, 'pick-action');
+    await t.tap(find.text('Delete for me'));
+    await t.pumpAndSettle();
+    expect(got, 'me');
   });
 }

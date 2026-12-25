@@ -68,7 +68,10 @@ riders, and the sheets opened from a chat; and for the bottom bar under every
 tab. **What stays as it is, on purpose**: what is drawn inside a conversation
 (its cards, a tool's answer, the tools panel's tiles), Linked businesses, the
 deliveries pages, a shop with its photos and an item's page, and the camera that
-scans a code. Nothing else should be built in the calm look below.
+scans a code. **Not moved over yet**: the small pop-ups on `showTkModal` (a
+message's info, forwarding to a linked business, choosing a rider on Deliveries,
+confirming a change, downloads of Money, a page's help). Nothing new should be
+built in the calm look below.
 
 **How it is built.** `TkOpen` (`mobile/lib/kit/open.dart`) above a screen
 puts it in force; the kit's own parts (`TkScreen`, `TkPageScreen`,

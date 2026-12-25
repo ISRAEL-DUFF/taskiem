@@ -302,6 +302,7 @@ void main() {
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '');
     // A photo with no words at all is not sent.
     reader.words = '  ';
+    await t.pump(const Duration(seconds: 8)); // the notice goes
     await settle(t);
     await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);

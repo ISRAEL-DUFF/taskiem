@@ -251,7 +251,7 @@ void main() {
 
     await t.tap(find.text('Which is it for?'));
     await settle(t);
-    expect(find.text('Same amount'), findsOneWidget);
+    expect(find.text('The same amount'), findsOneWidget);
     await t.tap(find.text('INV-0007'));
     await settle(t);
     expect(api.sent('POST', '/v1/taskiem-chat/money-match').single, {'entry': 'e-2', 'invoice': 'INV-0007'});

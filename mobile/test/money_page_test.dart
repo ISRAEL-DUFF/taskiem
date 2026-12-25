@@ -433,7 +433,7 @@ void main() {
   });
 
   // As the approved drawings (boards 17 to 19).
-  Future<void> show(WidgetTester t, String name) async {
+  Future<void> showLooks(WidgetTester t, String name) async {
     await t.pumpAndSettle();
     await looks(t, name);
   }
@@ -474,18 +474,18 @@ void main() {
     });
     expect(find.text('₦61,400'), findsOneWidget);
     expect(find.text('See the invoice'), findsOneWidget);
-    await show(t, 'money-leaks');
+    await showLooks(t, 'money-leaks');
     await t.tap(find.bySemanticsLabel(RegExp('^Close: Money')));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel(RegExp('^Recovered. The money')));
     await t.pump();
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Amount recovered')), matching: find.byType(EditableText)), '25000');
-    await show(t, 'money-leak-close');
+    await showLooks(t, 'money-leak-close');
     await t.tap(find.bySemanticsLabel(RegExp('^Not a leak. ')));
     await settle(t);
     expect(find.text('What it was'), findsOneWidget);
     expect(find.text('Written off'), findsNothing);
-    await show(t, 'money-leak-not');
+    await showLooks(t, 'money-leak-not');
     await t.tap(find.text('Something else happened'));
     await t.pumpAndSettle();
     expect(find.text('Written off'), findsOneWidget);
@@ -503,14 +503,14 @@ void main() {
     await t.tap(find.text('Closed'));
     await settle(t);
     expect(find.textContaining('Recovered ₦5,000, closed by'), findsOneWidget);
-    await show(t, 'money-leaks-closed');
+    await showLooks(t, 'money-leaks-closed');
     await open(t, (c) => MoneyLeaksPage(auth: c.auth), height: 844, gets: {
       '/v1/money/leaks': {
         'leaks': <Object>[],
         'totals': {'open': 0, 'open_kobo': 0, 'recovered_kobo': 12800000},
       },
     });
-    await show(t, 'money-leaks-none');
+    await showLooks(t, 'money-leaks-none');
   });
 
   testWidgets('cash, a statement and fees as drawn', (t) async {
@@ -518,13 +518,13 @@ void main() {
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^How much')), matching: find.byType(EditableText)), '12000');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^What it was for')), matching: find.byType(EditableText)), 'Diesel for the generator');
     FocusManager.instance.primaryFocus?.unfocus();
-    await show(t, 'money-cash');
+    await showLooks(t, 'money-cash');
 
     final was = pickStatement;
     pickStatement = () async => (name: 'november.csv', bytes: Uint8List.fromList(utf8.encode('Trans Date,Narration,Debit,Credit,Balance\n2026-11-10,Diesel,5000,,1\n2026-11-11,"Sales, day",,9000,2\n')));
     addTearDown(() => pickStatement = was);
     await open(t, (c) => MoneyStatementsPage(auth: c.auth), height: 844);
-    await show(t, 'money-statement');
+    await showLooks(t, 'money-statement');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Account')), matching: find.byType(EditableText)), 'gtbank/current');
     // The columns asked for before there is a file: matched once there is.
     await t.tap(find.text('Match columns myself'));
@@ -537,7 +537,7 @@ void main() {
     FocusManager.instance.primaryFocus?.unfocus();
     await t.pumpAndSettle();
     t.view.physicalSize = const Size(390, 1240);
-    await show(t, 'money-statement-columns');
+    await showLooks(t, 'money-statement-columns');
 
     await open(t, (c) => MoneyStatementsPage(auth: c.auth), height: 1500, gets: {
       '/v1/money/statement-waiting': {
@@ -564,7 +564,7 @@ void main() {
         ],
       },
     });
-    await show(t, 'money-statement-confirm');
+    await showLooks(t, 'money-statement-confirm');
 
     await open(t, (c) => MoneyFeesPage(auth: c.auth), height: 844, gets: {
       '/v1/money/fee-rates': {
@@ -575,11 +575,11 @@ void main() {
       },
     });
     expect(find.text('₦50 each'), findsOneWidget);
-    await show(t, 'money-fees');
+    await showLooks(t, 'money-fees');
     await t.tap(find.bySemanticsLabel(RegExp('^Change the fee for paystack/main')));
-    await show(t, 'money-fee');
+    await showLooks(t, 'money-fee');
     await open(t, (c) => MoneyFeesPage(auth: c.auth), height: 844, gets: {'/v1/money/fee-rates': {'fee_rates': <Object>[]}});
-    await show(t, 'money-fees-none');
+    await showLooks(t, 'money-fees-none');
   });
 
   testWidgets('M8 fixes 17: Choose dates again starts from the period chosen, not the old dates', (t) async {

@@ -83,8 +83,9 @@ business's tools in a customer's chat, To fill in and signing, and Find a
 business, and since 25 December the last pages too (the way in, the lock,
 switching, search, the sales desk, paying several people and by voice, ordering
 and booking from a chat, a business's page in Explore, Leaks, Cash and expenses,
-the statement, Fees, matching, the Orders list and its sheets, and every sheet
-opened from a chat). **So a new page or sheet is built in it.** What stays as it
+the statement, Fees, matching, the Orders list and its sheets, and the sheets
+opened from a chat). Not moved over yet: the small pop-ups on `showTkModal` and
+`showTkModalChoices` (`kit/modal.dart`), which the founder has not seen drawn. **So a new page or sheet is built in it.** What stays as it
 was, on purpose: what is drawn inside a conversation (its cards, `MadeAnswerCard`,
 the tools panel's tiles, the tables tool in it), Linked businesses
 (`links_screen.dart`), the deliveries pages (`deliveries_tab.dart`), a shop with
@@ -222,7 +223,7 @@ kit part changed must be looked at in both.
 | A form's Saved button | `SavedButton(semantics:, picking:, busy:, onPressed:)` (`chat/saved_fill.dart`) beside the field it fills (or in its section's head when the row is full), with a `_picking` flag so one picker opens at a time; it opens `pickSaved(kind:)` (a person, a place), `pickSavedPhone`, `pickSavedPlace` (fits 300 characters), `pickSavedAccount`/`fillSavedAccount` (number shown with a passkey) or `pickSavedDate` |
 | A form filled from a photo (read on the phone, never sent) | `PhotoReadButton` + `readPhotoFromPhone`, or on a page light at the top (Send money) a grey camera in the head (`TkPageScreen(action: TkHeadButton(icon: 'b-camera', label: 'Fill from a photo'))`), its sheet saying the photo is not sent; a chat's photo `readChatPhoto` (`chat/photo_text.dart`), each giving a `PhotoReading` (its words, maybe ''); when the phone found nothing, `PhotoAI` (once per screen) says whether "Read it with AI" is offered: `PhotoAICallout` under the button in a sheet, `PhotoAI.offer` from a menu, then `readPhotoWithAI`; a chat photo's menu items `photoAccountItems` (`chat/save_as.dart`); tests swap `photoText` and `pickPhotoToRead` |
 | People to pay collected from messages | `PayListBar(auth:)` (`chat/pay_collect.dart`) above a chat's box; `addReadingToList` for Add to the list; a chat photo's `photoAccountItems(from:)` and `PayChip(from:)` take the message as `MessageFrom` |
-| A menu of actions | `pickAction` |
+| A menu of actions | `pickAction` (always the open look; `pickOneOf` too, unless `open: false`) |
 | Holding messages in a chat (WhatsApp's selection) | `MessageSelection(actsOf:, onDelete:, onForward:)` with `HeldActs` per message, the head in `SelectionHead`, the thread in `SelectionScope` and `ThreadView(selection:)` (`chat/menu.dart`); tests use `heldActions` and `chooseHeld` (`test/support.dart`) |
 | "Are you sure?" | `askSure(context, title:, body:, ok:, danger:)` (`chat/groups.dart`, on `TkSureSheet`, `kit/sure.dart`), always with what it is about: `mark: PersonFace(size: 68)` where there is a photo, `face:` a name, else `icon:`; money in it as `sum: ('They owe', '₦42,500')`, never inside the body; `ok:` says what it does ("Delete recording"), `cancel:` what is kept ("Keep it"; "Not now" unless given), never "Cancel" (`test/sure_test.dart` checks every call); accepting or declining orders: `askOrders`, a linked business's: `askTradeOrder`, `askTradeOrderCard` from a card (`chat/order_decide.dart`) |
 | A change the server confirms (403 `step_up: required` with `methods`) | `withStepUp(context, title, send, auth:)` (`chat/step_up.dart`): the passkey where the server takes one and the phone has passkeys (`operation`/`target` from the 403), else a code from the authenticator app; closed, "Not confirmed: nothing was changed." |
