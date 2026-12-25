@@ -68,8 +68,13 @@ not for an invoice, Your accountant), and the pages behind You's Settings
 (Notifications, Privacy, Privacy with people, Blocked people, Your standing, Your
 contacts, Your link, Delete your account), Archived, New chat, someone's link,
 joining a group, From your contacts, Message requests, and Orders from linked
-businesses with their sheets and terms (New group and a group's info are still
-calm): no cards at all, large Geologica titles
+businesses with their sheets and terms, and the Chats side's own pages (New
+group, a group's info with its sheets, its link and its media, searching
+messages, Starred, a business's chat's search and its calendar, Contact info,
+reporting someone, what to send and choosing it, a shared card opened, Your
+share, Bank account for shares, Forward to, Send a place, Scan a QR code, and
+Order together with its pages; what is drawn inside a conversation stays the
+chat's): no cards at all, large Geologica titles
 and figures (`tkOpenType`), the green edge to edge on a money page (`TkScreen(hero:)`, `TkPageScreen(hero:)`), filters as
 words over a line. A `TkOpen` (`lib/kit/open.dart`) above a screen puts it
 in force and the kit draws itself so; on those, its rules win over the calm
@@ -174,7 +179,8 @@ kit part changed must be looked at in both.
 | In the open look: words a sheet is about, typed as large as its title; a row that is done or off | `TkTextBox(title: 23)`; `TkListRow(quiet: true)`; the time a late thing was due, amber: `subStartColor:` |
 | In the open look: settings | `TkWhose` (whose they are), `TkEndWords` / `TkEndGoes` (how a row stands, how many, at its end), `showTkPick` (one of a few in a sheet, `TkPickRow`s), `TkPageSays` (a page's own words, large), `TkPineLinked` (what is linked, on the green), `TkStepsDown` (steps to do, numbered), `TkStepBars`, `TkMiddleWords` (another way, in words in the middle), `TkNotLoaded` (a page that could not be read, with Try again), `TkTurn` (a row's place in an order, numbered), `showTkPickChips` (one of a few short choices, as chips), `TkMeet` (who someone is, in the middle: a link opened, a group to join), `TkPoint` (an icon, a heading and what it means, before something is agreed to) (`kit/open_settings.dart`); blocked by the phone: `openPhoneSettings()` (`chat/pick_problem.dart`) |
 | In the open look: sound and what was said | `TkVoiceWave` (bars, `played:`), `TkToldWords` (words that will be sent, with a line down their side), `TkGreenSheet` (the sheet that listens; put it in a `TkOpen`), `TkGreenPanel` (`kit/open_voice.dart`); a recording on the green is `VoiceRecording`, which draws itself lime there |
-| In the open look: likely answers to a question that is the page's point; words shown in outline; nothing there; a row that waits | `TkAnswers(strong: true)`; `TkPills(lined: true)`; `TkEmpty(mark: 'b-…')`; `TkListRow(waits: true)` (its icon amber; `iconColor:` for another) |
+| In the open look: likely answers to a question that is the page's point; words shown in outline; nothing there; a row that waits | `TkAnswers(strong: true)`; `TkPills(lined: true)`; `TkEmpty(mark: 'b-…')` (`ring:` its mark in a round, `red:` for one that cannot be opened); `TkListRow(waits: true)` (its icon amber; `iconColor:` for another) |
+| In the open look: a group or a person at the top of their page and what may be done with them; something to agree to; taking one out of a list; one shared thing in the middle of a sheet | `TkMeet(onFace:)` with `TkSoftActions`; `TkAgree`; `TkTakeOut`; `TkMiddleSheet` (`kit/open_chats.dart`); a link's code to scan on the green: `LinkOnGreen` (`chat/people_find.dart`); a report's reasons and what is sent: `PeopleReportFields` (`chat/people.dart`); the camera over a code: `ScanView` (`chat/people_scan.dart`) |
 | A section's count that is more than a number ("2 of 4") | `TkSection(countWords:)` |
 | A sheet on the School side | `schoolSheet(context, sheet)` (`school/school_tab.dart`): true when it changed something; words it gives back are said as a toast |
 | A number that may be left with nothing in it | `TkStepper(mayBlank: true, blank:, onCleared:)` |

@@ -15,11 +15,13 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/load_more.dart';
 import '../kit/mobile.dart';
-import '../theme/look.dart';
+import '../kit/open.dart' show TkOpen, tkStandOut;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, TkWrong;
+import '../kit/open_settings.dart' show TkNotLoaded;
+import '../kit/page.dart';
 import '../theme/theme.dart';
 import 'chats.dart' show ChatRow;
 import 'my_chat.dart' show sayFailure;
@@ -222,54 +224,56 @@ class FoundList extends ChangeNotifier {
 }
 
 /// A found message's row: the chat's name, the words around what was
-/// found (or the message's line), and when.
+/// found (or the message's line) with the words of [query] picked out, and
+/// when. In one chat, who wrote it in the chat's place.
 class FoundRow extends StatelessWidget {
-  const FoundRow({super.key, required this.f, required this.now, required this.transport, required this.onTap, this.showChat = true});
+  const FoundRow({super.key, required this.f, required this.now, required this.transport, required this.onTap, this.showChat = true, this.query = ''});
   final AnyFound f;
   final DateTime now;
   final Transport transport;
   final VoidCallback onTap;
   final bool showChat;
 
+  /// What was searched; none on the starred list.
+  final String query;
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final g = f.group;
-    if (g != null) {
-      final m = g.message;
-      final who = m.mine ? 'You' : m.sender;
-      final words = (g.snippet ?? '').isNotEmpty ? g.snippet! : groupLine(m);
-      return Semantics(
-        label: 'Message ${m.mine ? 'from you' : 'from $who'}${showChat ? ' in the group ${g.group.name}' : ''}: $words',
-        button: true,
-        excludeSemantics: true,
-        child: ChatRow(
-          key: ValueKey('found ${m.id}'),
-          title: showChat ? g.group.name : who,
-          letter: g.group.name,
-          avatar: PersonFace(name: g.group.name, transport: transport, photo: g.group.photo, size: 48),
-          marks: showChat ? const [(label: 'Group', off: false)] : const [],
-          time: chatTime(m.createdAt, now),
-          preview: Text(showChat ? '$who: $words' : words, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, color: t.muted)),
-          onTap: onTap,
-        ),
-      );
-    }
-    final p = f.person!;
-    final m = p.message;
-    final who = m.mine ? 'You' : p.chat.name;
-    final words = (p.snippet ?? '').isNotEmpty ? p.snippet! : peopleLine(m);
+    final p = f.person;
+    final chat = g?.group.name ?? p!.chat.name;
+    final photo = g != null ? g.group.photo : p!.chat.person?.photo;
+    final mine = g?.message.mine ?? p!.message.mine;
+    final id = g?.message.id ?? p!.message.id;
+    final when = g?.message.createdAt ?? p!.message.createdAt;
+    final who = mine ? 'You' : (g?.message.sender ?? chat);
+    final snippet = (g?.snippet ?? p?.snippet) ?? '';
+    final words = snippet.isNotEmpty ? snippet : (g != null ? groupLine(g.message) : peopleLine(p!.message));
+    final where = !showChat ? '' : (g != null ? ' in the group $chat' : ' in your chat with $chat');
     return Semantics(
-      label: 'Message ${m.mine ? 'from you' : 'from ${p.chat.name}'}${showChat ? ' in your chat with ${p.chat.name}' : ''}: $words',
+      label: 'Message from ${mine ? 'you' : who}$where: $words',
       button: true,
       excludeSemantics: true,
       child: ChatRow(
-        key: ValueKey('found ${m.id}'),
-        title: showChat ? p.chat.name : who,
-        letter: p.chat.name,
-        avatar: PersonFace(name: p.chat.name, transport: transport, photo: p.chat.person?.photo, size: 48),
-        time: chatTime(m.createdAt, now),
-        preview: Text(showChat ? '$who: $words' : words, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, color: t.muted)),
+        key: ValueKey('found $id'),
+        title: showChat ? chat : who,
+        letter: chat,
+        avatar: showChat || g == null
+            ? PersonFace(name: showChat ? chat : who, transport: transport, photo: showChat || !mine ? photo : null, size: 54)
+            // Who wrote it, in the one group searched.
+            : PersonFace(name: who, transport: transport, size: 54),
+        marks: showChat && g != null ? const [(label: 'Group', off: false)] : const [],
+        time: chatTime(when, now),
+        preview: Text.rich(
+          TextSpan(
+            text: showChat ? '$who: ' : '',
+            children: [for (final x in highlight(words, query)) TextSpan(text: x.text, style: x.hit ? tkStandOut(t.text) : null)],
+          ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: tkText(size: 15, lineHeight: 1.4, color: t.muted),
+        ),
         onTap: onTap,
       ),
     );
@@ -372,24 +376,25 @@ class _PeopleSearchScreenState extends State<PeopleSearchScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final one = widget.chat != null || widget.group != null;
     return ListenableBuilder(
       listenable: _list,
       builder: (context, _) {
         final found = _list.found;
         final q = _q.text.trim();
-        return TkScreen(
+        return TkPageScreen(
           title: widget.group != null ? 'Search this group' : (one ? 'Search this chat' : 'Search chats with people'),
+          under: TkSearchBox(
+            key: const ValueKey('people-search'),
+            controller: _q,
+            hint: 'Words, a file’s name, a place…',
+            label: widget.group != null ? 'Search the group ${widget.chatName ?? ''}' : (one ? 'Search your chat with ${widget.chatName ?? 'them'}' : 'Search your chats with people and groups'),
+            margin: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+          ),
           children: [
-            Semantics(
-              label: widget.group != null ? 'Search the group ${widget.chatName ?? ''}' : (one ? 'Search your chat with ${widget.chatName ?? 'them'}' : 'Search your chats with people and groups'),
-              textField: true,
-              // The app's search box, on a card (main's Chats).
-              child: TkSearchBox(key: const ValueKey('people-search'), controller: _q, hint: 'Words, a file’s name, a place…', fill: look.card, margin: EdgeInsets.zero),
-            ),
             if (!one && q.isEmpty)
               TkSection(
                 inset: 56,
@@ -397,34 +402,34 @@ class _PeopleSearchScreenState extends State<PeopleSearchScreen> {
                   TkListRow(
                     title: 'Starred messages',
                     sub: 'Messages you starred, in every chat with people and group',
-                    icon: 'star',
-                    square: look.orange,
+                    subLines: 2,
+                    icon: 'b-star',
+                    trailing: const TkGoes(),
                     onTap: () => tkPush<void>(context, PeopleStarredScreen(auth: widget.auth, openAt: widget.openAt ?? (_, _) async {}, openGroupAt: widget.openGroupAt, now: widget.now)),
                   ),
                 ],
               ),
-            if (q.isNotEmpty && !searchable(q)) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text('Type a word of two letters or more.', style: tkHint(t))),
-            if (_list.error != null) TkErrorBox(_list.error!),
+            if (q.isNotEmpty && !searchable(q)) const TkQuiet('Type a word of two letters or more.'),
+            if (_list.error != null) TkWrong(_list.error!),
             if (found == null && _list.busy) const TkLoading(label: 'Searching…'),
-            if (found != null && found.isEmpty)
-              const TkPanel(children: [TkEmpty(icon: 'search', title: 'Nothing found', line: 'No message has those words. Try the start of a word.')]),
-            if (found != null && found.isNotEmpty)
-              TkPanel(
-                inset: 76,
-                children: [
-                  for (final f in found) FoundRow(f: f, now: widget.now(), transport: widget.auth.transport, showChat: !one, onTap: () => _open(f)),
-                ],
-              ),
+            if (found != null && found.isEmpty) const TkEmpty(mark: 'b-search', ring: true, title: 'Nothing found', line: 'No message has those words. Try the start of a word.'),
+            if (found != null && found.isNotEmpty) _FoundRows([for (final f in found) FoundRow(f: f, now: widget.now(), transport: widget.auth.transport, showChat: !one, query: _searched, onTap: () => _open(f))]),
             if (found != null && _list.more) TkLoadMore(label: 'Show more', onMore: _list.loadMore),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text('Search runs on Taskiem’s servers, over your own copy of your chats. Nothing you search for is kept.', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-            ),
+            const TkQuiet('Search runs on Taskiem’s servers, over your own copy of your chats. Nothing you search for is kept.'),
           ],
         );
       },
     );
   }
+}
+
+/// Found rows on the page, the line between them under their words.
+class _FoundRows extends StatelessWidget {
+  const _FoundRows(this.rows);
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) => TkPanel(inset: 74, children: [for (final r in rows) Padding(padding: const EdgeInsets.only(left: 4), child: r)]);
 }
 
 /// Your starred messages across your people chats, the most recently
@@ -479,26 +484,23 @@ class _PeopleStarredScreenState extends State<PeopleStarredScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _list,
-    builder: (context, _) {
-      final found = _list.found;
-      return TkScreen(
-        title: 'Starred messages',
-        onRefresh: _list.load,
-        children: [
-          if (_list.error != null) TkErrorBox(_list.error!),
-          if (found == null && _list.error == null) const TkLoading(label: 'Loading…'),
-          if (found != null && found.isEmpty)
-            const TkPanel(children: [TkEmpty(icon: 'star', title: 'No starred messages', line: 'Hold a message in a chat or a group and choose Star to keep it here.')]),
-          if (found != null && found.isNotEmpty)
-            TkPanel(
-              inset: 76,
-              children: [for (final f in found) FoundRow(f: f, now: widget.now(), transport: widget.auth.transport, onTap: () => _open(f))],
-            ),
-          if (found != null && _list.more) TkLoadMore(label: 'Show more', onMore: _list.loadMore),
-        ],
-      );
-    },
+  Widget build(BuildContext context) => TkOpen(
+    child: ListenableBuilder(
+      listenable: _list,
+      builder: (context, _) {
+        final found = _list.found;
+        return TkPageScreen(
+          title: 'Starred messages',
+          onRefresh: _list.load,
+          children: [
+            if (_list.error != null) found == null ? TkNotLoaded('Couldn’t load your starred messages', why: _list.error!, onTry: _list.load) : TkWrong(_list.error!),
+            if (found == null && _list.error == null) const TkLoading(label: 'Loading…'),
+            if (found != null && found.isEmpty) const TkEmpty(mark: 'b-star', ring: true, title: 'No starred messages', line: 'Hold a message in a chat or a group and choose Star to keep it here.'),
+            if (found != null && found.isNotEmpty) _FoundRows([for (final f in found) FoundRow(f: f, now: widget.now(), transport: widget.auth.transport, onTap: () => _open(f))]),
+            if (found != null && _list.more) TkLoadMore(label: 'Show more', onMore: _list.loadMore),
+          ],
+        );
+      },
+    ),
   );
 }

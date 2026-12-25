@@ -1,20 +1,23 @@
-// Search in a conversation (web/src/pages/ChatSearch.tsx, DayPicker.tsx;
-// styles.css .chat-search, .chat-search-row, .search-result, .day-picker),
-// as WhatsApp's, the whole screen on a phone: its own head, a box, a
-// calendar to go to a day, and the messages found as rows (who, when, and
-// the words around the hit, marked). A row, or a day, takes the
-// conversation to that message.
+// Search in a conversation (what web/src/pages/ChatSearch.tsx and
+// DayPicker.tsx do), in the open look (docs/spec/mobile-app-look.md): a page
+// with the box fixed under its head, a row that opens a calendar to go to a
+// day, and the messages found as rows (who, when, and the words around the
+// hit, marked). A row, or a day, takes the conversation to that message.
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' show InputDecoration, Material, MaterialType, TextField;
-import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/list.dart' show TkSearchBox;
+import '../kit/mobile.dart';
+import '../kit/open.dart' show TkOpen, tkStandOut;
+import '../kit/open_money.dart' show TkGoes, TkWrong, showTkOpenSheet;
+import '../kit/page.dart';
+import '../kit/sheet.dart' show TkSheet;
 import '../kit/tap_area.dart';
 import '../theme/theme.dart';
 import 'words.dart';
@@ -81,8 +84,6 @@ class _ChatSearchScreenState extends State<ChatSearchScreen> {
   Timer? _soon;
   List<LinkMessage>? _found;
   String? _error;
-  bool _dateOpen = false;
-  String _note = '';
 
   String get _query => _q.text.trim();
 
@@ -125,218 +126,59 @@ class _ChatSearchScreenState extends State<ChatSearchScreen> {
     widget.onJump(id);
   }
 
-  Future<void> _day(DateTime d) async {
-    setState(() => _dateOpen = false);
-    try {
-      final id = await widget.firstOn(dayKey(d));
-      if (!mounted) return;
-      if (id == null) {
-        setState(() => _note = 'No messages on or after that day.');
-      } else {
-        _jump(id);
-      }
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = _say(e));
-    }
+  Future<void> _day() async {
+    final id = await showTkOpenSheet<String>(context, (_) => _GoToDay(name: widget.name, today: startOfDay(widget.now().toLocal()), firstOn: widget.firstOn, say: _say));
+    if (id != null && mounted) _jump(id);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final top = MediaQuery.paddingOf(context).top;
-    final width = MediaQuery.sizeOf(context).width;
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final q = _query;
-    Widget hint(String s) => Padding(
-      // `.chat-search-empty { padding: 28px 24px; font-size: 14.5px }`
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-      child: Semantics(
-        liveRegion: true,
-        child: Text(s, textAlign: TextAlign.center, style: tkText(size: 14.5, color: t.muted)),
-      ),
-    );
     final found = _found;
-    final body = q.length < 2
-        ? hint('Search for messages within ${widget.name}.')
-        : found == null
-        ? hint('Searching…')
-        : found.isEmpty
-        ? hint('No messages say that.')
-        : Semantics(
-            container: true,
-            label: '${found.length} ${found.length == 1 ? 'message' : 'messages'} found',
-            explicitChildNodes: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [for (final m in found) _Result(m: m, name: widget.name, query: q, now: widget.now(), onTap: () => _jump(m.id))],
-            ),
-          );
-    return PopScope(
-      // Back closes the calendar first, then the search.
-      canPop: !_dateOpen,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped && _dateOpen) setState(() => _dateOpen = false);
-      },
-      child: ColoredBox(
-        color: t.panel,
-        child: Semantics(
-          container: true,
-          scopesRoute: true,
-          namesRoute: true,
-          explicitChildNodes: true,
-          label: 'Search messages',
-          child: Stack(
+    return TkPageScreen(
+      title: 'Search messages',
+      under: TkSearchBox(controller: _q, hint: 'Search', label: 'Search messages in ${widget.name}', margin: const EdgeInsets.fromLTRB(20, 4, 20, 8)),
+      children: [
+        TkSection(inset: 56, children: [TkListRow(title: 'Go to a day', sub: 'See the chat from that day on', icon: 'b-calendar', trailing: const TkGoes(), onTap: _day)]),
+        if (_error != null) TkWrong(_error!),
+        if (q.length < 2)
+          _Middle('Search for messages within ${widget.name}.')
+        else if (found == null) ...[
+          if (_error == null) const _Middle('Searching…'),
+        ] else if (found.isEmpty)
+          const _Middle('No messages say that.')
+        else
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Positioned.fill(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(height: top),
-                    // `.chat-info-head`: 10 px 14 px, a line under it.
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border))),
-                      child: Row(
-                        children: [
-                          _IconButton(label: 'Close search', icon: 'close', width: 36, onTap: () => Navigator.of(context).pop()),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Semantics(
-                              header: true,
-                              child: Text('Search messages', style: tkText(size: 16, weight: 600, color: t.text)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // `.chat-search-row { padding: 10px 12px 6px 6px; gap: 6px }`
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 10, 12, 6),
-                      child: Row(
-                        children: [
-                          _IconButton(
-                            label: 'Search by date',
-                            icon: 'calendar',
-                            width: 40,
-                            on: _dateOpen,
-                            onTap: () => setState(() {
-                              _dateOpen = !_dateOpen;
-                              _note = '';
-                            }),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(child: _Box(controller: _q, name: widget.name)),
-                        ],
-                      ),
-                    ),
-                    if (_note.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(56, 0, 16, 6),
-                        child: Semantics(liveRegion: true, child: Text(_note, style: tkHint(t))),
-                      ),
-                    if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: TkErrorBox(_error!)),
-                    Expanded(child: SingleChildScrollView(child: body)),
-                  ],
-                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
+                child: Semantics(liveRegion: true, child: Text('${found.length} ${found.length == 1 ? 'message' : 'messages'} found', style: tkText(size: 14.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted))),
               ),
-              if (_dateOpen) ...[
-                // A tap elsewhere closes it.
-                Positioned.fill(
-                  child: Backdrop(onClose: () => setState(() => _dateOpen = false)),
-                ),
-                Positioned(
-                  left: 6,
-                  // Under the calendar's button, 6 px down.
-                  top: top + 61 + 10 + 41 + 6,
-                  width: (width - 24).clamp(0.0, 330.0),
-                  child: _DayPicker(today: startOfDay(widget.now().toLocal()), onPick: _day),
-                ),
-              ],
+              TkPanel(inset: 4, children: [for (final m in found) _Result(m: m, name: widget.name, query: q, now: widget.now(), onTap: () => _jump(m.id))]),
             ],
           ),
-        ),
-      ),
+      ],
     );
   }
 }
 
-/// `.chat-search-row .icon-button`, `.chat-info-head .icon-button`: no box
-/// of its own, the chat's grey while its calendar is open.
-class _IconButton extends StatelessWidget {
-  const _IconButton({required this.label, required this.icon, required this.width, required this.onTap, this.on = false});
-  final String label;
-  final String icon;
-  final double width;
-  final VoidCallback onTap;
-  final bool on;
+/// A quiet line in the middle of the page.
+class _Middle extends StatelessWidget {
+  const _Middle(this.words);
+  final String words;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return TapArea(child: Semantics(
-      button: true,
-      label: label,
-      expanded: icon == 'calendar' ? on : null,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: TkPress(
-        onTap: onTap,
-        child: Container(
-          width: width,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: on ? t.chatSelect : null, borderRadius: BorderRadius.circular(8)),
-          child: TkIcon(icon, size: 18, color: t.text),
-        ),
-      ),
-    ));
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 40, 24, 28),
+    child: Semantics(liveRegion: true, child: Text(words, textAlign: TextAlign.center, style: tkText(size: 16, lineHeight: 1.45, color: TkTheme.tokens(context).muted))),
+  );
 }
 
-/// `.chat-search-row .search input`: the pill, 42 px, its glass inside.
-class _Box extends StatelessWidget {
-  const _Box({required this.controller, required this.name});
-  final TextEditingController controller;
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return TapField(child: Semantics(
-      label: 'Search messages in $name',
-      textField: true,
-      child: Container(
-        height: 42,
-        decoration: tkFieldBox(context, radius: 999),
-        padding: const EdgeInsets.only(left: 12, right: 12),
-        child: Row(
-          children: [
-            TkIcon('search', size: 16, color: t.muted),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Material(
-                type: MaterialType.transparency,
-                child: TextField(
-                  controller: controller,
-                  textInputAction: TextInputAction.search,
-                  cursorColor: t.text,
-                  showCursor: !TkField.debugHideCaret,
-                  style: tkText(size: 15, color: t.text),
-                  decoration: InputDecoration.collapsed(
-                    hintText: 'Search',
-                    hintStyle: tkFieldHint(context, tkText(size: 15)),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ));
-  }
-}
-
-/// `.search-result`: who and when, then the words around the hit, the
-/// found words bold, three lines at most.
+/// Who and when, then the words around the hit, the found words picked out,
+/// three lines at most.
 class _Result extends StatelessWidget {
   const _Result({required this.m, required this.name, required this.query, required this.now, required this.onTap});
   final LinkMessage m;
@@ -350,56 +192,86 @@ class _Result extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final who = m.mine ? 'You' : (m.senderName ?? name);
     final words = around(m.body ?? previewLine(m, name), query);
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: cssMix(t.border, const Color(0x00000000), 0.6))),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      who,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tkText(size: 13, weight: 600, lineHeight: 1.2, color: t.text),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(chatTime(m.createdAt, now), style: tkText(size: 13, lineHeight: 1.2, color: t.muted)),
-                ],
-              ),
-              const SizedBox(height: 3),
-              Text.rich(
-                TextSpan(
-                  children: [
-                    for (final p in highlight(words, query))
-                      TextSpan(
-                        text: p.text,
-                        style: p.hit
-                            ? TextStyle(color: t.text, fontWeight: FontWeight.w700, fontVariations: const [FontVariation('wght', 700)])
-                            : null,
-                      ),
-                  ],
+    final whoLine = Text(who, style: tkText(size: 17, weight: 500, lineHeight: 1.3, color: t.text));
+    final when = Text(whenWords(m.createdAt, now), style: tkText(size: 13, lineHeight: 1.3, color: t.muted));
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // When, under the name with large text.
+                if (MediaQuery.textScalerOf(context).scale(10) > 13) ...[whoLine, when] else Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [Expanded(child: whoLine), const SizedBox(width: 12), when]),
+                const SizedBox(height: 3),
+                Text.rich(
+                  TextSpan(children: [for (final p in highlight(words, query)) TextSpan(text: p.text, style: p.hit ? tkStandOut(t.text) : null)]),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: tkText(size: 15.5, lineHeight: 1.42, color: t.muted),
                 ),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: tkText(size: 14.5, lineHeight: 1.35, color: t.muted),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Go to a day: the calendar in a sheet. A day pressed finds the first
+/// message on it or after it and gives it back; none says so here, so
+/// another day can be pressed.
+class _GoToDay extends StatefulWidget {
+  const _GoToDay({required this.name, required this.today, required this.firstOn, required this.say});
+  final String name;
+  final DateTime today;
+  final Future<String?> Function(String day) firstOn;
+  final String Function(Object e) say;
+
+  @override
+  State<_GoToDay> createState() => _GoToDayState();
+}
+
+class _GoToDayState extends State<_GoToDay> {
+  String _wrong = '';
+  bool _busy = false;
+
+  Future<void> _pick(DateTime d) async {
+    if (_busy) return;
+    setState(() => (_busy = true, _wrong = ''));
+    String? id;
+    var wrong = 'No messages on or after that day.';
+    try {
+      id = await widget.firstOn(dayKey(d));
+    } on Object catch (e) {
+      wrong = widget.say(e);
+    }
+    if (!mounted) return;
+    if (id != null) return Navigator.of(context).pop(id);
+    setState(() => (_busy = false, _wrong = wrong));
+  }
+
+  @override
+  Widget build(BuildContext context) => TkAppLook(
+    child: TkSheet(
+      title: 'Go to a day',
+      crumb: 'Your chat with ${widget.name}',
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 18 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          _DayPicker(today: widget.today, onPick: _pick),
+          if (_wrong.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: TkWrong(_wrong)),
+        ],
+      ),
+    ),
+  );
 }
 
 /// DayPicker.tsx: the month with its arrows, the week's days, round day
@@ -435,10 +307,10 @@ class _DayPickerState extends State<_DayPicker> {
       child: GestureDetector(
         onTap: enabled ? onTap : null,
         child: SizedBox(
-          width: 36,
-          height: 40,
+          width: 44,
+          height: 48,
           child: Center(
-            child: Opacity(opacity: enabled ? 1 : 0.4, child: TkIcon(icon, size: 18, color: enabled ? t.text : t.muted)),
+            child: Opacity(opacity: enabled ? 1 : 0.4, child: TkIcon(icon, size: 21, color: enabled ? t.text : t.muted)),
           ),
         ),
       ),
@@ -448,25 +320,18 @@ class _DayPickerState extends State<_DayPicker> {
       label: 'Go to a day',
       explicitChildNodes: true,
       child: Container(
-        // `.day-picker { padding: 10px 12px 14px; border-radius: 14px }`
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
-        decoration: BoxDecoration(
-          color: t.panel,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: t.border),
-          boxShadow: [BoxShadow(color: t.chatShadow, offset: const Offset(0, 4), blurRadius: 18)],
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // `.dp-head { padding: 4px 2px 8px; gap: 2px }`
             Padding(
-              padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
+              padding: const EdgeInsets.only(bottom: 4),
               child: Row(
                 children: [
                   Expanded(
-                    child: Semantics(liveRegion: true, child: Text(month, style: tkText(size: 16, weight: 600, color: t.text))),
+                    child: Semantics(liveRegion: true, child: Text(month, style: tkText(size: 17, weight: 600, color: t.text))),
                   ),
                   arrow('Previous month', 'back', true, () => _go(addMonths(_focus, -1))),
                   const SizedBox(width: 2),
@@ -474,11 +339,9 @@ class _DayPickerState extends State<_DayPicker> {
                 ],
               ),
             ),
-            // `.dp-grid th`: 32 px, 6 px under the words, a line.
             Container(
-              height: 32,
-              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border))),
-              padding: const EdgeInsets.only(bottom: 6),
+              constraints: const BoxConstraints(minHeight: 32),
+              padding: const EdgeInsets.only(bottom: 4),
               child: Row(
                 children: [
                   for (final w in weekdays)
@@ -487,7 +350,7 @@ class _DayPickerState extends State<_DayPicker> {
                         label: w,
                         excludeSemantics: true,
                         child: Center(
-                          child: Text(w.substring(0, 3), style: tkText(size: 13, weight: 500, color: t.muted)),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(w.substring(0, 3), style: tkText(size: 13, weight: 500, color: t.muted))),
                         ),
                       ),
                     ),
@@ -496,25 +359,12 @@ class _DayPickerState extends State<_DayPicker> {
             ),
             for (final w in weeks)
               SizedBox(
-                height: 42.08,
+                height: 48,
                 child: Row(
                   children: [
                     for (final d in w)
                       Expanded(
-                        // `.dp-grid td { padding: 2px 0 }`, the button 2.5 px down.
-                        child: Align(
-                          alignment: Alignment.topCenter,
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 2.5),
-                            child: _Day(
-                            d: d,
-                            today: sameDay(d, today),
-                            other: !sameMonth(d, _focus),
-                            future: d.isAfter(today),
-                            onTap: () => widget.onPick(d),
-                            ),
-                          ),
-                        ),
+                        child: _Day(d: d, today: sameDay(d, today), other: !sameMonth(d, _focus), future: d.isAfter(today), onTap: () => widget.onPick(d)),
                       ),
                   ],
                 ),
@@ -526,8 +376,8 @@ class _DayPickerState extends State<_DayPicker> {
   }
 }
 
-/// `.dp-day`: 38 px round; today filled in the accent; another month's
-/// muted; after today dimmed and not to be chosen.
+/// A day: a round of 40 in the whole of its place on the grid; today
+/// filled; another month's muted; after today dimmed and not to be chosen.
 class _Day extends StatelessWidget {
   const _Day({required this.d, required this.today, required this.other, required this.future, required this.onTap});
   final DateTime d;
@@ -539,30 +389,30 @@ class _Day extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final ink = today ? t.accentText : (other || future ? t.muted : t.text);
+    final ink = today ? t.primaryText : (other || future ? t.muted : t.text);
     return Semantics(
       button: true,
       enabled: !future,
       label: calendarDayLabel(d),
       onTap: future ? null : onTap,
-      // A day of the month's grid, 38 px as the web's: a dense grid, as the
-      // emoji keyboard, not padded to 48 each (they would overlap).
+      // A day of the month's grid, as wide as a seventh of the sheet.
       identifier: 'calendar-day',
       excludeSemantics: true,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: future ? null : onTap,
         child: Opacity(
-          opacity: future ? 0.45 : 1,
-          child: Container(
-            width: 38,
-            height: 38,
+          opacity: future ? 0.4 : 1,
+          child: Center(child: Container(
+            width: 40,
+            height: 40,
             alignment: Alignment.center,
-            decoration: BoxDecoration(color: today ? t.accent : null, shape: BoxShape.circle),
-            child: Text(
+            decoration: BoxDecoration(color: today ? t.primary : null, shape: BoxShape.circle),
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(
               '${d.day}',
-              style: tkText(size: 15, weight: today ? 600 : 400, lineHeight: 1.2, color: ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-            ),
-          ),
+              style: tkText(size: 16, weight: today ? 600 : 400, lineHeight: 1.2, color: ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            )),
+          )),
         ),
       ),
     );

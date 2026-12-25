@@ -15,6 +15,7 @@ import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'my_chats_test.dart' show Api, answer, drain, phone, press, settle;
 import 'support.dart' show loadFonts, snap;
 
@@ -153,16 +154,21 @@ void main() {
     api.routes['POST /v1/me/baskets/b1/share-cards'] = (r) => api.body(r)['pay_to'] == null
         ? answer({'error': 'Add the bank account to be paid to (pay_to), or save yours first.'}, 400)
         : {'sent': ['bola'], 'failed': <Object>[], 'basket': b};
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketSheet(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
     await settle(t);
-    expect(find.text('Order together from Mama’s Kitchen'), findsOneWidget);
+    expect(find.text('Order together'), findsOneWidget);
+    expect(find.text('Mama’s Kitchen'), findsOneWidget);
     expect(find.text('Bola Ade'), findsWidgets);
     expect(find.textContaining('2 × Chapman'), findsOneWidget);
 
     // Add my items: one Jollof rice.
     await press(t, find.text('Add my items'));
     expect(find.text('Jollof rice'), findsOneWidget);
-    await press(t, find.bySemanticsLabel('One more').first);
+    await press(t, find.bySemanticsLabel('One more Jollof rice'));
+    phone(t, 844);
+    await looks(t, 'basket-my-items');
+    phone(t);
+    await settle(t);
     await press(t, find.text('Put my 1 in the basket'));
     expect(api.body(api.sent('PUT', '/v1/me/baskets/b1/mine').single), {
       'lines': [
@@ -180,14 +186,23 @@ void main() {
     expect(api.body(api.sent('POST', '/v1/me/baskets/b1/place').single), containsPair('payment', 'all'));
     expect(api.body(api.sent('POST', '/v1/me/baskets/b1/place').single), containsPair('total_kobo', 750000));
     expect(find.text('Order MA-1'), findsOneWidget);
+    phone(t, 1300);
+    await looks(t, 'basket-placed');
+    phone(t);
+    await settle(t);
 
     // Share cards: no saved account, so it is asked for once.
     await press(t, find.text('Send each their share'));
     expect(find.text('Account number'), findsOneWidget);
+    expect(find.text('Where should they pay you back?'), findsOneWidget);
+    phone(t, 860);
+    await looks(t, 'basket-pay-back');
+    phone(t);
+    await settle(t);
     await t.enterText(find.byType(EditableText).at(0), 'GTBank');
     await t.enterText(find.byType(EditableText).at(1), '0123456789');
     await t.enterText(find.byType(EditableText).at(2), 'Ada Obi');
-    await press(t, find.text('Send each their share'));
+    await press(t, find.text('Send each their share').last);
     final sent = api.sent('POST', '/v1/me/baskets/b1/share-cards');
     expect(api.body(sent.last)['pay_to'], {'bank': 'GTBank', 'account_number': '0123456789', 'account_name': 'Ada Obi'});
     await drain(t);
@@ -212,7 +227,7 @@ void main() {
       var b = withShops(null);
       api.routes['GET /v1/me/baskets/b1'] = (_) => b;
       api.routes['PUT /v1/me/baskets/b1'] = (r) => b = withShops(api.body(r)['pickup_place_id'] as String?);
-      await t.pumpWidget(TaskiemApp(mode: mode, home: BasketSheet(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+      await t.pumpWidget(TaskiemApp(mode: mode, home: BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
       await settle(t);
       expect(find.text('Choose where you\'ll pick it up.'), findsOneWidget);
       await t.scrollUntilVisible(find.text('Pick up from'), 200, scrollable: find.byType(Scrollable).last);
@@ -220,6 +235,7 @@ void main() {
       expect(find.text('Pick up from'), findsOneWidget);
       expect(find.text('4 Admiralty Way'), findsOneWidget);
       await snap(t, 'basket-pickup-${mode.name}');
+      if (mode == TkMode.light) await looks(t, 'basket');
       await press(t, find.text('Ikeja branch'));
       expect(api.body(api.sent('PUT', '/v1/me/baskets/b1').single), {'fulfilment': 'pickup', 'pickup_place_id': 'p2'});
       expect(find.text('Choose where you\'ll pick it up.'), findsNothing);
@@ -254,7 +270,7 @@ void main() {
       api.routes['GET /v1/me/baskets/b1'] = (_) => b;
       api.routes['PUT /v1/me/baskets/b1'] = (r) => b = withWay(api.body(r)['fulfilment'] as String?, api.body(r)['zone'] as String?);
       api.routes['POST /v1/me/baskets/b1/place'] = (_) => {'basket': b, 'order': {'reference': 'MA-1'}};
-      await t.pumpWidget(TaskiemApp(mode: mode, home: BasketSheet(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+      await t.pumpWidget(TaskiemApp(mode: mode, home: BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
       await settle(t);
       await t.scrollUntilVisible(find.text('Delivery'), 200, scrollable: find.byType(Scrollable).last);
       await settle(t);
@@ -268,11 +284,12 @@ void main() {
       expect(api.body(api.sent('PUT', '/v1/me/baskets/b1').single), {'fulfilment': 'delivery', 'zone': 'Yaba'});
       expect(find.text('Delivery area · shared equally'), findsOneWidget);
       await snap(t, 'basket-delivery-${mode.name}');
+      if (mode == TkMode.light) await looks(t, 'basket-closed');
       // Placing: the address typed in its sheet, sent as before.
       await t.scrollUntilVisible(find.text('Place the order'), -200, scrollable: find.byType(Scrollable).last);
       await press(t, find.text('Place the order'));
       expect(find.text('Add your delivery address'), findsOneWidget);
-      expect(find.text('Delivery · Yaba'), findsOneWidget);
+      expect(find.text('Delivery to Yaba'), findsOneWidget);
       await press(t, find.text('Place the order').last);
       expect(find.text('Write the address to deliver to.'), findsOneWidget);
       await press(t, find.text('Add your delivery address'));
@@ -283,6 +300,12 @@ void main() {
       await press(t, find.text('Use this address'));
       expect(find.text('7 Allen Avenue, Ikeja'), findsOneWidget);
       await snap(t, 'basket-place-${mode.name}');
+      if (mode == TkMode.light) {
+        phone(t, 960);
+        await looks(t, 'basket-place');
+        phone(t, 1400);
+        await settle(t);
+      }
       await press(t, find.text('Place the order').last);
       expect(api.body(api.sent('POST', '/v1/me/baskets/b1/place').single),
           {'payment': 'all', 'address': '7 Allen Avenue, Ikeja', 'landmark': 'Blue gate', 'note': '', 'total_kobo': 900000});
@@ -294,9 +317,62 @@ void main() {
     phone(t, 1400);
     final api = Api();
     api.routes['GET /v1/me/baskets/b1'] = (_) => basketJson()..['fulfilment'] = 'pickup';
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketSheet(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
     await settle(t);
     expect(find.text('Pick up from'), findsNothing);
+    expect(find.text('You pick it up from Mama’s Kitchen.'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('each pays: my share on the green, another’s under their name; what changed said', (t) async {
+    phone(t, 1300);
+    final api = Api();
+    final b = basketJson(state: 'placed', payment: 'each', order: {...placedOrder, 'payment_state': 'part_paid', 'line': 'Part paid', 'paid_kobo': 450000, 'left_kobo': 300000}, shares: true);
+    final people = b['people'] as List;
+    ((people[1] as Map)['lines'] as List)[0] = {...(((people[1] as Map)['lines'] as List)[0] as Map).cast<String, dynamic>(), 'price_changed': true, 'added_price_kobo': 140000};
+    ((people[0] as Map)['share'] as Map)['paid'] = true;
+    api.routes['GET /v1/me/baskets/b1'] = (_) => b;
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+    await settle(t);
+    expect(find.textContaining('(was ₦2,800)'), findsOneWidget);
+    expect(find.text('Pay Bola Ade’s share'), findsOneWidget);
+    expect(find.text('Pay my share'), findsNothing, reason: 'paid');
+    await looks(t, 'basket-each-pays');
+    await drain(t);
+  });
+
+  testWidgets('nothing in it; the holder gone: anyone may take it over', (t) async {
+    phone(t, 860);
+    final api = Api();
+    var b = basketJson(youHold: false)
+      ..['people'] = <Object>[]
+      ..['items_kobo'] = 0
+      ..['total_kobo'] = 0;
+    api.routes['GET /v1/me/baskets/b1'] = (_) => b;
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+    await settle(t);
+    expect(find.text('Nothing in it yet'), findsOneWidget);
+    await looks(t, 'basket-empty');
+    b = basketJson(youHold: false)..['holder_gone'] = true;
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketScreen(key: const ValueKey('gone'), auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+    await settle(t);
+    expect(find.text('Take it over'), findsOneWidget);
+    expect(find.text('Change my items'), findsOneWidget);
+    await looks(t, 'basket-holder-gone');
+    await drain(t);
+  });
+
+  testWidgets('a basket that cannot be read says so, and is read again', (t) async {
+    phone(t, 860);
+    final api = Api();
+    var ok = false;
+    api.routes['GET /v1/me/baskets/b1'] = (_) => ok ? basketJson() : answer({'error': 'Something went wrong. Try again.'}, 500);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+    await settle(t);
+    expect(find.text('Couldn’t load this basket'), findsOneWidget);
+    ok = true;
+    await press(t, find.text('Try again'));
+    expect(find.text('Who wants what'), findsOneWidget);
     await drain(t);
   });
 }

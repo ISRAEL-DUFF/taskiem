@@ -15,14 +15,13 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api/api.g.dart';
 import '../app/lock.dart' show stepOut;
-import '../kit/icon.dart';
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkLoading;
-import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkFormGroup;
+import '../kit/list.dart' show TkEmpty;
+import '../kit/mobile.dart';
+import '../kit/open.dart' show TkInWords, TkWordsLine;
+import '../kit/open_money.dart' show TkQuiet, showTkOpenSheet;
+import '../kit/open_settings.dart' show TkMiddleWords;
 import '../kit/sheet.dart';
-import '../theme/look.dart';
-import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 
 /// Why the place could not be read.
@@ -133,7 +132,7 @@ String placeWords(double lat, double lng) => '${lat.toStringAsFixed(5)}, ${lng.t
 
 /// A place to send: the phone asked now, the place shown, a name if wanted;
 /// null when put away or not found.
-Future<PeopleLocation?> pickPlace(BuildContext context, PlaceFinder finder) => showTkSheet<PeopleLocation>(context, (_) => TkAppLook(child: _PlaceSheet(finder: finder)));
+Future<PeopleLocation?> pickPlace(BuildContext context, PlaceFinder finder) => showTkOpenSheet<PeopleLocation>(context, (_) => _PlaceSheet(finder: finder));
 
 class _PlaceSheet extends StatefulWidget {
   const _PlaceSheet({required this.finder});
@@ -182,65 +181,63 @@ class _PlaceSheetState extends State<_PlaceSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final at = _at;
     final problem = _problem;
-    return TkSheet(
-      title: 'Send a place',
-      footer: at == null
-          ? (problem == null ? null : TkCta(label: 'Try again', onTap: _find))
-          : TkCta(label: 'Send this place', onTap: () => Navigator.of(context).pop(_place)),
-      body: TkFormBody(
+    if (at != null) {
+      return TkFormSheet(
+        title: 'Send a place',
+        fit: true,
+        action: 'Send this place',
+        actionIcon: 'b-pin',
+        onAction: () => Navigator.of(context).pop(_place),
         children: [
-          if (_busy) const TkLoading(label: 'Finding where you are…'),
-          if (problem != null) ...[
-            // A callout of the app's, its button the phone's settings.
-            Semantics(
-              liveRegion: true,
-              child: TkCallout(
-                leading: TkSquare('b-pin', color: look.orange),
-                title: 'Where you are is not known',
-                sub: placeProblemWords(problem),
-                subLines: 4,
-                color: look.orange,
-                button: problem == PlaceProblem.off || problem == PlaceProblem.refusedForever ? 'Settings' : null,
-                semantics: 'Open your phone’s settings',
-                onPressed: problem == PlaceProblem.off || problem == PlaceProblem.refusedForever ? () => widget.finder.openSettings(problem) : null,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkListRow(
+                title: 'Where you are now',
+                sub: '${placeWords(at.lat, at.lng)}${at.accuracy == null ? '' : '\nTo within about ${at.accuracy!.round()} m'}',
+                subLines: 3,
+                icon: 'b-pin',
+                semanticsLabel: 'Where you are now: ${placeWords(at.lat, at.lng)}${at.accuracy == null ? '' : ', to within ${at.accuracy!.round()} metres'}',
               ),
-            ),
-          ],
-          if (at != null) ...[
-            Semantics(
-              container: true,
-              label: 'Where you are now: ${placeWords(at.lat, at.lng)}${at.accuracy == null ? '' : ', to within ${at.accuracy!.round()} metres'}',
-              excludeSemantics: true,
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(16)),
-                child: Row(
-                  children: [
-                    TkIcon('b-pin', size: 22, stroke: 2, color: look.redInk),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Where you are now', style: tkText(size: 15, weight: 600, color: t.text)),
-                          Text(placeWords(at.lat, at.lng), style: tkText(size: 13.5, color: t.muted)),
-                          if (at.accuracy != null) Text('To within about ${at.accuracy!.round()} m', style: tkText(size: 13, color: t.muted)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Center(child: TkLink(label: 'See it on the map', bold: true, onTap: () => openPlace(_place!))),
-            TkFormGroup(children: [TkKitField(label: 'A name for it', hint: 'Optional: “Our gate”, “Mama’s shop”', child: TkTextBox(key: const ValueKey('place-label'), controller: _label, max: 200, size: 15, height: 46))]),
-            Text('It is sent once, as it is now. Taskiem doesn’t follow where you go.', style: tkHint(t)),
-          ],
+              Padding(padding: const EdgeInsets.only(left: 44), child: TkWordsLine(TkInWords(label: 'See it on the map', size: 15.5, onTap: () => openPlace(_place!)), top: 2)),
+            ],
+          ),
+          TkFormGroup(
+            children: [TkKitField(label: 'A name for it', hint: 'Optional', child: TkTextBox(key: const ValueKey('place-label'), controller: _label, max: 200, voice: false, hint: 'Our gate, Mama’s shop'))],
+          ),
+          const TkQuiet('It is sent once, as it is now. Taskiem doesn’t follow where you go.'),
         ],
+      );
+    }
+    // The phone's settings where only they can change it; else another try.
+    final settings = problem == PlaceProblem.off || problem == PlaceProblem.refusedForever;
+    return TkAppLook(
+      child: TkSheet(
+        title: 'Send a place',
+        fit: true,
+        bareFooter: true,
+        footer: problem == null
+            ? null
+            : settings
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TkCta(label: 'Open Settings', semantics: 'Open your phone’s settings', waits: false, onTap: () => widget.finder.openSettings(problem)),
+                  TkMiddleWords('Try again', onTap: _find),
+                ],
+              )
+            : TkCta(label: 'Try again', waits: false, onTap: _find),
+        body: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          children: [
+            if (_busy) TkEmpty(mark: 'b-pin', ring: true, title: 'Finding where you are…', line: 'Your phone is asked once, now.'),
+            if (problem != null) Semantics(liveRegion: true, child: TkEmpty(mark: 'b-pin', ring: true, amber: true, title: 'Where you are is not known', line: placeProblemWords(problem))),
+          ],
+        ),
       ),
     );
   }

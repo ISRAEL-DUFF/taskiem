@@ -37,6 +37,9 @@ String dayWords(DateTime d, DateTime now) {
   return date;
 }
 
+/// [dayWords] inside a sentence: "Asked today", "Invited yesterday".
+String dayInWords(DateTime d, DateTime now) => switch (dayWords(d, now)) { 'Today' => 'today', 'Yesterday' => 'yesterday', final w => w };
+
 /// time.ts whenWords: "Today, 09:41".
 String whenWords(DateTime d, DateTime now) {
   final l = d.toLocal();

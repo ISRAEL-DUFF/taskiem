@@ -13,8 +13,12 @@ import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../kit/icon.dart';
-import '../kit/kit.dart';
+import '../kit/list.dart' show TkEmpty;
 import '../kit/mobile.dart';
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show TkWrong;
+import '../kit/open_settings.dart' show TkEndWords, TkMiddleWords, TkNotLoaded;
+import '../kit/page.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart' show fileSize;
@@ -33,7 +37,7 @@ String groupMediaWords(GroupMessage m) {
   return n.isEmpty ? 'File' : n;
 }
 
-String _icon(ChatAttachment a) => a.kind == 'voice' ? 'mic' : 'file';
+String _icon(ChatAttachment a) => a.kind == 'voice' ? 'b-mic' : (a.type.startsWith('video/') ? 'b-play' : 'b-file');
 
 /// The section on the group's info: the latest four, and "See all".
 class GroupMediaSection extends StatefulWidget {
@@ -65,7 +69,7 @@ class _GroupMediaSectionState extends State<GroupMediaSection> {
       seeAllLabel: 'See all media and files',
       children: [
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
           child: LayoutBuilder(
             builder: (context, box) {
               final side = (box.maxWidth - 3 * 8) / 4;
@@ -106,20 +110,20 @@ class GroupMediaTile extends StatelessWidget {
         listenable: files,
         builder: (context, _) {
           final f = files.of(doorFileMessage(id: m.id, mine: m.mine, a: a, at: m.createdAt));
-          return f == null ? ColoredBox(color: t.panel2) : Image.memory(f.bytes, fit: BoxFit.cover, gaplessPlayback: true);
+          return f == null ? ColoredBox(color: TkLook.of(context).soft) : Image.memory(f.bytes, fit: BoxFit.cover, gaplessPlayback: true);
         },
       );
     } else {
       inner = ColoredBox(
-        color: t.panel2,
+        color: TkLook.of(context).soft,
         child: Padding(
           padding: const EdgeInsets.all(6),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              TkIcon(_icon(a), size: 22, color: t.text),
+              TkIcon(_icon(a), size: 24, stroke: 1.8, color: TkLook.of(context).icon),
               const SizedBox(height: 4),
-              Text(groupMediaWords(m), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: tkText(size: 11.5, weight: 600, color: t.muted)),
+              Text(groupMediaWords(m), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: tkText(size: 12, weight: 550, color: t.text)),
             ],
           ),
         ),
@@ -198,31 +202,32 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final items = _items;
     final photos = [...?items?.where((m) => m.attachment!.kind == 'photo')];
     final rest = [...?items?.where((m) => m.attachment!.kind != 'photo')];
     final now = widget.data.now();
-    return TkScreen(
+    return TkPageScreen(
       title: 'Media and files',
       onRefresh: _reload,
       children: [
         if (items == null && !_failed) const TkSkeleton(rows: 3, label: 'Loading the media…'),
-        if (items == null && _failed) const TkSection(empty: 'The media can’t be read now. Pull to try again.'),
-        if (items != null && items.isEmpty) const TkSection(empty: 'No photos, voice notes or files yet.'),
+        if (items == null && _failed) TkNotLoaded('The media can’t be read now', why: 'Pull down to try again.', onTry: _reload),
+        if (items != null && items.isEmpty) const TkEmpty(mark: 'b-image', ring: true, title: 'Nothing here yet', line: 'No photos, voice notes or files yet.'),
         if (photos.isNotEmpty)
           TkSection(
             title: 'Photos',
             children: [
               Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
                 child: LayoutBuilder(
                   builder: (context, box) {
-                    final side = (box.maxWidth - 2 * 8) / 3;
+                    final side = (box.maxWidth - 2 * 6) / 3;
                     return Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                      spacing: 6,
+                      runSpacing: 6,
                       children: [for (final m in photos) GroupMediaTile(m: m, data: widget.data, side: side, onTap: () => widget.onJump(m.id))],
                     );
                   },
@@ -238,15 +243,17 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
               for (final m in rest)
                 TkListRow(
                   title: groupMediaWords(m),
-                  sub: [m.mine ? 'You' : m.sender, fileSize(m.attachment!.size), listTime(m.createdAt, now)].join(' · '),
+                  sub: '${m.mine ? 'You' : m.sender} · ${fileSize(m.attachment!.size)}',
                   icon: _icon(m.attachment!),
-                  square: m.attachment!.kind == 'voice' ? look.teal : look.blue,
-                  semanticsLabel: '${groupMediaWords(m)} from ${m.mine ? 'you' : m.sender}, open in the chat',
+                  trailing: TkEndWords(listTime(m.createdAt, now)),
+                  semanticsLabel: '${groupMediaWords(m)} from ${m.mine ? 'you' : m.sender}, ${listTime(m.createdAt, now)}, open in the chat',
                   onTap: () => widget.onJump(m.id),
                 ),
             ],
           ),
-        if (_more) Center(child: TkTextButton(label: _loading ? 'Loading…' : 'Show older', onTap: _loading ? null : _older)),
+        // The next page could not be read: said, and asked for again below.
+        if (items != null && _failed) const TkWrong('The older ones can’t be read now. Try again.'),
+        if (_more) TkMiddleWords(_loading ? 'Loading…' : 'Show older', onTap: _loading ? null : _older),
       ],
     );
   }

@@ -14,12 +14,15 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
+import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
-import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/open.dart' show TkInWords, TkOpen, tkMarkGround;
+import '../kit/open_chats.dart' show TkTakeOut;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, TkWrong, tkOnLine;
 import '../kit/open_settings.dart' show TkMeet, TkNotLoaded;
 import '../kit/page.dart';
 import '../kit/sheet.dart';
@@ -56,6 +59,15 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
   PickedFile? _photo;
   String? _error;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // What was wrong goes once it is put right.
+    _name.addListener(() {
+      if (_error != null && _name.text.trim().isNotEmpty) setState(() => _error = null);
+    });
+  }
 
   @override
   void dispose() {
@@ -95,7 +107,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
         }
       }
       if (!mounted) return;
-      if (r.added.isNotEmpty) await showGroupAdded(context, r.added, {for (final p in _people) p.id: p.name});
+      if (r.added.isNotEmpty) await showGroupAdded(context, widget.auth, r.added, _people);
       if (!mounted) return;
       Navigator.of(context).pop();
       unawaited(widget.openGroup(r.group.id));
@@ -105,57 +117,78 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  /// The photo beside the name typed large, the description, the people
+  /// (each taken out by its ×), and Make the group fixed at the foot.
+  Widget _page(BuildContext context) {
     final photo = _photo;
-    return TkScreen(
-      title: 'New group',
-      children: [
-        TkTopCard(
-          child: Column(
-            children: [
-              Semantics(
-                button: true,
-                label: photo == null ? 'Add a photo for the group' : 'Change the group’s photo',
-                child: GestureDetector(
-                  onTap: _busy ? null : _choosePhoto,
-                  child: photo != null
-                      ? ClipOval(child: Image.memory(photo.bytes, width: 88, height: 88, fit: BoxFit.cover, excludeFromSemantics: true))
-                      : TkSquare('b-camera', color: look.violet, size: 88),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(photo == null ? 'Add a photo' : 'Change the photo', style: tkText(size: 13, weight: 600, color: look.limeInk)),
-            ],
-          ),
-        ),
-        TkFormGroup(
+    final big = MediaQuery.textScalerOf(context).scale(10) > 15;
+    final face = Semantics(
+      button: true,
+      label: photo == null ? 'Add a photo for the group' : 'Change the group’s photo',
+      excludeSemantics: true,
+      onTap: _busy ? null : _choosePhoto,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _busy ? null : _choosePhoto,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: big ? CrossAxisAlignment.start : CrossAxisAlignment.center,
           children: [
-            TkKitField(label: 'Name', child: TkTextBox(key: const ValueKey('group-name'), controller: _name, max: 80)),
-            TkKitField(label: 'Description', hint: 'Optional: what the group is for', child: TkTextBox(controller: _about, lines: 3, max: 500)),
+            photo != null
+                ? ClipOval(child: Image.memory(photo.bytes, width: 76, height: 76, fit: BoxFit.cover, excludeFromSemantics: true))
+                : Container(
+                    width: 76,
+                    height: 76,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: tkMarkGround(context)),
+                    child: TkIcon('b-camera', size: 30, stroke: 1.8, color: TkLook.of(context).accent),
+                  ),
+            const SizedBox(height: 9),
+            Text(photo == null ? 'Add a photo' : 'Change it', style: tkText(size: 14, weight: 600, lineHeight: 1.3, color: TkLook.of(context).accent)),
           ],
         ),
+      ),
+    );
+    final name = TkKitField(label: 'Name', child: TkTextBox(key: const ValueKey('group-name'), controller: _name, max: 80, title: 27, hint: 'Its name'));
+    return TkPageScreen(
+      title: 'New group',
+      foot: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(_error!)),
+          TkCta(label: _busy ? 'Making the group…' : 'Make the group', onTap: _busy ? null : _make),
+        ],
+      ),
+      children: [
+        const SizedBox(height: 8),
+        tkOnLine(
+          big
+              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Align(alignment: Alignment.centerLeft, child: face), const SizedBox(height: 14), name])
+              : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [face, const SizedBox(width: 18), Expanded(child: name)]),
+        ),
+        const SizedBox(height: 14),
+        TkFormGroup(children: [TkKitField(label: 'Description', child: TkTextBox(controller: _about, lines: 3, max: 500, hint: 'What the group is for (optional)'))]),
         TkSection(
           title: _people.isEmpty ? 'People' : '${_people.length} ${_people.length == 1 ? 'person' : 'people'}',
+          inset: 66,
+          trailing: _people.isEmpty ? null : TkInWords(label: 'Add or remove', semantics: 'Add or remove people', size: 15, onTap: _busy ? null : _pick),
           children: [
-            TkListRow(title: _people.isEmpty ? 'Add people' : 'Add or remove people', sub: 'From your contacts and chats', icon: 'b-plus', square: look.teal, onTap: _busy ? null : _pick),
+            if (_people.isEmpty) TkListRow(title: 'Add people', sub: 'From your contacts and chats', icon: 'b-plus', trailing: const TkGoes(), onTap: _busy ? null : _pick),
             for (final p in _people)
               TkListRow(
                 title: p.name,
                 sub: p.contact ? 'In your contacts' : 'You chat with them',
-                face: PersonFace(name: p.name, transport: widget.auth.transport, photo: p.photo, size: 40),
-                trailing: TkSmallButton(label: 'Remove', semantics: 'Remove ${p.name}', onPressed: _busy ? null : () => setState(() => _people = [..._people.where((x) => x.id != p.id)])),
+                face: PersonFace(name: p.name, transport: widget.auth.transport, photo: p.photo, size: 46),
+                merge: false,
+                trailing: TkTakeOut(semantics: 'Remove ${p.name}', onTap: _busy ? null : () => setState(() => _people = [..._people.where((x) => x.id != p.id)])),
               ),
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('People you have as contacts are added if their settings let you; anyone else gets an invite in their Requests. A group holds $groupMost people.', style: tkHint(t)),
-        ),
-        if (_error != null) TkErrorBox(_error!),
-        TkCta(label: _busy ? 'Making the group…' : 'Make the group', icon: 'b-people', onTap: _busy ? null : _make),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(groupKeptWords, style: tkText(size: 12.5, lineHeight: 1.4, color: t.muted))),
+        const TkQuiet('People you have as contacts are added if their settings let you; anyone else gets an invite in their Requests. A group holds $groupMost people.'),
+        const ChatsKeptRow(title: 'How groups are kept', words: groupKeptWords),
       ],
     );
   }

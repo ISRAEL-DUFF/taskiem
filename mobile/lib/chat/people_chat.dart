@@ -33,12 +33,15 @@ import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_chats.dart' show TkAgree;
+import '../kit/open_money.dart' show TkGoes, showTkOpenSheet;
+import '../kit/open_settings.dart' show TkMeet;
+import '../kit/page.dart';
 import '../kit/modal.dart';
 import '../kit/polling.dart';
-import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
 import 'cards.dart' show CardButton, cardDecoration, chatCardColor, onChatCard;
 import 'composer.dart';
@@ -1717,7 +1720,7 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
   PeopleChatData get d => widget.data;
 
   Future<void> _rename(PersonCard p) async {
-    final name = await askContactName(context, initial: p.contactName is String ? p.contactName as String : '', theirs: p.name);
+    final name = await askContactName(context, initial: p.contactName is String ? p.contactName as String : '', theirs: p.name, open: true);
     if (name == null || !mounted) return;
     try {
       await d.api.renameContact(person: p.id, body: RenameContactRequest(name: name.isEmpty ? null : name));
@@ -1729,9 +1732,10 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     return ListenableBuilder(
       listenable: d,
       builder: (context, _) {
@@ -1740,50 +1744,42 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
         final seen = lastSeenWords(p, d.now());
         final phone = c?.phone is String && (c!.phone as String).isNotEmpty ? c.phone as String : null;
         final own = p?.contactName is String && (p!.contactName as String).isNotEmpty;
-        return TkScreen(
-          title: d.name,
+        final under = tkText(size: 16, lineHeight: 1.45, color: t.muted);
+        return TkPageScreen(
+          title: 'Contact info',
+          onRefresh: d.refresh,
           children: [
-            TkPanel(
-              padding: const EdgeInsets.all(20),
+            TkMeet(
+              top: 12,
+              face: PersonFace(name: d.name, transport: d.auth.transport, photo: p?.photo, size: 104, letterSize: 34),
+              name: d.name,
+              line: c?.gone == true ? deletedAccount : (c?.suspended == true ? suspendedWords : seen ?? ''),
               children: [
-                Column(
-                  children: [
-                    PersonFace(name: d.name, transport: d.auth.transport, photo: p?.photo, size: 96, letterSize: 32),
-                    const SizedBox(height: 12),
-                    Semantics(header: true, child: Text(d.name, textAlign: TextAlign.center, style: tkDisplay(size: 22, color: t.text))),
-                    if (own && p.name != d.name) Text('Their name: ${p.name}', style: tkHint(t)),
-                    if (c?.gone == true)
-                      Text(deletedAccount, style: tkHint(t))
-                    else if (c?.suspended == true)
-                      Text(suspendedWords, textAlign: TextAlign.center, style: tkHint(t))
-                    else if (seen != null)
-                      Text(seen, style: tkHint(t)),
-                    if (phone != null) ...[const SizedBox(height: 4), Text(showPhone(phone), style: tkText(size: 15, weight: 500, color: t.text))],
-                  ],
-                ),
+                if (own && p.name != d.name) Text('Their name: ${p.name}', textAlign: TextAlign.center, style: under),
+                if (phone != null) Text(showPhone(phone), textAlign: TextAlign.center, style: under),
               ],
             ),
-            if (p != null && c?.gone != true)
-              TkSection(
-                inset: 56,
-                children: [
+            TkSection(
+              inset: 56,
+              children: [
+                if (p != null && c?.gone != true)
                   if (p.inContacts)
-                    TkListRow(title: own ? 'Rename' : 'Give them a name', sub: 'Only you see the name you give them', icon: 'b-people', square: look.teal, onTap: () => _rename(p))
+                    TkListRow(title: own ? 'Rename' : 'Give them a name', sub: 'Only you see the name you give them', icon: 'b-people', trailing: const TkGoes(), onTap: () => _rename(p))
                   else
-                    TkListRow(title: 'Not in your contacts', sub: p.theyAddedYou ? 'They have you in theirs' : 'Accepting a chat adds them', icon: 'b-people', square: look.teal),
-                ],
-              ),
-            // How chats are kept: a row, the words a tap away.
-            const ChatsKeptRow(title: 'How your chats are kept', words: peopleKeptWords),
+                    TkListRow(title: 'Not in your contacts', sub: p.theyAddedYou ? 'They have you in theirs' : 'Accepting a chat adds them', icon: 'b-people'),
+                // How chats are kept: the words a tap away.
+                const ChatsKeptRow(title: 'How your chats are kept', words: peopleKeptWords, bare: true),
+              ],
+            ),
             if (c != null && !c.gone)
-              TkSection(
+              TkPanel(
                 inset: 56,
                 children: [
                   if (!c.blocked)
-                    TkListRow(title: 'Block ${d.name}', icon: 'b-x-ring', square: look.red, onTap: widget.onBlock)
+                    TkListRow(title: 'Block ${d.name}', titleLines: 2, icon: 'b-x-ring', danger: true, onTap: widget.onBlock)
                   else if (widget.onUnblock != null)
-                    TkListRow(title: 'Unblock ${d.name}', sub: 'They can message you again', icon: 'b-x-ring', square: look.teal, onTap: widget.onUnblock),
-                  TkListRow(title: 'Report ${d.name}', sub: 'Last 20 messages go to moderators', icon: 'b-alert', square: look.red, onTap: widget.onReport),
+                    TkListRow(title: 'Unblock ${d.name}', titleLines: 2, sub: 'They can message you again', icon: 'b-x-ring', onTap: widget.onUnblock),
+                  TkListRow(title: 'Report ${d.name}', titleLines: 2, sub: 'Last 20 messages go to moderators', icon: 'b-alert', danger: true, onTap: widget.onReport),
                 ],
               ),
           ],
@@ -1802,7 +1798,7 @@ typedef PeopleReportAnswer = ({PeopleReport report, bool block});
 /// messages of this chat to Taskiem's moderators; with [block], they are
 /// blocked too (Block and report).
 Future<PeopleReportAnswer?> showPeopleReport(BuildContext context, {required String name, bool block = true}) =>
-    showTkSheet<PeopleReportAnswer>(context, (_) => TkAppLook(child: _ReportSheet(name: name, block: block)));
+    showTkOpenSheet<PeopleReportAnswer>(context, (_) => _ReportSheet(name: name, block: block));
 
 class _ReportSheet extends StatefulWidget {
   const _ReportSheet({required this.name, required this.block});
@@ -1835,33 +1831,27 @@ class _ReportSheetState extends State<_ReportSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    // As the group's report (group_info.dart): a form sheet, each choice a
-    // row with the app's tick.
-    Widget tick(String words, bool on, VoidCallback onTap, {bool checkbox = true}) => Semantics(
-          checked: checkbox ? on : null,
-          selected: checkbox ? null : on,
-          child: TkListRow(title: words, titleLines: 3, leading: TkCheckbox(checked: on), onTap: onTap),
-        );
-    return TkFormSheet(
-      title: widget.block ? 'Block and report ${widget.name}' : 'Report ${widget.name}',
-      crumb: 'Taskiem’s moderators read it',
-      action: _block ? 'Block and report' : 'Send report',
-      onAction: _send,
-      children: [
-        TkFormGroup(
-          title: 'Why',
-          children: [for (final (k, words) in peopleReportReasons) tick(words, _reason == k, () => setState(() => _reason = k), checkbox: false)],
-        ),
-        TkFormGroup(children: [TkKitField(label: 'What happened', hint: 'Optional', child: TkTextBox(controller: _note, lines: 3, max: 1000))]),
-        TkFormGroup(
-          children: [
-            tick('Send the last 20 messages of this chat, with their photos and files, to Taskiem’s moderators', _consent, () => setState(() => _consent = !_consent)),
-            tick('Block ${widget.name} too', _block, () => setState(() => _block = !_block)),
-          ],
-        ),
-        if (_error != null) TkErrorBox(_error!),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => TkFormSheet(
+    title: widget.block ? 'Block and report ${widget.name}' : 'Report ${widget.name}',
+    crumb: 'Taskiem’s moderators read it',
+    action: _block ? 'Block and report' : 'Send report',
+    danger: true,
+    fit: true,
+    onAction: _send,
+    second: 'Cancel',
+    onSecond: () => Navigator.of(context).pop(),
+    secondUnder: true,
+    wrong: _error,
+    children: [
+      PeopleReportFields(
+        reason: _reason,
+        onReason: (r) => setState(() => (_reason = r, _error = null)),
+        note: _note,
+        agree: 'Send the last 20 messages of this chat, with their photos and files, to Taskiem’s moderators',
+        agreed: _consent,
+        onAgree: () => setState(() => (_consent = !_consent, _error = null)),
+        more: [TkAgree('Block ${widget.name} too', on: _block, onTap: () => setState(() => _block = !_block))],
+      ),
+    ],
+  );
 }

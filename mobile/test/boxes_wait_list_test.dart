@@ -71,6 +71,9 @@ const _helpers = {
   // A saved thing's Note (`savedNoteField`): drawn in the TkFormSheets of
   // saved_accounts, saved_kinds and saved_files.
   'saved_one.dart': {'SavedNameBox'},
+  // Why someone or a group is reported: drawn in the report sheets'
+  // TkFormSheets (people_chat.dart, group_info.dart).
+  'people.dart': {'PeopleReportFields'},
 };
 
 final _waits = RegExp(r'TkCta\(|TkFormSheet\(|TkToolForm\(|TkModalForm\(|TkBoxesWait\(');

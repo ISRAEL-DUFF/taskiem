@@ -156,7 +156,7 @@ class TkStageBar extends StatelessWidget {
           LayoutBuilder(
             builder: (context, box) {
               // A word longer than its part would break inside itself.
-              final slot = box.maxWidth / n;
+              final slot = box.maxWidth / n - (open ? 7 : 0);
               bool fits(int i) => stages[i].label.split(' ').every((w) {
                 final p = TextPainter(text: TextSpan(text: w, style: word(i)), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
                 final ok = p.width <= slot;
@@ -176,10 +176,14 @@ class TkStageBar extends StatelessWidget {
                 children: [
                   for (var i = 0; i < n; i++)
                     Expanded(
-                      child: Text(
-                        stages[i].label,
-                        textAlign: i == 0 || open ? TextAlign.left : (i == n - 1 ? TextAlign.right : TextAlign.center),
-                        style: word(i),
+                      child: Padding(
+                        // Never touching the next one's words.
+                        padding: EdgeInsets.only(right: open && i < n - 1 ? 7 : 0),
+                        child: Text(
+                          stages[i].label,
+                          textAlign: i == 0 || open ? TextAlign.left : (i == n - 1 ? TextAlign.right : TextAlign.center),
+                          style: word(i),
+                        ),
                       ),
                     ),
                 ],

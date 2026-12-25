@@ -372,7 +372,7 @@ class TkEmpty extends StatelessWidget {
     return [TextSpan(text: line!.substring(0, i)), TextSpan(text: at, style: tkStandOut(TkLook.of(context).accent)), TextSpan(text: line!.substring(i + at.length))];
   }
 
-  const TkEmpty({super.key, this.icon = 'info', required this.title, this.line, this.action, this.calm = false, this.mark, this.ring = false, this.at = '', this.amber = false});
+  const TkEmpty({super.key, this.icon = 'info', required this.title, this.line, this.action, this.calm = false, this.mark, this.ring = false, this.at = '', this.amber = false, this.red = false});
   final String icon;
 
   /// The open look: words of [line] in the accent (the @name it is about).
@@ -386,6 +386,9 @@ class TkEmpty extends StatelessWidget {
 
   /// With [ring]: amber, for what could not be read.
   final bool amber;
+
+  /// With [ring]: red, for what was stopped.
+  final bool red;
 
   /// A grey round with a grey icon, as the calm look's rows (Chats with
   /// nothing yet), not the green square.
@@ -405,7 +408,7 @@ class TkEmpty extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (mark != null && ring) Padding(padding: const EdgeInsets.only(bottom: 16), child: TkMark(mark!, duo: true, ink: amber ? TkLook.of(context).orangeInk : TkLook.of(context).accent, ground: amber ? tkAmberGround(context) : tkMarkGround(context))) else if (mark != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: ExcludeSemantics(child: TkIcon(mark!, size: 50, stroke: 1.6, duo: true, color: TkLook.of(context).accent))),
+            if (mark != null && ring) Padding(padding: const EdgeInsets.only(bottom: 16), child: TkMark(mark!, duo: true, ink: red ? TkLook.of(context).redInk : amber ? TkLook.of(context).orangeInk : TkLook.of(context).accent, ground: red ? TkLook.of(context).red.withValues(alpha: 0.14) : amber ? tkAmberGround(context) : tkMarkGround(context))) else if (mark != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: ExcludeSemantics(child: TkIcon(mark!, size: 50, stroke: 1.6, duo: true, color: TkLook.of(context).accent))),
             Text(title, textAlign: TextAlign.center, style: tkOpenType(title, size: 24, color: t.text)),
             if (line != null) ...[const SizedBox(height: 7), Text.rich(TextSpan(children: _words(context)), textAlign: TextAlign.center, style: tkText(size: 16, lineHeight: 1.45, color: t.muted))],
             if (action != null) ...[const SizedBox(height: 16), action!],

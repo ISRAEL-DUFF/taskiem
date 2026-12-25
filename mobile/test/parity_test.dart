@@ -486,7 +486,7 @@ final screens = <String, Screen>{
       await _loaded(t);
       await t.tap(find.bySemanticsLabel('Search this conversation'));
       await t.pumpAndSettle();
-      await t.tap(find.bySemanticsLabel('Search by date'));
+      await t.tap(find.text('Go to a day'));
       await t.pumpAndSettle();
     },
   ),
@@ -587,6 +587,8 @@ const appsOwnLook = {
   'chats', 'chats-customers', 'chats-search', 'chats-starred', 'customer-chidi',
   // Signing in, as drawn (docs/spec/mobile-app-look.md, "Signing in").
   'sign-in', 'sign-in-chat', 'sign-in-chat-code', 'sign-in-wrong', 'sign-up',
+  // Searching a chat, in the open look (docs/spec/mobile-app-look.md).
+  'chat-search', 'chat-calendar',
   // Find a business, as drawn (docs/spec/mobile-app-look.md).
   'explore', 'explore-search', 'explore-start',
 };

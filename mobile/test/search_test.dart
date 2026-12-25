@@ -15,6 +15,7 @@ import 'package:taskiem/chat/words.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 const _link = '3af349e2-b776-4306-bdb8-10df59687c55';
@@ -87,7 +88,8 @@ void main() {
     await _settle(t);
     expect(asked, ['q=tomato']);
     expect(find.text('Funke'), findsOneWidget);
-    expect(find.text('11/4/26'), findsOneWidget);
+    expect(find.text('2 messages found'), findsOneWidget);
+    await looks(t, 'chat-search');
     await t.tap(find.text('Funke'));
     await _settle(t);
     expect(find.text('Search messages'), findsNothing, reason: 'closed to show it');
@@ -101,7 +103,7 @@ void main() {
     await t.enterText(find.byType(EditableText).last, 'tomato');
     await t.pump(const Duration(milliseconds: 300));
     await _settle(t);
-    await t.tap(find.text('11/4/26'));
+    await t.tap(find.textContaining('4 Nov'));
     await _settle(t);
     expect(asked.last, 'around=$_older&limit=50');
     expect(data.messages!.single.id, _older);
@@ -111,7 +113,7 @@ void main() {
 
   testWidgets('a day: its first message; a day with none says so', (t) async {
     final (_, asked) = await open(t);
-    await t.tap(find.bySemanticsLabel('Search by date'));
+    await t.tap(find.text('Go to a day'));
     await t.pumpAndSettle();
     expect(find.text('November 2026'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Thursday 12 November 2026'), warnIfMissed: false);
@@ -128,11 +130,13 @@ void main() {
     await _settle(t);
     expect(asked.single, 'after=${DateTime(2026, 11, 10).subtract(const Duration(milliseconds: 1)).toUtc().toIso8601String()}&limit=1');
     expect(find.text('No messages on or after that day.'), findsOneWidget);
+    expect(find.text('November 2026'), findsOneWidget, reason: 'the calendar stays, for another day');
+    await looks(t, 'chat-go-to-a-day');
   });
 
   testWidgets('Back closes the calendar first, then the search', (t) async {
     await open(t);
-    await t.tap(find.bySemanticsLabel('Search by date'));
+    await t.tap(find.text('Go to a day'));
     await t.pumpAndSettle();
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();

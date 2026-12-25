@@ -1,9 +1,10 @@
 // Ordering together (docs/spec/people-chatting.md §10.3, §11 A and C;
 // people-chatting-5b.md C with the founder's C1, C2 and C3), in the app's
-// own look (docs/spec/mobile-app-look.md): "Order together" from the + of
-// a people chat or a group starts a shared basket from one business; its
-// card opens the basket's sheet: who wants what, your own items from the
-// business's shop (through the basket door), the holder's controls
+// open look (docs/spec/mobile-app-look.md, "The Chats pages"): "Order
+// together" from the + of a people chat or a group starts a shared basket
+// from one business; its card opens the basket's page: the total and what
+// you may do now on the green, who wants what, your own items from the
+// business's shop (a page, through the basket door), the holder's controls
 // (pick-up or delivery and the area, close, reopen, hand on, cancel,
 // place with who pays), and once placed the order as it moves, each one's
 // share, paying it and the "Your share" cards. Taskiem moves no money
@@ -11,24 +12,31 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart';
-import '../kit/forms.dart' show TkStepper;
+import '../kit/forms.dart' show FormProblem, TkStepper;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/open_pay.dart' show TkPineQuietCta;
+import '../kit/open_settings.dart' show TkMiddleWords, TkNotLoaded, TkPickRow;
+import '../kit/page.dart';
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'checkout_look.dart';
+import 'door.dart' show BusinessFace;
 import 'groups.dart' show pickOneOf;
 import 'my_chat.dart' show sayFailure;
 import 'people_live.dart';
@@ -53,10 +61,10 @@ String basketHolderWords(Basket b) {
 }
 
 /// A member's share: "₦4,833.33: items ₦4,500 and delivery ₦333.33".
-String basketShareWords(BasketShare s) => [
-  '${naira(s.amountKobo)}: items ${naira(s.itemsKobo)}',
-  if (s.deliveryKobo > 0) 'delivery ${naira(s.deliveryKobo)}',
-].join(' and ');
+String basketShareWords(BasketShare s) => '${naira(s.amountKobo)}: ${basketShareParts(s)}';
+
+/// What a share is made of: "items ₦4,500 and delivery ₦333.33".
+String basketShareParts(BasketShare s) => ['items ${naira(s.itemsKobo)}', if (s.deliveryKobo > 0) 'delivery ${naira(s.deliveryKobo)}'].join(' and ');
 
 /// Who pays, said as the placer chooses (C2).
 String basketPayNote(bool each, String business) => each
@@ -124,7 +132,7 @@ List<BasketPick> basketPicks(List<ShopItem> items) => [
 
 /// "Order together from…": a business the person chats with; null when put
 /// away.
-Future<String?> pickTogetherBusiness(BuildContext context, Auth auth) => showTkSheet<String>(context, (_) => _TogetherPicker(auth: auth));
+Future<String?> pickTogetherBusiness(BuildContext context, Auth auth) => showTkOpenSheet<String>(context, (_) => _TogetherPicker(auth: auth));
 
 class _TogetherPicker extends StatefulWidget {
   const _TogetherPicker({required this.auth});
@@ -155,24 +163,25 @@ class _TogetherPickerState extends State<_TogetherPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final chats = _chats;
     return TkAppLook(
       child: TkSheet(
         title: 'Order together from…',
         crumb: 'A shared basket: each adds their own',
+        fit: true,
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          shrinkWrap: true,
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 18 + MediaQuery.paddingOf(context).bottom),
           children: [
-            if (_error != null) TkErrorBox(_error!),
+            if (_error != null) TkWrong(_error!),
             if (chats == null && _error == null) const TkLoading(label: 'Loading your businesses…'),
-            if (chats != null && chats.isEmpty) const TkPanel(children: [TkEmpty(icon: 'b-store', title: 'No businesses yet', line: 'Businesses you chat with show here.')]),
+            if (chats != null && chats.isEmpty) const TkEmpty(mark: 'b-store', ring: true, title: 'No businesses yet', line: 'Businesses you chat with show here.'),
             if (chats != null && chats.isNotEmpty)
-              TkSection(
-                inset: 56,
+              TkPanel(
+                inset: 66,
                 children: [
                   for (final c in chats)
-                    TkListRow(title: c.name, sub: 'Order together', icon: 'b-store', square: look.orange, onTap: () => Navigator.of(context).pop(c.business)),
+                    TkListRow(title: c.name, titleLines: 2, face: BusinessFace(name: c.name, urls: c.photo?.urls, size: 46), trailing: const TkGoes(), onTap: () => Navigator.of(context).pop(c.business)),
                 ],
               ),
           ],
@@ -197,15 +206,13 @@ Future<bool> startBasket(BuildContext context, Auth auth, {String? groupId, Stri
   }
 }
 
-// --- the basket's sheet ---
+// --- the basket's page ---
 
-/// The basket [id]'s sheet.
-Future<void> showBasket(BuildContext context, Auth auth, String id) => showTkSheet<void>(context, (_) => BasketSheet(auth: auth, id: id));
+/// The basket [id]'s page.
+Future<void> showBasket(BuildContext context, Auth auth, String id) => tkPush<void>(context, BasketScreen(auth: auth, id: id));
 
-enum _Step { basket, shop, place, account }
-
-class BasketSheet extends StatefulWidget {
-  const BasketSheet({super.key, required this.auth, required this.id, this.every = const Duration(seconds: 8)});
+class BasketScreen extends StatefulWidget {
+  const BasketScreen({super.key, required this.auth, required this.id, this.every = const Duration(seconds: 8)});
   final Auth auth;
   final String id;
 
@@ -213,14 +220,14 @@ class BasketSheet extends StatefulWidget {
   final Duration every;
 
   @override
-  State<BasketSheet> createState() => _BasketSheetState();
+  State<BasketScreen> createState() => _BasketScreenState();
 }
 
-class _BasketSheetState extends State<BasketSheet> {
-  Basket? _b;
+class _BasketScreenState extends State<BasketScreen> {
+  /// The basket as it is now, for this page and those opened from it.
+  final _now = ValueNotifier<Basket?>(null);
   String? _error;
   bool _busy = false;
-  _Step _step = _Step.basket;
   StreamSubscription<Basket>? _live;
   Timer? _poll;
 
@@ -232,7 +239,7 @@ class _BasketSheetState extends State<BasketSheet> {
     unawaited(_load());
     final live = PeopleLive.of(widget.auth);
     _live = live?.baskets.listen((b) {
-      if (b.id == widget.id && mounted) setState(() => _b = b);
+      if (b.id == widget.id && mounted) _now.value = b;
     });
     _poll = Timer.periodic(widget.every, (_) {
       if (!(live?.connected ?? false)) unawaited(_load());
@@ -243,15 +250,18 @@ class _BasketSheetState extends State<BasketSheet> {
   void dispose() {
     unawaited(_live?.cancel());
     _poll?.cancel();
+    _now.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     try {
       final b = await _api.getBasket(id: widget.id);
-      if (mounted) setState(() => (_b = b, _error = null));
+      if (!mounted) return;
+      _now.value = b;
+      if (_error != null) setState(() => _error = null);
     } on Object catch (e) {
-      if (mounted && _b == null) setState(() => _error = sayFailure(e));
+      if (mounted && _now.value == null) setState(() => _error = sayFailure(e));
     }
   }
 
@@ -261,7 +271,7 @@ class _BasketSheetState extends State<BasketSheet> {
     try {
       final b = await fn();
       if (!mounted) return;
-      setState(() => (_b = b, _step = _Step.basket));
+      _now.value = b;
       if (ok != null) showTkToast(context, ok);
     } on Object catch (e) {
       if (mounted) setState(() => _error = sayFailure(e));
@@ -285,142 +295,224 @@ class _BasketSheetState extends State<BasketSheet> {
 
   Future<void> _shareCards() async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() => (_busy = true, _error = null));
+    var ask = false;
     try {
       final r = await _api.sendBasketShareCards(id: widget.id, body: const SendBasketShareCardsRequest());
       if (!mounted) return;
-      setState(() => _b = r.basket);
+      _now.value = r.basket;
       showTkToast(context, r.sent.length == 1 ? 'Share card sent' : '${r.sent.length} share cards sent');
     } on ApiError catch (e) {
-      // No saved account: asked for here.
-      if (mounted) setState(() => e.status == 400 ? _step = _Step.account : _error = e.message);
+      // No saved account: asked for in a sheet.
+      ask = e.status == 400;
+      if (mounted && !ask) setState(() => _error = e.message);
     } on Object catch (e) {
       if (mounted) setState(() => _error = sayFailure(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (!ask || !mounted) return;
+    final b = await showTkOpenSheet<Basket>(context, (_) => _PayBackSheet(api: _api, id: widget.id));
+    if (b == null || !mounted) return;
+    _now.value = b;
+    showTkToast(context, 'Share cards sent');
+  }
+
+  /// A page of this basket's own (your items, placing it), as it is now.
+  Future<void> _step(Widget Function(ValueListenable<Basket?> now) page) async {
+    final b = await tkPush<Basket>(context, page(_now));
+    if (b != null && mounted) setState(() => (_now.value = b, _error = null));
   }
 
   @override
-  Widget build(BuildContext context) {
-    final b = _b;
-    return TkAppLook(
-      child: TkSheet(
-        title: b == null ? 'Order together' : 'Order together from ${b.business}',
-        onBack: _step == _Step.basket ? null : () => setState(() => _step = _Step.basket),
-        body: b == null
-            ? ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 16), children: [if (_error != null) TkErrorBox(_error!) else const TkLoading(label: 'Loading the basket…')])
-            : switch (_step) {
-                _Step.basket => _view(context, b),
-                _Step.shop => _MineStep(api: _api, basket: b, onDone: (nb) => setState(() => (_b = nb, _step = _Step.basket))),
-                _Step.place => _PlaceStep(api: _api, basket: b, onDone: (nb) => setState(() => (_b = nb, _step = _Step.basket))),
-                _Step.account => _AccountStep(api: _api, basket: b, onDone: (nb) => setState(() => (_b = nb, _step = _Step.basket))),
-              },
+  Widget build(BuildContext context) => TkOpen(
+    child: ValueListenableBuilder<Basket?>(
+      valueListenable: _now,
+      builder: (context, b, _) => b == null
+          ? TkPageScreen(
+              title: 'Order together',
+              children: [if (_error != null) TkNotLoaded('Couldn’t load this basket', why: _error!, onTry: _load) else const TkLoading(label: 'Loading the basket…')],
+            )
+          : TkPageScreen(title: 'Order together', hero: _top(b), onRefresh: _load, children: _view(context, b)),
+    ),
+  );
+
+  /// On the green: the business, the total, how the basket stands, who holds
+  /// it, and what you may do now.
+  Widget _top(Basket b) {
+    final can = BasketCan(b);
+    final (state, tone) = basketStateWords(b);
+    final o = b.order;
+    final holder = basketHolderWords(b);
+    final small = tkText(size: 14.5, lineHeight: 1.45, color: TkPine.soft);
+    final acts = <({String label, VoidCallback? onTap})>[
+      if (can.place) (label: 'Place the order', onTap: () => _step((now) => _PlacePage(api: _api, now: now))),
+      if (can.payMine) (label: 'Pay my share', onTap: _busy ? null : _pay),
+      if (can.payOrder) (label: 'Pay for the order', onTap: _busy ? null : _pay),
+      if (can.takeOver) (label: 'Take it over', onTap: _busy ? null : () => _do(() => _api.handBasket(id: b.id, body: HandBasketRequest(personId: b.youId)), 'You hold the basket')),
+      if (can.addMine) (label: b.people.any((p) => p.you) ? 'Change my items' : 'Add my items', onTap: () => _step((now) => _MinePage(api: _api, basket: b))),
+      if (can.close) (label: 'Close the basket', onTap: _busy ? null : () => _do(() => _api.closeBasket(id: b.id), 'Basket closed')),
+      if (can.reopen) (label: 'Reopen', onTap: _busy ? null : () => _do(() => _api.reopenBasket(id: b.id), 'Basket open again')),
+    ];
+    final sums = [
+      if (b.deliveryKobo > 0 || o != null) 'Items ${naira(b.itemsKobo)}',
+      if (b.deliveryKobo > 0) 'Delivery ${naira(b.deliveryKobo)}',
+      if (o != null) 'Paid ${naira(o.paidKobo)}',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 26),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MergeSemantics(
+            child: Row(
+              children: [
+                BusinessFace(name: b.business, size: 50),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(b.business, style: tkOpenType(b.business, size: 22, lineHeight: 1.2, color: TkPine.white)),
+                      Text(b.where == 'group' ? 'In this group' : 'Between the two of you', style: small),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(o?.totalKobo ?? b.totalKobo, style: tkOpenFigure(size: 46, color: TkPine.white))),
+          const SizedBox(height: 2),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              state,
+              style: tkText(size: 15.5, weight: 600, lineHeight: 1.4, color: switch (tone) { CardTone.warn => tkLookOpenPine.orangeInk, CardTone.danger => tkLookOpenPine.redInk, _ => tkLookOpenPine.limeInk }),
+            ),
+          ),
+          if (sums.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(sums, style: small)),
+          if (holder.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.only(top: 16),
+              padding: const EdgeInsets.only(top: 14),
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: TkPine.white.withValues(alpha: 0.14)))),
+              child: Text(holder, style: small.copyWith(color: TkPine.white.withValues(alpha: 0.8))),
+            ),
+          if (acts.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 20), child: _TwoActs(acts)),
+        ],
       ),
     );
   }
 
-  Widget _view(BuildContext context, Basket b) {
+  List<Widget> _view(BuildContext context, Basket b) {
+    final can = BasketCan(b);
+    final look = TkLook.of(context);
+    final o = b.order;
+    return [
+      if (_error != null) TkWrong(_error!),
+      if (b.problems.isNotEmpty && b.state != 'placed')
+        TkCallout(leading: TkIcon('b-alert', size: 23, stroke: 1.8, color: look.orangeInk), color: look.orange, title: 'Before it can be placed', sub: b.problems.join('\n'), subLines: 8),
+      if (o != null)
+        TkSection(
+          title: 'The order',
+          inset: 56,
+          children: [
+            TkListRow(title: 'Order ${o.reference}', sub: o.line, subLines: 2, icon: 'b-box', amountKobo: o.totalKobo),
+            TkListRow(
+              title: switch (o.paymentState) {
+                'paid' => 'Paid',
+                'part_paid' => 'Part paid',
+                _ => 'Not paid yet',
+              },
+              sub: '${naira(o.paidKobo)} paid · ${naira(o.leftKobo)} left',
+              subLines: 2,
+              icon: 'b-money',
+            ),
+            if (o.delivery != null) TkListRow(title: 'Delivery', sub: o.delivery!.line, subLines: 2, icon: 'b-bike'),
+          ],
+        ),
+      if (b.people.isEmpty)
+        TkEmpty(mark: 'b-bag', ring: true, title: 'Nothing in it yet', line: b.state == 'open' ? 'Add what you want from ${b.business}.' : null)
+      else
+        TkSection(
+          title: 'Who wants what',
+          count: b.people.length,
+          inset: 66,
+          children: [for (final p in b.people) _personRow(context, b, p, pays: can.payFor.any((x) => x.personId == p.personId))],
+        ),
+      if (can.shareCards) TkMiddleWords('Send each their share', onTap: _busy ? null : _shareCards),
+      if (can.holder)
+        _HolderControls(
+          basket: b,
+          others: can.handTo,
+          busy: _busy,
+          onWay: (f, z) => _do(() => _api.putBasket(id: b.id, body: PutBasketRequest(fulfilment: f, zone: z))),
+          onPickupPlace: (id) => _do(() => _api.putBasket(id: b.id, body: PutBasketRequest(fulfilment: 'pickup', pickupPlaceId: id))),
+          onHand: (id) => _do(() => _api.handBasket(id: b.id, body: HandBasketRequest(personId: id)), 'Handed on'),
+          onCancel: () => _do(() => _api.cancelBasket(id: b.id), 'Basket cancelled'),
+        ),
+      TkQuiet('${b.business} sees one order from the one who places it, with a note of whose items are whose. It never sees this ${b.where == 'group' ? 'group' : 'chat'}. Taskiem moves no money between you.'),
+    ];
+  }
+
+  /// One person's items, each on its line, and their share once it is
+  /// placed; [pays]: you may pay it for them.
+  Widget _personRow(BuildContext context, Basket b, BasketPerson p, {required bool pays}) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final can = BasketCan(b);
-    final (state, _) = basketStateWords(b);
-    final o = b.order;
-    final holder = basketHolderWords(b);
-    final others = can.handTo;
-    final buttons = <Widget>[
-      if (can.addMine)
-        TkSmallButton(label: b.people.any((p) => p.you) ? 'Change my items' : 'Add my items', primary: true, onPressed: () => setState(() => _step = _Step.shop)),
-      if (can.close) TkSmallButton(label: 'Close the basket', onPressed: _busy ? null : () => _do(() => _api.closeBasket(id: b.id), 'Basket closed')),
-      if (can.reopen) TkSmallButton(label: 'Reopen', onPressed: _busy ? null : () => _do(() => _api.reopenBasket(id: b.id), 'Basket open again')),
-      if (can.place) TkSmallButton(label: 'Place the order', primary: true, onPressed: () => setState(() => _step = _Step.place)),
-      if (can.takeOver)
-        TkSmallButton(
-          label: 'Take it over',
-          onPressed: _busy ? null : () => _do(() => _api.handBasket(id: b.id, body: HandBasketRequest(personId: b.youId)), 'You hold the basket'),
-        ),
-      if (can.payMine) TkSmallButton(label: 'Pay my share', primary: true, onPressed: _busy ? null : _pay),
-      if (can.payOrder) TkSmallButton(label: 'Pay for the order', primary: true, onPressed: _busy ? null : _pay),
-      for (final p in can.payFor) TkSmallButton(label: 'Pay ${p.name}’s share', onPressed: _busy ? null : () => _pay(p.personId)),
-      if (can.shareCards) TkSmallButton(label: 'Send each their share', primary: true, onPressed: _busy ? null : _shareCards),
-    ];
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-      children: [
-        TkSummary(
-          label: b.where == 'group' ? 'In this group' : 'Between the two of you',
-          kobo: o?.totalKobo ?? b.totalKobo,
-          tag: state,
-          figures: [
-            (label: 'Items', value: naira(b.itemsKobo), dot: look.lime),
-            if (b.deliveryKobo > 0) (label: 'Delivery', value: naira(b.deliveryKobo), dot: look.teal),
-            if (o != null) (label: 'Paid', value: naira(o.paidKobo), dot: look.blue),
-          ],
-          foot: holder.isEmpty ? null : holder,
-        ),
-        const SizedBox(height: 12),
-        if (_error != null) TkErrorBox(_error!),
-        if (b.problems.isNotEmpty && b.state != 'placed')
-          TkCallout(leading: TkIcon('b-alert', size: 22, color: look.orange), color: look.orange, title: 'Before it can be placed', sub: b.problems.join('\n')),
-        if (o != null)
-          TkSection(
-            title: 'The order',
-            inset: 56,
-            children: [
-              TkListRow(title: 'Order ${o.reference}', sub: o.line, icon: 'b-box', square: look.blue, amountKobo: o.totalKobo),
-              TkListRow(
-                title: switch (o.paymentState) {
-                  'paid' => 'Paid',
-                  'part_paid' => 'Part paid',
-                  _ => 'Not paid yet',
-                },
-                sub: '${naira(o.paidKobo)} paid · ${naira(o.leftKobo)} left',
-                icon: 'b-money',
-                square: look.lime,
+    final s = p.share;
+    final line = tkText(size: 15, lineHeight: 1.45, color: t.muted);
+    return TkListRow(
+      title: p.name,
+      titleLines: 2,
+      face: TkFace(tkInitials(p.name), size: 46, name: p.name),
+      amountKobo: s?.amountKobo ?? p.itemsKobo,
+      under: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final l in p.lines)
+            Text.rich(
+              TextSpan(
+                text: '${l.quantity} × ${l.name} · ${naira(l.lineKobo)}',
+                children: [
+                  if (l.priceChanged) TextSpan(text: ' (was ${naira(l.addedPriceKobo * l.quantity)})', style: TextStyle(color: look.orangeInk)),
+                  if (!l.available) TextSpan(text: ' · not available now', style: TextStyle(color: look.redInk)),
+                ],
               ),
-              if (o.delivery != null) TkListRow(title: 'Delivery', sub: o.delivery!.line, icon: 'b-bike', square: look.violet),
-            ],
-          ),
-        if (b.people.isEmpty)
-          TkPanel(children: [TkEmpty(icon: 'b-bag', title: 'Nothing in it yet', line: 'Add what you want from ${b.business}.')])
-        else
-          TkSection(
-            title: 'Who wants what',
-            inset: 56,
-            children: [
-              for (final p in b.people)
-                TkListRow(
-                  title: p.name,
-                  letters: p.name,
-                  subLines: 6,
-                  sub: [
-                    for (final l in p.lines)
-                      '${l.quantity} × ${l.name} · ${naira(l.lineKobo)}${l.priceChanged ? ' (was ${naira(l.addedPriceKobo * l.quantity)})' : ''}${l.available ? '' : ' · not available now'}',
-                    if (p.share != null) 'Share: ${basketShareWords(p.share!)}${p.share!.paid ? ' · paid' : ''}${p.share!.refundDue ? ' · paid after the order closed: ${b.business} sends it back' : ''}${p.share!.cardSent ? ' · share card sent' : ''}',
-                  ].join('\n'),
-                  amountKobo: p.share?.amountKobo ?? p.itemsKobo,
-                ),
-            ],
-          ),
-        if (buttons.isNotEmpty) ...[const SizedBox(height: 12), TkButtonRow(buttons.take(2).toList()), for (final more in buttons.skip(2)) ...[const SizedBox(height: 8), more]],
-        if (can.holder) ...[
-          const SizedBox(height: 4),
-          _HolderControls(
-            basket: b,
-            others: others,
-            busy: _busy,
-            onWay: (f, z) => _do(() => _api.putBasket(id: b.id, body: PutBasketRequest(fulfilment: f, zone: z))),
-            onPickupPlace: (id) => _do(() => _api.putBasket(id: b.id, body: PutBasketRequest(fulfilment: 'pickup', pickupPlaceId: id))),
-            onHand: (id) => _do(() => _api.handBasket(id: b.id, body: HandBasketRequest(personId: id)), 'Handed on'),
-            onCancel: () => _do(() => _api.cancelBasket(id: b.id), 'Basket cancelled'),
-          ),
+              style: line,
+            ),
+          if (s != null) Text('Share: ${basketShareParts(s)}', style: line),
+          if (s?.paid ?? false) Text('Paid', style: line.merge(tkStandOut(look.on))),
+          if (s?.refundDue ?? false) Text('Paid after the order closed: ${b.business} sends it back', style: line.copyWith(color: look.orangeInk)),
+          if (s?.cardSent ?? false) Text('Share card sent', style: line),
         ],
-        const SizedBox(height: 14),
-        Text(
-          '${b.business} sees one order from the one who places it, with a note of whose items are whose. It never sees this ${b.where == 'group' ? 'group' : 'chat'}. Taskiem moves no money between you.',
-          style: tkHint(t),
-        ),
-      ],
+      ),
+      foot: pays ? TkInWords(label: 'Pay ${p.name}’s share', size: 15.5, onTap: _busy ? null : () => _pay(p.personId)) : null,
+    );
+  }
+}
+
+/// What may be done now, on the green: the first filled, one more beside it
+/// (under it where the words do not fit).
+class _TwoActs extends StatelessWidget {
+  const _TwoActs(this.acts);
+  final List<({String label, VoidCallback? onTap})> acts;
+
+  @override
+  Widget build(BuildContext context) {
+    final main = TkCta(label: acts.first.label, waits: false, onTap: acts.first.onTap);
+    final rest = [for (final a in acts.skip(1)) TkPineQuietCta(label: a.label, onTap: a.onTap)];
+    if (rest.isEmpty) return main;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final room = (box.maxWidth - 12) / 2 - 36;
+        final words = tkText(size: 16, weight: 700);
+        if (rest.length == 1 && acts.every((a) => tkWordsWide(context, a.label, words) <= room)) {
+          return Row(children: [Expanded(child: main), const SizedBox(width: 12), Expanded(child: rest.single)]);
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [main, for (final r in rest) Padding(padding: const EdgeInsets.only(top: 10), child: r)]);
+      },
     );
   }
 }
@@ -464,41 +556,45 @@ class _HolderControls extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (pickup && delivery) ...[
-          const CheckoutLabel('Pick-up or delivery', section: true),
-          // The switch: Delivery asks for the area first, as before.
-          CheckoutWays(
-            on: way,
-            padding: const EdgeInsets.only(bottom: 4),
-            onPick: (v) {
-              if (busy || (v == way && (v == 'pickup' || zone != null || shop!.zones.isEmpty))) return;
-              v == 'pickup' ? onWay('pickup', null) : _deliver(context);
-            },
-          ),
-        ] else if (pickup || delivery)
-          // One way offered: nothing to choose, said in a line (the server
-          // takes it as the basket's).
-          Padding(
-            padding: const EdgeInsets.only(top: 12, bottom: 4),
-            child: Text(pickup ? 'You pick it up from ${basket.business}.' : '${basket.business} delivers it.', style: tkFormNow(TkTheme.tokens(context))),
-          ),
-        if (way == 'delivery' && delivery && shop!.zones.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          TkPanel(
+        if (pickup || delivery)
+          TkSection(
+            title: 'Pick-up or delivery',
+            inset: 56,
             children: [
-              CheckoutAreaRow(
-                business: basket.business,
-                areas: shop.zones.length,
-                name: zone?.name,
-                feeKobo: zone?.feeKobo,
-                sub: 'Delivery area · shared equally',
-                onTap: busy ? null : () => _deliver(context),
-              ),
+              // One way offered: nothing to choose, said in a line (the
+              // server takes it as the basket's).
+              if (!pickup || !delivery)
+                TkListRow(title: pickup ? 'You pick it up from ${basket.business}.' : '${basket.business} delivers it.', titleLines: 3, icon: pickup ? 'b-bag' : 'b-bike'),
+              if ((pickup && delivery) || (way == 'delivery' && delivery && shop!.zones.isNotEmpty))
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // The switch: Delivery asks for the area first, as before.
+                    if (pickup && delivery)
+                      CheckoutWays(
+                        on: way,
+                        padding: const EdgeInsets.only(top: 2, bottom: 6),
+                        onPick: (v) {
+                          if (busy || (v == way && (v == 'pickup' || zone != null || shop!.zones.isEmpty))) return;
+                          v == 'pickup' ? onWay('pickup', null) : _deliver(context);
+                        },
+                      ),
+                    if (way == 'delivery' && delivery && shop!.zones.isNotEmpty)
+                      CheckoutAreaRow(
+                        business: basket.business,
+                        areas: shop.zones.length,
+                        name: zone?.name,
+                        feeKobo: zone?.feeKobo,
+                        sub: 'Delivery area · shared equally',
+                        onTap: busy ? null : () => _deliver(context),
+                      ),
+                  ],
+                ),
             ],
           ),
-        ],
         if (places.isNotEmpty) ...[
-          const CheckoutLabel('Pick up from', section: true),
+          const SizedBox(height: 14),
+          const TkSection(title: 'Pick up from'),
           CheckoutPlaces(
             places: [for (final p in places) (id: p.id, name: p.name, address: p.address ?? '', hours: p.hours?.toJson())],
             on: basket.pickupPlaceId,
@@ -506,32 +602,43 @@ class _HolderControls extends StatelessWidget {
           ),
         ],
         if (others.isNotEmpty) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           TkSection(
             title: 'Hand the basket to',
-            inset: 56,
-            children: [for (final p in others) TkListRow(title: p.name, letters: p.name, sub: 'They close it and place the order', onTap: busy ? null : () => onHand(p.personId))],
+            inset: 66,
+            children: [
+              for (final p in others)
+                TkListRow(
+                  title: p.name,
+                  titleLines: 2,
+                  face: TkFace(tkInitials(p.name), size: 46, name: p.name),
+                  sub: 'They close it and place the order',
+                  subLines: 2,
+                  trailing: const TkGoes(),
+                  onTap: busy ? null : () => onHand(p.personId),
+                ),
+            ],
           ),
         ],
-        const SizedBox(height: 12),
-        TkSmallButton(label: 'Cancel the basket', danger: true, onPressed: busy ? null : onCancel),
+        const SizedBox(height: 14),
+        TkPanel(children: [TkListRow(title: 'Cancel the basket', icon: 'b-x-ring', danger: true, onTap: busy ? null : onCancel)]),
       ],
     );
   }
 }
 
-/// Your own items, from the shop through the basket door.
-class _MineStep extends StatefulWidget {
-  const _MineStep({required this.api, required this.basket, required this.onDone});
+/// Your own items, from the shop through the basket door. Pops the basket
+/// as it is after.
+class _MinePage extends StatefulWidget {
+  const _MinePage({required this.api, required this.basket});
   final TaskiemApi api;
   final Basket basket;
-  final ValueChanged<Basket> onDone;
 
   @override
-  State<_MineStep> createState() => _MineStepState();
+  State<_MinePage> createState() => _MinePageState();
 }
 
-class _MineStepState extends State<_MineStep> {
+class _MinePageState extends State<_MinePage> {
   List<BasketPick>? _picks;
   final Map<String, int> _qty = {};
   String? _error;
@@ -552,7 +659,7 @@ class _MineStepState extends State<_MineStep> {
   Future<void> _load() async {
     try {
       final r = await widget.api.basketShop(id: widget.basket.id);
-      if (mounted) setState(() => _picks = basketPicks(r.items));
+      if (mounted) setState(() => (_picks = basketPicks(r.items), _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = sayFailure(e));
     }
@@ -565,75 +672,83 @@ class _MineStepState extends State<_MineStep> {
       final b = await widget.api.putMyBasketLines(id: widget.basket.id, body: PutMyBasketLinesRequest(lines: lines));
       if (!mounted) return;
       showTkToast(context, 'Your items are in the basket');
-      widget.onDone(b);
+      Navigator.of(context).pop(b);
     } on Object catch (e) {
       if (mounted) setState(() => (_error = sayFailure(e), _busy = false));
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final picks = _picks;
     final n = _qty.values.fold(0, (a, b) => a + b);
-    return Column(
+    return TkPageScreen(
+      title: '${widget.basket.business}’s items',
+      foot: picks == null
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(_error!)),
+                TkCta(label: n == 0 ? 'Take my items out' : 'Put my $n in the basket', onTap: _busy ? null : _save),
+              ],
+            ),
       children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+        if (picks == null) _error == null ? const TkLoading(label: 'Loading their shop…') : TkNotLoaded('Couldn’t load their shop', why: _error!, onTry: _load),
+        if (picks != null && picks.isEmpty) const TkEmpty(mark: 'b-bag', ring: true, title: 'Nothing to add', line: 'Their shop has nothing in it now.'),
+        if (picks != null && picks.isNotEmpty)
+          TkPanel(
+            inset: 4,
             children: [
-              if (_error != null) TkErrorBox(_error!),
-              if (picks == null && _error == null) const TkLoading(label: 'Loading their shop…'),
-              if (picks != null)
-                TkSection(
-                  title: '${widget.basket.business}’s items',
-                  inset: 56,
-                  children: [
-                    for (final p in picks)
-                      TkListRow(
-                        title: p.name,
-                        sub: [
-                          p.price == null ? 'Price on asking' : naira(p.price!),
-                          if (!p.available) 'Sold out' else if (p.choices) 'Choices: in their shop',
-                          if (p.fewLeft != null) 'Only ${p.fewLeft} left',
-                        ].join(' · '),
-                        icon: 'b-bag',
-                        square: look.orange,
-                        trailing: p.available && p.price != null && !p.choices
-                            ? TkStepper(label: 'How many ${p.name}', value: _qty[p.id] ?? 0, onChanged: (v) => setState(() => _qty[p.id] = v))
-                            : null,
-                      ),
-                  ],
+              for (final p in picks)
+                TkListRow(
+                  title: p.name,
+                  titleLines: 2,
+                  sub: [
+                    p.price == null ? 'Price on asking' : naira(p.price!),
+                    if (!p.available) 'Sold out' else if (p.choices) 'Choices: in their shop',
+                    if (p.fewLeft != null) 'Only ${p.fewLeft} left',
+                  ].join(' · '),
+                  subLines: 2,
+                  leading: const SizedBox.shrink(),
+                  quiet: !p.available,
+                  merge: false,
+                  trailing: p.available && p.price != null && !p.choices
+                      ? TkStepper(label: 'How many ${p.name}', what: p.name, value: _qty[p.id] ?? 0, onChanged: (v) => setState(() => _qty[p.id] = v))
+                      : null,
                 ),
             ],
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-          child: TkCta(label: n == 0 ? 'Take my items out' : 'Put my $n in the basket', onTap: _busy ? null : _save),
-        ),
       ],
     );
   }
 }
 
-/// Placing: who pays, where it goes, a note.
-class _PlaceStep extends StatefulWidget {
-  const _PlaceStep({required this.api, required this.basket, required this.onDone});
+/// Placing: who pays, where it goes, a note, and what it comes to. Pops the
+/// basket as it is after.
+class _PlacePage extends StatefulWidget {
+  const _PlacePage({required this.api, required this.now});
   final TaskiemApi api;
-  final Basket basket;
-  final ValueChanged<Basket> onDone;
+
+  /// The basket as it is now: the total sent is the total shown.
+  final ValueListenable<Basket?> now;
 
   @override
-  State<_PlaceStep> createState() => _PlaceStepState();
+  State<_PlacePage> createState() => _PlacePageState();
 }
 
-class _PlaceStepState extends State<_PlaceStep> {
+class _PlacePageState extends State<_PlacePage> {
   String _payment = 'all';
   final _address = TextEditingController();
   final _landmark = TextEditingController();
   final _note = TextEditingController();
   String? _error;
+
+  /// Asked to place it with nowhere to deliver to.
+  bool _nowhere = false;
   bool _busy = false;
 
   @override
@@ -645,21 +760,18 @@ class _PlaceStepState extends State<_PlaceStep> {
   }
 
   Future<void> _editAddress() async {
-    final r = await showTkSheet<TypedAddress>(
-      context,
-      (_) => TkAppLook(child: AddressSheet(address: _address.text, landmark: _landmark.text, landmarkMax: 300)),
-    );
+    final r = await showTkOpenSheet<TypedAddress>(context, (_) => TkAppLook(child: AddressSheet(address: _address.text, landmark: _landmark.text, landmarkMax: 300)));
     if (r == null || !mounted) return;
     setState(() {
       _address.text = r.address;
       _landmark.text = r.landmark;
       _error = null;
+      _nowhere = false;
     });
   }
 
-  Future<void> _place() async {
-    final b = widget.basket;
-    if (b.fulfilment == 'delivery' && _address.text.trim().isEmpty) return setState(() => _error = 'Write the address to deliver to.');
+  Future<void> _place(Basket b) async {
+    if (b.fulfilment == 'delivery' && _address.text.trim().isEmpty) return setState(() => _nowhere = true);
     setState(() => (_busy = true, _error = null));
     try {
       final r = await widget.api.placeBasket(
@@ -668,93 +780,84 @@ class _PlaceStepState extends State<_PlaceStep> {
       );
       if (!mounted) return;
       showTkToast(context, 'Order placed');
-      widget.onDone(r.basket);
+      Navigator.of(context).pop(r.basket);
     } on Object catch (e) {
       if (mounted) setState(() => (_error = sayFailure(e), _busy = false));
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: ValueListenableBuilder<Basket?>(valueListenable: widget.now, builder: (context, b, _) => _page(context, b!)));
+
+  Widget _page(BuildContext context, Basket b) {
     final t = TkTheme.tokens(context);
-    final b = widget.basket;
     final each = b.shop?.eachOffered ?? false;
-    final look = TkLook.of(context);
-    Widget choice(String value, String label, String sub) => TkListRow(
-      title: label,
-      sub: sub,
-      icon: value == 'all' ? 'b-money' : 'b-bag',
-      square: value == 'all' ? look.lime : look.orange,
-      status: _payment == value ? 'Chosen' : null,
-      statusTone: CardTone.lime,
-      semanticsLabel: '$label${_payment == value ? ', chosen' : ''}',
-      onTap: () => setState(() => _payment = value),
-    );
-    return Column(
+    final delivers = b.fulfilment == 'delivery';
+    Widget choice(String value, String label, String sub) => TkPickRow(title: label, sub: sub, on: _payment == value, ring: true, onTap: () => setState(() => _payment = value));
+    return TkPageScreen(
+      title: 'Place the order',
+      foot: TkCta(label: 'Place the order', onTap: _busy ? null : () => _place(b)),
       children: [
-        Expanded(
-          child: TkFormBody(
+        tkOnLine(Text('You place this as your own order with ${b.business}.', style: tkText(size: 16, lineHeight: 1.45, color: t.text))),
+        TkSection(
+          title: 'Who pays',
+          inset: 4,
+          children: [
+            choice('all', 'I’ll pay all', 'Then send each a “Your share” card'),
+            if (each) choice('each', 'Each pays their share', 'Their items and an equal part of the delivery'),
+          ],
+        ),
+        TkQuiet(basketPayNote(each, b.business)),
+        // Where it goes: the green row until it is typed in the address
+        // sheet, then the address with Change.
+        if (delivers)
+          TkSection(
+            title: 'Deliver to',
             children: [
-              Text('You place this as your own order with ${b.business}.', style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
-              TkSection(
-                title: 'Who pays',
-                inset: 56,
-                children: [
-                  choice('all', 'I’ll pay all', 'Then send each a “Your share” card'),
-                  if (each) choice('each', 'Each pays their share', 'Their items and an equal part of the delivery'),
-                ],
-              ),
-              Text(basketPayNote(each, b.business), style: tkHint(t)),
-              // Where it goes, as every checkout shows it (checkout_look.dart):
-              // the green row until it is typed in the address sheet, then
-              // the card with Change.
-              if (b.fulfilment == 'delivery')
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const CheckoutLabel('Deliver to', section: true),
-                    if (_address.text.trim().isEmpty)
-                      TkPanel(children: [CheckoutAddAddress(onTap: _busy ? null : _editAddress)])
-                    else
-                      CheckoutAddressCard(title: _address.text.trim(), sub: _landmark.text.trim(), onChange: _busy ? null : _editAddress),
-                  ],
+              if (_address.text.trim().isEmpty)
+                CheckoutAddAddress(onTap: _busy ? null : _editAddress)
+              else
+                TkListRow(
+                  title: _address.text.trim(),
+                  titleLines: 4,
+                  sub: _landmark.text.trim(),
+                  subLines: 3,
+                  icon: 'b-pin',
+                  merge: false,
+                  trailing: TkInWords(label: 'Change', semantics: 'Change the delivery address', size: 15.5, onTap: _busy ? null : _editAddress),
                 ),
-              TkKitField(label: 'A note for the business', hint: 'Optional', child: TkTextBox(controller: _note, max: 500)),
-              if (_error != null) TkErrorBox(_error!),
+              if (_nowhere) const TkWrong('Write the address to deliver to.'),
             ],
           ),
+        TkFormGroup(children: [TkKitField(label: 'A note for the business', child: TkTextBox(controller: _note, max: 500, hint: 'Optional'))]),
+        TkFactLines(
+          [
+            (words: 'Items', note: '', end: naira(b.itemsKobo)),
+            if (delivers && b.deliveryKobo > 0) (words: (b.zone ?? '').isEmpty ? 'Delivery' : 'Delivery to ${b.zone}', note: '', end: checkoutFee(b.deliveryKobo)),
+          ],
+          total: naira(b.totalKobo),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-          child: CheckoutFoot(
-            itemsKobo: b.itemsKobo,
-            area: b.fulfilment == 'delivery' && b.deliveryKobo > 0 ? (b.zone ?? '') : null,
-            feeKobo: b.deliveryKobo,
-            button: TkCta(label: 'Place the order', onTap: _busy ? null : _place),
-          ),
-        ),
+        if (_error != null) TkWrong(_error!),
       ],
     );
   }
 }
 
-/// The account the share cards ask to be paid to, when none is saved.
-class _AccountStep extends StatefulWidget {
-  const _AccountStep({required this.api, required this.basket, required this.onDone});
+/// The account the share cards ask to be paid to, when none is saved. Pops
+/// the basket as it is after.
+class _PayBackSheet extends StatefulWidget {
+  const _PayBackSheet({required this.api, required this.id});
   final TaskiemApi api;
-  final Basket basket;
-  final ValueChanged<Basket> onDone;
+  final String id;
 
   @override
-  State<_AccountStep> createState() => _AccountStepState();
+  State<_PayBackSheet> createState() => _PayBackSheetState();
 }
 
-class _AccountStepState extends State<_AccountStep> {
+class _PayBackSheetState extends State<_PayBackSheet> with TkSending {
   final _bank = TextEditingController();
   final _number = TextEditingController();
   final _name = TextEditingController();
-  String? _error;
-  bool _busy = false;
 
   @override
   void dispose() {
@@ -764,43 +867,35 @@ class _AccountStepState extends State<_AccountStep> {
     super.dispose();
   }
 
-  Future<void> _send() async {
+  Future<void> _send() => sending(() async {
     final number = _number.text.replaceAll(RegExp(r'\s'), '');
     if (_bank.text.trim().isEmpty || !RegExp(r'^\d{10}$').hasMatch(number) || _name.text.trim().isEmpty) {
-      return setState(() => _error = 'Write the bank, the 10-digit account number and the name on the account.');
+      throw FormProblem('Write the bank, the 10-digit account number and the name on the account.');
     }
-    setState(() => (_busy = true, _error = null));
-    try {
-      final r = await widget.api.sendBasketShareCards(
-        id: widget.basket.id,
-        body: SendBasketShareCardsRequest(payTo: PayoutAccount(bank: _bank.text.trim(), accountNumber: number, accountName: _name.text.trim())),
-      );
-      if (!mounted) return;
-      showTkToast(context, 'Share cards sent');
-      widget.onDone(r.basket);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = sayFailure(e), _busy = false));
-    }
-  }
+    final r = await widget.api.sendBasketShareCards(
+      id: widget.id,
+      body: SendBasketShareCardsRequest(payTo: PayoutAccount(bank: _bank.text.trim(), accountNumber: number, accountName: _name.text.trim())),
+    );
+    return r.basket;
+  });
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Column(
-      children: [
-        Expanded(
-          child: TkFormBody(
-            children: [
-              Text('Where should they pay you back? Taskiem moves no money: they pay with their bank app.', style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
-              TkKitField(label: 'Bank', child: TkTextBox(controller: _bank, hint: 'GTBank')),
-              TkKitField(label: 'Account number', child: TkTextBox(controller: _number, digits: 10)),
-              TkKitField(label: 'Name on the account', child: TkTextBox(controller: _name)),
-              if (_error != null) TkErrorBox(_error!),
-            ],
-          ),
-        ),
-        Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 14), child: TkCta(label: 'Send each their share', onTap: _busy ? null : _send)),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => TkFormSheet(
+    title: 'Where should they pay you back?',
+    crumb: 'Order together',
+    fit: true,
+    action: 'Send each their share',
+    onAction: busy ? null : _send,
+    wrong: error,
+    children: [
+      const TkQuiet('Taskiem moves no money: they pay with their bank app.'),
+      TkFormGroup(
+        children: [
+          TkKitField(label: 'Bank', child: TkTextBox(controller: _bank, hint: 'GTBank')),
+          TkKitField(label: 'Account number', child: TkTextBox(controller: _number, digits: 10, hint: '10 digits')),
+          TkKitField(label: 'Name on the account', child: TkTextBox(controller: _name, hint: 'As the bank has it')),
+        ],
+      ),
+    ],
+  );
 }

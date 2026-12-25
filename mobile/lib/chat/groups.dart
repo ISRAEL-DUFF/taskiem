@@ -23,7 +23,8 @@ import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
-import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet;
+import '../kit/open_pay.dart' show TkTaskRing;
 import '../kit/sheet.dart';
 import '../kit/sure.dart';
 import '../theme/look.dart';
@@ -31,7 +32,6 @@ import '../theme/theme.dart';
 import 'chat_pick.dart';
 import 'my_chat.dart' show sayFailure;
 import 'people.dart';
-import 'words.dart' show CardTone;
 
 /// Opens a group by its id ([focus]: at one of its messages).
 typedef OpenGroup = Future<void> Function(String groupId, {String? focus});
@@ -443,7 +443,7 @@ typedef GroupCandidate = ({String id, String name, Object? photo, bool contact})
 /// people ([except]: in it already; [most]: how many may be picked);
 /// null when put away.
 Future<List<GroupCandidate>?> pickGroupPeople(BuildContext context, Auth auth, {required String title, String action = 'Add', Set<String> except = const {}, int most = groupMost - 1, List<GroupCandidate> picked = const []}) =>
-    showTkSheet<List<GroupCandidate>>(context, (_) => _People(auth: auth, title: title, action: action, except: except, most: most, picked: picked));
+    showTkOpenSheet<List<GroupCandidate>>(context, (_) => _People(auth: auth, title: title, action: action, except: except, most: most, picked: picked));
 
 class _People extends StatefulWidget {
   const _People({required this.auth, required this.title, required this.action, required this.except, required this.most, required this.picked});
@@ -520,23 +520,33 @@ class _PeopleState extends State<_People> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final q = _q.text.trim().toLowerCase();
     final all = _all;
     final shown = all?.where((p) => q.isEmpty || p.name.toLowerCase().contains(q)).toList();
+    final none = all != null && all.isEmpty;
+    final n = _picked.length;
     return TkAppLook(
       child: TkSheet(
         title: widget.title,
-        crumb: _picked.isEmpty ? 'Your contacts and chats' : '${_picked.length} chosen',
-        footer: TkCta(label: _picked.isEmpty ? 'Choose people' : '${widget.action} (${_picked.length})', onTap: _picked.isEmpty ? null : () => Navigator.of(context).pop(_picked.values.toList())),
+        crumb: _picked.isEmpty ? 'Your contacts and chats' : '$n chosen',
+        bareFooter: true,
+        footer: none
+            ? TkCta(label: 'Close', waits: false, onTap: () => Navigator.of(context).pop())
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_error != null && all != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(_error!)),
+                  TkCta(label: n == 0 ? 'Choose people' : '${widget.action} $n ${n == 1 ? 'person' : 'people'}', waits: false, onTap: n == 0 ? null : () => Navigator.of(context).pop(_picked.values.toList())),
+                ],
+              ),
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
           children: [
-            TkSearchBox(controller: _q, hint: 'Search your contacts', margin: const EdgeInsets.only(bottom: 12), fill: TkLook.of(context).card),
-            if (_error != null) TkErrorBox(_error!),
+            if (!none) TkSearchBox(controller: _q, hint: 'Search your contacts', margin: const EdgeInsets.fromLTRB(4, 0, 4, 8)),
+            if (_error != null && all == null) TkWrong(_error!),
             if (all == null && _error == null) const TkLoading(label: 'Loading…'),
-            if (all != null && all.isEmpty)
-              const TkPanel(children: [TkEmpty(icon: 'b-people', title: 'No one to add yet', line: 'Add people to your contacts, or chat with them first.')]),
+            if (none) const TkEmpty(mark: 'b-people', ring: true, title: 'No one to add yet', line: 'Add people to your contacts, or chat with them first.'),
             if (shown != null && shown.isNotEmpty)
               TkPanel(
                 inset: 66,
@@ -547,19 +557,16 @@ class _PeopleState extends State<_People> {
                       child: TkListRow(
                         title: p.name,
                         sub: p.contact ? 'In your contacts' : 'You chat with them',
-                        leading: TkCheckbox(checked: _picked.containsKey(p.id)),
-                        face: PersonFace(name: p.name, transport: widget.auth.transport, photo: p.photo, size: 40),
+                        face: PersonFace(name: p.name, transport: widget.auth.transport, photo: p.photo, size: 46),
+                        trailing: TkTaskRing(done: _picked.containsKey(p.id)),
                         semanticsLabel: '${p.name}${_picked.containsKey(p.id) ? ', chosen' : ''}',
                         onTap: () => _toggle(p),
                       ),
                     ),
                 ],
               ),
-            if (all != null && all.isNotEmpty && shown!.isEmpty) Padding(padding: const EdgeInsets.all(8), child: Text('No one by that name.', style: tkHint(t))),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-              child: Text('People you have as contacts are added if their settings let you; anyone else gets an invite in their Requests.', style: tkHint(t)),
-            ),
+            if (!none && shown != null && shown.isEmpty) const TkQuiet('No one by that name.'),
+            if (!none) const TkQuiet('People you have as contacts are added if their settings let you; anyone else gets an invite in their Requests.'),
           ],
         ),
       ),
@@ -567,36 +574,46 @@ class _PeopleState extends State<_People> {
   }
 }
 
-/// How each add went, person by person, in the server's words alone.
-Future<void> showGroupAdded(BuildContext context, List<GroupAdded> added, Map<String, String> names) => showTkSheet<void>(
-  context,
-  (context) => TkAppLook(
+/// How each add went, person by person, in the server's words alone: their
+/// face, and at the row's end a tick (in it), an envelope (invited) or a ×.
+Future<void> showGroupAdded(BuildContext context, Auth auth, List<GroupAdded> added, List<GroupCandidate> people) => showTkOpenSheet<void>(context, (context) {
+  final by = {for (final p in people) p.id: p};
+  final look = TkLook.of(context);
+  final t = TkTheme.tokens(context);
+  return TkAppLook(
     child: TkSheet(
       title: groupAddedSummary(added),
-      footer: TkCta(label: 'Done', onTap: () => Navigator.of(context).pop()),
+      fit: true,
+      bareFooter: true,
+      footer: TkCta(label: 'Done', waits: false, onTap: () => Navigator.of(context).pop()),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
         children: [
           TkPanel(
+            inset: 66,
             children: [
               for (final a in added)
                 TkListRow(
-                  title: names[a.personId] ?? 'Someone',
+                  title: by[a.personId]?.name ?? 'Someone',
                   sub: groupAddedWords(a.state),
-                  icon: switch (a.state) {
-                    'added' || 'member' => 'b-check',
-                    'invited' => 'b-mail',
-                    _ => 'b-x',
-                  },
-                  tone: a.state == 'full' || a.state == 'unavailable' ? CardTone.warn : null,
+                  subLines: 2,
+                  face: PersonFace(name: by[a.personId]?.name ?? 'Someone', transport: auth.transport, photo: by[a.personId]?.photo, size: 46),
+                  trailing: ExcludeSemantics(
+                    child: switch (a.state) {
+                      'added' || 'member' => TkIcon('b-check', size: 22, stroke: 2.2, color: look.accent),
+                      'invited' => TkIcon('b-mail', size: 22, stroke: 1.8, color: look.orangeInk),
+                      _ => TkIcon('b-x', size: 22, stroke: 2, color: t.muted),
+                    },
+                  ),
                 ),
             ],
           ),
         ],
       ),
     ),
-  ),
-);
+  );
+});
 
 /// A small round mark before a group's name in lists (a group, not a
 /// person).

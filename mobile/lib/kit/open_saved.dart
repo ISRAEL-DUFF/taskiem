@@ -188,14 +188,14 @@ Future<String?> showTkGoRows(BuildContext context, {required String title, Strin
 
 /// What a page is, in its own words, a part to each paragraph: behind its
 /// three dots (`TkPageScreen(menu: [('About this page', …)])`).
-Future<void> showTkAboutWords(BuildContext context, {required String title, required List<String> words}) => showTkOpenSheet<void>(
+Future<void> showTkAboutWords(BuildContext context, {required String title, required List<String> words, String done = 'Got it'}) => showTkOpenSheet<void>(
   context,
   (context) => TkAppLook(
     child: TkSheet(
       title: title,
       fit: true,
       bareFooter: true,
-      footer: TkCta(label: 'Got it', onTap: () => Navigator.of(context).pop()),
+      footer: TkCta(label: done, onTap: () => Navigator.of(context).pop()),
       body: ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),

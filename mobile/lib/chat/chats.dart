@@ -1211,7 +1211,7 @@ class ChatRow extends StatelessWidget {
                           excludeSemantics: true,
                           // Calm (21 December 2026): the line a small grey
                           // icon (WhatsApp's, the app's phone), red when stopped.
-                          child: TkIcon(m.label == 'WhatsApp' ? 'b-whatsapp' : 'b-device', size: 15, stroke: 1.9, color: m.off ? TkTheme.tokens(context).danger : TkLook.of(context).icon),
+                          child: m.label == 'Group' ? Text('Group', style: tkText(size: 13.5, lineHeight: 1.3, color: t.muted)) : TkIcon(m.label == 'WhatsApp' ? 'b-whatsapp' : 'b-device', size: 15, stroke: 1.9, color: m.off ? TkTheme.tokens(context).danger : TkLook.of(context).icon),
                         ),
                       ],
                       if (time != null) ...[

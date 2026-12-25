@@ -14,22 +14,24 @@
 
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../api/api.g.dart';
-import '../app/lock.dart' show stepOut;
-import '../kit/api_image.dart';
-import '../kit/forms.dart' show TkSwitch;
+import '../kit/forms.dart' show FormProblem, TkSwitch;
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkLoading;
+import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine;
+import '../kit/open_chats.dart' show TkMiddleSheet, TkSoftActions;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, TkSending, TkWrong, showTkOpenSheet;
+import '../kit/open_saved.dart' show showTkActs;
+import '../kit/open_settings.dart' show TkEndWords, TkMeet, TkNotLoaded, showTkPick;
+import '../kit/page.dart';
+import '../kit/round_actions.dart' show TkRoundAction;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
-import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart' show PickedFile;
 import 'composer.dart' show Pickers;
@@ -38,7 +40,7 @@ import 'group_media.dart';
 import 'groups.dart';
 import 'my_chat.dart' show sayFailure;
 import 'people.dart';
-import 'people_find.dart' show OpenPeopleChat, chatWithPerson;
+import 'people_find.dart' show LinkOnGreen, OpenPeopleChat, chatWithPerson;
 import 'people_standing.dart' show appealWords;
 import 'pick_problem.dart';
 import 'words.dart';
@@ -93,7 +95,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final g = d.group!;
     final has = groupPhotoPath(g.photo) != null;
     final what = has
-        ? await pickAction(context, title: 'Group photo', actions: [('new', 'Choose a new photo', 'b-camera', false), ('remove', 'Remove the photo', 'b-x', true)])
+        ? await showTkActs(
+            context,
+            title: 'Group photo',
+            rows: const [(key: 'new', words: 'Choose a new photo', sub: '', icon: 'b-camera', danger: false), (key: 'remove', words: 'Remove the photo', sub: '', icon: 'b-trash', danger: true)],
+          )
         : 'new';
     if (what == null || !mounted) return;
     if (what == 'remove') return _say(await d.removePhoto(), 'Photo removed');
@@ -110,7 +116,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   Future<void> _editInfo() async {
     final g = d.group!;
-    final saved = await showTkSheet<bool>(context, (_) => _InfoForm(data: d, group: g));
+    final saved = await showTkOpenSheet<bool>(context, (_) => _InfoForm(data: d, group: g));
     if (saved == true && mounted) showTkToast(context, 'Saved');
   }
 
@@ -122,22 +128,27 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final added = await d.add([for (final p in picked) p.id]);
     if (!mounted) return;
     if (added == null) return _say(false, '');
-    await showGroupAdded(context, added, {for (final p in picked) p.id: p.name});
+    await showGroupAdded(context, d.auth, added, picked);
   }
 
   Future<void> _member(GroupMember m) async {
     if (m.you) return;
     final g = d.group!;
     final admin = isAdminOf(g) && g.closed == null;
-    final pick = await pickAction(
+    final pick = await showTkActs(
       context,
       title: m.name,
-      actions: [
-        if (widget.openPerson != null && m.person?.deleted != true) ('message', 'Message ${m.name}', 'b-chat', false),
-        if (admin) m.role == 'admin' ? ('unadmin', 'Remove as admin', 'b-person', false) : ('admin', 'Make admin', 'b-shield', false),
-        if (admin) ('remove', 'Remove from the group', 'b-out', true),
-        if (m.person?.deleted != true) ('block', 'Block ${m.name}', 'b-x-ring', true),
-        ('report', 'Report ${m.name}', 'b-alert', true),
+      sub: _under(m),
+      lead: PersonFace(name: m.name, transport: d.auth.transport, photo: m.person?.photo, size: 56),
+      rows: [
+        if (widget.openPerson != null && m.person?.deleted != true) (key: 'message', words: 'Message', sub: '', icon: 'b-chat', danger: false),
+        if (admin)
+          m.role == 'admin'
+              ? (key: 'unadmin', words: 'Remove as admin', sub: '', icon: 'b-person', danger: false)
+              : (key: 'admin', words: 'Make admin', sub: '', icon: 'b-shield', danger: false),
+        if (admin) (key: 'remove', words: 'Remove from the group', sub: '', icon: 'b-out', danger: true),
+        if (m.person?.deleted != true) (key: 'block', words: 'Block', sub: '', icon: 'b-x-ring', danger: true),
+        (key: 'report', words: 'Report', sub: 'Last 20 messages go to moderators', icon: 'b-alert', danger: true),
       ],
     );
     if (pick == null || !mounted) return;
@@ -158,26 +169,33 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     }
   }
 
+  /// "Admin · +234 803 123 4567"; null with neither.
+  String? _under(GroupMember m) {
+    final line = [if (m.role == 'admin') 'Admin', if ((m.phone ?? '').isNotEmpty) m.phone!].join(' · ');
+    return line.isEmpty ? null : line;
+  }
+
   Future<void> _invited(GroupPending p) async {
     final yes = await askSure(context, title: 'Take back the invite to ${p.name}?', body: 'It goes from their Requests.', ok: 'Take it back', danger: true, face: p.name);
     if (yes) _say(await d.cancelInvite(p.personId), 'Invite taken back');
   }
 
   Future<void> _who(String title, String now, List<(String, String, String)> choices, PutGroupRequest Function(String v) body) async {
-    final v = await pickOneOf(context, title: title, value: now, choices: choices);
+    final v = await showTkPick<String>(context, title: title, value: now, choices: choices);
     if (v == null || v == now || !mounted) return;
     _say(await d.edit(body(v)), 'Saved');
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     return ListenableBuilder(
       listenable: d,
       builder: (context, _) {
         final g = d.group;
-        if (g == null) return const TkScreen(title: 'Group info', children: [TkLoading(label: 'Loading…')]);
+        if (g == null) return const TkPageScreen(title: 'Group info', children: [TkLoading(label: 'Loading…')]);
         final admin = isAdminOf(g);
         final open = g.closed == null && !g.left;
         final members = [...?d.members]..sort((a, b) {
@@ -185,48 +203,47 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           if (a.role != b.role) return a.role == 'admin' ? -1 : 1;
           return a.name.toLowerCase().compareTo(b.name.toLowerCase());
         });
-        Widget toggle(String title, String sub, bool on, ValueChanged<bool>? onChanged) => TkListRow(
+        Widget toggle(String icon, String title, String sub, bool on, ValueChanged<bool>? onChanged) => TkListRow(
           title: title,
           sub: sub,
+          subLines: 2,
           titleLines: 2,
+          icon: icon,
           trailing: TkSwitch(label: title, on: on, onChanged: onChanged),
         );
-        return TkScreen(
+        return TkPageScreen(
           title: 'Group info',
           onRefresh: d.refresh,
           children: [
-            TkTopCard(
-              child: Column(
-                children: [
-                  Semantics(
-                    button: g.canEdit,
-                    label: g.canEdit ? 'Change the group’s photo' : null,
-                    child: GestureDetector(
-                      onTap: g.canEdit ? _photo : null,
-                      child: PersonFace(name: g.name, transport: d.auth.transport, photo: g.photo, size: 96, letterSize: 32),
+            TkMeet(
+              top: 12,
+              face: PersonFace(name: g.name, transport: d.auth.transport, photo: g.photo, size: 104, letterSize: 34),
+              onFace: open && g.canEdit ? _photo : null,
+              faceSays: 'Change the group’s photo',
+              name: g.name,
+              line: g.left ? (g.leftHow == 'removed' ? 'You were removed' : 'You left') : 'Group · ${g.members == 1 ? '1 member' : '${g.members} members'}',
+              about: g.description,
+              children: [
+                if (open && (admin || g.canEdit))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 22),
+                    child: TkSoftActions(
+                      items: [
+                        if (admin) TkRoundAction(label: 'Add people', icon: 'b-plus', onTap: _add),
+                        if (admin) TkRoundAction(label: 'Invite link', icon: 'b-qr', onTap: () => tkPush<void>(context, GroupLinkScreen(data: d))),
+                        if (g.canEdit) TkRoundAction(label: 'Edit', icon: 'b-note', semantics: 'Edit the group', onTap: _editInfo),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Semantics(header: true, child: Text(g.name, textAlign: TextAlign.center, style: tkDisplay(size: 22, color: t.text))),
-                  const SizedBox(height: 2),
-                  Text(g.left ? (g.leftHow == 'removed' ? 'You were removed' : 'You left') : 'Group · ${g.members == 1 ? '1 member' : '${g.members} members'}', style: tkHint(t)),
-                  if (g.description.isNotEmpty) ...[const SizedBox(height: 10), Text(g.description, textAlign: TextAlign.center, style: tkText(size: 14.5, lineHeight: 1.45, color: t.text))],
-                  if (open && (admin || g.canEdit)) ...[
-                    const SizedBox(height: 14),
-                    TkButtonRow([
-                      if (admin) TkSmallButton(label: 'Add people', icon: 'b-plus', primary: true, onPressed: _add),
-                      if (admin) TkSmallButton(label: 'Invite link', icon: 'b-qr', onPressed: () => tkPush<void>(context, GroupLinkScreen(data: d))),
-                      if (g.canEdit) TkSmallButton(label: 'Edit', onPressed: _editInfo),
-                    ]),
-                  ],
-                ],
-              ),
+              ],
             ),
             if (g.closed case final closed?)
               TkCallout(
                 leading: TkSquare('b-shield', color: look.red),
                 title: closed.words,
                 sub: closed.appeal != null ? appealWords(closed.appeal!) : null,
+                subLines: 4,
+                under: true,
                 color: look.red,
                 button: admin && closed.canAppeal && closed.appeal == null ? 'Appeal' : null,
                 onPressed: () => appealGroupFlow(context, d),
@@ -235,19 +252,31 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               TkSection(
                 title: 'Waiting to join',
                 count: d.waiting.length,
+                inset: 66,
                 children: [
                   for (final p in d.waiting)
                     TkListRow(
                       title: p.name,
-                      sub: 'Asked ${dayWords(p.at, d.now())}',
-                      letters: p.name,
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TkSmallButton(label: 'Let in', semantics: 'Let ${p.name} in', primary: true, onPressed: () async => _say(await d.approve(p.personId), '${p.name} joined')),
-                          const SizedBox(width: 6),
-                          TkSmallButton(label: 'Decline', semantics: 'Turn ${p.name} away', onPressed: () async => _say(await d.declineJoin(p.personId), 'Turned away. They are not told why.')),
-                        ],
+                      sub: 'Asked ${dayInWords(p.at, d.now())}',
+                      face: PersonFace(name: p.name, transport: d.auth.transport, size: 46),
+                      merge: false,
+                      foot: Padding(
+                        padding: const EdgeInsets.only(left: 6, top: 10, bottom: 8),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            TkSmallButton(label: 'Let in', semantics: 'Let ${p.name} in', primary: true, roomy: true, onPressed: () async => _say(await d.approve(p.personId), '${p.name} joined')),
+                            TkInWords(
+                              label: 'Decline',
+                              semantics: 'Turn ${p.name} away',
+                              size: 15,
+                              room: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              onTap: () async => _say(await d.declineJoin(p.personId), 'Turned away. They are not told why.'),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                 ],
@@ -256,20 +285,22 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             if (!g.left)
               TkSection(
                 title: 'Notifications',
+                inset: 56,
                 children: [
-                  toggle('Mute', 'No notifications for new messages', g.muted, (v) async => _say(await d.put(muted: v), v ? 'Muted' : 'Notifications on')),
-                  toggle('Mentions while muted', 'Tell me when I’m mentioned', g.mentions, (v) async => _say(await d.put(mentions: v), 'Saved')),
+                  toggle('b-bell', 'Mute', 'No notifications for new messages', g.muted, (v) async => _say(await d.put(muted: v), v ? 'Muted' : 'Notifications on')),
+                  toggle('b-hash', 'Mentions while muted', 'Tell me when I’m mentioned', g.mentions, (v) async => _say(await d.put(mentions: v), 'Saved')),
                 ],
               ),
             if (admin && open)
               TkSection(
                 title: 'Settings',
+                inset: 56,
                 children: [
                   TkListRow(
                     title: 'Who can send messages',
-                    sub: g.adminsOnlyPost ? 'Only admins' : 'Everyone',
+                    titleLines: 2,
                     icon: 'b-chat',
-                    square: look.teal,
+                    trailing: TkEndWords(g.adminsOnlyPost ? 'Only admins' : 'Everyone', ink: look.accent),
                     onTap: () => _who('Who can send messages', g.adminsOnlyPost ? 'admins' : 'everyone', const [
                       ('everyone', 'Everyone', 'Every member can write'),
                       ('admins', 'Only admins', 'The rest read'),
@@ -277,27 +308,30 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                   ),
                   TkListRow(
                     title: 'Who can edit the info',
-                    sub: g.adminsOnlyEdit ? 'Only admins' : 'Everyone',
+                    sub: 'Name, photo and description',
+                    titleLines: 2,
                     icon: 'b-note',
-                    square: look.blue,
-                    onTap: () => _who('Who can edit the name, photo and description', g.adminsOnlyEdit ? 'admins' : 'everyone', const [
+                    trailing: TkEndWords(g.adminsOnlyEdit ? 'Only admins' : 'Everyone', ink: look.accent),
+                    onTap: () => _who('Who can edit the info', g.adminsOnlyEdit ? 'admins' : 'everyone', const [
                       ('admins', 'Only admins', 'As a new group starts'),
-                      ('everyone', 'Everyone', 'Every member can change them'),
+                      ('everyone', 'Everyone', 'Every member can change the name, photo and description'),
                     ], (v) => PutGroupRequest(adminsOnlyEdit: v == 'admins')),
                   ),
-                  toggle('Approve new members', 'Joining by link waits for an admin', g.approveJoins, (v) async => _say(await d.edit(PutGroupRequest(approveJoins: v)), 'Saved')),
+                  toggle('b-check-ring', 'Approve new members', 'Joining by link waits for an admin', g.approveJoins, (v) async => _say(await d.edit(PutGroupRequest(approveJoins: v)), 'Saved')),
                 ],
               ),
             if (d.members != null)
               TkSection(
                 title: g.members == 1 ? '1 member' : '${g.members} members',
+                inset: 66,
                 children: [
                   for (final m in members)
                     TkListRow(
                       title: m.you ? 'You' : m.name,
-                      sub: [if (m.role == 'admin') 'Admin', if (m.phone != null && m.phone!.isNotEmpty) m.phone!].join(' · '),
-                      face: PersonFace(name: m.name, transport: d.auth.transport, photo: m.person?.photo, size: 40),
-                      semanticsLabel: '${m.you ? 'You' : m.name}${m.role == 'admin' ? ', admin' : ''}',
+                      sub: m.phone ?? '',
+                      face: PersonFace(name: m.name, transport: d.auth.transport, photo: m.person?.photo, size: 46),
+                      trailing: m.role == 'admin' ? const TkEndWords('Admin') : null,
+                      semanticsLabel: ['${m.you ? 'You' : m.name}${m.role == 'admin' ? ', admin' : ''}', if ((m.phone ?? '').isNotEmpty) m.phone!].join(', '),
                       onTap: m.you ? null : () => _member(m),
                     ),
                 ],
@@ -306,23 +340,25 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               TkSection(
                 title: 'Invited',
                 count: d.invited.length,
+                inset: 56,
                 children: [
                   for (final p in d.invited)
-                    TkListRow(title: p.name, sub: 'Invited ${dayWords(p.at, d.now())}: in their Requests', icon: 'b-mail', onTap: () => _invited(p)),
+                    TkListRow(title: p.name, sub: 'Invited ${dayInWords(p.at, d.now())}: in their Requests', subLines: 2, icon: 'b-mail', trailing: const TkGoes(), onTap: () => _invited(p)),
                 ],
               ),
-            TkSection(
+            const Padding(padding: EdgeInsets.fromLTRB(4, 14, 4, 0), child: TkOpenLine()),
+            TkPanel(
               inset: 56,
               children: [
                 TkListRow(
                   title: g.archived ? 'Unarchive' : 'Archive',
-                  icon: 'b-box',
-                  square: look.teal,
+                  icon: 'b-inbox',
+                  trailing: const TkGoes(),
                   onTap: () async => _say(await d.put(archived: !g.archived), g.archived ? 'Brought back to the chats' : 'Archived'),
                 ),
-                TkListRow(title: 'Report this group', sub: 'Last 20 messages go to moderators', icon: 'b-alert', square: look.red, onTap: () => reportGroupFlow(context, d)),
-                if (!g.left) TkListRow(title: 'Leave this group', icon: 'b-out', square: look.red, onTap: () => leaveGroupFlow(context, d, onClosed: widget.onClosed)),
-                TkListRow(title: 'Delete this group', sub: g.left ? 'For good, on every phone you use' : 'Your copy up to now', icon: 'b-x', square: look.red, onTap: () => deleteGroupFlow(context, d, onClosed: widget.onClosed)),
+                TkListRow(title: 'Report this group', sub: 'Last 20 messages go to moderators', icon: 'b-alert', danger: true, onTap: () => reportGroupFlow(context, d)),
+                if (!g.left) TkListRow(title: 'Leave this group', icon: 'b-out', danger: true, onTap: () => leaveGroupFlow(context, d, onClosed: widget.onClosed)),
+                TkListRow(title: 'Delete this group', sub: g.left ? 'For good, on every phone you use' : 'Your copy up to now', icon: 'b-trash', danger: true, onTap: () => deleteGroupFlow(context, d, onClosed: widget.onClosed)),
               ],
             ),
             // How groups are kept: a row, the words a tap away.
@@ -334,7 +370,6 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 }
 
-
 /// The name and the description, edited.
 class _InfoForm extends StatefulWidget {
   const _InfoForm({required this.data, required this.group});
@@ -345,11 +380,15 @@ class _InfoForm extends StatefulWidget {
   State<_InfoForm> createState() => _InfoFormState();
 }
 
-class _InfoFormState extends State<_InfoForm> {
+class _InfoFormState extends State<_InfoForm> with TkSending {
   late final _name = TextEditingController(text: widget.group.name);
   late final _about = TextEditingController(text: widget.group.description);
-  String? _error;
-  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _about.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
@@ -358,29 +397,34 @@ class _InfoFormState extends State<_InfoForm> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  void _save() {
     final name = _name.text.trim();
-    if (name.isEmpty) return setState(() => _error = 'Give the group a name.');
-    setState(() => (_busy = true, _error = null));
-    final ok = await widget.data.edit(PutGroupRequest(name: name, description: _about.text.trim()));
-    if (!mounted) return;
-    if (ok) return Navigator.of(context).pop(true);
-    setState(() => (_busy = false, _error = widget.data.actionError));
+    if (name.isEmpty) return setState(() => error = 'Give the group a name.');
+    unawaited(
+      sending(() async {
+        if (!await widget.data.edit(PutGroupRequest(name: name, description: _about.text.trim()))) throw FormProblem(widget.data.actionError ?? 'Something went wrong. Try again.');
+        return true;
+      }),
+    );
   }
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
     title: 'Edit the group',
-    action: _busy ? 'Saving…' : 'Save',
-    onAction: _busy ? null : _save,
+    fit: true,
+    action: busy ? 'Saving…' : 'Save',
+    onAction: busy ? null : _save,
+    second: 'Cancel',
+    onSecond: () => Navigator.of(context).pop(),
+    secondUnder: true,
+    wrong: error,
     children: [
       TkFormGroup(
         children: [
-          TkKitField(label: 'Name', child: TkTextBox(controller: _name, max: 80)),
-          TkKitField(label: 'Description', hint: 'Optional: what the group is for', child: TkTextBox(controller: _about, lines: 3, max: 500)),
+          TkKitField(label: 'Name', child: TkTextBox(controller: _name, max: 80, title: 25, hint: 'Its name')),
+          TkKitField(label: 'Description', count: '${_about.text.runes.length} of 500', hint: 'Optional: what the group is for', child: TkTextBox(controller: _about, lines: 3, max: 500)),
         ],
       ),
-      if (_error != null) TkErrorBox(_error!),
     ],
   );
 }
@@ -401,7 +445,6 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
   GroupLink? _link;
   String? _error;
   bool _busy = false;
-  bool _copied = false;
 
   GroupChatData get d => widget.data;
 
@@ -425,10 +468,10 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
     try {
       final l = await f();
       if (!mounted) return;
-      setState(() => (_link = l ?? const GroupLink(on: false), _error = null, _copied = false));
+      setState(() => (_link = l ?? const GroupLink(on: false), _error = null));
       showTkToast(context, done);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = sayFailure(e));
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -449,84 +492,51 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    return ListenableBuilder(
-      listenable: d,
-      builder: (context, _) {
-        final g = d.group;
-        final l = _link;
-        final stopped = g?.linkStopped == true;
-        return TkScreen(
-          title: 'Invite link',
-          onRefresh: _load,
-          children: [
-            if (_error != null) TkErrorBox(_error!),
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  /// On the green, whose link it is, the QR code to show and the link, with
+  /// Share and Copy; what may be done with it under them. Off: said in the
+  /// middle, turned on at the foot. Stopped by Taskiem: only that.
+  Widget _page(BuildContext context) => ListenableBuilder(
+    listenable: d,
+    builder: (context, _) {
+      final g = d.group;
+      final l = _link;
+      final stopped = g?.linkStopped == true;
+      final on = !stopped && l != null && l.on && (l.url ?? '').isNotEmpty;
+      final off = !stopped && l != null && !l.on;
+      return TkPageScreen(
+        title: 'Invite link',
+        onRefresh: _load,
+        hero: !on
+            ? null
+            : LinkOnGreen(
+                title: 'Join ${d.name}\non Taskiem',
+                url: l.url!,
+                qr: l.qr ?? '',
+                qrSays: 'QR code for the group’s link',
+                code: l.code ?? '',
+                transport: d.auth.transport,
+              ),
+        foot: off ? TkCta(label: _busy ? 'Turning on…' : 'Turn on the link', icon: 'b-link', onTap: _busy ? null : () => _run(() => d.api.newGroupLink(id: d.id), 'The link is on')) : null,
+        children: [
+          if (stopped)
+            const TkEmpty(mark: 'b-shield', ring: true, red: true, title: 'Taskiem’s moderators turned this group’s link off', line: 'No new link can be made for now.')
+          else ...[
             if (l == null && _error == null) const TkLoading(label: 'Loading…'),
-            if (stopped)
-              TkCallout(
-                leading: TkSquare('b-shield', color: look.red),
-                title: 'Taskiem’s moderators turned this group’s link off.',
-                sub: 'No new link can be made for now.',
-                color: look.red,
-              ),
-            if (l != null && l.on && (l.url ?? '').isNotEmpty)
-              TkTopCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text((l.words ?? '').isEmpty ? 'Anyone with this link or QR code can see the group’s name, photo and how many are in it, and join.' : l.words!, style: tkText(size: 14, lineHeight: 1.45, color: t.text)),
-                    const SizedBox(height: 14),
-                    if ((l.qr ?? '').isNotEmpty)
-                      Center(
-                        child: Semantics(
-                          image: true,
-                          label: 'QR code for the group’s link',
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(color: t.qrGround, borderRadius: BorderRadius.circular(16)),
-                            child: ApiImage(key: ValueKey(l.code), transport: d.auth.transport, path: '${l.qr}${l.qr!.contains('?') ? '&' : '?'}format=png', width: 200, height: 200),
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    Text(l.url!, textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 600, color: t.text)),
-                    const SizedBox(height: 12),
-                    TkButtonRow([
-                      TkSmallButton(label: 'Share', icon: 'b-share', primary: true, onPressed: () => stepOut(() => SharePlus.instance.share(ShareParams(text: l.url!)))),
-                      TkSmallButton(
-                        label: _copied ? 'Copied' : 'Copy',
-                        icon: 'b-copy',
-                        onPressed: () async {
-                          await Clipboard.setData(ClipboardData(text: l.url!));
-                          if (mounted) setState(() => _copied = true);
-                        },
-                      ),
-                    ]),
-                  ],
-                ),
-              ),
-            if (l != null && !l.on && !stopped)
-              TkTopCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('The link is off', style: tkDisplay(size: 20, color: t.text)),
-                    const SizedBox(height: 4),
-                    Text('Turn it on to let people join with a link or a QR code, without being added.', style: tkHint(t)),
-                    const SizedBox(height: 12),
-                    TkSmallButton(label: _busy ? 'Turning on…' : 'Turn on the link', primary: true, onPressed: _busy ? null : () => _run(() => d.api.newGroupLink(id: d.id), 'The link is on')),
-                  ],
-                ),
-              ),
-            if (g != null && !stopped)
+            if (_error != null) l == null ? TkNotLoaded('Couldn’t load the link', why: _error!, onTry: _load) : TkWrong(_error!),
+            if (off) const TkEmpty(mark: 'b-link', ring: true, title: 'The link is off', line: 'Turn it on to let people join with a link or a QR code, without being added.'),
+            if (on) TkQuiet((l.words ?? '').isEmpty ? 'Anyone with this link or QR code can see the group’s name, photo and how many are in it, and join.' : l.words!),
+            if (g != null && l != null)
               TkSection(
+                inset: 56,
                 children: [
                   TkListRow(
                     title: 'Approve new members',
                     sub: 'Joining by link waits for an admin',
+                    subLines: 2,
                     titleLines: 2,
+                    icon: 'b-check-ring',
                     trailing: TkSwitch(
                       label: 'Approve new members',
                       on: g.approveJoins,
@@ -536,17 +546,17 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
                       },
                     ),
                   ),
-                  if (l != null && l.on) ...[
-                    TkListRow(title: 'Replace the link', sub: 'The old one stops working', icon: 'loop', square: look.orange, onTap: _busy ? null : _replace),
-                    TkListRow(title: 'Turn the link off', icon: 'b-x', square: look.red, onTap: _busy ? null : _off),
+                  if (on) ...[
+                    TkListRow(title: 'Replace the link', sub: 'The old one stops working', icon: 'b-swap', trailing: const TkGoes(), onTap: _busy ? null : _replace),
+                    TkListRow(title: 'Turn the link off', sub: 'No one can join by it, or by its QR code', subLines: 2, icon: 'b-x-ring', danger: true, onTap: _busy ? null : _off),
                   ],
                 ],
               ),
           ],
-        );
-      },
-    );
-  }
+        ],
+      );
+    },
+  );
 }
 
 // --- leaving, deleting, blocking, reporting, appealing ---
@@ -609,39 +619,48 @@ Future<void> blockMemberFlow(BuildContext context, GroupChatData d, String perso
 /// Report the group, or one member ([person]), with consent (§8.3); then
 /// offers to leave the group, or block the member.
 Future<void> reportGroupFlow(BuildContext context, GroupChatData d, {String? person, String? name}) async {
-  final r = await showTkSheet<({String reason, String note})>(context, (_) => _ReportSheet(name: name ?? d.name, member: person != null));
-  if (r == null || !context.mounted) return;
-  final said = await d.report(r.reason, r.note, person: person);
-  if (!context.mounted) return;
-  if (said == null) return showTkToast(context, d.actionError ?? 'Something went wrong. Try again.', error: true);
-  final next = await pickAction(
+  final said = await showTkOpenSheet<String>(context, (_) => _ReportSheet(data: d, person: person, name: name ?? d.name));
+  if (said == null || !context.mounted) return;
+  final next = await showTkOpenSheet<String>(
     context,
-    title: 'Reported',
-    note: said,
-    actions: [
-      if (person != null) ('block', 'Block $name too', 'b-x-ring', true),
-      if (d.group?.left != true) ('leave', 'Leave the group', 'b-out', true),
-      ('done', 'Done', 'b-check', false),
-    ],
+    (context) => TkMiddleSheet(
+      icon: 'b-check',
+      title: 'Reported',
+      line: said,
+      footer: TkCta(label: 'Done', waits: false, onTap: () => Navigator.of(context).pop()),
+      children: [
+        const SizedBox(height: 14),
+        TkPanel(
+          inset: 56,
+          children: [
+            if (person != null) TkListRow(title: 'Block $name too', titleLines: 2, icon: 'b-x-ring', danger: true, onTap: () => Navigator.of(context).pop('block')),
+            if (d.group?.left != true) TkListRow(title: 'Leave the group', icon: 'b-out', danger: true, onTap: () => Navigator.of(context).pop('leave')),
+          ],
+        ),
+      ],
+    ),
   );
   if (!context.mounted) return;
   if (next == 'block') await blockMemberFlow(context, d, person!, name ?? 'them');
   if (next == 'leave' && context.mounted) await leaveGroupFlow(context, d);
 }
 
+/// Why, what happened, and to agree to send the last 20 messages; sent from
+/// here, so what was written is not lost when it fails. Answers the server's
+/// words.
 class _ReportSheet extends StatefulWidget {
-  const _ReportSheet({required this.name, required this.member});
+  const _ReportSheet({required this.data, required this.person, required this.name});
+  final GroupChatData data;
+  final String? person;
   final String name;
-  final bool member;
 
   @override
   State<_ReportSheet> createState() => _ReportSheetState();
 }
 
-class _ReportSheetState extends State<_ReportSheet> {
+class _ReportSheetState extends State<_ReportSheet> with TkSending {
   String? _reason;
   bool _consent = false;
-  String? _error;
   final _note = TextEditingController();
 
   @override
@@ -652,61 +671,58 @@ class _ReportSheetState extends State<_ReportSheet> {
 
   void _send() {
     final r = _reason;
-    if (r == null) return setState(() => _error = widget.member ? 'Choose why you are reporting them.' : 'Choose why you are reporting this group.');
-    if (!_consent) return setState(() => _error = 'Agree to send the last 20 messages, so the moderators can see what happened.');
-    Navigator.of(context).pop((reason: r, note: _note.text.trim()));
+    if (r == null) return setState(() => error = widget.person != null ? 'Choose why you are reporting them.' : 'Choose why you are reporting this group.');
+    if (!_consent) return setState(() => error = 'Agree to send the last 20 messages, so the moderators can see what happened.');
+    final d = widget.data;
+    unawaited(sending(() async => await d.report(r, _note.text.trim(), person: widget.person) ?? (throw FormProblem(d.actionError ?? 'Something went wrong. Try again.'))));
   }
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
     title: 'Report ${widget.name}',
-    crumb: widget.member ? 'A member of the group' : 'The group',
-    action: 'Send report',
-    onAction: _send,
+    crumb: widget.person != null ? 'A member of the group' : 'The group',
+    action: busy ? 'Sending…' : 'Send report',
+    danger: true,
+    onAction: busy ? null : _send,
+    second: 'Cancel',
+    onSecond: () => Navigator.of(context).pop(),
+    secondUnder: true,
+    wrong: error,
     children: [
-      TkFormGroup(
-        title: 'Why',
-        children: [
-          for (final (k, words) in peopleReportReasons)
-            Semantics(
-              selected: _reason == k,
-              child: TkListRow(title: words, leading: TkCheckbox(checked: _reason == k), onTap: () => setState(() => _reason = k)),
-            ),
-        ],
+      PeopleReportFields(
+        reason: _reason,
+        onReason: (r) => setState(() => (_reason = r, error = null)),
+        note: _note,
+        agree: groupReportConsent,
+        agreed: _consent,
+        onAgree: () => setState(() => (_consent = !_consent, error = null)),
       ),
-      TkFormGroup(children: [TkKitField(label: 'What happened', hint: 'Optional', child: TkTextBox(controller: _note, lines: 3, max: 1000))]),
-      TkFormGroup(
-        children: [
-          Semantics(
-            checked: _consent,
-            child: TkListRow(title: groupReportConsent, titleLines: 3, leading: TkCheckbox(checked: _consent), onTap: () => setState(() => _consent = !_consent)),
-          ),
-        ],
-      ),
-      if (_error != null) TkErrorBox(_error!),
     ],
   );
 }
 
 /// An admin's appeal of a closed group.
 Future<void> appealGroupFlow(BuildContext context, GroupChatData d) async {
-  final text = await showTkSheet<String>(context, (_) => const _AppealSheet());
-  if (text == null || !context.mounted) return;
-  final said = await d.appeal(text);
-  if (!context.mounted) return;
-  showTkToast(context, said ?? d.actionError ?? 'Something went wrong. Try again.', error: said == null);
+  final said = await showTkOpenSheet<String>(context, (_) => _AppealSheet(data: d));
+  if (said != null && context.mounted) showTkToast(context, said);
 }
 
 class _AppealSheet extends StatefulWidget {
-  const _AppealSheet();
+  const _AppealSheet({required this.data});
+  final GroupChatData data;
 
   @override
   State<_AppealSheet> createState() => _AppealSheetState();
 }
 
-class _AppealSheetState extends State<_AppealSheet> {
+class _AppealSheetState extends State<_AppealSheet> with TkSending {
   final _text = TextEditingController();
-  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _text.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
@@ -714,19 +730,34 @@ class _AppealSheetState extends State<_AppealSheet> {
     super.dispose();
   }
 
+  void _send() {
+    final w = _text.text.trim();
+    if (w.isEmpty) return setState(() => error = 'Write why you think the group should open again.');
+    final d = widget.data;
+    unawaited(sending(() async => await d.appeal(w) ?? (throw FormProblem(d.actionError ?? 'Something went wrong. Try again.'))));
+  }
+
   @override
   Widget build(BuildContext context) => TkFormSheet(
     title: 'Appeal the closing',
     crumb: 'A moderator who didn’t close it reads this',
-    action: 'Send appeal',
-    onAction: () {
-      final w = _text.text.trim();
-      if (w.isEmpty) return setState(() => _error = 'Write why you think the group should open again.');
-      Navigator.of(context).pop(w);
-    },
+    fit: true,
+    action: busy ? 'Sending…' : 'Send appeal',
+    onAction: busy ? null : _send,
+    second: 'Cancel',
+    onSecond: () => Navigator.of(context).pop(),
+    secondUnder: true,
+    wrong: error,
     children: [
-      TkFormGroup(children: [TkKitField(label: 'Why it should open again', child: TkTextBox(controller: _text, lines: 5, max: 2000))]),
-      if (_error != null) TkErrorBox(_error!),
+      TkFormGroup(
+        children: [
+          TkKitField(
+            label: 'Why it should open again',
+            count: '${_text.text.runes.length} of 2,000',
+            child: TkTextBox(controller: _text, lines: 5, max: 2000, autofocus: true),
+          ),
+        ],
+      ),
     ],
   );
 }

@@ -582,14 +582,14 @@ class _MyPersonLinkScreenState extends State<MyPersonLinkScreen> {
       title: 'Your link',
       hero: l == null
           ? null
-          : _MyLink(
-              link: l,
+          : LinkOnGreen(
+              title: 'Chat with me\non Taskiem',
+              url: l.url,
+              qr: l.qr,
+              qrSays: 'Your QR code',
+              code: l.code,
               transport: widget.auth.transport,
-              onShare: () => stepOut(() => SharePlus.instance.share(ShareParams(text: l.url))),
-              onCopy: () async {
-                await Clipboard.setData(ClipboardData(text: l.url));
-                if (context.mounted) showTkToast(context, 'Link copied');
-              },
+              line: 'Scanned with a phone’s camera, it opens a chat with you.',
             ),
       children: [
         if (_error != null) TkNotLoaded('Couldn’t load your link', why: _error!, onTry: _load),
@@ -606,44 +606,56 @@ class _MyPersonLinkScreenState extends State<MyPersonLinkScreen> {
   }
 }
 
-/// The green top of Your link.
-class _MyLink extends StatelessWidget {
-  const _MyLink({required this.link, required this.transport, required this.onShare, required this.onCopy});
-  final PersonLink link;
+/// A link on a page's green (Your link, a group's): what it is for, its QR
+/// code to show, the link itself, Share and Copy.
+class LinkOnGreen extends StatelessWidget {
+  const LinkOnGreen({super.key, required this.title, required this.url, required this.qr, required this.qrSays, required this.code, required this.transport, this.line = ''});
+
+  /// In two lines.
+  final String title;
+  final String url, qr, qrSays, code;
+
+  /// Quiet, under the link.
+  final String line;
   final Transport transport;
-  final VoidCallback onShare, onCopy;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    const title = 'Chat with me\non Taskiem';
     // One under the other when the words would not fit side by side.
     final stacked = MediaQuery.textScalerOf(context).scale(10) > 14;
-    final share = TkCta(label: 'Share', icon: 'b-share', waits: false, onTap: onShare);
-    final copy = TkPineQuietCta(label: 'Copy', icon: 'b-copy', semantics: 'Copy your link', onTap: onCopy);
+    final share = TkCta(label: 'Share', icon: 'b-share', waits: false, onTap: () => stepOut(() => SharePlus.instance.share(ShareParams(text: url))));
+    final copy = TkPineQuietCta(
+      label: 'Copy',
+      icon: 'b-copy',
+      semantics: 'Copy the link',
+      onTap: () async {
+        await Clipboard.setData(ClipboardData(text: url));
+        if (context.mounted) showTkToast(context, 'Link copied');
+      },
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(header: true, child: Text(title, semanticsLabel: 'Chat with me on Taskiem', textAlign: TextAlign.center, style: tkOpenType(title, size: 26, lineHeight: 1.15, color: TkPine.white))),
+          Semantics(header: true, child: Text(title, semanticsLabel: title.replaceAll('\n', ' '), textAlign: TextAlign.center, style: tkOpenType(title, size: 26, lineHeight: 1.15, color: TkPine.white))),
           const SizedBox(height: 20),
-          Center(
+          if (qr.isNotEmpty) Center(
             child: Semantics(
-              label: 'Your QR code',
+              label: qrSays,
               image: true,
               child: Container(
                 padding: const EdgeInsets.all(17),
                 decoration: BoxDecoration(color: t.qrGround, borderRadius: BorderRadius.circular(24)),
-                child: ApiImage(key: ValueKey(link.code), transport: transport, path: '${link.qr}${link.qr.contains('?') ? '&' : '?'}format=png', width: 196, height: 196),
+                child: ApiImage(key: ValueKey(code), transport: transport, path: '$qr${qr.contains('?') ? '&' : '?'}format=png', width: 196, height: 196),
               ),
             ),
           ),
           const SizedBox(height: 16),
           // Whole on its line, however long.
-          FittedBox(fit: BoxFit.scaleDown, child: Text(link.url.replaceFirst(RegExp('^https?://'), ''), maxLines: 1, style: tkText(size: 16.5, weight: 650, lineHeight: 1.35, color: TkPine.white))),
-          const SizedBox(height: 5),
-          TkEvenText('Scanned with a phone’s camera, it opens a chat with you.', style: tkText(size: 14.5, lineHeight: 1.42, color: TkPine.soft)),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(url.replaceFirst(RegExp('^https?://'), ''), maxLines: 1, style: tkText(size: 16.5, weight: 650, lineHeight: 1.35, color: TkPine.white))),
+          if (line.isNotEmpty) ...[const SizedBox(height: 5), TkEvenText(line, style: tkText(size: 14.5, lineHeight: 1.42, color: TkPine.soft))],
           const SizedBox(height: 22),
           if (stacked) ...[share, const SizedBox(height: 10), copy] else Row(children: [Expanded(child: share), const SizedBox(width: 12), Expanded(child: copy)]),
         ],

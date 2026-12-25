@@ -259,7 +259,7 @@ class TkPineCta extends StatelessWidget {
 /// A second button on a page's green beside the main one (Copy by Share):
 /// as tall, a little lighter than the green.
 class TkPineQuietCta extends StatelessWidget {
-  const TkPineQuietCta({super.key, required this.label, required this.icon, required this.onTap, this.semantics});
+  const TkPineQuietCta({super.key, required this.label, this.icon = '', required this.onTap, this.semantics});
   final String label, icon;
   final String? semantics;
   final VoidCallback? onTap;
@@ -281,9 +281,8 @@ class TkPineQuietCta extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TkIcon(icon, size: 21, stroke: 1.9, color: TkPine.white),
-            const SizedBox(width: 9),
-            Flexible(child: Text(label, style: tkText(size: 16, weight: 650, lineHeight: 1.2, color: TkPine.white))),
+            if (icon.isNotEmpty) ...[TkIcon(icon, size: 21, stroke: 1.9, color: TkPine.white), const SizedBox(width: 9)],
+            Flexible(child: Text(label, textAlign: TextAlign.center, style: tkText(size: 16, weight: 650, lineHeight: 1.2, color: TkPine.white))),
           ],
         ),
       ),

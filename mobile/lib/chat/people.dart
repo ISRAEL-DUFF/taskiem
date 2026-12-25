@@ -13,11 +13,13 @@ import '../api/transport.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/api_image.dart';
 import '../kit/icon.dart';
-import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection;
-import '../kit/kit.dart' show TkAppLook;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkPanel, TkSection;
 import '../kit/open.dart' show TkOpen;
+import '../kit/open_chats.dart' show TkAgree;
 import '../kit/open_money.dart' show showTkOpenSheet;
-import '../kit/sheet.dart' show TkKitField, TkSheet, showTkSheet;
+import '../kit/open_saved.dart' show showTkAboutWords;
+import '../kit/open_settings.dart' show TkPickRow;
+import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -27,32 +29,24 @@ import 'words.dart';
 /// How chats are kept, as a row on a chat's info (the review, 22 December
 /// 2026): the short line on the row, the whole words a tap away.
 class ChatsKeptRow extends StatelessWidget {
-  const ChatsKeptRow({super.key, required this.title, required this.words});
+  const ChatsKeptRow({super.key, required this.title, required this.words, this.bare = false});
   final String title;
   final String words;
 
+  /// Among a section's other rows.
+  final bool bare;
+
   @override
-  Widget build(BuildContext context) => TkSection(
-        inset: 56,
-        children: [
-          TkListRow(
-            title: title,
-            sub: 'Sealed on Taskiem’s servers, not end-to-end encrypted',
-            subLines: 2,
-            icon: 'b-lock',
-            onTap: () => showTkSheet<void>(
-              context,
-              (context) => TkAppLook(
-                child: TkSheet(
-                  title: title,
-                  fit: true,
-                  body: Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), child: Text(words, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text))),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
+  Widget build(BuildContext context) {
+    final row = TkListRow(
+      title: title,
+      sub: 'Sealed on Taskiem’s servers, not end-to-end encrypted',
+      subLines: 2,
+      icon: 'b-lock',
+      onTap: () => showTkAboutWords(context, title: title, words: [words], done: 'Done'),
+    );
+    return bare ? row : TkSection(inset: 56, children: [row]);
+  }
 }
 
 /// Where people chats are kept and who reads them (§6.2, §6.3), as a
@@ -214,6 +208,36 @@ class PeopleWarning extends StatelessWidget {
 
 /// The reasons a person can give for reporting someone (§8.3).
 const peopleReportReasons = [('spam', 'Spam'), ('scam', 'A scam or fraud'), ('abuse', 'Abuse or threats'), ('other', 'Something else')];
+
+/// What a report asks, of a person or a group: why (one of
+/// [peopleReportReasons]), what happened, and to agree to what is sent;
+/// [more] under it.
+class PeopleReportFields extends StatelessWidget {
+  const PeopleReportFields({super.key, required this.reason, required this.onReason, required this.note, required this.agree, required this.agreed, required this.onAgree, this.more = const []});
+  final String? reason;
+  final ValueChanged<String> onReason;
+  final TextEditingController note;
+  final String agree;
+  final bool agreed;
+  final VoidCallback onAgree;
+  final List<Widget> more;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TkPanel(
+        inset: 12,
+        children: [for (final (k, words) in peopleReportReasons) TkPickRow(title: words, on: reason == k, ring: true, onTap: () => onReason(k))],
+      ),
+      const SizedBox(height: 14),
+      TkFormGroup(children: [TkKitField(label: 'What happened', child: TkTextBox(controller: note, lines: 3, max: 1000, hint: 'Optional'))]),
+      const SizedBox(height: 6),
+      TkAgree(agree, on: agreed, onTap: onAgree),
+      ...more,
+    ],
+  );
+}
 
 /// The name you give someone in your contacts (only you see it): asked in
 /// a modal; empty for their own name; null when put away.

@@ -35,6 +35,8 @@ import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open_money.dart' show TkWrong, showTkOpenSheet;
+import '../kit/open_settings.dart' show TkEndWords, TkMiddleWords;
 import '../kit/polling.dart';
 import '../kit/sheet.dart';
 import '../kit/list.dart' show TkLoading;
@@ -1622,100 +1624,120 @@ class GroupReactionChips extends StatelessWidget {
   }
 }
 
-/// Who reacted to [m], and with what.
-Future<void> showGroupReactions(BuildContext context, GroupChatData d, GroupMessage m) => showTkSheet<void>(
+/// Who reacted to [m], and with what: the reaction at each row's end.
+Future<void> showGroupReactions(BuildContext context, GroupChatData d, GroupMessage m) => showTkOpenSheet<void>(
   context,
   (_) => TkAppLook(
     child: TkSheet(
       title: 'Reactions',
-      body: FutureBuilder<GroupMessageReactionsResponse>(
-        future: d.api.groupMessageReactions(id: d.id, message: m.id),
-        builder: (context, s) {
-          if (s.hasError) return Padding(padding: const EdgeInsets.all(14), child: TkErrorBox(sayFailure(s.error!)));
-          final r = s.data;
-          if (r == null) return const TkLoading(label: 'Loading…');
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+      fit: true,
+      body: _SheetRead<GroupMessageReactionsResponse>(
+        read: () => d.api.groupMessageReactions(id: d.id, message: m.id),
+        children: (context, r) => [
+          TkPanel(
+            inset: 66,
             children: [
-              TkPanel(
-                children: [
-                  for (final x in r.reactions)
-                    TkListRow(
-                      title: x.name,
-                      sub: dayWords(x.at, d.now()),
-                      face: PersonFace(name: x.name, transport: d.auth.transport, photo: d.member(x.personId)?.person?.photo, size: 40),
-                      trailing: Text(x.reaction, style: tkText(size: 20)),
-                    ),
-                ],
-              ),
+              for (final x in r.reactions)
+                TkListRow(
+                  title: x.name,
+                  sub: dayWords(x.at, d.now()),
+                  face: PersonFace(name: x.name, transport: d.auth.transport, photo: d.member(x.personId)?.person?.photo, size: 46),
+                  trailing: Text(x.reaction, style: tkText(size: 23, lineHeight: 1.2)),
+                ),
             ],
-          );
-        },
+          ),
+        ],
       ),
     ),
   ),
 );
 
-/// Your own message's info (A6): who read it (only those whose read ticks
-/// go between you), who has it, and how many don't yet.
-Future<void> showReadBy(BuildContext context, GroupChatData d, GroupMessage m) => showTkSheet<void>(
+/// Your own message's info (A6): the message, who read it (only those whose
+/// read ticks go between you), who has it, and how many don't yet.
+Future<void> showReadBy(BuildContext context, GroupChatData d, GroupMessage m) => showTkOpenSheet<void>(
   context,
   (_) => TkAppLook(
     child: TkSheet(
       title: 'Message info',
-      body: FutureBuilder<GroupMessageInfoResponse>(
-        future: d.api.groupMessageInfo(id: d.id, message: m.id),
-        builder: (context, s) {
+      fit: true,
+      body: _SheetRead<GroupMessageInfoResponse>(
+        read: () => d.api.groupMessageInfo(id: d.id, message: m.id),
+        children: (context, r) {
           final t = TkTheme.tokens(context);
           final look = TkLook.of(context);
-          if (s.hasError) return Padding(padding: const EdgeInsets.all(14), child: TkErrorBox(sayFailure(s.error!)));
-          final r = s.data;
-          if (r == null) return const TkLoading(label: 'Loading…');
           String when(Object? at) {
             final w = at is String ? DateTime.tryParse(at) : null;
             return w == null ? '' : '${dayWords(w, d.now())}, ${clock(w)}';
           }
 
-          Widget who(GroupReader x) => TkListRow(
-            title: x.name,
-            sub: when(x.at),
-            face: PersonFace(name: x.name, transport: d.auth.transport, photo: d.member(x.personId)?.person?.photo, size: 40),
-          );
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-            children: [
-              Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 12), child: Text('“${groupLine(m)}”', maxLines: 2, overflow: TextOverflow.ellipsis, style: tkHint(t))),
-              TkSection(
-                title: 'Read by',
-                children: [
-                  if (r.readBy.isEmpty)
-                    Padding(padding: const EdgeInsets.all(14), child: Text('No one yet. Only people whose read ticks are on show here.', style: tkHint(t)))
-                  else
-                    for (final x in r.readBy) who(x),
-                ],
+          Widget who(GroupReader x) {
+            final at = when(x.at);
+            return TkListRow(
+              title: x.name,
+              titleLines: 2,
+              face: PersonFace(name: x.name, transport: d.auth.transport, photo: d.member(x.personId)?.person?.photo, size: 46),
+              trailing: at.isEmpty ? null : TkEndWords(at),
+            );
+          }
+
+          return [
+            // The message as it stands in the chat.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+              child: BubbleFrame(
+                mine: true,
+                first: true,
+                last: true,
+                inline: false,
+                stamp: Text(clock(m.createdAt), style: tkText(size: 12, lineHeight: 1.3, color: t.muted)),
+                children: [Text(groupLine(m), maxLines: 3, overflow: TextOverflow.ellipsis, style: tkText(size: 16, lineHeight: 1.35, color: t.text))],
               ),
-              const SizedBox(height: 14),
-              TkSection(
-                title: 'Delivered to',
-                children: [
-                  if (r.deliveredTo.isEmpty) Padding(padding: const EdgeInsets.all(14), child: Text('No one else yet.', style: tkHint(t))) else for (final x in r.deliveredTo) who(x),
-                ],
-              ),
-              if (r.waiting > 0)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-                  child: Row(
-                    children: [
-                      TkIcon('clock', size: 16, stroke: 2, color: look.orangeInk),
-                      const SizedBox(width: 6),
-                      Expanded(child: Text(r.waiting == 1 ? '1 member doesn’t have it yet' : '${r.waiting} members don’t have it yet', style: tkText(size: 13.5, color: t.text))),
-                    ],
-                  ),
+            ),
+            TkSection(title: 'Read by', count: r.readBy.length, inset: 66, empty: 'No one yet. Only people whose read ticks are on show here.', children: [for (final x in r.readBy) who(x)]),
+            TkSection(title: 'Delivered to', count: r.deliveredTo.length, inset: 66, empty: 'No one else yet.', children: [for (final x in r.deliveredTo) who(x)]),
+            if (r.waiting > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 14, 4, 4),
+                child: Row(
+                  children: [
+                    TkIcon('b-clock', size: 20, stroke: 1.8, color: look.orangeInk),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(r.waiting == 1 ? '1 member doesn’t have it yet' : '${r.waiting} members don’t have it yet', style: tkText(size: 15, lineHeight: 1.4, color: look.orangeInk))),
+                  ],
                 ),
-            ],
-          );
+              ),
+          ];
         },
       ),
     ),
   ),
 );
+
+/// What a sheet reads as it opens, once: loading, then [children]; what went
+/// wrong in words, with Try again.
+class _SheetRead<T> extends StatefulWidget {
+  const _SheetRead({required this.read, required this.children});
+  final Future<T> Function() read;
+  final List<Widget> Function(BuildContext context, T r) children;
+
+  @override
+  State<_SheetRead<T>> createState() => _SheetReadState<T>();
+}
+
+class _SheetReadState<T> extends State<_SheetRead<T>> {
+  late Future<T> _read = widget.read();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<T>(
+    future: _read,
+    builder: (context, s) => ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 20 + MediaQuery.paddingOf(context).bottom),
+      children: s.connectionState != ConnectionState.done
+          ? const [TkLoading(label: 'Loading…')]
+          : s.hasError
+          ? [TkWrong(sayFailure(s.error!)), TkMiddleWords('Try again', onTap: () => setState(() => _read = widget.read()))]
+          : widget.children(context, s.data as T),
+    ),
+  );
+}

@@ -129,9 +129,12 @@ class TkPineLinked extends StatelessWidget {
 /// One of a few to choose in a sheet: its words from the edge, the one
 /// chosen bold with a filled tick at its end.
 class TkPickRow extends StatelessWidget {
-  const TkPickRow({super.key, required this.title, this.sub = '', required this.on, this.onTap});
+  const TkPickRow({super.key, required this.title, this.sub = '', required this.on, this.ring = false, this.onTap});
   final String title, sub;
   final bool on;
+
+  /// An empty ring at the end of those not chosen.
+  final bool ring;
   final VoidCallback? onTap;
 
   @override
@@ -146,7 +149,7 @@ class TkPickRow extends StatelessWidget {
       strong: on,
       leading: const SizedBox.shrink(),
       // The same room whether or not it is chosen, so no words move.
-      trailing: SizedBox(width: 27, height: 27, child: on ? const TkTaskRing(done: true) : null),
+      trailing: SizedBox(width: 27, height: 27, child: on || ring ? TkTaskRing(done: on) : null),
       onTap: onTap,
     ),
   );
@@ -156,7 +159,7 @@ class TkPickRow extends StatelessWidget {
 /// chosen ticked, or with [goes] each an arrow (nothing is chosen yet: why a
 /// rating is reported). [sub] under the title, [foot] under the choices.
 /// Null when put away.
-Future<T?> showTkPick<T>(BuildContext context, {required String title, String? crumb, String? sub, String foot = '', required List<(T, String, String)> choices, T? value, bool goes = false}) =>
+Future<T?> showTkPick<T>(BuildContext context, {required String title, String? crumb, String? sub, String foot = '', required List<(T, String, String)> choices, T? value, bool goes = false, bool ring = false}) =>
     showTkOpenSheet<T>(
       context,
       (context) => TkSheet(
@@ -174,7 +177,7 @@ Future<T?> showTkPick<T>(BuildContext context, {required String title, String? c
                 for (final (v, words, what) in choices)
                   goes
                       ? TkListRow(title: words, titleLines: 2, sub: what, subLines: 4, leading: const SizedBox.shrink(), trailing: const TkGoes(), onTap: () => Navigator.of(context).pop(v))
-                      : TkPickRow(title: words, sub: what, on: v == value, onTap: () => Navigator.of(context).pop(v)),
+                      : TkPickRow(title: words, sub: what, on: v == value, ring: ring, onTap: () => Navigator.of(context).pop(v)),
               ],
             ),
             if (foot.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: TkQuiet(foot)),
@@ -392,22 +395,65 @@ Future<T?> showTkPickChips<T extends Object>(BuildContext context, {required Str
 /// under it (how many are in the group, when last seen), and quiet [words]
 /// (what happens next). What to do about it is at the page's foot.
 class TkMeet extends StatelessWidget {
-  const TkMeet({super.key, required this.face, required this.name, this.line = '', this.words = ''});
+  const TkMeet({super.key, required this.face, required this.name, this.line = '', this.words = '', this.about = '', this.top = 34, this.onFace, this.faceSays = '', this.children = const []});
   final Widget face;
   final String name, line, words;
+
+  /// Its own words about itself (a group's description).
+  final String about;
+  final double top;
+
+  /// Changes the picture: a small camera on it. [faceSays] to a screen
+  /// reader.
+  final VoidCallback? onFace;
+  final String faceSays;
+
+  /// More under the name (what can be done).
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 34, 20, 8),
+      padding: EdgeInsets.fromLTRB(20, top, 20, 8),
       child: Column(
         children: [
-          ExcludeSemantics(child: face),
+          if (onFace == null)
+            ExcludeSemantics(child: face)
+          else
+            Semantics(
+              button: true,
+              label: faceSays,
+              excludeSemantics: true,
+              onTap: onFace,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onFace,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    face,
+                    Positioned(
+                      right: -1,
+                      bottom: -1,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: t.primary, border: Border.all(color: TkLook.of(context).ground, width: 3)),
+                        child: TkIcon('b-camera', size: 18, stroke: 1.8, color: t.primaryText),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           const SizedBox(height: 16),
           Semantics(header: true, child: Text(name, textAlign: TextAlign.center, style: tkOpenType(name, size: 28, lineHeight: 1.2, color: t.text))),
           if (line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(line, textAlign: TextAlign.center, style: tkText(size: 16, lineHeight: 1.4, color: t.muted))),
+          if (about.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: TkEvenText(about, style: tkText(size: 16, lineHeight: 1.45, color: t.text))),
           if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 20), child: TkEvenText(words, style: tkText(size: 15, lineHeight: 1.45, color: t.muted))),
+          ...children,
         ],
       ),
     );
