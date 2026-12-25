@@ -2472,6 +2472,8 @@ paths:
                     description: Money said not to be ours and not yet sent back, oldest first (docs/spec/money-in-not-for-an-invoice.md 3.2)
                     items:
                       $ref: '#/components/schemas/MoneyToSendBack'
+                  counted_twice:
+                    $ref: '#/components/schemas/MoneyCountedTwice'
                   revealed:
                     type: boolean
         default:
@@ -2536,7 +2538,7 @@ paths:
       tags:
       - Invoices
       summary: What money in can be when it is not for an invoice
-      description: "The five reasons and Other (docs/spec/money-in-not-for-an-invoice.md 1), each with its words, its line of meaning and the journal account it credits, and the business's own words for Other, most used first, offered as quick choices."
+      description: "The reasons and Other (docs/spec/money-in-not-for-an-invoice.md 1), each with its words, its line of meaning and the journal account it credits, and the business's own words for Other, most used first, offered as quick choices. A payout of our sales (settlement) is among them only where the money log has sales it could be of."
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -2576,7 +2578,7 @@ paths:
       tags:
       - Invoices
       summary: Say a payment was not for an invoice
-      description: "What is left of the money in (or amount_kobo of it, no more than is left) was one of the reasons, or Other in the business's own words (docs/spec/money-in-not-for-an-invoice.md 3.1). It leaves To match (or what is left of it stays), its suggestions close, and an open leak about it closes as resolved; it is never a leak. Refused with 409 and a code: nothing_left (nothing is left of it: undo what it counts towards first), reversed (it went back or never arrived), not_settled (not arrived yet), customer_credit (paid into a customer's own number: their credit), not_money_in (money out, or not a payment), too_much (more than is left). always (future money from this payer treated the same way) is an owner's: 403 for anyone else, 409 no_payer when the rail did not say who paid; it makes a payer's rule, answered as rule (audited money.in_rule). payout pairs money from our own account with the payout that sent it: 409 not_a_payout, paired. Audited (money.explain)."
+      description: "What is left of the money in (or amount_kobo of it, no more than is left) was one of the reasons, or Other in the business's own words (docs/spec/money-in-not-for-an-invoice.md 3.1). It leaves To match (or what is left of it stays), its suggestions close, and an open leak about it closes as resolved; it is never a leak. Refused with 409 and a code: nothing_left (nothing is left of it: undo what it counts towards first), reversed (it went back or never arrived), not_settled (not arrived yet), customer_credit (paid into a customer's own number: their credit), not_money_in (money out, or not a payment), too_much (more than is left), no_sales (a payout of sales, and the money log has no sales it could be of: this money is the only record of them), more_than_sales (a payout of more than the sales heard and not yet paid out), is_a_sale (the money is itself a sale on a terminal). Other in words like \"POS settlement\" is kept as settlement when the log has the sales, the words then its note. always (future money from this payer treated the same way) is an owner's: 403 for anyone else, 409 no_payer when the rail did not say who paid; it makes a payer's rule, answered as rule (audited money.in_rule). payout pairs money from our own account with the payout that sent it: 409 not_a_payout, paired. Audited (money.explain)."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -2740,6 +2742,449 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MoneyInSettings'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/settlements:
+    get:
+      operationId: listMoneySettlements
+      tags:
+      - Invoices
+      summary: What payment companies paid to the bank
+      description: "What each connected payment company says it paid, or is about to pay, to the business's own bank account (docs/spec/reconciliation-plan.md R1), newest first, 50 at a time; what each still holds (held: paid by customers and in no payout yet), and which connections are read and when (every 3 hours). Payouts are of sales the money log has already: none of this is money in. held and sources come with the first page only. No bank statement is needed: the company's word is taken unless someone says a payout did not arrive."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: before
+        in: query
+        description: The id of the last payout had, for those older than it
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The payouts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settlements, more, held, sources]
+                properties:
+                  settlements:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MoneySettlement'
+                  more:
+                    type: boolean
+                    description: There are older ones
+                  held:
+                    type: array
+                    items:
+                      type: object
+                      required: [channel, name, kobo, payments, since]
+                      properties:
+                        channel:
+                          type: string
+                        name:
+                          type: string
+                        kobo:
+                          type: integer
+                        payments:
+                          type: integer
+                        since:
+                          type: string
+                          format: date-time
+                          description: The oldest payment held
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [channel, name, last_ok_at, failing, unlisted, terminals, connected]
+                      properties:
+                        channel:
+                          type: string
+                        name:
+                          type: string
+                        last_ok_at:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+                        failing:
+                          type: boolean
+                          description: The last three reads or more failed
+                        unlisted:
+                          type: integer
+                          description: Its payouts of the last 60 days whose payments are not all known; a sale that may be in one is not said to be held
+                        terminals:
+                          type: array
+                          items:
+                            type: string
+                          description: The terminals in use whose sales could not all be read, three times or more, as the business calls them
+                        connected:
+                          type: boolean
+                          description: False once the business disconnected it, or it has to be connected again; what is here is as of `last_ok_at`, and what it holds is not said
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/settlements/{id}:
+    get:
+      operationId: getMoneySettlement
+      tags:
+      - Invoices
+      summary: One payout and the payments in it
+      description: "The payout, its payments (the first 500, newest first, each with its movement in the money log when it has one), and ask: words to send the payment company about it, with the payout's id, amount and day."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The payout
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settlement, payments, ask]
+                properties:
+                  settlement:
+                    $ref: '#/components/schemas/MoneySettlement'
+                  payments:
+                    type: array
+                    items:
+                      type: object
+                      required: [reference, amount_kobo]
+                      properties:
+                        reference:
+                          type: string
+                        amount_kobo:
+                          type: integer
+                        fee_kobo:
+                          type: integer
+                        occurred_at:
+                          type: string
+                          format: date-time
+                        entry_id:
+                          type: string
+                          format: uuid
+                          description: The movement in the money log
+                  ask:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/settlements/{id}/missing:
+    post:
+      operationId: sayMoneySettlementMissing
+      tags:
+      - Invoices
+      summary: Say a payout did not arrive
+      description: "missing true: the company says it paid this and it is not in the bank; a leak of kind payout_missing opens until it is taken back (missing false) or closed. 409 when the company does not say it paid it to the bank. Audited (money.settlement_missing)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [missing]
+              properties:
+                missing:
+                  type: boolean
+      responses:
+        '200':
+          description: The payout as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneySettlement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/terminal-days:
+    get:
+      operationId: listMoneyTerminalDays
+      tags:
+      - Invoices
+      summary: What POS terminals paid into the business's accounts, by day
+      description: "For the companies whose terminals pay each sale straight into the business's own account with them (OPay, Moniepoint; docs/spec/reconciliation-plan.md R2): each day (in Lagos) and connection, newest first, 7 days at a time: the sales, cash withdrawn, charges and what reached the account, read from the money log. next is what to give as before for the older days, empty when there are none. sources come with the first page only: the companies asked every 3 hours for sales no notice brought (OPay), and when each last answered."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: before
+        in: query
+        description: A day such as 2026-12-23, for those older than it
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The days
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [days, next, sources]
+                properties:
+                  days:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MoneyTerminalDay'
+                  next:
+                    type: string
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [channel, name, last_ok_at, failing, unlisted, terminals, connected]
+                      properties:
+                        channel:
+                          type: string
+                        name:
+                          type: string
+                        last_ok_at:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+                        failing:
+                          type: boolean
+                          description: The last three reads or more failed
+                        unlisted:
+                          type: integer
+                          description: Its payouts of the last 60 days whose payments are not all known; a sale that may be in one is not said to be held
+                        terminals:
+                          type: array
+                          items:
+                            type: string
+                          description: The terminals in use whose sales could not all be read, three times or more, as the business calls them
+                        connected:
+                          type: boolean
+                          description: False once the business disconnected it, or it has to be connected again; what is here is as of `last_ok_at`, and what it holds is not said
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/terminal-days/{day}:
+    get:
+      operationId: getMoneyTerminalDay
+      tags:
+      - Invoices
+      summary: One day's sales on a company's terminals
+      description: "The day added up, and its sales and cash withdrawals, the first 500, newest first. A sale declined or reversed is not listed."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: day
+        in: path
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: channel
+        in: query
+        required: true
+        description: The connection, such as opay_business/main
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The day
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [day, sales]
+                properties:
+                  day:
+                    $ref: '#/components/schemas/MoneyTerminalDay'
+                  sales:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MoneyTerminalSale'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/terminal-sales/{entry}:
+    get:
+      operationId: getMoneyTerminalSale
+      tags:
+      - Invoices
+      summary: One sale on a terminal
+      description: "The sale, and ask: words to send the company about it."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: entry
+        in: path
+        required: true
+        description: The sale's movement in the money log
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyTerminalSale'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/terminal-sales/{entry}/missing:
+    post:
+      operationId: sayMoneyTerminalSaleMissing
+      tags:
+      - Invoices
+      summary: Say a terminal's sale did not reach the account
+      description: "missing true: the company says the sale was approved and it is not in the business's account with it; a leak of kind sale_missing opens until it is taken back (missing false), reversed or closed. 409 when the company does not say the sale is finished. Audited (money.sale_missing)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: entry
+        in: path
+        required: true
+        description: The sale's movement in the money log
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [missing]
+              properties:
+                missing:
+                  type: boolean
+      responses:
+        '200':
+          description: The sale as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyTerminalSale'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/settlements/review:
+    post:
+      operationId: reviewMoneySettlements
+      tags:
+      - Invoices
+      summary: Say whether money marked as other income was a payout of sales
+      description: "Answers what /v1/money/unmatched lists as counted_twice (docs/spec/reconciliation-plan.md R0): money marked Other in words like POS settlement while the money log has the sales. payouts true marks each as a payout of sales already counted, so it is not income twice (what was said is undone and said again, both kept); false leaves them as other income. Either way they are not asked about again. Audited (money.settlements_review)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [payouts]
+              properties:
+                payouts:
+                  type: boolean
+      responses:
+        '200':
+          description: How many were marked as payouts, and what they add up to
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [changed, amount_kobo]
+                properties:
+                  changed:
+                    type: integer
+                  amount_kobo:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/terminals:
+    put:
+      operationId: nameMoneyTerminal
+      tags:
+      - Invoices
+      summary: Name a POS terminal
+      description: "What the business calls a terminal its money log has sales or withdrawals of (Counter 1), shown with its totals in /v1/money/summary; an empty name forgets it. 404 for a terminal Taskiem never heard of. Audited (money.terminal_name)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [channel, terminal, name]
+              properties:
+                channel:
+                  type: string
+                terminal:
+                  type: string
+                name:
+                  type: string
+                  maxLength: 60
+      responses:
+        '200':
+          description: The name as it is now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [channel, terminal, name]
+                properties:
+                  channel:
+                    type: string
+                  terminal:
+                    type: string
+                  name:
+                    type: string
         default:
           $ref: '#/components/responses/Error'
   /v1/money/accountant:
@@ -3230,7 +3675,7 @@ paths:
                         format: uuid
                       kind:
                         type: string
-                        enum: [payment, account_credit, payout, refund, pos_sale, fee, statement, cash, expense, correction]
+                        enum: [payment, account_credit, payout, refund, pos_sale, pos_withdrawal, fee, statement, cash, expense, correction]
                       direction:
                         type: string
                         enum: [in, out]
@@ -4593,7 +5038,7 @@ paths:
         description: "With movements. Money in said to be this when not for an invoice."
         schema:
           type: string
-          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+          enum: [owner_money, loan, own_transfer, settlement, sale, not_ours, other]
       - name: sales
         in: query
         required: false
@@ -4651,7 +5096,7 @@ paths:
                           format: uuid
                         kind:
                           type: string
-                          enum: [payment, account_credit, payout, refund, pos_sale, fee, statement, cash, expense, correction]
+                          enum: [payment, account_credit, payout, refund, pos_sale, pos_withdrawal, fee, statement, cash, expense, correction]
                         direction:
                           type: string
                           enum: [in, out]
@@ -5096,7 +5541,7 @@ paths:
         in: query
         schema:
           type: string
-          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+          enum: [owner_money, loan, own_transfer, settlement, sale, not_ours, other]
         description: log only - money in said to be this when not for an invoice
       - name: sales
         in: query
@@ -78332,6 +78777,12 @@ components:
         fees_kobo:
           type: integer
           description: The fees of settled movements.
+        payouts_kobo:
+          type: integer
+          description: What payment companies sent to the business's own accounts of sales already counted; it moved, and is in no sum of money in
+        withdrawn_kobo:
+          type: integer
+          description: Cash customers withdrew at the business's POS terminals, handed out from the till; in no sum of money in
         other_currencies:
           type: integer
           description: How many movements are in a currency other than naira.
@@ -78654,7 +79105,7 @@ components:
       properties:
         reason:
           type: string
-          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+          enum: [owner_money, loan, own_transfer, settlement, sale, not_ours, other]
         label:
           type: string
           description: How a page names it, such as "Owner's money"
@@ -78776,7 +79227,7 @@ components:
           format: uuid
         reason:
           type: string
-          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+          enum: [owner_money, loan, own_transfer, settlement, sale, not_ours, other]
         words:
           type: string
         note:
@@ -78832,7 +79283,7 @@ components:
       properties:
         reason:
           type: string
-          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+          enum: [owner_money, loan, own_transfer, settlement, sale, not_ours, other]
         words:
           type: string
         note:
@@ -78858,7 +79309,7 @@ components:
       properties:
         reason:
           type: string
-          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+          enum: [owner_money, loan, own_transfer, settlement, sale, not_ours, other]
         words:
           type: string
           maxLength: 60
@@ -78890,7 +79341,7 @@ components:
           format: uuid
         reason:
           type: string
-          enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+          enum: [owner_money, loan, own_transfer, settlement, sale, not_ours, other]
         words:
           type: string
         note:
@@ -79001,6 +79452,44 @@ components:
             type: string
             format: uuid
             description: A payout or refund of the same amount within 14 days after it came, not named for other money; offered as the one that sent it back
+    MoneyCountedTwice:
+      type: object
+      description: Money marked as other income in words that mean a payout of sales, while the money log has those sales; left out when there is none, or once answered
+      required: [count, amount_kobo, words]
+      properties:
+        count:
+          type: integer
+        amount_kobo:
+          type: integer
+        words:
+          type: array
+          description: The business's own words for it, each once
+          items:
+            type: string
+    MoneyTerminal:
+      type: object
+      description: One POS terminal's settled sales and cash withdrawals in the period
+      required: [channel, terminal, sales_kobo, sales, withdrawn_kobo, withdrawals, fees_kobo]
+      properties:
+        channel:
+          type: string
+        terminal:
+          type: string
+          description: Its serial number, as the provider gives it
+        name:
+          type: string
+          description: What the business calls it, once it says
+        sales_kobo:
+          type: integer
+        sales:
+          type: integer
+        withdrawn_kobo:
+          type: integer
+          description: Cash customers withdrew at it, handed out from the till
+        withdrawals:
+          type: integer
+        fees_kobo:
+          type: integer
     MoneyInByKind:
       type: object
       description: "The period's settled naira money in by what it was (docs/spec/money-in-not-for-an-invoice.md 8.3); the parts add up to in_settled_kobo. A payment's money is shared in this order, never beyond it: invoices and orders, counter sales, each reason said of it, then what is left (a customer's credit; POS and cash takings as sales; else not explained yet)."
@@ -79112,6 +79601,158 @@ components:
             - integer
             - 'null'
             description: The whole payment's amount
+    MoneyTerminalDay:
+      type: object
+      description: What a company's POS terminals took in a day, paid sale by sale into the business's own account with it
+      required: [day, channel, name, sales, sales_kobo, withdrawals, withdrawn_kobo, fee_kobo, taken_kobo, reached_kobo, untold, pending, missing]
+      properties:
+        day:
+          type: string
+          format: date
+          description: In Lagos
+        channel:
+          type: string
+        name:
+          type: string
+          description: The company, such as OPay
+        sales:
+          type: integer
+        sales_kobo:
+          type: integer
+          description: What customers paid
+        withdrawals:
+          type: integer
+        withdrawn_kobo:
+          type: integer
+          description: What customers withdrew in cash; it is paid into the account too
+        fee_kobo:
+          type: integer
+          description: The charges, where the company says
+        taken_kobo:
+          type: integer
+          description: What else was taken off
+        reached_kobo:
+          type: integer
+          description: What reached the account; a sale whose charge is not told is in it whole
+        untold:
+          type: integer
+          description: Those whose charge and net the company did not say
+        pending:
+          type: integer
+          description: Those not finished; in no figure
+        missing:
+          type: integer
+          description: Those the business said did not reach the account
+    MoneyTerminalSale:
+      type: object
+      description: A sale or a cash withdrawal on a POS terminal
+      required: [entry_id, channel, name, kind, status, reference, amount_kobo, occurred_at]
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+          description: The movement in the money log
+        channel:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [pos_sale, pos_withdrawal]
+        status:
+          type: string
+          enum: [settled, pending]
+        reference:
+          type: string
+        terminal:
+          type: string
+          description: Its serial number
+        terminal_name:
+          type: string
+          description: What the business calls it
+        method:
+          type: string
+          enum: [card, transfer, wallet, ussd, qr, other]
+        amount_kobo:
+          type: integer
+        fee_kobo:
+          type: integer
+        reached_kobo:
+          type: integer
+          description: What reached the account, where the company says
+        occurred_at:
+          type: string
+          format: date-time
+        missing_at:
+          type: string
+          format: date-time
+        missing_by:
+          type: string
+        ask:
+          type: string
+          description: Words to send the company; with one sale only
+    MoneySettlement:
+      type: object
+      description: What a payment company paid, or is about to pay, to the business's bank at once
+      required: [id, channel, name, payout_id, status, net_kobo, taken_kobo, currency, destination, settled_at, late, payments, unheard, listed, sent_again]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+        name:
+          type: string
+          description: The company, such as Paystack
+        payout_id:
+          type: string
+          description: The company's own id for it
+        status:
+          type: string
+          enum: [paid, pending, failed, unknown]
+        net_kobo:
+          type: integer
+          description: What reaches the bank; below zero when more was taken back than sold
+        gross_kobo:
+          type: integer
+          description: What customers paid, when the company says
+        fee_kobo:
+          type: integer
+          description: The company's charges, when it says
+        taken_kobo:
+          type: integer
+          description: What else was taken off (refunds and disputes)
+        currency:
+          type: string
+        destination:
+          type: string
+          enum: [bank, balance]
+          description: The business's bank account, or its balance with the company
+        settled_at:
+          type: string
+          format: date-time
+          description: The day it is paid
+        late:
+          type: boolean
+          description: A whole working day passed after its day and the company does not say it paid it
+        missing_at:
+          type: string
+          format: date-time
+          description: When someone said it did not arrive
+        missing_by:
+          type: string
+        payments:
+          type: integer
+        unheard:
+          type: integer
+          description: Payments in it that the money log does not have
+        listed:
+          type: string
+          enum: [whole, partly, 'no']
+          description: "Whether its payments are all here: partly, it has more than one read holds; no, the company was asked for them three times or more and did not give them"
+        sent_again:
+          type: boolean
+          description: It failed, and its payments are in a later payout
     MoneyLeak:
       type: object
       required: [id, kind, amount_kobo, detail, status, opened_at]
@@ -79121,7 +79762,7 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [unmatched, overdue, duplicate, overpaid, void_paid, fee]
+          enum: [unmatched, overdue, duplicate, overpaid, void_paid, fee, rider_owes, stock_short, stock_negative, stock_count, payout_late, payout_missing, not_paid_out, sale_missing]
         entry_id:
           type: string
           format: uuid
@@ -79318,6 +79959,17 @@ components:
       properties:
         in_by_kind:
           $ref: '#/components/schemas/MoneyInByKind'
+        payouts_kobo:
+          type: integer
+          description: What payment companies sent to the business's own accounts of sales already counted; it moved, and is in no sum of money in
+        withdrawn_kobo:
+          type: integer
+          description: Cash customers withdrew at the business's POS terminals, handed out from the till; in no sum of money in
+        terminals:
+          type: array
+          description: The POS terminals with sales or withdrawals in the period, the most sales first
+          items:
+            $ref: '#/components/schemas/MoneyTerminal'
         income_kobo:
           type: integer
           description: Money in (in_settled_kobo) less the owner's money, loans, transfers from the business's own accounts and money to send back
@@ -79365,6 +80017,10 @@ components:
               fees_kobo:
                 type: integer
               fee_rate_bp:
+                type: integer
+              payouts_kobo:
+                type: integer
+              withdrawn_kobo:
                 type: integer
               movements:
                 type: integer

@@ -13584,6 +13584,11 @@
       "reviewed": true,
       "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): moved from another of the business's own accounts"
     },
+    "wa.explain.reason.settlement": {
+      "text": "A POS payout",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): the POS or payment company sent the business sales already counted"
+    },
     "wa.explain.reason.sale": {
       "text": "Sale, no invoice",
       "reviewed": true,
@@ -13600,9 +13605,9 @@
       "context": "The last choice of the reasons money in was not for an invoice: the person types what it was in the next message (max 20 characters)"
     },
     "wa.explain.words_ask": {
-      "text": "What was it? Say it in a few words, like *POS settlement* (up to 60 characters).",
+      "text": "What was it? Say it in a few words, like *Government grant* (up to 60 characters).",
       "reviewed": true,
-      "context": "Asked after Other… is chosen for money in that was not for an invoice; keep *POS settlement* in English"
+      "context": "Asked after Other… is chosen for money in that was not for an invoice; translate the example too"
     },
     "wa.explain.words_long": {
       "text": "That is more than 60 characters. Say it in fewer words.",
@@ -13634,6 +13639,11 @@
       "reviewed": true,
       "context": "What money in was, after as or was: moved from another of the business's own accounts"
     },
+    "wa.explain.said.settlement": {
+      "text": "a payout of sales already counted",
+      "reviewed": true,
+      "context": "What money in was, after as or was: the POS or payment company sent the business its own sales, counted when they were made"
+    },
     "wa.explain.said.sale": {
       "text": "a sale with no invoice",
       "reviewed": true,
@@ -13647,7 +13657,7 @@
     "wa.explain.said.other": {
       "text": "other income: {words}",
       "reviewed": true,
-      "context": "What money in was, after as or was: other income, in the business's own words ({words}, like POS settlement)"
+      "context": "What money in was, after as or was: other income, in the business's own words ({words}, like Government grant)"
     },
     "wa.explain.confirm": {
       "text": "Mark the {amount} that came in on {when} as {what}?",

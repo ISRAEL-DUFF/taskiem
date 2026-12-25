@@ -27,6 +27,7 @@ Moniepoint's developer API is Monnify, its payment gateway. The connector is `co
 | `get_reserved_account` | `GET /api/v2/bank-transfer/reserved-accounts/{ref}` | read | |
 | `init_transaction` | `POST /api/v1/merchant/transactions/init-transaction` | idempotent write | Checkout URL (40 minutes); key is `payment_reference` |
 | `get_transaction` | `GET /api/v2/merchant/transactions/query` | read | By `payment_reference` or Monnify's `transaction_reference` |
+| `list_settlement_transactions` | `GET /api/v1/transactions/find-by-settlement-reference` | read | The payments in one payout, by the `SETTLEMENT` event's reference. The `settlement_payments` capability |
 
 **Amounts.** Taskiem amounts are kobo. Monnify takes and returns naira (`20`, `"100.00"`); the connector converts exactly, and an amount it cannot read exactly is an error, never a zero. Fees round up to the kobo, settlement amounts down.
 
@@ -49,6 +50,8 @@ Monnify posts events to the URLs set under Developer → Webhook URLs (Transacti
 | `SETTLEMENT` | the settlement reference |
 | `MANDATE_UPDATE` | the external mandate reference |
 
+**Payouts to the business's bank.** A `SETTLEMENT` event is the normalised `settlement.paid`: it is kept as a payout ([money log](../money-log.md#payouts-to-the-businesss-bank)), never as money in, and its payments are read a little later. Set the Settlement URL too, or Taskiem does not hear of them: no list of settlements was found in Monnify's documentation.
+
 **When a checkout payment counts.** `payment.received` is raised for a `SUCCESSFUL_TRANSACTION` only when its `paymentStatus` is `PAID` or `OVERPAID` (or the notification carries none), with `amountPaid`, what the payer actually sent. A `PARTIALLY_PAID` notification raises nothing: the payment is still pending, which is also what `get_payment` answers for it (`FAILED`, `ABANDONED`, `CANCELLED` and `EXPIRED` are failed, `REVERSED` refunded, anything else pending), so the event and the lookup never disagree. What Monnify does with the part paid is for Monnify to say; Taskiem counts the payment when the lookup or a later notification says it is paid.
 
 Monnify resends an unacknowledged webhook up to 10 times, five minutes apart, and recommends confirming every payment with `get_transaction` before giving value.
@@ -64,3 +67,4 @@ Monnify resends an unacknowledged webhook up to 10 times, five minutes apart, an
 7. IP whitelisting: Monnify asks for production IPs to be whitelisted before disbursements go live (`D06` otherwise), and sends webhooks from 35.242.133.146.
 8. A sandbox account with a disbursement wallet, a contract code and two-factor authorisation off for API transfers.
 9. Whether every `SUCCESSFUL_TRANSACTION` notification carries `paymentStatus`, and whether one is sent for each part of a part payment (the connector takes a notification without it as paid, as before, and ignores `PARTIALLY_PAID`).
+10. That the `SETTLEMENT` event's `amount` is what reaches the bank, after charges, and that its `settlementReference` finds the payments.

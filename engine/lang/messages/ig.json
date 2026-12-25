@@ -11816,6 +11816,10 @@
       "text": "Site n'akaụntụ anyị",
       "reviewed": false
     },
+    "wa.explain.reason.settlement": {
+      "text": "Ego POS anyị",
+      "reviewed": false
+    },
     "wa.explain.reason.sale": {
       "text": "Ire, enweghị akwụkwọ",
       "reviewed": false
@@ -11829,7 +11833,7 @@
       "reviewed": false
     },
     "wa.explain.words_ask": {
-      "text": "Gịnị ka ọ bụ? Kọwaa ya n'okwu ole na ole, dịka *POS settlement* (ruo mkpụrụedemede 60).",
+      "text": "Gịnị ka ọ bụ? Kọwaa ya n'okwu ole na ole, dịka *Enyemaka gọọmentị* (ruo mkpụrụedemede 60).",
       "reviewed": false
     },
     "wa.explain.words_long": {
@@ -11854,6 +11858,10 @@
     },
     "wa.explain.said.own_transfer": {
       "text": "ego site n'akaụntụ anyị",
+      "reviewed": false
+    },
+    "wa.explain.said.settlement": {
+      "text": "ego ahịa a gụrụlarị",
       "reviewed": false
     },
     "wa.explain.said.sale": {

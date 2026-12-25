@@ -55,6 +55,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
+	"github.com/israel-duff/taskiem/engine/settlements"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/telegram"
@@ -67,6 +68,9 @@ import (
 
 // Server serves the API.
 type Server struct {
+	// Payouts knows the days payment companies pay on (TASKIEM_PUBLIC_HOLIDAYS
+	// adds Eid and declared holidays); nil knows the fixed ones.
+	Payouts *settlements.Calendar
 	// PageOrderCards writes an order from the page its own card in the
 	// Taskiem chat, as before the busy day's phase 4 (chat_page_order.go):
 	// off, the day's card and the pinned bar say how many there are.
