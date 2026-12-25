@@ -450,7 +450,7 @@ void main() {
     };
     await openChat(t, api);
     await press(t, find.bySemanticsLabel('Chat tools'));
-    expect(find.text('With Mama’s Kitchen', findRichText: true), findsOneWidget);
+    expect(find.text('Order, book and pay here in the chat'), findsOneWidget);
     await press(t, find.text('Their shop'));
     // The shop's screen: the items as photos, their marks and prices.
     expect(find.bySemanticsLabel('Jollof rice, ₦2,500, Only 3 left'), findsOneWidget);

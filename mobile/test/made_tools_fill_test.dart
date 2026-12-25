@@ -186,7 +186,7 @@ void main() {
     expect(valueOf(t, 'Amount'), '4500');
     expect(valueOf(t, 'What for'), 'diesel');
     expect(valueOf(t, 'Fill from words'), '4500 diesel');
-    expect(find.text('Filled 2 fields from your words. Check them before you go on.'), findsOneWidget);
+    expect(find.text('Filled: Amount, What for. Check them before you go on.'), findsOneWidget);
     // Not sent to Taskiem as a message.
     expect(find.textContaining('/expense 4500 diesel', findRichText: true), findsNothing);
     await snap(t, 'made-words');

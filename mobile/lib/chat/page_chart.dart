@@ -146,13 +146,14 @@ class _PageChartState extends State<PageChart> {
           child: Padding(
             padding: const EdgeInsets.only(left: _left),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var i = 0; i < points.length; i++)
                   Expanded(
                     child: Text(
                       points[i].tick ? points[i].label : '',
                       textAlign: TextAlign.center,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.clip,
                       style: tkText(size: 13, weight: i == _picked ? 700 : 400, lineHeight: 1.35, color: i == _picked ? t.text : t.muted),
                     ),
