@@ -1337,6 +1337,37 @@ business's conversation ("In a business's chat", below). `ToolsTray` and
 - **One height** for its three tabs, so the box stays where it is as they are
   swiped.
 
+## A tool in the message box (25 December 2026)
+
+The founder's choice, for the Taskiem chat and a business's: a tool pressed
+in the tray (or found with "/") does not cover the chat. `HeldBox`,
+`ToolFinds` in `chat/tool_in_box.dart`; what is held is
+`ToolsController.held`, its words `find`; colours `TkTrayLook.held`.
+
+- **The chip.** The tray goes down and the tool sits at the start of the
+  message box, highlighted: its icon, its name, a small ×. Attach and Camera
+  hide while it is there; the microphone stays.
+- **The short list** over the box: the first few of the tool's list, how many
+  there are, its Add ("New order" where we buy), and **See all**, the whole
+  sheet as it was. Typing narrows it. Where something waits on someone
+  (Invoices, Bills, Orders), those come first. A row opens as it did in the
+  sheet; Sell's opens Sell with one of it on.
+- **One of the business's own** that takes words (`takesWords`): "Say it in
+  your own words", and send opens its form filled in. Over the box, "Or fill
+  it in yourself" and **Open the form**.
+- **What opens at once**, as before: a tool with nothing to find (Customers,
+  Availability, Statement), a list with nothing in it, an own tool that asks
+  for nothing.
+- **It goes** with the ×, Delete with nothing typed after it, the phone's
+  back, a press on the chat with nothing typed, a reply, an edit or a file
+  chosen, and once what it was for is saved. It stays when an item was only
+  looked at. The message being written is kept, and is back when it goes.
+- **Room.** The list takes what the chat has over the box, scrolling when
+  that is little (a small phone, large text, the keyboard up).
+- **Motion**, once: the tile's icon glides from the tray to where the box
+  comes to rest, its name coming in on the way; the list rises after it and
+  its height follows what is found. Motion turned down: simply there.
+
 ## Motion
 
 All of it stands still when the phone asks for less motion.

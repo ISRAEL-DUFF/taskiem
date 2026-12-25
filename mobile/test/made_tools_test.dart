@@ -85,6 +85,10 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(tile(name));
     await settle(t);
+    // One that asks for something takes it as said, in the message box; its
+    // form is a press away.
+    if (find.bySemanticsLabel('Open the form').evaluate().isNotEmpty) await t.tap(find.bySemanticsLabel('Open the form'));
+    await settle(t);
   }
 
   Future<void> type(WidgetTester t, String label, String words) async {
@@ -118,8 +122,12 @@ void main() {
     await t.enterText(box(), '/pay-s');
     await settle(t);
     expect(tile('Pay a supplier'), findsOneWidget);
-    // Pressed: its sheet, the "/" word gone.
+    // Pressed: in the message box, the "/" word gone; then its sheet.
     await t.tap(tile('Pay a supplier'));
+    await settle(t);
+    expect(find.bySemanticsLabel('Pay a supplier. Put it away'), findsOneWidget);
+    expect(find.text('/pay-s'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Open the form'));
     await settle(t);
     expect(find.text('Pay a supplier'), findsWidgets);
     expect(find.text('/pay-supplier'), findsOneWidget);

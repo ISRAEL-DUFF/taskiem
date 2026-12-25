@@ -76,6 +76,9 @@ void main() {
     expect(find.bySemanticsLabel('Stock, In the store, 5 low'), findsOneWidget);
     await t.tap(tile('Products'));
     await settle(t);
+    // The tool is in the message box: the whole sheet is See all.
+    await t.tap(find.bySemanticsLabel('See all products'));
+    await settle(t);
     expect(find.text('Tools'), findsNothing, reason: 'the panel put away');
     expect(find.textContaining(RegExp(r'^Products.*34$'), findRichText: true), findsOneWidget, reason: 'the count by the title');
     await looks(t, 'tool-products');
@@ -120,6 +123,9 @@ void main() {
     await settle(t);
     await t.tap(tile('Products'));
     await settle(t);
+    // The tool is in the message box: the whole sheet is See all.
+    await t.tap(find.bySemanticsLabel('See all products'));
+    await settle(t);
     await t.tap(find.text('Asun'));
     await settle(t);
     expect(find.bySemanticsLabel('Save changes'), findsOneWidget);
@@ -134,6 +140,9 @@ void main() {
     expect(find.text('Tools'), findsWidgets);
     // Pulled up by its head: the whole screen; down a little: its height.
     await t.tap(tile('Products'));
+    await settle(t);
+    // The tool is in the message box: the whole sheet is See all.
+    await t.tap(find.bySemanticsLabel('See all products'));
     await settle(t);
     final close = find.bySemanticsLabel('Close');
     final was = t.getTopLeft(close).dy;
@@ -191,6 +200,9 @@ void main() {
     expect(find.text('/s'), findsNothing, reason: 'the "/" and word put away');
     expect(find.text('Ask Taskiem'), findsWidgets);
     await t.tap(tile('Sell'));
+    await settle(t);
+    // The tool is in the message box: the whole sheet is See all.
+    await t.tap(find.bySemanticsLabel('See all you sell'));
     await settle(t);
     expect(find.bySemanticsLabel('Search what you sell'), findsOneWidget);
     expect(find.text('Search sell'), findsNothing);
@@ -252,6 +264,9 @@ void main() {
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
     await t.tap(tile('Products'));
+    await settle(t);
+    // The tool is in the message box: the whole sheet is See all.
+    await t.tap(find.bySemanticsLabel('See all products'));
     await settle(t);
     await t.tap(find.bySemanticsLabel('Make one product with sizes and colours'));
     await t.pump();

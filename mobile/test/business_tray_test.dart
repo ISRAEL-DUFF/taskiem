@@ -276,4 +276,34 @@ void main() {
     await settle(t);
     expect(t.takeException(), isNull);
   });
+
+  testWidgets('a tool of theirs goes in the box, highlighted: what is between us, found; the new one, the whole list, put away', (t) async {
+    await chat(t);
+    await open(t);
+    await t.tap(tile('Your orders'));
+    await settle(t);
+    final chip = find.bySemanticsLabel('Your orders. Put it away');
+    expect(chip, findsOneWidget);
+    expect(find.text('P-9XTV54 · 10 Nov'), findsOneWidget);
+    expect(find.text('Their quote: confirm it'), findsOneWidget);
+    expect(find.bySemanticsLabel('New order'), findsOneWidget);
+    await looks(t, 'box-business');
+    await t.enterText(find.bySemanticsLabel('Find in Your orders'), 'zz');
+    await settle(t);
+    expect(find.text('Nothing matches “zz”.'), findsOneWidget);
+    await t.tap(chip);
+    await settle(t);
+    expect(chip, findsNothing);
+    expect(box, findsOneWidget);
+    await open(t);
+    await t.tap(tile('Bills'));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('See all bills'));
+    await settle(t);
+    expect(find.bySemanticsLabel('Search bills'), findsOneWidget);
+    // Back from the whole list: the tools again, as before.
+    await t.tap(find.bySemanticsLabel('Back').last);
+    await settle(t);
+    expect(find.bySemanticsLabel('Close tools'), findsOneWidget);
+  });
 }

@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart' show MadeTool, PageSummary;
 import '../api/transport.dart' show ApiError, Offline;
+import '../theme/look.dart' show TkTrayLook;
 import 'chats.dart';
 import 'made_tools.dart';
 import 'tools.dart';
@@ -25,6 +26,21 @@ List<PageSummary> pagesMatching(List<PageSummary> pages, String q) {
 /// A tile that does something instead of opening a tool's sheet (Make an
 /// offer, Statement, Clock in).
 typedef ExtraTile = ({String key, String title, String icon, String line, VoidCallback onPick});
+
+/// A tool in the message box, highlighted: what is typed after it finds one
+/// of its things ([tool]), or fills its form ([made]).
+class HeldTool {
+  const HeldTool({required this.key, required this.title, required this.icon, required this.colour, this.tool, this.made, this.from});
+  final String key;
+  final String title;
+  final String icon;
+  final Color Function(TkTrayLook) colour;
+  final Tool? tool;
+  final MadeTool? made;
+
+  /// Its tile on the screen when it was pressed: it glides from there.
+  final Rect? from;
+}
 
 const _failed = Object();
 
@@ -161,11 +177,49 @@ class ToolsController extends ChangeNotifier {
     _notify();
   }
 
+  // --- the tool in the message box (tool_in_box.dart) ---
+
+  HeldTool? _held;
+
+  /// The tool in the message box; null when the box is for messages.
+  HeldTool? get held => _held;
+
+  /// The words after it, apart from the message being written: that one is
+  /// there again when the tool goes.
+  late final TextEditingController find = TextEditingController()..addListener(_notify);
+
+  /// Where the tile now pressed is, for the tool it may put in the box.
+  Rect? pressed;
+
+  /// Its short list, over the box: not while the tray is up.
+  bool get finding => _held != null && !_open;
+
+  void hold(HeldTool x) {
+    pressed = null;
+    _held = x;
+    _open = false;
+    if (_slash != null) {
+      _slash = null;
+      clearSlash?.call();
+    }
+    find.clear();
+    chats.prefs?.rememberTool(x.key);
+    _notify();
+  }
+
+  void letGo() {
+    if (_held == null) return;
+    _held = null;
+    find.clear();
+    _notify();
+  }
+
   bool _disposed = false;
 
   @override
   void dispose() {
     _disposed = true;
+    find.dispose();
     super.dispose();
   }
 

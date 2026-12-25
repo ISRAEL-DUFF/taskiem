@@ -102,9 +102,14 @@ class TkTrayLook {
     required this.work,
     required this.yours,
     required this.ask,
+    required this.held,
+    required this.heldInk,
   });
 
   final Color ground, tile, pill, dot, dotOn;
+
+  /// The tool in the message box, highlighted.
+  final Color held, heldInk;
 
   /// The count of what needs a look; [quiet] is a list that did not load.
   final Color count, countInk, quiet, quietInk;
@@ -130,6 +135,8 @@ const tkTrayLight = TkTrayLook(
   work: Color(0xFF7A4FD0),
   yours: Color(0xFF0B8A83),
   ask: Color(0xFF0B3B2A),
+  held: Color(0xFFDDF0D0),
+  heldInk: Color(0xFF14513A),
 );
 
 const tkTrayDark = TkTrayLook(
@@ -148,6 +155,8 @@ const tkTrayDark = TkTrayLook(
   work: Color(0xFFC3AAFF),
   yours: Color(0xFF7FDCD5),
   ask: Color(0xFFC8F169),
+  held: Color(0xFF2B4619),
+  heldInk: Color(0xFFCDEFA0),
 );
 
 const tkLookLight = TkLook(

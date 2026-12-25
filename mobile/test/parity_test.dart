@@ -294,6 +294,19 @@ final screens = <String, Screen>{
       await _loaded(t);
     },
   ),
+  // A tool in the message box (docs/spec/mobile-app-look.md): a list's, and
+  // one of the business's own.
+  'chat-tool-in-box': (
+    build: _made,
+    drive: (t) async {
+      await _loaded(t);
+      await t.tap(find.bySemanticsLabel('Open tools'));
+      await _loaded(t);
+      await t.tap(find.bySemanticsLabel(RegExp('^Products')));
+      await _loaded(t);
+    },
+  ),
+  'chat-own-tool-in-box': (build: _made, drive: (t) => _madeOpen(t, 'Log an expense', form: false)),
   'chat-tools-business': (
     build: () => _conversation('chat-bayo', 'Bayo Rice Mills'),
     drive: (t) async {
@@ -313,6 +326,8 @@ final screens = <String, Screen>{
       await t.tap(find.bySemanticsLabel('Open tools'));
       await _loaded(t);
       await t.tap(find.bySemanticsLabel(RegExp('^Products')));
+      await _loaded(t);
+      await t.tap(find.bySemanticsLabel('See all products'));
       await _loaded(t);
     },
   ),
@@ -377,6 +392,8 @@ final screens = <String, Screen>{
       await _loaded(t);
       await t.tap(find.bySemanticsLabel(RegExp('^Products')));
       await _loaded(t);
+      await t.tap(find.bySemanticsLabel('See all products'));
+      await _loaded(t);
       await t.tap(find.byType(ProductPhoto).first);
       await _loaded(t);
     },
@@ -392,6 +409,8 @@ final screens = <String, Screen>{
       await t.tap(find.bySemanticsLabel('Open tools'));
       await _loaded(t);
       await t.tap(find.bySemanticsLabel(RegExp('^Sell')));
+      await _loaded(t);
+      await t.tap(find.bySemanticsLabel('See all you sell'));
       await _loaded(t);
       await t.tap(find.bySemanticsLabel(RegExp('^One more ')).first);
       await _loaded(t);
@@ -764,7 +783,7 @@ Widget _made() {
 }
 
 /// The Tools tray opened at Yours, and a tile of it pressed.
-Future<void> _madeOpen(WidgetTester t, String? tool) async {
+Future<void> _madeOpen(WidgetTester t, String? tool, {bool form = true}) async {
   await _loaded(t);
   await t.tap(find.bySemanticsLabel('Open tools'));
   await _loaded(t);
@@ -776,6 +795,10 @@ Future<void> _madeOpen(WidgetTester t, String? tool) async {
   await t.ensureVisible(tile);
   await t.pumpAndSettle();
   await t.tap(tile);
+  await _loaded(t);
+  if (!form) return;
+  // One that asks for nothing opens at once.
+  if (find.bySemanticsLabel('Open the form').evaluate().isNotEmpty) await t.tap(find.bySemanticsLabel('Open the form'));
   await _loaded(t);
 }
 

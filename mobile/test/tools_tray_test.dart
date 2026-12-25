@@ -260,7 +260,8 @@ void main() {
     await t.tap(tile('Stock'));
     await settle(t);
     expect(find.text('/st'), findsNothing);
-    expect(find.bySemanticsLabel('Search stock'), findsOneWidget);
+    expect(find.bySemanticsLabel('Stock. Put it away'), findsOneWidget, reason: 'in the message box');
+    expect(find.bySemanticsLabel('See all stock'), findsOneWidget);
   });
 
   testWidgets('a small phone at large text: every tool still reached', (t) async {

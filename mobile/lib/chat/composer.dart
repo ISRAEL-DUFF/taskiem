@@ -19,6 +19,7 @@ import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
+import '../api/api.g.dart' show MadeTool;
 import '../app/lock.dart' show stepOut;
 import '../kit/grid_sheet.dart';
 import '../kit/icon.dart';
@@ -30,6 +31,7 @@ import '../theme/theme.dart';
 import 'attachments.dart';
 import 'file_card.dart' show FileTypeTile, documentTypeGroups, documentTypeOf, fileFamily, fileLine;
 import 'link_preview.dart' show ComposerLinkCard, ComposerPreview;
+import 'tool_in_box.dart' show HeldBox;
 import 'tools_panel.dart';
 import 'pick_problem.dart';
 
@@ -201,6 +203,7 @@ class Composer extends StatefulWidget {
     this.replying,
     this.onCancelReply,
     this.tools,
+    this.onSayTool,
     this.onTools,
     this.linkPreview,
     this.attachMore,
@@ -224,6 +227,10 @@ class Composer extends StatefulWidget {
 
   /// The tools panel this composer's button opens (with chat tools).
   final ToolsController? tools;
+
+  /// The words said to one of the business's own tools, in the box with it
+  /// (tool_in_box.dart): its form opens, filled in from them.
+  final void Function(MadeTool tool, String words)? onSayTool;
 
   /// The tools button opens a sheet of its own (a customer's tools on You).
   final VoidCallback? onTools;
@@ -282,6 +289,7 @@ class ComposerState extends State<Composer> {
   @override
   void initState() {
     super.initState();
+    _was = widget.text.text;
     widget.text.addListener(_typed);
   }
 
@@ -294,7 +302,50 @@ class ComposerState extends State<Composer> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(Composer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A message being edited or answered: the box is for it again.
+    if ((widget.editing != null && oldWidget.editing == null) || (widget.replying != null && oldWidget.replying == null)) _forMessages();
+  }
+
+  void _forMessages() {
+    if (widget.tools?.held == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.tools?.letGo();
+    });
+  }
+
+  /// Whether a tool may go in the box now: not over a message being edited,
+  /// nor a file waiting for its caption.
+  bool get free => widget.editing == null && _file == null && _secs == null;
+
+  /// The tool put away; a sentence said to one of the business's own is
+  /// kept, as the message, when there is none.
+  void _letGo() {
+    final tools = widget.tools!;
+    final said = tools.held?.made == null ? '' : tools.find.text.trim();
+    tools.letGo();
+    if (said.isNotEmpty && widget.text.text.isEmpty) widget.text.text = said;
+  }
+
+  /// The message as it was: the caret moving is no change to it.
+  String _was = '';
+
+  /// Delete with nothing typed after the tool: the tool goes, as a word would.
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    final tools = widget.tools;
+    if (tools?.held == null || tools!.find.text.isNotEmpty || e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.backspace) return KeyEventResult.ignored;
+    _letGo();
+    return KeyEventResult.handled;
+  }
+
   void _typed() {
+    // Words put in the box from elsewhere (a saved text, a way to ask).
+    if (widget.text.text != _was) {
+      _was = widget.text.text;
+      if (_was.isNotEmpty) _forMessages();
+    }
     widget.linkPreview?.typed(widget.text.text);
     setState(() {});
   }
@@ -318,6 +369,7 @@ class ComposerState extends State<Composer> {
       _error = problem;
       _file = problem == null ? f : null;
     });
+    if (problem == null) _forMessages();
   }
 
   /// Attach (the founder, 11 December 2026: "implement WhatsApp style for
@@ -369,6 +421,12 @@ class ComposerState extends State<Composer> {
   }
 
   void _send([PickedFile? held]) {
+    final made = widget.tools?.held?.made;
+    if (made != null && held == null) {
+      final words = widget.tools!.find.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (words.isNotEmpty) widget.onSayTool?.call(made, String.fromCharCodes(words.runes.take(300)));
+      return;
+    }
     final edit = widget.editing;
     if (edit != null && held == null) {
       final words = widget.text.text.trim();
@@ -465,7 +523,9 @@ class ComposerState extends State<Composer> {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final file = _file;
-    final words = widget.text.text.trim().isNotEmpty;
+    final tool = widget.tools?.held;
+    // A tool's list is found in as one types: there is nothing to send.
+    final words = tool == null ? widget.text.text.trim().isNotEmpty : tool.made != null && widget.tools!.find.text.trim().isNotEmpty;
     final recording = _secs != null || _holding;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -474,7 +534,7 @@ class ComposerState extends State<Composer> {
         if (_error != null) Container(color: t.panel, padding: const EdgeInsets.symmetric(horizontal: 12), child: TkErrorBox(_error!)),
         if (widget.editing != null && !recording) EditingStrip(was: widget.editing!.text, onCancel: widget.onCancelEdit)
         else if (widget.replying != null && !recording) _Replying(line: widget.replying!, onCancel: widget.onCancelReply),
-        if (file == null && !recording && widget.linkPreview != null) ComposerLinkCard(preview: widget.linkPreview!),
+        if (file == null && !recording && tool == null && widget.linkPreview != null) ComposerLinkCard(preview: widget.linkPreview!),
         if (file != null && !recording) _Pending(file: file, onRemove: () => setState(() => _file = null)),
         Container(
           // On the chat's wallpaper, as WhatsApp's (`.chat-pane .composer` on a
@@ -503,6 +563,8 @@ class ComposerState extends State<Composer> {
         ),
       ),
     );
+    final tool = widget.tools?.held;
+    final finds = tool?.tool != null;
     final editing = widget.editing;
     final sendable = words || file != null || editing != null;
     return Row(
@@ -552,7 +614,7 @@ class ComposerState extends State<Composer> {
             child: Row(
               children: [
                 Expanded(
-                  child: TapField(child: Padding(
+                  child: HeldBox(tools: widget.tools, onLetGo: _letGo, child: TapField(child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                     child: Material(
                       type: MaterialType.transparency,
@@ -560,35 +622,43 @@ class ComposerState extends State<Composer> {
                       // microphone for voice notes and never types by voice
                       // (docs/spec/voice.md §31.7).
                       child: Semantics(
-                        label: widget.label,
+                        label: tool == null ? widget.label : (finds ? 'Find in ${tool.title}' : 'What to say to ${tool.title}'),
                         textField: true,
-                        child: TextField(
-                          controller: widget.text,
+                        child: Focus(
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          includeSemantics: false,
+                          onKeyEvent: _key,
+                          child: TextField(
+                          controller: tool == null ? widget.text : widget.tools!.find,
                           focusNode: _box,
                           minLines: 1,
-                          maxLines: 6,
+                          maxLines: finds ? 1 : 6,
                           maxLength: 4000,
                           buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
-                          textCapitalization: TextCapitalization.sentences,
-                          keyboardType: TextInputType.multiline,
+                          textCapitalization: finds ? TextCapitalization.none : TextCapitalization.sentences,
+                          keyboardType: finds ? TextInputType.text : TextInputType.multiline,
+                          textInputAction: finds ? TextInputAction.search : TextInputAction.newline,
                           cursorColor: t.text,
                           showCursor: !TkField.debugHideCaret,
                           style: tkText(size: 15.5, lineHeight: 1.4, color: t.text),
                           decoration: InputDecoration.collapsed(
-                            hintText: file != null ? 'Add a caption' : widget.hint,
+                            hintText: file != null ? 'Add a caption' : (tool == null ? widget.hint : (finds ? 'Type to find' : 'Say it in your own words')),
+                            hintMaxLines: tool == null ? null : 1,
                             hintStyle: tkText(size: 15.5, lineHeight: 1.4, color: t.muted),
                           ),
-                        ),
+                        )),
                       ),
                     ),
-                  )),
+                  ))),
                 ),
-                small('attach', 'Attach', () => unawaited(_openAttach()), expanded: _attaching),
+                // Both away while a tool is in the box.
+                ComposerFold(shown: tool == null, child: small('attach', 'Attach', () => unawaited(_openAttach()), expanded: _attaching)),
                 // As WhatsApp's: the camera folds away while there are words,
                 // Attach sliding into its place and the box taking the room;
                 // it comes back when the box is empty. Gone while a file waits.
                 if (file == null)
-                  ComposerFold(shown: !words, child: small('camera', 'Take a photo', () => _attach('camera'))),
+                  ComposerFold(shown: !words && tool == null, child: small('camera', 'Take a photo', () => _attach('camera'))),
               ],
             ),
           ),

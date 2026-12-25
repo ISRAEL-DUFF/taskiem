@@ -58,6 +58,10 @@ String madeIcon(MadeTool t) {
   return 'b-bolt';
 }
 
+/// Whether what a person says can fill its form: it asks for something, and
+/// not only for what the phone reads (a place, a photo, a code).
+bool takesWords(MadeTool t) => schemaFields(t.inputs).any((f) => !const {'device', 'scan', 'other'}.contains(f.kind));
+
 /// The tools "/" and what follows find: the command's start, or a word of
 /// the name's.
 List<MadeTool> madeMatching(List<MadeTool> tools, String query) {

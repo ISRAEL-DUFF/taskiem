@@ -82,8 +82,9 @@ Future<void> showToolSheet(
   tools.chats.prefs?.rememberTool(tool.key);
   return showTkOpenSheet<void>(
     context,
-    // Back from the list: the tools panel again (kit.tsx ToolSheet onTools).
-    (_) => ToolSheet(tools: tools, tool: tool, chip: chip, onRow: onRow, detail: detail, footer: footer, openId: openId, onSaved: onSaved, onTools: tools.toggle, add: add),
+    // Back from the list: the tools panel again (kit.tsx ToolSheet onTools),
+    // or the message box with the tool still in it.
+    (_) => ToolSheet(tools: tools, tool: tool, chip: chip, onRow: onRow, detail: detail, footer: footer, openId: openId, onSaved: onSaved, onTools: tools.held != null ? () {} : tools.toggle, add: add),
   );
 }
 

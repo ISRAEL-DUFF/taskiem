@@ -92,6 +92,7 @@ import 'tools_panel.dart';
 import 'words.dart';
 import 'save_as.dart' show saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
+import 'tool_in_box.dart' show ToolFindsUnder, ToolOpens;
 import 'tools_tray.dart' show ToolsFind, ToolsTray, ToolsTrayState, TrayTools;
 import '../kit/mobile.dart' show TkRoute, afterSlideIn;
 import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
@@ -766,6 +767,45 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   /// A menu row's page, where the app has it as a screen.
   bool _openPage(String path) => openAppPage(context, widget.data.chats.auth, path, backLabel: 'Back to Taskiem', live: widget.data.chats.live);
 
+  /// A tool into the message box, highlighted (tool_in_box.dart); false when
+  /// the box is not free for it.
+  bool _holdTool(HeldTool x) {
+    if (!(_composer.currentState?.free ?? false)) return false;
+    // One of the business's own is said something at once: the keyboard
+    // comes up over the tray.
+    if (x.made != null) _tray.currentState?.typing();
+    _tools.hold(x);
+    if (x.made != null) _composer.currentState?.focusBox();
+    return true;
+  }
+
+  late final _opens = ToolOpens(
+    row: (tool, row) => _openTool(tool, openId: row.id),
+    all: (tool) {
+      _tools.letGo();
+      _openTool(tool);
+    },
+    add: (tool) => tool.add == null || !mayEdit(tool.key, _tools.can)
+        ? null
+        : (
+            label: tool.add!,
+            onTap: () {
+              _tools.letGo();
+              _openTool(tool, add: true);
+            },
+          ),
+    form: () {
+      final made = _tools.held?.made;
+      if (made != null) unawaited(_sayTool(made, null));
+    },
+  );
+
+  /// The form of the tool in the box, filled in from the words; the tool
+  /// stays there, with them, until its run starts.
+  Future<void> _sayTool(MadeTool made, String? words) async {
+    if (await _openMade(made, words: words)) _tools.letGo();
+  }
+
   void _openTool(Tool tool, {String? openId, bool add = false}) {
     _tools.close();
     // Sell, the handover and availability have sheets of their own: not a
@@ -773,6 +813,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     // Sell, Handover and Availability have sheets of their own; what they
     // record lands here as a diary line.
     void landed() {
+      _tools.letGo();
       unawaited(widget.data.pull().catchError((Object _) {}));
       unawaited(widget.data.chats.load());
     }
@@ -798,7 +839,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
       return;
     }
     if (tool.key == 'sell') {
-      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed, inChat: true));
+      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed, inChat: true, first: openId));
       return;
     }
     if (tool.key == 'handover') {
@@ -814,6 +855,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
       add: add,
       // Saved: its diary line here at once, and the alerts read again.
       onSaved: (_) {
+        _tools.letGo();
         unawaited(widget.data.pull().catchError((Object _) {}));
         unawaited(widget.data.chats.load());
       },
@@ -986,19 +1028,22 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                 Expanded(
                   // The tray up: a press on the chat puts it away; what is in
                   // the chat still answers its own press.
-                  child: ListenableBuilder(
+                  child: ToolFindsUnder(tools: _tools, opens: _opens, child: ListenableBuilder(
                     listenable: _tools,
                     child: _thread(context, d),
                     builder: (context, child) => GestureDetector(
                       behavior: HitTestBehavior.translucent,
                       excludeFromSemantics: true,
-                      onTap: _tools.opened ? _tools.close : null,
+                      onTap: _tools.opened ? _tools.close : (_tools.held != null && _tools.find.text.isEmpty ? _tools.letGo : null),
                       child: child,
                     ),
-                  ),
+                  )),
                 ),
-                _tags.plain(),
-                _tags.anchor(context),
+                // The message waits while a tool is in the box.
+                ListenableBuilder(
+                  listenable: _tools,
+                  builder: (context, _) => _tools.held != null ? const SizedBox(width: double.infinity) : Column(mainAxisSize: MainAxisSize.min, children: [_tags.plain(), _tags.anchor(context)]),
+                ),
                 // "/" and a word: the tools it finds, over the box.
                 ToolsFind(of: _trayTools(d)),
                 // A sentence starting with a phrase one of the person's
@@ -1007,7 +1052,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                 ListenableBuilder(
                   listenable: Listenable.merge([_tools, _text]),
                   builder: (context, _) {
-                    final r = _tools.shown || _tags.tagging ? null : madeByPhrase(_tools.made, _text.text);
+                    final r = _tools.shown || _tools.held != null || _tags.tagging ? null : madeByPhrase(_tools.made, _text.text);
                     if (r == null) return const SizedBox.shrink();
                     return MadeToolChip(
                       tool: r.tool,
@@ -1032,6 +1077,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                   builder: (context, _) => Composer(
                     key: _composer,
                     attachMore: _attachMore,
+                    onSayTool: (made, words) => unawaited(_sayTool(made, words)),
                     tools: d.chats.chatTools || _tools.made.isNotEmpty || _tools.pages.isNotEmpty ? _tools : null,
                     text: _text,
                     // TaskiemChat.tsx: with chat tools "Ask Taskiem, or @ to
@@ -1089,6 +1135,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     recent: d.chats.prefs?.recentTools ?? const [],
     onMade: (x) => unawaited(_openMade(x)),
     onPage: (p) => _openOnePage(p.name),
+    onHold: _holdTool,
   );
 
   /// A topic's choices in the tray (menus-everywhere.md §4): one pressed is

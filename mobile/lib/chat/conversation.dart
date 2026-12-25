@@ -78,6 +78,7 @@ import 'save_as.dart' show photoAccountItems, saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
 import 'pay_collect.dart' show PayListBar;
 import 'sales.dart' show SalesWith, movesSales, openSales, salesNote;
+import 'tool_in_box.dart' show ToolFindsUnder, ToolOpens;
 import 'tools_tray.dart' show ToolsFind, ToolsTray, ToolsTrayState, TrayTools;
 import '../school/results_sheets.dart' show uploadChatSheet;
 import '../school/results_words.dart' show ResultsCan, isSheetName;
@@ -1092,6 +1093,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       lead: tiles.lead,
       extras: tiles.extras,
       trade: (supplier: d.supplier, onStatement: _tools.owes ? _statement : null),
+      onHold: _holdTool,
     );
   }
 
@@ -1138,13 +1140,43 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
+  /// A tool into the message box, highlighted (tool_in_box.dart); false when
+  /// the box is not free for it.
+  bool _holdTool(HeldTool x) {
+    if (!(composerKey.currentState?.free ?? false)) return false;
+    _tools.hold(x);
+    return true;
+  }
+
+  late final _opens = ToolOpens(
+    row: (tool, row) => _openTool(tool, openId: row.id),
+    all: (tool) {
+      _tools.letGo();
+      _openTool(tool);
+    },
+    add: (tool) {
+      void go(VoidCallback f) {
+        _tools.letGo();
+        f();
+      }
+
+      if (tool.key == 'purchases' && _supplies) return (label: 'New order', onTap: () => go(_order));
+      if (tool.add == null || !mayEdit(tool.key, _tools.can)) return null;
+      return (label: tool.add!, onTap: () => go(() => _openTool(tool, add: true)));
+    },
+  );
+
   /// A tool opened; "/" and its word, put away.
-  void _openTool(Tool tool, {String? openId}) {
+  void _openTool(Tool tool, {String? openId, bool add = false}) {
     _tools.close();
     // Sell, the handover and availability have sheets of their own: not a
     // list.
     // Done: the diary line it leaves here, read at once.
-    void landed() => unawaited(widget.data.pull().catchError((Object _) {}));
+    void landed() {
+      _tools.letGo();
+      unawaited(widget.data.pull().catchError((Object _) {}));
+    }
+
     if (tool.key == 'availability') {
       // The tile reads it again; the diary line the server writes lands.
       unawaited(
@@ -1166,7 +1198,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       return;
     }
     if (tool.key == 'sell') {
-      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed));
+      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed, first: openId));
       return;
     }
     if (tool.key == 'handover') {
@@ -1180,9 +1212,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
       tools: _tools,
       tool: tool,
       openId: openId,
+      add: add,
       // Saved: the server tells it as a diary line in Taskiem's
       // conversation; said where it went, with the way there.
       onSaved: (_) {
+        _tools.letGo();
         unawaited(d.pull().catchError((Object _) {}));
         if (!mounted) return;
         showTkToast(context, 'Saved. The change is in your Taskiem chat.', action: 'Open', onAction: () => widget.onOpenLink?.call('taskiem'));
@@ -1975,23 +2009,23 @@ class _ConversationScreenState extends State<ConversationScreen> {
               Expanded(
                 // The tray up: a press on the chat puts it away; what is in
                 // the chat still answers its own press.
-                child: ListenableBuilder(
+                child: ToolFindsUnder(tools: _tools, opens: _opens, child: ListenableBuilder(
                   listenable: _tools,
                   child: SelectionScope(selection: _sel, child: ListenableBuilder(listenable: d, builder: (context, _) => _thread(context, d))),
                   builder: (context, child) => GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     excludeFromSemantics: true,
-                    onTap: _tools.opened ? _tools.close : null,
+                    onTap: _tools.opened ? _tools.close : (_tools.held != null && _tools.find.text.isEmpty ? _tools.letGo : null),
                     child: child,
                   ),
-                ),
+                )),
               ),
               // The people to pay collected from messages (pay_collect.dart).
               PayListBar(auth: d.chats.auth, follow: d.follow),
-              ListenableBuilder(listenable: d, builder: (context, _) => _tags.plain()),
+              ListenableBuilder(listenable: Listenable.merge([d, _tools]), builder: (context, _) => _tools.held == null ? _tags.plain() : const SizedBox.shrink()),
               // The tools' picker floats over the thread from the box, 8 px
               // above it, its shadow over the box too (`.composer > .tk-picker`).
-              ListenableBuilder(listenable: d, builder: (context, _) => _tags.anchor(context)),
+              ListenableBuilder(listenable: Listenable.merge([d, _tools]), builder: (context, _) => _tools.held == null ? _tags.anchor(context) : const SizedBox(width: double.infinity)),
               // "/" and a word: the tools it finds, over the box.
               ListenableBuilder(listenable: d, builder: (context, _) => ToolsFind(of: _trayTools())),
               Focus(

@@ -72,17 +72,21 @@ Map<String, dynamic>? findSize(List<Map<String, dynamic>> items, String product,
 const _hows = [('cash', 'Cash'), ('transfer', 'Transfer'), ('pos', 'POS')];
 
 /// Opens Sell; the future ends when it closes.
-Future<void> showSellSheet(BuildContext context, {required Auth auth, VoidCallback? onSold, bool inChat = false}) =>
-    showTkSheet<void>(context, (_) => TkAppLook(child: SellSheet(auth: auth, onSold: onSold, inChat: inChat)));
+Future<void> showSellSheet(BuildContext context, {required Auth auth, VoidCallback? onSold, bool inChat = false, String? first}) =>
+    showTkSheet<void>(context, (_) => TkAppLook(child: SellSheet(auth: auth, onSold: onSold, inChat: inChat, first: first)));
 
 class SellSheet extends StatelessWidget {
-  const SellSheet({super.key, required this.auth, this.onSold, this.inChat = false});
+  const SellSheet({super.key, required this.auth, this.onSold, this.inChat = false, this.first});
   final Auth auth;
   final VoidCallback? onSold;
 
   /// Opened from the Taskiem chat: the sale stays there as its Sale card
   /// (sale_card.dart), in place of the passing tick.
   final bool inChat;
+
+  /// The thing chosen before it opened (its id): first in the list, one of
+  /// it already added; of one with sizes, its sizes open.
+  final String? first;
 
   // The open look, whatever opens it.
   @override
@@ -122,11 +126,34 @@ class _SellSheetState extends State<_SellSheetOpen> with CloseSoon {
     try {
       final r = await _t.send('GET', '/v1/stock') as Map<String, dynamic>;
       _items = _maps(r['items']).where((x) => x['price_kobo'] != null && x['available'] == true).toList();
+      _begin();
     } on Object catch (e) {
       _loadError = errorWords(e);
     }
     if (mounted) setState(() {});
   }
+
+  /// [SellSheet.first] put on the sale.
+  void _begin() {
+    final all = _items!;
+    final at = _page.first == null ? -1 : all.indexWhere((x) => x['id'] == _page.first);
+    if (at < 0) return;
+    final it = all.removeAt(at);
+    all.insert(0, it);
+    if (!hasSizes(it)) {
+      _qty[it['id'] as String] = 1;
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_choose(it, all));
+    });
+  }
+
+  /// A product's sizes and colours, on a sheet over this one.
+  Future<void> _choose(Map<String, dynamic> it, List<Map<String, dynamic>> all) => showTkOpenSheet<void>(
+    context,
+    (_) => _SizeSheet(product: it, all: all, qty: _qty, first: sizesOf(all, it['id'] as String).where((v) => (_qty[v['id']] ?? 0) > 0).firstOrNull, onSet: _set),
+  );
 
   @override
   void dispose() {
@@ -312,10 +339,7 @@ class _SellSheetState extends State<_SellSheetOpen> with CloseSoon {
     final left = sizes.fold<int>(0, (a, v) => a + (_int(v['stock']) ?? 0));
     final price = _int(it['price_kobo']);
     String words(Map<String, dynamic> v) => '${variantLabel(variantOf(v), cs)}${_int(v['price_kobo']) != null && _int(v['price_kobo']) != price ? ' · ${naira(_int(v['price_kobo'])!)}' : ''}';
-    Future<void> choose() => showTkOpenSheet<void>(
-      context,
-      (_) => _SizeSheet(product: it, all: all, qty: _qty, first: chosen.firstOrNull, onSet: _set),
-    );
+    Future<void> choose() => _choose(it, all);
     final change = TkInWords(label: 'Change', semantics: 'Change the size or colour of $name', onTap: choose);
     final one = chosen.length == 1 ? chosen.first : null;
     return TkListRow(

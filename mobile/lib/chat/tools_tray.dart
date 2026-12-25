@@ -34,12 +34,13 @@ import '../theme/theme.dart';
 import 'made_tools.dart';
 import 'menu_card.dart' show catalogueOf, catalogueRead, menuIcon;
 import 'tools.dart';
-import 'tools_panel.dart' show ExtraTile, ToolsController;
+import 'tool_in_box.dart' show toolHeld;
+import 'tools_panel.dart' show ExtraTile, HeldTool, ToolsController;
 import 'words.dart' show naira, nairaShort;
 
 /// One thing in the tray.
 class TrayItem {
-  const TrayItem({required this.key, required this.title, required this.icon, required this.colour, this.said = '', this.count = '', this.failed = false, required this.onTap});
+  const TrayItem({required this.key, required this.title, required this.icon, required this.colour, this.said = '', this.count = '', this.failed = false, required this.onTap, this.tools});
   final String key;
   final String title;
   final String icon;
@@ -52,6 +53,10 @@ class TrayItem {
   final String count;
   final bool failed;
   final VoidCallback onTap;
+
+  /// One that may go in the message box: told where its tile is as it is
+  /// pressed.
+  final ToolsController? tools;
 }
 
 Color _selling(TkTrayLook l) => l.selling;
@@ -109,7 +114,7 @@ const _topicIcons = {'sales': 'b-bars', 'orders': 'b-bag', 'money': 'b-cash', 's
 
 /// What the tray and the row that "/" opens show, from the same lists.
 class TrayTools {
-  const TrayTools({required this.tools, required this.onOpen, this.lead = const [], this.extras = const [], this.recent = const [], this.trade, this.onMade, this.onPage});
+  const TrayTools({required this.tools, required this.onOpen, this.lead = const [], this.extras = const [], this.recent = const [], this.trade, this.onMade, this.onPage, this.onHold});
   final ToolsController tools;
   final ValueChanged<Tool> onOpen;
 
@@ -124,6 +129,12 @@ class TrayTools {
 
   /// In a business's chat.
   final TrayTrade? trade;
+
+  /// A tool into the message box; false when it cannot go there now (a
+  /// message being edited, a file waiting): it opens at once then.
+  final bool Function(HeldTool x)? onHold;
+
+  bool _holds(HeldTool x) => onHold?.call(x) ?? false;
 
   /// Taskiem's own tools matching [q], in their order.
   List<TrayItem> built({String q = '', List<String> first = const []}) {
@@ -175,7 +186,11 @@ class TrayTools {
       said: [if (line.trim().isNotEmpty) line, if (badge != null) badge.text].join(', '),
       count: badge == null ? '' : _count(badge.text),
       failed: failed,
-      onTap: () => onOpen(t),
+      tools: tools,
+      onTap: () {
+        if (toolHeld(tools, t) && _holds(HeldTool(key: t.key, title: t.titleOf(rows), icon: _drawn[t.key]?.$1 ?? t.icon, colour: _drawn[t.key]?.$2 ?? _work, tool: t, from: tools.pressed))) return;
+        onOpen(t);
+      },
     );
   }
 
@@ -187,7 +202,10 @@ class TrayTools {
 
   /// The business's own: its tools, then its pages.
   List<TrayItem> yours({String q = '', List<String> first = const []}) => _sorted([
-    for (final x in tools.madeHere(q)) TrayItem(key: madeKey(x), title: x.name, icon: madeIcon(x), colour: _yours, said: x.about, onTap: () => onMade?.call(x)),
+    for (final x in tools.madeHere(q)) TrayItem(key: madeKey(x), title: x.name, icon: madeIcon(x), colour: _yours, said: x.about, tools: tools, onTap: () {
+        if (takesWords(x) && _holds(HeldTool(key: madeKey(x), title: x.name, icon: madeIcon(x), colour: _yours, made: x, from: tools.pressed))) return;
+        onMade?.call(x);
+      }),
     for (final p in tools.pagesHere(q))
       TrayItem(key: 'page:${p.name}', title: p.title, icon: 'b-table', colour: _yours, said: p.about.isEmpty ? '/${p.name}' : p.about, onTap: () => onPage?.call(p)),
   ], (x) => first.contains(x.key) ? first.indexOf(x.key) - first.length : 0);
@@ -883,13 +901,21 @@ class _Tile extends StatelessWidget {
     final l = TkTrayLook.of(context);
     final small = side < _tileSide;
     final mark = item.failed ? '!' : item.count;
+    void press() {
+      final box = context.findRenderObject();
+      if (item.tools != null && box is RenderBox && box.hasSize) {
+        item.tools!.pressed = box.localToGlobal(Offset((box.size.width - side) / 2, 0)) & Size.square(side);
+      }
+      item.onTap();
+    }
+
     return Semantics(
       button: true,
       label: [item.title, if (item.said.isNotEmpty) item.said].join(', '),
-      onTap: item.onTap,
+      onTap: press,
       excludeSemantics: true,
       child: _Squeeze(
-        onTap: item.onTap,
+        onTap: press,
         builder: (squeeze) => Padding(
           padding: const EdgeInsets.fromLTRB(3, 0, 3, 0),
           child: Column(
