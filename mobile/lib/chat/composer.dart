@@ -512,7 +512,9 @@ class ComposerState extends State<Composer> {
           listenable: widget.tools ?? const _Still(),
           builder: (context, _) {
             // `.composer-tools.open { background: var(--brand); color: var(--brand-dark) }`
-            final open = widget.tools?.shown ?? false;
+            final open = widget.tools?.lit ?? false;
+            final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+            final time = still ? Duration.zero : const Duration(milliseconds: 260);
             return TapArea(
               child: Semantics(
                 button: true,
@@ -521,12 +523,20 @@ class ComposerState extends State<Composer> {
                 child: TkPress(
                   // Without chat tools, the tools are not here yet.
                   onTap: widget.tools?.toggle ?? widget.onTools ?? () => showComingSoon(context),
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: time,
+                    curve: Tk.easeOut,
                     width: 46,
                     height: 46,
                     decoration: BoxDecoration(color: open ? t.brand : t.panel, shape: BoxShape.circle, boxShadow: _lift),
                     alignment: Alignment.center,
-                    child: TkIcon('grid', size: 22, stroke: 2, color: open ? t.brandDark : (dark ? t.text : t.brand)),
+                    // Its four squares turn a quarter as the tools come.
+                    child: AnimatedRotation(
+                      turns: open ? 0.25 : 0,
+                      duration: time,
+                      curve: Tk.ease,
+                      child: TkIcon('grid', size: 22, stroke: 2, color: open ? t.brandDark : (dark ? t.text : t.brand)),
+                    ),
                   ),
                 ),
               ),

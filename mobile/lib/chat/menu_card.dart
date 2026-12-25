@@ -28,6 +28,7 @@ import 'groups.dart' show pickOneOf;
 import 'pay_sheet.dart' show openPay, PaySheet;
 import 'products_page.dart' show openActionInApp;
 import '../kit/icon.dart';
+import '../kit/motion.dart' show TkIn;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'owing.dart' show CustomerPickField, shownValue;
@@ -82,7 +83,32 @@ const _icons = {
   'storefront': 'b-store', 'bookings': 'b-calendar', 'customers': 'b-hand', 'tasks': 'b-check', 'approvals': 'b-check-ring',
   'workflows': 'b-flow', 'saved': 'b-pin', 'school': 'b-school', 'you': 'b-person', 'handover': 'b-cash', 'airtime': 'b-bolt',
 };
+// In the Tools tray, each choice's own icon: a topic's rows there have no
+// second line to tell them apart by.
+const _actionIcons = {
+  'sales.sell': 'b-cash', 'sales.today': 'b-bars', 'sales.week': 'b-gauge', 'sales.handover': 'b-swap',
+  'stock.low': 'b-alert', 'stock.add': 'b-inbox', 'stock.new': 'b-plus', 'stock.adjust': 'b-note', 'stock.one': 'b-search', 'stock.count': 'b-hash',
+  'products.add': 'b-plus', 'products.price': 'b-tag', 'products.hide': 'b-eye', 'products.service': 'b-calendar', 'products.prices': 'b-list',
+  'page.see': 'b-store', 'page.hours': 'b-clock', 'page.shut': 'b-lock', 'page.fronts': 'b-globe',
+  'orders.open': 'b-bag', 'orders.one': 'b-search', 'orders.move': 'b-check-ring', 'orders.paid': 'b-cash', 'orders.refund': 'b-refund',
+  'riders.list': 'b-people', 'riders.add': 'b-plus', 'riders.give': 'b-bag', 'riders.today': 'b-bike', 'riders.back': 'b-refund', 'riders.auto': 'b-flow',
+  'bookings.today': 'b-calendar', 'bookings.move': 'b-swap', 'bookings.cancel': 'b-x-ring', 'bookings.off': 'b-moon',
+  'buying.list': 'b-truck', 'buying.order': 'b-cart', 'buying.got': 'b-inbox', 'buying.pay': 'b-cash', 'buying.add': 'b-plus', 'buying.deliver': 'b-pin', 'buying.bills': 'b-receipt',
+  'money.spent': 'b-money-out', 'money.invoice': 'b-send', 'money.cash': 'b-cash', 'money.week': 'b-wallet', 'money.invoices': 'b-file',
+  'pay.person': 'b-person', 'pay.account': 'b-bank', 'pay.list': 'b-list', 'pay.payroll': 'b-group', 'pay.payees': 'b-bookmark',
+  'owe.list': 'b-hand', 'owe.add': 'b-plus', 'owe.paid': 'b-check-ring', 'owe.send': 'b-send',
+  'staff.mine': 'b-check-ring', 'staff.give': 'b-plus', 'staff.approvals': 'b-shield',
+  'lists.all': 'b-table', 'lists.find': 'b-search', 'lists.add': 'b-plus', 'lists.new': 'b-note',
+  'auto.status': 'b-clock', 'auto.build': 'b-plus', 'auto.run': 'b-play',
+  'saved.all': 'b-bookmark', 'saved.add': 'b-plus', 'saved.ask': 'b-chat', 'saved.remind': 'b-bell', 'saved.reminders': 'b-list', 'saved.share': 'b-share', 'saved.import': 'b-upload',
+  'school.students': 'b-school', 'school.debtors': 'b-hand', 'school.balance': 'b-wallet', 'school.today': 'b-bars', 'school.remind': 'b-bell', 'school.pay': 'b-fees', 'school.clear': 'b-gate',
+  'account.switch': 'b-swap', 'account.lang': 'b-globe', 'account.signin': 'b-key', 'account.plan': 'b-star',
+};
+
 String menuIcon(String name) => _icons[name] ?? 'b-more';
+
+/// The person's catalogue as last read; null until then.
+List<ChatTopic>? catalogueRead(Auth auth) => _read[auth];
 
 /// A topic's colour, from the look.
 Color topicColor(TkLook look, String color) => switch (color) {
@@ -162,7 +188,14 @@ class MenuCard extends StatefulWidget {
     this.shortcuts = false,
     this.sheet = false,
     this.onTopics,
+    this.tray = false,
+    this.onDone,
   });
+
+  /// A topic's rows in the Tools tray (tools_tray.dart): its icon and what
+  /// it does, no card. [onDone]: one was chosen.
+  final bool tray;
+  final VoidCallback? onDone;
 
   /// Today's shortcuts (calm, docs/spec/mobile-app-look.md): five across,
   /// no card, each a grey square with the icon in the accent and its word
@@ -254,6 +287,7 @@ class _MenuCardState extends State<MenuCard> {
   }
 
   void _fold(ChatAction a, {bool tell = false}) {
+    if (widget.tray) return widget.onDone?.call();
     setState(() {
       _ended = 'chose';
       _chosen = a.title;
@@ -370,6 +404,34 @@ class _MenuCardState extends State<MenuCard> {
               close?.call();
               unawaited(_press(a));
             },
+    );
+  }
+
+  Widget _trayRow(ChatAction a) {
+    final t = TkTheme.tokens(context);
+    final off = widget.busy && a.opens != 'form' && a.opens != 'page';
+    return Semantics(
+      button: true,
+      enabled: !off,
+      label: '${a.title}. ${a.line}.',
+      onTap: off ? null : () => unawaited(_press(a)),
+      excludeSemantics: true,
+      child: TkPress(
+        onTap: off ? null : () => unawaited(_press(a)),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: Row(
+            children: [
+              TkIcon(_actionIcons[a.id] ?? menuIcon(a.icon), size: 23, stroke: 1.75, tint: true, color: TkTrayLook.of(context).ask),
+              const SizedBox(width: 14),
+              Expanded(child: Text(a.title, style: tkText(size: 16, lineHeight: 1.25, color: t.text))),
+              const SizedBox(width: 8),
+              TkIcon('chevron', size: 18, color: t.muted),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -600,6 +662,12 @@ class _MenuCardState extends State<MenuCard> {
     }
 
     final acts = orderedActions(topic, _topic == widget.menu.topic ? widget.menu.pick : null);
+    if (widget.tray) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final (i, a) in acts.indexed) TkIn.trayRow(index: i, child: _trayRow(a))],
+      );
+    }
     if (widget.sheet) return _rows(topic, acts, topics: () => widget.onTopics == null ? setState(() => _topic = null) : widget.onTopics!());
     final tip = widget.menu.tip;
     return Column(

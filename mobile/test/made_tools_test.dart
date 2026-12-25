@@ -78,6 +78,9 @@ void main() {
   Future<void> open(WidgetTester t, String name) async {
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
+    // Its own tab of the tray.
+    await t.tap(find.bySemanticsLabel('Yours'));
+    await settle(t);
     await t.ensureVisible(tile(name));
     await t.pumpAndSettle();
     await t.tap(tile(name));
@@ -89,15 +92,17 @@ void main() {
     await t.pump();
   }
 
-  testWidgets('Your tools: tiles after the built-in ones, and "/" finds them by command or name', (t) async {
+  testWidgets('Your tools: a tab of the tray after the built-in ones, and "/" finds them by command or name', (t) async {
     await taskiem(t);
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
-    expect(find.text('Your tools'), findsOneWidget);
     expect(tile('Stock'), findsOneWidget, reason: 'the built-in ones first');
+    await t.tap(find.bySemanticsLabel('Yours'));
+    await settle(t);
+    expect(tile('Stock'), findsNothing);
     expect(find.bySemanticsLabel('Leave left, Days of leave a person has left'), findsOneWidget);
     expect(tile('Log an expense'), findsOneWidget);
-    expect(t.getTopLeft(tile('Log an expense')).dy, greaterThan(t.getTopLeft(tile('Stock')).dy));
+    await looks(t, 'tools-tray-yours');
     await t.tap(find.bySemanticsLabel('Close tools'));
     await settle(t);
     // Its command's start.
@@ -124,7 +129,8 @@ void main() {
     await taskiem(t, builtIn: false);
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
-    expect(find.text('Your tools'), findsOneWidget);
+    expect(find.bySemanticsLabel('Yours'), findsOneWidget);
+    expect(find.bySemanticsLabel('Tools'), findsOneWidget, reason: 'the tray itself, no tab of them');
     expect(tile('Leave left'), findsOneWidget);
     expect(tile('Stock'), findsNothing);
     expect(tile('Tasks'), findsNothing);

@@ -39,9 +39,14 @@ const _failed = Object();
 
 /// What the panel and the sheets read, and whether the panel is open.
 class ToolsController extends ChangeNotifier {
-  ToolsController({required this.chats, this.scope, this.business});
+  ToolsController({required this.chats, this.scope, this.business, this.tray = false});
 
   final ChatsData chats;
+
+  /// Its tools are in a tray where the keyboard sits (Taskiem's chat,
+  /// tools_tray.dart), and "/" finds them in a row over the box; else a
+  /// panel over the thread, for both.
+  final bool tray;
 
   /// The linked business's conversation it is in (its link): its tools only.
   final String? scope;
@@ -64,7 +69,15 @@ class ToolsController extends ChangeNotifier {
 
   /// Open: from the button, or "/" and a word as the whole message. With
   /// the built-in tools off, the business's own tools still open it.
-  bool get shown => (chats.chatTools || made.isNotEmpty || pages.isNotEmpty) && (_open || _slash != null);
+  bool get shown => _any && (_open || _slash != null);
+
+  /// Open by its button, not by "/": the tray up.
+  bool get opened => _any && _open && _slash == null;
+
+  /// The tools button drawn on.
+  bool get lit => tray ? opened : shown;
+
+  bool get _any => chats.chatTools || made.isNotEmpty || pages.isNotEmpty;
 
   // --- the business's pages (pages G3), in Taskiem's conversation only ---
 
@@ -144,7 +157,11 @@ class ToolsController extends ChangeNotifier {
   VoidCallback? clearSlash;
 
   void toggle() {
-    if (shown) return close();
+    if (lit) return close();
+    if (_slash != null) {
+      _slash = null;
+      clearSlash?.call();
+    }
     _open = true;
     notifyListeners();
   }
@@ -179,6 +196,7 @@ class ToolsController extends ChangeNotifier {
     final q = m?.group(1);
     if (q == _slash) return;
     _slash = q;
+    if (tray && q != null) _open = false;
     _notify();
   }
 
@@ -308,8 +326,6 @@ class ToolsPanel extends StatefulWidget {
     this.extras = const [],
     this.recent = const [],
     this.maxHeight,
-    this.onMade,
-    this.onPage,
     this.menu,
   });
 
@@ -330,13 +346,6 @@ class ToolsPanel extends StatefulWidget {
   final List<String> recent;
   final double? maxHeight;
 
-  /// One of the business's own tools pressed (Your tools, after the
-  /// built-in ones); null where they are not offered.
-  final ValueChanged<MadeTool>? onMade;
-
-  /// A page's tile pressed (pages G3): the page opens over the chat.
-  final ValueChanged<PageSummary>? onPage;
-
   @override
   State<ToolsPanel> createState() => _ToolsPanelState();
 }
@@ -347,8 +356,6 @@ class _ToolsPanelState extends State<ToolsPanel> {
     super.initState();
     // Opened: the lists read again, for the tiles' lines and badges now.
     widget.tools.load(widget.tools.toolsHere(), again: true);
-    if (widget.onMade != null) unawaited(widget.tools.loadMade(again: true));
-    if (widget.onPage != null) unawaited(widget.tools.loadPages(again: true));
   }
 
   @override
@@ -368,10 +375,8 @@ class _ToolsPanelState extends State<ToolsPanel> {
       for (final x in widget.extras)
         if (named(x)) x,
     ];
-    final made = widget.onMade == null ? const <MadeTool>[] : c.madeHere();
     final builtIn = lead.isNotEmpty || listed.isNotEmpty || more.isNotEmpty;
-    final pages = widget.onPage == null ? const <PageSummary>[] : c.pagesHere();
-    final none = !builtIn && made.isEmpty && pages.isEmpty;
+    final none = !builtIn;
     // "/" and a word looks for a tool: the tools, whichever view was last.
     final menu = c.bySlash ? null : widget.menu;
     final onMenu = menu != null && c.menuView;
@@ -384,11 +389,6 @@ class _ToolsPanelState extends State<ToolsPanel> {
           () {
             final tool = listed.firstWhere((x) => x.key == k);
             return (title: tool.title, open: () => widget.onOpen(tool));
-          }()
-        else if (made.any((x) => madeKey(x) == k))
-          () {
-            final tool = made.firstWhere((x) => madeKey(x) == k);
-            return (title: tool.name, open: () => widget.onMade!(tool));
           }(),
     ];
     return Semantics(
@@ -458,47 +458,13 @@ class _ToolsPanelState extends State<ToolsPanel> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (builtIn)
-                        _Grid(
+                      _Grid(
                           children: [
                             for (final x in lead) _Tile(keyName: x.key, title: x.title, icon: x.icon, line: x.line, onTap: x.onPick),
                             for (final tool in listed) _toolTile(tool),
                             for (final x in more) _Tile(keyName: x.key, title: x.title, icon: x.icon, line: x.line, onTap: x.onPick),
                           ],
                         ),
-                      // The business's own tools, after the built-in ones
-                      // (made tools §6), under a heading of their own.
-                      if (made.isNotEmpty) ...[
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(4, builtIn ? 14 : 0, 4, 8),
-                          child: Semantics(
-                            header: true,
-                            child: Text('Your tools', style: tkText(size: 13, weight: 700, color: t.muted)),
-                          ),
-                        ),
-                        _Grid(
-                          children: [
-                            for (final x in made) _Tile(keyName: madeKey(x), title: x.name, icon: madeIcon(x), line: x.about, onTap: () => widget.onMade!(x)),
-                          ],
-                        ),
-                      ],
-                      // The business's pages (pages §9): pinned ones, or
-                      // those "/" and a word names; a page opens over the chat.
-                      if (pages.isNotEmpty) ...[
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(4, builtIn || made.isNotEmpty ? 14 : 0, 4, 8),
-                          child: Semantics(
-                            header: true,
-                            child: Text('Your pages', style: tkText(size: 13, weight: 700, color: t.muted)),
-                          ),
-                        ),
-                        _Grid(
-                          children: [
-                            for (final p in pages)
-                              _Tile(keyName: 'page:${p.name}', title: p.title, icon: 'b-table', line: p.about.isEmpty ? '/${p.name}' : p.about, onTap: () => widget.onPage!(p)),
-                          ],
-                        ),
-                      ],
                     ],
                   ),
                 ),

@@ -1,0 +1,1202 @@
+// The Tools tray of the Taskiem chat (docs/spec/mobile-app-look.md, "The
+// Tools tray"; the founder, 25 December 2026): where the keyboard sits, the
+// message box over it and the chat still in view. Eight tools to a page,
+// swiped sideways, under three words: Tools, Yours (the business's own tools
+// and pinned pages) and Ask Taskiem (the topics, each opening its choices in
+// the tray). "/" and a word finds a tool in one row over the box, the
+// keyboard staying up.
+//
+// What moves follows the hand: the tray the finger pulling it, the pill and
+// the dots the swipe, a tile the press; the rest moves once and is still.
+
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/widgets.dart';
+
+import '../api/api.g.dart' show ChatTopic, MadeTool, PageSummary;
+import '../app/auth.dart';
+import '../kit/icon.dart';
+import '../kit/keyboard.dart';
+import '../kit/kit.dart';
+import '../kit/motion.dart';
+import '../kit/tap_area.dart';
+import '../theme/look.dart';
+import '../theme/theme.dart';
+import 'made_tools.dart';
+import 'menu_card.dart' show catalogueOf, catalogueRead, menuIcon;
+import 'tools.dart';
+import 'tools_panel.dart' show ExtraTile, ToolsController;
+
+/// One thing in the tray.
+class TrayItem {
+  const TrayItem({required this.key, required this.title, required this.icon, required this.colour, this.said = '', this.count = '', this.failed = false, required this.onTap});
+  final String key;
+  final String title;
+  final String icon;
+  final Color Function(TkTrayLook) colour;
+
+  /// What a screen reader hears after the name ("34 items, 5 low").
+  final String said;
+
+  /// At its corner: how many need a look, or a short word ("Busy").
+  final String count;
+  final bool failed;
+  final VoidCallback onTap;
+}
+
+Color _selling(TkTrayLook l) => l.selling;
+Color _goods(TkTrayLook l) => l.goods;
+Color _money(TkTrayLook l) => l.money;
+Color _work(TkTrayLook l) => l.work;
+Color _yours(TkTrayLook l) => l.yours;
+Color _ask(TkTrayLook l) => l.ask;
+
+/// Each tool's icon and colour here, in the order they are shown.
+const _drawn = <String, (String, Color Function(TkTrayLook))>{
+  'school-students': ('b-school', _work),
+  'school-payment': ('b-fees', _money),
+  'school-debtors': ('b-hand', _money),
+  'school-clearance': ('b-gate', _work),
+  'clock-in': ('b-start', _work),
+  'clock-out': ('b-out', _work),
+  'handover': ('b-swap', _work),
+  'availability': ('b-clock', _work),
+  'sell': ('b-cash', _selling),
+  'stock': ('b-box', _goods),
+  'orders': ('b-bag', _selling),
+  'bills': ('b-receipt', _money),
+  'invoices': ('b-file', _money),
+  'money': ('b-wallet', _money),
+  'products': ('b-tag', _goods),
+  'customers': ('b-people', _selling),
+  'services': ('b-calendar', _selling),
+  'prices': ('b-list', _goods),
+  'purchases': ('b-truck', _goods),
+  'tasks': ('b-check-ring', _work),
+  'briefing': ('b-star', _work),
+  'tables': ('b-table', _work),
+  'recipes': ('b-plus', _work),
+};
+
+/// A topic's icon here, where it is not the menus' own.
+const _topicIcons = {'sales': 'b-bars', 'orders': 'b-bag', 'money': 'b-cash', 'staff': 'b-people'};
+
+/// What the tray and the row that "/" opens show, from the same lists.
+class TrayTools {
+  const TrayTools({required this.tools, required this.onOpen, this.lead = const [], this.extras = const [], this.recent = const [], required this.onMade, required this.onPage});
+  final ToolsController tools;
+  final ValueChanged<Tool> onOpen;
+
+  /// The school's, then Briefing, Tasks, Add a tool, Clock in and out.
+  final List<ExtraTile> lead;
+  final List<ExtraTile> extras;
+
+  /// The tools used last, by key: first in the tray.
+  final List<String> recent;
+  final ValueChanged<MadeTool> onMade;
+  final ValueChanged<PageSummary> onPage;
+
+  /// Taskiem's own tools matching [q], in their order.
+  List<TrayItem> built({String q = '', List<String> first = const []}) {
+    final listed = tools.toolsHere(q);
+    tools.load(listed);
+    final w = q.trim().toLowerCase();
+    final all = [
+      for (final x in [...lead, ...extras])
+        if (w.isEmpty || x.title.toLowerCase().startsWith(w))
+          TrayItem(key: x.key, title: x.title, icon: _drawn[x.key]?.$1 ?? x.icon, colour: _drawn[x.key]?.$2 ?? _work, said: x.line, onTap: x.onPick),
+      for (final t in listed) _tool(t),
+    ];
+    final keys = [
+      ..._drawn.keys.takeWhile((k) => k != 'sell'),
+      // A school sees its invoices and money before a shop's selling.
+      if (lead.isNotEmpty) ...['invoices', 'money', 'customers', 'bills'],
+      ..._drawn.keys.skipWhile((k) => k != 'sell'),
+    ];
+    int at(TrayItem x) {
+      final r = first.indexOf(x.key);
+      if (r >= 0) return r - first.length;
+      final i = keys.indexOf(x.key);
+      return i < 0 ? keys.length : i;
+    }
+
+    return _sorted(all, at);
+  }
+
+  TrayItem _tool(Tool t) {
+    final rows = tools.rowsOf(t);
+    final failed = tools.failed(t);
+    final badge = rows == null ? null : t.badge?.call(rows);
+    final line = failed ? 'Could not load' : (rows == null ? '' : t.line(rows));
+    return TrayItem(
+      key: t.key,
+      title: t.titleOf(rows),
+      icon: _drawn[t.key]?.$1 ?? t.icon,
+      colour: _drawn[t.key]?.$2 ?? _work,
+      said: [if (line.trim().isNotEmpty) line, if (badge != null) badge.text].join(', '),
+      count: badge == null ? '' : _count(badge.text),
+      failed: failed,
+      onTap: () => onOpen(t),
+    );
+  }
+
+  /// "5 low" is 5, "120 new" 99+; a word ("Busy") stays.
+  static String _count(String words) {
+    final n = int.tryParse(RegExp(r'^\d+').stringMatch(words) ?? '');
+    return n == null ? words : (n > 99 ? '99+' : '$n');
+  }
+
+  /// The business's own: its tools, then its pages.
+  List<TrayItem> yours({String q = '', List<String> first = const []}) => _sorted([
+    for (final x in tools.madeHere(q)) TrayItem(key: madeKey(x), title: x.name, icon: madeIcon(x), colour: _yours, said: x.about, onTap: () => onMade(x)),
+    for (final p in tools.pagesHere(q))
+      TrayItem(key: 'page:${p.name}', title: p.title, icon: 'b-table', colour: _yours, said: p.about.isEmpty ? '/${p.name}' : p.about, onTap: () => onPage(p)),
+  ], (x) => first.contains(x.key) ? first.indexOf(x.key) - first.length : 0);
+
+  /// Sorted, those alike staying as they came.
+  static List<TrayItem> _sorted(List<TrayItem> all, int Function(TrayItem) at) {
+    final marked = [for (final (i, x) in all.indexed) (at(x), i, x)];
+    marked.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+    return [for (final m in marked) m.$3];
+  }
+}
+
+/// `kind`: 0 Tools, 1 Yours, 2 Ask Taskiem.
+typedef _Tab = ({int kind, String name, List<List<TrayItem>> pages});
+
+const _across = 4;
+const _onPage = _across * 2;
+
+/// The tray, under the message box: nothing while it is closed (only the
+/// room the phone's own bar needs), else up from the bottom of the screen,
+/// or uncovered by the keyboard as that goes.
+class ToolsTray extends StatefulWidget {
+  const ToolsTray({super.key, required this.of, required this.auth, required this.topic});
+  final TrayTools of;
+  final Auth auth;
+
+  /// A topic's rows; [done] puts the tray away.
+  final Widget Function(BuildContext context, ChatTopic topic, VoidCallback done) topic;
+
+  @override
+  State<ToolsTray> createState() => ToolsTrayState();
+}
+
+class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
+  /// How far up it is: 0 away, 1 whole. A finger moves it too.
+  late final _up = AnimationController(vsync: this);
+
+  /// The tiles coming in, one after another, once each time it opens.
+  late final _wave = AnimationController(vsync: this, duration: const Duration(milliseconds: 640), value: 1);
+
+  /// A topic's choices over the tiles.
+  late final _in = AnimationController(vsync: this, duration: const Duration(milliseconds: 300));
+
+  PageController _pages = PageController();
+  bool _open = false;
+  bool _dragging = false;
+
+  /// Which tab and which of its pages, whatever comes before it.
+  (int kind, int page) _at = (0, 0);
+  List<_Tab> _tabs = const [];
+
+  /// The tools used last, as it opened: none moves under the finger.
+  List<String> _recent = const [];
+  ChatTopic? _topic;
+  bool _topicsFailed = false;
+  double _height = 296;
+  double _keys = 0;
+
+  ToolsController get _tools => widget.of.tools;
+  bool get _still => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tools.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(ToolsTray oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.of.tools == _tools) return;
+    oldWidget.of.tools.removeListener(_changed);
+    _tools.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    _tools.removeListener(_changed);
+    _up.dispose();
+    _wave.dispose();
+    _in.dispose();
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    final open = _tools.opened;
+    if (open == _open) {
+      setState(() {});
+      return;
+    }
+    _open = open;
+    open ? _rise() : _fall();
+    setState(() {});
+  }
+
+  void _rise() {
+    _recent = [...widget.of.recent];
+    _topic = null;
+    _in.value = 0;
+    // The lists read again, for the counts now.
+    _tools.load(_tools.toolsHere(''), again: true);
+    unawaited(_tools.loadMade(again: true));
+    unawaited(_tools.loadPages(again: true));
+    _readTopics();
+    if (_up.value == 0) {
+      _tabs = _made();
+      final kind = _tools.menuView ? 2 : (_tabs.any((x) => x.kind == 0) ? 0 : _tabs.first.kind);
+      _at = (kind, 0);
+      _pages.dispose();
+      _pages = PageController(initialPage: _start(kind));
+    }
+    // The keyboard goes, and the tray is there behind it: the box stays
+    // where it is, or moves once, straight to its place.
+    if (_keys > 0) _up.value = math.max(_up.value, (_keys / _height).clamp(0.0, 1.0));
+    FocusManager.instance.primaryFocus?.unfocus();
+    unawaited(HapticFeedback.selectionClick());
+    if (_still) {
+      _up.value = 1;
+      _wave.value = 1;
+      return;
+    }
+    unawaited(_up.animateTo(1, duration: const Duration(milliseconds: 340), curve: Tk.ease));
+    unawaited(_wave.forward(from: 0));
+  }
+
+  /// Away; for the keyboard ([typing]), once that has come up over it.
+  void _fall() {
+    final typing = _typing;
+    _typing = false;
+    if (_still) {
+      _up.value = 0;
+      return;
+    }
+    unawaited(
+      typing
+          ? _up.animateBack(0, duration: const Duration(milliseconds: 620), curve: const Interval(0.55, 1, curve: Tk.ease))
+          : _up.animateBack(0, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic),
+    );
+  }
+
+  bool _typing = false;
+
+  /// The caret went into the message box: the keyboard takes its place.
+  void typing() {
+    if (!_open) return;
+    _typing = true;
+    _tools.close();
+  }
+
+  void _readTopics() {
+    _topicsFailed = false;
+    unawaited(
+      catalogueOf(widget.auth).then((_) {
+        if (mounted) setState(() {});
+      }, onError: (Object _) {
+        if (mounted) setState(() => _topicsFailed = true);
+      }),
+    );
+  }
+
+  void _openTopic(ChatTopic? t) {
+    unawaited(HapticFeedback.selectionClick());
+    if (t != null) {
+      setState(() => _topic = t);
+      _still ? _in.value = 1 : unawaited(_in.animateTo(1, curve: Tk.ease));
+    } else if (_still) {
+      setState(() => _topic = null);
+      _in.value = 0;
+    } else {
+      unawaited(
+        _in.animateBack(0, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic).then((_) {
+          if (mounted && _in.value == 0) setState(() => _topic = null);
+        }),
+      );
+    }
+  }
+
+  // --- what it shows ---
+
+  static List<List<TrayItem>> _paged(List<TrayItem> all) => [
+    for (var i = 0; i < math.max(1, all.length); i += _onPage) all.skip(i).take(_onPage).toList(),
+  ];
+
+  List<_Tab> _made() {
+    final built = widget.of.built(first: _recent);
+    final yours = widget.of.yours(first: _recent);
+    final topics = catalogueRead(widget.auth);
+    return [
+      if (built.isNotEmpty) (kind: 0, name: 'Tools', pages: _paged(built)),
+      if (yours.isNotEmpty) (kind: 1, name: 'Yours', pages: _paged(yours)),
+      (
+        kind: 2,
+        name: 'Ask Taskiem',
+        pages: _paged([
+          for (final x in topics ?? const <ChatTopic>[])
+            TrayItem(key: 'topic:${x.id}', title: x.name, icon: _topicIcons[x.id] ?? menuIcon(x.icon), colour: _ask, onTap: () => _openTopic(x)),
+        ]),
+      ),
+    ];
+  }
+
+  /// The first page of a tab, among all of them.
+  int _start(int kind) {
+    var n = 0;
+    for (final x in _tabs) {
+      if (x.kind == kind) return n;
+      n += x.pages.length;
+    }
+    return 0;
+  }
+
+  (int, int) _placeOf(int page) {
+    var n = page;
+    for (final x in _tabs) {
+      if (n < x.pages.length) return (x.kind, n);
+      n -= x.pages.length;
+    }
+    return (_tabs.last.kind, _tabs.last.pages.length - 1);
+  }
+
+  bool _going = false;
+
+  void _turned(int page) {
+    final to = _placeOf(page);
+    if (to == _at) return;
+    _at = to;
+    if (!_going) unawaited(HapticFeedback.selectionClick());
+    _tools.showMenu(to.$1 == 2);
+  }
+
+  Future<void> _go(int kind) async {
+    if (!_pages.hasClients) return;
+    unawaited(HapticFeedback.selectionClick());
+    final to = _start(kind);
+    if (_still) return _pages.jumpToPage(to);
+    _going = true;
+    await _pages.animateToPage(to, duration: const Duration(milliseconds: 360), curve: Tk.ease);
+    _going = false;
+  }
+
+  /// Something came before the page shown (Yours, read just now): the same
+  /// page still.
+  void _hold() {
+    if (!_pages.hasClients || !_pages.position.haveDimensions || _pages.position.isScrollingNotifier.value) return;
+    final tab = _tabs.where((x) => x.kind == _at.$1).firstOrNull;
+    final want = tab == null ? 0 : _start(_at.$1) + math.min<int>(_at.$2, tab.pages.length - 1);
+    if (_pages.page?.round() == want) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _pages.hasClients) _pages.jumpToPage(want);
+    });
+  }
+
+  double get _page => _pages.hasClients && _pages.position.haveDimensions ? (_pages.page ?? 0) : _pages.initialPage.toDouble();
+
+  // --- drawn ---
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context).bottom;
+    _keys = KeyboardRoom.heightOf(context);
+    final scale = MediaQuery.textScalerOf(context);
+    final safe = MediaQuery.viewPaddingOf(context).bottom;
+    // Two rows, the dots, the words, and the phone's own bar under them.
+    final row = _rowHeight(scale);
+    final foot = 40 + scale.scale(13.5) * 1.3 + math.max(12.0, safe);
+    final want = 14 + 2 * row + 10 + foot;
+    // Never more than a little over half the screen: its pages scroll then.
+    final screen = MediaQuery.sizeOf(context).height;
+    _height = math.min(want, math.max(220, screen * 0.56)).roundToDouble();
+    final away = !_open && _up.value == 0 && !_up.isAnimating;
+    if (!away) {
+      _tabs = _made();
+      _hold();
+    }
+    return PopScope(
+      // The phone's back: the choices, then the tray, then the chat. (On an
+      // iPhone back is a swipe from the side, which leaves the chat.)
+      canPop: !_open || defaultTargetPlatform != TargetPlatform.android,
+      onPopInvokedWithResult: (popped, _) {
+        if (popped) return;
+        _topic != null ? _openTopic(null) : _tools.close();
+      },
+      child: AnimatedBuilder(
+        animation: _up,
+        child: RepaintBoundary(child: _tray(context, foot)),
+        builder: (context, child) {
+          if (!_open && _up.value == 0) return SizedBox(height: pad, width: double.infinity);
+          final seen = math.max(0.0, _height * _up.value - _keys);
+          final room = math.max(pad, seen);
+          return SizedBox(
+            height: room,
+            width: double.infinity,
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topCenter,
+                minHeight: _height,
+                maxHeight: _height,
+                child: Transform.translate(
+                  offset: Offset(0, room - seen),
+                  child: IgnorePointer(ignoring: !_open, child: ExcludeSemantics(excluding: !_open, child: child)),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _pull(DragUpdateDetails d) {
+    _dragging = true;
+    _up.value = (_up.value - d.delta.dy / _height).clamp(0.0, 1.0);
+  }
+
+  void _letGo(double speed) {
+    if (!_dragging) return;
+    _dragging = false;
+    if (speed > 500 || (_up.value < 0.7 && speed > -300)) {
+      _tools.close();
+    } else {
+      unawaited(_up.animateTo(1, duration: const Duration(milliseconds: 260), curve: Tk.ease));
+    }
+  }
+
+  Widget _tray(BuildContext context, double foot) {
+    final l = TkTrayLook.of(context);
+    if (_tabs.isEmpty) return ColoredBox(color: l.ground);
+    final pages = [for (final x in _tabs) for (final p in x.pages) (x.kind, p)];
+    final topic = _topic;
+    return Semantics(
+      container: true,
+      label: 'Tools',
+      explicitChildNodes: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onVerticalDragUpdate: _pull,
+        onVerticalDragEnd: (d) => _letGo(d.velocity.pixelsPerSecond.dy),
+        onVerticalDragCancel: () => _letGo(0),
+        child: ColoredBox(
+          color: l.ground,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _Slide(
+                    of: _in,
+                    away: true,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: PageView.builder(
+                            controller: _pages,
+                            onPageChanged: _turned,
+                            itemCount: pages.length,
+                            itemBuilder: (context, i) => _pageOf(context, i, pages[i].$1, pages[i].$2),
+                          ),
+                        ),
+                        SizedBox(height: foot, child: _foot(context)),
+                      ],
+                    ),
+                  ),
+                  if (topic != null) _Slide(of: _in, child: _choices(context, topic)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pageOf(BuildContext context, int i, int kind, List<TrayItem> items) {
+    final t = TkTheme.tokens(context);
+    if (kind == 2 && items.isEmpty) {
+      if (!_topicsFailed) return const SizedBox.expand();
+      return Center(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: Text('This did not load.', style: tkText(size: 14, color: t.muted))),
+            TapArea(
+              child: Semantics(
+                button: true,
+                child: TkPress(
+                  onTap: () => setState(_readTopics),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                    child: Text('Try again', style: tkText(size: 14, weight: 600, color: TkLook.of(context).accent)),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final row = _rowHeight(MediaQuery.textScalerOf(context));
+    final wide = (math.min(480.0, MediaQuery.sizeOf(context).width) - 28) / _across - 6;
+    final sizes = _nameSizes(context, items, wide);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(14, 15, 14, 0),
+      clipBehavior: Clip.none,
+      physics: const ClampingScrollPhysics(),
+      child: Column(
+        children: [
+          for (var r = 0; r * _across < items.length; r++)
+            // Each row the same height, whether its names take one line or two.
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: row),
+              child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var c = 0; c < _across; c++)
+                  Expanded(
+                    child: r * _across + c >= items.length ? const SizedBox.shrink() : _moving(i, r, c, items[r * _across + c], sizes[r * _across + c]),
+                  ),
+              ],
+            ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// A tile in its place: rising into it as the tray opens, a wave from the
+  /// top left, and following the swipe a little apart from its neighbours.
+  Widget _moving(int page, int r, int c, TrayItem x, double nameSize) {
+    final start = (20 + (c + r * 1.5) * 26) / 640;
+    final rise = Interval(start, start + 330 / 640, curve: const Cubic(0.2, 0.9, 0.25, 1.12));
+    final fade = Interval(start, start + 200 / 640, curve: Curves.easeOut);
+    final pop = Interval((start + 200 / 640).clamp(0.0, 0.7), 1, curve: Tk.springBounce);
+    return KeyedSubtree(
+      key: ValueKey(x.key),
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_wave, _pages]),
+        child: _Tile(item: x, nameSize: nameSize, pop: _wave.drive(CurveTween(curve: pop))),
+        builder: (context, child) {
+          final v = rise.transform(_wave.value);
+          final from = (page - _page).clamp(-1.0, 1.0);
+          final lag = _still ? 0.0 : from * (6 + 9 * (from > 0 ? c : _across - 1 - c));
+          final size = (0.84 + 0.16 * v) * (1 - 0.07 * from.abs());
+          return Opacity(
+            opacity: fade.transform(_wave.value),
+            alwaysIncludeSemantics: true,
+            child: Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.translationValues(lag, 16 * (1 - v), 0)..scaleByDouble(size, size, 1, 1),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _foot(BuildContext context) => AnimatedBuilder(
+    animation: _pages,
+    builder: (context, _) => Column(
+      children: [
+        SizedBox(height: 10, child: _Dots(tabs: _tabs, page: _page)),
+        const SizedBox(height: 14),
+        _Words(tabs: _tabs, page: _page, onPick: _go),
+      ],
+    ),
+  );
+
+  Widget _choices(BuildContext context, ChatTopic topic) {
+    final t = TkTheme.tokens(context);
+    return SingleChildScrollView(
+      key: ValueKey('topic:${topic.id}'),
+      padding: EdgeInsets.fromLTRB(14, 8, 14, 12 + MediaQuery.viewPaddingOf(context).bottom),
+      physics: const ClampingScrollPhysics(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            header: true,
+            label: '${topic.name}. Back to all topics',
+            onTap: () => _openTopic(null),
+            excludeSemantics: true,
+            child: TkPress(
+              said: false,
+              onTap: () => _openTopic(null),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  children: [
+                    TkIcon('back', size: 22, stroke: 2, color: t.text),
+                    const SizedBox(width: 11),
+                    Expanded(child: Text(topic.name, style: tkText(size: 16, weight: 600, color: t.text))),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          widget.topic(context, topic, _tools.close),
+        ],
+      ),
+    );
+  }
+}
+
+/// The tiles, and a topic's choices over them: the one goes a little to the
+/// side and fades as the other comes from there.
+class _Slide extends StatelessWidget {
+  const _Slide({required this.of, this.away = false, required this.child});
+  final Animation<double> of;
+  final bool away;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: of,
+    child: child,
+    builder: (context, child) {
+      final v = away ? 1 - of.value : of.value;
+      return Offstage(
+        // Gone, it is not drawn, and holds its place for the way back.
+        offstage: v == 0,
+        child: IgnorePointer(
+          ignoring: v < 0.5,
+          child: ExcludeSemantics(
+            excluding: v < 0.5,
+            child: Opacity(
+              // One gone before the other is there: never two lists at once.
+              opacity: ((v - 0.4) / 0.6).clamp(0.0, 1.0),
+              child: Transform.translate(offset: Offset((away ? -28 : 40) * (1 - v), 0), child: child),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+const _tileSide = 60.0;
+
+/// A tile and two lines of its name.
+double _rowHeight(TextScaler s) => _tileSide + 7 + 2 * s.scale(12.5) * 1.2;
+
+/// The size a name is drawn at under a tile: 12.5, or a little smaller
+/// where, at the phone's large text, a word of it is wider than the tile's
+/// room or it needs a third line. Never cut.
+double _fitted(BuildContext context, String name, double width) {
+  final p = TextPainter(textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: 2);
+  var size = 12.5;
+  bool fits() {
+    final style = tkText(size: size, weight: 500, lineHeight: 1.2);
+    for (final w in name.split(' ')) {
+      p.text = TextSpan(text: w, style: style);
+      p.layout();
+      if (p.width > width - 1) return false;
+    }
+    p.text = TextSpan(text: name, style: style);
+    p.layout(maxWidth: width);
+    return !p.didExceedMaxLines;
+  }
+
+  while (size > 6 && !fits()) {
+    size -= 0.5;
+  }
+  p.dispose();
+  return size;
+}
+
+/// One size for the names side by side, unless one long word would make them
+/// all small: that one alone is then smaller.
+List<double> _nameSizes(BuildContext context, List<TrayItem> items, double width) {
+  final each = [for (final x in items) _fitted(context, x.title, width)];
+  final all = math.max(11.0, each.fold(12.5, math.min<double>));
+  return [for (final e in each) math.min(e, all)];
+}
+
+/// A tool: its icon in its colour on a white square, its name under it, and
+/// how many need a look at its corner.
+class _Tile extends StatelessWidget {
+  const _Tile({required this.item, required this.pop, required this.nameSize, this.side = _tileSide});
+  final TrayItem item;
+  final double nameSize;
+
+  /// The count, coming after its tile.
+  final Animation<double> pop;
+  final double side;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final l = TkTrayLook.of(context);
+    final small = side < _tileSide;
+    final mark = item.failed ? '!' : item.count;
+    return Semantics(
+      button: true,
+      label: [item.title, if (item.said.isNotEmpty) item.said].join(', '),
+      onTap: item.onTap,
+      excludeSemantics: true,
+      child: _Squeeze(
+        onTap: item.onTap,
+        builder: (squeeze) => Padding(
+          padding: const EdgeInsets.fromLTRB(3, 0, 3, 0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ScaleTransition(
+                scale: squeeze,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: side,
+                      height: side,
+                      decoration: BoxDecoration(
+                        color: l.tile,
+                        borderRadius: BorderRadius.circular(side * 0.32),
+                        boxShadow: const [BoxShadow(color: Color(0x0F14281E), offset: Offset(0, 1), blurRadius: 1)],
+                      ),
+                      alignment: Alignment.center,
+                      child: TkIcon(item.icon, size: small ? 25 : 28, stroke: 1.75, tint: true, color: item.colour(l)),
+                    ),
+                    Positioned(
+                      top: -6,
+                      right: -6,
+                      child: ScaleTransition(
+                        scale: pop,
+                        child: _Count(words: mark, quiet: item.failed),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: small ? 6 : 7),
+              Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: tkText(size: nameSize, weight: 500, lineHeight: 1.2, color: t.text),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The count at a tile's corner: it pops as it comes, rolls to a new number,
+/// and shrinks away when nothing is left to look at.
+class _Count extends StatelessWidget {
+  const _Count({required this.words, required this.quiet});
+  final String words;
+  final bool quiet;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = TkTrayLook.of(context);
+    final still = tkStill(context);
+    return AnimatedSwitcher(
+      duration: still ? Duration.zero : const Duration(milliseconds: 320),
+      reverseDuration: still ? Duration.zero : const Duration(milliseconds: 140),
+      switchInCurve: Tk.springBounce,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
+      child: words.isEmpty
+          ? const SizedBox(key: ValueKey(''), width: 18, height: 18)
+          : Container(
+              key: ValueKey(words),
+              constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              decoration: BoxDecoration(color: quiet ? l.quiet : l.count, borderRadius: BorderRadius.circular(9)),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(
+                  words,
+                  maxLines: 1,
+                  // A mark, not words to read: it keeps its size.
+                  textScaler: TextScaler.noScaling,
+                  style: tkText(size: 11, weight: 700, lineHeight: 18 / 11, color: quiet ? l.quietInk : l.countInk),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+/// Pressed, it gives under the finger; let go, it springs back.
+class _Squeeze extends StatefulWidget {
+  const _Squeeze({required this.onTap, required this.builder});
+  final VoidCallback onTap;
+  final Widget Function(Animation<double> scale) builder;
+
+  @override
+  State<_Squeeze> createState() => _SqueezeState();
+}
+
+class _SqueezeState extends State<_Squeeze> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, value: 1, lowerBound: 0.8, upperBound: 1.1);
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  void _down() {
+    if (!tkStill(context)) unawaited(_a.animateTo(0.88, duration: Tk.tPress, curve: Tk.easeOut));
+  }
+
+  void _back() {
+    if (!tkStill(context)) unawaited(_a.animateTo(1, duration: const Duration(milliseconds: 320), curve: Tk.springBounce));
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    excludeFromSemantics: true,
+    onTapDown: (_) => _down(),
+    onTapUp: (_) => _back(),
+    onTapCancel: _back,
+    onTap: widget.onTap,
+    child: widget.builder(_a),
+  );
+}
+
+/// Where [page] is among the tabs: the tab, how far on to the next (0 to 1),
+/// and how far through its own pages.
+(int tab, double on, double inside) _among(List<_Tab> tabs, double page) {
+  var first = 0;
+  for (var i = 0; i < tabs.length; i++) {
+    final last = first + tabs[i].pages.length - 1;
+    if (page <= last || i == tabs.length - 1) return (i, 0, (page - first).clamp(0.0, (last - first).toDouble()));
+    if (page < last + 1) return (i, page - last, (last - first).toDouble());
+    first = last + 1;
+  }
+  return (0, 0, 0);
+}
+
+/// The dots of a tab with more than one page: the chosen one long, its
+/// length passing to the next as the page is swiped.
+class _Dots extends StatelessWidget {
+  const _Dots({required this.tabs, required this.page});
+  final List<_Tab> tabs;
+  final double page;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = TkTrayLook.of(context);
+    final (tab, on, inside) = _among(tabs, page);
+    final near = on < 0.5 ? tab : tab + 1;
+    final n = tabs[near].pages.length;
+    if (n < 2) return const SizedBox.shrink();
+    final at = near == tab ? inside : 0.0;
+    return Semantics(
+      label: 'Page ${at.round() + 1} of $n',
+      child: Opacity(
+        opacity: (1 - 2 * math.min<double>(on, 1 - on)).clamp(0.0, 1.0),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < n; i++)
+              Builder(
+                builder: (context) {
+                  final lit = (1 - (i - at).abs()).clamp(0.0, 1.0);
+                  return Container(
+                    width: 6 + 8 * lit,
+                    height: 6,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    decoration: BoxDecoration(color: Color.lerp(l.dot, l.dotOn, lit), borderRadius: BorderRadius.circular(3)),
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Tools, Yours, Ask Taskiem: the pill slides under the words with the
+/// swipe, stretching a little on its way.
+class _Words extends StatelessWidget {
+  const _Words({required this.tabs, required this.page, required this.onPick});
+  final List<_Tab> tabs;
+  final double page;
+  final ValueChanged<int> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final l = TkTrayLook.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final style = tkText(size: 13.5, weight: 600, lineHeight: 1.3, color: t.text);
+    double wide(String s) {
+      final p = TextPainter(text: TextSpan(text: s, style: style), textDirection: TextDirection.ltr, textScaler: scaler)..layout();
+      final w = p.width;
+      p.dispose();
+      return w.ceilToDouble() + 28;
+    }
+
+    final widths = [for (final x in tabs) wide(x.name)];
+    final starts = <double>[];
+    var all = 0.0;
+    for (final w in widths) {
+      starts.add(all);
+      all += w + 4;
+    }
+    all -= 4;
+    final (tab, on, _) = _among(tabs, page);
+    final next = math.min(tab + 1, tabs.length - 1);
+    final e = Curves.easeInOut.transform(on);
+    final stretch = 10 * math.sin(math.pi * on);
+    final left = lerpDouble(starts[tab], starts[next], e)! - stretch / 2;
+    final width = lerpDouble(widths[tab], widths[next], e)! + stretch;
+    final high = (scaler.scale(13.5) * 1.3 + 14).ceilToDouble();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          width: all,
+          height: high,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: left,
+                width: width,
+                top: 0,
+                bottom: 0,
+                child: DecoratedBox(decoration: BoxDecoration(color: l.pill, borderRadius: BorderRadius.circular(high / 2))),
+              ),
+              for (final (i, x) in tabs.indexed)
+                Positioned(
+                  left: starts[i],
+                  width: widths[i],
+                  top: 0,
+                  bottom: 0,
+                  child: TapArea(
+                    child: Semantics(
+                      button: true,
+                      selected: (i == tab ? 1 - on : (i == next ? on : 0)) > 0.5,
+                      label: x.name,
+                      onTap: () => onPick(x.kind),
+                      excludeSemantics: true,
+                      child: TkPress(
+                        onTap: () => onPick(x.kind),
+                        child: Center(
+                          child: Text(
+                            x.name,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: style.copyWith(color: Color.lerp(t.muted, t.text, i == tab ? 1 - e : (i == next ? e : 0))),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "/" and a word: what it finds, in one row over the message box, the
+/// keyboard still up. Those that stay slide together as others go.
+class ToolsFind extends StatefulWidget {
+  const ToolsFind({super.key, required this.of});
+  final TrayTools of;
+
+  @override
+  State<ToolsFind> createState() => _ToolsFindState();
+}
+
+class _ToolsFindState extends State<ToolsFind> with SingleTickerProviderStateMixin {
+  late final _up = AnimationController(vsync: this, duration: const Duration(milliseconds: 260), reverseDuration: const Duration(milliseconds: 180));
+  final _scroll = ScrollController();
+  bool _on = false;
+  String _query = '';
+  List<TrayItem> _items = const [];
+
+  /// Those just gone, where they were, fading.
+  List<(int, TrayItem)> _gone = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    widget.of.tools.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.of.tools.removeListener(_changed);
+    _up.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    final c = widget.of.tools;
+    final on = c.shown && c.bySlash;
+    if (!on && !_on) return;
+    setState(() {
+      if (on) {
+        final q = c.query;
+        final now = [...widget.of.built(q: q), ...widget.of.yours(q: q)];
+        final keys = {for (final x in now) x.key};
+        if (q != _query && _on && !tkStill(context)) _gone = [for (final (i, x) in _items.indexed) if (!keys.contains(x.key)) (i, x)];
+        if (q != _query && _scroll.hasClients) _scroll.jumpTo(0);
+        if (!_on) _gone = const [];
+        _query = q;
+        _items = now;
+      }
+      _on = on;
+    });
+    if (tkStill(context)) {
+      _up.value = on ? 1 : 0;
+    } else {
+      on ? _up.forward() : _up.reverse();
+    }
+  }
+
+  static const _step = 84.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final still = tkStill(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final sizes = _nameSizes(context, _items, _step - 6);
+    double lines(int i, TrayItem x) {
+      final p = TextPainter(
+        text: TextSpan(text: x.title, style: tkText(size: sizes[i], weight: 500, lineHeight: 1.2)),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 2,
+      )..layout(maxWidth: _step - 6);
+      final h = p.height;
+      p.dispose();
+      return h;
+    }
+
+    final words = _items.isEmpty ? scaler.scale(12.5) * 1.2 : [for (final (i, x) in _items.indexed) lines(i, x)].reduce(math.max);
+    final high = 10 + 52 + 6 + words + 4;
+    final slide = still ? Duration.zero : const Duration(milliseconds: 240);
+    final none = _items.isEmpty;
+    return AnimatedBuilder(
+      animation: _up,
+      builder: (context, child) {
+        if (!_on && _up.value == 0) return const SizedBox(width: double.infinity);
+        final v = Tk.easeOut.transform(_up.value);
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: v,
+            child: IgnorePointer(ignoring: !_on, child: ExcludeSemantics(excluding: !_on, child: Opacity(opacity: v, child: child))),
+          ),
+        );
+      },
+      child: Semantics(
+        container: true,
+        label: 'Tools',
+        explicitChildNodes: true,
+        child: AnimatedSize(
+          duration: slide,
+          curve: Tk.ease,
+          alignment: Alignment.topCenter,
+          child: none
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 2),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(12)),
+                    child: Text(
+                      'No tool called “$_query”. Send sends it as a message.',
+                      textAlign: TextAlign.center,
+                      style: tkText(size: 13, lineHeight: 1.35, color: t.muted),
+                    ),
+                  ),
+                )
+              : SizedBox(
+                  height: high,
+                  width: double.infinity,
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    child: SizedBox(
+                      width: _step * math.max<int>(_items.length, _gone.isEmpty ? 0 : _gone.last.$1 + 1),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          for (final (i, x) in _gone)
+                            Positioned(
+                              key: ValueKey('gone:${x.key}'),
+                              left: i * _step,
+                              top: 10,
+                              width: _step,
+                              child: ExcludeSemantics(
+                                child: IgnorePointer(
+                                  child: TweenAnimationBuilder<double>(
+                                    tween: Tween(begin: 1, end: 0),
+                                    duration: const Duration(milliseconds: 100),
+                                    onEnd: () => mounted ? setState(() => _gone = const []) : null,
+                                    builder: (context, v, child) => Opacity(opacity: v, child: Transform.scale(scale: 0.8 + 0.2 * v, child: child)),
+                                    child: _Tile(item: x, nameSize: _fitted(context, x.title, _step - 6), side: 52, pop: kAlwaysCompleteAnimation),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          for (final (i, x) in _items.indexed)
+                            AnimatedPositioned(
+                              key: ValueKey(x.key),
+                              duration: slide,
+                              curve: Tk.ease,
+                              left: i * _step,
+                              top: 10,
+                              width: _step,
+                              child: TkIn(
+                                duration: const Duration(milliseconds: 260),
+                                curve: Tk.spring,
+                                scale: 0.8,
+                                fadeBy: 0.7,
+                                delay: tkStagger(i, each: const Duration(milliseconds: 22), most: 5),
+                                child: _Tile(item: x, nameSize: sizes[i], side: 52, pop: kAlwaysCompleteAnimation),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}

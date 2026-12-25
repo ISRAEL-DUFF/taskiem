@@ -81,6 +81,75 @@ class TkLook {
   }
 }
 
+/// The Tools tray's colours (docs/spec/mobile-app-look.md, "The Tools
+/// tray"): its ground where the keyboard sits, a tool's square, the chosen
+/// tab's pill, the page dots, the count at a tool's corner, and one colour
+/// for each kind of tool.
+class TkTrayLook {
+  const TkTrayLook({
+    required this.ground,
+    required this.tile,
+    required this.pill,
+    required this.dot,
+    required this.dotOn,
+    required this.count,
+    required this.countInk,
+    required this.quiet,
+    required this.quietInk,
+    required this.selling,
+    required this.goods,
+    required this.money,
+    required this.work,
+    required this.yours,
+    required this.ask,
+  });
+
+  final Color ground, tile, pill, dot, dotOn;
+
+  /// The count of what needs a look; [quiet] is a list that did not load.
+  final Color count, countInk, quiet, quietInk;
+
+  final Color selling, goods, money, work, yours, ask;
+
+  static TkTrayLook of(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? tkTrayDark : tkTrayLight;
+}
+
+const tkTrayLight = TkTrayLook(
+  ground: Color(0xFFE9EDE8),
+  tile: Color(0xFFFFFFFF),
+  pill: Color(0xFFFFFFFF),
+  dot: Color(0xFFC3CCC5),
+  dotOn: Color(0xFF4B5A51),
+  count: Color(0xFFD9480F),
+  countInk: Color(0xFFFFFFFF),
+  quiet: Color(0xFF6B766F),
+  quietInk: Color(0xFFFFFFFF),
+  selling: Color(0xFF1E8E4E),
+  goods: Color(0xFFD9730D),
+  money: Color(0xFF1F6FD0),
+  work: Color(0xFF7A4FD0),
+  yours: Color(0xFF0B8A83),
+  ask: Color(0xFF0B3B2A),
+);
+
+const tkTrayDark = TkTrayLook(
+  ground: Color(0xFF121614),
+  tile: Color(0xFF232A26),
+  pill: Color(0xFF2A322D),
+  dot: Color(0xFF3A453F),
+  dotOn: Color(0xFFA9B8AE),
+  count: Color(0xFFFF9A5C),
+  countInk: Color(0xFF2B1200),
+  quiet: Color(0xFF8A9790),
+  quietInk: Color(0xFF0B0F0D),
+  selling: Color(0xFF8FE0A8),
+  goods: Color(0xFFFFB566),
+  money: Color(0xFF8EC1FF),
+  work: Color(0xFFC3AAFF),
+  yours: Color(0xFF7FDCD5),
+  ask: Color(0xFFC8F169),
+);
+
 const tkLookLight = TkLook(
   lime: Color(0xFF7ED321),
   teal: Color(0xFF13C2A3),

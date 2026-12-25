@@ -92,6 +92,7 @@ import 'tools_panel.dart';
 import 'words.dart';
 import 'save_as.dart' show saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
+import 'tools_tray.dart' show ToolsFind, ToolsTray, ToolsTrayState, TrayTools;
 import '../kit/mobile.dart' show TkRoute, afterSlideIn;
 import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../school/school_chasing.dart' show DebtorsPage;
@@ -658,7 +659,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   }
 
   // The tools panel (ChatTools.tsx): every tool the person may open.
-  late final _tools = ToolsController(chats: widget.data.chats)..clearSlash = _text.clear;
+  late final _tools = ToolsController(chats: widget.data.chats, tray: true)..clearSlash = _text.clear;
 
   // Your tools' runs from here (made tools M1), each read until it ends.
   late final _runs = MadeRuns(widget.data.chats.auth, now: widget.data.chats.now);
@@ -982,51 +983,24 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                   ),
                 ),
                 OrdersTodayBar(today: _today, onOpen: _openOrders, onRider: _openNeedRider),
-                Expanded(child: _thread(context, d)),
+                Expanded(
+                  // The tray up: a press on the chat puts it away; what is in
+                  // the chat still answers its own press.
+                  child: ListenableBuilder(
+                    listenable: _tools,
+                    child: _thread(context, d),
+                    builder: (context, child) => GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      excludeFromSemantics: true,
+                      onTap: _tools.opened ? _tools.close : null,
+                      child: child,
+                    ),
+                  ),
+                ),
                 _tags.plain(),
                 _tags.anchor(context),
-                ToolsAnchor(
-                  tools: _tools,
-                  panel: (context, room) =>
-                      ToolsPanel(
-                        tools: _tools,
-                        onOpen: _openTool,
-                        onMade: (x) => unawaited(_openMade(x)),
-                        onPage: (p) => _openOnePage(p.name),
-                        // Taskiem's own tiles come with the built-in tools.
-                        lead: d.chats.chatTools ? _schoolTiles(d) : const [],
-                        extras: d.chats.chatTools ? _extras(d) : const [],
-                        recent: d.chats.prefs?.recentTools ?? const [],
-                        maxHeight: room,
-                        // The topics' menu (menus-everywhere.md §4): a row
-                        // pressed here is as pressed in a menu of the chat.
-                        menu: (context) => MenuCard(
-                          auth: d.chats.auth,
-                          menu: const MenuMessage(),
-                          open: true,
-                          head: false,
-                          busy: d.busy,
-                          onAct: (a) {
-                            _tools.close();
-                            unawaited(d.say(reply: 'act:${a.id}', text: a.title));
-                          },
-                          onTool: (key, add) {
-                            final tool = tools.where((t) => t.key == key).firstOrNull;
-                            if (tool == null) return false;
-                            _openTool(tool, add: add);
-                            return true;
-                          },
-                          onPage: (path) {
-                            _tools.close();
-                            return _openPage(path);
-                          },
-                          onForm: (reply, text) {
-                            _tools.close();
-                            unawaited(d.say(reply: reply, text: text));
-                          },
-                        ),
-                      ),
-                ),
+                // "/" and a word: the tools it finds, over the box.
+                ToolsFind(of: _trayTools(d)),
                 // A sentence starting with a phrase one of the person's
                 // tools says: "Open X, filled in" over the box (the web's
                 // chip). Sent instead, the words go to the chat.
@@ -1045,7 +1019,15 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                     );
                   },
                 ),
-                ListenableBuilder(
+                Focus(
+                  // The caret in the box: the keyboard, in the tray's place.
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  includeSemantics: false,
+                  onFocusChange: (on) {
+                    if (on) _tray.currentState?.typing();
+                  },
+                  child: ListenableBuilder(
                   listenable: _tools,
                   builder: (context, _) => Composer(
                     key: _composer,
@@ -1058,7 +1040,8 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                     label: 'Message to Taskiem',
                     rules: taskiemFiles,
                     busy: d.busy,
-                    bottom: pad.bottom,
+                    // The room under it is the tray's.
+                    bottom: 0,
                     pickers: widget.pickers,
                     recorder: widget.recorder,
                     onSend: (words, file) {
@@ -1084,12 +1067,50 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                       }
                     },
                   ),
+                  ),
                 ),
+                ToolsTray(key: _tray, of: _trayTools(d), auth: d.chats.auth, topic: _topicRows),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  final _tray = GlobalKey<ToolsTrayState>();
+
+  TrayTools _trayTools(TaskiemData d) => TrayTools(
+    tools: _tools,
+    onOpen: _openTool,
+    // Taskiem's own come with the built-in tools.
+    lead: d.chats.chatTools ? _schoolTiles(d) : const [],
+    extras: d.chats.chatTools ? _extras(d) : const [],
+    recent: d.chats.prefs?.recentTools ?? const [],
+    onMade: (x) => unawaited(_openMade(x)),
+    onPage: (p) => _openOnePage(p.name),
+  );
+
+  /// A topic's choices in the tray (menus-everywhere.md §4): one pressed is
+  /// as pressed in a menu of the chat.
+  Widget _topicRows(BuildContext context, ChatTopic topic, VoidCallback done) {
+    final d = widget.data;
+    return MenuCard(
+      auth: d.chats.auth,
+      menu: MenuMessage(topic: topic.id),
+      open: true,
+      tray: true,
+      onDone: done,
+      busy: d.busy,
+      onAct: (a) => unawaited(d.say(reply: 'act:${a.id}', text: a.title)),
+      onTool: (key, add) {
+        final tool = tools.where((t) => t.key == key).firstOrNull;
+        if (tool == null) return false;
+        _openTool(tool, add: add);
+        return true;
+      },
+      onPage: _openPage,
+      onForm: (reply, text) => unawaited(d.say(reply: reply, text: text)),
     );
   }
 
