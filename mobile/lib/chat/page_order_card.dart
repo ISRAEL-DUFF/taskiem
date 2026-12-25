@@ -421,7 +421,7 @@ class _PageOrderChatCardState extends State<PageOrderChatCard> {
         await _batch('done', '$ref is delivered');
       case 'delivered_for_rider':
         final who = c.rider?.first ?? 'the rider';
-        if (!await askSure(context, title: 'Mark $ref delivered for $who?', body: 'Only when it reached the customer. They are told, and the order is done.', ok: 'It’s delivered', cancel: 'Not yet')) return;
+        if (!await askSure(context, title: 'Mark $ref delivered for $who?', body: 'Only when it reached the customer. They are told, and the order is done.', ok: 'It’s delivered', cancel: 'Not yet', face: c.rider?.first, icon: 'b-bike')) return;
         if (mounted) await _batch('done', '$ref is delivered');
       case 'add_rider':
         openRiders(context, widget.auth);

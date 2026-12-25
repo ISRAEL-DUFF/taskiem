@@ -648,7 +648,7 @@ void main() {
     await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false), invoice: {..._invoice(status: 'overdue'), 'due_time': '17:00'});
     expect(find.textContaining('was due 20 Nov'), findsOneWidget);
     expect(find.text('Fri 20 November 2026, 5:00 pm'), findsOneWidget);
-    await looks(t, 'invoice-overdue');
+    await looks(t, 'invoice-overdue-time');
   });
 
   testWidgets('M8 fixes 6, 23, 29: a line added after sending says so; the query asks its question; the payments say where matching is', (t) async {

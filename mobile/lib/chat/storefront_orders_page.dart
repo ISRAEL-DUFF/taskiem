@@ -821,6 +821,8 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
       body: 'Only when it reached the customer. They are told, and the order is done.',
       ok: 'It’s delivered',
       cancel: 'Not yet',
+      face: rider,
+      icon: 'b-bike',
     );
     if (sure && mounted) await _step('done', '${_page.reference} is delivered');
   }

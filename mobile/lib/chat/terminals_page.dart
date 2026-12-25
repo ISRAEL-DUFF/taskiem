@@ -315,6 +315,7 @@ class _TerminalSalePageState extends State<TerminalSalePage> {
       title: 'Didn’t get this sale?',
       body: 'Look for ${naira(_int(s['reached_kobo'] ?? s['amount_kobo']))} in your $name app around ${saleTime(s['occurred_at'])} on ${payoutDay(s['occurred_at'])} first. If it is not there, Taskiem keeps it under Leaks until it arrives, and gives you a message to send $name.',
       ok: 'It did not arrive',
+      icon: 'b-card',
     );
     if (yes && mounted) await _say(true);
   }

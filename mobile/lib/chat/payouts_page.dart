@@ -369,6 +369,7 @@ class _PayoutPageState extends State<PayoutPage> {
       title: 'Didn’t get this payout?',
       body: 'Check your bank for ${payoutAmount(_int(p['net_kobo']), p['currency'])} around ${payoutDay(p['settled_at'])} first. If it is not there, Taskiem keeps it under Leaks until it arrives, and gives you a message to send ${_str(p['name'])}.',
       ok: 'It did not arrive',
+      icon: 'b-bank',
     );
     if (yes && mounted) await _say(true);
   }
