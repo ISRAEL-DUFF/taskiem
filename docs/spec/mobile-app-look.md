@@ -60,9 +60,15 @@ Paid to your bank with one payout, a terminal's day and one sale; then
 **Tools and Find a business** (25 December 2026): Pages, one page, Page
 starters, Tables, Ready-made tools, running a tool and its full list, a
 business's tools in a customer's chat, To fill in, signing, and Find a business
-with its market pages; and for the bottom bar under every tab. Every other page
-keeps the calm look below until it is moved over. What a tool answers in a chat,
-the tools panel over a chat and the camera that scans a code stay as they are.
+with its market pages; then **the last pages** (25 December 2026): the way in,
+the lock, switching, search, the sales desk, paying several people and by voice,
+ordering and booking from a chat, a business's own page in Explore, Leaks, Cash
+and expenses, a statement, Fees, matching, the Orders list with its refunds and
+riders, and the sheets opened from a chat; and for the bottom bar under every
+tab. **What stays as it is, on purpose**: what is drawn inside a conversation
+(its cards, a tool's answer, the tools panel's tiles), Linked businesses, the
+deliveries pages, a shop with its photos and an item's page, and the camera that
+scans a code. Nothing else should be built in the calm look below.
 
 **How it is built.** `TkOpen` (`mobile/lib/kit/open.dart`) above a screen
 puts it in force; the kit's own parts (`TkScreen`, `TkPageScreen`,
@@ -206,6 +212,25 @@ pushed from an open screen is not under its `TkOpen`.
 | A business's tools in a chat with it | Their face and name, then Their shop, Book, Your orders with them, Pay, then **Their tools**. One of them: its fields, then who is asked and what is sent, **Yes, ask them** |
 | To fill in, signing | Who asks and until when at the top. Signing: drawn on the page itself over a line, in its own ink (kept as dark ink on white paper), Clear at the end of the line under it. Sent, or kept on the phone until it is online |
 | Find a business | The search with where it looks past a thin line and a cross once typed; eight kinds as bare icons; Supplies and Services for your business; the categories in words over a line with Filters; Near you and Featured as covers, the rest as rows, with Connect, Requested and Withdraw, Accept and Not now, or Message in words. A search says how many it found. A number: **Ask … to link?** with Send request. One kind: those where it looks as covers, then Across Nigeria. Nothing found: Look anywhere in Nigeria. No other business yet: the switch to be found, and Your business in Explore |
+| The way in (welcome, a code, sign in, sign up, a forgotten password) | The green from the top with Taskiem's mark pale and large behind the words, the brand's own file; then one question on white, its answer typed large over a line. The second way is softer under the button (`TkSoftCta`). What is wrong is said over the button, which does not move |
+| Opened from a chat's link | Whose chat it is, its hours, **Chat on Taskiem** with Chat on WhatsApp softer under it; a number asked for first when it needs one |
+| The lock | Green from edge to edge, the mark, Unlock at the thumb |
+| Switching, proving it is you | You and each business a row, the one open ticked, one that must be opened with proof locked; **Start a business or workflows** last. The ways to prove it as rows |
+| Search | The search under the head, its kinds over a line, results under the names of their kinds with the amount at the end; nothing found says so |
+| Sales desk | To call, Call back, Not delivered over a line; each order with what it comes to, how often it was not reached in amber. One order: what and the total, who and a round to call, **Confirmed** with Not reached and Not now softer under it, Cancelled in red words |
+| Pay several people | Where to add them from as rows (saved accounts, riders, staff, a pasted list, a photo of one), each its own sheet; then what it is for as pills, each person with the amount typed at the end, how many and the total over **Check** |
+| Pay by voice | One question as the sheet's title, its likely answers as rows, **Say which one** by the microphone, what is being sent under them |
+| Order from a business, Check your order, Book a service | Things with their photos, sizes on a sheet of their own, − and + as rings; what cannot be had has neither. The review: Pickup or Delivery filled, the place, the area over its fee, the total large. Booking: the days, the times as pills |
+| Your business in Explore | As others see it at the top; one photo's own sheet holds the words under it, its order (**Make it the first**) and taking it out; what you sell on a sheet from below |
+| Leaks, Cash and expenses, Fees | What leaked large on the page; each with its amount and date at the end, Assign (or who has it) and Close in words under it. Cash or an expense: which over a line, the amount typed large, then its fields. A fee's figure at the row's end, pressed to change it |
+| Upload a statement, matching | The account, the file's dashed box, **Match columns myself** a switch; the lines to confirm with Same money filled and Different money in words. Matching one payment: a search, then what it may pay, the same amount said in green |
+| Orders list and its sheets | "Refund due" under the amount; Refund, Give to a rider (a rider may be added there), Take back, Mark ready: the list to pick from, then a sheet with the order at its top and one button |
+| Approve or decline | Who asks, the amount large, what to check in amber, then the account torn off as a receipt, a comment, one button |
+| Availability | How you stand, large; three rows with a ring; till when as pills |
+| Rate, Report, Connect | A thing's photo over its stars; why as ringed rows, what is sent agreed to with a tick, then **Block** once sent; a key's field, then the address to copy |
+| A list from the tools panel, one thing from it | Goods with their photo and the price at the end, low stock amber; filters over a line; several chosen with rings. One: the figure, its state at the line's end, what may be done as rows, its lines, one button |
+| Filters, Export | Choices as pills, dates and accounts over a line, the button saying how many it will show; the format as two ringed rows |
+| An answer in a sheet | The amount it ends in large, each name a row with its face |
 | A sheet | Round at 30, its title in Geologica (23), a bare cross |
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |
