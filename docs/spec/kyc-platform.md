@@ -1,7 +1,9 @@
 # One KYC platform for Taskiem, iswallet and Payrolla
 
-Status: **Design; §14.1 settled by the founder, 25 December 2026.** Nothing
-here is built. The founder asked for a robust KYC platform that serves
+Status: **Design; §14.1 settled by the founder, 25 December 2026
+([decision 0078](../decisions/0078-one-kyc-service-for-ispend.md)); phases 1
+to 3 built in the repository `ispendin/ispend-identity`** (see
+[As built](#as-built)). Nothing in Taskiem itself has changed. The founder asked for a robust KYC platform that serves
 every ISPEND product. This page is the design, what it changes in
 decisions already made, and the questions for compliance, counsel and the
 product teams (§14). Where §11 and the sections before it disagree, §11
@@ -405,3 +407,36 @@ OpenAPI entries, a guide page, and its rows in the
 2. Payrolla: where in company sign-up and approver set-up a session
    starts; whether employees are subjects at all.
 3. Both: an address to receive events, and who holds the client secret.
+
+## As built
+
+Phases 1 to 3 are built in `ispendin/ispend-identity`, 25 December 2026.
+That repository's `docs/status.md` is the record of what is built, what is
+not verified and what is not built; its `docs/api.md` is the API the three
+products call; its `docs/findings.md` is what building on Taskiem and
+Xenibase found. Where it differs from the sections above:
+
+| Above | As built |
+| --- | --- |
+| §4, §7.1: a request signed with `ISPEND-Signature` over time, method, path and body | As written. The key id travels in `ISPEND-Key` |
+| §7.2: paths under `/identity/v1` | As written, except: submissions are `POST /identity/v1/subjects/{ref}/submissions` (with or without a session); parties are `PUT /identity/v1/subjects/{ref}/parties`; consent is withdrawn at `DELETE …/consents/{purpose}`; unlinking is `DELETE /identity/v1/subjects/{ref}` |
+| §5: `business_parties` as a check | Not a check. A level's rule counts the declared parties' own levels; the register's list of directors is kept as evidence and not yet compared with them |
+| §5: liveness by a capture SDK later | A single still picture, by Prembly. Weak against a picture of a picture |
+| §6: `P1` needs phone, a number and screening | As written. Screening starts by itself once a number is verified, and again 30 days before its year ends |
+| §8: reviewers are a new kind of Taskiem operator, in Taskiem's operator console | Reviewers sign in to the service's own console through Xenibase's auth with an authenticator code; their roles (`review`, `review.screening`, `admin`) are the service's own. A reviewer is not yet barred from a case about themselves |
+| §9: a `taskiem_identity` database login | Not made (§11): the service has its own Xenibase database |
+| §9: selfies in "a store only the platform's own database login can reach" | A private Xenibase bucket holding ciphertext under random names |
+| §10: tries counted per device; session link tied to a device | Tries are counted per subject and kind (five failures a day). A session link is not tied to a device |
+| §11.2: the hand-off to a reviewer as a workflow step | Review is in the service, because a Taskiem approval cannot be decided by an API key and shows the subject opened |
+| §12 phase 3: repeat-face detection in phase 4 | Not built |
+
+Test mode is a simulator inside the service; Taskiem carries out live
+checks only.
+
+**Checked by:** the service's own tests; `taskiem validate` and
+`taskiem test` on its seven workflows; and an end-to-end run
+(`tools/e2e/run.sh` there) in which a Taskiem built from this repository
+runs those workflows against stand-ins that replay this repository's
+recorded Prembly and Youverify answers, with the service verifying people
+through it in live mode, fail-over from Prembly to Youverify included. No
+real provider and no real Xenibase project has been called.
