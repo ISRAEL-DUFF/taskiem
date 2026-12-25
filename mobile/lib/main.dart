@@ -3,7 +3,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' show MaterialApp;
+import 'package:flutter/material.dart' show MaterialApp, TextSelectionThemeData, Theme;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -80,6 +80,7 @@ import 'screens/sign_up.dart';
 import 'screens/welcome.dart';
 import 'screens/you.dart';
 import 'screens/you_links.dart' show openYouPage;
+import 'theme/look.dart';
 import 'theme/theme.dart';
 import 'kit/mobile.dart' show TkRoute, tkPush;
 import 'kit/modal.dart' show showTkToast;
@@ -398,7 +399,7 @@ class _Themed extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = prefs;
-    if (p == null) return TkTheme(mode: fallback, child: child);
+    if (p == null) return TkTheme(mode: fallback, child: _TypingInks(child: child));
     return ListenableBuilder(
       listenable: p,
       builder: (context, _) {
@@ -407,8 +408,28 @@ class _Themed extends StatelessWidget {
           ThemeChoice.dark => true,
           ThemeChoice.system => MediaQuery.platformBrightnessOf(context) == Brightness.dark,
         };
-        return TkTheme(mode: dark ? TkMode.dark : TkMode.light, child: child);
+        return TkTheme(mode: dark ? TkMode.dark : TkMode.light, child: _TypingInks(child: child));
       },
+    );
+  }
+}
+
+/// The handle under what is typed and the words chosen, in the app's green:
+/// Material's own is purple, on Android and on an iPhone.
+class _TypingInks extends StatelessWidget {
+  const _TypingInks({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final green = TkLook.of(context).accent;
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        colorScheme: theme.colorScheme.copyWith(primary: green),
+        textSelectionTheme: TextSelectionThemeData(selectionHandleColor: green, selectionColor: green.withValues(alpha: 0.3)),
+      ),
+      child: child,
     );
   }
 }

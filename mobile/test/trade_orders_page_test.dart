@@ -4,6 +4,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/material.dart' show TextSelectionTheme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -15,6 +16,7 @@ import 'package:taskiem/chat/trade_orders_page.dart';
 import 'package:taskiem/chat/words.dart' show CardTone;
 import 'package:taskiem/kit/sheet.dart' show TkPickBox, TkSheet;
 import 'package:taskiem/main.dart';
+import 'package:taskiem/theme/look.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
@@ -276,7 +278,11 @@ void main() {
     await openTerms(t);
     final days = find.descendant(of: find.bySemanticsLabel(RegExp('^Days to pay')), matching: find.byType(EditableText));
     expect(find.text('30'), findsOneWidget);
+    t.view.physicalSize = const Size(390, 860);
+    await t.pumpAndSettle();
     await looks(t, 'trade-terms');
+    t.view.physicalSize = const Size(390, 2600);
+    await t.pumpAndSettle();
     await t.enterText(days, '400');
     await t.pump();
     expect(find.text('From 0 to 365 days.'), findsOneWidget);
@@ -315,7 +321,13 @@ void main() {
     await t.enterText(boxes.at(1), '12,000');
     await t.enterText(boxes.at(2), '3');
     await t.pump();
+    t.view.physicalSize = const Size(390, 940);
+    await t.pumpAndSettle();
+    // The handle under what is typed is the app's green, never Material's purple.
+    expect(TextSelectionTheme.of(t.element(find.byType(EditableText).last)).selectionHandleColor, tkLookLight.accent);
     await looks(t, 'trade-draft');
+    t.view.physicalSize = const Size(390, 2600);
+    await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Send for them to confirm'));
     await settle(t);
     expect(sent.single, 'POST /v1/trade-orders {"link":"L1","lines":[{"item":"Palm oil","quantity":3,"price_kobo":1200000}],"note":""}');
@@ -365,7 +377,11 @@ void main() {
     expect(find.text('Mama Put Yaba'), findsOneWidget);
     expect(find.text('Need you'), findsOneWidget);
     expect(find.text('Asks to cancel'), findsOneWidget);
+    t.view.physicalSize = const Size(390, 940);
+    await t.pumpAndSettle();
     await looks(t, 'trade-orders');
+    t.view.physicalSize = const Size(390, 2600);
+    await t.pumpAndSettle();
   });
 
   testWidgets('their terms typed and not saved stay through another change', (t) async {
@@ -383,7 +399,11 @@ void main() {
   testWidgets('past their credit limit: the notice, and their statement', (t) async {
     await open(t, _order('received', more: {'over_limit_at': '2026-11-12T09:00:00Z'}));
     expect(find.text('Past their credit limit'), findsOneWidget);
+    t.view.physicalSize = const Size(390, 860);
+    await t.pumpAndSettle();
     await looks(t, 'trade-order-limit');
+    t.view.physicalSize = const Size(390, 2600);
+    await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Their statement').first);
     await t.pumpAndSettle();
     expect(find.text('This is coming to the app soon.'), findsNothing);
@@ -393,7 +413,11 @@ void main() {
   testWidgets('kept after they asked to cancel; their count agreed; cancelled after yes', (t) async {
     var sent = await open(t, _order('accepted', more: {'cancel_asked_at': '2026-11-12T10:00:00Z'}));
     expect(find.text('Rivers Foods asks to cancel it. Cancel it, or keep it.'), findsOneWidget);
+    t.view.physicalSize = const Size(390, 860);
+    await t.pumpAndSettle();
     await looks(t, 'trade-order-cancel');
+    t.view.physicalSize = const Size(390, 2600);
+    await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Keep the order'));
     await settle(t);
     expect(sent.single, 'POST /v1/trade-orders/T1/keep {}');
@@ -408,7 +432,11 @@ void main() {
     sent = await open(t, _order('delivered', more: {'short_at': '2026-11-12T10:00:00Z', 'short': [2, 4]}));
     expect(find.text('They counted 2'), findsOneWidget);
     expect(find.text('They counted 4'), findsOneWidget);
+    t.view.physicalSize = const Size(390, 860);
+    await t.pumpAndSettle();
     await looks(t, 'trade-order-short');
+    t.view.physicalSize = const Size(390, 2600);
+    await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Agree their count'));
     await settle(t);
     expect(sent.single, 'POST /v1/trade-orders/T1/agree {}');
@@ -445,7 +473,11 @@ void main() {
     expect(find.text('Waiting for Rivers Foods to accept your change.'), findsOneWidget);
     expect(find.text('₦12,000', findRichText: true), findsAtLeastNWidgets(2), reason: 'its line and its total');
     expect(find.text('₦15,000'), findsOneWidget, reason: 'what they ordered came to');
+    t.view.physicalSize = const Size(390, 860);
+    await t.pumpAndSettle();
     await looks(t, 'trade-order-changed');
+    t.view.physicalSize = const Size(390, 2600);
+    await t.pumpAndSettle();
   });
 
   testWidgets('a draft of two items, one taken off again', (t) async {

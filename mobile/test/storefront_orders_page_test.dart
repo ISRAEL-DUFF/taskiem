@@ -834,7 +834,7 @@ void main() {
 
   testWidgets('Orders from linked businesses leads to all your orders; one opened from it says Back to Orders', (t) async {
     await serve(t, (c) => TradeOrdersPage(auth: c.auth));
-    await t.tap(find.bySemanticsLabel('All your orders'));
+    await t.tap(find.text('All your orders'));
     await settle(t);
     expect(find.text('Orders'), findsWidgets);
     await t.tap(find.text('Ngozi'));
