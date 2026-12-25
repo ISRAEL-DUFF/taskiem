@@ -882,9 +882,10 @@ func (s *Server) invoiceOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		DueOn string `json:"due_on"`
-		Note  string `json:"note"`
-		Send  *bool  `json:"send"`
+		DueOn   string `json:"due_on"`
+		DueTime string `json:"due_time"`
+		Note    string `json:"note"`
+		Send    *bool  `json:"send"`
 	}
 	if r.ContentLength != 0 {
 		if err := decodeBody(r, &in); err != nil {
@@ -958,7 +959,7 @@ func (s *Server) invoiceOrder(w http.ResponseWriter, r *http.Request) {
 		}
 		x, err = s.Invoices.CreateOnce(ctx, tx, p.TenantID, "order:"+o.ID.String()+":"+strconv.Itoa(n), invoicing.Draft{
 			Customer: invoicing.Customer{Name: name, Phone: o.Customer.Phone, Email: o.Customer.Email, Address: o.Customer.Address},
-			Lines:    lines, DueOn: in.DueOn, Note: note, Order: &o.ID,
+			Lines:    lines, DueOn: in.DueOn, DueTime: in.DueTime, Note: note, Order: &o.ID,
 		}, p.Actor())
 		if err != nil {
 			return invoiceErr(err)
@@ -1019,6 +1020,10 @@ func orderInvoiceLines(o storefront.Order) []invoicing.Line {
 		}
 		if len(ch) > 0 {
 			desc += " (" + strings.Join(ch, ", ") + ")"
+		}
+		// The buyer's note goes on the invoice's line too (shopping plan P7).
+		if b.Note != "" {
+			desc += " (note: " + b.Note + ")"
 		}
 		desc = clipRunes(desc, 200)
 		q := int64(b.Quantity)

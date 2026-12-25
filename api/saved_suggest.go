@@ -389,7 +389,7 @@ func (s *Server) groupSuggestedTx(ctx context.Context, tx pgx.Tx, who savedWho, 
 			if err != nil {
 				return uuid.Nil, err
 			}
-			label := saved.Label(row.Kind, row.Title, row.Details)
+			label := saved.LabelIn(sg.Name, row.Kind, row.Title, row.Details)
 			delete(used, row.Name)
 			if err := renameSavedTx(ctx, tx, who, o, h, row.Name, freeName(used, partName(sg.Name, label))); err != nil {
 				return uuid.Nil, err

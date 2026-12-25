@@ -26,11 +26,25 @@ type QueueQuery struct {
 	// Payment: paid (paid in full or part), on_delivery, credit (a linked
 	// business's, not paid), unpaid, or "" for any.
 	Payment string
+	// NeedsRider: only those for delivery ready to go with no rider asked
+	// yet, nor out with the business itself (NeedsRiderSQL).
+	NeedsRider bool
 	// After is the last row of the page before: its time and id.
 	AfterAt *time.Time
 	AfterID *uuid.UUID
 	Limit   int
 }
+
+// NeedsRiderSQL is whether an order of storefront_orders needs a rider: for
+// delivery, accepted, its money settled, nobody asked or on the way, at a
+// business with riders to ask.
+const NeedsRiderSQL = `(storefront_orders.fulfilment = 'delivery' AND storefront_orders.status IN ('paid', 'accepted')
+	AND storefront_orders.created_at > now() - interval '14 days'
+	AND (storefront_orders.paid_at IS NOT NULL OR storefront_orders.payment IN ('none', 'on_delivery'))
+	AND storefront_orders.stage <> 'on_the_way'
+	AND EXISTS (SELECT 1 FROM riders x WHERE x.tenant_id = storefront_orders.tenant_id AND x.retired_at IS NULL AND x.active)
+	AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.tenant_id = storefront_orders.tenant_id AND d.order_id = storefront_orders.id
+	                AND d.status IN ('offered', 'accepted', 'picked_up', 'arrived', 'delivered')))`
 
 // QueueRow is an order as the queue lists it.
 type QueueRow struct {
@@ -60,6 +74,9 @@ func (o *Orders) QueueTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, q Que
 		} else {
 			where = append(where, `kind <> 'trade'`)
 		}
+	}
+	if q.NeedsRider {
+		where = append(where, NeedsRiderSQL)
 	}
 	switch q.Payment {
 	case "":

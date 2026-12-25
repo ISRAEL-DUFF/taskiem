@@ -330,6 +330,9 @@ void main() {
     );
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkAppLook(child: SavedKindSheet(api: SavedApi(auth, false), kind: kind))));
     await _settle(t);
+    // The field's own sheet holds its choices.
+    await t.tap(find.bySemanticsLabel('Change Colour'));
+    await _settle(t);
     expect(find.text('Its choices'), findsOneWidget);
     expect(find.descendant(of: find.widgetWithText(TkKitField, 'Its choices'), matching: _mic), findsNothing);
   });

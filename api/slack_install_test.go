@@ -165,7 +165,7 @@ func TestSlackSignup(t *testing.T) {
 	}
 
 	tenant := w.scalar(t, `SELECT tenant_id::text FROM tenant_onboarding WHERE source = 'slack'`)
-	if v := w.scalar(t, `SELECT t.kind || '|' || (SELECT count(*) FROM business_areas b WHERE b.tenant_id = t.id AND NOT b.enabled) FROM tenants t WHERE t.id = $1`, tenant); v != "workflows|5" {
+	if v := w.scalar(t, `SELECT t.kind || '|' || (SELECT count(*) FROM business_areas b WHERE b.tenant_id = t.id AND NOT b.enabled) FROM tenants t WHERE t.id = $1`, tenant); v != "workflows|6" {
 		t.Errorf("the workspace's kind and areas: %v", v)
 	}
 	if v := w.scalar(t, `SELECT u.email || '|' || u.name || '|' || (u.email_verified_at IS NULL) FROM users u JOIN memberships m ON m.user_id = u.id AND m.role = 'owner' WHERE m.tenant_id = $1`, tenant); v != "ada@acme.test|Ada Obi|true" {

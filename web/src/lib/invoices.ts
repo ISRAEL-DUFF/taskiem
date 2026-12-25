@@ -6,6 +6,7 @@
 // in, and how an invoice and a suggested match read.
 // Nothing here marks an invoice paid: only payments counted towards it do.
 
+import { atClock, clockWords } from "./due";
 import type { OfferedSale } from "./moneyIn";
 import type { Recognised } from "./moneyRecognise";
 import { formatPrice } from "./storefront";
@@ -122,6 +123,8 @@ export interface CustomerInvoice {
   due_kobo: number;
   currency: string;
   due_on?: string;
+  /** The time of that day (HH:MM, Lagos); left out for its end. */
+  due_time?: string;
   note?: string;
   connection: string;
   fee_paid_by: FeePaidBy;
@@ -146,6 +149,8 @@ export interface InvoiceDraft {
   description?: string;
   lines?: InvoiceLine[];
   due_on?: string;
+  /** The time of that day (HH:MM, Lagos); left out for its end. */
+  due_time?: string;
   note?: string;
   connection?: string;
   fee_paid_by?: FeePaidBy;
@@ -172,6 +177,8 @@ export interface InvoiceSettings {
   auto_match?: boolean;
   /** How long customers have to pay a notebook debt, in days; null for no fixed time. */
   credit_days?: number | null;
+  /** The time of the due day (HH:MM, Lagos); empty or left out for its end. */
+  credit_time?: string | null;
   /** When the owner set it; until then notebook debts have no due date. */
   credit_terms_at?: string | null;
 }
@@ -234,25 +241,38 @@ export const CREDIT_TERMS_PATH = "/v1/invoice-settings/credit-terms";
 
 /** The terms offered, as chat offers them; "other" takes a number of days. */
 export const CREDIT_CHOICES: { value: string; label: string }[] = [
+  { value: "0", label: "Same day" },
   { value: "7", label: "7 days" },
   { value: "14", label: "14 days" },
   { value: "30", label: "30 days" },
-  { value: "none", label: "No fixed time (no reminders)" },
-  { value: "other", label: "Another number of days" },
+  { value: "none", label: "No fixed time" },
+  { value: "other", label: "Other" },
 ];
 
 /** The terms in words, as the settings show them. */
-export function creditTermsWords(s: Pick<InvoiceSettings, "credit_days" | "credit_terms_at">): string {
+export function creditTermsWords(s: Pick<InvoiceSettings, "credit_days" | "credit_terms_at" | "credit_time">): string {
   if (!s.credit_terms_at) return "Not chosen yet: notebook debts have no due date until you choose.";
   if (s.credit_days == null) return "No fixed time: notebook debts are never overdue or reminded.";
-  return `${s.credit_days} ${s.credit_days === 1 ? "day" : "days"} from the day a debt is recorded.`;
+  const at = clockWords(s.credit_time);
+  const by = at ? `, by ${at}` : "";
+  if (s.credit_days === 0) return `The day a debt is recorded${by}.`;
+  return `${s.credit_days} ${s.credit_days === 1 ? "day" : "days"} from the day a debt is recorded${by}.`;
+}
+
+/** What the terms chosen mean: "Due the day after it is recorded, at 5:00 pm."; "" with no fixed time. */
+export function creditDueLine(choice: string, other: string, at: string): string {
+  if (choice === "none" || creditProblem(choice, other)) return "";
+  const days = choice === "other" ? Number(other.trim()) : Number(choice);
+  const when = days === 0 ? "the day it is recorded" : days === 1 ? "the day after it is recorded" : `${days} days after it is recorded`;
+  const c = clockWords(at);
+  return `Due ${when}, ${c ? `at ${c}` : "by the end of the day"}.`;
 }
 
 /** The choice for saved terms. */
 export function creditChoice(days: number | null | undefined, chosen: boolean): { choice: string; other: string } {
   if (!chosen) return { choice: "14", other: "" };
   if (days == null) return { choice: "none", other: "" };
-  return ["7", "14", "30"].includes(String(days)) ? { choice: String(days), other: "" } : { choice: "other", other: String(days) };
+  return ["0", "7", "14", "30"].includes(String(days)) ? { choice: String(days), other: "" } : { choice: "other", other: String(days) };
 }
 
 /** What is wrong with the terms chosen, or null. */
@@ -263,9 +283,9 @@ export function creditProblem(choice: string, other: string): string | null {
 }
 
 /** The PUT /v1/invoice-settings/credit-terms body. */
-export function creditRequest(choice: string, other: string, applyOpen: boolean): { credit_days: number | null; apply_open: boolean } {
+export function creditRequest(choice: string, other: string, applyOpen: boolean, at = ""): { credit_days: number | null; credit_time?: string; apply_open: boolean } {
   const days = choice === "none" ? null : choice === "other" ? Number(other.trim()) : Number(choice);
-  return { credit_days: days, apply_open: applyOpen };
+  return { credit_days: days, ...(days != null && at ? { credit_time: at } : {}), apply_open: applyOpen };
 }
 
 /** An invoice's own path in the API ({id} is its id or number). */
@@ -281,6 +301,13 @@ export function dateLabel(d: string | undefined | null): string {
   if (!d || !/^\d{4}-\d{2}-\d{2}/.test(d)) return "";
   const t = new Date(`${d.slice(0, 10)}T12:00:00Z`);
   return t.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+/** A due day in full, with its time: "Thu 24 December 2026, 5:00 pm"; "" with no day. */
+export function dueLong(on: string | undefined | null, at?: string | null): string {
+  if (!on || !/^\d{4}-\d{2}-\d{2}/.test(on)) return "";
+  const t = new Date(`${on.slice(0, 10)}T12:00:00Z`);
+  return t.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).replace(",", "") + atClock(at);
 }
 
 /** Who the customer is, as the list shows them (masked by the server). */
@@ -468,6 +495,8 @@ export interface InvoiceForm {
   description: string;
   items: ItemInput[];
   dueOn: string;
+  /** The time of that day (HH:MM, Lagos); empty for its end. */
+  dueTime: string;
   note: string;
   connection: string;
   feePaidBy: FeePaidBy;
@@ -487,6 +516,7 @@ export function newInvoiceForm(s?: Pick<InvoiceSettings, "fee_paid_by" | "allow_
     description: "",
     items: [emptyItem()],
     dueOn: "",
+    dueTime: "",
     note: "",
     connection: "",
     feePaidBy: s?.fee_paid_by ?? "business",
@@ -510,6 +540,7 @@ export function formFromInvoice(x: CustomerInvoice): InvoiceForm {
     description: single && lines[0] ? lines[0].description : "",
     items: single || lines.length === 0 ? [emptyItem()] : lines.map((l) => ({ description: l.description, quantity: String(l.quantity), price: koboInput(l.unit_kobo) })),
     dueOn: x.due_on ? x.due_on.slice(0, 10) : "",
+    dueTime: x.due_time ?? "",
     note: x.note ?? "",
     connection: x.connection ?? "",
     feePaidBy: x.fee_paid_by ?? "business",
@@ -586,6 +617,7 @@ export function draftRequest(f: InvoiceForm): InvoiceDraft {
     d.lines = f.items.map((i) => ({ description: i.description.trim(), quantity: quantityOf(i.quantity), unit_kobo: toKobo(i.price) ?? 0 }));
   }
   if (f.dueOn) d.due_on = f.dueOn;
+  if (f.dueOn && f.dueTime) d.due_time = f.dueTime;
   if (f.note.trim()) d.note = f.note.trim();
   if (f.connection.trim()) d.connection = f.connection.trim();
   d.fee_paid_by = f.feePaidBy;
@@ -774,6 +806,7 @@ const KIND_WORDS: Record<string, string> = {
   payment: "Payment",
   account_credit: "Transfer into an account",
   pos_sale: "POS sale",
+  pos_withdrawal: "Cash withdrawn at a terminal",
   statement: "Line of a bank statement",
   cash: "Cash",
 };
@@ -895,6 +928,8 @@ export interface StatementLine {
   status: InvoiceStatus;
   due_kobo: number;
   due_on?: string;
+  /** The time of that day (HH:MM, Lagos); left out for its end. */
+  due_time?: string;
 }
 
 export interface InvoiceCustomerView {

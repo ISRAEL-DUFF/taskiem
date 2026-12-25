@@ -71,9 +71,10 @@ render and compare.
 | A code | `CodeBoxes` (from `screens/sign_in.dart`), inside a `TkFormGroup` |
 | A code the test server answered (staging's test mode, `sent_via: test`) | `TestCodeCallout(code:, onFill:)` above the code boxes; `sentWords`/`sentToWords` for where a code went (`screens/test_code.dart`, `app/phone.dart`) |
 | A field chosen, not typed (a bank, a class, a date) | `TkKitField(field: false, child: TkPickBox(label:, shown:, onTap:))`, opening `pickOneOf` or a date |
+| A time of day, or a due day with a time | `TkTimeWheel(value: 'HH:MM', onChanged:)` (`kit/time_wheel.dart`): the hour, the quarters and am or pm on soft wheels, each a slider to a screen reader; `clockWords` for its words ("5:00 pm"). `pickDue(context, on:, at:)` (`chat/due_when.dart`) is the sheet "When is it due?", `pickClock` the time alone; `dueShort`, `dueLong` and `atClock` for a due day's words, `duePast` for whether it is late. The time is always optional: none is the end of the day |
 | The page's main button | `TkCta(label:)`; `danger: true` to delete |
 | Two buttons side by side | `TkButtonRow([...])` |
-| A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`); on a simple page, an action in words: `TkTextButton` (`danger: true` for Remove, Unlink, Withdraw; `lines: 2…` for one alone on its line, so large text wraps it rather than cut it) |
+| A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`); on a simple page, an action in words: `TkTextButton` (`danger: true` for Remove, Unlink, Withdraw; `quiet: true` for an answer that is not the way forward, a form's Can't; `lines: 2…` for one alone on its line, so large text wraps it rather than cut it) |
 | A money figure in a row | `TkListRow(amountKobo:)` for a record (always whole), `+ summary: true` for a total (short when it does not fit); never `amount: naira(…)` with an ellipsis |
 | Shortcuts (Today's four and More) | `TkTiles`, or `MenuCard(shortcuts: true, tiles: 4)` for the topics |
 | A figure with its label | `TkEyebrow` (the small grey label) over `tkFigure(context)` (28; 30 at most) |
@@ -116,6 +117,8 @@ render and compare.
 | Search | `TkSearchBox` |
 | A status mark | `CardPill(words, CardTone.x)` |
 | A sheet with a form | `TkFormSheet(title:, action:, onAction:, children:)`; `foot:` a line over the buttons (how many, the total) |
+| A payment said by voice (its sheet, which account first, ran out) | `openVoicePay(context, auth, command)` (`voice/voice_pay.dart`): every Pay of a voice command goes through it. It asks which account when two are saved (`pickOneOf`, with "Say which one"), then shows the amount, the bank's name and what was heard with Change (`VoicePayHead`) over the PIN pad (`PayConfirm`), or `BillProofSheet` where the PIN cannot; past its hour `RanOutSheet`. It opens by itself only through `voicePayNow` (docs/spec/voice.md §38). A payment's state in words: `paymentState(payment)`, never its raw status |
+| A payment said by voice with one thing missing (how much, which bank, a digit lost), and keeping its account by a name once paid | `askPayNeed(context, auth, command)` (`PayAskSheet`, `voice/voice_pay_ask.dart`), only through `openVoicePay`; a refused answer said on the sheet, never a toast over its button; `HeardWords` for the soft row of what was heard, `groupedNumber` for an account number or a phone in full (0123 456 784), `nameWritten` for a bank's capitals as people write them; `SaveAccountSheet` after paying (docs/spec/voice.md §39) |
 | Pick several (people to pay) | `pickSeveral` (`chat/pay_many.dart`); `off:` those shown that cannot be picked, with why |
 | Pick one of a few | `pickOneOf` (`chat/groups.dart`), a sheet as tall as its rows (`TkSheet(fit: true)` with a `shrinkWrap` list); of many (banks), with `searchHint:` for a search box over them (a full sheet); `icon:` in place of ticks for things to take one of (a saved person), not a setting; `icons:` (by value) for each its own (the kinds of bill); `subLines:` for a choice's line that says what it does, whole (Order notifications, `chat/order_notices.dart`) |
 | Paying an order, an invoice or a share card from the person's own wallet | `payFromWallet(context, auth, WalletPays.order/invoice/share(...), amountKobo:)` (`chat/pay_from_wallet.dart`): prepares it with its `RequestKey`, then the `PaymentSheet` confirm; the button "Pay from my wallet" only where the server says `pay_from_wallet` (`WalletKnown` keeps a people chat's or group's over live updates), beside the pay link or Mark as paid, never in their place; refusals titled by `youPaysTitle` |
@@ -151,6 +154,7 @@ render and compare.
 | A cancelled record's figure | `TkListRow(amountKobo:, amountStruck: true)` |
 | Made of a limit, in a row (To make today's made and still to make) | `TkListRow(level:, levelAfter:, levelColor: look.accent)`: a thin bar, the first part in the colour, the second faint after it (`chat/made_daily.dart`) |
 | A part of a tool form that saves by itself (how an item is sold, We're out for today) | `TkFormLive(child:)` among `TkToolForm`'s children: pressable even where the form is only to be seen |
+| Add one of a thing to a list (New order's products) | `TkAddRound(semantics:, onPressed:)` (`kit/kit.dart`): a green ring with a +, 48 px, faint when off; then a `TkStepper` |
 | How many of a thing, in a row | `TkStepper(label:, what:, value:, onChanged:, max:)` (`what:` says "One more Eggs"; `max:` what is left, the + off there and a bigger number typed brought down to it) in `TkListRow(trailing:, merge: false)`; Add before the first (`TkSmallButton`). Its box cleared is not yet typed: nothing changes, and the number comes back when the box is left, or when the page's Save is tapped (it is one of the page's `TkBoxes`), so what is saved is what is shown |
 
 Icons are the mockup's own: `'b-…'` names in `lib/theme/look_icons.dart`.
@@ -241,7 +245,8 @@ theme has.
   screenshot tests (`test/looks_test.dart`). If you changed how a screen
   looks **on purpose**, update its pictures
   (`flutter test test/looks_test.dart --update-goldens`, on Linux), look at
-  the new ones, and say so in the PR.
+  the new ones, and say so in the PR. They are lossless WebP (`test/looks.dart`
+  writes them); commit only the ones you meant to change.
 - Its row in `docs/spec/app-screens-to-redesign.md` is marked done.
 
 ## Running things

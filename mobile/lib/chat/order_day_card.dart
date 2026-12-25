@@ -263,9 +263,13 @@ class OrdersToday extends ChangeNotifier {
 /// 2 need a rider ›" (the dot, need you and need a rider only when some
 /// do), opening the Orders tab; nothing while no order is open.
 class OrdersTodayBar extends StatelessWidget {
-  const OrdersTodayBar({super.key, required this.today, required this.onOpen});
+  const OrdersTodayBar({super.key, required this.today, required this.onOpen, this.onRider});
   final OrdersToday today;
   final VoidCallback onOpen;
+
+  /// "1 needs a rider": the orders to give one, where only that is
+  /// waiting (else the Orders tab, which has them all).
+  final VoidCallback? onRider;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -278,15 +282,17 @@ class OrdersTodayBar extends StatelessWidget {
       final more = [if (c.needYou > 0) needYouWords(c.needYou), if (c.needRider > 0) needRiderWords(c.needRider)];
       final need = more.isNotEmpty;
       final what = '${_orders(c.orders)} today';
+      final rider = onRider != null && c.needRider > 0 && c.needYou == 0;
+      final open = rider ? onRider! : onOpen;
       return Semantics(
         container: true,
         button: true,
-        label: '${[what, ...more].join(', ')}. Open orders',
+        label: '${[what, ...more].join(', ')}. ${rider ? 'Give to a rider' : 'Open orders'}',
         excludeSemantics: true,
-        onTap: onOpen,
+        onTap: open,
         child: TapArea(
           child: TkPress(
-            onTap: onOpen,
+            onTap: open,
             scale: 1,
             child: Container(
               constraints: const BoxConstraints(minHeight: 48),

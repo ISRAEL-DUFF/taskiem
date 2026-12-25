@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -39,7 +40,7 @@ import (
 //
 // The buttons carry a payload signed with the chat token key, as the match
 // buttons do: what it does, the business, the money and the member it was
-// sent to, and for a reason its index among matching.Reasons and, for one
+// sent to, and for a reason its number (explainReasonNumbers) and, for one
 // of the business's own words, the words. A press counts only when the
 // signature holds, it comes from that member's chat, and the member holds
 // invoice.manage in that business then.
@@ -62,6 +63,12 @@ const maxButtonWords = 60
 // its money.
 const chatMoneySentTTL = 14 * 24 * time.Hour
 
+// explainReasonNumbers are the reasons as buttons sent carry them, by
+// place: a button lives as long as its message, so a new reason goes at
+// the end, wherever matching.Reasons lists it.
+var explainReasonNumbers = []string{matching.ReasonOwnerMoney, matching.ReasonLoan, matching.ReasonOwnTransfer, matching.ReasonSale, matching.ReasonNotOurs,
+	matching.ReasonOther, matching.ReasonSettlement}
+
 type explainButton struct {
 	Action byte
 	Tenant uuid.UUID
@@ -81,10 +88,8 @@ func explainButtonMAC(key, body []byte) []byte {
 
 func signExplainButton(key []byte, b explainButton) string {
 	reason := byte(0xff)
-	for i, r := range matching.Reasons {
-		if r.Reason == b.Reason {
-			reason = byte(i)
-		}
+	if i := slices.Index(explainReasonNumbers, b.Reason); i >= 0 && i < 0xff {
+		reason = byte(i)
 	}
 	body := make([]byte, 0, 50+len(b.Words))
 	body = append(body, b.Action)
@@ -118,8 +123,8 @@ func parseExplainButton(key []byte, payload string) (explainButton, error) {
 	copy(b.Tenant[:], body[1:17])
 	copy(b.Entry[:], body[17:33])
 	copy(b.User[:], body[33:49])
-	if i := int(body[49]); i < len(matching.Reasons) {
-		b.Reason = matching.Reasons[i].Reason
+	if i := int(body[49]); i < len(explainReasonNumbers) {
+		b.Reason = explainReasonNumbers[i]
 	}
 	b.Words = string(body[50:])
 	switch {
@@ -178,20 +183,24 @@ func (s *Server) explainChoices(ctx context.Context, l lang.Tag, tenant, entry, 
 	key := s.chatSigner().Key
 	b := explainButton{Action: explainReason, Tenant: tenant, Entry: entry, User: user}
 	var out []whatsapp.Button
-	for _, r := range matching.Reasons {
+	var reasons []matching.Reason
+	var words []matching.Words
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var err error
+		if reasons, err = matching.ReasonsOf(ctx, tx, tenant, entry); err != nil {
+			return err
+		}
+		words, err = matching.QuickWords(ctx, tx, tenant, 20)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	for _, r := range reasons {
 		if r.Reason == matching.ReasonOther {
 			continue
 		}
 		b.Reason = r.Reason
 		out = append(out, whatsapp.Button{ID: signExplainButton(key, b), Title: tr(l, "wa.explain.reason."+r.Reason)})
-	}
-	var words []matching.Words
-	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		var err error
-		words, err = matching.QuickWords(ctx, tx, tenant, 20)
-		return err
-	}); err != nil {
-		return nil, err
 	}
 	b.Reason = matching.ReasonOther
 	for _, w := range words {
@@ -463,6 +472,19 @@ func (s *Server) waMoneyInReply(ctx context.Context, c *chat) (bool, error) {
 		}
 		if f.Left <= 0 {
 			return true, c.say(ctx, s, c.t("wa.explain.refused", "reason", "nothing is left of this payment to explain: it is matched or explained already"))
+		}
+		// Shown as it will be recorded: "for POS settlement" is a payout
+		// of the sales in the log.
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
+			var channel string
+			if err := tx.QueryRow(ctx, `SELECT channel FROM money_entries WHERE tenant_id = $1 AND id = $2`, tenant.ID, entry).Scan(&channel); err != nil {
+				return err
+			}
+			var err error
+			x, err = matching.Meant(ctx, tx, tenant.ID, channel, f.When, f.Left, x)
+			return err
+		}); err != nil {
+			return true, err
 		}
 		m := &chatMoney{Kind: "explain", Entry: &entry, Reason: x.Reason, Words: x.Words, Note: x.Note, AmountKobo: f.Left,
 			When: f.When.In(lagos()).Format("2 Jan 15:04")}

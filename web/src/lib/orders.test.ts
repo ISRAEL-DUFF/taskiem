@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type ActionOptions,
   paystackLine,
   formRails,
   ORDER_FILTERS,
@@ -12,7 +13,9 @@ import {
   formURL,
   isMasked,
   itemsSummary,
+  lineExtras,
   orderStatus,
+  isShopOrder,
   orderTotal,
   orderWhat,
   ordersPath,
@@ -21,6 +24,7 @@ import {
   paymentSummary,
   refundLine,
   relativeAge,
+  ridersCarry,
   setupRequest,
   telLink,
   timeLeft,
@@ -95,6 +99,51 @@ describe("a form's settings", () => {
       payment: "after_accept",
       options: { pickup: true },
     });
+  });
+
+  it("sends a hire's delivery and areas, keeping its deposit and late fee", () => {
+    const f = actionForm({
+      ...order,
+      kind: "hire",
+      label: "Hire now",
+      options: { pickup: true, deposit_percent: 30, late_fee_kobo: 500000 } as ActionOptions,
+    });
+    const out = actionRequest("hire", { ...f, delivery: true, deliveryNote: " Lagos only ", zones: [{ name: "Yaba", fee: "2,000" }] });
+    expect(out.payment).toBe("after_accept");
+    expect(out.options).toEqual({
+      pickup: true,
+      delivery: true,
+      delivery_note: "Lagos only",
+      zones: [{ name: "Yaba", fee_kobo: 200000 }],
+      deposit_percent: 30,
+      late_fee_kobo: 500000,
+    });
+    // Delivery turned off takes its note and areas with it.
+    expect(actionRequest("hire", { ...f, delivery: false, zones: [{ name: "Yaba", fee: "2,000" }] }).options).toEqual({
+      pickup: true,
+      deposit_percent: 30,
+      late_fee_kobo: 500000,
+    });
+    expect(actionProblem("hire", { ...f, enabled: true, pickup: false, delivery: false })).toBe("Choose pickup, delivery or both.");
+  });
+
+  it("keeps a space's, tickets', class's or quote's payment and options as they came", () => {
+    for (const kind of ["space", "tickets", "class", "quote"] as const) {
+      const f = actionForm({
+        ...order,
+        kind,
+        label: "Book",
+        payment: "at_order",
+        options: { deposit_percent: 50, connection: "paystack" } as ActionOptions,
+      });
+      const out = actionRequest(kind, { ...f, label: " Book a room " });
+      expect(out).toEqual({
+        enabled: f.enabled,
+        label: "Book a room",
+        payment: "at_order",
+        options: { deposit_percent: 50, connection: "paystack" },
+      });
+    }
   });
 
   it("sends no payment or options for a question or call-back", () => {
@@ -328,6 +377,20 @@ describe("an order as the list reads it", () => {
     expect(itemsSummary(null)).toBe("");
   });
 
+  it("shows a line's choices and the buyer's note", () => {
+    expect(
+      lineExtras({
+        name: "Jollof rice",
+        options: [
+          { name: "Size", choice: "Large" },
+          { name: "Extras", choice: "Plantain", price_kobo: 30000 },
+        ],
+        note: "no pepper",
+      }),
+    ).toBe("Large, Plantain · Note: no pepper");
+    expect(lineExtras({ name: "Chapman" })).toBe("");
+  });
+
   it("says how the customer pays", () => {
     expect(
       paymentSummary({ kind: "order", payment: "after_accept", paid_at: null }),
@@ -345,6 +408,17 @@ describe("an order as the list reads it", () => {
     expect(paymentSummary({ kind: "enquiry", payment: "after_accept" })).toBe(
       "No online payment",
     );
+  });
+
+  it("treats an order made in the app or in a chat as any order", () => {
+    for (const kind of ["app", "chat"] as const) {
+      expect(orderTotal({ kind, total_kobo: 300000 })).toBe("₦3,000");
+      expect(paymentSummary({ kind, payment: "after_accept", paid_at: "2026-12-24T07:30:00Z" })).toBe("Pays after you accept · paid");
+      expect(ridersCarry(kind)).toBe(true);
+    }
+    expect(ridersCarry("trade")).toBe(true);
+    expect(isShopOrder("trade")).toBe(false);
+    expect(ridersCarry("booking")).toBe(false);
   });
 
   it("shows a booking's service and time instead of a basket", () => {

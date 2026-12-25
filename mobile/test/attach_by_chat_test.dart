@@ -17,6 +17,7 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/chat/chats.dart';
+import 'package:taskiem/chat/composer.dart' show Composer;
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/money_sheets.dart' show InvoiceAdd;
 import 'package:taskiem/chat/my_chat.dart' show MyChatData, MyChatScreen;
@@ -266,12 +267,13 @@ void main() {
 
   // --- the Taskiem chat ---
 
-  Future<void> taskiem(WidgetTester t, {TkMode mode = TkMode.light, double width = 390, List<String> more = const ['money.pay', 'invoice.manage'], List<String> drop = const []}) async {
+  Future<void> taskiem(WidgetTester t, {TkMode mode = TkMode.light, double width = 390, List<String> more = const ['money.pay', 'invoice.manage'], List<String> drop = const [], List<Object>? saved}) async {
     size(t, width);
     final f = Fixture('chat-taskiem');
     final auth = f.auth(
       also: (req) async => switch (req.url.path) {
         '/v1/chat/actions' when req.method == 'GET' => _ok(_actions()),
+        '/v1/me/saved' when saved != null => _ok({'saved': saved, 'limit': 500}),
         _ => null,
       },
     );
@@ -307,6 +309,35 @@ void main() {
     for (final k in ['Airtime', 'Data', 'Electricity']) {
       expect(find.text(k), findsWidgets, reason: k);
     }
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the Taskiem chat: a saved name picked, and the words after it, leave the picker shut', (t) async {
+    await taskiem(t, saved: [thing('a1', 'mine', 'bank_account', 'ade', 'Ade', 'GTBank ••5432', {'bank_name': 'Guaranty Trust Bank'})]);
+    final box = find.descendant(of: find.byType(Composer), matching: find.byType(EditableText)).last;
+    final picker = find.bySemanticsLabel('Search what to tag');
+    await t.enterText(box, 'send 20k to @ad');
+    await settle(t);
+    expect(picker, findsOneWidget);
+    await t.tap(find.bySemanticsLabel(RegExp('^ade, ')));
+    await settle(t);
+    expect(t.widget<EditableText>(box).controller.text, 'send 20k to @ade ');
+    expect(picker, findsNothing);
+    for (final more in ['f', 'for', 'for groceries']) {
+      await t.enterText(box, 'send 20k to @ade $more');
+      await settle(t);
+      expect(picker, findsNothing, reason: more);
+    }
+    // Emptied, the name is looked for again; typed whole by hand, the words
+    // after it are not.
+    await t.enterText(box, '');
+    await settle(t);
+    await t.enterText(box, '@ade');
+    await settle(t);
+    expect(picker, findsOneWidget);
+    await t.enterText(box, '@ade for groceries');
+    await settle(t);
+    expect(picker, findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 

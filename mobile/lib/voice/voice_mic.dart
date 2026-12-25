@@ -179,6 +179,11 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
   /// Whether it may record now: past 200 waiting, connect first (§13);
   /// the first time, the short note.
   Future<bool> _ready({required bool holding}) async {
+    if (widget.queue.noBusiness) {
+      // Signing in or switching: not recorded until the business is known.
+      showTkToast(context, 'Still connecting to your business: try again in a moment', error: true);
+      return false;
+    }
     if (widget.queue.full) {
       showTkToast(context, voiceFullWords, error: true);
       return false;
@@ -244,6 +249,7 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
       hint: voiceMenuHint,
       anchor: (context, open) => _face(context, _hold, open: open),
       onClosed: () {
+        q.micInUse--;
         if (mounted && identical(_menu, menu)) setState(() => _menu = null);
       },
       items: [
@@ -254,6 +260,7 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
         TkArcItem(label: 'Settings', icon: 'b-gear', onTap: () => unawaited(tkPush<void>(context, VoiceSettingsPage(auth: q.auth)))),
       ],
     );
+    q.micInUse++;
     setState(() => _menu = menu);
   }
 
@@ -646,6 +653,7 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.queue?.micInUse++;
     widget.hold?.held.addListener(_heldChanged);
     widget.hold?.cancel.addListener(_cancelled);
     unawaited(_begin());
@@ -696,6 +704,9 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
       if (_clock.elapsed.inSeconds >= voiceMaxSeconds) unawaited(_end(keep: true));
+      // Another page opened over it (a link, a shortcut): what was said is
+      // kept, and the recording never runs on under that page (VF6).
+      if (ModalRoute.of(context)?.isCurrent == false) unawaited(_end(keep: true));
       widget.hold?.progress.value = min(1.0, _clock.elapsed.inMilliseconds / (voiceMaxSeconds * 1000));
       setState(() {});
     });
@@ -720,6 +731,7 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
   Future<void> _end({required bool keep}) async {
     if (_ending) return;
     _ending = true;
+    final since = Stopwatch()..start();
     _tick?.cancel();
     _clock.stop();
     final secs = min(_clock.elapsed.inSeconds, voiceMaxSeconds);
@@ -736,7 +748,14 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
     if (close != null) {
       close();
     } else if (mounted) {
-      Navigator.of(context).pop();
+      // Its own sheet only, never the page someone opened over it (VF6
+      // vf-phone-talk-pop).
+      final route = ModalRoute.of(context);
+      if (route == null || route.isCurrent) {
+        Navigator.of(context).pop();
+      } else if (route.isActive) {
+        Navigator.of(context).removeRoute(route);
+      }
     }
     // Nothing was said: not a command, nothing kept (§14).
     if (keep && bytes != null && bytes.isNotEmpty && (_heard || secs >= 1)) {
@@ -744,7 +763,7 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
       if (kept != null) {
         kept(bytes, max(secs, 1));
       } else {
-        unawaited(widget.queue?.add(bytes, where: widget.where, seconds: max(secs, 1)));
+        unawaited(widget.queue?.add(bytes, where: widget.where, seconds: max(secs, 1), since: since.elapsed));
       }
     }
   }
@@ -752,6 +771,7 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.queue?.micInUse--;
     widget.hold?.held.removeListener(_heldChanged);
     widget.hold?.cancel.removeListener(_cancelled);
     _tick?.cancel();

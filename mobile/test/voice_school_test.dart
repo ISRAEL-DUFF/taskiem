@@ -22,10 +22,11 @@ import 'package:taskiem/kit/sheet.dart' show TkCta;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/school/results_pages.dart';
 import 'package:taskiem/school/school_chasing.dart' show DebtorsPage;
+import 'package:taskiem/school/school_clearance.dart' show ClearancePage;
 import 'package:taskiem/school/school_money.dart' show PaymentsPage;
 import 'package:taskiem/school/school_tab.dart';
 import 'package:taskiem/school/score_reading.dart';
-import 'package:taskiem/school/students_page.dart' show StudentPage;
+import 'package:taskiem/school/students_page.dart' show StudentPage, StudentsPage;
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceRecorder;
@@ -396,14 +397,13 @@ void main() {
     expect(find.text('“Chinedu”: not in SS 1 Science'), findsOneWidget);
     expect(find.text('12?'), findsOneWidget);
     expect(find.text('6?'), findsOneWidget, reason: 'the name in doubt shown on the one not said');
-    expect(cta(t, 'Submit 3 scores').onTap, isNull, reason: 'Submit waits while anything is in doubt');
-    expect(find.textContaining('Submit waits until both are settled'), findsOneWidget);
+    expect(cta(t, 'Settle 2 to submit').onTap, isNull, reason: 'Submit waits while anything is in doubt, and says so');
     await looks(t, 'voice-school-check');
     // Settled by a tap each.
     await t.tap(find.text('10'));
     await _go(t);
     expect(s.sent.where((x) => x.path.endsWith('/doubts/max-b')).single.body, {'value': '10'});
-    expect(cta(t, 'Submit 3 scores').onTap, isNull, reason: 'one still in doubt');
+    expect(cta(t, 'Settle 1 to submit').onTap, isNull, reason: 'one still in doubt');
     await t.tap(find.text('Kelechi Umeh').first);
     await _go(t);
     expect(s.sent.where((x) => x.path.endsWith('/doubts/n1')).single.body, {'value': 'k'});
@@ -587,6 +587,8 @@ void main() {
     expect(sent.where((s) => s.path.startsWith('/v1/schools/debtors') && s.path.contains('class=c2')), isNotEmpty, reason: 'filtered by the class');
 
     for (final (see, query, page) in [
+      ('school_students', 'class=c2', StudentsPage),
+      ('school_clearance', 'class=c2', ClearancePage),
       ('school_student', 'id=S1', StudentPage),
       ('school_payments', '', PaymentsPage),
       ('school_results', 'tab=to_check', ResultsPage),
@@ -652,6 +654,24 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('a reminder to several families says how many, never only the first one’s guardian', (t) async {
+    final many = Map<String, dynamic>.of(reminder);
+    many['reminder'] = {
+      'to': 'the whole school', 'guardian': {'name': 'Mrs Okafor', 'via': 'WhatsApp'}, 'families': 3, 'owed_kobo': 120000000,
+      'students': [for (var i = 1; i <= 8; i++) {'name': 'Student$i Obi', 'class': 'JSS 2A'}], 'message': 'Good morning.',
+    };
+    await openVoice(t, (a) => VoiceCommandPage(auth: a, command: VoiceCommand(many), now: () => _now), commands: [many]);
+    expect(find.text('To the whole school'), findsOneWidget);
+    expect(find.text('3 families'), findsOneWidget);
+    expect(find.text('Each gets its own message'), findsOneWidget);
+    expect(find.text('by WhatsApp · the family’s guardian'), findsNothing);
+    expect(find.text('The message to Mrs Okafor'), findsOneWidget);
+    expect(find.text('8 children'), findsOneWidget);
+    expect(find.textContaining('and 2 more'), findsOneWidget);
+    expect(find.textContaining('Student7'), findsNothing);
+    await t.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('School’s Needs you: cash waiting for a second person, a reminder not sent', (t) async {
     await openVoice(t, (a) => SchoolTab(auth: a), commands: [reminder]);
     expect(find.text('Needs you'), findsOneWidget);
@@ -678,7 +698,7 @@ void main() {
       },
     );
     expect(find.text('School words'), findsOneWidget);
-    expect(find.text('sent'), findsOneWidget);
+    expect(find.text('Sent with each voice note'), findsOneWidget);
     expect(find.text('SS 1 Science'), findsOneWidget);
     expect(find.text('+12'), findsOneWidget);
     expect(find.text('Students’ and families’ names'), findsOneWidget);

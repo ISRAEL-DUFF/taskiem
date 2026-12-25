@@ -1,0 +1,39 @@
+[
+  {
+    "t": 0.0,
+    "text": "A customer buys a dress at the counter.",
+    "who": "Dami · Zuri Atelier"
+  },
+  {
+    "t": 3.4,
+    "text": "Dami opens the chat's tools, then taps Sell."
+  },
+  {
+    "t": 6.3,
+    "text": "The Ankara dress comes in sizes and colours. Tap Choose."
+  },
+  {
+    "t": 8.7,
+    "text": "She picks the exact size, 12, and the colour, Gold."
+  },
+  {
+    "t": 11.8,
+    "text": "It shows 12, Gold and how many are left. Add one."
+  },
+  {
+    "t": 14.6,
+    "text": "The bar shows one thing and ₦28,000. Tap Next."
+  },
+  {
+    "t": 16.8,
+    "text": "Next, she chooses how it was paid: Transfer."
+  },
+  {
+    "t": 19.0,
+    "text": "Tap Record the sale. The sale is saved."
+  },
+  {
+    "t": 21.6,
+    "text": "The sale is in. Tap Close to go back to the chat."
+  }
+]

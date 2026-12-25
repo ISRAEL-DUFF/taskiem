@@ -172,7 +172,7 @@ func TestSchoolWordsByVoice(t *testing.T) {
 
 	v = g.say(t, owner, "Ada Obi's balance")
 	choices, _ := v["choices"].([]any)
-	if v["state"] != "unsorted" || v["ask"] != "customer" || v["question"] != "Which Ada Obi?" || len(choices) != 2 {
+	if v["state"] != "unsorted" || v["ask"] != "customer" || v["question"] != "Which Ada Obi?" || len(choices) != 3 || choices[2].(map[string]any)["value"] != "continue" { // the two, and Continue in chat
 		t.Fatalf("two of one name: %v", v)
 	}
 	c := choices[0].(map[string]any)
@@ -226,7 +226,7 @@ func TestSchoolWordsByVoice(t *testing.T) {
 	}
 	// How not said: asked, with taps.
 	v = g.say(t, owner, "Tolu Okafor paid 5,000 for school fees")
-	if v["state"] != "unsorted" || len(v["choices"].([]any)) != 3 {
+	if v["state"] != "unsorted" || len(v["choices"].([]any)) != 4 { // cash, transfer, POS, and Continue in chat
 		t.Fatalf("how asked: %v", v)
 	}
 	v = owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": "transfer"})

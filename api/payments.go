@@ -181,6 +181,13 @@ type payment struct {
 	// person's wallet (you_pays.go).
 	Pays *paymentPays `json:"pays,omitempty"`
 
+	// ExpiresAt: said by voice, until when it can be confirmed (one hour,
+	// voice_pay.go); RanOut: it was not, so it is prepared again. Voice:
+	// what was heard, to who may see that command.
+	ExpiresAt *time.Time    `json:"expires_at,omitempty"`
+	RanOut    bool          `json:"ran_out,omitempty"`
+	Voice     *paymentVoice `json:"voice,omitempty"`
+
 	toWallet   *string
 	diaryWhere *string
 	payoutRef  *string
@@ -190,7 +197,7 @@ type payment struct {
 const paymentCols = `id, saved_id, personal, payee_title, bank_name, last4, account_name, amount_kobo, purpose, purpose_note, note, first_payment,
 	changed_account, needs_ok, status, reason, fee_kobo, run_id, started_from, prepared_by, confirmed_by, created_at, confirmed_at, finished_at, bank_code, account_sealed, rider_id, batch_id, staff_id, provider_channel,
 	fee_quote_kobo, route, to_wallet, tell_payee, send_receipt, diary_where, payout_ref, payee_told, refund_order, smart_id, smart_name, smart_label,
-	kind, ` + billCol + `, ` + paysCol
+	kind, expires_at, (status = 'prepared' AND COALESCE(expires_at <= now(), false)), ` + billCol + `, ` + paysCol
 
 func scanPayment(r pgx.Row) (payment, error) {
 	var x payment
@@ -200,7 +207,7 @@ func scanPayment(r pgx.Row) (payment, error) {
 		&x.FirstPayment, &x.ChangedAccount, &x.NeedsOK, &x.Status, &x.Reason, &x.FeeKobo, &x.RunID, &x.StartedFrom, &x.PreparedBy, &x.ConfirmedBy,
 		&x.CreatedAt, &x.ConfirmedAt, &x.FinishedAt, &x.bankCode, &x.sealed, &x.RiderID, &x.BatchID, &x.StaffID, &x.provider,
 		&x.FeeQuoteKobo, &x.Route, &x.toWallet, &x.TellPayee, &x.SendReceipt, &x.diaryWhere, &x.payoutRef, &x.payeeTold, &x.RefundOrder,
-		&smartID, &smartName, &smartLabel, &x.Kind, &x.Bill, &x.Pays)
+		&smartID, &smartName, &smartLabel, &x.Kind, &x.ExpiresAt, &x.RanOut, &x.Bill, &x.Pays)
 	if smartID != nil {
 		x.Smart = &paymentSmart{ID: *smartID, Name: smartName, Label: smartLabel}
 	}
@@ -408,7 +415,8 @@ func (s *Server) payeeOf(ctx context.Context, tenant, person uuid.UUID, owner bo
 		if err != nil {
 			return err
 		}
-		// A Smarto pays its account: the one said, or its main one.
+		// A Smarto pays its account: the one said or hinted, or the only one;
+		// several and none said: asked (which_account).
 		var smart *paymentSmart
 		if x.Kind == saved.KindSmart {
 			name, smartID := x.Name, x.ID
@@ -1258,6 +1266,9 @@ func confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, owner bool, id
 	if x.Status != "prepared" {
 		return x, "", refusePay(http.StatusConflict, "not_prepared", "This payment was "+paymentStatusWords(x.Status)+" already.")
 	}
+	if x.RanOut {
+		return x, "", refusePay(http.StatusConflict, "ran_out", "This payment ran out: one you say waits 1 hour. Prepare it again to pay it.")
+	}
 	if x.RefundOrder != nil {
 		// Still owed, and not paid back by another meanwhile.
 		if err := refundFitsTx(ctx, tx, p.TenantID, *x.RefundOrder, x.AmountKobo, x.ID); err != nil {
@@ -1682,6 +1693,9 @@ func (s *Server) getPayment(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			x.AwaitsYourOK, err = awaitsPayerTx(r.Context(), tx, x, principalFrom(r.Context()))
 		}
+		if err == nil && x.Status == "prepared" {
+			x.Voice, err = s.paymentVoiceTx(r.Context(), tx, principalFrom(r.Context()), x)
+		}
 		if err == nil {
 			// A purchase's meter address, and once paid its token: to who
 			// may see the payment.
@@ -1693,6 +1707,7 @@ func (s *Server) getPayment(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, err)
 		return
 	}
+	s.voiceSaveOffer(r.Context(), principalFrom(r.Context()), &x)
 	writeJSON(w, http.StatusOK, map[string]any{"payment": x})
 }
 
@@ -1992,12 +2007,14 @@ func (s *Server) payAgain(w http.ResponseWriter, r *http.Request) {
 	owner := isOwnerOf(p)
 	var in payIn
 	var bill *billIn
+	ranOut := false
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		x, err := scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1 AND (NOT personal OR $2)`, id, owner))
 		if err != nil {
 			return err
 		}
-		if x.Status != "failed" && x.Status != "reversed" {
+		ranOut = x.RanOut
+		if x.Status != "failed" && x.Status != "reversed" && !ranOut {
 			return refusePay(http.StatusConflict, "not_failed", "Only a payment that did not reach them is tried again.")
 		}
 		if !owner && x.PreparedBy != p.Actor() {
@@ -2012,6 +2029,9 @@ func (s *Server) payAgain(w http.ResponseWriter, r *http.Request) {
 		in = payIn{SavedID: x.SavedID, RiderID: x.RiderID, StaffID: x.StaffID, Mine: x.Personal, AmountKobo: x.AmountKobo, Purpose: x.Purpose,
 			PurposeNote: x.PurposeNote, Note: x.Note, From: x.StartedFrom, TellPayee: &x.TellPayee, SendReceipt: x.SendReceipt, Where: deref(x.diaryWhere),
 			OrderReference: deref(x.RefundOrder)}
+		if x.Smart != nil {
+			in.smartOf = &x.Smart.ID
+		}
 		if in.StaffID != nil {
 			in.SavedID = nil
 		}
@@ -2041,11 +2061,30 @@ func (s *Server) payAgain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		if ranOut {
+			if err := voicePaymentReplacedTx(ctx, tx, id, &x, true); err != nil {
+				return err
+			}
+			if x.Voice, err = s.paymentVoiceTx(ctx, tx, p, x); err != nil {
+				return err
+			}
+		}
 		return auditTx(r, tx, "payment.prepare", x.ID.String(), map[string]any{"amount_kobo": x.AmountKobo, "purpose": x.Purpose, "again_of": id})
 	}); err != nil {
-		s.fail(w, r, err)
+		if ranOut {
+			// Prepared again twice at once: this one is let go, never left
+			// waiting beside the other.
+			if cerr := s.tx(r, func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, `UPDATE payments SET status = 'cancelled', finished_at = now() WHERE id = $1 AND status = 'prepared'`, x.ID)
+				return err
+			}); cerr != nil {
+				s.Logger.Warn("payments: letting go one prepared twice", "err", cerr)
+			}
+		}
+		s.payFail(w, r, err)
 		return
 	}
+	s.voiceSaveOffer(ctx, p, &x)
 	writeJSON(w, http.StatusCreated, map[string]any{"payment": x})
 }
 

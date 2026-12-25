@@ -573,6 +573,9 @@ func (s *Server) validateBillCustomer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, c)
 }
 
+// wholePhone is a Nigerian mobile number as billNumber writes it.
+var wholePhone = regexp.MustCompile(`^0[789][01]\d{8}$`)
+
 var billDigits = regexp.MustCompile(`\d`)
 
 // billNumber is a phone, meter or smartcard number as typed, digits only
@@ -611,6 +614,8 @@ type billIn struct {
 	// Set by the chat, which found the number itself.
 	title string
 	smart *paymentSmart
+	// asked: it answers a question already asked (pay_ask.go).
+	asked bool
 }
 
 // billPayee is whose number a purchase is for.
@@ -883,6 +888,10 @@ func (s *Server) prepareBill(ctx context.Context, tenant, person uuid.UUID, in b
 	who, err := s.billPayeeOf(ctx, tenant, person, in)
 	if err != nil {
 		return payment{}, err
+	}
+	if (in.Category == "airtime" || in.Category == "data") && !wholePhone.MatchString(who.number) {
+		// Never bought for a number no phone has.
+		return payment{}, refusePay(http.StatusBadRequest, "phone_number", "That is not a phone number: one has 11 digits, like 0803 123 4567.")
 	}
 	billers, err := s.billBillers(ctx, tenant, *rl, in.Category)
 	if err != nil {

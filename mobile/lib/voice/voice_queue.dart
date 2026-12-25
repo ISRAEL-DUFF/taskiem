@@ -13,6 +13,9 @@ import '../api/transport.dart' show ApiError, Offline, Transport;
 import '../app/auth.dart';
 import '../app/store.dart' show VoiceWaiting;
 
+/// How long after it was said a payment may open its sheet by itself.
+const voiceJustSaid = Duration(seconds: 30);
+
 /// Where the voice commands live on the server.
 const voiceApi = '/v1/voice/commands';
 
@@ -31,8 +34,18 @@ class VoiceCommand {
   String get state => j['state'] as String? ?? 'received';
   String get words => j['words'] as String? ?? '';
 
+  /// What was read from the words (sales.sell, auto.run…); '' for none.
+  String get action => j['action'] as String? ?? '';
+
+  /// A held command's two buttons (VC5): a run of an automation waits for
+  /// Run, a message for Send.
+  (String, String) get heldWords => action == 'auto.run' ? ('Run', "Don't run") : ('Send', "Don't send");
+
   /// What became of it, in words ("Sale recorded: 2 × rice, ₦5,000").
   String get line => j['line'] as String? ?? '';
+  /// Where what was said went on (Continue in chat, VC0): web (the Taskiem
+  /// chat), whatsapp, telegram; '' when it did not.
+  String get continued => j['continued'] as String? ?? '';
 
   /// Why it waits, when it does ("No amount heard").
   String get reason => j['reason'] as String? ?? '';
@@ -171,6 +184,13 @@ Future<Object?> voiceUpload(Transport t, VoiceWaiting v, Uint8List file) => t.up
   endsSession: false,
 );
 
+/// Whether a kept recording is this business's to send: made for it (or
+/// before businesses were kept with recordings), and a voice command, not
+/// a part of a score reading (sent by its own outbox,
+/// school/score_reading.dart). The queue and the background sender read
+/// the same (VF3 vf-phone-bg-reading).
+bool voiceOurs(Map<String, dynamic> json, String? tenant) => (json['tenant'] == null || json['tenant'] == tenant) && json['reading'] == null;
+
 /// The phone's voice commands: kept, sent, and followed until read.
 ///
 /// Sending (§13, A1, A2): on [start], when the app comes back, when the
@@ -182,8 +202,7 @@ Future<Object?> voiceUpload(Transport t, VoiceWaiting v, Uint8List file) => t.up
 class VoiceQueue extends ChangeNotifier {
   VoiceQueue(this.auth, {DateTime Function()? now, Random? random, this.retries = voiceRetries, this.retryEvery = voiceRetryEvery})
     : _now = now ?? DateTime.now,
-      _random = random ?? Random.secure(),
-      tenant = auth.me?.tenantId?.toString() {
+      _random = random ?? Random.secure() {
     auth.transport.offline.addListener(_networkChanged);
     auth.onLeaving(stop);
   }
@@ -195,8 +214,10 @@ class VoiceQueue extends ChangeNotifier {
   final Duration retryEvery;
 
   /// The business this queue sends for: recordings made in another wait
-  /// for it (A1).
-  final String? tenant;
+  /// for it (A1). Read as it is now, not as it was when the queue was made:
+  /// one opened before the business was known (offline, or the server
+  /// slow) takes it once it is (review of VF3).
+  String? get tenant => auth.me?.tenantId?.toString();
 
   /// Told when a recording is kept, to send it with the app closed (the
   /// phone's background work, voice_background.dart); none in tests.
@@ -218,8 +239,26 @@ class VoiceQueue extends ChangeNotifier {
   /// in the Voice list, so "Waiting to send" is never a mystery.
   final _whyNot = <String, String>{};
 
-  /// Why the server did not take this recording, or null.
-  String? whyNotSent(String id) => _whyNot[id];
+  /// Why the server did not take this recording, or null: its words for
+  /// now, or kept with it when it was refused for good.
+  String? whyNotSent(String id) => _whyNot[id] ?? waiting.where((v) => v.id == id).firstOrNull?.json['refused'] as String?;
+
+  /// Whether the server refused this one for good (too long, its length
+  /// not readable, not sound): kept to be seen, never sent again (VF3).
+  bool refusedForGood(String id) => waiting.where((v) => v.id == id).firstOrNull?.json['refused'] != null;
+
+  /// Lets go one the server refused for good, as the person says.
+  void letGo(String id) {
+    if (!refusedForGood(id)) return;
+    _drop(id);
+    _changed();
+  }
+
+  /// The ones still to send: not refused for good.
+  List<VoiceWaiting> get _toSend => [
+    for (final v in waiting)
+      if (v.json['refused'] == null) v,
+  ];
 
   /// Lines to show, newest last; the page takes them as they come.
   final news = StreamController<VoiceNews>.broadcast();
@@ -229,6 +268,59 @@ class VoiceQueue extends ChangeNotifier {
 
   /// The microphone is shown: voice on and a speech service set up (A4).
   final mic = ValueNotifier<bool>(false);
+
+  /// The microphone in use: recording, or its menu open. Nothing opens over
+  /// it by itself.
+  int micInUse = 0;
+
+  /// The last thing said on this phone since the app came to the front:
+  /// its id, when, and the tab it was said on.
+  ({String id, DateTime at, String where})? _lastSaid;
+
+  /// The tab [id] was said on, when it is the last thing said and was said
+  /// within [voiceJustSaid]: what it came to may open by itself there
+  /// (§38). Null otherwise.
+  String? justSaidOn(String id) {
+    final l = _lastSaid;
+    return l != null && l.id == id && !_now().isAfter(l.at.add(voiceJustSaid)) ? l.where : null;
+  }
+
+  /// When each one still timed ended, and when Taskiem had it (VT11): how
+  /// long it took is told to Taskiem once its line shows, in numbers only.
+  /// Only one sent at the first try, the person still there: anything else
+  /// is not how long Taskiem takes.
+  final _timed = <String, ({DateTime ended, DateTime? sent})>{};
+
+  /// This one did not go: nor, unless it is refused for good, do those
+  /// behind it, which wait with it.
+  void _notNow(String id, bool refused) => _timed.removeWhere((k, t) => k == id || !refused && t.sent == null);
+
+  /// Something said shows its line. Of a recording with several things in
+  /// it, the time is taken once the last of them does, as the web app
+  /// takes it.
+  void _told(VoiceCommand c) {
+    final first = c.recordingId;
+    if (_reading.values.any((v) => v.id == first || v.partOf == first)) return;
+    _shown(first);
+  }
+
+  /// One never read, or gone: its recording is no longer timed.
+  void _untime(VoiceCommand? c, String id) => _timed.remove(c?.recordingId ?? id);
+
+  void _shown(String id) {
+    final t = _timed.remove(id);
+    final sent = t?.sent;
+    if (t == null || sent == null || _stopped) return;
+    final sentMs = sent.difference(t.ended).inMilliseconds, shownMs = _now().difference(t.ended).inMilliseconds;
+    if (sentMs < 0 || shownMs < sentMs) return; // the phone's clock was changed
+    unawaited(() async {
+      try {
+        await auth.transport.send('POST', '$voiceApi/$id/shown', body: {'sent_ms': sentMs, 'shown_ms': shownMs});
+      } on Object {
+        // Lost: nothing waits for it.
+      }
+    }());
+  }
 
   bool _sending = false;
   Timer? _follow;
@@ -248,7 +340,7 @@ class VoiceQueue extends ChangeNotifier {
   /// kept with recordings).
   /// A score reading's parts are kept with the recordings (the same
   /// keeping) but sent by their own outbox (school/score_reading.dart).
-  bool _ours(Map<String, dynamic> json) => (json['tenant'] == null || json['tenant'] == tenant) && json['reading'] == null;
+  bool _ours(Map<String, dynamic> json) => voiceOurs(json, tenant);
 
   /// This business's recordings on the phone, not sent yet, oldest first.
   List<VoiceWaiting> get waiting {
@@ -272,6 +364,18 @@ class VoiceQueue extends ChangeNotifier {
 
   /// Whether no more may be recorded until some are sent.
   bool get full => waitingCount >= voiceMaxWaiting;
+
+  /// Whether the phone cannot keep a recording if the app closes: its
+  /// store is not open, so what waits is in memory only, and each one
+  /// recorded says so (VF3 vf-phone-nostore).
+  bool get notKept => auth.local == null;
+
+  /// Whether the business this is recorded for is not known while a
+  /// business's store is open (signing in or switching, its details not
+  /// read, the store still the one before): nothing is recorded then, so
+  /// no recording is kept in one business's store for no business and
+  /// sent for that one later (VF3 vf-phone-tenant).
+  bool get noBusiness => tenant == null && auth.local != null;
 
   /// How many the server is still reading.
   int get readingCount => _reading.length;
@@ -329,6 +433,8 @@ class VoiceQueue extends ChangeNotifier {
     if (_stopped) return;
     _away = !front;
     if (_away) {
+      _lastSaid = null;
+      _timed.clear();
       _retry?.cancel();
       _follow?.cancel();
       if (waitingCount > 0) sendLater?.call();
@@ -340,15 +446,21 @@ class VoiceQueue extends ChangeNotifier {
 
   /// A recording just ended: kept first, then sent. [where] is the tab it
   /// was said on (today, wallet, orders, school, chats). False when the
-  /// phone already holds [voiceMaxWaiting].
-  Future<bool> add(Uint8List bytes, {required String where, required int seconds, String type = 'audio/mp4'}) async {
-    if (full || _stopped) return false;
+  /// phone already holds [voiceMaxWaiting]. [since] is how long ago the
+  /// person stopped speaking.
+  Future<bool> add(Uint8List bytes, {required String where, required int seconds, String type = 'audio/mp4', Duration since = Duration.zero}) async {
+    if (full || _stopped || noBusiness) return false;
     final v = (id: _newId(), at: _now(), json: <String, dynamic>{'where': where, 'seconds': seconds, 'type': type, 'tenant': ?tenant}, file: bytes);
+    _lastSaid = (id: v.id, at: v.at, where: where);
+    _timed[v.id] = (ended: v.at.subtract(since), sent: null);
     final local = auth.local;
     if (local != null) {
       local.keepVoice(v);
     } else {
       auth.voiceKept.add(v);
+      if (!_disposed) {
+        news.add((command: VoiceCommand({'id': v.id, 'state': 'on_phone'}), text: 'Not saved on this phone: keep Taskiem open until it is sent', action: ''));
+      }
     }
     _cache = null;
     _changed();
@@ -371,7 +483,7 @@ class VoiceQueue extends ChangeNotifier {
     final tried = <String>{};
     try {
       while (!_stopped) {
-        final v = waiting.where((v) => !tried.contains(v.id)).firstOrNull;
+        final v = _toSend.where((v) => !tried.contains(v.id)).firstOrNull;
         if (v == null) break;
         tried.add(v.id);
         final file = _file(v.id);
@@ -382,28 +494,37 @@ class VoiceQueue extends ChangeNotifier {
         Object? res;
         try {
           res = await voiceUpload(auth.transport, v, file);
+          if (_timed[v.id] case final t?) _timed[v.id] = (ended: t.ended, sent: _now());
         } on ApiError catch (e) {
+          _notNow(v.id, voiceRefusedForGood(e.status));
           _whyNot[v.id] = e.message;
           if (voiceRefusedForGood(e.status)) {
             // Refused for good (too long, not sound, too big): it cannot
-            // go as it is, and is let go so the ones after it are not held
-            // back. The server keeps a refused one in its list with why.
-            _drop(v.id);
+            // go as it is, and the ones after it go on. The server keeps
+            // nothing it refuses, so the phone does (VF3): marked with the
+            // server's words in Waiting to send, never sent again, until
+            // the person lets it go; and said at once.
+            _refuse(v.id, e.message);
             _changed();
             continue;
           }
           failed = true;
           _changed();
-          // The session, or too many at once: the rest would fare the same.
-          if (e.status == 401 || e.status == 429) break;
-          // Another business's (A1), or a fault with this one: kept for
-          // later, the rest go on.
-          continue;
+          // Another business's (A1), or its id another's: about this one
+          // only, kept for later, and the rest go on.
+          final code = e.body['code'];
+          if (e.status == 409 && (code == 'other_business' || code == 'id_taken')) continue;
+          // Anything else (the session, too many at once, a fault on the
+          // server): the rest wait behind it, so they are read in the
+          // order said (VF3 vf-phone-order); tried again later.
+          break;
         } on Offline {
+          _notNow(v.id, false);
           _whyNot.remove(v.id);
           failed = true;
           break; // No network: kept, tried again when it is back.
         } on Object catch (e) {
+          _notNow(v.id, false);
           _whyNot[v.id] = 'The server could not be reached ($e)';
           failed = true;
           _changed();
@@ -419,6 +540,7 @@ class VoiceQueue extends ChangeNotifier {
           } else {
             _tell(c);
             if (c.parts > 1 && c.partOf == null) await _parts(c);
+            _told(c);
           }
         }
         _changed();
@@ -426,7 +548,7 @@ class VoiceQueue extends ChangeNotifier {
     } finally {
       _sending = false;
     }
-    if (failed && waiting.isNotEmpty) {
+    if (failed && _toSend.isNotEmpty) {
       _again();
     } else if (!failed) {
       _tries = 0;
@@ -442,6 +564,25 @@ class VoiceQueue extends ChangeNotifier {
     final wait = _tries < retries.length ? retries[_tries] : retryEvery;
     _tries++;
     _retry = Timer(wait, () => unawaited(send()));
+  }
+
+  void _refuse(String id, String why) {
+    _whyNot.remove(id);
+    final words = why.trim().isEmpty ? 'Taskiem could not take it' : why.trim();
+    final local = auth.local;
+    if (local != null) {
+      local.refuseVoice(id, words);
+    } else {
+      final i = auth.voiceKept.indexWhere((m) => m.id == id);
+      if (i >= 0) {
+        final m = auth.voiceKept[i];
+        auth.voiceKept[i] = (id: m.id, at: m.at, json: {...m.json, 'refused': words}, file: m.file);
+      }
+    }
+    _cache = null;
+    if (!_disposed && !_stopped) {
+      news.add((command: VoiceCommand({'id': id, 'state': 'on_phone', 'reason': words}), text: 'Not taken: $words', action: ''));
+    }
   }
 
   void _drop(String id) {
@@ -466,7 +607,7 @@ class VoiceQueue extends ChangeNotifier {
         for (final id in [..._reading.keys]) {
           final since = _readingSince[id];
           if (since != null && now.difference(since) >= voiceReadingGiveUp) {
-            _reading.remove(id);
+            _untime(_reading.remove(id), id);
             _readingSince.remove(id);
             _missing.remove(id);
           }
@@ -490,12 +631,13 @@ class VoiceQueue extends ChangeNotifier {
             _readingSince.remove(v.id);
             _tell(v, counted: true);
             if (v.parts > 1 && v.partOf == null) await _parts(v);
+            _told(v);
           }
           for (final id in asked) {
             if (seen.contains(id)) continue;
             final n = (_missing[id] ?? 0) + 1;
             if (n >= 3) {
-              _reading.remove(id);
+              _untime(_reading.remove(id), id);
               _readingSince.remove(id);
               _missing.remove(id);
             } else {

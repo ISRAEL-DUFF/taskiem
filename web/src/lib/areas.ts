@@ -4,7 +4,7 @@
 
 import type { Me } from "../api";
 
-export type AreaKey = "storefront" | "orders" | "stock" | "money" | "links" | "schools";
+export type AreaKey = "storefront" | "orders" | "stock" | "money" | "links" | "schools" | "ecommerce";
 
 /** One row of GET /v1/settings/areas. */
 export interface AreaRow {
@@ -29,6 +29,7 @@ export const AREA_NAMES: Record<AreaKey, string> = {
   money: "Money and invoices",
   links: "Linked businesses",
   schools: "Schools",
+  ecommerce: "E-commerce",
 };
 
 /** Which area a page belongs to, by its address: the longest prefix wins
@@ -49,6 +50,7 @@ const PAGE_AREAS: [string, AreaKey][] = [
   ["/settings/links", "links"],
   ["/link-chat", "links"],
   ["/links", "links"],
+  ["/desk", "ecommerce"],
 ];
 
 export function areaOfPage(pathname: string): AreaKey | undefined {
@@ -79,4 +81,21 @@ export function offWords(area: AreaKey): string {
 /** Areas that need this one while they are on. */
 export function neededBy(rows: AreaRow[], area: AreaKey): AreaRow[] {
   return rows.filter((r) => r.enabled && r.depends_on.includes(area));
+}
+
+/** Names in a sentence: "A", "A and B", "A, B and C". */
+export function andList(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** Why an area cannot be turned off: "Online shop and E-commerce need it." */
+export function needsWords(by: string[]): string {
+  return by.length === 0 ? "" : `${andList(by)} ${by.length === 1 ? "needs" : "need"} it.`;
+}
+
+/** What came on with the areas asked for: "Online shop turned on too, because E-commerce needs it." */
+export function alsoOnWords(also: string[], asked: string[]): string {
+  if (also.length === 0) return "";
+  return `${andList(also)} turned on too, because ${andList(asked)} ${asked.length === 1 ? "needs" : "need"} ${also.length === 1 ? "it" : "them"}.`;
 }

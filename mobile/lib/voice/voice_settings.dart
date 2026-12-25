@@ -415,9 +415,10 @@ List<Widget> _riderNames(BuildContext context, List<String> words, List<String> 
   return [
     TkSection(
       title: 'For a rider',
-      trailing: Text('sent', style: tkText(size: 13.5, weight: 600, color: TkLook.of(context).accent)),
       empty: 'None yet',
-      children: [if (words.isNotEmpty) TkPills(words: words.take(shown).toList(), more: words.length - shown)],
+      // Said in grey, not a green word that looks pressable (the review,
+      // 22 December 2026).
+      children: [if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Sent with each voice note', style: tkText(size: 13.5, color: TkTheme.tokens(context).muted))), if (words.isNotEmpty) TkPills(words: words.take(shown).toList(), more: words.length - shown)],
     ),
     if (products.isNotEmpty) TkSection(title: 'Your products · ${_int(n['products_count'])}', children: [TkPills(words: products, more: _int(n['products_count']) - products.length)]),
     if (people.isNotEmpty) TkSection(title: 'Staff, first names only · ${_int(n['people_count'])}', children: [TkPills(words: people, more: _int(n['people_count']) - people.length)]),
@@ -440,9 +441,10 @@ List<Widget> _schoolNames(BuildContext context, Map<String, dynamic> n, List<Str
   return [
     TkSection(
       title: 'School words',
-      trailing: Text('sent', style: tkText(size: 13.5, weight: 600, color: TkLook.of(context).accent)),
       empty: 'None yet',
-      children: [if (words.isNotEmpty) TkPills(words: words.take(shown).toList(), more: words.length - shown)],
+      // Said in grey, not a green word that looks pressable (the review,
+      // 22 December 2026).
+      children: [if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Sent with each voice note', style: tkText(size: 13.5, color: TkTheme.tokens(context).muted))), if (words.isNotEmpty) TkPills(words: words.take(shown).toList(), more: words.length - shown)],
     ),
     if (products.isNotEmpty) TkSection(title: 'Your products · ${_int(n['products_count'])}', children: [TkPills(words: products, more: _int(n['products_count']) - products.length)]),
     if (people.isNotEmpty) TkSection(title: 'Staff, first names only · ${_int(n['people_count'])}', children: [TkPills(words: people, more: _int(n['people_count']) - people.length)]),
@@ -514,7 +516,9 @@ class _VoiceLanguagesPageState extends State<VoiceLanguagesPage> {
   Future<void> _save(Map<String, dynamic> change) async {
     final l = _l;
     if (l == null || _busy) return;
-    final next = {'languages': _tags('languages'), 'default_language': l['default_language'], 'voice_notes': l['voice_notes'] == true, ...change};
+    // Voice notes follow Voice's own switch: no "on WhatsApp" setting of
+    // their own (23 December 2026).
+    final next = {'languages': _tags('languages'), 'default_language': l['default_language'], ...change};
     setState(() => _busy = true);
     try {
       final res = await widget.auth.transport.send('PUT', '/v1/languages', body: next);
@@ -593,17 +597,6 @@ class _VoiceLanguagesPageState extends State<VoiceLanguagesPage> {
             inset: 56,
             children: [
               TkListRow(title: 'I answer in', sub: voiceLanguageNames[l['default_language']] ?? '${l['default_language']}', icon: 'b-chat', onTap: edit ? () => unawaited(_answerIn()) : null),
-              TkListRow(
-                title: 'Voice notes on WhatsApp',
-                sub: l['voice_available'] == true ? 'Read as you say them' : 'Not offered here yet',
-                icon: 'b-mic',
-                chevron: false,
-                trailing: TkSwitch(
-                  label: 'Voice notes on WhatsApp',
-                  on: l['voice_notes'] == true,
-                  onChanged: edit && l['voice_available'] == true ? (v) => unawaited(_save({'voice_notes': v})) : null,
-                ),
-              ),
             ],
           ),
         ],

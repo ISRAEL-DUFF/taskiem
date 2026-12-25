@@ -6,17 +6,19 @@
 // business it was said in, and what became of it comes back as quiet
 // lines with where to see it, and Undo for what was recorded.
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { get, post, upload } from "./api";
 import { addLeaveCheck, useAuth } from "./auth";
 import { Icon } from "./icons";
 import {
   VOICE_API,
+  VOICE_JUST_SAID_MS,
   VOICE_MAX_SECONDS,
   voiceClock,
   voiceLinesFor,
   voiceMicShown,
+  voicePayOpens,
   voiceStateWords,
   voiceUndoBody,
   voiceUndoWords,
@@ -45,6 +47,9 @@ interface Voice {
   /** Recordings not yet with Taskiem, and sent ones still being read. */
   waiting: number;
   reading: number;
+  /** Why Taskiem did not take the waiting ones yet, in its words ("" for
+   * none, or the network). */
+  why: string;
   /** Recordings read since the page opened (the list asks again). */
   heard: number;
   lines: VoiceLine[];
@@ -60,6 +65,9 @@ interface Voice {
   /** Hides the microphone while a PIN is asked; returns what shows it again. */
   hide: () => () => void;
 }
+
+// The payment's dialog, loaded only when something is paid by voice.
+const VoicePay = lazy(() => import("./pages/VoicePay").then((m) => ({ default: m.VoicePay })));
 
 const Ctx = createContext<Voice | null>(null);
 
@@ -89,6 +97,9 @@ function theQueue(): VoiceQueue {
     parts: (first) => get<VoiceList>(`${VOICE_API}?parts_of=${first}`).then((r) => r.commands),
     onRead: (cs) => hooks.onRead(cs),
     onRefused: (job, err) => hooks.onRefused(job, err),
+    // How long it took, for Taskiem's own page of it (numbers only). Lost
+    // when it cannot go: nothing waits for it.
+    onShown: (id, sent_ms, shown_ms) => void post(`${VOICE_API}/${id}/shown`, { sent_ms, shown_ms }).catch(() => undefined),
     onOtherBusiness: () => hooks.onOther(),
     here: () => hooks.here(),
     store: browserVoiceStore(),
@@ -119,7 +130,7 @@ function markIntroSeen(user: string) {
 const recordings = (n: number) => (n === 1 ? "1 recording has" : `${n} recordings have`);
 
 export function VoiceProvider({ children }: { children: ReactNode }) {
-  const { me, refresh: refreshMe } = useAuth();
+  const { me, can, refresh: refreshMe } = useAuth();
   const { pathname } = useLocation();
   const inBusiness = !!me?.user && !!me.tenant_id && !me.personal && me.tenant_kind !== "workflows";
   const user = me?.user?.id ?? "";
@@ -138,6 +149,20 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const queue = theQueue();
   // Once the person agreed to leave, the browser does not ask again.
   const leaving = useRef(false);
+  // Leaving agreed to (signing out, switching): the tab's close is not
+  // asked about. Only for a moment (VF4): a switch that does not happen
+  // (refused, a proof not given) or one done in the page leaves the
+  // warning on as before.
+  const leftNow = useCallback(() => {
+    leaving.current = true;
+    setTimeout(() => {
+      leaving.current = false;
+    }, 10_000);
+  }, []);
+  // A recording under way, for the tab's close (set below, with the note).
+  const recording = useRef(false);
+  // Throws away a recording under way (set below, with the note).
+  const discardRef = useRef<() => void>(() => undefined);
 
   const countToSort = useCallback(() => {
     if (!inBusiness) return;
@@ -175,6 +200,42 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     [addLines],
   );
 
+  // A payment just said opens its dialog by itself (§38): the last thing
+  // said, within half a minute, the person still on the page they said it
+  // on, with nothing open, nothing being typed and not talking again.
+  // Otherwise its quiet line.
+  const [paying, setPaying] = useState<VoiceCommand>();
+  // Another business, or signed out: not this one's payment any more.
+  useEffect(() => setPaying(undefined), [user, tenant]);
+  const lastSaid = useRef<{ id: string; path: string; at: number } | null>(null);
+  const paysNow = useRef<(c: VoiceCommand) => boolean>(() => false);
+  paysNow.current = (c) => {
+    const l = lastSaid.current;
+    const typing = document.activeElement instanceof HTMLElement && document.activeElement.matches("input, textarea, select, [contenteditable]");
+    return (
+      can("money.pay") &&
+      voicePayOpens(c) &&
+      l?.id === c.id &&
+      l.path === where.current &&
+      Date.now() - l.at <= VOICE_JUST_SAID_MS &&
+      document.visibilityState === "visible" &&
+      !recording.current &&
+      !typing &&
+      !document.querySelector('[aria-modal="true"]')
+    );
+  };
+  // Gone elsewhere, or to another tab: not there any more.
+  useEffect(() => {
+    lastSaid.current = null;
+    const away = () => {
+      if (document.visibilityState === "visible") return;
+      lastSaid.current = null;
+      queue.untime();
+    };
+    document.addEventListener("visibilitychange", away);
+    return () => document.removeEventListener("visibilitychange", away);
+  }, [pathname, queue]);
+
   // What the queue sends and tells goes to this person in this business.
   const countRef = useRef(countToSort);
   countRef.current = countToSort;
@@ -184,7 +245,9 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     // Scores read aloud wait for the same person in the same business.
     setReadingHere(here);
     hooks.onRead = (cs) => {
-      addLines(voiceLinesFor(cs, Date.now()));
+      const [c] = cs;
+      if (c && cs.length === 1 && paysNow.current(c)) setPaying(c);
+      else addLines(voiceLinesFor(cs, Date.now()));
       setHeard((n) => n + 1);
       countRef.current();
     };
@@ -209,7 +272,10 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     () =>
       addLeaveCheck(async (why) => {
         if (why === "sign-out") {
-          const n = queue.waitingFor(user).length;
+          // A recording still being said counts: it is thrown away, never
+          // kept on this computer for the next sign-in.
+          const live = recording.current;
+          const n = queue.waitingFor(user).length + (live ? 1 : 0);
           if (n === 0) return true;
           const yes = await confirm({
             title: `${recordings(n)} not been sent. Sign out anyway?`,
@@ -218,7 +284,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
             danger: true,
           });
           if (yes) {
-            leaving.current = true;
+            leftNow();
+            discardRef.current();
             queue.forget(user);
           }
           return yes;
@@ -234,23 +301,31 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           ok: "Switch anyway",
           danger: !kept,
         });
-        if (yes) leaving.current = true;
+        if (yes) leftNow();
         return yes;
       }),
     [queue, user, confirm],
   );
 
-  // A recording this browser could not keep is lost if the tab closes:
-  // the browser asks first.
+  // A recording this browser could not keep is lost if the tab closes, as
+  // is one still being said: the browser asks first.
   useEffect(() => {
     const ask = (e: BeforeUnloadEvent) => {
       const waiting = queue.waiting;
-      if (leaving.current || waiting.length === 0 || queue.allKept(waiting)) return;
+      if (leaving.current) return;
+      if (!recording.current && (waiting.length === 0 || queue.allKept(waiting))) return;
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
+  }, [queue]);
+
+  // The network back: what waits goes now, not after the wait (VF4).
+  useEffect(() => {
+    const back = () => queue.wake();
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
   }, [queue]);
 
   // A line that is not a problem goes after a while; a problem stays
@@ -263,15 +338,33 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(t);
   }, [lines]);
 
+  // Where it was said, who by and when: as the recording starts, so a
+  // rider's step is the page it was said on (VF4), and one that ends after
+  // the session did (VF3) is still theirs.
+  const startedAs = useRef<{ where: string; path: string; here: VoiceHere | null; at: Date } | null>(null);
   const note = useVoiceNote(
     (file, _send, secs) => {
       void _send;
-      if (!queue.add(file, voiceWhere(where.current), secs, file.name))
+      const s = startedAs.current;
+      startedAs.current = null;
+      const job = queue.add(file, s?.where ?? voiceWhere(where.current), secs, file.name, { here: s?.here, at: s?.at });
+      lastSaid.current = job && s?.path === where.current ? { id: job.id, path: where.current, at: Date.now() } : null;
+      if (!job)
         errorLine("full", `Connect first: ${VOICE_WAITING_MAX} recordings are waiting`);
     },
     (e) => errorLine("microphone", errorText(e)),
-    { maxSecs: VOICE_MAX_SECONDS, quietStop: true },
+    {
+      maxSecs: VOICE_MAX_SECONDS,
+      quietStop: true,
+      onStart: () => {
+        startedAs.current = { where: voiceWhere(where.current), path: where.current, here: hooks.here(), at: new Date() };
+      },
+      keepOnUnmount: true,
+    },
   );
+
+  recording.current = note.secs !== undefined;
+  discardRef.current = note.discard;
 
   const undoLine = (l: VoiceLine) => {
     const u = l.undo;
@@ -314,6 +407,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     toSort,
     waiting,
     reading: queue.reading,
+    why: queue.why,
     heard,
     lines,
     closeLine: (id) => setLines((ls) => ls.filter((l) => l.id !== id)),
@@ -343,6 +437,19 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={value}>
       {children}
       {intro && <VoiceIntro onClose={closeIntro} />}
+      {paying && (
+        <Suspense fallback={null}>
+          <VoicePay
+            key={paying.id}
+            command={paying}
+            onClose={() => {
+              setPaying(undefined);
+              setHeard((n) => n + 1);
+              countToSort();
+            }}
+          />
+        </Suspense>
+      )}
       {node}
     </Ctx.Provider>
   );
@@ -518,12 +625,20 @@ export function VoiceBar() {
           </span>
         </div>
       ))}
-      {lines.length === 0 && (
+      {v.waiting > 0 && v.why ? (
+        // Refused, not the network: the server's words, whatever else is
+        // shown (VF4).
         <div className="voice-line-row" data-testid="voice-line">
-          <span className="voice-line hint">
-            {v.waiting > 0 ? (v.waiting === 1 ? "Sending what you said…" : `Sending ${v.waiting} voice commands…`) : "Reading what you said…"}
-          </span>
+          <span className="voice-line danger">{`Not sent yet: ${v.why}`}</span>
         </div>
+      ) : (
+        lines.length === 0 && (
+          <div className="voice-line-row" data-testid="voice-line">
+            <span className="voice-line hint">
+              {v.waiting > 0 ? (v.waiting === 1 ? "Sending what you said…" : `Sending ${v.waiting} voice commands…`) : "Reading what you said…"}
+            </span>
+          </div>
+        )
       )}
     </div>
   );

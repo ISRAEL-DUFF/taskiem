@@ -78,7 +78,7 @@ var ErrUnusable = errors.New("understand: the model's answer was not usable")
 const system = `You help people use Taskiem, a service that runs a business's work (orders, stock, sales, money, invoices, staff, workflows) from a chat. ` +
 	`Below is what this person can do: topics, each with its actions (an id, what it does, the values it takes, and an example), then other commands. ` +
 	`Their message was not understood as it stands. Work out what they want and answer with JSON only, in one of these ways:
-- "action": one action fits. Give its "id", and in "values" each value the person gave for its fields, by the field's name (a name, a phone, an amount, an item, an order's number like TK-A1B2C3). Leave out a value they did not give: never invent a name, amount, item, number or date. Values may be in the person's words.
+- "action": one action fits. Give its "id", and in "values" each value the person gave for its fields, by the field's name (a name, a phone, an amount, an item, an order's number like TK-A1B2C3). Leave out a value they did not give: never invent a name, amount, item, number or date. Values may be in the person's words. A field with choices takes one of them: when the person gives a reason or kind that is none of them, give "other" (where it is a choice) and their words in a note field where the action has one, never left out.
 - "topic": you can tell the topic but not one action. Give the topic's "id", and in "pick" the id of the action you lean to, or "".
 - "command": one of the other commands fits: write it in "command" exactly in its shape, in English, with the values the person gave.
 - "ask": you cannot tell what they want without one more fact: ask for it in one short question.

@@ -49,7 +49,7 @@ func TestStorefrontBookings(t *testing.T) {
 		owner.must(400, "PUT", "/v1/storefront/bookings", bad)
 	}
 	sf := owner.must(200, "PUT", "/v1/storefront/bookings", map[string]any{"services_table": table, "services_columns": cols,
-		"availability": map[string]any{"days": every, "off": []any{"2026-12-25", "2026-12-25"}, "cutoff_minutes": 60}})
+		"availability": map[string]any{"days": every, "off": []any{"2020-12-25", "2020-12-25"}, "cutoff_minutes": 60}})
 	if sf["services_table"] != table || sf["availability"].(map[string]any)["cutoff_minutes"] != float64(60) || len(sf["availability"].(map[string]any)["off"].([]any)) != 1 {
 		t.Fatalf("%v", sf)
 	}
@@ -103,6 +103,10 @@ func TestStorefrontBookings(t *testing.T) {
 	}
 	now := time.Now().In(storefront.Lagos)
 	day := time.Date(now.Year(), now.Month(), now.Day()+3, 0, 0, 0, 0, storefront.Lagos)
+	if day.Format(time.DateOnly) == "2026-12-25" {
+		// The day off set above: the next day (the test ran on 22 December).
+		day = day.AddDate(0, 0, 1)
+	}
 	first, second := book(day.Add(10*time.Hour)), book(day.Add(11*time.Hour))
 	if err := w.srv.Orders.Drain(ctx); err != nil {
 		t.Fatal(err)

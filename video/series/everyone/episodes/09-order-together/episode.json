@@ -1,0 +1,94 @@
+{
+  "number": 9,
+  "slug": "order-together",
+  "title": "Order together",
+  "headline": "Order *together*",
+  "sub": "One basket from one business: everyone adds, one person places it and pays from the wallet.",
+  "mood": "build",
+  "films": [
+    "you-order-together"
+  ],
+  "recap": {
+    "en": "The group is ready.",
+    "pcm": "The group don ready."
+  },
+  "bridge": {
+    "en": "Lunch is placed. One thing left: keeping it safe.",
+    "pcm": "The lunch don go. One thing remain: keep am safe."
+  },
+  "next": {
+    "number": 10,
+    "title": "Keep it safe",
+    "headline": "Keep it *safe*"
+  },
+  "flow": [
+    {
+      "id": "E9-C1",
+      "who": "Tobi Adewale",
+      "purpose": "the office lunch plan",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Turns in his chair to two colleagues out of shot (only their hands and elbows visible), laughing, phone raised",
+      "setting": "Tobi's desk at a logistics office in Yaba, Lagos: a laptop, a paper cup of zobo, a window on the street",
+      "camera": "medium shot, eye-level"
+    },
+    {
+      "id": "E9-C2",
+      "who": "Tobi Adewale",
+      "purpose": "lunch arrives",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Sets three paper lunch bags on the desk with a pleased nod",
+      "setting": "Tobi's desk at a logistics office in Yaba, Lagos: a laptop, a paper cup of zobo, a window on the street",
+      "camera": "medium close-up, slight push-in"
+    }
+  ],
+  "narration": {
+    "you-order-together": {
+      "en": [
+        "Lunch at the office? Open Office lunch.",
+        "Tap the tools button.",
+        "Tap Order together.",
+        "Pick one business: Ada's Kitchen.",
+        "A basket card appears. Tap Open basket.",
+        "The basket is empty. Tap Add my items.",
+        "Add one jollof rice and one zobo.",
+        "Tap Put my two in the basket.",
+        "Bola and Kemi add theirs on their phones.",
+        "You hold the basket. Choose Pick-up for everyone.",
+        "When all have added, tap Close the basket.",
+        "Tap Place the order to choose who pays.",
+        "Tap I'll pay all, then Place the order.",
+        "The order is placed in your name. Go back.",
+        "Tap Orders. The order waits for payment.",
+        "Tap Pay from my wallet under the order.",
+        "Check the amount, then tap Pay thirteen thousand five hundred naira.",
+        "Type your PIN on the pad.",
+        "Transfer successful. Tap Done.",
+        "The order is paid. No wallet button."
+      ],
+      "pcm": [
+        "Lunch for office? Open Office lunch.",
+        "Tap the tools button.",
+        "Tap Order together.",
+        "Pick one business: Ada's Kitchen.",
+        "Basket card show. Tap Open basket.",
+        "The basket empty. Tap Add my items.",
+        "Add one jollof rice and one zobo.",
+        "Tap Put my two for the basket.",
+        "Bola and Kemi add theirs for their phones.",
+        "You hold the basket. Choose Pick-up for everybody.",
+        "When all don add, tap Close the basket.",
+        "Tap Place the order to choose who go pay.",
+        "Tap I'll pay all, then Place the order.",
+        "The order don place for your name. Go back.",
+        "Tap Orders. The order dey wait for payment.",
+        "Tap Pay from my wallet under the order.",
+        "Check the amount, then tap Pay thirteen thousand five hundred naira.",
+        "Type your PIN for the pad.",
+        "Transfer successful. Tap Done.",
+        "The order don pay. Wallet button don go."
+      ]
+    }
+  }
+}

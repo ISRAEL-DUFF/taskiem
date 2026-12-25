@@ -273,7 +273,7 @@ void main() {
     await field(t, 'Code sent to your number', '654321');
     await press(t, 'Link');
     expect(o.asked.where((a) => a.$2 == '/v1/me/whatsapp/verify').single.$3, {'code': '654321'});
-    expect(find.text('+2348031239001'), findsOneWidget, reason: 'the number linked, large on the top card');
+    expect(find.text('+234 803 123 9001'), findsOneWidget, reason: 'the number linked, large on the top card');
     // The PIN for approving here is the person's one PIN, on its own page.
     expect(find.text('Your PIN'), findsOneWidget);
     await looks(t, 'settings-whatsapp');

@@ -24,6 +24,8 @@ import { Catalogue } from "./pages/Catalogue";
 import { Connections } from "./pages/Connections";
 import { Settings } from "./pages/Settings";
 import { MoneyInSettings } from "./pages/MoneyInSettings";
+import { MoneyPayout, MoneyPayouts } from "./pages/MoneyPayouts";
+import { MoneyTerminalDay, MoneyTerminalSale } from "./pages/MoneyTerminals";
 import { Audit } from "./pages/Audit";
 import { Alerts } from "./pages/Alerts";
 import { Dashboard } from "./pages/Dashboard";
@@ -52,7 +54,7 @@ import { DiscoverSettings } from "./pages/DiscoverSettings";
 import { signedInTo } from "./pages/WayIn";
 import { StartSomething } from "./pages/StartSomething";
 import { Switcher } from "./pages/Switch";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
 import {
   EmptyState,
@@ -160,7 +162,19 @@ import { SchoolResultsHead } from "./pages/SchoolResultsCheck";
 import { SchoolReadingPage } from "./pages/SchoolReading";
 import { showSchools } from "./lib/schools";
 import { areaOffFor, areaOn, AREA_NAMES, type AreaKey } from "./lib/areas";
+import {
+  groupHolding,
+  groupNav,
+  groupOpen,
+  readFolds,
+  writeFolds,
+  type NavEntry,
+  type NavGroupKey,
+} from "./lib/navGroups";
 import { Areas } from "./pages/Areas";
+import { DeskHome, DeskPage } from "./pages/Desk";
+import { DeskProfitPage } from "./pages/DeskProfit";
+import { DeskAgentsPage } from "./pages/DeskAgents";
 import { FormSubmissions, Forms } from "./pages/Forms";
 import {
   FormRequestPage,
@@ -415,6 +429,8 @@ function Shell() {
     );
   // The gate role: one screen, whatever the address; the server refuses every other route.
   if (me.gate_only) return <GateHome />;
+  // A sales person: the order desk and nothing else, as the gate.
+  if (me.sales_only) return <DeskHome />;
   // New to the apps with no way to prove a new phone is theirs: one first,
   // before the business opens (taskiem-for-everyone §5.4).
   if (me.user?.sign_in_way_step) return alone(<SignInWayStep />);
@@ -502,24 +518,12 @@ function SignedIn() {
     return () => wide.removeEventListener("change", close);
   }, []);
   useFocusTrap(navRef, drawer, () => setDrawer(false));
-  // More's links stay as the reader left them, in this browser; until then
-  // open for a business with Advanced on.
-  const [moreOpen, setMoreOpenState] = useState(() => {
-    try {
-      const v = localStorage.getItem("taskiem-nav-more");
-      return v ? v === "open" : !!me?.advanced;
-    } catch {
-      return !!me?.advanced;
-    }
-  });
-  const setMoreOpen = (open: boolean) => {
-    setMoreOpenState(open);
-    try {
-      localStorage.setItem("taskiem-nav-more", open ? "open" : "closed");
-    } catch {
-      // Storage blocked: open for this visit only.
-    }
-  };
+  // The menu's groups stay folded or open as the reader left them, in this
+  // browser (lib/navGroups.ts). The group of the page on screen is open,
+  // unless the reader folds it while there.
+  const [folds, setFolds] = useState(readFolds);
+  const [foldedHere, setFoldedHere] = useState(false);
+  useEffect(() => setFoldedHere(false), [pathname]);
   // Form steps waiting for someone with my roles: an entry while there are any.
   const [toFill, setToFill] = useState(0);
   useEffect(() => {
@@ -554,154 +558,175 @@ function SignedIn() {
   // Pulling down from the top of a page draws it again with fresh data.
   const [fresh, setFresh] = useState(0);
   if (!me) return null;
-  // The sidebar: what a business uses every day, then everything else
-  // under More (open while one of its pages is). [path, label, icon, visible, count].
+  // The sidebar, in groups by business area (lib/navGroups.ts): each entry's
+  // group, where it goes, its words, icon, whether this person sees it, and
+  // a count. A group with nothing to show is left out.
   type Item = [string, string, string, boolean, string?];
-  const daily: Item[] = [
+  const entry = (
+    group: NavGroupKey,
+    to: string,
+    label: string,
+    icon: string,
+    show: boolean,
+    count?: string,
+  ): NavEntry => ({ group, to, label, icon, show, count });
+  const moneyOn = invoiceAccess(can).see && areaOn(me.areas, "money");
+  const ecommerce = me.areas?.ecommerce === true;
+  const groups = groupNav([
+    // At the top, with no heading: what everyone opens every day.
     // For organisations that signed themselves up, until the checklist is
     // done or hidden (it stays at /start).
-    [
+    entry(
+      "top",
       "/start",
       `Get started (${onboarding?.done ?? 0}/${onboarding?.total ?? 0})`,
       "start",
       !!onboarding?.self_serve && !onboarding.complete && !onboarding.dismissed,
-    ],
-    ["/home", "Home", "home", true],
-    ["/workflows", "Workflows", "workflows", can("workflow.read")],
-    [
-      "/orders",
-      "Orders",
-      "orders",
-      can("storefront.manage|order.handle") && areaOn(me.areas, "orders"),
-    ],
-    [
-      "/invoices",
-      "Invoices",
-      "invoices",
-      invoiceAccess(can).see && areaOn(me.areas, "money"),
-    ],
-    [
-      "/money",
-      "Money",
-      "money",
-      invoiceAccess(can).see && areaOn(me.areas, "money"),
-    ],
-    // Under Money: every payment in and out (pages/Transactions.tsx).
-    [
-      "/money/transactions",
-      "Transactions",
-      "transactions",
-      invoiceAccess(can).see && areaOn(me.areas, "money"),
-    ],
-    // Things we have, for those who may see stock but not the money
-    // (what a business buys §5.3): Money shows them only this.
-    [
-      "/money/things",
-      "Things we have",
-      "tag",
-      thingsOnly(can) && areaOn(me.areas, "money"),
-    ],
-    // Paying people from the business's payments account (pages/Payments.tsx).
-    ["/payments", "Pay people", "send", can("money.pay")],
-    // Payroll, read from Payrolla (pages/Payroll.tsx).
-    [
-      "/payroll",
-      "Payroll",
-      "billing",
-      can("payroll.read") || can("payroll.prepare") || can("payroll.approve"),
-    ],
-    // A staff member's own salary account in Payrolla (pages/PayrollTeam.tsx).
-    ["/payroll/me", "My pay", "billing", !can("payroll.read")],
-    // Linked suppliers' invoices (business links, pages/Bills.tsx).
-    [
-      "/bills",
-      "Bills",
-      "invoices",
-      invoiceAccess(can).see && areaOn(me.areas, "money"),
-    ],
-    ["/schools", "Schools", "schools", showSchools(me.schools, can)],
-    // A teacher who does not see the rest of Schools sees their own classes' results.
-    [
-      "/schools/results",
-      "Results",
-      "schools",
-      !!me.schools && !!me.teaches && !showSchools(me.schools, can),
-    ],
-    [
-      "/storefront",
-      "Storefront",
-      "storefront",
-      can("storefront.manage") && areaOn(me.areas, "storefront"),
-    ],
-    ["/forms", "Forms", "forms", can("workflow.read")],
-    ["/forms/requests", "To fill in", "inbox", toFill > 0, String(toFill)],
-    ["/runs", "Activity", "activity", can("run.read")],
-    ["/tables", "Tables", "tables", can("table.read")],
-    // The business's own screens (pages/Pages.tsx).
-    ["/pages", "Pages", "dashboard", true],
-    // Other businesses on Taskiem (business links, pages/Links.tsx).
-    ["/chat", "Chat", "chat", true],
-    // The people of the business (pages/Staff.tsx).
-    ["/staff", "Staff", "members", can("member.manage")],
+    ),
+    entry("top", "/home", "Home", "home", true),
+    entry("top", "/forms/requests", "To fill in", "inbox", toFill > 0, String(toFill)),
+    entry("top", "/chat", "Chat", "chat", true),
     // Tasks for staff (pages/Tasks.tsx): everyone has their own.
-    ["/tasks", "Tasks", "check", true],
-    [
+    entry("top", "/tasks", "Tasks", "check", true),
+    entry(
+      "top",
       "/approvals",
       "Approvals",
       "approvals",
       can("approval.decide") || can("workflow.publish"),
       bell.approvals > 0 ? String(bell.approvals) : undefined,
-    ],
-    ["/connections", "Connections", "connections", can("connection.manage")],
-  ];
-  const more: Item[] = [
-    ["/dashboard", "Dashboard", "dashboard", can("run.read")],
-    ["/templates", "Templates", "templates", true],
-    ["/members", "Members & keys", "members", can("member.manage")],
-    ["/settings/billing", "Billing", "billing", can("billing.manage")],
-    [
-      "/settings/payments",
-      "Payments",
+    ),
+    // Selling: the Online shop and Orders areas.
+    entry(
+      "selling",
+      "/orders",
+      "Orders",
+      "orders",
+      can("storefront.manage|order.handle") && areaOn(me.areas, "orders"),
+    ),
+    entry(
+      "selling",
+      "/storefront",
+      "Storefront",
+      "storefront",
+      can("storefront.manage") && areaOn(me.areas, "storefront"),
+    ),
+    // The E-commerce area (pages/Desk.tsx): off unless the business turned it on.
+    entry("ecommerce", "/desk", "Desk", "phone", ecommerce && can("desk.work|desk.manage")),
+    entry("ecommerce", "/desk/agents", "Agents", "package", ecommerce && can("desk.manage")),
+    entry("ecommerce", "/desk/profit", "Profit", "reports", ecommerce && can("desk.manage")),
+    entry("schools", "/schools", "Schools", "schools", showSchools(me.schools, can)),
+    // A teacher who does not see the rest of Schools sees their own classes' results.
+    entry(
+      "schools",
+      "/schools/results",
+      "Results",
+      "schools",
+      !!me.schools && !!me.teaches && !showSchools(me.schools, can),
+    ),
+    entry("money", "/money", "Money", "money", moneyOn),
+    // Things we have, for those who may see stock but not the money
+    // (what a business buys §5.3): Money shows them only this.
+    entry(
       "money",
-      can("invoice.read") || me.roles.includes("owner"),
-    ],
-    [
+      "/money/things",
+      "Things we have",
+      "tag",
+      thingsOnly(can) && areaOn(me.areas, "money"),
+    ),
+    entry("money", "/invoices", "Invoices", "invoices", moneyOn),
+    // Under Money: every payment in and out (pages/Transactions.tsx).
+    entry("money", "/money/transactions", "Transactions", "transactions", moneyOn),
+    // Paying people from the business's payments account (pages/Payments.tsx).
+    entry("money", "/payments", "Pay people", "send", can("money.pay")),
+    // Linked suppliers' invoices (business links, pages/Bills.tsx).
+    entry("money", "/bills", "Bills", "invoices", moneyOn),
+    // Payroll, read from Payrolla (pages/Payroll.tsx).
+    entry(
+      "money",
+      "/payroll",
+      "Payroll",
+      "billing",
+      can("payroll.read") || can("payroll.prepare") || can("payroll.approve"),
+    ),
+    // A staff member's own salary account in Payrolla (pages/PayrollTeam.tsx).
+    entry("money", "/payroll/me", "My pay", "billing", !can("payroll.read")),
+    // The people of the business (pages/Staff.tsx), and their access.
+    entry("team", "/staff", "Staff", "members", can("member.manage")),
+    entry("team", "/members", "Members & keys", "members", can("member.manage")),
+    // The business's own screens pinned to the menu (pages §9).
+    ...pinned.map((p) =>
+      entry("pages", `/pages/${p.name}`, p.title, pageIcon(p.icon), true),
+    ),
+    // Build: how the business's work is put together.
+    entry("build", "/workflows", "Workflows", "workflows", can("workflow.read")),
+    entry("build", "/forms", "Forms", "forms", can("workflow.read")),
+    entry("build", "/runs", "Activity", "activity", can("run.read")),
+    entry("build", "/tables", "Tables", "tables", can("table.read")),
+    // The business's own screens (pages/Pages.tsx).
+    entry("build", "/pages", "Pages", "dashboard", true),
+    entry("build", "/connections", "Connections", "connections", can("connection.manage")),
+    entry("build", "/templates", "Templates", "templates", true),
+    entry("build", "/dashboard", "Dashboard", "dashboard", can("run.read")),
+    entry(
+      "build",
       "/catalogue",
       "Connector catalogue",
       "catalogue",
       can("connector.manage") || can("workflow.read"),
-    ],
-    [
-      "/settings",
-      "Secrets & settings",
+    ),
+    entry("build", "/policies", "Approval policies", "policies", can("workflow.read")),
+    entry("build", "/alerts", "Alerts", "alerts", can("alert.manage")),
+    // Settings, at the foot.
+    entry(
       "settings",
-      can("secret.manage") || can("workflow.read"),
-    ],
-    ["/policies", "Approval policies", "policies", can("workflow.read")],
-    [
+      "/settings/areas",
+      me.tenant_kind === "workflows" ? "What you use" : "What your business uses",
+      "settings",
+      me.roles.includes("owner"),
+    ),
+    entry(
+      "settings",
+      "/settings/payments",
+      "Payments",
+      "money",
+      can("invoice.read") || me.roles.includes("owner"),
+    ),
+    entry("settings", "/settings/notifications", "Notifications", "bell", !!me.user),
+    entry("settings", "/settings/billing", "Billing", "billing", can("billing.manage")),
+    // Other businesses on Taskiem (business links, pages/Links.tsx).
+    entry(
+      "settings",
       "/settings/links",
       "Linked businesses",
       "connections",
       can("link.manage") && areaOn(me.areas, "links"),
-    ],
-    [
-      "/settings/areas",
-      me.tenant_kind === "workflows"
-        ? "What you use"
-        : "What your business uses",
+    ),
+    entry(
       "settings",
-      me.roles.includes("owner"),
-    ],
-    ["/settings/notifications", "Notifications", "bell", !!me.user],
-    ["/alerts", "Alerts", "alerts", can("alert.manage")],
-    ["/audit", "Audit log", "audit", can("audit.read")],
-    ["/reports", "Reports", "reports", can("audit.read")],
-    ["/settings/keys", "Encryption keys", "keys", can("key.manage")],
-  ].filter(([, , , ok]) => ok) as Item[];
-  const inMore = more.some(
-    ([to]) =>
-      pathname === to || (to !== "/settings" && pathname.startsWith(to + "/")),
-  );
+      "/settings",
+      "Secrets & settings",
+      "settings",
+      can("secret.manage") || can("workflow.read"),
+    ),
+    entry("settings", "/settings/keys", "Encryption keys", "keys", can("key.manage")),
+    entry("settings", "/audit", "Audit log", "audit", can("audit.read")),
+    entry("settings", "/reports", "Reports", "reports", can("audit.read")),
+  ]);
+  const here = groupHolding(groups, pathname);
+  const fold = {
+    here,
+    foldedHere,
+    chosen: folds,
+    advanced: !!me.advanced,
+  };
+  const toggle = (key: NavGroupKey) => {
+    const open = groupOpen(key, fold);
+    if (key === here) setFoldedHere(open);
+    const next = { ...folds, [key]: open };
+    setFolds(next);
+    writeFolds(next);
+  };
   const link = ([to, label, icon, , count]: Item) => (
     <NavLink
       key={to}
@@ -848,52 +873,48 @@ function SignedIn() {
                 <Icon name="close" />
               </button>
             </div>
-            {daily.filter(([, , , ok]) => ok).map(link)}
-            {pinned.length > 0 && (
-              <>
-                <div className="section" id="nav-your-pages">
-                  Your pages
-                </div>
-                {pinned.map((p) =>
-                  link([`/pages/${p.name}`, p.title, pageIcon(p.icon), true]),
-                )}
-              </>
-            )}
-            {more.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  className="nav-toggle"
-                  aria-expanded={moreOpen || inMore}
-                  aria-controls="nav-more"
-                  onClick={() => setMoreOpen(!(moreOpen || inMore))}
-                >
-                  <Icon name="more" />
-                  More
-                  <svg
-                    className="chev"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
+            {groups.map((g) => {
+              const items = g.items.map((e) =>
+                link([e.to, e.label, e.icon, true, e.count]),
+              );
+              if (g.key === "top") return items;
+              const open = groupOpen(g.key, fold);
+              return (
+                <Fragment key={g.key}>
+                  <button
+                    type="button"
+                    className="nav-heading"
+                    aria-expanded={open}
+                    aria-controls={`nav-${g.key}`}
+                    title={g.label}
+                    onClick={() => toggle(g.key)}
                   >
-                    <path d="M9 6l6 6-6 6" />
-                  </svg>
-                </button>
-                <div
-                  id="nav-more"
-                  hidden={!(moreOpen || inMore)}
-                  style={{
-                    display: moreOpen || inMore ? "contents" : undefined,
-                  }}
-                >
-                  {more.map(link)}
-                </div>
-              </>
-            )}
+                    <Icon name={g.icon} className="group-icon" />
+                    <span>{g.label}</span>
+                    <svg
+                      className="chev"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 6l6 6-6 6" />
+                    </svg>
+                  </button>
+                  <div
+                    id={`nav-${g.key}`}
+                    className="nav-group"
+                    hidden={!open}
+                    style={{ display: open ? "contents" : undefined }}
+                  >
+                    {items}
+                  </div>
+                </Fragment>
+              );
+            })}
             {install && (
               <button
                 type="button"
@@ -1104,6 +1125,10 @@ function SignedIn() {
                       element={<MoneyTransaction />}
                     />
                     <Route path="/money/fees" element={<MoneyFees />} />
+                    <Route path="/money/payouts" element={<MoneyPayouts />} />
+                    <Route path="/money/payouts/:id" element={<MoneyPayout />} />
+                    <Route path="/money/payouts/terminals/:day" element={<MoneyTerminalDay />} />
+                    <Route path="/money/payouts/sales/:entry" element={<MoneyTerminalSale />} />
                     <Route path="/money/owed" element={<WhoOwesPage />} />
                     <Route path="/payments" element={<PaymentsPage />} />
                     <Route path="/payments/several" element={<PayListPage />} />
@@ -1238,6 +1263,9 @@ function SignedIn() {
                       element={<SchoolOverviewPage />}
                     />
                     <Route path="/schools/gate" element={<SchoolGatePage />} />
+                    <Route path="/desk" element={<DeskPage />} />
+                    <Route path="/desk/agents" element={<DeskAgentsPage />} />
+                    <Route path="/desk/profit" element={<DeskProfitPage />} />
                     <Route
                       path="/settings/schools"
                       element={<SchoolSettingsPage />}

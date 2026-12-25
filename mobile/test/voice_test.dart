@@ -21,15 +21,17 @@ import 'package:taskiem/main.dart' show TaskiemApp;
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/chat/sale_page.dart';
 import 'package:taskiem/kit/mobile.dart' show TkListRow, TkRowEnd;
+import 'package:taskiem/chat/team_pages.dart' show TasksPage;
 import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_list.dart';
 import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder, voiceMenuHint;
-import 'package:taskiem/voice/voice_player.dart' show VoiceRecording;
+import 'package:taskiem/voice/voice_player.dart' show VoiceRecording, voiceSweepTemp;
 import 'package:taskiem/voice/voice_sign_out.dart' show signOutAsking;
+import 'package:taskiem/app/route.dart';
 import 'package:taskiem/app/store.dart' show LocalStore;
 import 'package:taskiem/voice/voice_background.dart';
 import 'package:taskiem/api/api.g.dart' show Me;
-import 'package:taskiem/chat/today_tab.dart' show TodayTab;
+import 'package:taskiem/chat/today_tab.dart' show TodayTab, voiceSortWords;
 import 'package:taskiem/voice/voice_settings.dart';
 import 'package:taskiem/voice/voice_news.dart';
 import 'package:taskiem/voice/voice_notes.dart';
@@ -42,6 +44,9 @@ import 'support.dart';
 class _Server {
   bool down = false;
   final sent = <String>[];
+
+  /// How long each took, as the app told it (VT11).
+  final shown = <({String id, int sent, int shown})>[];
 
   /// Answers for the next uploads, in turn: a status and its body.
   final refuse = <(int, Map<String, dynamic>)>[];
@@ -276,6 +281,8 @@ class _Server {
             {
               ...cmd(id),
               if (partsOf[id] != null) ...{'part': 1, 'parts': partsOf[id]!.length + 1},
+              for (final MapEntry(key: first, value: others) in partsOf.entries)
+                if (others.any((p) => p['id'] == id)) 'part_of': first,
             },
         ],
         'to_sort': states.values.where((s) => s == 'unsorted').length,
@@ -326,6 +333,11 @@ class _Server {
         'sent': ids.length,
       });
     }
+    if (req.method == 'POST' && u.path.endsWith('/shown')) {
+      final b = (jsonDecode(req.body) as Map).cast<String, dynamic>();
+      shown.add((id: u.path.split('/')[4], sent: b['sent_ms'] as int, shown: b['shown_ms'] as int));
+      return http.Response('', 204);
+    }
     if (req.method == 'POST' && u.path.startsWith('/v1/voice/commands/')) {
       final parts = u.path.split('/');
       if (parts[5] == 'answer' && answerFails > 0) {
@@ -338,6 +350,11 @@ class _Server {
         return _json({'error': 'Someone else sorted it.'}, 409);
       }
       if (parts[5] == 'answer') answers.add(req.headers['content-type']!.startsWith('multipart/') ? 'by voice' : jsonDecode(req.body));
+      if (parts[5] == 'answer' && !req.headers['content-type']!.startsWith('multipart/') && (jsonDecode(req.body) as Map)['value'] == 'continue') {
+        // Continue in chat (VC0): what was said went on in the Taskiem chat.
+        states[parts[4]] = 'answered';
+        return _json({...cmd(parts[4]), 'continued': 'web', 'line': 'Continued in your Taskiem chat'});
+      }
       states[parts[4]] = switch (parts[5]) {
         'nothing' => 'nothing',
         'keep' => 'note',
@@ -433,7 +450,10 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
     await t.pump();
     expect(q.readingCount, 0);
-    expect([for (final n in told) n.command.state], ['recorded', 'unsorted', 'recorded']);
+    // With no store on this phone, each kept one said so first (VF3).
+    expect([for (final n in told) n.command.state], ['on_phone', 'on_phone', 'on_phone', 'recorded', 'unsorted', 'recorded']);
+    expect(told.first.text, 'Not saved on this phone: keep Taskiem open until it is sent');
+    told.removeRange(0, 3);
     expect(told[0].text, 'Sale recorded: sold 1 rice');
     expect(told[1].action, 'Answer');
     expect(told[1].text, 'A question about “sold 2 rice”');
@@ -442,7 +462,85 @@ void main() {
     q.dispose();
   });
 
-  testWidgets('a recording refused for good is let go, the others still sent', (t) async {
+  testWidgets('how long it took is told once its line shows, only when it went at once and the person stayed (VT11)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    q.news.stream.listen((_) {});
+    Future<void> read() => t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
+    // Stopped speaking 200 ms before the recording was ready.
+    await t.runAsync(() => q.add(_rec(1), where: 'today', seconds: 3, since: const Duration(milliseconds: 200)));
+    await read();
+    expect(s.shown, hasLength(1));
+    expect(s.shown.single.id, s.sent.single);
+    expect(s.shown.single.sent, inInclusiveRange(200, 1500));
+    expect(s.shown.single.shown, inInclusiveRange(s.shown.single.sent + 1400, 10000));
+    // No network at first: how long that took is not Taskiem's, nor for the
+    // one waiting behind it.
+    s.down = true;
+    await t.runAsync(() async {
+      await q.add(_rec(2), where: 'today', seconds: 3);
+      await q.add(_rec(3), where: 'today', seconds: 3);
+    });
+    s.down = false;
+    await t.runAsync(q.send);
+    await read();
+    expect(s.sent, hasLength(3));
+    expect(q.readingCount, 0);
+    expect(s.shown, hasLength(1));
+    // Put away while it was read.
+    await t.runAsync(() => q.add(_rec(4), where: 'today', seconds: 3));
+    await t.runAsync(() async {
+      q.foreground(false);
+      q.foreground(true);
+    });
+    await read();
+    expect(q.readingCount, 0);
+    expect(s.sent, hasLength(4));
+    expect(s.shown, hasLength(1));
+    q.dispose();
+  });
+
+  testWidgets('several things in one recording: how long it took is told once the last of them shows, as on the web', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    q.news.stream.listen((_) {});
+    Future<void> read() => t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
+    const other = 'a2a2a2a2-0000-4000-8000-000000000002';
+    await t.runAsync(() async {
+      await q.add(_rec(1), where: 'today', seconds: 9);
+      s.words[other] = 'Ada paid 5k cash';
+      s.partsOf[s.sent.single] = [
+        {...s.cmd(other), 'part': 2, 'parts': 2, 'part_of': s.sent.single},
+      ];
+    });
+    await read();
+    expect(q.readingCount, 1, reason: 'the second is still read');
+    expect(s.shown, isEmpty);
+    await read();
+    expect(q.readingCount, 0);
+    expect(s.shown, hasLength(1));
+    expect(s.shown.single.id, s.sent.single, reason: 'told of the recording');
+    expect(s.shown.single.shown, greaterThan(3000));
+    q.dispose();
+  });
+
+  testWidgets('one that waits for a tap is not said to be done', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    // Someone else's: seen, not answered.
+    const id = '11111111-1111-4111-8111-111111111111';
+    s.states[id] = 'waiting';
+    s.lines[id] = 'Sale: 2 bags of rice, ₦90,000';
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceCommandPage(auth: q.auth, command: VoiceCommand({...s.cmd(id), 'action': 'sales.sell', 'can_sort': false}))));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('Will be recorded when you answer'), findsOneWidget);
+    expect(find.text('What I did'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('a recording refused for good is kept with why, never sent again, said at once; the others still sent; let go by the person (VF3)', (t) async {
     final s = _Server();
     var first = true;
     final a = Auth(
@@ -460,12 +558,26 @@ void main() {
       store: SessionStore(MemoryKeyStore(), describe: () async => (name: 'Test phone', platform: 'android')),
     )..state = AuthState.signedIn;
     final q = VoiceQueue(a);
+    final told = <VoiceNews>[];
+    final sub = q.news.stream.listen(told.add);
     await t.runAsync(() async {
       await q.add(_rec(1), where: 'today', seconds: 90);
       await q.add(_rec(2), where: 'today', seconds: 3);
     });
-    expect(q.waitingCount, 0);
+    // The refused one stays, with the server's words; the other was sent.
+    expect(q.waitingCount, 1);
     expect(s.sent, hasLength(1));
+    final refused = q.waiting.single.id;
+    expect(q.refusedForGood(refused), isTrue);
+    expect(q.whyNotSent(refused), 'a voice command is 60 seconds at most');
+    expect(told.where((n) => n.text == 'Not taken: a voice command is 60 seconds at most'), hasLength(1));
+    // Never sent again.
+    await t.runAsync(q.send);
+    expect(s.sent, hasLength(1));
+    // Let go by the person.
+    q.letGo(refused);
+    expect(q.waitingCount, 0);
+    await t.runAsync(sub.cancel);
     q.dispose();
   });
 
@@ -711,6 +823,35 @@ void main() {
     q.dispose();
   });
 
+  test('To sort in words: a held run is to run, not a message (VC5)', () {
+    expect(voiceSortWords({'held': 1, 'to_run': 2}), '1 message · 2 to run');
+  });
+
+  testWidgets('a held run of an automation: Run, or Don\'t run (VC5)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    const id = '22222222-2222-4222-8222-222222222223';
+    final c = VoiceCommand({...s.cmd(id), 'state': 'held', 'action': 'auto.run', 'words': 'run Salary reminders', 'line': 'Start Salary reminders (version 1) in prod?'});
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: VoiceCommandPage(auth: q.auth, command: c),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Run to check'), findsOneWidget);
+    expect(find.text('Runs when you tap Run'), findsOneWidget);
+    expect(find.text('Send'), findsNothing, reason: 'a run is never called Send');
+    expect(find.text("Don't run"), findsOneWidget);
+    await t.tap(find.text('Run'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.posts, ['$id send']);
+    await t.pump(const Duration(seconds: 10));
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
   testWidgets('Settings › Voice: on, at once, keeping, the big figure, the month', (t) async {
     final s = _Server();
     final a = _auth(s);
@@ -874,8 +1015,10 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    expect(find.text('Made, waiting to be sent'), findsOneWidget);
-    expect(find.textContaining('only its message waits'), findsOneWidget);
+    expect(find.text('Made, not sent yet'), findsOneWidget);
+    expect(find.textContaining('only its message waits'), findsNothing, reason: 'in the About of the page');
+    expect(find.text('Invoice INV-0012'), findsOneWidget);
+    expect(find.text('₦18,500'), findsOneWidget);
     expect(find.text('Undo this invoice'), findsOneWidget);
     await looks(t, 'voice-held-made');
     await t.pumpWidget(const SizedBox());
@@ -1214,13 +1357,107 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('₦38,000'), findsOneWidget);
     expect(find.text('In it'), findsOneWidget);
-    expect(find.text('2 payments: ₦5,000'), findsOneWidget);
+    expect(find.text('2 payments'), findsOneWidget);
+    expect(find.text('₦5,000'), findsOneWidget, reason: 'its figure at the row\'s end');
+    expect(find.text('came in today · 14 sales'), findsOneWidget, reason: 'the figure is not said again');
     expect(find.text('Only shown: nothing is recorded when you ask.'), findsOneWidget);
     await looks(t, 'voice-answer');
     await t.ensureVisible(find.text('See today’s money'));
     await t.pumpAndSettle();
     await t.tap(find.text('See today’s money'));
     expect(opened, ['/money']);
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('a page asked for by name: its button, or where it is when the phone has none (VT7)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    final opened = <String>[];
+    Future<void> show(String name, String path) async {
+      final asked = VoiceCommand({
+        ...s.cmd('b1b1b1b1-0000-4000-8000-0000000000d7'),
+        'state': 'answered',
+        'words': 'open $name',
+        'line': 'Here is $name.',
+        'answer': {
+          'lines': ['Here is $name.'],
+          'see': 'page',
+          'see_query': Uri(queryParameters: {'path': path, 'name': name}).query,
+        },
+      });
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(
+        TaskiemApp(
+          mode: TkMode.light,
+          home: VoiceCommandPage(auth: q.auth, command: asked, onOpenPath: opened.add, now: () => DateTime.utc(2026, 11, 2, 12)),
+        ),
+      );
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pumpAndSettle();
+    }
+
+    await show('Approvals', '/approvals');
+    await t.ensureVisible(find.text('Open Approvals'));
+    await t.tap(find.text('Open Approvals'));
+    expect(opened, ['/approvals']);
+    // One the app has: over this one, not the tab it falls to.
+    await show('Tasks', '/tasks');
+    await t.ensureVisible(find.text('Open Tasks'));
+    await t.tap(find.text('Open Tasks'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(TasksPage), findsOneWidget);
+    expect(opened, ['/approvals']);
+    // One it has not: said, with no button that opens another page.
+    await show('Billing', '/settings/billing');
+    expect(find.text('Open Billing'), findsNothing);
+    expect(find.textContaining('Billing is not in the phone app yet'), findsOneWidget);
+    // Not a page of Taskiem's: nothing to open.
+    await show('Evil', '//evil.test');
+    expect(find.text('Open Evil'), findsNothing);
+    expect(voicePageOf('path=https%3A%2F%2Fevil.test'), isNull);
+    expect(voicePageOf('path=%2Fpayroll&name=Payroll'), (path: '/payroll', name: 'Payroll'));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 10));
+    q.dispose();
+  });
+
+  testWidgets('Continue in chat opens the Taskiem chat, and the command says where it went on (VC0)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    final opened = <String>[];
+    final asked = VoiceCommand({
+      ...s.cmd('b1b1b1b1-0000-4000-8000-0000000000c0'),
+      'state': 'unsorted',
+      'words': 'invoice Bisi 5,000 for cake',
+      'reason': "What is Bisi's phone number or email? The invoice goes there.",
+      'ask': 'chat',
+      'question': "What is Bisi's phone number or email? The invoice goes there.",
+      'choices': [
+        {'label': 'Continue in chat', 'value': 'continue'},
+      ],
+    });
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: VoiceCommandPage(auth: q.auth, command: asked, onOpenPath: opened.add, now: () => DateTime.utc(2026, 11, 2, 12)),
+      ),
+    );
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text("What is Bisi's phone number or email? The invoice goes there."), findsOneWidget);
+    await t.ensureVisible(find.text('Continue in chat'));
+    await t.tap(find.text('Continue in chat'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.answers.last, {'value': 'continue'});
+    expect(opened, [voiceTaskiemChatPath]);
+    // Opened again: where it went on, and the way back to it.
+    expect(find.text('Open the chat'), findsOneWidget);
+    await t.tap(find.text('Open the chat'));
+    expect(opened, [voiceTaskiemChatPath, voiceTaskiemChatPath]);
+    expect(routeOf(voiceTaskiemChatPath).screen, RouteScreen.taskiem);
     await t.pumpWidget(const SizedBox());
     q.dispose();
   });
@@ -1250,7 +1487,7 @@ void main() {
     q.dispose();
   });
 
-  testWidgets('Settings › Voice › Hearing › Languages: each on or off with its state, the one I answer in, voice notes (voice.md §15, V3)', (t) async {
+  testWidgets('Settings › Voice › Hearing › Languages: each on or off with its state, and the one I answer in (voice.md §15, V3; voice notes follow the Voice switch)', (t) async {
     final s = _Server();
     final q = VoiceQueue(_auth(s));
     await t.pumpWidget(
@@ -1278,7 +1515,27 @@ void main() {
   });
   // --- The outbox (docs/spec/voice.md §13; A1, A2) ---
 
-  testWidgets('outbox: 400, 413 and 415 let go; 401, 403, 404, 409, 429 and 5xx kept and sent later; a 401 signs nobody out', (t) async {
+  testWidgets('outbox: a server error on the first stops the rest, so they are read in the order said (VF3)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s), retries: const [Duration(hours: 1)]);
+    s.down = true;
+    await t.runAsync(() async {
+      await q.add(_rec(1), where: 'today', seconds: 3);
+      await q.add(_rec(2), where: 'today', seconds: 3);
+      await q.add(_rec(3), where: 'today', seconds: 3);
+    });
+    final order = [for (final v in q.waiting) v.id];
+    s.down = false;
+    s.refuse.add((500, {'error': 'not now'}));
+    await t.runAsync(q.send);
+    expect(s.sent, isEmpty, reason: 'none sent past the first');
+    expect(q.waitingCount, 3);
+    await t.runAsync(q.send);
+    expect(s.sent, order, reason: 'then all, in the order said');
+    q.dispose();
+  });
+
+  testWidgets('outbox: 400, 413 and 415 kept as refused (never sent again, let go by the person); 401, 403, 404, 409, 429 and 5xx kept and sent later; a 401 signs nobody out', (t) async {
     final s = _Server();
     final a = _auth(s);
     final q = VoiceQueue(a, retries: const [Duration(hours: 1)]);
@@ -1288,7 +1545,11 @@ void main() {
         await q.add(_rec(1), where: 'today', seconds: 3);
       }
     });
-    expect(q.waitingCount, 0, reason: 'refused for good: let go');
+    expect([for (final v in q.waiting) q.refusedForGood(v.id)], [true, true, true], reason: 'refused for good: kept, with why (VF3)');
+    for (final v in [...q.waiting]) {
+      q.letGo(v.id);
+    }
+    expect(q.waitingCount, 0, reason: 'let go by the person');
     for (final status in [401, 403, 404, 409, 429, 500, 503]) {
       s.refuse.add((status, {'error': 'not now'}));
       await t.runAsync(() => q.add(_rec(2), where: 'today', seconds: 3));
@@ -1460,7 +1721,7 @@ void main() {
     }
   });
 
-  test('with no screen open: this business\'s recordings sent, the refused let go, another\'s kept (C3)', () async {
+  test('with no screen open: this business\'s recordings sent, the refused kept with why and not sent again (VF3), another\'s kept (C3)', () async {
     final tmp = Directory.systemTemp.createTempSync('voice');
     LocalStore.enabled = true;
     LocalStore.dataRoot = () async => Directory('${tmp.path}/data');
@@ -1477,10 +1738,46 @@ void main() {
       s.refuse.add((413, {'error': 'too big'}));
       final r = await voiceSendKept(a.transport, st, tenant: mine);
       expect(r, (sent: 1, left: 0));
-      expect(st.voiceWaiting().map((v) => v.id), ['v3'], reason: 'another business\'s waits for it');
+      expect(st.voiceWaiting().map((v) => v.id), ['v1', 'v3'], reason: 'the refused one kept with why; another business\'s waits for it');
+      expect(st.voiceWaiting().first.json['refused'], 'too big');
       s.down = true;
       st.keepVoice((id: 'v4', at: at.add(const Duration(seconds: 3)), json: {'where': 'today', 'seconds': 3, 'tenant': mine}, file: _rec(1)));
       expect(await voiceSendKept(a.transport, st, tenant: mine), (sent: 0, left: 1), reason: 'no network: kept');
+      st.close();
+    } finally {
+      LocalStore.enabled = false;
+      tmp.deleteSync(recursive: true);
+    }
+  });
+
+  test('VF3: the background sender leaves score readings to their own outbox; nothing is recorded for no business while a store is open', () async {
+    final tmp = Directory.systemTemp.createTempSync('voice');
+    LocalStore.enabled = true;
+    LocalStore.dataRoot = () async => Directory('${tmp.path}/data');
+    LocalStore.mediaRoot = () async => Directory('${tmp.path}/media');
+    try {
+      final s = _Server();
+      final a = _auth(s);
+      final mine = a.me?.tenantId?.toString();
+      final st = await LocalStore.open('t_u', MemoryKeyStore());
+      st.keepVoice((id: 'r1', at: DateTime.utc(2026, 12, 5, 9), json: {'where': 'school', 'seconds': 3, 'tenant': mine, 'reading': 'rd-1'}, file: _rec(1)));
+      expect(await voiceSendKept(a.transport, st, tenant: mine), (sent: 0, left: 0));
+      expect(s.sent, isEmpty, reason: 'a score reading is never sent as a voice command');
+      expect(st.voiceWaiting().map((v) => v.id), ['r1'], reason: 'left for its own outbox');
+      // The business not known while a store is open: nothing recorded.
+      final b = _auth(s)..me = null;
+      b.local = st;
+      final q = VoiceQueue(b);
+      expect(q.noBusiness, isTrue);
+      expect(await q.add(_rec(2), where: 'today', seconds: 3), isFalse);
+      expect(st.voiceWaiting().map((v) => v.id), ['r1']);
+      // The business known later (review of VF3): the same queue records
+      // for it, never stuck until a restart.
+      b.me = Me.fromJson({...Fixture('chats').json('/v1/me'), 'tenant_id': 'T1'});
+      expect(q.noBusiness, isFalse);
+      expect(q.tenant, 'T1');
+      expect(await q.add(_rec(3), where: 'today', seconds: 3), isTrue);
+      q.dispose();
       st.close();
     } finally {
       LocalStore.enabled = false;
@@ -1651,6 +1948,38 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(q.waitingCount, 2);
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('VF6: a page opened over Talk ends it, keeping what was said, and closes only the sheet', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    s.down = true;
+    final mic = _LoudMic();
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: Align(
+          alignment: Alignment.bottomCenter,
+          child: VoiceMicButton(queue: q, where: () => 'today', recorder: () => mic),
+        ),
+      ),
+    );
+    await _talk(t);
+    await t.pump(const Duration(milliseconds: 600));
+    mic.levels.add(0.9);
+    await t.pump(const Duration(milliseconds: 1200));
+    expect(find.text('Stops by itself when you stop talking'), findsOneWidget);
+    // A link opens a page over the sheet while it listens.
+    unawaited(Navigator.of(t.element(find.text('Stops by itself when you stop talking'))).push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => const Center(child: Text('Opened over it')))));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(q.waitingCount, 1, reason: 'what was said is kept');
+    expect(find.text('Opened over it'), findsOneWidget, reason: 'the page opened over it stays');
+    expect(find.text('Stops by itself when you stop talking'), findsNothing, reason: 'the sheet is gone');
     await t.pumpWidget(const SizedBox());
     q.dispose();
   });
@@ -1838,7 +2167,7 @@ void main() {
     await t.tap(find.text('Done'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
     await t.pumpAndSettle();
-    expect(find.text('Your answer wasn’t sent'), findsOneWidget);
+    expect(find.textContaining('Your answer wasn’t sent'), findsOneWidget);
     expect(s.answers, isEmpty);
     expect(find.text('Something went wrong. Try again.'), findsNothing, reason: 'the callout says it, no toast on top');
     await t.ensureVisible(find.text('You said'));
@@ -1856,7 +2185,7 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
     await t.pumpAndSettle();
     expect(s.answers, ['by voice']);
-    expect(find.text('Your answer wasn’t sent'), findsNothing);
+    expect(find.textContaining('Your answer wasn’t sent'), findsNothing);
     await t.pump(const Duration(seconds: 10));
     await t.pumpWidget(const SizedBox());
     q.dispose();
@@ -2123,17 +2452,25 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceListPage(queue: q, tab: VoiceTab.phone, now: () => DateTime(2026, 12, 5, 13, 10))));
     await t.pumpAndSettle();
     expect(find.text('Waiting to send (3)'), findsOneWidget);
-    expect(find.textContaining('3 voice notes are safe on this phone'), findsOneWidget);
+    // One row for the three (the review, 22 December 2026), each opened.
+    expect(find.text('3 voice notes to send'), findsOneWidget);
+    expect(find.text('Recorded 13:04 · sent once online'), findsOneWidget);
     expect(find.text('Today’s figures show +3 waiting until they are read.'), findsOneWidget);
     await looks(t, 'voice-waiting');
-    await t.tap(find.text('Try sending now'));
+    await t.tap(find.text('3 voice notes to send'));
+    await t.pumpAndSettle();
+    expect(find.text('Safe on this phone, recorded at the time you said them'), findsOneWidget);
+    expect(find.text('Waiting to send'), findsNWidgets(3), reason: 'each note, with its own time');
+    await t.tapAt(const Offset(10, 10));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Try now'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    expect(find.textContaining('Not sent yet'), findsWidgets);
+    expect(find.text('3 voice notes to send'), findsOneWidget, reason: 'still on the phone');
     s.down = false;
     await t.pump(const Duration(seconds: 6));
     await t.pumpAndSettle();
-    await t.tap(find.text('Try sending now'));
+    await t.tap(find.text('Try now'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
     await t.pumpAndSettle();
     expect(q.waitingCount, 0);
@@ -2142,6 +2479,40 @@ void main() {
     await t.pump(const Duration(seconds: 10));
     await t.pumpWidget(const SizedBox());
     q.dispose();
+  });
+
+  testWidgets('VF6: the list reads itself again once one being read has been read', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s), retries: const [Duration(hours: 1)]);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceListPage(queue: q, tab: VoiceTab.all, now: () => DateTime(2026, 12, 5, 13, 10))));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    int loads() => s.asks.where((a) => a.startsWith('GET /v1/voice/commands') && !a.contains('ids=')).length;
+    await t.runAsync(() => q.add(_rec(1), where: 'today', seconds: 3));
+    expect(q.readingCount, 1);
+    final before = loads();
+    // The follow-up finds it read.
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
+    await t.pump();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(q.readingCount, 0);
+    expect(loads(), greaterThan(before), reason: 'read again: what it came to shows, not "Being read"');
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  test('VF6: recordings left in the temporary folder are swept, nothing else', () async {
+    final tmp = Directory.systemTemp.createTempSync('voicetmp');
+    try {
+      for (final n in ['command-1734567890123.m4a', 'voice-0192e2e0-0000-7000-8000-00000000a0a1.m4a', 'reading-42.m4a', 'photo.jpg', 'command-notes.txt']) {
+        File('${tmp.path}/$n').writeAsStringSync('x');
+      }
+      expect(await voiceSweepTemp(dir: tmp), 3);
+      expect(tmp.listSync().map((f) => f.uri.pathSegments.last).toList()..sort(), ['command-notes.txt', 'photo.jpg']);
+    } finally {
+      tmp.deleteSync(recursive: true);
+    }
   });
 
   testWidgets('Today: "+3 waiting to send" until they are sent (§13)', (t) async {

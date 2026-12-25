@@ -3,6 +3,7 @@
 // words for Taskiem's questions. The phone has
 // the same words (mobile/lib/voice/voice_list.dart, voice_command.dart).
 
+import { naira } from "./invoices";
 import type { CustomerVoiceSettings } from "./customervoice";
 import type { VoiceDelivery } from "./ridervoice";
 
@@ -32,9 +33,17 @@ export interface VoiceCommand {
   links?: VoiceLink[];
   /** What Taskiem asks, when it waits (§25.3): what the question wants,
    * its sentence, and the likely answers as taps. */
-  ask?: "amount" | "customer" | "confirm" | "again" | "words" | "delivery" | "cash";
+  /** What was said went on in the person's chat with Taskiem (VC0). */
+  continued?: "web" | "whatsapp" | "telegram";
+  ask?: "amount" | "customer" | "confirm" | "again" | "words" | "delivery" | "cash" | "which" | "pick" | "chat" | "follow" | "name";
   question?: string;
   choices?: { label: string; value: string }[];
+  /** A payment said: how much it is. */
+  amount_kobo?: number;
+  /** What a payment said still needs, while it is unsorted (§39). */
+  pay_ask?: PayAsk;
+  /** How the payment it made stands now (§38). */
+  payment?: { status: string; amount_kobo: number; expires_at?: string; ran_out: boolean };
   /** The notes an answer came from ("what did Ada say about paying?"). */
   from_notes?: string[];
   /** The note this was made from (Make it into something). */
@@ -60,6 +69,22 @@ export interface VoiceCommand {
   delivery_ref?: string;
 }
 
+/** The one thing a payment or a purchase said still needs; everything else
+ * said is kept (§39). */
+export interface PayAsk {
+  need: "amount" | "bank" | "number";
+  /** Why the number is asked: not 10 digits, its check digit does not fit
+   * the bank, or the bank has no such account. */
+  why?: "digits" | "bank" | "none";
+  category?: string;
+  amount_kobo?: number;
+  number?: string;
+  bank?: string;
+  network?: string;
+  /** Why the last answer could not be prepared, in words. */
+  problem?: string;
+}
+
 export interface VoiceAnswer {
   figure?: string;
   lines?: string[];
@@ -72,11 +97,14 @@ export interface VoiceAnswer {
     | "riders"
     | "bills"
     | "invoices"
+    | "school_students"
     | "school_debtors"
     | "school_student"
+    | "school_clearance"
     | "school_payments"
     | "school_results"
-    | "delivery";
+    | "delivery"
+    | "page";
   /** What the page opens on (V4, §29): "class=<id>", "id=<student>",
    * "tab=to_check", "class=<id>&term=<id>". */
   see_query?: string;
@@ -92,6 +120,9 @@ export interface VoiceReminder {
   /** The children it is about. */
   students?: { name: string; class?: string }[];
   owed_kobo?: number;
+  /** How many families it goes to; the guardian and message are the
+   * first's when several. */
+  families?: number;
   message?: string;
 }
 
@@ -158,6 +189,12 @@ export function voiceSeePath(see: VoiceAnswer["see"], query = "", said = ""): st
       const level = q.get("level");
       return level ? `/schools/debtors?level=${encodeURIComponent(level)}` : "/schools/debtors";
     }
+    case "school_students":
+    case "school_clearance": {
+      const page = see === "school_students" ? "/schools" : "/schools/clearance";
+      const cls = q.get("class");
+      return cls ? `${page}?class=${encodeURIComponent(cls)}` : page;
+    }
     case "school_student": {
       const id = q.get("id");
       return id ? `/schools/students/${encodeURIComponent(id)}` : "/schools";
@@ -174,6 +211,11 @@ export function voiceSeePath(see: VoiceAnswer["see"], query = "", said = ""): st
     case "delivery": {
       const ref = q.get("ref");
       return ref ? `/trade-orders?ref=${encodeURIComponent(ref)}` : "/trade-orders";
+    }
+    case "page": {
+      // A page asked for by name (VT7): one of this app's, nowhere else.
+      const path = q.get("path") ?? "";
+      return /^\/(?![/\\])/.test(path) ? path : "/home";
     }
     case "money":
       return "/money";
@@ -199,6 +241,10 @@ export function voiceSeeWords(see: VoiceAnswer["see"], query = ""): string {
   switch (see) {
     case "school_debtors":
       return "See them in Debtors";
+    case "school_students":
+      return "See the students";
+    case "school_clearance":
+      return "See Clearance";
     case "school_student":
       return "See the student";
     case "school_payments":
@@ -207,6 +253,10 @@ export function voiceSeeWords(see: VoiceAnswer["see"], query = ""): string {
       return new URLSearchParams(query).get("class") ? "Check the class" : "Check the results";
     case "delivery":
       return new URLSearchParams(query).get("ref") ? "See the delivery" : "See your deliveries";
+    case "page": {
+      const name = new URLSearchParams(query).get("name");
+      return name ? `Open ${name}` : "Open it";
+    }
     case "money":
       return "See your money";
     case "invoices":
@@ -237,7 +287,7 @@ export interface VoiceList {
   commands: VoiceCommand[];
   to_sort: number;
   to_sort_by?: Partial<
-    Record<"held" | "ready_to_pay" | "unsorted" | "waiting" | "twice", number>
+    Record<"held" | "to_run" | "ready_to_pay" | "unsorted" | "waiting" | "twice", number>
   >;
   sales_by_voice_today?: number;
 }
@@ -363,6 +413,7 @@ export function voiceSortWords(by: VoiceList["to_sort_by"]): string {
   return [
     n("unsorted") > 0 && `${n("unsorted")} to answer`,
     n("held") > 0 && (n("held") === 1 ? "1 message" : `${n("held")} messages`),
+    n("to_run") > 0 && `${n("to_run")} to run`,
     n("ready_to_pay") > 0 && `${n("ready_to_pay")} to pay`,
     n("waiting") > 0 && `${n("waiting")} waiting for a tap`,
     n("twice") > 0 && `${n("twice")} said twice?`,
@@ -374,6 +425,69 @@ export function voiceSortWords(by: VoiceList["to_sort_by"]): string {
 /** A recording's length: 0:07, 1:02. */
 export const voiceClock = (secs: number) =>
   `${Math.floor(secs / 60)}:${String(Math.max(0, Math.round(secs)) % 60).padStart(2, "0")}`;
+
+/** The accounts or people a payment's question can be answered with by a
+ * tap (never Continue in chat). */
+export const voicePayChoices = (c: Pick<VoiceCommand, "state" | "action" | "choices">) =>
+  c.state === "unsorted" && (c.action?.startsWith("pay.") || c.action === "bills.buy") ? (c.choices ?? []).filter((x) => x.value !== "continue") : [];
+
+/** What a payment said still needs, or undefined. */
+export const payAskOf = (c: Pick<VoiceCommand, "state" | "pay_ask">) => (c.state === "unsorted" ? c.pay_ask : undefined);
+
+/** An account number or a phone as people read one out: 0123 456 784. */
+export const groupedNumber = (d: string) => [d.slice(0, 4), d.slice(4, 7), d.slice(7)].filter(Boolean).join(" ");
+
+/** "BAYO RICE MILLS" as people write it: Bayo Rice Mills. A name with
+ * small letters already is left as it is. */
+export const nameWritten = (n: string) => (n !== n.toUpperCase() ? n : n.toLowerCase().replace(/(^|[\s\-(])([^\s(])/g, (_, a: string, b: string) => a + b.toUpperCase()));
+
+/** What a purchase's number is; undefined for an account's. */
+export const buyNumberName = (category?: string) =>
+  category ? (({ electricity: "meter number", tv: "smartcard number" } as Record<string, string>)[category] ?? "phone number") : undefined;
+
+/** What is wrong with a number typed, before it is sent; undefined when
+ * nothing is. */
+export function numberProblem(d: string, category?: string): string | undefined {
+  const what = buyNumberName(category);
+  if (!what) return d.length === 10 ? undefined : `That is ${d.length} digits. Account numbers have 10.`;
+  if (what === "phone number") return d.length === 11 ? undefined : `That is ${d.length} digits. Phone numbers have 11.`;
+  return d.length >= 8 ? undefined : `That is ${d.length} digits. Type the whole ${what}.`;
+}
+
+/** The question's title, the line under it and why, in words. */
+export function payAskWords(a: PayAsk): { title: string; sub: string; why: string } {
+  const amount = a.amount_kobo ? naira(a.amount_kobo) : "";
+  const number = a.number ?? "";
+  const bank = a.bank ?? "";
+  if (a.need === "amount") return { title: `How much${a.category === "airtime" || a.category === "electricity" ? ` ${a.category}` : ""}?`, sub: "", why: "" };
+  if (a.need === "bank") return { title: "Which bank?", sub: amount ? `${amount} to ${groupedNumber(number)}` : groupedNumber(number), why: "" };
+  const what = buyNumberName(a.category);
+  if (what) return { title: number ? `Check the ${what}` : `Which ${what}?`, sub: [amount, a.network, a.category === "tv" ? "TV" : a.category].filter(Boolean).join(" ").replace(/^[a-z]/, (l) => l.toUpperCase()), why: "" };
+  const sub = [amount, bank].filter(Boolean).join(" · ");
+  const n = number.length;
+  switch (a.why) {
+    case "digits":
+      return { title: n === 9 ? "A digit is missing" : n < 10 ? "Some digits are missing" : "Check the number", sub, why: `I heard ${n} digits. Account numbers have 10.` };
+    case "bank":
+      return { title: "Check the number", sub, why: `This is not ${/^[AEIO]/.test(bank) ? "an" : "a"} ${bank} number. One digit may be wrong.` };
+    case "none":
+      return { title: "Check the number", sub, why: `${bank} has no account with this number. One digit may be wrong.` };
+    default:
+      return { title: "Which account number?", sub, why: "" };
+  }
+}
+
+/** Whether what was said is a payment to go on with now: ready to pay, or
+ * only asking for one thing (which account, how much, which bank, a number
+ * misheard). */
+export const voicePayOpens = (c: VoiceCommand) =>
+  c.can_sort !== false && (c.parts ?? 1) === 1 && ((c.state === "ready_to_pay" && !!c.made_id) || voicePayChoices(c).length > 0 || !!payAskOf(c));
+
+/** How long after it was said a payment may open its dialog by itself. */
+export const VOICE_JUST_SAID_MS = 30_000;
+
+/** Said after its hour: prepared again, not paid. */
+export const voicePayRanOut = (c: Pick<VoiceCommand, "state" | "payment">) => c.state === "ready_to_pay" && c.payment?.ran_out === true;
 
 /** What a just-read command shows in the quiet line: its line, or what
  * waits, with where to go. */
@@ -390,6 +504,11 @@ export function voiceNotice(c: VoiceCommand): {
       kind: "info",
       linkText: "Answer",
     };
+  if (c.state === "ready_to_pay" && c.line) {
+    // Its first line: "Ready to pay ₦2,000 to Mum", "Ready to buy …".
+    const [first = ""] = c.line.split("\n");
+    return { text: /^ready to /i.test(first) ? first : `Ready to pay ${first}`, kind: "info", linkText: "Pay" };
+  }
   if (toSort(c)) {
     const text = c.reason || voiceTitle(c);
     return {
@@ -667,10 +786,11 @@ export function voiceLinesFor(cs: VoiceCommand[], at: number): VoiceLine[] {
       text: several
         ? `From one voice note, ${voicePartWords(c) || `${c.part ?? 1} of ${cs.length}`}: ${n.text}`
         : n.text,
-      link: c.answer?.see?.startsWith("school_")
+      link:
+        c.answer?.see?.startsWith("school_") || c.answer?.see === "page"
         ? {
             to: voiceSeePath(c.answer.see, c.answer.see_query, c.words),
-            text: c.answer.see === "school_results" ? "Check" : "See",
+            text: c.answer.see === "school_results" ? "Check" : c.answer.see === "page" ? "Open" : "See",
           }
         : { to: `/voice/${c.id}`, text: n.linkText },
       undo:
@@ -741,4 +861,10 @@ export function withVoiceLines(
     out.splice(i, 1);
   }
   return out;
+}
+
+/** The words of a held command's two buttons (VC5): a run of an
+ * automation waits for Run, a message for Send. */
+export function heldWords(c: Pick<VoiceCommand, "action">): { go: string; stop: string } {
+  return c.action === "auto.run" ? { go: "Run", stop: "Don't run" } : { go: "Send", stop: "Don't send" };
 }

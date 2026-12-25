@@ -102,7 +102,11 @@ class _FiltersSheetState extends State<_FiltersSheet> {
 /// is given (it puts back everything: the words and the area too where the
 /// page has them). Drawn in the app's own look wherever it is.
 class TkFilterBar extends StatelessWidget {
-  const TkFilterBar({super.key, required this.chosen, required this.onOpen, required this.onRemove, this.onClear, this.padding = EdgeInsets.zero, this.allWords = 'all categories'});
+  const TkFilterBar({super.key, required this.chosen, required this.onOpen, required this.onRemove, this.onClear, this.padding = EdgeInsets.zero, this.allWords = 'all categories', this.button = true});
+
+  /// False where the page draws its Filters chip itself, beside its other
+  /// chips (Transactions): the bar is then Clear and the filters on.
+  final bool button;
 
   /// What "Filters" is said as when none is on ("Filters: all categories").
   final String allWords;
@@ -123,9 +127,9 @@ class TkFilterBar extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            if (button || onClear != null) Row(
               children: [
-                TkSmallButton(label: 'Filters', icon: 'b-filter', badge: n, raised: true, semantics: n == 0 ? 'Filters: $allWords' : 'Filters, $n on', onPressed: onOpen),
+                if (button) TkSmallButton(label: 'Filters', icon: 'b-filter', badge: n, raised: true, semantics: n == 0 ? 'Filters: $allWords' : 'Filters, $n on', onPressed: onOpen),
                 const Spacer(),
                 if (onClear != null)
                   Semantics(
@@ -202,7 +206,7 @@ class TkFilterChip extends StatelessWidget {
 /// out, a status), as pills that wrap onto more lines rather than scroll:
 /// the one chosen pine (lime in the dark), the rest soft.
 class TkChoiceChips<T> extends StatelessWidget {
-  const TkChoiceChips({super.key, required this.label, required this.chips, required this.on, required this.onPick, this.off = const {}});
+  const TkChoiceChips({super.key, required this.label, required this.chips, required this.on, required this.onPick, this.off = const {}, this.ons});
 
   /// What a screen reader hears the group as.
   final String label;
@@ -210,9 +214,15 @@ class TkChoiceChips<T> extends StatelessWidget {
   final T on;
   final ValueChanged<T> onPick;
 
+  /// Several chosen at once (a dish's extras), in place of [on]: a tap
+  /// picks or unpicks one.
+  final Set<T>? ons;
+
   /// Choices that cannot be picked now (a size sold out), with why: drawn
   /// quiet, said as not enabled with the reason as a hint.
   final Map<T, String> off;
+
+  bool _is(T v) => ons?.contains(v) ?? v == on;
 
   @override
   Widget build(BuildContext context) {
@@ -229,7 +239,7 @@ class TkChoiceChips<T> extends StatelessWidget {
             TapArea(
               child: Semantics(
                 button: true,
-                selected: v == on,
+                selected: _is(v),
                 enabled: !off.containsKey(v),
                 label: words,
                 hint: off[v],
@@ -241,11 +251,8 @@ class TkChoiceChips<T> extends StatelessWidget {
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 36),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(color: v == on ? t.primary : t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                    child: Text(
-                      words,
-                      style: tkText(size: 13.5, weight: 600, lineHeight: 1.2, color: v == on ? t.primaryText : (off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : t.text)),
-                    ),
+                    decoration: BoxDecoration(color: _is(v) ? t.primary : t.tkSoft, borderRadius: BorderRadius.circular(999)),
+                    child: Text(words, style: tkText(size: 13.5, weight: 600, lineHeight: 1.2, color: _is(v) ? t.primaryText : (off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : t.text))),
                   ),
                 ),
               ),

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -69,5 +70,72 @@ func TestPublicSubmit(t *testing.T) {
 	}
 	if _, ok, err := status(ctx, "AD-AAAAAD", storefront.StatusHash("another key")); err != nil || ok {
 		t.Fatalf("a wrong key: %v %v", ok, err)
+	}
+}
+
+// TestPublicOrderReceipt: an order's status page reads its lines, how it
+// is had and its pickup place, by the reference and its key's hash only;
+// nothing of the customer (shopping plan P5).
+func TestPublicOrderReceipt(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	tn := d.SeedTenant(t, nil)
+	sf, place := uuid.New(), uuid.New()
+	hash := storefront.StatusHash("the key")
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO storefronts (id, tenant_id, slug, status, created_by) VALUES ($2, $1, 'ada-kitchen', 'published', 'user:ada')`, []any{tn.ID, sf}},
+		{`INSERT INTO business_places (id, tenant_id, name, address, pickup) VALUES ($2, $1, 'Lekki shop', '14 Admiralty Way', true)`, []any{tn.ID, place}},
+		{`INSERT INTO storefront_orders (id, tenant_id, storefront_id, kind, reference, status_hash, status, customer, subject_id, total_kobo, payment, basket, fulfilment, place_id)
+			VALUES (gen_random_uuid(), $1, $2, 'order', 'AD-RCPT01', $4, 'received', '{"name":"sealed"}', 'x', 700000, 'none',
+			'[{"id":"2","name":"Puff-puff","quantity":2,"price_kobo":350000,"line_kobo":700000}]', 'pickup', $3)`, []any{tn.ID, sf, place, hash}},
+	} {
+		if _, err := d.Admin.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := publicweb.DBOrderReceipt(d.PublicPool(t, 2))
+	r, ok, err := read(ctx, "AD-RCPT01", hash)
+	if err != nil || !ok || len(r.Basket) != 1 || r.Basket[0].Name != "Puff-puff" || r.Basket[0].Quantity != 2 || r.Fulfilment != "pickup" ||
+		r.PlaceName != "Lekki shop" || r.PlaceAddress != "14 Admiralty Way" || r.DeliveryKobo != nil || r.FrontSlug != "" {
+		t.Fatalf("receipt: %+v %v %v", r, ok, err)
+	}
+	if _, ok, err := read(ctx, "AD-RCPT01", storefront.StatusHash("another key")); err != nil || ok {
+		t.Fatalf("a wrong key: %v %v", ok, err)
+	}
+	if r.Starts != nil || r.Tickets != nil {
+		t.Fatalf("an order holds no time: %+v", r)
+	}
+
+	// A paid ticket order: its start and its codes, a seat each, with the
+	// line's event and whether it was let in (shopping plan P6d).
+	starts := time.Date(2027, 1, 9, 18, 0, 0, 0, time.UTC)
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO storefront_orders (id, tenant_id, storefront_id, kind, reference, status_hash, status, customer, subject_id, total_kobo, payment, basket, starts_at, paid_at)
+			VALUES (gen_random_uuid(), $1, $2, 'tickets', 'AD-TICK01', $3, 'received', '{"name":"sealed"}', 'x', 1000000, 'at_order',
+			'[{"id":"1","name":"Concert","quantity":2,"price_kobo":500000,"line_kobo":1000000}]', $4, now())`, []any{tn.ID, sf, hash, starts}},
+		{`INSERT INTO storefront_tickets (id, tenant_id, storefront_id, reference, seat, code, item_id, checked_in_at) VALUES
+			(gen_random_uuid(), $1, $2, 'AD-TICK01', 1, 'AD-TICK01-1', '1', now()), (gen_random_uuid(), $1, $2, 'AD-TICK01', 2, 'AD-TICK01-2', '1', NULL)`, []any{tn.ID, sf}},
+	} {
+		if _, err := d.Admin.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, ok, err = read(ctx, "AD-TICK01", hash)
+	if err != nil || !ok || r.Starts == nil || !r.Starts.Equal(starts) || len(r.Tickets) != 2 || r.Tickets[0].Code != "AD-TICK01-1" || !r.Tickets[0].In ||
+		r.Tickets[1].In || r.Tickets[1].ItemID != "1" {
+		t.Fatalf("tickets: %+v %v %v", r, ok, err)
+	}
+	// Refunded, its codes are not shown.
+	if _, err := d.Admin.Exec(ctx, `UPDATE storefront_orders SET status = 'refunded' WHERE reference = 'AD-TICK01'`); err != nil {
+		t.Fatal(err)
+	}
+	if r, _, err = read(ctx, "AD-TICK01", hash); err != nil || r.Tickets != nil {
+		t.Fatalf("a refunded order's codes: %+v %v", r, err)
 	}
 }

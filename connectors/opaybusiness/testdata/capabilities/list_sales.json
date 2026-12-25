@@ -1,0 +1,74 @@
+{
+  "capability": "list_sales",
+  "credentials": {
+    "client_auth_key": "00000000000000000000000000000000",
+    "head_merchant_id": "256622040884147",
+    "merchant_private_key": "MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAOHcirMqelFCxI/VOzlzC+UXo6lUI/ex5muIK+9DqpUjLDGQviBkwVv8avERjNVQPZ4QMBs+SSxwMeWCqmajWBrRLbK2ognO5nPlqm1SIKbu0zwTq+wT7yc8pxv1efKBUJLn1oBQFhaja2QVTiD5m8gYhHmsmojug0/4ZYGMWCERAgMBAAECgYAznVt5/cFVrCkwyHUgGBU2DZyqT87nZjmGxefqZf+H1PGewxnb28KfU5QZ0p2pSszGACOKOkXtGJeigCWSTo5Nppbhq0tU9rgD9WIvGd227AaEYLxln6yl6jWDiUiFOqptYpL7uJo/CZ8iwxXFo8QzaagVDHN8kPJGjhqu/iUANQJBAPoGN7H6G8WmP2W8G6jidInAnLiBwcY0IniYvYhialrh3C4LjA1ac8/ZfzUatFaY1symiet0KfG1gafb9bHEQk0CQQDnQnu6lBa77QxPqEwP7usKIkb2ioasgenBvtjm8IZoYA42ehGLR/ofnDHVfuZPO2pRgOUb8aJSqUt+gEEnxlPVAkAa0cvrpX6RJxIp4ZG9/fyuQiENka2tiy4fbZL3LEdoVE4ACnENhaRiqVwB4Elz+JUiAsNMpHtTWDr+PJQQa5MJAkBrpztJw55BpTvR6RpfYGzxrrsyEZJXw7I5isoV12n6NJzpJzH7kGoTRPa91/EGeTYo8sO0mmth54VJQhMSnPRxAkEAhH4orN2FWBPrIozas2MpBFZ6h0iCA0zVi42HlshIIbfHRukVOeV6wQpptlBX4mV+G44pUwj/8CbaLdjCDFWwTw==",
+    "opay_public_key": "-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC8tgZbixPCKxs6B29TqMspND4z\nrUinLQmhfZZG4nALHrHWtFNO4yCk/QkqNGCeo/VcmEzG15eeR6YJd1doVbGnFu0s\nY3sJ4+TzAjg5u8whytLn23oaphjbkR/DGA5C0Hsy89Mrb6gqLsnWtZkvsWLYgnoX\n2RhrxM8Tz4SD9myyvQIDAQAB\n-----END PUBLIC KEY-----\n"
+  },
+  "exchanges": [
+    {
+      "name": "the terminal's account",
+      "request": {
+        "method": "POST",
+        "path": "/openApi/tn/queryBySn"
+      },
+      "response": {
+        "body": {
+          "code": "00000",
+          "data": "IzF0FCkKb8RYj3vOYp1o8BYqwFjC9eGOgRe7ICSmGdDfwnrOz2cp8TFbZWiA4IrlkMxqaH/+M50cXNolBnj/thPwO6zIomULOjLAPapCiKpYlFx7ne5FsTOtwDYZsZZhelf6UsLulsz5cxdcyeWdwzK4ZeX+jXPRTQJnL5Sqit0=",
+          "message": "SUCCESSFUL",
+          "sign": "siVOoN7FtFnAN/BMuTctVqddrd1EBgIP4qeNZ28dQDoG7s5rK9/wh0soix9it0rnzruslylDW+Zjrf9Nd0RVjjcWtfF32Yu2ioMmM8fGepfG++obg2T8h/VteWUlsFPdjfcz9hMg27+xbqeTPmjxwvCQ3w1TuBPaQbrV3F8igjo=",
+          "timestamp": "1692860400000"
+        },
+        "status": 200
+      }
+    },
+    {
+      "name": "its records",
+      "request": {
+        "method": "POST",
+        "path": "/openApi/tn/queryTransactionRecords"
+      },
+      "response": {
+        "body": {
+          "code": "00000",
+          "data": "fDAfY7hN6dkazNUlkhv6ZmUREEFOIQutRbNDFKmPOCmZ/Oq8YK3i85g/v5hBj9/kIJrljV52kgUyCHZBnq65yDO/PNrRc3S4OyUox2Q/0ripmCMjKno/9brCtIAWDcQvaSVad3IzExX2e/PuvPUzFqo3h8puFj7IMyn1eeh+BFcAiZqwR5oJVFyzi16n93PaRjpHB62Wp5wrTUvzCXyuydnrTaSeWIRUe/Zaf34fHJQv+BlYfgKnChdau+Vs7wpMN79l578NtQTnoTCB066c8xRnOAM0icWJ7muuwH15S0WoFkSpud5WIRpaCkHfy1vINFh2huCa7mI67TO8o5wy7h4evtR6ZoVcRG1sfg2Ns92vwJUjxKWDBtkCvieBKarJJ8ng+pvyCE+i7E3o+WJuDnR1Ey2ZxpyUlDkmWhf3ROzOYdOxjg0HjYXj2uJc36dV221p2QMgHK1E942nWqkBAFRVL3tHi5NDvxvNr8grTSvWOlujke33glNpW+cPo0IBAjeMDW1pnr4fA2tDucKQu33TxSZkYNk3F3N26tiY0RtgE2g/qvqu2MvgUFISfo3QqzedilgnM8/QqLIvxOQ32Y7dsADOC+z/v/HzXMD7NIsP/OmxHeZPOdEdoqUHFB+mfAlAQZz3asLd/d33y8D/xAwBcb2HJg76oWySPoP/5GdBt9ONngB9J3arBw6RABo4AiZb8lmor4yMMtMlOX6AdgyrnalPHtBw8jVwo65TYBxz+kFKxL/RQP0+3C/7x8u2q6PAlRMylhnGmhzsMee/oYX7C0BZKe6Fa62VvtNL+ng4O7XKRaYbSeyMFBkskizrl4Yd0O6ihZE2O+0cE57DbQ==",
+          "message": "SUCCESSFUL",
+          "sign": "jScgm2omYpxiEu7U4lNLnfdA1nLm9nfZ8/mWQiQLzOkKbhkRn3n/ERA6EcowXc+XqwrNMr7uozpeJ5mZYGVMxrhrTay2CskZ1ERxESVvXxknhax0RxrKP0RAxQ8zpr7Ke10HhDPqnOnu9Y/vYYErz/Rw1YWzA+vymjbXgokiZqg=",
+          "timestamp": "1692860400000"
+        },
+        "status": 200
+      }
+    }
+  ],
+  "expect": {
+    "sales": [
+      {
+        "amount_kobo": 30000,
+        "fee_kobo": 150,
+        "method": "card",
+        "occurred_at": "2023-08-23T06:59:10Z",
+        "payer_name": "LUJUN SUN",
+        "reference": "2334345345345245",
+        "settled_kobo": 29850,
+        "status": "approved",
+        "terminal": "POS-SN-001"
+      },
+      {
+        "amount_kobo": 100029,
+        "method": "transfer",
+        "occurred_at": "2023-08-23T07:15:50Z",
+        "reference": "20220704741380171865833499",
+        "status": "approved"
+      }
+    ],
+    "truncated": false
+  },
+  "input": {
+    "since": "2023-08-22T23:30:00Z",
+    "terminal": "POS-SN-001",
+    "until": "2023-08-24T06:00:00Z"
+  },
+  "name": "a terminal's sales, as the notifications would say them; the throwaway keys are this file's own"
+}

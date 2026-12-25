@@ -339,7 +339,10 @@ class TkLink extends StatelessWidget {
 /// button (`TkCta`); its other actions are these (Say, Order them, Count
 /// the shelf).
 class TkTextButton extends StatelessWidget {
-  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false, this.lines = 1, this.align = TextAlign.center});
+  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false, this.quiet = false, this.lines = 1, this.align = TextAlign.center});
+
+  /// Grey words: an answer that is not the way forward (a form's Can't).
+  final bool quiet;
 
   /// Red words, for what removes or ends something (Remove, Unlink).
   final bool danger;
@@ -358,7 +361,7 @@ class TkTextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final ink = danger ? t.danger : TkLook.of(context).accent;
+    final ink = danger ? t.danger : (quiet ? t.text : TkLook.of(context).accent);
     return TapArea(
       child: Semantics(
         button: true,
@@ -387,6 +390,45 @@ class TkTextButton extends StatelessWidget {
 
 /// Up and down at a row's end, to put a list in order (Places' Reorder):
 /// two grey line arrows of 48 px each, the one that cannot move off
+
+/// Add one of a thing to a list (New order's products): a round with a
+/// green + and a green ring, 48 px to press, said "Add Eggs". Off, faint.
+class TkAddRound extends StatelessWidget {
+  const TkAddRound({super.key, required this.semantics, this.onPressed});
+  final String semantics;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final ink = onPressed == null ? look.line : look.accent;
+    return TapArea(child: Semantics(
+      button: true,
+      container: true,
+      enabled: onPressed != null,
+      label: semantics,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: TkPress(
+        onTap: onPressed,
+        scale: 0.92,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: ink, width: 1.5)),
+              child: Center(child: TkIcon('b-plus', size: 18, color: ink)),
+            ),
+          ),
+        ),
+      ),
+    ));
+  }
+}
+
 /// (faint), each said with [what] ("Move Lekki shop up").
 class TkUpDown extends StatelessWidget {
   const TkUpDown({super.key, required this.what, this.onUp, this.onDown});

@@ -33,7 +33,7 @@ var (
 	billLongDigits = regexp.MustCompile(`\+?\d[\d\s-]{7,18}\d`)
 	billDiscos     = regexp.MustCompile(`(?i)\b(ikeja|eko|abuja|ibadan|enugu|kano|jos|kaduna|benin|yola|port\s+harcourt|aba)\b`)
 	billTVName     = regexp.MustCompile(`(?i)\b(dstv|gotv|startimes|showmax)\b`)
-	billProductAt  = regexp.MustCompile(`(?i)\b(?:dstv|gotv|startimes|showmax)\s+([a-z][a-z +]*?)\s*(?:\bfor\b|\bto\b|\bon\b|@|\d|$)`)
+	billProductAt  = regexp.MustCompile(`(?i)\b(?:dstv|gotv|startimes|showmax)\s+([a-z][a-z +]*?)\s*(?:\bfor\b|\bto\b|\bon\b|@|\d|[,;.]|$)`)
 )
 
 // billAsk is what the words ask to buy.
@@ -87,6 +87,13 @@ func readBillWords(text string) (billAsk, bool) {
 	if at := billAt.FindString(t); at != "" {
 		a.To = at
 	} else if d := billLongDigits.FindString(t); d != "" {
+		// "meter 45012345678 5000": the number is the long one of the two.
+		for _, g := range strings.Fields(d) {
+			if len(digitsOf(g)) >= 10 {
+				d = g
+				break
+			}
+		}
 		number = d
 		a.To = strings.TrimSpace(d)
 	} else {
@@ -94,7 +101,7 @@ func readBillWords(text string) (billAsk, bool) {
 	}
 	if a.Category == "electricity" {
 		rest := strings.Replace(t, number, " ", 1)
-		for _, tok := range strings.Fields(rest) {
+		for _, tok := range strings.Fields(wholeFigures(rest)) {
 			if strings.HasPrefix(tok, "@") {
 				continue
 			}
@@ -190,7 +197,7 @@ func (s *Server) sayBillPrepared(ctx context.Context, c *chat, in billIn) error 
 	x, err := s.prepareBill(ctx, c.tenant.ID, c.p.UserID, in, c.p.Actor())
 	var pr payRefused
 	if errors.As(err, &pr) {
-		return c.say(ctx, s, s.billAskWords(c, in, pr))
+		return s.sayBillAsk(ctx, c, in, pr)
 	}
 	if err != nil {
 		return err
@@ -212,31 +219,70 @@ func (s *Server) sayBillPrepared(ctx context.Context, c *chat, in billIn) error 
 	return s.waOfferPayPin(ctx, c, x)
 }
 
-// billAskWords say what a purchase misses (which company, which plan or
-// bouquet, how much) with the choices, or why it was not prepared.
-func (s *Server) billAskWords(c *chat, in billIn, pr payRefused) string {
-	var names []string
+// sayBillAsk asks for what a purchase misses (which company, which plan or
+// bouquet, how much) with the choices as taps, the rest kept (pay_ask.go);
+// or says why it was not prepared.
+func (s *Server) sayBillAsk(ctx context.Context, c *chat, in billIn, pr payRefused) error {
+	number, _ := billNumber(in.Customer)
+	network := in.Provider
+	if in.Category == "airtime" && network == "" {
+		network = saved.Network(number)
+	}
+	buy := in
+	p := payAsk{Category: in.Category, AmountKobo: in.AmountKobo, Number: number, Network: network, Buy: &buy, BuyTitle: in.title, BuySmart: in.smart}
 	switch v := pr.options.(type) {
 	case []biller:
 		for _, b := range v {
-			names = append(names, b.short())
+			p.Choices, p.IDs = append(p.Choices, VoiceChoice{Label: b.short(), Value: b.short()}), append(p.IDs, b.ID)
 		}
 	case []billProduct:
-		for _, p := range v {
-			name := p.Name
-			if p.AmountKobo > 0 {
-				name += " " + invoicing.Naira(p.AmountKobo)
+		for _, x := range v {
+			label := x.Name
+			if x.AmountKobo > 0 {
+				label += " " + invoicing.Naira(x.AmountKobo)
 			}
-			names = append(names, name)
+			p.Choices, p.IDs = append(p.Choices, VoiceChoice{Label: label, Value: x.Name}), append(p.IDs, x.Code)
 		}
 	}
 	switch pr.code {
 	case "which_biller", "which_product":
-		return c.t("wa.bill.which", "question", pr.msg, "choices", strings.Join(names, "; "))
+		p.Need, p.Biller, p.ID = payNeedChoice, pr.code == "which_biller", newAsk()
+		var names []string
+		for _, ch := range p.Choices {
+			names = append(names, ch.Label)
+		}
+		p.Question = c.t("wa.bill.which", "question", pr.msg, "choices", strings.Join(names, "; "))
+		// Said by voice: asked with a tap each.
+		if len(p.Choices) == 0 || voiceAsk(c, voiceQuestion{ask: "pick", text: pr.msg, choices: p.Choices, pay: &p}) {
+			return c.say(ctx, s, p.Question)
+		}
+		if err := s.saveSession(ctx, c, stateCollecting, chatData{PayAsk: &p}, waPendingTTL); err != nil {
+			return err
+		}
+		return s.sayTaps(ctx, c, p.Question, p.ID, p.Choices)
 	case "amount":
-		return c.t("wa.bill.how_much", "what", billWhatShort(in.Category))
+		if in.AmountKobo <= 0 {
+			p.Need = payNeedAmount
+			return s.askPay(ctx, c, p)
+		}
+	case "amount_range", "whole_naira", "short":
+		// Not that much: how much instead, with why. Short of money when
+		// first said is only said so.
+		if pr.code != "short" || in.asked {
+			p.Need, p.Problem, p.AmountKobo, buy.AmountKobo = payNeedAmount, pr.msg, 0, 0
+			return s.askPay(ctx, c, p)
+		}
+	case "phone_number", "customer", "invalid_customer":
+		// A number typed or said that is not whole, or not the company's.
+		if in.title == "" {
+			p.Need, p.Problem = payNeedNumber, pr.msg
+			if p.Number == "" {
+				p.Number = digitsOf(in.Customer)
+			}
+			return s.askPay(ctx, c, p)
+		}
 	}
-	return c.t("wa.pay.not", "reason", pr.msg)
+	return c.say(ctx, s, c.t("wa.pay.not", "reason", pr.msg))
 }
 
 // billWho is who a purchase is for, as its words say it: the saved

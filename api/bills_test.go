@@ -63,7 +63,7 @@ func TestBillsMirrored(t *testing.T) {
 		w.srv.WaitBackground()
 	}
 	draft := map[string]any{"customer": map[string]any{"name": "Ada's Kitchen", "key": "link:" + buyerID},
-		"lines": []map[string]any{{"description": "Rice, 50kg", "quantity": 5, "unit_kobo": 8500000}}, "due_on": "2099-01-31"}
+		"lines": []map[string]any{{"description": "Rice, 50kg", "quantity": 5, "unit_kobo": 8500000}}, "due_on": "2099-01-31", "due_time": "17:00"}
 	x := seller.must(201, "POST", "/v1/invoices", draft, "Idempotency-Key", "b-1")
 	tick(0) // a draft is not a bill
 	before := len(w.graph.Sent(buyerOn))
@@ -76,7 +76,7 @@ func TestBillsMirrored(t *testing.T) {
 	}
 	b := bills[0].(map[string]any)
 	if b["reference"] != x["number"] || b["supplier_name"] != "Dangote Stores" || b["amount_kobo"] != float64(42500000) || b["due_kobo"] != float64(42500000) ||
-		b["status"] != "open" || b["due_on"] != "2099-01-31" || b["supplier"] != sellerID ||
+		b["status"] != "open" || b["due_on"] != "2099-01-31" || b["due_time"] != "17:00" || b["supplier"] != sellerID ||
 		b["pay_account_number"] != "8800000001" || b["pay_bank_name"] != "Wema Bank" || !strings.Contains(b["pay_link"].(string), "/i/") {
 		t.Fatalf("the bill: %v", b)
 	}
@@ -88,7 +88,7 @@ func TestBillsMirrored(t *testing.T) {
 		t.Errorf("the buyer told: %+v", told)
 	}
 	// In chat: the bills to pay, and one bill.
-	if r := w.say(t, buyerOn, "bills"); !strings.Contains(r, "• "+x["number"].(string)+" from Dangote Stores: ₦425,000 Due 31 Jan 2099.") || !strings.Contains(r, "In all: ₦425,000") {
+	if r := w.say(t, buyerOn, "bills"); !strings.Contains(r, "• "+x["number"].(string)+" from Dangote Stores: ₦425,000 Due 31 Jan 2099, 5:00 pm.") || !strings.Contains(r, "In all: ₦425,000") {
 		t.Errorf("bills: %q", r)
 	}
 	if r := w.say(t, buyerOn, "bill "+strings.ToLower(x["number"].(string))); !strings.Contains(r, "*"+x["number"].(string)+"* from *Dangote Stores*: to pay") ||

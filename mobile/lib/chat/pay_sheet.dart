@@ -38,6 +38,7 @@ import 'chats.dart' show ChatAvatar;
 import 'deal.dart' show dealKobo;
 import '../kit/list.dart' show TkEmpty, TkSearchBox;
 import '../kit/page.dart' show TkPageScreen;
+import 'pay_diary.dart' show bankNameCase;
 import 'pay_chip.dart' show askToSave, payFromReading;
 import 'pay_confirm.dart';
 import 'pin_pad.dart' show askPin, openPinSettings;
@@ -81,6 +82,10 @@ String purposeWords(Payment p) {
   'reversed' => (words: 'Came back', tone: CardTone.danger),
   _ => (words: status, tone: CardTone.plain),
 };
+
+/// A payment's status as its page and the list say it: one said by voice
+/// and not paid within its hour ran out (docs/spec/voice.md §38).
+({String words, CardTone tone}) paymentState(Payment p) => p.ranOut == true && p.status == 'prepared' ? (words: 'Ran out', tone: CardTone.plain) : paymentStatus(p.status);
 
 int? _koboOf(Object? v) => v is num ? v.toInt() : null;
 
@@ -1362,7 +1367,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
     final look = TkLook.of(context);
     final p = _p;
     final prepared = p.status == 'prepared';
-    final status = paymentStatus(p.status);
+    final status = paymentState(p);
+    final ranOut = prepared && p.ranOut == true;
     final amount = naira(p.amountKobo);
     final fee = p.feeKobo is num ? (p.feeKobo as num).toInt() : null;
     final reason = p.reason is String ? p.reason as String : '';
@@ -1486,7 +1492,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkCta(label: _busy ? 'Paying…' : (again ? 'Pay again $amount' : 'Pay $amount'), icon: _c.actionIcon, onTap: !_working && _c.ready ? _pay : null),
+              if (ranOut) TkCta(label: _busy ? 'Preparing…' : 'Prepare it again', waits: false, onTap: _busy ? null : _tryAgain)
+              else TkCta(label: _busy ? 'Paying…' : (again ? 'Pay again $amount' : 'Pay $amount'), icon: _c.actionIcon, onTap: !_working && _c.ready ? _pay : null),
               if (widget.onBack == null) Center(child: TkTextButton(label: bill ? 'Cancel this purchase' : 'Cancel this payment', danger: true, onTap: _busy ? null : _cancel)),
             ],
           ),
@@ -1495,10 +1502,11 @@ class _PaymentSheetState extends State<PaymentSheet> {
             // From a Smarto: the account it took, and Change (§6.3).
             if (p.smart != null && !bill) _smartLine(p.smart!, p),
             details,
+            if (ranOut) _warn('b-clock', look.orangeInk, 'This payment ran out: a payment you say waits 1 hour. Nothing was sent.'),
             ...warnings,
             // How it is confirmed: why the passkey, the other ways (the
             // PIN itself on its own sheet).
-            ..._c.parts(context, onTurnOnFingerprint: _working ? null : _fingerprintOn),
+            if (!ranOut) ..._c.parts(context, onTurnOnFingerprint: _working ? null : _fingerprintOn),
             // A purchase tells no one and is saved as nothing: its receipt
             // is shared once it is paid.
             // What a payment from the wallet pays is told by Taskiem
@@ -1582,7 +1590,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
           const SizedBox(height: 4),
           FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30))),
           const SizedBox(height: 6),
-          Text('to $name · ${p.bankName}', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.35, color: t.muted)),
+          // The bank's capitals said as a name ("Chidi Okeke"), as Payroll's.
+          Text('to ${bankNameCase(name)} · ${p.bankName}', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.35, color: t.muted)),
           if (note.isNotEmpty) Text(note, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
         ],
       ),

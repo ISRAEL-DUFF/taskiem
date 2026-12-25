@@ -6,6 +6,9 @@ The founder: "Why does all money received into the business wallet or bank accou
 
 Builds on: [invoices and the money log](invoices-and-money-log.md) (§8 matching, §9 leaks), [matching](../matching.md), [leaks](../leaks.md), [the money log](../money-log.md), [money reports](../money-reports.md), [the Transactions page](transactions-page.md), [iswallet account numbers](iswallet-account-numbers.md) (the business's own number), [Money on You](personal-money.md) (wallet to wallet), [what a business buys](what-a-business-buys.md) (labels for money out), [schools](schools.md) (§7.5, the bursar's To match).
 
+
+**Since 24 December 2026** there is a seventh reason, **A payout of our sales** (`settlement`): *POS settlement*, given below as an example of Other, is now that reason when Taskiem has the sales it could be of ([matching](../matching.md#money-that-is-not-for-an-invoice), [reconciliation R0](reconciliation-plan.md#r0-make-todays-figures-right)).
+
 ## 1. Summary
 
 - **Say what it was.** Any money in that is not counted towards an invoice, an order or a sale can be marked **Not for an invoice**, with one of five reasons, or **Other**, in its own words (settled with the founder, 6 December 2026):
@@ -172,7 +175,7 @@ Unchanged: overdue, duplicate, overpaid, paid after voided, fees, riders, stock.
 
 ### 7.1 Tables (one migration)
 
-- **`money_entry_reasons`**: the explanations, append-only as matches are. `id`, `tenant_id`, `entry_id` (money_entries), `reason` (`owner_money`, `loan`, `own_transfer`, `sale`, `not_ours`, `other`), `words` (for `other`: the person's words, ≤ 60, required; empty otherwise), `amount_kobo` (> 0), `note` (≤ 120), `how` (`person`, `recognised`, `rule`), `rule_id`, `by`, `undoes` (the row it undoes), `sent_back_by` (for `not_ours`: the payout or a person's word), `mirrored_at`, `created_at`. A trigger refuses any change but `mirrored_at`, as `taskiem_invoice_payment_kept` does. Row-level security as every tenant table.
+- **`money_entry_reasons`**: the explanations, append-only as matches are. `id`, `tenant_id`, `entry_id` (money_entries), `reason` (`owner_money`, `loan`, `own_transfer`, `settlement`, `sale`, `not_ours`, `other`), `words` (for `other`: the person's words, ≤ 60, required; empty otherwise), `amount_kobo` (> 0), `note` (≤ 120), `how` (`person`, `recognised`, `rule`), `rule_id`, `by`, `undoes` (the row it undoes), `sent_back_by` (for `not_ours`: the payout or a person's word), `mirrored_at`, `created_at`. A trigger refuses any change but `mirrored_at`, as `taskiem_invoice_payment_kept` does. Row-level security as every tenant table.
 - **`money_in_words`**: a business's own words for Other, for its quick choices: `tenant_id`, `words` (folded, unique per business), `uses`, `last_used_at`. Kept from the explanations; a word can be hidden from the quick choices in Money settings.
 - **`money_in_rules`**: `id`, `tenant_id`, `reason`, `note`, `by_account` (the payer account's pseudonym) or `by_name` (the name's), `created_by`, `created_at`, `stopped_at`, `stopped_by`.
 - **Own accounts**: a flag `ours` on saved bank account objects of the business, plus the withdrawal account; both read through one function returning the business's own account pseudonyms.

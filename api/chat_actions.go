@@ -62,6 +62,9 @@ type chatField struct {
 	// Choices are the fixed choices of a "choice" field.
 	Choices  []string
 	Optional bool
+	// Said is a value taken when the person's words say it (when a debt is
+	// due), never asked for and never on a form.
+	Said bool
 	// Picker is how a form fills a text field from the business's records:
 	// customer, the customer picker (GET /v1/debtors/search), whose value is
 	// the customer's id (Invoice.CustomerID) or, for someone new, the name
@@ -170,7 +173,8 @@ var (
 )
 
 // payFor is what a payment is for, as its forms and questions offer it.
-var payFor = choice("for", "What is it for?", "a bill", "wages", "a delivery", "a refund", "stock bought", "other")
+// May be left out: a form shows it, a chat never asks it (stepsNext).
+var payFor = opt(choice("for", "What is it for?", "a bill", "wages", "a delivery", "a refund", "stock bought", "other"))
 
 // payNote is a few words more about a payment, for its card and the bank
 // statement.
@@ -192,6 +196,15 @@ func payForWords(v map[string]string) string {
 		return "other: " + note
 	}
 	return what + ": " + note
+}
+
+// payForTail is what a payment is for at the end of its command, "" when
+// not said.
+func payForTail(v map[string]string) string {
+	if w := payForWords(v); w != "" {
+		return " for " + w
+	}
+	return ""
 }
 
 // fill puts values into a command: "{name}" by its value; "[ {areas}]"
@@ -400,8 +413,8 @@ var chatActions = []chatAction{
 	{ID: "money.invoice", Topic: "money", Title: "Send an invoice", Line: "To a customer, from the chat", Icon: "invoices", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "invoice Ada 25,000 for 5 bags of rice",
 		Fields: []chatField{f("who", "Who is it for? A name, or a saved person like @acme.", "person"), f("amount", "How much?", "money"),
-			opt(f("for", "For what? Send skip if nothing.", "text"))},
-		Make: fill("invoice {who} {amount}[ for {for}]"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
+			opt(f("for", "For what? Send skip if nothing.", "text")), {Key: "by", Ask: "When is it due?", Kind: "text", Optional: true, Said: true}},
+		Make: fill("invoice {who} {amount}[ for {for}][ by {by}]"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "money.cash", Topic: "money", Title: "Cash in or out", Line: "The till, the safe", Icon: "money", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "cash in 20,000 till",
 		Fields:   []chatField{choice("dir", "Cash in, or cash out?", "cash in", "cash out"), f("amount", "How much?", "money"), opt(f("what", "What for? Send skip if nothing.", "text"))},
@@ -420,14 +433,14 @@ var chatActions = []chatAction{
 		Fields: []chatField{f("who", "Who are you paying? One of your saved accounts, like @chidi.", "payee"), f("amount", "How much?", "money"), payFor,
 			payNote},
 		Make: atNames(func(v map[string]string) string {
-			return "send " + v["amount"] + " to @" + v["who"] + " for " + payForWords(v)
+			return "send " + v["amount"] + " to @" + v["who"] + payForTail(v)
 		}, "who"), may: payMay},
 	{ID: "pay.account", Topic: "pay", Title: "Pay an account number", Line: "Any bank: its name is checked first", Icon: "money", Does: doesAsks, Opens: opensForm,
 		Shortcut: "send 45k to 0123456789 gtbank for stock bought", Tool: "pay", Add: true, Confirm: "passkey",
 		Fields: []chatField{f("number", "What is the account number? 10 digits.", "account"), f("bank", "Which bank is it with?", "bank"),
 			f("amount", "How much?", "money"), payFor, payNote},
 		Make: func(v map[string]string) string {
-			return "send " + v["amount"] + " to " + v["number"] + " " + v["bank"] + " for " + payForWords(v)
+			return "send " + v["amount"] + " to " + v["number"] + " " + v["bank"] + payForTail(v)
 		}, may: both(payMay, func(_ *Server, c *chat, _ areas.State) bool { return isOwner(c.p) })},
 	{ID: "pay.list", Topic: "pay", Title: "Your payments", Line: "Sent, waiting for an OK, and paid", Icon: "money", Does: doesShow, Opens: opensPage,
 		Page: "/payments", may: payMay},
@@ -440,8 +453,9 @@ var chatActions = []chatAction{
 		Shortcut: "who owes me", may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "owe.add", Topic: "owe", Title: "Someone owes you", Line: "Write it in the book", Icon: "customers", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "Ada owes 5,000",
-		Fields:   []chatField{customerPicked("who", "Who owes you?"), f("amount", "How much?", "money"), opt(f("for", "For what? Send skip if nothing.", "text"))},
-		Make:     fill("{who} owes {amount}[ for {for}]"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
+		Fields: []chatField{customerPicked("who", "Who owes you?"), f("amount", "How much?", "money"), opt(f("for", "For what? Send skip if nothing.", "text")),
+			{Key: "by", Ask: "When is it due?", Kind: "text", Optional: true, Said: true}},
+		Make: fill("{who} owes {amount}[ for {for}][ by {by}]"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "owe.paid", Topic: "owe", Title: "Someone paid", Line: "Counted against what they owe", Icon: "customers", Does: doesChanges, Opens: opensQuestions,
 		Shortcut: "Ada paid 2,000 cash",
 		Fields:   []chatField{customerPicked("who", "Who paid?"), f("amount", "How much?", "money"), choice("how", "Cash, or transfer?", "cash", "transfer")},
@@ -909,6 +923,9 @@ func actionOut(l lang.Tag, a chatAction) chatActionOut {
 	out := chatActionOut{ID: a.ID, Title: word(l, titleWordID(a), a.Title), Line: word(l, lineWordID(a), a.Line), Icon: a.Icon, Does: a.Does, Opens: a.Opens,
 		Shortcut: a.Shortcut, Tool: a.Tool, Add: a.Add, Page: a.Page, Confirm: a.Confirm}
 	for _, f := range a.Fields {
+		if f.Said {
+			continue
+		}
 		label, hint := askLabel(l, a, f)
 		out.Fields = append(out.Fields, chatFieldOut{Key: f.Key, Label: label, Hint: hint, Kind: f.Kind, Choices: f.Choices, Optional: f.Optional, Picker: f.Picker})
 	}

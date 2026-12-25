@@ -3,10 +3,12 @@
 // Start something, invitations and changing a number.
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/app/phone.dart' show keepPhonesWhole;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/applinks.dart';
@@ -282,6 +284,30 @@ void main() {
     expect(auth.transport.token, 'tok-b');
   });
 
+  testWidgets('VF6: switching with recordings waiting asks first; Cancel stays, Switch goes', (t) async {
+    phone(t);
+    final server = FakeServer();
+    server.answers['GET /v1/me'] = () => _json(personalMe(businesses: [_business]));
+    server.answers['GET /v1/me/businesses'] = () => _json({'personal': true, 'businesses': [_business]});
+    server.answers['POST /v1/me/switch'] = () => _json({'token': 'tok-b', 'tenant_id': 'b1', 'user_id': 'u1'});
+    final auth = _auth(server);
+    auth.transport.token = 'tok-p';
+    auth.me = Me.fromJson(personalMe(businesses: [_business]));
+    auth.state = AuthState.signedIn;
+    auth.voiceKept.add((id: 'eeeeeeee-0000-4000-8000-000000000001', at: DateTime.utc(2026, 12, 21), json: {'where': 'today', 'seconds': 2}, file: Uint8List.fromList([1, 2, 3])));
+    await t.pumpWidget(TaskiemApp(home: Builder(builder: (c) => GestureDetector(onTap: () => showSwitcher(c, auth), child: const Text('open')))));
+    await t.tap(find.text('open'));
+    await settle(t);
+    await press(t, 'Mama’s Kitchen');
+    expect(find.text('1 recording has not been sent yet'), findsOneWidget);
+    expect(server.calls.where((c) => c.path == '/v1/me/switch'), isEmpty, reason: 'nothing switched before the answer');
+    await press(t, 'Cancel');
+    expect(server.calls.where((c) => c.path == '/v1/me/switch'), isEmpty, reason: 'Cancel stays');
+    await press(t, 'Mama’s Kitchen');
+    await press(t, 'Switch');
+    expect(auth.transport.token, 'tok-b');
+  });
+
   testWidgets('the email link: "We sent a link to …", then back and checked', (t) async {
     phone(t);
     final server = FakeServer();
@@ -355,6 +381,8 @@ void main() {
     await looks(t, 'start-something');
     server.answers['POST /v1/me/start'] = () => _json({'error': 'Five a day. Try again tomorrow.'}, 429);
     await press(t, 'I sell things');
+    expect(find.bySemanticsLabel(RegExp(r'^I sell things, chosen')), findsOneWidget, reason: 'the kind picked is said');
+    expect(find.bySemanticsLabel(RegExp(r'^I run a school, chosen')), findsNothing, reason: 'the others are not');
     await press(t, 'Start the business');
     expect(server.calls.last.body, {'kind': 'business', 'kinds': ['shop'], 'name': 'Tolu Prints'});
     expect(find.text('Five a day. Try again tomorrow.'), findsOneWidget);
@@ -412,7 +440,7 @@ void main() {
     expect(find.text('No, prove it\'s me another way'), findsOneWidget);
     await press(t, 'Yes, send it a code');
     expect(server.calls.lastWhere((c) => c.path == '/v1/me/phone/start').body, {'phone': '+2348039990000', 'confirm_old': true});
-    expect(find.text('We sent a 6-digit code by SMS to +234 803 999 0000. And one to your old number, +234 803 123 0000.'), findsOneWidget);
+    expect(find.text(keepPhonesWhole('We sent a 6-digit code by SMS to +234 803 999 0000. And one to your old number, +234 803 123 0000.')), findsOneWidget, reason: 'each number kept on one line');
     await snap(t, 'change-number');
     await looks(t, 'change-number');
     // A wrong code: said, and nobody is signed out.

@@ -177,6 +177,24 @@ void main() {
     expect(find.text('%PDF-1.4 the list'), findsOneWidget);
   });
 
+  testWidgets('the camera folds away while there are words, Attach sliding into its place, and comes back', (t) async {
+    await open(t, hold: true);
+    double boxWidth() => t.getSize(find.byType(EditableText)).width;
+    double attachX() => t.getCenter(find.bySemanticsLabel('Attach')).dx;
+    expect(find.bySemanticsLabel('Take a photo'), findsOneWidget);
+    final (box, attach) = (boxWidth(), attachX());
+    await t.enterText(find.byType(EditableText), 'Good');
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Take a photo'), findsNothing, reason: 'folded: neither pressed nor heard');
+    expect(attachX(), greaterThan(attach + 30), reason: "Attach slides into the camera's place");
+    expect(boxWidth(), greaterThan(box + 30), reason: 'the box takes the room');
+    await t.enterText(find.byType(EditableText), '');
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Take a photo'), findsOneWidget);
+    expect(attachX(), attach);
+    expect(boxWidth(), box);
+  });
+
   testWidgets('a photo from the clip waits for its caption, then goes with it and the client id', (t) async {
     final (sent, data) = await open(t, hold: true);
     await t.tap(find.bySemanticsLabel('Attach'));

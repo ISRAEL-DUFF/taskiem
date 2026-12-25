@@ -81,7 +81,7 @@ void phone(WidgetTester t, [double tall = 800]) {
 /// Thursday 10 December 2026, 10:30 in Lagos.
 final _now = DateTime.utc(2026, 12, 10, 9, 30);
 
-const _detail = 'a fee of ₦450 on ₦30,000 through paystack/main, where the agreed rate makes ₦300';
+const _detail = 'a fee of ₦450 on ₦30,000 through Paystack (main), where the agreed rate makes ₦300';
 const _open = {
   'leak_id': 'l1',
   'kind': 'fee',
@@ -135,9 +135,9 @@ void main() {
     api.routes['POST /v1/money/leaks/l1/reopen'] = (_) => _leak({'status': 'open', 'reopened_at': '2026-12-10T09:31:00Z', 'reopened_by': 'u1'});
     await t.pumpWidget(_app(api.auth(), _open));
     await settle(t);
-    expect(find.text('LEAK · FEE ABOVE THE AGREED RATE'), findsOneWidget);
+    expect(find.text('Leak · Fee above the agreed rate'), findsOneWidget);
     expect(find.text('₦150 more in fees than agreed'), findsOneWidget);
-    expect(find.text('A fee of ₦450 on ₦30,000 through paystack/main, where the agreed rate makes ₦300.'), findsOneWidget);
+    expect(find.text('A fee of ₦450 on ₦30,000 through Paystack (main), where the agreed rate makes ₦300.'), findsOneWidget);
     for (final b in ['Recovered', 'Written off', 'Not a leak', 'Assign to']) {
       expect(find.text(b), findsOneWidget);
     }
@@ -156,7 +156,7 @@ void main() {
     await settle(t);
     expect(api.sent('POST', '/v1/money/leaks/l1/close').single, {'status': 'recovered', 'recovered_kobo': 15000, 'note': 'Paystack refunded the difference'});
     expect(find.text('How much came back?'), findsNothing);
-    expect(find.text('Recovered'), findsOneWidget); // the pill
+    expect(find.text('Recovered'), findsNothing, reason: 'the closed line says how, no pill');
     expect(find.text('₦150 came back · closed by you, 10:16'), findsOneWidget);
     expect(find.text('Undo'), findsOneWidget);
     expect(find.text(' for 24 hours'), findsOneWidget);

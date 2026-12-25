@@ -144,6 +144,78 @@ and agreed, calm still:
   the rest), then Go to, In this period, Spending, By channel, Settings.
   Nothing it showed before is gone.
 
+**The review, Money (22 December 2026).** Kept as agreed above, with
+less around it: one transaction's panel has no "What" (its head says it)
+and no "Heard" line, its account "Into" (money out "Paid from"); a
+transaction row's line is when, what it was and where (`txLine`), its
+reference and what it paid kept for a screen reader and the page;
+Filters a chip beside All / Money in / Money out; a withdrawal's confirm
+says the amount once, two owners' limit in "Approved by". To match: each
+payment once, what it may be for in a soft box ("May be for INV-0001 ·
+same amount · strong", Match and Not this one), then Split it, Another
+invoice and Not for an invoice as green words, never rows repeated under
+every payment, and no sentence under each heading.
+
+**The review, Orders (22 December 2026).** A trade order: the order to
+answer, then Your items as rows ("Their Beans · Not one of yours",
+Choose; Yes, that is it under one matched by name), then "With <them>":
+their terms as a row ("Invoice once delivered · 30 days to pay") and
+Messages about it as a row, each its own page, never the form and the
+thread under the order. New order: a green round + on a product
+(`TkAddRound`), Saved places as green words over the address, no resize
+grip (`TkTextBox(grip: false)`). To make today: "177 of 200 made · sold
+out". Waiting for the customer: Send again under the total.
+
+**The review, Voice (22 December 2026).** An answer says its figure once
+(`answerFigureLine`: "came in today · 14 sales" under ₦38,000) and its
+parts as rows with their figures at the end (`answerPart`). An answer not
+sent is one amber line. What a held voice note made is a row (what, who,
+its amount: `voiceLineParts`), its note in About. Voice notes waiting on
+the phone for the network are one row ("3 voice notes to send · Recorded
+13:04 to 13:20 · sent once online", `voiceWaitingLine`) with Try now,
+opening each with its own time; those Taskiem refused keep a row each,
+with why. Names sent with a voice note say so in grey, never a green
+"sent". A class's scores in doubt: the button says "Settle 2 to submit".
+
+**Nothing a page shows is left out, again (22 December 2026).** What the
+review took off a page has a place: when Taskiem heard of a payment is a
+step in What happened; a tool shows the word it is called with, and a
+name that was taken says what it is called instead; the sentences taken
+off a page are in its ⋯ About.
+
+**The review, School (22 December 2026).** A class to show is one pick
+over a page's chips (`TkPickChip` opening `pickOneOf`: Debtors,
+Clearance), never a second row of chips. Families to remind are chosen by
+a round tick at the row's end (`TkRoundTick`), the face first, never a
+square box. Withdrawing a clearance is red words under its row
+("Withdraw the clearance"). A class is a group: a grey icon (`b-group`),
+never letters that look like a face. The payments rail an account number
+is issued on is "the bank" (`bankWords`). A page's + in the head is a
+plain grey icon.
+
+**The review, Money and paying (22 December 2026).** A payroll run:
+Approve (or the next step) the one filled button, Reject in words under
+it; the wallet short as one amber line with its words whole; Add a bonus
+or deduction a green row; Recalculate and Cancel this payroll as words.
+My pay: the bank's name in a person's case, "Your phone in Payrolla"
+whole with "employer sets it" on its line. Payroll settings: Link and
+Unlink in words at the row's end. Spending by label: a label is a grey
+tag, Not labelled its #. Payrolla is the payroll partner's name and stays.
+
+**The review, Orders and stock, Saved, made-tool forms (22 December
+2026).** A label is a grey tag. Price lists: New price list a green row
+whose name is asked in a sheet; the largest discount staff can agree a
+row ("No limit · no lowest prices set yet") whose sheet says what it
+means and changes it. A scan shows white corners over the camera
+(`_ScanCorners`). A reason is said plainly, never "Why: …" (forms, made
+tools, signing, scanning); a form's Can't is grey words
+(`TkTextButton(quiet: true)`). A head's + is a plain icon (Riders,
+Things). A rider's rating reads "rated 4.5" (never ★, which the font
+lacks). Saved: its notes in About (`SettingsPage(description:)`), "full"
+still on the page; a custom kind's boxes say "(optional, kept sealed)" in
+their labels, a date is picked from a calendar; an import's "Nothing was
+saved" one red line, the columns a row with See all.
+
 ### Premium: fewer words (8 December 2026)
 
 The founder: the pages felt dense with text, not yet premium. Drawn on
@@ -663,6 +735,46 @@ is then refunded from Refund an order. One order opens Orders, or the
 order named.
 A saved thing in a form is picked from the list of them (`pickOneOf`
 with a search), not a row of chips.
+
+**The review of every screen, built (21–22 December 2026).** The cards in
+the Taskiem chat (Needs you, money in, an order, a leak) draw their icon
+grey on a soft round (`alertTile`) and their actions as green words at
+the card's end over a hairline (`AlertPill`), never a stack of filled
+pills. A list's error is a quiet line with Try again, never the server's
+words in a pink box. Setting a thing up is rows that open their own
+sheets (Bookings, a kind's fields, Discover's area), never a long form of
+every switch at once; a day is picked from a calendar, never typed as
+2026-11-11. Steps to link an app are numbered rows (Telegram, Slack). A
+person to pay is one row with the amount at its end; where people come
+from is rows. Slash commands and renamings are not shown as content
+(page starters, ready-made tools). A bank's capitals are shown in a
+person's case (`bankNameCase`). A far-off time is in days or a date,
+never hundreds of thousands of hours.
+
+**Bookings (21 December 2026).** What is to come large, This week or
+Next 30 days, then each booking by day: the customer's face, who and the
+service, the time and its state (amber when it waits on you), a call
+icon; the booking's code is on its own sheet. Under them, How you take
+bookings: Services, Booking hours (in one line: "Monday 09:00 to
+17:00", "Mon to Fri 09:00 to 17:00"), Days off, How far ahead, Soonest
+a booking can start, Change or cancel, each a row that opens its own
+sheet with Save (closed without saving, nothing changes); Confirm by
+themselves a switch saved at once. In the hours sheet each day is a
+switch with its times under it; a day off is picked from a calendar,
+never typed as a date.
+
+**Shared fixes from the review of every screen (21 December 2026).** A
+switch that is on is the accent, pine in the light and lime in the dark
+(no longer pale lime on white). A main button that cannot be pressed yet
+is soft grey with grey words, not the accent faded to olive. A sheet's
+second button (Cancel, Not now) is green words in both themes, never a
+filled pill in the dark only. The small label over a chat card is in
+sentence case, 13 grey (Expense · check it, Order · AK-7QX4KD, Needs
+you), never capitals, on the phone only (the web chat keeps its own); a
+pay card's label is Payment and a booking offer's Booking. A rider's
+rating is said in words (Rated 4.8), never the ★ character. The Taskiem
+chat's topics are grey icons on soft rounds, as Today's shortcuts, not
+coloured squares.
 
 **Forward to (9 December 2026).** The people and groups to send to
 (`chat/chat_pick.dart`, both Forward to and Share with) were a sheet of
@@ -1393,15 +1505,18 @@ the same cards (`web/src/pages/Chat*Card.tsx`).
   **Assign to**. Closed, it says how, by whom and when ("₦150 came back ·
   closed by you, 10:16"), with Undo for 24 hours ("Leak reopened"). Past
   three from one look, one card counts the rest with **See the leaks**.
-- **An order from the business's page** (`chat/page_order_card.dart`,
-  pictures `page-order-new`, `page-order-accepted`, `page-order-riders`,
-  `page-order-rider`): who and what ("Chiamaka · 2 Jollof rice, 1 Chicken ·
-  delivery to Yaba"), how it is paid ("Paid by transfer · ₦1,500 delivery
-  inside"), its state as a pill; while new, **Decline** and **Accept**
-  (the order's "Needs your OK"); accepted, **Assign rider** opens Give to
-  a rider (round ticks, free first); then the rider's steps and the
-  customer's rating. Live on the chat's stream; only those who handle
-  orders get these cards.
+- **A customer's order** (`chat/page_order_card.dart`, pictures
+  `page-order-new`, `page-order-accepted`, `page-order-riders`,
+  `page-order-rider`, `page-order-self`, `page-order-no-riders`,
+  `page-order-pickup`): one card an order, changing in place, asking only
+  what comes next (`docs/spec/busy-day.md`, "One order card"). "Order ·
+  AK-7QX4KD" with its state as a pill (orange: it waits for you or for an
+  answer; blue: it is moving; green: done) and ⋯; the total at 22; one
+  line of who, what, how it is paid and where; its steps (Paid, With
+  rider, On the way, Delivered; three when the business takes it out, or
+  it is collected); the rider's face, name and how far, with their time,
+  and Call; one filled button and at most one other way in words. Live on
+  the chat's stream; only those who handle orders get these cards.
 - **An account sent alone** (`chat/account_card.dart`, pictures
   `account-card`, `account-card-saved`, `account-save-sheet`): "Account ·
   read from your message", the name checked with the bank ("GTBank ••6789
@@ -1827,6 +1942,13 @@ The other pages from Settings:
 - **Invoice settings:** the next invoice's number large, from the prefix
   and the next number. Then Getting paid (the connection, who pays the
   fee, part payments and automatic matching) and Credit terms.
+  Credit terms (24 December 2026): Customers have, as `TkChoiceChips`
+  (Same day, 7, 14 and 30 days, No fixed time, Other with a Days box); Due
+  by, End of the day or A time, the time a row with Change; one grey line
+  of what it means ("Due the day after it is recorded, at 5:00 pm."); the
+  switch Change open debts too; Save credit terms. A new invoice's due day
+  is picked on the sheet "When is it due?": the date with Change, Due by,
+  the wheel (`TkTimeWheel`), Set.
   Getting paid starts with the row **Your bank account** (18 December
   2026, the drawing "Invoice bank account fallback";
   docs/spec/invoice-bank-account.md): "For customers to pay into when
@@ -2432,7 +2554,7 @@ As drawn with the founder (17 December 2026; docs/spec/app-finishing-touches.md,
 
 - **The customer picker** in Someone owes you and Send a customer their balance (a form field the server marks `picker: customer`): typing searches the customers, a row each with their face, name and "Owes ₦55,000 · 1 debt" (red when late, amber when due soon). A name that is no one's exactly says "No customer is called that. Did you mean" over the close ones, then "No, a new customer “…”" last (Someone owes you only). Picked, the customer sits in a soft box with Change. The form sends the customer's id; what was asked is shown by name. The buttons say what they do: Save debt, Send.
 - **Someone paid** is its own sheet: the customer with what they owe and how late, How much? with ₦, Cash or Transfer (Cash first; a transfer asks which account), then "It pays" (oldest first, Choose to pay one first): each invoice with its due date, how late in red, the amount and "Paid in full" or "₦5,000 of it" in the accent; money over what they owe in a note ("kept as credit for ispend, taken off their next invoice"); "Still owing after this" over the buttons; the button "Record ₦17,000". Recorded from the Taskiem chat, its card lands there.
-- **The Who owes you card** under "who owes me": "Who owes you", the total as the figure, "5 customers · 1 late", a row each, late first (red "38 days late"), then the biggest; due soon in amber ("due Fri"). Two who may be one: "X and Y may be the same customer." with Merge (the owner only; which name to keep is asked, Undo after). Remind all (asks "Send to N customers?") and Record payment, side by side. It reads the list live, so it is right whenever the chat is read.
+- **The Who owes you card** under "who owes me": "Who owes you", the total as the figure, "5 customers · 1 late", a row each, late first (red "38 days late"), then the biggest; due soon in amber ("due Fri"). One due by a time says it: "Late since 5:00 pm" in red from that time, "Today, 5:00 pm" in amber (24 December 2026). Two who may be one: "X and Y may be the same customer." with Merge (the owner only; which name to keep is asked, Undo after). Remind all (asks "Send to N customers?") and Record payment, side by side. It reads the list live, so it is right whenever the chat is read.
 - **A row tapped**: the customer's sheet: their face, "Owes ₦55,000", debts, how late, their number masked; What they owe, a row each (what for, the invoice, due, late); Record payment, Send a reminder (asked first), Merge with another customer (the owner).
 - **Payment recorded**: "Payment recorded", the amount, "From ispend · Transfer"; each invoice it paid ("Paid" in the accent, or "Part paid"); "Kept as credit"; "ispend owes nothing now."; Undo (asked first; undone, the figure struck and "Payment undone" in red) and Receipt (the invoice's receipt, to read or share: receipts go to the customer by themselves, so nothing is sent twice).
 
@@ -2453,3 +2575,40 @@ As drawn ("Sales between two parties", 13 December 2026; docs/spec/invoices-and-
 - **Invoice this order** is also in the business's order page's ⋯ when the server would make it (not a linked business's order, not paid in full, no invoice yet); a refusal is said in the server's words.
 - With large text the time goes under a step's title, a document's figures under their words, and the stages' words on one line under the bar.
 - **A link both ways** (its role `both`: they supply you and buy from you; the founder's drawing "Sales and purchases with a linked business", December 2026): the ⋯ menu's note and Contact info's row say how many of each, only the sides with any ("2 sales · 3 purchases", "3 purchases"), both sides read (`?side=seller`, `?side=buyer`). The page is "With ismarty", "2 sales · 3 purchases since November 2026" under it, and a switch under the head (`TkSegments`: Sales | Purchases). It opens on the side the card it came from is on (`SalesWith.link(side:)`; `openSaleOf` looks on both sides), else the only side with anything, else the side with the newest sale (`landingSide`); the side chosen is kept while the page is open. The side with nothing says so calmly ("No sales to ismarty yet", "No purchases from ismarty yet"); neither side with anything, one empty page with no switch ("No sales or purchases with ismarty yet"). Purchases: Bought, You paid, You still owe (amber), Your credit with them; a row a truck, our order's number then theirs ("PO-0012 · their INV-0001 · 13 Dec"); a purchase's page "You still owe ₦17,000", the stages Ordered, Billed, Paid. A link one way keeps its one page, no switch.
+
+The review, 22 December 2026 (You and Settings): Delete your account says
+what happens as four rows; Your standing's headline is in the page's colour
+(red only on the state) with Appeal in words under the decision it applies
+to; Start something's kinds are rows with round ticks and its error one red
+line; Chats with nothing yet has a grey round (`TkEmpty(calm: true)`), the
+Taskiem row and its logo unchanged; the WhatsApp number in groups; the page
+"Sign in on a new phone" with its why as a plain line (Today's notice keeps
+"Add a way to sign in on a new phone."); phone numbers never split across
+lines (`keepPhonesWhole`); Your orders' states in grey words; Team's + a
+plain head icon.
+
+The review, 22 December 2026 (selling, pages a business makes, chats
+around the edges, the business's settings): Stock's + a plain head icon;
+a long name on Who owes you said whole; a page's only list or board has
+its name under the page's title, its groups headed by their own names
+(Open, Done), a board's "Tap a card…" under ⋯; a row's amber state grey
+(red and the page's other colours kept); one money column at the row's
+end; yes/no cells a round tick; every pick-one sheet ticks the chosen at
+its end (no square boxes, no letters); the Taskiem chat's tools panel grey
+round icons, lines whole; a numbered answer of names and amounts as rows;
+"How your chats are kept" a row on a person's and a group's info, the words
+a tap away; the "/" picker's kind starts the line, its figure and state at
+the end; a chat head's line in two lines, never cut; Settings', App lock's,
+Fingerprint's and Withdrawal account's sentences under ⋯; "I deliver for
+other businesses" a switch; a payer rule's title its account alone. Linked
+businesses and the deliveries pages are kept as they were (the founder's
+choice).
+
+The review, 22 December 2026 (invoices, money coming in, ordering as a
+customer): Invoices' + a plain head icon; Payments' long names in two
+lines; What you buy titled alone, the supplier under it; a payment's page
+says the bank's capitals as a name; a money row's title and line whole in
+as many lines as they need (Money's Recent, the Wallet, Transactions); the
+week's money card has one filled button, Get the statement in words; an
+order's page states in grey (red for what did not go ahead); a hidden
+contact on Left without ordering reads "•••1234".

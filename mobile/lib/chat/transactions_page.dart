@@ -102,6 +102,7 @@ const txReasons = [
   ('owner_money', 'Owner’s money'),
   ('loan', 'A loan'),
   ('own_transfer', 'From our own account'),
+  ('settlement', 'A payout of our sales'),
   ('sale', 'A sale with no invoice'),
   ('not_ours', 'Not ours: to send back'),
   ('other', 'Other'),
@@ -208,6 +209,7 @@ const _kindWords = {
   'payout': 'Paid out',
   'refund': 'Refund',
   'pos_sale': 'Card sale',
+  'pos_withdrawal': 'Cash withdrawn at a terminal',
   'fee': 'Fee',
   'statement': 'From a statement',
   'cash': 'Cash',
@@ -263,6 +265,29 @@ String txSub(Movement m, DateTime now, {bool matchShown = false}) {
     if (ref.isNotEmpty && ref != title) ref.length > 18 ? '${ref.substring(0, 17)}…' : ref,
     if ((m.towards ?? '').isNotEmpty) m.towards!,
     if (m.toMatch && !matchShown) 'To match',
+  ].where((s) => s.isNotEmpty);
+  return parts.toSet().join(' · ');
+}
+
+/// A row's one grey line, short enough to show whole on a phone: when,
+/// what it was (or its kind), and where, the account's own name in
+/// brackets left to the transaction's page. Its reference and what it
+/// paid stay in [txSub], which a screen reader hears, and on the page.
+///
+/// Found by a search ([q]) in its reference or what it paid, that goes
+/// first after the time, so the row shows why it was found.
+String txLine(Movement m, DateTime now, {String q = ''}) {
+  final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
+  final where = whereWords(m.channel).replaceAll(RegExp(r' \(.*\)$'), '');
+  final ref = shownReference(m.reference);
+  final found = q.trim().toLowerCase();
+  bool has(String s) => found.isNotEmpty && s.toLowerCase().contains(found);
+  final parts = <String>[
+    txStamp(m.when, now),
+    if (has(ref)) ref,
+    if (has(m.towards ?? '')) m.towards!,
+    if ((m.whatItWas ?? '').isNotEmpty) m.whatItWas!.replaceAll("'", '’') else if (title != kindWords(m.kind)) kindWords(m.kind),
+    where,
   ].where((s) => s.isNotEmpty);
   return parts.toSet().join(' · ');
 }
@@ -343,6 +368,8 @@ int txNet(List<Movement> rows) => rows.fold(0, (n, m) {
 String txAsideLine(MoneyTotals t) => [
   if (t.inPendingKobo > 0 || t.outPendingKobo > 0)
     '${[if (t.inPendingKobo > 0) '${naira(t.inPendingKobo)} in', if (t.outPendingKobo > 0) '${naira(t.outPendingKobo)} out'].join(' and ')} still pending',
+  if ((t.payoutsKobo ?? 0) > 0) 'Not in these sums: ${naira(t.payoutsKobo!)} of payouts of your sales',
+  if ((t.withdrawnKobo ?? 0) > 0) 'Not in these sums: ${naira(t.withdrawnKobo!)} given out at your POS',
   if (t.otherCurrencies == 1) '1 in another currency is not in these sums',
   if (t.otherCurrencies > 1) '${t.otherCurrencies} in other currencies are not in these sums',
 ].join('. ');
@@ -369,7 +396,7 @@ String txWhen(DateTime when) {
 /// One transaction as a row of a list (Transactions, the Wallet's
 /// recent ones): which way it went, who or what, the time and reference,
 /// the amount signed (money in in the lime's ink) and its status.
-Widget txRow(BuildContext context, Movement m, {required DateTime now, required VoidCallback onTap}) {
+Widget txRow(BuildContext context, Movement m, {required DateTime now, required VoidCallback onTap, String q = ''}) {
   final s = txMoneyStatus(m.status);
   final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
   final amount = txAmount(amountKobo: m.amountKobo, direction: m.direction, currency: m.currency);
@@ -381,7 +408,7 @@ Widget txRow(BuildContext context, Movement m, {required DateTime now, required 
   return TkMoneyRow(
     key: ValueKey('tx ${m.movement ?? m.id}'),
     title: title,
-    sub: sub,
+    sub: txLine(m, now, q: q),
     into: into,
     green: settled,
     amount: amount,
@@ -578,14 +605,24 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
             children: [
               TkSearchBox(controller: _q, hint: 'Name, reference or amount', label: 'Search transactions', margin: const EdgeInsets.only(bottom: 4)),
               // As a bank app's list: all, money in, money out, a press away.
-              TkChips<String>(
-                label: 'Show',
-                padding: const EdgeInsets.only(top: 6, bottom: 6),
-                chips: [for (final (v, w) in txDirections) (v, w)],
-                on: _f.direction,
-                onPick: (v) => _set(_f.copy(direction: v)),
+              // All, Money in, Money out, and Filters beside them.
+              Row(
+                children: [
+                  Expanded(
+                    child: TkChips<String>(
+                      label: 'Show',
+                      padding: const EdgeInsets.only(top: 6, bottom: 6),
+                      chips: [for (final (v, w) in txDirections) (v, w)],
+                      on: _f.direction,
+                      onPick: (v) => _set(_f.copy(direction: v)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TkSmallButton(label: 'Filters', icon: 'b-filter', badge: chips.length, semantics: chips.isEmpty ? 'Filters: all transactions' : 'Filters, ${chips.length} on', onPressed: _filters),
+                ],
               ),
               TkFilterBar(
+                button: false,
                 chosen: chips,
                 allWords: 'all transactions',
                 onOpen: _filters,
@@ -617,7 +654,7 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
           if (rows != null && rows.isNotEmpty)
             TkSection(
               inset: 60,
-              children: [for (final m in rows) txRow(context, m, now: now, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
+              children: [for (final m in rows) txRow(context, m, now: now, q: _f.q, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
             ),
           if (_next != null && rows != null)
             Center(child: TkSmallButton(label: _more ? 'Loading…' : 'Show more', onPressed: _more ? null : _older)),
@@ -1020,17 +1057,17 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
             children: [
               TkLines([
                 if (ref.isNotEmpty) ('Reference', ref),
-                ('What', kindWords(d.kind)),
+                // Its kind where the head says its description instead.
+                if (title != kindWords(d.kind)) ('What', kindWords(d.kind)),
                 if (who.isNotEmpty) (out ? 'To' : 'From', [who, if ((a?.payerAccount ?? '').isNotEmpty) a!.payerAccount!].join(' · ')),
                 ('Fee', (d.feeKobo ?? 0) > 0 ? naira(d.feeKobo!) : 'None'),
-                ('Account', where.isEmpty ? '—' : where),
-                if (match != null && d.status == 'settled' && !widget.auth.isYou) ('Matched', match.word == 'Matched' ? (d.towards ?? 'Yes') : match.word),
+                (out ? 'Paid from' : 'Into', where.isEmpty ? '—' : where),
+                if (match != null && d.status == 'settled' && !widget.auth.isYou) ('Matched to', match.word == 'Matched' ? (d.towards ?? 'Yes') : match.word),
                 if ((d.description ?? '').isNotEmpty && d.description != title) ('Description', d.description!),
                 if ((d.category ?? '').isNotEmpty) ('Label', d.category!),
                 if ((d.note ?? '').isNotEmpty) ('Note', d.note!),
                 if (d.direction == 'in' && (d.currency ?? '').isEmpty && (d.leftKobo ?? 0) > 0) ('Not counted yet', naira(d.leftKobo!)),
                 if ((d.currency ?? '').isNotEmpty) ('Currency', '${d.currency}: not in your naira totals'),
-                ('Heard', '${listTime(d.recordedAt, now)} · ${sourceWords(d.source)}'),
               ]),
             ],
           ),
@@ -1080,11 +1117,15 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
                 ),
             ],
           ),
-        if (d != null && d.history.length > 1)
+        if (d != null)
           TkSection(
             title: 'What happened',
             inset: 56,
             children: [
+              // When and how Taskiem heard of it (the review, 22 December
+              // 2026: kept as a step here, not a line in the panel).
+              TkListRow(title: 'Taskiem heard of it', sub: '${listTime(d.recordedAt, now)} · ${sourceWords(d.source)}', subLines: 3, icon: 'b-bell', chevron: false),
+              if (d.history.length > 1)
               for (final h in d.history)
                 TkListRow(
                   title: _statusWords[h.status] ?? h.status,

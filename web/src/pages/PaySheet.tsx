@@ -342,7 +342,9 @@ export function usePayConfirm(
       <PayRefusal error={error} />
     </>
   );
-  return { busy, again: !!again, confirm, view, error };
+  /** A PIN or a code is typed here now, with its own button. */
+  const asking = !!ask && (ask.methods.includes("pin") || ask.methods.includes("totp"));
+  return { busy, again: !!again, asking, confirm, view, error };
 }
 
 /** A refusal of confirming: on You, titled by its code (over a limit, the
@@ -818,9 +820,12 @@ export function PayFieldInput({
     </span>
   );
   // Chips are not inside a <label>: a label names the first control in it,
-  // which would be the first chip rather than the box.
+  // which would be the first chip rather than the box. Who is paid is drawn
+  // this way before its chips have come too: drawn another way it would be
+  // a new box once they do, and what is being typed would be lost.
   if (
     f.kind === "choice" ||
+    f.kind === "payee" ||
     (chips && f.kind !== "bank" && f.kind !== "money" && f.kind !== "account")
   )
     return (
@@ -895,19 +900,6 @@ export function PayFieldInput({
             autoComplete="off"
             onChange={(e) => set(e.target.value)}
             data-testid="pay-field-number"
-          />
-        </KitField>
-      );
-    case "payee":
-      return (
-        <KitField label={label} hint={f.hint} error={problem}>
-          <input
-            value={value}
-            autoCapitalize="none"
-            autoComplete="off"
-            placeholder="@name"
-            onChange={(e) => set(e.target.value)}
-            data-testid="pay-field-who"
           />
         </KitField>
       );

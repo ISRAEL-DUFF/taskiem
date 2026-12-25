@@ -103,9 +103,9 @@ void main() {
       await settle(t);
 
       expect(find.byType(SignInWayScreen), findsOneWidget);
-      expect(find.text(signInWayTitle), findsOneWidget);
-      expect(find.text('Before Mama’s Kitchen opens'), findsOneWidget);
-      expect(find.text(signInWayWhy), findsOneWidget);
+      expect(find.text(signInWayPageTitle), findsOneWidget);
+      expect(find.textContaining('Before Mama’s Kitchen opens'), findsOneWidget);
+      expect(find.textContaining('code to your number isn’t enough on its own'), findsOneWidget, reason: 'why, as a plain line');
       for (final way in ['Add an email', 'Set a password', 'Add a passkey']) {
         expect(find.text(way), findsOneWidget, reason: way);
       }

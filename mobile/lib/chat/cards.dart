@@ -64,11 +64,11 @@ class CardFrame extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              cardKicker(card).toUpperCase(),
+              cardKicker(card),
               semanticsLabel: cardKicker(card),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
+              style: tkText(size: 13, weight: 600, color: t.muted),
             ),
           ),
           const SizedBox(width: 8),
@@ -285,6 +285,7 @@ class CardPill extends StatelessWidget {
       CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
       CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
       CardTone.plain => (t.tkSoft, t.muted),
+      CardTone.blue => (look.blue.withValues(alpha: 0.16), look.blueInk),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),

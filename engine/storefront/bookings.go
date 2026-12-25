@@ -253,6 +253,12 @@ func (o *Orders) OwnerMove(ctx context.Context, tenant uuid.UUID, reference stri
 		if !ok || !bookable {
 			// The service went from the table: keep the booking's length.
 			svc = Service{ID: ord.ServiceID, Duration: ord.EndsAt.Sub(*ord.StartsAt), Capacity: 1}
+			// A visit of several services, or a service gone: the time kept
+			// clear after it is the hold's, as it was booked.
+			var until time.Time
+			if err := tx.QueryRow(ctx, `SELECT until_at FROM storefront_claims WHERE reference = $1 ORDER BY until_at DESC LIMIT 1`, reference).Scan(&until); err == nil && until.After(*ord.EndsAt) {
+				svc.Buffer = until.Sub(*ord.EndsAt)
+			}
 		}
 		end, until := start.Add(svc.Duration), start.Add(svc.Duration+svc.Buffer)
 		if _, err := tx.Exec(ctx, `SELECT taskiem_storefront_lock($1)`, ord.storefront); err != nil {
@@ -374,8 +380,9 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 		return nil
 	case "cancel":
 		text := ""
+		word, when := changeWords(ord)
 		if c.by == "owner" {
-			text = "Your booking " + ord.Reference + " (" + ord.ServiceName + ", " + When(*ord.StartsAt) + ") has been cancelled by the business."
+			text = "Your " + word + " " + ord.Reference + " (" + ord.ServiceName + ", " + when + ") has been cancelled by the business."
 			if why, _ := c.detail["reason"].(string); why != "" {
 				text += " Reason: " + strings.TrimRight(why, ".!") + "."
 			}
@@ -387,11 +394,11 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 			return err
 		}
 		if c.by == "customer" {
-			body := ord.ServiceName + ", " + When(*ord.StartsAt) + "."
+			body := ord.ServiceName + ", " + when + "."
 			if ord.Status == "refund_due" {
 				body += " It was paid: reply *refund " + ord.Reference + "* in chat, or refund it from the order in the web app."
 			}
-			return o.tellOwner(ctx, c.tenant, c.id, "Booking "+ord.Reference+" cancelled by the customer", body)
+			return o.tellOwner(ctx, c.tenant, c.id, upperFirst(word)+" "+ord.Reference+" cancelled by the customer", body)
 		}
 		return nil
 	case "move":
@@ -402,16 +409,43 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 			return err
 		}
 		if c.by == "customer" {
+			word, when := changeWords(ord)
 			from, _ := c.detail["from"].(string)
-			body := ord.ServiceName + ": now " + When(*ord.StartsAt)
+			body := ord.ServiceName + ": now " + when
 			if t, err := time.Parse(time.RFC3339Nano, from); err == nil {
-				body += ", was " + When(t)
+				was := ord
+				end := t.Add(ord.EndsAt.Sub(*ord.StartsAt))
+				was.StartsAt, was.EndsAt = &t, &end
+				_, w := changeWords(was)
+				body += ", was " + w
 			}
-			return o.tellOwner(ctx, c.tenant, c.id, "Booking "+ord.Reference+" moved by the customer", body+".")
+			return o.tellOwner(ctx, c.tenant, c.id, upperFirst(word)+" "+ord.Reference+" moved by the customer", body+".")
 		}
 		return nil
 	}
 	return nil
+}
+
+// changeWords are what a changed order is called and when it is: a
+// booking's time, a hire's days, a space's time (shopping plan P6d).
+func changeWords(ord Order) (word, when string) {
+	if ord.StartsAt == nil {
+		return "booking", ""
+	}
+	switch {
+	case ord.Kind == "hire" && ord.EndsAt != nil:
+		return "hire", Day(*ord.StartsAt) + " to " + Day(ord.EndsAt.Add(-time.Minute))
+	case ord.Kind == "space" && ord.EndsAt != nil && Day(*ord.StartsAt) != Day(ord.EndsAt.Add(-time.Minute)):
+		return "booking", Day(*ord.StartsAt) + " to " + Day(ord.EndsAt.Add(-time.Minute))
+	}
+	return "booking", When(*ord.StartsAt)
+}
+
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // acceptPrices puts the confirmed prices on an order and makes it wait for
@@ -422,7 +456,9 @@ func (o *Orders) acceptPrices(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	}
 	pc := ord.PriceChange
 	basket := ord.Basket
-	if ord.Kind == "order" || ord.Kind == "app" || ord.Kind == "quote" {
+	// A booking of several services has a line each, taken at the new
+	// prices too (shopping plan F17).
+	if ord.Kind == "order" || ord.Kind == "app" || ord.Kind == "quote" || (ord.Kind == "booking" && len(pc.Basket) > 0) {
 		basket = pc.Basket
 	}
 	raw, _ := json.Marshal(basket)
@@ -441,8 +477,24 @@ func (o *Orders) acceptPrices(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		e := o.now().Add(PaymentTTL)
 		expires = &e
 	}
+	// An order paid at the door that still owes its commitment waits for
+	// it at the new prices; one the new total no longer covers has none.
+	if c := ord.CommitmentKobo; c != nil && ord.Payment == "on_delivery" {
+		if *c >= pc.TotalKobo {
+			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET commitment_kobo = NULL WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID); err != nil {
+				return err
+			}
+		} else if ord.PaidKobo < *c {
+			status = "awaiting_payment"
+			e := o.now().Add(PaymentTTL)
+			expires = &e
+		}
+	}
+	// What the order's code takes off at the new prices; a code that takes
+	// nothing off is no longer the order's.
 	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET basket = $3, total_kobo = $4, deposit_kobo = $5, price_change = NULL, status = $6, expires_at = $7,
-		updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, raw, pc.TotalKobo, deposit, status, expires); err != nil {
+		discount_kobo = $8::bigint, discount_code = CASE WHEN $8::bigint > 0 THEN discount_code END,
+		updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, raw, pc.TotalKobo, deposit, status, expires, pc.DiscountKobo); err != nil {
 		return err
 	}
 	if ord.Kind == "booking" {

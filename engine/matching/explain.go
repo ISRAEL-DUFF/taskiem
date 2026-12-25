@@ -22,7 +22,7 @@ import (
 // Money in that is not for an invoice (docs/spec/
 // money-in-not-for-an-invoice.md, phase 1). A person who may match money
 // says what money in was when it was not for an invoice, an order or a
-// sale: one of five reasons, or Other in the business's own words. An
+// sale: one of the reasons below, or Other in the business's own words. An
 // explanation counts like a match (money_entry_reasons, 01140): what is
 // left of the payment is less it, so it leaves To match and is never a
 // leak; it is undone by a row naming it, never changed; money that goes
@@ -65,11 +65,14 @@ type Reason struct {
 	Account string `json:"account"`
 }
 
-// Reasons are the five reasons and Other, in the order the pages list them.
+// Reasons are the reasons, Other last, in the order the pages list them (a
+// business with no sales in the log is not offered a payout of them:
+// ReasonsFor).
 var Reasons = []Reason{
 	{ReasonOwnerMoney, "Owner's money", "The owner or a partner put their own money in", AccountOwnerMoney},
 	{ReasonLoan, "A loan", "Money borrowed, to be paid back", AccountLoans},
 	{ReasonOwnTransfer, "From our own account", "Moved from another of our accounts", AccountOwnTransfer},
+	{ReasonSettlement, "A payout of our sales", "Your POS or payment company sent you sales already counted here, so it is not counted again", AccountSettlement},
 	{ReasonSale, "A sale with no invoice", "A customer paid for something we did not invoice", AccountSales},
 	{ReasonNotOurs, "Not ours: to send back", "Sent to us by mistake", AccountToSendBack},
 	{ReasonOther, "Other", "Anything else, in your own words; counted as other income", AccountOtherIncome},
@@ -95,6 +98,8 @@ func said(reason, words string) string {
 		return "a loan"
 	case ReasonOwnTransfer:
 		return "from our own account"
+	case ReasonSettlement:
+		return "a payout of sales already counted"
 	case ReasonSale:
 		return "a sale with no invoice"
 	case ReasonNotOurs:
@@ -128,6 +133,9 @@ type Explain struct {
 	// there (a payout of the money log): the journal pairs the two so they
 	// cancel (docs/spec 3.3, 4.2).
 	Payout *uuid.UUID `json:"payout,omitempty"`
+
+	// fits says the log is known to have the sales a payout is of.
+	fits bool
 }
 
 // Explanation is what was said of money in, and whether it was undone or
@@ -195,9 +203,9 @@ type SentBack struct {
 
 // Refusal is an explanation, undoing or sending back refused, with a code
 // the pages act on: nothing_left, reversed, not_settled, customer_credit,
-// not_money_in, too_much (explaining); undone, sent_back (undoing or
-// sending back an explanation); not_to_send_back, not_a_payout (sending
-// back).
+// not_money_in, too_much, no_sales, more_than_sales, is_a_sale
+// (explaining); undone, sent_back (undoing or sending back an
+// explanation); not_to_send_back, not_a_payout (sending back).
 type Refusal struct {
 	Code    string
 	Message string
@@ -220,7 +228,7 @@ func tidy(s string) string { return strings.Join(strings.FieldsFunc(s, unicode.I
 func (x *Explain) check() error {
 	x.Reason, x.Words, x.Note = strings.TrimSpace(x.Reason), tidy(x.Words), tidy(x.Note)
 	if _, ok := ReasonOf(x.Reason); !ok {
-		return fmt.Errorf("%w: say what it was: owner_money, loan, own_transfer, sale, not_ours or other", invoicing.ErrInvalid)
+		return fmt.Errorf("%w: say what it was: owner_money, loan, own_transfer, settlement, sale, not_ours or other", invoicing.ErrInvalid)
 	}
 	switch {
 	case x.Reason == ReasonOther && x.Words == "":
@@ -280,11 +288,13 @@ func ExplainSaleTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, x Ex
 	if sale != nil && x.Reason != ReasonSale {
 		return Explanation{}, fmt.Errorf("%w: only a sale with no invoice is recorded as a sale", invoicing.ErrInvalid)
 	}
-	var direction, status, kind, currency string
+	var direction, status, kind, currency, channel string
 	var amount *int64
 	var reversed int64
-	err := tx.QueryRow(ctx, `SELECT direction, status, kind, amount_kobo, currency, taskiem_money_entry_reversed(id) FROM money_entries WHERE tenant_id = $1 AND id = $2`, tenant, entry).
-		Scan(&direction, &status, &kind, &amount, &currency, &reversed)
+	var when time.Time
+	err := tx.QueryRow(ctx, `SELECT direction, status, kind, amount_kobo, currency, taskiem_money_entry_reversed(id), channel, COALESCE(occurred_at, recorded_at)
+		FROM money_entries WHERE tenant_id = $1 AND id = $2`, tenant, entry).
+		Scan(&direction, &status, &kind, &amount, &currency, &reversed, &channel, &when)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Explanation{}, fmt.Errorf("%w: no such payment", invoicing.ErrNotFound)
 	}
@@ -331,6 +341,26 @@ func ExplainSaleTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, x Ex
 	}
 	if x.AmountKobo == 0 {
 		x.AmountKobo = left
+	}
+	// Other in words like "POS settlement", with the sales in the log: a
+	// payout of them. Never so for a sale itself, or money not in naira.
+	if kind != "pos_sale" && currency == moneylog.Naira {
+		if x, err = Meant(ctx, tx, tenant, channel, when, x.AmountKobo, x); err != nil {
+			return Explanation{}, err
+		}
+	}
+	if x.Reason == ReasonSettlement {
+		switch {
+		case kind == "pos_sale":
+			return Explanation{}, refuse("is_a_sale", "this is a sale on a terminal itself, not a payout of one")
+		case currency != moneylog.Naira:
+			return Explanation{}, refuse("no_sales", "Taskiem counts sales in naira only, so this cannot be a payout of them. Say what it was in your own words")
+		}
+		if !x.fits {
+			if err := settlementFits(ctx, tx, tenant, channel, when, x.AmountKobo); err != nil {
+				return Explanation{}, err
+			}
+		}
 	}
 	if x.Payout != nil {
 		if err := pairable(ctx, tx, tenant, *x.Payout); err != nil {

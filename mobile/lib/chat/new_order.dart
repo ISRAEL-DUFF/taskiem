@@ -31,7 +31,9 @@ import 'approve.dart' show TkTextBox;
 import 'chats.dart' show ChatAvatar;
 import 'customer_orders.dart' show priceKobo, priceProblem;
 import 'groups.dart' show pickOneOf;
-import 'saved_fill.dart' show SavedButton, pickSavedPlace;
+import 'option_groups.dart' show pickChoices, pickedOf;
+import 'shop.dart' show bagItemOf, bagLineKey, bagPicksOf;
+import 'saved_fill.dart' show pickSavedPlace;
 import 'stock_page.dart' as stock show feeKobo;
 import 'storefront_orders_page.dart' show relativeAge;
 import 'words.dart' show naira;
@@ -237,7 +239,7 @@ class _NewOrderWhoPageState extends State<NewOrderWhoPage> {
 
 /// A product as the order page lists it: one sold as it is, or one sold
 /// in sizes (each its own item, picked from a sheet).
-typedef OrderProduct = ({String id, String name, int? priceKobo, List<ListOrderDraftsResponseItemsItem> sizes});
+typedef OrderProduct = ({String id, String name, int? priceKobo, List<ListOrderDraftsResponseItemsItem> sizes, List<ItemOption> options});
 
 /// The catalogue's items as products: a product's sizes under it, in the
 /// order the catalogue has them.
@@ -247,13 +249,13 @@ List<OrderProduct> orderProducts(List<ListOrderDraftsResponseItemsItem> items) {
   for (final it in items) {
     final p = it.product;
     if (p == null || p.isEmpty) {
-      out.add((id: it.id, name: it.name, priceKobo: it.priceKobo, sizes: const []));
+      out.add((id: it.id, name: it.name, priceKobo: it.priceKobo, sizes: const [], options: it.options ?? const []));
       continue;
     }
     final i = at[p];
     if (i == null) {
       at[p] = out.length;
-      out.add((id: p, name: it.productName ?? it.name, priceKobo: it.priceKobo, sizes: [it]));
+      out.add((id: p, name: it.productName ?? it.name, priceKobo: it.priceKobo, sizes: [it], options: it.options ?? const []));
     } else {
       out[i].sizes.add(it);
     }
@@ -486,7 +488,9 @@ class _NewOrderPageState extends State<NewOrderPage> {
     }
     for (final e in _qty.entries) {
       if (e.key.startsWith('new:') && e.value > 0) {
-        return ChangeOrderDraftRequest(version: d.version, op: 'add', itemId: e.key.substring(4), quantity: e.value);
+        // An item with its choices picked: `new:id|[[1],[0]]` (shop.dart, bagLineKey).
+        final k = e.key.substring(4);
+        return ChangeOrderDraftRequest(version: d.version, op: 'add', itemId: bagItemOf(k), quantity: e.value, options: bagPicksOf(k));
       }
     }
     final delivery = _getBy == 'delivery';
@@ -522,7 +526,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
       if (id == null) continue;
       ids.add(id);
       if (_qty.containsKey(id)) continue;
-      final asked = 'new:${l.itemId}';
+      final asked = 'new:${bagLineKey(l.itemId ?? '', l.picks ?? const [])}';
       if (l.itemId != null && l.own != true && _qty.containsKey(asked)) {
         _qty[id] = _qty.remove(asked)!;
       } else {
@@ -587,6 +591,36 @@ class _NewOrderPageState extends State<NewOrderPage> {
     if (pick == null || !mounted) return;
     final key = _keyOf(d, pick);
     final most = p.sizes.where((z) => z.id == pick).firstOrNull?.left;
+    final n = (_qty[key] ?? 0) + 1;
+    _set(key, most != null && n > most ? most : n);
+  }
+
+  /// Add on a product with choices (a dish's size, extras): its size when
+  /// it has sizes, then its choices; the same item with the same choices is
+  /// one more of that line.
+  Future<void> _choices(OrderProduct p, OrderDraft d) async {
+    var id = p.id;
+    var price = p.priceKobo;
+    var name = p.name;
+    if (p.sizes.isNotEmpty) {
+      final pick = await pickOneOf(
+        context,
+        title: p.name,
+        choices: [
+          for (final z in p.sizes)
+            if (z.left != 0) (z.id, z.name, itemLine(z.priceKobo, z.left)),
+        ],
+      );
+      if (pick == null || !mounted) return;
+      final z = p.sizes.firstWhere((x) => x.id == pick);
+      (id, price, name) = (z.id, z.priceKobo, z.name);
+    }
+    final picks = await pickChoices(context, name: name, options: p.options, priceKobo: price);
+    if (picks == null || !mounted) return;
+    final want = bagLineKey(id, picks);
+    final on = _d?.lines.where((l) => l.id != null && l.own != true && bagLineKey(l.itemId ?? '', l.picks ?? const []) == want).firstOrNull;
+    final key = on?.id ?? 'new:$want';
+    final most = _list?.items.where((x) => x.id == id).firstOrNull?.left;
     final n = (_qty[key] ?? 0) + 1;
     _set(key, most != null && n > most ? most : n);
   }
@@ -768,12 +802,31 @@ class _NewOrderPageState extends State<NewOrderPage> {
     for (final l in d.lines) {
       final id = l.id;
       if (id == null) continue;
-      out.add((key: id, name: l.name ?? l.said ?? '', qty: _qty[id] ?? l.quantity ?? 0, price: l.noPrice == true ? null : l.priceKobo, own: l.own == true, itemId: l.itemId));
+      final chose = (l.options ?? const []).map((o) => o.choice).join(', ');
+      final name = l.name ?? l.said ?? '';
+      out.add((
+        key: id,
+        name: chose.isEmpty ? name : '$name ($chose)',
+        qty: _qty[id] ?? l.quantity ?? 0,
+        price: l.noPrice == true ? null : l.priceKobo,
+        own: l.own == true,
+        itemId: l.itemId,
+      ));
     }
     for (final e in _qty.entries) {
       if (!e.key.startsWith('new:') || e.value <= 0) continue;
-      final it = list.items.where((x) => x.id == e.key.substring(4)).firstOrNull;
-      out.add((key: e.key, name: it?.name ?? '', qty: e.value, price: it?.priceKobo, own: false, itemId: it?.id));
+      final k = e.key.substring(4);
+      final it = list.items.where((x) => x.id == bagItemOf(k)).firstOrNull;
+      final chose = pickedOf(it?.options, bagPicksOf(k) ?? const []);
+      final words = chose?.words ?? '';
+      out.add((
+        key: e.key,
+        name: words.isEmpty ? (it?.name ?? '') : '${it?.name ?? ''} ($words)',
+        qty: e.value,
+        price: it?.priceKobo == null ? null : it!.priceKobo! + (chose?.add ?? 0),
+        own: false,
+        itemId: it?.id,
+      ));
     }
     return out;
   }
@@ -859,6 +912,13 @@ class _NewOrderPageState extends State<NewOrderPage> {
     final items = {for (final it in list.items) it.id: it};
     // The rows a catalogue item has: its own line (or the one being added).
     final rowKeys = <String>{for (final it in list.items) _keyOf(d, it.id)};
+    // A product with choices shows each of its lines under it, by their
+    // choices.
+    final chosen = <String>{
+      for (final p in products)
+        if (p.options.isNotEmpty) ...[p.id, for (final z in p.sizes) z.id],
+    };
+    rowKeys.addAll([for (final s in shown) if (s.itemId != null && chosen.contains(s.itemId)) s.key]);
 
     Widget lineRow(String key, String name, {required String itemId, String icon = 'b-box'}) {
       final it = items[itemId];
@@ -880,14 +940,29 @@ class _NewOrderPageState extends State<NewOrderPage> {
         semanticsLabel: givePrice ? 'Give $name a price' : null,
         onTap: givePrice ? () => unawaited(_price(key, name)) : null,
         trailing: n == 0
-            ? TkSmallButton(label: 'Add', semantics: 'Add $name', onPressed: left == 0 ? null : () => _set(key, 1))
+            ? TkAddRound(semantics: 'Add $name', onPressed: left == 0 ? null : () => _set(key, 1))
             : TkStepper(label: 'How many $name', what: name, value: n, max: left, onChanged: (v) => _set(key, v)),
       );
     }
 
     final rows = <Widget>[
       for (final p in products)
-        if (p.sizes.isEmpty) ...[
+        if (p.options.isNotEmpty) ...[
+          if (found(p.name)) ...[
+            TkListRow(
+              title: p.name,
+              sub: p.sizes.isEmpty ? itemLine(p.priceKobo, items[p.id]?.left) : sizesPrice(p),
+              subLines: 4,
+              icon: 'b-box',
+              titleLines: 5,
+              chevron: false,
+              merge: false,
+              trailing: TkSmallButton(label: 'Add', semantics: 'Add ${p.name}: pick its choices', onPressed: () => unawaited(_choices(p, d))),
+            ),
+            for (final s in shown)
+              if (s.qty > 0 && s.itemId != null && (s.itemId == p.id || p.sizes.any((z) => z.id == s.itemId))) lineRow(s.key, s.name, itemId: s.itemId!),
+          ],
+        ] else if (p.sizes.isEmpty) ...[
           if (found(p.name)) lineRow(_keyOf(d, p.id), p.name, itemId: p.id),
         ] else if (found(p.name) || p.sizes.any((z) => found(z.name))) ...[
           TkListRow(
@@ -898,7 +973,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
             titleLines: 5,
             chevron: false,
             merge: false,
-            trailing: TkSmallButton(label: 'Add', semantics: 'Add ${p.name}: pick the size', onPressed: () => unawaited(_sizes(p, d))),
+            trailing: TkAddRound(semantics: 'Add ${p.name}: pick the size', onPressed: () => unawaited(_sizes(p, d))),
           ),
           for (final z in p.sizes)
             if ((_qty[_keyOf(d, z.id)] ?? 0) > 0) lineRow(_keyOf(d, z.id), z.name, itemId: z.id),
@@ -927,7 +1002,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         semanticsLabel: givePrice ? 'Give ${s.name} a price' : null,
         onTap: givePrice ? () => unawaited(_price(s.key, s.name)) : null,
         trailing: s.qty == 0
-            ? TkSmallButton(label: 'Add', semantics: 'Add ${s.name}', onPressed: () => _set(s.key, 1))
+            ? TkAddRound(semantics: 'Add ${s.name}', onPressed: () => _set(s.key, 1))
             : TkStepper(label: 'How many ${s.name}', what: s.name, value: s.qty, max: s.itemId == null ? null : items[s.itemId]?.left, onChanged: (v) => _set(s.key, v)),
       );
     }
@@ -1016,15 +1091,19 @@ class _NewOrderPageState extends State<NewOrderPage> {
                   ),
                 ),
             if (delivery) ...[
+              // Saved places as green words over the box, which takes the
+              // full width (the review, 22 December 2026).
+              Align(
+                alignment: Alignment.centerRight,
+                child: TkTextButton(
+                  label: _picking ? 'Loading…' : 'Saved places',
+                  semantics: _picking ? 'Pick from your saved places: loading' : 'Pick from your saved places',
+                  onTap: _picking ? null : () => unawaited(_fromSaved()),
+                ),
+              ),
               TkKitField(
                 label: 'Deliver to',
-                child: Row(
-                  children: [
-                    Expanded(child: TkTextBox(controller: _address, max: 300, lines: 2, voice: false, hint: 'Shop 14, Bodija market')),
-                    const SizedBox(width: 8),
-                    SavedButton(semantics: 'Pick from your saved places', picking: _picking, onPressed: () => unawaited(_fromSaved())),
-                  ],
-                ),
+                child: TkTextBox(controller: _address, max: 300, lines: 2, voice: false, grip: false, hint: 'Shop 14, Bodija market'),
               ),
               const SizedBox(height: 10),
               TkKitField(
@@ -1036,7 +1115,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
           ],
         ),
         // The note goes to the customer with the order: said so.
-        TkKitField(label: 'Note to them', hint: 'Sent to them with the order', child: TkTextBox(controller: _note, lines: 2, max: 500, hint: 'Friday morning, please')),
+        TkKitField(label: 'Note to them', hint: 'Sent to them with the order', child: TkTextBox(controller: _note, lines: 2, max: 500, grip: false, hint: 'Friday morning, please')),
       ],
     );
   }

@@ -46,6 +46,10 @@ var Columns = []datatables.Column{
 	// The label's id (what a business buys §5.4): reports find its name,
 	// and the label it was merged into, when they are read.
 	{Name: "label_id", Title: "Label", Type: "text"},
+	// A sale or a withdrawal on a POS terminal (reconciliation R0).
+	{Name: "terminal", Title: "Terminal", Type: "text"},
+	{Name: "method", Title: "How they paid", Type: "text"},
+	{Name: "settled_kobo", Title: "Reaches the account (kobo)", Type: "integer"},
 }
 
 // Rows writes and finds rows of a tenant's data tables project.
@@ -140,7 +144,7 @@ const MatchesTable = "money_matches"
 // MatchColumns are money_matches' columns: one row per match and per
 // undoing of one, never changed. What money in was said to be when not
 // for an invoice is a row too, its target reason:<reason> (owner_money,
-// loan, own_transfer, sale, not_ours, other; Other's words and the note
+// loan, own_transfer, settlement, sale, not_ours, other; Other's words and the note
 // in reasons), and money to send back, sent back, another
 // (sent_back:<the payout's entry>, or sent_back:by hand).
 var MatchColumns = []datatables.Column{
@@ -288,7 +292,7 @@ func (m *Mirror) Tenant(ctx context.Context, tenant uuid.UUID) error {
 	var list []waiting
 	err := db.InTenantTx(ctx, m.Log.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		rs, err := tx.Query(ctx, `SELECT id, occurred_at, recorded_at, direction, kind, amount_kobo, fee_kobo, currency, status, channel, reference,
-			COALESCE(event, ''), payer, source, COALESCE(note, ''), corrects, label_id FROM money_entries
+			COALESCE(event, ''), payer, source, COALESCE(note, ''), corrects, label_id, COALESCE(terminal, ''), COALESCE(method, ''), settled_kobo FROM money_entries
 			WHERE tenant_id = $1 AND mirrored_at IS NULL ORDER BY recorded_at, id LIMIT 200`, tenant)
 		if err != nil {
 			return err
@@ -297,7 +301,7 @@ func (m *Mirror) Tenant(ctx context.Context, tenant uuid.UUID) error {
 			var w waiting
 			e := &w.e
 			err := r.Scan(&e.ID, &e.OccurredAt, &e.RecordedAt, &e.Direction, &e.Kind, &e.AmountKobo, &e.FeeKobo, &e.Currency, &e.Status, &e.Channel,
-				&e.Reference, &e.Event, &w.payer, &e.Source, &e.Note, &e.Corrects, &e.LabelID)
+				&e.Reference, &e.Event, &w.payer, &e.Source, &e.Note, &e.Corrects, &e.LabelID, &e.Terminal, &e.Method, &e.SettledKobo)
 			return w, err
 		})
 		if err != nil {
@@ -431,6 +435,15 @@ func Row(e Entry) map[string]any {
 	}
 	if e.LabelID != nil {
 		r["label_id"] = e.LabelID.String()
+	}
+	if e.Terminal != "" {
+		r["terminal"] = e.Terminal
+	}
+	if e.Method != "" {
+		r["method"] = e.Method
+	}
+	if e.SettledKobo != nil {
+		r["settled_kobo"] = *e.SettledKobo
 	}
 	return r
 }

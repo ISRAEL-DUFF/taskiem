@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { voiceNotice, type CustomerVoiceSettings } from "../lib/customervoice";
 import {
   Link,
@@ -32,6 +32,7 @@ import {
   voiceSeeWords,
   voiceFillPath,
   voiceMadePath,
+  voicePayRanOut,
   riderDeliveryPath,
   voiceMonthOver,
   voiceMonthWords,
@@ -47,6 +48,7 @@ import {
   type VoiceMonth,
   type VoiceSettings,
   type VoiceToday,
+  heldWords,
 } from "../lib/voice";
 import {
   EmptyState,
@@ -167,7 +169,8 @@ export function VoiceCommands() {
     }, false);
   };
   const sortWords = voiceSortWords(list.data?.to_sort_by);
-  const held = rows.filter((c) => c.state === "held" && c.can_sort !== false);
+  // Messages only: a held run waits for its own Run (VC5).
+  const held = rows.filter((c) => c.state === "held" && c.can_sort !== false && c.action !== "auto.run");
   const [sendAll, setSendAll] = useState(false);
   return (
     <>
@@ -377,23 +380,44 @@ export function VoiceCommandPage() {
     [firstId],
   );
   // Answer by voice: its own recording, sent as the answer, never as a new
-  // command (§25.3).
+  // command (§25.3). It goes to the command it was started on (VF4: a
+  // part's link opens another on this same page), and a send that fails
+  // keeps it, with Try again, as the phone does.
+  const answerFor = useRef(id);
+  const [retry, setRetry] = useState<{ id: string; file: File } | null>(null);
+  const sendAnswer = (forId: string, file: File) =>
+    void act.run(async () => {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      let res: VoiceCommand;
+      try {
+        res = await upload<VoiceCommand>(`${VOICE_API}/${forId}/answer`, form);
+      } catch (e) {
+        setRetry({ id: forId, file });
+        throw e;
+      }
+      setRetry(null);
+      setNow(res);
+      voice?.refresh();
+      toast(res.line || voiceStateWords(res));
+    }, false);
   const answerNote = useVoiceNote(
-    (file) =>
-      void act.run(async () => {
-        const form = new FormData();
-        form.append("file", file, file.name);
-        const res = await upload<VoiceCommand>(
-          `${VOICE_API}/${id}/answer`,
-          form,
-        );
-        setNow(res);
-        voice?.refresh();
-        toast(res.line || voiceStateWords(res));
-      }, false),
+    (file) => sendAnswer(answerFor.current, file),
     (e) => toast(String(e instanceof Error ? e.message : e)),
-    { maxSecs: VOICE_MAX_SECONDS },
+    {
+      maxSecs: VOICE_MAX_SECONDS,
+      onStart: () => {
+        answerFor.current = id;
+      },
+    },
   );
+  // Another command opened while an answer is being said: the answer is
+  // finished there and sent to the one it was started on; the microphone
+  // never stays open with no Done on the page.
+  const stopAnswer = answerNote.stop;
+  useEffect(() => {
+    if (answerFor.current !== id) stopAnswer(true);
+  }, [id, stopAnswer]);
   const { confirm, node } = useConfirm();
   const c = now ?? load.data ?? null;
   // Being read: asked again until it has been, so the page shows it.
@@ -425,6 +449,9 @@ export function VoiceCommandPage() {
         setNow(res);
         voice?.refresh();
         toast(res.line || voiceStateWords(res));
+        // Continue in chat (option B): what was said went on in the
+        // Taskiem chat, its question waiting there.
+        if (res.continued === "web") navigate("/chat");
       }, false)
       .then((ok) => {
         // Refused (someone else sorted it first): read again, so what can
@@ -548,11 +575,15 @@ export function VoiceCommandPage() {
         ? "Nothing is recorded until you answer. No rush: I keep it and its recording until then."
         : "I’ll finish it when you answer. No rush: I keep it and its recording until then."
       : c.state === "held"
-        ? c.made_id
+        ? c.action === "auto.run"
+          ? "Nothing runs until you tap Run. Don't run lets it go."
+          : c.made_id
           ? "It is made; nothing is sent until you send it. Don't send keeps it, unsent."
           : "Nothing is made or sent until you send it. Don't send makes nothing."
         : c.state === "ready_to_pay"
-          ? "Paying asks for your PIN."
+          ? voicePayRanOut(c)
+            ? "This payment ran out: one you say waits 1 hour. Nothing was sent."
+            : "Paying asks for your PIN or passkey."
           : twice
             ? "Both were recorded. If one is wrong, change it where it was recorded."
             : c.delivery && c.state === "recorded"
@@ -617,6 +648,11 @@ export function VoiceCommandPage() {
               ? "Nothing I could hear"
               : "Nothing"}
         </p>
+        {c.continued === "web" && (
+          <p data-testid="voice-continued">
+            <Link to="/chat">Open the chat</Link>
+          </p>
+        )}
         {waits && c.question && (
           <h2 className="voice-question" data-testid="voice-question">
             {c.question}
@@ -646,7 +682,17 @@ export function VoiceCommandPage() {
             ))}
           </div>
         )}
-        {asking && (
+        {retry && retry.id === id && answerNote.secs === undefined && (
+          <div className="voice-answer-by">
+            <button type="button" className="primary" disabled={busy} onClick={() => sendAnswer(retry.id, retry.file)}>
+              Try again
+            </button>
+            <button type="button" disabled={busy} onClick={() => setRetry(null)}>
+              Let it go
+            </button>
+          </div>
+        )}
+        {asking && !(retry && retry.id === id) && (
           <div className="voice-answer-by">
             {answerNote.secs !== undefined ? (
               <RecordingBar voice={answerNote} />
@@ -807,7 +853,7 @@ export function VoiceCommandPage() {
                 disabled={busy}
                 onClick={() => doIt("send")}
               >
-                Send
+                {heldWords(c).go}
               </button>
             )}
             {c.state === "ready_to_pay" && made && (
@@ -817,7 +863,7 @@ export function VoiceCommandPage() {
                 disabled={busy}
                 onClick={() => navigate(made)}
               >
-                Pay
+                {voicePayRanOut(c) ? "Prepare it again" : "Pay"}
               </button>
             )}
             {!waits && twice && c.can_sort === true && (
@@ -857,7 +903,7 @@ export function VoiceCommandPage() {
                 disabled={busy}
                 onClick={() => doIt("dont-send")}
               >
-                Don't send
+                {heldWords(c).stop}
               </button>
             )}
             {asking && (
@@ -937,15 +983,17 @@ export function VoiceCommandPage() {
       )}
       {answer && (
         <>
-          <p>
-            <Link
-              className="button primary"
-              to={voiceSeePath(answer.see, answer.see_query, c.words)}
-              data-testid="voice-see"
-            >
-              {voiceSeeWords(answer.see, answer.see_query)}
-            </Link>
-          </p>
+          {answer.see && (
+            <p>
+              <Link
+                className="button primary"
+                to={voiceSeePath(answer.see, answer.see_query, c.words)}
+                data-testid="voice-see"
+              >
+                {voiceSeeWords(answer.see, answer.see_query)}
+              </Link>
+            </p>
+          )}
           <p className="hint">Only shown: nothing is recorded when you ask.</p>
         </>
       )}
@@ -1160,13 +1208,22 @@ function ReminderHeld({ c }: { c: VoiceCommand }) {
   const r = c.reminder;
   const kids = r?.students ?? [];
   const message = r?.message || c.line;
+  const families = r?.families ?? 1;
   return (
     <div className="voice-reminder" data-testid="voice-reminder">
       {r && (
         <>
           <h2 className="voice-heard-label">To {r.to}</h2>
           <Items label={`To ${r.to}`}>
-            {r.guardian && (
+            {families > 1 && (
+              <Row
+                icon="members"
+                title={`${families} families`}
+                sub={<span className="sub">Each gets its own message</span>}
+                testid="voice-reminder-families"
+              />
+            )}
+            {families <= 1 && r.guardian && (
               <Row
                 icon="members"
                 title={r.guardian.name}
@@ -1182,7 +1239,7 @@ function ReminderHeld({ c }: { c: VoiceCommand }) {
                 icon="schools"
                 title={kids.length === 1 ? "1 child" : `${kids.length} children`}
                 side={r.owed_kobo != null ? <span className="item-figure">{naira(r.owed_kobo)}</span> : undefined}
-                sub={<span className="sub">{kids.map((k) => [k.name, k.class].filter(Boolean).join(" ")).join(" · ")}</span>}
+                sub={<span className="sub">{[...kids.slice(0, 6).map((k) => [k.name, k.class].filter(Boolean).join(" ")), ...(kids.length > 6 ? [`and ${kids.length - 6} more`] : [])].join(" · ")}</span>}
                 testid="voice-reminder-children"
               />
             )}
@@ -1191,7 +1248,7 @@ function ReminderHeld({ c }: { c: VoiceCommand }) {
       )}
       {message && (
         <>
-          <h2 className="voice-heard-label">The message</h2>
+          <h2 className="voice-heard-label">{families > 1 && r?.guardian ? `The message to ${r.guardian.name}` : "The message"}</h2>
           <p className="voice-reminder-message" data-testid="voice-reminder-message">
             {message}
           </p>
@@ -2232,8 +2289,9 @@ interface LanguagesView {
 }
 
 /** Settings › Voice › Hearing › Languages (voice.md §15, V3): each
- * language on or off with its state, the one Taskiem answers in, and voice
- * notes on WhatsApp. */
+ * language on or off with its state, and the one Taskiem answers in.
+ * Voice notes follow Voice's own switch (no "on WhatsApp" switch of their
+ * own, 23 December 2026). */
 export function VoiceLanguagesPage() {
   const load = useLoad(() => get<LanguagesView>("/v1/languages"), []);
   const [saved, setSaved] = useState<LanguagesView | null>(null);
@@ -2241,7 +2299,7 @@ export function VoiceLanguagesPage() {
   const l = saved ?? load.data;
   const save = (
     change: Partial<
-      Pick<LanguagesView, "languages" | "default_language" | "voice_notes">
+      Pick<LanguagesView, "languages" | "default_language">
     >,
   ) => {
     if (!l) return;
@@ -2249,7 +2307,6 @@ export function VoiceLanguagesPage() {
       const res = await put<LanguagesView>("/v1/languages", {
         languages: l.languages,
         default_language: l.default_language,
-        voice_notes: l.voice_notes,
         ...change,
       });
       setSaved(res);
@@ -2318,9 +2375,9 @@ export function VoiceLanguagesPage() {
               })}
             </Items>
           </section>
-          <section aria-label="Answers and voice notes">
-            <h2>Answers and voice notes</h2>
-            <Items label="Answers and voice notes">
+          <section aria-label="Answers">
+            <h2>Answers</h2>
+            <Items label="Answers">
               <Row
                 icon="reply"
                 title="I answer in"
@@ -2342,27 +2399,6 @@ export function VoiceLanguagesPage() {
                     </option>
                   ))}
                 </select>
-              </Row>
-              <Row
-                icon="mic"
-                title="Voice notes on WhatsApp"
-                sub={
-                  <span className="sub">
-                    {l.voice_available
-                      ? "Read as you say them"
-                      : "Not offered here yet"}
-                  </span>
-                }
-              >
-                <label className="switch-line">
-                  <input
-                    type="checkbox"
-                    checked={l.voice_notes}
-                    disabled={act.busy || !l.voice_available}
-                    onChange={(e) => save({ voice_notes: e.target.checked })}
-                  />
-                  <span>Voice notes on WhatsApp</span>
-                </label>
               </Row>
             </Items>
           </section>

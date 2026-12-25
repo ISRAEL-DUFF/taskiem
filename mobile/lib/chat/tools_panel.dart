@@ -625,15 +625,17 @@ class _Tile extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 58),
           padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(18)),
+          // Calm, as a business chat's panel (the review, 22 December 2026):
+          // a grey round icon, no coloured square, no card.
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 width: 34,
                 height: 34,
-                decoration: BoxDecoration(color: toolAccent(look, keyName), borderRadius: BorderRadius.circular(11)),
+                decoration: BoxDecoration(color: look.soft, shape: BoxShape.circle),
                 alignment: Alignment.center,
-                child: TkIcon(icon, size: 18, stroke: 2.1, color: const Color(0xFFFFFFFF)),
+                child: TkIcon(icon, size: 18, color: look.icon),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -642,8 +644,7 @@ class _Tile extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
                       style: tkText(size: 14, weight: 600, lineHeight: 1.25, color: t.text),
                     ),
                     if (b != null)
@@ -665,10 +666,10 @@ class _Tile extends StatelessWidget {
                       TkRoll(
                         value: line,
                         onShow: false,
+                        // Whole, never cut with "…".
                         child: Text(
                           line,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: 4,
                           style: tkText(size: 11.5, lineHeight: 1.3, color: t.muted),
                         ),
                       ),

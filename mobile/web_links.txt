@@ -23,6 +23,7 @@
 /storefront/price-lists | app lib/chat/price_lists_page.dart
 /storefront/bookings | app lib/chat/bookings_page.dart
 /storefront/orders/ | app lib/chat/storefront_orders_page.dart
+/storefront/riders | app lib/chat/riders_page.dart
 /storefront/deliveries | app lib/chat/storefront_orders_page.dart
 /trade-orders | app lib/chat/trade_orders_page.dart
 /trade-orders/ | app lib/chat/trade_orders_page.dart

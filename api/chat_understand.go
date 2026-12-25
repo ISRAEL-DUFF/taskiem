@@ -86,13 +86,21 @@ func (s *Server) groundEarlier(ctx context.Context, c *chat, words string, a cha
 // the chat's hourly limit not reached (looked at, not used: understandWith
 // takes its turn).
 func (s *Server) modelCanRead(ctx context.Context, c *chat) (bool, error) {
-	if c.p == nil || s.chatModel() == nil || !s.aiOnPlan(ctx, c) {
+	if c.p == nil || s.chatModel() == nil || !s.modelOnPlan(ctx, c) {
 		return false, nil
 	}
 	if limit, used, err := s.aiBudget(ctx, c.tenant.ID); err != nil || limit > 0 && used >= limit {
 		return false, err
 	}
 	return s.limiter("wa-understand:"+c.tenant.ID.String()+":"+c.addr, time.Hour/understandPerHour, understandPerHour).Tokens() >= 1, nil
+}
+
+// modelOnPlan reports whether the chat's model may read a message on the
+// plan: a business's plan with AI; on You, always (a person's own money
+// space has no business plan; the hourly limit and the space's budget
+// still hold).
+func (s *Server) modelOnPlan(ctx context.Context, c *chat) bool {
+	return c.p.you || s.aiOnPlan(ctx, c)
 }
 
 // earlierSep stands between the earlier messages and the message while
@@ -198,14 +206,16 @@ var understoodReads = map[string]bool{
 	"help": true, "status": true, "approvals": true, "tables": true, "orders": true, "bookings": true, "today": true,
 	"deliveries": true, "riders": true, "suppliers": true, "stock": true, "who owes me": true, "my tasks": true,
 	"my page": true, "qr": true, "tools": true, "fronts": true, "plan": true,
+	// Only shown (modelAlsoCommands).
+	"balance": true, "my account number": true, "links": true, "who is in": true, "my day": true, "my week": true, "my month": true,
 }
 
 // understoodReadPrefixes start commands that only show something.
-var understoodReadPrefixes = []string{"find ", "how many ", "how much ", "who owes ", "how did we do", "what ", "which ", "total "}
+var understoodReadPrefixes = []string{"find ", "how many ", "how much ", "who owes ", "how did we do", "what ", "which ", "total ", "who sells "}
 
 // understoodAsking start commands that ask the person before they do
 // anything (a money entry, an invoice, a build, a run, a row).
-var understoodAsking = []string{"invoice ", "spent ", "cash in ", "cash out ", "build ", "run ", "add to "}
+var understoodAsking = []string{"invoice ", "spent ", "cash in ", "cash out ", "build ", "run ", "add to ", "invite "}
 
 // understoodAtOnce reports whether a command from the model may be done
 // without the person's Yes: it only shows something, or asks by itself.
@@ -219,7 +229,27 @@ func understoodAtOnce(command string) bool {
 			return true
 		}
 	}
-	return false
+	// Airtime, data, a bill and a payment in their commands' own shapes: each is
+	// prepared as a card the person confirms (Yes, a PIN or a passkey), so
+	// never asked twice ("I think you mean: recharge 100 MTN to @israel").
+	if _, ok := readAirtime(command); ok {
+		return true
+	}
+	if _, ok := readBillWords(command); ok {
+		return true
+	}
+	// A share or an order paid from the wallet on You: prepared as its card.
+	if strings.HasPrefix(cmd, "pay my share") || strings.HasPrefix(cmd, "pay order ") {
+		return true
+	}
+	// An order to a linked business: read back as its draft, sent on Yes.
+	if (strings.HasPrefix(cmd, "buy ") || strings.HasPrefix(cmd, "order ")) && strings.Contains(cmd, " from @") {
+		return true
+	}
+	if _, ok := readDeliverItems(command); ok {
+		return true
+	}
+	return payToWords.MatchString(command) || payNameWords.MatchString(command)
 }
 
 // understoodRefused reports a command the model may not give: an answer
@@ -235,7 +265,7 @@ func understoodRefused(c *chat, command string) bool {
 	case "yes", "no", "cancel", "stop", "confirm", "y", "n":
 		return true
 	}
-	for _, p := range []string{linkPrefix, orderPrefix, billPairPrefix, taskPrefix} {
+	for _, p := range []string{linkPrefix, orderPrefix, billPairPrefix, taskPrefix, deskBtn} {
 		if strings.HasPrefix(command, p) {
 			return true
 		}
@@ -285,20 +315,38 @@ func (s *Server) waUnderstandFirst(ctx context.Context, c *chat, text string) (b
 	return s.understandWith(ctx, c, text, true)
 }
 
-func (s *Server) understandWith(ctx context.Context, c *chat, text string, first bool) (bool, error) {
+// modelRead is the model's reading of a message, before anything is done
+// with it.
+type modelRead struct {
+	text     string
+	window   []windowLine
+	res      understand.Result
+	unmasked bool
+	outcome  string
+}
+
+// askModel has the model read a message; nil when it is not there, not on
+// the plan, out of budget or limit, or its answer cannot be used. A voice
+// command's is read once: what voiceMeansCommand read is what is done.
+func (s *Server) askModel(ctx context.Context, c *chat, text string) (*modelRead, error) {
+	v, _ := c.ch.(*voiceChannel)
+	if v != nil && v.model != nil && v.model.text == text {
+		return v.model, nil
+	}
+
 	model := s.chatModel()
-	if model == nil || c.p == nil || strings.TrimSpace(text) == "" || !s.aiOnPlan(ctx, c) {
-		return false, nil
+	if model == nil || c.p == nil || strings.TrimSpace(text) == "" || !s.modelOnPlan(ctx, c) {
+		return nil, nil
 	}
 	limit, used, err := s.aiBudget(ctx, c.tenant.ID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if limit > 0 && used >= limit {
-		return false, nil
+		return nil, nil
 	}
 	if !s.limiter("wa-understand:"+c.tenant.ID.String()+":"+c.addr, time.Hour/understandPerHour, understandPerHour).Allow() {
-		return false, nil
+		return nil, nil
 	}
 	info, _ := lang.Lookup(c.lang.Tag)
 	if info.Tag == "" {
@@ -324,7 +372,7 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 		Waiting: masked.Hide(cmp.Or(s.waitingWords(c), c.waitingWas)), Hint: hint}
 	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.RequestFor(in, 0).Estimate(), chatAIReservation)
 	if err != nil {
-		return false, nil //nolint:nilerr // over the budget: the short answer follows
+		return nil, nil //nolint:nilerr // over the budget: the short answer follows
 	}
 	defer release()
 	res, resp, err := (&understand.Helper{Provider: model}).UnderstandIn(ctx, in)
@@ -347,8 +395,21 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 		if !errors.Is(err, understand.ErrUnusable) && !errors.Is(err, ai.ErrNotConfigured) {
 			s.Logger.Warn("chat: asking the model about a message", "err", err)
 		}
-		return false, nil
+		return nil, nil
 	}
+	got := &modelRead{text: text, window: window, res: res, unmasked: unmasked, outcome: outcome}
+	if v != nil {
+		v.model = got
+	}
+	return got, nil
+}
+
+func (s *Server) understandWith(ctx context.Context, c *chat, text string, first bool) (bool, error) {
+	got, err := s.askModel(ctx, c, text)
+	if got == nil || err != nil {
+		return false, err
+	}
+	window, res, unmasked, outcome := got.window, got.res, got.unmasked, got.outcome
 	switch res.Kind {
 	case understand.Action, understand.Topic:
 		if outcome == "refused" {
@@ -385,6 +446,14 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 		}
 		return true, s.waToolProposed(ctx, c, res)
 	case understand.Ask:
+		if er := c.engine; er != nil && er.Action == "pay.account" {
+			// What a payment to an account number needs is asked by
+			// Taskiem itself, with the banks it can be at (pay_ask.go).
+			if p, ok := payAskFromAction(text, sureValues(er.Values, er.Unsure)); ok {
+				c.engine = nil
+				return true, s.askPay(ctx, c, p)
+			}
+		}
 		// The answer comes next, read with this message.
 		if err := s.saveSession(ctx, c, stateCollecting, chatData{Understand: &chatUnderstand{Said: text}}, waPendingTTL); err != nil {
 			return true, err
@@ -606,7 +675,9 @@ func (s *Server) wholeCommand(ctx context.Context, c *chat, text string) bool {
 	if a, ok := readAirtime(t); ok && (a.AmountKobo > 0 || a.Data) {
 		return true
 	}
-	if b, ok := readBillWords(t); ok && (b.Kobo > 0 || b.Category == "tv") {
+	// A TV plan only with its bouquet said: "renew my dstv compact,
+	// smartcard …" whose bouquet the words lost is the model's to read.
+	if b, ok := readBillWords(t); ok && (b.Kobo > 0 || b.Category == "tv" && b.Product != "") {
 		return true
 	}
 	for _, re := range []*regexp.Regexp{savedSaveWords, smartGroupWords, smartUngroupWords, smartAddWords, smartRemoveWords, smartMainWords,
@@ -621,6 +692,10 @@ func (s *Server) wholeCommand(ctx context.Context, c *chat, text string) bool {
 		return ok
 	}
 	if _, ok := receiveAsked(cmd); ok {
+		return true
+	}
+	// Things to deliver to a saved place ("deliver 2 bags of rice to @ade").
+	if _, ok := readDeliverItems(t); ok && s.Purchases.Ready() && s.Stock.Ready() {
 		return true
 	}
 	on := s.chatAreas(ctx, c)
@@ -692,7 +767,17 @@ func (s *Server) modelCatalogue(ctx context.Context, c *chat) string {
 			b.WriteString("\n")
 		}
 	}
+	if c.p.you {
+		// The person's own money (You): what You reads, no business's.
+		b.WriteString("\nOther commands:\n" + youModelCommands(c))
+		if line := s.savedNamesLine(ctx, c); line != "" {
+			b.WriteString("\n" + line + "\n")
+		}
+		b.WriteString("\nThis is the person's own money on Taskiem (You), not a business: a business's work (sales, stock, invoices, orders) is not done here; say so if they ask for it.\n")
+		return b.String()
+	}
 	b.WriteString("\nOther commands:\n" + s.waHelp(c))
+	b.WriteString(s.modelAlsoCommands(c))
 	// The person's saved things, by name and kind only (saved objects).
 	if line := s.savedNamesLine(ctx, c); line != "" {
 		b.WriteString("\n" + line + "\n")
@@ -702,6 +787,61 @@ func (s *Server) modelCatalogue(ctx context.Context, c *chat) string {
 	// sent; those the message names are, beside it: modelPeopleHint).
 	b.WriteString(s.modelBusinessLine(ctx, c))
 	return b.String()
+}
+
+// youModelCommands are the commands the person's Taskiem chat on You
+// reads (you_chat.go), for the model, in their exact shapes: paying and
+// buying from the wallet (not while it is on hold or closed), the wallet's
+// words, a share or an order paid, the saved things.
+func youModelCommands(c *chat) string {
+	var lines []string
+	if c.p.youHeld == "" {
+		lines = append(lines,
+			"• *send 5k to @chidi for transport*, *send 20,000 to 0123456789 gtbank*: pays someone from the wallet (a group's @name uses its bank account; asked which when it has two)",
+			c.t("wa.help.buy"),
+			"• *pay my share*, *pay my share to @tolu*, *pay order 1234*: pays a share card or an order from the wallet")
+	}
+	lines = append(lines,
+		"• *balance*: the wallet's balance; *my account number*: the wallet's account number, to be paid into",
+		"• *my orders*: where the person's own orders are",
+		c.t("wa.help.saved"),
+		"• *group @a and @b as @name*, *ungroup @name*: saved things grouped under one name",
+		c.t("wa.help.cancel"))
+	return strings.Join(lines, "\n") + "\n"
+}
+
+// modelAlsoCommands are commands the chat reads that the help does not
+// list, told to the model in their exact shapes, so a message meaning one
+// is given as it, never as the nearest action (the founder, 22 December
+// 2026: a recharge read as Pay someone). For the model only: the help
+// people read stays short. Each as its handler allows it; a handler still
+// refuses one the person may not do.
+func (s *Server) modelAlsoCommands(c *chat) string {
+	var lines []string
+	if c.p.Can(PermInvoiceRead) {
+		lines = append(lines,
+			"• *balance*: the business's wallet balance; *my account number*: the account customers pay into",
+			"• *what did I spend this month?* (or this week, today): the spending, by what it went on")
+	}
+	if c.p.Can(PermChatTrade) {
+		lines = append(lines,
+			"• *ask Dangote how much is a bag of cement?*: a message to a linked business, by its name",
+			"• *links*: the linked businesses; *who sells cement?*: businesses to link with; *link with Dangote Depot*: ask to link")
+	}
+	if s.Purchases.Ready() && s.Stock.Ready() {
+		lines = append(lines, "• *buy 2 bags of cement from @Dangote Depot, deliver to @warehouse*: an order to a linked business, from its price list (@ and the business's name; the place optional)",
+			"• *deliver 2 bags of cement to @warehouse*: the same with no supplier said: ordered from the linked supplier who sells it, asked which when several do")
+	}
+	if c.p.Can(PermTableEdit) && s.Stock.Ready() {
+		lines = append(lines, "• *1 carton of Indomie is 40 pieces*: how many of one unit are in another, for counting and selling")
+	}
+	if c.p.Can(PermMemberManage) {
+		lines = append(lines, "• *invite 08031234567 as cashier* (a role the business has: cashier, admin, viewer…): a new member of the business, confirmed with Yes")
+	}
+	lines = append(lines,
+		"• *clock in*, *clock out*, *who is in*: the shift's clock",
+		"• *my day*, *my week*, *my month*: the person's own figures")
+	return "\nAlso understood (commands, in these shapes):\n" + strings.Join(lines, "\n") + "\n"
 }
 
 // modelBusinessLine tells the model the business's own name (never the one
@@ -802,6 +942,13 @@ func (s *Server) modelPicked(ctx context.Context, c *chat, res understand.Result
 			}
 		}
 		return s.stepsDone(ctx, c, a, &chatSteps{Action: a.ID, Values: values})
+	}
+	// An account number to pay, in part: only what is missing is asked
+	// (pay_ask.go), its digits checked.
+	if a.ID == "pay.account" {
+		if p, ok := payAskFromAction(c.in.Text, values); ok {
+			return s.askPay(ctx, c, p)
+		}
 	}
 	// In the app and on the web: the action's row, picked and filled in,
 	// opens its form there (M4); and under it the first question missing,
@@ -909,6 +1056,11 @@ func (s *Server) ownForm(ctx context.Context, c *chat, text string) bool {
 		return true
 	}
 	if savedNameAlone.MatchString(t) || orderLinesRe.MatchString(t) || s.mentionOrderTo(ctx, c, t) || s.callsOwnTool(ctx, c, t) {
+		return true
+	}
+	// A recharge with no amount anywhere in it: how much is asked
+	// (pay_ask.go).
+	if airtimeNoAmount(t) {
 		return true
 	}
 	return s.wholeCommand(ctx, c, t)

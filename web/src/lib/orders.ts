@@ -25,6 +25,12 @@ export interface ActionOptions {
   cancel_refund?: "full" | "keep_deposit";
   /** An order form's line above its button (forms that sell §5.2); "-" for none. */
   notice?: string;
+  /** More on an order form, set from the Desk (e-commerce): one extra
+   * offered under its packages, whether it takes discount codes, and what
+   * paying on delivery pays when ordering. */
+  extra?: { item: string; price_kobo: number; label?: string };
+  codes?: boolean;
+  commitment_kobo?: number;
 }
 
 /** An area the business delivers to and what delivery there costs. */
@@ -64,6 +70,17 @@ export interface OrderLine {
   /** The package the line is (part of), from a form that sells: how many it is and its price. */
   package_qty?: number;
   package_kobo?: number;
+  /** The choices it took (a size, extras; shopping plan P7). */
+  options?: { name: string; choice: string; price_kobo?: number }[];
+  /** The buyer's few words on it ("no pepper"). */
+  note?: string;
+}
+
+/** A line's choices and the buyer's note, as the order shows them under
+ * its name: "Large, Plantain · Note: no pepper"; "" for neither. */
+export function lineExtras(l: OrderLine): string {
+  const choices = (l.options ?? []).map((o) => o.choice).filter(Boolean).join(", ");
+  return [choices, l.note ? `Note: ${l.note}` : ""].filter(Boolean).join(" · ");
 }
 
 export type OrderStatus =
@@ -121,7 +138,7 @@ export interface Order {
   taken?: { user_id: string; name: string; mine: boolean; since: string };
   /** The front the submission came from (fronts F3). */
   front_id?: string;
-  kind: FormKind | "trade" | "app";
+  kind: FormKind | "trade" | "app" | "chat";
   /** Made by a person in the Taskiem app (an app order, a booking made
    * there, or an order confirmed in their app conversation): "Write to
    * them in the app" answers for it. */
@@ -310,6 +327,11 @@ export interface ActionForm {
   keepDeposit: boolean;
   /** An order form's line above its button, as typed ("-" for none). */
   notice: string;
+  /** What the Desk set on the form, kept as it is when the form is saved here. */
+  more: Pick<ActionOptions, "extra" | "codes" | "commitment_kobo">;
+  /** The options this editor does not change (a hire's deposit and late
+   * fee), sent back as they came. */
+  kept: Record<string, unknown>;
 }
 
 export function actionForm(a: StorefrontAction): ActionForm {
@@ -329,6 +351,8 @@ export function actionForm(a: StorefrontAction): ActionForm {
     deposit: a.options.deposit_percent ? String(a.options.deposit_percent) : "",
     keepDeposit: a.options.cancel_refund === "keep_deposit",
     notice: a.options.notice ?? "",
+    more: { extra: a.options.extra, codes: a.options.codes, commitment_kobo: a.options.commitment_kobo },
+    kept: { ...(a.options as Record<string, unknown>) },
   };
 }
 
@@ -364,6 +388,30 @@ export function actionRequest(kind: FormKind, f: ActionForm): ActionRequest {
       options,
     };
   }
+  if (kind === "hire") {
+    // A hire's pickup or delivery, its note and areas (shopping plan F6);
+    // its deposit and late fee are kept as they were.
+    const rest: Record<string, unknown> = { ...f.kept };
+    for (const k of ["pickup", "delivery", "delivery_note", "zones"]) Reflect.deleteProperty(rest, k);
+    const options: ActionOptions = { ...rest } as ActionOptions;
+    if (f.pickup) options.pickup = true;
+    if (f.delivery) options.delivery = true;
+    const note = f.deliveryNote.trim();
+    if (f.delivery && note) options.delivery_note = note;
+    const zones = zoneList(f.zones);
+    if (f.delivery && zones.length > 0) options.zones = zones;
+    return { enabled: f.enabled, label: f.label.trim(), payment: "after_accept", options };
+  }
+  // A space, tickets, a class or a quote: this editor changes its name and
+  // whether it is on, nothing else, so its payment and options (a deposit,
+  // a connection) go back as they came, never emptied.
+  if (kind === "space" || kind === "tickets" || kind === "class" || kind === "quote")
+    return {
+      enabled: f.enabled,
+      label: f.label.trim(),
+      payment: f.payment,
+      options: { ...f.kept } as ActionOptions,
+    };
   if (kind !== "order")
     return {
       enabled: f.enabled,
@@ -391,6 +439,11 @@ export function actionRequest(kind: FormKind, f: ActionForm): ActionRequest {
     deposit <= 99
   )
     options.deposit_percent = deposit;
+  // What the Desk set stays: this form does not edit it. A commitment is
+  // for buyers who may pay at the door.
+  if (f.more.extra) options.extra = f.more.extra;
+  if (f.more.codes) options.codes = true;
+  if (f.more.commitment_kobo && options.pay_on_delivery) options.commitment_kobo = f.more.commitment_kobo;
   return {
     enabled: f.enabled,
     label: f.label.trim(),
@@ -403,14 +456,12 @@ export function actionRequest(kind: FormKind, f: ActionForm): ActionRequest {
 export function actionProblem(kind: FormKind, f: ActionForm): string | null {
   if (f.label.trim().length > ACTION_LIMITS.label)
     return `The button's label is at most ${ACTION_LIMITS.label} characters.`;
-  if (
-    kind === "order" &&
-    f.deliveryNote.trim().length > ACTION_LIMITS.delivery_note
-  )
+  const gets = kind === "order" || kind === "hire";
+  if (gets && f.deliveryNote.trim().length > ACTION_LIMITS.delivery_note)
     return `The delivery note is at most ${ACTION_LIMITS.delivery_note} characters.`;
-  if (kind === "order" && f.enabled && !f.pickup && !f.delivery)
+  if (gets && f.enabled && !f.pickup && !f.delivery)
     return "Choose pickup, delivery or both.";
-  if (kind === "order" && f.delivery) {
+  if (gets && f.delivery) {
     const z = zoneProblem(f.zones);
     if (z) return z;
   }
@@ -534,13 +585,14 @@ export function ordersPath(filter: string, front = ""): string {
   return qs ? `/v1/storefront/orders?${qs}` : "/v1/storefront/orders";
 }
 
-export const KIND_LABEL: Record<FormKind | "trade" | "app", string> = {
+export const KIND_LABEL: Record<Order["kind"], string> = {
   order: "Order",
   enquiry: "Question",
   callback: "Call-back",
   booking: "Booking",
   trade: "From a linked business",
   app: "Order in the app",
+  chat: "Order from a chat",
   hire: "Hire",
   space: "Space booking",
   tickets: "Tickets",
@@ -598,11 +650,19 @@ export function orderWhat(
   return itemsSummary(o.basket);
 }
 
+/** An order for things, wherever the customer made it: the business's page
+ * ("order"), a person's own Taskiem ("app") or a message ("chat"). A linked
+ * business's ("trade") is asked for by name. */
+export const isShopOrder = (kind: Order["kind"]) => kind === "order" || kind === "app" || kind === "chat";
+
+/** Whether an order of this kind can go out with a rider (dispatch.ReadyReason's kinds). */
+export const ridersCarry = (kind: Order["kind"]) => isShopOrder(kind) || kind === "trade";
+
 /** An order's total as the list shows it: a booking without a price is paid on the day. */
 export function orderTotal(o: Pick<Order, "kind" | "total_kobo">): string {
   if (o.kind === "booking")
     return o.total_kobo > 0 ? formatPrice(o.total_kobo) : "Price on the day";
-  return o.kind === "order" || o.kind === "app" ? formatPrice(o.total_kobo) : "—";
+  return isShopOrder(o.kind) ? formatPrice(o.total_kobo) : "—";
 }
 
 /** The line a price_changed order carries: the new total, and what is no longer offered. */
@@ -628,8 +688,8 @@ export function paymentSummary(
       : "";
     return `${when}${deposit} · ${o.paid_at ? "paid" : "not paid"}`;
   }
-  if ((o.kind === "order" || o.kind === "app") && o.payment === "on_delivery") return `Pays at the door · ${o.paid_at ? "paid" : "not paid"}`;
-  if (o.kind !== "order" || o.payment === "none") return "No online payment";
+  if (isShopOrder(o.kind) && o.payment === "on_delivery") return `Pays at the door · ${o.paid_at ? "paid" : "not paid"}`;
+  if (!isShopOrder(o.kind) || o.payment === "none") return "No online payment";
   const when =
     o.payment === "at_order" ? "Pays when ordering" : "Pays after you accept";
   return `${when} · ${o.paid_at ? "paid" : "not paid"}`;

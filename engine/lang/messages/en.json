@@ -120,7 +120,7 @@
       "context": "Undo done"
     },
     "wa.invoices.title": {
-      "text": "Your invoices not paid yet: {count}, {amount} still due.",
+      "text": "Your unpaid invoices: {count}, {amount} still due.",
       "reviewed": true,
       "context": "the list of invoices not paid, in the chat"
     },
@@ -1139,6 +1139,11 @@
       "reviewed": true,
       "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.money.invoice.ask.by": {
+      "text": "When is it due?",
+      "reviewed": true,
+      "context": "A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.money.invoice.ask.for": {
       "text": "For what? Send skip if nothing.",
       "reviewed": true,
@@ -1311,6 +1316,11 @@
     },
     "menu.owe.add.ask.amount": {
       "text": "How much?",
+      "reviewed": true,
+      "context": "A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.owe.add.ask.by": {
+      "text": "When is it due?",
       "reviewed": true,
       "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -2259,6 +2269,41 @@
       "reviewed": true,
       "context": "A rider's button: handed over (20 characters at most)"
     },
+    "rider.btn.failed": {
+      "text": "Could not deliver",
+      "reviewed": true,
+      "context": "A rider's button: the delivery could not be made (20 characters at most)"
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Not reachable",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer does not answer (20 characters at most)"
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Not at the address",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: nobody at the address (20 characters at most)"
+    },
+    "rider.btn.fail.no_money": {
+      "text": "No money",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer could not pay (20 characters at most)"
+    },
+    "rider.btn.fail.refused": {
+      "text": "Refused the goods",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer would not take it (20 characters at most)"
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Wants another day",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer wants it on another day (20 characters at most)"
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Wrong address",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the address is wrong (20 characters at most)"
+    },
     "rider.btn.new_number": {
       "text": "New number",
       "reviewed": true,
@@ -2268,6 +2313,16 @@
       "text": "Picked up",
       "reviewed": true,
       "context": "A rider's button: they have the order (20 characters at most)"
+    },
+    "rider.btn.stock_arrived": {
+      "text": "It arrived",
+      "reviewed": true,
+      "context": "A rider's button on stock sent to them: all of it arrived (20 characters at most)"
+    },
+    "rider.btn.stock_short": {
+      "text": "Not all came",
+      "reviewed": true,
+      "context": "A rider's button on stock sent to them: some is missing (20 characters at most)"
     },
     "rider.busy": {
       "text": "You're busy until {time}. Send FREE when you can take deliveries again.",
@@ -2303,6 +2358,21 @@
       "text": "Thank you: {reference} is delivered.",
       "reviewed": true,
       "context": "Delivered"
+    },
+    "rider.why": {
+      "text": "{reference}: why could you not deliver it?",
+      "reviewed": true,
+      "context": "Asked of a rider who tapped Could not deliver; the reasons are buttons"
+    },
+    "rider.why_more": {
+      "text": "Or one of these, for {reference}:",
+      "reviewed": true,
+      "context": "A second message with three more reasons a delivery failed"
+    },
+    "rider.failed": {
+      "text": "{reference} is marked not delivered. Take it back to {business}; they will tell you if it goes out again.",
+      "reviewed": true,
+      "context": "To a rider after they said why a delivery could not be made"
     },
     "rider.done_proof": {
       "text": "Thank you: {reference} is delivered. Send a photo of it at the door as proof.",
@@ -2394,6 +2464,11 @@
       "reviewed": true,
       "context": "The morning summary on the chat apps"
     },
+    "rider.which_cant": {
+      "text": "Which one can't you do? Tap it, or reply with its order, like: can't {reference}",
+      "reviewed": true,
+      "context": "A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "You have no delivery that fits that now.",
       "reviewed": true,
@@ -2458,6 +2533,66 @@
       "text": "{business} took {reference} back: you don't need to deliver it.",
       "reviewed": true,
       "context": "The owner took the order back"
+    },
+    "rider.statement.head": {
+      "text": "Your last {days} days:",
+      "reviewed": true,
+      "context": "The first line of a rider's statement from a business; figures follow, one a line"
+    },
+    "rider.statement.delivered": {
+      "text": "Delivered {delivered}. Cash you collected: {collected}.",
+      "reviewed": true,
+      "context": "A rider's statement: deliveries done and cash taken at the door"
+    },
+    "rider.statement.kept": {
+      "text": "Kept as your fees: {kept}.",
+      "reviewed": true,
+      "context": "A rider's statement: fees they kept from the cash"
+    },
+    "rider.statement.sent": {
+      "text": "Sent back: {sent}.",
+      "reviewed": true,
+      "context": "A rider's statement: money they sent or handed back"
+    },
+    "rider.statement.owed": {
+      "text": "Still to send back: {owed}, for {orders} orders.",
+      "reviewed": true,
+      "context": "A rider's statement: what they still owe, and for how many orders"
+    },
+    "rider.statement.clear": {
+      "text": "You owe nothing. Thank you.",
+      "reviewed": true,
+      "context": "A rider's statement: nothing is owed"
+    },
+    "rider.statement.stock": {
+      "text": "Stock with you: {units}.",
+      "reviewed": true,
+      "context": "A rider's statement: how many of the business's goods they hold"
+    },
+    "rider.stock_sent": {
+      "text": "{business} has sent you {quantity} × {item} to hold and deliver from. Tap It arrived when it is all with you.",
+      "reviewed": true,
+      "context": "To a rider: stock is on its way to them, to deliver the business's orders from"
+    },
+    "rider.stock_carrier": {
+      "text": "Sent by {carrier}, waybill {waybill}.",
+      "reviewed": true,
+      "context": "A line on a rider's stock card: the carrier and the waybill number (either may be empty)"
+    },
+    "rider.stock_arrived": {
+      "text": "Thank you. {quantity} × {item} are with you now.",
+      "reviewed": true,
+      "context": "To a rider after they said stock arrived"
+    },
+    "rider.stock_asked": {
+      "text": "Thank you. {business} will check how many came.",
+      "reviewed": true,
+      "context": "To a rider after they said not all the stock came"
+    },
+    "rider.stock_answered": {
+      "text": "That stock was answered already.",
+      "reviewed": true,
+      "context": "To a rider who taps a stock card's button a second time"
     },
     "rider.unpaid": {
       "text": "{reference} is not paid yet: {total}. Ask the customer to pay, or take cash and tap Cash received.",
@@ -2553,6 +2688,11 @@
       "text": "{reference}: customer not home · {told} and {business} told",
       "reviewed": true,
       "context": "A rider said the customer is not home: the customer and the business told"
+    },
+    "rider.voice.not_open": {
+      "text": "{ref} is no longer open with you: nothing was changed",
+      "reviewed": true,
+      "context": "A rider's word said on one delivery's page, that delivery no longer theirs to move (delivered, taken back, cancelled); {ref} is its reference"
     },
     "rider.voice.not_understood": {
       "text": "I didn't catch a step in that. Say picked up, on my way, at the door, delivered or customer not home.",
@@ -3139,6 +3279,26 @@
       "reviewed": true,
       "context": "A voice note in the middle of something"
     },
+    "voice.read_as": {
+      "text": "I read that as “{command}”. I'm still learning {language}: check it is right.",
+      "reviewed": true,
+      "context": "Under the answer to a voice note said in Yoruba, Hausa or Igbo: what Taskiem read it as, in its own English words, before it asks for a yes; {language} is the language's own name"
+    },
+    "voice.not_done": {
+      "text": "That has not happened yet, as I heard it, so I recorded nothing.",
+      "reviewed": true,
+      "context": "The answer to a voice note of something that has not happened (a plan, a no, an if), or that asks whether it did, in Yoruba, Hausa or Igbo: nothing is recorded"
+    },
+    "voice.took": {
+      "text": "I took “{heard}” for {name}.",
+      "reviewed": true,
+      "context": "Under the answer to a voice note: a name heard was taken for one of the business's own that sounds like it (\"BC\" for Bisi)"
+    },
+    "voice.unsure": {
+      "text": "I am not sure I heard “{word}” right.",
+      "reviewed": true,
+      "context": "Under the answer to a voice note: an amount or a name the speech service was not sure of"
+    },
     "voice.unsupported": {
       "text": "I can only listen to voice notes and audio. Please type your message.",
       "reviewed": true,
@@ -3348,6 +3508,11 @@
       "text": "{day} is off: no times will be offered.",
       "reviewed": true,
       "context": "Done: a day off was added"
+    },
+    "wa.booking.refund_by_hand_cash": {
+      "text": "{ref} was not paid by card, so Taskiem cannot send it back. Give {total} back to the customer yourself, then reply *refunded {ref}*.",
+      "reviewed": true,
+      "context": "An order paid in cash, or with money matched to it, is refunded by the owner by hand"
     },
     "wa.booking.refund_by_hand": {
       "text": "{ref} was paid by bank transfer, so Taskiem cannot send it back. Send {total} to the customer from your bank, then reply *refunded {ref}*.",
@@ -3719,6 +3884,11 @@
       "reviewed": true,
       "context": "An invoice was asked for a saved thing that is not a person (a place, an account…); {kind} is what it is"
     },
+    "wa.deliver.rider": {
+      "text": "The rider calls {phone}.",
+      "reviewed": true,
+      "context": "Under where an order is delivered, when the saved name has several phones and the address none: which one the rider calls"
+    },
     "wa.deliver.to": {
       "text": "Delivered to @{name}: {address}.",
       "reviewed": true,
@@ -3743,6 +3913,16 @@
       "text": "@{name} has no phone for the rider. Add one to it on the Saved page, then try again.",
       "reviewed": true,
       "context": "A saved place has no phone, and the business has no delivery number"
+    },
+    "wa.deliver.which_supplier": {
+      "text": "Who should it come from? {items} is sold by:\n{list}\nReply with the number.",
+      "reviewed": true,
+      "context": "Things to deliver to a saved place, sold by several linked suppliers, numbered: which to order from"
+    },
+    "wa.deliver.no_supplier": {
+      "text": "None of your linked suppliers' price lists has {items}. Say who it comes from: *deliver {items} from @supplier to @{name}*",
+      "reviewed": true,
+      "context": "Things to deliver to a saved place that no linked supplier's shared prices have"
     },
     "wa.deliver.not": {
       "text": "Not changed: {reason}",
@@ -4118,6 +4298,21 @@
       "text": "That button is not valid.",
       "reviewed": true,
       "context": "A tapped button's token did not parse"
+    },
+    "wa.auto.last_ran": {
+      "text": "*{name}* last ran at {time}: {status}.",
+      "reviewed": true,
+      "context": "an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* has not run yet.",
+      "reviewed": true,
+      "context": "an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "No automation is called {name}.",
+      "reviewed": true,
+      "context": "no automation by that name"
     },
     "wa.cancelled": {
       "text": "Cancelled.",
@@ -4769,6 +4964,46 @@
       "reviewed": true,
       "context": "invoice without invoice.manage"
     },
+    "wa.invoice.void_confirm": {
+      "text": "Void {number} to {name} for {amount}? It is kept, marked void, and nothing more is asked of them.",
+      "reviewed": true,
+      "context": "an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "{number} is void.",
+      "reviewed": true,
+      "context": "an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "{number} is kept as it was.",
+      "reviewed": true,
+      "context": "an invoice not voided after all"
+    },
+    "wa.invoice.void_already": {
+      "text": "{number} is already void.",
+      "reviewed": true,
+      "context": "an invoice already void, asked to void again"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "{number} can't be voided here: something was paid on it. Change it on its page.",
+      "reviewed": true,
+      "context": "an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} has no open invoice to void.",
+      "reviewed": true,
+      "context": "no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} has more than one open invoice: {list}. Say which, like: void {number}.",
+      "reviewed": true,
+      "context": "which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "There is no invoice {number}.",
+      "reviewed": true,
+      "context": "an invoice number not found"
+    },
     "wa.invoice.how": {
       "text": "Say who, how much and what for, like this: *invoice Ada 25,000 for 5 bags of rice*",
       "reviewed": true,
@@ -4944,6 +5179,11 @@
       "reviewed": true,
       "context": "a spent or cash command that could not be read; keep the examples in English"
     },
+    "wa.money.of_day": {
+      "text": "It goes under {day}.",
+      "reviewed": true,
+      "context": "After the question to record an expense typed as of another day; {day} is a date like 24/12/2026"
+    },
     "wa.money.not_recorded": {
       "text": "Not recorded.",
       "reviewed": true,
@@ -5018,6 +5258,11 @@
       "text": "Your Taskiem account is not a member of this organisation.",
       "reviewed": true,
       "context": "Own number: the person is not in that organisation"
+    },
+    "wa.undo.how": {
+      "text": "I can't undo by typing. Open the record and undo or change it there: sales in Stock, money in Money, debts in Customers. For something you said by voice, open your voice list and tap Undo.",
+      "reviewed": true,
+      "context": "Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
     "wa.not_understood": {
       "text": "Sorry, I did not understand that.",
@@ -5193,6 +5438,11 @@
       "text": "You don't receive money with Taskiem yet. Turn it on in Settings, Payments: {link}",
       "reviewed": true,
       "context": "The owner asked for their account number or balance, but receiving money with Taskiem is off"
+    },
+    "wa.receive.no_balance": {
+      "text": "I can't see the balance of your bank account. Once you receive money with Taskiem, I can tell you that balance: turn it on in Settings, Payments: {link}",
+      "reviewed": true,
+      "context": "Someone asks their balance, and does not receive money with Taskiem"
     },
     "wa.riders.add_how": {
       "text": "Say it like this: *add rider Musa 0803 123 4567 Lekki Ajah* (the areas are optional).",
@@ -5809,6 +6059,11 @@
       "reviewed": true,
       "context": "A catalogue row was refused by the table's checks"
     },
+    "wa.shop.hidden_now": {
+      "text": "It is off your page now.",
+      "reviewed": true,
+      "context": "After a product is hidden from the page of a published storefront"
+    },
     "wa.shop.on_page": {
       "text": "It is on your page now.",
       "reviewed": true,
@@ -6138,6 +6393,21 @@
       "text": "*{name}* has no count yet. Send *stock {name} 12* to set it.",
       "reviewed": true,
       "context": "stock <item> for an item with no count in the table"
+    },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} a {unit}.",
+      "reviewed": true,
+      "context": "what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} in stock.",
+      "reviewed": true,
+      "context": "after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "Keep count of your stock too? Send *{example}* to start, and every sale takes it off.",
+      "reviewed": true,
+      "context": "said once, when a sale is recorded while no stock is kept"
     },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
@@ -6519,6 +6789,21 @@
       "reviewed": true,
       "context": "A sale on credit read back: what the customer will owe"
     },
+    "wa.sale.part_cash": {
+      "text": "{paid} of it is paid now in cash, and {left} is left to pay.",
+      "reviewed": true,
+      "context": "A sale on credit read back when some of it was paid there and then, in cash"
+    },
+    "wa.sale.part_transfer": {
+      "text": "{paid} by transfer is not taken off yet: once it is in your account, say *{name} paid {paid} transfer*.",
+      "reviewed": true,
+      "context": "A sale on credit read back when some of it was said paid by transfer, which is recorded once it is in the account"
+    },
+    "wa.sale.part_recorded": {
+      "text": "{paid} in cash is taken off it.",
+      "reviewed": true,
+      "context": "A sale on credit recorded: the part of it paid in cash"
+    },
     "wa.sale.credit_who": {
       "text": "On credit to whom? Send: *sold {said} on credit to* and their name.",
       "reviewed": true,
@@ -6704,6 +6989,11 @@
       "reviewed": true,
       "context": "Confirming goods received on an open purchase order"
     },
+    "wa.received.cost_differs": {
+      "text": "The order says {price} each, not {said}: it is kept at the order's price.",
+      "reviewed": true,
+      "context": "Goods received with a cost said that is not the order's; both are amounts"
+    },
     "wa.received.done": {
       "text": "Received on {reference}; the order is {status}. Your stock and cost price are updated.",
       "reviewed": true,
@@ -6714,10 +7004,20 @@
       "reviewed": true,
       "context": "paid a supplier with an amount that could not be read"
     },
+    "wa.paid.more": {
+      "text": "Only {left} is left to pay {supplier} on {reference}. Say the amount again, up to that.",
+      "reviewed": true,
+      "context": "A payment said to a supplier of more than their order still owes; {left} is an amount"
+    },
     "wa.paid.none": {
       "text": "No order to *{name}* is waiting to be paid.",
       "reviewed": true,
       "context": "paid a supplier with no order"
+    },
+    "wa.paid.all": {
+      "text": "{reference} from {supplier} is paid in full already. For something else, say what the money was for: spent 5,000 on transport.",
+      "reviewed": true,
+      "context": "A payment said to a supplier whose order is paid up"
     },
     "wa.paid.confirm": {
       "text": "Paid *{supplier}* {amount} {how}, for {reference}?",
@@ -6778,6 +7078,11 @@
       "text": "Counted {reference}: {changed} items changed.",
       "reviewed": true,
       "context": "A count recorded"
+    },
+    "wa.count.done_one": {
+      "text": "{item} is now {quantity}.",
+      "reviewed": true,
+      "context": "Follows a count of one thing recorded; {quantity} is how many there are now, such as 0 bags"
     },
     "wa.count.lost": {
       "text": "Missing: {amount} at cost.",
@@ -6875,7 +7180,7 @@
       "context": "status: list of failures"
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} at {time} UTC",
+      "text": "• {workflow} ({env}) {what} at {time}",
       "reviewed": true,
       "context": "status: one failure; {what} is run.status.failed or run.status.needs_reconciliation"
     },
@@ -7284,13 +7589,18 @@
       "reviewed": true,
       "context": "a new customer of the debtor book: their phone, or skip"
     },
+    "wa.debt.paid_how_much": {
+      "text": "{name} has more than one open invoice, so I don't know which was paid. Say the amount, like: {name} paid 5,000 transfer.",
+      "reviewed": true,
+      "context": "paid the invoice, said of a customer with several open invoices"
+    },
     "wa.debt.which": {
       "text": "Which {name}?\n{list}\n\nSend a number.",
       "reviewed": true,
       "context": "several customers match a name"
     },
     "wa.debt.ask_terms": {
-      "text": "How long do you give customers to pay what they owe? Reminders go only after this.\n{list}\n\nSend a number. You can change it later with *credit terms 14 days*.",
+      "text": "How long do you give customers to pay what they owe? Reminders go only after this.\n{list}\n\nSend its number, or your own time, like *5 days* or *1 day by 5pm*. You can change it later with *credit terms 14 days*.",
       "reviewed": true,
       "context": "the owner's credit terms, asked once before the first notebook debt"
     },
@@ -7298,6 +7608,26 @@
       "text": "No fixed time (no reminders)",
       "reviewed": true,
       "context": "credit terms: no fixed time"
+    },
+    "wa.debt.one_day": {
+      "text": "1 day",
+      "reviewed": true,
+      "context": "credit terms: one day"
+    },
+    "wa.debt.same_day": {
+      "text": "the same day",
+      "reviewed": true,
+      "context": "credit terms: due the day it is recorded"
+    },
+    "wa.debt.terms_by": {
+      "text": "{terms}, by {time},",
+      "reviewed": true,
+      "context": "credit terms with a time of day, inside \"Customers now have … to pay\": \"1 day, by 5:00 pm,\""
+    },
+    "wa.debt.terms_again": {
+      "text": "I did not get how long. It can be the *same day*, or 1 to 365 days: send a time like *5 days*, *2 weeks* or *1 day by 5pm*, or a number from the list.\n{list}",
+      "reviewed": true,
+      "context": "the reply to the credit terms question was not a time from 1 to 365 days"
     },
     "wa.debt.days": {
       "text": "{days} days",
@@ -7318,6 +7648,16 @@
       "text": "Due {date}.",
       "reviewed": true,
       "context": "read-back: due date"
+    },
+    "wa.debt.today": {
+      "text": "today",
+      "reviewed": true,
+      "context": "when a debt is due, before a time: \"today, 5:00 pm\""
+    },
+    "wa.debt.tomorrow": {
+      "text": "tomorrow",
+      "reviewed": true,
+      "context": "when a debt is due, before a time: \"tomorrow, 5:00 pm\""
     },
     "wa.debt.confirm_owes": {
       "text": "Record that {name} owes {amount}? {due}\n{name} will owe {total} in all. Nothing is sent to them.\n\nReply *yes* or *cancel*.",
@@ -7430,7 +7770,7 @@
       "context": "a debt or payment declined"
     },
     "wa.debt.terms_bad": {
-      "text": "Credit terms are 1 to 365 days, or *credit terms none*.",
+      "text": "Credit terms are *same day* or 1 to 365 days, with a time if you like (*credit terms 1 day by 5pm*), or *credit terms none*.",
       "reviewed": true,
       "context": "credit terms out of range"
     },
@@ -7438,6 +7778,11 @@
       "text": "Customers now have {terms} to pay what they owe. New debts follow this.",
       "reviewed": true,
       "context": "credit terms kept"
+    },
+    "wa.debt.terms_set_end": {
+      "text": "Customers now have {terms} to pay what they owe, to the end of the day. New debts follow this.",
+      "reviewed": true,
+      "context": "credit terms kept, that had a time of day before and have none now"
     },
     "wa.debt.terms_none_note": {
       "text": "Notebook debts will have no due date and no reminders.",
@@ -7474,6 +7819,191 @@
       "reviewed": true,
       "context": "who owes me: more than shown"
     },
+    "wa.everyday.sales_today": {
+      "text": "Sales today: {amount}",
+      "reviewed": true,
+      "context": "What sold today, its total; the things sold follow, a line each"
+    },
+    "wa.everyday.sales_yesterday": {
+      "text": "Sales yesterday: {amount}",
+      "reviewed": true,
+      "context": "What sold yesterday, its total"
+    },
+    "wa.everyday.sales_this_week": {
+      "text": "Sales this week: {amount}",
+      "reviewed": true,
+      "context": "What sold this week, its total"
+    },
+    "wa.everyday.sales_last_week": {
+      "text": "Sales last week: {amount}",
+      "reviewed": true,
+      "context": "What sold last week, its total"
+    },
+    "wa.everyday.sales_this_month": {
+      "text": "Sales this month: {amount}",
+      "reviewed": true,
+      "context": "What sold this month, its total"
+    },
+    "wa.everyday.sales_last_month": {
+      "text": "Sales last month: {amount}",
+      "reviewed": true,
+      "context": "What sold last month, its total"
+    },
+    "wa.everyday.who_sold": {
+      "text": "{when}, sales by who recorded them:",
+      "reviewed": true,
+      "context": "Above a list of names, each with what they sold and in how many sales; {when} is Today or This week"
+    },
+    "wa.everyday.who_sold_none": {
+      "text": "{when}, no one on your team recorded a sale.",
+      "reviewed": true,
+      "context": "Asked who sold the most, when no one recorded a sale"
+    },
+    "wa.everyday.sold_by_none": {
+      "text": "{when}, {name} recorded no sale.",
+      "reviewed": true,
+      "context": "Asked what one person on the team sold, when they recorded nothing"
+    },
+    "wa.everyday.sold_no_member": {
+      "text": "No one called {name} is on your team here, so I can't tell what they sold.",
+      "reviewed": true,
+      "context": "Asked what a person sold who is not a member of the business"
+    },
+    "wa.everyday.sold_none": {
+      "text": "No sale with its items was recorded.",
+      "reviewed": true,
+      "context": "Follows a sales total when no thing sold is recorded in the period"
+    },
+    "wa.everyday.best": {
+      "text": "{when}, *{item}* brought in the most:",
+      "reviewed": true,
+      "context": "What sold the most in a period, by money; {when} is wa.money.when.*; the list follows"
+    },
+    "wa.everyday.in": {
+      "text": "{when}, {amount} came in.",
+      "reviewed": true,
+      "context": "Money in, in a period; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_cash": {
+      "text": "{when}, {amount} came in as cash.",
+      "reviewed": true,
+      "context": "Money in as cash; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_transfer": {
+      "text": "{when}, {amount} came in by transfer.",
+      "reviewed": true,
+      "context": "Money in by bank transfer; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_pos": {
+      "text": "{when}, {amount} came in by POS.",
+      "reviewed": true,
+      "context": "Money in by card on a POS; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_each": {
+      "text": "Cash {cash}, transfer {transfer}, POS {pos}.",
+      "reviewed": true,
+      "context": "How the money that came in moved, after its total"
+    },
+    "wa.everyday.in_unseen": {
+      "text": "Another {amount} was sold and not yet seen in your account.",
+      "reviewed": true,
+      "context": "Sold for a transfer or on POS, its money not seen yet, so not in the figure before"
+    },
+    "wa.everyday.no_name": {
+      "text": "no name",
+      "reviewed": true,
+      "context": "A payment in with nothing said of who or what it was"
+    },
+    "wa.everyday.paid": {
+      "text": "{when}, {amount} came in. Payments: {count}.",
+      "reviewed": true,
+      "context": "Who paid in a period; {when} is wa.money.when.*, {count} how many; the payments follow, a line each"
+    },
+    "wa.everyday.paid_none": {
+      "text": "{when}, no payment has come in.",
+      "reviewed": true,
+      "context": "Who paid, when no one did; {when} is wa.money.when.*"
+    },
+    "wa.everyday.spent_on": {
+      "text": "{when} you spent {amount} on {what}. Payments: {count}.",
+      "reviewed": true,
+      "context": "What was spent on one thing in a period; {when} is wa.money.when.*, {count} how many payments"
+    },
+    "wa.everyday.till": {
+      "text": "Cash today: {in} in, {out} out, so the till should be up {left} on what it opened with.",
+      "reviewed": true,
+      "context": "What the till should hold: today's cash in, out, and the difference; what it held in the morning is not known"
+    },
+    "wa.everyday.till_spent": {
+      "text": "You also wrote down {amount} spent today: if it was paid from the till, take that off.",
+      "reviewed": true,
+      "context": "Follows what the till should hold: spending does not say whether it was cash"
+    },
+    "wa.everyday.statement": {
+      "text": "Your money for {when} is on your Money page, where you can download it as a statement: {link}",
+      "reviewed": true,
+      "context": "Someone asks for their own account statement; {when} is a month as they said it"
+    },
+    "wa.everyday.remind_no_phone": {
+      "text": "No phone or email for: {names}. They won't be reminded.",
+      "reviewed": true,
+      "context": "Those who owe with no way to reach them; {names} are customers"
+    },
+    "wa.everyday.remind_all": {
+      "text": "Remind everyone who owes you? {count} in all, owing {amount}:",
+      "reviewed": true,
+      "context": "Asks Yes before everyone who owes is sent a reminder; the names and amounts follow"
+    },
+    "wa.everyday.reminded": {
+      "text": "Reminded: {count}.",
+      "reviewed": true,
+      "context": "How many of those who owe were sent a reminder"
+    },
+    "wa.everyday.reminded_not": {
+      "text": "Not reminded: {names}. They have paid since, or have no phone.",
+      "reviewed": true,
+      "context": "Those not sent a reminder"
+    },
+    "wa.everyday.which_phone": {
+      "text": "Which phone number is the {what} for?",
+      "reviewed": true,
+      "context": "Airtime or data asked for oneself, with no phone of one's own known"
+    },
+    "wa.everyday.which_meter": {
+      "text": "What is the meter number for the {what}?",
+      "reviewed": true,
+      "context": "A light bill to pay, with no meter number said"
+    },
+    "wa.everyday.which_card": {
+      "text": "What is the {tv} smartcard number?",
+      "reviewed": true,
+      "context": "A TV subscription to pay, with no card number said; {tv} is the company, or TV"
+    },
+    "wa.everyday.pay_how_much": {
+      "text": "How much should I pay {name}?",
+      "reviewed": true,
+      "context": "Someone to pay, with no amount said"
+    },
+    "wa.everyday.light": {
+      "text": "light",
+      "reviewed": true,
+      "context": "What a light bill is called in a question: the {what} of which_meter"
+    },
+    "wa.everyday.who_owes": {
+      "text": "Who owes you {amount}?",
+      "reviewed": true,
+      "context": "A debt said with no one named"
+    },
+    "wa.everyday.who_for": {
+      "text": "Who is the {amount} invoice for?",
+      "reviewed": true,
+      "context": "An invoice asked for with no one named"
+    },
+    "wa.everyday.say_like": {
+      "text": "Say it like *{example}*.",
+      "reviewed": true,
+      "context": "After a question typed in the chat: what to type; {example} is in English, as commands are"
+    },
     "wa.debt.who_tail": {
       "text": "Send *balance* and a name for one customer's debts.",
       "reviewed": true,
@@ -7493,6 +8023,21 @@
       "text": "Last paid {amount} on {date}.",
       "reviewed": true,
       "context": "a customer's last payment"
+    },
+    "wa.cannot.profit": {
+      "text": "I can't work out profit or tax yet. I can tell you what you sold and what you spent: ask *how did we do this week*, or *how much did we spend this month*.",
+      "reviewed": true,
+      "context": "Someone asks for their profit, VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
+    },
+    "wa.cannot.visits": {
+      "text": "I can't tell you who visited your page yet. I can show you what came of it: say *orders*, or *how did we do this week*.",
+      "reviewed": true,
+      "context": "Someone asks how many people visited their page, which the chat cannot tell; the words between stars are what to say instead, in English"
+    },
+    "wa.debt.i_owe": {
+      "text": "That is what you owe, so it was not added to your books: Taskiem keeps who owes you, not yet who you owe. For money you paid, say *spent 5,000 on fuel*.",
+      "reviewed": true,
+      "context": "said when someone tells what the business itself owes; not recorded"
     },
     "wa.debt.owes_nothing": {
       "text": "{name} owes nothing.",
@@ -7548,6 +8093,11 @@
       "text": "{name}'s number is {phone} now: receipts and reminders can reach them.",
       "reviewed": true,
       "context": "a customer's phone kept"
+    },
+    "wa.help.buy": {
+      "text": "• *recharge 500 MTN airtime to @mum*, *buy 1GB data for @mum*, *pay light bill for @shop 10k*, *renew DStv compact for @home*: buys airtime, data and bills from your balance (a group's @name uses its phone, meter or card)",
+      "reviewed": true,
+      "context": "Help line, with money.pay: buying airtime, data and bills in words; keep the command words, networks and examples in English"
     },
     "wa.help.debts": {
       "text": "• *Ada owes 5,000*, *Ada paid 2,000 cash*, *who owes me?*, *send Ada her balance*: the debts customers owe you",
@@ -9589,6 +10139,11 @@
       "reviewed": true,
       "context": "No linked supplier of that name shares prices"
     },
+    "wa.prices.which": {
+      "text": "*{name}* has more than one that fits: {list}. Send it again with the full name.",
+      "reviewed": true,
+      "context": "An order names an item in words that several of the supplier's items fit; name is the supplier"
+    },
     "wa.prices.no_item": {
       "text": "*{name}*'s prices have no *{item}*. Send *prices from {name}* to see them.",
       "reviewed": true,
@@ -9753,6 +10308,11 @@
       "text": "{supplier} delivered order {reference} through Taskiem. Tap *All came* if it all came, or say what came of each item on the order's page.",
       "reviewed": true,
       "context": "Goods received said of an order a linked supplier delivered: the link's own steps record it"
+    },
+    "wa.received.more": {
+      "text": "Only {left} of {item} are still to come on {reference} from {supplier}. Say how many came of that order. If more came, add the rest to stock on its own: add 5 {item}.",
+      "reviewed": true,
+      "context": "Goods said received, more than the order has still to come; {left} is a count with its unit"
     },
     "wa.received.linked_wait": {
       "text": "Order {reference} is with {supplier} on Taskiem and is not delivered yet; when it is, you record what came with *All came* or *Not all came*.",
@@ -10639,10 +11199,40 @@
       "reviewed": true,
       "context": "A question's answer that is not an account number"
     },
-    "wa.pay.which_bank": {
-      "text": "Which bank is the account with? Send it again with the bank, like: send 45k to 0123456789 gtbank for stock bought.",
+    "wa.pay.who": {
+      "text": "Who is {name}? Send their account number and bank, like 0123456789 GTBank, or tap one of your saved accounts.",
       "reviewed": true,
-      "context": "Paying an account number from the chat: the bank was not named"
+      "context": "Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "Not prepared: nothing was paid.",
+      "reviewed": true,
+      "context": "Paying a name no saved account has: let go"
+    },
+    "wa.pay.which_bank": {
+      "text": "Which bank is {number} with?",
+      "reviewed": true,
+      "context": "Paying an account number: the bank was not named; answered with a bank"
+    },
+    "wa.pay.or_type": {
+      "text": "Tap one, or type your own.",
+      "reviewed": true,
+      "context": "After a question with buttons (an amount, a bank)"
+    },
+    "wa.pay.digits": {
+      "text": "That is {count} digits. Account numbers have 10. What is the number?",
+      "reviewed": true,
+      "context": "An account number with a digit missing or too many"
+    },
+    "wa.pay.not_that_bank": {
+      "text": "{number} is not a number of {bank}. One digit may be wrong. What is the number?",
+      "reviewed": true,
+      "context": "The account number's check digit does not fit the bank"
+    },
+    "wa.pay.no_account": {
+      "text": "{bank} has no account {number}. What is the number?",
+      "reviewed": true,
+      "context": "The bank says it has no such account"
     },
     "wa.pay.not": {
       "text": "Not prepared: {reason}",
@@ -10653,6 +11243,11 @@
       "text": "Ready to pay {amount} to {to}, {bank} {account}, for {for}.",
       "reviewed": true,
       "context": "A payment prepared from the chat, not yet sent: amount, payee (with the bank's name for the account), bank, masked account, what for"
+    },
+    "wa.pay.prepared_plain": {
+      "text": "Ready to pay {amount} to {to}, {bank} {account}.",
+      "reviewed": true,
+      "context": "A payment prepared, with nothing said about what it is for"
     },
     "wa.pay.first": {
       "text": "This is the first payment to this account.",
@@ -10845,7 +11440,7 @@
       "context": "A payment prepared from the chat: the balance once it and its fee are paid"
     },
     "wa.pay.fwd.ask": {
-      "text": "Pay {name} ({bank} {account}) how much, and for what?",
+      "text": "Pay {name} ({bank} {account}) how much?",
       "reviewed": true,
       "context": "Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
@@ -12525,7 +13120,7 @@
       "context": "Saving in words under a name already used: the two are offered to be grouped under it (a Smarto); Save, Keep it to myself and Cancel follow"
     },
     "wa.smart.grouped": {
-      "text": "Grouped under @{name}: {parts}. Type @{name} to see them; \"send 20k to @{name}\" pays its main account.",
+      "text": "Grouped under @{name}: {parts}. Type @{name} to see them. When there are two of a kind, Taskiem asks which.",
       "reviewed": true,
       "context": "Saved things were grouped under one @name (a Smarto); its parts follow, each @name (label)"
     },
@@ -12598,6 +13193,11 @@
       "text": "Which of @{name}'s details?\n{list}\n\nReply with the number.",
       "reviewed": true,
       "context": "A Smarto has several people and none was said; a numbered list follows"
+    },
+    "wa.smart.which_email": {
+      "text": "Which email for @{name}?\n{list}\n\nReply with the number or its name.",
+      "reviewed": true,
+      "context": "An invoice to a Smarto with several emails: which one it goes to, as a numbered list"
     },
     "wa.smart.which_part": {
       "text": "Which one of @{name}?\n{list}\n\nReply with the number.",
@@ -12715,12 +13315,17 @@
       "context": "The same purchase was made in the last day"
     },
     "wa.bill.which": {
-      "text": "{question} {choices}. Say it again with your choice.",
+      "text": "{question} {choices}.",
       "reviewed": true,
-      "context": "A purchase misses a piece: the question (Which electricity company? Which DStv bouquet?) and the choices, separated by semicolons"
+      "context": "A purchase needs a company or a plan: the question, and the choices"
+    },
+    "wa.bill.which_number": {
+      "text": "Which {what}?",
+      "reviewed": true,
+      "context": "A purchase's number is missing or not a whole one: phone number, meter number"
     },
     "wa.bill.how_much": {
-      "text": "How much {what}? Say it again with the amount.",
+      "text": "How much {what}?",
       "reviewed": true,
       "context": "A purchase was read with no amount (airtime, electricity)"
     },
@@ -13235,7 +13840,7 @@
       "context": "A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
     "wa.pay.pasted.ask": {
-      "text": "That is {name}'s account ({bank} {account}). To pay, send how much and what for, like 5k for stock. To keep it in Saved, send save {save}.",
+      "text": "That is {name}'s account ({bank} {account}). To pay, send how much, like 5k. To keep it in Saved, send save {save}.",
       "reviewed": true,
       "context": "Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
     },
@@ -13264,6 +13869,11 @@
       "reviewed": true,
       "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): moved from another of the business's own accounts"
     },
+    "wa.explain.reason.settlement": {
+      "text": "A POS payout",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): the POS or payment company sent the business sales already counted"
+    },
     "wa.explain.reason.sale": {
       "text": "Sale, no invoice",
       "reviewed": true,
@@ -13280,9 +13890,9 @@
       "context": "The last choice of the reasons money in was not for an invoice: the person types what it was in the next message (max 20 characters)"
     },
     "wa.explain.words_ask": {
-      "text": "What was it? Say it in a few words, like *POS settlement* (up to 60 characters).",
+      "text": "What was it? Say it in a few words, like *Government grant* (up to 60 characters).",
       "reviewed": true,
-      "context": "Asked after Other… is chosen for money in that was not for an invoice; keep *POS settlement* in English"
+      "context": "Asked after Other… is chosen for money in that was not for an invoice; translate the example too"
     },
     "wa.explain.words_long": {
       "text": "That is more than 60 characters. Say it in fewer words.",
@@ -13314,6 +13924,11 @@
       "reviewed": true,
       "context": "What money in was, after as or was: moved from another of the business's own accounts"
     },
+    "wa.explain.said.settlement": {
+      "text": "a payout of sales already counted",
+      "reviewed": true,
+      "context": "What money in was, after as or was: the POS or payment company sent the business its own sales, counted when they were made"
+    },
     "wa.explain.said.sale": {
       "text": "a sale with no invoice",
       "reviewed": true,
@@ -13327,7 +13942,7 @@
     "wa.explain.said.other": {
       "text": "other income: {words}",
       "reviewed": true,
-      "context": "What money in was, after as or was: other income, in the business's own words ({words}, like POS settlement)"
+      "context": "What money in was, after as or was: other income, in the business's own words ({words}, like Government grant)"
     },
     "wa.explain.confirm": {
       "text": "Mark the {amount} that came in on {when} as {what}?",
@@ -13638,6 +14253,1321 @@
       "text": "saved",
       "reviewed": true,
       "context": "in a pick list, after a name: someone the business saved"
+    },
+    "brief.yesterday": {
+      "text": "*Orders yesterday:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the first line; {figures} are the brief.orders, brief.confirmed, brief.delivered, brief.sales and brief.made pieces joined by ·"
+    },
+    "brief.last_week": {
+      "text": "*Orders last week:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), the Monday weekly report: the first line, for Monday to Sunday; each figure may be followed by its change, like (+12%)"
+    },
+    "brief.orders": {
+      "text": "{n} orders",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the orders that came"
+    },
+    "brief.orders_one": {
+      "text": "1 order",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): one order came"
+    },
+    "brief.confirmed": {
+      "text": "{n} confirmed",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): orders answered Confirmed"
+    },
+    "brief.confirmed_rate": {
+      "text": "{n} confirmed ({rate}%)",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): orders answered Confirmed, with the share confirmed of those answered"
+    },
+    "brief.delivered": {
+      "text": "{n} delivered",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): orders delivered"
+    },
+    "brief.sales": {
+      "text": "{amount} sales",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): what buyers paid for the orders delivered; {amount} like ₦1.18M"
+    },
+    "brief.made": {
+      "text": "{amount} made",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): what the orders delivered made after costs; {amount} like ₦412k"
+    },
+    "brief.was": {
+      "text": "was {value}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: in brackets after a figure when the week before had none to compare with; {value} like 0 or ₦0"
+    },
+    "brief.adverts": {
+      "text": "*Adverts:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the adverts line"
+    },
+    "brief.spent": {
+      "text": "{amount} spent",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): what was spent on adverts"
+    },
+    "brief.per_delivered": {
+      "text": "{amount} per delivered order",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): what adverts cost for each order delivered"
+    },
+    "brief.source_lost": {
+      "text": "{source} lost {amount}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the source (where buyers came from, like Instagram) that lost the most money"
+    },
+    "brief.desk": {
+      "text": "*Desk:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the order desk's line"
+    },
+    "brief.to_call": {
+      "text": "{n} still to call",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): orders waiting on the desk to be called now"
+    },
+    "brief.slowest": {
+      "text": "slowest first call: {name} ({time})",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the sales person whose middle time to first open or answer an order was longest; {time} like 2h 10m"
+    },
+    "brief.riders": {
+      "text": "*Riders:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the riders' line"
+    },
+    "brief.cash_out": {
+      "text": "{amount} cash out",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): cash riders collected at the door and have not sent back"
+    },
+    "brief.cash_late": {
+      "text": "{name} holding {amount} for {days}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the rider who has held cash past the business's limit the longest; {days} is brief.days or brief.days_one"
+    },
+    "brief.days": {
+      "text": "{n} days",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): a number of days"
+    },
+    "brief.days_one": {
+      "text": "1 day",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): one day"
+    },
+    "brief.people": {
+      "text": "*Sales people:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: the best and lowest sales person"
+    },
+    "brief.person_best": {
+      "text": "best {name}, {rate}% of {n} orders delivered",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: the sales person with the most of their orders delivered"
+    },
+    "brief.person_worst": {
+      "text": "lowest {name}, {rate}% of {n} delivered",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: the sales person with the fewest of their orders delivered"
+    },
+    "brief.sources": {
+      "text": "*Sources:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: the best and worst source of buyers"
+    },
+    "brief.source_best": {
+      "text": "best {name}, {amount} made for each ₦1 of adverts",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: {amount} like ₦2.40"
+    },
+    "brief.source_worst": {
+      "text": "worst {name}, {amount} for each ₦1",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: {amount} like -₦0.15"
+    },
+    "brief.mine": {
+      "text": "*Yesterday, yours:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): a sales person's own line"
+    },
+    "brief.mine_week": {
+      "text": "*Last week, yours:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: a sales person's own line"
+    },
+    "brief.given": {
+      "text": "{n} orders given to you",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): a sales person's own orders"
+    },
+    "brief.given_one": {
+      "text": "1 order given to you",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): a sales person's own order"
+    },
+    "brief.commission": {
+      "text": "{amount} commission",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): what a sales person earned"
+    },
+    "brief.link": {
+      "text": "Your desk: {link}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the link at the end, for those who do not get the money summary"
+    },
+    "brief.confirmed_rate_change": {
+      "text": "{n} confirmed ({rate}%, {change})",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: orders answered Confirmed, the share confirmed of those answered, and the change on the week before, like +10% or was 0"
+    },
+    "brief.stock": {
+      "text": "*Stock:* {figures}",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): the stock line: products running out soonest"
+    },
+    "brief.runs_out": {
+      "text": "{name} runs out in {days}",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): a product whose stock lasts fewer days than the business's number, at the pace it was delivered; {days} is brief.days or brief.days_one"
+    },
+    "brief.runs_out_today": {
+      "text": "{name} runs out today",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): a product with stock for under a day at the pace it was delivered"
+    },
+    "brief.run_out": {
+      "text": "{name} has run out",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): a product with none left that was being delivered"
+    },
+    "brief.stock_more": {
+      "text": "and {n} more",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): after two products running out, how many more are"
+    },
+    "voice.over_day": {
+      "text": "You've used today's voice notes. Please type your message, or speak again tomorrow.",
+      "reviewed": true,
+      "context": "A voice note to Taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "This business has used its voice minutes for the month. Please type your message.",
+      "reviewed": true,
+      "context": "A voice note to Taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "wa.booking.list_day": {
+      "text": "Bookings on {day}:",
+      "reviewed": true,
+      "context": "Heading one day's bookings, when that day is not today; {day} like Sat 26 Dec"
+    },
+    "wa.booking.none_day": {
+      "text": "No bookings on {day}.",
+      "reviewed": true,
+      "context": "A day asked about has no bookings"
+    },
+    "wa.named.rider_phone": {
+      "text": "What is {name}'s phone number?",
+      "reviewed": true,
+      "context": "Adding a rider by name, whose phone number was not said"
+    },
+    "wa.named.no_booking_for": {
+      "text": "Taskiem can't book {name} in for you yet: customers book for themselves.",
+      "reviewed": true,
+      "context": "The owner asked Taskiem to book a customer in, which it cannot do yet"
+    },
+    "wa.named.book_on_page": {
+      "text": "Send them your page: {link}",
+      "reviewed": true,
+      "context": "After wa.named.no_booking_for: the business's own page, where a customer books"
+    },
+    "wa.named.which_rider": {
+      "text": "Which rider do you mean?",
+      "reviewed": true,
+      "context": "Two riders have the name said; the choices follow"
+    },
+    "wa.named.supplier_order": {
+      "text": "{name} is a supplier. An order you made to them is in Stock, under Buying: see it, or cancel it, there. When goods come, say what came: received 20 bags of rice from {name}.",
+      "reviewed": true,
+      "context": "\"cancel the order from Dangote\", where Dangote supplies the business. Stock and Buying are page names"
+    },
+    "wa.named.part_paid": {
+      "text": "An order is kept as paid or not paid, so part of it can't be kept here. When all of it has come, say it is paid.",
+      "reviewed": true,
+      "context": "\"Bola paid part of her order\""
+    },
+    "wa.named.no_booking_on": {
+      "text": "{name} has no booking for {day}. Which one is it?",
+      "reviewed": true,
+      "context": "\"Bisi is not coming today\", whose booking is on another day: theirs are offered"
+    },
+    "wa.named.which_order": {
+      "text": "Which order do you mean?",
+      "reviewed": true,
+      "context": "Two or more orders fit what was said; the choices follow"
+    },
+    "wa.named.which_booking": {
+      "text": "Which booking do you mean?",
+      "reviewed": true,
+      "context": "Two or more bookings fit what was said; the choices follow"
+    },
+    "wa.named.like": {
+      "text": "I can't find {name}. Is it this one?",
+      "reviewed": true,
+      "context": "No one has the name said, only a name like it; it is asked about, never taken as that one"
+    },
+    "wa.named.rider_none": {
+      "text": "{name} has no order of yours to change now.",
+      "reviewed": true,
+      "context": "Said of a rider's order, when they have none"
+    },
+    "wa.named.no_order": {
+      "text": "I can't find an open order like that.",
+      "reviewed": true,
+      "context": "Said of an order when none open fits, no name said"
+    },
+    "wa.named.no_order_of": {
+      "text": "I can't find an open order for {name}.",
+      "reviewed": true,
+      "context": "Said of someone's order when they have none open"
+    },
+    "wa.named.no_booking": {
+      "text": "I can't find a coming booking like that.",
+      "reviewed": true,
+      "context": "Said of a booking when none to come fits, no name said"
+    },
+    "wa.named.no_booking_of": {
+      "text": "I can't find a coming booking for {name}.",
+      "reviewed": true,
+      "context": "Said of someone's booking when they have none to come"
+    },
+    "wa.named.no_past_booking": {
+      "text": "I can't find a booking from the last {days} days like that.",
+      "reviewed": true,
+      "context": "A customer said not to have come, with no booking just past"
+    },
+    "wa.named.no_past_booking_of": {
+      "text": "I can't find a booking for {name} in the last {days} days.",
+      "reviewed": true,
+      "context": "A customer said not to have come, who had no booking just past"
+    },
+    "wa.named.one_of_these": {
+      "text": "Is it one of these?",
+      "reviewed": true,
+      "context": "After not finding the one said: others it may be follow, as choices"
+    },
+    "wa.named.with_rider": {
+      "text": "Rider: {name}, {state}",
+      "reviewed": true,
+      "context": "A line of an order's details: its rider, and {state} is wa.dispatch.state.*"
+    },
+    "wa.named.cannot_accept": {
+      "text": "Order {ref} is {status}: there is nothing to accept.",
+      "reviewed": true,
+      "context": "Accepting an order not waiting to be; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_decline": {
+      "text": "Order {ref} is {status}: it can't be declined now.",
+      "reviewed": true,
+      "context": "Declining an order not waiting to be accepted; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_cancel": {
+      "text": "Order {ref} is {status}: it can't be cancelled here.",
+      "reviewed": true,
+      "context": "Cancelling an order that can't be; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_noshow": {
+      "text": "Booking {ref} is {status}: it can't be marked as a no-show.",
+      "reviewed": true,
+      "context": "Marking a booking's customer as not come, when it can't be; {status} is wa.shop.status.*"
+    },
+    "wa.named.no_rider": {
+      "text": "No rider has order {ref} yet. Give it to one first.",
+      "reviewed": true,
+      "context": "An order said to be picked up, which no rider has"
+    },
+    "wa.named.rider_state": {
+      "text": "Order {ref} is with {name}: {state}.",
+      "reviewed": true,
+      "context": "Where an order is with its rider, when what was said does not fit; {state} is wa.dispatch.state.*"
+    },
+    "wa.named.not_yet": {
+      "text": "Booking {ref} is for {when}: it is not time yet.",
+      "reviewed": true,
+      "context": "A customer said not to have come, before their time"
+    },
+    "wa.named.unpaid": {
+      "text": "Order {ref} is paid for on delivery, and is not marked paid yet. Send *order {ref} paid cash* first.",
+      "reviewed": true,
+      "context": "An order paid on delivery said to be delivered, its money not recorded"
+    },
+    "wa.named.confirm_accept": {
+      "text": "Accept order {ref}: {what}, {total}? The customer will be told.",
+      "reviewed": true,
+      "context": "Asked before an order is accepted; {what} is what was ordered"
+    },
+    "wa.named.confirm_decline": {
+      "text": "Decline order {ref}: {what}, {total}? The customer will be told.",
+      "reviewed": true,
+      "context": "Asked before an order is declined; {what} is what was ordered"
+    },
+    "wa.named.confirm_cancel": {
+      "text": "Cancel order {ref}: {what}, {total}? The customer will be told, and any money paid is due back to them.",
+      "reviewed": true,
+      "context": "Asked before an order already taken is cancelled; {what} is what was ordered"
+    },
+    "wa.named.confirm_got": {
+      "text": "Mark order {ref} as picked up by {name}? The customer will be told it is on the way.",
+      "reviewed": true,
+      "context": "Asked before an order is marked picked up by its rider, told by the business"
+    },
+    "wa.named.confirm_noshow": {
+      "text": "Mark booking {ref} as a no-show: {service}, {when}?",
+      "reviewed": true,
+      "context": "Asked before a booking's customer is marked as not come"
+    },
+    "wa.named.done_accept": {
+      "text": "Order {ref} is accepted.",
+      "reviewed": true,
+      "context": "Done: an order was accepted"
+    },
+    "wa.named.done_decline": {
+      "text": "Order {ref} is declined.",
+      "reviewed": true,
+      "context": "Done: an order was declined"
+    },
+    "wa.named.done_cancel": {
+      "text": "Order {ref} is cancelled.",
+      "reviewed": true,
+      "context": "Done: an order was cancelled"
+    },
+    "wa.named.done_got": {
+      "text": "Order {ref} is on its way.",
+      "reviewed": true,
+      "context": "Done: an order was marked picked up by its rider"
+    },
+    "wa.named.done_noshow": {
+      "text": "Booking {ref} is marked as a no-show.",
+      "reviewed": true,
+      "context": "Done: a booking's customer was marked as not come"
+    },
+    "wa.named.not_done": {
+      "text": "Order {ref} was not changed. {why}",
+      "reviewed": true,
+      "context": "A step on an order that could not be taken; {why} is a sentence saying why"
+    },
+    "wa.named.orders": {
+      "text": "{when}: {count} orders, {open} still open, {total} in all.",
+      "reviewed": true,
+      "context": "How many orders came in over a time; {when} is wa.money.when.*, like This week; the newest follow, a line each"
+    },
+    "wa.named.orders_one": {
+      "text": "{when}: 1 order, {open} still open, {total}.",
+      "reviewed": true,
+      "context": "wa.named.orders when only one came in"
+    },
+    "wa.named.orders_none": {
+      "text": "{when}: no orders.",
+      "reviewed": true,
+      "context": "wa.named.orders when none came in"
+    },
+    "wa.named.orders_open": {
+      "text": "{count} open orders, {total} in all:",
+      "reviewed": true,
+      "context": "How many orders are open now; the newest follow, a line each"
+    },
+    "wa.named.orders_one_open": {
+      "text": "1 open order, {total}:",
+      "reviewed": true,
+      "context": "wa.named.orders_open when one is; it follows"
+    },
+    "wa.named.riders_free": {
+      "text": "Free now:",
+      "reviewed": true,
+      "context": "Heading the riders free to deliver now"
+    },
+    "wa.named.riders_none_free": {
+      "text": "No rider is free now:",
+      "reviewed": true,
+      "context": "No rider is free; all follow, with what each is on"
+    },
+    "wa.named.rider_nothing": {
+      "text": "No order of yours is with them now.",
+      "reviewed": true,
+      "context": "After a rider's own line, when nothing is with them"
+    },
+    "wa.named.which_order_for": {
+      "text": "Which order goes to {name}?",
+      "reviewed": true,
+      "context": "Two or more orders may be the one to give a rider, {name}; the choices follow"
+    },
+    "wa.named.none_fit": {
+      "text": "None of them can be changed that way now. Send *orders* to see where each is.",
+      "reviewed": true,
+      "context": "What was asked cannot be done to any of the orders or bookings it may be, as they stand now"
+    },
+    "wa.named.none_new": {
+      "text": "No order is waiting for you to accept.",
+      "reviewed": true,
+      "context": "Asked to accept or decline the new order, when none waits to be accepted"
+    },
+    "wa.shop.confirm_ready_quiet": {
+      "text": "Mark order {ref} as ready? No message goes to the customer now.",
+      "reviewed": true,
+      "context": "Asked before an order is marked ready, when no message goes: one for delivery (its customer hears when it is on its way) or one followed in the app"
+    },
+    "wa.shop.ready_quiet": {
+      "text": "Order {ref} is marked ready. Reply *order {ref} delivered* once the customer has it.",
+      "reviewed": true,
+      "context": "Done: an order was marked ready with no message to the customer"
+    },
+    "wa.own.hours_which": {
+      "text": "Which days and times do you open? Say it like: we open 8 to 6 on weekdays.",
+      "reviewed": true,
+      "context": "The owner said when the shop opens or shuts, and no opening times could be made of it"
+    },
+    "wa.own.close_later": {
+      "text": "Your page closes from the moment you say so, not from a later day. When {day} comes, say “close the shop today”.",
+      "reviewed": true,
+      "context": "The shop said to be closed on a day to come; {day} as it was said, e.g. tomorrow"
+    },
+    "wa.own.till_when": {
+      "text": "Till which day? Say it with a day or a date, like: close the shop till Monday.",
+      "reviewed": true,
+      "context": "Closing the shop until a day that could not be read"
+    },
+    "wa.own.one_add": {
+      "text": "I add one product at a time. Say the first one and its price: add zobo at 500.",
+      "reviewed": true,
+      "context": "Several new products were typed in one message, each with its price; zobo is a drink"
+    },
+    "wa.own.one_price": {
+      "text": "I change one price at a time, so none is changed by mistake. Which product, and by how much?",
+      "reviewed": true,
+      "context": "Asked to change every price at once, which is not done"
+    },
+    "wa.own.have_already": {
+      "text": "{name} is already in your shop, at {price}.",
+      "reviewed": true,
+      "context": "Adding a product the business already sells; {price} is its price"
+    },
+    "wa.own.change_to": {
+      "text": "Change to {price}",
+      "reviewed": true,
+      "context": "A button after wa.own.have_already: give it this price"
+    },
+    "wa.own.how_much": {
+      "text": "How much is {name}?",
+      "reviewed": true,
+      "context": "A new product or service whose price was not said"
+    },
+    "wa.own.how_long": {
+      "text": "How long does {name} take? Say it in minutes or hours.",
+      "reviewed": true,
+      "context": "A new service whose length was not said"
+    },
+    "wa.own.service_both": {
+      "text": "How much is {name}, and how long does it take?",
+      "reviewed": true,
+      "context": "A new service whose price and length were not said"
+    },
+    "wa.own.no_price": {
+      "text": "{name} has no price yet. What should it be?",
+      "reviewed": true,
+      "context": "A price said to go up or down by an amount, of a product with no price"
+    },
+    "wa.own.price_gone": {
+      "text": "{name} is {price} now, so that would leave no price. What should it be?",
+      "reviewed": true,
+      "context": "A price said to go down by as much as it is, or more"
+    },
+    "wa.own.which_product": {
+      "text": "Which one do you mean?",
+      "reviewed": true,
+      "context": "Two or more products have the name said; the choices follow"
+    },
+    "wa.own.no_products": {
+      "text": "You have no products yet. Add one like: add meat pie to my shop at 1,500.",
+      "reviewed": true,
+      "context": "Asked for the business's products and prices, when there are none"
+    },
+    "wa.own.prices": {
+      "text": "Your products and prices:",
+      "reviewed": true,
+      "context": "Heading the business's products, each with its price"
+    },
+    "wa.own.off_page": {
+      "text": "hidden",
+      "reviewed": true,
+      "context": "Beside a product customers cannot see now"
+    },
+    "wa.own.and_more": {
+      "text": "And {count} more.",
+      "reviewed": true,
+      "context": "Ends a list cut short; {count} is how many were left out"
+    },
+    "wa.own.supplier_already": {
+      "text": "{name} is already one of your suppliers.",
+      "reviewed": true,
+      "context": "Adding a supplier the business already has"
+    },
+    "wa.own.supplier_phone": {
+      "text": "What is {name}'s phone number? Your orders go to it.",
+      "reviewed": true,
+      "context": "Adding a supplier whose phone number was not said"
+    },
+    "wa.own.not_supplier": {
+      "text": "{name} is not one of your suppliers. I only keep what you owe your suppliers.",
+      "reviewed": true,
+      "context": "Asked how much is owed to someone who is no supplier of the business"
+    },
+    "wa.own.which_supplier": {
+      "text": "Which supplier do you mean?",
+      "reviewed": true,
+      "context": "Two or more suppliers have the name said; the choices follow"
+    },
+    "wa.own.no_price_list": {
+      "text": "{name} is not linked with you on Taskiem, so I can't see their prices.",
+      "reviewed": true,
+      "context": "Asked for the prices of a supplier who is not linked on Taskiem"
+    },
+    "wa.own.paid_how": {
+      "text": "You paid {name} {amount}. Was it cash or a transfer?",
+      "reviewed": true,
+      "context": "Money paid to a supplier, how it was paid not said; the choices follow"
+    },
+    "wa.own.cash": {
+      "text": "Cash",
+      "reviewed": true,
+      "context": "A button: paid in cash"
+    },
+    "wa.own.transfer": {
+      "text": "Transfer",
+      "reviewed": true,
+      "context": "A button: paid by bank transfer"
+    },
+    "wa.own.no_open_order": {
+      "text": "You have no order with {name} waiting to come.",
+      "reviewed": true,
+      "context": "Said where a supplier's order goes, when none is waiting to come"
+    },
+    "wa.own.deliver_which": {
+      "text": "Which order should {name} deliver to {place}?",
+      "reviewed": true,
+      "context": "Asked before an order from a supplier is sent to a saved place, like @warehouse; the orders it may be follow"
+    },
+    "wa.own.owed_line": {
+      "text": "• {name}: {amount} for goods received",
+      "reviewed": true,
+      "context": "A supplier, and what is owed to them for goods received"
+    },
+    "wa.own.owe_total": {
+      "text": "You owe your suppliers {amount}:",
+      "reviewed": true,
+      "context": "What the business owes its suppliers in all; each follows"
+    },
+    "wa.own.owe_none": {
+      "text": "You owe your suppliers nothing that I know of.",
+      "reviewed": true,
+      "context": "Asked what is owed to suppliers, when nothing is"
+    },
+    "wa.own.due_week": {
+      "text": "Due this week: {amount}",
+      "reviewed": true,
+      "context": "Bills due by Sunday, and those overdue, in all; each follows"
+    },
+    "wa.own.due_none": {
+      "text": "No bill is due this week.",
+      "reviewed": true,
+      "context": "Asked which bills are due this week, when none is"
+    },
+    "wa.own.not_due": {
+      "text": "Also owed, later or with no date:",
+      "reviewed": true,
+      "context": "After the bills due this week: heading what else is owed, due later or with no date"
+    },
+    "wa.own.owe_one": {
+      "text": "You owe {name} {amount}.",
+      "reviewed": true,
+      "context": "What is owed to one supplier; the orders or bills it is for follow"
+    },
+    "wa.own.owe_one_none": {
+      "text": "You owe {name} nothing that I know of.",
+      "reviewed": true,
+      "context": "Nothing is owed to one supplier"
+    },
+    "wa.own.owed_order": {
+      "text": "• {reference}, {items}: {amount} to pay",
+      "reviewed": true,
+      "context": "An order received and not fully paid for; {items} is what was ordered"
+    },
+    "wa.own.coming": {
+      "text": "Still to come:",
+      "reviewed": true,
+      "context": "Heading a supplier's orders not all received yet"
+    },
+    "wa.own.coming_line": {
+      "text": "• {reference}, {items}: {status}",
+      "reviewed": true,
+      "context": "An order not all received; {status} is purchase.status_*"
+    },
+    "wa.own.not_linked": {
+      "text": "{name} is not linked with you on Taskiem, so I can't message them here. Send *links* to see who is.",
+      "reviewed": true,
+      "context": "Asked to message a supplier who is not linked on Taskiem"
+    },
+    "wa.own.send_it": {
+      "text": "Send this to {name}? “{text}”",
+      "reviewed": true,
+      "context": "Asked before a message goes to a linked business"
+    },
+    "wa.own.send_which": {
+      "text": "Send this to which one? “{text}”",
+      "reviewed": true,
+      "context": "Two linked businesses have the name said; pressing one sends it the message"
+    },
+    "wa.own.send": {
+      "text": "Send",
+      "reviewed": true,
+      "context": "A button: send the message to the linked business"
+    },
+    "wa.own.how_many": {
+      "text": "How many {name} do you want from {supplier}? Say it like 20 bags.",
+      "reviewed": true,
+      "context": "Goods to order from a supplier, how many not said"
+    },
+    "wa.own.deliver_unlinked": {
+      "text": "{name} is not linked with you on Taskiem, so tell them where to deliver when you speak to them.",
+      "reviewed": true,
+      "context": "Said where a supplier should deliver an order, when they are not linked on Taskiem"
+    },
+    "wa.own.turn_off": {
+      "text": "Turn off your {name} page? Customers won't see it until you turn it on again.",
+      "reviewed": true,
+      "context": "Asked before one of the shop's pages is turned off"
+    },
+    "wa.own.turn_on": {
+      "text": "Turn on your {name} page? Customers will see it.",
+      "reviewed": true,
+      "context": "Asked before one of the shop's pages is turned on"
+    },
+    "wa.own.which_bill": {
+      "text": "Which bill from {name} do you want to pay?",
+      "reviewed": true,
+      "context": "Two or more bills of one supplier are open; the choices follow"
+    },
+    "wa.office.and_more": {
+      "text": "and {count} more",
+      "reviewed": true,
+      "context": "After the first few names of a longer list"
+    },
+    "wa.office.can": {
+      "text": "Here are five things you can say in {org}:",
+      "reviewed": true,
+      "context": "Heading five example sentences the person can say; the examples follow, in English"
+    },
+    "wa.office.done_none": {
+      "text": "You have no open task like “{what}”.",
+      "reviewed": true,
+      "context": "Someone said a task is done, but none of their open tasks is like it"
+    },
+    "wa.office.done_which": {
+      "text": "Which task is done?",
+      "reviewed": true,
+      "context": "Several open tasks fit what was said to be done; the choices follow"
+    },
+    "wa.office.end_ask": {
+      "text": "Stop {name}? It will not run again until you publish it again.",
+      "reviewed": true,
+      "context": "Asked before an automation is stopped"
+    },
+    "wa.office.end_denied": {
+      "text": "You can't stop automations in {org}. Ask someone who publishes them.",
+      "reviewed": true,
+      "context": "Someone without the right asked to stop an automation"
+    },
+    "wa.office.end_in_app": {
+      "text": "{name} is looked after in Git, so stop it in the app.",
+      "reviewed": true,
+      "context": "An automation kept in Git cannot be stopped from the chat; a link follows"
+    },
+    "wa.office.end_none": {
+      "text": "No automation called {name} is on here.",
+      "reviewed": true,
+      "context": "Asked to stop an automation, and none by that name is running"
+    },
+    "wa.office.end_two": {
+      "text": "Two automations are called {name}. Stop the one you mean on this page:",
+      "reviewed": true,
+      "context": "Two automations have the one name; a link to them follows"
+    },
+    "wa.office.end_which": {
+      "text": "Which automation should I stop?",
+      "reviewed": true,
+      "context": "Several automations fit the name said; the choices follow"
+    },
+    "wa.office.end_yes": {
+      "text": "Stop it",
+      "reviewed": true,
+      "context": "A button: stop the automation"
+    },
+    "wa.office.ended": {
+      "text": "{name} is stopped. Publish it again when you want it back.",
+      "reviewed": true,
+      "context": "An automation was stopped"
+    },
+    "wa.office.handover": {
+      "text": "You hand over a shift on its own page, where the cash is counted.",
+      "reviewed": true,
+      "context": "Someone asked to hand over their shift; the page opens from here"
+    },
+    "wa.office.handover_to": {
+      "text": "To hand over to {name}, open the page and count the cash. Then choose them there.",
+      "reviewed": true,
+      "context": "The same, with the person who takes over named"
+    },
+    "wa.office.how_invite": {
+      "text": "To invite someone, say or type “add Kemi as cashier” with their phone number. You can also do it on the Staff page.",
+      "reviewed": true,
+      "context": "Asked how to bring in staff. The quoted sentence is typed or said in English"
+    },
+    "wa.office.in_an_hour": {
+      "text": "In an hour",
+      "reviewed": true,
+      "context": "A button: be reminded one hour from now"
+    },
+    "wa.office.this_evening": {
+      "text": "This evening",
+      "reviewed": true,
+      "context": "A button: be reminded this evening"
+    },
+    "wa.office.tomorrow_morning": {
+      "text": "Tomorrow morning",
+      "reviewed": true,
+      "context": "A button: be reminded tomorrow morning"
+    },
+    "wa.office.invite_phone": {
+      "text": "What is {name}'s phone number?",
+      "reviewed": true,
+      "context": "Someone to invite, with no phone number said"
+    },
+    "wa.office.invite_role": {
+      "text": "What will {name} do here?",
+      "reviewed": true,
+      "context": "Someone to invite, with no role said; the choices follow"
+    },
+    "wa.office.link_who": {
+      "text": "Who is the {amount} payment link for? It goes with an invoice in their name.",
+      "reviewed": true,
+      "context": "A payment link asked for with no one named. It comes with an invoice"
+    },
+    "wa.office.list_new": {
+      "text": "New list: {list}",
+      "reviewed": true,
+      "context": "A button: make a new list of that name"
+    },
+    "wa.office.list_none": {
+      "text": "You have no list called {list}. Where should I add {name}?",
+      "reviewed": true,
+      "context": "Someone to add to a list that is not here; the lists there are follow"
+    },
+    "wa.office.list_which": {
+      "text": "Which list should I add {name} to?",
+      "reviewed": true,
+      "context": "Someone to add, when two or more lists fit the name said; the choices follow"
+    },
+    "wa.office.message_ask": {
+      "text": "Send this to {name}? “{text}”",
+      "reviewed": true,
+      "context": "Asked before a message goes to a customer"
+    },
+    "wa.office.message_denied": {
+      "text": "You can't message customers for {org}. Ask the owner.",
+      "reviewed": true,
+      "context": "Someone without the right asked to message a customer"
+    },
+    "wa.office.message_left": {
+      "text": "Not sent.",
+      "reviewed": true,
+      "context": "A message to a customer was not sent, as asked"
+    },
+    "wa.office.message_long": {
+      "text": "That message is too long. Please make it shorter.",
+      "reviewed": true,
+      "context": "A message to a customer is too long"
+    },
+    "wa.office.message_nobody": {
+      "text": "I found no customer chat with {name}. Who should get “{text}”? I can write to customers who have messaged you.",
+      "reviewed": true,
+      "context": "A message for a customer no conversation is found with"
+    },
+    "wa.office.message_not": {
+      "text": "Not sent to {name}. {reason}",
+      "reviewed": true,
+      "context": "A message to a customer did not go; {reason} is a sentence"
+    },
+    "wa.office.message_sent": {
+      "text": "Sent to {name}.",
+      "reviewed": true,
+      "context": "A message to a customer was sent"
+    },
+    "wa.office.message_which": {
+      "text": "Who should get “{text}”?",
+      "reviewed": true,
+      "context": "A message for a customer whose name fits two or more; the choices follow"
+    },
+    "wa.office.minutes": {
+      "text": "You have {left} voice minutes left this month. You have used {used} of {limit}.",
+      "reviewed": true,
+      "context": "Voice minutes of the business this month"
+    },
+    "wa.office.minutes_day": {
+      "text": "Today you can still speak for {left} minutes.",
+      "reviewed": true,
+      "context": "Voice minutes the person has left today"
+    },
+    "wa.office.minutes_free": {
+      "text": "You have used {used} voice minutes this month. There is no monthly limit.",
+      "reviewed": true,
+      "context": "Voice minutes used, where the plan has no monthly limit"
+    },
+    "wa.office.never": {
+      "text": "That is not done by voice, to keep you safe. You can do it on the {page} page.",
+      "reviewed": true,
+      "context": "Something never done by voice, such as changing a bank account; {page} is a page's name"
+    },
+    "wa.office.no_account": {
+      "text": "No account number of yours is saved. To save it, say “save my account number” with the number and the bank.",
+      "reviewed": true,
+      "context": "Asked for one's own account number, and none is saved"
+    },
+    "wa.office.on_team": {
+      "text": "{name} is already on your team. What they may do is changed on the Staff page.",
+      "reviewed": true,
+      "context": "Asked to add someone who already works here"
+    },
+    "wa.office.page": {
+      "text": "Here is {page}.",
+      "reviewed": true,
+      "context": "A page asked for by name; a link or a button to it follows"
+    },
+    "wa.office.page_denied": {
+      "text": "You can't open {page} in {org}. Ask the owner.",
+      "reviewed": true,
+      "context": "A page asked for by someone who may not open it"
+    },
+    "wa.office.paid_none": {
+      "text": "No payment has gone out {when}.",
+      "reviewed": true,
+      "context": "No payments were made; {when} is this week, today and so on"
+    },
+    "wa.office.paid_out": {
+      "text": "You paid out {amount} {when}.",
+      "reviewed": true,
+      "context": "What was paid out; {when} is this week, today and so on; the people follow"
+    },
+    "wa.office.paid_waiting": {
+      "text": "Still going out or waiting: {amount}",
+      "reviewed": true,
+      "context": "Payments not finished yet"
+    },
+    "wa.office.payees": {
+      "text": "Saved accounts: {count}",
+      "reviewed": true,
+      "context": "Heading the accounts saved to pay"
+    },
+    "wa.office.payees_none": {
+      "text": "No bank account is saved to pay yet.",
+      "reviewed": true,
+      "context": "Asked who one has saved to pay, and no account is saved"
+    },
+    "wa.office.payroll_empty": {
+      "text": "Nobody is on payroll yet.",
+      "reviewed": true,
+      "context": "Nobody is on payroll yet"
+    },
+    "wa.office.payroll_off": {
+      "text": "Payroll is not connected here yet. Connect Payrolla first on the Payroll page.",
+      "reviewed": true,
+      "context": "Something of payroll was asked, and payroll is not connected"
+    },
+    "wa.office.payroll_off_who": {
+      "text": "Payroll is not connected here yet, so nothing was changed for {name}. Connect Payrolla first on the Payroll page.",
+      "reviewed": true,
+      "context": "The same, when it was about one person"
+    },
+    "wa.office.payroll_team": {
+      "text": "On payroll: {count}",
+      "reviewed": true,
+      "context": "Heading the names of those on payroll"
+    },
+    "wa.office.phone_of": {
+      "text": "{name}'s phone number is {phone}.",
+      "reviewed": true,
+      "context": "The phone number of a customer who has written to the business"
+    },
+    "wa.office.refund_which": {
+      "text": "A refund goes on the order it was paid for. Which order of {name}'s is the {amount} for? Say its number.",
+      "reviewed": true,
+      "context": "A refund to a customer with no order found to put it on"
+    },
+    "wa.office.refund_whole": {
+      "text": "I can't give {name} back {amount} only. A refund here gives back all of the order: {order}. Refund all of it?",
+      "reviewed": true,
+      "context": "A part refund was asked, and only a whole order can be refunded here"
+    },
+    "wa.office.refund_yes": {
+      "text": "Refund all of it",
+      "reviewed": true,
+      "context": "A button: refund the whole order"
+    },
+    "wa.office.remind_ask": {
+      "text": "Remind you {line}?",
+      "reviewed": true,
+      "context": "Asked before a reminder is set; {line} is when and what"
+    },
+    "wa.office.remind_left": {
+      "text": "No reminder set.",
+      "reviewed": true,
+      "context": "A reminder was not set, as asked"
+    },
+    "wa.office.remind_past": {
+      "text": "That time has passed. When should I remind you: {what}?",
+      "reviewed": true,
+      "context": "A reminder asked for a time already gone; {what} is what it is about"
+    },
+    "wa.office.remind_set": {
+      "text": "I will remind you {line}",
+      "reviewed": true,
+      "context": "A reminder is set; {line} is when and what"
+    },
+    "wa.office.remind_what": {
+      "text": "What should I remind you of?",
+      "reviewed": true,
+      "context": "A reminder with nothing said of what it is for"
+    },
+    "wa.office.remind_when": {
+      "text": "When should I remind you: {what}?",
+      "reviewed": true,
+      "context": "A reminder with no time said; {what} is what it is about"
+    },
+    "wa.office.run_none": {
+      "text": "No automation called {name} is here.",
+      "reviewed": true,
+      "context": "Asked to run an automation, and none by that name is here"
+    },
+    "wa.office.run_which": {
+      "text": "Which automation should I run?",
+      "reviewed": true,
+      "context": "Several automations fit the name said; the choices follow"
+    },
+    "wa.office.save_name": {
+      "text": "What name should I save this under: {what}?",
+      "reviewed": true,
+      "context": "Something to save, with no name said for it"
+    },
+    "wa.office.saved_none": {
+      "text": "I have no {what} saved.",
+      "reviewed": true,
+      "context": "Asked for something not in Saved; {what} is such as Bisi's address"
+    },
+    "wa.office.saved_which": {
+      "text": "Which {what} do you mean?",
+      "reviewed": true,
+      "context": "Several saved things fit what was asked; the choices follow"
+    },
+    "wa.office.share_none": {
+      "text": "I have no {what} saved, so nothing was sent to {to}. Save it first.",
+      "reviewed": true,
+      "context": "Asked to share something not in Saved"
+    },
+    "wa.office.sign_in": {
+      "text": "Signing in is not done by voice, to keep you safe. Open Taskiem on your computer and sign in there. You can also type “sign in” to me on WhatsApp for a link.",
+      "reviewed": true,
+      "context": "Asked by voice to sign in on a computer. The quoted word is typed in English"
+    },
+    "wa.office.stop_none": {
+      "text": "You have no reminder like “{what}”.",
+      "reviewed": true,
+      "context": "Asked to stop a reminder one does not have"
+    },
+    "wa.office.stop_which": {
+      "text": "Which reminder should I stop?",
+      "reviewed": true,
+      "context": "Several reminders fit what was said; the choices follow"
+    },
+    "wa.office.stopped": {
+      "text": "I will no longer remind you: {what}",
+      "reviewed": true,
+      "context": "A reminder was stopped"
+    },
+    "wa.office.task_nobody": {
+      "text": "No one called {name} is on your team. Who should do this: {what}?",
+      "reviewed": true,
+      "context": "A task for someone not on the team; the choices follow"
+    },
+    "wa.office.task_which": {
+      "text": "Which {name} should do this: {what}?",
+      "reviewed": true,
+      "context": "A task for a name two or more on the team have; the choices follow"
+    },
+    "wa.office.message_all": {
+      "text": "I can't write to all your customers at once. Name one customer, and I will write to them.",
+      "reviewed": true,
+      "context": "Asked to write to all customers at once, which is not done here"
+    },
+    "wa.office.no_human": {
+      "text": "I can't pass you to a person from here. Tell me what you need, or say “what can you do?” for examples.",
+      "reviewed": true,
+      "context": "Asked to speak to a person. The quoted words are said in English"
+    },
+    "wa.office.task_alone": {
+      "text": "No one called {name} is on your team yet, so I can't give out: {what}. Invite them first: say “add {name} as cashier” with their phone number.",
+      "reviewed": true,
+      "context": "A task for someone, when nobody else is on the team yet; {what} is the task. The quoted words are said in English"
+    },
+    "wa.office.switch": {
+      "text": "You are working in {org}. Your businesses:\n{list}\nTo work in another one, tap {org} at the top of the app and choose it.",
+      "reviewed": true,
+      "context": "Asked by voice to change business; it is changed in the app. {list} is the person's businesses"
+    },
+    "wa.office.one_business": {
+      "text": "You are working in {org}. It is the only business you have here.",
+      "reviewed": true,
+      "context": "Asked by voice to change business, by someone with only this one"
+    },
+    "wa.office.remind_monthly": {
+      "text": "I can remind you once, every day or every week, not every month yet. Which day should I remind you: {what}?",
+      "reviewed": true,
+      "context": "A reminder asked for every month or year; {what} is what it is about"
+    },
+    "wa.office.save_what": {
+      "text": "What is {name}'s {what}?",
+      "reviewed": true,
+      "context": "Something to keep for someone, not said yet; {what} is such as phone number"
+    },
+    "wa.office.list_see": {
+      "text": "{list} is one of your lists. Open your lists to see it.",
+      "reviewed": true,
+      "context": "One of the business's lists asked for; a button opens the lists"
+    },
+    "school.words.students": {
+      "text": "{who} has {count} students.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): how many students a class, or the school, has"
+    },
+    "school.words.students_one": {
+      "text": "{who} has 1 student.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): a class, or the school, with one student"
+    },
+    "school.words.students_none": {
+      "text": "{who} has no students yet.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): a class, or the school, with no student"
+    },
+    "school.words.no_term": {
+      "text": "No term has started, so nobody can be cleared yet. Start the term on the Schools page.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): clearance asked for when no term has started"
+    },
+    "school.words.clear_yes": {
+      "text": "{name} ({class}) is cleared for {term}: {why}.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): a student may sit the term's exams; {why} is a phrase"
+    },
+    "school.words.clear_no": {
+      "text": "{name} ({class}) is not cleared for {term}: {why}.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): a student may not sit the term's exams yet; {why} is a phrase"
+    },
+    "school.words.clear_count": {
+      "text": "{who}: {cleared} of {count} students cleared for {term}.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): how many of a class, or the school, may sit the term's exams"
+    },
+    "school.words.clear_not_head": {
+      "text": "Not cleared:",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): heading the names of students not cleared"
+    },
+    "school.words.clear_yes_head": {
+      "text": "Cleared:",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): heading the names of students cleared"
+    },
+    "school.words.clear_do": {
+      "text": "You clear a student on the Clearance page, with a reason and the date it ends.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): asked to clear a student who may still owe; the clearance page opens"
+    },
+    "school.words.why.paid": {
+      "text": "fees fully paid",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is cleared, after a colon"
+    },
+    "school.words.why.plan": {
+      "text": "keeping to a payment plan",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is cleared: a payment plan kept to, after a colon"
+    },
+    "school.words.why.override": {
+      "text": "allowed by the school until {date}",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is cleared: allowed by the school until a day, after a colon"
+    },
+    "school.words.why.no_fees": {
+      "text": "no fees for the term",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is cleared: no fees for the term, after a colon"
+    },
+    "school.words.why.no_invoice": {
+      "text": "no invoice for the term yet",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is not cleared: no invoice made yet, after a colon"
+    },
+    "school.words.why.part": {
+      "text": "part paid, {amount} left",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is not cleared: some fees paid, after a colon"
+    },
+    "school.words.why.none": {
+      "text": "nothing paid, {amount} owed",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is not cleared: nothing paid, after a colon"
+    },
+    "school.words.notice": {
+      "text": "I can't write to all the parents of {who} yet. I can send them fee reminders: say “remind {who} parents”.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): asked to send a message to all parents of a class; {who} is the class"
+    },
+    "school.words.notice_all": {
+      "text": "I can't write to all the parents yet. I can send fee reminders to those who owe: say “remind all parents”.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): asked to send a message to all the school's parents"
+    },
+    "school.words.no_register": {
+      "text": "I don't keep a daily register, so nothing was marked for {name}. Days present for the term go in the class's results.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
+    },
+    "school.words.one_class": {
+      "text": "One class at a time, please: say {class} first, then {also}.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): asked something of two classes at once; {class} and {also} are the two classes"
+    },
+    "school.words.one_child": {
+      "text": "That payment names more than one child, so nothing was recorded. Say how much each one paid, like “{name} paid 5,000 cash”.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): one sum said to be paid by two children; name is the first child"
+    },
+    "school.words.owes_one": {
+      "text": "{who} owes {amount}: 1 student, {overdue} overdue.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): who owes, when it is one student; {overdue} is 0 or 1"
+    },
+    "button.deliver_self": {
+      "text": "I'll deliver it",
+      "reviewed": true,
+      "context": "a button: the business delivers the order itself, no rider"
+    },
+    "button.order_ready": {
+      "text": "It's ready",
+      "reviewed": true,
+      "context": "a button: an order to be collected is ready"
+    },
+    "button.collected": {
+      "text": "It's collected",
+      "reviewed": true,
+      "context": "a button: the customer has collected the order"
+    },
+    "wa.finish.the_rider": {
+      "text": "The rider",
+      "reviewed": true,
+      "context": "a rider whose name is not known, starting a sentence"
+    },
+    "wa.finish.needs_rider": {
+      "text": "Order {ref} needs a rider: {items}, {total}.\n\nGive it to one: *order {ref} to Musa*. Or take it out yourself: *order {ref} on the way*",
+      "reviewed": true,
+      "context": "an accepted order for delivery, the business has riders; {items} like 1 Yam, {total} a sum"
+    },
+    "wa.finish.no_riders": {
+      "text": "Order {ref} is for delivery: {items}, {total}.\n\nWhen you take it out, reply *order {ref} on the way*. To use a rider, add one first: *add rider Musa 08031234567*",
+      "reviewed": true,
+      "context": "an accepted order for delivery, the business has no riders"
+    },
+    "wa.finish.with_rider": {
+      "text": "{rider} has been asked to take order {ref}: {items}, {total}.",
+      "reviewed": true,
+      "context": "an accepted order for delivery a rider was asked to take"
+    },
+    "wa.finish.pickup": {
+      "text": "Order {ref} is to be collected: {items}, {total}.\n\nWhen it is ready, reply *order {ref} ready*: the customer is told.",
+      "reviewed": true,
+      "context": "an accepted order the customer will collect"
+    },
+    "wa.finish.collect": {
+      "text": "Order {ref} is waiting to be collected: {items}, {total}.\n\nOnce they have it, reply *order {ref} collected*",
+      "reviewed": true,
+      "context": "an order ready and waiting for the customer to collect it"
+    },
+    "wa.finish.paid": {
+      "text": "It is paid.",
+      "reviewed": true,
+      "context": "under an order: it is paid"
+    },
+    "wa.finish.not_paid": {
+      "text": "It is not paid yet.",
+      "reviewed": true,
+      "context": "under an order: not paid yet"
+    },
+    "wa.finish.not_out_needs_taking": {
+      "text": "Order {ref} has not gone out yet. Give it to a rider: *order {ref} to Musa*. Or take it out yourself: *order {ref} on the way*",
+      "reviewed": true,
+      "context": "order <ref> delivered, refused: nobody took it out yet"
+    },
+    "wa.finish.not_out_rider_asked": {
+      "text": "{rider} has been asked to take order {ref} and has not accepted yet. To take it back: *release {ref}*",
+      "reviewed": true,
+      "context": "order <ref> delivered, refused: the rider asked has not accepted"
+    },
+    "wa.finish.not_out_not_picked_up": {
+      "text": "{rider} has not picked up order {ref} yet. To take it back: *release {ref}*",
+      "reviewed": true,
+      "context": "order <ref> delivered, refused: the rider has not picked it up"
+    },
+    "wa.finish.rider_has": {
+      "text": "Order {ref} is with {rider}. To take it out yourself, take it back first: *release {ref}*",
+      "reviewed": true,
+      "context": "order <ref> on the way, refused: a rider was asked or has it"
+    },
+    "wa.finish.is_pickup": {
+      "text": "Order {ref} is to be collected. Say *order {ref} ready* when it is ready.",
+      "reviewed": true,
+      "context": "order <ref> on the way, refused: the customer collects it"
+    },
+    "wa.finish.cannot_go": {
+      "text": "Order {ref} is {status} and cannot go out now.",
+      "reviewed": true,
+      "context": "order <ref> on the way, refused in its status"
+    },
+    "wa.shop.confirm_on_way": {
+      "text": "Are you taking order {ref} out yourself? The customer is told it is on the way.",
+      "reviewed": true,
+      "context": "Confirming order <ref> on the way"
+    },
+    "wa.shop.on_way_sent": {
+      "text": "Order {ref} is on the way, with you. Reply *order {ref} delivered* once they have it.",
+      "reviewed": true,
+      "context": "order <ref> on the way, done"
     }
   }
 }

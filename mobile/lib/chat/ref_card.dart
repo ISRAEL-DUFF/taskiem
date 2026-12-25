@@ -17,6 +17,7 @@ import '../kit/kit.dart';
 import '../kit/modal.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'due_when.dart' show atClock;
 import 'bills_page.dart' show openBill;
 import 'cards.dart' show CardPill;
 import 'give_task.dart';
@@ -393,7 +394,7 @@ class _RefCardState extends State<RefCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(kind.toUpperCase(), style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.muted)),
+                      Text(kind, style: tkText(size: 13, weight: 600, color: t.muted)),
                       const SizedBox(height: 2),
                       Text(c.name, style: tkText(size: 16, weight: 700, color: t.text)),
                       if (sub.isNotEmpty) ...[const SizedBox(height: 2), Text(sub, style: tkText(size: 13, color: t.muted))],
@@ -423,7 +424,7 @@ class _RefCardState extends State<RefCard> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(
-                      (c.dueKobo ?? 0) > 0 ? 'to pay of ${naira(c.totalKobo ?? 0)}${c.dueOn != null ? ' · due ${shortDate(DateTime.parse(c.dueOn!), widget.now)}' : ''}' : 'total',
+                      (c.dueKobo ?? 0) > 0 ? 'to pay of ${naira(c.totalKobo ?? 0)}${c.dueOn != null ? ' · due ${shortDate(DateTime.parse(c.dueOn!), widget.now)}${atClock(c.dueTime)}' : ''}' : 'total',
                       style: tkText(size: 13, color: t.muted),
                     ),
                   ),

@@ -1350,8 +1350,8 @@ class _StudentResultPageState extends State<StudentResultPage> {
             icon: 'b-note',
             sub: str(rec['head_comment']).isNotEmpty
                 ? str(rec['head_comment'])
-                : (str(rec['head_template']).isNotEmpty ? '${str(rec['head_template'])} (the template, when the class is approved)' : 'Typed when the class is checked'),
-            subLines: 4,
+                : (str(rec['head_template']).isNotEmpty ? '${str(rec['head_template']).replaceFirst(RegExp(r'\.$'), '')} · from the template' : 'Typed when the class is checked'),
+            subLines: 3,
           ),
         ],
       ),
@@ -1360,15 +1360,18 @@ class _StudentResultPageState extends State<StudentResultPage> {
           title: 'Report card',
           children: [
             for (final k in cards)
+              // One short line (21 December 2026), not the whole story.
               TkListRow(
                 title: 'Code ${str(k['code'])}',
                 icon: 'b-receipt',
-                status: k['current'] == true ? 'Current' : 'Replaced',
-                subLines: 8,
-                sub: [
-                  cardLine(k),
-                  if (str(k['replaced_at']).isNotEmpty) 'Anyone who checks this code is told it was replaced on ${dayShort(str(k['replaced_at']))}, and to ask the school for the new card.',
-                ].join(' · '),
+                subLines: 2,
+                sub: str(k['replaced_at']).isNotEmpty
+                    ? 'Replaced on ${dayShort(str(k['replaced_at']))} · checks say so'
+                    : [
+                        k['current'] == true ? 'Current' : 'Replaced',
+                        'made ${dayShort(str(k['made_at']))}${str(k['reason']) == 'correction' ? ' after a correction' : ''}',
+                        if (k['average'] is num) '${avg(k['average'])} average',
+                      ].join(' · '),
                 trailing: TkTextButton(label: 'Share', semantics: 'Share report card ${str(k['code'])}', onTap: () => _card(x, k)),
               ),
           ],
@@ -1380,8 +1383,8 @@ class _StudentResultPageState extends State<StudentResultPage> {
             TkListRow(
               title: told.title,
               icon: str(family['state']) == 'held' ? 'b-lock' : (family['nobody'] == true ? 'b-alert' : 'b-family'),
-              sub: [told.sub, if (told.more.isNotEmpty) told.more].join(' '),
-              subLines: 12,
+              sub: studentFamilyLine(family, naira),
+              subLines: 2,
               status: str(family['state']) == 'held' ? 'Held' : (family['nobody'] == true ? 'Not reached' : 'Sent'),
               statusTone: str(family['state']) == 'held' || family['nobody'] == true ? CardTone.warn : CardTone.plain,
               // Clearing by override lets a held result go now (school.approve, as the families page).

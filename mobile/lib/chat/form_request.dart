@@ -463,7 +463,8 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
 
   Widget _deviceRow(BuildContext context, String name, Map<String, dynamic> p, bool required, TkLook look) {
     final kind = p['type'] as String;
-    final why = p['why'] is String ? 'Why: ${p['why']}' : '';
+    // What it is for, said plainly, never "Why: …" (the review).
+    final why = p['why'] is String && (p['why'] as String).isNotEmpty ? '${(p['why'] as String)[0].toUpperCase()}${(p['why'] as String).substring(1)}' : '';
     final label = '${_label(name, p)}${required ? '' : ' (optional)'}';
     final v = _device[name];
     final refused = v != null && v['state'] != null;
@@ -555,7 +556,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
           trailing: !answered
               ? Padding(
                   padding: const EdgeInsets.only(right: 4),
-                  child: TkSmallButton(label: 'Can’t', semantics: 'I can’t answer $label', onPressed: () => _cannot(name)),
+                  child: TkTextButton(label: 'Can’t', quiet: true, semantics: 'I can’t answer $label', onTap: () => _cannot(name)),
                 )
               : null,
         ),

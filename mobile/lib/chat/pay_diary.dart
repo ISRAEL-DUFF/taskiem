@@ -108,7 +108,7 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
     final state = p == null ? null : payDiaryState(p.status, bill: p.kind == 'bill');
     final offer = _offer;
     return DiaryLine(
-      words: widget.words,
+      words: bankNameCase(widget.words),
       sub: state != null ? '· ${state.words}' : (b != null ? '· ${batchStatus(b).words}' : null),
       when: widget.when,
       time: widget.time,
@@ -116,10 +116,9 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
       more: _more(own: state != null && state.again
           ? Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: TkSmallButton(
+              child: TkTextButton(
                 label: 'Try again',
-                primary: true,
-                onPressed: () async {
+                onTap: () async {
                   try {
                     final again = (await widget.auth.api.payAgain(id: p!.id)).payment;
                     if (!context.mounted) return;
@@ -357,6 +356,29 @@ class _PayReadyCardState extends State<PayReadyCard> {
   }
 }
 
+/// A bank's capitals for a name ("CHIDI OKEKE") in a person's case
+/// ("Chidi Okeke"): only runs of two or more words of letters, each word
+/// of three letters or more changed; codes (INV-0002, ₦45,000), anything
+/// touching a digit or "-", and banks' and payments' short forms (GTB,
+/// TRF, NIP) kept; the small joining words ("FROM", "FOR") in lower case.
+String bankNameCase(String words) => words.replaceAllMapped(
+  RegExp(r"(?<![\w\-/])[A-Z][A-Z'’]+(?:\s+[A-Z][A-Z'’.]*)+(?![\w\-/])"),
+  (m) {
+    final ws = m[0]!.split(RegExp(r'\s+'));
+    return ws.map((w) {
+      if (w.length < 3 || _bankShortForms.contains(w.replaceAll('.', ''))) return w;
+      final lower = w.toLowerCase();
+      if (_joiningWords.contains(lower)) return lower;
+      return '${w[0]}${lower.substring(1)}';
+    }).join(' ');
+  },
+);
+
+const _bankShortForms = {
+  'GTB', 'UBA', 'FCMB', 'FBN', 'WEMA', 'TRF', 'NIP', 'POS', 'ATM', 'USSD', 'NUBAN', 'BVN', 'NIBSS', 'OPAY', 'LTD', 'PLC', 'MFB', 'INV', 'REF', 'CBN',
+};
+const _joiningWords = {'from', 'for', 'to', 'by', 'of', 'and', 'the', 'via', 'with'};
+
 class PayChatCard extends StatelessWidget {
   const PayChatCard({super.key, required this.auth, required this.kind, required this.text, this.payment, this.status});
   final Auth auth;
@@ -370,21 +392,23 @@ class PayChatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final receipt = kind == 'receipt';
     final back = !receipt && (status == 'reversed' || status == 'failed');
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: TkCallout(
-        leading: TkSquare(receipt ? 'b-check' : (back ? 'b-x' : 'b-bank'), color: back ? look.red : look.teal),
-        title: receipt ? 'Receipt' : (back ? 'Came back' : 'Paid to you'),
-        sub: back ? '$text It did not reach your account: the bank sent it back.' : text,
-        subLines: 4,
-        color: back ? look.red : look.teal,
-        button: receipt && payment != null ? 'Open' : null,
-        semantics: receipt ? 'Open the payment' : null,
-        onPressed: receipt && payment != null ? () => unawaited(openPayment(context, auth, payment!)) : null,
-      ),
+    final words = bankNameCase(text.trim().replaceFirst(RegExp(r'\.$'), ''));
+    // As drawn (21 December 2026): the same notice as the payment lines,
+    // red only on its word, never a pink or grey card of its own.
+    return DiaryLine(
+      icon: back ? 'b-x' : 'tick',
+      words: receipt ? 'Receipt: $words' : words,
+      sub: back ? '· Came back: it did not reach your account' : null,
+      when: receipt ? 'Receipt' : (back ? 'Came back' : 'Paid to you'),
+      onTap: receipt && payment != null ? () => unawaited(openPayment(context, auth, payment!)) : null,
+      more: receipt && payment != null
+          ? Align(
+              alignment: Alignment.centerLeft,
+              child: TkTextButton(label: 'Open', semantics: 'Open the payment', onTap: () => unawaited(openPayment(context, auth, payment!))),
+            )
+          : null,
     );
   }
 }

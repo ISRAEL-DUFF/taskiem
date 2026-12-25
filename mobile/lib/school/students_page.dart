@@ -677,7 +677,7 @@ class _StudentPageState extends State<StudentPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('THEIR ACCOUNT NUMBER', style: tkText(size: 11, weight: 700, letterSpacing: 0.6, color: t.muted)),
+          Text('Their account number', style: tkText(size: 13, weight: 600, color: t.muted)),
           const SizedBox(height: 2),
           if (issued) ...[
             Semantics(label: 'Account number $number', excludeSemantics: true, child: Text(grouped, style: tkDisplay(size: 22, letterSpacing: 0.5, color: t.text))),
@@ -708,7 +708,7 @@ class _StudentPageState extends State<StudentPage> {
             ]),
           ] else ...[
             Text(
-              a == null ? 'Not issued yet' : (str(a['status']) == 'failed' ? 'Not issued: ${str(a['error'])}' : (str(a['status']) == 'unknown' ? 'Check with the rail' : 'Being issued…')),
+              a == null ? 'Not issued yet' : (str(a['status']) == 'failed' ? 'Not issued: ${str(a['error'])}' : (str(a['status']) == 'unknown' ? 'Check with the bank' : 'Being issued…')),
               style: tkText(size: 15, weight: 600, color: t.text),
             ),
             if (manage && (a == null || str(a['status']) != 'issuing')) ...[

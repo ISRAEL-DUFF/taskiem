@@ -155,7 +155,7 @@ void main() {
     };
     await t.pumpWidget(_app(api.auth(), _card));
     await settle(t);
-    expect(find.text('ACCOUNT · READ FROM YOUR MESSAGE'), findsOneWidget);
+    expect(find.text('Account · read from your message'), findsOneWidget);
     expect(find.text('FRANCIS OBI'), findsOneWidget);
     expect(find.text('GTBank ••6789 · name checked with the bank'), findsOneWidget);
     expect(find.text('Pay'), findsOneWidget);

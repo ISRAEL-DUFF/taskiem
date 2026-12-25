@@ -225,7 +225,8 @@ void main() {
 
     await t.tap(find.bySemanticsLabel('Paste a list'));
     await settle(t);
-    final box = find.descendant(of: find.byType(PayManySheet), matching: find.byType(EditableText));
+    // The paste box: under the people once there are some (the review).
+    final box = find.descendant(of: find.byType(PayManySheet), matching: find.byWidgetPredicate((w) => w is EditableText && w.maxLines == null));
     await t.enterText(box.first, 'Bayo 0123456789 45k\nChidi 0001112223 GTBank 20k\nNgozi 12k');
     await settle(t);
     await t.tap(find.text('Read the list'));
@@ -234,6 +235,7 @@ void main() {
     // Two rows; the line not read is kept in the box, with why.
     expect(find.text('@bayo'), findsOneWidget);
     expect(find.text('Chidi Okeke'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Line 3: Ngozi 12k'), 200, scrollable: find.descendant(of: find.byType(PayManySheet), matching: find.byType(Scrollable)).first);
     expect(find.text('Line 3: Ngozi 12k'), findsOneWidget);
     expect((t.widget<EditableText>(box.first)).controller.text, 'Ngozi 12k');
     // Fixed in the box: read again.

@@ -11,6 +11,8 @@ func TestSpokenNumbers(t *testing.T) {
 		"Ada paid fifty k":                                          "Ada paid 50k",
 		"the generator was one point two million":                   "the generator was 1200000",
 		"a hundred and fifty naira":                                 "150 naira",
+		"eleven thousand eleven thousand":                           "11000 11000",
+		"five thousand six thousand":                                "5000 6000",
 		"two hundred and fifty thousand":                            "250000",
 		"twenty cartons of Peak milk came in":                       "20 cartons of Peak milk came in",
 		"send to zero one two three four five six seven eight nine": "send to 0123456789",
@@ -39,6 +41,14 @@ func TestSpokenNumbers(t *testing.T) {
 		"five thousand thousand":               "5000000",
 		"zero eight zero three five five five": "0803555",
 		"spent twelve k on diesel":             "spent 12k on diesel",
+		// "Hundred" with no number before it (VT8).
+		"the complete hundred and fifty thousand in cash": "the complete 150000 in cash",
+		"the hundred thousand she brought":                "the 100000 she brought",
+		"another hundred and twenty k":                    "another 120k",
+		"thousand five hundred each":                      "1500 each",
+		"5 hundred and fifty thousand":                    "5 hundred and 50000",
+		"a few hundred and fifty naira":                   "a few hundred and 50 naira",
+		"the hundred bags":                                "the hundred bags",
 	} {
 		if got := SpokenNumbers(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)

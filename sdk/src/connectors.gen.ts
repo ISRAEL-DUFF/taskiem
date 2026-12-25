@@ -277,6 +277,18 @@ export const brevo = {
   send_sms: (input: BrevoSendSmsInput, extra?: ConnectorExtra): StepSpec => connector("brevo@1", "send_sms", input, extra),
 };
 
+// Order desk (desk@1)
+export interface DeskGiveInput {
+  /** The storefront order's reference, trigger.body.reference */
+  reference: Val<string>;
+  /** A member's id, to give it to them and not the rotation */
+  to?: Val<string>;
+}
+export const desk = {
+  /** Give an order to a sales person (idempotent_write) */
+  give: (input: DeskGiveInput, extra?: ConnectorExtra): StepSpec => connector("desk@1", "give", input, extra),
+};
+
 // Dojah (dojah@1)
 export interface DojahCheckBalanceInput {
   [key: string]: Value;
@@ -332,6 +344,10 @@ export interface FlutterwaveCreateStaticAccountInput {
 export interface FlutterwaveGetBalanceInput {
   currency?: Val<string>;
 }
+export interface FlutterwaveGetSettlementInput {
+  /** The settlement's id */
+  id: Val<string>;
+}
 export interface FlutterwaveGetTransferInput {
   transfer_id: Val<number>;
 }
@@ -344,6 +360,12 @@ export interface FlutterwaveGetTransferFeeInput {
 }
 export interface FlutterwaveListBanksInput {
   country?: Val<string>;
+}
+export interface FlutterwaveListSettlementsInput {
+  /** Its day is the first listed */
+  from: Val<string>;
+  /** Its day is the last listed */
+  to?: Val<string>;
 }
 export interface FlutterwaveListTransactionsInput {
   /** Its day is the first listed */
@@ -377,6 +399,8 @@ export const flutterwave = {
   create_static_account: (input: FlutterwaveCreateStaticAccountInput, extra?: ConnectorExtra): StepSpec => connector("flutterwave@1", "create_static_account", input, extra),
   /** Get wallet balance (read) */
   get_balance: (input?: FlutterwaveGetBalanceInput, extra?: ConnectorExtra): StepSpec => connector("flutterwave@1", "get_balance", input, extra),
+  /** List the payments in a payout (read) */
+  get_settlement: (input: FlutterwaveGetSettlementInput, extra?: ConnectorExtra): StepSpec => connector("flutterwave@1", "get_settlement", input, extra),
   /** Get transfer (read) */
   get_transfer: (input: FlutterwaveGetTransferInput, extra?: ConnectorExtra): StepSpec => connector("flutterwave@1", "get_transfer", input, extra),
   /** Get transfer by reference (read) */
@@ -385,6 +409,8 @@ export const flutterwave = {
   get_transfer_fee: (input: FlutterwaveGetTransferFeeInput, extra?: ConnectorExtra): StepSpec => connector("flutterwave@1", "get_transfer_fee", input, extra),
   /** List banks (read) */
   list_banks: (input?: FlutterwaveListBanksInput, extra?: ConnectorExtra): StepSpec => connector("flutterwave@1", "list_banks", input, extra),
+  /** List payouts to you (read) */
+  list_settlements: (input: FlutterwaveListSettlementsInput, extra?: ConnectorExtra): StepSpec => connector("flutterwave@1", "list_settlements", input, extra),
   /** List successful collections (read) */
   list_transactions: (input: FlutterwaveListTransactionsInput, extra?: ConnectorExtra): StepSpec => connector("flutterwave@1", "list_transactions", input, extra),
   /** Resolve account name (read) */
@@ -695,6 +721,8 @@ export interface InvoicesCreateInput {
   description?: Val<string>;
   /** YYYY-MM-DD */
   due_on?: Val<string>;
+  /** The time of that day it is due by, HH:MM in Lagos; the end of the day when left out */
+  due_time?: Val<string>;
   fee_paid_by?: Val<"business" | "customer">;
   lines?: Value;
   note?: Val<string>;
@@ -1196,6 +1224,10 @@ export interface MoniepointInitTransactionInput {
 export interface MoniepointListBanksInput {
   [key: string]: Value;
 }
+export interface MoniepointListSettlementTransactionsInput {
+  /** The SETTLEMENT event's settlementReference */
+  settlement_reference: Val<string>;
+}
 export interface MoniepointResolveAccountInput {
   account_number: Val<string>;
   /** From list_banks */
@@ -1231,6 +1263,8 @@ export const moniepoint = {
   init_transaction: (input: MoniepointInitTransactionInput, extra?: ConnectorExtra): StepSpec => connector("moniepoint@1", "init_transaction", input, extra),
   /** List banks (read) */
   list_banks: (input?: MoniepointListBanksInput, extra?: ConnectorExtra): StepSpec => connector("moniepoint@1", "list_banks", input, extra),
+  /** List the payments in a payout (read) */
+  list_settlement_transactions: (input: MoniepointListSettlementTransactionsInput, extra?: ConnectorExtra): StepSpec => connector("moniepoint@1", "list_settlement_transactions", input, extra),
   /** Resolve account name (read) */
   resolve_account: (input: MoniepointResolveAccountInput, extra?: ConnectorExtra): StepSpec => connector("moniepoint@1", "resolve_account", input, extra),
   /** Transfer to a bank account (idempotent_write) */
@@ -2038,6 +2072,14 @@ export interface PaystackListPaymentsInput {
   from: Val<string>;
   to?: Val<string>;
 }
+export interface PaystackListSettlementTransactionsInput {
+  /** The settlement's id */
+  id: Val<string>;
+}
+export interface PaystackListSettlementsInput {
+  from: Val<string>;
+  to?: Val<string>;
+}
 export interface PaystackListTransactionsInput {
   /** Since when */
   from: Val<string>;
@@ -2099,6 +2141,10 @@ export const paystack = {
   list_banks: (input?: PaystackListBanksInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "list_banks", input, extra),
   /** List successful payments in a window (read) */
   list_payments: (input: PaystackListPaymentsInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "list_payments", input, extra),
+  /** List the payments in a payout (read) */
+  list_settlement_transactions: (input: PaystackListSettlementTransactionsInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "list_settlement_transactions", input, extra),
+  /** List payouts to your bank (read) */
+  list_settlements: (input: PaystackListSettlementsInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "list_settlements", input, extra),
   /** List successful payments (read) */
   list_transactions: (input: PaystackListTransactionsInput, extra?: ConnectorExtra): StepSpec => connector("paystack@1", "list_transactions", input, extra),
   /** List transfers (read) */
@@ -3955,6 +4001,7 @@ export const CONNECTOR_HELPERS: Record<string, string> = {
   "bills@1": "bills",
   "breet@1": "breet",
   "brevo@1": "brevo",
+  "desk@1": "desk",
   "dojah@1": "dojah",
   "email@1": "email",
   "flutterwave@1": "flutterwave",
@@ -4010,9 +4057,10 @@ export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "bills@1": ["finish_bill_payment"],
   "breet@1": ["add_bank", "generate_address", "get_balances", "get_deposit", "get_withdrawal", "list_assets", "list_banks", "verify_bank_account", "withdraw_crypto", "withdraw_to_bank"],
   "brevo@1": ["add_to_list", "create_or_update_contact", "get_account", "list_lists", "send_campaign", "send_email", "send_sms"],
+  "desk@1": ["give"],
   "dojah@1": ["check_balance", "lookup_bvn", "lookup_nin"],
   "email@1": ["file_url"],
-  "flutterwave@1": ["create_dynamic_account", "create_static_account", "get_balance", "get_transfer", "get_transfer_by_reference", "get_transfer_fee", "list_banks", "list_transactions", "resolve_account", "transfer", "verify_payment"],
+  "flutterwave@1": ["create_dynamic_account", "create_static_account", "get_balance", "get_settlement", "get_transfer", "get_transfer_by_reference", "get_transfer_fee", "list_banks", "list_settlements", "list_transactions", "resolve_account", "transfer", "verify_payment"],
   "form@1": ["file_url", "respond"],
   "gmail@1": ["create_draft", "get_message", "get_profile", "list_labels", "list_messages", "modify_labels", "send_message"],
   "googlesheets@1": ["add_sheet", "append_rows", "batch_get_values", "clear_values", "create_spreadsheet", "get_spreadsheet", "get_values", "update_values"],
@@ -4024,7 +4072,7 @@ export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "link@1": ["get_bill", "get_order", "list_bills", "low_orders", "order_step", "pay_bill", "place_order", "price_of", "reply"],
   "mailchimp@1": ["add_or_update_member", "create_campaign", "get_account", "list_audiences", "send_campaign", "tag_member"],
   "messenger@1": ["get_conversation", "get_page", "get_profile", "mark_seen", "send_message", "send_typing"],
-  "moniepoint@1": ["create_reserved_account", "get_balance", "get_reserved_account", "get_transaction", "get_transfer", "init_transaction", "list_banks", "resolve_account", "transfer"],
+  "moniepoint@1": ["create_reserved_account", "get_balance", "get_reserved_account", "get_transaction", "get_transfer", "init_transaction", "list_banks", "list_settlement_transactions", "resolve_account", "transfer"],
   "moniepoint_pos@1": ["check_access", "get_transaction", "request_payment"],
   "mono@1": ["cancel_mandate", "check_mandate_balance", "create_customer", "create_mandate", "debit_mandate", "exchange_token", "get_account", "get_balance", "get_debit", "get_identity", "get_income_records", "get_mandate", "get_statement", "get_statement_pdf", "initiate_account_linking", "initiate_mandate", "initiate_payment", "initiate_reauthorisation", "list_banks", "list_transactions", "pause_mandate", "reinstate_mandate", "request_creditworthiness", "request_income", "unlink_account", "verify_payment"],
   "mpesa@1": ["account_balance", "b2c_payment", "check_credentials", "register_c2b_urls", "reversal", "stk_push", "stk_query", "transaction_status"],
@@ -4035,7 +4083,7 @@ export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "opay_business@1": ["get_balance", "get_payment_request", "get_terminal", "get_transaction", "list_terminal_transactions", "request_payment"],
   "payments@1": ["check", "finish", "prepare"],
   "payrolla@1": ["create_payslip_link", "get_approval_link", "get_company", "get_employee", "get_run", "get_run_lines", "list_employees", "list_events", "list_runs"],
-  "paystack@1": ["check_balance", "create_dedicated_account", "create_recipient", "initialize_transaction", "list_banks", "list_payments", "list_transactions", "list_transfers", "pay_with_transfer", "refund_status", "refund_transaction", "resolve_account", "transfer", "verify_charge", "verify_transfer"],
+  "paystack@1": ["check_balance", "create_dedicated_account", "create_recipient", "initialize_transaction", "list_banks", "list_payments", "list_settlement_transactions", "list_settlements", "list_transactions", "list_transfers", "pay_with_transfer", "refund_status", "refund_transaction", "resolve_account", "transfer", "verify_charge", "verify_transfer"],
   "postgres@1": ["execute", "query"],
   "prembly@1": ["check_liveness", "compare_faces", "get_wallet_balance", "lookup_bvn", "lookup_bvn_basic", "lookup_bvn_by_phone", "lookup_cac", "lookup_nin", "lookup_nin_basic", "lookup_phone", "lookup_phone_basic", "resolve_bank_account", "verify_bvn_with_face", "verify_drivers_license", "verify_nin_with_face", "verify_passport", "verify_voters_card"],
   "quickbooks@1": ["changes_since", "create_bill", "create_customer", "create_invoice", "create_payment", "create_purchase", "create_sales_receipt", "create_vendor", "find_customer", "find_vendor", "get_company", "get_entity", "get_invoice", "list_accounts", "list_items", "list_tax_codes", "query_invoices"],
@@ -4287,6 +4335,25 @@ export type CapabilityGetPayoutOutput = {
   settled_at?: string;
   status: "settled" | "pending" | "failed" | "reversed";
 };
+/** Look up a POS terminal's sale: input */
+export interface CapabilityGetSaleInput {
+  /** The sale's reference, as pos.sale carries it */
+  reference: Val<string>;
+}
+/** Look up a POS terminal's sale: output */
+export type CapabilityGetSaleOutput = {
+  sale: {
+    amount_kobo: number;
+    fee_kobo?: number;
+    method?: "card" | "transfer" | "wallet" | "ussd" | "qr" | "other";
+    occurred_at?: string;
+    payer_name?: string;
+    reference: string;
+    settled_kobo?: number;
+    status: "approved" | "pending" | "declined" | "reversed";
+    terminal?: string;
+  };
+};
 /** List the banks: input */
 export interface CapabilityListBanksInput {
   [key: string]: Value;
@@ -4359,6 +4426,51 @@ export type CapabilityListCreditsOutput = {
     payer_name?: string;
     reference: string;
     settled_kobo?: number;
+  }>;
+  truncated?: boolean;
+};
+/** List a POS terminal's sales: input */
+export interface CapabilityListSalesInput {
+  /** From when, RFC 3339 */
+  since: Val<string>;
+  /** The terminal's serial number, as pos.sale carries it */
+  terminal: Val<string>;
+  /** Until when, RFC 3339 */
+  until: Val<string>;
+}
+/** List a POS terminal's sales: output */
+export type CapabilityListSalesOutput = {
+  sales: Array<{
+    amount_kobo: number;
+    fee_kobo?: number;
+    method?: "card" | "transfer" | "wallet" | "ussd" | "qr" | "other";
+    occurred_at?: string;
+    payer_name?: string;
+    reference: string;
+    settled_kobo?: number;
+    status: "approved" | "pending" | "declined" | "reversed";
+    terminal?: string;
+  }>;
+  truncated?: boolean;
+};
+/** List what the payment company paid to the business's bank: input */
+export interface CapabilityListSettlementsInput {
+  /** From when, RFC 3339 */
+  since: Val<string>;
+  /** Until when, RFC 3339; now when left out */
+  until?: Val<string>;
+}
+/** List what the payment company paid to the business's bank: output */
+export type CapabilityListSettlementsOutput = {
+  settlements: Array<{
+    currency?: string;
+    destination?: "bank" | "balance";
+    fee_kobo?: number;
+    gross_kobo?: number;
+    net_kobo: number;
+    settled_at?: string;
+    settlement_id: string;
+    status: "paid" | "pending" | "failed" | "unknown";
   }>;
   truncated?: boolean;
 };
@@ -4490,6 +4602,21 @@ export interface CapabilityResolveAccountInput {
 export type CapabilityResolveAccountOutput = {
   account_name: string;
 };
+/** List the payments in a settlement: input */
+export interface CapabilitySettlementPaymentsInput {
+  settlement_id: Val<string>;
+}
+/** List the payments in a settlement: output */
+export type CapabilitySettlementPaymentsOutput = {
+  payments: Array<{
+    amount_kobo: number;
+    currency?: string;
+    fee_kobo?: number;
+    occurred_at?: string;
+    reference: string;
+  }>;
+  truncated?: boolean;
+};
 /** Check a bill's customer: input */
 export interface CapabilityValidateBillCustomerInput {
   biller_id: Val<string>;
@@ -4586,6 +4713,8 @@ export const rail = {
   get_payment: (input: CapabilityGetPaymentInput, extra?: CapabilityExtra): StepSpec => capability("get_payment", input, extra),
   /** Look a payout up */
   get_payout: (input: CapabilityGetPayoutInput, extra?: CapabilityExtra): StepSpec => capability("get_payout", input, extra),
+  /** Look up a POS terminal's sale */
+  get_sale: (input: CapabilityGetSaleInput, extra?: CapabilityExtra): StepSpec => capability("get_sale", input, extra),
   /** List the banks */
   list_banks: (input: CapabilityListBanksInput, extra?: CapabilityExtra): StepSpec => capability("list_banks", input, extra),
   /** List a biller's products */
@@ -4594,12 +4723,18 @@ export const rail = {
   list_billers: (input: CapabilityListBillersInput, extra?: CapabilityExtra): StepSpec => capability("list_billers", input, extra),
   /** List money paid into customers' account numbers */
   list_credits: (input: CapabilityListCreditsInput, extra?: CapabilityExtra): StepSpec => capability("list_credits", input, extra),
+  /** List a POS terminal's sales */
+  list_sales: (input: CapabilityListSalesInput, extra?: CapabilityExtra): StepSpec => capability("list_sales", input, extra),
+  /** List what the payment company paid to the business's bank */
+  list_settlements: (input: CapabilityListSettlementsInput, extra?: CapabilityExtra): StepSpec => capability("list_settlements", input, extra),
   /** Quote a payout's fee */
   quote_fee: (input: CapabilityQuoteFeeInput, extra?: CapabilityExtra): StepSpec => capability("quote_fee", input, extra),
   /** Refund a payment */
   refund: (input: CapabilityRefundInput, extra?: CapabilityExtra): StepSpec => capability("refund", input, extra),
   /** Find the name on a bank account */
   resolve_account: (input: CapabilityResolveAccountInput, extra?: CapabilityExtra): StepSpec => capability("resolve_account", input, extra),
+  /** List the payments in a settlement */
+  settlement_payments: (input: CapabilitySettlementPaymentsInput, extra?: CapabilityExtra): StepSpec => capability("settlement_payments", input, extra),
   /** Check a bill's customer */
   validate_bill_customer: (input: CapabilityValidateBillCustomerInput, extra?: CapabilityExtra): StepSpec => capability("validate_bill_customer", input, extra),
   /** Open a bank account number for a customer to pay into */
@@ -4636,10 +4771,13 @@ export const CAPABILITY_HELPERS: Record<string, string> = {
   get_bill_payment: "rail.get_bill_payment",
   get_payment: "rail.get_payment",
   get_payout: "rail.get_payout",
+  get_sale: "rail.get_sale",
   list_banks: "rail.list_banks",
   list_bill_products: "rail.list_bill_products",
   list_billers: "rail.list_billers",
   list_credits: "rail.list_credits",
+  list_sales: "rail.list_sales",
+  list_settlements: "rail.list_settlements",
   pay_bank: "pay.bank",
   pay_bill: "pay.bill",
   pay_many: "pay.many",
@@ -4648,6 +4786,7 @@ export const CAPABILITY_HELPERS: Record<string, string> = {
   quote_fee: "rail.quote_fee",
   refund: "rail.refund",
   resolve_account: "rail.resolve_account",
+  settlement_payments: "rail.settlement_payments",
   validate_bill_customer: "rail.validate_bill_customer",
   virtual_account: "rail.virtual_account",
 };
@@ -4670,10 +4809,13 @@ export const CAPABILITY_RAILS: Record<string, readonly string[]> = {
   get_bill_payment: ["iswallet@1"],
   get_payment: ["flutterwave@1", "moniepoint@1", "opay@1", "paystack@1"],
   get_payout: ["anchor@1", "flutterwave@1", "iswallet@1", "moniepoint@1", "paystack@1"],
+  get_sale: ["opay_business@1"],
   list_banks: ["anchor@1", "flutterwave@1", "moniepoint@1", "paystack@1"],
   list_bill_products: ["iswallet@1"],
   list_billers: ["iswallet@1"],
   list_credits: ["flutterwave@1", "iswallet@1", "paystack@1"],
+  list_sales: ["opay_business@1"],
+  list_settlements: ["flutterwave@1", "paystack@1"],
   pay_bank: ["anchor@1", "flutterwave@1", "iswallet@1", "moniepoint@1", "paystack@1"],
   pay_bill: ["iswallet@1"],
   pay_many: [],
@@ -4682,6 +4824,7 @@ export const CAPABILITY_RAILS: Record<string, readonly string[]> = {
   quote_fee: [],
   refund: ["paystack@1"],
   resolve_account: ["anchor@1", "flutterwave@1", "iswallet@1", "moniepoint@1", "paystack@1"],
+  settlement_payments: ["flutterwave@1", "moniepoint@1", "paystack@1"],
   validate_bill_customer: ["iswallet@1"],
   virtual_account: ["flutterwave@1", "iswallet@1", "moniepoint@1", "paystack@1"],
 };

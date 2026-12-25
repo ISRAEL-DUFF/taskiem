@@ -3915,13 +3915,13 @@ class SignupResult {
 }
 
 class Me {
-  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.schools, this.secondProof, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
+  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.salesOnly, this.schools, this.secondProof, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
 
   /// Whether the business sees the web app's technical parts (the Advanced
   /// switch).
   final bool? advanced;
   /// Which parts of Taskiem the business uses, by area name (storefront,
-  /// orders, stock, money, links, schools), each true when on
+  /// orders, stock, money, links, schools, ecommerce), each true when on
   /// (docs/spec/business-areas.md). GET /v1/settings/areas has them in plain
   /// words.
   final Map<String, dynamic>? areas;
@@ -3952,6 +3952,10 @@ class Me {
   /// false for a business session.
   final bool? personal;
   final Object? roles;
+  /// A sales person's session: the Sales person role's desk.work and nothing
+  /// else. Every route but GET /v1/me, sign-out, linking their own WhatsApp or
+  /// Telegram, and the order desk's (/v1/desk) answers 403 with sales_only.
+  final bool? salesOnly;
   /// Whether the business has the Schools area on (docs/schools.md).
   final bool? schools;
   /// Second proofs (docs/spec/taskiem-for-everyone.md §5.4): whether one is
@@ -3990,6 +3994,7 @@ class Me {
         permissions: (j['permissions'] as List).map((e) => e as String).toList(),
         personal: j['personal'] == null ? null : j['personal'] as bool,
         roles: j['roles'],
+        salesOnly: j['sales_only'] == null ? null : j['sales_only'] as bool,
         schools: j['schools'] == null ? null : j['schools'] as bool,
         secondProof: j['second_proof'] == null ? null : MeSecondProof.fromJson(j['second_proof'] as Map<String, dynamic>),
         teaches: j['teaches'] == null ? null : j['teaches'] as bool,
@@ -4015,6 +4020,7 @@ class Me {
         'permissions': permissions.map((e) => e).toList(),
         'personal': ?personal,
         'roles': ?roles,
+        'sales_only': ?salesOnly,
         'schools': ?schools,
         'second_proof': ?secondProof?.toJson(),
         'teaches': ?teaches,
@@ -9553,11 +9559,14 @@ class ListOrderDraftsResponse {
 }
 
 class ListOrderDraftsResponseItemsItem {
-  const ListOrderDraftsResponseItemsItem({required this.id, this.left, required this.name, this.priceKobo, this.product, this.productName});
+  const ListOrderDraftsResponseItemsItem({required this.id, this.left, required this.name, this.options, this.priceKobo, this.product, this.productName});
 
   final String id;
   final int? left;
   final String name;
+  /// Its groups of choices (a dish's size, extras), each choice's price in
+  /// kobo; a line picks of them (op options)
+  final List<ItemOption>? options;
   final int? priceKobo;
   /// A size's product (its row id), so a list shows the product once and opens
   /// its sizes.
@@ -9569,6 +9578,7 @@ class ListOrderDraftsResponseItemsItem {
         id: j['id'] as String,
         left: j['left'] == null ? null : (j['left'] as num).toInt(),
         name: j['name'] as String,
+        options: j['options'] == null ? null : (j['options'] as List).map((e) => ItemOption.fromJson(e as Map<String, dynamic>)).toList(),
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         product: j['product'] == null ? null : j['product'] as String,
         productName: j['product_name'] == null ? null : j['product_name'] as String,
@@ -9578,9 +9588,53 @@ class ListOrderDraftsResponseItemsItem {
         'id': id,
         'left': ?left,
         'name': name,
+        'options': ?options?.map((e) => e.toJson()).toList(),
         'price_kobo': ?priceKobo,
         'product': ?product,
         'product_name': ?productName,
+      };
+}
+
+/// A group of an item's choices, one of them, or with any up to most (none for
+/// all), or none
+class ItemOption {
+  const ItemOption({this.any, required this.choices, this.most, required this.name});
+
+  final bool? any;
+  final List<ItemOptionChoicesItem> choices;
+  final int? most;
+  final String name;
+
+  factory ItemOption.fromJson(Map<String, dynamic> j) => ItemOption(
+        any: j['any'] == null ? null : j['any'] as bool,
+        choices: (j['choices'] as List).map((e) => ItemOptionChoicesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        most: j['most'] == null ? null : (j['most'] as num).toInt(),
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'any': ?any,
+        'choices': choices.map((e) => e.toJson()).toList(),
+        'most': ?most,
+        'name': name,
+      };
+}
+
+class ItemOptionChoicesItem {
+  const ItemOptionChoicesItem({required this.name, this.priceKobo});
+
+  final String name;
+  /// What the choice adds to the item's price
+  final int? priceKobo;
+
+  factory ItemOptionChoicesItem.fromJson(Map<String, dynamic> j) => ItemOptionChoicesItem(
+        name: j['name'] as String,
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'price_kobo': ?priceKobo,
       };
 }
 
@@ -9711,7 +9765,7 @@ class OrderDraft {
 }
 
 class OrderDraftLine {
-  const OrderDraftLine({this.ask, this.askedFor, this.id, this.itemId, this.left, this.name, this.noPrice, this.out, this.own, this.priceKobo, this.quantity, this.said, this.saidQuantity, this.saidUnit});
+  const OrderDraftLine({this.ask, this.askedFor, this.id, this.itemId, this.left, this.name, this.noPrice, this.options, this.out, this.own, this.picks, this.priceKobo, this.quantity, this.said, this.saidQuantity, this.saidUnit});
 
   final OrderQuestion? ask;
   /// What the customer asked for in their own unit ("2 cartons"), once
@@ -9725,11 +9779,17 @@ class OrderDraftLine {
   final int? left;
   final String? name;
   final bool? noPrice;
+  /// The line's choices as the order keeps them; price_kobo is one with them
+  final List<OrderDraftLineOptionsItem>? options;
   /// Not on sale now, or fewer left than asked.
   final bool? out;
   /// A one-off line staff put on this order only, with no item (never one of
   /// the business's products).
   final bool? own;
+  /// The choices picked of an item that has some, by group then by number (as
+  /// items[].options lists them); none picked is as the shop takes it, each
+  /// group of one its first
+  final List<List<int>>? picks;
   final int? priceKobo;
   final int? quantity;
   /// The customer's words for it.
@@ -9747,8 +9807,10 @@ class OrderDraftLine {
         left: j['left'] == null ? null : (j['left'] as num).toInt(),
         name: j['name'] == null ? null : j['name'] as String,
         noPrice: j['no_price'] == null ? null : j['no_price'] as bool,
+        options: j['options'] == null ? null : (j['options'] as List).map((e) => OrderDraftLineOptionsItem.fromJson(e as Map<String, dynamic>)).toList(),
         out: j['out'] == null ? null : j['out'] as bool,
         own: j['own'] == null ? null : j['own'] as bool,
+        picks: j['picks'] == null ? null : (j['picks'] as List).map((e) => (e as List).map((e) => (e as num).toInt()).toList()).toList(),
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         quantity: j['quantity'] == null ? null : (j['quantity'] as num).toInt(),
         said: j['said'] == null ? null : j['said'] as String,
@@ -9764,8 +9826,10 @@ class OrderDraftLine {
         'left': ?left,
         'name': ?name,
         'no_price': ?noPrice,
+        'options': ?options?.map((e) => e.toJson()).toList(),
         'out': ?out,
         'own': ?own,
+        'picks': ?picks?.map((e) => e.map((e) => e).toList()).toList(),
         'price_kobo': ?priceKobo,
         'quantity': ?quantity,
         'said': ?said,
@@ -9819,6 +9883,26 @@ class OrderQuestionChoicesItem {
       };
 }
 
+class OrderDraftLineOptionsItem {
+  const OrderDraftLineOptionsItem({required this.choice, required this.name, required this.priceKobo});
+
+  final String choice;
+  final String name;
+  final int priceKobo;
+
+  factory OrderDraftLineOptionsItem.fromJson(Map<String, dynamic> j) => OrderDraftLineOptionsItem(
+        choice: j['choice'] as String,
+        name: j['name'] as String,
+        priceKobo: (j['price_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'choice': choice,
+        'name': name,
+        'price_kobo': priceKobo,
+      };
+}
+
 class ListOrderDraftsResponsePickupPlacesItem {
   const ListOrderDraftsResponsePickupPlacesItem({this.address, required this.id, required this.name});
 
@@ -9857,7 +9941,7 @@ class ListOrderDraftsResponseZonesItem {
 }
 
 class ChangeOrderDraftRequest {
-  const ChangeOrderDraftRequest({this.address, this.deliveryKobo, this.fulfilment, this.itemId, this.line, this.name, this.note, required this.op, this.pay, this.pickupPlaceId, this.priceKobo, this.quantity, required this.version, this.when, this.zone});
+  const ChangeOrderDraftRequest({this.address, this.deliveryKobo, this.fulfilment, this.itemId, this.line, this.name, this.note, required this.op, this.options, this.pay, this.pickupPlaceId, this.priceKobo, this.quantity, required this.version, this.when, this.zone});
 
   final String? address;
   final int? deliveryKobo;
@@ -9869,6 +9953,11 @@ class ChangeOrderDraftRequest {
   final String? name;
   final String? note;
   final String op;
+  /// add or options: the line's choices picked (an item with options,
+  /// items[].options), a list of choice numbers per group; one in a group of
+  /// one (its first when none is given), extras up to their most. The line's
+  /// price is then one with them. 400 for choices the item has not.
+  final List<List<int>>? options;
   /// How they pay: transfer, by the pay link (only where the business has a
   /// page to pay on); on_delivery (a delivery only); later, as arranged; cash,
   /// paid in cash as it is confirmed (recorded as cash in, the order paid);
@@ -9895,6 +9984,7 @@ class ChangeOrderDraftRequest {
         name: j['name'] == null ? null : j['name'] as String,
         note: j['note'] == null ? null : j['note'] as String,
         op: j['op'] as String,
+        options: j['options'] == null ? null : (j['options'] as List).map((e) => (e as List).map((e) => (e as num).toInt()).toList()).toList(),
         pay: j['pay'] == null ? null : j['pay'] as String,
         pickupPlaceId: j['pickup_place_id'] == null ? null : j['pickup_place_id'] as String,
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
@@ -9913,6 +10003,7 @@ class ChangeOrderDraftRequest {
         'name': ?name,
         'note': ?note,
         'op': op,
+        'options': ?options?.map((e) => e.map((e) => e).toList()).toList(),
         'pay': ?pay,
         'pickup_place_id': ?pickupPlaceId,
         'price_kobo': ?priceKobo,
@@ -10478,7 +10569,7 @@ class MyChatShopResponse {
 }
 
 class ShopItem {
-  const ShopItem({required this.available, this.category, this.description, this.fewLeft, required this.id, required this.name, this.photo, this.priceKobo, this.sizes});
+  const ShopItem({required this.available, this.category, this.description, this.fewLeft, required this.id, required this.name, this.options, this.photo, this.priceKobo, this.sizes});
 
   final bool available;
   final String? category;
@@ -10487,6 +10578,9 @@ class ShopItem {
   final int? fewLeft;
   final String id;
   final String name;
+  /// Its groups of choices to pick when ordering (a size, extras that take any
+  /// number, up to a number, or none); a line names its picks
+  final List<ItemOption>? options;
   final String? photo;
   final int? priceKobo;
   final List<ShopItemSizesItem>? sizes;
@@ -10498,6 +10592,7 @@ class ShopItem {
         fewLeft: j['few_left'] == null ? null : (j['few_left'] as num).toInt(),
         id: j['id'] as String,
         name: j['name'] as String,
+        options: j['options'] == null ? null : (j['options'] as List).map((e) => ItemOption.fromJson(e as Map<String, dynamic>)).toList(),
         photo: j['photo'] == null ? null : j['photo'] as String,
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         sizes: j['sizes'] == null ? null : (j['sizes'] as List).map((e) => ShopItemSizesItem.fromJson(e as Map<String, dynamic>)).toList(),
@@ -10510,6 +10605,7 @@ class ShopItem {
         'few_left': ?fewLeft,
         'id': id,
         'name': name,
+        'options': ?options?.map((e) => e.toJson()).toList(),
         'photo': ?photo,
         'price_kobo': ?priceKobo,
         'sizes': ?sizes?.map((e) => e.toJson()).toList(),
@@ -10801,10 +10897,14 @@ class PlaceMyChatOrderRequest {
 }
 
 class PlaceMyChatOrderRequestLinesItem {
-  const PlaceMyChatOrderRequestLinesItem({required this.itemId, required this.quantity, this.seenPriceKobo});
+  const PlaceMyChatOrderRequestLinesItem({required this.itemId, this.options, required this.quantity, this.seenPriceKobo});
 
   /// An item, or one of a product's sizes and colours (its own id).
   final String itemId;
+  /// The choices picked, a list of choice numbers per group as the shop's item
+  /// lists its options (shopping plan P7); seen_price_kobo is then one with
+  /// them
+  final List<List<int>>? options;
   final int quantity;
   /// The price the app showed for one. Charged when it was the item's price at
   /// some time within the last two hours; else the price now, and price_notes
@@ -10813,12 +10913,14 @@ class PlaceMyChatOrderRequestLinesItem {
 
   factory PlaceMyChatOrderRequestLinesItem.fromJson(Map<String, dynamic> j) => PlaceMyChatOrderRequestLinesItem(
         itemId: j['item_id'] as String,
+        options: j['options'] == null ? null : (j['options'] as List).map((e) => (e as List).map((e) => (e as num).toInt()).toList()).toList(),
         quantity: (j['quantity'] as num).toInt(),
         seenPriceKobo: j['seen_price_kobo'] == null ? null : (j['seen_price_kobo'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
         'item_id': itemId,
+        'options': ?options?.map((e) => e.map((e) => e).toList()).toList(),
         'quantity': quantity,
         'seen_price_kobo': ?seenPriceKobo,
       };
@@ -13100,7 +13202,7 @@ class GetStockResponse {
 }
 
 class StorefrontColumns {
-  const StorefrontColumns({this.available, this.buffer, this.capacity, this.category, this.choices, this.comesToYou, this.description, this.duration, this.name, this.photo, this.price, this.priceUnit, this.sort, this.travelsTo, this.variant, this.variantOf});
+  const StorefrontColumns({this.available, this.buffer, this.capacity, this.category, this.choices, this.comesToYou, this.description, this.duration, this.name, this.options, this.photo, this.price, this.priceUnit, this.sort, this.travelsTo, this.variant, this.variantOf});
 
   final String? available;
   /// Minutes kept free after each booking (default 0)
@@ -13117,6 +13219,9 @@ class StorefrontColumns {
   /// A services table's length in minutes (required there)
   final String? duration;
   final String? name;
+  /// A product's groups of choices to pick when ordering (a size, extras that
+  /// take several or none; shopping plan P7), json or text
+  final String? options;
   final String? photo;
   final String? price;
   final String? priceUnit;
@@ -13139,6 +13244,7 @@ class StorefrontColumns {
         description: j['description'] == null ? null : j['description'] as String,
         duration: j['duration'] == null ? null : j['duration'] as String,
         name: j['name'] == null ? null : j['name'] as String,
+        options: j['options'] == null ? null : j['options'] as String,
         photo: j['photo'] == null ? null : j['photo'] as String,
         price: j['price'] == null ? null : j['price'] as String,
         priceUnit: j['price_unit'] == null ? null : j['price_unit'] as String,
@@ -13158,6 +13264,7 @@ class StorefrontColumns {
         'description': ?description,
         'duration': ?duration,
         'name': ?name,
+        'options': ?options,
         'photo': ?photo,
         'price': ?price,
         'price_unit': ?priceUnit,
@@ -13169,7 +13276,7 @@ class StorefrontColumns {
 }
 
 class StockItem {
-  const StockItem({required this.available, this.category, this.choices, this.code, this.costKobo, this.countedAt, this.countedBy, this.description, required this.id, this.low, this.material, required this.name, this.ownPrice, this.priceKobo, this.reorderLevel, this.stock, this.stockItemId, this.suggest, this.supplier, this.supplierId, this.targetLevel, this.unit, this.uses, this.variant, this.variantOf});
+  const StockItem({required this.available, this.category, this.choices, this.code, this.costKobo, this.countedAt, this.countedBy, this.description, required this.id, this.low, this.material, required this.name, this.options, this.ownPrice, this.priceKobo, this.reorderLevel, this.stock, this.stockItemId, this.suggest, this.supplier, this.supplierId, this.targetLevel, this.unit, this.uses, this.variant, this.variantOf});
 
   final bool available;
   /// The kind of thing it is ("Sneakers"), when the catalogue has a category
@@ -13195,6 +13302,10 @@ class StockItem {
   /// A stock item no product is counted by
   final bool? material;
   final String name;
+  /// Its groups of choices to pick when ordering (a size, extras that take
+  /// several or none), when the catalogue has an options column; a size or
+  /// colour's are its product's
+  final List<ItemOption>? options;
   /// On a product, its sizes and colours with a price of their own, each as its
   /// values in lower case ("colour=black|size=42"); the others follow the
   /// product's price
@@ -13233,6 +13344,7 @@ class StockItem {
         low: j['low'] == null ? null : j['low'] as bool,
         material: j['material'] == null ? null : j['material'] as bool,
         name: j['name'] as String,
+        options: j['options'] == null ? null : (j['options'] as List).map((e) => ItemOption.fromJson(e as Map<String, dynamic>)).toList(),
         ownPrice: j['own_price'] == null ? null : (j['own_price'] as List).map((e) => e as String).toList(),
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         reorderLevel: j['reorder_level'] == null ? null : (j['reorder_level'] as num).toInt(),
@@ -13261,6 +13373,7 @@ class StockItem {
         'low': ?low,
         'material': ?material,
         'name': name,
+        'options': ?options?.map((e) => e.toJson()).toList(),
         'own_price': ?ownPrice?.map((e) => e).toList(),
         'price_kobo': ?priceKobo,
         'reorder_level': ?reorderLevel,
@@ -14381,11 +14494,14 @@ class ConnectionWebhook {
 }
 
 class ChatCard {
-  const ChatCard({this.action, this.dueKobo, this.dueOn, required this.id, required this.kind, this.lastOrder, this.lines, this.more, required this.name, this.orders, this.owesKobo, this.paidKobo, this.party, this.status, this.totalKobo, required this.when});
+  const ChatCard({this.action, this.dueKobo, this.dueOn, this.dueTime, required this.id, required this.kind, this.lastOrder, this.lines, this.more, required this.name, this.orders, this.owesKobo, this.paidKobo, this.party, this.status, this.totalKobo, required this.when});
 
   final String? action;
   final int? dueKobo;
   final String? dueOn;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? dueTime;
   final String id;
   final String kind;
   final ChatCardLastOrder? lastOrder;
@@ -14405,6 +14521,7 @@ class ChatCard {
         action: j['action'] == null ? null : j['action'] as String,
         dueKobo: j['due_kobo'] == null ? null : (j['due_kobo'] as num).toInt(),
         dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        dueTime: j['due_time'] == null ? null : j['due_time'] as String,
         id: j['id'] as String,
         kind: j['kind'] as String,
         lastOrder: j['last_order'] == null ? null : ChatCardLastOrder.fromJson(j['last_order'] as Map<String, dynamic>),
@@ -14424,6 +14541,7 @@ class ChatCard {
         'action': ?action,
         'due_kobo': ?dueKobo,
         'due_on': ?dueOn,
+        'due_time': ?dueTime,
         'id': id,
         'kind': kind,
         'last_order': ?lastOrder?.toJson(),
@@ -20668,7 +20786,7 @@ class ListPaymentsResponse {
 }
 
 class Payment {
-  const Payment({required this.account, this.accountName, this.again, required this.amountKobo, this.awaitsYourOk, this.balanceKobo, required this.bankName, this.batchId, this.bill, this.changedAccount, this.confirmedAt, this.confirmedBy, required this.createdAt, this.feeKobo, this.feeQuoteKobo, this.finishedAt, this.firstPayment, required this.id, this.kind, this.mayTell, this.needsOk, this.note, required this.payee, this.pays, required this.personal, required this.preparedBy, required this.purpose, this.purposeNote, this.reason, this.refundOrder, this.riderId, this.route, this.runId, this.savedId, this.sendReceipt, this.smart, this.staffId, required this.startedFrom, required this.status, this.tellPayee});
+  const Payment({required this.account, this.accountName, this.again, required this.amountKobo, this.awaitsYourOk, this.balanceKobo, required this.bankName, this.batchId, this.bill, this.changedAccount, this.confirmedAt, this.confirmedBy, required this.createdAt, this.expiresAt, this.feeKobo, this.feeQuoteKobo, this.finishedAt, this.firstPayment, required this.id, this.kind, this.mayTell, this.needsOk, this.note, required this.payee, this.pays, required this.personal, required this.preparedBy, required this.purpose, this.purposeNote, this.ranOut, this.reason, this.refundOrder, this.riderId, this.route, this.runId, this.savedId, this.sendReceipt, this.smart, this.staffId, required this.startedFrom, required this.status, this.tellPayee, this.voice});
 
   /// The account number masked (••6789).
   final String account;
@@ -20691,6 +20809,10 @@ class Payment {
   final Object? confirmedAt;
   final Object? confirmedBy;
   final DateTime createdAt;
+  /// Said by voice: until when it can be confirmed (one hour,
+  /// docs/spec/voice.md §38). After it, every confirmation is refused (409
+  /// `ran_out`).
+  final DateTime? expiresAt;
   final Object? feeKobo;
   /// The fee the payments account quoted before it was confirmed (the business
   /// pays it); null when it quotes none: the fee then shows once paid
@@ -20723,6 +20845,9 @@ class Payment {
   /// and data), utilities (electricity) or subscriptions (TV).
   final String purpose;
   final String? purposeNote;
+  /// Said by voice and not confirmed within its hour: prepare it again (POST
+  /// /v1/payments/{id}/again).
+  final bool? ranOut;
   final Object? reason;
   /// The order whose refund it pays back, when it does
   final String? refundOrder;
@@ -20742,6 +20867,9 @@ class Payment {
   final String startedFrom;
   final String status;
   final bool? tellPayee;
+  /// What was said for it, while it is not sent, to who may see that voice
+  /// command.
+  final PaymentVoice? voice;
 
   factory Payment.fromJson(Map<String, dynamic> j) => Payment(
         account: j['account'] as String,
@@ -20757,6 +20885,7 @@ class Payment {
         confirmedAt: j['confirmed_at'],
         confirmedBy: j['confirmed_by'],
         createdAt: DateTime.parse(j['created_at'] as String),
+        expiresAt: j['expires_at'] == null ? null : DateTime.parse(j['expires_at'] as String),
         feeKobo: j['fee_kobo'],
         feeQuoteKobo: j['fee_quote_kobo'],
         finishedAt: j['finished_at'],
@@ -20772,6 +20901,7 @@ class Payment {
         preparedBy: j['prepared_by'] as String,
         purpose: j['purpose'] as String,
         purposeNote: j['purpose_note'] == null ? null : j['purpose_note'] as String,
+        ranOut: j['ran_out'] == null ? null : j['ran_out'] as bool,
         reason: j['reason'],
         refundOrder: j['refund_order'] == null ? null : j['refund_order'] as String,
         riderId: j['rider_id'],
@@ -20784,6 +20914,7 @@ class Payment {
         startedFrom: j['started_from'] as String,
         status: j['status'] as String,
         tellPayee: j['tell_payee'] == null ? null : j['tell_payee'] as bool,
+        voice: j['voice'] == null ? null : PaymentVoice.fromJson(j['voice'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
@@ -20800,6 +20931,7 @@ class Payment {
         'confirmed_at': ?confirmedAt,
         'confirmed_by': ?confirmedBy,
         'created_at': createdAt.toUtc().toIso8601String(),
+        'expires_at': ?expiresAt?.toUtc().toIso8601String(),
         'fee_kobo': ?feeKobo,
         'fee_quote_kobo': ?feeQuoteKobo,
         'finished_at': ?finishedAt,
@@ -20815,6 +20947,7 @@ class Payment {
         'prepared_by': preparedBy,
         'purpose': purpose,
         'purpose_note': ?purposeNote,
+        'ran_out': ?ranOut,
         'reason': ?reason,
         'refund_order': ?refundOrder,
         'rider_id': ?riderId,
@@ -20827,6 +20960,7 @@ class Payment {
         'started_from': startedFrom,
         'status': status,
         'tell_payee': ?tellPayee,
+        'voice': ?voice?.toJson(),
       };
 }
 
@@ -20976,6 +21110,46 @@ class PaymentSmart {
         'id': id,
         'label': label,
         'name': name,
+      };
+}
+
+/// What was said for it, while it is not sent, to who may see that voice
+/// command.
+class PaymentVoice {
+  const PaymentVoice({this.account, this.check, required this.command, required this.heard, required this.saidAt, this.saveAs});
+
+  /// The account number in full, or a purchase's phone, meter or smartcard
+  /// number, for one said or typed (not a saved thing's): to check by eye
+  /// before paying.
+  final String? account;
+  /// The amount is far over the usual, in words ("Much more than you usually
+  /// send. Check the amount."); absent when it is not.
+  final String? check;
+  /// The voice command.
+  final String command;
+  /// The words as heard.
+  final String heard;
+  final DateTime saidAt;
+  /// Once it is paid, the name offered to keep its account by (POST /v1/saved);
+  /// absent when it is saved already or this person may not keep it.
+  final String? saveAs;
+
+  factory PaymentVoice.fromJson(Map<String, dynamic> j) => PaymentVoice(
+        account: j['account'] == null ? null : j['account'] as String,
+        check: j['check'] == null ? null : j['check'] as String,
+        command: j['command'] as String,
+        heard: j['heard'] as String,
+        saidAt: DateTime.parse(j['said_at'] as String),
+        saveAs: j['save_as'] == null ? null : j['save_as'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account': ?account,
+        'check': ?check,
+        'command': command,
+        'heard': heard,
+        'said_at': saidAt.toUtc().toIso8601String(),
+        'save_as': ?saveAs,
       };
 }
 
@@ -21227,8 +21401,8 @@ class CreatePaymentRequest {
   final String? orderReference;
   final String? payee;
   /// What was said with a Smarto's @name ("@adeyemi opay", "ending 5485"), to
-  /// take the account it means; its main account otherwise. 409 `which_account`
-  /// when several fit and none is said.
+  /// take the account it means; the only one when one fits. 409 `which_account`
+  /// when several fit and none is said (never the main one in silence).
   final String? payeeWords;
   final String? purpose;
   final String? purposeNote;
@@ -23602,7 +23776,7 @@ class AskBillTransferRequest {
 }
 
 class Bill {
-  const Bill({required this.allowPartPayments, required this.amountKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, required this.id, required this.lines, required this.link, required this.mirroredAt, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payLink, this.payNow, required this.payingKobo, this.pending, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
+  const Bill({required this.allowPartPayments, required this.amountKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, this.dueTime, required this.id, required this.lines, required this.link, required this.mirroredAt, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payLink, this.payNow, required this.payingKobo, this.pending, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
 
   final bool allowPartPayments;
   final int amountKobo;
@@ -23614,6 +23788,9 @@ class Bill {
   /// (uncounted_kobo) is not due again
   final int dueKobo;
   final String? dueOn;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? dueTime;
   final String id;
   final List<Map<String, dynamic>> lines;
   final String link;
@@ -23670,6 +23847,7 @@ class Bill {
         disputed: j['disputed'] as bool,
         dueKobo: (j['due_kobo'] as num).toInt(),
         dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        dueTime: j['due_time'] == null ? null : j['due_time'] as String,
         id: j['id'] as String,
         lines: (j['lines'] as List).map((e) => e as Map<String, dynamic>).toList(),
         link: j['link'] as String,
@@ -23699,6 +23877,7 @@ class Bill {
         'disputed': disputed,
         'due_kobo': dueKobo,
         'due_on': ?dueOn,
+        'due_time': ?dueTime,
         'id': id,
         'lines': lines.map((e) => e).toList(),
         'link': link,
@@ -24719,21 +24898,26 @@ class PutCustomerDocOrdersLinkRequest {
 }
 
 class InvoiceStorefrontOrderRequest {
-  const InvoiceStorefrontOrderRequest({this.dueOn, this.note, this.send});
+  const InvoiceStorefrontOrderRequest({this.dueOn, this.dueTime, this.note, this.send});
 
   final String? dueOn;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? dueTime;
   final String? note;
   /// false keeps it a draft (default true, sent).
   final bool? send;
 
   factory InvoiceStorefrontOrderRequest.fromJson(Map<String, dynamic> j) => InvoiceStorefrontOrderRequest(
         dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        dueTime: j['due_time'] == null ? null : j['due_time'] as String,
         note: j['note'] == null ? null : j['note'] as String,
         send: j['send'] == null ? null : j['send'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
         'due_on': ?dueOn,
+        'due_time': ?dueTime,
         'note': ?note,
         'send': ?send,
       };
@@ -24769,7 +24953,7 @@ class OrderInvoiced {
 /// An invoice the business sends a customer. Status and paid_kobo come only
 /// from the payments counted towards it.
 class CustomerInvoice {
-  const CustomerInvoice({required this.allowPartPayments, this.amendments, required this.connection, required this.createdAt, required this.createdBy, required this.currency, required this.customer, this.disputed, required this.dueKobo, this.dueOn, required this.feePaidBy, required this.id, this.kind, required this.lines, this.note, required this.number, this.paidAt, required this.paidKobo, this.payments, this.recordedAt, this.sentAt, required this.status, required this.totalKobo, this.voidReason, this.voidedAt});
+  const CustomerInvoice({required this.allowPartPayments, this.amendments, required this.connection, required this.createdAt, required this.createdBy, required this.currency, required this.customer, this.disputed, required this.dueKobo, this.dueOn, this.dueTime, required this.feePaidBy, required this.id, this.kind, required this.lines, this.note, required this.number, this.paidAt, required this.paidKobo, this.payments, this.recordedAt, this.sentAt, required this.status, required this.totalKobo, this.voidReason, this.voidedAt});
 
   final bool allowPartPayments;
   final List<InvoiceAmendment>? amendments;
@@ -24783,6 +24967,9 @@ class CustomerInvoice {
   final bool? disputed;
   final int dueKobo;
   final String? dueOn;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? dueTime;
   final String feePaidBy;
   final String id;
   /// credit is a notebook debt recorded in chat (Ada owes 5,000), never sent
@@ -24812,6 +24999,7 @@ class CustomerInvoice {
         disputed: j['disputed'] == null ? null : j['disputed'] as bool,
         dueKobo: (j['due_kobo'] as num).toInt(),
         dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        dueTime: j['due_time'] == null ? null : j['due_time'] as String,
         feePaidBy: j['fee_paid_by'] as String,
         id: j['id'] as String,
         kind: j['kind'] == null ? null : j['kind'] as String,
@@ -24840,6 +25028,7 @@ class CustomerInvoice {
         'disputed': ?disputed,
         'due_kobo': dueKobo,
         'due_on': ?dueOn,
+        'due_time': ?dueTime,
         'fee_paid_by': feePaidBy,
         'id': id,
         'kind': ?kind,
@@ -28263,7 +28452,7 @@ class ListMoneyEntriesResponseEntriesItem {
 /// movement's latest status); money in another currency is counted in
 /// other_currencies and in no sum.
 class MoneyTotals {
-  const MoneyTotals({required this.count, required this.feesKobo, required this.inPendingKobo, required this.inSettledKobo, required this.otherCurrencies, required this.outPendingKobo, required this.outSettledKobo});
+  const MoneyTotals({required this.count, required this.feesKobo, required this.inPendingKobo, required this.inSettledKobo, required this.otherCurrencies, required this.outPendingKobo, required this.outSettledKobo, this.payoutsKobo, this.withdrawnKobo});
 
   final int count;
   /// The fees of settled movements.
@@ -28274,6 +28463,12 @@ class MoneyTotals {
   final int otherCurrencies;
   final int outPendingKobo;
   final int outSettledKobo;
+  /// What payment companies sent to the business's own accounts of sales
+  /// already counted; it moved, and is in no sum of money in
+  final int? payoutsKobo;
+  /// Cash customers withdrew at the business's POS terminals, handed out from
+  /// the till; in no sum of money in
+  final int? withdrawnKobo;
 
   factory MoneyTotals.fromJson(Map<String, dynamic> j) => MoneyTotals(
         count: (j['count'] as num).toInt(),
@@ -28283,6 +28478,8 @@ class MoneyTotals {
         otherCurrencies: (j['other_currencies'] as num).toInt(),
         outPendingKobo: (j['out_pending_kobo'] as num).toInt(),
         outSettledKobo: (j['out_settled_kobo'] as num).toInt(),
+        payoutsKobo: j['payouts_kobo'] == null ? null : (j['payouts_kobo'] as num).toInt(),
+        withdrawnKobo: j['withdrawn_kobo'] == null ? null : (j['withdrawn_kobo'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -28293,6 +28490,8 @@ class MoneyTotals {
         'other_currencies': otherCurrencies,
         'out_pending_kobo': outPendingKobo,
         'out_settled_kobo': outSettledKobo,
+        'payouts_kobo': ?payoutsKobo,
+        'withdrawn_kobo': ?withdrawnKobo,
       };
 }
 
@@ -31753,8 +31952,8 @@ class YouCreatePaymentRequest {
   final String? orderReference;
   final String? payee;
   /// What was said with a Smarto's @name ("@adeyemi opay", "ending 5485"), to
-  /// take the account it means; its main account otherwise. 409 `which_account`
-  /// when several fit and none is said.
+  /// take the account it means; the only one when one fits. 409 `which_account`
+  /// when several fit and none is said (never the main one in silence).
   final String? payeeWords;
   final String? purpose;
   final String? purposeNote;
@@ -32863,7 +33062,7 @@ class ListDebtorsResponse {
 
 /// A customer who owes, as Who owes you shows them
 class Debtor {
-  const Debtor({this.book, required this.creditKobo, required this.customerId, required this.daysLate, required this.dueSoon, this.email, this.from, required this.name, this.oldestDue, required this.open, required this.owedKobo, this.phone, this.score});
+  const Debtor({this.book, required this.creditKobo, required this.customerId, required this.daysLate, required this.dueSoon, this.email, this.from, this.late, required this.name, this.oldestDue, this.oldestTime, required this.open, required this.owedKobo, this.phone, this.score});
 
   /// Their record in the book `(book:<id>),` when it keeps one
   final String? book;
@@ -32881,8 +33080,14 @@ class Debtor {
   /// takes, making them a customer of the book; a linked business's record is
   /// private, never an invoice it sees.
   final String? from;
+  /// The oldest is past its due date, or its time that day (days_late is then
+  /// 0)
+  final bool? late;
   final String name;
   final String? oldestDue;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? oldestTime;
   /// How many open invoices and notebook debts
   final int open;
   final int owedKobo;
@@ -32899,8 +33104,10 @@ class Debtor {
         dueSoon: j['due_soon'] as bool,
         email: j['email'] == null ? null : j['email'] as String,
         from: j['from'] == null ? null : j['from'] as String,
+        late: j['late'] == null ? null : j['late'] as bool,
         name: j['name'] as String,
         oldestDue: j['oldest_due'] == null ? null : j['oldest_due'] as String,
+        oldestTime: j['oldest_time'] == null ? null : j['oldest_time'] as String,
         open: (j['open'] as num).toInt(),
         owedKobo: (j['owed_kobo'] as num).toInt(),
         phone: j['phone'] == null ? null : j['phone'] as String,
@@ -32915,8 +33122,10 @@ class Debtor {
         'due_soon': dueSoon,
         'email': ?email,
         'from': ?from,
+        'late': ?late,
         'name': name,
         'oldest_due': ?oldestDue,
+        'oldest_time': ?oldestTime,
         'open': open,
         'owed_kobo': owedKobo,
         'phone': ?phone,
@@ -32996,12 +33205,15 @@ class ListDebtAccountsResponseAccountsItem {
 }
 
 class RecordDebtRequest {
-  const RecordDebtRequest({required this.amountKobo, this.customerId, this.description, this.dueOn, this.name, this.phone});
+  const RecordDebtRequest({required this.amountKobo, this.customerId, this.description, this.dueOn, this.dueTime, this.name, this.phone});
 
   final int amountKobo;
   final String? customerId;
   final String? description;
   final String? dueOn;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? dueTime;
   final String? name;
   final String? phone;
 
@@ -33010,6 +33222,7 @@ class RecordDebtRequest {
         customerId: j['customer_id'] == null ? null : j['customer_id'] as String,
         description: j['description'] == null ? null : j['description'] as String,
         dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        dueTime: j['due_time'] == null ? null : j['due_time'] as String,
         name: j['name'] == null ? null : j['name'] as String,
         phone: j['phone'] == null ? null : j['phone'] as String,
       );
@@ -33019,6 +33232,7 @@ class RecordDebtRequest {
         'customer_id': ?customerId,
         'description': ?description,
         'due_on': ?dueOn,
+        'due_time': ?dueTime,
         'name': ?name,
         'phone': ?phone,
       };
@@ -33108,15 +33322,20 @@ class PlanDebtPaymentResponse {
 }
 
 class PlannedPayment {
-  const PlannedPayment({required this.daysLate, required this.description, required this.dueKobo, this.dueOn, required this.full, required this.invoiceId, required this.number, required this.paysKobo});
+  const PlannedPayment({required this.daysLate, required this.description, required this.dueKobo, this.dueOn, this.dueTime, required this.full, required this.invoiceId, this.late, required this.number, required this.paysKobo});
 
   final int daysLate;
   final String description;
   /// What it owes before the payment
   final int dueKobo;
   final String? dueOn;
+  /// The time of that day it is due by (HH:MM, Lagos time); left out for the
+  /// end of the day
+  final String? dueTime;
   final bool full;
   final String invoiceId;
+  /// Past its due date, or its time that day (days_late is then 0)
+  final bool? late;
   final String number;
   final int paysKobo;
 
@@ -33125,8 +33344,10 @@ class PlannedPayment {
         description: j['description'] as String,
         dueKobo: (j['due_kobo'] as num).toInt(),
         dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        dueTime: j['due_time'] == null ? null : j['due_time'] as String,
         full: j['full'] as bool,
         invoiceId: j['invoice_id'] as String,
+        late: j['late'] == null ? null : j['late'] as bool,
         number: j['number'] as String,
         paysKobo: (j['pays_kobo'] as num).toInt(),
       );
@@ -33136,8 +33357,10 @@ class PlannedPayment {
         'description': description,
         'due_kobo': dueKobo,
         'due_on': ?dueOn,
+        'due_time': ?dueTime,
         'full': full,
         'invoice_id': invoiceId,
+        'late': ?late,
         'number': number,
         'pays_kobo': paysKobo,
       };

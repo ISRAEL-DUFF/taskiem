@@ -414,7 +414,7 @@ function world() {
     if (path.startsWith("/v1/me/chats/c1/files/")) return route.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.4" });
     return route.fallback();
   };
-  return { calls, chat, handle };
+  return { calls, chat, handle, shop };
 }
 
 for (const width of [390, 360])
@@ -568,6 +568,66 @@ for (const width of [390, 360])
     // A PDF opens in Taskiem's viewer (chat-previews §1.1), from the person's own copy.
     await expect(page.getByRole("button", { name: /Menu\.pdf/ })).toBeVisible();
   });
+
+test("a person's shop: a dish's choices picked on its page, each set its own line, sent with the order (PR 307)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const w = world();
+  w.shop.items.push({
+    id: "i3",
+    name: "Party jollof",
+    price_kobo: 450_000,
+    available: true,
+    // @ts-expect-error the world's items have no options of their own
+    options: [
+      { name: "Size", choices: [{ name: "Regular" }, { name: "Large", price_kobo: 100_000 }] },
+      { name: "Extras", any: true, most: 2, choices: [{ name: "Plantain", price_kobo: 30_000 }, { name: "Egg", price_kobo: 20_000 }, { name: "Chicken", price_kobo: 80_000 }] },
+    ],
+  });
+  await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+  await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+  await page.route(/\/v1\/me\/orders(\?|$)/, (r) => r.fulfill(json({ orders: [], next: null, waiting_count: 0 })));
+  await page.route("**/v1/me/addresses", (r) => r.fulfill(json({ addresses: [] })));
+  await page.route("**/v1/me/push/key", (r) => r.fulfill(json({ public_key: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" })));
+  await page.route(/\/v1\/me\/(chats|conversations)(\/|$|\?)/, w.handle);
+  await page.goto("/you");
+  await page.getByTestId("person-chat").click();
+  await expect(page.getByTestId("person-head-line")).toHaveText("Open now, closes at 18:00");
+  await expect(page.getByTestId("app-card")).toHaveCount(6);
+  await page.getByTestId("person-tools-button").click();
+  await page.getByTestId("person-tool-shop").click();
+  const browse = page.getByTestId("shop");
+  await expect(browse.getByRole("button", { name: "Add Party jollof to the bag" })).toHaveCount(0);
+  await browse.getByRole("button", { name: "Choose for Party jollof" }).click();
+  await expect(browse.getByTestId("shop-add")).toHaveText("Add to bag · ₦4,500");
+  await browse.getByRole("button", { name: "Large · +₦1,000" }).click();
+  await browse.getByRole("button", { name: "Plantain · +₦300" }).click();
+  await browse.getByRole("button", { name: "Egg · +₦200" }).click();
+  await expect(browse.getByRole("button", { name: "Chicken · +₦800" })).toBeDisabled();
+  await expect(browse.getByTestId("shop-add")).toHaveText("Add to bag · ₦6,000");
+  await check(page, "a dish's choices", 390);
+  await page.screenshot({ path: "test-results/person-shop-choices-390.png" });
+  await browse.getByTestId("shop-add").click();
+  await browse.getByRole("button", { name: "Regular" }).click();
+  await browse.getByRole("button", { name: "Plantain · +₦300" }).click();
+  await browse.getByRole("button", { name: "Egg · +₦200" }).click();
+  await browse.getByTestId("shop-add").click();
+  await browse.getByTestId("shop-bag-button").first().click();
+  await expect(browse.getByText("Large, Plantain, Egg · ₦6,000 each")).toBeVisible();
+  await expect(browse.getByText("Regular · ₦4,500 each")).toBeVisible();
+  await expect(browse.getByRole("button", { name: "One more Party jollof (Large, Plantain, Egg)" })).toBeVisible();
+  await check(page, "a bag with choices", 390);
+  await browse.getByTestId("shop-checkout").click();
+  const sheet = page.getByTestId("shop-sheet");
+  await sheet.getByTestId("shop-way").getByRole("radio", { name: "Pickup" }).check();
+  await expect(sheet.getByTestId("shop-place")).toHaveText("Place order · ₦10,500");
+  await sheet.getByTestId("shop-place").click();
+  await expect(sheet.getByTestId("shop-done")).toBeVisible();
+  const placed = w.calls.find((c) => c.path.endsWith("/orders") && c.method === "POST");
+  expect((placed?.body as { lines: unknown }).lines).toEqual([
+    { item_id: "i3", quantity: 1, seen_price_kobo: 600_000, options: [[1], [0, 1]] },
+    { item_id: "i3", quantity: 1, seen_price_kobo: 450_000, options: [[0], []] },
+  ]);
+});
 
 test("a link that no longer works, and a business not taking chats, pass axe in both themes", async ({ page }) => {
   for (const width of [390, 360]) {

@@ -235,6 +235,7 @@ type debtIn struct {
 	AmountKobo  int64  `json:"amount_kobo"`
 	Description string `json:"description"`
 	DueOn       string `json:"due_on"`
+	DueTime     string `json:"due_time"`
 }
 
 // tidyName is a name as the book keeps one typed: its spaces collapsed,
@@ -318,7 +319,7 @@ func (s *Server) recordDebt(w http.ResponseWriter, r *http.Request) {
 		if key != "" {
 			key = "api-debt:" + key
 		}
-		x, err = s.Invoices.RecordCredit(r.Context(), tx, p.TenantID, key, c, invoicing.CreditDraft{AmountKobo: in.AmountKobo, Description: in.Description, DueOn: in.DueOn}, p.Actor())
+		x, err = s.Invoices.RecordCredit(r.Context(), tx, p.TenantID, key, c, invoicing.CreditDraft{AmountKobo: in.AmountKobo, Description: in.Description, DueOn: in.DueOn, DueTime: in.DueTime}, p.Actor())
 		return invoiceErr(err)
 	}); err != nil {
 		s.fail(w, r, err)

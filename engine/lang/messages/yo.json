@@ -1054,6 +1054,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.money.invoice.ask.by": {
+      "text": "Ìgbà wo ni yóò san án?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.money.invoice.ask.for": {
       "text": "Fún kí ni? Fi skip ránṣẹ́ bí kò bá sí.",
       "reviewed": false,
@@ -1226,6 +1231,11 @@
     },
     "menu.owe.add.ask.amount": {
       "text": "Èló ni?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.owe.add.ask.by": {
+      "text": "Ìgbà wo ni yóò san án?",
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -2124,12 +2134,48 @@
       "text": "Mo ti fi lé e",
       "reviewed": false
     },
+    "rider.btn.failed": {
+      "text": "Mi ò lè fi jíṣẹ́",
+      "reviewed": false
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Kò ṣe é kàn sí",
+      "reviewed": false
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Kò sí nílé",
+      "reviewed": false
+    },
+    "rider.btn.fail.no_money": {
+      "text": "Kò sí owó",
+      "reviewed": false
+    },
+    "rider.btn.fail.refused": {
+      "text": "Ó kọ ọjà náà",
+      "reviewed": false
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Ó fẹ́ ọjọ́ mìíràn",
+      "reviewed": false
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Àdírẹ́sì kò tọ́",
+      "reviewed": false
+    },
     "rider.btn.new_number": {
       "text": "Nọ́mbà tuntun",
       "reviewed": false
     },
     "rider.btn.picked_up": {
       "text": "Mo ti gbé e",
+      "reviewed": false
+    },
+    "rider.btn.stock_arrived": {
+      "text": "Ó ti dé",
+      "reviewed": false
+    },
+    "rider.btn.stock_short": {
+      "text": "Kì í ṣe gbogbo rẹ̀",
       "reviewed": false
     },
     "rider.busy": {
@@ -2158,6 +2204,18 @@
     },
     "rider.done": {
       "text": "O ṣé: a ti fi {reference} jíṣẹ́.",
+      "reviewed": false
+    },
+    "rider.why": {
+      "text": "{reference}: kí ló dé tí o kò fi lè fi jíṣẹ́?",
+      "reviewed": false
+    },
+    "rider.why_more": {
+      "text": "Tàbí ọ̀kan nínú ìwọ̀nyí, fún {reference}:",
+      "reviewed": false
+    },
+    "rider.failed": {
+      "text": "A ti sàmì sí {reference} pé a kò fi jíṣẹ́. Dá a padà sí {business}; wọn yóò sọ fún ọ bí yóò bá tún jáde.",
       "reviewed": false
     },
     "rider.done_proof": {
@@ -2232,6 +2290,11 @@
       "text": "Káàdì òwúrọ̀ rẹ, ìlà kọ̀ọ̀kan ń ṣí irinṣẹ́ rẹ̀: {link}",
       "reviewed": false
     },
+    "rider.which_cant": {
+      "text": "Èwo ni o kò lè ṣe? Tẹ̀ ẹ́, tàbí fèsì pẹ̀lú àṣẹ rẹ̀, bí: can't {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "O kò ní ìfijíṣẹ́ tó bá ìyẹn mu báyìí.",
       "reviewed": false
@@ -2282,6 +2345,54 @@
     },
     "rider.released": {
       "text": "{business} ti gba {reference} padà: o kò nílò láti fi jíṣẹ́ mọ́.",
+      "reviewed": false
+    },
+    "rider.statement.head": {
+      "text": "Ọjọ́ {days} tó kọjá rẹ:",
+      "reviewed": false
+    },
+    "rider.statement.delivered": {
+      "text": "O fi {delivered} jíṣẹ́. Owó tí o gbà: {collected}.",
+      "reviewed": false
+    },
+    "rider.statement.kept": {
+      "text": "O pa mọ́ gẹ́gẹ́ bí owó iṣẹ́ rẹ: {kept}.",
+      "reviewed": false
+    },
+    "rider.statement.sent": {
+      "text": "O dá padà: {sent}.",
+      "reviewed": false
+    },
+    "rider.statement.owed": {
+      "text": "Èyí tó kù láti dá padà: {owed}, fún ọjà {orders}.",
+      "reviewed": false
+    },
+    "rider.statement.clear": {
+      "text": "O kò jẹ gbèsè kankan. A dúpẹ́.",
+      "reviewed": false
+    },
+    "rider.statement.stock": {
+      "text": "Ọjà tó wà lọ́wọ́ rẹ: {units}.",
+      "reviewed": false
+    },
+    "rider.stock_sent": {
+      "text": "{business} ti fi {quantity} × {item} ránṣẹ́ sí ọ láti mú dání kí o sì máa fi jíṣẹ́. Tẹ Ó ti dé nígbà tí gbogbo rẹ̀ bá dé ọwọ́ rẹ.",
+      "reviewed": false
+    },
+    "rider.stock_carrier": {
+      "text": "A fi {carrier} ránṣẹ́, nọ́mbà waybill {waybill}.",
+      "reviewed": false
+    },
+    "rider.stock_arrived": {
+      "text": "A dúpẹ́. {quantity} × {item} wà lọ́wọ́ rẹ báyìí.",
+      "reviewed": false
+    },
+    "rider.stock_asked": {
+      "text": "A dúpẹ́. {business} yóò ṣàyẹ̀wò iye tó dé.",
+      "reviewed": false
+    },
+    "rider.stock_answered": {
+      "text": "A ti dáhùn nípa ọjà yẹn tẹ́lẹ̀.",
       "reviewed": false
     },
     "rider.unpaid": {
@@ -2359,6 +2470,11 @@
     "rider.voice.not_home": {
       "text": "{reference}: oníbàárà kò sí nílé · a ti sọ fún {told} àti {business}",
       "reviewed": false
+    },
+    "rider.voice.not_open": {
+      "text": "{ref} kò sí ní ọwọ́ rẹ mọ́: a kò yí nǹkan kan padà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
     },
     "rider.voice.not_understood": {
       "text": "Mi ò gbọ́ ìgbésẹ̀ kankan. Sọ pé mo ti gbé e, mo ń bọ̀, mo ti dé ẹnu ọ̀nà, mo ti fi jíṣẹ́, tàbí oníbàárà kò sí nílé.",
@@ -2828,6 +2944,26 @@
       "text": "Ẹ jọ̀wọ́ ẹ tẹ ìdáhùn yín: ohùn tí a gbà sílẹ̀ wà fún bíbẹ̀rẹ̀ nǹkan tuntun nìkan.",
       "reviewed": false
     },
+    "voice.read_as": {
+      "text": "Mo kà á sí “{command}”. Mo ṣì ń kọ́ {language}: ẹ yẹ̀ ẹ́ wò bóyá ó tọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note said in Yoruba, Hausa or Igbo: what Taskiem read it as, in its own English words, before it asks for a yes; {language} is the language's own name"
+    },
+    "voice.not_done": {
+      "text": "Gẹ́gẹ́ bí mo ṣe gbọ́ ọ, kò tíì ṣẹlẹ̀, nítorí náà mi ò kọ ohunkóhun sílẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The answer to a voice note of something that has not happened (a plan, a no, an if), or that asks whether it did, in Yoruba, Hausa or Igbo: nothing is recorded"
+    },
+    "voice.took": {
+      "text": "Mo gba “{heard}” sí {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note: a name heard was taken for one of the business's own that sounds like it (\"BC\" for Bisi)"
+    },
+    "voice.unsure": {
+      "text": "Kò dá mi lójú pé mo gbọ́ “{word}” dáadáa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note: an amount or a name the speech service was not sure of"
+    },
     "voice.unsupported": {
       "text": "Ohùn àti àwọn ohùn tí a gbà sílẹ̀ nìkan ni mo lè gbọ́. Ẹ jọ̀wọ́ ẹ tẹ ọ̀rọ̀ yín.",
       "reviewed": false
@@ -2995,6 +3131,11 @@
     "wa.booking.off_done": {
       "text": "{day} jẹ́ ọjọ́ ìsinmi: a kò ní fún ẹnikẹ́ni ní àkókò.",
       "reviewed": false
+    },
+    "wa.booking.refund_by_hand_cash": {
+      "text": "A kò fi káàdì san {ref}, nítorí náà Taskiem kò lè dá a padà. Fún oníbàárà ní {total} padà fúnra rẹ, lẹ́yìn náà dáhùn *refunded {ref}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order paid in cash, or with money matched to it, is refunded by the owner by hand"
     },
     "wa.booking.refund_by_hand": {
       "text": "Wọ́n san {ref} nípa fífi owó ránṣẹ́ láti báǹkì, nítorí náà Taskiem kò lè dá a padà. Fi {total} ránṣẹ́ sí oníbàárà láti báǹkì yín, lẹ́yìn náà ẹ dáhùn *refunded {ref}*.",
@@ -3301,6 +3442,10 @@
       "text": "@{name} jẹ́ {kind}: invoice ń lọ sọ́dọ̀ ènìyàn tàbí iṣẹ́ òwò. Ẹ kọ: invoice @someone 25k for …",
       "reviewed": false
     },
+    "wa.deliver.rider": {
+      "text": "Ẹni tó ń gbé e wá yóò pe {phone}.",
+      "reviewed": false
+    },
     "wa.deliver.to": {
       "text": "A ó fi jíṣẹ́ sí @{name}: {address}.",
       "reviewed": false
@@ -3319,6 +3464,14 @@
     },
     "wa.deliver.no_phone": {
       "text": "@{name} kò ní nọ́mbà fóònù fún rider. Ẹ fi ọ̀kan kún un ní ojú-ìwé Saved, lẹ́yìn náà ẹ gbìyànjú lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "wa.deliver.which_supplier": {
+      "text": "Lọ́wọ́ ta ni kó ti wá? Àwọn tó ń ta {items}:\n{list}\nẸ fi nọ́mbà dáhùn.",
+      "reviewed": false
+    },
+    "wa.deliver.no_supplier": {
+      "text": "Kò sí {items} nínú àkójọ iye owó àwọn olùpèsè tí ẹ so pọ̀ mọ́. Ẹ sọ ẹni tó ti máa wá: *deliver {items} from @supplier to @{name}*",
       "reviewed": false
     },
     "wa.deliver.not": {
@@ -3621,6 +3774,21 @@
     "wa.button_invalid": {
       "text": "Bọ́tìnnì yẹn kò wúlò.",
       "reviewed": false
+    },
+    "wa.auto.last_ran": {
+      "text": "*{name}* ṣiṣẹ́ kẹ́yìn ní {time}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* kò tíì ṣiṣẹ́ rí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "Kò sí iṣẹ́-aládàáṣe tí a ń pè ní {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no automation by that name"
     },
     "wa.cancelled": {
       "text": "A ti fagilé e.",
@@ -4173,6 +4341,46 @@
       "text": "Ẹ kò lè ṣe ìwé owó nínú {org}.",
       "reviewed": false
     },
+    "wa.invoice.void_confirm": {
+      "text": "Ṣé kí a fagi lé {number} sí {name} fún {amount}? A ó pa á mọ́, a ó sàmì sí i pé a fagi lé e, a kò sì ní béèrè nǹkan kan lọ́wọ́ wọn mọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "A ti fagi lé {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "A fi {number} sílẹ̀ bí ó ti wà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice not voided after all"
+    },
+    "wa.invoice.void_already": {
+      "text": "A ti fagi lé {number} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice already void, asked to void again"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "A kò lè fagi lé {number} níbí: wọ́n ti san nǹkan kan lórí rẹ̀. Yí i padà ní ojú-ìwé rẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} kò ní ìwé owó tí ó ṣí sílẹ̀ láti fagi lé.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} ní ju ìwé owó kan lọ tí ó ṣí sílẹ̀: {list}. Sọ èwo, bí: void {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "Kò sí ìwé owó {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice number not found"
+    },
     "wa.invoice.how": {
       "text": "Ẹ sọ ẹni tí, iye owó àti ohun tí ó jẹ́ fún, báyìí: *invoice Ada 25,000 for 5 bags of rice*",
       "reviewed": false
@@ -4313,6 +4521,11 @@
       "text": "Ẹ sọ iye owó àti ohun tí ó jẹ́ fún, báyìí: *spent 12,000 on diesel at Total*, tàbí *cash in 20,000 till*",
       "reviewed": false
     },
+    "wa.money.of_day": {
+      "text": "A ó kọ ọ́ sábẹ́ {day}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After the question to record an expense typed as of another day; {day} is a date like 24/12/2026"
+    },
     "wa.money.not_recorded": {
       "text": "Mi ò kọ ọ́.",
       "reviewed": false
@@ -4372,6 +4585,11 @@
     "wa.not_member": {
       "text": "Àkọọ́lẹ̀ Taskiem yín kì í ṣe ọmọ ẹgbẹ́ àjọ yìí.",
       "reviewed": false
+    },
+    "wa.undo.how": {
+      "text": "Mi ò lè yí i padà nípa títẹ̀. Ṣí àkọsílẹ̀ náà kí o sì yí i padà níbẹ̀: títà wà ní Stock, owó wà ní Money, gbèsè wà ní Customers. Fún ohun tí o fi ohùn sọ, ṣí àkójọ ohùn rẹ kí o sì tẹ Undo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
     "wa.not_understood": {
       "text": "Ẹ má bínú, kò yé mi.",
@@ -4512,6 +4730,11 @@
     "wa.receive.off": {
       "text": "Ẹ kò tíì máa gba owó pẹ̀lú Taskiem. Ẹ tàn án ní Settings, Payments: {link}",
       "reviewed": false
+    },
+    "wa.receive.no_balance": {
+      "text": "Mi ò lè rí iye owó tó wà nínú àkáǹtì báńkì rẹ. Tí o bá ń gba owó pẹ̀lú Taskiem, mo lè sọ ọ́ fún ọ: tàn án ní Settings, Payments: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks their balance, and does not receive money with Taskiem"
     },
     "wa.riders.add_how": {
       "text": "Sọ ọ́ báyìí: *add rider Musa 0803 123 4567 Lekki Ajah* (àwọn agbègbè kò pọn dandan).",
@@ -5023,6 +5246,11 @@
       "text": "A kò lè fi èyí pamọ́: {reason}",
       "reviewed": false
     },
+    "wa.shop.hidden_now": {
+      "text": "Ó ti kúrò lójú ewé rẹ báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a product is hidden from the page of a published storefront"
+    },
     "wa.shop.on_page": {
       "text": "Ó ti wà lórí ojú-ìwé rẹ báyìí.",
       "reviewed": false
@@ -5286,6 +5514,21 @@
     "wa.stock.no_count": {
       "text": "*{name}* kò tíì ní iye. Fi *stock {name} 12* ránṣẹ́ láti ṣètò rẹ̀.",
       "reviewed": false
+    },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} fún {unit} kan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} wà nínú ọjà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "Ṣé kí a máa ka ọjà rẹ pẹ̀lú? Fi *{example}* ránṣẹ́ láti bẹ̀rẹ̀, gbogbo títà yóò sì yọ ọ́ kúrò.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said once, when a sale is recorded while no stock is kept"
     },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
@@ -5598,6 +5841,21 @@
       "text": "{name} yóò jẹ {total} lápapọ̀.",
       "reviewed": false
     },
+    "wa.sale.part_cash": {
+      "text": "Wọ́n ti san {paid} lówó lọ́wọ́ báyìí, ó ku {left}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale on credit read back when some of it was paid there and then, in cash"
+    },
+    "wa.sale.part_transfer": {
+      "text": "A kò tíì yọ {paid} ti transfer kúrò: tó bá ti wọ àkáǹtì rẹ, sọ pé *{name} paid {paid} transfer*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale on credit read back when some of it was said paid by transfer, which is recorded once it is in the account"
+    },
+    "wa.sale.part_recorded": {
+      "text": "A ti yọ {paid} owó lọ́wọ́ kúrò nínú rẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale on credit recorded: the part of it paid in cash"
+    },
     "wa.sale.credit_who": {
       "text": "Àwìn fún ta ni? Fi ránṣẹ́: *sold {said} on credit to* àti orúkọ wọn.",
       "reviewed": false
@@ -5746,6 +6004,11 @@
       "text": "Ṣé {count} {item} ti dé lórí àṣẹ {reference} láti ọ̀dọ̀ {supplier}?",
       "reviewed": false
     },
+    "wa.received.cost_differs": {
+      "text": "Àṣẹ náà sọ {price} fún ọ̀kọ̀ọ̀kan, kì í ṣe {said}: iye inú àṣẹ ni a ó lò.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Goods received with a cost said that is not the order's; both are amounts"
+    },
     "wa.received.done": {
       "text": "Ó ti dé lórí {reference}; àṣẹ náà jẹ́ {status}. A ti ṣe àtúnṣe ọjà rẹ àti iye owó rírà.",
       "reviewed": false
@@ -5754,9 +6017,19 @@
       "text": "Kọ ọ́ báyìí *paid Dangote 425,000 transfer*.",
       "reviewed": false
     },
+    "wa.paid.more": {
+      "text": "{left} nìkan ló kù láti san fún {supplier} lórí {reference}. Tún iye náà sọ, kó má kọjá ìyẹn.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment said to a supplier of more than their order still owes; {left} is an amount"
+    },
     "wa.paid.none": {
       "text": "Kò sí àṣẹ sí *{name}* tí ó ń dúró de ìsanwó.",
       "reviewed": false
+    },
+    "wa.paid.all": {
+      "text": "A ti san {reference} láti ọ̀dọ̀ {supplier} tán. Bí ohun mìíràn ni, sọ ohun tí owó náà wà fún: spent 5,000 on transport.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment said to a supplier whose order is paid up"
     },
     "wa.paid.confirm": {
       "text": "Ṣé o san {amount} fún *{supplier}* {how}, fún {reference}?",
@@ -5806,6 +6079,11 @@
     "wa.count.done": {
       "text": "A ti ka {reference}: ọjà {changed} yí padà.",
       "reviewed": false
+    },
+    "wa.count.done_one": {
+      "text": "{item} jẹ́ {quantity} báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Follows a count of one thing recorded; {quantity} is how many there are now, such as 0 bags"
     },
     "wa.count.lost": {
       "text": "Ohun tí ó sọnù: {amount} ní iye owó rírà.",
@@ -5884,7 +6162,7 @@
       "reviewed": false
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} ní {time} UTC",
+      "text": "• {workflow} ({env}) {what} ní {time}",
       "reviewed": false
     },
     "wa.status.none": {
@@ -6211,16 +6489,37 @@
       "text": "{name} jẹ́ tuntun. Ẹ fi nọ́ńbà fóònù {name} ránṣẹ́ kí ìwé-ẹ̀rí àti ìránnilétí lè dé ọ̀dọ̀ wọn, tàbí *skip*.",
       "reviewed": false
     },
+    "wa.debt.paid_how_much": {
+      "text": "{name} ní ju ìwé owó kan lọ tí ó ṣí sílẹ̀, nítorí náà mi ò mọ èyí tí wọ́n san. Sọ iye owó náà, bí: {name} paid 5,000 transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paid the invoice, said of a customer with several open invoices"
+    },
     "wa.debt.which": {
       "text": "{name} wo?\n{list}\n\nẸ fi nọ́ńbà ránṣẹ́.",
       "reviewed": false
     },
     "wa.debt.ask_terms": {
-      "text": "Ìgbà mélòó lẹ máa ń fún àwọn oníbàárà láti san ohun tí wọ́n jẹ? Ìránnilétí yóò lọ lẹ́yìn èyí nìkan.\n{list}\n\nẸ fi nọ́ńbà ránṣẹ́. Ẹ lè yí i padà lẹ́yìn pẹ̀lú *credit terms 14 days*.",
+      "text": "Ìgbà mélòó lẹ máa ń fún àwọn oníbàárà láti san ohun tí wọ́n jẹ? Ìránnilétí yóò lọ lẹ́yìn èyí nìkan.\n{list}\n\nẸ fi nọ́ńbà rẹ̀ ránṣẹ́, tàbí àkókò tiyín, bíi *5 days* tàbí *1 day by 5pm*. Ẹ lè yí i padà lẹ́yìn pẹ̀lú *credit terms 14 days*.",
       "reviewed": false
     },
     "wa.debt.no_fixed_time": {
       "text": "Kò sí àkókò kan pàtó (kò sí ìránnilétí)",
+      "reviewed": false
+    },
+    "wa.debt.one_day": {
+      "text": "Ọjọ́ 1",
+      "reviewed": false
+    },
+    "wa.debt.same_day": {
+      "text": "ọjọ́ náà gan-an",
+      "reviewed": false
+    },
+    "wa.debt.terms_by": {
+      "text": "{terms}, kí ó tó di {time},",
+      "reviewed": false
+    },
+    "wa.debt.terms_again": {
+      "text": "Iye àkókò náà kò yé mi. Ó lè jẹ́ *same day* (ọjọ́ náà), tàbí ọjọ́ 1 sí 365: ẹ fi àkókò ránṣẹ́ bíi *5 days*, *2 weeks* tàbí *1 day by 5pm*, tàbí nọ́ńbà láti inú àkójọ náà.\n{list}",
       "reviewed": false
     },
     "wa.debt.days": {
@@ -6237,6 +6536,14 @@
     },
     "wa.debt.due_on": {
       "text": "Ọjọ́ ìsanwó: {date}.",
+      "reviewed": false
+    },
+    "wa.debt.today": {
+      "text": "òní",
+      "reviewed": false
+    },
+    "wa.debt.tomorrow": {
+      "text": "ọ̀la",
       "reviewed": false
     },
     "wa.debt.confirm_owes": {
@@ -6328,11 +6635,15 @@
       "reviewed": false
     },
     "wa.debt.terms_bad": {
-      "text": "Àwọn òfin kírẹ́dìtì jẹ́ ọjọ́ 1 sí 365, tàbí *credit terms none*.",
+      "text": "Àwọn òfin kírẹ́dìtì jẹ́ *same day* (ọjọ́ náà) tàbí ọjọ́ 1 sí 365, pẹ̀lú àkókò tí ẹ bá fẹ́ (*credit terms 1 day by 5pm*), tàbí *credit terms none*.",
       "reviewed": false
     },
     "wa.debt.terms_set": {
       "text": "Àwọn oníbàárà ní {terms} báyìí láti san ohun tí wọ́n jẹ. Àwọn gbèsè tuntun yóò tẹ̀lé èyí.",
+      "reviewed": false
+    },
+    "wa.debt.terms_set_end": {
+      "text": "Àwọn oníbàárà ní {terms} báyìí láti san ohun tí wọ́n jẹ, títí di òpin ọjọ́ náà. Àwọn gbèsè tuntun yóò tẹ̀lé èyí.",
       "reviewed": false
     },
     "wa.debt.terms_none_note": {
@@ -6363,6 +6674,191 @@
       "text": "… àti {count} mìíràn.",
       "reviewed": false
     },
+    "wa.everyday.sales_today": {
+      "text": "Ọjà tí a tà lónìí: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold today, its total; the things sold follow, a line each"
+    },
+    "wa.everyday.sales_yesterday": {
+      "text": "Ọjà tí a tà lánàá: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold yesterday, its total"
+    },
+    "wa.everyday.sales_this_week": {
+      "text": "Ọjà tí a tà lọ́sẹ̀ yìí: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold this week, its total"
+    },
+    "wa.everyday.sales_last_week": {
+      "text": "Ọjà tí a tà lọ́sẹ̀ tó kọjá: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold last week, its total"
+    },
+    "wa.everyday.sales_this_month": {
+      "text": "Ọjà tí a tà lóṣù yìí: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold this month, its total"
+    },
+    "wa.everyday.sales_last_month": {
+      "text": "Ọjà tí a tà lóṣù tó kọjá: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold last month, its total"
+    },
+    "wa.everyday.who_sold": {
+      "text": "{when}, ọjà gẹ́gẹ́ bí ẹni tó kọ ọ́:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Above a list of names, each with what they sold and in how many sales; {when} is Today or This week"
+    },
+    "wa.everyday.who_sold_none": {
+      "text": "{when}, kò sí ẹni kankan nínú ẹgbẹ́ yín tó kọ ọjà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked who sold the most, when no one recorded a sale"
+    },
+    "wa.everyday.sold_by_none": {
+      "text": "{when}, {name} kò kọ ọjà kankan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked what one person on the team sold, when they recorded nothing"
+    },
+    "wa.everyday.sold_no_member": {
+      "text": "Kò sí ẹni tó ń jẹ́ {name} nínú ẹgbẹ́ yín níbí, nítorí náà mi ò lè sọ ohun tó tà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked what a person sold who is not a member of the business"
+    },
+    "wa.everyday.sold_none": {
+      "text": "Kò sí ọjà kankan tí a kọ sílẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Follows a sales total when no thing sold is recorded in the period"
+    },
+    "wa.everyday.best": {
+      "text": "{when}, *{item}* ló mú owó wá jù:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold the most in a period, by money; {when} is wa.money.when.*; the list follows"
+    },
+    "wa.everyday.in": {
+      "text": "{when}, {amount} ló wọlé.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money in, in a period; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_cash": {
+      "text": "{when}, {amount} ló wọlé ní owó lọ́wọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money in as cash; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_transfer": {
+      "text": "{when}, {amount} ló wọlé nípasẹ̀ transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money in by bank transfer; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_pos": {
+      "text": "{when}, {amount} ló wọlé nípasẹ̀ POS.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money in by card on a POS; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_each": {
+      "text": "Owó lọ́wọ́ {cash}, transfer {transfer}, POS {pos}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How the money that came in moved, after its total"
+    },
+    "wa.everyday.in_unseen": {
+      "text": "A ta {amount} mìíràn, ṣùgbọ́n kò tíì hàn nínú àkáǹtì rẹ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Sold for a transfer or on POS, its money not seen yet, so not in the figure before"
+    },
+    "wa.everyday.no_name": {
+      "text": "kò ní orúkọ",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment in with nothing said of who or what it was"
+    },
+    "wa.everyday.paid": {
+      "text": "{when}, {amount} ló wọlé. Ìsanwó: {count}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Who paid in a period; {when} is wa.money.when.*, {count} how many; the payments follow, a line each"
+    },
+    "wa.everyday.paid_none": {
+      "text": "{when}, ìsanwó kankan kò wọlé.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Who paid, when no one did; {when} is wa.money.when.*"
+    },
+    "wa.everyday.spent_on": {
+      "text": "{when} ẹ ná {amount} lórí {what}. Ìsanwó: {count}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What was spent on one thing in a period; {when} is wa.money.when.*, {count} how many payments"
+    },
+    "wa.everyday.till": {
+      "text": "Owó lọ́wọ́ lónìí: {in} wọlé, {out} jáde, nítorí náà àpótí owó yẹ kó fi {left} ju ohun tó bẹ̀rẹ̀ pẹ̀lú lọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What the till should hold: today's cash in, out, and the difference; what it held in the morning is not known"
+    },
+    "wa.everyday.till_spent": {
+      "text": "Ẹ tún kọ pé ẹ ná {amount} lónìí: bí ó bá jẹ́ láti inú àpótí owó, ẹ yọ ọ́ kúrò.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Follows what the till should hold: spending does not say whether it was cash"
+    },
+    "wa.everyday.statement": {
+      "text": "Owó rẹ fún {when} wà ní ojú ìwé Money rẹ, níbi tí o ti lè gbà á sílẹ̀ bíi statement: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks for their own account statement; {when} is a month as they said it"
+    },
+    "wa.everyday.remind_no_phone": {
+      "text": "Kò sí fóònù tàbí ímeèlì fún: {names}. A kò ní rán wọn létí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Those who owe with no way to reach them; {names} are customers"
+    },
+    "wa.everyday.remind_all": {
+      "text": "Ṣé kí n rán gbogbo ẹni tó jẹ ọ́ létí? Wọ́n jẹ́ {count}, {amount} lápapọ̀:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asks Yes before everyone who owes is sent a reminder; the names and amounts follow"
+    },
+    "wa.everyday.reminded": {
+      "text": "A ti rán ènìyàn {count} létí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How many of those who owe were sent a reminder"
+    },
+    "wa.everyday.reminded_not": {
+      "text": "A kò rán létí: {names}. Wọ́n ti san, tàbí wọn kò ní fóònù.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Those not sent a reminder"
+    },
+    "wa.everyday.which_phone": {
+      "text": "Nọ́ńbà fóònù wo ni {what} wà fún?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Airtime or data asked for oneself, with no phone of one's own known"
+    },
+    "wa.everyday.which_meter": {
+      "text": "Kí ni nọ́ńbà mítà fún {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A light bill to pay, with no meter number said"
+    },
+    "wa.everyday.which_card": {
+      "text": "Kí ni nọ́ńbà káàdì {tv} náà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A TV subscription to pay, with no card number said; {tv} is the company, or TV"
+    },
+    "wa.everyday.pay_how_much": {
+      "text": "Eélòó ni kí n san fún {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to pay, with no amount said"
+    },
+    "wa.everyday.light": {
+      "text": "iná",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What a light bill is called in a question: the {what} of which_meter"
+    },
+    "wa.everyday.who_owes": {
+      "text": "Ta ló jẹ ọ́ ní {amount}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A debt said with no one named"
+    },
+    "wa.everyday.who_for": {
+      "text": "Ta ni ìwé owó {amount} náà wà fún?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An invoice asked for with no one named"
+    },
+    "wa.everyday.say_like": {
+      "text": "Sọ ọ́ báyìí: *{example}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a question typed in the chat: what to type; {example} is in English, as commands are"
+    },
     "wa.debt.who_tail": {
       "text": "Ẹ fi *balance* àti orúkọ ránṣẹ́ fún gbèsè oníbàárà kan.",
       "reviewed": false
@@ -6378,6 +6874,21 @@
     "wa.debt.statement_last": {
       "text": "Ìsanwó tó kẹ́yìn: {amount} ní {date}.",
       "reviewed": false
+    },
+    "wa.cannot.profit": {
+      "text": "Mi ò tíì lè ṣírò èrè tàbí owó orí. Mo lè sọ ohun tí o tà àti ohun tí o ná fún ọ: béèrè *how did we do this week*, tàbí *how much did we spend this month*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks for their profit, VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
+    },
+    "wa.cannot.visits": {
+      "text": "Mi ò tíì lè sọ àwọn tó wá sí ojú ìwé rẹ. Mo lè fi ohun tó tìdí rẹ̀ jáde hàn ọ́: sọ *orders*, tàbí *how did we do this week*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks how many people visited their page, which the chat cannot tell; the words between stars are what to say instead, in English"
+    },
+    "wa.debt.i_owe": {
+      "text": "Gbèsè tí o jẹ nìyẹn, nítorí náà a kò fi sínú ìwé rẹ: Taskiem ń tọ́jú àwọn tó jẹ ọ́ ní gbèsè, kò tíì máa tọ́jú àwọn tí o jẹ ní gbèsè. Fún owó tí o san, sọ *spent 5,000 on fuel*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said when someone tells what the business itself owes; not recorded"
     },
     "wa.debt.owes_nothing": {
       "text": "{name} kò jẹ ohunkóhun.",
@@ -6421,6 +6932,10 @@
     },
     "wa.debt.phone_set": {
       "text": "Nọ́ńbà {name} ni {phone} báyìí: ìwé-ẹ̀rí àti ìránnilétí lè dé ọ̀dọ̀ wọn.",
+      "reviewed": false
+    },
+    "wa.help.buy": {
+      "text": "• *recharge 500 MTN airtime to @mum*, *buy 1GB data for @mum*, *pay light bill for @shop 10k*, *renew DStv compact for @home*: ra airtime, data àti bills láti inú owó yín",
       "reviewed": false
     },
     "wa.help.debts": {
@@ -8099,6 +8614,10 @@
       "text": "*{name}* ko pin iye owo pẹlu rẹ. Beere lọwọ wọn, tabi fi *order from {name}* ranṣẹ.",
       "reviewed": false
     },
+    "wa.prices.which": {
+      "text": "*{name}* ní ju ẹyọ kan lọ tó bá a mu: {list}. Ẹ tún un fi ránṣẹ́ pẹ̀lú orúkọ ní kíkún.",
+      "reviewed": false
+    },
     "wa.prices.no_item": {
       "text": "Ko si *{item}* ninu iye owo *{name}*. Fi *prices from {name}* ranṣẹ lati ri wọn.",
       "reviewed": false
@@ -8230,6 +8749,11 @@
     "wa.received.linked": {
       "text": "{supplier} fi àṣẹ {reference} jíṣẹ́ nípasẹ̀ Taskiem. Ẹ tẹ *All came* bí gbogbo rẹ̀ bá dé, tàbí ẹ sọ ohun tó dé nínú ọjà kọ̀ọ̀kan ní ojú-ìwé àṣẹ náà.",
       "reviewed": false
+    },
+    "wa.received.more": {
+      "text": "{left} ti {item} nìkan ló kù láti dé lórí {reference} láti ọ̀dọ̀ {supplier}. Sọ iye tó dé nínú àṣẹ yẹn. Bí èyí tó pọ̀ jù bá dé, fi ìyókù kún ọjà fúnra rẹ̀: add 5 {item}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Goods said received, more than the order has still to come; {left} is a count with its unit"
     },
     "wa.received.linked_wait": {
       "text": "Àṣẹ {reference} wà lọ́dọ̀ {supplier} lórí Taskiem, wọn kò sì tíì fi jíṣẹ́; nígbà tí wọ́n bá ṣe bẹ́ẹ̀, ẹ ó kọ ohun tó dé sílẹ̀ pẹ̀lú *All came* tàbí *Not all came*.",
@@ -8961,9 +9485,40 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question's answer that is not an account number"
     },
+    "wa.pay.who": {
+      "text": "Ta ni {name}? Fi nọ́ńbà àkáǹtì rẹ̀ àti báńkì ránṣẹ́, bí 0123456789 GTBank, tàbí tẹ ọ̀kan nínú àwọn àkáǹtì tí o fi pamọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "A kò pèsè rẹ̀: a kò san nǹkan kan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: let go"
+    },
     "wa.pay.which_bank": {
-      "text": "Báńkì wo ni àkáǹtì náà wà? Ẹ tún un fi ránṣẹ́ pẹ̀lú báńkì náà, bíi: send 45k to 0123456789 gtbank for stock bought.",
-      "reviewed": false
+      "text": "Báńkì wo ni {number} wà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paying an account number: the bank was not named; answered with a bank"
+    },
+    "wa.pay.or_type": {
+      "text": "Tẹ ọ̀kan, tàbí kọ tìrẹ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after a question with buttons (an amount, a bank)"
+    },
+    "wa.pay.digits": {
+      "text": "Nọ́ńbà {count} nìyẹn. Nọ́ńbà àkáǹtì máa ń jẹ́ 10. Kí ni nọ́ńbà náà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an account number with a digit missing or too many"
+    },
+    "wa.pay.not_that_bank": {
+      "text": "{number} kì í ṣe nọ́ńbà {bank}. Nọ́ńbà kan lè má tọ̀nà. Kí ni nọ́ńbà náà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the account number's check digit does not fit the bank"
+    },
+    "wa.pay.no_account": {
+      "text": "{bank} kò ní àkáǹtì {number}. Kí ni nọ́ńbà náà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the bank says it has no such account"
     },
     "wa.pay.not": {
       "text": "A kò ṣètò rẹ̀: {reason}",
@@ -8972,6 +9527,11 @@
     "wa.pay.prepared": {
       "text": "Ó ti ṣetán láti san {amount} sí {to}, {bank} {account}, fún {for}.",
       "reviewed": false
+    },
+    "wa.pay.prepared_plain": {
+      "text": "Ó ti ṣetán láti san {amount} sí {to}, {bank} {account}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
     },
     "wa.pay.first": {
       "text": "Èyí ni ìsanwó àkọ́kọ́ sí àkáǹtì yìí.",
@@ -9153,7 +9713,7 @@
       "context": "Draft, not reviewed: A payment prepared from the chat: the balance once it and its fee are paid"
     },
     "wa.pay.fwd.ask": {
-      "text": "Sanwó fún {name} ({bank} {account}) mélòó, àti fún kí ni?",
+      "text": "Sanwó fún {name} ({bank} {account}) mélòó?",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
@@ -10897,7 +11457,7 @@
       "reviewed": false
     },
     "wa.smart.grouped": {
-      "text": "A ti kó wọn jọ sábẹ́ @{name}: {parts}. Ẹ tẹ @{name} láti rí wọn; \"send 20k to @{name}\" yóò sanwó sí àkáǹtì rẹ̀ tó ṣe pàtàkì.",
+      "text": "A ti kó wọn jọ sábẹ́ @{name}: {parts}. Ẹ tẹ @{name} láti rí wọn. Tí méjì bá wà nínú irú kan, Taskiem yóò béèrè èwo ni.",
       "reviewed": false
     },
     "wa.smart.group_how": {
@@ -10954,6 +11514,10 @@
     },
     "wa.smart.which_person": {
       "text": "Èwo nínú àwọn àlàyé @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà.",
+      "reviewed": false
+    },
+    "wa.smart.which_email": {
+      "text": "Ímeèlì wo fún @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà tàbí orúkọ rẹ̀.",
       "reviewed": false
     },
     "wa.smart.which_part": {
@@ -11049,11 +11613,17 @@
       "reviewed": false
     },
     "wa.bill.which": {
-      "text": "{question} {choices}. Tún sọ ọ́ pẹ̀lú èyí tí o yàn.",
-      "reviewed": false
+      "text": "{question} {choices}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.bill.which_number": {
+      "text": "{what} wo ni?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a purchase's number is missing or not a whole one: phone number, meter number"
     },
     "wa.bill.how_much": {
-      "text": "Èló ni {what}? Tún sọ ọ́ pẹ̀lú iye owó náà.",
+      "text": "Èló ni {what}?",
       "reviewed": false
     },
     "wa.bill.result.paid": {
@@ -11509,7 +12079,7 @@
       "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
     "wa.pay.pasted.ask": {
-      "text": "Àkáǹtì {name} nìyí ({bank} {account}). Láti sanwó, fi iye àti ohun tí ó jẹ́ fún ránṣẹ́, bíi 5k for stock. Láti tọ́jú rẹ̀ sí Saved, fi save {save} ránṣẹ́.",
+      "text": "Àkáǹtì {name} nìyí ({bank} {account}). Láti sanwó, fi iye ránṣẹ́, bíi 5k. Láti tọ́jú rẹ̀ sí Saved, fi save {save} ránṣẹ́.",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
     },
@@ -11533,6 +12103,10 @@
       "text": "Láti àkáǹtì wa",
       "reviewed": false
     },
+    "wa.explain.reason.settlement": {
+      "text": "Owó POS wa",
+      "reviewed": false
+    },
     "wa.explain.reason.sale": {
       "text": "Títà láìsí ìwé",
       "reviewed": false
@@ -11546,7 +12120,7 @@
       "reviewed": false
     },
     "wa.explain.words_ask": {
-      "text": "Kí ni ó jẹ́? Sọ ọ́ ní ọ̀rọ̀ díẹ̀, bí *POS settlement* (kò ju lẹ́tà 60 lọ).",
+      "text": "Kí ni ó jẹ́? Sọ ọ́ ní ọ̀rọ̀ díẹ̀, bí *Ẹ̀bùn ìjọba* (kò ju lẹ́tà 60 lọ).",
       "reviewed": false
     },
     "wa.explain.words_long": {
@@ -11571,6 +12145,10 @@
     },
     "wa.explain.said.own_transfer": {
       "text": "owó láti àkáǹtì wa",
+      "reviewed": false
+    },
+    "wa.explain.said.settlement": {
+      "text": "owó títà tí a ti kà tẹ́lẹ̀",
       "reviewed": false
     },
     "wa.explain.said.sale": {
@@ -11832,6 +12410,1262 @@
     },
     "wa.debt.from_saved": {
       "text": "tí ẹ fi pamọ́",
+      "reviewed": false
+    },
+    "brief.yesterday": {
+      "text": "*Ọ̀já àná:* {figures}",
+      "reviewed": false
+    },
+    "brief.last_week": {
+      "text": "*Ọ̀já ọ̀sẹ̀ tó kọjá:* {figures}",
+      "reviewed": false
+    },
+    "brief.orders": {
+      "text": "ọ̀já {n} wọlé",
+      "reviewed": false
+    },
+    "brief.orders_one": {
+      "text": "ọ̀já 1 wọlé",
+      "reviewed": false
+    },
+    "brief.confirmed": {
+      "text": "{n} ti fìdí múlẹ̀",
+      "reviewed": false
+    },
+    "brief.confirmed_rate": {
+      "text": "{n} ti fìdí múlẹ̀ ({rate}%)",
+      "reviewed": false
+    },
+    "brief.delivered": {
+      "text": "{n} ti dé ọ̀dọ̀ oníbàárà",
+      "reviewed": false
+    },
+    "brief.sales": {
+      "text": "{amount} tí wọ́n san",
+      "reviewed": false
+    },
+    "brief.made": {
+      "text": "èrè {amount}",
+      "reviewed": false
+    },
+    "brief.was": {
+      "text": "ó jẹ́ {value} tẹ́lẹ̀",
+      "reviewed": false
+    },
+    "brief.adverts": {
+      "text": "*Ìpolówó:* {figures}",
+      "reviewed": false
+    },
+    "brief.spent": {
+      "text": "a ná {amount}",
+      "reviewed": false
+    },
+    "brief.per_delivered": {
+      "text": "{amount} fún ọ̀já kọ̀ọ̀kan tó dé",
+      "reviewed": false
+    },
+    "brief.source_lost": {
+      "text": "{source} pàdánù {amount}",
+      "reviewed": false
+    },
+    "brief.desk": {
+      "text": "*Tábìlì ọ̀já:* {figures}",
+      "reviewed": false
+    },
+    "brief.to_call": {
+      "text": "{n} ṣì ń dúró de ìpè",
+      "reviewed": false
+    },
+    "brief.slowest": {
+      "text": "ìpè àkọ́kọ́ tó lọ́ra jù: {name} ({time})",
+      "reviewed": false
+    },
+    "brief.riders": {
+      "text": "*Àwọn olùgbé-ẹrù:* {figures}",
+      "reviewed": false
+    },
+    "brief.cash_out": {
+      "text": "owó {amount} ṣì wà lọ́wọ́ wọn",
+      "reviewed": false
+    },
+    "brief.cash_late": {
+      "text": "{name} ti di {amount} mú fún {days}",
+      "reviewed": false
+    },
+    "brief.days": {
+      "text": "ọjọ́ {n}",
+      "reviewed": false
+    },
+    "brief.days_one": {
+      "text": "ọjọ́ 1",
+      "reviewed": false
+    },
+    "brief.people": {
+      "text": "*Àwọn olùtajà:* {figures}",
+      "reviewed": false
+    },
+    "brief.person_best": {
+      "text": "ẹni tó dára jù ni {name}, {rate}% nínú ọ̀já {n} ló dé",
+      "reviewed": false
+    },
+    "brief.person_worst": {
+      "text": "ẹni tó kéré jù ni {name}, {rate}% nínú {n} ló dé",
+      "reviewed": false
+    },
+    "brief.sources": {
+      "text": "*Ibi tí àwọn oníbàárà ti wá:* {figures}",
+      "reviewed": false
+    },
+    "brief.source_best": {
+      "text": "èyí tó dára jù ni {name}, èrè {amount} fún ₦1 ìpolówó kọ̀ọ̀kan",
+      "reviewed": false
+    },
+    "brief.source_worst": {
+      "text": "èyí tó burú jù ni {name}, {amount} fún ₦1 kọ̀ọ̀kan",
+      "reviewed": false
+    },
+    "brief.mine": {
+      "text": "*Àná, tìrẹ:* {figures}",
+      "reviewed": false
+    },
+    "brief.mine_week": {
+      "text": "*Ọ̀sẹ̀ tó kọjá, tìrẹ:* {figures}",
+      "reviewed": false
+    },
+    "brief.given": {
+      "text": "ọ̀já {n} tí wọ́n fún ọ",
+      "reviewed": false
+    },
+    "brief.given_one": {
+      "text": "ọ̀já 1 tí wọ́n fún ọ",
+      "reviewed": false
+    },
+    "brief.commission": {
+      "text": "kọmíṣọ̀n {amount}",
+      "reviewed": false
+    },
+    "brief.link": {
+      "text": "Tábìlì rẹ: {link}",
+      "reviewed": false
+    },
+    "brief.confirmed_rate_change": {
+      "text": "{n} ti fìdí múlẹ̀ ({rate}%, {change})",
+      "reviewed": false
+    },
+    "brief.stock": {
+      "text": "*Ọjà:* {figures}",
+      "reviewed": false
+    },
+    "brief.runs_out": {
+      "text": "{name} yóò tán ní {days}",
+      "reviewed": false
+    },
+    "brief.runs_out_today": {
+      "text": "{name} yóò tán lónìí",
+      "reviewed": false
+    },
+    "brief.run_out": {
+      "text": "{name} ti tán",
+      "reviewed": false
+    },
+    "brief.stock_more": {
+      "text": "àti {n} mìíràn",
+      "reviewed": false
+    },
+    "voice.over_day": {
+      "text": "O ti lo àwọn ìfọ̀rọ̀ ohùn ti òní tán. Jọ̀wọ́ tẹ ọ̀rọ̀ rẹ, tàbí sọ̀rọ̀ lẹ́ẹ̀kan sí i lọ́la.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "Iṣẹ́ yìí ti lo ìṣẹ́jú ohùn rẹ̀ fún oṣù yìí tán. Jọ̀wọ́ tẹ ọ̀rọ̀ rẹ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "wa.booking.list_day": {
+      "text": "Àwọn ìfiṣúra {day}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading one day's bookings, when that day is not today; {day} like Sat 26 Dec"
+    },
+    "wa.booking.none_day": {
+      "text": "Kò sí ìfiṣúra ní {day}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A day asked about has no bookings"
+    },
+    "wa.named.rider_phone": {
+      "text": "Kí ni nọ́ńbà fóònù {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a rider by name, whose phone number was not said"
+    },
+    "wa.named.no_booking_for": {
+      "text": "Taskiem kò tíì lè fi {name} sínú ìfiṣúra fún ọ: àwọn oníbàárà ló ń ṣe é fúnra wọn.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The owner asked Taskiem to book a customer in, which it cannot do yet"
+    },
+    "wa.named.book_on_page": {
+      "text": "Fi ojú-ìwé rẹ ránṣẹ́ sí wọn: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After wa.named.no_booking_for: the business's own page, where a customer books"
+    },
+    "wa.named.which_rider": {
+      "text": "Awakọ̀ wo lo ń sọ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two riders have the name said; the choices follow"
+    },
+    "wa.named.supplier_order": {
+      "text": "Olùpèsè ni {name}. Àṣẹ tí o fún wọn wà ní Stock, lábẹ́ Buying: wò ó tàbí fagi lé e níbẹ̀. Nígbà tí ọjà bá dé, sọ ohun tó dé: received 20 bags of rice from {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"cancel the order from Dangote\", where Dangote supplies the business. Stock and Buying are page names"
+    },
+    "wa.named.part_paid": {
+      "text": "Bóyá a ti san àṣẹ tàbí a kò tíì san án ni a máa ń kọ, nítorí náà a kò lè kọ apá kan síbí. Nígbà tí gbogbo rẹ̀ bá dé, sọ pé a ti san án.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"Bola paid part of her order\""
+    },
+    "wa.named.no_booking_on": {
+      "text": "{name} kò ní ìpàdé kankan ní {day}. Èwo ni?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"Bisi is not coming today\", whose booking is on another day: theirs are offered"
+    },
+    "wa.named.which_order": {
+      "text": "Ìbéèrè wo lo ń sọ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more orders fit what was said; the choices follow"
+    },
+    "wa.named.which_booking": {
+      "text": "Ìfiṣúra wo lo ń sọ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more bookings fit what was said; the choices follow"
+    },
+    "wa.named.like": {
+      "text": "Mi ò rí {name}. Ṣé èyí ni?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No one has the name said, only a name like it; it is asked about, never taken as that one"
+    },
+    "wa.named.rider_none": {
+      "text": "{name} kò ní ìbéèrè rẹ kankan tí a lè yí padà báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of a rider's order, when they have none"
+    },
+    "wa.named.no_order": {
+      "text": "Mi ò rí ìbéèrè tó ṣì wà bí irú ẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of an order when none open fits, no name said"
+    },
+    "wa.named.no_order_of": {
+      "text": "Mi ò rí ìbéèrè {name} tó ṣì wà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of someone's order when they have none open"
+    },
+    "wa.named.no_booking": {
+      "text": "Mi ò rí ìfiṣúra tó ń bọ̀ bí irú ẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of a booking when none to come fits, no name said"
+    },
+    "wa.named.no_booking_of": {
+      "text": "Mi ò rí ìfiṣúra {name} tó ń bọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of someone's booking when they have none to come"
+    },
+    "wa.named.no_past_booking": {
+      "text": "Mi ò rí ìfiṣúra bí irú ẹ̀ ní ọjọ́ {days} tó kọjá.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A customer said not to have come, with no booking just past"
+    },
+    "wa.named.no_past_booking_of": {
+      "text": "Mi ò rí ìfiṣúra {name} ní ọjọ́ {days} tó kọjá.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A customer said not to have come, who had no booking just past"
+    },
+    "wa.named.one_of_these": {
+      "text": "Ṣé ọ̀kan nínú wọ̀nyí ni?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After not finding the one said: others it may be follow, as choices"
+    },
+    "wa.named.with_rider": {
+      "text": "Awakọ̀: {name}, {state}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A line of an order's details: its rider, and {state} is wa.dispatch.state.*"
+    },
+    "wa.named.cannot_accept": {
+      "text": "Ìbéèrè {ref} jẹ́ {status}: kò sí ohun tí a ó gbà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Accepting an order not waiting to be; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_decline": {
+      "text": "Ìbéèrè {ref} jẹ́ {status}: a kò lè kọ̀ ọ́ báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Declining an order not waiting to be accepted; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_cancel": {
+      "text": "Ìbéèrè {ref} jẹ́ {status}: a kò lè fagi lé e níbí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Cancelling an order that can't be; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_noshow": {
+      "text": "Ìfiṣúra {ref} jẹ́ {status}: a kò lè sàmì sí i pé wọn kò wá.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Marking a booking's customer as not come, when it can't be; {status} is wa.shop.status.*"
+    },
+    "wa.named.no_rider": {
+      "text": "Kò sí awakọ̀ tó ní ìbéèrè {ref} síbẹ̀. Kọ́kọ́ fún ọ̀kan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order said to be picked up, which no rider has"
+    },
+    "wa.named.rider_state": {
+      "text": "Ìbéèrè {ref} wà lọ́wọ́ {name}: {state}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Where an order is with its rider, when what was said does not fit; {state} is wa.dispatch.state.*"
+    },
+    "wa.named.not_yet": {
+      "text": "Ìfiṣúra {ref} jẹ́ ti {when}: àkókò kò tíì tó.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A customer said not to have come, before their time"
+    },
+    "wa.named.unpaid": {
+      "text": "Orí ìfijíṣẹ́ ni a ti ń san owó ìbéèrè {ref}, a kò sì tíì sàmì pé a ti san án. Kọ́kọ́ fi *order {ref} paid cash* ránṣẹ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order paid on delivery said to be delivered, its money not recorded"
+    },
+    "wa.named.confirm_accept": {
+      "text": "Ṣé kí a gba ìbéèrè {ref}: {what}, {total}? A ó sọ fún oníbàárà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is accepted; {what} is what was ordered"
+    },
+    "wa.named.confirm_decline": {
+      "text": "Ṣé kí a kọ ìbéèrè {ref}: {what}, {total}? A ó sọ fún oníbàárà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is declined; {what} is what was ordered"
+    },
+    "wa.named.confirm_cancel": {
+      "text": "Ṣé kí a fagi lé ìbéèrè {ref}: {what}, {total}? A ó sọ fún oníbàárà, owó tí wọ́n bá ti san yóò sì padà sí wọn.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order already taken is cancelled; {what} is what was ordered"
+    },
+    "wa.named.confirm_got": {
+      "text": "Ṣé kí a sàmì pé {name} ti gbé ìbéèrè {ref}? A ó sọ fún oníbàárà pé ó ti wà lọ́nà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is marked picked up by its rider, told by the business"
+    },
+    "wa.named.confirm_noshow": {
+      "text": "Ṣé kí a sàmì pé wọn kò wá fún ìfiṣúra {ref}: {service}, {when}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a booking's customer is marked as not come"
+    },
+    "wa.named.done_accept": {
+      "text": "A ti gba ìbéèrè {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was accepted"
+    },
+    "wa.named.done_decline": {
+      "text": "A ti kọ ìbéèrè {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was declined"
+    },
+    "wa.named.done_cancel": {
+      "text": "A ti fagi lé ìbéèrè {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was cancelled"
+    },
+    "wa.named.done_got": {
+      "text": "Ìbéèrè {ref} ti wà lọ́nà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was marked picked up by its rider"
+    },
+    "wa.named.done_noshow": {
+      "text": "A ti sàmì pé wọn kò wá fún ìfiṣúra {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: a booking's customer was marked as not come"
+    },
+    "wa.named.not_done": {
+      "text": "A kò yí ìbéèrè {ref} padà. {why}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A step on an order that could not be taken; {why} is a sentence saying why"
+    },
+    "wa.named.orders": {
+      "text": "{when}: ìbéèrè {count}, {open} ṣì wà, {total} lápapọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How many orders came in over a time; {when} is wa.money.when.*, like This week; the newest follow, a line each"
+    },
+    "wa.named.orders_one": {
+      "text": "{when}: ìbéèrè 1, {open} ṣì wà, {total}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: wa.named.orders when only one came in"
+    },
+    "wa.named.orders_none": {
+      "text": "{when}: kò sí ìbéèrè.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: wa.named.orders when none came in"
+    },
+    "wa.named.orders_open": {
+      "text": "Ìbéèrè {count} ló ṣì wà, {total} lápapọ̀:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How many orders are open now; the newest follow, a line each"
+    },
+    "wa.named.orders_one_open": {
+      "text": "Ìbéèrè 1 ló ṣì wà, {total}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: wa.named.orders_open when one is; it follows"
+    },
+    "wa.named.riders_free": {
+      "text": "Àwọn tó wà lómìnira báyìí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the riders free to deliver now"
+    },
+    "wa.named.riders_none_free": {
+      "text": "Kò sí awakọ̀ tó wà lómìnira báyìí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No rider is free; all follow, with what each is on"
+    },
+    "wa.named.rider_nothing": {
+      "text": "Kò sí ìbéèrè rẹ kankan lọ́wọ́ wọn báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a rider's own line, when nothing is with them"
+    },
+    "wa.named.which_order_for": {
+      "text": "Ìbéèrè wo ni kí a fún {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more orders may be the one to give a rider, {name}; the choices follow"
+    },
+    "wa.named.none_fit": {
+      "text": "A kò lè yí ìkankan padà bẹ́ẹ̀ báyìí. Fi *orders* ránṣẹ́ láti rí ibi tí ọ̀kọ̀ọ̀kan wà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What was asked cannot be done to any of the orders or bookings it may be, as they stand now"
+    },
+    "wa.named.none_new": {
+      "text": "Kò sí ìbéèrè tó ń dúró kí o gbà á.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to accept or decline the new order, when none waits to be accepted"
+    },
+    "wa.shop.confirm_ready_quiet": {
+      "text": "Ṣé kí a sàmì pé ìbéèrè {ref} ti ṣetán? A kò ní fi ìránṣẹ́ kankan sí oníbàárà báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is marked ready, when no message goes: one for delivery (its customer hears when it is on its way) or one followed in the app"
+    },
+    "wa.shop.ready_quiet": {
+      "text": "A ti sàmì pé ìbéèrè {ref} ti ṣetán. Fèsì *order {ref} delivered* nígbà tí oníbàárà bá ti gbà á.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was marked ready with no message to the customer"
+    },
+    "wa.own.hours_which": {
+      "text": "Ọjọ́ àti àkókò wo ni ẹ máa ń ṣí? Sọ ọ́ báyìí: we open 8 to 6 on weekdays.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The owner said when the shop opens or shuts, and no opening times could be made of it"
+    },
+    "wa.own.close_later": {
+      "text": "Ojú ewé rẹ máa ń tì láti ìgbà tí o bá sọ ọ́, kì í ṣe láti ọjọ́ mìíràn. Nígbà tí {day} bá dé, sọ “close the shop today”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The shop said to be closed on a day to come; {day} as it was said, e.g. tomorrow"
+    },
+    "wa.own.till_when": {
+      "text": "Títí di ọjọ́ wo? Sọ ọ́ pẹ̀lú ọjọ́ tàbí déètì, báyìí: close the shop till Monday.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Closing the shop until a day that could not be read"
+    },
+    "wa.own.one_add": {
+      "text": "Ọjà kan ni mo ń fi kún un lẹ́ẹ̀kan. Sọ ti àkọ́kọ́ àti iye rẹ̀: add zobo at 500.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several new products were typed in one message, each with its price; zobo is a drink"
+    },
+    "wa.own.one_price": {
+      "text": "Owó ọjà kan ni mo máa ń yí padà lẹ́ẹ̀kan, kí àṣìṣe má bàa wáyé. Ọjà wo, àti pẹ̀lú iye wo?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to change every price at once, which is not done"
+    },
+    "wa.own.have_already": {
+      "text": "{name} ti wà nínú ṣọ́ọ̀bù rẹ tẹ́lẹ̀, ní {price}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a product the business already sells; {price} is its price"
+    },
+    "wa.own.change_to": {
+      "text": "Yí i sí {price}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button after wa.own.have_already: give it this price"
+    },
+    "wa.own.how_much": {
+      "text": "Èló ni {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A new product or service whose price was not said"
+    },
+    "wa.own.how_long": {
+      "text": "Báwo ni {name} ṣe máa ń pẹ́ tó? Sọ ọ́ ní ìṣẹ́jú tàbí wákàtí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A new service whose length was not said"
+    },
+    "wa.own.service_both": {
+      "text": "Èló ni {name}, báwo ló sì ṣe máa ń pẹ́ tó?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A new service whose price and length were not said"
+    },
+    "wa.own.no_price": {
+      "text": "{name} kò tíì ní iye owó. Èló ni kó jẹ́?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A price said to go up or down by an amount, of a product with no price"
+    },
+    "wa.own.price_gone": {
+      "text": "{price} ni {name} báyìí, nítorí náà kò ní sí iye tó kù. Èló ni kó jẹ́?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A price said to go down by as much as it is, or more"
+    },
+    "wa.own.which_product": {
+      "text": "Èwo lo ń sọ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more products have the name said; the choices follow"
+    },
+    "wa.own.no_products": {
+      "text": "O kò tíì ní ọjà kankan. Fi ọ̀kan kún un báyìí: add meat pie to my shop at 1,500.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for the business's products and prices, when there are none"
+    },
+    "wa.own.prices": {
+      "text": "Àwọn ọjà rẹ àti iye owó wọn:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the business's products, each with its price"
+    },
+    "wa.own.off_page": {
+      "text": "a fi pamọ́",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Beside a product customers cannot see now"
+    },
+    "wa.own.and_more": {
+      "text": "Àti {count} mìíràn.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Ends a list cut short; {count} is how many were left out"
+    },
+    "wa.own.supplier_already": {
+      "text": "{name} ti wà lára àwọn tó ń kó ọjà wá fún ọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a supplier the business already has"
+    },
+    "wa.own.supplier_phone": {
+      "text": "Kí ni nọ́ńbà fóònù {name}? Ibẹ̀ ni àwọn ìbéèrè rẹ yóò lọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a supplier whose phone number was not said"
+    },
+    "wa.own.not_supplier": {
+      "text": "{name} kò sí lára àwọn tó ń kó ọjà wá fún ọ. Gbèsè tí o jẹ wọ́n nìkan ni mo ń tọ́jú.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked how much is owed to someone who is no supplier of the business"
+    },
+    "wa.own.which_supplier": {
+      "text": "Olùpèsè ọjà wo lo ń sọ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more suppliers have the name said; the choices follow"
+    },
+    "wa.own.no_price_list": {
+      "text": "{name} kò so pọ̀ mọ́ ọ lórí Taskiem, nítorí náà mi ò lè rí iye owó ọjà wọn.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for the prices of a supplier who is not linked on Taskiem"
+    },
+    "wa.own.paid_how": {
+      "text": "O san {amount} fún {name}. Ṣé owó ọwọ́ ni tàbí ìfiránṣẹ́ báǹkì?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money paid to a supplier, how it was paid not said; the choices follow"
+    },
+    "wa.own.cash": {
+      "text": "Owó ọwọ́",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: paid in cash"
+    },
+    "wa.own.transfer": {
+      "text": "Ìfiránṣẹ́ báǹkì",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: paid by bank transfer"
+    },
+    "wa.own.no_open_order": {
+      "text": "O kò ní ìbéèrè kankan lọ́dọ̀ {name} tó ń bọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said where a supplier's order goes, when none is waiting to come"
+    },
+    "wa.own.deliver_which": {
+      "text": "Ìbéèrè wo ni kí {name} gbé lọ sí {place}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order from a supplier is sent to a saved place, like @warehouse; the orders it may be follow"
+    },
+    "wa.own.owed_line": {
+      "text": "• {name}: {amount} fún ọjà tí a ti gbà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A supplier, and what is owed to them for goods received"
+    },
+    "wa.own.owe_total": {
+      "text": "O jẹ àwọn tó ń kó ọjà wá fún ọ ní {amount}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What the business owes its suppliers in all; each follows"
+    },
+    "wa.own.owe_none": {
+      "text": "O kò jẹ àwọn tó ń kó ọjà wá fún ọ ní gbèsè kankan tí mo mọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked what is owed to suppliers, when nothing is"
+    },
+    "wa.own.due_week": {
+      "text": "Ohun tí o ní láti san lọ́sẹ̀ yìí: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Bills due by Sunday, and those overdue, in all; each follows"
+    },
+    "wa.own.due_none": {
+      "text": "Kò sí owó tí o ní láti san lọ́sẹ̀ yìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked which bills are due this week, when none is"
+    },
+    "wa.own.not_due": {
+      "text": "Àwọn gbèsè mìíràn, fún ìgbà mìíràn tàbí tí kò ní ọjọ́:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After the bills due this week: heading what else is owed, due later or with no date"
+    },
+    "wa.own.owe_one": {
+      "text": "O jẹ {name} ní {amount}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What is owed to one supplier; the orders or bills it is for follow"
+    },
+    "wa.own.owe_one_none": {
+      "text": "O kò jẹ {name} ní gbèsè kankan tí mo mọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Nothing is owed to one supplier"
+    },
+    "wa.own.owed_order": {
+      "text": "• {reference}, {items}: {amount} ló kù láti san",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order received and not fully paid for; {items} is what was ordered"
+    },
+    "wa.own.coming": {
+      "text": "Ohun tó ṣì ń bọ̀:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading a supplier's orders not all received yet"
+    },
+    "wa.own.coming_line": {
+      "text": "• {reference}, {items}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order not all received; {status} is purchase.status_*"
+    },
+    "wa.own.not_linked": {
+      "text": "{name} kò so pọ̀ mọ́ ọ lórí Taskiem, nítorí náà mi ò lè fi ìránṣẹ́ sí wọn níbí. Fi *links* ránṣẹ́ láti rí àwọn tó so pọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to message a supplier who is not linked on Taskiem"
+    },
+    "wa.own.send_it": {
+      "text": "Ṣé kí n fi èyí ránṣẹ́ sí {name}? “{text}”",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a message goes to a linked business"
+    },
+    "wa.own.send_which": {
+      "text": "Èwo ni kí n fi èyí ránṣẹ́ sí? “{text}”",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two linked businesses have the name said; pressing one sends it the message"
+    },
+    "wa.own.send": {
+      "text": "Fi ránṣẹ́",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: send the message to the linked business"
+    },
+    "wa.own.how_many": {
+      "text": "{name} mélòó lo fẹ́ lọ́dọ̀ {supplier}? Sọ ọ́ bíi 20 bags.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Goods to order from a supplier, how many not said"
+    },
+    "wa.own.deliver_unlinked": {
+      "text": "{name} kò so pọ̀ mọ́ ọ lórí Taskiem, nítorí náà sọ ibi tí wọn yóò gbé e lọ fún wọn nígbà tí ẹ bá sọ̀rọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said where a supplier should deliver an order, when they are not linked on Taskiem"
+    },
+    "wa.own.turn_off": {
+      "text": "Ṣé kí n pa ojú-ìwé {name} rẹ? Àwọn oníbàárà kò ní rí i títí ìwọ yóò fi tún tan án.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before one of the shop's pages is turned off"
+    },
+    "wa.own.turn_on": {
+      "text": "Ṣé kí n tan ojú-ìwé {name} rẹ? Àwọn oníbàárà yóò rí i.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before one of the shop's pages is turned on"
+    },
+    "wa.own.which_bill": {
+      "text": "Owó {name} wo lo fẹ́ san?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more bills of one supplier are open; the choices follow"
+    },
+    "wa.office.and_more": {
+      "text": "àti {count} mìíràn",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After the first few names of a longer list"
+    },
+    "wa.office.can": {
+      "text": "Àwọn nǹkan márùn-ún tí o lè sọ ní {org} nìyí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading five example sentences the person can say; the examples follow, in English"
+    },
+    "wa.office.done_none": {
+      "text": "O kò ní iṣẹ́ kankan tó ṣì wà ní ṣíṣe bíi “{what}”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone said a task is done, but none of their open tasks is like it"
+    },
+    "wa.office.done_which": {
+      "text": "Iṣẹ́ wo ló ti parí?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several open tasks fit what was said to be done; the choices follow"
+    },
+    "wa.office.end_ask": {
+      "text": "Ṣé kí n dá {name} dúró? Kò ní ṣiṣẹ́ mọ́ títí ìwọ yóò fi tún tẹ̀ ẹ́ jáde.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an automation is stopped"
+    },
+    "wa.office.end_denied": {
+      "text": "O kò lè dá iṣẹ́ aládàáṣe dúró ní {org}. Béèrè lọ́wọ́ ẹni tó ń tẹ̀ wọ́n jáde.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone without the right asked to stop an automation"
+    },
+    "wa.office.end_in_app": {
+      "text": "Git ni wọ́n fi ń tọ́jú {name}, nítorí náà dá a dúró nínú áàpù náà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An automation kept in Git cannot be stopped from the chat; a link follows"
+    },
+    "wa.office.end_none": {
+      "text": "Kò sí iṣẹ́ aládàáṣe tó ń jẹ́ {name} tó ń ṣiṣẹ́ níbí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to stop an automation, and none by that name is running"
+    },
+    "wa.office.end_two": {
+      "text": "Iṣẹ́ aládàáṣe méjì ló ń jẹ́ {name}. Dá èyí tí o ní lọ́kàn dúró lójú ìwé yìí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two automations have the one name; a link to them follows"
+    },
+    "wa.office.end_which": {
+      "text": "Iṣẹ́ aládàáṣe wo ni kí n dá dúró?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several automations fit the name said; the choices follow"
+    },
+    "wa.office.end_yes": {
+      "text": "Dá a dúró",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: stop the automation"
+    },
+    "wa.office.ended": {
+      "text": "A ti dá {name} dúró. Tún tẹ̀ ẹ́ jáde nígbà tí o bá fẹ́ kó padà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An automation was stopped"
+    },
+    "wa.office.handover": {
+      "text": "Ojú-ìwé rẹ̀ ni a ti ń fa iṣẹ́ lé ẹlòmíràn lọ́wọ́, níbi tí a ti ń ka owó.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asked to hand over their shift; the page opens from here"
+    },
+    "wa.office.handover_to": {
+      "text": "Láti fà á lé {name} lọ́wọ́, ṣí ojú-ìwé náà kí o sì ka owó. Lẹ́yìn náà yan wọn níbẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, with the person who takes over named"
+    },
+    "wa.office.how_invite": {
+      "text": "Láti pe ẹnìkan, sọ tàbí kọ “add Kemi as cashier” pẹ̀lú nọ́ńbà fóònù rẹ̀. O tún lè ṣe é ní ojú-ìwé Staff.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked how to bring in staff. The quoted sentence is typed or said in English"
+    },
+    "wa.office.in_an_hour": {
+      "text": "Ní wákàtí kan sí i",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: be reminded one hour from now"
+    },
+    "wa.office.this_evening": {
+      "text": "Ìrọ̀lẹ́ òní",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: be reminded this evening"
+    },
+    "wa.office.tomorrow_morning": {
+      "text": "Òwúrọ̀ ọ̀la",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: be reminded tomorrow morning"
+    },
+    "wa.office.invite_phone": {
+      "text": "Kí ni nọ́ńbà fóònù {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to invite, with no phone number said"
+    },
+    "wa.office.invite_role": {
+      "text": "Kí ni {name} yóò máa ṣe níbí?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to invite, with no role said; the choices follow"
+    },
+    "wa.office.link_who": {
+      "text": "Ta ni ìjápọ̀ ìsanwó {amount} wà fún? Ó máa ń bá ìwé owó lọ ní orúkọ rẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment link asked for with no one named. It comes with an invoice"
+    },
+    "wa.office.list_new": {
+      "text": "Àkójọ tuntun: {list}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: make a new list of that name"
+    },
+    "wa.office.list_none": {
+      "text": "O kò ní àkójọ tó ń jẹ́ {list}. Níbo ni kí n fi {name} sí?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to add to a list that is not here; the lists there are follow"
+    },
+    "wa.office.list_which": {
+      "text": "Àkójọ wo ni kí n fi {name} sí?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to add, when two or more lists fit the name said; the choices follow"
+    },
+    "wa.office.message_ask": {
+      "text": "Ṣé kí n fi èyí ránṣẹ́ sí {name}? “{text}”",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a message goes to a customer"
+    },
+    "wa.office.message_denied": {
+      "text": "O kò lè fi ìránṣẹ́ sí àwọn oníbàárà {org}. Béèrè lọ́wọ́ oní-iṣẹ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone without the right asked to message a customer"
+    },
+    "wa.office.message_left": {
+      "text": "N kò fi ránṣẹ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer was not sent, as asked"
+    },
+    "wa.office.message_long": {
+      "text": "Ìránṣẹ́ náà ti gùn jù. Jọ̀wọ́ dín in kù.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer is too long"
+    },
+    "wa.office.message_nobody": {
+      "text": "N kò rí ìfọ̀rọ̀wérọ̀ kankan pẹ̀lú oníbàárà {name}. Ta ni kó gba “{text}”? Mo lè kọ̀wé sí àwọn oníbàárà tó ti fi ìránṣẹ́ sí ọ rí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message for a customer no conversation is found with"
+    },
+    "wa.office.message_not": {
+      "text": "Kò lọ sọ́dọ̀ {name}. {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer did not go; {reason} is a sentence"
+    },
+    "wa.office.message_sent": {
+      "text": "Mo ti fi ránṣẹ́ sí {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer was sent"
+    },
+    "wa.office.message_which": {
+      "text": "Ta ni kó gba “{text}”?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message for a customer whose name fits two or more; the choices follow"
+    },
+    "wa.office.minutes": {
+      "text": "Ìṣẹ́jú ohùn {left} ló kù fún ọ lóṣù yìí. O ti lo {used} nínú {limit}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Voice minutes of the business this month"
+    },
+    "wa.office.minutes_day": {
+      "text": "Lónìí o ṣì lè sọ̀rọ̀ fún ìṣẹ́jú {left}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Voice minutes the person has left today"
+    },
+    "wa.office.minutes_free": {
+      "text": "O ti lo ìṣẹ́jú ohùn {used} lóṣù yìí. Kò sí ààlà oṣooṣù.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Voice minutes used, where the plan has no monthly limit"
+    },
+    "wa.office.never": {
+      "text": "A kì í fi ohùn ṣe ìyẹn, kí a lè dáàbò bò ọ́. O lè ṣe é ní ojú-ìwé {page}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something never done by voice, such as changing a bank account; {page} is a page's name"
+    },
+    "wa.office.no_account": {
+      "text": "A kò tíì fi nọ́ńbà àkáǹtì rẹ pamọ́. Láti fi pamọ́, sọ “save my account number” pẹ̀lú nọ́ńbà náà àti orúkọ báǹkì.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for one's own account number, and none is saved"
+    },
+    "wa.office.on_team": {
+      "text": "{name} ti wà nínú ẹgbẹ́ rẹ. Ojú-ìwé Staff ni a ti ń yí ohun tí wọ́n lè ṣe padà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to add someone who already works here"
+    },
+    "wa.office.page": {
+      "text": "{page} nìyí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A page asked for by name; a link or a button to it follows"
+    },
+    "wa.office.page_denied": {
+      "text": "O kò lè ṣí {page} ní {org}. Béèrè lọ́wọ́ oní-iṣẹ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A page asked for by someone who may not open it"
+    },
+    "wa.office.paid_none": {
+      "text": "Kò sí owó tó ti jáde {when}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No payments were made; {when} is this week, today and so on"
+    },
+    "wa.office.paid_out": {
+      "text": "O ti san {amount} jáde {when}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What was paid out; {when} is this week, today and so on; the people follow"
+    },
+    "wa.office.paid_waiting": {
+      "text": "Ó ṣì ń lọ tàbí ó ń dúró: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payments not finished yet"
+    },
+    "wa.office.payees": {
+      "text": "Àkáǹtì tí a fi pamọ́: {count}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the accounts saved to pay"
+    },
+    "wa.office.payees_none": {
+      "text": "A kò tíì fi àkáǹtì báǹkì kankan pamọ́ láti sanwó sí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked who one has saved to pay, and no account is saved"
+    },
+    "wa.office.payroll_empty": {
+      "text": "Kò sí ẹnikẹ́ni lórí ìsanwó oṣù síbẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Nobody is on payroll yet"
+    },
+    "wa.office.payroll_off": {
+      "text": "A kò tíì so Payroll pọ̀ níbí. Kọ́kọ́ so Payrolla pọ̀ ní ojú-ìwé Payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something of payroll was asked, and payroll is not connected"
+    },
+    "wa.office.payroll_off_who": {
+      "text": "A kò tíì so Payroll pọ̀ níbí, nítorí náà kò sí ohun tó yí padà fún {name}. Kọ́kọ́ so Payrolla pọ̀ ní ojú-ìwé Payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, when it was about one person"
+    },
+    "wa.office.payroll_team": {
+      "text": "Àwọn tó wà lórí ìsanwó oṣù: {count}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the names of those on payroll"
+    },
+    "wa.office.phone_of": {
+      "text": "Nọ́ńbà fóònù {name} ni {phone}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The phone number of a customer who has written to the business"
+    },
+    "wa.office.refund_which": {
+      "text": "Orí òdà tí a san owó rẹ̀ ni a ti ń dá owó padà. Òdà {name} wo ni {amount} wà fún? Sọ nọ́ńbà rẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A refund to a customer with no order found to put it on"
+    },
+    "wa.office.refund_whole": {
+      "text": "N kò lè dá {amount} nìkan padà fún {name}. Gbogbo owó òdà náà ni a ń dá padà: {order}. Ṣé kí n dá gbogbo rẹ̀ padà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A part refund was asked, and only a whole order can be refunded here"
+    },
+    "wa.office.refund_yes": {
+      "text": "Dá gbogbo rẹ̀ padà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: refund the whole order"
+    },
+    "wa.office.remind_ask": {
+      "text": "Ṣé kí n rán ọ létí {line}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a reminder is set; {line} is when and what"
+    },
+    "wa.office.remind_left": {
+      "text": "A kò ṣètò ìránnilétí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder was not set, as asked"
+    },
+    "wa.office.remind_past": {
+      "text": "Àkókò náà ti kọjá. Ìgbà wo ni kí n rán ọ létí: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder asked for a time already gone; {what} is what it is about"
+    },
+    "wa.office.remind_set": {
+      "text": "N ó rán ọ létí {line}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder is set; {line} is when and what"
+    },
+    "wa.office.remind_what": {
+      "text": "Kí ni kí n rán ọ létí?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder with nothing said of what it is for"
+    },
+    "wa.office.remind_when": {
+      "text": "Ìgbà wo ni kí n rán ọ létí: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder with no time said; {what} is what it is about"
+    },
+    "wa.office.run_none": {
+      "text": "Kò sí iṣẹ́ aládàáṣe tó ń jẹ́ {name} níbí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to run an automation, and none by that name is here"
+    },
+    "wa.office.run_which": {
+      "text": "Iṣẹ́ aládàáṣe wo ni kí n mú ṣiṣẹ́?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several automations fit the name said; the choices follow"
+    },
+    "wa.office.save_name": {
+      "text": "Orúkọ wo ni kí n fi fi èyí pamọ́: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something to save, with no name said for it"
+    },
+    "wa.office.saved_none": {
+      "text": "N kò ní {what} nípamọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for something not in Saved; {what} is such as Bisi's address"
+    },
+    "wa.office.saved_which": {
+      "text": "{what} wo ni o ní lọ́kàn?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several saved things fit what was asked; the choices follow"
+    },
+    "wa.office.share_none": {
+      "text": "N kò ní {what} nípamọ́, nítorí náà n kò fi nǹkan kan ránṣẹ́ sí {to}. Kọ́kọ́ fi pamọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to share something not in Saved"
+    },
+    "wa.office.sign_in": {
+      "text": "A kì í fi ohùn wọlé, kí a lè dáàbò bò ọ́. Ṣí Taskiem lórí kọ̀ǹpútà rẹ kí o sì wọlé níbẹ̀. O tún lè tẹ “sign in” sí mi lórí WhatsApp láti gba ìjápọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked by voice to sign in on a computer. The quoted word is typed in English"
+    },
+    "wa.office.stop_none": {
+      "text": "O kò ní ìránnilétí bíi “{what}”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to stop a reminder one does not have"
+    },
+    "wa.office.stop_which": {
+      "text": "Ìránnilétí wo ni kí n dá dúró?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several reminders fit what was said; the choices follow"
+    },
+    "wa.office.stopped": {
+      "text": "N kò ní rán ọ létí mọ́: {what}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder was stopped"
+    },
+    "wa.office.task_nobody": {
+      "text": "Kò sí ẹni tó ń jẹ́ {name} nínú ẹgbẹ́ rẹ. Ta ni kó ṣe èyí: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A task for someone not on the team; the choices follow"
+    },
+    "wa.office.task_which": {
+      "text": "{name} wo ni kó ṣe èyí: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A task for a name two or more on the team have; the choices follow"
+    },
+    "wa.office.message_all": {
+      "text": "N kò lè kọ̀wé sí gbogbo oníbàárà rẹ lẹ́ẹ̀kan náà. Dárúkọ oníbàárà kan, n ó sì kọ̀wé sí i.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to write to all customers at once, which is not done here"
+    },
+    "wa.office.no_human": {
+      "text": "N kò lè so ọ́ pọ̀ mọ́ ènìyàn láti ibí. Sọ ohun tí o nílò fún mi, tàbí kí o sọ “what can you do?” láti rí àpẹẹrẹ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to speak to a person. The quoted words are said in English"
+    },
+    "wa.office.task_alone": {
+      "text": "Kò tíì sí ẹni tó ń jẹ́ {name} nínú ẹgbẹ́ rẹ, nítorí náà n kò lè fi iṣẹ́ yìí ránṣẹ́: {what}. Kọ́kọ́ pè é: sọ “add {name} as cashier” pẹ̀lú nọ́ńbà fóònù rẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A task for someone, when nobody else is on the team yet; {what} is the task. The quoted words are said in English"
+    },
+    "wa.office.switch": {
+      "text": "{org} ni o ti ń ṣiṣẹ́. Àwọn iṣẹ́ rẹ:\n{list}\nLáti ṣiṣẹ́ nínú òmíràn, tẹ {org} lókè áàpù náà kí o sì yàn án.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked by voice to change business; it is changed in the app. {list} is the person's businesses"
+    },
+    "wa.office.one_business": {
+      "text": "{org} ni o ti ń ṣiṣẹ́. Òun nìkan ni iṣẹ́ tí o ní níbí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked by voice to change business, by someone with only this one"
+    },
+    "wa.office.remind_monthly": {
+      "text": "Mo lè rán ọ létí lẹ́ẹ̀kan, lójoojúmọ́ tàbí lọ́sọ̀ọ̀sẹ̀, kò tíì lè jẹ́ lóṣooṣù. Ọjọ́ wo ni kí n rán ọ létí: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder asked for every month or year; {what} is what it is about"
+    },
+    "wa.office.save_what": {
+      "text": "Kí ni {what} {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something to keep for someone, not said yet; {what} is such as phone number"
+    },
+    "wa.office.list_see": {
+      "text": "{list} wà lára àwọn àkójọ rẹ. Ṣí àwọn àkójọ rẹ láti rí i.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: One of the business's lists asked for; a button opens the lists"
+    },
+    "school.words.students": {
+      "text": "{who} ní akẹ́kọ̀ọ́ {count}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): how many students a class, or the school, has"
+    },
+    "school.words.students_one": {
+      "text": "{who} ní akẹ́kọ̀ọ́ 1.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a class, or the school, with one student"
+    },
+    "school.words.students_none": {
+      "text": "{who} kò tíì ní akẹ́kọ̀ọ́ kankan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a class, or the school, with no student"
+    },
+    "school.words.no_term": {
+      "text": "Kò sí sáà ẹ̀kọ́ tó ti bẹ̀rẹ̀, nítorí náà a kò lè fọwọ́ sí ẹnikẹ́ni síbẹ̀. Bẹ̀rẹ̀ sáà náà ní ojú-ìwé Schools.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): clearance asked for when no term has started"
+    },
+    "school.words.clear_yes": {
+      "text": "A ti fọwọ́ sí {name} ({class}) fún {term}: {why}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a student may sit the term's exams; {why} is a phrase"
+    },
+    "school.words.clear_no": {
+      "text": "A kò tíì fọwọ́ sí {name} ({class}) fún {term}: {why}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a student may not sit the term's exams yet; {why} is a phrase"
+    },
+    "school.words.clear_count": {
+      "text": "{who}: a ti fọwọ́ sí akẹ́kọ̀ọ́ {cleared} nínú {count} fún {term}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): how many of a class, or the school, may sit the term's exams"
+    },
+    "school.words.clear_not_head": {
+      "text": "Àwọn tí a kò tíì fọwọ́ sí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): heading the names of students not cleared"
+    },
+    "school.words.clear_yes_head": {
+      "text": "Àwọn tí a ti fọwọ́ sí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): heading the names of students cleared"
+    },
+    "school.words.clear_do": {
+      "text": "Ojú-ìwé Clearance ni a ti ń fọwọ́ sí akẹ́kọ̀ọ́, pẹ̀lú ìdí àti ọjọ́ tí yóò parí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to clear a student who may still owe; the clearance page opens"
+    },
+    "school.words.why.paid": {
+      "text": "owó ilé-ìwé ti pé",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared, after a colon"
+    },
+    "school.words.why.plan": {
+      "text": "ó ń tẹ̀lé ètò ìsanwó",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared: a payment plan kept to, after a colon"
+    },
+    "school.words.why.override": {
+      "text": "ilé-ìwé fàyè gbà á títí di {date}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared: allowed by the school until a day, after a colon"
+    },
+    "school.words.why.no_fees": {
+      "text": "kò sí owó ilé-ìwé fún sáà náà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared: no fees for the term, after a colon"
+    },
+    "school.words.why.no_invoice": {
+      "text": "kò tíì sí ìwé owó fún sáà náà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is not cleared: no invoice made yet, after a colon"
+    },
+    "school.words.why.part": {
+      "text": "a san díẹ̀, ó ku {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is not cleared: some fees paid, after a colon"
+    },
+    "school.words.why.none": {
+      "text": "a kò tíì san nǹkan kan, gbèsè {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is not cleared: nothing paid, after a colon"
+    },
+    "school.words.notice": {
+      "text": "N kò tíì lè kọ̀wé sí gbogbo òbí {who}. Mo lè fi ìránnilétí owó ilé-ìwé ránṣẹ́ sí wọn: sọ “remind {who} parents”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to send a message to all parents of a class; {who} is the class"
+    },
+    "school.words.notice_all": {
+      "text": "N kò tíì lè kọ̀wé sí gbogbo òbí. Mo lè fi ìránnilétí ránṣẹ́ sí àwọn tó jẹ gbèsè: sọ “remind all parents”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to send a message to all the school's parents"
+    },
+    "school.words.no_register": {
+      "text": "N kì í tọ́jú ìwé ìwọlé ojoojúmọ́, nítorí náà a kò sàmì sí {name}. Inú èsì kíláàsì ni a ń kọ iye ọjọ́ tí wọ́n wá ní sáà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
+    },
+    "school.words.one_class": {
+      "text": "Ẹ jọ̀wọ́, kíláàsì kan lẹ́ẹ̀kan: ẹ kọ́kọ́ sọ {class}, lẹ́yìn náà {also}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked something of two classes at once; {class} and {also} are the two classes"
+    },
+    "school.words.one_child": {
+      "text": "Ìsanwó yẹn dárúkọ ju ọmọ kan lọ, nítorí náà a kò kọ ohunkóhun sílẹ̀. Sọ iye tí ọ̀kọ̀ọ̀kan san, bíi “{name} paid 5,000 cash”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): one sum said to be paid by two children; name is the first child"
+    },
+    "school.words.owes_one": {
+      "text": "{who} jẹ gbèsè {amount}: akẹ́kọ̀ọ́ 1, {overdue} ti kọjá àkókò.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): who owes, when it is one student; {overdue} is 0 or 1"
+    },
+    "button.deliver_self": {
+      "text": "Èmi yóò fi jíṣẹ́",
+      "reviewed": false
+    },
+    "button.order_ready": {
+      "text": "Ó ti ṣetán",
+      "reviewed": false
+    },
+    "button.collected": {
+      "text": "Wọ́n ti gbà á",
+      "reviewed": false
+    },
+    "wa.finish.the_rider": {
+      "text": "Ọlọ́kadà náà",
+      "reviewed": false
+    },
+    "wa.finish.needs_rider": {
+      "text": "Ìbéèrè {ref} nílò ọlọ́kadà: {items}, {total}.\n\nFún ọ̀kan: *order {ref} to Musa*. Tàbí gbé e lọ fúnra rẹ: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.no_riders": {
+      "text": "Ìbéèrè {ref} jẹ́ fún ìfijíṣẹ́: {items}, {total}.\n\nNígbà tí o bá gbé e lọ, fèsì *order {ref} on the way*. Láti lo ọlọ́kadà, kọ́kọ́ fi ọ̀kan kún un: *add rider Musa 08031234567*",
+      "reviewed": false
+    },
+    "wa.finish.with_rider": {
+      "text": "A ti ní kí {rider} gbé ìbéèrè {ref}: {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.finish.pickup": {
+      "text": "Oníbàárà yóò wá gba ìbéèrè {ref}: {items}, {total}.\n\nNígbà tí ó bá ṣetán, fèsì *order {ref} ready*: a ó sọ fún oníbàárà.",
+      "reviewed": false
+    },
+    "wa.finish.collect": {
+      "text": "Ìbéèrè {ref} ń dúró kí wọ́n wá gbà á: {items}, {total}.\n\nNígbà tí wọ́n bá gbà á, fèsì *order {ref} collected*",
+      "reviewed": false
+    },
+    "wa.finish.paid": {
+      "text": "Wọ́n ti sanwó rẹ̀.",
+      "reviewed": false
+    },
+    "wa.finish.not_paid": {
+      "text": "Wọn kò tíì sanwó rẹ̀.",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_taking": {
+      "text": "Ìbéèrè {ref} kò tíì jáde. Fún ọlọ́kadà: *order {ref} to Musa*. Tàbí gbé e lọ fúnra rẹ: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_rider_asked": {
+      "text": "A ti ní kí {rider} gbé ìbéèrè {ref}, kò tíì gbà. Láti gbà á padà: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_not_picked_up": {
+      "text": "{rider} kò tíì gbé ìbéèrè {ref}. Láti gbà á padà: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.rider_has": {
+      "text": "Ìbéèrè {ref} wà lọ́wọ́ {rider}. Láti gbé e lọ fúnra rẹ, kọ́kọ́ gbà á padà: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.is_pickup": {
+      "text": "Oníbàárà yóò wá gba ìbéèrè {ref}. Sọ *order {ref} ready* nígbà tí ó bá ṣetán.",
+      "reviewed": false
+    },
+    "wa.finish.cannot_go": {
+      "text": "Ìbéèrè {ref} wà ní {status}, kò lè jáde báyìí.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_on_way": {
+      "text": "Ṣé ìwọ fúnra rẹ ni o ń gbé ìbéèrè {ref} lọ? A ó sọ fún oníbàárà pé ó ń bọ̀.",
+      "reviewed": false
+    },
+    "wa.shop.on_way_sent": {
+      "text": "Ìbéèrè {ref} wà lójú ọ̀nà, lọ́wọ́ rẹ. Fèsì *order {ref} delivered* nígbà tí wọ́n bá gbà á.",
       "reviewed": false
     }
   }

@@ -46,6 +46,11 @@ func (s *Server) youChatRoutes(r chi.Router) {
 	y := func(h http.HandlerFunc) http.HandlerFunc { return s.asYouHeld(true, true, h) }
 	r.Get("/me/taskiem-chat", y(s.taskiemHistory))
 	r.Post("/me/taskiem-chat", y(s.taskiemSay))
+	// A voice note (voice notes only: You has no photo to take).
+	r.Post("/me/taskiem-chat/files", y(s.taskiemSend))
+	// Its recording played, or deleted sooner (chat_voice_note.go).
+	r.Get("/me/taskiem-chat/{id}/recording", y(s.taskiemRecording))
+	r.Delete("/me/taskiem-chat/{id}/recording", y(s.taskiemForgetRecording))
 	r.Get("/me/taskiem-chat/stream", y(s.chatStream))
 	r.Post("/me/taskiem-chat/menus/{id}/close", y(s.closeMenu))
 	r.Get("/me/chat/actions", y(s.chatActionsList))
@@ -104,6 +109,12 @@ func (s *Server) converseYou(ctx context.Context, c *chat, p *Principal) error {
 			return c.say(ctx, s, c.t("wa.yes_stale"))
 		}
 		c.in.Reply = "yes"
+	}
+	// A voice note: put in words as in a business's Taskiem chat (Settings
+	// › Voice, on by default; whatsapp_voice.go), then read as typed by
+	// You's own reading (waCommand → waYouCommand).
+	if c.in.Media != nil {
+		return s.waVoice(ctx, c)
 	}
 	return s.waYouCommand(ctx, c)
 }
@@ -271,6 +282,15 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 			return s.waNameBackReply(ctx, c, cmd)
 		}
 	}
+	// What a payment waits for (which bank, how much, whose account).
+	if c.p.youHeld == "" && c.state != stateIdle {
+		switch {
+		case c.data.PayAsk != nil:
+			return s.waPayAskReply(ctx, c, text, cmd)
+		case c.data.PayWho != nil:
+			return s.waPayWhoReply(ctx, c, text, cmd)
+		}
+	}
 	if c.state != stateIdle && (cmd == "yes" || cmd == "no") {
 		// Something of a business's left waiting: let go.
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
@@ -289,6 +309,12 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 		if done, err := s.youPaysChatWords(ctx, c, text); done || err != nil {
 			return err
 		}
+	}
+	// The model reads the message first, as in a business's chat
+	// (chat_understand.go), with what You can do: a command in its own
+	// shape is read by the commands below without it.
+	if done, err := s.waUnderstandFirst(ctx, c, text); done || err != nil {
+		return err
 	}
 	// The person's saved things and Smartos.
 	handlers := []func(context.Context, *chat, string) (bool, error){
@@ -329,6 +355,14 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 		return s.waLanguage(ctx, c, strings.TrimSpace(m.Arg))
 	}
 	c.unread = true
+	// The model's own words for what it could not help with (a business's
+	// work asked here), with the topics, as in a business's chat.
+	if c.modelCannot != "" && c.state == stateIdle {
+		if err := c.say(ctx, s, whatsapp.SafeText(c.modelCannot)); err != nil {
+			return err
+		}
+		return s.sayMenu(ctx, c, chatMenuMsg{Line: c.t("menu.here_help")})
+	}
 	// A topic its words point to ("how do I pay?"), as its menu.
 	if t, ok := s.topicByWords(ctx, c, text); ok && len(s.actionsOf(ctx, c, t.ID)) > 0 {
 		return s.sayMenu(ctx, c, chatMenuMsg{Topic: t.ID, Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(t), t.Name))})

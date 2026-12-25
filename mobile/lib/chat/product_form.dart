@@ -33,6 +33,7 @@ import 'composer.dart' show Pickers;
 import 'sizes_forms.dart';
 import 'stock_items.dart' show CountedByRow;
 import 'made_daily.dart' show HowItIsSold;
+import 'option_groups.dart';
 import 'tags.dart' show quantity;
 import 'tools.dart' show tileLetters;
 import 'words.dart' show naira, toneOf;
@@ -391,8 +392,8 @@ class _Way extends StatelessWidget {
 /// photos.ts sendPhoto: a photo to a catalogue row, added to its photos
 /// ([add]) else as its main one; a file as it is, a link for Taskiem to
 /// fetch.
-Future<void> sendPhoto(Transport t, String row, PhotoPick p, {required bool add}) async {
-  final path = '/v1/storefront/catalogue/rows/${Uri.encodeComponent(row)}/photo${add ? '?add=1' : ''}';
+Future<void> sendPhoto(Transport t, String row, PhotoPick p, {required bool add, String? base}) async {
+  final path = '${base ?? '/v1/storefront/catalogue/rows/${Uri.encodeComponent(row)}/photo'}${add ? '?add=1' : ''}';
   if (p.url != null) {
     await t.send('POST', path, body: {'url': p.url!.trim()});
   } else {
@@ -404,12 +405,12 @@ String _why(Object e) => e is ApiError ? e.message : (e is Offline ? 'You’re o
 
 /// ProductPhotos.tsx sendAll: one after another; those that did not go,
 /// each with why.
-Future<List<({PhotoPick pick, String why})>> sendAll(Transport t, String row, List<PhotoPick> picks, int have, {VoidCallback? onSent}) async {
+Future<List<({PhotoPick pick, String why})>> sendAll(Transport t, String row, List<PhotoPick> picks, int have, {VoidCallback? onSent, String? base}) async {
   final failed = <({PhotoPick pick, String why})>[];
   var n = have;
   for (final p in picks) {
     try {
-      await sendPhoto(t, row, p, add: n > 0);
+      await sendPhoto(t, row, p, add: n > 0, base: base);
       n++;
       onSent?.call();
     } on Object catch (e) {
@@ -530,14 +531,27 @@ class _PhotoLink extends StatelessWidget {
 }
 
 /// ProductPhotos.tsx: a product's photos, each with Make main and Remove,
-/// and the ways to add one; changing them needs storefront.manage.
+/// and the ways to add one; changing them needs storefront.manage. A
+/// page's item (shopping plan P7) gives its own [path] and [read]: its
+/// photos are its list's, not the catalogue's.
 class ProductPhotos extends StatefulWidget {
-  const ProductPhotos({super.key, required this.auth, required this.row, required this.name, required this.canEdit, required this.pickers});
+  const ProductPhotos({super.key, required this.auth, required this.row, required this.name, required this.canEdit, required this.pickers, this.path, this.read, this.onChanged});
   final Auth auth;
   final String row;
   final String name;
   final bool canEdit;
   final Pickers pickers;
+
+  /// Where its photos are sent, changed and removed; the catalogue row's
+  /// when null.
+  final String? path;
+
+  /// Reads the item as it is now (its photo, gallery and photo_ids); the
+  /// catalogue's when null.
+  final Future<Map<String, dynamic>?> Function()? read;
+
+  /// Told once its photos changed.
+  final VoidCallback? onChanged;
 
   @override
   State<ProductPhotos> createState() => _ProductPhotosState();
@@ -551,7 +565,7 @@ class _ProductPhotosState extends State<ProductPhotos> {
   String? _error;
 
   Transport get _t => widget.auth.transport;
-  String get _path => '/v1/storefront/catalogue/rows/${Uri.encodeComponent(widget.row)}/photo';
+  String get _path => widget.path ?? '/v1/storefront/catalogue/rows/${Uri.encodeComponent(widget.row)}/photo';
 
   @override
   void initState() {
@@ -561,6 +575,11 @@ class _ProductPhotosState extends State<ProductPhotos> {
 
   Future<void> _load() async {
     try {
+      if (widget.read != null) {
+        _item = await widget.read!();
+        if (mounted) setState(() => _read = true);
+        return;
+      }
       final r = await _t.send('GET', '/v1/storefront/catalogue') as Map<String, dynamic>;
       _item = _maps(r['items']).where((x) => x['id'] == widget.row).firstOrNull;
     } on Object {
@@ -571,12 +590,15 @@ class _ProductPhotosState extends State<ProductPhotos> {
 
   /// What the page shows changes with the photos: read again.
   Future<void> _refresh() async {
-    try {
-      await _t.send('POST', '/v1/storefront/catalogue/refresh', body: const {});
-    } on Object {
-      // Read as it is.
+    if (widget.read == null) {
+      try {
+        await _t.send('POST', '/v1/storefront/catalogue/refresh', body: const {});
+      } on Object {
+        // Read as it is.
+      }
     }
     await _load();
+    widget.onChanged?.call();
   }
 
   List<String> get _ids => ((_item?['photo_ids'] as List?) ?? const []).whereType<String>().toList();
@@ -592,6 +614,7 @@ class _ProductPhotosState extends State<ProductPhotos> {
       widget.row,
       picks,
       _ids.length,
+      base: widget.path,
       onSent: () {
         if (mounted) setState(() => _sending = (done: _sending!.done + 1, of: _sending!.of));
       },
@@ -820,6 +843,12 @@ class _ProductFormState extends State<ProductForm> {
   late int? _countWas = _int(_it['stock']);
   late bool _shown = _it['available'] == true;
 
+  /// Its groups of choices (a size, extras; shopping plan P7), as read, to
+  /// send them only once changed.
+  late final List<OptionGroupForm> _groups = OptionGroupForm.of(_it['options']);
+  late final String _groupsWas = jsonEncode(optionsRequest(_groups));
+  bool get _groupsChanged => jsonEncode(optionsRequest(_groups)) != _groupsWas;
+
   List<Map<String, dynamic>>? _lists;
   List<Map<String, dynamic>>? _linked;
   Map<String, dynamic>? _floors;
@@ -876,6 +905,9 @@ class _ProductFormState extends State<ProductForm> {
     for (final c in [_name, _price, _category, _tradePrice, _floor]) {
       c.dispose();
     }
+    for (final g in _groups) {
+      g.dispose();
+    }
     super.dispose();
   }
 
@@ -899,6 +931,7 @@ class _ProductFormState extends State<ProductForm> {
     if (name.isNotEmpty && name != _it['name']) change['name'] = name;
     if (_shown != (_it['available'] == true)) change['available'] = _shown;
     if (_category.text.trim() != (_it['category'] as String? ?? '')) change['category'] = _category.text.trim();
+    if (_groupsChanged) change['options'] = optionsRequest(_groups);
     String? shopNote;
     if (change.isNotEmpty) {
       final r = await _t.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(_id)}', body: change);
@@ -963,6 +996,7 @@ class _ProductFormState extends State<ProductForm> {
       onCancel: widget.onCancel,
       ready:
           _name.text.trim().isNotEmpty &&
+          (!_groupsChanged || optionsProblem(_groups) == null) &&
           (_price.text.trim().isEmpty || kobo != null) &&
           (_tradePrice.text.trim().isEmpty || tradeKobo != null) &&
           floorKobo != null,
@@ -1138,6 +1172,15 @@ class _ProductFormState extends State<ProductForm> {
         ),
         CategoryField(transport: _t, controller: _category),
         ]),
+        // Its choices to pick when ordering (shopping plan P7): a size, or
+        // extras that add to the price; the shop's page asks them.
+        if (widget.canEdit && _it['material'] != true) ...[
+          OptionGroupsEditor(groups: _groups, onChanged: () => setState(() {})),
+          if (_groupsChanged && optionsProblem(_groups) != null)
+            Semantics(liveRegion: true, child: Text(optionsProblem(_groups)!, style: tkText(size: 14, lineHeight: 1.4, color: t.danger))),
+        ],
+        // Seen, not changed, by one who may not change them.
+        if (!widget.canEdit && _it['material'] != true) OptionGroupsView(groups: _groups),
         if (chosen != null)
           // `.tk-share-note`: dashed, on the green tone.
           Container(

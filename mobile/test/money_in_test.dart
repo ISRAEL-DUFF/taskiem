@@ -79,6 +79,8 @@ Future<void> settle(WidgetTester t) async {
   List<String> permissions = const ['invoice.read', 'invoice.manage'],
   http.Response Function(http.Request req)? answer,
   bool explained = true,
+  Map<String, dynamic> summary = const {},
+  Map<String, Object>? twice,
 }) {
   final f = Fixture('chats');
   final sent = <String>[];
@@ -89,11 +91,11 @@ Future<void> settle(WidgetTester t) async {
         sent.add('GET $p ${req.url.query}');
         return switch (p) {
           '/v1/money/suggestions' => _ok({'suggestions': [moneyInSuggestion()]}),
-          '/v1/money/unmatched' => _ok(moneyInUnmatched()),
+          '/v1/money/unmatched' => _ok({...moneyInUnmatched(), 'counted_twice': ?twice}),
           '/v1/invoices' => _ok({'invoices': <Object>[]}),
           '/v1/money/reasons' => _ok(moneyInReasons),
           '/v1/money/entries/E3' => _ok(moneyInTransaction(explained: explained)),
-          '/v1/money/summary' => _ok(moneyInSummary(_base)),
+          '/v1/money/summary' => _ok({...moneyInSummary(_base), ...summary}),
           '/v1/money/spending' => _ok({'labels': <Object>[], 'total_kobo': 0}),
           '/v1/money/entries' => _ok({
             'entries': [
@@ -143,12 +145,14 @@ Future<({Auth auth, List<String> sent})> open(
   http.Response Function(http.Request req)? answer,
   bool explained = true,
   double height = 3200,
+  Map<String, dynamic> summary = const {},
+  Map<String, Object>? twice,
 }) async {
   await t.pumpWidget(const SizedBox());
   t.view.physicalSize = Size(390, height);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  final s = signIn(permissions: permissions, answer: answer, explained: explained);
+  final s = signIn(permissions: permissions, answer: answer, explained: explained, summary: summary, twice: twice);
   await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: home(s.auth)));
   await settle(t);
   return s;
@@ -173,7 +177,9 @@ void main() {
     final r = reasonsFrom(moneyInReasons);
     expect(r.reasons.first.label, 'Owner’s money', reason: 'the server’s apostrophe, as the app writes it');
     expect(r.words.map((w) => w.words), ['POS settlement', 'Money back from a supplier'], reason: 'most used first, as the server gives them');
-    expect(reasonsFrom(const {}).reasons, moneyReasons);
+    expect(reasonsFrom(const {}).reasons, offeredReasons);
+    expect(offeredReasons.map((r) => r.reason), isNot(contains('settlement')), reason: 'only when the server offers it');
+    expect(reasonLabel('settlement'), 'A payout of our sales');
     String refusal(String code) => explainRefusal(ApiError(409, {'error': 'x', 'code': code}));
     expect(refusal('nothing_left'), 'Nothing is left of this payment to explain: it is already matched or explained.');
     expect(refusal('reversed'), 'This money went back or failed, so there is nothing to explain.');
@@ -374,7 +380,7 @@ void main() {
     expect(s.sent, isNotEmpty);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: InvoiceMatchPage(auth: auth)));
     await settle(t);
-    await t.tap(find.text('Split across the customer’s invoices'));
+    await t.tap(find.text('Split it'));
     await settle(t);
     expect(find.text('₦10,000 not counted towards these invoices.'), findsOneWidget);
     await tapRow(t, 'The rest is not for an invoice (₦10,000)');
@@ -429,7 +435,7 @@ void main() {
     expect(s.sent, isNotEmpty);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: InvoiceMatchPage(auth: auth)));
     await settle(t);
-    await t.tap(find.text('Match to another invoice').last);
+    await t.tap(find.text('Another invoice').last);
     await settle(t);
     await t.ensureVisible(find.textContaining('Split by hand across several…'));
     await t.tap(find.textContaining('Split by hand across several…'));
@@ -521,6 +527,59 @@ void main() {
     final f = const TxFilter().copy(matched: 'explained', reason: 'other');
     expect(f.chipsAt(_now), [('matched', 'Not for an invoice'), ('reason', 'Other')]);
     expect(f.without('reason').reason, '');
+  });
+
+  testWidgets('reconciliation R0: payouts and cash given out stand apart; a terminal is named', (t) async {
+    final s = await open(
+      t,
+      (a) => MoneyPage(auth: a, now: () => _now),
+      summary: {
+        'payouts_kobo': 11940000,
+        'withdrawn_kobo': 2000000,
+        'terminals': [
+          {'channel': 'moniepoint_pos/shop', 'terminal': 'P260302358597', 'sales_kobo': 7000000, 'sales': 2, 'withdrawn_kobo': 0, 'withdrawals': 0, 'fees_kobo': 35000},
+          {'channel': 'moniepoint_pos/shop', 'terminal': 'P260302358611', 'name': 'Counter 2', 'sales_kobo': 3000000, 'sales': 1, 'withdrawn_kobo': 2000000, 'withdrawals': 1, 'fees_kobo': 25000},
+        ],
+      },
+    );
+    await settle(t);
+    expect(find.text('Moved, not money in'), findsOneWidget);
+    expect(find.text('₦119,400'), findsOneWidget);
+    expect(find.text('1 sale · ₦20,000 given out'), findsOneWidget);
+    await t.ensureVisible(find.text('Moved, not money in'));
+    await t.pump();
+    await looks(t, 'money-moved-terminals');
+    await t.tap(find.text('P260302358597'));
+    await settle(t);
+    await t.enterText(find.byType(EditableText).last, ' Counter 1 ');
+    await t.pump();
+    await looks(t, 'money-name-terminal');
+    await t.tap(find.text('Save'));
+    await settle(t);
+    expect(posts(s.sent).single, 'PUT /v1/money/terminals {"channel":"moniepoint_pos/shop","terminal":"P260302358597","name":"Counter 1"}');
+    await t.tap(find.text('Payouts of your sales'));
+    await settle(t);
+    expect(s.sent.where((x) => x.startsWith('GET /v1/money/entries ')).last, contains('reason=settlement'));
+  });
+
+  testWidgets('reconciliation R0: Money leads to To match, which asks once about payouts counted twice', (t) async {
+    final twice = <String, Object>{'count': 2, 'amount_kobo': 11940000, 'words': ['POS settlement']};
+    var s = await open(t, (a) => MoneyPage(auth: a, now: () => _now), twice: twice);
+    await settle(t);
+    await t.tap(find.text('Counted twice?'));
+    await settle(t);
+    expect(find.text('Yes, count it once'), findsOneWidget);
+    s = await open(t, (a) => InvoiceMatchPage(auth: a), twice: twice);
+    expect(find.text('Counted twice?'), findsOneWidget);
+    expect(find.text('“POS settlement”'), findsOneWidget);
+    await looks(t, 'money-counted-twice');
+    await t.tap(find.text('Yes, count it once'));
+    await settle(t);
+    expect(posts(s.sent).single, 'POST /v1/money/settlements/review {"payouts":true}');
+    expect(find.text('₦119,400 is no longer counted twice.'), findsOneWidget);
+    s = await open(t, (a) => InvoiceMatchPage(auth: a), twice: twice, permissions: const ['invoice.read']);
+    expect(find.text('Counted twice?'), findsOneWidget);
+    expect(find.text('Yes, count it once'), findsNothing);
   });
 
   testWidgets('Money in by kind: Income, each kind opening Transactions narrowed, Not explained yet To match', (t) async {

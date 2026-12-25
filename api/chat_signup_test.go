@@ -247,7 +247,7 @@ func TestChatSignupWorkflowsOnWhatsApp(t *testing.T) {
 		t.Errorf("kind and areas: %s", got)
 	}
 	var rows int
-	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM business_areas WHERE tenant_id = $1`, tenant).Scan(&rows); err != nil || rows != 5 {
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM business_areas WHERE tenant_id = $1`, tenant).Scan(&rows); err != nil || rows != 6 {
 		t.Errorf("every area a row: %d %v", rows, err)
 	}
 	// Never asked to be found.

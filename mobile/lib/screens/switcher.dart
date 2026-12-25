@@ -6,6 +6,8 @@
 // the person's email, or their password; never the PIN, which pays and
 // approves only). Single sign-on is the web's.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -18,6 +20,7 @@ import '../kit/mobile.dart';
 import '../theme/look.dart';
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
+import '../voice/voice_sign_out.dart' show switchAsking;
 import 'second_proof.dart';
 
 /// What a lock asks, in a few words under the business's name.
@@ -133,15 +136,22 @@ class _SwitcherSheetState extends State<SwitcherSheet> {
     final auth = widget.auth;
     if (b == null) {
       if (auth.personal) return Navigator.of(context).pop();
-      _run(auth.switchToYou);
+      unawaited(() async {
+        if (!await switchAsking(context, auth) || !mounted) return;
+        _run(auth.switchToYou);
+      }());
       return;
     }
     if (b.current == true) return Navigator.of(context).pop();
-    setState(() {
-      _to = b;
-      _need = null;
-    });
-    _run(() => auth.switchTo(b.id));
+    unawaited(() async {
+      // Recordings of this business waiting on the phone: asked first.
+      if (!await switchAsking(context, auth) || !mounted) return;
+      setState(() {
+        _to = b;
+        _need = null;
+      });
+      _run(() => auth.switchTo(b.id));
+    }());
   }
 
   /// A business that opens only with a passkey: signing in with the one

@@ -145,7 +145,7 @@ void main() {
     await t.tap(find.text('Scan the code'));
     await settle(t);
     expect(camera.opened, greaterThan(0));
-    expect(find.textContaining('Why: the label on the parcel'), findsOneWidget);
+    expect(find.textContaining('The label on the parcel'), findsOneWidget);
     await looks(t, 'scan-sheet');
     // A barcode this question does not take is said so, not taken.
     camera.show(const ScannedCode('6151100093217', 'ean_13'));
@@ -158,7 +158,7 @@ void main() {
 
     await t.tap(find.text('Sign on the screen'));
     await settle(t);
-    expect(find.textContaining('Why: the customer signs'), findsOneWidget);
+    expect(find.textContaining('The customer signs'), findsOneWidget);
     await signPad(t);
     await t.enterText(find.byType(EditableText).first, 'Ngozi Eze');
     await settle(t);

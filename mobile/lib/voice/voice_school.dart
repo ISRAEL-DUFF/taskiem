@@ -14,9 +14,10 @@ import '../kit/mobile.dart';
 import '../kit/page.dart';
 import '../school/results_pages.dart' show ClassResultsPage, ResultsPage;
 import '../school/school_chasing.dart' show DebtorsPage;
+import '../school/school_clearance.dart' show ClearancePage;
 import '../school/school_money.dart' show PaymentsPage;
 import '../school/school_words.dart';
-import '../school/students_page.dart' show StudentPage;
+import '../school/students_page.dart' show StudentPage, StudentsPage;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'voice_command.dart' show VoiceCommandPage;
@@ -33,6 +34,8 @@ Widget? voiceSchoolPage(Auth auth, String see, String query, {String said = ''})
     return null;
   }
   return switch (see) {
+    'school_students' => StudentsPage(auth: auth, classId: q['class'] ?? ''),
+    'school_clearance' => ClearancePage(auth: auth, classId: q['class'] ?? ''),
     'school_debtors' => DebtorsPage(auth: auth, klass: q['class'] ?? '', level: q['level'] ?? ''),
     'school_student' when (q['id'] ?? '').isNotEmpty => StudentPage(auth: auth, id: q['id']!),
     'school_payments' => PaymentsPage(auth: auth),
@@ -45,6 +48,8 @@ Widget? voiceSchoolPage(Auth auth, String see, String query, {String said = ''})
 /// The button to a school answer's page, when the answer says none.
 String voiceSchoolSeeWords(String see) => switch (see) {
   'school_debtors' => 'See them in Debtors',
+  'school_students' => 'See the students',
+  'school_clearance' => 'See Clearance',
   'school_student' => 'See the student',
   'school_payments' => 'See Payments and cash',
   'school_results' => 'See Results',
@@ -57,7 +62,7 @@ bool voiceIsSchoolReminder(VoiceCommand c) => c.j['reminder'] is Map || (c.j['ac
 /// The reminder as the server reads it back (`reminder` on the command):
 /// who it goes to, the guardian and how, the children and what they owe,
 /// and the message as it will go.
-typedef VoiceReminder = ({String to, String guardian, String via, List<({String name, String klass})> children, int owedKobo, String message});
+typedef VoiceReminder = ({String to, String guardian, String via, List<({String name, String klass})> children, int owedKobo, int families, String message});
 
 VoiceReminder voiceReminderOf(VoiceCommand c) {
   final r = mapOf(c.j['reminder']) ?? const <String, dynamic>{};
@@ -68,6 +73,7 @@ VoiceReminder voiceReminderOf(VoiceCommand c) {
     via: str(g?['via']),
     children: [for (final s in maps(r['students'])) (name: str(s['name']), klass: str(s['class']))],
     owedKobo: kobo(r['owed_kobo']),
+    families: kobo(r['families']),
     message: str(r['message']).isNotEmpty ? str(r['message']) : c.line,
   );
 }
@@ -87,6 +93,9 @@ class VoiceReminderBody extends StatelessWidget {
     final look = TkLook.of(context);
     final r = voiceReminderOf(command);
     final kids = r.children;
+    final many = r.families > 1;
+    // A whole class's or school's: the first few, and how many more.
+    final named = [for (final k in kids.take(6)) [k.name.split(' ').first, k.klass].where((x) => x.isNotEmpty).join(' '), if (kids.length > 6) 'and ${kids.length - 6} more'];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -95,7 +104,9 @@ class VoiceReminderBody extends StatelessWidget {
             title: r.to.isEmpty ? 'To' : 'To ${r.to}',
             inset: 56,
             children: [
-              if (r.guardian.isNotEmpty)
+              if (many)
+                TkListRow(title: '${r.families} families', sub: 'Each gets its own message', icon: 'b-person', square: look.violet, chevron: false)
+              else if (r.guardian.isNotEmpty)
                 TkListRow(
                   title: r.guardian,
                   sub: [if (r.via.isNotEmpty) 'by ${r.via}', 'the family’s guardian'].join(' · '),
@@ -106,7 +117,8 @@ class VoiceReminderBody extends StatelessWidget {
               if (kids.isNotEmpty)
                 TkListRow(
                   title: kids.length == 1 ? kids.first.name : voiceChildrenWords(kids.length),
-                  sub: kids.length == 1 ? kids.first.klass : [for (final k in kids) [k.name.split(' ').first, k.klass].where((x) => x.isNotEmpty).join(' ')].join(' · '),
+                  sub: kids.length == 1 ? kids.first.klass : named.join(' · '),
+                  subLines: 3,
                   icon: 'b-school',
                   square: look.blue,
                   chevron: false,
@@ -118,7 +130,7 @@ class VoiceReminderBody extends StatelessWidget {
           const SizedBox(height: 18),
           Padding(
             padding: const EdgeInsets.only(left: 4, bottom: 6),
-            child: Text('The message', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
+            child: Text(many && r.guardian.isNotEmpty ? 'The message to ${r.guardian}' : 'The message', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
           ),
           Container(
             padding: const EdgeInsets.all(14),

@@ -15,6 +15,10 @@ import {
   cardFigure,
   cardKicker,
   changeBasket,
+  firstPicks,
+  lineKey,
+  pickLimit,
+  picked,
   chatAboutWords,
   chatPreview,
   closedNote,
@@ -122,6 +126,29 @@ describe("a person's chats with businesses", () => {
     expect(b.map((l) => l.item_id)).toEqual(["s"]);
     expect(itemsWords(b)).toBe("1 item");
     expect(changeBasket([], rice, -1)).toEqual([]);
+  });
+
+  it("keeps the same item with other choices apart, and sends the picks (PR 307)", () => {
+    const size = { name: "Size", choices: [{ name: "Regular" }, { name: "Large", price_kobo: 100_000 }] };
+    const extras = { name: "Extras", any: true, most: 2, choices: [{ name: "Plantain", price_kobo: 30_000 }, { name: "Egg", price_kobo: 20_000 }, { name: "Chicken" }] };
+    const opts = [size, extras];
+    expect(firstPicks(opts)).toEqual([[0], []]);
+    expect(pickLimit(extras)).toBe(2);
+    expect(pickLimit(size)).toBe(1);
+    expect(picked(opts, [[1], [0, 1]])).toEqual({ add: 150_000, words: "Large, Plantain, Egg" });
+    const large = { item_id: "j", name: "Jollof (Large)", price_kobo: 550_000, options: [[1], []] };
+    const plain = { item_id: "j", name: "Jollof (Regular)", price_kobo: 450_000, options: [[0], []] };
+    let b = changeBasket([], large, 1);
+    b = changeBasket(b, plain, 2);
+    b = changeBasket(b, large, 1);
+    expect(b.map((l) => [lineKey(l), l.quantity])).toEqual([
+      ['j|[[1],[]]', 2],
+      ['j|[[0],[]]', 2],
+    ]);
+    expect(orderLines(b)[0]).toEqual({ item_id: "j", quantity: 2, seen_price_kobo: 550_000, options: [[1], []] });
+    expect(orderLines([{ item_id: "r", name: "Rice", price_kobo: 1, quantity: 1 }])[0]).toEqual({ item_id: "r", quantity: 1, seen_price_kobo: 1 });
+    expect(plainItem({ id: "j", name: "Jollof", available: true, options: opts })).toBe(false);
+    expect(plainItem({ id: "r", name: "Rice", available: true })).toBe(true);
   });
 
   it("names sizes and how few are left", () => {

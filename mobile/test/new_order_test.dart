@@ -70,6 +70,10 @@ class _Shop {
   Map<String, dynamic>? read;
   List<Map<String, dynamic>> asked = const [];
 
+  /// More items, for a test of its own (a dish with choices).
+  List<Map<String, dynamic>> extra = [];
+  List<Map<String, dynamic>> get all => [...items, ...extra];
+
   static const items = [
     {'id': 'eggs', 'name': 'Eggs, crate of 30', 'price_kobo': 420000},
     {'id': 'rice', 'name': 'Rice 50kg bag', 'price_kobo': 7200000},
@@ -166,7 +170,7 @@ class _Shop {
           ],
           'zones': [],
           'pay_page': true,
-          'items': items,
+          'items': all,
           if (shops.isNotEmpty) 'pickup_places': shops,
         });
       case ('PUT', '/v1/order-drafts/OD1'):
@@ -188,8 +192,29 @@ class _Shop {
         }
         switch (b['op']) {
           case 'add':
-            final it = items.firstWhere((x) => x['id'] == b['item_id']);
-            lines.add(line({'item_id': it['id'], 'name': it['name'], 'price_kobo': it['price_kobo'], 'quantity': b['quantity']}));
+            final it = all.firstWhere((x) => x['id'] == b['item_id']);
+            // Its choices priced in, as the server does (read.Pick).
+            final groups = (it['options'] as List?) ?? const [];
+            final picks = (b['options'] as List?)?.map((g) => (g as List).cast<int>()).toList();
+            var add = 0;
+            final opts = <Map<String, dynamic>>[];
+            for (final (gi, g) in groups.indexed) {
+              final m = g as Map;
+              final p = picks != null && gi < picks.length ? picks[gi] : (m['any'] == true ? <int>[] : [0]);
+              for (final i in p) {
+                final c = (m['choices'] as List)[i] as Map;
+                add += (c['price_kobo'] as int?) ?? 0;
+                opts.add({'name': m['name'], 'choice': c['name'], 'price_kobo': (c['price_kobo'] as int?) ?? 0});
+              }
+            }
+            lines.add(line({
+              'item_id': it['id'],
+              'name': it['name'],
+              'price_kobo': it['price_kobo'] == null ? null : (it['price_kobo'] as int) + add,
+              'quantity': b['quantity'],
+              'picks': ?picks,
+              if (opts.isNotEmpty) 'options': opts,
+            }));
           case 'own':
             lines.add(line({'name': b['name'], 'price_kobo': b['price_kobo'], 'quantity': b['quantity'] ?? 1, 'own': true}));
           case 'quantity':
@@ -470,6 +495,57 @@ void main() {
       'PUT /v1/order-drafts/OD1 {"delivery_kobo":250000,"op":"details"}',
     ]));
     expect(shop.changes.where((s) => s.startsWith('POST')).toList(), ['POST /v1/customer-chats/C1/orders ']);
+  });
+
+  testWidgets('a dish with choices (PR 307): Add opens its choices; each set its own line, priced with them', (t) async {
+    final shop = _Shop()
+      ..extra = [
+        {
+          'id': 'jollof',
+          'name': 'Party jollof',
+          'price_kobo': 450000,
+          'options': [
+            {
+              'name': 'Size',
+              'choices': [
+                {'name': 'Regular'},
+                {'name': 'Large', 'price_kobo': 100000},
+              ],
+            },
+            {
+              'name': 'Extras',
+              'any': true,
+              'most': 2,
+              'choices': [
+                {'name': 'Plantain', 'price_kobo': 30000},
+                {'name': 'Egg', 'price_kobo': 20000},
+              ],
+            },
+          ],
+        },
+      ];
+    await openOrder(t, with_: shop);
+    await tap(t, find.bySemanticsLabel('Add Party jollof: pick its choices'));
+    expect(find.text('Add · ₦4,500'), findsOneWidget, reason: 'its first size, no extras');
+    await tap(t, find.bySemanticsLabel('Large · +₦1,000'));
+    await tap(t, find.bySemanticsLabel('Plantain · +₦300'));
+    expect(find.text('Add · ₦5,800'), findsOneWidget);
+    await looks(t, 'new-order-choices');
+    await tap(t, find.text('Add · ₦5,800'));
+    expect(find.text('Party jollof (Large, Plantain)'), findsOneWidget);
+    expect(shop.changes.last, 'PUT /v1/order-drafts/OD1 {"item_id":"jollof","op":"add","options":[[1],[0]],"quantity":1}');
+    // The same choices again: one more of that line.
+    await tap(t, find.bySemanticsLabel('Add Party jollof: pick its choices'));
+    await tap(t, find.bySemanticsLabel('Large · +₦1,000'));
+    await tap(t, find.bySemanticsLabel('Plantain · +₦300'));
+    await tap(t, find.text('Add · ₦5,800'));
+    expect(shop.changes.last, 'PUT /v1/order-drafts/OD1 {"line":0,"op":"quantity","quantity":2}');
+    // Others: another line.
+    await tap(t, find.bySemanticsLabel('Add Party jollof: pick its choices'));
+    await tap(t, find.text('Add · ₦4,500'));
+    expect(find.text('Party jollof (Regular)'), findsOneWidget);
+    expect(shop.changes.last, 'PUT /v1/order-drafts/OD1 {"item_id":"jollof","op":"add","options":[[0],[]],"quantity":1}');
+    expect(find.text('₦16,100'), findsOneWidget, reason: '2 × ₦5,800 + ₦4,500');
   });
 
   testWidgets('a line of their own: its name and price, put on the order', (t) async {
@@ -795,6 +871,7 @@ void main() {
     final shop = await openOrder(t);
     expect(find.text('₦800 · 3 left'), findsOneWidget);
     expect(find.text('₦5,000 · None left'), findsOneWidget);
+    await t.scrollUntilVisible(find.bySemanticsLabel('Add Palm oil'), 120, scrollable: find.byType(Scrollable).first);
     await tap(t, find.bySemanticsLabel('Add Palm oil'));
     expect(shop.lines, isEmpty, reason: 'none left');
     await tap(t, find.bySemanticsLabel('Add Zobo'));

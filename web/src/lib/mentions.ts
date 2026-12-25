@@ -160,6 +160,20 @@ export function mentionQuery(text: string, caret: number): MentionQuery | null {
   return null;
 }
 
+/** The words after a name picked before ("@ade for groceries" once ade was
+ * picked): the message going on, not a search. The name itself changed
+ * ("@ad") is one again. */
+export function alreadyPicked(q: MentionQuery, names: Iterable<string>): boolean {
+  if (q.mark === "/") return false;
+  const said = q.query.toLowerCase();
+  return [...names].some((n) => said.startsWith(`${n.toLowerCase()} `));
+}
+
+/** Two words or more after "@" that nothing offered has (the Taskiem row,
+ * always offered, aside): the message ran on past a name typed by hand. */
+export const ranPast = (q: MentionQuery, groups: SuggestionGroup[]): boolean =>
+  q.mark === "@" && /\S\s+\S/.test(q.query) && groups.every((g) => g.items.every((s) => s.kind === "taskiem"));
+
 /** Whether a word of the text starts with q. */
 const wordStarts = (text: string, q: string) =>
   text.startsWith(q) || text.split(/\s+/).some((w) => w.startsWith(q));

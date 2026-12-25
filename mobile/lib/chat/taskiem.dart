@@ -26,6 +26,7 @@ import '../kit/kit.dart';
 import '../kit/modal.dart';
 import '../kit/polling.dart' show Polling;
 import '../theme/theme.dart';
+import '../theme/look.dart' show TkLook;
 import 'alerts.dart';
 import 'attachments.dart';
 import 'cards.dart';
@@ -55,7 +56,7 @@ import 'bills.dart' show buyBills;
 import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
 import 'money_in_card.dart' show MatchedData, MatchedMessage, MoneyInChatCard, MoneyInData;
-import 'owing.dart' show DebtPaidChatCard, DebtPaidData, DebtorsCardData, DebtorsChatCard, owingChanged;
+import 'owing.dart' show DebtPaidChatCard, DebtPaidData, DebtorsCardData, DebtorsChatCard, WhoOwesPage, owingChanged;
 import 'payments_page.dart' show SentPaymentsPage;
 import 'approval_card.dart' show ApprovalChatCard;
 import 'diary_fold.dart';
@@ -64,6 +65,7 @@ import 'payroll_links.dart' show payrollPageOf;
 import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
 import 'expense_card.dart' show ExpenseCardData, ExpenseChatCard, SpendingChartData, SpendingChatCard;
 import 'money_week_card.dart' show MoneyWeekChatCard, MoneyWeekData;
+import 'order_pickers.dart' show OrdersDo, OrdersPickPage;
 import 'page_order_card.dart' show PageOrderCardData, PageOrderChatCard;
 import 'order_day_card.dart' show OrderDayChatCard, OrderDayData, OrdersToday, OrdersTodayBar, ordersTodayEvery;
 import 'leak_card.dart' show LeakCardData, LeakChatCard;
@@ -75,7 +77,11 @@ import 'pages_page.dart' show PagesPage, openPage;
 import 'recipes.dart' show openRecipes;
 import 'saved_accounts.dart' show SavedAccountsPage;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
-import 'purchases_page.dart' show openPurchase;
+import 'price_lists_page.dart' show PriceListsPage;
+import 'purchases_page.dart' show SuppliersPage, openPurchase;
+import 'riders_page.dart' show RidersPage;
+import 'stock_page.dart' show StockPage;
+import 'table_tool.dart' show TablesPage;
 import 'order_sheet.dart' show OrderStart, showOrderSheet;
 import 'stock_card.dart' show LowStockCard, ReorderAnswer, lowStockOf, reorderOf;
 import 'team_pages.dart' show StaffPage, TasksPage, openTasks;
@@ -92,6 +98,7 @@ import '../school/school_chasing.dart' show DebtorsPage;
 import '../school/school_clearance.dart' show ClearancePage;
 import '../school/school_money.dart' show PaymentsPage;
 import '../school/students_page.dart' show StudentsPage;
+import '../voice/voice_settings.dart' show VoiceSettingsPage;
 
 /// TaskiemChat.tsx EVERY_MS: what is newer, every 5 seconds (20 with the
 /// stream connected).
@@ -492,9 +499,9 @@ class TaskiemData extends ChangeNotifier {
 
   /// A voice note or a photo: read as one sent on WhatsApp.
   Future<void> sendFile(PickedFile f, String caption) async {
-    if (chats.auth.isYou) {
-      // Not read in the Taskiem chat on You yet (personal-money.md, phase 2).
-      error = 'Photos and voice notes are not read here yet. Write it instead.';
+    if (chats.auth.isYou && !f.voice) {
+      // On You a voice note is read (23 December 2026); a photo is not.
+      error = 'Photos are not read here. Write it instead.';
       _changed();
       return;
     }
@@ -588,6 +595,11 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     }
     unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => StorefrontOrdersPage(auth: widget.data.chats.auth))));
   }
+
+  /// "1 needs a rider": the orders waiting for one, each given from here.
+  void _openNeedRider() => unawaited(
+    Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => OrdersPickPage(auth: widget.data.chats.auth, does: OrdersDo.give))).then((_) => _today.read()),
+  );
 
   // TaskiemChat.tsx: with chat tools "@" tags things and businesses in
   // groups and finds businesses not yet linked; Taskiem is who is being
@@ -969,7 +981,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                     )),
                   ),
                 ),
-                OrdersTodayBar(today: _today, onOpen: _openOrders),
+                OrdersTodayBar(today: _today, onOpen: _openOrders, onRider: _openNeedRider),
                 Expanded(child: _thread(context, d)),
                 _tags.plain(),
                 _tags.anchor(context),
@@ -2028,7 +2040,7 @@ class ChartCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(chart.title.toUpperCase(), style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.muted)),
+              Text(chart.title, style: tkText(size: 13, weight: 600, color: t.muted)),
               const SizedBox(height: 4),
               Text(naira(chart.totalKobo), style: tkText(size: 28, weight: 800, letterSpacing: -0.56, color: t.text)),
               if (change != null) ...[const SizedBox(height: 4), Text(change, style: tkText(size: 14, weight: 700, color: down ? t.danger : t.ok))],
@@ -2054,8 +2066,9 @@ class ChartCard extends StatelessWidget {
                                 height: ((heights[i] * 100).round() / 100 * 120).clamp(0.0, 102.0),
                                 decoration: BoxDecoration(
                                   color: i == chart.highlight || chart.highlight < 0
-                                      ? (dark ? t.text : t.brand)
-                                      : cssMix(dark ? t.text : t.brand, const Color(0x00000000), 0.25),
+                                      // The accent: lime in the dark, not white.
+                                      ? (dark ? TkLook.of(context).lime : t.brand)
+                                      : cssMix(dark ? TkLook.of(context).lime : t.brand, const Color(0x00000000), 0.25),
                                   borderRadius: const BorderRadius.vertical(top: Radius.circular(6), bottom: Radius.circular(3)),
                                 ),
                               ),
@@ -2156,6 +2169,18 @@ Widget? appPageOf(Auth auth, String path, {String backLabel = 'Back', ChatLive? 
   '/payments' => SentPaymentsPage(auth: auth, backLabel: backLabel),
   '/pages' => PagesPage(auth: auth, backLabel: backLabel),
   '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),
+  '/tasks' => TasksPage(auth: auth, backLabel: backLabel),
+  '/staff' => StaffPage(auth: auth),
+  '/tables' => TablesPage(auth: auth),
+  '/money/owed' => WhoOwesPage(auth: auth),
+  '/storefront/stock' => StockPage(auth: auth, backLabel: backLabel),
+  '/storefront/suppliers' => SuppliersPage(auth: auth),
+  '/storefront/price-lists' => PriceListsPage(auth: auth),
+  '/storefront/orders' => StorefrontOrdersPage(auth: auth),
+  '/storefront/bookings' => BookingsPage(auth: auth),
+  '/storefront/riders' => RidersPage(auth: auth),
+  '/storefront/deliveries' => DeliveriesPage(auth: auth),
+  '/settings/voice' => VoiceSettingsPage(auth: auth),
   // Payroll's pages (Payroll, Team, Account changes, a run, My pay…).
   _ => payrollPageOf(auth, path, backLabel: backLabel, live: live),
 };

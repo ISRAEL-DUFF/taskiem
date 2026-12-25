@@ -77,6 +77,13 @@ func (d *Dispatch) ConfirmTx(ctx context.Context, tx pgx.Tx, tenant, delivery uu
 	if _, err := tx.Exec(ctx, `UPDATE deliveries SET confirmed_at = COALESCE(confirmed_at, now()), confirmed_by = $3 WHERE tenant_id = $1 AND id = $2`, tenant, delivery, actor); err != nil {
 		return out, err
 	}
+	// What is still to pay of the fee: a rider who keeps their fee from the
+	// cash took it at the door (fee_kept_kobo), and is not paid it again.
+	var kept int64
+	if err := tx.QueryRow(ctx, `SELECT fee_kept_kobo FROM deliveries WHERE tenant_id = $1 AND id = $2`, tenant, delivery).Scan(&kept); err != nil {
+		return out, err
+	}
+	fee := max(x.FeeKobo-kept, 0)
 	// Paid by bank, the cash the rider owes, up to the fee, comes off it.
 	// Handed over in cash, the whole fee was paid and what they owe stands.
 	var owed int64
@@ -85,9 +92,9 @@ func (d *Dispatch) ConfirmTx(ctx context.Context, tx pgx.Tx, tenant, delivery uu
 			tenant, x.RiderID).Scan(&owed); err != nil {
 			return out, err
 		}
-		owed = min(owed, x.FeeKobo)
+		owed = min(owed, fee)
 	}
-	net := x.FeeKobo - owed
+	net := fee - owed
 	payout, batch := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	status := "paid"
 	if how == FeeByBank && net > 0 {
@@ -101,13 +108,13 @@ func (d *Dispatch) ConfirmTx(ctx context.Context, tx pgx.Tx, tenant, delivery uu
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO rider_payouts (id, tenant_id, batch_id, rider_id, deliveries, fees_kobo, owed_kobo, net_kobo, status, how, delivery_id, settled_at)
 		VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, CASE WHEN $8 = 'paid' THEN now() END)`,
-		payout, tenant, batch, x.RiderID, x.FeeKobo, owed, net, status, how, delivery); err != nil {
+		payout, tenant, batch, x.RiderID, fee, owed, net, status, how, delivery); err != nil {
 		return out, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE deliveries SET payout_id = $2 WHERE id = $1`, delivery, payout); err != nil {
 		return out, err
 	}
-	if err := audit(ctx, tx, tenant, "dispatch.confirmed", x.Reference, map[string]any{"by": actor, "rider": x.RiderID, "how": how, "fee_kobo": x.FeeKobo, "owed_kobo": owed, "net_kobo": net}); err != nil {
+	if err := audit(ctx, tx, tenant, "dispatch.confirmed", x.Reference, map[string]any{"by": actor, "rider": x.RiderID, "how": how, "fee_kobo": fee, "fee_kept_kobo": kept, "owed_kobo": owed, "net_kobo": net}); err != nil {
 		return out, err
 	}
 	out.NetKobo = net

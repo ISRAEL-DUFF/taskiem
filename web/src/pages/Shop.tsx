@@ -11,7 +11,18 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { get } from "../api";
 import { Icon } from "../icons";
 import { KitEmpty, KitLoading } from "../kit";
-import { changeBasket, shopPhotosVia, sizeWords, type BasketLine, type ShopItem, type TheirShop } from "../lib/personchat";
+import {
+  changeBasket,
+  firstPicks,
+  lineKey,
+  pickLimit,
+  picked,
+  shopPhotosVia,
+  sizeWords,
+  type BasketLine,
+  type ShopItem,
+  type TheirShop,
+} from "../lib/personchat";
 import { bagChangedWords, categories, fromPrice, keepTo, pricesDiffer, recentItems, savedItems, shownItems, soldOut, toggleSaved, viewedItem } from "../lib/shopkept";
 import { formatPrice } from "../lib/storefront";
 import { inUnits, quantitySteps, type ShopTerms } from "../lib/businessshop";
@@ -171,7 +182,9 @@ export function ShopFrame({
     setView({ at: "item", id });
   };
   const change = (line: Omit<BasketLine, "quantity">, by: number) => putBag(changeBasket(bag, line, by));
-  const qty = (id: string) => bag.find((l) => l.item_id === id)?.quantity ?? 0;
+  // An item's lines together: the same item with other choices is
+  // another line of it.
+  const qty = (id: string) => bag.filter((l) => l.item_id === id).reduce((t, l) => t + l.quantity, 0);
   // − and +: one at a time, unless a supplier's minimum says.
   const stepLine = (line: Omit<BasketLine, "quantity">, dir: 1 | -1) => {
     const now = qty(line.item_id);
@@ -412,12 +425,14 @@ function ShopGrid({
         <ul className="shop-grid" aria-label={`${business}'s items`}>
           {shown.map((it) => {
             const sized = (it.sizes?.length ?? 0) > 0;
+            // Sizes or choices are picked on its page.
+            const picks = sized || (it.options?.length ?? 0) > 0;
             const from = fromPrice(it);
             const price = from === undefined ? "" : sized && pricesDiffer(it) ? `From ${formatPrice(from)}` : formatPrice(from);
             const sold = soldOut(it);
             const few = sized ? undefined : it.few_left;
             const n = sized ? (it.sizes ?? []).reduce((t, z) => t + qty(z.id), 0) : qty(it.id);
-            const line = sized ? undefined : lineOf(it);
+            const line = picks ? undefined : lineOf(it);
             const isSaved = saved.includes(it.id);
             return (
               <li key={it.id} className={`shop-card${sold ? " sold" : ""}`} data-testid={`shop-item-${it.id}`}>
@@ -440,8 +455,13 @@ function ShopGrid({
                 </button>
                 <div className="shop-card-foot">
                   <span className="shop-price">{price}</span>
-                  {!sold && shop.open && (sized ? (
-                    <button type="button" className="shop-add" aria-label={`Choose a size of ${it.name}${n ? `: ${n} in the bag` : ""}`} onClick={() => onOpen(it.id)}>
+                  {!sold && shop.open && (picks ? (
+                    <button
+                      type="button"
+                      className="shop-add"
+                      aria-label={`${sized ? "Choose a size of" : "Choose for"} ${it.name}${n ? `: ${n} in the bag` : ""}`}
+                      onClick={() => onOpen(it.id)}
+                    >
                       {n > 0 && <span>{n}</span>}
                       <Icon name="plus" />
                     </button>
@@ -511,17 +531,51 @@ function ShopItemView({
   // How many Add to bag starts at: a supplier's minimum, until some are in.
   const first = () => (terms && terms.min > 1 && qty(it.id) === 0 && !(it.sizes ?? []).length ? terms.min : 1);
   const [size, setSize] = useState(() => sizes.find((z) => z.available)?.id ?? "");
+  // Its choices as picked: each group of one its first, each group of any
+  // none, until picked (shopping plan P7).
+  const groups = it.options ?? [];
+  const [picks, setPicks] = useState<number[][]>(() => firstPicks(it.options));
   const [n, setN] = useState(first);
   const [added, setAdded] = useState("");
   useEffect(() => {
     setSize((it.sizes ?? []).find((z) => z.available)?.id ?? "");
+    setPicks(firstPicks(it.options));
     setN(first());
     setAdded("");
-  }, [it]);
+    // Another item, not the same one drawn again: adding to the bag draws
+    // it again, and what was added must stay said.
+  }, [it.id]);
+  useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => setAdded(""), 4000);
+    return () => clearTimeout(t);
+  }, [added]);
   // A supplier's product sold in sizes: how many of each, typed in its grid.
   const grid = shop.open ? trade?.sizes(it, qty, onSet) : undefined;
   const z = sizes.find((x) => x.id === size);
-  const line = sizes.length ? (z ? lineOf(it, z.id) : undefined) : lineOf(it);
+  const base = sizes.length ? (z ? lineOf(it, z.id) : undefined) : lineOf(it);
+  const chosen = picked(groups, picks);
+  // The line with its choices: their words in its name, their prices in
+  // its price, the picks sent with the order.
+  const line =
+    base && groups.length
+      ? {
+          ...base,
+          options: picks,
+          name: chosen.words ? `${it.name} (${[z ? sizeWords(z.variant) : "", chosen.words].filter(Boolean).join(", ")})` : base.name,
+          price_kobo: base.price_kobo + chosen.add,
+        }
+      : base;
+  const pick = (gi: number, ci: number) =>
+    setPicks((cur) =>
+      cur.map((g, i) => {
+        if (i !== gi) return g;
+        const grp = groups[gi];
+        if (!grp?.any) return [ci];
+        if (g.includes(ci)) return g.filter((x) => x !== ci);
+        return g.length < pickLimit(grp) ? [...g, ci].sort((a, b) => a - b) : g;
+      }),
+    );
   const sold = sizes.length ? !z || !z.available || !it.available : !it.available;
   const left = sizes.length ? z?.few_left : it.few_left;
   const price = grid ? it.price_kobo : (line?.price_kobo ?? it.price_kobo);
@@ -598,6 +652,31 @@ function ShopItemView({
               </div>
             )
           )}
+          {!grid &&
+            groups.map((g, gi) => (
+              <div key={gi} className="shop-choices">
+                <h3 className="shop-h" id={`choices-${gi}`}>
+                  {g.name}
+                  {g.any && (
+                    <span className="hint">
+                      {" "}
+                      {pickLimit(g) < g.choices.length ? `Choose up to ${pickLimit(g)}` : "Choose any"}
+                    </span>
+                  )}
+                </h3>
+                <div className="tk-chips shop-sizes" role="group" aria-labelledby={`choices-${gi}`}>
+                  {g.choices.map((c, ci) => {
+                    const on = (picks[gi] ?? []).includes(ci);
+                    const full = !!g.any && !on && (picks[gi]?.length ?? 0) >= pickLimit(g);
+                    return (
+                      <button key={ci} type="button" aria-pressed={on} disabled={full} onClick={() => pick(gi, ci)}>
+                        {[c.name, c.price_kobo ? `+${formatPrice(c.price_kobo)}` : ""].filter(Boolean).join(" · ")}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           <div className="shop-item-actions">
             <button type="button" className="shop-card-button" onClick={ask}>
               <Icon name="chat" />
@@ -625,16 +704,18 @@ function ShopItemView({
               </ul>
             </>
           )}
-          {added && (
-            <p className="shop-added" role="status">
-              {added}.{" "}
-              <button type="button" className="link-button" onClick={onBag}>
-                View bag
-              </button>
-            </p>
-          )}
         </div>
       </div>
+      {/* What was added, said over the button that added it (W1, W2), with
+          the way to the bag; it goes after a few seconds. */}
+      {added && (
+        <p className="toast shop-toast" role="status">
+          <span className="toast-text">{added}</span>
+          <button type="button" className="toast-action" onClick={onBag}>
+            View bag
+          </button>
+        </p>
+      )}
       <footer className="shop-foot">
         {!shop.open ? (
           <p className="hint">{shop.closed || `${business} is not taking orders right now. Ask them in the chat.`}</p>
@@ -753,21 +834,24 @@ function ShopBagView({
                 const it = itemOf(l.item_id);
                 const left = leftOf(l.item_id);
                 const size = it && it.id !== l.item_id ? sizeWords(it.sizes?.find((z) => z.id === l.item_id)?.variant ?? {}) : "";
+                // Its choices, said: the same dish with others is another line.
+                const chose = l.options?.length ? picked(it?.options, l.options).words : "";
+                const said = [it?.name ?? l.name, chose && `(${chose})`].filter(Boolean).join(" ");
                 const each = eachOf(l);
                 return (
-                  <li key={l.item_id}>
+                  <li key={lineKey(l)}>
                     {it ? <Photo it={it} /> : <span className="shop-photo" aria-hidden="true" />}
                     <span className="grow">
                       <strong>{it?.name ?? l.name}</strong>
-                      <span className="hint">{[size, `${formatPrice(each)} each`, each < l.price_kobo ? "quantity price" : ""].filter(Boolean).join(" · ")}</span>
+                      <span className="hint">{[size, chose, `${formatPrice(each)} each`, each < l.price_kobo ? "quantity price" : ""].filter(Boolean).join(" · ")}</span>
                       <span className="shop-price">{formatPrice(each * l.quantity)}</span>
                     </span>
                     <span className="shop-stepper">
-                      <button type="button" aria-label={`One fewer ${it?.name ?? l.name}`} onClick={() => onStep(l, -1)}>
+                      <button type="button" aria-label={`One fewer ${said}`} onClick={() => onStep(l, -1)}>
                         <Icon name="minus" />
                       </button>
                       <span>{l.quantity}</span>
-                      <button type="button" aria-label={`One more ${it?.name ?? l.name}`} disabled={!!left && l.quantity >= left} onClick={() => onStep(l, 1)}>
+                      <button type="button" aria-label={`One more ${said}`} disabled={!!left && l.quantity >= left} onClick={() => onStep(l, 1)}>
                         <Icon name="plus" />
                       </button>
                     </span>

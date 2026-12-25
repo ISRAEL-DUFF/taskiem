@@ -985,6 +985,7 @@ class TkListRow extends StatelessWidget {
       CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
       CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
       CardTone.plain => (t.tkSoft, t.muted),
+      CardTone.blue => (look.blue.withValues(alpha: 0.16), look.blueInk),
     };
     final Widget Function(Widget) wrap = merge ? (c) => MergeSemantics(child: c) : (c) => Semantics(container: true, explicitChildNodes: true, child: c);
     final row = wrap(
@@ -1212,8 +1213,10 @@ class TkMoneyRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 16, weight: 500, lineHeight: 1.3, color: t.text)),
-                      Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                      // Whole, in as many lines as they need, never cut with
+                      // "…" (the review, 22 December 2026).
+                      Text(title, maxLines: 2, style: tkText(size: 16, weight: 500, lineHeight: 1.3, color: t.text)),
+                      Text(sub, maxLines: 3, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
                       if (below) ...[
                         const SizedBox(height: 3),
                         Row(children: [Flexible(child: figure), if (state != null) ...[const SizedBox(width: 10), state]]),

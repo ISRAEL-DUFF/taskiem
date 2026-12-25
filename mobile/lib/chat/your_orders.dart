@@ -342,7 +342,9 @@ class _YourOrdersTabState extends State<YourOrdersTab> {
       amount: o.pay ? '${naira(o.dueKobo)} due' : null,
       amountKobo: o.pay ? null : o.totalKobo,
       status: yourOrderStatus(o.state),
-      statusTone: calmOrderTone(o.state, pay: o.pay),
+      // States in grey words; the dot and the amount due say what to do
+      // (the review, 22 December 2026).
+      statusTone: CardTone.plain,
       waiting: o.pay,
       semanticsLabel:
           '${orderWord(o.kind, o.bookingType)} ${o.reference} with ${o.business}: ${o.earlier == true ? earlierWords : o.summary}, ${yourOrderStatus(o.state)}, ${naira(o.totalKobo)}${o.pay ? ', ${naira(o.dueKobo)} to pay' : ''}',
@@ -508,11 +510,9 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
                       style: tkText(
                         size: 13.5,
                         weight: 500,
-                        color: switch (calmOrderTone(o.state, pay: o.pay && !earlier)) {
-                          CardTone.danger => look.redInk,
-                          CardTone.warn => look.orangeInk,
-                          _ => t.muted,
-                        },
+                        // Grey words, as the Orders list's: Pay says what to do;
+                        // red only for what did not go ahead (the review, 22 December 2026).
+                        color: calmOrderTone(o.state, pay: o.pay && !earlier) == CardTone.danger ? look.redInk : t.muted,
                       ),
                     ),
                   ],

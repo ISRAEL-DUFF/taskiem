@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../app/you_money.dart' show RequestKey;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading, TkSearchBox;
@@ -27,7 +28,8 @@ import 'book_sheet.dart' show dayLabel, lagosDay, lagosTime, whenLabel;
 import 'bookings_page.dart' show addDays, canChange, cancelBooking, groupByDay, moveBooking;
 import 'groups.dart' show askSure;
 import 'menu_card.dart' show runActionHere;
-import 'storefront_orders_page.dart' show StorefrontOrderPage, deliveryStatus, isHeld, offerOutcome, orderWhat, relativeAge;
+import 'riders_page.dart' show RidersPage;
+import 'storefront_orders_page.dart' show StorefrontOrderPage, deliveryStatus, isHeld, isShopOrder, offerOutcome, orderWhat, relativeAge, ridersCarry;
 import 'words.dart' show naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => [for (final x in (v as List? ?? const [])) if (x is Map) x.cast<String, dynamic>()];
@@ -170,7 +172,7 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
           if (mounted) setState(() => (_orders = due, _other = done, _error = null));
         case OrdersDo.move:
           final open = await _get('open');
-          if (mounted) setState(() => (_orders = [for (final o in open) if (o['kind'] == 'order') o], _error = null));
+          if (mounted) setState(() => (_orders = [for (final o in open) if (isShopOrder(o['kind'])) o], _error = null));
         case OrdersDo.give || OrdersDo.back:
           var out = const <Map<String, dynamic>>[];
           try {
@@ -184,7 +186,7 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
             setState(() => (
               _orders = [
                 for (final o in open)
-                  if (o['kind'] == 'order' && const {'paid', 'accepted'}.contains(o['status']) && !taken.contains(_str(o['reference']))) o,
+                  if (ridersCarry(o['kind']) && o['fulfilment'] == 'delivery' && o['stage'] != 'on_the_way' && const {'paid', 'accepted'}.contains(o['status']) && !taken.contains(_str(o['reference']))) o,
               ],
               _other = out,
               _second = widget.does == OrdersDo.back,
@@ -234,6 +236,12 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
         final to = await showTkSheet<String>(context, (_) => MarkOrderSheet(order: o, to: widget.to));
         if (to == null || !mounted) return;
         setState(() => _busy = true);
+        if (to == 'self') {
+          await _deliverSelf(_str(o['reference']));
+          if (mounted) setState(() => _busy = false);
+          unawaited(_load());
+          return;
+        }
         await runActionHere(context, widget.auth, 'orders.move', 'Mark ready or delivered', {'ref': _str(o['reference']), 'to': to});
         if (mounted) setState(() => _busy = false);
         unawaited(_load());
@@ -246,6 +254,17 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
         }
       case OrdersDo.back:
         await _takeBack(o);
+    }
+  }
+
+  /// The business takes it to the customer itself: they are told.
+  Future<void> _deliverSelf(String ref) async {
+    try {
+      final a = await _t.send('POST', '/v1/orders/batch', body: {'action': 'deliver_self', 'references': [ref], 'key': RequestKey(prefix: 'self').of({'ref': ref})});
+      final not = a is Map ? _maps(a['not_moved']).firstOrNull : null;
+      if (mounted) showTkToast(context, not == null ? 'You have $ref. The customer is told it’s on the way' : _str(not['why']), error: not != null);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, e is ApiError && e.message.isNotEmpty ? e.message : 'It was not changed. Try again.', error: true);
     }
   }
 
@@ -477,7 +496,9 @@ class MarkOrderSheet extends StatefulWidget {
 }
 
 class _MarkOrderSheetState extends State<MarkOrderSheet> {
-  late String _to = widget.to == 'delivered' ? 'delivered' : 'ready';
+  /// For delivery, nobody has it yet: delivered only once it is out.
+  bool get _waits => widget.order['fulfilment'] == 'delivery' && isShopOrder(widget.order['kind']) && !const {'dispatched', 'on_the_way', 'arrived'}.contains(widget.order['status']) && widget.order['stage'] != 'on_the_way';
+  late String _to = widget.to == 'delivered' && !_waits ? 'delivered' : 'ready';
 
   @override
   Widget build(BuildContext context) {
@@ -485,7 +506,11 @@ class _MarkOrderSheetState extends State<MarkOrderSheet> {
     final name = customerOf(o);
     return TkFormSheet(
       title: 'Mark ready or delivered',
-      action: _to == 'ready' ? 'Mark it ready' : 'Mark it delivered',
+      action: switch (_to) {
+        'ready' => 'Mark it ready',
+        'self' => 'I’ll deliver it myself',
+        _ => 'Mark it delivered',
+      },
       onAction: () => Navigator.of(context).pop(_to),
       children: [
         TkListRow(title: name, sub: '${o['reference']} · ordered ${whenLabel(_str(o['created_at']))}', face: _face(name, size: 48), chevron: false),
@@ -493,7 +518,7 @@ class _MarkOrderSheetState extends State<MarkOrderSheet> {
         TkKitField(
           label: 'It is',
           field: false,
-          child: TkChoiceChips<String>(label: 'It is', chips: const [('ready', 'Ready'), ('delivered', 'Delivered')], on: _to, onPick: (v) => setState(() => _to = v)),
+          child: TkChoiceChips<String>(label: 'It is', chips: [('ready', 'Ready'), _waits ? ('self', 'Going out with me') : ('delivered', widget.order['fulfilment'] == 'pickup' ? 'Collected' : 'Delivered')], on: _to, onPick: (v) => setState(() => _to = v)),
         ),
       ],
     );
@@ -548,16 +573,19 @@ String riderRowLine(Map<String, dynamic> r) {
 ({String fee, String rating}) riderEnd(Map<String, dynamic> r) {
   final fee = _int(r['fee_kobo']);
   final rating = r['rating'];
-  return (fee: fee > 0 ? naira(fee) : '', rating: rating is num && _int(r['ratings']) > 0 ? '★ ${rating.toStringAsFixed(1)}' : '');
+  return (fee: fee > 0 ? naira(fee) : '', rating: rating is num && _int(r['ratings']) > 0 ? 'Rated ${rating.toStringAsFixed(1)}' : '');
 }
 
 /// Give an order to a rider (as drawn): the order on top, the riders with
 /// a round tick (free, busy and till when, off), the next free rider
 /// first; "Give to Bayo" offers it to them (POST …/offer). Pops what to say.
 class GiveRiderSheet extends StatefulWidget {
-  const GiveRiderSheet({super.key, required this.auth, required this.order});
+  const GiveRiderSheet({super.key, required this.auth, required this.order, this.release});
   final Auth auth;
   final Map<String, dynamic> order;
+
+  /// The rider who said yes to it, let go before it is given to another.
+  final String? release;
 
   @override
   State<GiveRiderSheet> createState() => _GiveRiderSheetState();
@@ -570,10 +598,15 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
   /// The rider chosen; '' the next free rider in turn.
   String _on = '';
   bool _busy = false;
+  bool _released = false;
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  void _load() {
     widget.auth.transport.send('GET', '/v1/riders').then(
       (r) {
         if (!mounted) return;
@@ -588,10 +621,15 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
 
   Future<void> _give() async {
     setState(() => _busy = true);
+    final path = '/v1/storefront/orders/${Uri.encodeComponent(_str(widget.order['reference']))}';
     try {
+      if (widget.release != null && !_released) {
+        await widget.auth.transport.send('POST', '$path/release');
+        _released = true;
+      }
       final out = (await widget.auth.transport.send(
                 'POST',
-                '/v1/storefront/orders/${Uri.encodeComponent(_str(widget.order['reference']))}/offer',
+                '$path/offer',
                 body: {if (_on.isNotEmpty) 'rider_id': _on},
               )
               as Map?)
@@ -625,7 +663,7 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
           amountKobo: end == null || end.fee.isEmpty ? null : _int(fees[id]),
           amountSub: end == null || end.rating.isEmpty ? null : end.rating,
           trailing: TkRoundTick(_on == id),
-          semanticsLabel: '$name, $sub${end == null || end.fee.isEmpty ? '' : ', ${end.fee}'}${end == null || end.rating.isEmpty ? '' : ', rated ${end.rating.substring(2)} of 5'}${_on == id ? ', chosen' : ''}',
+          semanticsLabel: '$name, $sub${end == null || end.fee.isEmpty ? '' : ', ${end.fee}'}${end == null || end.rating.isEmpty ? '' : ', ${end.rating.toLowerCase()} of 5'}${_on == id ? ', chosen' : ''}',
           onTap: () => setState(() => _on = id),
         ),
       ),
@@ -641,7 +679,24 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
         ),
         if (_error case final e?) TkCallout(leading: TkSquare('b-alert', color: TkLook.of(context).red), title: 'Your riders did not load', sub: e, color: TkLook.of(context).red),
         if (riders == null && _error == null) const TkLoading(rows: 3, label: 'Loading your riders…'),
-        if (riders != null && riders.isEmpty) TkSection(children: [TkListRow(title: 'No riders yet', sub: 'Add them on the Riders page', icon: 'b-bike', chevron: false)]),
+        if (widget.release case final who?)
+          Text('$who has it now. They are told it goes to someone else.', style: tkText(size: 13.5, color: TkTheme.tokens(context).muted)),
+        // No dead end: one is added from here, and the list read again.
+        if (riders != null && riders.isEmpty)
+          TkSection(
+            children: [
+              TkListRow(
+                title: 'Add a rider',
+                sub: 'No riders yet. Add the people who deliver your orders',
+                subLines: 2,
+                icon: 'b-plus',
+                onTap: () async {
+                  await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => RidersPage(auth: widget.auth)));
+                  if (mounted) _load();
+                },
+              ),
+            ],
+          ),
         if (riders != null && riders.isNotEmpty)
           TkSection(
             inset: 60,

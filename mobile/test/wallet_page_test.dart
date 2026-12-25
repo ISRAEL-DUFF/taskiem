@@ -273,7 +273,7 @@ void main() {
     await t.tap(find.text('Withdrawal account'));
     await settle(t);
     expect(find.byType(WithdrawalAccountPage), findsOneWidget);
-    expect(find.text('Withdrawals and automatic transfers only ever go here.'), findsOneWidget);
+    expect(find.bySemanticsLabel('More'), findsWidgets, reason: 'what it is for, under ⋯');
     await looks(t, 'withdrawal-account');
   });
 

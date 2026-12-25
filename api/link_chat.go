@@ -1107,6 +1107,10 @@ func (s *Server) waAskLinked(ctx context.Context, c *chat, rest string) (bool, e
 	if strings.TrimSpace(text) == "" {
 		return true, c.say(ctx, s, c.t("chat.link.ask_what", "name", whatsapp.SafeText(to.Name)))
 	}
+	// Said, not typed: a message to another business waits for a tap.
+	if c.waitsTap("Send to " + whatsapp.SafeText(to.Name) + ": “" + whatsapp.SafeText(text) + "”?") {
+		return true, nil
+	}
 	if _, err := s.sendLink(ctx, c.p, to.ID, text, links.SendOpts{ReplyTo: replyTo}); err != nil {
 		if errors.Is(err, links.ErrInvalid) || errors.Is(err, links.ErrState) {
 			return true, c.say(ctx, s, c.t("chat.link.not_sent", "reason", strings.TrimPrefix(strings.TrimPrefix(err.Error(), links.ErrInvalid.Error()+": "), links.ErrState.Error()+": ")))

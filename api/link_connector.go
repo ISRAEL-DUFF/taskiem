@@ -191,7 +191,7 @@ func containing(active []links.Link, want string) []links.Link {
 
 func billOut(b links.Bill) map[string]any {
 	return map[string]any{"reference": b.Reference, "business": b.SupplierName, "link": b.LinkID.String(), "status": b.Status,
-		"amount_kobo": b.AmountKobo, "paid_kobo": b.PaidKobo, "due_kobo": b.DueKobo, "due_on": b.DueOn,
+		"amount_kobo": b.AmountKobo, "paid_kobo": b.PaidKobo, "due_kobo": b.DueKobo, "due_on": b.DueOn, "due_time": b.DueTime,
 		"payable": b.PayingKobo == 0 && !b.Disputed && b.DueKobo > 0 && b.PayAccountNumber != "" && b.Status != "void"}
 }
 

@@ -153,6 +153,10 @@ String queueLanding(List<Map<String, dynamic>> tabs) {
 
 /// What a batch did, said in the toast: "Accepted 3", "Accepted 2. 1 not:
 /// Cas is on it.", "Moved 3 to Ready", "None taken. 2 not: Ada is on it.".
+/// Whether it can be marked delivered now: its next step is, or it is a
+/// linked business's, ready or on the way.
+bool canFinish(Map<String, dynamic> r) => r['next'] == 'done' || (r['linked'] == true && const {'ready', 'on_the_way'}.contains(r['stage']));
+
 String batchWords(String action, int moved, List<Map<String, dynamic>> notMoved, {String to = ''}) {
   final (done, none) = switch (action) {
     'accept' => ('Accepted $moved', 'None accepted'),
@@ -160,6 +164,7 @@ String batchWords(String action, int moved, List<Map<String, dynamic>> notMoved,
     'take' => ('You’re on $moved', 'None taken'),
     'let_go' => ('Let go of $moved', 'None let go'),
     'done' => ('Delivered $moved', 'None delivered'),
+    'deliver_self' => ('You’re delivering $moved', 'None taken out'),
     _ => ('Moved $moved${to.isEmpty ? '' : ' to $to'}', 'None moved'),
   };
   final head = moved == 0 ? none : done;
@@ -614,6 +619,10 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     if (next.isEmpty) return;
     // Delivered is not undone (the server does not take an order back
     // from done): no Undo for it.
+    if (next == 'deliver_self') {
+      await _single(next, r, said: 'You have $ref. The customer is told it’s on the way', undo: stage);
+      return;
+    }
     await _single(next, r, said: 'Moved to ${_str(r['next_name']).isEmpty ? _stageName(next) : _str(r['next_name'])}', undo: next == 'done' ? null : stage);
   }
 
@@ -679,8 +688,9 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
         ('open', 'Open', 'b-box', false),
         if (open) mine ? ('let_go', 'Let go', 'b-hand', false) : ('take', 'I’m on it', 'b-hand', false),
         if (stage == 'to_accept') ...[('accept', 'Accept', 'b-check', false), ('decline', 'Decline', 'b-x', true)],
-        if (stage != 'to_accept' && open && next.isNotEmpty && next != 'done') ('move', 'Move to $nextName', 'b-arrow', false),
-        if (stage == 'ready' || stage == 'on_the_way' || (open && next == 'done')) ('done', 'Delivered', 'b-truck', false),
+        if (stage != 'to_accept' && open && next.isNotEmpty && next != 'done') ('move', next == 'deliver_self' ? 'I’ll deliver it myself' : 'Move to $nextName', next == 'deliver_self' ? 'b-truck' : 'b-arrow', false),
+        // Delivered only once it is out, with a rider or the business.
+        if (open && canFinish(r)) ('done', r['fulfilment'] == 'pickup' ? 'Collected' : 'Delivered', 'b-truck', false),
         // Handed to another of the person's places (phase 7).
         if (open && _places.length > 1) ('place', 'Move to another place', 'b-store', false),
       ],
@@ -698,7 +708,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       case 'decline':
         await _decline([ref]);
       case 'move':
-        await _single(next, r, said: 'Moved to $nextName', undo: stage);
+        await _single(next, r, said: next == 'deliver_self' ? 'You have $ref. The customer is told it’s on the way' : 'Moved to $nextName', undo: stage);
       case 'done':
         await _single('done', r, said: 'Delivered $ref');
       case 'place':
@@ -891,6 +901,8 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     final open = openOrderStages.contains(stage);
     final right = stage == 'to_accept'
         ? 'Accept'
+        : next == 'deliver_self'
+        ? 'I’ll deliver it'
         : open && next.isNotEmpty
         ? 'Move to ${_str(r['next_name']).isEmpty ? _stageName(next) : _str(r['next_name'])}'
         : null;
@@ -931,13 +943,17 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     final refs = [for (final r in picked) _str(r['reference'])];
     final n = picked.length;
     final total = picked.fold<int>(0, (s, r) => s + _int(r['total_kobo']));
-    final next = picked.map((r) => _str(r['next'])).firstWhere((x) => x.isNotEmpty, orElse: () => '');
-    final nextName = picked.map((r) => _str(r['next_name'])).firstWhere((x) => x.isNotEmpty, orElse: () => next.isEmpty ? '' : _stageName(next));
-    final delivery = [
-      for (final r in picked)
-        if (r['fulfilment'] == 'delivery') _str(r['reference']),
-    ];
-    final uses = _tabs.any((x) => x['stage'] == 'on_the_way');
+    // The next stage of those that have one; an order to take out ourselves
+    // is its own button.
+    final moves = [for (final r in picked) if (!const {'', 'deliver_self'}.contains(_str(r['next']))) r];
+    final next = moves.isEmpty ? '' : _str(moves.first['next']);
+    final nextName = moves.isEmpty ? '' : (_str(moves.first['next_name']).isEmpty ? _stageName(next) : _str(moves.first['next_name']));
+    // Ready: each to what it needs. Out with the business, or delivered;
+    // one a rider has moves with the rider's taps.
+    List<String> to(bool Function(Map<String, dynamic>) f) => [for (final r in picked) if (f(r)) _str(r['reference'])];
+    final onWay = to((r) => r['next'] == 'on_the_way');
+    final self = to((r) => r['next'] == 'deliver_self');
+    final done = to(canFinish);
     final acts = <({String label, String said, bool primary, VoidCallback go})>[
       if (_stage == 'to_accept') ...[
         (label: 'Decline', said: 'Decline $n', primary: false, go: () => unawaited(_decline(refs))),
@@ -945,19 +961,22 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       ],
       if (_working) ...[
         (label: 'Take $n', said: 'Take $n', primary: false, go: () => unawaited(_batch('take', refs))),
-        if (next.isNotEmpty) (label: 'Mark $nextName', said: 'Mark $n $nextName', primary: true, go: () => unawaited(_batch(next, refs, to: nextName))),
+        if (self.isNotEmpty) (label: 'I’ll deliver ${self.length}', said: 'I’ll deliver ${self.length} myself', primary: next.isEmpty, go: () => unawaited(_batch('deliver_self', self))),
+        if (next.isNotEmpty) (label: 'Mark $nextName', said: 'Mark ${moves.length} $nextName', primary: true, go: () => unawaited(_batch(next, to((r) => moves.contains(r)), to: nextName))),
       ],
       if (_stage == 'ready') ...[
-        if (uses && delivery.isNotEmpty)
+        if (onWay.isNotEmpty)
           (
             label: _stageName('on_the_way'),
-            said: 'Mark ${delivery.length} ${_stageName('on_the_way')}',
-            primary: false,
-            go: () => unawaited(_batch('on_the_way', delivery, to: _stageName('on_the_way'))),
+            said: 'Mark ${onWay.length} ${_stageName('on_the_way')}',
+            primary: self.isEmpty && done.isEmpty,
+            go: () => unawaited(_batch('on_the_way', onWay, to: _stageName('on_the_way'))),
           ),
-        (label: 'Delivered', said: 'Mark $n delivered', primary: true, go: () => unawaited(_batch('done', refs))),
+        if (self.isNotEmpty)
+          (label: 'I’ll deliver ${self.length}', said: 'I’ll deliver ${self.length} myself', primary: done.isEmpty, go: () => unawaited(_batch('deliver_self', self))),
+        if (done.isNotEmpty) (label: 'Delivered', said: 'Mark ${done.length} delivered', primary: true, go: () => unawaited(_batch('done', done))),
       ],
-      if (_stage == 'on_the_way') (label: 'Delivered', said: 'Mark $n delivered', primary: true, go: () => unawaited(_batch('done', refs))),
+      if (_stage == 'on_the_way' && done.isNotEmpty) (label: 'Delivered', said: 'Mark ${done.length} delivered', primary: true, go: () => unawaited(_batch('done', done))),
     ];
     Widget button(({String label, String said, bool primary, VoidCallback go}) a) {
       final off = n == 0 || _busy;
@@ -1061,12 +1080,22 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       sub: 'Changed since you sent it',
       subColor: look.orangeInk,
       subLines: 6,
-      amountKobo: d.totalKobo,
+      amountKobo: big ? d.totalKobo : null,
       chevron: false,
       merge: false,
       semanticsLabel: 'Open ${d.customerName ?? 'the customer'}’s chat at the order',
       onTap: () => Openers.customer?.call(context, d.chatId),
-      trailing: big ? null : again(d),
+      // The total, and Send again under it (the review, 22 December 2026).
+      trailing: big
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(naira(d.totalKobo), style: tkText(size: 15, weight: 600, color: TkTheme.tokens(context).text)),
+                again(d),
+              ],
+            ),
     );
     return TkSection(
       title: 'Waiting for the customer',

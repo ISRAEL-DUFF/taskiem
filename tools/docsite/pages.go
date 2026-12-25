@@ -23,7 +23,7 @@ type section struct {
 }
 
 var nav = []section{
-	{"For business owners", []string{"guide/index", "guide/start-from-chat", "guide/start", "guide/templates", "guide/connections", "guide/paying-people", "guide/receiving-money", "guide/busy-days-and-branches", "guide/your-riders", "guide/your-stock", "guide/sell-more-than-one-thing", "guide/what-your-business-uses", "guide/bill-subscribers", "guide/trade-with-businesses", "guide/schools", "guide/tables", "guide/keep-your-records-in-chat", "guide/changing-a-workflow", "guide/settings", "guide/own-domain", "guide/your-website", "guide/own-whatsapp-number", "guide/on-your-phone"}},
+	{"For business owners", []string{"guide/index", "guide/start-from-chat", "guide/start", "guide/templates", "guide/connections", "guide/opay-terminals", "guide/moniepoint-terminals", "guide/paying-people", "guide/receiving-money", "guide/busy-days-and-branches", "guide/your-riders", "guide/your-stock", "guide/sell-more-than-one-thing", "guide/what-your-business-uses", "guide/bill-subscribers", "guide/trade-with-businesses", "guide/schools", "guide/tables", "guide/keep-your-records-in-chat", "guide/changing-a-workflow", "guide/settings", "guide/own-domain", "guide/your-website", "guide/own-whatsapp-number", "guide/on-your-phone"}},
 	{"Get started", []string{"onboarding", "templates", "schools", "data-tables", "pages", "dashboard", "environments", "cli"}},
 	{"Money", []string{"invoices", "money-log", "matching", "leaks", "money-reports"}},
 	{"Build workflows", []string{"workflow-builder", "tools", "sdk", "readiness", "code-steps", "container-steps", "ai", "alerts"}},
@@ -62,6 +62,7 @@ var internal = []struct{ pattern, why string }{
 	{"embed-sites", "embedding storefronts and forms is built but off until Phase 5 ships; publish it with storefronts"},
 	{"storefronts", "storefronts are built but off until Phase 5 ships; publish with them"},
 	{"dispatch", "riders and deliveries ride on storefront orders, off until Phase 5 ships; publish them with storefronts"},
+	{"ecommerce", "the E-commerce area's first phase (the order desk), on storefront orders; publish it with storefronts once its later phases are built"},
 	{"stock", "stock rides on the storefront's catalogue, off until Phase 5 ships; publish it with storefronts"},
 	{"forms", "hosted forms are built but off until Phase 5 ships; publish them with storefronts"},
 	{"moderation", "storefront trust and safety is built but idle until Phase 5 ships; publish it with storefronts"},

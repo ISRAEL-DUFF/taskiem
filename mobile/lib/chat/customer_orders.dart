@@ -377,7 +377,7 @@ class _Frame extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(kicker.toUpperCase(), style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted)),
+                    child: Text(kicker, style: tkText(size: 13, weight: 600, color: t.muted)),
                   ),
                   TkPill(pill.word, tone: pill.tone),
                   ?fold,

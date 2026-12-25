@@ -67,27 +67,6 @@ func (p Part) Gives(need string) bool {
 	return false
 }
 
-// mainKind is the kind whose main part answers a need: the place for an
-// address (a person's address is offered beside it), the person for a
-// phone.
-func mainKinds(need string) []string {
-	switch need {
-	case NeedAccount:
-		return []string{KindBankAccount}
-	case NeedPhone:
-		return []string{KindPerson, KindProviderAccount}
-	case NeedPlace:
-		// A person's address is offered beside the places, never the main
-		// one for being the main person (both offered, §6.2).
-		return []string{KindPlace}
-	case NeedPerson:
-		return []string{KindPerson}
-	case NeedElectricity, NeedTV:
-		return []string{KindProviderAccount}
-	}
-	return nil
-}
-
 // Picked is what Pick found: the part, or the parts to choose between
 // (none of them picked), or none of the kind (both empty).
 type Picked struct {
@@ -99,11 +78,11 @@ type Picked struct {
 
 var wordRe = regexp.MustCompile(`[a-z0-9]+`)
 
-// Pick is the part a request needs, by the spec's order (§6.2): the one
-// said (its label right after @name or after "his", "her", "'s", "on",
-// "at"; its last digits; a phone's first four), the one prefer points to
-// (an MTN recharge, a light bill), the only one, the main one; else the
-// ones to choose between. name is the Smarto's, as said after @.
+// Pick is the part a request needs: the one said (its label right after
+// @name or after "his", "her", "'s", "on", "at"; its last digits; a
+// phone's first four), the one prefer points to (an MTN recharge, a light
+// bill), the only one; else the ones to choose between, asked (never the
+// main one in silence). name is the Smarto's, as said after @.
 func Pick(parts []Part, need, name, words string) Picked {
 	return PickFor(parts, Ask{Need: need, Name: name, Words: words})
 }
@@ -149,13 +128,9 @@ func PickFor(parts []Part, a Ask) Picked {
 	if len(fit) == 1 {
 		return Picked{Part: &fit[0], By: "only"}
 	}
-	for _, k := range mainKinds(a.Need) {
-		for i, p := range fit {
-			if p.Main && p.Kind == k {
-				return Picked{Part: &fit[i], By: "main"}
-			}
-		}
-	}
+	// Two or more fit and the words neither say nor hint which: asked,
+	// never the main one taken in silence (the founder, 21 December 2026:
+	// two accounts, phones, emails or addresses are always asked about).
 	return Picked{Choices: fit}
 }
 
@@ -225,13 +200,7 @@ func saidParts(fit []Part, name, words string) []Part {
 	}
 	var out []Part
 	for _, p := range fit {
-		said := at(p.Label)
-		// The thing in words: its bank's or provider's own name.
-		for _, k := range []string{"bank_name", "provider"} {
-			if v := p.str(k); v != "" && !said {
-				said = at(shortBanks[strings.ToLower(v)]) || at(firstWord(v))
-			}
-		}
+		said := slices.ContainsFunc(p.Called(), at)
 		digits := p.str("last4")
 		phone := p.str("phone")
 		if phone == "" && p.Kind == KindProviderAccount {
@@ -250,6 +219,47 @@ func saidParts(fit []Part, name, words string) []Part {
 			}
 		}
 		if said {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Called are the names people call the part by: its label; its bank's or
+// provider's own name, short; a place's area ("@adeyemi oshodi"); an
+// email's words before the @ and its domain's first ("@adeyemi bookings").
+func (p Part) Called() []string {
+	out := []string{p.Label}
+	add := func(v string) {
+		if v = strings.TrimSpace(v); v != "" && !slices.ContainsFunc(out, func(x string) bool { return strings.EqualFold(x, v) }) {
+			out = append(out, v)
+		}
+	}
+	for _, k := range []string{"bank_name", "provider"} {
+		if v := p.str(k); v != "" {
+			add(shortBanks[strings.ToLower(v)])
+			add(firstWord(v))
+		}
+	}
+	if p.Kind == KindPlace {
+		add(p.str("area"))
+	}
+	if p.Kind == KindPerson {
+		if local, domain, ok := strings.Cut(p.str("email"), "@"); ok {
+			add(local)
+			first, _, _ := strings.Cut(domain, ".")
+			add(first)
+		}
+	}
+	return out
+}
+
+// CalledBy are the parts that give what is needed and are called name.
+func CalledBy(parts []Part, need, name string) []Part {
+	want := LabelName(name)
+	var out []Part
+	for _, p := range parts {
+		if want != "" && p.Gives(need) && slices.ContainsFunc(p.Called(), func(x string) bool { return LabelName(x) == want }) {
 			out = append(out, p)
 		}
 	}
@@ -383,7 +393,7 @@ var shortBanks = map[string]string{
 	"guaranty trust bank": "GTB", "first bank of nigeria": "First Bank", "united bank for africa": "UBA", "zenith bank": "Zenith",
 	"access bank": "Access", "fidelity bank": "Fidelity", "union bank of nigeria": "Union", "first city monument bank": "FCMB",
 	"sterling bank": "Sterling", "wema bank": "Wema", "stanbic ibtc bank": "Stanbic", "ecobank nigeria": "Ecobank", "polaris bank": "Polaris",
-	"keystone bank": "Keystone", "opay": "Opay", "palmpay": "PalmPay", "moniepoint microfinance bank": "Moniepoint", "kuda microfinance bank": "Kuda",
+	"keystone bank": "Keystone", "opay": "Opay", "opay digital services limited": "Opay", "palmpay limited": "PalmPay", "moniepoint mfb": "Moniepoint", "kuda mfb": "Kuda", "palmpay": "PalmPay", "moniepoint microfinance bank": "Moniepoint", "kuda microfinance bank": "Kuda",
 }
 
 // Label is the label a part takes when it is grouped (§5.4): a bank's
@@ -402,6 +412,8 @@ func Label(kind, title string, details map[string]any) string {
 	case KindPerson:
 		if n := Network(str("phone")); n != "" {
 			l = n
+		} else if str("phone") == "" && str("email") != "" {
+			l = "Email"
 		} else {
 			l = "details"
 		}
@@ -431,6 +443,17 @@ func Label(kind, title string, details map[string]any) string {
 	}
 	if r := []rune(l); len(r) > MaxPartLabel {
 		l = strings.TrimSpace(string(r[:MaxPartLabel]))
+	}
+	return l
+}
+
+// LabelIn is the label a part takes in the Smarto called name: a place
+// titled only by that name again ("save ade: 12 Allen Avenue, Ikeja") is
+// told from the next by its area.
+func LabelIn(name, kind, title string, details map[string]any) string {
+	l := Label(kind, title, details)
+	if area, _ := details["area"].(string); kind == KindPlace && LabelName(l) == LabelName(name) && strings.TrimSpace(area) != "" {
+		return Label(kind, area, nil)
 	}
 	return l
 }

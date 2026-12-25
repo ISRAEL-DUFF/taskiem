@@ -155,6 +155,8 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// A published shop's pickup places, for its customers to choose where they collect (busy day phase 7).
 		"taskiem_public_pickup_places(uuid)":                      true,
 		"taskiem_public_submit(uuid,text,text,bytea,bytea,bytea)": true, "taskiem_public_order_status(text,bytea)": true, "taskiem_public_order_money(text,bytea)": true,
+		// An order's lines, how it is had and its front, for its status page; nothing of the customer (shopping plan P5).
+		"taskiem_public_order_receipt(text,bytea)": true,
 		// Bookings (S4): the services and free time, holding a slot, a booking's status and the customer's changes.
 		"taskiem_public_storefront_services(uuid)": true, "taskiem_public_busy(uuid,timestamp with time zone,timestamp with time zone)": true,
 		"taskiem_public_book(uuid,text,bytea,bytea,bytea,text,timestamp with time zone,timestamp with time zone,integer)": true,
@@ -166,6 +168,10 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// Hire (F5): a claim on a list's item for dates, and what is taken between two times.
 		"taskiem_public_claim(uuid,text,bytea,bytea,bytea,text,integer,timestamp with time zone,timestamp with time zone)": true,
 		"taskiem_public_taken(uuid,timestamp with time zone,timestamp with time zone)":                                     true,
+		// A hire's or a space's cancel or move from its status link (shopping plan P6d).
+		"taskiem_public_change_held(text,bytea,text,timestamp with time zone,timestamp with time zone)": true,
+		// Several items in one hire, ticket or class order, all or none (shopping plan P6b).
+		"taskiem_public_claim_lines(uuid,text,bytea,bytea,bytea,text[],integer[],timestamp with time zone,timestamp with time zone)": true,
 		// Hosted forms (S7): a form, a one-time link, a form step's request, a submission and its files, codes and status links.
 		"taskiem_public_form(text)": true, "taskiem_public_form_link(bytea)": true, "taskiem_public_form_request(bytea)": true,
 		"taskiem_public_form_submit(uuid,uuid,uuid,bytea,text,bytea,bytea,bytea)": true, "taskiem_public_form_upload(uuid,text,bytea)": true,
@@ -222,7 +228,14 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// own WhatsApp number's account, where it is approved with our words and the owner lets follow-ups go there
 		// (one word or none; the founder's direction of 25 November 2026), and the storefront's address of a
 		// follow-up's link not past its time, for the template's button on the form host.
-		"taskiem_public_form_followup_whatsapp(uuid,text)": true, "taskiem_public_form_back_where(bytea)": true}
+		"taskiem_public_form_followup_whatsapp(uuid,text)": true, "taskiem_public_form_back_where(bytea)": true,
+		// E-commerce (E6): a discount code of a published storefront's business as an order may use it now: what it
+		// takes off and of which products, or nothing when it is unknown, off, past its day or used up. Asked only
+		// when a form is sent, behind the form's rate limit.
+		"taskiem_public_discount(uuid,text)": true,
+		// E-commerce phase 4 (§10.5): adds a count of visits to an enabled order form of a published storefront's
+		// active business, by source word and a day about today; writes totals only, reads nothing back.
+		"taskiem_public_form_visits(uuid,uuid,text,date,integer)": true}
 	for _, f := range definers {
 		if !allowed[f] {
 			t.Errorf("taskiem_public may execute the privileged function %s", f)

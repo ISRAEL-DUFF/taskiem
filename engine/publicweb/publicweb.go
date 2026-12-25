@@ -150,6 +150,9 @@ type Server struct {
 	// customer's status page.
 	Submit      Submit
 	OrderStatus OrderStatus
+	// Receipt reads an order's lines for its status page (shopping plan
+	// P5); nil shows none.
+	Receipt ReadReceipt
 	// Submissions limits form submissions per client address; nil uses
 	// formguard.SubmissionsPerIP.
 	Submissions *formguard.Limiter
@@ -164,10 +167,19 @@ type Server struct {
 	Busy     BusyTimes
 	Book     Book
 	// Claim takes a hire's claim with its submission (fronts F5).
-	Claim       Claim
-	Booking     BookingStatus
-	Change      Change
+	Claim Claim
+	// Taken counts a list's claims, to show what is free (shopping plan
+	// F8); nil shows none.
+	Taken   Taken
+	Booking BookingStatus
+	Change  Change
+	// ChangeHeld cancels or moves a hire or a space booking from its
+	// status link (shopping plan P6d); nil offers neither.
+	ChangeHeld  ChangeHeld
 	PriceChange PriceChange
+	// Discount asks whether a buyer's code may be used (ecommerce §9.2);
+	// nil: no form takes a code.
+	Discount Discount
 
 	// Hosted forms (S7, docs/spec/forms.md). FormHost is the form host's
 	// name (forms.<first public domain>, or TASKIEM_PUBLIC_FORM_HOST):
@@ -253,6 +265,8 @@ type Server struct {
 	OrdersLinks  OrdersLinks
 	OrdersCodes  *formguard.Limiter
 	OrdersChecks *formguard.Limiter
+	// Visits counts visits to order forms (visits.go); nil counts none.
+	Visits *Visits
 
 	hosts         *lru.Cache[string, hostEntry]
 	formCache     *lru.Cache[string, formEntry]

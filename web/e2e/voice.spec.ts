@@ -382,6 +382,30 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await expect(navMic).toBeVisible();
   failUploads = false;
   await expect.poll(() => sent.length, { timeout: 20_000 }).toBe(3);
+
+  // Signing out while still saying something: it counts, and once signed
+  // out it is not kept on this computer for the next sign-in.
+  await navMic.click();
+  await expect(bar).toContainText("Listening 0:01", { timeout: 5_000 });
+  await page.getByRole("button", { name: "Sign out" }).click();
+  const still = page.getByRole("dialog", { name: "1 recording has not been sent. Sign out anyway?" });
+  await expect(still).toBeVisible();
+  await still.getByRole("button", { name: "Sign out" }).click();
+  await expect(navMic).toBeHidden();
+  await page.waitForTimeout(500);
+  const kept = await page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        const req = indexedDB.open("taskiem-voice", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("waiting", { keyPath: "id" });
+        req.onsuccess = () => {
+          const n = req.result.transaction("waiting").objectStore("waiting").count();
+          n.onsuccess = () => done(n.result);
+        };
+      }),
+  );
+  expect(kept).toBe(0);
+  expect(sent.length).toBe(3);
 });
 
 // Voice V2 (docs/spec/voice.md §27): several things said in one recording,
@@ -392,11 +416,13 @@ test("V2: several things in one, a question answered, the names", async ({ page 
   const second = "0192e2e0-0000-7000-8000-0000000a2a02";
   const asked = "0192e2e0-0000-7000-8000-0000000a2a03";
   const beingRead = "0192e2e0-0000-7000-8000-0000000a2a04";
+  const noPage = "0192e2e0-0000-7000-8000-0000000a2a05";
   const all = "sold 2 rice and 1 beans 6500 cash and spent 12k on diesel";
   const read = new Map<string, Record<string, unknown>>([
     [first, command({ id: first, part: 1, parts: 2, all_words: all, words: "sold 2 rice and 1 beans 6500 cash", line: "Sale recorded: 2 Rice, 1 Beans, ₦6,500 cash", made_kind: "sale", made_id: "0192e2e0-0000-7000-8000-0000000b2b01", can_undo: true, has_recording: true })],
     [second, command({ id: second, part: 2, parts: 2, part_of: first, all_words: all, words: "spent 12k on diesel", line: "Recorded ₦12,000 spent on diesel", made_kind: "money", made_id: "0192e2e0-0000-7000-8000-0000000b2b02", can_undo: true, has_recording: true })],
     [asked, command({ id: asked, state: "answered", words: "how much came in today?", line: "Sales today: ₦48,500", action: "sales.today", answer: { figure: "₦48,500", see: "money", lines: ["Sales today: ₦48,500", "12 sales · 9 cash, 3 transfer", "Biggest: Rice, ₦25,000"] } })],
+    [noPage, command({ id: noPage, state: "answered", words: "remove Kemi from staff", line: "That is not done by voice, to keep you safe.", answer: { lines: ["That is not done by voice, to keep you safe."] } })],
   ]);
   await page.route("**/v1/voice/commands**", async (route) => {
     const url = new URL(route.request().url());
@@ -467,6 +493,11 @@ test("V2: several things in one, a question answered, the names", async ({ page 
   await page.getByTestId("voice-see").click();
   await expect(page).toHaveURL(/\/money$/);
 
+  // An answer with no page of its own has no button to one.
+  await page.goto(`/voice/${noPage}`);
+  await expect(page.getByTestId("voice-answer")).toContainText("not done by voice");
+  await expect(page.getByTestId("voice-see")).toHaveCount(0);
+
   // Settings › Voice › Names I listen for.
   await page.goto("/settings/voice");
   await page.getByTestId("voice-names").click();
@@ -476,4 +507,41 @@ test("V2: several things in one, a question answered, the names", async ({ page 
   await expect(page.getByTestId("voice-names-people")).toContainText("Musa");
   await axeBoth(page, "names I listen for");
   await narrow(page, "names I listen for");
+});
+
+// Continue in chat (docs/spec/build-plan-voice-more.md VC0, option B): a
+// question the chat asked back offers Continue in chat; tapped, the
+// Taskiem chat opens, where it goes on; the command says so.
+test("Continue in chat opens the Taskiem chat", async ({ page }) => {
+  await signUp(page, `Ada Kitchen ${letters()}`);
+  const id = "0192e2e0-0000-7000-8000-00000000c0c1";
+  let c: Record<string, unknown> = command({
+    id,
+    state: "unsorted",
+    words: "invoice Bisi 5,000 for cake",
+    reason: "What is Bisi's phone number or email? The invoice goes there.",
+    ask: "chat",
+    question: "What is Bisi's phone number or email? The invoice goes there.",
+    choices: [{ label: "Continue in chat", value: "continue" }],
+  });
+  const answers: unknown[] = [];
+  await page.route("**/v1/voice/commands**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "POST" && url.pathname.endsWith("/answer")) {
+      answers.push(req.postDataJSON());
+      c = { ...c, state: "answered", ask: undefined, question: undefined, choices: undefined, line: "Continued in your Taskiem chat", continued: "web" };
+      return route.fulfill({ json: c });
+    }
+    return route.fulfill({ json: { commands: [c], to_sort: 1, to_sort_by: {} } });
+  });
+  await page.goto(`/voice/${id}`);
+  await expect(page.getByTestId("voice-question")).toHaveText("What is Bisi's phone number or email? The invoice goes there.");
+  await axeBoth(page, "a question with Continue in chat");
+  await page.getByTestId("voice-answers").getByRole("button", { name: "Continue in chat" }).click();
+  await expect(page).toHaveURL(/\/chat$/);
+  expect(answers).toEqual([{ value: "continue" }]);
+  // Back on the command: where it went on, and the way back to it.
+  await page.goto(`/voice/${id}`);
+  await expect(page.getByTestId("voice-continued").getByRole("link", { name: "Open the chat" })).toBeVisible();
 });
