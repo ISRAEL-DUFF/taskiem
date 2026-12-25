@@ -165,16 +165,19 @@ void main() {
     await settle(t);
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
-    expect(find.text('With Bayo Rice Mills'), findsOneWidget);
     expect(find.bySemanticsLabel('Their shop, From Bayo Rice Mills'), findsOneWidget);
-    for (final k in ['Your orders', 'Bills', 'Invoices']) {
+    for (final k in ['Your orders', 'Bills']) {
       expect(tile(k), findsOneWidget, reason: k);
     }
     // Ours alone stay in Taskiem's conversation.
     for (final k in ['Products', 'Stock', 'Sell', 'Tables', 'Money']) {
       expect(tile(k), findsNothing, reason: k);
     }
-    expect(tile('Statement'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Statement')), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Selling'));
+    await settle(t);
+    expect(tile('Invoices'), findsOneWidget);
+    expect(tile('Money'), findsNothing);
   });
 
   testWidgets('the tools button after "/" and a word: the tray, the word put away; Sell opens its own sheet', (t) async {
@@ -223,6 +226,8 @@ void main() {
     );
     await settle(t);
     await t.tap(find.bySemanticsLabel('Open tools'));
+    await settle(t);
+    if (find.bySemanticsLabel('Buying').evaluate().isNotEmpty) await t.tap(find.bySemanticsLabel('Buying'));
     await settle(t);
     await t.tap(find.bySemanticsLabel(RegExp('^Their shop, ')));
     await settle(t);

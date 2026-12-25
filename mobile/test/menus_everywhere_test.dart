@@ -52,7 +52,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 600));
   }
 
-  testWidgets('the grid panel\'s menu: a row done through the Taskiem chat, its answer in a sheet, a note left here', (t) async {
+  testWidgets('the tray\'s topics: a row done through the Taskiem chat, its answer in a sheet, a note left here', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -88,14 +88,13 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ConversationScreen(data: ConversationData(chats, conv, follow: false), onOpenLink: opened.add)));
     await settle(t);
 
-    // The grid: Tools first; the other view, the topics.
+    // The tray: Buying or Selling first; the last tab, the topics.
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
-    expect(find.text('What would you like to do?'), findsOneWidget);
-    await t.tap(find.text('What would you like to do?'));
+    await t.tap(find.bySemanticsLabel('Ask Taskiem').last);
     await settle(t);
     expect(find.text('Who owes you'), findsWidgets);
-    expect(find.bySemanticsLabel('Close this menu'), findsNothing, reason: 'the panel closes it, not a ✕');
+    expect(find.bySemanticsLabel('Close this menu'), findsNothing, reason: 'the tray closes it, not a ✕');
     await looks(t, 'tools-panel-menu');
 
     // A topic, a row: done with the conversation, the answer in a sheet.
@@ -119,7 +118,7 @@ void main() {
     // A row that takes values: its form first, then done with them.
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
-    expect(find.text('Stock'), findsWidgets, reason: 'opened again on the view used last');
+    expect(find.text('Stock'), findsWidgets, reason: 'opened again on the tab used last');
     await t.tap(find.text('Who owes you').first);
     await settle(t);
     await t.tap(find.bySemanticsLabel(RegExp(r'^Someone owes you\. ')));

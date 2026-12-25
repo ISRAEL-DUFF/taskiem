@@ -78,6 +78,7 @@ import 'save_as.dart' show photoAccountItems, saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
 import 'pay_collect.dart' show PayListBar;
 import 'sales.dart' show SalesWith, movesSales, openSales, salesNote;
+import 'tools_tray.dart' show ToolsFind, ToolsTray, ToolsTrayState, TrayTools;
 import '../school/results_sheets.dart' show uploadChatSheet;
 import '../school/results_words.dart' show ResultsCan, isSheetName;
 
@@ -233,6 +234,13 @@ class ConversationData extends ChangeNotifier {
       }
     }
     return null;
+  }
+
+  /// They supply us (or we each supply the other): their Tools open on
+  /// Buying; for one who only buys from us, on Selling.
+  bool get supplier {
+    final role = chats.links.where((l) => l.id == conv.link).firstOrNull?.role;
+    return role == null ? priceWhose == 'theirs' : role != 'customer';
   }
 
   List<ThreadMessage> get thread {
@@ -1069,18 +1077,38 @@ class _ConversationScreenState extends State<ConversationScreen> {
     super.dispose();
   }
 
-  // The tools panel (ChatTools.tsx), about this business only.
-  late final _tools = ToolsController(chats: widget.data.chats, scope: widget.data.conv.link, business: widget.data.conv.name)..clearSlash = _text.clear;
+  // The tools (ChatTools.tsx), about this business only: the tray under the
+  // box, or "/" and a word (tools_tray.dart).
+  late final _tools = ToolsController(chats: widget.data.chats, scope: widget.data.conv.link)..clearSlash = _text.clear;
 
-  /// ChatTools.tsx: a tool opened from the panel; "/" and its word, put away.
-  /// The tools panel's other view (menus-everywhere.md §4): the topics'
-  /// menu. A row is done through the Taskiem chat and its answer shown in a
-  /// sheet; what Taskiem said stays here as a note only we see.
-  Widget _actionMenu(BuildContext context) => MenuCard(
+  final _tray = GlobalKey<ToolsTrayState>();
+
+  TrayTools _trayTools() {
+    final d = widget.data;
+    final tiles = _tiles();
+    return TrayTools(
+      tools: _tools,
+      onOpen: _openTool,
+      lead: tiles.lead,
+      extras: tiles.extras,
+      trade: (supplier: d.supplier, onStatement: _tools.owes ? _statement : null),
+    );
+  }
+
+  void _statement() {
+    _tools.close();
+    unawaited(openStatement(context, widget.data.chats.auth, widget.data.conv.link));
+  }
+
+  /// A topic's choices in the tray (menus-everywhere.md §4). One pressed is
+  /// done through the Taskiem chat and its answer shown in a sheet; what
+  /// Taskiem said stays here as a note only we see.
+  Widget _topicRows(BuildContext context, ChatTopic topic, VoidCallback done) => MenuCard(
     auth: widget.data.chats.auth,
-    menu: const MenuMessage(),
+    menu: MenuMessage(topic: topic.id),
     open: true,
-    head: false,
+    tray: true,
+    onDone: done,
     onAct: (a) => unawaited(_runAction(a.id, a.title, null)),
     onTool: (key, add) {
       final tool = _tools.toolsHere('').where((t) => t.key == key).firstOrNull;
@@ -1110,6 +1138,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
+  /// A tool opened; "/" and its word, put away.
   void _openTool(Tool tool, {String? openId}) {
     _tools.close();
     // Sell, the handover and availability have sheets of their own: not a
@@ -1457,10 +1486,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             title: 'Statement',
             icon: 'money',
             line: 'What is owed each way',
-            onPick: () {
-              _tools.close();
-              openStatement(context, d.chats.auth, d.conv.link);
-            },
+            onPick: _statement,
           ),
       ],
     );
@@ -1947,7 +1973,18 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 ),
               ),
               Expanded(
-                child: SelectionScope(selection: _sel, child: ListenableBuilder(listenable: d, builder: (context, _) => _thread(context, d))),
+                // The tray up: a press on the chat puts it away; what is in
+                // the chat still answers its own press.
+                child: ListenableBuilder(
+                  listenable: _tools,
+                  child: SelectionScope(selection: _sel, child: ListenableBuilder(listenable: d, builder: (context, _) => _thread(context, d))),
+                  builder: (context, child) => GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    excludeFromSemantics: true,
+                    onTap: _tools.opened ? _tools.close : null,
+                    child: child,
+                  ),
+                ),
               ),
               // The people to pay collected from messages (pay_collect.dart).
               PayListBar(auth: d.chats.auth, follow: d.follow),
@@ -1955,68 +1992,69 @@ class _ConversationScreenState extends State<ConversationScreen> {
               // The tools' picker floats over the thread from the box, 8 px
               // above it, its shadow over the box too (`.composer > .tk-picker`).
               ListenableBuilder(listenable: d, builder: (context, _) => _tags.anchor(context)),
-              ToolsAnchor(
-                tools: _tools,
-                panel: (context, room) {
-                  final tiles = _tiles();
-                  return ToolsPanel(
-                    tools: _tools,
-                    onOpen: _openTool,
-                    lead: tiles.lead,
-                    extras: tiles.extras,
-                    recent: d.chats.prefs?.recentTools ?? const [],
-                    maxHeight: room,
-                    menu: _actionMenu,
-                  );
+              // "/" and a word: the tools it finds, over the box.
+              ListenableBuilder(listenable: d, builder: (context, _) => ToolsFind(of: _trayTools())),
+              Focus(
+                // The caret in the box: the keyboard, in the tray's place.
+                canRequestFocus: false,
+                skipTraversal: true,
+                includeSemantics: false,
+                onFocusChange: (on) {
+                  if (on) _tray.currentState?.typing();
                 },
+                child: ListenableBuilder(
+                  listenable: _tools,
+                  builder: (context, _) => Composer(
+                    tools: d.chats.chatTools ? _tools : null,
+                    key: composerKey,
+                    attachMore: _attachMore,
+                    text: _text,
+                    replying: _reply == null ? null : previewLine(_reply!, c.name),
+                    onCancelReply: () => setState(() => _reply = null),
+                    editing: _editing,
+                    onCancelEdit: () {
+                      setState(() => _editing = null);
+                      _text.clear();
+                    },
+                    onSaveEdit: (e, words) {
+                      setState(() => _editing = null);
+                      if (words == e.text.trim()) return;
+                      if (e.id.startsWith('local-')) {
+                        final o = d.outbox.where((o) => 'local-${o.clientId}' == e.id).firstOrNull;
+                        if (o != null) d.editWaiting(o, words);
+                        return;
+                      }
+                      final m = d.messages?.where((m) => m.id == e.id).firstOrNull;
+                      if (m != null) unawaited(d.edit(m, words));
+                    },
+                    linkPreview: _linkPreview,
+                    onSend: (words, file) async {
+                      final r = _reply;
+                      final tags = await _withYes(_tags.take(words));
+                      if (tags == null) {
+                        // Not shared: the words, the file and the picks come
+                        // back (the reply stays).
+                        if (_text.text.isEmpty) {
+                          _text.text = words;
+                          _tags.giveBack();
+                        }
+                        composerKey.currentState?.putBack(file);
+                        return;
+                      }
+                      if (!mounted) return;
+                      setState(() => _reply = null);
+                      final preview = file == null ? _linkPreview.choice(words) : null;
+                      _linkPreview.reset();
+                      d.send(words, file: file, reply: r, tags: tags, preview: preview);
+                    },
+                    // The room under it is the tray's.
+                    bottom: 0,
+                    pickers: widget.pickers,
+                    recorder: widget.recorder,
+                  ),
+                ),
               ),
-              Composer(
-                tools: d.chats.chatTools ? _tools : null,
-                key: composerKey,
-                attachMore: _attachMore,
-                text: _text,
-                replying: _reply == null ? null : previewLine(_reply!, c.name),
-                onCancelReply: () => setState(() => _reply = null),
-                editing: _editing,
-                onCancelEdit: () {
-                  setState(() => _editing = null);
-                  _text.clear();
-                },
-                onSaveEdit: (e, words) {
-                  setState(() => _editing = null);
-                  if (words == e.text.trim()) return;
-                  if (e.id.startsWith('local-')) {
-                    final o = d.outbox.where((o) => 'local-${o.clientId}' == e.id).firstOrNull;
-                    if (o != null) d.editWaiting(o, words);
-                    return;
-                  }
-                  final m = d.messages?.where((m) => m.id == e.id).firstOrNull;
-                  if (m != null) unawaited(d.edit(m, words));
-                },
-                linkPreview: _linkPreview,
-                onSend: (words, file) async {
-                  final r = _reply;
-                  final tags = await _withYes(_tags.take(words));
-                  if (tags == null) {
-                    // Not shared: the words, the file and the picks come
-                    // back (the reply stays).
-                    if (_text.text.isEmpty) {
-                      _text.text = words;
-                      _tags.giveBack();
-                    }
-                    composerKey.currentState?.putBack(file);
-                    return;
-                  }
-                  if (!mounted) return;
-                  setState(() => _reply = null);
-                  final preview = file == null ? _linkPreview.choice(words) : null;
-                  _linkPreview.reset();
-                  d.send(words, file: file, reply: r, tags: tags, preview: preview);
-                },
-                bottom: pad.bottom,
-                pickers: widget.pickers,
-                recorder: widget.recorder,
-              ),
+              ListenableBuilder(listenable: d, builder: (context, _) => ToolsTray(key: _tray, of: _trayTools(), auth: d.chats.auth, topic: _topicRows)),
             ],
           ),
         ),

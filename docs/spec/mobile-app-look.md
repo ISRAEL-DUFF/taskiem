@@ -1285,8 +1285,8 @@ businesses with several"). `chat/order_places.dart`:
 
 ## The Tools tray (25 December 2026)
 
-The founder's choice of three drawings, for the Taskiem chat (a business's
-conversation keeps its panel until that one is drawn). `ToolsTray` and
+The founder's choice of three drawings, for the Taskiem chat, then for a
+business's conversation ("In a business's chat", below). `ToolsTray` and
 `ToolsFind` in `chat/tools_tray.dart`, its colours `TkTrayLook` in
 `theme/look.dart`.
 
@@ -1319,6 +1319,24 @@ conversation keeps its panel until that one is drawn). `ToolsTray` and
   tools slide together as others go. Nothing repeats. Motion turned down on
   the phone: all of it simply there.
 
+**In a business's chat** the same tray, with other words (`TrayTrade`):
+
+- **Buying**: Their shop, Your orders, Bills, Make an offer, Book.
+  **Selling**: Orders, Invoices, Invoice them, Price lists. **Ask Taskiem**:
+  the topics, what is done there told in a sheet and left in the chat as a
+  note only we see. Each tool on the checks it had (Make an offer when we buy
+  from them, Book when they offer services). None moves: they all fit a page.
+- **It opens** on Buying for a supplier (or one who is both), on Selling for a
+  customer; on Ask Taskiem when that was used last.
+- **The line on top** follows the tab: "You owe ₦450,000" under Buying, "They
+  owe you ₦61,500" under Selling, or "nothing"; pressed anywhere, it opens the
+  Statement, which has no tile of its own ("/st" finds it). What is overdue is
+  not on it: the count on Invoices, and the statement, say so. A total too
+  long is short ("₦1.23bn"), never on two lines. Not read, it says "What is
+  owed each way" and still opens. One without `invoice.read` has no line.
+- **One height** for its three tabs, so the box stays where it is as they are
+  swiped.
+
 ## Motion
 
 All of it stands still when the phone asks for less motion.
@@ -1333,7 +1351,7 @@ All of it stands still when the phone asks for less motion.
   - a swiped bubble shows the reply arrow and springs back, with a tick of the phone at the point it replies;
   - the round jump button fades and grows in;
   - the recording dot breathes;
-  - a business's conversation's tools panel springs up from the box and drops away as it closes, as the web chat's does; the Taskiem chat's tray has its own ("The Tools tray");
+  - the Tools tray has its own ("The Tools tray");
   - the head's ⋯ menu grows from its button as it fades in.
 
 ## Sheets

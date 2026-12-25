@@ -294,6 +294,14 @@ final screens = <String, Screen>{
       await _loaded(t);
     },
   ),
+  'chat-tools-business': (
+    build: () => _conversation('chat-bayo', 'Bayo Rice Mills'),
+    drive: (t) async {
+      await _loaded(t);
+      await t.tap(find.bySemanticsLabel('Open tools'));
+      await _loaded(t);
+    },
+  ),
   'chat-tool-sheet': (
     build: () {
       final f = Fixture('chat-tools');

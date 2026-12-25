@@ -1,10 +1,15 @@
-// The Tools tray of the Taskiem chat (docs/spec/mobile-app-look.md, "The
+// The Tools tray of a chat (docs/spec/mobile-app-look.md, "The
 // Tools tray"; the founder, 25 December 2026): where the keyboard sits, the
 // message box over it and the chat still in view. Eight tools to a page,
 // swiped sideways, under three words: Tools, Yours (the business's own tools
 // and pinned pages) and Ask Taskiem (the topics, each opening its choices in
 // the tray). "/" and a word finds a tool in one row over the box, the
 // keyboard staying up.
+//
+// In a business's chat the words are Buying, Selling and Ask Taskiem: what
+// we do with them as their customer and as their supplier, under one line of
+// what is owed that way, which opens the statement. It opens on the side
+// they are to us.
 //
 // What moves follows the hand: the tray the finger pulling it, the pill and
 // the dots the swipe, a tile the press; the rest moves once and is still.
@@ -30,6 +35,7 @@ import 'made_tools.dart';
 import 'menu_card.dart' show catalogueOf, catalogueRead, menuIcon;
 import 'tools.dart';
 import 'tools_panel.dart' show ExtraTile, ToolsController;
+import 'words.dart' show naira, nairaShort;
 
 /// One thing in the tray.
 class TrayItem {
@@ -80,14 +86,30 @@ const _drawn = <String, (String, Color Function(TkTrayLook))>{
   'briefing': ('b-star', _work),
   'tables': ('b-table', _work),
   'recipes': ('b-plus', _work),
+  // A business's chat's own.
+  'order': ('b-store', _selling),
+  'offer': ('b-tag', _goods),
+  'book': ('b-calendar', _selling),
+  'invoice-them': ('b-plus', _money),
+  'statement': ('b-note', _money),
 };
+
+/// A business's chat: what is under Buying and under Selling, in order. One
+/// in neither is under Selling, last.
+const _buying = ['order', 'purchases', 'bills', 'offer', 'book'];
+const _sellingTo = ['orders', 'invoices', 'invoice-them', 'prices'];
+
+/// The tray of a business's chat: whether they supply us (it opens on
+/// Buying, else on Selling), and the statement, from the line of what is
+/// owed (null for one who may not see it).
+typedef TrayTrade = ({bool supplier, VoidCallback? onStatement});
 
 /// A topic's icon here, where it is not the menus' own.
 const _topicIcons = {'sales': 'b-bars', 'orders': 'b-bag', 'money': 'b-cash', 'staff': 'b-people'};
 
 /// What the tray and the row that "/" opens show, from the same lists.
 class TrayTools {
-  const TrayTools({required this.tools, required this.onOpen, this.lead = const [], this.extras = const [], this.recent = const [], required this.onMade, required this.onPage});
+  const TrayTools({required this.tools, required this.onOpen, this.lead = const [], this.extras = const [], this.recent = const [], this.trade, this.onMade, this.onPage});
   final ToolsController tools;
   final ValueChanged<Tool> onOpen;
 
@@ -97,8 +119,11 @@ class TrayTools {
 
   /// The tools used last, by key: first in the tray.
   final List<String> recent;
-  final ValueChanged<MadeTool> onMade;
-  final ValueChanged<PageSummary> onPage;
+  final ValueChanged<MadeTool>? onMade;
+  final ValueChanged<PageSummary>? onPage;
+
+  /// In a business's chat.
+  final TrayTrade? trade;
 
   /// Taskiem's own tools matching [q], in their order.
   List<TrayItem> built({String q = '', List<String> first = const []}) {
@@ -107,11 +132,11 @@ class TrayTools {
     final w = q.trim().toLowerCase();
     final all = [
       for (final x in [...lead, ...extras])
-        if (w.isEmpty || x.title.toLowerCase().startsWith(w))
+        if (w.isEmpty || x.title.toLowerCase().startsWith(w) || (trade != null && _named(x, w)))
           TrayItem(key: x.key, title: x.title, icon: _drawn[x.key]?.$1 ?? x.icon, colour: _drawn[x.key]?.$2 ?? _work, said: x.line, onTap: x.onPick),
       for (final t in listed) _tool(t),
     ];
-    final keys = [
+    final keys = trade != null ? const [..._buying, ..._sellingTo] : [
       ..._drawn.keys.takeWhile((k) => k != 'sell'),
       // A school sees its invoices and money before a shop's selling.
       if (lead.isNotEmpty) ...['invoices', 'money', 'customers', 'bills'],
@@ -126,6 +151,16 @@ class TrayTools {
 
     return _sorted(all, at);
   }
+
+  /// As the built-in tools are found: by any word of the name, or the key.
+  static bool _named(ExtraTile x, String w) => x.key.startsWith(w) || x.title.toLowerCase().split(' ').any((p) => p.startsWith(w));
+
+  /// What is under Buying or Selling. The statement is on the line over
+  /// them.
+  List<TrayItem> side({required bool buying}) => [
+    for (final x in built())
+      if (x.key != 'statement' && _buying.contains(x.key) == buying) x,
+  ];
 
   TrayItem _tool(Tool t) {
     final rows = tools.rowsOf(t);
@@ -152,9 +187,9 @@ class TrayTools {
 
   /// The business's own: its tools, then its pages.
   List<TrayItem> yours({String q = '', List<String> first = const []}) => _sorted([
-    for (final x in tools.madeHere(q)) TrayItem(key: madeKey(x), title: x.name, icon: madeIcon(x), colour: _yours, said: x.about, onTap: () => onMade(x)),
+    for (final x in tools.madeHere(q)) TrayItem(key: madeKey(x), title: x.name, icon: madeIcon(x), colour: _yours, said: x.about, onTap: () => onMade?.call(x)),
     for (final p in tools.pagesHere(q))
-      TrayItem(key: 'page:${p.name}', title: p.title, icon: 'b-table', colour: _yours, said: p.about.isEmpty ? '/${p.name}' : p.about, onTap: () => onPage(p)),
+      TrayItem(key: 'page:${p.name}', title: p.title, icon: 'b-table', colour: _yours, said: p.about.isEmpty ? '/${p.name}' : p.about, onTap: () => onPage?.call(p)),
   ], (x) => first.contains(x.key) ? first.indexOf(x.key) - first.length : 0);
 
   /// Sorted, those alike staying as they came.
@@ -165,7 +200,8 @@ class TrayTools {
   }
 }
 
-/// `kind`: 0 Tools, 1 Yours, 2 Ask Taskiem.
+/// `kind`: 0 Tools, 1 Yours, 2 Ask Taskiem; in a business's chat 3 Buying,
+/// 4 Selling and 2.
 typedef _Tab = ({int kind, String name, List<List<TrayItem>> pages});
 
 const _across = 4;
@@ -261,7 +297,9 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
     _readTopics();
     if (_up.value == 0) {
       _tabs = _made();
-      final kind = _tools.menuView ? 2 : (_tabs.any((x) => x.kind == 0) ? 0 : _tabs.first.kind);
+      final trade = widget.of.trade;
+      final first = trade == null ? 0 : (trade.supplier ? 3 : 4);
+      final kind = _tools.menuView ? 2 : (_tabs.any((x) => x.kind == first) ? first : _tabs.first.kind);
       _at = (kind, 0);
       _pages.dispose();
       _pages = PageController(initialPage: _start(kind));
@@ -339,12 +377,17 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
   ];
 
   List<_Tab> _made() {
-    final built = widget.of.built(first: _recent);
-    final yours = widget.of.yours(first: _recent);
+    final trade = widget.of.trade != null;
+    final built = trade ? const <TrayItem>[] : widget.of.built(first: _recent);
+    final yours = trade ? const <TrayItem>[] : widget.of.yours(first: _recent);
+    final buying = trade ? widget.of.side(buying: true) : const <TrayItem>[];
+    final selling = trade ? widget.of.side(buying: false) : const <TrayItem>[];
     final topics = catalogueRead(widget.auth);
     return [
       if (built.isNotEmpty) (kind: 0, name: 'Tools', pages: _paged(built)),
       if (yours.isNotEmpty) (kind: 1, name: 'Yours', pages: _paged(yours)),
+      if (buying.isNotEmpty) (kind: 3, name: 'Buying', pages: _paged(buying)),
+      if (selling.isNotEmpty) (kind: 4, name: 'Selling', pages: _paged(selling)),
       (
         kind: 2,
         name: 'Ask Taskiem',
@@ -420,7 +463,10 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
     // Two rows, the dots, the words, and the phone's own bar under them.
     final row = _rowHeight(scale);
     final foot = 40 + scale.scale(13.5) * 1.3 + math.max(12.0, safe);
-    final want = 14 + 2 * row + 4 + foot;
+    // In a business's chat, the line of what is owed too: the second row
+    // under it has names of one line.
+    final line = widget.of.trade?.onStatement == null ? 0.0 : _owedHeight(scale) - scale.scale(12.5) * 1.2;
+    final want = 14 + math.max(0, line) + 2 * row + 4 + foot;
     // Never more than a little over half the screen: its pages scroll then.
     final screen = MediaQuery.sizeOf(context).height;
     _height = math.min(want, math.max(220, screen * 0.56)).roundToDouble();
@@ -557,12 +603,14 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
     final row = _rowHeight(MediaQuery.textScalerOf(context));
     final wide = (math.min(480.0, MediaQuery.sizeOf(context).width) - 28) / _across - 6;
     final sizes = _nameSizes(context, items, wide);
+    final statement = kind == 3 || kind == 4 ? widget.of.trade?.onStatement : null;
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(14, 15, 14, 0),
+      padding: EdgeInsets.fromLTRB(14, statement == null ? 15 : 3, 14, 0),
       clipBehavior: Clip.none,
       physics: const ClampingScrollPhysics(),
       child: Column(
         children: [
+          if (statement != null) _Owed(tools: _tools, buying: kind == 3, onTap: statement),
           for (var r = 0; r * _across < items.length; r++)
             // Each row the same height, whether its names take one line or two.
             ConstrainedBox(
@@ -696,6 +744,91 @@ class _Slide extends StatelessWidget {
 }
 
 const _tileSide = 60.0;
+
+/// The line of what is owed, and the room under it.
+double _owedHeight(TextScaler s) => math.max(48.0, s.scale(14) * 1.3 + 14) + 3;
+
+/// In a business's chat, over the tools: "You owe ₦450,000" under Buying,
+/// "They owe you ₦61,500" under Selling, and Statement; pressed, that opens.
+/// What is past its day is in the statement, and the count on Bills or
+/// Invoices.
+class _Owed extends StatelessWidget {
+  const _Owed({required this.tools, required this.buying, required this.onTap});
+  final ToolsController tools;
+  final bool buying;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final accent = TkLook.of(context).accent;
+    final o = tools.owed(buying: buying);
+    final who = buying ? 'You owe' : 'They owe you';
+    final owing = o != null && o.kobo > 0;
+    final words = o == null
+        // Not read: the line still opens the statement, which says why.
+        ? (tools.owedFailed ? 'What is owed each way' : '')
+        : (owing ? '$who ${naira(o.kobo)}' : '$who nothing');
+    TextStyle plain(double size) => tkText(size: size, lineHeight: 1.3, color: t.muted);
+    TextStyle link(double size) => tkText(size: size, weight: 600, lineHeight: 1.3, color: accent);
+    TextSpan line(double size, String figure) => owing
+        ? TextSpan(text: '$who ', style: plain(size), children: [TextSpan(text: figure, style: tkText(size: size, weight: 700, lineHeight: 1.3, color: t.text))])
+        : TextSpan(text: words, style: plain(size));
+    double wide(TextSpan x) {
+      final p = TextPainter(text: x, textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout();
+      final w = p.width;
+      p.dispose();
+      return w.ceilToDouble();
+    }
+
+    return Semantics(
+      button: true,
+      label: ['Statement', if (words.isNotEmpty) words, if (o != null && o.overdue > 0) '${naira(o.overdue)} overdue'].join(', '),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        said: false,
+        onTap: onTap,
+        child: Container(
+          height: _owedHeight(MediaQuery.textScalerOf(context)) - 3,
+          margin: const EdgeInsets.only(bottom: 3),
+          padding: const EdgeInsets.only(left: 5, right: 2),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // One line, both ends of it one size: a total too long for it
+              // is short (the statement has it whole), then all a little
+              // smaller, at the phone's large text.
+              const apart = 12.0 + 3 + 16;
+              final room = box.maxWidth - apart - 1;
+              var figure = owing ? naira(o.kobo) : '';
+              double whole(double size) => wide(line(size, figure)) + wide(TextSpan(text: 'Statement', style: link(size)));
+              if (owing && whole(14) > room) figure = nairaShort(o.kobo);
+              var size = 14.0;
+              while (size > 7 && whole(size) > room) {
+                size -= 0.5;
+              }
+              return Row(
+                children: [
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 220),
+                      layoutBuilder: (now, before) => Stack(alignment: Alignment.centerLeft, children: [...before, ?now]),
+                      child: Text.rich(line(size, figure), key: ValueKey(words), maxLines: 1, softWrap: false),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text('Statement', maxLines: 1, softWrap: false, style: link(size)),
+                  const SizedBox(width: 3),
+                  TkIcon('chevron', size: 16, stroke: 2.2, color: accent),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// A tile and two lines of its name, clear of the count over the tile below.
 double _rowHeight(TextScaler s) => _tileSide + 7 + 2 * s.scale(12.5) * 1.2 + 9;
@@ -938,7 +1071,7 @@ class _Dots extends StatelessWidget {
   }
 }
 
-/// Tools, Yours, Ask Taskiem: the pill slides under the words with the
+/// Tools, Yours, Ask Taskiem (Buying, Selling, Ask Taskiem): the pill slides under the words with the
 /// swipe, stretching a little on its way.
 class _Words extends StatelessWidget {
   const _Words({required this.tabs, required this.page, required this.onPick});

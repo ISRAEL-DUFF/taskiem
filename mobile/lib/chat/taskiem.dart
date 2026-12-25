@@ -659,7 +659,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   }
 
   // The tools panel (ChatTools.tsx): every tool the person may open.
-  late final _tools = ToolsController(chats: widget.data.chats, tray: true)..clearSlash = _text.clear;
+  late final _tools = ToolsController(chats: widget.data.chats)..clearSlash = _text.clear;
 
   // Your tools' runs from here (made tools M1), each read until it ends.
   late final _runs = MadeRuns(widget.data.chats.auth, now: widget.data.chats.now);

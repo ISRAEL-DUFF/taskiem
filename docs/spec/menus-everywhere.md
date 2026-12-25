@@ -180,9 +180,10 @@ The picker over the message box ("/product", "/invoice", "@"):
   "@Taskiem" leaves (kind `taskiem`), answered as `note`.
 - **In the app's Taskiem chat** (25 December 2026) the topics are the Tools
   tray's tab **Ask Taskiem** (`tools_tray.dart`), a topic's rows inside it
-  (`MenuCard(tray: true)`); below is a business's conversation, and the web.
-- **The tools panel's second view** (app `tools_panel.dart`, web
-  `ChatTools.tsx`): two chips under its heading, **Tools** and **What would
+  (`MenuCard(tray: true)`). Since the same day a business's conversation has
+  the tray too, its topics on the same tab (mobile-app-look.md, "In a
+  business's chat").
+- **The tools panel's second view** (web `ChatTools.tsx`): two chips under its heading, **Tools** and **What would
   you like to do?**; it opens on the one used last; "/" and a word is always
   the tools. The view is the menu card without its own heading or ✕
   (`MenuCard(id: null, head: false)`).
