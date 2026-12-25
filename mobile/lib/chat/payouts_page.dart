@@ -9,13 +9,16 @@ import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkSmallButton, TkTextButton;
 import '../kit/list.dart' show TkEmpty, TkLoading;
-import '../kit/look.dart' show TkCallout, TkEyebrow, TkSquare, TkTopCard, tkFigure;
-import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkRoute, TkSection;
+import '../kit/look.dart' show TkCallout, TkSquare;
+import '../kit/mobile.dart' show TkListRow, TkRoute, TkSection;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart' show TkInWords, TkMark, TkOpen, TkReceiptLines, TkReceiptTop, TkWordsLine;
+import '../kit/open_money.dart' show TkMoneyTop, TkQuiet, TkWrong;
+import '../kit/open_settings.dart' show TkMiddleWords, TkNotLoaded;
+import '../kit/open_voice.dart' show TkToldWords;
 import '../kit/page.dart' show TkPageScreen;
-import '../kit/sheet.dart' show TkCta, TkLines;
+import '../kit/sheet.dart' show TkCta;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'groups.dart' show askSure;
@@ -133,7 +136,7 @@ Widget payoutRow(BuildContext context, Map<String, dynamic> p, {required VoidCal
     key: ValueKey('payout ${p['id']}'),
     title: _str(p['name']),
     sub: payoutLine(p),
-    subLines: 2,
+    subLines: 4,
     icon: 'b-bank',
     square: TkLook.of(context).teal,
     amountKobo: ngn ? _int(p['net_kobo']) : null,
@@ -150,7 +153,7 @@ Widget heldRow(BuildContext context, Map<String, dynamic> h, {String? title, Voi
   key: ValueKey('held ${h['channel']}'),
   title: title ?? _str(h['name']),
   sub: heldLine(h),
-  subLines: 2,
+  subLines: 4,
   icon: 'b-clock',
   square: TkLook.of(context).teal,
   amountKobo: _int(h['kobo']),
@@ -186,6 +189,67 @@ class PaidOutSection extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A receipt's top for money a company says it paid: its mark, how it
+/// stands, how much, and what the company says.
+class PaidTop extends StatelessWidget {
+  const PaidTop({super.key, required this.state, required this.amount, required this.head, this.done = true});
+  final ({String label, PayoutTone tone}) state;
+  final String amount, head;
+
+  /// Paid, said in the accent under a tick; false: on its way, or not
+  /// known, quiet under a clock.
+  final bool done;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final ink = _ink(context, state.tone) ?? (done ? look.accent : null);
+    return TkReceiptTop(
+      mark: TkMark(
+        state.tone == PayoutTone.danger ? 'b-alert' : (done ? 'b-check' : 'b-clock'),
+        ink: ink ?? look.icon,
+        ground: state.tone == PayoutTone.plain ? look.chipOn : ink!.withValues(alpha: 0.13),
+      ),
+      words: state.label,
+      ink: ink,
+      amount: amount,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 330),
+          child: Text(head, textAlign: TextAlign.center, style: tkText(size: 15.5, lineHeight: 1.45, color: t.muted)),
+        ),
+      ],
+    );
+  }
+}
+
+/// The words to send a company about money that did not come: what to say,
+/// a button that copies it, and It has arrived once it does.
+class AskCompany extends StatelessWidget {
+  const AskCompany({super.key, required this.name, required this.words, required this.onCopy, this.arrives = false, this.onArrived});
+  final String name, words;
+  final VoidCallback onCopy;
+
+  /// It was said not to have come, and this person may take that back;
+  /// [onArrived] null while busy.
+  final bool arrives;
+  final VoidCallback? onArrived;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TkSection(title: 'Ask $name', children: const []),
+      const SizedBox(height: 8),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: TkToldWords(words)),
+      const SizedBox(height: 18),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: TkCta(label: 'Copy message', onTap: onCopy)),
+      if (arrives) TkMiddleWords('It has arrived', onTap: onArrived),
+    ],
+  );
 }
 
 class PayoutsPage extends StatefulWidget {
@@ -271,48 +335,77 @@ class _PayoutsPageState extends State<PayoutsPage> {
     if (mounted) await _load(); // said missing, or that it came
   }
 
+  /// Everything still held, on the green: whose it is said under it when
+  /// one company holds it all.
+  Widget _top(List<Map<String, dynamic>> held) => TkMoneyTop(
+    label: 'Not paid out yet',
+    end: 'before charges',
+    kobo: held.fold<int>(0, (n, h) => n + _int(h['kobo'])),
+    sub: held.length == 1 ? '${_str(held.single['name'])} still holds this · ${heldLine(held.single)}' : 'Held for you by ${held.length} companies',
+  );
+
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final a = _all;
     final held = _maps(a?['held']), sources = _maps(a?['sources']);
     final read = [for (final s in [...sources, ..._terminals]) ?DateTime.tryParse(_str(s['last_ok_at']))]..sort();
+    Widget note(String title, String sub) => TkCallout(leading: TkSquare('b-alert', color: look.orange), title: title, sub: sub, subLines: 6, color: look.orange);
+    Widget older(String words, VoidCallback onTap) => Padding(
+      padding: const EdgeInsets.only(left: 44, top: 4),
+      child: Align(alignment: Alignment.centerLeft, child: TkInWords(label: _busy ? 'Loading…' : words, size: 16, room: const EdgeInsets.fromLTRB(0, 9, 14, 9), onTap: _busy ? null : onTap)),
+    );
+    // Room between two notes, less than between a page's parts.
+    final notes = [
+      for (final s in [...sources, ..._terminals].where((s) => s['failing'] == true)) note('${_str(s['name'])} has not answered lately', 'What is here may be old. Check its connection on the web, under Connections.'),
+      for (final (list, what) in [(sources, 'What it still holds and any newer payouts are not shown.'), (_terminals, 'New sales on its terminals do not show here.')])
+        for (final s in list.where((s) => s['connected'] == false)) note('${_str(s['name'])} is not connected now', goneLine(s, what)),
+      if (_days.isNotEmpty)
+        for (final s in _terminals.where((s) => unreadTerminalsLine(s).isNotEmpty)) note('Some sales may be missing', unreadTerminalsLine(s)),
+    ];
+    final wrong = _error ?? _daysError;
+    final bare = _list.isEmpty && _days.isEmpty && held.isEmpty;
     return TkPageScreen(
       title: 'Paid to your bank',
       backLabel: 'Back to Money',
       description: 'What each payment company says it paid to your bank account, and what it still holds for you. You do not need a bank statement. If a payout did not arrive, open it and say so.',
       onRefresh: _load,
+      hero: held.isEmpty ? null : Builder(builder: (_) => _top(held)),
       children: [
-        if (_error ?? _daysError case final String e) TkCallout(key: const ValueKey('payouts-error'), leading: TkSquare('b-alert', color: look.red), title: e, color: look.red, subLines: 3),
+        if (wrong != null)
+          bare ? TkNotLoaded('Your payouts could not be read', key: const ValueKey('payouts-error'), why: wrong, onTry: _load) : TkWrong(key: const ValueKey('payouts-error'), wrong),
         if (a == null && _error == null) const TkLoading(rows: 4, label: 'Loading the payouts…'),
-        for (final s in [...sources, ..._terminals].where((s) => s['failing'] == true))
-          TkCallout(
-            leading: TkSquare('b-alert', color: look.orange),
-            title: '${_str(s['name'])} has not answered lately',
-            sub: 'What is here may be old. Check its connection on the web, under Connections.',
-            subLines: 3,
-            color: look.orange,
+        if (notes.isNotEmpty) Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final (i, n) in notes.indexed) ...[if (i > 0) const SizedBox(height: 14), n]]),
+        // One company: all of it is said on the green.
+        if (held.length > 1) TkSection(title: 'Not paid out yet', inset: 56, children: [for (final h in held) heldRow(context, h)]),
+        if (_list.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkSection(title: 'Payouts', inset: 56, children: [for (final p in _list) payoutRow(context, p, onTap: () => _open(_str(p['id'])))]),
+              if (_more) older('Show older', _older),
+              for (final s in sources.where((s) => unlistedLine(s).isNotEmpty)) Padding(padding: const EdgeInsets.only(top: 12), child: TkQuiet(unlistedLine(s))),
+            ],
+          )
+        else
+          for (final s in sources.where((s) => unlistedLine(s).isNotEmpty)) TkQuiet(unlistedLine(s)),
+        if (_days.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkSection(title: terminalTitle(_days), inset: 56, children: [for (final d in _days) terminalDayRow(context, d, onTap: () => _openDay(d))]),
+              if (_next.isNotEmpty) older('Show older days', _olderDays),
+              const SizedBox(height: 12),
+              const TkQuiet('Sales on these terminals do not wait for a payout: each one goes straight into your account with the company.'),
+            ],
           ),
-        for (final (list, what) in [(sources, 'What it still holds and any newer payouts are not shown.'), (_terminals, 'New sales on its terminals do not show here.')])
-          for (final s in list.where((s) => s['connected'] == false))
-            TkCallout(leading: TkSquare('b-alert', color: look.orange), title: '${_str(s['name'])} is not connected now', sub: goneLine(s, what), subLines: 5, color: look.orange),
-        if (held.isNotEmpty) TkSection(title: 'Not paid out yet', inset: 56, children: [for (final h in held) heldRow(context, h)]),
-        for (final s in sources.where((s) => unlistedLine(s).isNotEmpty)) Text(unlistedLine(s), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-        if (_list.isNotEmpty) TkSection(title: 'Payouts', inset: 56, children: [for (final p in _list) payoutRow(context, p, onTap: () => _open(_str(p['id'])))]),
-        if (_more) Center(child: TkSmallButton(label: _busy ? 'Loading…' : 'Show older', onPressed: _busy ? null : _older)),
-        if (_days.isNotEmpty) ...[
-          for (final s in _terminals.where((s) => unreadTerminalsLine(s).isNotEmpty))
-            TkCallout(leading: TkSquare('b-alert', color: look.orange), title: 'Some sales may be missing', sub: unreadTerminalsLine(s), subLines: 5, color: look.orange),
-          TkSection(title: terminalTitle(_days), inset: 56, children: [for (final d in _days) terminalDayRow(context, d, onTap: () => _openDay(d))]),
-          Text('Sales on these terminals do not wait for a payout: each one goes straight into your account with the company.', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-        ],
-        if (_next.isNotEmpty) Center(child: TkSmallButton(label: _busy ? 'Loading…' : 'Show older days', onPressed: _busy ? null : _olderDays)),
-        if (a != null && _daysIn && _list.isEmpty && !(_days.isNotEmpty && sources.isEmpty))
+        if (a != null && _daysIn && _list.isEmpty && !(_days.isNotEmpty && sources.isEmpty) && !(bare && wrong != null))
           sources.isEmpty
-              ? const TkEmpty(calm: true, icon: 'b-bank', title: 'No payouts to show', line: 'Connect Paystack, Flutterwave, Moniepoint or OPay on the web, and what each one paid you shows here.')
-              : const TkEmpty(calm: true, icon: 'b-bank', title: 'No payouts yet', line: 'Each one shows here when it is made.'),
-        if (read.isNotEmpty) Text('Last checked: ${whenWords(read.last, (widget.now ?? DateTime.now)())}', style: tkText(size: 13, color: t.muted)),
+              ? const TkEmpty(mark: 'b-bank', ring: true, title: 'No payouts to show', line: 'Connect Paystack, Flutterwave, Moniepoint or OPay on the web, and what each one paid you shows here.')
+              : const TkEmpty(mark: 'b-bank', ring: true, title: 'No payouts yet', line: 'Each one shows here when it is made.'),
+        if (read.isNotEmpty) TkQuiet('Last checked: ${whenWords(read.last, (widget.now ?? DateTime.now)())}'),
       ],
     );
   }
@@ -380,8 +473,9 @@ class _PayoutPageState extends State<PayoutPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final p = (_a?['settlement'] as Map?)?.cast<String, dynamic>();
     final pays = _maps(_a?['payments']);
@@ -392,45 +486,30 @@ class _PayoutPageState extends State<PayoutPage> {
       backLabel: widget.backLabel,
       onRefresh: _load,
       children: [
-        if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+        if (_error != null) p == null ? TkNotLoaded('This payout could not be read', why: _error!, onTry: _load) : TkWrong(_error!),
         if (p == null && _error == null) const TkLoading(rows: 4, label: 'Loading the payout…'),
         if (p != null) ...[
-          TkTopCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TkEyebrow(payoutState(p).label, color: _ink(context, payoutState(p).tone) ?? look.accent),
-                const SizedBox(height: 4),
-                Text(amount(_int(p['net_kobo'])), style: tkFigure(context, size: 30)),
-                const SizedBox(height: 4),
-                Text(payoutHead(p), style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
-              ],
-            ),
-          ),
+          PaidTop(state: payoutState(p), amount: amount(_int(p['net_kobo'])), head: payoutHead(p), done: p['status'] == 'paid'),
           if (payoutToAsk(p))
-            TkFormGroup(
-              title: 'Ask ${_str(p['name'])}',
-              children: [
-                Text(_str(_a?['ask']), style: tkText(size: 15, lineHeight: 1.45, color: t.text)),
-                const SizedBox(height: 14),
-                TkCta(label: 'Copy message', onTap: _copy),
-                if (p['missing_at'] != null && manage) ...[
-                  const SizedBox(height: 6),
-                  Center(child: TkTextButton(label: 'It has arrived', onTap: _busy ? null : () => _say(false))),
-                ],
-              ],
+            AskCompany(
+              name: _str(p['name']),
+              words: _str(_a?['ask']),
+              onCopy: _copy,
+              arrives: p['missing_at'] != null && manage,
+              onArrived: _busy ? null : () => _say(false),
             ),
-          TkFormGroup(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkLines([
+              TkReceiptLines([
                 if (p['gross_kobo'] != null) ('Customers paid', amount(_int(p['gross_kobo']))),
                 if (p['fee_kobo'] != null) ('${_str(p['name'])}’s charges', '− ${amount(_int(p['fee_kobo']))}'),
                 if (_int(p['taken_kobo']) > 0) ('Refunds and others', '− ${amount(_int(p['taken_kobo']))}'),
                 ('Payout number', _str(p['payout_id'])),
               ]),
+              if (manage && canBeMissing(p)) TkWordsLine(TkInWords(label: 'I didn’t get this', size: 16, room: const EdgeInsets.fromLTRB(0, 8, 14, 8), onTap: _busy ? null : () => _missing(p)), top: 8, bottom: 0),
             ],
           ),
-          if (manage && canBeMissing(p)) Align(alignment: Alignment.centerLeft, child: TkTextButton(label: 'I didn’t get this', onTap: _busy ? null : () => _missing(p))),
           TkSection(
             title: 'Sales in it',
             inset: 56,
@@ -441,7 +520,7 @@ class _PayoutPageState extends State<PayoutPage> {
                   key: ValueKey('sale ${x['reference']}'),
                   title: payoutDay(x['occurred_at']).isEmpty ? 'Payment' : payoutDay(x['occurred_at']),
                   sub: _str(x['reference']),
-                  subLines: 2,
+                  subLines: 4,
                   icon: 'b-card',
                   square: look.teal,
                   amount: amount(_int(x['amount_kobo'])),
@@ -451,9 +530,8 @@ class _PayoutPageState extends State<PayoutPage> {
             ],
           ),
           if (unheardLine(p).isNotEmpty || _int(p['payments']) > pays.length || pays.isNotEmpty && listedLine(p).isNotEmpty)
-            Text(
+            TkQuiet(
               [if (pays.isNotEmpty) listedLine(p), unheardLine(p), if (_int(p['payments']) > pays.length) 'The newest ${pays.length} of ${_int(p['payments'])} are shown.'].where((w) => w.isNotEmpty).join(' '),
-              style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted),
             ),
         ],
       ],

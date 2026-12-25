@@ -306,7 +306,9 @@ void main() {
       await _settle(t);
       expect(jsonDecode(posted.single), {'business': akoka, 'role': 'both'});
       expect(find.text('Asked Akoka Print Hub to link'), findsOneWidget);
-      expect(inPage(find.text('Requested')), findsOneWidget);
+      expect(inPage(find.text('You asked to link')), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await looks(t, 'business-page-you-asked');
       await t.tap(inPage(find.bySemanticsLabel('Withdraw request to Akoka Print Hub')));
       await _settle(t);
       expect(sent.single.$2, '/v1/links/L9/cancel');
@@ -376,6 +378,17 @@ void main() {
       await t.pump(const Duration(seconds: 1)); // slid in
       await looks(t, 'business-page-find');
       await expectPressable(t);
+    });
+
+    testWidgets('they asked: said over Accept, with Not now under it', (t) async {
+      tkHoursNow = () => DateTime.utc(2026, 12, 10, 13);
+      await open(t);
+      await tapIn(t, find.text("Kola's Bakery"));
+      await t.pump(const Duration(seconds: 1)); // slid in
+      expect(inPage(find.text('They asked to link with you')), findsOneWidget);
+      expect(inPage(find.bySemanticsLabel("Accept Kola's Bakery's request to link")), findsOneWidget);
+      expect(inPage(find.bySemanticsLabel("Not now: say no to Kola's Bakery")), findsOneWidget);
+      await looks(t, 'business-page-they-asked');
     });
   });
 

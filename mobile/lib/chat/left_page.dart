@@ -12,12 +12,16 @@ import '../api/api.g.dart' show FormLeft, FormLeftLeftItem, PatchStorefrontActio
 import '../app/auth.dart';
 import '../kit/forms.dart' show TkSwitch, errorWords;
 import '../kit/list.dart' show TkLoading;
-import '../kit/look.dart' show TkCallout, TkSquare;
+import '../kit/icon.dart' show TkIcon;
+import '../kit/kit.dart' show TkSmallButton;
 import '../kit/mobile.dart' show TkListRow, TkRoute, TkSection;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart' show TkOpen, TkPine, tkOpenFigure;
+import '../kit/open_money.dart' show TkGoes, TkWrong;
+import '../kit/open_settings.dart' show TkNotLoaded, showTkPick;
 import '../kit/page.dart' show TkPageScreen;
 import '../theme/look.dart';
-import 'groups.dart' show pickOneOf;
+import '../theme/theme.dart';
 import 'words.dart' show CardTone, whenWords;
 
 /// Opens an order form's Left without ordering.
@@ -123,18 +127,97 @@ class _LeftPageState extends State<LeftPage> {
   }
 
   Future<void> _pickWait(int now) async {
-    final m = await pickOneOf(
+    final m = await showTkPick<int>(
       context,
       title: 'Wait before the message',
-      choices: [for (final w in leftWaits) ('$w', waitWords(w), w == 30 ? 'As most sellers do' : '')],
-      value: '$now',
+      choices: [for (final w in leftWaits) (w, waitWords(w), w == 30 ? 'As most sellers do' : '')],
+      value: now,
     );
     if (m == null || !mounted) return;
-    await _set(PatchStorefrontActionRequest(followupWait: int.parse(m)), 'They are followed up ${waitWords(int.parse(m))} after they leave');
+    await _set(PatchStorefrontActionRequest(followupWait: m), 'They are followed up ${waitWords(m)} after they leave');
+  }
+
+  /// The week, on the green: how many left, whose form it is, and of them
+  /// how many were followed up and came back.
+  Widget _top(BuildContext context, FormLeft d) {
+    final small = tkText(size: 15, lineHeight: 1.4, color: TkPine.soft);
+    Widget of(int n, String words, Color ink) => Expanded(
+      child: MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('$n', style: tkOpenFigure(size: 28, color: ink)),
+            const SizedBox(height: 2),
+            Text(words, style: small),
+          ],
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 10,
+            children: [Text('This week', style: small), Text(d.label, style: small)],
+          ),
+          const SizedBox(height: 2),
+          MergeSemantics(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: 10,
+              children: [
+                Text('${d.week.left}', style: tkOpenFigure(size: 38, color: TkPine.white)),
+                Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('left without ordering', style: tkText(size: 17, lineHeight: 1.35, color: TkPine.soft))),
+              ],
+            ),
+          ),
+          Container(height: 1, margin: const EdgeInsets.only(top: 16, bottom: 14), color: TkPine.white.withValues(alpha: 0.16)),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [of(d.week.followed, 'Followed up', TkPine.white), const SizedBox(width: 20), of(d.week.cameBack, 'Came back', tkLookOpenPine.limeInk)],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Too many left at once: nothing goes out until the owner says so.
+  Widget _held(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TkIcon('b-alert', size: 26, color: TkLook.of(context).orangeInk),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Follow-ups held', style: tkText(size: 16.5, weight: 550, lineHeight: 1.35, color: t.text)),
+                Text('Many left at once. No messages go out until you release them.', style: tkText(size: 15, lineHeight: 1.45, color: t.muted)),
+                const SizedBox(height: 10),
+                TkSmallButton(
+                  label: 'Release follow-ups',
+                  primary: true,
+                  onPressed: _busy ? null : () => _set(const PatchStorefrontActionRequest(releaseHold: true), 'Follow-ups released'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final d = _left;
     final now = (widget.now ?? DateTime.now)();
@@ -146,22 +229,38 @@ class _LeftPageState extends State<LeftPage> {
       description:
           'People who typed their phone or email into your order form and left without sending it. Taskiem keeps only how to reach them and what they chose, for 7 days, and sends them one message, by text, email or WhatsApp, with a link to finish.',
       onRefresh: _load,
+      hero: d == null ? null : Builder(builder: (context) => _top(context, d)),
       children: [
-        if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+        if (_error != null) d == null ? TkNotLoaded('Who left could not be read', why: _error!, onTry: _load) : TkWrong(_error!),
         if (d == null && _error == null) const TkLoading(rows: 3, label: 'Loading who left…'),
         if (d != null) ...[
-          if (held)
-            TkCallout(
-              leading: TkSquare('b-warn', color: look.orange),
-              title: 'Follow-ups held',
-              sub: 'Many left at once. No messages go out until you release them.',
-              color: look.orange,
-              subLines: 4,
-              button: 'Release follow-ups',
-              onPressed: _busy ? null : () => _set(const PatchStorefrontActionRequest(releaseHold: true), 'Follow-ups released'),
-            ),
+          if (held) _held(context),
           TkSection(
-            title: d.label,
+            title: 'People who left',
+            inset: 56,
+            count: d.left.isEmpty ? null : d.left.length,
+            empty: 'Nobody has left this form without ordering in the last 7 days.',
+            children: [
+              for (final r in d.left)
+                TkListRow(
+                  title: rowTitle(r),
+                  subLines: 4,
+                  semanticsLabel: '${choiceWords(r)}, ${leftStatus(r, held).$1}',
+                  sub: [
+                    '${maskedContact(r.contact)} · ${whenWords(r.at.toLocal(), now)}',
+                    if (r.followedUpAt != null) 'Followed up ${channelWords(r.channel)}',
+                    if (r.outcome != null && r.followedUpAt == null) _outcomeWords[r.outcome] ?? '',
+                  ].where((s) => s.isNotEmpty).join('\n'),
+                  icon: r.contactKind == 'email' ? 'b-mail' : 'b-phone',
+                  status: leftStatus(r, held).$1,
+                  statusTone: leftStatus(r, held).$2,
+                  stateUp: true,
+                  chevron: false,
+                ),
+            ],
+          ),
+          TkSection(
+            title: 'Following up',
             inset: 56,
             children: [
               TkListRow(
@@ -173,10 +272,11 @@ class _LeftPageState extends State<LeftPage> {
                     : d.followups.whatsapp == true
                     ? 'One text, email or WhatsApp'
                     : 'One text, or email if no number',
+                subLines: 3,
                 icon: 'b-send',
                 square: look.teal,
                 chevron: false,
-                titleLines: 2,
+                titleLines: 3,
                 trailing: TkSwitch(
                   label: 'Follow up people who leave',
                   on: d.followups.on,
@@ -193,10 +293,11 @@ class _LeftPageState extends State<LeftPage> {
                       : d.followups.whatsappOptIn == true
                       ? 'Only to buyers who tick the box on your form'
                       : 'Meta approved the message',
+                  subLines: 3,
                   icon: 'b-chat',
                   square: look.lime,
                   chevron: false,
-                  titleLines: 2,
+                  titleLines: 4,
                   trailing: TkSwitch(
                     label: 'Also follow up on WhatsApp from my number',
                     on: d.followups.whatsappOn,
@@ -213,41 +314,10 @@ class _LeftPageState extends State<LeftPage> {
                   title: 'Wait before the message',
                   sub: waitWords(d.followups.waitMinutes),
                   icon: 'b-clock',
+                  trailing: const TkGoes(),
                   square: look.violet,
                   semanticsLabel: 'Wait before the message: ${waitWords(d.followups.waitMinutes)}',
                   onTap: _busy ? null : () => _pickWait(d.followups.waitMinutes),
-                ),
-            ],
-          ),
-          TkSection(
-            title: 'This week',
-            inset: 56,
-            children: [
-              TkListRow(title: 'Left without ordering', icon: 'b-out', square: look.orange, amount: '${d.week.left}', chevron: false),
-              TkListRow(title: 'Followed up', icon: 'b-send', square: look.teal, amount: '${d.week.followed}', chevron: false),
-              TkListRow(title: 'Came back', icon: 'b-check', square: look.lime, amount: '${d.week.cameBack}', chevron: false),
-            ],
-          ),
-          TkSection(
-            title: 'People who left',
-            count: d.left.isEmpty ? null : d.left.length,
-            empty: 'Nobody has left this form without ordering in the last 7 days.',
-            children: [
-              for (final r in d.left)
-                TkListRow(
-                  title: rowTitle(r),
-                  subLines: 3,
-                  semanticsLabel: '${choiceWords(r)}, ${leftStatus(r, held).$1}',
-                  sub: [
-                    maskedContact(r.contact),
-                    whenWords(r.at.toLocal(), now),
-                    if (r.followedUpAt != null) 'Followed up ${channelWords(r.channel)}',
-                    if (r.outcome != null && r.followedUpAt == null) _outcomeWords[r.outcome] ?? '',
-                  ].join(' · '),
-                  icon: r.contactKind == 'email' ? 'b-mail' : 'b-phone',
-                  status: leftStatus(r, held).$1,
-                  statusTone: leftStatus(r, held).$2,
-                  chevron: false,
                 ),
             ],
           ),

@@ -501,7 +501,11 @@ class TkHeadButton extends StatelessWidget {
 
 /// Chips across, scrolling sideways: one on (a period, a filter).
 class TkChips<T> extends StatelessWidget {
-  const TkChips({super.key, required this.chips, required this.on, required this.onPick, this.label = 'Show', this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 10), this.off = const {}, this.line = true, this.opens = const {}, this.subs = const {}});
+  const TkChips({super.key, required this.chips, required this.on, required this.onPick, this.label = 'Show', this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 10), this.off = const {}, this.line = true, this.opens = const {}, this.subs = const {}, this.icons = const {}});
+
+  /// The open look: an icon before a choice's words (They pick it up's bag,
+  /// Delivery's bike).
+  final Map<T, String> icons;
 
   /// The open look: a quiet line under a choice's words (what a class
   /// pays).
@@ -558,6 +562,7 @@ class TkChips<T> extends StatelessWidget {
                       if ((subs[v] ?? '').isNotEmpty) {
                         return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [said, Text(subs[v]!, style: tkText(size: 13, lineHeight: 1.35, color: t.muted))]);
                       }
+                      if (icons[v] != null) return Row(mainAxisSize: MainAxisSize.min, children: [TkIcon(icons[v]!, size: 21, stroke: 1.8, color: ink), const SizedBox(width: 9), said]);
                       return opens.contains(v) ? Row(mainAxisSize: MainAxisSize.min, children: [said, const SizedBox(width: 4), TkIcon('b-caret', size: 14, stroke: 2, color: ink)]) : said;
                     }(),
                   ),

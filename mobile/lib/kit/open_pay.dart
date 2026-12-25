@@ -547,6 +547,50 @@ class TkSheetName extends StatelessWidget {
   }
 }
 
+/// Whom a page is for, at its top: their face, their name large, a line
+/// under it, and what changes it at the end (New order's customer).
+class TkWhoHead extends StatelessWidget {
+  const TkWhoHead({super.key, required this.face, required this.name, this.line = '', required this.act, required this.onAct});
+
+  /// 58 across.
+  final Widget face;
+  final String name, line, act;
+  final VoidCallback onAct;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final words = TkInWords(label: act, size: 15.5, onTap: onAct);
+    // Large text: under the name, so none of its words is broken.
+    final under = MediaQuery.textScalerOf(context).scale(10) > 13;
+    return TkPress(
+      onTap: onAct,
+      scale: 0.985,
+      said: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+        child: Row(
+          children: [
+            ExcludeSemantics(child: face),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: tkOpenType(name, size: 23, lineHeight: 1.2, color: t.text)),
+                  if (line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(line, style: tkText(size: 15, lineHeight: 1.4, color: t.muted))),
+                  if (under) Padding(padding: const EdgeInsets.only(top: 8), child: Transform.translate(offset: const Offset(-4, 0), child: words)),
+                ],
+              ),
+            ),
+            if (!under) ...[const SizedBox(width: 12), words],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A sheet that says something was done for someone: their face, what was
 /// done, and its facts as a receipt's lines.
 class TkDoneSheet extends StatelessWidget {

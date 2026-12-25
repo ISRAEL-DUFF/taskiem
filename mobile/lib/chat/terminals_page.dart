@@ -8,18 +8,17 @@ import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkTextButton;
 import '../kit/list.dart' show TkLoading;
-import '../kit/look.dart' show TkCallout, TkEyebrow, TkSquare, TkTopCard, tkFigure;
-import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkRoute, TkSection;
+import '../kit/mobile.dart' show TkListRow, TkRoute, TkSection;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart' show TkOpen, TkReceiptLines;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, TkWrong;
+import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/page.dart' show TkPageScreen;
-import '../kit/sheet.dart' show TkCta, TkLines;
 import '../theme/look.dart';
-import '../theme/theme.dart';
 import 'groups.dart' show askSure;
 import 'money_sheets.dart' show dateLabel;
-import 'payouts_page.dart' show PayoutTone, payoutDay;
+import 'payouts_page.dart' show AskCompany, PaidTop, PayoutTone, payoutDay;
 import 'transactions_page.dart' show MoneyTransactionPage;
 import 'words.dart' show naira;
 
@@ -31,11 +30,11 @@ String _str(Object? v) => v is String ? v : '';
 List<Map<String, dynamic>> _maps(Object? v) => [for (final x in (v as List?) ?? const []) (x as Map).cast<String, dynamic>()];
 String _many(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
 
-/// "Into your OPay account", "Into your Moniepoint and OPay accounts".
+/// "OPay terminals", "Moniepoint and OPay terminals".
 String terminalTitle(List<Map<String, dynamic>> days) {
   final names = {for (final d in days) _str(d['name'])}.toList()..sort();
-  if (names.length < 2) return 'Into your ${names.isEmpty ? '' : '${names.first} '}account';
-  return 'Into your ${names.take(names.length - 1).join(', ')} and ${names.last} accounts';
+  if (names.isEmpty) return 'Terminals';
+  return '${names.length < 2 ? names.first : '${names.take(names.length - 1).join(', ')} and ${names.last}'} terminals';
 }
 
 /// The terminals a company did not give all the sales of, when there are
@@ -145,7 +144,7 @@ Widget terminalDayRow(BuildContext context, Map<String, dynamic> d, {String? tit
     key: ValueKey('day ${d['day']} ${d['channel']}'),
     title: title ?? _str(d['name']),
     sub: terminalDayLine(d),
-    subLines: 2,
+    subLines: 4,
     icon: 'b-card',
     square: TkLook.of(context).teal,
     amountKobo: _int(d['reached_kobo']),
@@ -155,19 +154,6 @@ Widget terminalDayRow(BuildContext context, Map<String, dynamic> d, {String? tit
     onTap: onTap,
   );
 }
-
-Widget _top(BuildContext context, {required ({String label, PayoutTone tone}) state, required int kobo, required String head}) => TkTopCard(
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      TkEyebrow(state.label, color: _ink(context, state.tone) ?? TkLook.of(context).accent),
-      const SizedBox(height: 4),
-      Text(naira(kobo), style: tkFigure(context, size: 30)),
-      const SizedBox(height: 4),
-      Text(head, style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted)),
-    ],
-  ),
-);
 
 /// One day's sales on a company's terminals.
 class TerminalDayPage extends StatefulWidget {
@@ -207,34 +193,35 @@ class _TerminalDayPageState extends State<TerminalDayPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final d = (_a?['day'] as Map?)?.cast<String, dynamic>();
     final sales = _maps(_a?['sales']);
     final name = _str(d?['name']);
     final n = d == null ? 0 : _done(d) + _int(d['pending']);
-    Widget note(String words) => Text(words, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted));
     return TkPageScreen(
       title: d == null ? 'Terminal sales' : '$name, ${dateLabel(widget.day)}',
       backLabel: widget.backLabel,
       onRefresh: _load,
       children: [
-        if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+        if (_error != null) d == null ? TkNotLoaded('These sales could not be read', why: _error!, onTry: _load) : TkWrong(_error!),
         if (d == null && _error == null) const TkLoading(rows: 4, label: 'Loading the day…'),
         if (d != null) ...[
-          _top(context, state: terminalDayState(d), kobo: _int(d['reached_kobo']), head: terminalDayHead(d)),
-          TkFormGroup(
+          PaidTop(state: terminalDayState(d), amount: naira(_int(d['reached_kobo'])), head: terminalDayHead(d), done: _done(d) > 0),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkLines([
+              TkReceiptLines([
                 ('Sales (${_int(d['sales'])})', naira(_int(d['sales_kobo']))),
                 if (_int(d['withdrawals']) > 0) ('Cash you gave out (${_int(d['withdrawals'])})', naira(_int(d['withdrawn_kobo']))),
                 if (_int(d['fee_kobo']) > 0 || _int(d['untold']) == 0) ('$name’s charges', '− ${naira(_int(d['fee_kobo']))}'),
                 if (_int(d['taken_kobo']) > 0) ('Also taken off', '− ${naira(_int(d['taken_kobo']))}'),
               ]),
+              if (terminalPendingLine(d).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: TkQuiet(terminalPendingLine(d))),
             ],
           ),
-          if (terminalPendingLine(d).isNotEmpty) note(terminalPendingLine(d)),
           TkSection(
             title: 'Sales',
             inset: 56,
@@ -244,7 +231,7 @@ class _TerminalDayPageState extends State<TerminalDayPage> {
                   key: ValueKey('sale ${s['entry_id']}'),
                   title: saleTitle(s),
                   sub: saleLine(s),
-                  subLines: 2,
+                  subLines: 4,
                   icon: s['kind'] == 'pos_withdrawal' ? 'b-cash' : 'b-card',
                   square: look.teal,
                   amountKobo: _int(s['amount_kobo']),
@@ -255,7 +242,7 @@ class _TerminalDayPageState extends State<TerminalDayPage> {
                 ),
             ],
           ),
-          note(['If one did not reach your $name account, open it and say so.', if (n > sales.length) 'The newest ${sales.length} of $n are shown.'].join(' ')),
+          TkQuiet(['If one did not reach your $name account, open it and say so.', if (n > sales.length) 'The newest ${sales.length} of $n are shown.'].join(' ')),
         ],
       ],
     );
@@ -326,8 +313,9 @@ class _TerminalSalePageState extends State<TerminalSalePage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final s = _s;
     final name = _str(s?['name']);
@@ -337,41 +325,41 @@ class _TerminalSalePageState extends State<TerminalSalePage> {
       backLabel: widget.backLabel,
       onRefresh: _load,
       children: [
-        if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+        if (_error != null) s == null ? TkNotLoaded('This sale could not be read', why: _error!, onTry: _load) : TkWrong(_error!),
         if (s == null && _error == null) const TkLoading(rows: 4, label: 'Loading the sale…'),
         if (s != null) ...[
-          _top(context, state: saleState(s), kobo: _int(s['amount_kobo']), head: saleHead(s)),
+          PaidTop(state: saleState(s), amount: naira(_int(s['amount_kobo'])), head: saleHead(s), done: s['status'] != 'pending'),
           if (saleToAsk(s))
-            TkFormGroup(
-              title: 'Ask $name',
-              children: [
-                Text(_str(s['ask']), style: tkText(size: 15, lineHeight: 1.45, color: t.text)),
-                const SizedBox(height: 14),
-                TkCta(label: 'Copy message', onTap: _copy),
-                if (s['missing_at'] != null && manage) ...[
-                  const SizedBox(height: 6),
-                  Center(child: TkTextButton(label: 'It has arrived', onTap: _busy ? null : () => _say(false))),
-                ],
-              ],
+            AskCompany(
+              name: name,
+              words: _str(s['ask']),
+              onCopy: _copy,
+              arrives: s['missing_at'] != null && manage,
+              onArrived: _busy ? null : () => _say(false),
             ),
-          TkFormGroup(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkLines([
+              TkReceiptLines([
                 if (s['fee_kobo'] != null) ('$name’s charge', '− ${naira(_int(s['fee_kobo']))}'),
                 if (saleMethod(s).isNotEmpty) ('Paid by', saleMethod(s)),
                 if (saleTerminal(s).isNotEmpty) ('Terminal', _str(s['terminal_name']).isNotEmpty && _str(s['terminal']).isNotEmpty ? '${s['terminal_name']} (${s['terminal']})' : _str(s['terminal'])),
                 ('When', '${payoutDay(s['occurred_at'])}, ${saleTime(s['occurred_at'])}'),
                 ('Reference', _str(s['reference'])),
               ]),
-            ],
-          ),
-          Wrap(
-            spacing: 20,
-            children: [
-              if (manage && saleCanBeMissing(s)) TkTextButton(label: 'I didn’t get this', onTap: _busy ? null : () => _missing(s)),
-              TkTextButton(
-                label: 'See the transaction',
-                onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => MoneyTransactionPage(auth: widget.auth, id: widget.entry, now: widget.now))),
+              const SizedBox(height: 8),
+              TkSection(
+                inset: 56,
+                children: [
+                  TkListRow(
+                    title: 'See the transaction',
+                    icon: 'b-receipt',
+                    trailing: const TkGoes(),
+                    square: look.teal,
+                    onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => MoneyTransactionPage(auth: widget.auth, id: widget.entry, now: widget.now))),
+                  ),
+                  if (manage && saleCanBeMissing(s)) TkListRow(title: 'I didn’t get this', icon: 'b-alert', trailing: const TkGoes(), square: look.teal, onTap: _busy ? null : () => _missing(s)),
+                ],
               ),
             ],
           ),

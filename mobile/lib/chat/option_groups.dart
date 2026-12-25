@@ -10,16 +10,17 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../api/api.g.dart' show ItemOption;
+import '../api/api.g.dart' show ItemOption, ItemOptionChoicesItem;
 
 import '../kit/forms.dart' show TkFormRow, TkMoneyField, TkStepper, nairaKobo, nairaText;
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
 import '../kit/open.dart' show TkInWords;
 import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_pay.dart' show TkTaskRing;
 import '../kit/open_stock.dart' show TkFieldNote, TkTwoFields;
 import '../kit/filters.dart' show TkChoiceChips;
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/sheet.dart' show TkKitField;
 import '../theme/theme.dart';
 import 'words.dart' show naira;
 import 'approve.dart' show TkTextBox;
@@ -485,7 +486,7 @@ int pickLimit(ItemOption g) => g.any != true ? 1 : (g.most != null && g.most! > 
 /// chips, as the shop's item page; the button adds it at what one comes to.
 /// Null when put away.
 Future<List<List<int>>?> pickChoices(BuildContext context, {required String name, required List<ItemOption> options, int? priceKobo}) =>
-    showTkSheet<List<List<int>>>(context, (_) => _ChoicesSheet(name: name, options: options, priceKobo: priceKobo));
+    showTkOpenSheet<List<List<int>>>(context, (_) => _ChoicesSheet(name: name, options: options, priceKobo: priceKobo));
 
 class _ChoicesSheet extends StatefulWidget {
   const _ChoicesSheet({required this.name, required this.options, this.priceKobo});
@@ -518,6 +519,32 @@ class _ChoicesSheetState extends State<_ChoicesSheet> {
     ];
   });
 
+  /// One choice: what it adds, and its tick (round where one is chosen,
+  /// square where several may be); off once as many as may be are picked.
+  Widget _row(ItemOption g, int gi, int ci, ItemOptionChoicesItem c) {
+    final on = _picks[gi].contains(ci);
+    final several = g.any == true;
+    final full = several && !on && _picks[gi].length >= pickLimit(g);
+    return Semantics(
+      checked: on,
+      inMutuallyExclusiveGroup: !several,
+      enabled: !full,
+      hint: full ? 'Up to ${pickLimit(g)}' : null,
+      child: Opacity(
+        opacity: full ? 0.5 : 1,
+        child: TkListRow(
+          title: c.name,
+          titleLines: 3,
+          strong: on,
+          leading: const SizedBox.shrink(),
+          status: (c.priceKobo ?? 0) > 0 ? '+${naira(c.priceKobo!)}' : null,
+          trailing: several ? TkCheckbox(checked: on, deep: true) : TkTaskRing(done: on),
+          onTap: full ? null : () => _pick(gi, ci),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -525,35 +552,33 @@ class _ChoicesSheetState extends State<_ChoicesSheet> {
     final price = widget.priceKobo;
     return TkFormSheet(
       title: widget.name,
+      fit: true,
       action: price == null ? 'Add' : 'Add · ${naira(price + add)}',
       onAction: () => Navigator.of(context).pop(_picks),
       children: [
-        for (final (gi, g) in widget.options.indexed) ...[
-          if (gi > 0) const SizedBox(height: 16),
-          Semantics(
-            header: true,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: g.name, style: tkDisplay(size: 16, color: t.text)),
-                  if (g.any == true)
-                    TextSpan(text: pickLimit(g) < g.choices.length ? '  Choose up to ${pickLimit(g)}' : '  Choose any', style: tkText(size: 13, color: t.muted)),
-                ],
+        for (final (gi, g) in widget.options.indexed)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+                child: Semantics(
+                  header: true,
+                  child: Text.rich(
+                    TextSpan(
+                      text: g.name,
+                      style: tkText(size: 16.5, weight: 650, lineHeight: 1.35, color: t.text),
+                      children: [
+                        if (g.any == true)
+                          TextSpan(text: pickLimit(g) < g.choices.length ? '   Choose up to ${pickLimit(g)}' : '   Choose any', style: tkText(size: 15, lineHeight: 1.35, color: t.muted)),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
+              TkPanel(inset: 8, children: [for (final (ci, c) in g.choices.indexed) _row(g, gi, ci, c)]),
+            ],
           ),
-          const SizedBox(height: 8),
-          TkChoiceChips<int>(
-            label: g.name,
-            chips: [for (final (ci, c) in g.choices.indexed) (ci, [c.name, if ((c.priceKobo ?? 0) > 0) '+${naira(c.priceKobo!)}'].join(' · '))],
-            on: g.any == true ? -1 : (_picks[gi].firstOrNull ?? -1),
-            ons: g.any == true ? _picks[gi].toSet() : null,
-            off: g.any == true && _picks[gi].length >= pickLimit(g)
-                ? {for (var ci = 0; ci < g.choices.length; ci++) if (!_picks[gi].contains(ci)) ci: 'Up to ${pickLimit(g)}'}
-                : const {},
-            onPick: (ci) => _pick(gi, ci),
-          ),
-        ],
       ],
     );
   }

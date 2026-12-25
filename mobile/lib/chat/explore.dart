@@ -24,6 +24,8 @@ import '../app/store.dart' show LocalStore, keepMediaBytes, keptMedia;
 import '../kit/filters.dart';
 import '../kit/kit.dart';
 import '../kit/mobile.dart' show tkPush;
+import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine;
+import '../kit/open_settings.dart' show TkMiddleWords;
 import '../kit/modal.dart';
 import '../kit/round_actions.dart';
 import '../kit/sheet.dart' show TkCta, showTkSheet;
@@ -1637,10 +1639,11 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([d, _pictures]), builder: (context, _) => _build(context));
+  Widget build(BuildContext context) => TkOpen(child: ListenableBuilder(listenable: Listenable.merge([d, _pictures]), builder: (context, _) => _build(context)));
 
   Widget _build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final quiet = tkText(size: 15.5, lineHeight: 1.45, color: t.muted);
     final c = _card;
     final p = _p;
     final pending = _asked ?? d.links.where((l) => l.business == c.business && l.state == 'requested' && l.askedByUs).firstOrNull;
@@ -1651,6 +1654,7 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
     final shop = p?.shop ?? '';
     Widget? button;
     Widget? under;
+    Widget? over;
     switch (offer) {
       case 'connect':
         if (manage) {
@@ -1662,13 +1666,10 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
             child: TkCta(label: _busy ? 'Asking…' : 'Connect', icon: 'b-plus', waits: false, onTap: _busy ? null : _connect),
           );
         } else {
-          under = Text('Not linked. An owner or admin can connect.', textAlign: TextAlign.center, style: tkText(size: 14, color: t.muted));
+          under = Text('Not linked. An owner or admin can connect.', style: quiet);
         }
       case 'requested':
-        button = const _Waiting('Requested');
-        if (manage && pending != null) {
-          under = TkTextButton(label: 'Withdraw', semantics: 'Withdraw request to ${c.name}', danger: true, onTap: _busy ? null : () => _withdraw(pending));
-        }
+        over = _Asked(name: c.name, onWithdraw: manage && pending != null && !_busy ? () => _withdraw(pending) : null, mayWithdraw: manage && pending != null);
       case 'message':
         button = Semantics(
           label: 'Message ${c.name}',
@@ -1678,6 +1679,10 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
           child: TkCta(label: 'Message', icon: 'b-chat', waits: false, onTap: _busy ? null : () => unawaited(_open())),
         );
       case 'asked':
+        over = Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Text('They asked to link with you', style: tkText(size: 16.5, weight: 550, lineHeight: 1.35, color: t.text)),
+        );
         if (manage && incoming != null) {
           button = Semantics(
             label: "Accept ${c.name}'s request to link",
@@ -1686,10 +1691,9 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
             excludeSemantics: true,
             child: TkCta(label: 'Accept', waits: false, onTap: _busy ? null : () => _answer(incoming, 'accept')),
           );
-          under = TkTextButton(label: 'Not now', semantics: 'Not now: say no to ${c.name}', onTap: _busy ? null : () => _answer(incoming, 'decline'));
-        } else {
-          button = const _Waiting('Asked you');
-          if (!manage) under = Text('An owner or admin can answer.', textAlign: TextAlign.center, style: tkText(size: 14, color: t.muted));
+          under = TkMiddleWords('Not now', semantics: 'Not now: say no to ${c.name}', onTap: _busy ? null : () => _answer(incoming, 'decline'));
+        } else if (!manage) {
+          under = Text('An owner or admin can answer.', style: quiet);
         }
     }
     final hasShop = p?.hasShop ?? false;
@@ -1701,6 +1705,7 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
       page: _page(),
       button: button,
       under: under,
+      over: over,
       actions: [
         // Before linking, their page on the web to look around; once
         // linked, their shop in our chat with them, ready to order.
@@ -1725,21 +1730,50 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
   }
 }
 
-/// Where a request stands, in a filled button's place: a soft pill of
-/// words, nothing to press (Requested; Asked you).
-class _Waiting extends StatelessWidget {
-  const _Waiting(this.words);
-  final String words;
+/// Asked already, in Connect's place: how it stands, and Withdraw for who
+/// may take it back.
+class _Asked extends StatelessWidget {
+  const _Asked({required this.name, required this.mayWithdraw, this.onWithdraw});
+  final String name;
+  final bool mayWithdraw;
+
+  /// Null while busy.
+  final VoidCallback? onWithdraw;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return Container(
-      constraints: const BoxConstraints(minHeight: 56),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: TkLook.of(context).soft, borderRadius: BorderRadius.circular(999)),
-      child: Text(words, textAlign: TextAlign.center, style: tkText(size: 15, weight: 700, lineHeight: 1.2, color: t.muted)),
+    // Large text: under the words, so none is broken.
+    final under = MediaQuery.textScalerOf(context).scale(10) > 13;
+    Widget withdraw(EdgeInsets room) => TkInWords(label: 'Withdraw', semantics: 'Withdraw request to $name', size: 15.5, danger: true, room: room, onTap: onWithdraw);
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const TkOpenLine(),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              ExcludeSemantics(child: TkIcon('b-clock', size: 26, stroke: 1.8, color: TkLook.of(context).orangeInk)),
+              const SizedBox(width: 14),
+              Expanded(
+                child: MergeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('You asked to link', style: tkText(size: 16.5, weight: 550, lineHeight: 1.35, color: t.text)),
+                      Text('They have not answered yet', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+                    ],
+                  ),
+                ),
+              ),
+              if (mayWithdraw && !under) ...[const SizedBox(width: 12), withdraw(EdgeInsets.zero)],
+            ],
+          ),
+          if (mayWithdraw && under) Padding(padding: const EdgeInsets.only(left: 40), child: Align(alignment: Alignment.centerLeft, child: withdraw(const EdgeInsets.fromLTRB(0, 9, 14, 9)))),
+        ],
+      ),
     );
   }
 }

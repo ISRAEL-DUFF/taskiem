@@ -826,8 +826,8 @@ void main() {
     await t.pump();
     expect(find.text('One payment is no more than a day’s total.'), findsOneWidget);
     await t.enterText(boxes.at(0), '50k');
-    await t.pump();
-    await snap(t, 'pay-limit');
+    await t.pump(const Duration(seconds: 5));
+    await looks(t, 'pay-limit');
     await t.tap(find.text('Save'));
     await settle(t);
     expect(api.sent('PUT', '/v1/pay-limits/cashier').single, {'one_kobo': 5000000, 'day_kobo': 20000000});

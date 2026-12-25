@@ -421,6 +421,7 @@ class TkAddRound extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
+    final open = TkOpen.on(context);
     final ink = onPressed == null ? look.line : look.accent;
     return TapArea(child: Semantics(
       button: true,
@@ -433,14 +434,16 @@ class TkAddRound extends StatelessWidget {
         onTap: onPressed,
         scale: 0.92,
         child: SizedBox(
-          width: 48,
+          width: open ? 44 : 48,
           height: 48,
-          child: Center(
+          child: Align(
+            alignment: open ? Alignment.centerRight : Alignment.center,
             child: Container(
-              width: 34,
-              height: 34,
+              // As wide as a stepper's + in the open look, under it.
+              width: open ? 40 : 34,
+              height: open ? 40 : 34,
               decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: ink, width: 1.5)),
-              child: Center(child: TkIcon('b-plus', size: 18, color: ink)),
+              child: Center(child: TkIcon('b-plus', size: open ? 20 : 18, color: ink)),
             ),
           ),
         ),
@@ -641,8 +644,11 @@ class _RadioPainter extends CustomPainter {
 /// A yes-or-no, as Chrome draws a checkbox with the web's accent: 16 px, a
 /// 1 px border and 2 px corners, filled with the accent and ticked when on.
 class TkCheckbox extends StatelessWidget {
-  const TkCheckbox({super.key, required this.checked});
+  const TkCheckbox({super.key, required this.checked, this.deep = false});
   final bool checked;
+
+  /// Filled in the app's main colour, at a row's end in the open look.
+  final bool deep;
 
   @override
   Widget build(BuildContext context) {
@@ -656,11 +662,11 @@ class TkCheckbox extends StatelessWidget {
         height: 26,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: checked ? const Color(0xFF7ED321) : const Color(0x00000000),
+          color: checked ? (deep ? t.primary : const Color(0xFF7ED321)) : const Color(0x00000000),
           borderRadius: BorderRadius.circular(7),
           border: checked ? null : Border.all(color: t.muted, width: 1.8),
         ),
-        child: checked ? const TkIcon('b-check', size: 16, stroke: 2.6, color: Color(0xFFFFFFFF)) : null,
+        child: checked ? TkIcon('b-check', size: 16, stroke: 2.6, color: deep ? t.primaryText : const Color(0xFFFFFFFF)) : null,
       );
     }
     return SizedBox(width: 16, height: 16, child: CustomPaint(painter: _CheckPainter(checked: checked, dark: dark)));

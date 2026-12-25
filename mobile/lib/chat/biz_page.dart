@@ -27,6 +27,7 @@ import '../kit/icon.dart';
 import '../kit/look.dart' show TkTopCard, tkFaceTint, tkTabular;
 import '../kit/mobile.dart';
 import '../kit/open.dart';
+import '../kit/open_money.dart' show TkGoes;
 import '../kit/page.dart';
 import '../kit/round_actions.dart';
 import '../theme/look.dart';
@@ -105,6 +106,7 @@ class BizPageView extends StatelessWidget {
     this.status = const [],
     this.button,
     this.under,
+    this.over,
     this.actions = const [],
     this.onMap,
     this.onVisit,
@@ -122,6 +124,10 @@ class BizPageView extends StatelessWidget {
   /// Not now, why there is no Chat).
   final Widget? button;
   final Widget? under;
+
+  /// The open look: over the button, or in its place (They asked to link
+  /// with you; You asked to link, with Withdraw).
+  final Widget? over;
 
   /// The round buttons under it (Their shop, Book, Share), those that apply.
   final List<TkRoundAction> actions;
@@ -149,6 +155,7 @@ class BizPageView extends StatelessWidget {
   /// name large beside its face, the button, then what else in one row over
   /// a line.
   Widget _top(BuildContext context, BizPage p) {
+    final button = this.button, under = this.under;
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final (mark, rest) = tkHoursState(p.line, p.openNow);
@@ -210,8 +217,9 @@ class BizPageView extends StatelessWidget {
                 children: [Expanded(child: words), const SizedBox(width: 16), face],
               ),
               if (p.tagline.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: Text(p.tagline, style: tkText(size: 16, lineHeight: 1.45, color: t.text))),
-              if (button != null) ...[const SizedBox(height: 18), button!],
-              if (under != null) Padding(padding: const EdgeInsets.only(top: 14), child: under!),
+              ?over,
+              if (button != null) ...[const SizedBox(height: 18), button],
+              if (under != null) Padding(padding: const EdgeInsets.only(top: 14), child: under),
             ],
           ),
         ),
@@ -287,7 +295,10 @@ class BizPageView extends StatelessWidget {
           title: 'For businesses',
           inset: open ? 56 : 66,
           children: [
-            if (p.sells.isNotEmpty)
+            // The open look: in words, as every row; pills in the calm one.
+            if (p.sells.isNotEmpty && open)
+              TkListRow(title: 'What they sell', titleLines: 2, sub: p.sells.join(', '), subLines: 6, icon: 'b-tag', chevron: false)
+            else if (p.sells.isNotEmpty)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -309,8 +320,8 @@ class BizPageView extends StatelessWidget {
           inset: open ? 56 : 66,
           children: [
             if (p.address.isNotEmpty) TkListRow(title: p.address, titleLines: 3, icon: 'b-pin', semanticsLabel: 'Address: ${p.address}'),
-            if (p.mapLink.isNotEmpty && onMap != null) TkListRow(title: 'Open in your map', titleLines: 2, icon: 'b-route', square: look.blue, chevron: open, onTap: onMap),
-            if (p.visit.isNotEmpty && onVisit != null) TkListRow(title: 'Visit their page', titleLines: 2, icon: 'b-store', square: look.teal, chevron: open, onTap: onVisit),
+            if (p.mapLink.isNotEmpty && onMap != null) TkListRow(title: 'Open in your map', titleLines: 2, icon: 'b-route', square: look.blue, chevron: open, trailing: open ? const TkGoes() : null, onTap: onMap),
+            if (p.visit.isNotEmpty && onVisit != null) TkListRow(title: 'Visit their page', titleLines: 2, icon: 'b-store', square: look.teal, chevron: open, trailing: open ? const TkGoes() : null, onTap: onVisit),
           ],
         ),
       if (onReport != null) TkSection(children: [TkListRow(title: 'Report ${p.name}', titleLines: 2, icon: 'b-alert', square: look.red, danger: open, onTap: onReport)]),

@@ -10,12 +10,13 @@ import '../api/api.g.dart' show MoneySpending, MoneySpendingLabelsItem;
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
-import '../kit/look.dart' show TkCallout, TkEyebrow, TkHighlight, TkHighlights, TkSplitBar, TkSquare, TkTopCard, tkFigure;
+import '../kit/look.dart' show TkSplitBar;
 import '../kit/mobile.dart' show TkChips, TkListRow, TkRoute, TkSection;
 import '../kit/open.dart';
+import '../kit/open_money.dart' show TkMoneyTop, TkPineKinds, TkWrong;
+import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/page.dart' show TkPageScreen;
-import '../theme/look.dart';
-import '../theme/theme.dart';
+import '../theme/look.dart' show tkLookOpenPine;
 import 'words.dart' show naira;
 
 String _why(Object e) => e is ApiError ? e.message : 'You’re offline. This shows when you’re back online.';
@@ -30,19 +31,6 @@ String spendingLine(MoneySpendingLabelsItem l) => [
   if (l.runningCostsKobo > 0 && (l.boughtToSellKobo > 0 || l.boughtToKeepKobo > 0)) '${naira(l.runningCostsKobo)} running',
   l.entries == 1 ? '1 entry' : '${l.entries} entries',
 ].join(' · ');
-
-/// Running costs, Bought to sell or make with, and Bought to keep as one
-/// bar, its shares in the key (the tiles under it say the amounts).
-Widget _spendingSplit(BuildContext context, MoneySpending s) {
-  final look = TkLook.of(context);
-  return TkSplitBar(
-    parts: [
-      (label: 'Running', share: _share(s, s.runningCostsKobo), color: look.orange),
-      (label: 'To sell', share: _share(s, s.boughtToSellKobo), color: look.teal),
-      (label: 'To keep', share: _share(s, s.boughtToKeepKobo), color: look.violet),
-    ],
-  );
-}
 
 int _share(MoneySpending s, int k) => k <= 0 ? 0 : (100 * k / (s.totalKobo <= 0 ? 1 : s.totalKobo)).round().clamp(1, 100);
 
@@ -196,15 +184,38 @@ class _SpendingPageState extends State<SpendingPage> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final s = _s;
+  /// The month's profit (or loss) and what was spent, by its three kinds.
+  Widget _top(MoneySpending? s) {
     final p = s?.profit;
+    if (s == null || p == null) return const TkMoneyTop(label: 'Profit', kobo: null);
+    final loss = p.profitKobo < 0;
+    String line(int kobo, String what) => kobo > 0 ? '${_share(s, kobo)}% · $what' : '${what[0].toUpperCase()}${what.substring(1)}';
+    return TkMoneyTop(
+      label: loss ? 'Loss' : 'Profit',
+      labelInk: loss ? TkPine.late : null,
+      end: 'Bought to keep left out',
+      kobo: p.profitKobo,
+      sub: '${naira(p.inKobo)} in, less ${naira(p.costsKobo)} spent${p.feesKobo > 0 ? ' and ${naira(p.feesKobo)} in fees' : ''}',
+      semanticsLabel: '${loss ? 'Loss' : 'Profit'}: ${naira(p.profitKobo)}',
+      children: [
+        if (s.totalKobo > 0)
+          TkPineKinds([
+            (color: tkLookOpenPine.limeInk, words: 'Running costs', line: line(s.runningCostsKobo, 'in profit'), kobo: s.runningCostsKobo, amount: naira(s.runningCostsKobo)),
+            (color: const Color(0xFF5FBF7A), words: 'To sell or make with', line: line(s.boughtToSellKobo, 'stock bought, in profit'), kobo: s.boughtToSellKobo, amount: naira(s.boughtToSellKobo)),
+            (color: TkPine.white.withValues(alpha: 0.55), words: 'Bought to keep', line: line(s.boughtToKeepKobo, 'on Things we have, not in profit'), kobo: s.boughtToKeepKobo, amount: naira(s.boughtToKeepKobo)),
+          ]),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
+    final s = _s;
+    final wrong = _error;
     return TkPageScreen(
       title: 'Spending by label',
-      titleSize: 30,
       backLabel: widget.backLabel,
       description:
           'What the business spent in a month, under its own labels. What went to stock is Bought to sell or make with; what is on Things we have is Bought to keep, and it is left out of profit, since the business still has it.',
@@ -213,50 +224,20 @@ class _SpendingPageState extends State<SpendingPage> {
         chips: _choices,
         on: _month,
         onPick: (v) {
-          setState(() => (_month = v, _s = null));
+          setState(() => (_month = v, _s = null, _error = null));
           _load();
         },
       ),
+      hero: s == null && wrong != null ? null : _top(s),
       onRefresh: _load,
       children: [
-        if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
-        if (s == null && _error == null) const TkLoading(rows: 3, label: 'Loading the month’s spending…'),
-        if (s != null && p != null) ...[
-          TkTopCard(
-            semanticsLabel: 'Profit: ${naira(p.profitKobo)}',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TkEyebrow('Profit', color: p.profitKobo < 0 ? look.redInk : look.limeInk, icon: 'b-bars', trailing: 'Bought to keep left out'),
-                const SizedBox(height: 6),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(p.profitKobo), maxLines: 1, style: tkFigure(context, size: 30))),
-                Text(
-                  '${naira(p.inKobo)} in, less ${naira(p.costsKobo)} spent${p.feesKobo > 0 ? ' and ${naira(p.feesKobo)} in fees' : ''}',
-                  style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
-                ),
-                if (s.totalKobo > 0) ...[const SizedBox(height: 12), _spendingSplit(context, s)],
-              ],
-            ),
-          ),
-          TkHighlights(
-            tiles: [
-              TkHighlight(label: 'Running costs', icon: 'b-cash', color: look.orangeInk, value: naira(s.runningCostsKobo), line: 'in profit'),
-              TkHighlight(label: 'To sell or make with', icon: 'b-box', color: look.tealInk, value: naira(s.boughtToSellKobo), line: 'stock bought, in profit'),
-              TkHighlight(
-                wide: true,
-                label: 'Bought to keep',
-                icon: 'b-hash',
-                color: look.violetInk,
-                value: naira(s.boughtToKeepKobo),
-                line: 'on Things we have, not in profit',
-              ),
-            ],
-          ),
+        if (wrong != null) s == null ? TkNotLoaded('Couldn’t load the month’s spending', why: wrong, onTry: _load) : TkWrong(wrong),
+        if (s == null && wrong == null) const TkLoading(rows: 3, label: 'Loading the month’s spending…'),
+        if (s != null)
           if (s.labels.isEmpty)
-            const TkEmpty(icon: 'tag', title: 'Nothing spent this month', line: 'Expenses and paid orders show here under their labels.')
+            const TkEmpty(mark: 'b-tag', ring: true, title: 'Nothing spent this month', line: 'Expenses and paid orders show here under their labels.')
           else
             TkSection(title: 'By label', children: [for (final l in s.labels) _labelRow(context, l)]),
-        ],
       ],
     );
   }

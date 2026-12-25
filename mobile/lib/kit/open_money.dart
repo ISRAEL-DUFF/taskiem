@@ -515,6 +515,55 @@ class TkMoneyShares extends StatelessWidget {
   }
 }
 
+/// The figure on the green by what it went on (a month's spending): a bar,
+/// then each kind with its dot, a line under it and its amount.
+class TkPineKinds extends StatelessWidget {
+  const TkPineKinds(this.kinds, {super.key});
+  final List<({Color color, String words, String line, int kobo, String amount})> kinds;
+
+  @override
+  Widget build(BuildContext context) {
+    final all = kinds.fold(0, (n, k) => n + k.kobo);
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (all > 0) TkSplitBar(height: 8, legend: false, parts: [for (final k in kinds) (label: k.words, share: k.kobo <= 0 ? 0 : (100 * k.kobo / all).ceil(), color: k.color)]),
+          const SizedBox(height: 4),
+          for (final k in kinds)
+            MergeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(padding: const EdgeInsets.only(top: 6), child: TkKeyDot(k.color, room: 11)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(k.words, style: tkText(size: 16, weight: 600, lineHeight: 1.35, color: TkPine.white)),
+                          Text(k.line, style: tkText(size: 14.5, lineHeight: 1.35, color: TkPine.soft)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+                      child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(k.amount, maxLines: 1, style: tkOpenAmount(size: 16, weight: 700, color: TkPine.white))),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Among a page's parts, as wide as the phone (a line of filters): the
 /// page's 16 px sides are given back to it.
 class TkWide extends SingleChildRenderObjectWidget {

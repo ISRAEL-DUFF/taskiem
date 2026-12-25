@@ -82,8 +82,8 @@ void main() {
     expect(terminalDayHead({...d, 'sales': 0, 'pending': 2}), isNot(contains('paid')));
     expect(terminalDayLine(_monie), '23 Dec 2026 · 9 sales · 3 cash withdrawals');
     expect(terminalDayLine({...d, 'sales': 0, 'pending': 2}), '23 Dec 2026 · 2 not finished');
-    expect(terminalTitle([d]), 'Into your OPay account');
-    expect(terminalTitle([d, _monie, d]), 'Into your Moniepoint and OPay accounts');
+    expect(terminalTitle([d]), 'OPay terminals');
+    expect(terminalTitle([d, _monie, d]), 'Moniepoint and OPay terminals');
     expect(terminalPendingLine({...d, 'pending': 1}), '1 is not finished yet, and is not counted here.');
 
     expect(saleTitle(_sale), 'Card');
@@ -171,7 +171,7 @@ void main() {
 
   testWidgets('the days on the terminals, older ones, and a day whose charges are not told', (t) async {
     await open(t, (a) => PayoutsPage(auth: a, now: () => _now));
-    expect(find.text('Into your Moniepoint and OPay accounts'), findsOneWidget);
+    expect(find.text('Moniepoint and OPay terminals'), findsOneWidget);
     expect(find.text('Before charges'), findsOneWidget);
     expect(find.text('No payouts to show'), findsNothing);
     await looks(t, 'terminals');

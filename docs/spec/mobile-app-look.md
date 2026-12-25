@@ -52,11 +52,14 @@ Orders from linked businesses** (24 December 2026): Notifications, Privacy,
 Privacy with people, Blocked people, Your standing, Your contacts, Your link,
 Delete your account, Archived, New chat, someone's link, joining a group, From
 your contacts, Message requests, and a linked business's orders with their
-sheets and terms; and
+sheets and terms; then the Chats side's own pages (24 December 2026); then
+**the Business pages** (25 December 2026): Payments and what others may pay,
+Spending by label, Riders and Pay riders with their sheets, Who is it for and
+New order, Left without ordering, a business opened from Find a business, and
+Paid to your bank with one payout, a terminal's day and one sale; and
 for the bottom bar under every tab. Every other page keeps the calm look below until it is
-moved over: groups (a new one, its info), searching messages, sharing cards,
-Payments, Spending, Riders, Pages, tables, and the
-business's own **Find a business**, which shares Discover's parts
+moved over: Pages, tables, and the list page of the
+business's own **Find a business** (a business opened from it is in it), which shares Discover's parts
 (`lib/chat/find_look.dart`, `lib/kit/market.dart`, `lib/chat/biz_page.dart`)
 and must look as it did when they change.
 
@@ -185,6 +188,15 @@ pushed from an open screen is not under its `TkOpen`.
 | Forward to | Rows with a ring at the end; those chosen named at the foot beside a round Send |
 | Send a place, Scan a QR code | Where you are, how near that is and its map in words, then its name; the phone's No says why, with Open settings. The camera fills the page, dimmed round a square with lime corners; a link typed instead at the foot |
 | Order together | A page (it was a sheet). On the green: the business, the total, how the basket stands, who holds it and what you may do now, the first filled. Then what stands in its way, the order once it is placed, who wants what (a line each, their share under it, **Pay Bola's share** in words), Send each their share, pick-up or delivery, where from, who to hand it to, Cancel in red. Your items and placing it are pages of their own; where to be paid back a sheet |
+| Payments | What is not sent yet first, then those paid together (**Same as last time** in words), then those sent; **Pay together** (several people, payroll) and, for an owner, What others may pay under them. The limit is a sheet with one payment and a day's total side by side |
+| Spending by label | What was spent on the green, its kinds under a line there (`TkPineKinds`); each label with its bar |
+| Riders | On the green, how many are free and each one's face with a dot, and their link to share. Pay riders, then each rider, **Pay Musa** in words under the name; areas and fees. A rider pressed: a sheet with how they stand over the name |
+| Pay riders | What is due on the green with Pay in lime; cash they owe you with Handed in, what is due to each, recent payouts |
+| Who is it for, New order | Faces 46. The customer's name large at the top with **Change** (`TkWhoHead`); the products with no icon, a round + or a stepper at the end; how it gets to them as two words with their icon over a line (`TkChips(icons:)`); the total at 24 over the button, **They've already agreed** in words under it. Its sheets: choices with a ring (one) or a square (several), sizes with their price, something not in the list, a price, how they are paying |
+| Left without ordering | This week on the green: how many left, then how many were followed up and came back (lime). Held: amber, with Release follow-ups. Who left, how they were followed up and how it stands at the end; following up's switches last |
+| A business opened from Find a business | As Discover's. Asked already: **You asked to link** in amber with Withdraw at its end, in Connect's place. They asked: said over Accept, Not now under it |
+| Paid to your bank | What is not paid out yet on the green, whose it is under it (a row each when two or more hold money); payouts, then each company's terminals by day; a company not connected or not answering in amber at the top |
+| A payout, a terminal's day, one sale (`PaidTop`, `AskCompany`) | A receipt's top: a tick, an amber or red mark, how it stands and the amount; its lines torn off; **I didn't get this**. Not received: the words to send the company with a line down their side, Copy message, It has arrived |
 | A sheet | Round at 30, its title in Geologica (23), a bare cross |
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |

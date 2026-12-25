@@ -247,12 +247,13 @@ Future<void> showTkAbout(BuildContext context, {required String title, required 
 /// What may be done with one thing, under its picture and names: rows with
 /// an icon each, the one that takes it away red and last. The key of the one
 /// pressed, or null when put away.
-Future<String?> showTkActs(BuildContext context, {required String title, String at = '', String? sub, Widget? lead, bool goes = false, required List<({String key, String words, String sub, String icon, bool danger})> rows}) => showTkOpenSheet<String>(
+Future<String?> showTkActs(BuildContext context, {required String title, String at = '', String? crumb, String? sub, Widget? lead, bool goes = false, required List<({String key, String words, String sub, String icon, bool danger})> rows}) => showTkOpenSheet<String>(
   context,
   (context) => TkAppLook(
     child: TkSheet(
       title: title,
       at: at,
+      crumb: crumb,
       sub: sub,
       lead: lead,
       fit: true,
