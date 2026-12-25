@@ -52,6 +52,39 @@ A payout that pays one of Taskiem's own payments to a person (Pay in Tools and t
 
 A purchase of airtime, data, electricity or TV ([bills](spec/bills-airtime.md)) is a payment too: its payout is the bill payment (`pay_bill`'s `payout_id`, the `bill_payment.*` events recorded as `payout.settled`, `.failed` and `.reversed` on its channel), its category *airtime* (airtime and data), *utilities* (electricity) or *subscriptions* (TV), and its fee a line of its own, *bank charges*, as for a payment to a person.
 
+## POS terminals: sales, withdrawals and payouts
+
+- **A withdrawal is not a sale.** A customer who withdraws cash at a terminal pays by card and takes the same money from the till. It is recorded as `pos_withdrawal` (event `pos.withdrawal`), shown apart as **Cash given out at your POS**, and is in no figure of money in. The charge the shop took for it is not in the service's event, so it is recorded by hand as cash in. Moniepoint tells withdrawals apart; OPay's documentation names no type for them, so on OPay they are still recorded as sales.
+- **A payout of sales is not new money.** When a POS or payment company sends the day's sales to the bank, the sales were counted as customers paid. The statement's line is explained as **A payout of our sales** ([matching](matching.md#money-that-is-not-for-an-invoice)) and shown apart as **Payouts of your sales**. A terminal or service that is not connected has no sales in the log: its payout is then the only record of them and stays money in.
+- **Terminals by name.** The Overview's **By terminal** totals each terminal's sales, withdrawals and fees in the period. Someone with `invoice.manage` gives a terminal a name, such as *Counter 1* (`PUT /v1/money/terminals`, audited).
+
+## Payouts to the business's bank
+
+Payment companies hold what customers paid and send it to the business's bank in payouts. Taskiem keeps each one, following the [reconciliation plan](spec/reconciliation-plan.md) (R1 and R2), and shows it on **Money › Paid to your bank**. The company's word is the answer; no bank statement is asked for.
+
+- **Never money in.** The sales in a payout were counted when customers paid. A payout is kept beside the log (`money_settlements`, `money_settlement_payments`), not in it.
+- **How it is known.** Paystack and Flutterwave are asked every 3 hours. Monnify tells Taskiem of each one as it is paid, if its Settlement URL points here.
+- **What a payout says:** when, how much customers paid, the company's charges, what else was taken off, its number, and the sales in it. A payment in it that the log never heard of is counted: "1 payment in it is not in your records".
+- **Where it went.** Flutterwave can pay into the business's balance with it; the page then says "your Flutterwave balance", not the bank.
+- **I didn't get this.** Someone with `invoice.manage` says a payout did not arrive. It is a [leak](leaks.md) until they say it has, and the page gives the words to send the company. Both are audited.
+- **Still held.** Payments in no payout yet, before charges, for the companies that list their payouts and are still connected.
+- **A payout whose sales cannot all be read** (the company does not give them yet, or there are more than one read holds) holds up no other: the page says so, and only a sale that could be in it, by its date, is left out of what is still held.
+- **Failed, then sent again.** A failed payout is something to ask about until at least half its payments are in a later one (one may have been refunded in between), or, where the company lists none for it, until the same amount is paid within two weeks; it then reads **Sent again**. It is a leak only once the payments of both were asked for.
+- **Disconnected.** Of a company no longer connected, the page says since when nothing was heard. What it held is not shown, a payout that was to come reads **Not known yet**, and a leak about a late one closes with that as its note.
+
+API: `GET /v1/money/settlements` (`before` for older), `GET /v1/money/settlements/{id}`, `POST /v1/money/settlements/{id}/missing` with `{"missing": true}`. People with `invoice.read` can see them. Public holidays announced late are set by the operator ([`TASKIEM_PUBLIC_HOLIDAYS`](operations.md)).
+
+### Terminals paid sale by sale
+
+OPay and Moniepoint pay each terminal sale into the business's own account with them, so there is no payout. The same page shows each **day of sales** under **Into your OPay account**, read from the log:
+
+- **A day** is what customers paid, cash given out, the charges, and what reached the account. Sales not finished are counted apart. Moniepoint does not tell its charges, so its days say **Before charges**.
+- **I didn't get this** is said of one sale, by someone with `invoice.manage`. It is a [leak](leaks.md) until they take it back or the company reverses the sale.
+- **Sales no notice brought.** OPay is asked every 3 hours for each terminal's sales (the `list_sales` capability): 28 days back at first, never before it was connected, then the last five days again. One found is recorded once (`source` is `lookup`), and the owners are told, once a day. Each terminal is read by itself: one that cannot be read is named on the page and does not hold up the others. Only a terminal the log has already heard of can be asked about. Moniepoint has no such list.
+- **Sales taken back without a notice.** OPay's list has only sales that stand. One the log has as paid that is no longer in it is asked about by itself (the `get_sale` capability), a day and four days after it was made; if OPay no longer says it was paid, it is recorded as reversed and the owners are told.
+
+API: `GET /v1/money/terminal-days` (`before` for older), `GET /v1/money/terminal-days/{day}?channel=`, `GET /v1/money/terminal-sales/{entry}`, `POST /v1/money/terminal-sales/{entry}/missing` with `{"missing": true}`.
+
 ## Where to see it
 
 The log is copied to a data table named `money_log`, a [kept table](data-tables.md#kept-tables): it can be read, searched and exported like any table, and read by workflows and templates, but no person or workflow can add, change or delete its rows through Taskiem. Copying happens within a minute of the entry being recorded; a business without data tables yet keeps its entries until it has them.
@@ -61,12 +94,14 @@ The log is copied to a data table named `money_log`, a [kept table](data-tables.
 | `entry_id` | The entry's id |
 | `occurred_at`, `recorded_at` | When it happened at the service (when the service says), and when Taskiem recorded it |
 | `direction` | `in` or `out` |
-| `kind` | `payment`, `account_credit`, `payout`, `refund`, `pos_sale`, `statement`, `cash`, `expense` (and, later, `correction`) |
+| `kind` | `payment`, `account_credit`, `payout`, `refund`, `pos_sale`, `pos_withdrawal` (cash given out at a terminal: not a sale), `statement`, `cash`, `expense` (and, later, `correction`) |
 | `amount_kobo`, `fee_kobo`, `currency` | Amounts in kobo; for money a service reports in another currency (`USD`), in that currency's smallest unit, under its `currency`. Only naira is counted: such money is never matched to an invoice or order, is in no total, and waits in **To match** under its currency for a person to see |
 | `status` | `settled`, `pending`, `failed` or `reversed` |
 | `channel` | The connection, such as `paystack/main` |
 | `reference` | The payment service's reference |
 | `payer` | The payer's name and account, where the service gives them (personal data); `[erased]` once the payer is erased, the one change Taskiem makes to a row |
+| `terminal`, `method` | For a POS terminal: which one (its serial), and how the customer paid (card, transfer…), where the service says |
+| `settled_kobo` | What the service says will reach the bank for it, after its fee; empty when it does not say |
 | `source` | `event` (the service told Taskiem), `lookup` (Taskiem asked), `step` (a workflow's payout the service answered as settled at once), `upload` (a statement) or `entered` (typed in) |
 | `note`, `corrects` | A short explanation, and the entry a later status refers to |
 

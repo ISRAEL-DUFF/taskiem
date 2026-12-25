@@ -10,7 +10,7 @@ import { quantity, type StockItem } from "./stock";
 
 // --- the reasons ---
 
-export type ReasonKey = "owner_money" | "loan" | "own_transfer" | "sale" | "not_ours" | "other";
+export type ReasonKey = "owner_money" | "loan" | "own_transfer" | "settlement" | "sale" | "not_ours" | "other";
 
 /** A reason as GET /v1/money/reasons sends it. */
 export interface MoneyReason {
@@ -43,6 +43,12 @@ export const REASONS: MoneyReason[] = [
   { reason: "owner_money", label: "Owner's money", meaning: "The owner or a partner put their own money in", account: "Owner's money put in" },
   { reason: "loan", label: "A loan", meaning: "Money borrowed, to be paid back", account: "Loans received" },
   { reason: "own_transfer", label: "From our own account", meaning: "Moved from another of our accounts", account: "Transfers between own accounts" },
+  {
+    reason: "settlement",
+    label: "A payout of our sales",
+    meaning: "Your POS or payment company sent you sales already counted here, so it is not counted again",
+    account: "Payouts from payment companies",
+  },
   { reason: "sale", label: "A sale with no invoice", meaning: "A customer paid for something we did not invoice", account: "Sales" },
   { reason: "not_ours", label: "Not ours: to send back", meaning: "Sent to us by mistake", account: "Money to send back" },
   OTHER_REASON,
@@ -51,9 +57,11 @@ export const REASONS: MoneyReason[] = [
 /** A reason's name: "A loan". */
 export const reasonLabel = (r: string) => REASONS.find((x) => x.reason === r)?.label ?? r;
 
-/** The five fixed reasons (Other is offered after the business's own words). */
+/** The fixed reasons (Other is offered after the business's own words). A payout
+ * of our sales is offered only when the server lists it: it does when there are
+ * sales it could be of. */
 export function fixedReasons(list: MoneyReason[] | null | undefined): MoneyReason[] {
-  const from = list && list.length ? list : REASONS;
+  const from = list && list.length ? list : REASONS.filter((r) => r.reason !== "settlement");
   return from.filter((r) => r.reason !== "other");
 }
 
@@ -370,6 +378,27 @@ export function restProblem(r: RestForm, restKobo: number): string {
 /** The match body's rest, when ticked. */
 export function restRequest(r: RestForm): { rest: ExplainBody } | Record<string, never> {
   return r.on ? { rest: explainRequest(r.form, 0, false) } : {};
+}
+
+// --- payouts of sales counted twice (docs/spec/reconciliation-plan.md, R0) ---
+
+export const REVIEW_SETTLEMENTS_PATH = "/v1/money/settlements/review";
+
+/** Money marked as other income that reads as payouts of sales already counted (GET /v1/money/unmatched, counted_twice). */
+export interface CountedTwice {
+  count: number;
+  amount_kobo: number;
+  words: string[] | null;
+}
+
+/** What is asked about it: "₦40,000 marked “POS settlement” may be counted twice". */
+export function countedTwiceHead(x: CountedTwice): string {
+  const words = (x.words ?? []).slice(0, 2).map((w) => `“${w}”`);
+  return `${naira(x.amount_kobo)} marked ${words.length ? words.join(" and ") : "as other income"} may be counted twice`;
+}
+
+export function countedTwiceLine(x: CountedTwice): string {
+  return `${x.count === 1 ? "1 payment is" : `${x.count} payments are`} counted as other income, and Taskiem also counted the sales when customers paid. Was this your POS or payment company sending you those sales?`;
 }
 
 // --- Money in by kind ---

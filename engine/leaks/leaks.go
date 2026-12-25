@@ -26,6 +26,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/settlements"
 	"github.com/israel-duff/taskiem/engine/stock"
 )
 
@@ -47,6 +48,9 @@ type Detector struct {
 	// Opened, when set, is told the leaks a look at a tenant opened, once
 	// they are kept (the Taskiem chat's leak cards).
 	Opened func(ctx context.Context, tenant uuid.UUID, opened []Leak)
+	// Calendar says which days payouts are made on; nil knows Nigeria's
+	// fixed holidays only.
+	Calendar *settlements.Calendar
 }
 
 func (d *Detector) now() time.Time {
@@ -108,6 +112,16 @@ func nairaSQL(expr string) string { return fmt.Sprintf(naira, expr) }
 // (stock.CostSQL), so a leak and the shrinkage report agree.
 const stockCostSQL = stock.CostSQL
 
+// A payout's company and its day, in the payout rules (s the payout, r its
+// connection's reads); leftOutAfter is settlements.LeftOutAfter.
+const (
+	settledBy = `COALESCE(NULLIF(r.name, ''), split_part(s.channel, '/', 1))`
+	settledTo = `(CASE s.destination WHEN 'balance' THEN 'balance with it' ELSE 'bank' END)`
+	settledOn = `to_char(s.settled_at AT TIME ZONE 'Africa/Lagos', 'DD Mon YYYY')`
+)
+
+var leftOutAfter = fmt.Sprintf("%d hours", int(settlements.LeftOutAfter.Hours()))
+
 // Tenant opens the tenant's new leaks, updates the amounts of open ones,
 // and resolves those whose cause went away. It returns how many it
 // opened.
@@ -156,7 +170,7 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				             -- So is a transfer into a one-time number that takes several.
 				             WHEN e.kind = 'payment' AND e.credit_id IS NOT NULL THEN e.reference || ' (' || e.credit_id || ')' ELSE e.reference END AS movement
 				      FROM money_entries e WHERE e.tenant_id = $1 AND e.status = 'settled' AND e.amount_kobo > 0
-				        AND e.kind IN ('payment', 'account_credit', 'pos_sale', 'payout')) e
+				        AND e.kind IN ('payment', 'account_credit', 'pos_sale', 'pos_withdrawal', 'payout')) e
 				GROUP BY e.channel, e.direction, e.movement, e.amount_kobo HAVING count(*) > 1`},
 			// An invoice counts no more than its total now, so the first
 			// lists invoices over-counted before that (put right by undoing
@@ -185,7 +199,17 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				'a fee of ' || ` + nairaSQL("e.fee_kobo") + ` || ' on ' || ` + nairaSQL("e.amount_kobo") + ` || ' through ' || e.channel || ', where the agreed rate makes ' || ` + nairaSQL("x.expected") + `
 				FROM money_entries e JOIN money_fee_rates r ON r.tenant_id = e.tenant_id AND r.channel = e.channel
 				CROSS JOIN LATERAL (SELECT LEAST(COALESCE(r.cap_kobo, 9223372036854775807), (e.amount_kobo * r.percent_bp + 9999) / 10000 + r.flat_kobo) AS expected) x
-				WHERE e.tenant_id = $1 AND e.fee_kobo IS NOT NULL AND e.amount_kobo IS NOT NULL AND e.fee_kobo > x.expected`},
+				WHERE e.tenant_id = $1 AND e.fee_kobo IS NOT NULL AND e.amount_kobo IS NOT NULL AND e.fee_kobo > x.expected
+				UNION ALL
+				-- The payment did not say its fee; the payout it is in does.
+				SELECT m.entry::text, m.entry, NULL::uuid, m.fee_kobo - x.expected,
+				'a fee of ' || ` + nairaSQL("m.fee_kobo") + ` || ' on ' || ` + nairaSQL("m.amount_kobo") + ` || ' through ' || m.channel || ', where the agreed rate makes ' || ` + nairaSQL("x.expected") + `
+				FROM (SELECT p.*, ` + settlements.EntryOf + ` AS entry FROM money_settlement_payments p WHERE p.tenant_id = $1 AND p.fee_kobo > 0) m
+				JOIN money_fee_rates r ON r.tenant_id = $1 AND r.channel = m.channel
+				CROSS JOIN LATERAL (SELECT LEAST(COALESCE(r.cap_kobo, 9223372036854775807), (m.amount_kobo * r.percent_bp + 9999) / 10000 + r.flat_kobo) AS expected) x
+				WHERE m.fee_kobo > x.expected
+				  AND NOT EXISTS (SELECT 1 FROM money_entries e WHERE COALESCE(e.corrects, e.id) = m.entry AND e.tenant_id = $1 AND e.fee_kobo IS NOT NULL)
+				  AND m.entry IS NOT NULL`},
 			// Cash a rider took at the door and still owes, beyond the
 			// business's limit (dispatch D4); the rider's name is sealed, so
 			// Riders > Owed names them.
@@ -210,11 +234,52 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				FROM stock_movements m LEFT JOIN stock_settings ss ON ss.tenant_id = m.tenant_id
 				WHERE m.tenant_id = $1 AND m.reason = 'count' AND m.change < 0
 				  AND (` + stockCostSQL + ` = 0 OR -m.change * ` + stockCostSQL + ` > COALESCE(ss.count_limit_kobo, 500000))`},
+			// Payouts to the bank (docs/spec/reconciliation-plan.md, R1): one a
+			// working day past its day or that failed, as the payment company
+			// itself says; one it says it made and the owner says did not
+			// arrive; and a sale in none of its payouts, though payments days
+			// newer are.
+			{"payout_late", `SELECT s.id::text || ':' || s.status, NULL::uuid, NULL::uuid, s.net_kobo,
+				CASE WHEN s.status = 'failed' THEN ` + settledBy + ` || ' says its payout of ' || ` + nairaSQL("s.net_kobo") + ` || ' to your ' || ` + settledTo + ` || ' failed on ' || ` + settledOn + `
+				ELSE ` + nairaSQL("s.net_kobo") + ` || ' from ' || ` + settledBy + ` || ' was due in your ' || ` + settledTo + ` || ' on ' || ` + settledOn + ` || ' and it does not say it has paid it' END
+				FROM money_settlements s LEFT JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel
+				WHERE s.tenant_id = $1 AND s.currency = 'NGN' AND s.net_kobo > 0 AND s.read_at > now() - interval '3 days'
+				  AND (` + settlements.NotSentAgain + ` OR s.status = 'pending' AND (s.settled_at AT TIME ZONE 'Africa/Lagos')::date < $2::date AND ` + settlements.Connected("s") + `)`},
+			{"payout_missing", `SELECT s.id::text || ':' || floor(extract(epoch FROM s.missing_at))::bigint, NULL::uuid, NULL::uuid, s.net_kobo,
+				` + settledBy + ` || ' says it paid ' || ` + nairaSQL("s.net_kobo") + ` || ' to your bank on ' || ` + settledOn + ` || ', and you said it did not arrive. Ask it about payout ' || s.settlement_id
+				FROM money_settlements s LEFT JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel
+				WHERE s.tenant_id = $1 AND s.currency = 'NGN' AND s.net_kobo > 0 AND s.missing_at IS NOT NULL AND s.status IN ('paid', 'unknown')`},
+			// A sale on a terminal whose company pays each into the business's
+			// account with it, that the business says did not reach it.
+			{"sale_missing", `SELECT x.entry_id::text || ':' || floor(extract(epoch FROM x.missing_at))::bigint, x.entry_id, NULL::uuid, x.kobo,
+				x.name || ' says a sale of ' || ` + nairaSQL("x.kobo") + ` || ' on ' || to_char(x.at AT TIME ZONE 'Africa/Lagos', 'DD Mon YYYY') || ' was paid, and you said it did not reach your ' || x.name || ' account. Ask it about ' || x.reference
+				FROM (` + settlements.MissingSQL + `) x`},
+			{"not_paid_out", `SELECT u.entry_id::text, u.entry_id, NULL::uuid, u.kobo,
+				` + nairaSQL("u.kobo") + ` || ' a customer paid through ' || u.name || ' on ' || to_char(u.at AT TIME ZONE 'Africa/Lagos', 'DD Mon YYYY') || ' (' || u.reference || ') is in none of its payouts, though later payments are'
+				FROM (` + settlements.UnpaidSQL + `) u
+				WHERE u.at < (SELECT max(p.occurred_at) FROM money_settlement_payments p JOIN money_settlements s ON s.id = p.settlement AND s.status = 'paid'
+				               WHERE p.tenant_id = $1 AND p.channel = u.channel) - interval '` + leftOutAfter + `'`},
+		}
+		// A payout or a sale the company was not heard of lately, or not
+		// whole, is not one that is fine now: its leak stays open until it
+		// is seen to be. A payout that failed stays until it is sent again,
+		// a late one until the company says it paid it or, answering, no
+		// longer lists it, and a sale left out until a payout has it. Of a
+		// company no longer connected nothing more is heard, so a late one
+		// closes, saying so.
+		unsure := map[string]string{
+			"payout_late": `SELECT s.id::text || ':' || s.status FROM money_settlements s LEFT JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel
+				WHERE s.tenant_id = $1 AND s.net_kobo > 0 AND (s.status = 'failed' AND NOT ` + settlements.SentAgain + `
+				   OR s.status = 'pending' AND (s.settled_at AT TIME ZONE 'Africa/Lagos')::date < $2::date AND s.read_at > r.last_ok_at - interval '3 days' AND ` + settlements.Connected("s") + `)`,
+			"not_paid_out": `SELECT u.entry_id::text FROM (` + settlements.MaybeUnpaidSQL + `) u`,
 		}
 		current := map[string]map[string]bool{}
 		for _, f := range rules {
 			args := []any{tenant}
-			if strings.Contains(f.query, "$2") {
+			switch {
+			case f.kind == "payout_late":
+				args = append(args, d.Calendar.LateBefore(now))
+			case strings.Contains(f.query, "$2"):
 				args = append(args, now.Add(-UnmatchedAfter))
 			}
 			rows, err := tx.Query(ctx, f.query, args...)
@@ -248,6 +313,24 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				if err != nil {
 					return err
 				}
+				if tag.RowsAffected() == 0 && reopens[f.kind] {
+					// Closed by itself, and its cause is back.
+					l, err := scan(tx.QueryRow(ctx, `UPDATE money_leaks SET status = 'open', closed_at = NULL, closed_by = NULL, note = NULL, amount_kobo = $4, detail = $5
+						WHERE tenant_id = $1 AND kind = $2 AND subject = $3 AND status = 'resolved' AND closed_by = 'system:leaks' RETURNING `+plain,
+						tenant, f.kind, h.subject, h.amount, h.detail))
+					if err == nil {
+						if _, err := tx.Exec(ctx, `INSERT INTO money_leak_events (id, tenant_id, leak_id, action, by, at) VALUES ($1, $2, $3, 'reopened', 'system:leaks', $4)`,
+							uuid.Must(uuid.NewV7()), tenant, l.ID, now); err != nil {
+							return err
+						}
+						opened++
+						found = append(found, l)
+						continue
+					}
+					if !errors.Is(err, pgx.ErrNoRows) {
+						return err
+					}
+				}
 				if tag.RowsAffected() == 1 {
 					opened++
 					found = append(found, Leak{ID: id, Kind: f.kind, EntryID: h.entry, InvoiceID: h.invoice, AmountKobo: h.amount, Detail: h.detail, Status: "open", OpenedAt: now})
@@ -259,6 +342,19 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 					return err
 				}
 			}
+			if q := unsure[f.kind]; q != "" {
+				rows, err := tx.Query(ctx, q, args...)
+				if err != nil {
+					return fmt.Errorf("%s: %w", f.kind, err)
+				}
+				list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+				if err != nil {
+					return fmt.Errorf("%s: %w", f.kind, err)
+				}
+				for _, s := range list {
+					current[f.kind][s] = true
+				}
+			}
 		}
 		// Open leaks whose cause went away close themselves. A leak about
 		// money in says why: someone said what it was, or it no longer
@@ -266,10 +362,13 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 		// paid or closed), unless it was matched.
 		rows, err := tx.Query(ctx, `SELECT l.id, l.kind, l.subject, COALESCE(x.by, 'system:leaks'), COALESCE(x.note, ''),
 				l.kind = 'unmatched' AND l.entry_id IS NOT NULL AND x.by IS NULL AND COALESCE(taskiem_money_entry_left(l.entry_id), 0) > 0
-				  AND NOT EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = l.entry_id)
+				  AND NOT EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = l.entry_id),
+				COALESCE(CASE WHEN l.kind = 'payout_late' THEN (SELECT `+settledBy+` || ' is not connected now, so Taskiem cannot see whether it paid this'
+					FROM money_settlements s LEFT JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel
+					WHERE s.tenant_id = l.tenant_id AND s.id::text = split_part(l.subject, ':', 1) AND s.status = 'pending' AND NOT `+settlements.Connected("s")+`) END, '')
 			FROM money_leaks l LEFT JOIN LATERAL (
 				SELECT r.by, 'Said it was ' || CASE r.reason WHEN 'owner_money' THEN 'the owner''s money' WHEN 'loan' THEN 'a loan'
-					WHEN 'own_transfer' THEN 'from our own account' WHEN 'sale' THEN 'a sale with no invoice'
+					WHEN 'own_transfer' THEN 'from our own account' WHEN 'settlement' THEN 'a payout of sales already counted' WHEN 'sale' THEN 'a sale with no invoice'
 					WHEN 'not_ours' THEN 'not ours, to send back' ELSE '“' || r.words || '”' END AS note
 				FROM money_entry_reasons r WHERE l.kind = 'unmatched' AND r.entry_id = l.entry_id AND r.undoes IS NULL
 				  AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = r.id)
@@ -282,10 +381,11 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 			id                      uuid.UUID
 			kind, subject, by, note string
 			unowed                  bool
+			unheard                 string
 		}
 		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (open, error) {
 			var o open
-			return o, r.Scan(&o.id, &o.kind, &o.subject, &o.by, &o.note, &o.unowed)
+			return o, r.Scan(&o.id, &o.kind, &o.subject, &o.by, &o.note, &o.unowed, &o.unheard)
 		})
 		if err != nil {
 			return err
@@ -296,6 +396,9 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 			}
 			if o.unowed {
 				o.note = NoLongerOwed
+			}
+			if o.unheard != "" {
+				o.note = o.unheard
 			}
 			if _, err := tx.Exec(ctx, `UPDATE money_leaks SET status = 'resolved', closed_at = $3, closed_by = $4, note = COALESCE(NULLIF($5, ''), note) WHERE tenant_id = $1 AND id = $2`,
 				tenant, o.id, now, o.by, o.note); err != nil {
@@ -333,6 +436,14 @@ type Leak struct {
 
 const cols = `id, kind, entry_id, invoice_id, amount_kobo, detail, status, assigned_to, recovered_kobo, COALESCE(note, ''), opened_at, closed_at, COALESCE(closed_by, ''),
 	r.at, COALESCE(r.by, '')`
+
+// plain is cols without the last reopen.
+const plain = `id, kind, entry_id, invoice_id, amount_kobo, detail, status, assigned_to, recovered_kobo, COALESCE(note, ''), opened_at, closed_at, COALESCE(closed_by, ''),
+	NULL::timestamptz, ''`
+
+// reopens are the kinds of leak opened again when one that closed by itself
+// has its cause back: what a payment company says of a payout can change.
+var reopens = map[string]bool{"payout_late": true, "payout_missing": true, "sale_missing": true, "not_paid_out": true}
 
 // from is the leaks with their last reopen.
 const from = `money_leaks LEFT JOIN LATERAL (SELECT e.at, e.by FROM money_leak_events e

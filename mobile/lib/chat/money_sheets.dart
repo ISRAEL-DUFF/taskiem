@@ -128,6 +128,7 @@ const _kindWords = {
   'payout': 'Paid out',
   'refund': 'Refund',
   'pos_sale': 'Card sale',
+  'pos_withdrawal': 'Cash withdrawn at a terminal',
   'fee': 'Fee',
   'statement': 'From a statement',
   'cash': 'Cash',

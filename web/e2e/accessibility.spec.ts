@@ -93,6 +93,7 @@ const PAGES = [
   "/money/transactions",
   "/money/transactions?period=all&direction=out",
   "/money/fees",
+  "/money/payouts",
   "/money/owed",
   "/payments",
   "/payments/several",

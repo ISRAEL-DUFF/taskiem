@@ -2808,7 +2808,7 @@ A guide only: the voices were made, and by ElevenLabs. Whisper's "don't" for the
 
 Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **There are no real figures yet**: they start when this is in use. The rules are in `api/voice_measure.go`.
 
-**What is kept,** on each command's own row (`voice_commands`, migration 01780). Times and kinds only, never words:
+**What is kept,** on each command's own row (`voice_commands`, migration 01820). Times and kinds only, never words:
 
 | | What |
 | --- | --- |

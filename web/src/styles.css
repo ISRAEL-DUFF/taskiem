@@ -1455,6 +1455,11 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .money-sum dt { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .money-sum dd { margin: 2px 0 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .money-sum .net dd { color: var(--accent); }
+.payout-sum { margin: 0 0 16px; }
+.payout-sum > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
+.payout-sum > div:first-child { border-top: 0; }
+.payout-sum dt { color: var(--muted); }
+.payout-sum dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
 .money-sum .pending { display: block; font-size: 12px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
 .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .swatch.in { background: var(--chart-in); }

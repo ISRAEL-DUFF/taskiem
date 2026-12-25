@@ -12102,6 +12102,10 @@
       "text": "Daga asusunmu",
       "reviewed": false
     },
+    "wa.explain.reason.settlement": {
+      "text": "Kuɗin POS ɗinmu",
+      "reviewed": false
+    },
     "wa.explain.reason.sale": {
       "text": "Sayarwa ba takarda",
       "reviewed": false
@@ -12115,7 +12119,7 @@
       "reviewed": false
     },
     "wa.explain.words_ask": {
-      "text": "Menene shi? Faɗa a ƙananan kalmomi, kamar *POS settlement* (har harafi 60).",
+      "text": "Menene shi? Faɗa a ƙananan kalmomi, kamar *Tallafin gwamnati* (har harafi 60).",
       "reviewed": false
     },
     "wa.explain.words_long": {
@@ -12140,6 +12144,10 @@
     },
     "wa.explain.said.own_transfer": {
       "text": "kuɗi daga asusunmu",
+      "reviewed": false
+    },
+    "wa.explain.said.settlement": {
+      "text": "kuɗin sayarwa da aka riga aka ƙirga",
       "reviewed": false
     },
     "wa.explain.said.sale": {

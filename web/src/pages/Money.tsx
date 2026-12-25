@@ -8,10 +8,12 @@ import { ApiError, get, post, postOnce, put } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Items, PageHeader, Row, Skeleton, useAction, useLiveRefresh, useLoad } from "../ui";
 import { Icon } from "../icons";
-import { MoneyBars, MoneySources } from "./MoneyParts";
+import { MoneyBars, MoneyMoved, MoneySources, MoneyTerminals } from "./MoneyParts";
+import { LastPayoutLine } from "./MoneyPayouts";
+import { LastTerminalDayLine } from "./MoneyTerminals";
 import { SpendingCard } from "./MoneySpending";
 import { MoneyInByKind, ReasonPicker, useReasons } from "./MoneyIn";
-import { explainProblem, explainRequest, newExplainForm, refusedPlainly, type ExplainForm, type MoneyExplanation, type ToSendBack } from "../lib/moneyIn";
+import { explainProblem, explainRequest, kindLink, newExplainForm, refusedPlainly, type CountedTwice, type ExplainForm, type MoneyExplanation, type ToSendBack } from "../lib/moneyIn";
 import { transactionsLink } from "../lib/transactions";
 import { UNMATCHED_PATH, channelWords, dateLabel, naira, newRequestKey, plainMessage, type UnmatchedMoney } from "../lib/invoices";
 import {
@@ -124,6 +126,7 @@ export function MoneyTabs() {
       </NavLink>
       <NavLink to="/money/wallet">Wallet</NavLink>
       <NavLink to="/money/transactions">Transactions</NavLink>
+      <NavLink to="/money/payouts">Paid to your bank</NavLink>
       <NavLink to="/money/leaks">Leaks</NavLink>
       <NavLink to="/money/statements">Upload statement</NavLink>
       <NavLink to="/money/entries">Cash and expenses</NavLink>
@@ -180,7 +183,7 @@ export function MoneyOverview() {
   const problem = choice === "custom" ? periodProblem(p) : null;
   const key = problem ? "" : summaryPath(p);
   const sum = useLoad(() => (key ? get<MoneySummary>(key) : Promise.resolve(undefined)), [key]);
-  const unmatched = useLoad(() => get<{ payments: UnmatchedMoney[] | null; to_send_back?: ToSendBack[] | null }>(UNMATCHED_PATH).catch(() => ({ payments: [], to_send_back: [] })), []);
+  const unmatched = useLoad(() => get<{ payments: UnmatchedMoney[] | null; to_send_back?: ToSendBack[] | null; counted_twice?: CountedTwice }>(UNMATCHED_PATH).catch(() => ({ payments: [], to_send_back: [], counted_twice: undefined })), []);
   useLiveRefresh(sum.reload);
   const [reveal, setReveal] = useState(false);
   const fromId = useId();
@@ -199,6 +202,7 @@ export function MoneyOverview() {
   const rate = feeRatePercent(s?.fee_rate_bp);
   const waiting = unmatched.data?.payments ?? [];
   const sendBack = unmatched.data?.to_send_back ?? [];
+  const twice = unmatched.data?.counted_twice;
   return (
     <>
       <PageHeader title="Money" description="Your business's money for a period: what came in and went out, settled and pending, the fees taken, invoices paid and leaks." />
@@ -280,10 +284,23 @@ export function MoneyOverview() {
             {s.unit && s.buckets && s.buckets.length > 1 && <MoneyBars key={key} buckets={s.buckets} unit={s.unit} caption={`Money in and out, ${periodWords(p)}`} />}
           </section>
           <MoneyInByKind kinds={s.in_by_kind} total={s.in_settled_kobo} income={s.income_kobo} transactions={transactionsLink(choice, p)} />
+          <MoneyMoved payoutsKobo={s.payouts_kobo} withdrawnKobo={s.withdrawn_kobo} payoutsLink={kindLink(transactionsLink(choice, p), { direction: "in", matched: "explained", reason: "settlement" })} />
           <MoneySources channels={channels} total={s.in_settled_kobo} />
           <SpendingCard period={p} />
           <section className="money-panel to-look" aria-labelledby="look-h" data-testid="overview-leaks">
             <h2 id="look-h">To look at</h2>
+            {twice && (
+              <Link className="list-row" to="/invoices/match" data-testid="overview-counted-twice">
+                <span className="list-icon warn">
+                  <Icon name="money" />
+                </span>
+                <span className="grow">
+                  <span className="title">Counted twice?</span>
+                  <span className="sub">{naira(twice.amount_kobo)} in</span>
+                </span>
+                <span className="button">Answer</span>
+              </Link>
+            )}
             {waiting.length > 0 && (
               <Link className="list-row" to="/invoices/match">
                 <span className="list-icon warn">
@@ -308,6 +325,8 @@ export function MoneyOverview() {
                 <Icon name="chevron" className="go" />
               </Link>
             )}
+            <LastPayoutLine />
+            <LastTerminalDayLine />
             <Link className="list-row" to={transactionsLink(choice, p)} data-testid="money-transactions">
               <span className="list-icon">
                 <Icon name="transactions" />
@@ -416,6 +435,7 @@ export function MoneyOverview() {
               </tbody>
             </table>
           )}
+          <MoneyTerminals terminals={s.terminals} period={periodWords(p)} manage={can("invoice.manage")} onNamed={() => sum.reload()} />
           {s.riders && s.riders.length > 0 && (
             <>
               <h2>Riders</h2>

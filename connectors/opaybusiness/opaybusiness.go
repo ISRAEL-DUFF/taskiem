@@ -288,6 +288,9 @@ func (t transaction) output() (map[string]any, error) {
 	return out, nil
 }
 
+// nigeria is an hour ahead of UTC, all year.
+var nigeria = time.FixedZone("WAT", 3600)
+
 func firstOf(m map[string]any, keys ...string) string {
 	for _, k := range keys {
 		if s := str(m, k); s != "" {
@@ -297,17 +300,22 @@ func firstOf(m map[string]any, keys ...string) string {
 	return ""
 }
 
-// rfc3339 renders OPay's millisecond epoch (a string or number) as RFC
-// 3339 in UTC; anything else passes through as text.
+// rfc3339 renders OPay's times as RFC 3339 in UTC: a millisecond epoch (a
+// string or number), or, in a terminal's records, the time in Nigeria as
+// text ("Sep 02,2026 14:30:00"); anything else passes through as text.
 func rfc3339(v any) string {
 	var ms int64
 	switch x := v.(type) {
 	case nil:
 		return ""
 	case string:
-		n, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64)
+		x = strings.TrimSpace(x)
+		n, err := strconv.ParseInt(x, 10, 64)
 		if err != nil {
-			return strings.TrimSpace(x)
+			if t, err := time.ParseInLocation("Jan 2,2006 15:04:05", x, nigeria); err == nil {
+				return t.UTC().Format(time.RFC3339)
+			}
+			return x
 		}
 		ms = n
 	case float64:

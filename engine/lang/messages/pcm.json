@@ -12354,6 +12354,10 @@
       "text": "From our account",
       "reviewed": false
     },
+    "wa.explain.reason.settlement": {
+      "text": "Our POS money",
+      "reviewed": false
+    },
     "wa.explain.reason.sale": {
       "text": "Sale, no paper",
       "reviewed": false
@@ -12367,7 +12371,7 @@
       "reviewed": false
     },
     "wa.explain.words_ask": {
-      "text": "Wetin e be? Talk am short, like *POS settlement* (no pass 60 letters).",
+      "text": "Wetin e be? Talk am short, like *Government grant* (no pass 60 letters).",
       "reviewed": false
     },
     "wa.explain.words_long": {
@@ -12392,6 +12396,10 @@
     },
     "wa.explain.said.own_transfer": {
       "text": "money wey commot from our own account",
+      "reviewed": false
+    },
+    "wa.explain.said.settlement": {
+      "text": "money for sales wey we don count before",
       "reviewed": false
     },
     "wa.explain.said.sale": {

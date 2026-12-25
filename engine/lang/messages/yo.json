@@ -12103,6 +12103,10 @@
       "text": "Láti àkáǹtì wa",
       "reviewed": false
     },
+    "wa.explain.reason.settlement": {
+      "text": "Owó POS wa",
+      "reviewed": false
+    },
     "wa.explain.reason.sale": {
       "text": "Títà láìsí ìwé",
       "reviewed": false
@@ -12116,7 +12120,7 @@
       "reviewed": false
     },
     "wa.explain.words_ask": {
-      "text": "Kí ni ó jẹ́? Sọ ọ́ ní ọ̀rọ̀ díẹ̀, bí *POS settlement* (kò ju lẹ́tà 60 lọ).",
+      "text": "Kí ni ó jẹ́? Sọ ọ́ ní ọ̀rọ̀ díẹ̀, bí *Ẹ̀bùn ìjọba* (kò ju lẹ́tà 60 lọ).",
       "reviewed": false
     },
     "wa.explain.words_long": {
@@ -12141,6 +12145,10 @@
     },
     "wa.explain.said.own_transfer": {
       "text": "owó láti àkáǹtì wa",
+      "reviewed": false
+    },
+    "wa.explain.said.settlement": {
+      "text": "owó títà tí a ti kà tẹ́lẹ̀",
       "reviewed": false
     },
     "wa.explain.said.sale": {

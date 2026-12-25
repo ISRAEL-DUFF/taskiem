@@ -56,6 +56,8 @@ The choices are per business (a person in two businesses chooses for each), kept
 
 **Riders.** For a business with [riders](dispatch.md), the summary's `riders` lists each rider with deliveries, cash or a rating in the period: `delivered`, `door_transfer_kobo` (paid by transfer at the door), `cash_kobo`, `remitted_kobo` (handed in, or taken off their pay), `fees_kobo`, the `rating` that period and what they `owed_kobo` now. The Overview shows them under **Riders**.
 
+**Moved, not money in.** Two figures stand apart and are in neither money in nor any channel's figure: `payouts_kobo` (payouts of sales already counted when customers paid) and `withdrawn_kobo` (cash customers withdrew at a terminal). `terminals` totals each POS terminal's sales, withdrawals and fees, with the name the business gave it. In the journal a payout goes to *Payouts from payment companies* and a withdrawal takes the money from cash ([POS terminals](money-log.md#pos-terminals-sales-withdrawals-and-payouts)).
+
 The **effective fee rate** is the fees taken over the settled money in they were taken on, so channels that report no fee do not lower it.
 
 ## The exports
@@ -71,7 +73,7 @@ One line per movement, at its latest status; money in positive, money out negati
 | `date` | When it happened |
 | `entry_id` | The movement (its first entry) |
 | `direction` | `in` or `out` |
-| `kind` | `payment`, `account_credit`, `pos_sale`, `payout`, `refund`, `fee`, `statement`, `cash`, `expense` or `correction` |
+| `kind` | `payment`, `account_credit`, `pos_sale`, `pos_withdrawal`, `payout`, `refund`, `fee`, `statement`, `cash`, `expense` or `correction` |
 | `status` | Its latest: `settled`, `pending`, `failed` or `reversed` |
 | `amount` | Positive in, negative out |
 | `fee` | The fee taken on it, if known |

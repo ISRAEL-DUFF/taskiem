@@ -19,6 +19,7 @@ import {
   countTitle,
   kindWords,
   narrowed,
+  movedLine,
   otherLine,
   pendingLine,
   shownReference,
@@ -253,6 +254,7 @@ export function MoneyTransactions() {
           <div className="hero-amount">{hero.amount}</div>
           <p className="hero-sub">{hero.sub}</p>
           {(pendingLine(t) || otherLine(t)) && <p className="hero-sub">{[pendingLine(t), otherLine(t)].filter(Boolean).join(". ")}</p>}
+          {movedLine(t) && <p className="hero-sub" data-testid="tx-moved">{movedLine(t)}</p>}
         </section>
       )}
       {!problem && !rows && !first.error && <Skeleton rows={5} label="Loading the transactions…" />}
