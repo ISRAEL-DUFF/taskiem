@@ -501,11 +501,11 @@ func heuristicRoute(msg string) (string, string) {
 		return "change_row", num
 	case num != "" && len(f) < 30 && hasAny(f, "comot", "delete", "remove", "pa re", "yo kuro", "goge", "cire", "hichapu", "wepu"):
 		return "delete_row", num
-	case hasAny(f, "who owe", "ta lo je", "wa ke bina", "onye ji", "who dey owe"):
+	case hasAny(f, "who owe", "ta lo je", "wa nake bi", "onye ji", "who dey owe"):
 		return "owes", ""
 	case name != "" && num != "" && hasAny(f, "paid", "don pay", "ti san", "ya biya", "kwuru"):
 		return "paid", name + " paid " + num
-	case name != "" && num != "" && hasAny(f, "owe", "je mi", "bina", "ji m"):
+	case name != "" && num != "" && hasAny(f, "owe", "je mi", "ina bin", "ji m"):
 		return "owes", name + " owes " + num
 	case hasAny(f, "how many", "how much", "meloo", "melo", "nawa", "ole", "total", "which", "who get"):
 		return "ask", msg

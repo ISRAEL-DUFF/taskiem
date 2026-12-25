@@ -144,6 +144,13 @@ func (s *Server) waVoice(ctx context.Context, c *chat) error {
 			c.note += "\n" + detected
 		}
 	}
+	text, say := s.chatHeard(ctx, c, text, got.Unsure())
+	if say != "" {
+		c.note += "\n" + say
+	}
+	if text == "" {
+		return s.waSay(ctx, c.ch, c.addr, c.tenant.Name, c.note)
+	}
 	c.in.Text, c.in.Type, c.in.Media, c.in.Reply = text, "text", nil, ""
 	if err := s.waCommand(ctx, c); err != nil {
 		return err

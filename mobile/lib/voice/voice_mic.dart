@@ -732,6 +732,7 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
   Future<void> _end({required bool keep}) async {
     if (_ending) return;
     _ending = true;
+    final since = Stopwatch()..start();
     _tick?.cancel();
     _clock.stop();
     final secs = min(_clock.elapsed.inSeconds, voiceMaxSeconds);
@@ -763,7 +764,7 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
       if (kept != null) {
         kept(bytes, max(secs, 1));
       } else {
-        unawaited(widget.queue?.add(bytes, where: widget.where, seconds: max(secs, 1)));
+        unawaited(widget.queue?.add(bytes, where: widget.where, seconds: max(secs, 1), since: since.elapsed));
       }
     }
   }

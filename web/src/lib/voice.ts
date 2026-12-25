@@ -35,7 +35,7 @@ export interface VoiceCommand {
    * its sentence, and the likely answers as taps. */
   /** What was said went on in the person's chat with Taskiem (VC0). */
   continued?: "web" | "whatsapp" | "telegram";
-  ask?: "amount" | "customer" | "confirm" | "again" | "words" | "delivery" | "cash" | "which" | "pick";
+  ask?: "amount" | "customer" | "confirm" | "again" | "words" | "delivery" | "cash" | "which" | "pick" | "chat" | "follow" | "name";
   question?: string;
   choices?: { label: string; value: string }[];
   /** A payment said: how much it is. */
@@ -97,11 +97,14 @@ export interface VoiceAnswer {
     | "riders"
     | "bills"
     | "invoices"
+    | "school_students"
     | "school_debtors"
     | "school_student"
+    | "school_clearance"
     | "school_payments"
     | "school_results"
-    | "delivery";
+    | "delivery"
+    | "page";
   /** What the page opens on (V4, §29): "class=<id>", "id=<student>",
    * "tab=to_check", "class=<id>&term=<id>". */
   see_query?: string;
@@ -117,6 +120,9 @@ export interface VoiceReminder {
   /** The children it is about. */
   students?: { name: string; class?: string }[];
   owed_kobo?: number;
+  /** How many families it goes to; the guardian and message are the
+   * first's when several. */
+  families?: number;
   message?: string;
 }
 
@@ -183,6 +189,12 @@ export function voiceSeePath(see: VoiceAnswer["see"], query = "", said = ""): st
       const level = q.get("level");
       return level ? `/schools/debtors?level=${encodeURIComponent(level)}` : "/schools/debtors";
     }
+    case "school_students":
+    case "school_clearance": {
+      const page = see === "school_students" ? "/schools" : "/schools/clearance";
+      const cls = q.get("class");
+      return cls ? `${page}?class=${encodeURIComponent(cls)}` : page;
+    }
     case "school_student": {
       const id = q.get("id");
       return id ? `/schools/students/${encodeURIComponent(id)}` : "/schools";
@@ -199,6 +211,11 @@ export function voiceSeePath(see: VoiceAnswer["see"], query = "", said = ""): st
     case "delivery": {
       const ref = q.get("ref");
       return ref ? `/trade-orders?ref=${encodeURIComponent(ref)}` : "/trade-orders";
+    }
+    case "page": {
+      // A page asked for by name (VT7): one of this app's, nowhere else.
+      const path = q.get("path") ?? "";
+      return /^\/(?![/\\])/.test(path) ? path : "/home";
     }
     case "money":
       return "/money";
@@ -224,6 +241,10 @@ export function voiceSeeWords(see: VoiceAnswer["see"], query = ""): string {
   switch (see) {
     case "school_debtors":
       return "See them in Debtors";
+    case "school_students":
+      return "See the students";
+    case "school_clearance":
+      return "See Clearance";
     case "school_student":
       return "See the student";
     case "school_payments":
@@ -232,6 +253,10 @@ export function voiceSeeWords(see: VoiceAnswer["see"], query = ""): string {
       return new URLSearchParams(query).get("class") ? "Check the class" : "Check the results";
     case "delivery":
       return new URLSearchParams(query).get("ref") ? "See the delivery" : "See your deliveries";
+    case "page": {
+      const name = new URLSearchParams(query).get("name");
+      return name ? `Open ${name}` : "Open it";
+    }
     case "money":
       return "See your money";
     case "invoices":
@@ -761,10 +786,11 @@ export function voiceLinesFor(cs: VoiceCommand[], at: number): VoiceLine[] {
       text: several
         ? `From one voice note, ${voicePartWords(c) || `${c.part ?? 1} of ${cs.length}`}: ${n.text}`
         : n.text,
-      link: c.answer?.see?.startsWith("school_")
+      link:
+        c.answer?.see?.startsWith("school_") || c.answer?.see === "page"
         ? {
             to: voiceSeePath(c.answer.see, c.answer.see_query, c.words),
-            text: c.answer.see === "school_results" ? "Check" : "See",
+            text: c.answer.see === "school_results" ? "Check" : c.answer.see === "page" ? "Open" : "See",
           }
         : { to: `/voice/${c.id}`, text: n.linkText },
       undo:

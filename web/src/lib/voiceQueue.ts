@@ -60,6 +60,13 @@ export interface VoiceQueueDeps {
   onOtherBusiness?: () => void;
   /** The business and person open now; null when signed out. */
   here: () => VoiceHere | null;
+  /** What a recording came to is on the screen: how long after the person
+   * stopped speaking Taskiem had it (sent) and its line was shown, in
+   * milliseconds (VT11). Only one sent at the first try, the person still
+   * there: anything else is not how long Taskiem takes. */
+  onShown?: (id: string, sent: number, shown: number) => void;
+  /** A clock that never jumps, in milliseconds. */
+  clock?: () => number;
   store?: VoiceStore | null;
   newId?: () => string;
   now?: () => Date;
@@ -122,6 +129,8 @@ export class VoiceQueue {
   private followingLoop: Promise<void> | null = null;
   private listeners = new Set<() => void>();
   private stopped = false;
+  /** When each one still timed ended, and when Taskiem had it. */
+  private timed = new Map<string, { ended: number; sent?: number }>();
   constructor(private deps: VoiceQueueDeps) {}
 
   private mine(j: VoiceJob, here = this.deps.here()): boolean {
@@ -165,6 +174,23 @@ export class VoiceQueue {
   /** Sent and still being read. */
   get reading(): number {
     return this.following.size;
+  }
+
+  private clock(): number {
+    return this.deps.clock?.() ?? performance.now();
+  }
+
+  /** The person went elsewhere (another tab): what is on its way is no
+   * longer timed. */
+  untime() {
+    this.timed.clear();
+  }
+
+  private shown(id: string) {
+    const t = this.timed.get(id);
+    this.timed.delete(id);
+    if (t?.sent === undefined || this.stopped) return;
+    this.deps.onShown?.(id, Math.round(t.sent - t.ended), Math.round(this.clock() - t.ended));
   }
 
   subscribe(fn: () => void): () => void {
@@ -230,6 +256,7 @@ export class VoiceQueue {
       user_id: here.user_id,
     };
     this.jobs.push(job);
+    this.timed.set(job.id, { ended: this.clock() });
     this.changed();
     const store = this.deps.store;
     if (store)
@@ -294,12 +321,17 @@ export class VoiceQueue {
       if (!job) return;
       try {
         await this.deps.send(voiceForm(job));
+        const t = this.timed.get(job.id);
+        if (t) t.sent = this.clock();
         job.why = undefined;
         this.remove(job);
         this.following.set(job.id, { sent: Date.now() });
         this.changed();
         void this.follow();
       } catch (err) {
+        // Nor, unless it is refused for good, do those behind it go now.
+        for (const [id, t] of this.timed)
+          if (id === job.id || (t.sent === undefined && !refusedForGood(err))) this.timed.delete(id);
         if (refusedForGood(err)) {
           this.remove(job);
           this.changed();
@@ -375,14 +407,17 @@ export class VoiceQueue {
         }
         this.following.delete(c.id);
         if (!this.stopped) this.deps.onRead(all);
+        this.shown(c.id);
       }
       for (const [id, f] of this.following)
         if (
           f.started !== undefined
             ? now - f.started > FOLLOW_FOR_MS
             : now - f.sent > FOLLOW_START_MS
-        )
+        ) {
           this.following.delete(id);
+          this.timed.delete(id);
+        }
       this.changed();
     }
   }

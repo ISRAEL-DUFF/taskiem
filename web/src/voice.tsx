@@ -97,6 +97,9 @@ function theQueue(): VoiceQueue {
     parts: (first) => get<VoiceList>(`${VOICE_API}?parts_of=${first}`).then((r) => r.commands),
     onRead: (cs) => hooks.onRead(cs),
     onRefused: (job, err) => hooks.onRefused(job, err),
+    // How long it took, for Taskiem's own page of it (numbers only). Lost
+    // when it cannot go: nothing waits for it.
+    onShown: (id, sent_ms, shown_ms) => void post(`${VOICE_API}/${id}/shown`, { sent_ms, shown_ms }).catch(() => undefined),
     onOtherBusiness: () => hooks.onOther(),
     here: () => hooks.here(),
     store: browserVoiceStore(),
@@ -225,11 +228,13 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     lastSaid.current = null;
     const away = () => {
-      if (document.visibilityState !== "visible") lastSaid.current = null;
+      if (document.visibilityState === "visible") return;
+      lastSaid.current = null;
+      queue.untime();
     };
     document.addEventListener("visibilitychange", away);
     return () => document.removeEventListener("visibilitychange", away);
-  }, [pathname]);
+  }, [pathname, queue]);
 
   // What the queue sends and tells goes to this person in this business.
   const countRef = useRef(countToSort);

@@ -22,10 +22,11 @@ import 'package:taskiem/kit/sheet.dart' show TkCta;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/school/results_pages.dart';
 import 'package:taskiem/school/school_chasing.dart' show DebtorsPage;
+import 'package:taskiem/school/school_clearance.dart' show ClearancePage;
 import 'package:taskiem/school/school_money.dart' show PaymentsPage;
 import 'package:taskiem/school/school_tab.dart';
 import 'package:taskiem/school/score_reading.dart';
-import 'package:taskiem/school/students_page.dart' show StudentPage;
+import 'package:taskiem/school/students_page.dart' show StudentPage, StudentsPage;
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceRecorder;
@@ -590,6 +591,8 @@ void main() {
     expect(sent.where((s) => s.path.startsWith('/v1/schools/debtors') && s.path.contains('class=c2')), isNotEmpty, reason: 'filtered by the class');
 
     for (final (see, query, page) in [
+      ('school_students', 'class=c2', StudentsPage),
+      ('school_clearance', 'class=c2', ClearancePage),
       ('school_student', 'id=S1', StudentPage),
       ('school_payments', '', PaymentsPage),
       ('school_results', 'tab=to_check', ResultsPage),
@@ -652,6 +655,23 @@ void main() {
     await t.tap(find.text('Send'));
     await _go(t);
     expect(sent.where((s) => s.method == 'POST' && s.path == '/v1/voice/commands/v2/send'), hasLength(1));
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a reminder to several families says how many, never only the first one’s guardian', (t) async {
+    final many = Map<String, dynamic>.of(reminder);
+    many['reminder'] = {
+      'to': 'the whole school', 'guardian': {'name': 'Mrs Okafor', 'via': 'WhatsApp'}, 'families': 3, 'owed_kobo': 120000000,
+      'students': [for (var i = 1; i <= 8; i++) {'name': 'Student$i Obi', 'class': 'JSS 2A'}], 'message': 'Good morning.',
+    };
+    await openVoice(t, (a) => VoiceCommandPage(auth: a, command: VoiceCommand(many), now: () => _now), commands: [many]);
+    expect(find.text('3 families'), findsOneWidget);
+    expect(find.text('To the whole school · each gets its own message'), findsOneWidget);
+    expect(find.textContaining('the family’s guardian'), findsNothing);
+    expect(find.text('What it says to Mrs Okafor'), findsOneWidget);
+    expect(find.text('8 children'), findsOneWidget);
+    expect(find.textContaining('and 2 more'), findsOneWidget);
+    expect(find.textContaining('Student7'), findsNothing);
     await t.pump(const Duration(seconds: 6));
   });
 

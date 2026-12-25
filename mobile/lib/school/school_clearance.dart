@@ -36,8 +36,11 @@ import 'students_page.dart' show StudentPage, loadClasses;
 // --- Clearance ---
 
 class ClearancePage extends StatelessWidget {
-  const ClearancePage({super.key, required this.auth});
+  const ClearancePage({super.key, required this.auth, this.classId = ''});
   final Auth auth;
+
+  /// The class it opens on; '' for every class.
+  final String classId;
 
   // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
@@ -55,7 +58,7 @@ class _ClearancePageOpen extends StatefulWidget {
 class _ClearancePageState extends State<_ClearancePageOpen> {
   ClearancePage get _page => widget.page;
   String _show = 'not';
-  String _class = '';
+  late String _class = _page.classId;
   List<Map<String, dynamic>> _classes = const [];
   Map<String, dynamic>? _r;
   String? _error;

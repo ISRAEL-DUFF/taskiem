@@ -16,6 +16,7 @@ import { Appeals, CustomerReport, HeldMessage, HeldQueue, PeopleReport, PeopleRe
 import { LawfulRequest, LawfulRequests } from "./Lawful";
 import { Reports, StorefrontReview, StorefrontReviews } from "./Trust";
 import { Audit, Publishers, Reviewers, Status, Tenant, Tenants } from "./Pages";
+import { Voice } from "./Voice";
 import { Toaster } from "../toast";
 import { brandFile } from "../brand";
 
@@ -148,6 +149,7 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
     ["/ops/lawful", "Lawful requests", "policies"],
     ["/ops/agents", "Field agents", "storefront"],
     ["/ops/featured", "Featured in Explore", "catalogue"],
+    ["/ops/voice", "Voice", "mic"],
     ["/ops/audit", "Platform audit", "audit"],
   ];
   const signOut = async () => {
@@ -180,7 +182,7 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
             {who.slice(0, 2)}
           </span>
           <div>
-            <span style={{ color: "#fff", fontWeight: 500 }}>{who}</span>
+            <span style={{ color: "var(--text)", fontWeight: 500 }}>{who}</span>
             <div className="roles">
               {me.reviewer ? "reviewer · " : ""}until {new Date(me.operator.expires_at).toLocaleTimeString()}
             </div>
@@ -216,6 +218,7 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
           <Route path="/ops/lawful/:id" element={<LawfulRequest me={me} />} />
           <Route path="/ops/agents" element={<Agents />} />
           <Route path="/ops/featured" element={<Featured />} />
+          <Route path="/ops/voice" element={<Voice />} />
           <Route path="/ops/audit" element={<Audit />} />
           <Route path="*" element={<Navigate to="/ops/catalogue" replace />} />
         </Routes>

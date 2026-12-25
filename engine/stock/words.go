@@ -131,6 +131,8 @@ type Added struct {
 	Unit     string
 	Name     string
 	CostKobo *int64
+	// From is the supplier it was said to come from.
+	From string
 }
 
 var (
@@ -192,6 +194,11 @@ var (
 	// fromRe is who it was bought from, which counting in does not keep:
 	// "rice from Dangote at 1,500".
 	fromRe = regexp.MustCompile(`(?i)\s+from\s+.+?(\s+(?:at|@|for)\s+|$)`)
+	// boughtHowRe is how it was paid for, said last: no part of the thing's
+	// name.
+	boughtHowRe = regexp.MustCompile(`(?i)[\s,]+(?:(?:in|by|with|via|on)\s+)?(?:cash|transfer|pos|credit)$`)
+	// boughtForRe is a price for all of it.
+	boughtForRe = regexp.MustCompile(`(?i)\sfor\s+[₦n]?\s?\d[\d,.]*\s?k?$`)
 )
 
 // notUnits are words before "of" that say money, not a unit: "15,000
@@ -205,7 +212,14 @@ var notUnits = []string{"worth", "naira", "kobo"}
 // ("snacks for 8,000", "5 snacks"), which the money words read.
 func ParseBought(rest string) (Added, bool) {
 	rest = fromRe.ReplaceAllString(strings.TrimSpace(rest), "$1")
+	rest = boughtHowRe.ReplaceAllString(rest, "")
 	a, ok := ParseAdd("add " + rest)
+	if ok && a.CostKobo != nil && a.Quantity > 1 && boughtForRe.MatchString(rest) {
+		// "10 bags for 400,000" is what they all came to; "at", or "each",
+		// is for one.
+		one := *a.CostKobo / a.Quantity
+		a.CostKobo = &one
+	}
 	if !ok || a.Unit == "" || slices.Contains(notUnits, strings.ToLower(a.Unit)) {
 		return Added{}, false
 	}

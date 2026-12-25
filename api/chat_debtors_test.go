@@ -351,12 +351,31 @@ func TestChatDebtorBookLanguages(t *testing.T) {
 		t.Errorf("the business taken for a customer: %q", r)
 	}
 	// Hausa and Igbo.
-	if r := w.say(t, hn, "Adé yana bina 1,000"); !strings.Contains(r, "₦1,000") || !strings.Contains(r, "Adé") {
+	// In Hausa the one who is owed comes first: "Adé yana bina" is the
+	// business owing Adé, never Adé's debt.
+	for _, mine := range []string{"Adé yana bina 1,000", "Adé na bina bashi 1,000", "Hajiya tana bin mu 1,000"} {
+		if r := w.say(t, hn, mine); !strings.HasSuffix(r, tr(lang.HA, "wa.debt.i_owe")) {
+			t.Fatalf("ha, what the business owes: %q: %q", mine, r)
+		}
+	}
+	if r := w.say(t, hn, "Ina bin Adé 1,000"); !strings.Contains(r, "₦1,000") || !strings.Contains(r, "ana bin Adé") {
 		t.Fatalf("ha owes: %q", r)
 	}
-	w.say(t, hn, "na'am")
-	if r := w.say(t, hn, "wa ke bina"); !strings.Contains(r, "₦4,000") {
+	if r := w.say(t, hn, "na'am"); !strings.Contains(r, "ana bin Adé ₦1,000") {
+		t.Fatalf("ha recorded: %q", r)
+	}
+	if r := w.say(t, hn, "wa nake bi bashi?"); !strings.Contains(r, "₦4,000") || !strings.Contains(r, "Kana bin") {
 		t.Errorf("ha who: %q", r)
+	}
+	if r := w.say(t, hn, "wa ke bina?"); strings.Contains(r, "₦4,000") {
+		t.Errorf("ha, whom the business owes, answered with who owes it: %q", r)
+	}
+	// What the business owes, in the other two.
+	if r := w.say(t, yn, "mo jẹ Adé 1,000"); !strings.HasSuffix(r, tr(lang.YO, "wa.debt.i_owe")) {
+		t.Errorf("yo, what the business owes: %q", r)
+	}
+	if r := w.say(t, in, "eji m Adé 1,000"); !strings.HasSuffix(r, tr(lang.IG, "wa.debt.i_owe")) {
+		t.Errorf("ig, what the business owes: %q", r)
 	}
 	if r := w.say(t, in, "onye ji m ugwo"); !strings.Contains(r, "₦4,000") {
 		t.Errorf("ig who: %q", r)

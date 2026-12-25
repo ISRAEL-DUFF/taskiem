@@ -365,7 +365,7 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 				// a material) is suggested: added to its stock item.
 				in = append(in, orderLineIn{SellerItemID: l.Item.ItemID, Quantity: l.Quantity, suggest: sameNamed(items, l.Item.Name)})
 			}
-			x, err := s.draftFromPricesTx(ctx, tx, c.p, d.link.ID, in, own, "", "wa-"+uuid.NewString())
+			x, err := s.draftSaidTx(ctx, tx, c, d.link.ID, in, own, stock.FitKey(c.draftKey()+d.link.ID.String()))
 			if errAs(err, &unlinked) {
 				unlinkedFrom = d.link.Name
 			}

@@ -103,6 +103,44 @@ var (
 	notACustomer = map[string]bool{"i": true, "we": true, "me": true, "you": true, "he": true, "she": true, "they": true, "who": true}
 )
 
+var (
+	// iOweRe is what the business owes someone ("we owe Bisi 40,000", "I
+	// dey owe Bisi 2k", "Bisi, I owe her 3,000"): not a debt to it.
+	iOweRe = regexp.MustCompile(`(?i)(?:^|\b(?:and|so|but|that|say|says|said|claims?)\s+|,\s*)(?:[\p{L}'’]+\s+)?(?:i|we|na\s+(?:me|we|us)|(?:the|my|our|this)\s+(?:shop|store|business|company|school|salon))(?:['’](?:m|re|ve))?(?:\s+(?:am|are|have|been|still|also|now|dey|don|just|really|actually|currently))*\s+(?:owes?|owing)\s+.*\d`)
+	// moneyFromRe is money that came from someone, with nothing else said
+	// to have come: "received 50,000 from Bisi", "got 2k from Bisi cash".
+	moneyFromRe = regexp.MustCompile(`(?i)^(?:(?:i|we)(?:['’]ve)?\s+)?(?:(?:have|don|just)\s+)*(?:received|receive|got|get|gotten|collected|collect)\s+((?:₦\s*)?\d[\d,.]*\s?k?)(\s+naira)?(?:\s+(cash|transfer))?\s+from\s+(.{1,60}?)(?:[\s,]+(?:by\s+|in\s+|as\s+|via\s+)?(cash|transfer|bank))?$`)
+)
+
+// iOwe reports whether words say what the business owes, with how much.
+func iOwe(text string) bool { return iOweRe.MatchString(strings.TrimSpace(text)) }
+
+// moneyFrom reads money that came from someone: who, how much and how, as
+// far as said. A small bare figure is more likely how many of something
+// ("received 100 from Dangote"), unless it is said to be money.
+func moneyFrom(text string) (who string, kobo int64, how string, ok bool) {
+	m := moneyFromRe.FindStringSubmatch(strings.TrimSpace(strings.TrimRight(strings.TrimSpace(text), "?!.")))
+	if m == nil || notACustomer[strings.ToLower(m[4])] {
+		return "", 0, "", false
+	}
+	kobo, ok = parseKobo(strings.ReplaceAll(m[1], " ", ""))
+	how = strings.ToLower(m[3] + m[5])
+	if !ok || kobo < 100000 && !strings.HasPrefix(m[1], "₦") && m[2] == "" && how == "" {
+		return "", 0, "", false
+	}
+	if how == "bank" {
+		how = "transfer"
+	}
+	return m[4], kobo, how, true
+}
+
+// isMoneyFrom reports whether words say money came from someone, not
+// goods.
+func isMoneyFrom(text string) bool {
+	_, _, _, ok := moneyFrom(text)
+	return ok
+}
+
 // debtWho is who a debt sentence names, without the words people put
 // between a name and "owes" ("Ada still owes me 5k": Ada).
 func debtWho(name string) string {
@@ -118,37 +156,55 @@ var debtFiller = map[string]bool{"still": true, "also": true, "now": true, "just
 	"is": true, "has": true, "have": true, "had": true, "dey": true, "don": true, "sef": true, "too": true, "finally": true}
 
 // debtWords are the debtor book's words in Yoruba, Hausa and Igbo, as they
-// read once folded (lang.Fold: lower case, no accents or tone marks): the
-// name comes first, as in English. Drafts written without a speaker, like
-// the other words in these languages (docs/languages.md): unreviewed.
-var debtWords = map[lang.Tag]struct{ owes, paid, who, notName []string }{
-	lang.YO: {owes: []string{"je mi", "ti je mi"}, paid: []string{"ti san", "san"}, who: []string{"ta lo je mi", "awon ti o je mi", "tani o je mi"},
-		notName: []string{"mo", "a", "emi", "awa", "o", "won"}},
-	lang.HA: {owes: []string{"na bina", "yana bina", "tana bina"}, paid: []string{"ya biya", "ta biya"}, who: []string{"wa ke bina", "wadanda ke bina", "wa yake bina"},
-		notName: []string{"na", "mun", "ni", "mu", "ka", "ki", "sun"}},
-	lang.IG: {owes: []string{"ji m", "ji m ugwo"}, paid: []string{"akwuola", "kwuru", "kwuola"}, who: []string{"onye ji m ugwo", "ndi ji m ugwo"},
-		notName: []string{"m", "a", "anyi", "ha", "o", "mu"}},
+// read once folded (lang.Fold: lower case, no accents or tone marks), as
+// patterns: who (the first group), how much, and what for or how. Drafts
+// written without a speaker, like the other words in these languages
+// (docs/languages.md): unreviewed.
+//
+// In Yoruba and Igbo the one who owes comes first, as in English. In Hausa
+// the one who is owed does: "ina bin Ade" (I follow Ade for a debt) is Ade
+// owing me, and "Ade yana bina" is me owing Ade.
+type debtLang struct{ owes, iOwe, paid, who, whomIOwe *regexp.Regexp }
+
+var debtWords = map[lang.Tag]debtLang{
+	lang.YO: {
+		owes: regexp.MustCompile(`^(?P<who>.{1,60}?)\s+(?:ti\s+)?je\s+mi\s+(?:ni\s+)?(\S+)(?:\s+(?:fun|for)\s+(.{1,100}))?$`),
+		iOwe: regexp.MustCompile(`^(?:mo|a|awa|emi)\s+(?:n\s+|si\s+|ti\s+)*je\s+.*\d`),
+		paid: regexp.MustCompile(`^(?P<who>.{1,60}?)\s+(?:ti\s+)?san\s+(\S+)(?:\s+(cash|transfer|bank))?$`),
+		who:  regexp.MustCompile(`^(?:ta lo je mi|awon ti o je mi|tani o je mi)$`),
+	},
+	lang.HA: {
+		owes:     regexp.MustCompile(`^(?:ina|muna)\s+bin\s+(?P<who>.{1,60}?)\s+(?:bashin?\s+)?(?:naira\s+)?(\S+)(?:\s+(?:don|for)\s+(.{1,100}))?$`),
+		iOwe:     regexp.MustCompile(`^.{1,60}?\s+(?:yana|tana|suna|na|ke)\s+(?:bina|bin\s+mu)\s+.*\d`),
+		paid:     regexp.MustCompile(`^(?P<who>.{1,60}?)\s+(?:ya|ta)\s+biya\s+(\S+)(?:\s+(cash|transfer|bank))?$`),
+		who:      regexp.MustCompile(`^(?:su\s+)?(?:wa|wane|wane ne|wadanda)\s+(?:nake|muke)\s+bi(?:\s+bashi)?$`),
+		whomIOwe: regexp.MustCompile(`^(?:su\s+)?(?:wa|wane ne|wadanda)\s+(?:ke|yake|suke)\s+(?:bina|bin\s+mu)(?:\s+bashi)?$`),
+	},
+	lang.IG: {
+		owes: regexp.MustCompile(`^(?P<who>.{1,60}?)\s+ji\s+m\s+(?:ugwo\s+)?(\S+)(?:\s+(?:maka|for)\s+(.{1,100}))?$`),
+		iOwe: regexp.MustCompile(`^(?:eji\s+m|e\s+ji\s+m|anyi\s+ji)\s+.*\d`),
+		paid: regexp.MustCompile(`^(?P<who>.{1,60}?)\s+(?:akwuola|kwuru|kwuola)\s+(\S+)(?:\s+(cash|transfer|bank))?$`),
+		who:  regexp.MustCompile(`^(?:onye|ndi) ji m ugwo$`),
+	},
 }
 
-// debtRes are debtWords as patterns over folded text.
-var debtRes = func() map[lang.Tag][3]*regexp.Regexp {
-	alt := func(ws []string) string {
-		q := make([]string, len(ws))
-		for i, w := range ws {
-			q[i] = regexp.QuoteMeta(w)
-		}
-		return strings.Join(q, "|")
+// debtNotName are the words for I, we, he, she and they: "mo ti san 2,000"
+// is the business paying, not a customer called mo.
+var debtNotName = map[lang.Tag][]string{
+	lang.YO: {"mo", "a", "emi", "awa", "o", "won"},
+	lang.HA: {"na", "mun", "ni", "mu", "ka", "ki", "sun", "shi", "ita", "su"},
+	lang.IG: {"m", "a", "anyi", "ha", "o", "mu"},
+}
+
+// asWritten is folded[from:to] as text has it.
+func asWritten(text, folded string, from, to int) string {
+	if from < 0 {
+		return ""
 	}
-	out := map[lang.Tag][3]*regexp.Regexp{}
-	for t, w := range debtWords {
-		out[t] = [3]*regexp.Regexp{
-			regexp.MustCompile(`^(.{1,60}?)\s+(?:` + alt(w.owes) + `)\s+(\S+)(?:\s+(?:fun|don|maka|for)\s+(.{1,100}))?$`),
-			regexp.MustCompile(`^(.{1,60}?)\s+(?:` + alt(w.paid) + `)\s+(\S+)(?:\s+(cash|transfer|bank))?$`),
-			regexp.MustCompile(`^(?:` + alt(w.who) + `)$`),
-		}
-	}
-	return out
-}()
+	w := strings.Fields(text)
+	i := min(len(strings.Fields(folded[:from])), len(w))
+	return strings.Join(w[i:min(i+len(strings.Fields(folded[from:to])), len(w))], " ")
+}
 
 // firstWords is the first n words of s, as written.
 func firstWords(s string, n int) string {
@@ -156,50 +212,45 @@ func firstWords(s string, n int) string {
 	return strings.Join(f[:min(n, len(f))], " ")
 }
 
-// lastWords is s after its first n words, as written.
-func lastWords(s string, n int) string {
-	f := strings.Fields(s)
-	return strings.Join(f[min(n, len(f)):], " ")
-}
-
 // waDebtLanguage reads the debtor book's words in the person's language
 // when it is Yoruba, Hausa or Igbo; false for text that is none of them.
 // The customer's name and what it was for are taken as written.
 func (s *Server) waDebtLanguage(ctx context.Context, c *chat, text string) (bool, error) {
-	re, ok := debtRes[c.lang.Tag]
+	w, ok := debtWords[c.lang.Tag]
 	if !ok {
 		return false, nil
 	}
 	f := lang.Fold(text)
-	if re[2].MatchString(f) {
+	switch {
+	case w.who.MatchString(f):
 		return true, s.waWhoOwes(ctx, c)
+	case w.whomIOwe != nil && w.whomIOwe.MatchString(f):
+		return s.waWhatIOwe(ctx, c, "")
+	case w.iOwe.MatchString(f):
+		return true, c.say(ctx, s, c.t("wa.debt.i_owe"))
 	}
-	// "mo ti san 2,000" is the business paying, not a customer called mo.
-	if fw := strings.Fields(f); len(fw) > 0 && slices.Contains(debtWords[c.lang.Tag].notName, fw[0]) {
-		return false, nil
-	}
-	if m := re[0].FindStringSubmatch(f); m != nil {
-		kobo, ok := parseKobo(m[2])
+	for _, re := range []*regexp.Regexp{w.owes, w.paid} {
+		m := re.FindStringSubmatchIndex(f)
+		if m == nil {
+			continue
+		}
+		who := asWritten(text, f, m[2], m[3])
+		if fw := strings.Fields(f[m[2]:m[3]]); len(fw) > 0 && slices.Contains(debtNotName[c.lang.Tag], fw[0]) {
+			return false, nil
+		}
+		kobo, ok := parseKobo(f[m[4]:m[5]])
 		if !ok {
 			return false, nil
 		}
-		n := len(strings.Fields(m[1]))
-		desc := ""
-		if m[3] != "" {
-			desc = lastWords(text, len(strings.Fields(f))-len(strings.Fields(m[3])))
+		last := asWritten(text, f, m[6], m[7])
+		if re == w.owes {
+			return true, s.waOwes(ctx, c, who, kobo, last)
 		}
-		return true, s.waOwes(ctx, c, firstWords(text, n), kobo, desc)
-	}
-	if m := re[1].FindStringSubmatch(f); m != nil {
-		kobo, ok := parseKobo(m[2])
-		if !ok {
-			return false, nil
-		}
-		how := m[3]
+		how := strings.ToLower(last)
 		if how == "bank" {
 			how = "transfer"
 		}
-		return true, s.waCustomerPaid(ctx, c, firstWords(text, len(strings.Fields(m[1]))), kobo, how)
+		return true, s.waCustomerPaid(ctx, c, who, kobo, how)
 	}
 	return false, nil
 }
@@ -368,6 +419,12 @@ func (s *Server) waDebtCommand(ctx context.Context, c *chat, text, cmd string) (
 		return false, nil
 	}
 	t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(text), "?!."))
+	if iOwe(t) && !isQuestion(text) {
+		return true, c.say(ctx, s, c.t("wa.debt.i_owe"))
+	}
+	if who, kobo, how, ok := moneyFrom(t); ok {
+		return true, s.waCustomerPaid(ctx, c, who, kobo, how)
+	}
 	switch {
 	case whoOwesRe.MatchString(t):
 		return true, s.waWhoOwes(ctx, c)

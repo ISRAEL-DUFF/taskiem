@@ -360,6 +360,57 @@ func (o *Orders) ListOrdersPage(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	return list, nil
 }
 
+// orderKinds are what is ordered, whichever way it came: not a booking, an
+// enquiry or a call asked for.
+const orderKinds = `kind IN ('order', 'chat', 'app', 'trade')`
+
+// OrdersCount is how many orders came in, those still open, and what they
+// come to.
+type OrdersCount struct {
+	N, Open   int
+	TotalKobo int64
+}
+
+// openStatuses are those of an order still needing the owner.
+const openStatuses = `('received', 'awaiting_payment', 'paid', 'accepted', 'refund_due', 'price_changed', 'dispatched', 'on_the_way', 'arrived', 'proposed', 'changed')`
+
+// OrdersBetween counts the orders that came in from from to to, but for
+// those turned down, called off or never paid, and reads the newest limit
+// of them, the customer opened. A zero from: those open now, whenever they
+// came. places narrows to those places' orders (nil: all).
+func (o *Orders) OrdersBetween(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time, places []uuid.UUID, limit int) (OrdersCount, []Order, error) {
+	where, args := `tenant_id = $1 AND `+orderKinds, []any{tenant}
+	if from.IsZero() {
+		where += ` AND status IN ` + openStatuses
+	} else {
+		args = append(args, from, to)
+		where += ` AND created_at >= $2 AND created_at < $3 AND status NOT IN ('declined', 'cancelled', 'expired')`
+	}
+	if places != nil {
+		args = append(args, places)
+		where += fmt.Sprintf(` AND (place_id IS NULL OR place_id = ANY ($%d))`, len(args))
+	}
+	var n OrdersCount
+	if err := tx.QueryRow(ctx, `SELECT count(*)::int, (count(*) FILTER (WHERE status IN `+openStatuses+`))::int, COALESCE(sum(total_kobo), 0)::bigint
+		FROM storefront_orders WHERE `+where, args...).Scan(&n.N, &n.Open, &n.TotalKobo); err != nil {
+		return n, nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT `+orderCols+` FROM storefront_orders WHERE `+where+fmt.Sprintf(` ORDER BY created_at DESC, id DESC LIMIT %d`, max(1, min(limit, 200))), args...)
+	if err != nil {
+		return n, nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) { return scanOrder(r) })
+	if err != nil {
+		return n, nil, err
+	}
+	for i := range list {
+		if err := o.open(ctx, tx, tenant, &list[i]); err != nil {
+			return n, nil, err
+		}
+	}
+	return n, list, nil
+}
+
 // ListOrdersOn is ListOrders for one front's submissions (fronts F3; nil
 // for every front's).
 func (o *Orders) ListOrdersOn(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, front *uuid.UUID, status, kind string, limit int) ([]Order, error) {
@@ -376,7 +427,7 @@ func (o *Orders) ListOrdersOn(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	switch status {
 	case "":
 	case "open":
-		q += ` AND status IN ('received', 'awaiting_payment', 'paid', 'accepted', 'refund_due', 'price_changed', 'dispatched', 'on_the_way', 'arrived', 'proposed', 'changed')`
+		q += ` AND status IN ` + openStatuses
 	default:
 		args = append(args, status)
 		q += fmt.Sprintf(` AND status = $%d`, len(args))
