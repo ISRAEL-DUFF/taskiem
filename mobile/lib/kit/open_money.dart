@@ -426,11 +426,12 @@ class TkFactLines extends StatelessWidget {
             ),
           ),
         if (total != null) ...[
-          const SizedBox(height: 8),
-          const TkOpenLine(),
+          // The total alone (a page's foot, over its button) has no line of
+          // its own.
+          if (lines.isNotEmpty) ...[const SizedBox(height: 8), const TkOpenLine()],
           MergeSemantics(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 14, 4, 4),
+              padding: lines.isEmpty ? const EdgeInsets.symmetric(vertical: 2) : const EdgeInsets.fromLTRB(4, 14, 4, 4),
               child: Row(
                 children: [
                   Text(totalLabel, style: tkText(size: 16, lineHeight: 1.35, color: t.muted)),

@@ -590,6 +590,27 @@ void main() {
       await drain(t);
     });
 
+    testWidgets('add people: neither list readable is said, never “No one to add yet”; Try again reads them', (t) async {
+      phone(t);
+      final api = groupApi();
+      api.routes['GET /v1/me/contacts'] = (_) => answer({'error': 'Not now.'}, 500);
+      api.routes['GET /v1/me/people'] = (_) => answer({'error': 'Not now.'}, 500);
+      final d = GroupChatData(api.auth(), 'g1', follow: false, now: () => at);
+      await t.runAsync(d.open);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupInfoScreen(data: d)));
+      await settle(t);
+      await press(t, find.text('Add people'));
+      expect(find.text('Couldn’t load your contacts'), findsOneWidget);
+      expect(find.text('No one to add yet'), findsNothing);
+      api.routes['GET /v1/me/contacts'] = (_) => {
+        'contacts': [{...card(id: 'p5', name: 'Chidi'), 'added_at': '2026-11-01T10:00:00Z', 'source': 'added'}],
+      };
+      await press(t, find.text('Try again'));
+      expect(find.text('Chidi'), findsOneWidget);
+      expect(find.text('Couldn’t load your contacts'), findsNothing);
+      await drain(t);
+    });
+
     testWidgets('report: a reason and consent first; then the server’s words', (t) async {
       phone(t, 2400);
       final api = groupApi();

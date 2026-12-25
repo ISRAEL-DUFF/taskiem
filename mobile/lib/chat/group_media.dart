@@ -161,6 +161,9 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
   bool _loading = false;
   bool _failed = false;
 
+  /// The next page could not be read.
+  bool _olderFailed = false;
+
   @override
   void initState() {
     super.initState();
@@ -179,6 +182,7 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
     setState(() {
       _failed = p == null;
       if (p != null) {
+        _olderFailed = false;
         _items = [...p.messages];
         _more = p.more;
       }
@@ -193,7 +197,7 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
     if (!mounted) return;
     setState(() {
       _loading = false;
-      _failed = p == null;
+      _olderFailed = p == null;
       if (p != null) {
         _items = [...items, ...p.messages];
         _more = p.more;
@@ -215,6 +219,7 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
       children: [
         if (items == null && !_failed) const TkSkeleton(rows: 3, label: 'Loading the media…'),
         if (items == null && _failed) TkNotLoaded('The media can’t be read now', why: 'Pull down to try again.', onTry: _reload),
+        if (items != null && _failed) const TkWrong('The newest can’t be read now. Pull down to try again.'),
         if (items != null && items.isEmpty) const TkEmpty(mark: 'b-image', ring: true, title: 'Nothing here yet', line: 'No photos, voice notes or files yet.'),
         if (photos.isNotEmpty)
           TkSection(
@@ -252,7 +257,7 @@ class _GroupMediaScreenState extends State<GroupMediaScreen> {
             ],
           ),
         // The next page could not be read: said, and asked for again below.
-        if (items != null && _failed) const TkWrong('The older ones can’t be read now. Try again.'),
+        if (items != null && _olderFailed) const TkWrong('The older ones can’t be read now. Try again.'),
         if (_more) TkMiddleWords(_loading ? 'Loading…' : 'Show older', onTap: _loading ? null : _older),
       ],
     );

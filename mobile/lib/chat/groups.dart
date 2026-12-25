@@ -25,6 +25,7 @@ import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
 import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet;
 import '../kit/open_pay.dart' show TkTaskRing;
+import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/sheet.dart';
 import '../kit/sure.dart';
 import '../theme/look.dart';
@@ -500,10 +501,17 @@ class _PeopleState extends State<_People> {
       failed ??= e;
     }
     if (!mounted) return;
+    // Neither could be read: said, never "No one to add yet".
+    if (out.isEmpty && failed != null) return setState(() => _error = sayFailure(failed!));
     setState(() {
+      _error = null;
       _all = (out.values.where((p) => !widget.except.contains(p.id)).toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())));
-      if (out.isEmpty && failed != null) _error = sayFailure(failed);
     });
+  }
+
+  Future<void> _again() async {
+    setState(() => _error = null);
+    await _load();
   }
 
   void _toggle(GroupCandidate p) {
@@ -543,8 +551,8 @@ class _PeopleState extends State<_People> {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
           children: [
-            if (!none) TkSearchBox(controller: _q, hint: 'Search your contacts', margin: const EdgeInsets.fromLTRB(4, 0, 4, 8)),
-            if (_error != null && all == null) TkWrong(_error!),
+            if (!none && (all != null || _error == null)) TkSearchBox(controller: _q, hint: 'Search your contacts', margin: const EdgeInsets.fromLTRB(4, 0, 4, 8)),
+            if (_error != null && all == null) TkNotLoaded('Couldn’t load your contacts', why: _error!, onTry: _again),
             if (all == null && _error == null) const TkLoading(label: 'Loading…'),
             if (none) const TkEmpty(mark: 'b-people', ring: true, title: 'No one to add yet', line: 'Add people to your contacts, or chat with them first.'),
             if (shown != null && shown.isNotEmpty)
@@ -566,7 +574,7 @@ class _PeopleState extends State<_People> {
                 ],
               ),
             if (!none && shown != null && shown.isEmpty) const TkQuiet('No one by that name.'),
-            if (!none) const TkQuiet('People you have as contacts are added if their settings let you; anyone else gets an invite in their Requests.'),
+            if (!none && (all != null || _error == null)) const TkQuiet('People you have as contacts are added if their settings let you; anyone else gets an invite in their Requests.'),
           ],
         ),
       ),

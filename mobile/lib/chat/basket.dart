@@ -346,7 +346,7 @@ class _BasketScreenState extends State<BasketScreen> {
     final holder = basketHolderWords(b);
     final small = tkText(size: 14.5, lineHeight: 1.45, color: TkPine.soft);
     final acts = <({String label, VoidCallback? onTap})>[
-      if (can.place) (label: 'Place the order', onTap: () => _step((now) => _PlacePage(api: _api, now: now))),
+      if (can.place) (label: 'Place the order', onTap: () => _step((now) => _PlacePage(api: _api, now: now, onRead: _load))),
       if (can.payMine) (label: 'Pay my share', onTap: _busy ? null : _pay),
       if (can.payOrder) (label: 'Pay for the order', onTap: _busy ? null : _pay),
       if (can.takeOver) (label: 'Take it over', onTap: _busy ? null : () => _do(() => _api.handBasket(id: b.id, body: HandBasketRequest(personId: b.youId)), 'You hold the basket')),
@@ -666,13 +666,15 @@ class _MinePageState extends State<_MinePage> {
   }
 
   Future<void> _save() async {
+    // Back pressed while it is sent: the page under this one stays.
+    final route = ModalRoute.of(context);
     setState(() => (_busy = true, _error = null));
     try {
       final lines = [for (final e in _qty.entries) if (e.value > 0) PutMyBasketLinesRequestLinesItem(itemId: e.key, quantity: e.value)];
       final b = await widget.api.putMyBasketLines(id: widget.basket.id, body: PutMyBasketLinesRequest(lines: lines));
       if (!mounted) return;
       showTkToast(context, 'Your items are in the basket');
-      Navigator.of(context).pop(b);
+      if (route?.isCurrent ?? true) Navigator.of(context).pop(b);
     } on Object catch (e) {
       if (mounted) setState(() => (_error = sayFailure(e), _busy = false));
     }
@@ -730,11 +732,14 @@ class _MinePageState extends State<_MinePage> {
 /// Placing: who pays, where it goes, a note, and what it comes to. Pops the
 /// basket as it is after.
 class _PlacePage extends StatefulWidget {
-  const _PlacePage({required this.api, required this.now});
+  const _PlacePage({required this.api, required this.now, required this.onRead});
   final TaskiemApi api;
 
   /// The basket as it is now: the total sent is the total shown.
   final ValueListenable<Basket?> now;
+
+  /// Reads the basket again.
+  final Future<void> Function() onRead;
 
   @override
   State<_PlacePage> createState() => _PlacePageState();
@@ -771,7 +776,8 @@ class _PlacePageState extends State<_PlacePage> {
   }
 
   Future<void> _place(Basket b) async {
-    if (b.fulfilment == 'delivery' && _address.text.trim().isEmpty) return setState(() => _nowhere = true);
+    if (b.fulfilment == 'delivery' && _address.text.trim().isEmpty) return setState(() => (_nowhere = true, _error = null));
+    final route = ModalRoute.of(context);
     setState(() => (_busy = true, _error = null));
     try {
       final r = await widget.api.placeBasket(
@@ -780,8 +786,11 @@ class _PlacePageState extends State<_PlacePage> {
       );
       if (!mounted) return;
       showTkToast(context, 'Order placed');
-      Navigator.of(context).pop(r.basket);
+      if (route?.isCurrent ?? true) Navigator.of(context).pop(r.basket);
     } on Object catch (e) {
+      // Prices or delivery changed: read again, so the total sent next is
+      // the one it is now.
+      if (e is ApiError && e.status == 409) unawaited(widget.onRead());
       if (mounted) setState(() => (_error = sayFailure(e), _busy = false));
     }
   }
@@ -796,7 +805,18 @@ class _PlacePageState extends State<_PlacePage> {
     Widget choice(String value, String label, String sub) => TkPickRow(title: label, sub: sub, on: _payment == value, ring: true, onTap: () => setState(() => _payment = value));
     return TkPageScreen(
       title: 'Place the order',
-      foot: TkCta(label: 'Place the order', onTap: _busy ? null : () => _place(b)),
+      // What it comes to, and what is wrong, beside the button however long
+      // the page is.
+      foot: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_nowhere) const TkWrong('Write the address to deliver to.') else if (_error != null) TkWrong(_error!),
+          TkFactLines(const [], total: naira(b.totalKobo)),
+          const SizedBox(height: 10),
+          TkCta(label: 'Place the order', onTap: _busy ? null : () => _place(b)),
+        ],
+      ),
       children: [
         tkOnLine(Text('You place this as your own order with ${b.business}.', style: tkText(size: 16, lineHeight: 1.45, color: t.text))),
         TkSection(
@@ -826,7 +846,6 @@ class _PlacePageState extends State<_PlacePage> {
                   merge: false,
                   trailing: TkInWords(label: 'Change', semantics: 'Change the delivery address', size: 15.5, onTap: _busy ? null : _editAddress),
                 ),
-              if (_nowhere) const TkWrong('Write the address to deliver to.'),
             ],
           ),
         TkFormGroup(children: [TkKitField(label: 'A note for the business', child: TkTextBox(controller: _note, max: 500, hint: 'Optional'))]),
@@ -835,9 +854,7 @@ class _PlacePageState extends State<_PlacePage> {
             (words: 'Items', note: '', end: naira(b.itemsKobo)),
             if (delivers && b.deliveryKobo > 0) (words: (b.zone ?? '').isEmpty ? 'Delivery' : 'Delivery to ${b.zone}', note: '', end: checkoutFee(b.deliveryKobo)),
           ],
-          total: naira(b.totalKobo),
         ),
-        if (_error != null) TkWrong(_error!),
       ],
     );
   }

@@ -243,6 +243,8 @@ class _GoToDayState extends State<_GoToDay> {
 
   Future<void> _pick(DateTime d) async {
     if (_busy) return;
+    // Put away while it is found: what is under it stays.
+    final route = ModalRoute.of(context);
     setState(() => (_busy = true, _wrong = ''));
     String? id;
     var wrong = 'No messages on or after that day.';
@@ -251,7 +253,7 @@ class _GoToDayState extends State<_GoToDay> {
     } on Object catch (e) {
       wrong = widget.say(e);
     }
-    if (!mounted) return;
+    if (!mounted || !(route?.isCurrent ?? true)) return;
     if (id != null) return Navigator.of(context).pop(id);
     setState(() => (_busy = false, _wrong = wrong));
   }

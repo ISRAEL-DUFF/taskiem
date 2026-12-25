@@ -205,7 +205,7 @@ class _PlaceSheetState extends State<_PlaceSheet> {
             ],
           ),
           TkFormGroup(
-            children: [TkKitField(label: 'A name for it', hint: 'Optional', child: TkTextBox(key: const ValueKey('place-label'), controller: _label, max: 200, voice: false, hint: 'Our gate, Mama’s shop'))],
+            children: [TkKitField(label: 'A name for it', hint: 'Optional', child: TkTextBox(key: const ValueKey('place-label'), controller: _label, max: 200, hint: 'Our gate, Mama’s shop'))],
           ),
           const TkQuiet('It is sent once, as it is now. Taskiem doesn’t follow where you go.'),
         ],

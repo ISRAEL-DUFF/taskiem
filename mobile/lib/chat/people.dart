@@ -13,7 +13,7 @@ import '../api/transport.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/api_image.dart';
 import '../kit/icon.dart';
-import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkPanel, TkSection;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection;
 import '../kit/open.dart' show TkOpen;
 import '../kit/open_chats.dart' show TkAgree;
 import '../kit/open_money.dart' show showTkOpenSheet;
@@ -226,7 +226,8 @@ class PeopleReportFields extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      TkPanel(
+      TkSection(
+        title: 'Why',
         inset: 12,
         children: [for (final (k, words) in peopleReportReasons) TkPickRow(title: words, on: reason == k, ring: true, onTap: () => onReason(k))],
       ),

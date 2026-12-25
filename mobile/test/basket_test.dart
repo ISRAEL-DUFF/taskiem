@@ -10,7 +10,7 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/basket.dart';
 import 'package:taskiem/chat/people_cards.dart' show PeopleShare, showPeopleShareMenu;
 import 'package:taskiem/chat/words.dart' show CardTone;
-import 'package:taskiem/kit/mobile.dart' show TkRoundTick;
+import 'package:taskiem/kit/mobile.dart' show TkRoundTick, TkRoute;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -312,6 +312,55 @@ void main() {
       await drain(t);
     });
   }
+
+  testWidgets('the total and what is wrong stay by the button; prices changed: read again, and the new total sent', (t) async {
+    phone(t, 700);
+    final api = Api();
+    var b = basketJson(state: 'closed');
+    var refused = false;
+    api.routes['GET /v1/me/baskets/b1'] = (_) => b;
+    api.routes['POST /v1/me/baskets/b1/place'] = (_) {
+      if (refused) return {'basket': b = basketJson(state: 'placed', payment: 'all', order: placedOrder, shares: true), 'order': {'reference': 'MA-1'}};
+      refused = true;
+      b = basketJson(state: 'closed')
+        ..['items_kobo'] = 800000
+        ..['total_kobo'] = 800000;
+      return answer({'error': 'Prices have changed since you looked. Check the total and place it again.'}, 409);
+    };
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+    await settle(t);
+    await press(t, find.text('Place the order'));
+    await press(t, find.text('Place the order').last);
+    expect(find.textContaining('Prices have changed').hitTestable(), findsOneWidget);
+    expect(find.text('₦8,000').hitTestable(), findsWidgets);
+    await press(t, find.text('Place the order').last);
+    expect([for (final r in api.sent('POST', '/v1/me/baskets/b1/place')) api.body(r)['total_kobo']], [750000, 800000]);
+    expect(find.text('Order MA-1'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('Back pressed as the order is placed: the basket stays open', (t) async {
+    phone(t);
+    final api = Api();
+    var b = basketJson(state: 'closed');
+    api.routes['GET /v1/me/baskets/b1'] = (_) => b;
+    api.routes['POST /v1/me/baskets/b1/place'] = (_) => {'basket': b = basketJson(state: 'placed', payment: 'all', order: placedOrder, shares: true), 'order': {'reference': 'MA-1'}};
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: Builder(builder: (c) => GestureDetector(onTap: () => Navigator.of(c).push(TkRoute<void>(pageBuilder: (_, _, _) => BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1)))), child: const Text('Open'))),
+      ),
+    );
+    await press(t, find.text('Open'));
+    await press(t, find.text('Place the order'));
+    await t.tap(find.text('Place the order').last);
+    Navigator.of(t.element(find.text('Place the order').last)).pop();
+    await settle(t);
+    await settle(t);
+    expect(api.sent('POST', '/v1/me/baskets/b1/place'), hasLength(1));
+    expect(find.byType(BasketScreen), findsOneWidget);
+    await drain(t);
+  });
 
   testWidgets('one pickup place, or delivery: no Pick up from', (t) async {
     phone(t, 1400);

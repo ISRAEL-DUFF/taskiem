@@ -527,7 +527,7 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
             if (_error != null) l == null ? TkNotLoaded('Couldn’t load the link', why: _error!, onTry: _load) : TkWrong(_error!),
             if (off) const TkEmpty(mark: 'b-link', ring: true, title: 'The link is off', line: 'Turn it on to let people join with a link or a QR code, without being added.'),
             if (on) TkQuiet((l.words ?? '').isEmpty ? 'Anyone with this link or QR code can see the group’s name, photo and how many are in it, and join.' : l.words!),
-            if (g != null && l != null)
+            if (g != null)
               TkSection(
                 inset: 56,
                 children: [
