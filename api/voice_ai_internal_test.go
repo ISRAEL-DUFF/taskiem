@@ -52,3 +52,22 @@ func TestVoiceActsCoverTheMenus(t *testing.T) {
 		}
 	}
 }
+
+// Each day or stretch of time the model may pick is taken when it was
+// said, and only then: "last month" is not this one.
+func TestVoiceActPeriods(t *testing.T) {
+	i := slices.IndexFunc(voiceActs, func(a voiceAct) bool { return a.id == "sales" })
+	for _, x := range []struct{ said, period, want string }{
+		{"wetin market carry come today", "today", "how did we do today"},
+		{"wetin market carry come yesterday", "yesterday", "how did we do yesterday"},
+		{"wetin market carry come this week", "this week", "how did we do this week"},
+		{"wetin market carry come for the month", "this month", "how did we do this month"},
+		{"wetin market carry come last month", "this month", ""},
+		{"wetin market carry come last week", "this week", ""},
+		{"wetin market carry come today", "yesterday", ""},
+	} {
+		if got := voiceActs[i].command(x.said, map[string]string{"period": x.period}); got != x.want {
+			t.Errorf("%q, %s: %q, want %q", x.said, x.period, got, x.want)
+		}
+	}
+}

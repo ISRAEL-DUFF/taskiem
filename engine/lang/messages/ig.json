@@ -13568,6 +13568,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
     },
+    "school.words.one_class": {
+      "text": "Otu klas n'otu oge, biko: buru ụzọ kwuo {class}, e mesịa {also}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked something of two classes at once; {class} and {also} are the two classes"
+    },
     "school.words.one_child": {
       "text": "Ịkwụ ụgwọ ahụ kpọrọ aha ihe karịrị otu nwa, ya mere e deghị ihe ọ bụla. Kwuo ego ole onye nke ọ bụla kwụrụ, dịka “{name} paid 5,000 cash”.",
       "reviewed": false,

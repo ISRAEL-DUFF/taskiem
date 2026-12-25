@@ -129,3 +129,16 @@
 {"id": "office-9", "area": "office", "world": "office", "say": "how much did I pay as salary last month", "want": {"state": ["answered"], "action": ["pay.list"], "has": ["last month"]}}
 {"id": "debts-1", "area": "debts", "world": "shop", "say": "Bisi and Bola paid 3,000 each cash", "want": {"state": ["recorded"], "action": ["owe.paid"], "has": ["₦3,000 from Bisi"], "lacks": ["Bola"]}}
 {"id": "debts-2", "area": "debts", "world": "shop", "say": "Bisi paid 3,000 cash not Bola", "want": {"state": ["recorded"], "action": ["owe.paid"], "has": ["₦3,000 from Bisi"], "lacks": ["Bola"]}}
+{"id": "school-12", "area": "school", "world": "school", "say": "Tolu paid 5k cash for bus", "want": {"state": ["waiting"], "action": ["school.pay"], "has": ["not as “bus”"]}}
+{"id": "school-13", "area": "school", "world": "school", "say": "Tolu paid 5k cash for last term", "want": {"state": ["waiting"], "action": ["school.pay"], "has": ["not as “last term”"]}}
+{"id": "school-14", "area": "school", "world": "school", "say": "Tolu paid 100 dollars cash", "want": {"state": ["waiting"], "action": ["school.pay"], "has": ["not “dollars”"]}}
+{"id": "school-15", "area": "school", "world": "school", "say": "remind JSS 1 and JSS 2 about fees", "want": {"state": ["unsorted"], "has": ["One class at a time"], "lacks": ["Emeka Obi"]}}
+{"id": "school-16", "area": "school", "world": "school", "say": "who is owing in JSS 1 and JSS 2", "want": {"state": ["unsorted"], "has": ["One class at a time"]}}
+{"id": "school-17", "area": "school", "world": "school", "say": "who is owing in JSS 1, sorry, JSS 2", "want": {"state": ["answered"], "action": ["school.debtors"], "has": ["JSS 2 owes"], "lacks": ["JSS 1"]}}
+{"id": "hearing-1", "area": "hearing", "world": "shop", "say": "3 bags of reis spoilt", "want": {"state": ["waiting"], "has": ["I took “reis” for Rice"]}}
+{"id": "hearing-2", "area": "hearing", "world": "shop", "say": "Sold 2 bags of reis for 90,000 cash", "want": {"state": ["waiting"], "action": ["sales.sell"], "has": ["I took “reis” for Rice"]}}
+{"id": "hearing-3", "area": "hearing", "world": "shop", "say": "Bassey paid me 1,000 cash", "want": {"state": ["recorded", "waiting", "unsorted"], "lacks": ["I took", "Bisi"]}}
+{"id": "hearing-4", "area": "hearing", "world": "shop", "say": "Bassey owes me 1,000", "want": {"state": ["recorded", "waiting", "unsorted"], "lacks": ["I took", "Bisi"]}}
+{"id": "hearing-5", "area": "hearing", "world": "shop", "say": "Sold 2 bags of rice for 90,000 cash plus zumbuli", "want": {"state": ["waiting"], "action": ["sales.sell"], "has": ["I did not follow “plus zumbuli”. ₦90,000"]}}
+{"id": "hearing-6", "area": "hearing", "world": "shop", "say": "I sold 2 bags of rice for 100 dollars cash", "want": {"state": ["waiting"], "action": ["sales.sell"], "has": ["Heard as another country's money"]}}
+{"id": "hearing-7", "area": "hearing", "world": "shop", "say": "sold 1.5 bags of rice for 67,500 cash", "want": {"state": ["recorded", "waiting"], "action": ["sales.sell"], "has": ["₦67,500 for 1 bag Rice, 1 half bag"], "lacks": ["I did not follow"]}}

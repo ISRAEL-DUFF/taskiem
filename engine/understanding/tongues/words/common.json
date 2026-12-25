@@ -393,6 +393,17 @@
       "please",
       "shop",
       "store"
+    ],
+    "day": [
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday",
+      "saturday",
+      "sunday",
+      "last week",
+      "last month"
     ]
   },
   "english": [

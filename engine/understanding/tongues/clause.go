@@ -51,7 +51,7 @@ func (c *clause) whole() bool {
 		if p.used {
 			continue
 		}
-		if p.tag != "x" || c.unknown != "" || len(c.ps) < 5 {
+		if p.tag != "x" || p.en == "day" || c.unknown != "" || len(c.ps) < 5 {
 			return false
 		}
 		c.unknown = p.text
@@ -80,8 +80,9 @@ func (c *clause) paysLater() {
 			return
 		}
 		p.tag = "not_paid"
-		for _, q := range c.ps[i+1:] {
-			if q.tag == "will" { // "tomorrow"
+		for _, q := range c.ps[at+1:] {
+			// "He said not until Friday, or tomorrow."
+			if slices.Contains([]string{"will", "day", "said"}, q.tag) {
 				q.tag, q.used = "filler", true
 			}
 		}
@@ -99,6 +100,23 @@ func (c *clause) read() (say string, kind Kind, ok bool) {
 		// spelt like without its tone mark ("Bisi o san").
 		if p.tag == "he" && (i == 0 || c.ps[i-1].stop || !slices.Contains([]string{"x", "thing", "unit", "someone", "n"}, c.ps[i-1].tag)) {
 			p.tag = "filler"
+		}
+		switch {
+		// "Half a bag" is no bag; half of the rent is money spent.
+		case p.tag == "half" && (c.tagAt(i+1, "unit") || c.tagAt(i+1, "thing") && !c.has("spent", "i_paid")):
+			p.tag = "other"
+		case p.tag == "half":
+			p.tag = "x"
+		// "Ya mayar da" pays back money, and gives back what was sold.
+		case p.tag == "paid" && c.has("sold", "took") && strings.Contains(c.l.fold(p.text), "mayar"):
+			p.tag = "back"
+		// "Mo fi 5,000 ránṣẹ́ sí Bisi": sent to someone, not to the speaker.
+		case p.tag == "sent_me" && c.tagAt(i+1, "to") && c.tagAt(i+2, "x", "someone") && !c.has("fees"):
+			p.tag = "other"
+		}
+		// Someone called Sunday, who comes first or after "from".
+		if p.tag == "day" && len(strings.Fields(p.text)) == 1 && (i == 0 || c.tagAt(i-1, "from", "to")) {
+			p.tag, p.en = "x", "day"
 		}
 		// A child's father or mother pays its fees; anyone else called
 		// "Iya Bose" is that.
@@ -134,10 +152,17 @@ func (c *clause) read() (say string, kind Kind, ok bool) {
 		}
 		return "", NotDone, true // whether it was done, never that it was
 	}
-	if c.has("i_owe") {
+	if c.has("i_owe") || c.borrowed() {
 		return "", Mine, true
 	}
 	c.paysLater()
+	if at := c.find("took", "bought", "sold", "owes_me"); at >= 0 && c.has("not_paid", "credit") {
+		for _, p := range c.ps[at+1:] {
+			if p.tag == "day" || p.tag == "said" { // when, or what they say of, paying
+				p.tag, p.used = "filler", true
+			}
+		}
+	}
 	// A debt is something taken and "not paid": every other no is one.
 	debt := c.has("not_paid") && c.has("took", "bought", "owes_me", "sold", "i_got") && c.has("n")
 	if c.has("not", "will", "if", "nearly") || c.has("not_paid") && !debt {
@@ -146,6 +171,18 @@ func (c *clause) read() (say string, kind Kind, ok bool) {
 	say = c.record()
 	return say, Record, say != "" && c.whole()
 }
+
+// borrowed reports "Mo yá 5,000 lọ́wọ́ Bisi": what the speaker lent, said
+// to be from someone, is what the speaker borrowed. ("Mo yá Bisi lówó" is
+// lent: "money", spelt as "from" is without its marks, and no name after.)
+func (c *clause) borrowed() bool {
+	i, from := c.find("owes_me"), c.find("from")
+	return i >= 0 && lentWords.MatchString(c.l.fold(c.ps[i].text)) && from > i && !c.ps[from].stop && c.tagAt(from+1, "x")
+}
+
+// lentWords are "I lent", in the languages where "I borrowed" is the same
+// verb, folded.
+var lentWords = regexp.MustCompile(`^(?:mo ya|a ya|gbaziri m)$`)
 
 // names are the words not known, each run of them that stands together.
 func (c *clause) names() [][]*part {
@@ -489,6 +526,9 @@ func (c *clause) record() string {
 	defer c.use("and")
 	credit := c.has("credit", "not_paid")
 	verb := c.verb()
+	if slices.Contains([]string{"paid", "sent_me", "i_got", "owes_me"}, verb) {
+		c.use("back")
+	}
 	if verb == "i_paid" || verb == "spent" {
 		c.use("this_week", "this_month") // what it paid for
 	}

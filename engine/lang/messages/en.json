@@ -15449,6 +15449,11 @@
       "reviewed": true,
       "context": "School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
     },
+    "school.words.one_class": {
+      "text": "One class at a time, please: say {class} first, then {also}.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): asked something of two classes at once; {class} and {also} are the two classes"
+    },
     "school.words.one_child": {
       "text": "That payment names more than one child, so nothing was recorded. Say how much each one paid, like “{name} paid 5,000 cash”.",
       "reviewed": true,

@@ -910,6 +910,11 @@ type voiceSaid struct {
 	AI string `json:"ai,omitempty"`
 	// Tongue is the language AI was read from (voice_tongues.go).
 	Tongue string `json:"tongue,omitempty"`
+	// Unsure are the words the speech service was not sure of, and Took the
+	// names taken for the business's own (voice_heard.go): what is asked of
+	// it does not make either sure.
+	Unsure []string    `json:"unsure,omitempty"`
+	Took   []voiceTook `json:"took,omitempty"`
 	// AmountKobo: a payment asked about, how much it is.
 	AmountKobo int64 `json:"amount_kobo,omitempty"`
 	// PayAsk: what a payment waits for (pay_ask.go).
@@ -952,7 +957,7 @@ func (s *Server) voiceSetSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.
 	said.Line, said.Reason, said.Question = voiceLine(said.Line), voiceLine(said.Reason), voiceLine(said.Question)
 	var env any
 	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 || said.Reminder != nil || said.Delivery != nil || said.Continued != "" ||
-		said.As != "" || said.Follow != nil || said.AI != "" || said.PayAsk != nil {
+		said.As != "" || said.Follow != nil || said.AI != "" || said.PayAsk != nil || len(said.Unsure)+len(said.Took) > 0 {
 		e, err := s.Store.PII.SealTx(ctx, tx, tenant, "other", said)
 		if err != nil {
 			return err
@@ -1426,6 +1431,10 @@ func (s *Server) voiceSortable(r *http.Request, tx pgx.Tx, id uuid.UUID, states 
 			return j, err
 		}
 		j.found, j.asked, j.replies, j.ai, j.tongue = said.Found, said.Asked, said.Replies, said.AI, lang.Tag(said.Tongue)
+		j.unsure = said.Unsure
+		if j.ai != "" {
+			j.took = said.Took
+		}
 		if follows == nil {
 			return j, nil
 		}
@@ -1608,9 +1617,13 @@ func (s *Server) voiceSortAndReadAs(w http.ResponseWriter, r *http.Request, word
 	}
 	if words != "" && !answered {
 		j.follow, j.replies, j.ai, j.tongue = nil, nil, "", "" // put right by hand: read from the start
+		j.unsure, j.took = nil, nil
+	}
+	if left, ok := r.Context().Value(voiceUnsureKey{}).([]string); ok {
+		j.unsure = left
 	}
 	if r.Context().Value(voiceAsHeardKey{}) != nil {
-		j.ai, j.tongue, j.asSaid = "", "", true
+		j.ai, j.tongue, j.took, j.asSaid = "", "", nil, true
 	}
 	j.asRead()
 	switch {
@@ -2130,6 +2143,7 @@ type voiceEnd struct {
 // whatever becomes of the request that read it.
 func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 	ctx = context.WithoutCancel(ctx)
+	voiceWhySay(&e)
 	voiceTookSay(&e, j.took)
 	voiceTongueSay(&e, j)
 	if e.state == "waiting" && e.action == "saved.add" {
@@ -2207,7 +2221,7 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 				return err
 			}
 		}
-		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Found: e.found, Follow: e.follow, Asked: e.asked, Replies: e.replies, AI: e.ai, Tongue: string(j.tongue), AmountKobo: e.payKobo, PayAsk: e.q.pay}); err != nil {
+		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Found: e.found, Follow: e.follow, Asked: e.asked, Replies: e.replies, AI: e.ai, Tongue: string(j.tongue), Unsure: j.unsure, Took: j.took, AmountKobo: e.payKobo, PayAsk: e.q.pay}); err != nil {
 			return err
 		}
 		// One that waited and this one takes the place of: nothing to do.
@@ -2804,6 +2818,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			// A word of it is not in what it came to (voice_whole.go).
 			kind = "waiting"
 			end.reason = notSure
+		case j.asSaid && j.answered:
+			// "No, reis": what it is not was tapped, not what it is.
+			kind = "waiting"
+			end.reason = "Read as you said it: check it is right"
 		case tapFirst || voiceSaidShort(heard):
 			// Read by its parts, or its amount made out (VT3): shown first.
 			kind = "waiting"
@@ -2901,7 +2919,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			end.state, end.reason = "unsorted", "Not finished: check whether it was made"
 		case madeID != nil:
 			end.state, end.madeKind, end.madeID = "held", madeKind, madeID
-			end.line, end.reason = s.voiceHeldLine(ctx, j.tenant, madeKind, *madeID), "Not sent yet: Send, or Don't send"
+			end.line, end.reason = s.voiceHeldLine(ctx, j.tenant, madeKind, *madeID), voiceUnsureFirst(heard, j.unsure, rd, "Not sent yet: Send, or Don't send")
 		case c.state != stateIdle:
 			end.state, end.reason = "unsorted", last()
 		default:
@@ -2910,11 +2928,16 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	case voiceConfirming(c) && kind == "held" && action == "auto.run":
 		end.state, end.line, end.reason = "held", last(), "Not run yet: Run, or Don't run"
 	case voiceConfirming(c) && kind == "held":
-		end.state, end.line, end.reason = "held", last(), "Not sent yet: Send, or Don't send"
+		end.state, end.line, end.reason = "held", last(), voiceUnsureFirst(heard, j.unsure, rd, "Not sent yet: Send, or Don't send")
 	case voiceConfirming(c):
 		end.state, end.line = "waiting", last()
 		if end.reason == "" {
 			end.reason = "Waiting for your tap"
+			if w := voiceUnsureOf(heard, j.unsure, rd); w != "" {
+				end.reason = "Not sure I heard “" + w + "” right: check it"
+			} else if w := voiceFeeFor(action, heard); w != "" {
+				end.reason = w
+			}
 		}
 	case c.state != stateIdle:
 		// Taskiem asked for more: a value missing or in doubt.

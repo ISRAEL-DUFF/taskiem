@@ -280,6 +280,23 @@ func TestVoiceAIHidesNumbers(t *testing.T) {
 	}
 }
 
+// A PIN, a password or a code sent by a bank is never shown to the model,
+// whatever is said round it.
+func TestVoiceAINeverSeesSecrets(t *testing.T) {
+	g, m := voiceAIRig(t, "ai-secrets@voice.test", nil)
+	for _, said := range []string{
+		"Make you hold am for me, the pin na four four two one",
+		"The password for that laptop matter na sunshine boy",
+		"They don send one OTP come again, na 99 12 04",
+		"That security code wey dey the back na 332 o",
+	} {
+		g.say(t, g.owner, said)
+	}
+	if m.count() != 0 {
+		t.Errorf("shown to the model: %q", m.asked)
+	}
+}
+
 // What the words do not hold is never taken from the model: the act without
 // it is asked about, or not made at all, and what has not happened is never
 // offered as done.

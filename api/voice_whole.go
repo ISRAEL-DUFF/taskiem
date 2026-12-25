@@ -14,7 +14,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/understanding"
 )
 
-// Nothing is recorded at once from words not all followed (voice.md §53).
+// Nothing is recorded at once from words not all followed (voice.md §52).
 // A record's sentence is read by its shape, and a word beside the shape
 // can turn it round: "sold 2 bags for 90,000, *balance* 50,000", "Bisi
 // paid *her landlord*". So before a Yes is said for the person, each word
@@ -255,6 +255,11 @@ func voiceAccounted(w, before string, d voiceDraft, plain, names map[string]bool
 		if n, err := strconv.ParseInt(f, 10, 64); err == nil && slices.Contains(d.counts, n) {
 			return true
 		}
+		// "1.5 bags" is a bag and a half bag.
+		if whole, half := strings.CutSuffix(f, ".5"); half && names["half"] {
+			n, err := strconv.ParseInt(whole, 10, 64)
+			return err == nil && (n == 0 || slices.Contains(d.counts, n))
+		}
 		k, ok := parseKobo(f)
 		return ok && slices.Contains(d.kobo, k)
 	}
@@ -318,6 +323,26 @@ func (s *Server) voiceNotSure(ctx context.Context, j voiceJob, c *chat, dayless 
 		}
 	}
 	return ""
+}
+
+// voiceFeeWhat is what a school was paid for besides its fees, or money
+// that is not naira.
+var voiceFeeWhat = regexp.MustCompile(`(?i)\bfor\s+(?:(?:the|his|her|their|school|a|an|one|new)\s+)*((?:last|next|first|second|third|1st|2nd|3rd)\s+term|bus|school\s+bus|transport\w*|uniforms?|books?|textbooks?|exams?|waec|neco|jamb|pta|lunch|feeding|excursion|trip|party|lessons?|sports?\s*wear|hostel|boarding|admission|form|id\s+card|graduation|donation|levy|development)\b|\b(dollars?|pounds?|euros?|cedis?)\b`)
+
+// voiceFeeFor is why a payment of school fees is to be checked: what it was
+// said to be for, or the money it was in, which the record does not keep.
+func voiceFeeFor(action, heard string) string {
+	if action != "school.pay" {
+		return ""
+	}
+	m := voiceFeeWhat.FindStringSubmatch(heard)
+	if m == nil {
+		return ""
+	}
+	if m[2] != "" {
+		return "It is kept in naira, not “" + strings.ToLower(m[2]) + "”: check it"
+	}
+	return "It is kept as school fees, not as “" + strings.ToLower(m[1]) + "”: check it"
 }
 
 // voiceSaysMoney reports whether an amount was said.

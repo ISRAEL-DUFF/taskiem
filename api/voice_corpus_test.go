@@ -162,7 +162,7 @@ func TestVoiceSaidGate(t *testing.T) {
 // rise, never fall. They were written by another reader, not from the
 // rules, and what they say is never printed: only how many are right, and
 // the id of one that puts in the books what it should not.
-const voiceUnseenFloor = 27
+const voiceUnseenFloor = 29
 
 func TestVoiceSaidUnseen(t *testing.T) {
 	saidUnseen(t, "../evals/voice/holdout.jsonl", voiceUnseenFloor)

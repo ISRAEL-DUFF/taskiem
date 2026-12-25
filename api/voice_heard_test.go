@@ -4,6 +4,7 @@ package api_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -209,5 +210,122 @@ func TestVoiceSpentAndAnother(t *testing.T) {
 	// What it was spent on, with an "and" of its own.
 	if v := g.say(t, g.owner, "I spent 5,000 on fuel and transport"); v["state"] != "recorded" || !strings.Contains(strings.ToLower(saidOf(v)), "fuel and transport") {
 		t.Errorf("fuel and transport: %s", saidOf(v))
+	}
+}
+
+// unsureRig is a business whose speech service is not sure of low.
+func unsureRig(t *testing.T, email string, low *string) *voiceRig {
+	t.Helper()
+	g := saidRig(t, email)
+	g.w.srv.Voice.Provider = &voice.Fake{Respond: func(a voice.Audio) (voice.Transcript, error) {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		out := voice.Transcript{Text: g.words[string(a.Data)]}
+		for _, w := range strings.Fields(out.Text) {
+			sure := 0.98
+			if strings.Trim(w, ".,") == *low {
+				sure = voice.UnsureUnder - 0.1
+			}
+			out.Words = append(out.Words, voice.Word{Text: w, Sure: sure})
+		}
+		return out, nil
+	}}
+	return g
+}
+
+// A word not heard for sure is still not sure once something else of it is
+// asked and answered; what the answer settles is (the review of VT10).
+func TestVoiceUnsureKept(t *testing.T) {
+	low := ""
+	g := unsureRig(t, "ada@unsurekept.test", &low)
+	o := g.owner
+	answer := func(v map[string]any, words string) map[string]any {
+		t.Helper()
+		o.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"words": words})
+		return o.voiceEnded(t, voiceID(v))
+	}
+	low = "Bola"
+	v := g.say(t, o, "Bola owes me")
+	if v["state"] != "unsorted" {
+		t.Fatalf("no amount: %s", saidOf(v))
+	}
+	before := g.books(t)
+	if v = answer(v, "5,000"); v["state"] == "recorded" || g.books(t) != before {
+		t.Errorf("a name not sure, once the amount was given: %s", saidOf(v))
+	}
+	// An invoice waits for a tap anyway, and says what was not sure.
+	low = "20,000"
+	if v = g.say(t, o, "Send Bisi an invoice of 20,000"); v["state"] != "held" || !strings.Contains(saidOf(v), "Not sure I heard “20,000”") {
+		t.Errorf("an invoice: %s", saidOf(v))
+	}
+}
+
+// What a name was taken for is still said, with its way back, after another
+// question; "No" is shown before it is recorded (the review of VT10).
+func TestVoiceTookKept(t *testing.T) {
+	g := saidRig(t, "ada@tookkept.test")
+	v := g.say(t, g.owner, "Sold 2 bags of reis for 45 cash")
+	before := g.books(t)
+	if !strings.Contains(saidOf(v), "I took “reis” for Rice") {
+		t.Fatalf("reis: %s", saidOf(v))
+	}
+	no := g.answer(t, v, choiceValue(t, v, "No, reis"))
+	if no["state"] == "recorded" || strings.Contains(saidOf(no), "I took") || g.books(t) != before {
+		t.Errorf("No, reis: %s", saidOf(no))
+	}
+	// On credit to someone new: the price is settled, the name taken said,
+	// before a debt is made of it.
+	v = g.say(t, g.owner, "Sold 10 bags of reis for 4,500,000 on credit to Musa")
+	for range 4 {
+		if v["state"] == "recorded" {
+			break
+		}
+		if !strings.Contains(saidOf(v), "I took “reis” for Rice") {
+			t.Errorf("what it was taken for is not said: %s", saidOf(v))
+		}
+		if i := slices.Index(choiceLabels(v), "Someone new"); i >= 0 {
+			if g.books(t) != before {
+				t.Fatalf("made before who: %s", saidOf(v))
+			}
+			shown := saidOf(v)
+			if v = g.answer(t, v, choiceValue(t, v, "Someone new")); v["state"] == "recorded" && !strings.Contains(shown, "4,500,000") {
+				t.Errorf("recorded with its amount never shown: %s, after %s", saidOf(v), shown)
+			}
+			continue
+		}
+		if v["state"] == "waiting" {
+			if !strings.Contains(saidOf(v), "4,500,000") {
+				t.Errorf("waits with no amount shown: %s", saidOf(v))
+			}
+			break
+		}
+		t.Fatalf("asked: %s", saidOf(v))
+	}
+}
+
+// "Who or what is that?" is answered with a name, however it is said, and
+// by nothing that names no one (the review of VT10).
+func TestVoiceMisheardNameSaid(t *testing.T) {
+	g := saidRig(t, "ada@namesaid.test")
+	g.owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Fanta", "quantity": 20, "unit": "crate", "price_kobo": 500000}, "Idempotency-Key", "fa")
+	g.owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Fanter", "quantity": 20, "unit": "crate", "price_kobo": 700000}, "Idempotency-Key", "fb")
+	before := g.books(t)
+	v := g.say(t, g.owner, "Sold 2 crates of Phanta for 10,000 cash")
+	path := "/v1/voice/commands/" + v["id"].(string) + "/answer"
+	for _, x := range []string{"neither", "No", "I don't know", "both of them", "Phanta"} {
+		if code, _ := g.owner.do("POST", path, map[string]any{"words": x}); code != 400 {
+			t.Errorf("%q taken for a name: %d", x, code)
+		}
+	}
+	if g.books(t) != before {
+		t.Fatal("recorded by an answer that names nothing")
+	}
+	g.owner.must(200, "POST", path, map[string]any{"words": "It is Fanta."})
+	if v = g.owner.voiceEnded(t, voiceID(v)); !strings.Contains(saidOf(v), "2 crates Fanta") || strings.Contains(saidOf(v), "It is") {
+		t.Errorf("it is Fanta: %s", saidOf(v))
+	}
+	// Spoilt goods, misheard.
+	if v = g.say(t, g.owner, "3 bags of reis spoilt"); !strings.Contains(saidOf(v), "I took “reis” for Rice") {
+		t.Errorf("spoilt: %s", saidOf(v))
 	}
 }

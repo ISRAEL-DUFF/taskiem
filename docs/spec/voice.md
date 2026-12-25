@@ -2882,3 +2882,51 @@ What is read: sales, on credit too; money spent; someone paying a debt or school
 - **Hausa debts were the wrong way round.** "Musa yana bina dubu biyar" (I owe Musa) was recorded as Musa owing the business, and 43 of Taskiem's own Hausa messages said debts backwards. The one who is owed comes first: "ina bin Musa" is Musa owes me ([Kamus](https://kamus.com.ng/owe.html)). A native speaker should check these first. A debt a business recorded in Hausa before this may be the wrong way round.
 - **"Sold 2 cartons of indomie to Chidi", in English,** went down as a product called "indomie to Chidi", and the Indomie stayed in the stock count. The buyer is no longer part of the name.
 - **"Eleven thousand eleven thousand", in English,** was 22,000. It is one number said twice.
+
+## 52. What the review of VT1 to VT12 changed
+
+Reviewed and fixed 25 December 2026. About 75 faults were found and 23 were serious: records made at once that were wrong, or something said that was lost without a word. Each has a test that failed before. 144 of the sentences, right ones among them, are kept in `evals/voice/review.jsonl` and run with the others.
+
+**Recorded at once only when every word is in the record** (`api/voice_whole.go`). Before, words not followed were dropped and the rest recorded. Now what is left over is named in the question: "I did not follow “plus zumbuli”. ₦90,000 for 2 bags Rice: is that right?". A record also waits for a tap when:
+
+- how many was not said, or more was sold than is in stock;
+- it is said as another country's money, or of another day that kind of record cannot be kept under;
+- it is only claimed, doubted or told as a story ("Tunde claims he sold…", "maybe we sold…");
+- it is an expense that is a big amount, or the business has turned recording at once off. Expenses had passed both by.
+
+**Who paid whom, and who owes whom.** "The shop owes Bisi", "Bisi says I owe her" and "Bisi owes Tunde" are not debts to the business. "Bisi paid her landlord" is not Bisi's debt paid. "They sold me 2 bags" is not a sale.
+
+**Money.** Part paid and part owed is kept as that. Two expenses in one sentence are two. "Forty-five thousand five hundred", "1 million 500 thousand", "1.5 bags" and "hundred mudus" are read as said. A price far from the usual one is asked about.
+
+**Nothing lost.** Two things said together are both read, though the first is a payment, a delivery or a task done. "Yes", "cash" or "no, it was Tunde", said while a question waits, answers it (`api/voice_reply.go`). An undo or a correction is of the newest thing said. "2 in the morning and 3 in the afternoon" is 5, and "Ike and Tolu paid 5k each" is two payments (`api/voice_short.go`).
+
+**Orders, stock, bookings and hours.** Goods go on the order of the supplier named, in the unit said. "Closed today", tapped late, closes the day it was said of. "Bisi is not coming today" cancels today's booking and no other.
+
+**Staff.** A reminder to oneself is seen by no one else: not in the list, the counts or the briefing. "Tomorrow by 8" is the time it is due. "Tell Tunde not to open the shop" is that. A time is counted from when it was said, except a tap on "In an hour", which counts from the tap.
+
+**Schools.** A class or a child the school does not have is asked about. Before, a reminder of an unknown class was made ready for the whole school. Two classes are taken one at a time. What a fee was said to be for besides school fees ("for bus", "last term"), or dollars, is said before it is recorded.
+
+**Hearing.**
+
+- A word not heard for sure stays unsure through a question, and a spoken answer's own unsure words count. An invoice says so too.
+- "I took “reis” for Rice", and its No, stay through a further question. After "No, reis" the record is shown before it is made.
+- "Who or what is that?" takes a name, however it is said ("It is Fanta"). "Neither", "no" or the same word again is not a name.
+- A first name many people have is never taken for another that sounds near it: Bassey is not Bisi, nor Bala Bola (`engine/voice/people.go`). Two spellings of one name still are (Shola, Sola).
+
+**The AI reader** is never shown words with a PIN, a password, a one-time code, a BVN or a NIN in them, and does not read the answer to a question again. It can now pick yesterday and this month.
+
+**Yoruba, Hausa and Igbo.** Asked about, not recorded: goods given back, money sent to someone, half of one, another day, and what someone only says. "Mo yá 5,000 lọ́wọ́ Bisi" (I borrowed from Bisi) is not Bisi's debt. "Otu nde na ọkara" is 1,500,000 and "ẹgbẹ̀rún méjì ààbọ̀" is 2,500. The new words are drafts, as all of them are, and are in the sheet for native speakers.
+
+**The phone** times a recording with several things in it until the last one shows, as the web does. A record that waits for a tap is under "Will be recorded when you answer", not "What I did".
+
+**The score now,** AI off, the words given as text: the plan's 250 are all right, and the 50 never seen are at **29** (28 before the review). The 60 never seen in the three languages are still at 26.
+
+**Known and left:**
+
+- "We used to have 18 bags" waits as a change to the stock, with "used to" named as not followed.
+- "Garri at seven hundred naira each, cash", with no number of mudus, is kept as a note.
+- Changing a record undoes the old one and then makes the new. If the second fails, Taskiem says the first was undone.
+- Bookings for "today" and school reminders go by when the words are read, not when they were said.
+- "Remind parents owing on Friday morning by 8" is not understood. Reminders go when Send is tapped.
+
+**Not tried yet:** recordings of real people, the AI reader with a real model, and the apps on a real phone.

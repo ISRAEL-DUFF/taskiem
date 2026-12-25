@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **VT1 to VT12 are built** (24 December 2026, [voice §40](voice.md#40-what-was-said-before-it-is-recorded-as-built-vt1) to [§51](voice.md#51-yoruba-hausa-and-igbo-as-built-vt12)). VT9 is still to be measured with a real model, and VT10's speech service to be chosen on recordings of real people; VT11 has no real figures until it is in use; VT12's words are drafts until native speakers have checked them. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1 to VT12 are built** (24 December 2026, [voice §40](voice.md#40-what-was-said-before-it-is-recorded-as-built-vt1) to [§51](voice.md#51-yoruba-hausa-and-igbo-as-built-vt12)), reviewed and put right on 25 December ([§52](voice.md#52-what-the-review-of-vt1-to-vt12-changed)). VT9 is still to be measured with a real model, and VT10's speech service to be chosen on recordings of real people; VT11 has no real figures until it is in use; VT12's words are drafts until native speakers have checked them. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 

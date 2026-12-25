@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
@@ -37,19 +38,29 @@ const (
 // voiceAsHeardKey marks words to be read as they were heard.
 type voiceAsHeardKey struct{}
 
+// voiceUnsureKey is what is still not sure once a question is answered: the
+// words that were not, less those the answer settled, with those of a
+// spoken answer that are not ([]string).
+type voiceUnsureKey struct{}
+
 // voiceNamePickedKey marks words in which the person said which name one
 // heard is.
 type voiceNamePickedKey struct{}
 
 // voiceTook is a name taken for one of the business's own.
-type voiceTook struct{ Heard, As string }
+type voiceTook struct {
+	Heard string `json:"heard"`
+	As    string `json:"as"`
+	// at is where it stands in the words.
+	at int
+}
 
 const (
 	// vhWord is a word of a name, vhName one to three of them.
 	vhWord = `[\p{L}\p{M}][\p{L}\p{M}'’-]*(?:\.\p{L})*\.?`
 	vhName = `(` + vhWord + `(?:\s+` + vhWord + `){0,2}?)`
 	vhMany = `(?:\d[\d,.]*|a|one|two|three|four|five|six|seven|eight|nine|ten|half)`
-	vhStop = `(?:[,.?!;]|\s*$|\s+(?:for|at|to|from|on|in|cash|transfer|by|each|and|today|yesterday|tomorrow|this|left|remain\w*|don|is|are|was|were|has|have|do|dey|we|i|naira|\d))`
+	vhStop = `(?:[,.?!;]|\s*$|\s+(?:for|at|to|from|on|in|cash|transfer|by|each|and|today|yesterday|tomorrow|this|left|remain\w*|spoil\w*|spoilt|missing|damaged?|expired?|stolen|lost|broken?|bad|don|is|are|was|were|has|have|do|dey|we|i|naira|\d))`
 )
 
 // vhPeople are where a sentence names a person, vhThings where it names
@@ -278,10 +289,49 @@ func (s *Server) voiceNamePicked(ctx context.Context, j voiceJob, value, words s
 	if len(which) == 0 {
 		return "", fmt.Errorf("%w: this can no longer be answered this way: change the words instead", errConflict)
 	}
-	if name == "" || len(strings.Fields(name)) > 4 {
+	last := took[len(took)-1]
+	if value == "" {
+		var ok bool
+		if name, ok = voiceNameSaid(name, last.Heard, which); !ok {
+			return "", fmt.Errorf("%w: tap one of the names, or say the name", errBadRequest)
+		}
+	}
+	if name == "" {
 		return "", fmt.Errorf("%w: tap one of the names, or say the name", errBadRequest)
 	}
-	return strings.Replace(j.words, took[len(took)-1].Heard, name, 1), nil
+	return j.words[:last.at] + name + j.words[last.at+len(last.Heard):], nil
+}
+
+var (
+	vhItIs = regexp.MustCompile(`(?i)^(?:(?:no|yes|yeah|oh|ah|um|uh|sorry|i\s+(?:mean|meant|said)|it\s+is|it's|it\s+was|that\s+is|that's|na|is|the|one|called|name\s+is|his|her|their|for)[\s,.]+)+`)
+	// vhNotAName are answers that name no one.
+	vhNotAName = regexp.MustCompile(`(?i)\b(?:neither|none|nothing|no|not|nobody|both|either|what|which|who|yes|yeah|okay|ok|don'?t|know|cancel|stop|skip|forget|leave)\b|\d`)
+)
+
+// voiceNameSaid is the name in an answer to "Who or what is that?": one of
+// those that sound like it, said with other words round it ("it is Fanta")
+// or misheard again, or another name. False for an answer with none.
+func voiceNameSaid(said, heard string, which []string) (string, bool) {
+	name := strings.TrimSpace(vhItIs.ReplaceAllString(strings.TrimSpace(said)+" ", ""))
+	name = strings.Trim(name, " .,!?")
+	for _, n := range which {
+		if strings.EqualFold(n, name) {
+			return n, true
+		}
+	}
+	if name == "" || vhNotAName.MatchString(name) || len(strings.Fields(name)) > 3 {
+		return "", false
+	}
+	if strings.EqualFold(name, heard) {
+		return "", false // the same again: which, is still not known
+	}
+	best, at := "", 9.0
+	for _, n := range which {
+		if d, ok := voice.SoundApart(name, n); ok && d < at {
+			best, at = n, d
+		}
+	}
+	return cmp.Or(best, name), true
 }
 
 // voiceNamesIn is what the words say with each mis-heard name put right,
@@ -315,7 +365,7 @@ func (s *Server) voiceNamesOf(ctx context.Context, c *chat, words string) (as st
 				b.WriteString(words[at:sp.from])
 				b.WriteString(strings.ToLower(units[0]))
 				at = sp.to
-				took = append(took, voiceTook{heard, strings.ToLower(units[0])})
+				took = append(took, voiceTook{heard, strings.ToLower(units[0]), sp.from})
 			}
 			continue
 		}
@@ -331,12 +381,12 @@ func (s *Server) voiceNamesOf(ctx context.Context, c *chat, words string) (as st
 			continue
 		}
 		if len(names) > 1 {
-			return words, append(took, voiceTook{Heard: heard}), names
+			return words, append(took, voiceTook{Heard: heard, at: sp.from}), names
 		}
 		b.WriteString(words[at:sp.from])
 		b.WriteString(names[0])
 		at = sp.to
-		took = append(took, voiceTook{heard, names[0]})
+		took = append(took, voiceTook{heard, names[0], sp.from})
 	}
 	b.WriteString(words[at:])
 	return b.String(), took, nil
@@ -372,6 +422,21 @@ func (s *Server) chatHeard(ctx context.Context, c *chat, words string, unsure []
 
 func voiceNo(heard string) VoiceChoice {
 	return VoiceChoice{Label: "No, " + heard, Value: voiceAsHeard}
+}
+
+// voiceWhyTold are the reasons to check a record that its question does not
+// show by itself.
+var voiceWhyTold = regexp.MustCompile(`^((?:I did not follow|Not sure I heard|Not sure what was|It is kept|How many was not said|Heard as another country's money).*?): check it`)
+
+// voiceWhySay puts why it is to be checked before what is asked: the apps
+// show the question, and a reason only where there is none.
+func voiceWhySay(e *voiceEnd) {
+	if e.state != "waiting" && e.state != "held" || e.q.text == "" {
+		return
+	}
+	if m := voiceWhyTold.FindStringSubmatch(e.reason); m != nil && !strings.Contains(e.q.text, m[1]) {
+		e.q.text = m[1] + ". " + e.q.text
+	}
 }
 
 // voiceTookSay is what a command took the names it heard for, said with
@@ -412,6 +477,15 @@ func voiceTookSay(e *voiceEnd, took []voiceTook) {
 
 // voiceNumberWord is a number said in words.
 var voiceNumberWord = regexp.MustCompile(`(?i)^(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|four|fif|six|seven|eigh|nine)ty(?:-\w+)?|hundred|thousand|million|k|half|double|triple|dozen)$`)
+
+// voiceUnsureFirst is why something is held, with the word that was not
+// heard for sure before it.
+func voiceUnsureFirst(heard string, unsure []string, rd voiceReading, why string) string {
+	if w := voiceUnsureOf(heard, unsure, rd); w != "" {
+		return "Not sure I heard “" + w + "” right: check it. " + why
+	}
+	return why
+}
 
 // voiceUnsureOf is the word the speech service was not sure of that
 // matters to a record: a number, or a name in it; "" for none.

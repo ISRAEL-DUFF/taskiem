@@ -42,7 +42,9 @@ type schoolParts struct {
 	// in the class said.
 	two, elsewhere bool
 	in             []schools.Class
-	amounts        []int64
+	// also is another class said with the first: one is answered at a time.
+	also    string
+	amounts []int64
 	// strangeClass is a class said that the school does not have, strange a
 	// child or family it does not know: what is asked is of them, never of
 	// the whole school.
@@ -158,8 +160,15 @@ func schoolPartsOf(text string, w schoolWorld) schoolParts {
 			if i > 0 && strings.EqualFold(tok[i-1], "not") || i > 1 && strings.EqualFold(tok[i-2], "not") {
 				continue
 			}
-			if p.in == nil {
+			switch {
+			case p.in == nil:
 				p.in = found
+			case slFixed.MatchString(p.low):
+				p.in = found // "JSS 1, no sorry, JSS 2"
+			case !slices.ContainsFunc(found, func(c schools.Class) bool {
+				return slices.ContainsFunc(p.in, func(x schools.Class) bool { return x.ID == c.ID })
+			}):
+				p.also = near(i, n)
 			}
 		}
 	}
@@ -395,6 +404,12 @@ func (p schoolParts) shared() bool {
 	return p.two && len(p.amounts) > 0 && slPaid.MatchString(p.low) && slCame.MatchString(p.clause()) && !p.notSeen() && !slOurs.MatchString(p.low)
 }
 
+// classes: something of two classes at once ("remind JSS 1 and JSS 2"), with
+// no child named.
+func (p schoolParts) classes() bool {
+	return p.also != "" && len(p.kids) == 0
+}
+
 // register: a student marked absent or present.
 func (p schoolParts) register() bool {
 	return len(p.kids) > 0 && len(p.amounts) == 0 && slAbsent.MatchString(p.low) && !slFees.MatchString(p.low)
@@ -406,7 +421,7 @@ func schoolLoose(text string, w schoolWorld) (schoolSaid, schoolFound, bool) {
 	var no schoolFound
 	p := schoolPartsOf(text, w)
 	l := p.low
-	if w.shop && !p.cue() || p.notice() || p.register() || slSelf.MatchString(l) {
+	if w.shop && !p.cue() || p.notice() || p.register() || slSelf.MatchString(l) || p.classes() {
 		return schoolSaid{}, no, false
 	}
 	f := schoolFound{students: p.kids, elsewhere: p.elsewhere}

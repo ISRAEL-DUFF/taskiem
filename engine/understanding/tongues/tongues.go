@@ -94,6 +94,16 @@ var tags = []string{
 	"each", "in_all", "cash", "transfer", "pos", "credit", "naira", "money", "sales", "spending", "debt", "fees",
 	"doubt", "to", "for", "from", "and", "someone", "parent", "he", "today", "yesterday", "this_week", "this_month",
 	"undo", "hello", "filler",
+	// What makes it another thing than the rest of it reads as: sent to
+	// someone, half of one. Never let by.
+	"other",
+	// Given back: money is paid so, goods sold are no longer. Said by
+	// someone: what stands after it is only what they say.
+	"back", "said",
+	// Half of what is counted, or of anything else.
+	"half",
+	// A day it was, not today or yesterday: Sunday may be a person.
+	"day",
 }
 
 var lists = func() map[lang.Tag]*list {
@@ -310,6 +320,12 @@ func (l *list) parts(w []word) []*part {
 			}
 			out = append(out, &part{tag: p.tag, en: p.en, text: strings.Join(said, " "), from: w[i].from, to: w[end-1].to, stop: w[end-1].stop, own: p.own})
 			i = end
+			continue
+		}
+		// "One and a half bags": a half that is in no number.
+		if slices.Contains(l.Numbers.Parts["half"], w[i].fold) && len(out) > 0 && slices.Contains([]string{"and", "n", "unit"}, out[len(out)-1].tag) {
+			out = append(out, &part{tag: "other", text: w[i].text, from: w[i].from, to: w[i].to, stop: w[i].stop, own: true})
+			i++
 			continue
 		}
 		out = append(out, &part{tag: "x", text: w[i].text, from: w[i].from, to: w[i].to, stop: w[i].stop})

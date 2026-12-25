@@ -213,6 +213,10 @@ func (p *numbers) scaled(i int) (int64, int, bool) {
 		if u, k := p.plainUnit(j); k && !p.w[j].stop && p.is(j+1, s.part) {
 			if _, _, more := p.under(p.skip(j + 2)); !more || p.w[j+1].stop {
 				total, i, seen = total+u*s.by, j+2, true
+				// "otu nde na ọkara": one and a half.
+				if k, ok := p.and(i); ok && p.is(k, "half") {
+					return total + s.by/2, k + 1, true
+				}
 				continue
 			}
 		}
@@ -279,8 +283,11 @@ func (p *numbers) yoruba(i int) (int64, int, bool) {
 			}
 		}
 		total, i, seen = total+n*s.by, next, true
+		// "ẹgbẹ̀rún méjì ààbọ̀", with "and" or without: 2,500.
 		if k, ok := p.and(i); ok && p.is(k, "half") {
 			return total + s.by/2, k + 1, true
+		} else if !p.w[i-1].stop && p.is(i, "half") {
+			return total + s.by/2, i + 1, true
 		}
 	}
 	if !seen {

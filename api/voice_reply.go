@@ -1,6 +1,6 @@
 package api
 
-// A question answered by the next thing said (docs/spec/voice.md §43): "yes",
+// A question answered by the next thing said (docs/spec/voice.md §52): "yes",
 // "no", "cash", "5,000", "it was Bisi", said with the microphone and not on
 // the question's own card. It is the answer to the newest thing that waits,
 // taken as if it was tapped or said there: never kept as a note, never lost.

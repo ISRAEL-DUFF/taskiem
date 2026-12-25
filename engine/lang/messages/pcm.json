@@ -13839,6 +13839,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
     },
+    "school.words.one_class": {
+      "text": "One class at a time, abeg: talk {class} first, then {also}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked something of two classes at once; {class} and {also} are the two classes"
+    },
     "school.words.one_child": {
       "text": "That payment call more than one pikin name, so I no record anything. Talk how much each one pay, like “{name} paid 5,000 cash”.",
       "reviewed": false,

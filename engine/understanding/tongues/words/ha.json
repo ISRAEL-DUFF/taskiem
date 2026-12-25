@@ -461,7 +461,9 @@
       "na bada",
       "mun bada",
       "na ba da",
-      "mun ba da"
+      "mun ba da",
+      "na aika wa",
+      "mun aika wa"
     ],
     "i_paid": [
       "na bayar",
@@ -669,7 +671,11 @@
       "da yake bina",
       "na karɓi bashi",
       "mun karɓi bashi",
-      "na ranto"
+      "na ranto",
+      "na aro",
+      "mun aro",
+      "na ari",
+      "mun ari"
     ],
     "spoilt": [
       "beraye sun cinye",
@@ -1163,6 +1169,48 @@
       "na wannan zangon",
       "wannan zangon",
       "cikin"
+    ],
+    "other": [
+      "makon da ya wuce",
+      "shekaranjiya"
+    ],
+    "day": [
+      "litinin",
+      "alhamis",
+      "jumma'a",
+      "juma'a",
+      "asabar",
+      "lahadi",
+      "ranar litinin",
+      "ranar talata",
+      "ranar laraba",
+      "ranar alhamis",
+      "ranar jumma'a",
+      "ranar juma'a",
+      "ranar asabar",
+      "ranar lahadi"
+    ],
+    "back": [
+      "mayar",
+      "mayar da",
+      "mayar da su",
+      "mayar da shi",
+      "mayar da ita",
+      "maido",
+      "maido da",
+      "dawo da"
+    ],
+    "said": [
+      "ya ce",
+      "yace",
+      "ta ce",
+      "tace",
+      "sun ce",
+      "an ce",
+      "wai"
+    ],
+    "half": [
+      "rabin"
     ]
   }
 }

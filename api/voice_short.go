@@ -1,6 +1,6 @@
 package api
 
-// Sales said short, or paid in more than one way (docs/spec/voice.md §43):
+// Sales said short, or paid in more than one way (docs/spec/voice.md §52):
 // what the second half leaves out is put back ("2 bags in the morning and 3
 // in the afternoon"), and what a sale's record can't hold is asked, never
 // guessed.

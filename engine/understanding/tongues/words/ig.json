@@ -492,7 +492,10 @@
       "ụgwọ m ji",
       "ụgwọ anyị ji",
       "m ji ụgwọ",
-      "anyị ji ụgwọ"
+      "anyị ji ụgwọ",
+      "agbaziri m",
+      "a gbaziri m",
+      "anyị gbaziri"
     ],
     "spoilt": [
       "agafeela expiry",
@@ -865,6 +868,44 @@
       "wepụ ya n'ụgwọ ya",
       "mkpụrụ",
       "onye"
+    ],
+    "other": [
+      "ezigara m",
+      "ezigaara m",
+      "e zigara m",
+      "e zigaara m",
+      "izu gara aga"
+    ],
+    "day": [
+      "mọnde",
+      "tuzdee",
+      "tuzde",
+      "wenezdee",
+      "wenezde",
+      "tọzdee",
+      "tọzde",
+      "fraịdee",
+      "fraịde",
+      "satọdee",
+      "satọde",
+      "sọnde",
+      "sọndee"
+    ],
+    "back": [
+      "weghachi",
+      "weghachiri",
+      "weghachitere",
+      "wetaghachi",
+      "wetaghachiri",
+      "nyeghachi",
+      "nyeghachiri"
+    ],
+    "said": [
+      "sị na",
+      "sịrị",
+      "sịrị na",
+      "kwuru",
+      "kwuru na"
     ]
   }
 }

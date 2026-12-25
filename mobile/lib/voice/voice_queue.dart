@@ -295,6 +295,18 @@ class VoiceQueue extends ChangeNotifier {
   /// behind it, which wait with it.
   void _notNow(String id, bool refused) => _timed.removeWhere((k, t) => k == id || !refused && t.sent == null);
 
+  /// Something said shows its line. Of a recording with several things in
+  /// it, the time is taken once the last of them does, as the web app
+  /// takes it.
+  void _told(VoiceCommand c) {
+    final first = c.recordingId;
+    if (_reading.values.any((v) => v.id == first || v.partOf == first)) return;
+    _shown(first);
+  }
+
+  /// One never read, or gone: its recording is no longer timed.
+  void _untime(VoiceCommand? c, String id) => _timed.remove(c?.recordingId ?? id);
+
   void _shown(String id) {
     final t = _timed.remove(id);
     final sent = t?.sent;
@@ -528,7 +540,7 @@ class VoiceQueue extends ChangeNotifier {
           } else {
             _tell(c);
             if (c.parts > 1 && c.partOf == null) await _parts(c);
-            _shown(c.id);
+            _told(c);
           }
         }
         _changed();
@@ -595,9 +607,8 @@ class VoiceQueue extends ChangeNotifier {
         for (final id in [..._reading.keys]) {
           final since = _readingSince[id];
           if (since != null && now.difference(since) >= voiceReadingGiveUp) {
-            _reading.remove(id);
+            _untime(_reading.remove(id), id);
             _readingSince.remove(id);
-            _timed.remove(id);
             _missing.remove(id);
           }
         }
@@ -620,15 +631,14 @@ class VoiceQueue extends ChangeNotifier {
             _readingSince.remove(v.id);
             _tell(v, counted: true);
             if (v.parts > 1 && v.partOf == null) await _parts(v);
-            _shown(v.id);
+            _told(v);
           }
           for (final id in asked) {
             if (seen.contains(id)) continue;
             final n = (_missing[id] ?? 0) + 1;
             if (n >= 3) {
-              _reading.remove(id);
+              _untime(_reading.remove(id), id);
               _readingSince.remove(id);
-              _timed.remove(id);
               _missing.remove(id);
             } else {
               _missing[id] = n;

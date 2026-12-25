@@ -21,6 +21,9 @@ import (
 // Ade, Emeka and Amaka), are kept apart.
 func SoundApart(heard, name string) (apart float64, alike bool) {
 	apart = 9
+	if otherPerson(heard, name) {
+		return apart, false
+	}
 	for _, a := range soundsOf(heard, true) {
 		for _, b := range soundsOf(name, false) {
 			n := max(len(a), len(b))
@@ -43,6 +46,21 @@ var letterNames = map[rune]string{'A': "e", 'B': "bi", 'C': "si", 'D': "di", 'E'
 	'K': "ke", 'L': "el", 'M': "em", 'N': "en", 'O': "o", 'P': "pi", 'Q': "kiu", 'R': "a", 'S': "es", 'T': "ti", 'U': "yu", 'V': "vi",
 	'W': "dobliu", 'X': "eks", 'Y': "wai", 'Z': "zi"}
 
+// plainLetters is a name in the letters a to z alone. Tone marks and dots
+// under letters are written by few and by no speech service: ṣ is sh.
+func plainLetters(s string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(strings.ToLower(s)) {
+		switch {
+		case r == '\u0323' && strings.HasSuffix(b.String(), "s"):
+			b.WriteByte('h')
+		case r >= 'a' && r <= 'z':
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 // soundsOf is a name as its sounds: every letter said as Nigerian names
 // are, and, where English spelling says otherwise ("rice", "Bowler"), that
 // way too. heard: letters said one by one are read as their names.
@@ -55,18 +73,7 @@ func soundsOf(s string, heard bool) []string {
 		}
 		return []string{soundTidy(b.String())}
 	}
-	// Tone marks and dots under letters are written by few and by no
-	// speech service: ṣ is sh.
-	var b strings.Builder
-	for _, r := range norm.NFD.String(strings.ToLower(s)) {
-		switch {
-		case r == '\u0323' && strings.HasSuffix(b.String(), "s"):
-			b.WriteByte('h')
-		case r >= 'a' && r <= 'z':
-			b.WriteRune(r)
-		}
-	}
-	w := b.String()
+	w := plainLetters(s)
 	plain := soundTidy(w)
 	out := []string{plain}
 	if e := soundTidy(soundEnglish(w)); e != plain {

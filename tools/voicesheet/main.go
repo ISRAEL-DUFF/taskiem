@@ -33,6 +33,8 @@ var means = map[string]string{ //nolint:gosec // words of three languages, no cr
 	"sales": "sales", "spending": "what was spent", "fees": "school fees", "to": "to (someone)", "for": "for (something)", "from": "from (someone)", "and": "and",
 	"someone": "a customer, not named", "parent": "father of, mother of", "today": "today", "yesterday": "yesterday", "this_week": "this week", "this_month": "this month",
 	"undo": "cancel the last thing", "hello": "a greeting or thanks: nothing to do", "filler": "a small word that changes nothing", "naira": "naira",
+	"other": "makes it something else (sent to someone, last week): Taskiem asks", "back": "given back: goods are no longer sold, money is paid", "said": "he or she said that: only what they say",
+	"half": "half of", "day": "a day of the week, or another day than today and yesterday: Taskiem asks",
 }
 
 func main() {

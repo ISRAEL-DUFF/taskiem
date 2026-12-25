@@ -281,6 +281,8 @@ class _Server {
             {
               ...cmd(id),
               if (partsOf[id] != null) ...{'part': 1, 'parts': partsOf[id]!.length + 1},
+              for (final MapEntry(key: first, value: others) in partsOf.entries)
+                if (others.any((p) => p['id'] == id)) 'part_of': first,
             },
         ],
         'to_sort': states.values.where((s) => s == 'unsorted').length,
@@ -495,6 +497,46 @@ void main() {
     expect(q.readingCount, 0);
     expect(s.sent, hasLength(4));
     expect(s.shown, hasLength(1));
+    q.dispose();
+  });
+
+  testWidgets('several things in one recording: how long it took is told once the last of them shows, as on the web', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    q.news.stream.listen((_) {});
+    Future<void> read() => t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
+    const other = 'a2a2a2a2-0000-4000-8000-000000000002';
+    await t.runAsync(() async {
+      await q.add(_rec(1), where: 'today', seconds: 9);
+      s.words[other] = 'Ada paid 5k cash';
+      s.partsOf[s.sent.single] = [
+        {...s.cmd(other), 'part': 2, 'parts': 2, 'part_of': s.sent.single},
+      ];
+    });
+    await read();
+    expect(q.readingCount, 1, reason: 'the second is still read');
+    expect(s.shown, isEmpty);
+    await read();
+    expect(q.readingCount, 0);
+    expect(s.shown, hasLength(1));
+    expect(s.shown.single.id, s.sent.single, reason: 'told of the recording');
+    expect(s.shown.single.shown, greaterThan(3000));
+    q.dispose();
+  });
+
+  testWidgets('one that waits for a tap is not said to be done', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    // Someone else's: seen, not answered.
+    const id = '11111111-1111-4111-8111-111111111111';
+    s.states[id] = 'waiting';
+    s.lines[id] = 'Sale: 2 bags of rice, ₦90,000';
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceCommandPage(auth: q.auth, command: VoiceCommand({...s.cmd(id), 'action': 'sales.sell', 'can_sort': false}))));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('Will be recorded when you answer'), findsOneWidget);
+    expect(find.text('What I did'), findsNothing);
+    await t.pumpWidget(const SizedBox());
     q.dispose();
   });
 

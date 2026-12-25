@@ -13569,6 +13569,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
     },
+    "school.words.one_class": {
+      "text": "Ẹ jọ̀wọ́, kíláàsì kan lẹ́ẹ̀kan: ẹ kọ́kọ́ sọ {class}, lẹ́yìn náà {also}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked something of two classes at once; {class} and {also} are the two classes"
+    },
     "school.words.one_child": {
       "text": "Ìsanwó yẹn dárúkọ ju ọmọ kan lọ, nítorí náà a kò kọ ohunkóhun sílẹ̀. Sọ iye tí ọ̀kọ̀ọ̀kan san, bíi “{name} paid 5,000 cash”.",
       "reviewed": false,

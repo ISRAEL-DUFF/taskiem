@@ -46,8 +46,13 @@ const (
 // what it picked, "" when it made nothing of the words; asked is false
 // when there is none for this business, or these words are not for it.
 func (s *Server) voiceAIRead(ctx context.Context, j voiceJob, ch chatChannel, addr, heard string) (command string, asked bool) {
+	// What a question was answered with completes what the rules read; only a
+	// name said for one misheard starts the reading again.
+	if j.answered && !j.asSaid && ctx.Value(voiceNamePickedKey{}) == nil {
+		return "", false
+	}
 	if j.ai != "" || j.aiTried || j.yes || j.found != "" || j.forwarded || j.follow != nil || len(voiceTokens(heard)) < voiceAIWords ||
-		ctx.Value(voiceReplyKey{}) != nil || voiceNoteLead.MatchString(heard) || voiceGreeting.MatchString(heard) {
+		ctx.Value(voiceReplyKey{}) != nil || voiceAISecret.MatchString(heard) || voiceNoteLead.MatchString(heard) || voiceGreeting.MatchString(heard) {
 		return "", false
 	}
 	model := s.chatModel()
@@ -113,7 +118,7 @@ func (s *Server) voiceByAI(ctx context.Context, j voiceJob, ch chatChannel, addr
 	next.words = heard
 	// The names it was taken for (voice_heard.go) are the model's to read
 	// by too.
-	named := len(j.took) > 0 && !j.picked
+	named := len(j.took) > 0 && !j.picked && !j.yes && (!j.answered || ctx.Value(voiceNamePickedKey{}) != nil)
 	if j.ai != "" && !named {
 		if j.yes || j.answered {
 			return false // shown already: its end is said as any other's
@@ -139,6 +144,9 @@ func (s *Server) voiceByAI(ctx context.Context, j voiceJob, ch chatChannel, addr
 	s.voiceReadWords(ctx, next)
 	return true
 }
+
+// voiceAISecret is what is never sent to the model, whatever is said of it.
+var voiceAISecret = regexp.MustCompile(`(?i)\b(?:pins?|p\.i\.n\.?|otps?|pass\s?words?|pass\s?codes?|cvv2?|bvn|nin|(?:secret|security|verification|one[-\s]time)\s+(?:code|number|word))\b`)
 
 // voiceAct is one thing voice can do, as the model may pick it.
 type voiceAct struct {
@@ -167,7 +175,9 @@ var voiceActChoices = map[string]*regexp.Regexp{
 	"transfer":       regexp.MustCompile(`(?i)\b(?:transfer(?:red|s)?|(?:sent|send|enter(?:ed)?|paid)\s+(?:it\s+|am\s+)?(?:in)?to\s+(?:my|our|the)\s+account|bank|alert)\b`),
 	"pos":            regexp.MustCompile(`(?i)\b(?:p\.?\s?o\.?\s?s|card)\b`),
 	"today":          regexp.MustCompile(`(?i)\b(?:to-?day|this\s+(?:morning|afternoon|evening)|so\s+far|tonight|since\s+morning)\b`),
-	"this week":      regexp.MustCompile(`(?i)\bweek\b`),
+	"yesterday":      regexp.MustCompile(`(?i)\byesterday\b`),
+	"this week":      regexp.MustCompile(`(?i)(?:^|\b(?:this|dis|the|for|whole|all|in|a)\s+)week\b`),
+	"this month":     regexp.MustCompile(`(?i)(?:^|\b(?:this|dis|the|for|whole|all|in|a)\s+)month\b`),
 	"address":        regexp.MustCompile(`(?i)\b(?:address|lives?|stays?|dey|at|for)\b`),
 	"phone number":   regexp.MustCompile(`(?i)\b(?:phone|number|line|contact|call)\b`),
 	"account number": regexp.MustCompile(`(?i)\b(?:account|acct|aza)\b`),

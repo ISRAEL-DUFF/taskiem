@@ -818,7 +818,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
             )
           else if (c.line.isNotEmpty && !(c.state == 'answered' && c.answer != null) && _parts.length < 2)
             TkSection(
-              title: c.state == 'held' ? (c.action == 'auto.run' ? 'Runs when you tap Run' : made ? 'Made, not sent yet' : 'Will be made when you send') : 'What I did',
+              title: c.state == 'held' ? (c.action == 'auto.run' ? 'Runs when you tap Run' : made ? 'Made, not sent yet' : 'Will be made when you send') : (c.state == 'waiting' ? 'Will be recorded when you answer' : 'What I did'),
               inset: 56,
               children: [
                 // What was made as a row: what, who, its amount at the end
@@ -830,7 +830,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                   amount: voiceLineParts(c.line)?.amount,
                   semanticsLabel: voiceLineParts(c.line) == null ? null : c.line,
                   titleLines: 3,
-                  icon: c.state == 'held' ? 'b-send' : (c.state == 'undone' ? 'b-refund' : (c.state == 'nothing' ? 'b-note' : 'b-check')),
+                  icon: c.state == 'held' ? 'b-send' : (c.state == 'undone' ? 'b-refund' : (c.state == 'nothing' ? 'b-note' : (c.state == 'waiting' ? 'b-clock' : 'b-check'))),
                   chevron: false,
                   onTap: madeKind == 'delivery_step' && deliveryId.isNotEmpty
                       ? () => unawaited(_openDelivery(deliveryId))

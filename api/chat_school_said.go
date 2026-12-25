@@ -939,6 +939,8 @@ func (s *Server) schoolCant(ctx context.Context, c *chat, text string, said bool
 		return namedOut{Ask: c.t("school.words.notice", "who", whatsapp.SafeText(classesLabel(p.in)))}, true, nil
 	case p.register():
 		return namedOut{Ask: c.t("school.words.no_register", "name", whatsapp.SafeText(p.who))}, true, nil
+	case p.classes() && c.p.Can(PermSchoolManage) && (slFees.MatchString(p.low) || slOwe.MatchString(p.low) || slRemind.MatchString(p.low) || slCount.MatchString(p.low) || slNames.MatchString(p.low)):
+		return namedOut{Ask: c.t("school.words.one_class", "class", whatsapp.SafeText(classesLabel(p.in)), "also", whatsapp.SafeText(p.also))}, true, nil
 	case p.shared() && c.p.Can(PermSchoolManage):
 		return namedOut{Ask: c.t("school.words.one_child", "name", whatsapp.SafeText(p.who))}, true, nil
 	}

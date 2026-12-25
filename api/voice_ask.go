@@ -28,6 +28,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -726,18 +727,23 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		s.voiceSortAndReadAs(w, r, "", f.Op == followUndo, true, "unsorted", "waiting")
 		return
 	}
+	notSure := false // of what was said for an answer
 	// Neither of the deliveries asked about: nothing to do.
 	if ask == "delivery" && strings.EqualFold(strings.TrimSpace(in.Value), "neither") {
 		s.voiceMark(w, r, "nothing", false, "unsorted", "waiting")
 		return
 	}
 	if heard != nil {
-		words, _, why := s.voiceTranscribe(r.Context(), p.TenantID, p.UserID, heard.data, heard.mime)
+		words, unsure, why := s.voiceTranscribe(r.Context(), p.TenantID, p.UserID, heard.data, heard.mime)
 		if words == "" {
 			s.fail(w, r, fmt.Errorf("%w: %s", errConflict, strings.ToLower(why[:1])+why[1:]))
 			return
 		}
 		in.Words = words
+		notSure = voiceUnsureOf("- "+words, unsure, voiceReading{}) != ""
+		r = r.WithContext(context.WithValue(r.Context(), voiceUnsureKey{}, append(voiceSettled(j.unsure, ask, words), unsure...)))
+	} else {
+		r = r.WithContext(context.WithValue(r.Context(), voiceUnsureKey{}, voiceSettled(j.unsure, ask, in.Words+" "+in.Value)))
 	}
 	if in.Value == voiceContinue && j.words != "" && slices.ContainsFunc(offered, func(c VoiceChoice) bool { return c.Value == voiceContinue }) {
 		// Option B (VC0): what was said goes on in the person's chat with
@@ -876,10 +882,37 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 	if j.follow != nil && ask != "confirm" {
 		yes = false // a change is shown before it is made
 	}
+	yes = yes && !notSure
 	if utf8.RuneCountInString(words) > voiceMaxTranscript {
 		words = string([]rune(words)[:voiceMaxTranscript])
 	}
 	s.voiceSortAndReadAs(w, r, words, yes, true, "unsorted", "waiting")
+}
+
+// voiceSettled is what is still not sure of the words heard once a question
+// of them is answered: an amount said again settles the figures, a name
+// the names, and any word said again itself.
+func voiceSettled(unsure []string, ask, answer string) []string {
+	said := voiceTokens(answer)
+	return slices.DeleteFunc(slices.Clone(unsure), func(u string) bool {
+		w := strings.TrimFunc(u, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+		if w == "" {
+			return true
+		}
+		figure := strings.ContainsFunc(w, unicode.IsDigit) || voiceNumberWord.MatchString(w)
+		switch ask {
+		case "amount", "confirm":
+			if figure {
+				return true
+			}
+		case "customer", "name":
+			if !figure && unicode.IsUpper([]rune(w)[0]) {
+				return true
+			}
+		}
+		t := voiceTokens(w)
+		return len(t) > 0 && slices.Contains(said, t[0])
+	})
 }
 
 // voiceAnswersAMinute is how many answers by voice one person has heard a

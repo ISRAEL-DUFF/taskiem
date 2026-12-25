@@ -105,6 +105,24 @@ func TestRead(t *testing.T) {
 		{lang.HA, "soke shi", Undo, "undo that"},
 		{lang.IG, "kagbuo ya", Undo, "undo that"},
 		{lang.HA, "Ina kwana", Talk, ""},
+
+		// What turns it into something else (the review of VT12): given
+		// back, sent to, borrowed from, half of one, another day, only said.
+		{lang.HA, "Na sayar da buhu biyu na shinkafa dubu casa'in amma ya mayar da su", Unsure, ""},
+		{lang.YO, "Mo ta àpò ìrẹsì méjì, ẹgbẹ̀rún lọ́nà àádọ́rùn-ún, ó dá wọn padà", Unsure, ""},
+		{lang.IG, "E rere m akpa osikapa abụọ puku iri itoolu, o weghachiri ya", Unsure, ""},
+		{lang.YO, "Bisi ti dá ẹgbẹ̀rún méjì náírà padà", Record, "Bisi paid 2,000"},
+		{lang.YO, "Mo fi ẹgbẹ̀rún márùn-ún ránṣẹ́ sí Bisi", Unsure, ""},
+		{lang.YO, "Mo yá ẹgbẹ̀rún márùn-ún lọ́wọ́ Bisi", Mine, ""},
+		{lang.YO, "Mo yá Bisi ní ẹgbẹ̀rún márùn-ún", Record, "Bisi owes 5,000"},
+		{lang.HA, "Na sayar da buhu ɗaya da rabi na shinkafa dubu saba'in", Unsure, ""},
+		{lang.YO, "Mo ta àpò ìrẹsì kan àti ààbọ̀, ẹgbẹ̀rún lọ́nà àádọ́rin", Unsure, ""},
+		{lang.YO, "Mo ta àpò ìrẹsì kan, ẹgbẹ̀rún méjì ààbọ̀", Record, "sold 1 bag of rice for 2,500"},
+		{lang.IG, "Akwụrụ m otu nde na ọkara maka rent", Record, "spent 1,500,000 on rent"},
+		{lang.IG, "E rere m akpa osikapa abụọ puku iri itoolu na Mọnde", Unsure, ""},
+		{lang.HA, "Na sayar da buhu biyu na shinkafa dubu casa'in ranar Litinin", Unsure, ""},
+		{lang.HA, "Sunday ya biya ni dubu biyu", Record, "Sunday paid 2,000"},
+		{lang.HA, "Tunde yace Bisi ta biya ni dubu biyu", Unsure, ""},
 	} {
 		got := Read(x.said, Languages)
 		if len(got) != 1 || got[0].Language != x.in || got[0].Kind != x.kind || got[0].Say != x.say || got[0].Unknown != "" {
@@ -217,7 +235,7 @@ func TestWordLists(t *testing.T) {
 
 // moreRead are how many of the more sentences (evals/voice/README.md) are
 // read in each language. It only rises.
-var moreRead = map[lang.Tag]int{lang.YO: 33, lang.HA: 41, lang.IG: 38}
+var moreRead = map[lang.Tag]int{lang.YO: 34, lang.HA: 41, lang.IG: 38}
 
 // Sentences of many shapes, most of them not all known: what is read has
 // the money that was said, and what did not happen is never a record.
