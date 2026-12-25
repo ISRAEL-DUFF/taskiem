@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 import '../kit/polling.dart';
 import '../app/auth.dart';
 import '../app/openers.dart';
+import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show TkStepper, TkSwitch, errorWords, nairaKobo, nairaText;
 import '../kit/list.dart' show TkEmpty, TkSearchBox;
 import '../kit/modal.dart';
@@ -25,6 +26,7 @@ import '../kit/sheet.dart' show TkCta, TkGhostButton, TkKitField, TkPickBox, TkS
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show lagosTime, whenLabel;
+import 'deliveries_tab.dart' show DeliveryPage;
 import 'doc_thread.dart' show DocThread;
 import 'invoices_page.dart' show openInvoice;
 import 'statement_page.dart' show openStatement;
@@ -152,10 +154,20 @@ bool tradeNeedsYou(Map<String, dynamic> o) => _str(o['status']) == 'received' ||
 
 int _linesKobo(List<Map<String, dynamic>> lines) => lines.fold<int>(0, (a, l) => a + _int(l['quantity']) * _int(l['price_kobo']));
 
+/// A change of ours they have not answered; none otherwise.
+List<Map<String, dynamic>> _waitingChange(Map<String, dynamic> o) => _str(o['status']) == 'changed' ? _maps(o['change']) : const [];
+
 /// What it comes to: with a change of ours waiting, the change's total.
 int tradeKobo(Map<String, dynamic> o) {
-  final change = _maps(o['change']);
-  return _str(o['status']) == 'changed' && change.isNotEmpty ? _linesKobo(change) + _int(o['delivery_kobo']) : _int(o['total_kobo']);
+  final change = _waitingChange(o);
+  return change.isNotEmpty ? _linesKobo(change) + _int(o['delivery_kobo']) : _int(o['total_kobo']);
+}
+
+/// What that total is for: with a change of ours waiting, what the change
+/// leaves on it.
+List<Map<String, dynamic>> tradeLines(Map<String, dynamic> o) {
+  final left = [for (final l in _waitingChange(o)) if (_int(l['quantity']) > 0) l];
+  return left.isNotEmpty ? left : _maps(o['lines']);
 }
 
 int? _whole(String v) => RegExp(r'^\d+$').hasMatch(v.trim()) ? int.parse(v.trim()) : null;
@@ -234,7 +246,7 @@ class _TradeOrdersPageState extends State<TradeOrdersPage> with Polling {
     return TkListRow(
       title: _str(o['buyer_name']),
       titleLines: 2,
-      sub: linesWords(_maps(o['lines']), _parents),
+      sub: linesWords(tradeLines(o), _parents),
       subLines: 2,
       under: Text(_str(o['reference']), style: tkText(size: 14, lineHeight: 1.35, color: TkTheme.tokens(context).muted)),
       underGap: 0,
@@ -346,10 +358,16 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
   @override
   void initState() {
     super.initState();
-    _load();
-    _ownItems(_auth).then((x) {
-      if (mounted) setState(() => _own = x);
-    });
+    _refresh();
+  }
+
+  /// The order, and what of ours each line could be (its stock moves when an
+  /// order is accepted).
+  Future<void> _refresh() => Future.wait([_load(), _loadOwn()]);
+
+  Future<void> _loadOwn() async {
+    final x = await _ownItems(_auth);
+    if (mounted) setState(() => _own = x);
   }
 
   Future<void> _load() async {
@@ -363,11 +381,11 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
 
   /// A step with no form: sent, told, read again.
   Future<void> _step(String step, String done) async {
-    setState(() => (_busy = true, _stepError = null));
+    setState(() => (_busy = true, _stepError = null, _itemError = null));
     try {
       await _auth.transport.send('POST', '${tradePath(widget.id)}/$step', body: const {});
       if (mounted) showTkToast(context, done);
-      await _load();
+      await _refresh();
     } on Object catch (e) {
       if (mounted) setState(() => _stepError = errorWords(e));
     }
@@ -391,6 +409,8 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
   Future<void> _form(Widget sheet, String done) async {
     final sent = await showTkOpenSheet<bool>(context, (_) => sheet);
     if (sent == true && mounted) {
+      // What was refused before it is answered by it.
+      setState(() => (_stepError = null, _itemError = null));
       showTkToast(context, done);
       await _load();
     }
@@ -398,7 +418,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
 
   /// Which of ours line [i] is, kept for their next orders.
   Future<void> _setItem(int i, String id) async {
-    setState(() => (_busy = true, _itemError = null));
+    setState(() => (_busy = true, _stepError = null, _itemError = null));
     try {
       await _auth.transport.send('PUT', '${tradePath(_str(_o?['id']))}/lines/$i/item', body: {'item_id': id});
       if (mounted) showTkToast(context, 'Remembered for their next orders');
@@ -426,13 +446,16 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
 
   Widget _page(BuildContext context) {
     final o = _o;
+    // One a business sends us to deliver has its rider's page, with its own
+    // steps, as the web's.
+    if (o != null && o['delivery'] is Map) return DeliveryPage(auth: _auth, id: _str(o['id']), order: o);
     return TkPageScreen(
       title: o == null ? 'Order' : 'Order ${_str(o['reference'])}',
       description: o == null
           ? null
           : 'Your items: which of your items each line is. Your price applies, accepting takes it off your stock, and Taskiem remembers it for ${_str(o['buyer_name'])}’s next orders.',
       backLabel: 'Back to Orders from linked businesses',
-      onRefresh: _load,
+      onRefresh: _refresh,
       children: [
         if (o == null && _error != null) TkNotLoaded('Couldn’t load the order', why: _error!, onTry: _load) else if (_error != null) TkWrong(_error!),
         if (o == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading the order…'),
@@ -686,7 +709,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
           // What it waits on, where no note under it says it.
           if (ask.isNotEmpty && status != 'received' && !asked && !can.agree) ...[const SizedBox(height: 6), Semantics(liveRegion: true, child: TkQuiet(ask))],
           SizedBox(height: at >= 0 ? 12 : 4),
-          TkQuiet('${linesWords(lines)} · invoiced ${_str(o['invoice_id']).isNotEmpty ? 'already' : (o['invoice_at'] == 'accepted' ? 'when you accept' : 'when delivered')}'),
+          TkQuiet('${linesWords(tradeLines(o))} · invoiced ${_str(o['invoice_id']).isNotEmpty ? 'already' : (o['invoice_at'] == 'accepted' ? 'when you accept' : 'when delivered')}'),
           if (asked || can.agree) ...[
             const SizedBox(height: 16),
             Semantics(
@@ -1264,9 +1287,12 @@ class _TradeSettingsState extends State<_TradeSettings> {
       final r = (await widget.auth.transport.send('GET', '/v1/links/$_link/trade') as Map).cast<String, dynamic>();
       if (!mounted) return;
       setState(() {
+        // The first time they are read, whatever asked: an empty box saved
+        // takes a term away.
+        final first = _terms == null;
         _terms = r;
         _error = null;
-        if (fill) {
+        if (fill || first) {
           _days.text = r['terms_days'] != null ? '${r['terms_days']}' : '';
           _limit.text = r['credit_limit_kobo'] != null ? nairaText(_int(r['credit_limit_kobo'])) : '';
         }
@@ -1312,7 +1338,7 @@ class _TradeSettingsState extends State<_TradeSettings> {
         onTap: _busy || days == -1 || badLimit || terms == null ? null : () => _save({'terms_days': days, 'credit_limit_kobo': limit}),
       ),
       children: [
-        if (_error != null) TkWrong(_error!),
+        if (_error != null && terms != null) TkWrong(_error!),
         TkSection(
           title: 'Their orders',
           lead: const TkQuiet('Saved at once'),
@@ -1347,7 +1373,12 @@ class _TradeSettingsState extends State<_TradeSettings> {
           title: 'Their terms',
           lead: const TkQuiet('Used once you press Save terms'),
           children: [
-            Padding(
+            // Not said before they are known: an empty box means a term too.
+            if (terms == null && _error != null)
+              TkNotLoaded('Couldn’t load their terms', why: _error!, onTry: _loadTerms)
+            else if (terms == null)
+              const TkSkeleton(rows: 2, label: 'Loading their terms…')
+            else Padding(
               padding: const EdgeInsets.only(top: 10),
               child: TkFormGroup(
                 children: [
@@ -1423,6 +1454,9 @@ class _DraftSheetState extends State<_DraftSheet> with TkSending {
   final _gone = <_DraftLine>[];
   final _note = TextEditingController();
 
+  /// Sent again after the network failed, the same order is made once.
+  final _key = RequestKey();
+
   void _changed() => setState(() {});
 
   @override
@@ -1453,7 +1487,7 @@ class _DraftSheetState extends State<_DraftSheet> with TkSending {
   }
 
   Future<void> _send() => sending(() async {
-    await widget.auth.transport.send('POST', '/v1/trade-orders', body: {
+    final body = {
       'link': _link,
       'lines': [
         for (final l in _lines)
@@ -1462,7 +1496,8 @@ class _DraftSheetState extends State<_DraftSheet> with TkSending {
               : {'item': l.item.text.trim(), 'quantity': _whole(l.quantity.text), 'price_kobo': nairaKobo(l.price.text) ?? 0},
       ],
       'note': _note.text.trim(),
-    });
+    };
+    await widget.auth.transport.send('POST', '/v1/trade-orders', body: body, headers: {'Idempotency-Key': _key.of(body)});
     return true;
   });
 
@@ -1524,14 +1559,15 @@ class _DraftSheetState extends State<_DraftSheet> with TkSending {
     final t = TkTheme.tokens(context);
     final buyers = _buyers;
     if (buyers == null || buyers.isEmpty) return _noOne(context);
-    // Said at once: what is typed wrong; what is still to type only keeps
-    // the button pale.
+    // Said at once: what is typed wrong, and an item with no name once there
+    // is more to the order than a fresh sheet's one.
     final wrong = _lines.any((l) => _whole(l.quantity.text) == null)
         ? 'How many is a whole number.'
         : _lines.any((l) => l.itemId.isEmpty && l.price.text.trim().isNotEmpty && nairaKobo(l.price.text) == null)
         ? 'A price in naira, like 45,000.'
         : null;
     final unnamed = _lines.any((l) => l.itemId.isEmpty && l.item.text.trim().isEmpty);
+    final begun = _lines.length > 1 || _note.text.trim().isNotEmpty || _lines.any((l) => l.price.text.trim().isNotEmpty);
     final name = buyers.where((b) => b['id'] == _link).map((b) => _str(b['name'])).firstOrNull ?? '';
     const another = 'Another, named here';
     Widget line(int i, _DraftLine l) {
@@ -1587,7 +1623,7 @@ class _DraftSheetState extends State<_DraftSheet> with TkSending {
       title: _title,
       action: busy ? 'Sending…' : 'Send for them to confirm',
       onAction: busy || wrong != null || unnamed ? null : _send,
-      wrong: error ?? wrong,
+      wrong: error ?? wrong ?? (unnamed && begun ? 'Say what each item is.' : null),
       second: 'Cancel',
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),

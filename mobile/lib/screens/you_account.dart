@@ -199,10 +199,14 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
     _load();
   }
 
+  /// How many choices were made: an answer asked for before one is old.
+  int _made = 0;
+
   Future<void> _load() async {
+    final made = _made;
     try {
       final n = await widget.auth.api.myNotifications();
-      if (mounted) setState(() => (_n = n, _error = null));
+      if (mounted) setState(() => (_n = made == _made ? n : _n, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = sayFailure(e));
     }
@@ -222,6 +226,7 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
   /// One kind on or off: shown at once, put back if refused.
   Future<void> _set(PutMyNotificationsRequest body, YouNotifications shown) async {
     final was = _n;
+    _made++;
     setState(() => (_n = shown, _busy = true));
     try {
       final n = await widget.auth.api.putMyNotifications(body: body);
@@ -291,7 +296,7 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
               );
             },
           ),
-        if (_error != null && n == null) TkNotLoaded('Couldn’t load your notifications', why: _error!, onTry: _load),
+        if (_error != null) n == null ? TkNotLoaded('Couldn’t load your notifications', why: _error!, onTry: _load) : TkErrorBox(_error!),
         if (n == null && _error == null) const TkLoading(label: 'Loading your notifications…'),
         if (n != null) ...[
           TkSection(
@@ -390,7 +395,7 @@ class _YouPrivacyPageState extends State<YouPrivacyPage> {
       backLabel: 'Back to Settings',
       onRefresh: _load,
       children: [
-        if (_error != null && p == null) TkNotLoaded('Couldn’t load this page', why: _error!, onTry: _load),
+        if (_error != null) p == null ? TkNotLoaded('Couldn’t load this page', why: _error!, onTry: _load) : TkErrorBox(_error!),
         if (p == null && _error == null) const TkLoading(label: 'Loading…'),
         if (p != null) ...[
           TkSection(

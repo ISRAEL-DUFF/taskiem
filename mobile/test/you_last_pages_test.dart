@@ -2,6 +2,7 @@
 // spec/mobile-app-look.md): each as drawn, nothing it showed before left
 // out, in the states that are not a tap away elsewhere.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -229,6 +230,24 @@ void main() {
     await press(t, find.text('Open the link'));
     expect(find.text('This link no longer works. Ask them for their new link.'), findsOneWidget);
     await looks(t, 'new-chat-link');
+    await drain(t);
+  });
+
+  testWidgets('Open their link put away while it looks: nothing opens after', (t) async {
+    phone(t, 844);
+    final api = Api();
+    final held = Completer<Object>();
+    api.routes['GET /v1/people/links/k7m2q9x4pz'] = (_) => held.future;
+    await show(t, NewPeopleChatScreen(auth: api.auth(), openChat: (id, {started}) async {}, contacts: FakeContacts(const [])));
+    await press(t, find.text('Open their link'));
+    await typeIn(t, find.byKey(const ValueKey('find-link')), 'k7m2q9x4pz');
+    await press(t, find.text('Open the link'));
+    expect(find.text('Opening…'), findsOneWidget);
+    await press(t, find.text('Cancel'));
+    held.complete({'found': true, 'person': card(inContacts: false), 'add_token': 'tok'});
+    await settle(t);
+    expect(find.text('Chat on Taskiem'), findsNothing);
+    expect(find.text('New chat'), findsOneWidget);
     await drain(t);
   });
 

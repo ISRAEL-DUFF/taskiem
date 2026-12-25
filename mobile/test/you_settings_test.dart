@@ -145,6 +145,30 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('privacy: a long name goes under its label, whole; a failed refresh says so', (t) async {
+    phone(t);
+    final api = you();
+    var down = false;
+    api.routes['GET /v1/me/privacy'] = (_) => down ? answer({'error': 'Not now.'}, 503) : {
+      'shown_to_businesses': {'name': 'Oluwadamilola Oyinkansola Adebayo', 'phone': '+2348031230000', 'photo': false},
+      'businesses': <Object>[],
+      'erase': {'words': 'Ask each one.', 'how': 'ask_in_chat'},
+    };
+    await settings(t, api);
+    await press(t, find.text('Privacy'));
+    final label = find.text('Your name', findRichText: true);
+    final name = find.text('Oluwadamilola Oyinkansola Adebayo');
+    expect(t.getSize(label).height, lessThan(30), reason: 'on one line');
+    expect(t.getTopLeft(name).dy, greaterThan(t.getBottomLeft(label).dy - 1));
+    expect(t.getBottomRight(name).dx, lessThan(390));
+    down = true;
+    await t.fling(find.text('What businesses see'), const Offset(0, 400), 1500);
+    await settle(t);
+    expect(find.text('Not now.'), findsOneWidget);
+    expect(name, findsOneWidget, reason: 'what was read stays');
+    await drain(t);
+  });
+
   testWidgets('delete: a code to the phone, then deleted and signed out', (t) async {
     phone(t);
     final api = you();

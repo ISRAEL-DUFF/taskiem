@@ -19,7 +19,6 @@ import '../app/config.dart' show taskiemUrl;
 import '../app/lock.dart' show stepOut;
 import '../app/phone.dart' show notAPhone, toE164;
 import '../kit/api_image.dart';
-import '../kit/forms.dart' show FormProblem;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart';
@@ -27,7 +26,7 @@ import '../kit/mobile.dart';
 import '../kit/page.dart';
 import '../kit/modal.dart';
 import '../kit/open.dart';
-import '../kit/open_money.dart' show TkGoes, TkQuiet, TkSending, showTkOpenSheet, tkOnLine;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet, tkOnLine;
 import '../kit/open_pay.dart' show TkPineQuietCta;
 import '../kit/open_settings.dart' show TkMeet, TkMiddleWords, TkNotLoaded;
 import '../kit/polling.dart';
@@ -359,8 +358,10 @@ class _OpenLinkSheet extends StatefulWidget {
   State<_OpenLinkSheet> createState() => _OpenLinkSheetState();
 }
 
-class _OpenLinkSheetState extends State<_OpenLinkSheet> with TkSending {
+class _OpenLinkSheetState extends State<_OpenLinkSheet> {
   final _link = TextEditingController();
+  bool busy = false;
+  String? error;
 
   @override
   void dispose() {
@@ -373,13 +374,16 @@ class _OpenLinkSheetState extends State<_OpenLinkSheet> with TkSending {
     if (group != null && widget.groups) return Navigator.of(context).pop((code: group, found: null));
     final code = personCodeOf(_link.text);
     if (code == null) return setState(() => error = 'That doesn’t look like a person’s Taskiem link.');
-    await sending(() async {
-      try {
-        return (code: code, found: await widget.auth.api.personByLink(code: code));
-      } on Object catch (e) {
-        throw FormProblem(personLinkProblem(e));
-      }
-    });
+    if (busy) return;
+    setState(() => (busy = true, error = null));
+    // Only looked up: put away before the answer, nothing opens.
+    final route = ModalRoute.of(context);
+    try {
+      final found = await widget.auth.api.personByLink(code: code);
+      if (mounted && (route?.isCurrent ?? true)) Navigator.of(context).pop((code: code, found: found));
+    } on Object catch (e) {
+      if (mounted) setState(() => (busy = false, error = personLinkProblem(e)));
+    }
   }
 
   /// A link copied elsewhere, put in the box and opened.

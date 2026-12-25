@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/app/openers.dart';
 import 'package:taskiem/chat/chats.dart';
+import 'package:taskiem/chat/deliveries_tab.dart' show DeliveryPage;
 import 'package:taskiem/chat/statement_page.dart' show StatementPage;
 import 'package:taskiem/chat/trade_orders_page.dart';
 import 'package:taskiem/chat/words.dart' show CardTone;
@@ -78,6 +79,7 @@ void main() {
     bool noBuyers = false,
     List<String>? perms,
     List<Map<String, dynamic>> others = const [],
+    http.Response? Function(http.Request r)? refuse,
   }) async {
     // Each opening its own screen, not the last one's kept.
     await t.pumpWidget(const SizedBox());
@@ -91,6 +93,8 @@ void main() {
     final chats = ChatsData(
       f.auth(also: (req) async {
         final p = req.url.path;
+        final no = refuse?.call(req);
+        if (no != null) return no;
         if (req.method == 'GET') {
           return switch (p) {
             '/v1/trade-orders' => ok({
@@ -135,6 +139,7 @@ void main() {
         }
         sent.add('${req.method} $p ${req.body}');
         if (p.endsWith('/accept')) o = {...o, 'status': 'accepted'};
+        if (refuse != null && p.endsWith('/change')) o = {...o, 'status': 'changed', 'change': o['lines']};
         return ok({});
       }),
       now: () => f.at,
@@ -392,6 +397,105 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('their terms not read: said, nothing to save; read again they fill, whatever asked', (t) async {
+    var down = true;
+    final sent = await open(
+      t,
+      _order('accepted'),
+      refuse: (r) => down && r.method == 'GET' && r.url.path == '/v1/links/L1/trade' ? http.Response('{"error":"Not now."}', 503) : null,
+    );
+    final row = find.text('Rivers Foods’s orders');
+    await t.ensureVisible(row);
+    await t.tap(row);
+    await settle(t);
+    expect(find.text('Couldn’t load their terms'), findsOneWidget);
+    expect(find.text('No limit'), findsNothing, reason: 'not known yet');
+    down = false;
+    // Another choice reads them again: the boxes take them, so Save terms
+    // never clears what was agreed.
+    await t.tap(find.bySemanticsLabel('Accept their orders by themselves when every item has a price').last);
+    await settle(t);
+    expect(find.text('30'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    sent.clear();
+    await t.tap(find.bySemanticsLabel('Save terms'));
+    await settle(t);
+    expect(sent.single, 'PUT /v1/links/L1/trade {"terms_days":30,"credit_limit_kobo":null}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('what a step was refused for goes once it is answered', (t) async {
+    await open(
+      t,
+      _order('received'),
+      refuse: (r) => r.url.path.endsWith('/accept')
+          ? http.Response('{"error":"Beans has no price; change the order."}', 400)
+          : r.url.path.endsWith('/item')
+          ? http.Response('{"error":"That item is gone."}', 400)
+          : null,
+    );
+    await t.tap(find.bySemanticsLabel('Yes, that is it for Rice 50kg'));
+    await settle(t);
+    expect(find.text('That item is gone.'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Accept'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Accept order'));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(find.text('That item is gone.'), findsNothing);
+    expect(find.text('Beans has no price; change the order.'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Change'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Send the change'));
+    await settle(t);
+    await t.pumpAndSettle();
+    expect(find.text('You changed it'), findsOneWidget);
+    expect(find.text('Beans has no price; change the order.'), findsNothing);
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a draft sent again after the network failed is the same request', (t) async {
+    final keys = <String>[];
+    await open(
+      t,
+      _order('received'),
+      list: true,
+      refuse: (r) {
+        if (r.method != 'POST' || r.url.path != '/v1/trade-orders') return null;
+        keys.add(r.headers['Idempotency-Key'] ?? '');
+        return keys.length < 3 ? http.Response('{"error":"Not now."}', 503) : null;
+      },
+    );
+    await t.tap(find.bySemanticsLabel('Draft an order for them'));
+    await settle(t);
+    final boxes = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText));
+    expect(find.text('Say what each item is.'), findsNothing, reason: 'a fresh sheet asks for nothing yet');
+    await t.enterText(boxes.at(1), '12,000');
+    await t.pump();
+    expect(find.text('Say what each item is.'), findsOneWidget);
+    await t.enterText(boxes.at(0), 'Palm oil');
+    await t.pump();
+    for (var i = 0; i < 2; i++) {
+      await t.tap(find.bySemanticsLabel('Send for them to confirm'));
+      await settle(t);
+    }
+    await t.enterText(boxes.at(2), '3');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Send for them to confirm'));
+    await settle(t);
+    expect(keys, hasLength(3));
+    expect(keys[0], isNotEmpty);
+    expect(keys[1], keys[0], reason: 'the same order');
+    expect(keys[2], isNot(keys[0]), reason: 'another order');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('one to deliver opens on its rider’s page', (t) async {
+    await open(t, _order('accepted', more: {'delivery': {'from': 'Eko Supplies', 'to': 'Yaba'}}));
+    expect(find.byType(DeliveryPage), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('past their credit limit: the notice, and their statement', (t) async {
     await open(t, _order('received', more: {'over_limit_at': '2026-11-12T09:00:00Z'}));
     expect(find.text('Past their credit limit'), findsOneWidget);
@@ -469,6 +573,7 @@ void main() {
     expect(find.text('Waiting for Rivers Foods to accept your change.'), findsOneWidget);
     expect(find.text('₦12,000', findRichText: true), findsAtLeastNWidgets(2), reason: 'its line and its total');
     expect(find.text('₦15,000'), findsOneWidget, reason: 'what they ordered came to');
+    expect(find.textContaining('2 bags Rice 50kg · invoiced'), findsOneWidget, reason: 'what the total on top is for');
     t.view.physicalSize = const Size(390, 860);
     await t.pumpAndSettle();
     await looks(t, 'trade-order-changed');

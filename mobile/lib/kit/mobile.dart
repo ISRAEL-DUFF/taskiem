@@ -1127,7 +1127,8 @@ class TkListRow extends StatelessWidget {
     final size = bare ? 28.0 : (open ? 46.0 : 40.0);
     // No picture at all (a list to choose from): the words start the row.
     // Larger text in the open look: a row grows, its words never cut.
-    final wraps = open && MediaQuery.textScalerOf(context).scale(10) > 12;
+    // So does one whose end is words too long to stand beside its name.
+    final wraps = open && (MediaQuery.textScalerOf(context).scale(10) > 12 || (trailing is TkEndWords && _endWide(context, trailing!) + tkWordsWide(context, title, tkText(size: 16.5, weight: 500)) + size + 74 > MediaQuery.sizeOf(context).width));
     final gap = open ? (leading is SizedBox && (leading! as SizedBox).width == 0 ? 0.0 : 16.0) : 14.0;
     final Widget face;
     if (this.face != null) {

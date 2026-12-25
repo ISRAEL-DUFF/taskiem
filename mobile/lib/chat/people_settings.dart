@@ -75,10 +75,14 @@ class _PeoplePrivacyPageState extends State<PeoplePrivacyPage> {
     _load();
   }
 
+  /// How many choices were made: an answer asked for before one is old.
+  int _made = 0;
+
   Future<void> _load() async {
+    final made = _made;
     try {
       final p = await widget.auth.api.myPeoplePrivacy();
-      if (mounted) setState(() => (_p = p, _error = null));
+      if (mounted) setState(() => (_p = made == _made ? p : _p, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = sayFailure(e));
     }
@@ -87,6 +91,7 @@ class _PeoplePrivacyPageState extends State<PeoplePrivacyPage> {
   /// One change: shown at once, put back if refused.
   Future<void> _put(PutMyPeoplePrivacyRequest body, PeoplePrivacy shown) async {
     final was = _p;
+    _made++;
     setState(() => (_p = shown, _busy = true));
     try {
       final p = await widget.auth.api.putMyPeoplePrivacy(body: body);
@@ -155,7 +160,7 @@ class _PeoplePrivacyPageState extends State<PeoplePrivacyPage> {
       backLabel: 'Back to Settings',
       onRefresh: _load,
       children: [
-        if (_error != null && p == null) TkNotLoaded('Couldn’t load your choices', why: _error!, onTry: _load),
+        if (_error != null) p == null ? TkNotLoaded('Couldn’t load your choices', why: _error!, onTry: _load) : TkErrorBox(_error!),
         if (p == null && _error == null) const TkLoading(label: 'Loading…'),
         if (p != null) ...[
           TkSection(

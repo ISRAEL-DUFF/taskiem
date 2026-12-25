@@ -384,7 +384,7 @@ class _GroupInvitesSectionState extends State<GroupInvitesSection> {
             titleLines: 2,
             sub: '${i.by} invited you · ${dayWords(i.at, widget.now())}',
             merge: false,
-            leading: SizedBox(width: 54, height: 54, child: PersonFace(name: i.name, transport: widget.auth.transport, photo: i.photo, size: 54)),
+            leading: SizedBox(width: 54, height: 54, child: ExcludeSemantics(child: PersonFace(name: i.name, transport: widget.auth.transport, photo: i.photo, size: 54))),
             under: Wrap(
               spacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
