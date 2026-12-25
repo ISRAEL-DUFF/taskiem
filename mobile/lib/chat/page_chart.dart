@@ -15,16 +15,19 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
-import '../kit/kit.dart' show TkLink, tkHint;
 import '../kit/mobile.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkQuiet, tkOnLine;
+import '../kit/open_pages.dart' show tkBarRest;
+import '../kit/sheet.dart' show TkLines;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 
 /// Where the plot starts, after the scale's marks.
-const _left = 44.0;
-const _plot = 140.0;
+const _left = 48.0;
+const _plot = 190.0;
 
-/// A chart part, its plot on a panel.
+/// A chart part, on the page itself: the picked figure large over it.
 class PageChart extends StatefulWidget {
   const PageChart({super.key, required this.b});
   final PageBlock b;
@@ -44,6 +47,15 @@ class _PageChartState extends State<PageChart> {
     if (_picked >= n) _picked = math.max(0, n - 1);
   }
 
+  /// Which of them the picked one is, by its place on the server's scale.
+  String _which(List<PageChartPoint> points) {
+    if (points.length < 2) return '';
+    final i = _picked.clamp(0, points.length - 1);
+    final top = points.map((p) => p.share).reduce(math.max);
+    if (points[i].share == top && points.where((p) => p.share == top).length == 1) return 'The highest';
+    return i == points.length - 1 ? 'The latest' : '';
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -51,22 +63,29 @@ class _PageChartState extends State<PageChart> {
     final points = b.points ?? const <PageChartPoint>[];
     final body = <Widget>[];
     if (b.error != null || b.working != null) {
-      body.add(Text(b.error ?? b.working!, style: tkHint(t)));
+      body.add(TkQuiet(b.error ?? b.working!));
     } else if (points.isEmpty) {
-      body.add(Text(b.empty ?? 'Nothing to show yet', style: tkHint(t)));
+      body.add(TkQuiet(b.empty ?? 'Nothing to show yet'));
     } else {
       final at = points[_picked.clamp(0, points.length - 1)];
       body.addAll([
-        Semantics(
-          liveRegion: true,
-          child: Text.rich(
-            TextSpan(children: [
-              TextSpan(text: '${at.long}  ', style: tkText(size: 14, weight: 700, color: t.text)),
-              TextSpan(text: at.shown, style: tkHint(t)),
-            ]),
+        MergeSemantics(
+          child: Semantics(
+            liveRegion: true,
+            child: tkOnLine(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(at.long, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                  const SizedBox(height: 2),
+                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(at.shown, maxLines: 1, style: tkOpenFigure(size: 34, color: t.text))),
+                  if (_which(points).isNotEmpty) Text(_which(points), style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                ],
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 22),
         Semantics(
           label: '${b.title == null ? '' : '${b.title}. '}${b.summary ?? ''}',
           container: true,
@@ -84,10 +103,10 @@ class _PageChartState extends State<PageChart> {
                         ticks: b.ticks ?? const <PageBlockTicksItem>[],
                         zero: b.zero ?? 0,
                         picked: _picked,
-                        mark: t.chartIn,
-                        soft: t.tkSoft,
+                        mark: t.primary,
+                        rest: tkBarRest(context),
                         grid: TkLook.of(context).line,
-                        card: TkLook.of(context).card,
+                        card: TkLook.of(context).ground,
                         muted: t.muted,
                       ),
                     ),
@@ -122,7 +141,7 @@ class _PageChartState extends State<PageChart> {
             ),
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 8),
         ExcludeSemantics(
           child: Padding(
             padding: const EdgeInsets.only(left: _left),
@@ -135,48 +154,31 @@ class _PageChartState extends State<PageChart> {
                       textAlign: TextAlign.center,
                       maxLines: 1,
                       overflow: TextOverflow.clip,
-                      style: tkText(size: 11, weight: i == _picked ? 700 : 500, color: i == _picked ? t.text : t.muted),
+                      style: tkText(size: 13, weight: i == _picked ? 700 : 400, lineHeight: 1.35, color: i == _picked ? t.text : t.muted),
                     ),
                   ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        Text(b.summary ?? '', style: tkHint(t)),
-        if (b.over != null) Text(b.over!, style: tkHint(t)),
-        const SizedBox(height: 6),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Semantics(
+        const SizedBox(height: 14),
+        if ((b.summary ?? '').isNotEmpty) TkQuiet(b.summary!),
+        if (b.over != null) TkQuiet(b.over!),
+        TkWordsLine(
+          Semantics(
             expanded: _figures,
-            child: TkLink(label: _figures ? 'Hide the figures' : 'See the figures', bold: true, onTap: () => setState(() => _figures = !_figures)),
+            child: TkInWords(label: _figures ? 'Hide the figures' : 'See the figures', size: 15.5, onTap: () => setState(() => _figures = !_figures)),
           ),
         ),
-        if (_figures)
-          for (final p in points)
-            MergeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(p.long, style: tkText(size: 14, color: t.text))),
-                    Text(p.shown, style: tkText(size: 14, weight: 600, color: t.text)),
-                  ],
-                ),
-              ),
-            ),
+        if (_figures) TkLines([for (final p in points) (p.long, p.shown)]),
       ]);
     }
     return TkSection(
       title: b.title,
-      inset: 16,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body),
-        ),
-      ],
+      lead: Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body),
+      ),
     );
   }
 }
@@ -191,7 +193,7 @@ class _ChartPainter extends CustomPainter {
     required this.zero,
     required this.picked,
     required this.mark,
-    required this.soft,
+    required this.rest,
     required this.grid,
     required this.card,
     required this.muted,
@@ -201,7 +203,7 @@ class _ChartPainter extends CustomPainter {
   final List<PageBlockTicksItem> ticks;
   final double zero;
   final int picked;
-  final Color mark, soft, grid, card, muted;
+  final Color mark, rest, grid, card, muted;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -216,24 +218,18 @@ class _ChartPainter extends CustomPainter {
       final yy = y(tk.share);
       canvas.drawLine(Offset(_left, yy), Offset(size.width, yy), line);
       final tp = TextPainter(
-        text: TextSpan(text: tk.shown, style: tkText(size: 11, color: muted)),
+        text: TextSpan(text: tk.shown, style: tkText(size: 13, color: muted)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
-      )..layout(maxWidth: _left - 6);
-      tp.paint(canvas, Offset(_left - 6 - tp.width, yy - tp.height / 2));
+      )..layout(maxWidth: _left - 8);
+      tp.paint(canvas, Offset(4, yy - tp.height / 2));
     }
-    final base = Paint()
-      ..color = muted.withValues(alpha: 0.6)
-      ..strokeWidth = 1;
-    canvas.drawLine(Offset(_left, y(zero)), Offset(size.width, y(zero)), base);
+    canvas.drawLine(Offset(_left, y(zero)), Offset(size.width, y(zero)), line);
     if (points.isEmpty) return;
     final band = w / points.length;
-    // The one pressed: a soft band behind it, as the money screen's.
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(_left + band * picked + 1, top - 4, band - 2, h + 6), const Radius.circular(6)),
-      Paint()..color = soft,
-    );
+    // The one pressed is dark (lime at night), the others pale.
     final fill = Paint()..color = mark;
+    final pale = Paint()..color = rest;
     if (kind == 'line') {
       final path = Path();
       for (var i = 0; i < points.length; i++) {
@@ -260,17 +256,21 @@ class _ChartPainter extends CustomPainter {
       }
       return;
     }
-    final barW = math.max(4.0, math.min(24.0, band - 8));
+    final barW = math.max(4.0, math.min(34.0, band * 0.52));
     for (var i = 0; i < points.length; i++) {
       final cx = _left + band * i + band / 2;
       final a = y(points[i].share), b = y(zero);
       final topY = math.min(a, b), height = (a - b).abs();
-      if (height <= 0) continue;
-      final r = Radius.circular(math.min(4, math.min(barW / 2, height)));
+      // Nothing that week: a sliver, so its place can be seen.
+      if (height <= 0) {
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - barW / 2, b - 2, barW, 2), const Radius.circular(1)), i == picked ? fill : pale);
+        continue;
+      }
+      final r = Radius.circular(math.min(8, math.min(barW / 2, height)));
       final up = points[i].share >= zero;
       canvas.drawRRect(
         RRect.fromRectAndCorners(Rect.fromLTWH(cx - barW / 2, topY, barW, height), topLeft: up ? r : Radius.zero, topRight: up ? r : Radius.zero, bottomLeft: up ? Radius.zero : r, bottomRight: up ? Radius.zero : r),
-        fill,
+        i == picked ? fill : pale,
       );
     }
   }

@@ -27,18 +27,23 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkAppLook, TkSmallButton, tkHint;
+import '../kit/kit.dart' show TkAppLook, tkHint;
 import '../kit/list.dart' show TkEmpty, TkSearchBox;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkGoes, TkQuiet, TkWide, TkWrong, showTkOpenSheet;
+import '../kit/open_pages.dart';
+import '../kit/open_pay.dart' show TkPineCta, TkPineFigure, TkPineQuietCta, TkTaskRing;
+import '../kit/open_settings.dart' show TkMiddleWords, TkNotLoaded, showTkPick;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkFormBody, TkLines, TkSheet, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkFormBody, TkLines, TkSheet, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show ApproveSheet;
 import 'cards.dart' show CardPill;
-import 'groups.dart' show askSure, pickAction, pickOneOf;
+import 'groups.dart' show askSure;
 import 'invoices_page.dart' show openInvoice;
 import 'made_tools.dart' show showMadeToolSheet;
 import 'page_chart.dart' show PageChart;
@@ -81,6 +86,9 @@ CardTone pageTone(String? tone) => switch (tone) {
 /// yet); red (overdue) and the page's other colours stay (the review, 22
 /// December 2026).
 CardTone rowStateTone(String? tone) => tone == 'warn' ? CardTone.plain : pageTone(tone);
+
+/// A state's words with a capital, as any other at a row's end (Open).
+String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
 /// How many rows, in words.
 String rowsWord(int n) => n == 1 ? '1 row' : '$n rows';
@@ -204,13 +212,16 @@ class _PagesPageState extends State<PagesPage> {
       sub: sub,
       icon: pageIcon(p.icon),
       square: p.pinned ? look.teal : look.violet,
+      trailing: const TkGoes(),
       semanticsLabel: '${p.title}${p.pinned ? ', pinned' : ''}${sub.isEmpty ? '' : ': $sub'}. Open',
       onTap: () => unawaited(openPage(context, widget.auth, p.name, backLabel: 'Back to Pages')),
     );
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _screen));
+
+  Widget _screen(BuildContext context) {
     final look = TkLook.of(context);
     final list = _list;
     final pinned = list?.pages.where((p) => p.pinned).toList() ?? const <PageSummary>[];
@@ -223,12 +234,13 @@ class _PagesPageState extends State<PagesPage> {
       description: 'Screens your business makes for itself from its tables. Add one from a starter here; pages are changed on the web.',
       onRefresh: _load,
       children: [
-        if (_error != null)
-          TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Your pages did not load', sub: errorWords(_error!), subLines: 4, color: look.red),
+        if (_error != null && list == null) TkNotLoaded('Your pages did not load', why: errorWords(_error!), onTry: _load),
+        if (_error != null && list != null) TkWrong('Your pages did not load. ${errorWords(_error!)}'),
         if (list == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading your pages…'),
         if (list != null && list.pages.isEmpty)
           TkEmpty(
-            icon: 'b-table',
+            mark: 'b-table',
+            ring: true,
             title: 'No pages yet',
             line: editor ? 'Add one from a starter below, or make one on the web from a table.' : 'Pages your business shares with you show here.',
           ),
@@ -242,9 +254,10 @@ class _PagesPageState extends State<PagesPage> {
               TkListRow(
                 title: 'From a starter',
                 sub: 'Tickets desk, Expenses this month, Leave and more, each with its table and tools',
-                subLines: 2,
+                subLines: 3,
                 icon: 'b-plus',
                 square: look.lime,
+                trailing: const TkGoes(),
                 onTap: () async {
                   await openPageStarters(context, widget.auth, backLabel: 'Back to Pages');
                   if (mounted) unawaited(_load());
@@ -277,7 +290,18 @@ class _PageScreenState extends State<PageScreen> {
   PageDrawing? _page;
 
   /// The block whose name is under the page's title, not over its rows.
-  String? get _subOf => _page == null ? null : soleRowsBlock(_page!.blocks)?.id;
+  String? get _subOf => _page == null ? null : _sole(_page!.blocks)?.id;
+
+  /// The page's only list or board; or its only part under its figures, a
+  /// list with nothing in it.
+  static PageBlock? _sole(List<PageBlock> blocks) {
+    final one = soleRowsBlock(blocks);
+    if (one != null) return one;
+    final rest = blocks.where((b) => b.type != 'figure' && b.type != 'buttons').toList();
+    if (rest.length != 1 || !const {'list', 'table'}.contains(rest.single.type)) return null;
+    final b = rest.single;
+    return b.unavailable == null && b.broken == null && b.error == null && b.working == null && (b.rows ?? const []).isEmpty ? b : null;
+  }
   Object? _error;
   final _values = <String, String>{};
   final _search = TextEditingController();
@@ -503,10 +527,11 @@ class _PageScreenState extends State<PageScreen> {
   Future<void> _order(PageBlock b) async {
     final cols = sortableColumns(b);
     final now = b.order;
-    final picked = await pickOneOf(
+    final picked = await showTkPick<String>(
       context,
       title: 'Put ${b.title ?? 'the rows'} in order',
       value: now?.column ?? '',
+      ring: true,
       choices: [
         ('', 'As the page puts them', 'The order the page was made with'),
         for (final c in cols)
@@ -627,33 +652,60 @@ class _PageScreenState extends State<PageScreen> {
     if (mounted) unawaited(_load());
   }
 
-  /// A card's menu: open it, move it to each other column, its buttons.
+  /// A card's sheet: open it, its buttons, and the other columns it may be
+  /// moved to; for who may not move it, why.
   Future<void> _cardMenu(PageBlock b, PageLane lane, PageRow r) async {
     final move = b.move;
     final canMove = move != null && move.disabled == null;
     final title = (r.title ?? '').isEmpty ? 'This card' : r.title!;
-    final actions = <(String, String, String, bool)>[
-      if (r.detail != null) ('open', 'Open it', 'b-note', false),
-      if (canMove)
-        for (final l in b.lanes ?? const <PageLane>[])
-          if (l.value != lane.value) ('to:${l.value}', 'Move to ${l.label}', 'b-arrow', false),
-      for (final a in r.actions ?? const <PageAction>[])
-        if (a.disabled == null) ('act:${a.index}', a.label, 'b-tools', false),
-    ];
-    if (actions.isEmpty) return;
-    if (actions.length == 1 && actions.first.$1 == 'open') {
-      _open(r, b.id);
-      return;
-    }
-    final picked = await pickAction(context, title: title, actions: actions, note: move?.disabled);
+    final buttons = [for (final a in r.actions ?? const <PageAction>[]) if (a.disabled == null) a];
+    final lanes = b.lanes ?? const <PageLane>[];
+    if (r.detail == null && buttons.isEmpty && !canMove) return;
+    if (r.detail != null && buttons.isEmpty && move == null) return _open(r, b.id, b.title);
+    final picked = await showTkOpenSheet<String>(context, (sheet) {
+      void done(String k) => Navigator.of(sheet).pop(k);
+      return TkSheet(
+        title: title,
+        sub: [if ((r.sub ?? '').isNotEmpty) r.sub!, 'in ${lane.label}'].join(' · '),
+        lead: TkFace(tkInitials(title), size: 56, name: title),
+        fit: true,
+        body: ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 20 + MediaQuery.paddingOf(sheet).bottom),
+          children: [
+            TkPanel(
+              inset: 56,
+              children: [
+                if (r.detail != null) TkListRow(title: 'Open it', icon: 'b-note', trailing: const TkGoes(), onTap: () => done('open')),
+                for (final a in buttons) TkListRow(title: a.label, titleLines: 2, icon: 'b-tools', trailing: const TkGoes(), onTap: () => done('act:${a.index}')),
+              ],
+            ),
+            if (canMove && lanes.any((l) => l.value != lane.value))
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: TkSheetGroup(
+                  'Move to',
+                  inset: 48,
+                  children: [
+                    for (final (i, l) in lanes.indexed)
+                      if (l.value != lane.value)
+                        TkListRow(title: l.label, titleLines: 2, leading: TkKeyDot(tkLaneColour(sheet, i)), semanticsLabel: 'Move to ${l.label}', trailing: const TkGoes(), onTap: () => done('to:${l.value}')),
+                  ],
+                ),
+              ),
+            if (move?.disabled != null) TkLocked(move!.disabled!, top: 14),
+          ],
+        ),
+      );
+    });
     if (picked == null || !mounted) return;
     if (picked == 'open') {
-      _open(r, b.id);
+      _open(r, b.id, b.title);
     } else if (picked.startsWith('to:')) {
       await _moveCard(b.id, r.id, picked.substring(3));
     } else if (picked.startsWith('act:')) {
       final i = int.parse(picked.substring(4));
-      final a = (r.actions ?? const <PageAction>[]).where((x) => x.index == i).firstOrNull;
+      final a = buttons.where((x) => x.index == i).firstOrNull;
       if (a != null) await _press(b.id, r.id, a);
     }
   }
@@ -685,30 +737,24 @@ class _PageScreenState extends State<PageScreen> {
   /// A board on a phone: its columns one under another, each a section of
   /// cards, each card's menu moving it to another column (pages G4).
   Widget _board(PageBlock b) {
-    final t = TkTheme.tokens(context);
     final move = b.move;
     final canMove = move != null && move.disabled == null;
     final out = <Widget>[
-      if (_subOf != b.id)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-          child: Text(blockHead(b), style: tkHint(t)),
-        ),
+      if (_subOf != b.id) TkQuiet(blockHead(b)),
     ];
     if (b.error != null || b.working != null) {
-      out.add(Text(b.error ?? b.working!, style: tkHint(t)));
+      out.add(TkQuiet(b.error ?? b.working!));
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out);
     }
     // How to move a card is said under the head's ⋯, About this page.
-    if (move?.disabled != null) out.add(Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 0), child: Text(move!.disabled!, style: tkHint(t))));
+    if (move?.disabled != null) out.add(TkQuiet(move!.disabled!));
     for (final lane0 in b.lanes ?? const <PageLane>[]) {
       final lane = _laneMore['${b.id}/${lane0.value}'] ?? lane0;
-      out.add(const SizedBox(height: 12));
+      if (out.isNotEmpty) out.add(const SizedBox(height: 14));
       out.add(TkSection(
         title: lane.label,
-        inset: 16,
+        countWords: '${lane.count}',
         empty: b.empty ?? 'Nothing here',
-        trailing: Padding(padding: const EdgeInsets.only(right: 6), child: Text('${lane.count}', style: tkText(size: 14, weight: 600, color: t.muted))),
         children: [
           for (final r in lane.rows)
             () {
@@ -717,12 +763,13 @@ class _PageScreenState extends State<PageScreen> {
               final sub = [if ((r.sub ?? '').isNotEmpty) r.sub!, if (!pill && run.isNotEmpty) run].join(' · ');
               final menu = r.detail != null || canMove || (r.actions ?? const <PageAction>[]).any((a) => a.disabled == null);
               final title = (r.title ?? '').isEmpty ? '—' : r.title!;
+              final (state, tone) = _state(r, lane.label);
               return TkListRow(
                 title: title,
                 sub: sub,
-                status: pill ? r.runStatus!.words : r.state?.text,
-                statusTone: pill ? pageTone(r.runStatus!.tone) : rowStateTone(r.state?.tone),
-                chevron: menu,
+                status: state,
+                statusTone: tone,
+                trailing: menu && state == null ? const TkGoes() : null,
                 semanticsLabel: [title, if (sub.isNotEmpty) sub, if (r.state != null) r.state!.text, 'in ${lane.label}'].join(', ') + (menu ? (canMove ? '. Open, or move it' : '. Open') : ''),
                 onTap: menu ? () => unawaited(_cardMenu(b, lane, r)) : null,
               );
@@ -730,59 +777,44 @@ class _PageScreenState extends State<PageScreen> {
         ],
       ));
       if (lane.more is String) {
-        out.add(const SizedBox(height: 8));
-        out.add(Center(
-          child: TkSmallButton(
-            label: _loadingMore == '${b.id}/${lane.value}' ? 'Loading…' : 'Show more',
-            semantics: 'Show more of ${lane.label}',
-            onPressed: _loadingMore != null ? null : () => unawaited(_showMoreLane(b, lane)),
-          ),
+        out.add(TkShowMore(
+          label: _loadingMore == '${b.id}/${lane.value}' ? 'Loading…' : 'Show more',
+          semantics: 'Show more of ${lane.label}',
+          onTap: _loadingMore != null ? null : () => unawaited(_showMoreLane(b, lane)),
         ));
       }
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out);
   }
 
-  /// A row's buttons, under its card or its words.
-  Widget _actionButtons(String block, String? row, List<PageAction> actions, {VoidCallback? before}) => Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final a in actions)
-            TkSmallButton(
-              label: a.label,
-              primary: a.disabled == null,
-              semantics: a.disabled == null ? a.label : '${a.label}: ${a.disabled}',
-              onPressed: a.disabled != null
-                  ? null
-                  : () {
-                      before?.call();
-                      unawaited(_press(block, row, a));
-                    },
-            ),
-        ],
-      );
+  /// What a row says at its end: how its run stands, or its own state,
+  /// unless that is only the name it is already under ([under]).
+  (String?, CardTone) _state(PageRow r, [String under = '']) {
+    if (r.state == null) return r.runStatus == null || runStatusLine(r.runStatus).isEmpty ? (null, CardTone.plain) : (r.runStatus!.words, pageTone(r.runStatus!.tone));
+    final words = r.state!.text;
+    return words.toLowerCase() == under.toLowerCase() ? (null, CardTone.plain) : (_cap(words), rowStateTone(r.state!.tone));
+  }
 
-  void _open(PageRow r, [String? block]) {
+  /// A row's buttons in its sheet: the first filled, the rest in words under
+  /// it, and why one cannot be pressed.
+  List<Widget> _actionButtons(String block, String? row, List<PageAction> actions, {VoidCallback? before}) {
+    void press(PageAction a) {
+      before?.call();
+      unawaited(_press(block, row, a));
+    }
+
+    final can = [for (final a in actions) if (a.disabled == null) a];
+    return [
+      if (can.isNotEmpty) TkCta(label: can.first.label, waits: false, onTap: () => press(can.first)),
+      for (final a in can.skip(1)) TkMiddleWords(a.label, onTap: () => press(a)),
+      for (final a in actions) if (a.disabled != null) TkLocked(a.disabled!, title: a.label),
+    ];
+  }
+
+  void _open(PageRow r, [String? block, String? of]) {
     final d = r.detail;
     final actions = r.actions ?? const <PageAction>[];
-    if (d == null && actions.isNotEmpty && block != null) {
-      // A row with buttons and no card: its words and its buttons.
-      unawaited(showTkSheet<void>(
-        context,
-        (sheet) => TkAppLook(
-          child: TkSheet(
-            title: (r.title ?? '').isEmpty ? (r.cells?.firstOrNull ?? 'This row') : r.title!,
-            body: TkFormBody(children: [
-              if ((r.sub ?? '').isNotEmpty) TkFormGroup(children: [TkLines([('', r.sub!)])]),
-              _actionButtons(block, r.id, actions, before: () => Navigator.of(sheet).pop()),
-            ]),
-          ),
-        ),
-      ));
-      return;
-    }
-    if (d == null) {
+    if (d == null && (actions.isEmpty || block == null)) {
       final rec = recordLinkOf(r.link);
       if (rec == null) return;
       if (rec.kind == 'invoice') {
@@ -792,43 +824,55 @@ class _PageScreenState extends State<PageScreen> {
       }
       return;
     }
-    unawaited(showTkSheet<void>(
+    // A row with buttons and no card: its words and its buttons.
+    final title = d == null ? ((r.title ?? '').isEmpty ? (r.cells?.firstOrNull ?? 'This row') : r.title!) : (d.title.isEmpty ? 'Details' : d.title);
+    unawaited(showTkOpenSheet<void>(
       context,
-      (sheet) => TkAppLook(
-        child: TkSheet(
-          title: d.title.isEmpty ? 'Details' : d.title,
-          body: TkFormBody(children: [
-            TkFormGroup(children: [
-              TkLines([
-                for (final l in d.lines) (l.label, l.value.isEmpty ? '—' : l.value),
-                if (r.runStatus != null) ('Where it is', runStatusLine(r.runStatus)),
-              ]),
+      (sheet) => TkSheet(
+        title: title,
+        crumb: (of ?? '').isEmpty ? null : of,
+        sub: d == null && (r.sub ?? '').isNotEmpty ? r.sub : null,
+        fit: true,
+        body: TkFormBody(children: [
+          if (d != null)
+            TkLines([
+              for (final l in d.lines) (l.label, l.value.isEmpty ? '—' : l.value),
+              if (r.runStatus != null) ('Where it is', runStatusLine(r.runStatus)),
             ]),
-            if (actions.isNotEmpty && block != null) _actionButtons(block, r.id, actions, before: () => Navigator.of(sheet).pop()),
-          ]),
-        ),
+          if (block != null) ..._actionButtons(block, r.id, actions, before: () => Navigator.of(sheet).pop()),
+          SizedBox(height: MediaQuery.paddingOf(sheet).bottom),
+        ]),
       ),
     ));
   }
 
   bool _opens(PageRow r) => r.detail != null || recordLinkOf(r.link) != null || (r.actions ?? const []).isNotEmpty;
 
-  /// The page's own buttons (pages §7).
-  Widget _buttons(PageBlock b) {
-    final t = TkTheme.tokens(context);
+  /// The page's own buttons (pages §7), where they are not on its green.
+  Widget _buttons(PageBlock b) => TkSection(
+    title: (b.title ?? '').isEmpty ? null : b.title,
+    lead: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final (i, w) in _actionButtons(b.id, null, b.actions ?? const <PageAction>[]).indexed) ...[if (i > 0) const SizedBox(height: 12), w],
+    ]),
+  );
+
+  /// The same on the green, under its figures: the first in lime.
+  List<Widget> _pineButtons(PageBlock b) {
     final actions = b.actions ?? const <PageAction>[];
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if ((b.title ?? '').isNotEmpty) Text(b.title!, style: tkText(size: 18, weight: 700, color: t.text)),
-      _actionButtons(b.id, null, actions),
-      for (final a in actions.where((a) => a.disabled != null)) Text('${a.label}: ${a.disabled}', style: tkHint(t)),
-    ]);
+    final can = [for (final a in actions) if (a.disabled == null) a];
+    return [
+      if ((b.title ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 22), child: Text(b.title!, style: tkText(size: 15, lineHeight: 1.4, color: TkPine.soft))),
+      if (can.isNotEmpty) TkPineCta(label: can.first.label, onTap: () => unawaited(_press(b.id, null, can.first))),
+      for (final a in can.skip(1)) Padding(padding: const EdgeInsets.only(top: 12), child: TkPineQuietCta(label: a.label, onTap: () => unawaited(_press(b.id, null, a)))),
+      for (final a in actions) if (a.disabled != null) Padding(padding: const EdgeInsets.only(top: 18), child: TkLocked(a.disabled!, title: a.label)),
+    ];
   }
 
   /// A run's state in plain words (pages §4).
   Widget _status(PageBlock b) {
     final waits = [for (final w in b.waitingFor ?? const <ToolAnswerWait>[]) 'Waiting for ${w.who}'];
     final started = b.startedAt;
-    return TkSection(title: b.title, inset: 16, children: [
+    return TkSection(title: b.title, inset: 56, children: [
       TkListRow(
         title: b.error ?? (b.status == null ? (b.words ?? 'Nothing has run yet.') : (waits.isEmpty ? 'Its latest run' : waits.removeAt(0))),
         sub: [
@@ -837,118 +881,91 @@ class _PageScreenState extends State<PageScreen> {
         ].join(' · '),
         icon: 'b-clock',
         square: TkLook.of(context).blue,
+        titleLines: 2,
+        subLines: 3,
         status: b.status == null ? null : b.words,
         statusTone: pageTone(b.tone),
-        chevron: false,
       ),
     ]);
   }
 
   /// A part over Taskiem's records this person may not see, or whose area
   /// is off: said in its place.
-  Widget _unavailable(PageBlock b) {
-    final look = TkLook.of(context);
-    return TkCallout(
-      leading: TkSquare('b-lock', color: look.violet),
-      title: b.title ?? b.label ?? 'This part',
-      sub: b.unavailable!,
-      color: look.violet,
+  Widget _unavailable(PageBlock b) => TkSection(title: b.title ?? b.label ?? 'This part', lead: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: TkLocked(b.unavailable!)));
+
+  /// A choice the page is narrowed by, as tabs: the first under the page's
+  /// title ([under]), the others among its parts, as wide as the phone.
+  Widget _filter(PageFilter f, {bool under = false}) {
+    final chips = TkChips<String>(
+      label: f.label,
+      chips: switch (f.type) {
+        'dates' => const [('', 'Any time'), ('today', 'Today'), ('week', 'This week'), ('month', 'This month')],
+        'mine' => [('', 'Everyone’s'), ('on', f.label)],
+        _ => [('', 'All'), for (final o in f.options ?? const <PageFilterOptionsItem>[]) (o.value, o.label)],
+      },
+      on: _values[f.id] ?? '',
+      onPick: (v) => _set(f.id, v),
     );
+    return under ? chips : TkWide(child: chips);
   }
 
-  Widget _filters(PageDrawing p) {
-    final children = <Widget>[];
-    for (final f in p.filters) {
-      switch (f.type) {
-        case 'search':
-          children.add(TkSearchBox(controller: _search, hint: '${f.label}…', margin: const EdgeInsets.only(bottom: 8)));
-        case 'choice':
-          children.add(TkChips<String>(
-            label: f.label,
-            padding: const EdgeInsets.only(bottom: 8),
-            chips: [('', 'All'), for (final o in f.options ?? const <PageFilterOptionsItem>[]) (o.value, o.label)],
-            on: _values[f.id] ?? '',
-            onPick: (v) => _set(f.id, v),
-          ));
-        case 'dates':
-          children.add(TkChips<String>(
-            label: f.label,
-            padding: const EdgeInsets.only(bottom: 8),
-            chips: const [('', 'Any time'), ('today', 'Today'), ('week', 'This week'), ('month', 'This month')],
-            on: _values[f.id] ?? '',
-            onPick: (v) => _set(f.id, v),
-          ));
-        case 'mine':
-          children.add(TkChips<String>(
-            label: f.label,
-            padding: const EdgeInsets.only(bottom: 8),
-            chips: [('', 'Everyone’s'), ('on', f.label)],
-            on: _values[f.id] ?? '',
-            onPick: (v) => _set(f.id, v),
-          ));
-      }
-    }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
-  }
-
-  Widget _lead(PageBlock b) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final change = b.change;
-    return TkTopCard(
-      semanticsLabel: '${b.label}: ${b.error ?? b.shown}${change == null ? '' : ', ${change.words}'}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TkEyebrow(b.label ?? '', color: look.limeInk, icon: 'b-bars'),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(b.error != null || b.working != null ? '—' : b.shown ?? '', style: tkFigure(context, size: 30)),
-          ),
-          if (change != null) ...[const SizedBox(height: 6), TkTrend(change.words, up: change.up)],
-          if (change == null && figureLine(b) != null) ...[
-            const SizedBox(height: 6),
-            Text(figureLine(b)!, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-          ],
-        ],
-      ),
-    );
-  }
-
-  TkHighlight _figure(PageBlock b) {
-    final look = TkLook.of(context);
-    final color = switch (b.tone) {
-      'good' => look.limeInk,
-      'warn' => look.orangeInk,
-      'bad' => look.redInk,
-      _ => look.blueInk,
-    };
+  /// A figure as said on the green or on the page.
+  ({String words, String figure, String line, bool late, String said}) _figure(PageBlock b) {
     final line = figureLine(b);
-    return TkHighlight(
-      label: b.label ?? '',
-      icon: 'b-bars',
-      color: color,
-      value: b.error != null || b.working != null ? '—' : b.shown,
-      line: line,
-      semanticsLabel: '${b.label}: ${b.error ?? b.shown}${line == null || b.error != null ? '' : ', $line'}',
+    return (
+      words: b.label ?? '',
+      figure: b.error != null || b.working != null ? '—' : b.shown ?? '',
+      line: line ?? '',
+      late: b.tone == 'bad',
+      said: '${b.label}: ${b.error ?? b.shown}${line == null || b.error != null ? '' : ', $line'}',
+    );
+  }
+
+  /// The page's green: the figures it starts with, the main one large, and
+  /// its buttons; or, where it starts with a board, how many are in each of
+  /// its columns.
+  Widget? _green(List<PageBlock> top, PageBlock? board) {
+    final figures = top.where((b) => b.type == 'figure').toList();
+    if (figures.isEmpty) return board == null ? null : TkLaneCounts([for (final l in board.lanes!) (l.label, l.count)]);
+    final lead = figures.where((b) => b.lead == true).firstOrNull ?? (figures.length == 1 ? figures.single : null);
+    final rest = [for (final b in figures) if (b != lead) b];
+    final buttons = [for (final b in top) if (b.type == 'buttons') ..._pineButtons(b)];
+    if (lead == null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [TkFigures([for (final b in rest) _figure(b)], big: true), ...buttons]),
+      );
+    }
+    final f = _figure(lead);
+    final change = lead.change;
+    return TkPineFigure(
+      semanticsLabel: '${lead.label}: ${lead.error ?? lead.shown}${change == null ? '' : ', ${change.words}'}',
+      label: f.words,
+      figure: f.figure,
+      sub: change == null ? f.line : '',
+      children: [
+        if (change != null) Padding(padding: const EdgeInsets.only(top: 6), child: Builder(builder: (context) => TkTrend(change.words, up: change.up, pill: false))),
+        if (rest.isNotEmpty)
+          Builder(
+            builder: (context) => Container(
+              margin: const EdgeInsets.only(top: 20),
+              padding: const EdgeInsets.only(top: 15),
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))),
+              child: TkFigures([for (final b in rest) _figure(b)]),
+            ),
+          ),
+        ...buttons,
+      ],
     );
   }
 
   Widget _rows(PageBlock b0) {
     final b = _more[b0.id] ?? b0;
-    final t = TkTheme.tokens(context);
     final rows = b.rows ?? const <PageRow>[];
-    final head = Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-      child: Text(blockHead(b), style: tkHint(t)),
-    );
-    if (b.error != null) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TkSection(title: b.title, children: const []),
-        Text(b.error!, style: tkHint(t)),
-      ]);
+    if (b.error != null) return TkSection(title: b.title, lead: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: TkQuiet(b.error!)));
+    if (rows.isEmpty && _subOf == b.id) {
+      final narrowed = _values.values.any((v) => v.isNotEmpty);
+      return TkEmpty(mark: 'b-table', ring: true, title: b.empty ?? 'Nothing to show', line: narrowed ? 'Nothing matches these choices.' : null);
     }
     if (rows.isEmpty) {
       return TkSection(title: b.title, empty: b.working ?? b.empty ?? 'Nothing to show', children: const []);
@@ -957,13 +974,12 @@ class _PageScreenState extends State<PageScreen> {
     if (b.type == 'list') {
       final groups = groupedRows(b);
       for (final g in groups) {
-        if (out.isNotEmpty) out.add(const SizedBox(height: 12));
+        if (out.isNotEmpty) out.add(const SizedBox(height: 14));
         out.add(TkSection(
           // The group's own name (Open, Done); the block's name is over them
           // (the review, 22 December 2026).
           title: g.label.isEmpty ? b.title : g.label,
           count: g.label.isEmpty ? b.count : g.rows.length,
-          inset: 16,
           children: [
             for (final r in g.rows)
               () {
@@ -973,14 +989,18 @@ class _PageScreenState extends State<PageScreen> {
                 final pill = r.state == null && run.isNotEmpty;
                 final under = pill ? runWaitsFor(r.runStatus) : run;
                 final sub = [if ((r.sub ?? '').isNotEmpty) r.sub!, if (under.isNotEmpty) under].join(' · ');
+                final (state, tone) = _state(r, g.label);
+                // An order's or invoice's money is at its row's end.
+                final sum = recordLinkOf(r.link) == null ? null : RegExp(r'^(?:(.*) · )?(₦[\d,.]+)$').firstMatch(sub);
                 return TkListRow(
                   title: (r.title ?? '').isEmpty ? '—' : r.title!,
-                  sub: sub,
-                  status: pill ? r.runStatus!.words : r.state?.text,
-                  statusTone: pill ? pageTone(r.runStatus!.tone) : rowStateTone(r.state?.tone),
-                  chevron: _opens(r),
+                  sub: sum == null ? sub : sum[1] ?? '',
+                  amount: sum?[2],
+                  status: state,
+                  statusTone: tone,
+                  trailing: _opens(r) && state == null && sum == null ? const TkGoes() : null,
                   semanticsLabel: [r.title ?? '', if (sub.isNotEmpty) sub, if (r.state != null) r.state!.text, if (pill) r.runStatus!.words].join(', ') + (_opens(r) ? '. Open' : ''),
-                  onTap: _opens(r) ? () => _open(r, b.id) : null,
+                  onTap: _opens(r) ? () => _open(r, b.id, b.title) : null,
                 );
               }(),
           ],
@@ -994,16 +1014,18 @@ class _PageScreenState extends State<PageScreen> {
       out.add(TkSection(
         title: b.title,
         count: b.count,
-        inset: 16,
         trailing: sortableColumns(b).isEmpty
             ? null
-            : TkSmallButton(
+            : TkInWords(
                 label: orderLabel(b),
                 icon: 'b-sort',
+                worded: true,
+                size: 15.5,
+                room: const EdgeInsets.fromLTRB(12, 8, 4, 8),
                 semantics: o == null
                     ? 'Put ${b.title ?? 'the rows'} in order'
                     : '${b.title ?? 'The rows'} in order ${orderLabel(b).toLowerCase()}, ${orderWay(o.desc)}. Change the order',
-                onPressed: _loadingMore != null ? null : () => unawaited(_order(b)),
+                onTap: _loadingMore != null ? null : () => unawaited(_order(b)),
               ),
         children: [
           for (final r in rows)
@@ -1035,9 +1057,11 @@ class _PageScreenState extends State<PageScreen> {
                 amountSub: atEnd == null ? null : cols[atEnd].label,
                 status: run.isEmpty ? null : run,
                 statusTone: pageTone(r.runStatus?.tone),
-                chevron: _opens(r),
+                // Every box of it ticked: it is done.
+                quiet: ticks.isNotEmpty && ticks.every((i) => _ticked['${b.id}/${r.id}/$i'] ?? r.ticks![i] as bool),
+                trailing: _opens(r) && atEnd == null && run.isEmpty && ticks.isEmpty ? const TkGoes() : null,
                 semanticsLabel: '$title${sub.isEmpty ? '' : ', $sub'}${atEnd == null ? '' : ', ${cols[atEnd].label}: ${cells[atEnd]}'}${run.isEmpty ? '' : ', $run'}${_opens(r) ? '. Open' : ''}',
-                onTap: _opens(r) ? () => _open(r, b.id) : null,
+                onTap: _opens(r) ? () => _open(r, b.id, b.title) : null,
               );
               if (ticks.isEmpty) return row;
               // The boxes beside the row, not in it: the row's words are
@@ -1055,92 +1079,98 @@ class _PageScreenState extends State<PageScreen> {
                       onTap: _ticking.contains(key) ? null : () => unawaited(_tick(b, r, i, !on)),
                     );
                   }(),
-                const SizedBox(width: 8),
               ]);
             }(),
         ],
       ));
     }
     if (b.more is String) {
-      out.add(Center(
-        child: TkSmallButton(
-          label: _loadingMore == b.id ? 'Loading…' : 'Show more',
-          semantics: 'Show more of ${b.title ?? 'the rows'}',
-          onPressed: _loadingMore != null ? null : () => unawaited(_showMore(b)),
-        ),
+      out.add(TkShowMore(
+        label: _loadingMore == b.id ? 'Loading…' : 'Show more',
+        semantics: 'Show more of ${b.title ?? 'the rows'}',
+        onTap: _loadingMore != null ? null : () => unawaited(_showMore(b)),
       ));
     }
-    if (b.type == 'list' && groupsNamed(b) && _subOf != b.id) out.insert(0, head);
-    if (b.more is String) out.insert(out.length - 1, const SizedBox(height: 8));
+    if (b.type == 'list' && groupsNamed(b) && _subOf != b.id) out.insert(0, TkQuiet(blockHead(b)));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _screen));
+
+  Widget _screen(BuildContext context) {
     final p = _page;
     final children = <Widget>[];
     if (_error != null) {
-      children.add(TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'This page did not open', sub: errorWords(_error!), subLines: 4, color: look.red));
+      children.add(p != null
+          ? TkWrong('This page did not open. ${errorWords(_error!)}')
+          : TkEmpty(
+              mark: 'b-alert',
+              ring: true,
+              red: true,
+              title: 'This page did not open',
+              line: errorWords(_error!),
+              action: Center(child: IntrinsicWidth(child: TkCta(label: 'Try again', waits: false, onTap: () => unawaited(_load())))),
+            ));
     }
     if (p == null && _error == null) children.add(const TkSkeleton(rows: 4, label: 'Drawing the page…'));
+    // What the page starts with goes on its green.
+    var top = <PageBlock>[];
+    PageBlock? board;
+    PageFilter? tabs;
     if (p != null) {
-      if (p.page.about.isNotEmpty) children.add(Text(p.page.about, style: tkHint(t)));
-      if (p.filters.isNotEmpty) children.add(_filters(p));
-      var tiles = <TkHighlight>[];
+      bool plain(PageBlock b) => b.unavailable == null && b.broken == null;
+      top = p.blocks.takeWhile((b) => (b.type == 'figure' || b.type == 'buttons') && plain(b)).toList();
+      if (!top.any((b) => b.type == 'figure')) top = const [];
+      final next = p.blocks.skip(top.length).firstOrNull;
+      if (top.isEmpty && next?.type == 'board' && plain(next!) && next.error == null && next.working == null && (next.lanes ?? const []).isNotEmpty) board = next;
+      tabs = p.filters.where((f) => f.type != 'search').firstOrNull;
+      if (p.page.about.isNotEmpty) children.add(TkQuiet(p.page.about));
+      for (final f in p.filters) {
+        if (f.type == 'search') {
+          children.add(TkSearchBox(controller: _search, hint: '${f.label}…', margin: const EdgeInsets.symmetric(horizontal: 4)));
+        } else if (f != tabs) {
+          children.add(_filter(f));
+        }
+      }
+      var figures = <PageBlock>[];
       void flush() {
-        if (tiles.isNotEmpty) children.add(TkHighlights(tiles: tiles));
-        tiles = [];
+        if (figures.isNotEmpty) children.add(Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: TkFigures([for (final b in figures) _figure(b)])));
+        figures = [];
       }
 
-      for (final b in p.blocks) {
+      for (final b in p.blocks.skip(top.length)) {
+        if (b.type != 'figure' || !plain(b)) flush();
         if (b.unavailable != null) {
-          flush();
           children.add(_unavailable(b));
           continue;
         }
         if (b.broken != null) {
-          flush();
-          children.add(TkCallout(leading: TkSquare('b-warn', color: look.orange), title: 'This part needs fixing', sub: 'Change it on the web.', color: look.orange));
+          children.add(TkSection(title: b.title ?? b.label, inset: 56, children: const [TkListRow(title: 'This part needs fixing', sub: 'Change it on the web.', icon: 'b-warn', waits: true)]));
           continue;
         }
         switch (b.type) {
-          case 'figure' when b.lead == true:
-            flush();
-            children.add(_lead(b));
           case 'figure':
-            tiles.add(_figure(b));
+            figures.add(b);
           case 'heading':
-            flush();
-            children.add(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(b.title ?? '', style: tkText(size: 18, weight: 700, color: t.text)),
-              if ((b.text ?? '').isNotEmpty) Text(b.text!, style: tkHint(t)),
-            ]));
+            children.add(TkSection(title: b.title ?? '', lead: (b.text ?? '').isEmpty ? null : TkQuiet(b.text!)));
           case 'buttons':
-            flush();
             children.add(_buttons(b));
           case 'status':
-            flush();
             children.add(_status(b));
           case 'board':
-            flush();
             children.add(_board(b));
           case 'chart':
-            flush();
             children.add(PageChart(key: ValueKey('${b.id}:${p.drawnAt}'), b: b));
           default:
-            flush();
             children.add(_rows(b));
         }
       }
       flush();
-      if (p.blocks.isEmpty) children.add(const TkEmpty(icon: 'b-table', title: 'Nothing on this page yet'));
-      if (p.canEdit) {
-        children.add(Center(child: Text('Change this page on the web.', style: tkHint(t))));
-      }
+      if (p.blocks.isEmpty) children.add(const TkEmpty(mark: 'b-table', ring: true, title: 'Nothing on this page yet'));
+      if (p.canEdit) children.add(const TkQuiet('Change this page on the web.'));
     }
-    final sole = p == null ? null : soleRowsBlock(p.blocks);
+    final sole = p == null ? null : _sole(p.blocks);
     final moves = p != null && p.blocks.any((b) => b.type == 'board' && b.move != null && b.move!.disabled == null);
     return TkPageScreen(
       title: p?.page.title ?? 'Page',
@@ -1149,6 +1179,8 @@ class _PageScreenState extends State<PageScreen> {
       description: moves ? 'Tap a card to move it to another column.' : null,
       backLabel: widget.backLabel,
       onRefresh: _load,
+      hero: _green(top, board),
+      under: tabs == null ? null : _filter(tabs, under: true),
       children: children,
     );
   }
@@ -1164,6 +1196,7 @@ List<Widget> pinnedPageRows(BuildContext context, Auth auth, List<PageSummary> p
         sub: p.about,
         icon: pageIcon(p.icon),
         square: look.teal,
+        trailing: const TkGoes(),
         semanticsLabel: '${p.title}. Open',
         onTap: () => unawaited(openPage(context, auth, p.name, backLabel: backLabel)),
       ),
@@ -1172,6 +1205,7 @@ List<Widget> pinnedPageRows(BuildContext context, Auth auth, List<PageSummary> p
       sub: pages.length == 1 ? '1 page' : '${pages.length} pages',
       icon: 'b-table',
       square: look.violet,
+      trailing: const TkGoes(),
       onTap: () => unawaited(openPages(context, auth, backLabel: backLabel)),
     ),
   ];
@@ -1218,6 +1252,7 @@ class _PlacedPagesState extends State<PlacedPages> {
           sub: p.about,
           icon: pageIcon(p.icon),
           square: look.teal,
+          trailing: const TkGoes(),
           semanticsLabel: '${p.title}. Open',
           onTap: () => unawaited(openPage(context, widget.auth, p.name, backLabel: widget.backLabel)),
         ),
@@ -1323,9 +1358,9 @@ class PageTick extends StatelessWidget {
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           child: Opacity(
             opacity: onTap == null ? 0.6 : 1,
-            child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+            child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: word == null ? CrossAxisAlignment.end : CrossAxisAlignment.center, children: [
               // A round tick, as the app's choices (the review, 22 December 2026).
-              TkRoundTick(on),
+              Padding(padding: EdgeInsets.only(right: word == null ? 4 : 0), child: TkTaskRing(done: on)),
               if (word != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(word!, maxLines: 1, style: tkHint(t).copyWith(fontSize: 11))),
             ]),
           ),

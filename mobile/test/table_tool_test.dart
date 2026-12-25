@@ -82,7 +82,7 @@ void main() {
     expect(importError(['Town'], cols, const {'Town': ''}), 'The file has none of the table’s columns.');
   });
 
-  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Map<String, dynamic>? table, int count = 2}) async {
+  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Map<String, dynamic>? table, int count = 2, bool none = false}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 1400);
     t.view.devicePixelRatio = 1;
@@ -102,6 +102,7 @@ void main() {
           }
           if (p.endsWith('/rows/query')) {
             sent.add('QUERY ${req.body}');
+            if (none) return ok({'rows': <Object>[], 'count': 0});
             final b = jsonDecode(req.body) as Map;
             final second = b['cursor'] == 'c2';
             return ok({
@@ -272,6 +273,9 @@ void main() {
     await t.tap(find.text('Import CSV'));
     await t.pumpAndSettle();
     final import = find.bySemanticsLabel('Import');
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, 'table-import');
     expect(t.getSemantics(import).flagsCollection.isEnabled.toString(), 'Tristate.isFalse', reason: '“Town” not matched yet');
     await t.tap(find.bySemanticsLabel('“Town” goes in: none chosen'));
     await t.pumpAndSettle();
@@ -287,9 +291,10 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Delete table'));
     await t.pumpAndSettle();
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Name')), matching: find.byType(EditableText)), 'customers');
+    await looks(t, 'table-delete');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Type customers')), matching: find.byType(EditableText)), 'customers');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Delete').last);
+    await t.tap(find.bySemanticsLabel('Delete table').last);
     await settle(t);
     expect(sent.last, 'DELETE /v1/tables/TB1 {"confirm":"customers"}');
     await t.pumpAndSettle();
@@ -298,8 +303,53 @@ void main() {
 
   testWidgets('M8 fixes 25: a table Taskiem keeps, in the organisation’s own project, says it can be edited there', (t) async {
     await open(t, (c) => TablePage(auth: c.auth, table: {..._table, 'kept_by': 'money_log'}));
-    expect(find.text('$keptMessage $keptOwnNote'), findsOneWidget);
-    expect(find.bySemanticsLabel('Delete table'), findsNothing);
+    expect(find.text('Kept by Taskiem'), findsOneWidget);
+    expect(find.text('Rows are added by Taskiem and cannot be changed or deleted. Corrections are new rows. $keptOwnNote'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add a row'), findsNothing);
+    await looks(t, 'table-kept');
+    await t.tap(find.bySemanticsLabel('More about Customers'));
+    await t.pumpAndSettle();
+    expect(find.text('Export CSV'), findsOneWidget);
+    expect(find.text('Delete table'), findsNothing);
+  });
+
+  testWidgets('on its page: a row changed in naira and by Yes or No, only what changed; one added', (t) async {
+    final sent = await open(t, (c) => TablePage(auth: c.auth, table: _table));
+    await t.tap(find.text('Ada Obi'));
+    await t.pumpAndSettle();
+    expect(find.text('5,000'), findsOneWidget, reason: 'kobo shown as naira');
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, 'table-row');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Balance')), matching: find.byType(EditableText)), '-1250.50');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Yes'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    expect(sent.lastWhere((x) => x.startsWith('PATCH')), 'PATCH /v1/tables/TB1/rows/1 {"set":{"balance_kobo":-125050,"paid":true}}');
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Add a row'));
+    await t.pumpAndSettle();
+    await looks(t, 'table-add');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Name')), matching: find.byType(EditableText)), 'Dayo');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('No'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Add the row'));
+    await settle(t);
+    expect(sent.lastWhere((x) => x.startsWith('POST')), 'POST /v1/tables/TB1/rows {"row":{"name":"Dayo","paid":false}}');
+    await t.pumpAndSettle();
+  });
+
+  testWidgets('on its page: nothing found says what it looked for', (t) async {
+    await open(t, (c) => TablePage(auth: c.auth, table: _table), none: true);
+    expect(find.text('No rows yet'), findsOneWidget);
+    await t.enterText(find.byType(EditableText), 'zainab');
+    await t.pump(const Duration(milliseconds: 350));
+    await settle(t);
+    expect(find.text('Nothing found for “zainab”'), findsOneWidget);
+    await looks(t, 'table-none');
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {

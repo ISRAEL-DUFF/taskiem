@@ -691,11 +691,14 @@ mixin TkSending<T extends StatefulWidget> on State<T> {
 
 /// What a sheet does, whole, under its title.
 class TkSheetWords extends StatelessWidget {
-  const TkSheetWords(this.words, {super.key});
+  const TkSheetWords(this.words, {super.key, this.loud = false});
   final String words;
 
+  /// What the sheet is for, in the page's ink (what a tool does).
+  final bool loud;
+
   @override
-  Widget build(BuildContext context) => tkOnLine(Text(words, style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted)));
+  Widget build(BuildContext context) => tkOnLine(Text(words, style: tkText(size: loud ? 16.5 : 15, lineHeight: 1.42, color: loud ? TkTheme.tokens(context).text : TkTheme.tokens(context).muted)));
 }
 
 /// In line with a page's or a sheet's words, 4 px in from its parts.

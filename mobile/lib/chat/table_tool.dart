@@ -13,26 +13,35 @@ import 'package:file_selector/file_selector.dart';
 
 import 'package:flutter/widgets.dart';
 
-import '../app/lock.dart' show stepOut;
 import '../app/auth.dart';
-import '../kit/forms.dart' show TkToolForm, errorWords;
+import '../app/lock.dart' show stepOut;
+import '../app/phone.dart' show showPhone;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/forms.dart' show FormProblem, TkToolForm, errorWords, groupNaira, nairaKobo, nairaText;
 import '../kit/kit.dart';
+import '../kit/look.dart' show TkFace;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkPill, TkRow, TkSearchBox;
-import '../kit/modal.dart' show showTkModal, showTkModalChoices, showTkToast;
-import 'groups.dart' show askSure;
+import '../kit/mobile.dart';
+import '../kit/modal.dart' show showTkModalChoices, showTkToast;
+import '../kit/open.dart';
+import '../kit/open_chats.dart' show TkMiddleSheet;
+import '../kit/open_money.dart';
+import '../kit/open_pages.dart';
+import '../kit/open_saved.dart' show showTkActs;
+import '../kit/open_settings.dart' show TkNotLoaded, showTkPick;
+import '../kit/open_stock.dart' show TkTwoFields;
 import '../kit/page.dart';
 import '../kit/sheet.dart';
+import '../kit/sure.dart' show TkSureIcon;
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart' show handOffFile;
+import 'groups.dart' show askSure;
 import 'invoices_page.dart' show fmtTime;
 import 'money_page.dart' show csvHeader;
 import 'money_sheets.dart' show dateLabel, sheetFoot;
 import 'words.dart' show CardTone, naira;
-import '../kit/icon.dart';
-import '../kit/mobile.dart' show TkHeadButton, TkListRow, TkRoute, TkSection;
-import '../kit/tap_area.dart';
-import '../theme/look.dart';
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 String _str(Object? v) => v as String? ?? '';
@@ -239,8 +248,9 @@ class TableRows extends StatefulWidget {
     this.cards = false,
   });
 
-  /// On the table's own screen: each row a card (its first column large,
-  /// the next under it, three more by their labels), the page above.
+  /// On the table's own page, in the open look: the search, what it is
+  /// sorted by and looks in as words, each row its face and first column,
+  /// and which of them are shown under them.
   final bool cards;
   final Auth auth;
   final Map<String, dynamic> table;
@@ -352,88 +362,63 @@ class _TableRowsState extends State<TableRows> {
     final textCols = _textCols;
     final inWords = _in.isEmpty ? 'Everything' : (cols.where((c) => c['name'] == _in).map((c) => _str(c['title']).isEmpty ? _str(c['name']) : _str(c['title'])).firstOrNull ?? _in);
     // On the table's screen, short, so both sit on one line under the box.
-    final Widget searchIn = TkSmallButton(
-      label: widget.cards ? 'In: $inWords' : 'Search in: $inWords',
-      semantics: 'Search in: $inWords',
-      onPressed: () async {
-        final pick = await showTkModalChoices(
-          context,
-          title: 'Search in',
-          value: _in,
-          choices: [
-            ('', 'Everything'),
-            for (final c in cols)
-              if (textCols.contains(c['name'])) (_str(c['name']), _str(c['title']).isEmpty ? _str(c['name']) : _str(c['title'])),
-          ],
-        );
-        if (pick != null && pick != _in) {
-          setState(() => (_in = pick, _cursors = []));
-          unawaited(_load());
-        }
-      },
-    );
-    final Widget sortBtn = TkSmallButton(
-      label: widget.cards ? sortWords : 'Sort: $sortWords',
-      semantics: 'Sort: $sortWords',
-      onPressed: () async {
-        final pick = await showTkModalChoices(
-          context,
-          title: 'Sort',
-          value: _sort == null ? '' : '${_sort!.column}:${_sort!.desc ? 'down' : 'up'}',
-          choices: [
-            ('', 'Newest first'),
-            for (final c in cols) ...[('${c['name']}:up', '${named(c)}, low to high'), ('${c['name']}:down', '${named(c)}, high to low')],
-          ],
-        );
-        if (pick == null) return;
-        final i = pick.lastIndexOf(':');
-        setState(() => (_sort = pick.isEmpty ? null : (column: pick.substring(0, i), desc: pick.substring(i + 1) == 'down'), _cursors = []));
+    Future<void> pickIn() async {
+      final choices = [
+        ('', 'Everything'),
+        for (final c in cols)
+          if (textCols.contains(c['name'])) (_str(c['name']), named(c)),
+      ];
+      final pick = widget.cards
+          ? await showTkPick(context, title: 'Search in', value: _in, choices: [for (final (v, w) in choices) (v, w, '')])
+          : await showTkModalChoices(context, title: 'Search in', value: _in, choices: choices);
+      if (pick != null && pick != _in && mounted) {
+        setState(() => (_in = pick, _cursors = []));
         unawaited(_load());
-      },
-    );
+      }
+    }
+
+    Future<void> pickSort() async {
+      final value = _sort == null ? '' : '${_sort!.column}:${_sort!.desc ? 'down' : 'up'}';
+      final choices = [
+        ('', 'Newest first'),
+        for (final c in cols) ...[('${c['name']}:up', '${named(c)}, low to high'), ('${c['name']}:down', '${named(c)}, high to low')],
+      ];
+      final pick = widget.cards
+          ? await showTkPick(context, title: 'Sort', value: value, choices: [for (final (v, w) in choices) (v, w, '')])
+          : await showTkModalChoices(context, title: 'Sort', value: value, choices: choices);
+      if (pick == null || !mounted) return;
+      final i = pick.lastIndexOf(':');
+      setState(() => (_sort = pick.isEmpty ? null : (column: pick.substring(0, i), desc: pick.substring(i + 1) == 'down'), _cursors = []));
+      unawaited(_load());
+    }
+
+    if (widget.cards) return _open(context, cols: cols, views: views, title: title, inWords: inWords, sortWords: sortWords, pickIn: textCols.length > 1 ? pickIn : null, pickSort: pickSort);
+    final Widget searchIn = TkSmallButton(label: 'Search in: $inWords', semantics: 'Search in: $inWords', onPressed: pickIn);
+    final Widget sortBtn = TkSmallButton(label: 'Sort: $sortWords', semantics: 'Sort: $sortWords', onPressed: pickSort);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (textCols.isNotEmpty) ...[
           TkSearchBox(
             controller: _search,
-            hint: widget.cards ? 'Search ${title.toLowerCase()}' : 'Search',
+            hint: 'Search',
             margin: EdgeInsets.zero,
-            fill: widget.cards ? TkLook.of(context).card : null,
           ),
-          if (textCols.length > 1 && !widget.cards)
+          if (textCols.length > 1)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Align(alignment: Alignment.centerLeft, child: searchIn),
             ),
           const SizedBox(height: 10),
         ],
-        // On the table's screen, Search in and Sort side by side.
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: widget.cards ? Wrap(spacing: 8, runSpacing: 8, children: [if (textCols.length > 1) searchIn, sortBtn]) : sortBtn,
-          ),
+          child: Align(alignment: Alignment.centerLeft, child: sortBtn),
         ),
-        if (widget.cards && page != null && (_cursors.isNotEmpty || page.rows.isNotEmpty)) _pager(t, page),
         if (page == null)
           if (_error != null) TkErrorBox(_error!) else const TkLoading(label: 'Loading rows…')
         else if (page.rows.isEmpty)
           TkEmpty(icon: 'tables', title: _q.isNotEmpty ? 'Nothing found for “$_q”' : 'No rows yet')
-        else if (widget.cards)
-          Semantics(
-            container: true,
-            label: '$title: its rows',
-            explicitChildNodes: true,
-            child: Opacity(
-              opacity: _loading ? 0.6 : 1,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [for (final r in page.rows) _card(t, r, cols, views)],
-              ),
-            ),
-          )
         else
           Semantics(
             container: true,
@@ -467,7 +452,7 @@ class _TableRowsState extends State<TableRows> {
             ),
           ),
         if (_error != null && page != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
-        if (!widget.cards && page != null && (_cursors.isNotEmpty || page.rows.isNotEmpty))
+        if (page != null && (_cursors.isNotEmpty || page.rows.isNotEmpty))
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Row(
@@ -481,23 +466,13 @@ class _TableRowsState extends State<TableRows> {
                 TkSmallButton(
                   label: 'Previous',
                   semantics: 'Previous page',
-                  onPressed: _loading || _cursors.isEmpty
-                      ? null
-                      : () {
-                          setState(() => _cursors = _cursors.sublist(0, _cursors.length - 1));
-                          _load();
-                        },
+                  onPressed: _loading || _cursors.isEmpty ? null : _before,
                 ),
                 const SizedBox(width: 8),
                 TkSmallButton(
                   label: 'Next',
                   semantics: 'Next page',
-                  onPressed: _loading || page.next == null
-                      ? null
-                      : () {
-                          setState(() => _cursors = [..._cursors, page.next!]);
-                          _load();
-                        },
+                  onPressed: _loading || page.next == null ? null : _after,
                 ),
               ],
             ),
@@ -506,66 +481,70 @@ class _TableRowsState extends State<TableRows> {
     );
   }
 
-  /// The page it is on, and the page before and after (round buttons).
-  Widget _pager(TkTokens t, ({List<Map<String, dynamic>> rows, String? next, int? count}) page) {
-    final look = TkLook.of(context);
-    Widget round(String icon, String label, VoidCallback? go) => TapArea(
-      child: Semantics(
-        button: true,
-        label: label,
-        enabled: go != null,
-        onTap: go,
-        child: TkPress(
-          onTap: go ?? () {},
-          child: Opacity(
-            opacity: go == null ? 0.4 : 1,
-            child: Container(
-              width: 34,
-              height: 34,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: look.card, shape: BoxShape.circle),
-              child: TkIcon(icon, size: 18, stroke: 2.2, color: t.text),
-            ),
-          ),
+  void _before() {
+    setState(() => _cursors = _cursors.sublist(0, _cursors.length - 1));
+    _load();
+  }
+
+  void _after() {
+    setState(() => _cursors = [..._cursors, _page!.next!]);
+    _load();
+  }
+
+  /// The rows on the table's own page.
+  Widget _open(
+    BuildContext context, {
+    required List<Map<String, dynamic>> cols,
+    required Map<String, String> views,
+    required String title,
+    required String inWords,
+    required String sortWords,
+    required VoidCallback? pickIn,
+    required VoidCallback pickSort,
+  }) {
+    final t = TkTheme.tokens(context);
+    final page = _page;
+    const room = EdgeInsets.symmetric(horizontal: 5, vertical: 14);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_textCols.isNotEmpty) TkSearchBox(controller: _search, hint: 'Search ${title.toLowerCase()}', margin: const EdgeInsets.only(bottom: 2)),
+        Wrap(
+          spacing: 14,
+          children: [
+            TkInWords(label: sortWords, semantics: 'Sort: $sortWords', icon: 'b-sort', worded: true, size: 15.5, room: room, onTap: pickSort),
+            if (pickIn != null)
+              TkInWords(label: _in.isEmpty ? 'In everything' : 'In $inWords', semantics: 'Search in: $inWords', icon: 'b-filter', worded: true, size: 15.5, room: room, onTap: pickIn),
+          ],
         ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 0, 0, 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                _loading ? 'Loading…' : pageWords(_cursors.length, tablePage, page.rows.length, page.count),
-                style: tkText(size: 13, weight: 600, color: t.muted),
-              ),
+        if (page == null)
+          if (_error != null) TkNotLoaded('The rows did not load', why: _error!, onTry: _load) else const TkSkeleton(rows: 4, label: 'Loading rows…')
+        else if (page.rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 30),
+            child: _q.isEmpty
+                ? TkEmpty(mark: 'b-table', ring: true, title: 'No rows yet', line: widget.canEdit ? 'Add the first with the plus at the top.' : null)
+                : TkEmpty(mark: 'b-search', ring: true, title: 'Nothing found for “$_q”', line: _in.isEmpty ? null : 'It looked in $inWords only. Look in everything to find more.'),
+          )
+        else ...[
+          Semantics(
+            container: true,
+            label: '$title: its rows',
+            explicitChildNodes: true,
+            child: Opacity(
+              opacity: _loading ? 0.6 : 1,
+              child: TkPanel(children: [for (final r in page.rows) _card(t, r, cols, views)]),
             ),
           ),
-          round(
-            'back',
-            'Previous page',
-            _loading || _cursors.isEmpty
-                ? null
-                : () {
-                    setState(() => _cursors = _cursors.sublist(0, _cursors.length - 1));
-                    _load();
-                  },
-          ),
-          const SizedBox(width: 8),
-          round(
-            'chevron',
-            'Next page',
-            _loading || page.next == null
-                ? null
-                : () {
-                    setState(() => _cursors = [..._cursors, page.next!]);
-                    _load();
-                  },
+          TkPager(
+            _loading ? 'Loading…' : pageWords(_cursors.length, tablePage, page.rows.length, page.count),
+            only: _cursors.isEmpty && page.next == null,
+            onBefore: _loading || _cursors.isEmpty ? null : _before,
+            onAfter: _loading || page.next == null ? null : _after,
           ),
         ],
-      ),
+        if (_error != null && page != null) TkErrorBox(_error!),
+      ],
     );
   }
 
@@ -576,7 +555,7 @@ class _TableRowsState extends State<TableRows> {
   Widget _card(TkTokens t, Map<String, dynamic> r, List<Map<String, dynamic>> cols, Map<String, String> views) {
     final look = TkLook.of(context);
     String named(Map<String, dynamic> c) => _str(c['title']).isEmpty ? _str(c['name']) : _str(c['title']);
-    String words(Map<String, dynamic> c) => cellWords(r[c['name']], views[c['name']] ?? 'text');
+    String words(Map<String, dynamic> c) => c['type'] == 'phone' ? showPhone(cellWords(r[c['name']], 'text')) : cellWords(r[c['name']], views[c['name']] ?? 'text');
     final first = cols.firstOrNull;
     final firstWords = first == null ? '—' : words(first);
     final second = cols.length > 1 && const {'text', 'phone', 'email'}.contains(cols[1]['type']) && views[cols[1]['name']] != 'status' ? cols[1] : null;
@@ -604,7 +583,6 @@ class _TableRowsState extends State<TableRows> {
       amount: money == null ? null : words(money),
       amountSub: state == null ? null : state[0].toUpperCase() + state.substring(1),
       amountSubColor: stateInk,
-      chevron: false,
       onTap: widget.canEdit ? () => widget.onOpen(r) : null,
     );
   }
@@ -694,6 +672,168 @@ class _RowFormState extends State<RowForm> {
             ),
           ),
         if (widget.photoColumn != null) Text('Photos are added from Products, by whoever looks after the shop’s page.', style: tkHint(t)),
+      ],
+    );
+  }
+}
+
+/// A row of a table over its page: its face and first column, each column
+/// on a line of its own (money in naira, yes or no as two choices), and
+/// under Save, Remove this row; a new one ([row] null), Cancel. Shuts with
+/// true when something changed.
+class _RowSheet extends StatefulWidget {
+  const _RowSheet({required this.auth, required this.table, required this.row, required this.shop});
+  final Auth auth;
+  final Map<String, dynamic> table;
+  final Map<String, dynamic>? row;
+  final Map<String, dynamic>? shop;
+
+  @override
+  State<_RowSheet> createState() => _RowSheetState();
+}
+
+class _RowSheetState extends State<_RowSheet> with TkSending {
+  late final String? _photo = _photoOf(widget.shop);
+  late final List<Map<String, dynamic>> _cols = _maps(widget.table['columns']).where((c) => c['name'] != _photo).toList();
+  late final Map<String, String> _start = {for (final c in _cols) _str(c['name']): _typed(c, widget.row?[c['name']])};
+  late final Map<String, TextEditingController> _boxes = {
+    for (final c in _cols) _str(c['name']): TextEditingController(text: _start[c['name']])..addListener(() => setState(() {})),
+  };
+
+  String get _title => _str(widget.table['title']).isNotEmpty ? _str(widget.table['title']) : _str(widget.table['name']);
+  String get _base => '/v1/tables/${Uri.encodeComponent(_str(widget.table['id']))}/rows';
+  String _view(Map<String, dynamic> c) => columnView(c, widget.shop);
+  String _named(Map<String, dynamic> c) => _str(c['title']).isEmpty ? _str(c['name']) : _str(c['title']);
+
+  /// A value as its box holds it: kobo as naira.
+  String _typed(Map<String, dynamic> c, Object? v) {
+    if (v == null) return '';
+    final view = _view(c);
+    if (view == 'money:kobo' && v is num) return '${v < 0 ? '-' : ''}${nairaText(v.abs().round())}';
+    return view.startsWith('money') ? groupNaira(cellText(v)) : cellText(v);
+  }
+
+  /// What was typed, as the API takes it.
+  Object? _value(Map<String, dynamic> c, String text) {
+    final view = _view(c);
+    if (!view.startsWith('money')) return cellValue(_str(c['type']), text);
+    final s = text.replaceAll(RegExp(r'[₦,\s]'), '');
+    if (s.isEmpty) return null;
+    final minus = s.startsWith('-');
+    final kobo = nairaKobo(minus ? s.substring(1) : s);
+    if (kobo == null) throw FormProblem('${_named(c)} is not an amount.');
+    if (view == 'money:kobo') return minus ? -kobo : kobo;
+    return cellValue(_str(c['type']), s);
+  }
+
+  @override
+  void dispose() {
+    for (final c in _boxes.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() => sending(() async {
+    // Only what changed (a new row: what is filled in).
+    final set = {
+      for (final c in _cols)
+        if (_boxes[c['name']]!.text != _start[c['name']]) _str(c['name']): _value(c, _boxes[c['name']]!.text),
+    };
+    final row = widget.row;
+    if (row == null) {
+      await widget.auth.transport.send('POST', _base, body: {'row': set});
+    } else {
+      if (set.isEmpty) return false;
+      await widget.auth.transport.send('PATCH', '$_base/${Uri.encodeComponent('${row['id']}')}', body: {'set': set});
+    }
+    return true;
+  });
+
+  Future<void> _remove() async {
+    final gone = await askSure(
+      context,
+      title: 'Remove this row of $_title?',
+      body: 'It cannot be brought back.',
+      ok: 'Remove row',
+      cancel: 'Keep it',
+      danger: true,
+      icon: 'b-trash',
+    );
+    if (!gone || !mounted) return;
+    await sending(() async {
+      await widget.auth.transport.send('DELETE', '$_base/${Uri.encodeComponent('${widget.row!['id']}')}');
+      return true;
+    });
+  }
+
+  Widget _box(Map<String, dynamic> c) {
+    final box = _boxes[c['name']]!;
+    final type = _str(c['type']);
+    final view = _view(c);
+    final label = '${_named(c)}${c['required'] == true ? '' : ' (optional)'}';
+    if (type == 'boolean') {
+      final on = switch (cellValue('boolean', box.text)) {
+        true => 'true',
+        false => 'false',
+        _ => '',
+      };
+      return TkKitField(
+        label: label,
+        field: false,
+        child: TkChoiceChips<String>(label: label, chips: const [('true', 'Yes'), ('false', 'No')], on: on, onPick: (v) => box.text = v == on && c['required'] != true ? '' : v),
+      );
+    }
+    final money = view.startsWith('money');
+    return TkKitField(
+      label: label,
+      child: TkTextBox(
+        controller: box,
+        money: money,
+        prefix: money ? '₦' : null,
+        signed: money || const {'integer', 'number'}.contains(type),
+        phone: type == 'phone',
+        email: type == 'email',
+        theirs: true,
+        lines: type == 'json' ? 3 : 1,
+        hint: money ? '0' : (type == 'phone' ? '0803 123 4567' : null),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final row = widget.row;
+    final missing = row == null && _cols.any((c) => c['required'] == true && _boxes[c['name']]!.text.trim().isEmpty);
+    final first = _maps(widget.table['columns']).firstOrNull;
+    final said = row == null || first == null ? '' : cellWords(row[first['name']], _view(first));
+    final name = said.isEmpty || said == '—' ? 'Row ${row?['id']}' : said;
+    // A short column with a yes or no after it, side by side.
+    final boxes = <Widget>[];
+    for (var i = 0; i < _cols.length; i++) {
+      final short = const {'integer', 'number', 'date'}.contains(_cols[i]['type']);
+      if (short && i + 1 < _cols.length && _cols[i + 1]['type'] == 'boolean') {
+        boxes.add(TkTwoFields(_box(_cols[i]), _box(_cols[++i])));
+      } else {
+        boxes.add(_box(_cols[i]));
+      }
+    }
+    return TkFormSheet(
+      title: row == null ? 'Add a row' : name,
+      crumb: row == null ? _title : null,
+      sub: row == null ? null : 'A row of $_title',
+      lead: row == null ? null : TkFace(name == said ? tkInitials(name) : '#', size: 56, name: name),
+      fit: true,
+      action: busy ? 'Saving…' : (row == null ? 'Add the row' : 'Save'),
+      onAction: busy || missing ? null : () => unawaited(_save()),
+      second: row == null ? 'Cancel' : 'Remove this row',
+      secondUnder: true,
+      secondDanger: row != null,
+      onSecond: busy ? null : (row == null ? () => Navigator.of(context).pop(false) : () => unawaited(_remove())),
+      children: [
+        Padding(padding: const EdgeInsets.only(top: 8), child: TkFormGroup(children: boxes)),
+        if (_photo != null) const TkSheetWords('Photos are added from Products, by whoever looks after the shop’s page.'),
+        if (error case final e?) TkErrorBox(e),
       ],
     );
   }
@@ -807,72 +947,69 @@ class _TablesPageState extends State<TablesPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _screen));
+
+  Widget _screen(BuildContext context) {
     final list = _tables;
-    final colours = [look.teal, look.lime, look.orange, look.violet, look.blue];
     return TkPageScreen(
       title: 'Tables',
       titleSize: 30,
       description: 'Your own lists, kept in rows. A new table and its columns are set up on the web.',
       onRefresh: _load,
       children: [
-        if (_unavailable)
-          Text(
-            'Data tables are not available on this Taskiem: no Xenibase is configured. An owner can bring the organisation’s own Xenibase project, on the web.',
-            style: tkHint(t),
-          ),
-        if (_error != null) TkErrorBox(_error!),
-        if (list == null && _error == null) Text('Loading your tables…', style: tkHint(t)),
-        if (list != null && list.isEmpty) const TkEmpty(icon: 'tables', title: 'No tables yet', line: 'Ask Taskiem to make one, or make one on the web.'),
-        if (list != null && list.isNotEmpty)
-          _TableTiles(
-            tiles: [
-              for (final (i, x) in list.indexed)
-                (
-                  name: _str(x['title']).isNotEmpty ? _str(x['title']) : _str(x['name']),
-                  icon: isKept(x) ? 'b-money' : const ['b-group', 'b-box', 'b-table', 'b-checkbox', 'b-receipt'][i % 5],
-                  color: isKept(x) ? look.blue : colours[i % colours.length],
-                  rows: x['row_count'] == null ? '' : '${numberWords(x['row_count'] as num)} ${x['row_count'] == 1 ? 'row' : 'rows'}',
-                  line: [if (_str(x['description']).isNotEmpty) _str(x['description']), if (isKept(x)) 'Kept by Taskiem · read only'].join(' · '),
-                  onTap: () async {
-                    // Deleted there: the list read again.
-                    await Navigator.of(context).push(
-                      TkRoute<bool>(
-                        pageBuilder: (_, _, _) => TablePage(auth: widget.auth, table: x),
-                      ),
-                    );
-                    await _load();
-                  },
-                ),
-            ],
-          ),
+        if (_unavailable && (list == null || list.isEmpty))
+          const TkEmpty(mark: 'b-table', ring: true, title: 'Tables are not available', line: 'No Xenibase is set up on this Taskiem. An owner can bring the business’s own Xenibase project, on the web.')
+        else ...[
+          if (_unavailable) const TkLocked('No Xenibase is set up on this Taskiem. An owner can bring the business’s own Xenibase project, on the web.', title: 'Tables are not available', loud: true),
+          if (_error != null)
+            if (list == null) TkNotLoaded('Your tables did not load', why: _error!, onTry: _load) else TkErrorBox(_error!),
+          if (list == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading your tables…'),
+          if (list != null && list.isEmpty) const TkEmpty(mark: 'b-table', ring: true, title: 'No tables yet', line: 'Ask Taskiem to make one, or make one on the web.'),
+          if (list != null && list.isNotEmpty)
+            TkPanel(
+              inset: 56,
+              children: [
+                for (final x in list)
+                  TkListRow(
+                    title: _str(x['title']).isNotEmpty ? _str(x['title']) : _str(x['name']),
+                    titleLines: 2,
+                    icon: tableIcon(x),
+                    sub: [
+                      if (x['row_count'] != null) '${numberWords(x['row_count'] as num)} ${x['row_count'] == 1 ? 'row' : 'rows'}',
+                      if (_str(x['description']).isNotEmpty) _str(x['description']),
+                      if (isKept(x)) 'Kept by Taskiem, read only',
+                    ].join(' · '),
+                    subLines: 2,
+                    trailing: const TkGoes(),
+                    onTap: () async {
+                      // Deleted there: the list read again.
+                      await Navigator.of(context).push(
+                        TkRoute<bool>(
+                          pageBuilder: (_, _, _) => TablePage(auth: widget.auth, table: x),
+                        ),
+                      );
+                      await _load();
+                    },
+                  ),
+              ],
+            ),
+        ],
       ],
     );
   }
 }
 
-/// Tables as rows (calm, docs/spec/mobile-app-look.md): a grey line icon,
-/// the name, how many rows and what it is for under it.
-class _TableTiles extends StatelessWidget {
-  const _TableTiles({required this.tiles});
-  final List<({String name, String icon, Color color, String rows, String line, VoidCallback onTap})> tiles;
-
-  @override
-  Widget build(BuildContext context) => TkSection(
-    inset: 56,
-    children: [
-      for (final x in tiles)
-        TkListRow(
-          title: x.name,
-          icon: x.icon,
-          square: x.color,
-          sub: [if (x.rows.isNotEmpty) x.rows, if (x.line.isNotEmpty) x.line].join(' · '),
-          onTap: x.onTap,
-        ),
-    ],
-  );
+/// A table's icon, by what its name says it holds.
+String tableIcon(Map<String, dynamic> table) {
+  if (isKept(table)) return 'b-money';
+  final n = '${_str(table['name'])} ${_str(table['title'])}'.toLowerCase();
+  bool has(String words) => RegExp('\\b(?:$words)').hasMatch(n.replaceAll('_', ' '));
+  if (has('customer|client|people|person|staff|member|contact|student|guest|supplier|vendor|rider')) return 'b-person';
+  if (has('product|item|stock|goods|part|asset|material|menu')) return 'b-box';
+  if (has('order|sale|invoice|receipt|expense|purchase|bill|payment')) return 'b-receipt';
+  if (has('booking|appointment|event|visit|leave|reservation')) return 'b-calendar';
+  if (has('deliver|trip|dispatch')) return 'b-truck';
+  return 'b-list';
 }
 
 /// A table's own screen: its rows, a row added, changed, removed after yes.
@@ -892,7 +1029,6 @@ class _TablePageState extends State<TablePage> {
   String? _error;
   String _said = '';
   Map<String, dynamic>? _shop;
-  String? get _photo => _photoOf(_shop);
 
   bool get _edit => widget.auth.can('table.edit') && !isKept(widget.table);
   String get _title => _str(widget.table['title']).isNotEmpty ? _str(widget.table['title']) : _str(widget.table['name']);
@@ -928,20 +1064,12 @@ class _TablePageState extends State<TablePage> {
   Future<void> _import() async {
     final f = await pickTableFile();
     if (f == null || !mounted) return;
-    final out = await showTkModal<String>(
-      context,
-      title: 'Import ${f.name}',
-      builder: (_) => _ImportForm(auth: widget.auth, table: widget.table, file: f),
-    );
+    final out = await showTkOpenSheet<String>(context, (_) => _ImportForm(auth: widget.auth, table: widget.table, file: f));
     if (out != null && mounted) setState(() => (_said = out, _reads++));
   }
 
   Future<void> _delete() async {
-    final gone = await showTkModal<bool>(
-      context,
-      title: 'Delete',
-      builder: (_) => _DeleteTable(auth: widget.auth, table: widget.table),
-    );
+    final gone = await showTkOpenSheet<bool>(context, (_) => _DeleteTable(auth: widget.auth, table: widget.table));
     if (gone == true && mounted) {
       showTkToast(context, 'Deleted');
       Navigator.of(context).pop(true);
@@ -949,65 +1077,21 @@ class _TablePageState extends State<TablePage> {
   }
 
   Future<void> _open(Map<String, dynamic>? row) async {
-    final changed = await showTkSheet<bool>(
-      context,
-      (sheet) => TkSheet(
-        title: row == null ? 'Add a row to $_title' : 'A row of $_title',
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: RowForm(
-                auth: widget.auth,
-                table: widget.table,
-                row: row,
-                photoColumn: _photo,
-                onSaved: (line) => Navigator.of(sheet).pop(line != null),
-                onCancel: () => Navigator.of(sheet).pop(false),
-              ),
-            ),
-            if (row != null)
-              TkSheetFoot(
-                child: TkGhostButton(
-                  label: 'Remove this row',
-                  onTap: () async {
-                    if (!await askSure(
-                      sheet,
-                      title: 'Remove this row of $_title?',
-                      body: 'It cannot be brought back.',
-                      ok: 'Remove row',
-                      cancel: 'Keep it',
-                      danger: true,
-                      icon: 'b-trash',
-                    )) {
-                      return;
-                    }
-                    try {
-                      await widget.auth.transport.send(
-                        'DELETE',
-                        '/v1/tables/${Uri.encodeComponent(_str(widget.table['id']))}/rows/${Uri.encodeComponent('${row['id']}')}',
-                      );
-                      if (sheet.mounted) Navigator.of(sheet).pop(true);
-                    } on Object catch (e) {
-                      if (sheet.mounted) showTkToast(sheet, errorWords(e), error: true);
-                    }
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+    final changed = await showTkOpenSheet<bool>(context, (_) => _RowSheet(auth: widget.auth, table: widget.table, row: row, shop: _shop));
     if (changed == true && mounted) setState(() => _reads++);
   }
 
   /// ⋯: Export CSV, and for those who may change it Import CSV and Delete
   /// table.
   Future<void> _more() async {
-    final pick = await showTkModalChoices(
+    final pick = await showTkActs(
       context,
       title: _title,
-      choices: [('export', 'Export CSV'), if (_edit) ('import', 'Import CSV'), if (_edit) ('delete', 'Delete table')],
+      rows: [
+        (key: 'export', words: 'Export CSV', sub: 'Every row, to share or save', icon: 'b-download', danger: false),
+        if (_edit) (key: 'import', words: 'Import CSV', sub: 'Add rows from a file', icon: 'b-upload', danger: false),
+        if (_edit) (key: 'delete', words: 'Delete table', sub: 'Every row goes. There is no undo', icon: 'b-trash', danger: true),
+      ],
     );
     if (!mounted || _busy) return;
     switch (pick) {
@@ -1021,35 +1105,31 @@ class _TablePageState extends State<TablePage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return TkPageScreen(
-      title: _title,
-      titleSize: 30,
-      backLabel: 'Back to Tables',
-      onRefresh: () async => setState(() => _reads++),
-      action: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TkHeadButton(icon: 'b-more', label: 'More about $_title', onTap: _more),
-          if (_edit) ...[const SizedBox(width: 6), TkHeadButton(icon: 'b-plus', label: 'Add a row', primary: true, onTap: () => _open(null))],
-        ],
-      ),
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _screen));
+
+  Widget _screen(BuildContext context) => TkPageScreen(
+    title: _title,
+    titleSize: 30,
+    backLabel: 'Back to Tables',
+    onRefresh: () async => setState(() => _reads++),
+    action: Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        // The table's own description, one grey line (the head's ⋯ is its
-        // More: Export, Import, Delete).
-        if (_str(widget.table['description']).isNotEmpty) Text(_str(widget.table['description']), style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
-        if (isKept(widget.table)) Text(_own ? '$keptMessage $keptOwnNote' : keptMessage, style: tkHint(t)),
-        if (_said.isNotEmpty)
-          Semantics(
-            liveRegion: true,
-            child: Text(_said, style: tkText(size: 15, color: t.text)),
-          ),
-        if (_error != null) TkErrorBox(_error!),
-        TableRows(auth: widget.auth, table: widget.table, canEdit: _edit, shop: _shop, onOpen: _open, reads: _reads, cards: true),
+        TkHeadButton(icon: 'b-more', label: 'More about $_title', onTap: _more),
+        if (_edit) ...[const SizedBox(width: 6), TkHeadButton(icon: 'b-plus', label: 'Add a row', primary: true, onTap: () => _open(null))],
       ],
-    );
-  }
+    ),
+    children: [
+      // The table's own description, one grey line (the head's ⋯ is its
+      // More: Export, Import, Delete).
+      if (_str(widget.table['description']).isNotEmpty) TkQuiet(_str(widget.table['description'])),
+      if (isKept(widget.table))
+        TkLocked('Rows are added by Taskiem and cannot be changed or deleted. Corrections are new rows.${_own ? ' $keptOwnNote' : ''}', title: 'Kept by Taskiem', loud: true),
+      if (_said.isNotEmpty) TkSaid([_said]),
+      if (_error != null) TkErrorBox(_error!),
+      TableRows(auth: widget.auth, table: widget.table, canEdit: _edit, shop: _shop, onOpen: _open, reads: _reads, cards: true),
+    ],
+  );
 }
 
 /// Picks a CSV from the phone's files (a test stands in for it).
@@ -1084,86 +1164,77 @@ class _ImportForm extends StatefulWidget {
   State<_ImportForm> createState() => _ImportFormState();
 }
 
-class _ImportFormState extends State<_ImportForm> {
+class _ImportFormState extends State<_ImportForm> with TkSending {
   late final List<String> _header = csvHeader(utf8.decode(widget.file.bytes, allowMalformed: true));
   final Map<String, String> _mapping = {};
-  bool _busy = false;
-  String? _error;
 
   List<Map<String, dynamic>> get _cols => _maps(widget.table['columns']);
 
+  Future<void> _import() => sending(() async {
+    final out =
+        (await widget.auth.transport.upload(
+          '/v1/tables/${Uri.encodeComponent(_str(widget.table['id']))}/import',
+          bytes: widget.file.bytes,
+          filename: widget.file.name,
+          type: 'text/csv',
+          fields: {if (_mapping.isNotEmpty) 'mapping': jsonEncode(_mapping)},
+        ) as Map?)?.cast<String, dynamic>() ??
+        const {};
+    final n = (out['imported'] as num?)?.toInt();
+    return n == null ? 'Imported.' : 'Imported $n ${n == 1 ? 'row' : 'rows'}.';
+  });
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final problem = importError(_header, _cols, _mapping);
     final unmatched = matchHeaders(_header, _cols).unmatched;
     String named(String c) => _cols.where((x) => x['name'] == c).map((x) => _str(x['title']).isEmpty ? c : _str(x['title'])).firstOrNull ?? c;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final wrong = error ?? problem;
+    return TkFormSheet(
+      title: 'Import ${widget.file.name}',
+      crumb: _str(widget.table['title']).isNotEmpty ? _str(widget.table['title']) : _str(widget.table['name']),
+      sub: 'A header row naming the columns, in any case; up to 5,000 rows.',
+      fit: true,
+      action: busy ? 'Importing…' : 'Import',
+      onAction: busy || problem != null ? null : () => unawaited(_import()),
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        Text('A header row naming the columns, in any case; up to 5,000 rows.', style: tkHint(t)),
-        for (final h in unmatched)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: TkKitField(
-              field: false,
-              label: '“$h” goes in',
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TkSmallButton(
-                  label: !_mapping.containsKey(h) ? 'Choose a column…' : (_mapping[h]!.isEmpty ? 'Leave it out' : named(_mapping[h]!)),
-                  semantics: '“$h” goes in: ${!_mapping.containsKey(h) ? 'none chosen' : (_mapping[h]!.isEmpty ? 'left out' : named(_mapping[h]!))}',
-                  onPressed: () async {
-                    final v = await showTkModalChoices(
-                      context,
-                      title: '“$h” goes in',
-                      value: _mapping[h],
-                      choices: [('', 'Leave it out'), for (final c in _cols) (_str(c['name']), named(_str(c['name'])))],
-                    );
-                    if (v != null) setState(() => _mapping[h] = v);
-                  },
+        if (unmatched.isNotEmpty) ...[
+          const SizedBox.shrink(),
+          TkFormGroup(
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  unmatched.length == 1 ? 'One name in the file matches no column' : '${unmatched.length} names in the file match no column',
+                  style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: TkTheme.tokens(context).muted),
                 ),
               ),
-            ),
+              for (final h in unmatched)
+                TkKitField(
+                  field: false,
+                  label: '“$h” goes in',
+                  child: TkPickBox(
+                    label: '“$h” goes in: ${!_mapping.containsKey(h) ? 'none chosen' : (_mapping[h]!.isEmpty ? 'left out' : named(_mapping[h]!))}',
+                    shown: !_mapping.containsKey(h) ? 'Choose a column, or leave it out' : (_mapping[h]!.isEmpty ? 'Leave it out' : named(_mapping[h]!)),
+                    empty: !_mapping.containsKey(h),
+                    onTap: () async {
+                      final v = await showTkPick(
+                        context,
+                        title: '“$h” goes in',
+                        value: _mapping[h],
+                        choices: [('', 'Leave it out', ''), for (final c in _cols) (_str(c['name']), named(_str(c['name'])), '')],
+                      );
+                      if (v != null && mounted) setState(() => _mapping[h] = v);
+                    },
+                  ),
+                ),
+            ],
           ),
-        if (problem != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(problem, style: tkText(size: 13, weight: 600, color: t.danger)),
-          ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            TkButton(
-              label: 'Import',
-              primary: true,
-              enabled: !_busy && problem == null,
-              onPressed: () async {
-                setState(() => (_busy = true, _error = null));
-                try {
-                  final out =
-                      (await widget.auth.transport.upload(
-                        '/v1/tables/${Uri.encodeComponent(_str(widget.table['id']))}/import',
-                        bytes: widget.file.bytes,
-                        filename: widget.file.name,
-                        type: 'text/csv',
-                        fields: {if (_mapping.isNotEmpty) 'mapping': jsonEncode(_mapping)},
-                      ) as Map?)?.cast<String, dynamic>() ??
-                      const {};
-                  final n = (out['imported'] as num?)?.toInt();
-                  if (context.mounted) Navigator.of(context).pop(n == null ? 'Imported.' : 'Imported $n ${n == 1 ? 'row' : 'rows'}.');
-                } on Object catch (e) {
-                  if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-                }
-              },
-            ),
-            TkButton(label: 'Cancel', onPressed: () => Navigator.of(context).pop()),
-          ],
-        ),
+        ],
+        if (wrong != null) TkErrorBox(wrong),
       ],
     );
   }
@@ -1179,10 +1250,8 @@ class _DeleteTable extends StatefulWidget {
   State<_DeleteTable> createState() => _DeleteTableState();
 }
 
-class _DeleteTableState extends State<_DeleteTable> {
+class _DeleteTableState extends State<_DeleteTable> with TkSending {
   final _typed = TextEditingController();
-  bool _busy = false;
-  String? _error;
 
   @override
   void initState() {
@@ -1196,43 +1265,41 @@ class _DeleteTableState extends State<_DeleteTable> {
     super.dispose();
   }
 
+  Future<void> _delete() => sending(() async {
+    await widget.auth.transport.send('DELETE', '/v1/tables/${Uri.encodeComponent(_str(widget.table['id']))}', body: {'confirm': _str(widget.table['name'])});
+    return true;
+  });
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final name = _str(widget.table['name']);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final title = _str(widget.table['title']).isNotEmpty ? _str(widget.table['title']) : name;
+    final n = widget.table['row_count'] as num?;
+    return TkMiddleSheet(
+      icon: 'b-trash',
+      face: const TkSureIcon('b-trash', danger: true),
+      title: 'Delete $title?',
+      line: '${n == null || n == 0 ? 'Every row goes with it.' : (n == 1 ? 'Its one row goes with it.' : 'Its ${numberWords(n)} rows go with it.')} There is no undo.',
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TkCta(label: busy ? 'Deleting…' : 'Delete table', danger: true, onTap: busy || _typed.text != name ? null : () => unawaited(_delete())),
+          const SizedBox(height: 6),
+          TkGhostButton(label: 'Keep it', onTap: () => Navigator.of(context).pop(false)),
+        ],
+      ),
       children: [
-        Text('This deletes the table $name and every row. There is no undo. Type $name to confirm.', style: tkText(size: 15, color: t.text)),
-        const SizedBox(height: 10),
-        TkKitField(
-          label: 'Name',
-          child: TkTextBox(controller: _typed, plain: true),
-        ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        const SizedBox(height: 20),
+        TkFormGroup(
           children: [
-            TkButton(
-              label: 'Delete',
-              primary: true,
-              enabled: !_busy && _typed.text == name,
-              onPressed: () async {
-                setState(() => (_busy = true, _error = null));
-                try {
-                  await widget.auth.transport.send('DELETE', '/v1/tables/${Uri.encodeComponent(_str(widget.table['id']))}', body: {'confirm': name});
-                  if (context.mounted) Navigator.of(context).pop(true);
-                } on Object catch (e) {
-                  if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-                }
-              },
+            TkKitField(
+              label: 'Type $name to confirm',
+              child: TkTextBox(controller: _typed, plain: true),
             ),
-            TkButton(label: 'Cancel', onPressed: () => Navigator.of(context).pop(false)),
           ],
         ),
+        if (error case final e?) TkErrorBox(e),
       ],
     );
   }

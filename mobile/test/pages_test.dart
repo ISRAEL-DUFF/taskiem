@@ -19,6 +19,7 @@ import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/route.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/pages_page.dart';
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -594,7 +595,8 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PageScreen(auth: api.auth(), name: 'deliveries', backLabel: 'Back to Pages')));
     await settle(t);
     expect(find.text('New delivery'), findsOneWidget);
-    expect(find.text('Pay riders: Only owners can use Pay riders.'), findsOneWidget);
+    expect(find.text('Pay riders'), findsOneWidget);
+    expect(find.text('Only owners can use Pay riders.'), findsOneWidget);
     expect(find.text('Worked out 3 minutes ago'), findsOneWidget);
     expect(find.text('Waiting for an owner'), findsOneWidget);
     await looks(t, 'page-buttons');
@@ -763,7 +765,7 @@ void main() {
       'max_pinned': 5,
       'max_pages': 10,
     };
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Orders', children: [PlacedPages(auth: api.auth(), areas: const ['orders', 'storefront'])])));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkOpen(child: TkPageScreen(title: 'Orders', children: [PlacedPages(auth: api.auth(), areas: const ['orders', 'storefront'])]))));
     await settle(t);
     expect(find.text('Your pages'), findsOneWidget);
     expect(find.text('Orders today'), findsOneWidget);

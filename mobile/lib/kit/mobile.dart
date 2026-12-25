@@ -1746,8 +1746,11 @@ class TkSkeleton extends StatelessWidget {
 /// screens"): the sheet's title large, what it is about over it, the form
 /// on the ground, and its buttons at the foot: the main one last, wide.
 class TkFormSheet extends StatelessWidget {
-  const TkFormSheet({super.key, required this.title, this.at = '', this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.wrong, this.danger = false, this.fit = false, this.sub, this.secondUnder = false, this.lead, this.third, this.onThird});
+  const TkFormSheet({super.key, required this.title, this.at = '', this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.wrong, this.danger = false, this.fit = false, this.sub, this.secondUnder = false, this.lead, this.third, this.onThird, this.footUnder = ''});
   final String title;
+
+  /// A quiet line under the button (Ready to use at once).
+  final String footUnder;
 
   /// The name a thing is called up by, green before [sub] ([TkSheet.at]).
   final String at;
@@ -1847,7 +1850,18 @@ class TkFormSheet extends StatelessWidget {
     ),
   );
 
-  Widget _withFoot(BuildContext context, Widget buttons) {
+  Widget _withFoot(BuildContext context, Widget buttons) => footUnder.isEmpty
+      ? _overFoot(context, buttons)
+      : Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _overFoot(context, buttons),
+            Padding(padding: const EdgeInsets.fromLTRB(4, 13, 4, 2), child: Text(footUnder, textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted))),
+          ],
+        );
+
+  Widget _overFoot(BuildContext context, Widget buttons) {
     if (wrong != null) {
       return Column(
         mainAxisSize: MainAxisSize.min,

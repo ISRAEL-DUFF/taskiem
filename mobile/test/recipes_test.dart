@@ -24,7 +24,7 @@ import 'support.dart' show loadFonts;
 
 const _json = {'content-type': 'application/json; charset=utf-8'};
 
-Map<String, dynamic> _recipe(String id, String title, String command, String care, String answer, {String? companion, List<Map<String, dynamic>> params = const []}) => {
+Map<String, dynamic> _recipe(String id, String title, String command, String care, String answer, {String? companion, String icon = 'search', List<Map<String, dynamic>> params = const []}) => {
   'id': id,
   'title': title,
   'summary': 's',
@@ -41,15 +41,15 @@ Map<String, dynamic> _recipe(String id, String title, String command, String car
   ],
   'steps': <Object>[],
   'available': true,
-  'tool': {'name': title.split(' from').first, 'about': 'Finds a row of your table and shows it', 'for': 'members', 'icon': 'search', 'answer': answer, 'command': command, 'care': care, 'companion': ?companion},
+  'tool': {'name': title.split(' from').first, 'about': 'Finds a row of your table and shows it', 'for': 'members', 'icon': icon, 'answer': answer, 'command': command, 'care': care, 'companion': ?companion},
 };
 
 final _list = {
   'templates': [
     _recipe('tool-look-up', 'Look something up from the chat', 'find-customer', 'answers', 'card'),
-    _recipe('tool-add-a-record', 'Add a record from the chat', 'add-sale', 'yes', 'text'),
-    _recipe('tool-daily-report', 'A daily report with a button to the list', 'sales-today', 'answers', 'list', companion: 'Daily report'),
-    _recipe('tool-call-a-system', 'Ask another system from the chat', 'check-order', 'answers', 'card', params: [
+    _recipe('tool-add-a-record', 'Add a record from the chat', 'add-sale', 'yes', 'text', icon: 'list'),
+    _recipe('tool-daily-report', 'A daily report with a button to the list', 'sales-today', 'answers', 'list', icon: 'chart', companion: 'Daily report'),
+    _recipe('tool-call-a-system', 'Ask another system from the chat', 'check-order', 'answers', 'card', icon: 'server', params: [
       {'name': 'address', 'type': 'string', 'title': 'Web address', 'description': 'The address it reads, starting with https.', 'required': true, 'example': 'https://api.example.com/orders'},
     ]),
   ],
@@ -149,7 +149,6 @@ void main() {
     // Who can use it, shown and changeable (review M6, 4).
     expect(find.text('Who can use it'), findsOneWidget);
     expect(find.text('owner, manager'), findsOneWidget);
-    expect(find.text('Says back a card', findRichText: true), findsNothing);
     expect(find.textContaining('Says back a card'), findsOneWidget);
     await looks(t, 'recipes-add');
     await t.enterText(find.byType(EditableText).first, '/Find Customer');
@@ -157,7 +156,7 @@ void main() {
     await settle(t);
     expect((api.sent.single['params'] as Map)['command'], 'find-customer');
     expect((api.sent.single['params'] as Map)['roles'], ['owner', 'manager']);
-    expect(find.text('Look something up: saved as a draft'), findsOneWidget);
+    expect(find.text('Look something up is saved as a draft'), findsOneWidget);
     expect(find.textContaining('is taken'), findsNothing);
     // The toast has gone by the time the page is pictured.
     await t.pump(const Duration(seconds: 6));
@@ -185,6 +184,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: RecipesPage(auth: api.auth(permissions: const []))));
     await settle(t);
     expect(find.text('Adding a tool needs a builder'), findsOneWidget);
+    await looks(t, 'recipes-locked');
     await t.tap(find.text('Look something up from the chat'));
     await settle(t);
     expect(find.text('The word to type in the chat'), findsNothing);
