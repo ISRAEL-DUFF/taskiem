@@ -44,6 +44,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'made_tools_stub.dart';
 import 'support.dart';
+import 'topics_stub.dart';
 
 /// How much may differ: under 1% of the screen.
 const allowed = 0.01;
@@ -269,7 +270,8 @@ final screens = <String, Screen>{
     },
     drive: _loaded,
   ),
-  // The tools panel over Taskiem's conversation (M5), and a tool's sheet.
+  // The Tools tray under Taskiem's conversation, its topics, a topic's
+  // choices, and a tool's sheet.
   'chat-tools': (
     build: () {
       final f = Fixture('chat-tools');
@@ -279,6 +281,16 @@ final screens = <String, Screen>{
     drive: (t) async {
       await _loaded(t);
       await t.tap(find.bySemanticsLabel('Open tools'));
+      await _loaded(t);
+    },
+  ),
+  'chat-tools-ask': (build: _made, drive: (t) => _askOpen(t, null)),
+  'chat-tools-topic': (build: _made, drive: (t) => _askOpen(t, 'Riders')),
+  'chat-tools-find': (
+    build: _made,
+    drive: (t) async {
+      await _loaded(t);
+      await t.enterText(find.bySemanticsLabel('Message to Taskiem'), '/s');
       await _loaded(t);
     },
   ),
@@ -296,7 +308,7 @@ final screens = <String, Screen>{
       await _loaded(t);
     },
   ),
-  // Your tools (made tools M1): their tiles after the built-in ones, a
+  // Your tools (made tools M1): the tray's tab Yours, a
   // tool's sheet and its Yes, its card and a list answered, every row.
   'made-tools': (build: _made, drive: (t) => _madeOpen(t, null)),
   'made-tool-sheet': (build: _made, drive: (t) => _madeOpen(t, 'Log an expense')),
@@ -732,20 +744,44 @@ Future<void> _contact(WidgetTester t) async {
 Widget _made() {
   final f = Fixture('chat-tools');
   final server = MadeServer();
-  final chats = ChatsData(f.auth(also: server.call), now: () => f.at)..load();
+  final chats = ChatsData(
+    f.auth(
+      also: (req) async => req.url.path == '/v1/chat/actions'
+          ? http.Response(jsonEncode(topicsAnswer), 200, headers: {'content-type': 'application/json; charset=utf-8'})
+          : server.call(req),
+    ),
+    now: () => f.at,
+  )..load();
   return TaskiemScreen(data: TaskiemData(chats, follow: false));
 }
 
-/// The tools panel opened, and a tile of Your tools pressed.
+/// The Tools tray opened at Yours, and a tile of it pressed.
 Future<void> _madeOpen(WidgetTester t, String? tool) async {
   await _loaded(t);
   await t.tap(find.bySemanticsLabel('Open tools'));
+  await _loaded(t);
+  // Their own tab of the tray.
+  await t.tap(find.bySemanticsLabel('Yours'));
   await _loaded(t);
   if (tool == null) return;
   final tile = find.bySemanticsLabel(RegExp('^$tool, '));
   await t.ensureVisible(tile);
   await t.pumpAndSettle();
   await t.tap(tile);
+  await _loaded(t);
+}
+
+/// The Tools tray opened at Ask Taskiem, and a topic of it pressed.
+Future<void> _askOpen(WidgetTester t, String? topic) async {
+  await _loaded(t);
+  await t.tap(find.bySemanticsLabel('Open tools'));
+  await _loaded(t);
+  await t.tap(find.bySemanticsLabel('Ask Taskiem').last);
+  await _loaded(t);
+  if (topic == null) return;
+  await t.ensureVisible(find.text(topic));
+  await t.pumpAndSettle();
+  await t.tap(find.text(topic));
   await _loaded(t);
 }
 

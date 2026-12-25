@@ -17,31 +17,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
 import 'support.dart';
-
-Map<String, dynamic> _act(String id, String title, String icon) => {'id': id, 'title': title, 'line': 'Its line', 'icon': icon, 'does': 'shows', 'opens': 'answer'};
-Map<String, dynamic> _topic(String id, String name, String icon, [List<Map<String, dynamic>>? actions]) =>
-    {'id': id, 'name': name, 'icon': icon, 'color': 'teal', 'actions': actions ?? [_act('$id.a', name, icon)]};
-
-final _catalogue = {
-  'topics': [
-    _topic('sales', 'Sales', 'sell'),
-    _topic('riders', 'Riders', 'rider', [
-      _act('riders.list', 'Your riders, and who’s free', 'rider'),
-      _act('riders.add', 'Add a rider', 'rider'),
-      _act('riders.give', 'Give an order to a rider', 'rider'),
-      _act('riders.today', 'Today’s deliveries', 'rider'),
-      _act('riders.back', 'Take an order back', 'rider'),
-      _act('riders.auto', 'Offer every order to riders', 'rider'),
-    ]),
-    _topic('stock', 'Stock', 'stock'),
-    _topic('orders', 'Orders', 'orders'),
-    _topic('money', 'Money', 'money'),
-    _topic('owe', 'Who owes you', 'customers'),
-    _topic('staff', 'Staff and tasks', 'tasks'),
-    _topic('auto', 'Automations', 'workflows'),
-    _topic('saved', 'Saved things', 'saved'),
-  ],
-};
+import 'topics_stub.dart';
 
 void main() {
   setUpAll(loadFonts);
@@ -70,7 +46,7 @@ void main() {
     final chats = ChatsData(
       f.auth(
         also: (req) async {
-          if (req.url.path == '/v1/chat/actions') return topics ? http.Response(jsonEncode(_catalogue), 200, headers: json) : http.Response('{}', 500, headers: json);
+          if (req.url.path == '/v1/chat/actions') return topics ? http.Response(jsonEncode(topicsAnswer), 200, headers: json) : http.Response('{}', 500, headers: json);
           if (req.url.path == '/v1/customers/chat-link') return http.Response(jsonEncode({'url': 'https://taskiem.com/c/ada'}), 200, headers: json);
           if (req.method == 'POST' && req.url.path == '/v1/taskiem-chat') {
             said.add(req.body);
