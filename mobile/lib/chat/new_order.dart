@@ -1092,6 +1092,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
           children: [
             if (delivery) ...[
               TkKitField(
+                key: const ValueKey('address'),
                 label: 'Deliver to',
                 child: TkTextBox(
                   controller: _address,
@@ -1104,13 +1105,16 @@ class _NewOrderPageState extends State<NewOrderPage> {
                 ),
               ),
               TkKitField(
+                key: const ValueKey('fee'),
                 label: 'Delivery fee',
                 error: feeBad ? 'Enter an amount, like 1500.' : null,
                 child: TkTextBox(controller: _fee, money: true, prefix: '₦', hint: '0'),
               ),
             ],
             // The note goes to the customer with the order: said so.
-            TkKitField(label: 'Note to them', hint: 'Sent to them with the order', child: TkTextBox(controller: _note, lines: 2, max: 500, grip: false, hint: 'Friday morning, please')),
+            // Keyed, as the two above: they come and go with Delivery, and a
+            // note being typed or spoken must stay the note's.
+            TkKitField(key: const ValueKey('note'), label: 'Note to them', hint: 'Sent to them with the order', child: TkTextBox(controller: _note, lines: 2, max: 500, grip: false, hint: 'Friday morning, please')),
           ],
         ),
       ],

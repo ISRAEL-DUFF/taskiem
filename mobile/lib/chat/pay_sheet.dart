@@ -306,10 +306,11 @@ Future<String?> pickPayBank(
   bool forNumber = true,
   String? number,
   Future<Map<String, PayNameCheckResponseBanksItem>> Function()? likely,
+  String backLabel = 'Back to Send money',
 }) {
   final hasLikely = forNumber && list.any((b) => b.likely == true);
   return Navigator.of(context).push<String>(
-    TkRoute<String>(pageBuilder: (_, _, _) => PayBankPage(banks: list, value: value, likelyFirst: hasLikely, number: number, likely: likely)),
+    TkRoute<String>(pageBuilder: (_, _, _) => PayBankPage(banks: list, value: value, likelyFirst: hasLikely, number: number, likely: likely, backLabel: backLabel)),
   );
 }
 

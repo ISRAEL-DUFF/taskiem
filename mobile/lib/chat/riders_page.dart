@@ -1043,7 +1043,7 @@ class _BankState extends State<_Bank> with TkSending {
   }
 
   Future<void> _pickBank(List<({String code, String name})> banks) async {
-    final v = await pickPayBank(context, [for (final b in banks) ListPayBanksResponseBanksItem(code: b.code, name: b.name)], value: _nameOf(_code), forNumber: false);
+    final v = await pickPayBank(context, [for (final b in banks) ListPayBanksResponseBanksItem(code: b.code, name: b.name)], value: _nameOf(_code), forNumber: false, backLabel: 'Back to the bank account');
     if (v != null && mounted) setState(() => _code = banks.firstWhere((b) => b.name == v).code);
   }
 

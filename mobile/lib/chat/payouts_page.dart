@@ -375,7 +375,7 @@ class _PayoutsPageState extends State<PayoutsPage> {
       hero: held.isEmpty ? null : Builder(builder: (_) => _top(held)),
       children: [
         if (wrong != null)
-          bare ? TkNotLoaded('Your payouts could not be read', key: const ValueKey('payouts-error'), why: wrong, onTry: _load) : TkWrong(key: const ValueKey('payouts-error'), wrong),
+          bare && _error != null ? TkNotLoaded('Your payouts could not be read', key: const ValueKey('payouts-error'), why: wrong, onTry: _load) : TkWrong(key: const ValueKey('payouts-error'), wrong),
         if (a == null && _error == null) const TkLoading(rows: 4, label: 'Loading the payouts…'),
         if (notes.isNotEmpty) Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final (i, n) in notes.indexed) ...[if (i > 0) const SizedBox(height: 14), n]]),
         // One company: all of it is said on the green.
@@ -401,7 +401,7 @@ class _PayoutsPageState extends State<PayoutsPage> {
               const TkQuiet('Sales on these terminals do not wait for a payout: each one goes straight into your account with the company.'),
             ],
           ),
-        if (a != null && _daysIn && _list.isEmpty && !(_days.isNotEmpty && sources.isEmpty) && !(bare && wrong != null))
+        if (a != null && _daysIn && _list.isEmpty && !(_days.isNotEmpty && sources.isEmpty) && !(bare && _error != null))
           sources.isEmpty
               ? const TkEmpty(mark: 'b-bank', ring: true, title: 'No payouts to show', line: 'Connect Paystack, Flutterwave, Moniepoint or OPay on the web, and what each one paid you shows here.')
               : const TkEmpty(mark: 'b-bank', ring: true, title: 'No payouts yet', line: 'Each one shows here when it is made.'),

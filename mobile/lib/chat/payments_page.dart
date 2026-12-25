@@ -290,7 +290,14 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
                   ),
             children: [for (final b in _batches) _batchRow(b)],
           ),
-        if (rest.isNotEmpty) TkSection(title: 'Sent', children: [for (final p in rest) _row(p)]),
+        // Sent, only when they were: some may wait for an OK, or not have gone.
+        if (rest.isNotEmpty)
+          TkSection(
+            title: _filter.isNotEmpty
+                ? paymentFilters.firstWhere((f) => f.$1 == _filter).$2
+                : rest.any((p) => const {'waiting_ok', 'failed', 'rejected', 'cancelled'}.contains(p.status))
+                ? (toConfirm.isEmpty && _batches.isEmpty ? null : 'Other payments')
+                : 'Sent', children: [for (final p in rest) _row(p)]),
         // Once the list is known, so nothing under a finger moves; not under
         // a list narrowed to one kind, which is looked at for itself.
         if (_filter.isEmpty && (list != null || _error != null))

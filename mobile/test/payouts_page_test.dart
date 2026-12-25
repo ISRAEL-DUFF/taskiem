@@ -290,6 +290,25 @@ void main() {
     await looks(t, 'payouts-none');
   });
 
+  testWidgets('no payouts, and the terminals could not be read: both said, the payouts not called unread', (t) async {
+    http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+    final auth = Fixture('chats').auth(
+      also: (req) async => switch (req.url.path) {
+        payoutsPath => ok({'settlements': <Object>[], 'more': false, 'held': <Object>[], 'sources': <Object>[]}),
+        '/v1/money/terminal-days' => http.Response(jsonEncode({'error': 'The server is busy. Try again.'}), 503, headers: {'content-type': 'application/json'}),
+        _ => null,
+      },
+    );
+    t.view.physicalSize = const Size(390, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayoutsPage(auth: auth, now: () => _now)));
+    await settle(t);
+    expect(find.text('Your payouts could not be read'), findsNothing);
+    expect(find.byKey(const ValueKey('payouts-error')), findsOneWidget);
+    expect(find.text('No payouts to show'), findsOneWidget);
+  });
+
   testWidgets('large text', (t) async {
     await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: PayoutsPage(auth: answer(), now: () => _now)), drive: settle);
     await expectLargeText(t, TaskiemApp(key: UniqueKey(), mode: TkMode.light, home: PayoutPage(auth: answer(), id: '24', now: () => _now)), drive: settle);

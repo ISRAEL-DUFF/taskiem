@@ -846,6 +846,21 @@ void main() {
     expect(find.text('The order is kept in Mama Tunde’s chat'), findsNothing);
   });
 
+  testWidgets('a note being typed stays the note’s when Delivery is chosen', (t) async {
+    await openOrder(t);
+    await tap(t, find.text('They pick it up'));
+    Finder box(String label) => find.descendant(of: find.widgetWithText(TkKitField, label), matching: find.byType(EditableText));
+    await t.scrollUntilVisible(find.text('Note to them'), 200, scrollable: find.byType(Scrollable).first);
+    await t.showKeyboard(box('Note to them'));
+    await settle(t);
+    expect(t.widget<EditableText>(box('Note to them')).focusNode.hasFocus, isTrue);
+    final note = t.state(box('Note to them'));
+    await tap(t, find.text('Delivery'));
+    expect(find.text('Deliver to'), findsOneWidget);
+    expect(t.state(box('Note to them')), same(note), reason: 'the same box, with its keyboard and its voice');
+    expect(t.widget<EditableText>(box('Deliver to')).focusNode.hasFocus, isFalse);
+  });
+
   testWidgets('the note goes to them: labelled so', (t) async {
     await openOrder(t);
     await t.scrollUntilVisible(find.text('Note to them'), 200, scrollable: find.byType(Scrollable).first);

@@ -798,6 +798,10 @@ void main() {
     await t.tap(find.text('Paid').first);
     await settle(t);
     expect(api.calls.lastWhere((c) => c.url.path == '/v1/payments').url.queryParameters['status'], 'paid');
+    // The rows under the filter's own words, not "Sent", which these may
+    // not have been.
+    expect(find.text('Sent'), findsNothing);
+    expect(find.text('Other payments'), findsNothing);
     expect(find.text('Musa Bello'), findsOneWidget);
     expect(find.text('Adebayo Musa'), findsNothing);
     await t.ensureVisible(find.text('All').first);
