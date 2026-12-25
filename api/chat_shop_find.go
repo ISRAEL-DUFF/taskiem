@@ -193,8 +193,11 @@ func saidNaira(kobo int64) string {
 // closeWords closes the shop, till a day when one is said, or opens it.
 func (s *Server) closeWords(c *chat, n shopSaid) namedOut {
 	out := namedOut{Kind: "waiting", Action: "page.shut"}
-	now := time.Now().In(storefront.Lagos)
+	now := s.chatNow(c).In(storefront.Lagos)
 	switch {
+	case n.Later != "":
+		// The page closes from now, never by itself on a later day.
+		out.Tell = c.t("wa.own.close_later", "day", daySaid(n.Later))
 	case n.On:
 		out.Cmd = "open shop"
 	case n.Days > 0:
@@ -293,9 +296,18 @@ func (s *Server) productList(ctx context.Context, c *chat) ([]storefront.Item, e
 	return items, nil
 }
 
+// shSoMany is how many of a thing, before its name.
+var shSoMany = regexp.MustCompile(`^(\d[\d,]*)\s+(\p{L}.*)$`)
+
 func (s *Server) productWords(ctx context.Context, c *chat, n shopSaid) (namedOut, bool, error) {
 	no := namedOut{}
 	name := whatsapp.SafeText(n.Item)
+	if n.Item == "" && n.Do == saidAdd {
+		return namedOut{
+			Action: "products.add",
+			Tell:   c.t("wa.own.one_add"),
+		}, true, nil
+	}
 	if n.Item == "" {
 		return namedOut{
 			Action: "products.price",
@@ -311,6 +323,12 @@ func (s *Server) productWords(ctx context.Context, c *chat, n shopSaid) (namedOu
 	exact := len(match) > 0 && matchKey(match[0].Name) == matchKey(n.Item)
 	if n.Do == saidSells {
 		n.Do = saidAdd
+	}
+	if m := shSoMany.FindStringSubmatch(n.Item); n.Do == saidAdd && n.Kobo == 0 && !exact && m != nil {
+		// "Add 20 Indomie to the shop": 20 more of what there is.
+		if of := matchItems(items, m[2]); len(of) > 0 && matchKey(of[0].Name) == matchKey(m[2]) {
+			return namedOut{Cmd: "add " + m[1] + " " + of[0].Name, Kind: "waiting", Action: "stock.add"}, true, nil
+		}
 	}
 	switch n.Do {
 	case saidAdd:
@@ -895,4 +913,15 @@ func (s *Server) waShopSaidCommand(ctx context.Context, c *chat, text, cmd strin
 		return s.waWhatIOwe(ctx, c, m[1])
 	}
 	return false, nil
+}
+
+// daySaid is a day as said, a weekday with its capital ("next Friday").
+func daySaid(s string) string {
+	w := strings.Fields(s)
+	for i := range w {
+		if strings.HasSuffix(w[i], "day") && w[i] != "today" {
+			w[i] = strings.ToUpper(w[i][:1]) + w[i][1:]
+		}
+	}
+	return whatsapp.SafeText(strings.Join(w, " "))
 }

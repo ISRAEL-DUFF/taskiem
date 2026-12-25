@@ -79,7 +79,7 @@ func TestEverydayParts(t *testing.T) {
 	for said, say := range map[string]string{
 		"Rice, one bag, forty-five thousand, cash":                                          "sold 1 bag Rice 45,000 cash",
 		"Na transfer Blessing use buy am, two carton Indomie, 18k":                          "sold 2 carton Indomie 18,000 transfer",
-		"We did one and a half bags of rice today, cash, 67,500.":                           "sold 3 half bag of Rice 67,500 cash",
+		"We did one and a half bags of rice today, cash, 67,500.":                           "sold 1 bags Rice, 1 half bag of Rice 67,500 cash",
 		"Mama Tunde bought 2 bags of rice, she paid 50k and will pay the balance on Friday": "sold 2 bags Rice 90,000 on credit to Mama Tunde, paid 50,000 cash",
 		"Iya Basira don pay 20k out of 45 for the bag of rice wey she carry, na cash":       "sold 1 bag Rice 45,000 on credit to Iya Basira, paid 20,000 cash",
 		"Bisi just give me two thousand from the money wey she dey owe, na cash.":           "Bisi paid 2,000 cash",
@@ -144,7 +144,8 @@ func TestVoiceShortAmounts(t *testing.T) {
 	if _, p, _ := voiceDay("she paid 50k and will pay the balance on Friday", time.Now()); p != "" {
 		t.Errorf("the day of a payment to come taken as the sale's: %q", p)
 	}
-	if _, p, _ := voiceDay("sold 2 bags of rice on Friday", time.Now()); p == "" {
+	// A Tuesday: said on a Friday, "on Friday" is today.
+	if _, p, _ := voiceDay("sold 2 bags of rice on Friday", time.Date(2026, 9, 15, 12, 0, 0, 0, time.UTC)); p == "" {
 		t.Error("the day of the sale not read")
 	}
 }

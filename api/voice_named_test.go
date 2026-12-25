@@ -463,6 +463,11 @@ func TestVoiceNamedBookings(t *testing.T) {
 	wantCame(t, v, "waiting", bisi, "Bisi", day.Format("Mon 2 Jan")+", 15:00")
 	wantCame(t, g.say(t, "bookings on "+day.Format("Monday")), "answered", bisi)
 	wantCame(t, g.say(t, "Bisi didn't show up"), "unsorted", "Bisi", "last 3 days")
+	wantCame(t, g.say(t, "move Bisi from 10am to 3pm"), "waiting", bisi, "15:00")
+	wantCame(t, g.say(t, "move Bisi's 10am booking to 4pm"), "waiting", bisi, "16:00")
+	// Not hers of today: never the one three days on.
+	wantCame(t, g.say(t, "Bisi is not coming today"), "unsorted", "no booking for today", bisi)
+	wantCame(t, g.say(t, "Bisi is not coming on "+day.Format("Monday")), "waiting", "Cancel booking "+bisi)
 
 	v = g.say(t, "cancel Bisi's booking")
 	wantCame(t, v, "waiting", "Cancel booking "+bisi)

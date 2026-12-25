@@ -2418,6 +2418,14 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// The words kept are the ones read (put right by hand, or heard); the
 	// numbers said in words are read as figures (§9.1).
 	end := voiceEnd{words: j.words}
+	// Taken back in the same breath ("2k, sorry, 3k"): read as put right,
+	// and shown before it is recorded.
+	fixedAs := ""
+	if j.ai == "" && j.follow == nil && !j.yes {
+		if put, as := voiceMeant(j.words); as != "" {
+			j.words, fixedAs = put, as
+		}
+	}
 	if j.follow != nil {
 		end.words, end.follow = j.follow.heard, j.follow
 	}
@@ -2435,6 +2443,12 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		// Yes (or a tap on its question) is to the one shown, never to another the words may be of by now.
 		j.words = j.found
 	}
+	// Paid two ways, or with a discount: more than a sale's record holds.
+	if q, ok := voiceSaleAsks(j.words); ok && !j.answered && !j.yes && j.follow == nil && !j.forwarded && !voiceIsQuestion(j.words) && !voiceNotDone(j.words, "sales.sell") {
+		end.state, end.reason, end.q, end.action = "unsorted", "Check what it comes to", q, "sales.sell"
+		s.voiceFinish(ctx, j, end)
+		return
+	}
 	ch := &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}
 	addr := voiceAddr(j.id)
 	var madeKind string
@@ -2443,7 +2457,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// on is the day the record was said to be of (VT1); zero for today.
 	var on time.Time
 	say := func(text string) (*chat, error) {
-		c := &chat{ch: ch, addr: addr, in: whatsapp.Inbound{Type: "text", Text: text, Forwarded: j.forwarded}, holdSend: hold, ownApp: j.ownApp, on: on, newWho: ctx.Value(voiceNewKey{}) != nil, whoLater: true, said: true, tables: j.aiTried, tapped: j.yes}
+		c := &chat{ch: ch, addr: addr, in: whatsapp.Inbound{Type: "text", Text: text, Forwarded: j.forwarded}, holdSend: hold, ownApp: j.ownApp, on: on, newWho: ctx.Value(voiceNewKey{}) != nil, whoLater: true, said: true, saidAt: j.saidAt, tables: j.aiTried, tapped: j.yes}
 		c.made = func(kind string, id uuid.UUID) { madeKind, madeID = kind, &id }
 		return c, s.converse(ctx, c, j.user)
 	}
@@ -2542,10 +2556,15 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// What the business owes is not in its books of who owes it: never
 	// put down as the other's debt (VT1).
-	if !payGoes && iOwe(j.words) && !voiceIsQuestion(j.words) {
+	between := !payGoes && s.voiceBetween(ctx, j, j.words)
+	if !payGoes && (iOwe(j.words) || between) && !voiceIsQuestion(j.words) {
 		end.action = ""
 		end = s.voiceKeep(ctx, j, end, true)
-		end.line += voiceNotOwed
+		if between {
+			end.line += voiceNotYours
+		} else {
+			end.line += voiceNotOwed
+		}
 		s.voiceFinish(ctx, j, end)
 		return
 	}
@@ -2609,7 +2628,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 				id = yesPrefix + c.data.Ask
 			}
 			in := whatsapp.Inbound{Type: "interactive", Reply: id, Forwarded: j.forwarded}
-			pc := &chat{ch: ch, addr: addr, in: in, holdSend: hold, ownApp: j.ownApp}
+			pc := &chat{ch: ch, addr: addr, in: in, saidAt: j.saidAt, holdSend: hold, ownApp: j.ownApp}
 			pc.made = func(kind string, id uuid.UUID) { madeKind, madeID = kind, &id }
 			c, err = pc, s.converse(ctx, pc, j.user)
 		} else if n, ok := strings.CutPrefix(reply, "t:"); ok {
@@ -2693,7 +2712,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// What a question was answered with is sure; a record half said and
 	// now whole is read as that record.
-	if j.answered && kind == "" && rd.ok && voiceAtOnce[rd.a.ID] {
+	if (j.answered || j.yes) && kind == "" && rd.ok && voiceAtOnce[rd.a.ID] {
 		kind, action, end.action = "at_once", rd.a.ID, rd.a.ID
 		for _, f := range rd.a.Fields {
 			if k, ok := parseKobo(rd.er.Values[f.Key]); ok && f.Kind == "money" {
@@ -2708,6 +2727,22 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if d := c.data.Debt; kind == "at_once" && action == "owe.paid" && voiceConfirming(c) && d != nil {
 		amount = max(amount, d.AmountKobo)
 	}
+	// What the chat is about to record says what it is, whatever the words
+	// were taken for: money already paid out is a record, not a payment to
+	// make, and one to a supplier, which cannot be undone here, waits.
+	if d, ok := voiceDraftOf(c); ok && err == nil && c.state != stateIdle && !payGoes && voiceConfirming(c) {
+		if kind == "pay" {
+			if kind, action = "at_once", d.does; d.does == "buying.pay" || d.does == "buying.got" {
+				kind = "waiting"
+			}
+			end.action, end.payKobo = action, 0
+		} else if (d.does == "buying.pay" || d.does == "buying.got") && (kind == "at_once" || kind == "unsure") {
+			kind, action, end.action = "waiting", d.does, d.does // of the supplier's order, not an expense, nor plain stock in
+		}
+		if kind == "at_once" || kind == "unsure" {
+			amount = max(amount, slices.Max(append(d.kobo, 0)))
+		}
+	}
 	// An invoice spoken of as paid is not one to make: asked first.
 	if kind == "held" && action == "money.invoice" && !j.yes && voiceInvoicePaid.MatchString(j.words) {
 		kind = "waiting"
@@ -2715,11 +2750,11 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// A change to a record, or one repeated, is shown first (VT4); one that
 	// messages a customer is made, never sent, on that tap.
-	yes, shown := j.yes, false
+	yes := j.yes
 	if f := j.follow; f != nil && f.Op != followAnswer {
 		switch {
 		case !yes && (kind == "at_once" || kind == "unsure" || kind == "held"):
-			kind, end.reason, shown = "waiting", "Check it before it is recorded", kind == "at_once"
+			kind, end.reason = "waiting", "Check it before it is recorded"
 			if f.Op != followAgain {
 				end.reason = "Check it before it changes"
 			}
@@ -2732,7 +2767,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if j.ai != "" {
 		switch {
 		case !yes && (kind == "at_once" || kind == "unsure" || kind == "held" && voiceHeldMakes[action]):
-			kind, end.reason, shown = "waiting", "Check it was read right", kind == "at_once"
+			kind, end.reason = "waiting", "Check it was read right"
 		case kind == "held" && voiceHeldMakes[action]:
 			yes = false
 		}
@@ -2740,6 +2775,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// A big figure is not sure (D21): it waits for a tap.
 	if kind == "at_once" && !j.yes {
 		big, atOnce := s.voiceBigFigure(ctx, j.tenant)
+		notSure := ""
+		if voiceConfirming(c) {
+			notSure = s.voiceNotSure(ctx, j, c, voiceDayless(heard, dayPhrase, j.saidAt))
+		}
 		switch {
 		case !atOnce:
 			// Record at once is off (§19): every record waits for a tap.
@@ -2758,13 +2797,20 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		case voiceUnsureOf(heard, j.unsure, rd) != "":
 			kind = "waiting"
 			end.reason = "Not sure I heard “" + voiceUnsureOf(heard, j.unsure, rd) + "” right: check it"
+		case fixedAs != "":
+			kind = "waiting"
+			end.reason = "I took " + fixedAs + ": check it"
+		case notSure != "":
+			// A word of it is not in what it came to (voice_whole.go).
+			kind = "waiting"
+			end.reason = notSure
 		case tapFirst || voiceSaidShort(heard):
 			// Read by its parts, or its amount made out (VT3): shown first.
 			kind = "waiting"
 			end.reason = "Check it was heard right"
 		}
 	}
-	if kind == "waiting" && action == "school.pay" && dayPhrase != "" && !j.yes {
+	if kind == "waiting" && (action == "school.pay" || action == "buying.pay") && dayPhrase != "" && !j.yes {
 		end.reason = "Said of " + dayPhrase + ": it would go under today"
 	}
 	// A total far from the things' own prices ("for 45" of a ₦45,000 bag)
@@ -2785,7 +2831,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	notRead := false
 	// chatSaid is that the chat said why it recorded nothing.
 	chatSaid := false
-	askWho := action == "sales.sell" && c.askWho != "" && (kind == "at_once" || shown || j.yes)
+	askWho := action == "sales.sell" && c.askWho != "" && (kind == "at_once" || j.yes)
 	// The old record goes just as the new one is made in its place.
 	if f := j.follow; f != nil && f.Op == followCorrect && j.yes && !askWho && voiceConfirming(c) && !voiceAsksPerson(c) {
 		if e, ok := s.voiceMakeWay(ctx, &j, end); !ok {
@@ -2796,6 +2842,8 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	switch {
 	case askWho:
 		end.state, end.reason = "unsorted", "Not a customer's name as it was heard"
+	case c.creditTo && c.state == stateIdle:
+		end.state, end.reason = "unsorted", "Who took it on credit?"
 	case c.actedNow && c.state == stateIdle && len(said) > 0 && !notUnderstood():
 		// What the chat says it did, or why it did not: no more claimed.
 		end.state, end.line = "answered", last()
@@ -2824,6 +2872,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		case err != nil:
 			s.Logger.Warn("voice: saying yes", "err", err)
 			end.state, end.reason = "unsorted", "Not finished: check whether it was recorded"
+		case c.refused && madeID == nil:
+			// Not done, and said why: never shown as recorded.
+			end.state, end.reason = "unsorted", last()
+			chatSaid = true
 		case c.state != stateIdle:
 			end.state, end.reason = "unsorted", last()
 		case kind == "pay":
@@ -2916,6 +2968,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		end.madeKind, end.madeID = madeKind, madeID
 	}
 	if end.state == "answered" && kind == "read" {
+		if m := voicePriceAt.FindStringSubmatch(heard); m != nil && action == "stock.one" {
+			// Their price is not Taskiem's to know.
+			end.line = "That is your own price, not " + m[1] + "'s. " + end.line
+		}
 		end.answer = voiceAnswerFrom(action, said)
 	}
 	// A school word's answer opens the page it names, on what it named
@@ -2937,6 +2993,15 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		end.q.text = voiceFirstLine(end.reason)
 	}
 	if end.state == "waiting" {
+		if d, ok := voiceDraftOf(c); ok && err == nil && c.state != stateIdle {
+			// Asked in the figures Yes records, not in those of the words.
+			voiceAskDraft(&end, d)
+			if end.reason == "" || end.reason == "Waiting for your tap" || end.reason == "Check it was heard right" {
+				if why := s.voiceNotSure(ctx, j, c, voiceDayless(heard, dayPhrase, j.saidAt)); why != "" && j.follow == nil && j.ai == "" {
+					end.reason = why
+				}
+			}
+		}
 		if meant > 0 {
 			got := naira(*c.data.Shop.StockChat.Sale.AmountKobo)
 			end.q = voiceQuestion{ask: "confirm", text: got + ", or " + naira(meant) + "?",
@@ -2973,6 +3038,8 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	if askWho {
 		end.q = s.voiceCreditWho(ctx, j, c.askWho, c.askNames)
+	} else if c.creditTo && end.state == "unsorted" {
+		end.q = voiceQuestion{ask: "customer", text: "Who took it on credit?"}
 	}
 	// The chat asked with choices (a bill's company or plan): asked with
 	// taps, each the words said that way (VC1).
@@ -3040,6 +3107,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	s.voiceFinish(ctx, j, end)
 }
 
+// voicePriceAt is a price asked of somewhere else ("how much is rice at
+// Dangote?").
+var voicePriceAt = regexp.MustCompile(`(?i:\bhow\s+much\b|\bprice\b).*\b(?i:at|from|for)\s+(\p{Lu}[\p{L}'’-]*)\W*$`)
+
 // voiceAs are the words a command was read as, its day with them.
 func voiceAs(words, day string) string {
 	if day != "" {
@@ -3094,7 +3165,7 @@ func (s *Server) voiceChatOf(ctx context.Context, j voiceJob, ch chatChannel, ad
 	if i < 0 {
 		return nil, false
 	}
-	c := &chat{ch: ch, addr: addr, p: p, tenant: tenants[i], tenants: tenants, in: whatsapp.Inbound{Type: "text", Text: words}}
+	c := &chat{ch: ch, addr: addr, p: p, tenant: tenants[i], tenants: tenants, saidAt: j.saidAt, in: whatsapp.Inbound{Type: "text", Text: words}}
 	c.lang = s.chooseLang(ctx, tenant, addr, words)
 	return c, true
 }
@@ -3221,7 +3292,7 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 			}
 			// Whole once its one figure is the amount, or answered whole:
 			// what it says is read as said.
-			if whole := bare && len(half.Missing) == 0; !whole && (len(miss) > 0 || !j.answered) {
+			if whole := bare && len(half.Missing) == 0; !whole && (len(miss) > 0 || !j.answered || j.yes) {
 				if kind, id := s.voiceTyped(ctx, c, j.words); kind != "" {
 					return kind, id, 0, voiceReading{}
 				}

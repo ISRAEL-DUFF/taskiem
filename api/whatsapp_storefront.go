@@ -1012,7 +1012,8 @@ func (s *Server) shopItems(ctx context.Context, c *chat) ([]storefront.Item, err
 }
 
 // matchItems finds items by name, case-insensitively: the exact ones,
-// else those the words start, else those containing them.
+// else those the words start, else those with a word they start ("ice" is
+// not rice).
 func matchItems(items []storefront.Item, name string) []storefront.Item {
 	key := matchKey(name)
 	if key == "" {
@@ -1026,7 +1027,7 @@ func matchItems(items []storefront.Item, name string) []storefront.Item {
 			exact = append(exact, it)
 		case strings.HasPrefix(n, key):
 			prefix = append(prefix, it)
-		case strings.Contains(n, key):
+		case strings.Contains(n, " "+key):
 			part = append(part, it)
 		}
 	}
@@ -1366,13 +1367,16 @@ func (s *Server) waShopClose(ctx context.Context, c *chat, rest string) error {
 	switch strings.ToLower(strings.Trim(rest, " .!")) {
 	case "today", "for today":
 		msg = closedToday
-		t := storefront.TomorrowMorning(time.Now())
+		t := storefront.TomorrowMorning(s.chatNow(c))
 		reopen = &t
 	case "", "now":
 		msg = ""
 	default:
 		// "till Monday": it opens by itself then, and the page says so.
-		if said, at, ok := closedUntil(rest, time.Now()); ok {
+		if said, at, ok := closedUntil(rest, s.chatNow(c)); ok {
+			if !at.After(s.staffNow()) {
+				return c.say(ctx, s, c.t("wa.own.till_when")) // tapped once it had passed
+			}
 			msg, reopen = said, &at
 		}
 	}
@@ -1385,9 +1389,15 @@ func (s *Server) waShopClose(ctx context.Context, c *chat, rest string) error {
 	}
 	ask := c.t("wa.shop.confirm_close", "message", whatsapp.SafeText(shown))
 	if reopen != nil {
-		ask += "\n" + c.t("wa.shop.reopens", "time", reopen.Format("Monday 3pm"))
+		ask += "\n" + c.t("wa.shop.reopens", "time", reopensWhen(reopen.In(storefront.Lagos)))
 	}
 	return s.shopAsk(ctx, c, &chatShop{Action: "close", Message: msg, ReopenAt: reopen}, ask)
+}
+
+// reopensWhen is when a closed page opens again, as it is said: the day
+// with its date, and the time to the minute.
+func reopensWhen(at time.Time) string {
+	return at.Format("Monday 2 January, ") + strings.Replace(at.Format("3:04pm"), ":00", "", 1)
 }
 
 func (s *Server) waShopOpen(ctx context.Context, c *chat) error {
@@ -1783,7 +1793,11 @@ func (s *Server) shopChangeItem(ctx context.Context, c *chat) error {
 	} else if err := s.SyncStorefront(ctx, c.tenant.ID); err != nil {
 		s.Logger.Warn("chat: refreshing the catalogue", "tenant", c.tenant.ID, "err", err)
 	}
-	return c.say(ctx, s, c.t("wa.shop.changed", "name", whatsapp.SafeText(sh.Name))+" "+s.shopPublishedNote(c, sf))
+	note := s.shopPublishedNote(c, sf)
+	if sh.Action == "hide" && sf.PublishedVersion > 0 {
+		note = c.t("wa.shop.hidden_now")
+	}
+	return c.say(ctx, s, c.t("wa.shop.changed", "name", whatsapp.SafeText(sh.Name))+" "+note)
 }
 
 func (s *Server) shopAddService(ctx context.Context, c *chat) error {
@@ -1934,7 +1948,7 @@ func (s *Server) shopCloseOpen(ctx context.Context, c *chat, action, message str
 	case err != nil:
 		return err
 	case action == "close" && reopen != nil:
-		return c.say(ctx, s, c.t("wa.shop.closed")+" "+c.t("wa.shop.reopens", "time", reopen.Format("Monday 3pm")))
+		return c.say(ctx, s, c.t("wa.shop.closed")+" "+c.t("wa.shop.reopens", "time", reopensWhen(reopen.In(storefront.Lagos))))
 	case action == "close":
 		return c.say(ctx, s, c.t("wa.shop.closed"))
 	}

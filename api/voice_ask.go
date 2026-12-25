@@ -586,6 +586,9 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 			return voiceFiller.ReplaceAllString(j.words, "") + " for " + naira, false, nil
 		}
 	case "customer":
+		if out := s.voiceCreditTo(ctx, j, answer); out != "" {
+			return out, false, nil
+		}
 		if voiceOnCredit(rd) {
 			// Who a sale on credit is to. Its price was settled before who
 			// was asked, so it is not asked about again.
@@ -815,7 +818,8 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		dj := j
 		dj.words, _, _ = voiceDay(words, j.saidAt)
 		_, _, _, rd := s.voiceKind(r.Context(), dj, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id))
-		s.voiceSortAndReadAs(w, r, words, voiceOnCredit(rd), true, "unsorted", "waiting")
+		// Who a sale on credit is to is asked once its price is settled.
+		s.voiceSortAndReadAs(w, r, words, voiceOnCredit(rd) || j.foundDoes == "sales.sell", true, "unsorted", "waiting")
 		return
 	}
 	if pay != nil && ask == "pick" && heard != nil {

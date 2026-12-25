@@ -202,7 +202,7 @@ func TestVoiceOddPrice(t *testing.T) {
 		meant      int64
 	}{
 		{1, 45, true, 45000}, {2, 90, true, 90000}, {1, 4500, true, 45000}, {1, 4500000, true, 45000}, {6, 45000, true, 270000},
-		{1, 45000, false, 0}, {2, 80000, false, 0}, {2, 45000, false, 0}, {1, 60000, false, 0}, {1, 7, true, 0},
+		{1, 45000, false, 0}, {2, 80000, false, 0}, {2, 65000, false, 0}, {2, 45000, true, 90000}, {4, 45000, true, 180000}, {1, 60000, false, 0}, {1, 7, true, 0},
 	} {
 		k := c.naira * 100
 		odd, meant := voiceOddPrice(&saleChat{Lines: []stock.SaleLine{{ItemID: "rice", Quantity: c.qty}}, AmountKobo: &k}, prices)

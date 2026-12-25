@@ -58,6 +58,8 @@ type voiceFollow struct {
 	// Now: the new record is made without the chat asking first, so the
 	// old one is undone before it is said again.
 	Now bool `json:"now,omitempty"`
+	// Note is said with the change ("25 then, 2 less since: 23 now.").
+	Note string `json:"note,omitempty"`
 	// All of what that recording made, not one thing of it.
 	All bool `json:"all,omitempty"`
 
@@ -90,6 +92,8 @@ type voiceLast struct {
 	parts           int
 	words, as, line string
 	follow          *voiceFollow
+	choices         []VoiceChoice
+	question        string
 }
 
 // pending reports whether it made nothing yet: it waits for a tap or a
@@ -134,14 +138,30 @@ func voicePretty(as string) string {
 	return as
 }
 
-// voiceLastTx are the last things a person said in a business that made
+// voiceLastTx is voiceLastAllTx without what only undoes: an undo is not a
+// record.
+func (s *Server) voiceLastTx(ctx context.Context, tx pgx.Tx, j voiceJob, only uuid.UUID) ([]voiceLast, error) {
+	all, err := s.voiceLastAllTx(ctx, tx, j, only)
+	return slices.DeleteFunc(all, func(l voiceLast) bool {
+		if l.follow != nil && l.follow.Op == followUndo {
+			return true
+		}
+		if _, undoes := readVoiceUndo(l.words); undoes && l.made == nil {
+			return true
+		}
+		// Nor what waits to be told more, but for a record half said.
+		return l.state == "unsorted" && l.made == nil && l.ask != "amount" && !voiceCorrects[l.action]
+	}), err
+}
+
+// voiceLastAllTx are the last things a person said in a business that made
 // something or wait to, newest first: those of the ten minutes before j,
 // or, for only, that one and what was said with it.
-func (s *Server) voiceLastTx(ctx context.Context, tx pgx.Tx, j voiceJob, only uuid.UUID) ([]voiceLast, error) {
+func (s *Server) voiceLastAllTx(ctx context.Context, tx pgx.Tx, j voiceJob, only uuid.UUID) ([]voiceLast, error) {
 	rows, err := tx.Query(ctx, `SELECT v.id, coalesce(v.part_of, v.id), v.state, coalesce(v.action, ''), coalesce(v.made_kind, ''), coalesce(v.ask, ''), v.made_id, v.said_at, v.parts, v.words, v.said, v.follows
 		FROM voice_commands v
 		WHERE v.tenant_id = $1 AND v.user_id = $2 AND v.id <> $3 AND NOT v.forwarded
-		  AND (v.state IN ('recorded', 'sent', 'held', 'dont_send', 'ready_to_pay', 'waiting') OR v.state = 'unsorted' AND (v.made_id IS NOT NULL OR v.ask = 'amount'))
+		  AND v.state IN ('recorded', 'sent', 'held', 'dont_send', 'ready_to_pay', 'waiting', 'unsorted')
 		  AND ($4::uuid IS NULL AND v.said_at < $5 AND greatest(v.said_at, coalesce(v.sorted_at, v.said_at)) > $6
 		    OR coalesce(v.part_of, v.id) = (SELECT coalesce(o.part_of, o.id) FROM voice_commands o WHERE o.tenant_id = $1 AND o.id = $4))
 		ORDER BY greatest(v.said_at, coalesce(v.sorted_at, v.said_at)) DESC, v.said_at DESC, v.part DESC LIMIT 20`,
@@ -181,7 +201,7 @@ func (s *Server) voiceLastTx(ctx context.Context, tx pgx.Tx, j voiceJob, only uu
 			if err != nil {
 				return nil, err
 			}
-			l.line, l.as, l.follow = said.Line, said.As, said.Follow
+			l.line, l.as, l.follow, l.choices, l.question = said.Line, said.As, said.Follow, said.Choices, said.Question
 			if l.follow != nil && raw[i].follows != nil {
 				l.follow.target = *raw[i].follows
 			}
@@ -191,9 +211,6 @@ func (s *Server) voiceLastTx(ctx context.Context, tx pgx.Tx, j voiceJob, only uu
 		}
 		if l.as == "" {
 			l.as = voiceToRead(l.words)
-		}
-		if l.follow != nil && l.follow.Op == followUndo {
-			continue // an undo is not a record
 		}
 		kept = append(kept, l)
 	}
@@ -416,8 +433,22 @@ func (s *Server) voiceFollowing(ctx context.Context, j voiceJob) (out voiceJob, 
 		return j, end, false
 	}
 	j.follow = nil
+	if picked == uuid.Nil {
+		if e, ok := s.voiceReplies(ctx, j); ok {
+			return j, e, true
+		}
+	}
 	undo, undoes := readVoiceUndo(j.words)
 	fix, fixes := readVoiceFix(j.words)
+	bareHow := false
+	if m := voiceHowOnly.FindStringSubmatch(j.words); m != nil && !undoes {
+		// "Transfer", of the sale just recorded as cash.
+		how := strings.ToLower(m[1])
+		if strings.HasSuffix(how, "transfer") {
+			how = "transfer"
+		}
+		fix, fixes, bareHow = voiceFix{sure: true, how: how}, true, true
+	}
 	again, isAgain := readVoiceAgain(j.words)
 	recalls := voiceRecalls(j.words)
 	asks := voiceFixAsks.MatchString(strings.Trim(strings.Join(strings.Fields(j.words), " "), " .,!"))
@@ -450,6 +481,17 @@ func (s *Server) voiceFollowing(ctx context.Context, j voiceJob) (out voiceJob, 
 		return s.voiceUndoAsk(ctx, j, end, undo, lasts, "")
 	case isAgain:
 		return s.voiceAgain(ctx, j, end, again, lasts)
+	}
+	if bareHow {
+		// Of the last thing alone, and only one that keeps how it was paid.
+		if len(lasts) == 0 || !voiceHowKept[lasts[0].action] || lasts[0].pending() {
+			return j, end, false
+		}
+		lasts = lasts[:1]
+		if was := voiceFirstLine(lasts[0].line); strings.Contains(was, " in "+fix.how) || strings.Contains(was, " by "+fix.how) {
+			end.state, end.line = "answered", "It is so already: "+lasts[0].told()+"."
+			return j, end, true
+		}
 	}
 	if out, e, ok := s.voiceCorrect(ctx, j, end, fix, fixes, then != nil, lasts); ok {
 		return out, e, e.state != ""
@@ -518,6 +560,10 @@ func (s *Server) voiceUndoAsk(ctx context.Context, j voiceJob, end voiceEnd, u v
 		}
 		fits = append(fits, l)
 	}
+	if len(fits) == 0 && u.of != "" && (u.kind == "sale" || u.kind == "money" || u.kind == "debt" || u.kind == "payment") {
+		end.state, end.line = "answered", "You said nothing about “"+voiceClip(u.of, 40)+"” in the last ten minutes that I can undo. For an older one, open your voice list and tap Undo."
+		return j, end, true
+	}
 	if len(fits) == 0 {
 		if u.kind == "invoice" || u.of != "" {
 			return j, end, false // an older one, by its name
@@ -531,6 +577,14 @@ func (s *Server) voiceUndoAsk(ctx context.Context, j voiceJob, end voiceEnd, u v
 		if l.root == top.root {
 			with = append([]voiceLast{l}, with...)
 		}
+	}
+	if u.nth > 0 {
+		if len(with) < u.nth {
+			end.state, end.line = "answered", fmt.Sprintf("You said %d thing%s last, so I can't tell which one that is. Open your voice list and tap Undo on it.", len(with), map[bool]string{true: "", false: "s"}[len(with) == 1])
+			return j, end, true
+		}
+		top = with[u.nth-1]
+		u.last = true
 	}
 	if len(with) > 1 && !u.all && !u.last && u.kind == "" && u.of == "" {
 		end.state, end.reason = "unsorted", "You said more than one thing: which?"
@@ -708,13 +762,28 @@ func (s *Server) voiceCorrect(ctx context.Context, j voiceJob, end voiceEnd, fix
 		end.q = voiceQuestion{ask: "words", text: "Change what to " + what + "? You recorded nothing by voice in the last ten minutes. Say the whole thing, or open an older one in your voice list."}
 		return j, end, true
 	}
+	if fix.kind != "" {
+		if of := slices.DeleteFunc(slices.Clone(lasts), func(l voiceLast) bool { return !l.isKind(fix.kind) }); len(of) > 0 {
+			lasts = of
+		}
+	} else if fix.rest != "" && fix.not == "" && (fix.count != "" || fix.kobo > 0) {
+		// "It was 25 cartons of Indomie": the last one of Indomie, though
+		// something else was said since.
+		about := func(l voiceLast) bool { return voiceWordIn(l.as+" "+voiceFirstLine(l.line), fix.rest) }
+		if i := slices.IndexFunc(lasts, about); i > 0 {
+			lasts = lasts[i:]
+		}
+	}
 	type hit struct {
 		l   voiceLast
 		out voiceFixed
 	}
 	var hits []hit
+	// The newest still waits, and the change does not fit it: an older
+	// record is never changed in its place.
+	stuck := func(i int) bool { return lasts[i].pending() && voiceCorrects[lasts[i].action] }
 	if fixes {
-		for i := 0; i < len(lasts) && len(hits) == 0; {
+		for i := 0; i < len(lasts) && len(hits) == 0 && (i == 0 || !stuck(i-1)); {
 			// Those said in one recording are as near as each other.
 			root := lasts[i].root
 			for ; i < len(lasts) && lasts[i].root == root; i++ {
@@ -792,7 +861,16 @@ func (s *Server) voiceCorrect(ctx context.Context, j voiceJob, end voiceEnd, fix
 			return j, end, true
 		}
 	}
-	f.As = voiceSameDay(f.As, h.l, j.saidAt)
+	if h.l.action == "stock.count" && fix.count+strconv.FormatInt(fix.bare, 10) != "0" {
+		f.As, f.Note = s.voiceCountMoved(ctx, j, h.l, f.As)
+		if f.As == "" {
+			end.state, end.line = "answered", f.Note
+			return j, end, true
+		}
+	}
+	if fix.day == "" {
+		f.As = voiceSameDay(f.As, h.l, j.saidAt)
+	}
 	j.follow, j.words = f, f.As
 	return j, voiceEnd{}, true
 }
@@ -800,11 +878,62 @@ func (s *Server) voiceCorrect(ctx context.Context, j voiceJob, end voiceEnd, fix
 // voiceSameDay keeps a record changed after midnight under the day it was
 // said.
 func voiceSameDay(as string, l voiceLast, now time.Time) string {
-	day := func(t time.Time) string { return t.In(storefront.Lagos).Format(time.DateOnly) }
-	if voiceDated[l.action] && day(l.saidAt) != day(now) && !voiceDayAgo.MatchString(as) {
-		return as + " yesterday"
+	midnight := func(t time.Time) time.Time {
+		t = t.In(storefront.Lagos)
+		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, storefront.Lagos)
 	}
-	return as
+	if !voiceDated[l.action] || midnight(l.saidAt).Equal(midnight(now)) {
+		return as
+	}
+	// The day it was of, as said then ("yesterday", said the day before).
+	rest, phrase, on := voiceDay(as, l.saidAt)
+	if phrase == "" {
+		on = l.saidAt
+	} else if on.IsZero() {
+		return as
+	}
+	switch back := int(midnight(now).Sub(midnight(on)).Hours()+12) / 24; back {
+	case 0:
+		return rest
+	case 1:
+		return rest + " yesterday"
+	default:
+		return rest + " " + strconv.Itoa(back) + " days ago"
+	}
+}
+
+// voiceCountMoved are the words of a count put right after things were sold
+// or added: the count then, less what went since. "" with why when it can't
+// be worked out.
+func (s *Server) voiceCountMoved(ctx context.Context, j voiceJob, l voiceLast, as string) (words, note string) {
+	if l.made == nil || l.kind != "stock" {
+		return as, ""
+	}
+	var set, since int64
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{j.tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT coalesce(m.set_to, 0), coalesce((SELECT sum(x.change) FROM stock_movements x WHERE x.tenant_id = m.tenant_id AND x.stock_item_id = m.stock_item_id
+				AND x.id <> m.id AND x.reason <> 'count' AND x.created_at > m.created_at), 0)::bigint
+			FROM stock_movements m WHERE m.tenant_id = $1 AND m.id = $2`, j.tenant, *l.made).Scan(&set, &since)
+	})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		s.Logger.Warn("voice: what moved since a count", "err", err)
+		return "", "I couldn't look at it just now. Try again."
+	}
+	if err != nil || since == 0 {
+		return as, ""
+	}
+	old, _, _ := voiceNums(l.as, 0)
+	now, _, _ := voiceNums(as, 0)
+	if len(old) != 1 || len(now) != 1 || old[0].n <= 0 || set%old[0].n != 0 || since%(set/old[0].n) != 0 || now[0].n+since/(set/old[0].n) < 0 {
+		return "", "Some of it was sold or added since that count, so I can't put it right this way. Count it again and say how many there are now."
+	}
+	moved := since / (set / old[0].n)
+	n := now[0].n + moved
+	note = fmt.Sprintf("%d then, %d less since: %d now.", now[0].n, -moved, n)
+	if moved > 0 {
+		note = fmt.Sprintf("%d then, %d more since: %d now.", now[0].n, moved, n)
+	}
+	return as[:now[0].from] + strconv.FormatInt(n, 10) + as[now[0].to:], note
 }
 
 // voiceCorrects are the records put right by voice.
@@ -893,6 +1022,8 @@ func (s *Server) voiceMakeWay(ctx context.Context, j *voiceJob, end voiceEnd) (v
 	return end, true
 }
 
+var voiceWillOwe = regexp.MustCompile(`[^\n.!?]*\bwill owe ₦[\d,.]*\d in all\.\s*`)
+
 // voiceShowChange says what a follow-up changes: before and after, asked
 // or done.
 func voiceShowChange(j voiceJob, end *voiceEnd) {
@@ -918,6 +1049,11 @@ func voiceShowChange(j voiceJob, end *voiceEnd) {
 		} else if len(end.q.choices) == 0 || len(end.q.choices) == 1 && end.q.choices[0].Value == "yes" {
 			end.q.choices = []VoiceChoice{{Label: yes, Value: "yes"}}
 		}
+		if f.Note != "" {
+			end.q.text += " " + f.Note
+		}
+		// What they will owe counts the record this one replaces too.
+		end.line = strings.TrimSpace(voiceWillOwe.ReplaceAllString(end.line, ""))
 	case f.Op == followCorrect && end.state == "unsorted" && end.q.text != "":
 		end.q.text = voiceFirstLine(end.q.text) + " (Changing “" + voiceClip(f.Before, 60) + "”.)"
 	case f.Op == followRedo && (end.state == "recorded" || end.state == "held"):

@@ -3238,6 +3238,11 @@
       "text": "{day} na off day: we no go show any time.",
       "reviewed": false
     },
+    "wa.booking.refund_by_hand_cash": {
+      "text": "Dem no pay {ref} with card, so Taskiem no fit send am back. Give {total} back to the customer by yourself, then reply *refunded {ref}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order paid in cash, or with money matched to it, is refunded by the owner by hand"
+    },
     "wa.booking.refund_by_hand": {
       "text": "{ref} pay by bank transfer, so Taskiem no fit send am back. Send {total} give the customer from your bank, then reply *refunded {ref}*.",
       "reviewed": false
@@ -4646,6 +4651,11 @@
       "text": "Talk how much and wetin e be for, like this: *spent 12,000 on diesel at Total*, or *cash in 20,000 till*",
       "reviewed": false
     },
+    "wa.money.of_day": {
+      "text": "E go dey under {day}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After the question to record an expense typed as of another day; {day} is a date like 24/12/2026"
+    },
     "wa.money.not_recorded": {
       "text": "I no write am.",
       "reviewed": false
@@ -4711,6 +4721,11 @@
     "wa.not_member": {
       "text": "Your Taskiem account no dey inside this organisation.",
       "reviewed": false
+    },
+    "wa.undo.how": {
+      "text": "I no fit undo wetin you type. Open the record and change am there: sales dey Stock, money dey Money, debt dey Customers. If na voice you use, open your voice list and tap Undo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
     "wa.not_understood": {
       "text": "Sorry, I no understand wetin you talk.",
@@ -5377,6 +5392,11 @@
     "wa.shop.not_saved": {
       "text": "We no fit save am: {reason}",
       "reviewed": false
+    },
+    "wa.shop.hidden_now": {
+      "text": "E don comot from your page now.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a product is hidden from the page of a published storefront"
     },
     "wa.shop.on_page": {
       "text": "E don dey for your page now.",
@@ -6149,6 +6169,11 @@
       "text": "{count} {item} don land for order {reference} from {supplier}?",
       "reviewed": false
     },
+    "wa.received.cost_differs": {
+      "text": "The order talk {price} each, no be {said}: e go stay for the order price.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Goods received with a cost said that is not the order's; both are amounts"
+    },
     "wa.received.done": {
       "text": "E don land for {reference}; di order {status}. Your stock and cost price don update.",
       "reviewed": false
@@ -6157,9 +6182,19 @@
       "text": "Write am like *paid Dangote 425,000 transfer*.",
       "reviewed": false
     },
+    "wa.paid.more": {
+      "text": "Na only {left} remain to pay {supplier} for {reference}. Talk the amount again, make e no pass that one.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment said to a supplier of more than their order still owes; {left} is an amount"
+    },
     "wa.paid.none": {
       "text": "No order to *{name}* dey wait for payment.",
       "reviewed": false
+    },
+    "wa.paid.all": {
+      "text": "Dem don pay {reference} from {supplier} finish. If na another thing, talk wetin the money be for: spent 5,000 on transport.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment said to a supplier whose order is paid up"
     },
     "wa.paid.confirm": {
       "text": "You pay *{supplier}* {amount} {how}, for {reference}?",
@@ -8969,6 +9004,11 @@
     "wa.received.linked": {
       "text": "{supplier} don deliver order {reference} through Taskiem. Tap *All came* if everything land, or talk wetin land for each item for the order page.",
       "reviewed": false
+    },
+    "wa.received.more": {
+      "text": "Na only {left} of {item} remain to come for {reference} from {supplier}. Talk how many come for that order. If more come, add the rest to stock by itself: add 5 {item}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Goods said received, more than the order has still to come; {left} is a count with its unit"
     },
     "wa.received.linked_wait": {
       "text": "Order {reference} dey with {supplier} for Taskiem and dem never deliver am; when dem deliver, you go record wetin land with *All came* or *Not all came*.",
@@ -12834,6 +12874,21 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Two riders have the name said; the choices follow"
     },
+    "wa.named.supplier_order": {
+      "text": "{name} na supplier. The order wey you make to dem dey Stock, under Buying: see am or cancel am there. When goods land, talk wetin land: received 20 bags of rice from {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"cancel the order from Dangote\", where Dangote supplies the business. Stock and Buying are page names"
+    },
+    "wa.named.part_paid": {
+      "text": "Order na either dem don pay or dem never pay, so we no fit keep part payment here. When everything don complete, talk say dem don pay.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"Bola paid part of her order\""
+    },
+    "wa.named.no_booking_on": {
+      "text": "{name} no get booking for {day}. Which one be am?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"Bisi is not coming today\", whose booking is on another day: theirs are offered"
+    },
     "wa.named.which_order": {
       "text": "Which order you mean?",
       "reviewed": false,
@@ -13059,10 +13114,20 @@
       "reviewed": false,
       "context": "Draft, not reviewed: The owner said when the shop opens or shuts, and no opening times could be made of it"
     },
+    "wa.own.close_later": {
+      "text": "Your page dey close from when you talk am, no be from another day. When {day} reach, talk “close the shop today”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The shop said to be closed on a day to come; {day} as it was said, e.g. tomorrow"
+    },
     "wa.own.till_when": {
       "text": "Till which day? Talk am with the day or date, like: close the shop till Monday.",
       "reviewed": false,
       "context": "Draft, not reviewed: Closing the shop until a day that could not be read"
+    },
+    "wa.own.one_add": {
+      "text": "I dey add one product at a time. Talk the first one and the price: add zobo at 500.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several new products were typed in one message, each with its price; zobo is a drink"
     },
     "wa.own.one_price": {
       "text": "I dey change one price at a time, make mistake no happen. Which product, and by how much?",
@@ -13773,6 +13838,11 @@
       "text": "I no dey keep daily register, so I no mark anything for {name}. Days wey person come for the term dey enter the class results.",
       "reviewed": false,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
+    },
+    "school.words.one_child": {
+      "text": "That payment call more than one pikin name, so I no record anything. Talk how much each one pay, like “{name} paid 5,000 cash”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): one sum said to be paid by two children; name is the first child"
     },
     "school.words.owes_one": {
       "text": "{who} dey owe {amount}: 1 student, {overdue} don pass time.",

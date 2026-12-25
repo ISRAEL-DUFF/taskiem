@@ -201,6 +201,8 @@ func TestVoiceFollowPaidHow(t *testing.T) {
 	}
 	// To someone not in the book: who is asked, the old sale still there.
 	v = g.say(t, g.owner, "sorry, it was on credit to Zainab")
+	wantCame(t, v, "waiting", "Change", "Zainab")
+	v = g.answer(t, v, "yes")
 	wantCame(t, v, "unsorted", "Zainab", "Changing")
 	for _, c := range v["choices"].([]any) {
 		if strings.Contains(c.(map[string]any)["label"].(string), "Continue") {
@@ -354,11 +356,11 @@ func TestVoiceFollowAnswers(t *testing.T) {
 	}
 	half := g.say(t, g.owner, "spent on diesel")
 	wantCame(t, half, "unsorted")
-	wantCame(t, g.say(t, g.owner, "it was 5,000"), "recorded", "₦5,000", "iesel")
+	wantCame(t, g.say(t, g.owner, "it was 5,000"), "answered", "₦5,000", "iesel")
 	if g.takings(t) != money-5000 {
 		t.Fatalf("₦%d", g.takings(t)-money)
 	}
-	if was := g.owner.voiceEnded(t, uuid.MustParse(half["id"].(string))); was["state"] != "nothing" {
+	if was := g.owner.voiceEnded(t, uuid.MustParse(half["id"].(string))); was["state"] != "recorded" {
 		t.Fatalf("the half said: %v", was["state"])
 	}
 	// Something wrong, not said what: asked, then changed.

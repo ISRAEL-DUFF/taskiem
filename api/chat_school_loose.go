@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -42,12 +43,25 @@ type schoolParts struct {
 	two, elsewhere bool
 	in             []schools.Class
 	amounts        []int64
+	// strangeClass is a class said that the school does not have, strange a
+	// child or family it does not know: what is asked is of them, never of
+	// the whole school.
+	strangeClass, strange string
 }
 
 var (
 	slToken  = regexp.MustCompile(`[\p{L}\d]+(?:/[\p{L}\d]+)*(?:['’][\p{L}]+)?`)
 	slTitle  = regexp.MustCompile(`(?i)^(?:mr|mrs|miss|ms|mummy|mama|mum|mom|mother|daddy|dad|papa|baba|father|iya|madam|chief|dr|alhaji|alhaja|pastor|aunty|auntie|uncle|oga|engr|barr|barrister|prof|parents?)$`)
 	slParent = regexp.MustCompile(`(?i)^(?:mum|mummy|mama|mom|mother|dad|daddy|papa|father|parents?|guardian|family|people|aunty?|uncle)$`)
+	// slClassWord is a class as schools call them, with its number or before
+	// it.
+	slClassWord = regexp.MustCompile(`(?i)^(?:jss?|sss?|primary|pry|basic|nursery|kg|grade|year)(\d{0,2})$`)
+	slClassLike = regexp.MustCompile(`(?i)^(?:jss?|sss?|primary|pry|basic|nursery|kg|grade|year)\s*\d{1,2}\b`)
+	slIsHe      = regexp.MustCompile(`(?i)^(?:is|has|can|did)$`)
+	slClassNo   = regexp.MustCompile(`^\d{1,2}[A-Fa-f]?$`)
+	slArm       = regexp.MustCompile(`^[A-F]$`)
+	// slSelf is a reminder to the one speaking, which is no parent's.
+	slSelf   = regexp.MustCompile(`\bremind\s+(?:me|us|myself)\s+(?:to|that|about|of|for|on|by|at|tomorrow|today|every|in)\b|\blet\s+me\s+forget\b`)
 	slDays   = regexp.MustCompile(`(?i)^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december)$`)
 	slAmount = regexp.MustCompile(`(?i)` + swAmt)
 
@@ -69,7 +83,7 @@ var (
 	slTell = regexp.MustCompile(`\b(?:(?:send|text|message|write|tell|warn|give|inform|alert)\s+(?:to\s+)?(?:them|dem|everybody|everyone|all|those|people|whoever|anybody|the)|messages?|text|sms|reminders?|let\s+(?:\S+\s+){1,8}(?:know|hear))\b`)
 	// slFar is a reminder not for now, or not for all of them.
 	slFar = regexp.MustCompile(`\b(?:except|apart\s+from|but\s+not|besides|every\s+(?:day|week|month|morning|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|daily|weekly)\b|` +
-		`\b(?:remind|send|text|message|chase|nudge|tell|warn)\b(?:\s+[^\s,;.]+){1,8}?\s+(?:tomorrow|later|next\s+\w+|on\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?:\s+\w+)?(?:$|[,;.])|` +
+		`\b(?:remind|send|text|message|chase|nudge|tell|warn)\b(?:\s+[^\s,;.]+){1,8}?\s+(?:tomorrow|later|next\s+\w+|on\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?:\s+(?:morning|afternoon|evening|night|by|at|around|before|in|the|am|pm|noon|\d\S*))*(?:\s+\w+)?\s*(?:$|[,;.])|` +
 		`^(?:\W*(?:please|abeg|um|so)\W+)*(?:tomorrow|later|next\s+\w+|on\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day)\W+(?:\S+\s+){0,3}(?:remind|send|text|message|chase|nudge|tell|warn)\b`)
 	// slSit is who may sit, with no exam said, or who is cleared.
 	slSit     = regexp.MustCompile(`\buncleared\b|\bcleared\s+(?:students?|ones|children|people|list)\b|\b(?:is|has|been|don|be)\s+(?:(?:she|he|they|been)\s+)*clear(?:ed)?\b|\ballowed\s+to\s+(?:write|sit|enter)\b|\bwho\s+(?:\S+\s+){1,3}(?:write|sit)\b|\b(?:everybody|everyone|those|who|which|people|students?|names?|list)\b.*\b(?:cleared|clearance)\b`)
@@ -171,6 +185,12 @@ func schoolPartsOf(text string, w schoolWorld) schoolParts {
 	}
 	mention := func(i, n int) bool {
 		said := near(i, n)
+		if i > 0 && strings.EqualFold(tok[i-1], "not") && upper(i, n) {
+			// "Ike paid 5k, not Tolu": known, and not meant.
+			return slices.ContainsFunc(w.students, func(st schools.Student) bool {
+				return st.Name != schools.Erased && nameMatch(said, st.Name) > 0
+			})
+		}
 		if n == 1 {
 			for _, st := range w.students {
 				if strings.EqualFold(st.AdmissionNumber, said) {
@@ -255,6 +275,39 @@ func schoolPartsOf(text string, w schoolWorld) schoolParts {
 			}
 		}
 	}
+	// What stands where a class or a name does, and is none of the school's.
+	for i := range tok {
+		switch m := slClassWord.FindStringSubmatch(tok[i]); {
+		case used[i]:
+		case m != nil && (m[1] != "" || i+1 < len(tok) && slClassNo.MatchString(tok[i+1])):
+			n := 1
+			if m[1] == "" {
+				n++
+			}
+			if i+n < len(tok) && slArm.MatchString(tok[i+n]) {
+				n++
+			}
+			if p.strangeClass == "" && (i == 0 || !strings.EqualFold(tok[i-1], "not")) {
+				p.strangeClass = near(i, n)
+			}
+			take(i, n)
+		case upper(i, 1) && len([]rune(bare[i])) > 2 && !slDays.MatchString(bare[i]) && !slTitle.MatchString(bare[i]) && !slNotName[strings.ToLower(bare[i])]:
+			of := tok[i] != bare[i] || i == 1 && slIsHe.MatchString(tok[0]) || i+1 < len(tok) && slParent.MatchString(tok[i+1])
+			if after := i > 0 && used[i-1] && named != nil; after && tok[i-1] == bare[i-1] {
+				// "Tolu Bello", where Tolu is an Okafor: maybe someone else.
+				if p.who != "" && strings.HasSuffix(p.who, bare[i-1]) {
+					p.elsewhere, p.who = true, p.who+" "+bare[i]
+				}
+				continue
+			}
+			if titled := i > 0 && slTitle.MatchString(tok[i-1]); p.strange == "" && (of && i > 0 || titled) {
+				p.strange = bare[i]
+				if titled {
+					p.strange = tok[i-1] + " " + bare[i]
+				}
+			}
+		}
+	}
 	p.kids = named
 	switch {
 	case named == nil:
@@ -336,6 +389,12 @@ func (p schoolParts) notice() bool {
 		!slFees.MatchString(p.low) && !slOwe.MatchString(p.low) && slSaying.MatchString(p.low) && !slDone.MatchString(p.low)
 }
 
+// shared: one sum said to be paid for more than one child, with no word of
+// how much is for each.
+func (p schoolParts) shared() bool {
+	return p.two && len(p.amounts) > 0 && slPaid.MatchString(p.low) && slCame.MatchString(p.clause()) && !p.notSeen() && !slOurs.MatchString(p.low)
+}
+
 // register: a student marked absent or present.
 func (p schoolParts) register() bool {
 	return len(p.kids) > 0 && len(p.amounts) == 0 && slAbsent.MatchString(p.low) && !slFees.MatchString(p.low)
@@ -347,7 +406,7 @@ func schoolLoose(text string, w schoolWorld) (schoolSaid, schoolFound, bool) {
 	var no schoolFound
 	p := schoolPartsOf(text, w)
 	l := p.low
-	if w.shop && !p.cue() || p.notice() || p.register() {
+	if w.shop && !p.cue() || p.notice() || p.register() || slSelf.MatchString(l) {
 		return schoolSaid{}, no, false
 	}
 	f := schoolFound{students: p.kids, elsewhere: p.elsewhere}
@@ -356,6 +415,12 @@ func schoolLoose(text string, w schoolWorld) (schoolSaid, schoolFound, bool) {
 	}
 	whole := len(p.in) == 0 && len(p.kids) == 0
 	name := p.who
+	// A class or a child the school does not have: said so, never taken for
+	// the whole of it.
+	missed := whole && p.strangeClass+p.strange != ""
+	if missed {
+		whole = false
+	}
 	if len(p.kids) == 1 && !p.elsewhere {
 		name = schoolStudentName(p.kids[0].Name, p.kids[0].AdmissionNumber)
 	}
@@ -363,6 +428,8 @@ func schoolLoose(text string, w schoolWorld) (schoolSaid, schoolFound, bool) {
 	class := ""
 	if len(p.in) > 0 {
 		class = classesLabel(p.in)
+	} else if missed {
+		class = p.strangeClass
 	}
 	mark := strings.Contains(text, "?")
 	asked := slAsks.MatchString(l) || mark
@@ -402,7 +469,9 @@ func schoolLoose(text string, w schoolWorld) (schoolSaid, schoolFound, bool) {
 			return schoolSaid{}, no, false // of whom?
 		}
 		sd := is("remind")
-		if len(p.kids) == 0 {
+		if missed {
+			sd.Name = cmp.Or(p.strangeClass, p.strange)
+		} else if len(p.kids) == 0 {
 			sd.Name, sd.Whole, f.whole = class, whole, whole
 		} else {
 			f.family = p.payer != "" && len(p.kids) > 1
@@ -413,6 +482,10 @@ func schoolLoose(text string, w schoolWorld) (schoolSaid, schoolFound, bool) {
 		return sd, f, true
 	case (slExam.MatchString(l) || slSit.MatchString(l)) && slClear.MatchString(l) && (asked || slBalAsk.MatchString(l) || slSit.MatchString(l)) && !p.two && (!slFees.MatchString(l) || slExam.MatchString(l) || len(p.kids) == 0) && !strings.Contains(l, "exam fee") && !strings.Contains(l, "exam money"):
 		sd := is("clear")
+		if missed && class == "" {
+			sd.Name = p.strange
+			return sd, f, true
+		}
 		if len(p.kids) == 0 {
 			if !slOwesAsk.MatchString(l) && !slSit.MatchString(l) && !strings.Contains(l, "clearance") {
 				return schoolSaid{}, no, false
@@ -424,12 +497,14 @@ func schoolLoose(text string, w schoolWorld) (schoolSaid, schoolFound, bool) {
 			}
 		}
 		return sd, f, true
-	case len(p.kids) == 0 && len(p.in) == 0 && slToday.MatchString(l) && slIn.MatchString(l) && slSum.MatchString(l) && !slOwe.MatchString(l) && !seen && !slSpent.MatchString(l):
+	case whole && slToday.MatchString(l) && slIn.MatchString(l) && slSum.MatchString(l) && !slOwe.MatchString(l) && !seen && !slSpent.MatchString(l):
 		sd := is("today")
 		sd.Name = ""
 		return sd, f, true
 	case len(p.kids) > 0 && !p.two && slBal.MatchString(l) && (mark || slBalAsk.MatchString(l)) && !slElse.MatchString(l):
 		return is("balance"), f, true
+	case missed && class == "":
+		return schoolSaid{}, no, false
 	case len(p.kids) == 0 && slOwe.MatchString(l) && slOwesAsk.MatchString(l) && p.cue() && !reminds:
 		sd := is("owes")
 		sd.Name, sd.Class, f.whole = "", class, whole

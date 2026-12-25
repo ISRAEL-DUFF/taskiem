@@ -103,12 +103,17 @@ func eachLast(w []string) ([]string, bool) {
 	return w, false
 }
 
+// soldInDay is when in the day a sale was.
+var soldInDay = regexp.MustCompile(`(?i)(\S)\s+(?:(?:early\s+)?(?:in\s+the|this)\s+(?:morning|afternoon|evening)|just\s+now)\b([\s,.]|$)`)
+
 // ParseSale reads what follows the sale word ("3 bags of rice 45,000
 // cash", "2 cartons indomie, 1 bag rice 60,000 transfer", "indomie 500").
 // Each item starts with how many (1 when none is said); the amount is a
 // price at the end (after "for" or "at", or alone); the payment word may
 // come last. ok is false when no item can be read.
 func ParseSale(text string) (Sold, bool) {
+	// When in the day it was names no product: "3 bags of rice this morning".
+	text = soldInDay.ReplaceAllString(text, "$1$2")
 	var out Sold
 	f := strings.Fields(strings.Trim(strings.TrimSpace(text), " .!"))
 	// How it was paid: the last word, or "in cash", "by transfer", "on pos".

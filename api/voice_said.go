@@ -25,7 +25,7 @@ import (
 // kept and shown is as it was heard.
 func voiceToRead(words string) string {
 	words = voiceNameComma.ReplaceAllString(words, "$1 $2")
-	return voiceStops(voiceNaira(voiceCommas(voiceSmall(understanding.SpokenNumbers(voiceShort(voiceTidy(words)))))))
+	return voiceStops(voiceOnce(voiceNaira(voiceCommas(voiceSmall(understanding.SpokenNumbers(voiceShort(voiceSoldMe(voiceAnother(voiceTidy(words))))))))))
 }
 
 // voiceNameComma is the pause heard after who an invoice is for ("Invoice
@@ -44,8 +44,32 @@ var (
 	voiceFigureThousand = regexp.MustCompile(`(?i)(^|[\s₦])(\d{1,3}(?:\.\d{1,2})?)\s+(hundred\s+thousand|thousand|million)\b`)
 )
 
+var (
+	// voiceMillionsOf is "1 million 500 thousand", and voiceThousandsOf "5
+	// thousand 500": one amount, half in figures.
+	voiceMillionsOf  = regexp.MustCompile(`(?i)(^|[\s₦])(\d{1,3}(?:\.\d{1,3})?)\s+million\s+(?:and\s+)?(\d{1,3})\s+thousand\b`)
+	voiceThousandsOf = regexp.MustCompile(`(?i)(^|[\s₦])(\d{1,3})\s+thousand\s+(?:and\s+)?(\d{3})\b`)
+	// voiceMillionM is an amount written "1.2m": never a length ("2m of
+	// lace"), so only where money stands.
+	voiceMillionM = regexp.MustCompile(`(?i)(₦\s?|\b(?:for|at|spent|paid|owes?|is|cost|na|me|us)\s+)(\d{1,3}(?:\.\d{1,3})?)\s?m\b`)
+)
+
 // voiceShort writes amounts said short, or half in figures, in full.
 func voiceShort(words string) string {
+	two := func(re *regexp.Regexp, a, b float64) {
+		words = re.ReplaceAllStringFunc(words, func(s string) string {
+			m := re.FindStringSubmatch(s)
+			x, errX := strconv.ParseFloat(m[2], 64)
+			y, errY := strconv.ParseFloat(m[3], 64)
+			if errX != nil || errY != nil {
+				return s
+			}
+			return m[1] + strconv.FormatInt(int64(math.Round(x*a+y*b)), 10)
+		})
+	}
+	two(voiceMillionsOf, 1_000_000, 1000)
+	two(voiceThousandsOf, 1000, 1)
+	words = voiceMillionM.ReplaceAllString(words, "$1$2 million")
 	words = voiceThousandFive.ReplaceAllString(words, "$1 thousand $2 hundred$3")
 	words = voiceNineFive.ReplaceAllString(words, "$1 $2 thousand $3 hundred$4")
 	return voiceFigureThousand.ReplaceAllStringFunc(words, func(s string) string {
@@ -96,6 +120,30 @@ var (
 	voiceCounts = regexp.MustCompile(`(?i)\b(?:sold|sell|add|added|bought|buy|received|counted|used|lost|damaged|carry|carried|took|supplied|delivered|have|got|plus)\s+$`)
 )
 
+var (
+	// voiceHeardTwo is "two" or "four" heard as the word that sounds like
+	// it, where only how many can stand: "sold too bags of rice".
+	voiceHeardTwo = regexp.MustCompile(`(?i)\b((?:sold|sell|bought|buy|add|added|received|counted)\s+)(too|to|for)\s+([a-z]+)`)
+	// voiceBareHundred is "hundred mudu", said without its one.
+	voiceBareHundred = regexp.MustCompile(`(?i)\b((?:sold|sell|bought|buy|add|added|received|counted)\s+(?:a\s+|one\s+|like\s+|about\s+)?)(hundred|thousand)\s+([a-z]+)`)
+	// voiceSoldMeRe is something bought, told as the one who sold it: "they
+	// sold me 2 bags for 80,000"; voiceWasSold, as the one it was sold to.
+	voiceSoldMeRe = regexp.MustCompile(`(?i)^(\W*(?:(?:so|and|today|yesterday),?\s+)*)(?:(?:they|he|she|dem|e|the\s+(?:man|woman|supplier))|([\p{L}'’-]+(?:\s+[\p{L}'’-]+)?))\s+(?:(?:have|has|had|just|don)\s+)*(?:sold|sell)\s+(?:me|us)\s+(\S.*)$`)
+	voiceWasSold  = regexp.MustCompile(`(?i)^(\W*)(?:i|we)\s+(?:was|were)\s+(?:just\s+)?sold\s+(\d|a\s|an\s|one\s|two\s|three\s|four\s|five\s|six\s|seven\s|eight\s|nine\s|ten\s)`)
+)
+
+// voiceSoldMe puts what was sold to the business as what it bought.
+func voiceSoldMe(words string) string {
+	if m := voiceSoldMeRe.FindStringSubmatch(words); m != nil {
+		out := m[1] + "I bought " + m[3]
+		if m[2] != "" {
+			out = strings.TrimRight(out, " .,!") + " from " + m[2]
+		}
+		return out
+	}
+	return voiceWasSold.ReplaceAllString(words, "${1}I bought $2")
+}
+
 // voiceBilled is an invoice's words, whose small numbers are how many of
 // each line ("invoice Bisi two cakes at 5,000").
 var voiceBilled = regexp.MustCompile(`(?i)\b(?:invoice|bill)\s`)
@@ -104,6 +152,28 @@ var voiceBilled = regexp.MustCompile(`(?i)\b(?:invoice|bill)\s`)
 // unit after it ("four mudu"), a word of selling or counting before it
 // ("sold three wigs"), or an invoice's line. Any other stays a word ("the big one", "Seven Up").
 func voiceSmall(words string) string {
+	words = voiceHeardTwo.ReplaceAllStringFunc(words, func(s string) string {
+		m := voiceHeardTwo.FindStringSubmatch(s)
+		if understanding.UnitOne(m[3]) == "" {
+			return s
+		}
+		n := "2"
+		if strings.EqualFold(m[2], "for") {
+			n = "4"
+		}
+		return m[1] + n + " " + m[3]
+	})
+	words = voiceBareHundred.ReplaceAllStringFunc(words, func(s string) string {
+		m := voiceBareHundred.FindStringSubmatch(s)
+		if understanding.UnitOne(m[3]) == "" {
+			return s
+		}
+		n := "100"
+		if strings.EqualFold(m[2], "thousand") {
+			n = "1,000"
+		}
+		return m[1] + n + " " + m[3]
+	})
 	var b strings.Builder
 	lines := voiceBilled.MatchString(words)
 	for at := 0; ; {
@@ -262,7 +332,28 @@ func voiceSale(words string) string {
 	if m := voiceBeforeSold.FindStringSubmatch(words); m != nil {
 		words = "I " + m[1]
 	}
-	return voiceTheLast.ReplaceAllString(words, "$1$2")
+	words = voiceTheLast.ReplaceAllString(words, "$1$2")
+	if m := voiceSaleTo.FindStringSubmatch(words); m != nil && !strings.Contains(strings.ToLower(words), "credit") {
+		words = m[1] + m[3] // told on the card, as a word not in the record
+	}
+	return words
+}
+
+// voiceInTheDay is when in the day a sale was, which its record does not
+// keep and no product is named by ("3 bags of rice this morning for 135,000").
+var voiceInTheDay = regexp.MustCompile(`(?i)(\S)\s+(?:(?:early\s+)?(?:in\s+the|this)\s+(?:morning|afternoon|evening)|just\s+now|not\s+long\s+ago)\b([\s,.]|$)`)
+
+// voiceAnotherOf is one more of something: "another bag", "one more carton".
+var voiceAnotherOf = regexp.MustCompile(`(?i)\b(?:another|(?:one|1)\s+more)\s+(\p{L}+)(\s+of\b|\s+\p{L})`)
+
+// voiceAnother says "another bag of rice" as one bag of it.
+func voiceAnother(words string) string {
+	return voiceAnotherOf.ReplaceAllStringFunc(words, func(s string) string {
+		if m := voiceAnotherOf.FindStringSubmatch(s); evIsUnit(m[1]) {
+			return "1 " + m[1] + m[2]
+		}
+		return s
+	})
 }
 
 // voiceNoThing is a name that is no thing's: words of the sentence, or
@@ -351,10 +442,14 @@ func voiceNotDone(words, action string) bool {
 // --- the day ---
 
 var (
-	voiceDayAgo = regexp.MustCompile(`(?i)[\s,]*\b(the\s+day\s+before\s+yesterday|day\s+before\s+yesterday|yesterday(?:\s+(?:morning|afternoon|evening|night))?|last\s+night|(?:on|last)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(\d{1,2})\s+days?\s+ago)\b[\s,]*`)
+	voiceDayAgo = regexp.MustCompile(`(?i)[\s,]*\b(the\s+day\s+before\s+yesterday|day\s+before\s+yesterday|yesterday(?:\s+(?:morning|afternoon|evening|night))?|last\s+night|(?:on|last)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+days?\s+ago)\b[\s,]*`)
 	// voiceDayLoose is a time past that names no one day.
 	voiceDayLoose = regexp.MustCompile(`(?i)[\s,]*\b(last\s+(?:week|month|year)|(?:some|a\s+few)\s+(?:days?|weeks?)\s+ago|a\s+week\s+ago|\d{1,2}\s+(?:weeks?|months?)\s+ago|the\s+other\s+day|on\s+the\s+\d{1,2}(?:st|nd|rd|th)|(?:on\s+)?(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december))\b[\s,]*`)
 )
+
+// voiceDaysOwn follows a day a thing is of ("yesterday's delivery"): not
+// the day the record is.
+var voiceDaysOwn = regexp.MustCompile(`^['’]s\b`)
 
 // voicePayDay is what the weekday after it is for: when the rest will be
 // paid ("she will pay the balance on Friday"), not when it was sold.
@@ -372,7 +467,7 @@ func voiceDay(words string, said time.Time) (rest, phrase string, on time.Time) 
 		a, b := strings.TrimSpace(words[:m[0]]), strings.TrimSpace(words[m[1]:])
 		return strings.TrimSpace(a + " " + b)
 	}
-	if m := voiceDayAgo.FindStringSubmatchIndex(words); m != nil && (m[4] < 0 || !voicePayDay.MatchString(words[:m[0]])) {
+	if m := voiceDayAgo.FindStringSubmatchIndex(words); m != nil && !voiceDaysOwn.MatchString(words[m[1]:]) && (m[4] < 0 || !voicePayDay.MatchString(words[:m[0]])) {
 		phrase = strings.ToLower(words[m[2]:m[3]])
 		back := 1
 		switch {
@@ -391,7 +486,13 @@ func voiceDay(words string, said time.Time) (rest, phrase string, on time.Time) 
 				back = 7
 			}
 		case m[6] >= 0:
-			back, _ = strconv.Atoi(words[m[6]:m[7]])
+			n := strings.ToLower(words[m[6]:m[7]])
+			if w := voiceSmallUnits[n]; w != "" {
+				n = w
+			}
+			if back, _ = strconv.Atoi(n); n == "a" {
+				back = 1
+			}
 		}
 		if back == 0 {
 			// "on Thursday", said on a Thursday: today.
@@ -444,6 +545,12 @@ func voiceOddPrice(sale *saleChat, prices map[string]int64) (odd bool, meant int
 		list += p * l.Quantity
 	}
 	got := *sale.AmountKobo
+	if len(sale.Lines) == 1 && sale.Lines[0].Quantity >= 2 {
+		// "Sold 4 bags for 45k", at ₦45,000 a bag: the price of one.
+		if one := prices[sale.Lines[0].ItemID]; got*4 >= one*3 && got*3 <= one*4 {
+			return true, got * sale.Lines[0].Quantity
+		}
+	}
 	if got*5 >= list && got <= list*5 {
 		return false, 0
 	}

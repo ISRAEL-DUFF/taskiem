@@ -36,6 +36,12 @@ var voiceSplitAt = regexp.MustCompile(`(?i)\s*[,;]?\s*\b(?:and then|and also|and
 // says nothing by itself ("one beans 6,500") stays with the one before,
 // so one sale's list of things is never taken apart. One piece: nil.
 func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
+	if two := voiceTwice(j.words); two != nil {
+		return two
+	}
+	if each := voiceEach(j.words); each != nil {
+		return each
+	}
 	// Never inside a number said in words ("two hundred and fifty
 	// thousand").
 	spans := understanding.SpokenSpans(j.words)
@@ -52,20 +58,29 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	actions := s.chatActionsFor(ctx, c)
 	school := s.chatAreas(ctx, c).On(areas.Schools)
 	own := s.everydayWorldOf(ctx, c)
-	if _, ok := everyday(j.words, own); ok {
-		return nil // one thing, however many sentences it is in
-	}
-	if _, ok := readNamed(j.words); ok {
-		return nil
-	}
-	if n, ok := readShop(j.words); ok && n.Do != linkedTell {
-		return nil
-	}
-	if n, ok := readOffice(j.words); ok && n.Sure {
-		return nil
-	}
+	// One thing, however many sentences it is in: unless a later part of
+	// it is plainly another thing done.
+	whole := func() bool {
+		if _, ok := everyday(j.words, own); ok {
+			return true
+		}
+		if _, ok := readNamed(j.words); ok {
+			return true
+		}
+		if n, ok := readShop(j.words); ok && n.Do != linkedTell {
+			return true
+		}
+		n, ok := readOffice(j.words)
+		return ok && n.Sure
+	}()
 	says := func(t string) bool {
 		t = voiceToRead(t)
+		if voiceTheirCredit.MatchString(t) {
+			return true
+		}
+		if voiceCameIn.MatchString(t) || voiceGotFrom.MatchString(t) {
+			return true
+		}
 		if _, ok := everyday(t, own); ok {
 			return true
 		}
@@ -95,7 +110,7 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	cur := pieces[0]
 	for k := 1; k < len(pieces); k++ {
 		nxt := pieces[k]
-		if strings.TrimSpace(nxt) != "" && strings.TrimSpace(cur) != "" && says(cur) && says(nxt) && !voiceOnePlan(cur, nxt) && len(out) < voiceMaxParts-1 {
+		if room := len(out) < voiceMaxParts-1; room && voiceCounted(cur, nxt) || room && strings.TrimSpace(nxt) != "" && strings.TrimSpace(cur) != "" && !voiceTheirPart(cur, nxt) && says(cur) && says(nxt) && (!whole || voiceOwnThing(cur, nxt)) && !voiceOnePlan(cur, nxt) {
 			out = append(out, strings.TrimSpace(cur))
 			cur = nxt
 			continue
@@ -123,10 +138,68 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	// Friday", "that invoice, Bisi has settled it"), unless each piece is a
 	// whole one.
 	if r, ok := everydayLoose(j.words, own); ok && (r.Action == "owe.paid" || strings.Contains(r.Say, ", paid ")) &&
-		slices.ContainsFunc(out, func(t string) bool { _, whole := everyday(t, own); return !whole }) {
+		slices.ContainsFunc(out, func(t string) bool { _, whole := everyday(t, own); return !whole }) &&
+		!slices.ContainsFunc(out[1:], func(t string) bool { return voiceOwnThing(out[0], t) }) {
 		return nil
 	}
 	return out
+}
+
+var (
+	// voicePaidPart is what was paid, or is left, of the thing just said:
+	// "She paid 40,000 by transfer", "paid 20k", "balance 50,000".
+	voicePaidPart = regexp.MustCompile(`(?i)^\W*(?:(?:and|but|then)\s+)*(?:(?:he|she|they|e|dem|(?:the\s+)?customer)\s+(?:(?:has|have|don|just|only|also|never|not|even)\s+)*(?:paid|pay|dropped|drop|gave|give|sent|send|transferred|brought|bring|deposited|owes?|will|go|promised|says?|said)\b|` +
+		`(?:paid|dropped|deposited|collected|received)\s+(?:me\s+|only\s+|just\s+)*₦?\d[\d,.]*\s?k?(?:\s+(?:cash|transfer|pos|naira|by|in|with|now|first|only))*\W*$|(?:the\s+)?(?:balance|remaining|remain|rest|owing|left)\b)`)
+	voiceNamePaid = regexp.MustCompile(`^\W*(?:(?i:and|but|then)\s+)*\p{Lu}[\p{L}'-]*\s+(?i:(?:has|have|don|just|only)\s+)*(?i:paid|pay|dropped|gave|sent)\s+(?i:me\s+|us\s+)?₦?\d[\d,.]*\s?k?(?:\s+(?i:cash|transfer|pos|naira|by|in|with|now))*\W*$`)
+	voiceSoldTo   = regexp.MustCompile(`(?i)\b(?:sold|sell|bought|took|collected|invoice|bill)\b`)
+	// voiceOwnDeed starts another thing done, or to do, with its own
+	// figure or name: never a piece of the one before.
+	voiceOwnDeed = regexp.MustCompile(`(?i)^\W*(?:(?:and|then|also)\s+)*(?:(?:(?:i|we)(?:'ve)?\s+)?(?:(?:have|has|had|don|just|also|already)\s+)*(?:sold|spent|bought|collected|received|paid|used|gave)\s+\S.*\d` +
+		`|(?:(?:i|we)\s+(?:(?:have|just|don|also)\s+)*)?(?:sold|counted)\s+\d.*\p{L}|(?:increase|reduce|change|hide|show|price|set|drop|raise|send|remind|cancel|add|count)\s+\S+)`)
+	// voiceDoToIt is something done to what was just named.
+	voiceDoToIt = regexp.MustCompile(`(?i)^\W*(?:(?:so|then|and|please|abeg)\s+)*\p{L}+\s+(?:it|am|them|that|dem)(?:\s+(?:off|down|from|back|again|for)\b.*)?$`)
+	// voiceTheirDeed is what a customer did, by name ("Bola owes me
+	// 3,000").
+	voiceTheirDeed = regexp.MustCompile(`^\W*(?:(?:and|then|also)\s+)*\p{Lu}[\p{L}'-]*(?:\s+\p{Lu}[\p{L}'-]*)?\s+(?i:(?:has|have|don|just|also|still)\s+)*(?i:owes?|paid|took|bought)\s.*\d`)
+	// voiceCameIn is goods brought by someone.
+	voiceCameIn = regexp.MustCompile(`(?i)\b(?:delivered|supplied|brought|received)\s+(?:me\s+|us\s+)?\d`)
+	// voiceGotFrom is money got from someone.
+	voiceGotFrom = regexp.MustCompile(`^\W*(?:(?i:and|then|also|i|we|have|just|don)\s+)*(?i:collected|received|got)\s+₦?\d[\d,]*(?:\s?k)?(?:\s+naira)?(?:\s+(?i:cash|transfer))?\s+from\s+\p{Lu}`)
+	// voiceTheirCredit is what someone took and owes for.
+	voiceTheirCredit = regexp.MustCompile(`^\W*(?:(?:and|then|also)\s+)*\p{Lu}[\p{L}'-]*(?:\s+\p{Lu}[\p{L}'-]*)?\s+(?i:(?:has|have|don|just|also)\s+)*(?i:took|take|bought|collected|carried)\s+\d.*(?i:\bcredit\b)`)
+	voiceCostPiece   = evRe(`(?:(?:and|then|also)\s+)*(?:(` + evCost + `)[\s,:]+` + evMoney + `|` + evMoney + `\s+(?:for|on)\s+(` + evCost + `))` + evHow)
+	voiceSpentWord   = regexp.MustCompile(`(?i)\b(?:spent|bought|buy|used|use|paid|pay|gave|spend)\b|^\W*` + evCost + `\s+₦?\d`)
+)
+
+var voiceRemains = regexp.MustCompile(`(?i)^\W*(?:(?:and|only|just|we\s+have|there\s+(?:is|are))\s+)*\d+\s+\S.*\b(?:remain(?:s|ing)?|left)\W*$`)
+
+// voiceCounted reports whether nxt is what was found by what cur says was
+// done: "I have finished counting the stock, only 4 bags of rice remain".
+func voiceCounted(cur, nxt string) bool {
+	n, ok := readOffice(voiceToRead(cur))
+	return ok && n.Do == officeDone && voiceRemains.MatchString(voiceToRead(nxt))
+}
+
+// voiceTheirPart reports whether nxt is what was paid of the sale in cur,
+// or is left of it: one thing with it.
+func voiceTheirPart(cur, nxt string) bool {
+	if !voiceSoldTo.MatchString(cur) {
+		return false
+	}
+	nxt = voiceToRead(nxt)
+	// Named, it is of this sale unless the sale was said to be paid for:
+	// "sold 2 bags for 90,000, Emeka paid 40,000".
+	return voicePaidPart.MatchString(nxt) || voiceNamePaid.MatchString(nxt) && evPayHow(cur) == "" && strings.ContainsAny(voiceToRead(cur), "0123456789") && !voiceSpentWord.MatchString(cur)
+}
+
+// voiceOwnThing reports whether nxt is a thing of its own beside cur,
+// though the two together read as one.
+func voiceOwnThing(cur, nxt string) bool {
+	nxt = strings.Trim(voiceToRead(nxt), " .,;!")
+	if voiceDoToIt.MatchString(nxt) {
+		return false // "rice is finished, hide it"
+	}
+	return voiceOwnDeed.MatchString(nxt) || voiceTheirDeed.MatchString(nxt) || voiceCostPiece.MatchString(nxt) && voiceSpentWord.MatchString(voiceToRead(cur))
 }
 
 // voiceMakeParts keeps each thing as a command of its own: the first is

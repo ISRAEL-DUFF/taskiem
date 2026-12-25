@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/israel-duff/taskiem/engine/stock"
 )
@@ -24,12 +25,15 @@ var (
 	// voiceFixTo says what is to be changed, and to what: "it was", "make
 	// it", "change that to".
 	voiceFixTo = regexp.MustCompile(`(?i)^(?:(?:change|correct|edit|update|fix|make|turn)\s+(?:that|it|am|this|the\s+(?:last\s+(?:one|sale|record|thing)|amount|price|total|quantity|number|sale|name|customer))(?:\s+(?:to|be|as|into))?|(?:it|that|e|the\s+(?:amount|price|total|quantity|number))\s+(?:was|should\s+(?:be|have\s+been)|suppose(?:d)?\s+(?:to\s+)?be)|na)\s+`)
+	// voiceFixOf says which record it changes: "the count was", "change the
+	// sale to".
+	voiceFixOf = regexp.MustCompile(`(?i)^(?:(?:change|correct|edit|update|fix|make)\s+(?:the|that|my)\s+(?:last\s+)?(count|stock|sale|expense|spending|debt|payment)\s+(?:to|be|into)|(?:the|that|my)\s+(?:last\s+)?(count|stock|sale|expense|spending|debt|payment)\s+(?:was|is|should\s+(?:be|have\s+been)))\s+`)
 	// voiceFixToNo are said so only after "no" or "sorry": alone they say
 	// something new ("it's 5k", "I sold 3 bags").
 	voiceFixToNo = regexp.MustCompile(`(?i)^(?:it's|that's|it\s+is|that\s+is|(?:he|she|they)\s+(?:paid|pay)(?:\s+(?:with|by|in))?|i\s+(?:said|say|meant)|for)\s+`)
 	voiceFixPaid = regexp.MustCompile(`(?i)^(?:he|she|they)\s+(?:paid|pay)(?:\s+(?:with|by|in))?\s+(?:by\s+|with\s+|in\s+)?(cash|(?:bank\s+)?transfer|pos)$`)
 	// voiceFixAsks asks for a change and does not say what.
-	voiceFixAsks = regexp.MustCompile(`(?i)^(?:(?:please|abeg|no|sorry)[\s,.]+)*(?:(?:change|correct|edit|fix)\s+(?:that|it|am|this|the\s+last\s+(?:one|sale|record|thing))|(?:that|it|e)(?:'s|\s+is|\s+was)\s+(?:wrong|not\s+(?:right|correct)|a\s+mistake)|i\s+(?:made|make)\s+(?:a\s+)?mistake)$`)
+	voiceFixAsks = regexp.MustCompile(`(?i)^(?:(?:please|abeg|no|sorry)[\s,.]+)*(?:(?:change|correct|edit|fix)\s+(?:that|it|am|this|the\s+last\s+(?:one|sale|record|thing))|(?:(?:that|it|e)(?:'s|\s+is|\s+was)\s+)?(?:wrong|not\s+(?:right|correct|cash|(?:a\s+)?(?:bank\s+)?transfer|pos)|a\s+mistake)|i\s+(?:made|make)\s+(?:a\s+)?mistake)$`)
 
 	voiceFixNotFirst = regexp.MustCompile(`(?i)^(?:not|no\s+be)\s+(.+?)(?:\s*,\s*(?:but\s+|na\s+|it's\s+|it\s+was\s+)?|\s+(?:but|na)\s+)(.+)$`)
 	voiceFixNotLast  = regexp.MustCompile(`(?i)[\s,]+(?:and\s+)?(?:not|no\s+be|instead\s+of|rather\s+than)\s+(.+)$`)
@@ -41,6 +45,9 @@ var (
 	voiceFixCount  = regexp.MustCompile(`(?i)\b` + evCount + `\s+(\p{L}+)`)
 	voiceFixFill   = regexp.MustCompile(`(?i)^(?:(?:of|for|the|to|at|was|it|actually|only|just|in|all|sorry|please|abeg|o|sha|and)[\s,.]+)+|(?:[\s,.]+(?:of|for|actually|sorry|please|abeg|o|oh|sha|jare|in\s+all|altogether|and|but))+$`)
 	voiceFixDigits = regexp.MustCompile(`^\d[\d,]*$`)
+	voiceFixMeant  = regexp.MustCompile(`(?i)\b(?:mean|meant|correction|mistake|wrong)\b`)
+	voiceFixMore   = regexp.MustCompile(`(?i)[.;]\s+\S|\b(?:sold|spent|paid|pay|owes?|bought|received|gave|remind|send|tell)\b`)
+	voiceFixTook   = regexp.MustCompile(`(?i)^(\p{L}[\p{L}'-]*(?:\s+\p{L}[\p{L}'-]*)?)\s+(?:took|take|bought|buy|carried|carry|collected|collect|had)\s+(?:it|am|that|them|this)\s+(?:on\s+|for\s+)?credit$`)
 )
 
 // voiceFix is a correction as said: what it says it should be.
@@ -60,6 +67,13 @@ type voiceFix struct {
 	day   string
 	rest  string // the words left: a thing, a name
 	not   string // what it was not
+	// named: said to be what it was ("it was diesel", "I mean Tunde"), so
+	// a name not known yet is taken too.
+	named bool
+	// kind is what it is said to be of ("the count was 25"): a record's.
+	kind string
+	// again: one more of the last thing sold ("another one").
+	again bool
 	whole string // all of it after the lead, as said
 }
 
@@ -75,7 +89,7 @@ func readVoiceFix(words string) (voiceFix, bool) {
 		return voiceFix{}, false
 	}
 	var f voiceFix
-	no, comma, to := false, false, false
+	no, comma, to, meant := false, false, false, false
 	for {
 		m := voiceFixLead.FindString(t)
 		if m == "" || len(m) >= len(t) {
@@ -84,11 +98,22 @@ func readVoiceFix(words string) (voiceFix, bool) {
 		no = no || voiceFixNo.MatchString(m)
 		f.wrong = f.wrong || voiceFixSaid.MatchString(m)
 		comma = comma || strings.ContainsAny(m, ",.;:!")
+		meant = meant || voiceFixMeant.MatchString(m)
 		t = t[len(m):]
 	}
 	f.wrong = f.wrong || no
 	f.whole = t
-	if m := voiceFixTo.FindString(t); m != "" && len(m) < len(t) {
+	if m := voiceFixTook.FindStringSubmatch(t); f.wrong && m != nil {
+		// "No, Bisi took it on credit."
+		t = "on credit"
+		if !voicePronoun[strings.ToLower(m[1])] {
+			t += " to " + m[1]
+		}
+	}
+	if m := voiceFixOf.FindStringSubmatch(t); m != nil && len(m[0]) < len(t) {
+		f.kind = map[string]string{"count": "stock", "stock": "stock", "sale": "sale", "expense": "money", "spending": "money", "debt": "debt", "payment": "payment"}[strings.ToLower(m[1]+m[2])]
+		t, to = t[len(m[0]):], true
+	} else if m := voiceFixTo.FindString(t); m != "" && len(m) < len(t) {
 		t, to = t[len(m):], true
 	} else if m := voiceFixPaid.FindStringSubmatch(t); m != nil {
 		t, to = m[1], true
@@ -108,6 +133,8 @@ func readVoiceFix(words string) (voiceFix, bool) {
 	}
 	f.not = strings.Trim(voiceFixFill.ReplaceAllString(f.not, ""), " ,.")
 	f.sure = f.wrong || to
+	// With more said after it, that is another thing of its own.
+	f.named = f.wrong && (to || meant) && !voiceFixMore.MatchString(t)
 	if rest, day := voiceFixDay(t); day != "" {
 		t, f.day = rest, day
 	}
@@ -183,6 +210,9 @@ func (f *voiceFix) values(t string) {
 	f.rest = strings.Trim(voiceFixFill.ReplaceAllString(strings.Trim(t, " ,."), ""), " ,.")
 	if voiceFixFill.MatchString(f.rest + " x") {
 		f.rest = ""
+	}
+	if n, ok := voiceSmallNumbers[strings.ToLower(f.rest)]; ok && f.count == "" && f.kobo == 0 && f.bare == 0 {
+		f.bare, f.rest = n, "" // "make it two"
 	}
 }
 
@@ -537,6 +567,21 @@ func voiceFixRest(as string, x voiceFacts, f voiceFix) (string, bool) {
 	if person && !thing {
 		return put(x.who)
 	}
+	if f.named && !thing && len(strings.Fields(f.rest)) <= 3 {
+		// Said to be it, and not known yet: shown before it is changed.
+		name := unicode.IsUpper([]rune(f.rest)[0])
+		switch {
+		case x.action == "money.spent":
+			if m := voiceSpentOn.FindStringSubmatchIndex(as); m != nil {
+				return as[:m[2]] + f.rest + as[m[3]:], true
+			}
+			return "", false
+		case strings.HasPrefix(x.action, "owe.") || name && x.action == "sales.sell" && x.who != "":
+			return put(x.who)
+		case x.action == "sales.sell" && x.who == "" && !regexp.MustCompile(`(?i)\bthe\s+`+regexp.QuoteMeta(f.rest)).MatchString(f.whole):
+			thing = true // never "it was the driver"
+		}
+	}
 	if thing && (x.action == "sales.sell" || strings.HasPrefix(x.action, "stock.")) {
 		counts, sums, _ := voiceNums(as, x.kobo)
 		if len(counts) != 1 {
@@ -567,6 +612,13 @@ func voiceFixRest(as string, x voiceFacts, f voiceFix) (string, bool) {
 }
 
 var voiceOnCreditTo = regexp.MustCompile(`(?i)\s*\b(?:on\s+)?credit\b(?:\s+(?:to|for)\s+[^,]+)?`)
+
+// voiceSpentOn finds what money was spent on, up to its day or how it was
+// paid.
+var voiceSpentOn = regexp.MustCompile(`(?i)\b(?:on|for)\s+(\p{L}.*?)(?:\s+(?:at|from|by|in|with|cash|transfer|pos|yesterday|today|last\s+\p{L}+|on\s+\p{L}+day|\d+\s+days?\s+ago)\b.*)?$`)
+
+// voicePronoun are the words for someone named before.
+var voicePronoun = map[string]bool{"he": true, "she": true, "they": true, "e": true, "it": true, "i": true, "we": true}
 
 // voiceFixPay puts how it was paid in a record's words.
 func voiceFixPay(as string, x voiceFacts, f voiceFix) (string, bool) {
@@ -612,7 +664,9 @@ var (
 	// bags", "undo that and record 3 bags of rice 135k".
 	voiceUndoThen = regexp.MustCompile(`(?i)^(?:(?:please|abeg|no+|sorry|wait|oh)[\s,.!]+)*(?:undo|reverse|delete|remove|cancel)\s+(?:that|it|am|this|(?:that|the)\s+(?:last\s+)?(?:sale|one|record|thing))(?:\s*[,.;]\s*(?:and\s+|then\s+)?|\s+(?:and|then)\s+)(?:(?:record|put|write|save)\s+(?:that\s+)?)?(.+)$`)
 	voiceAgainRe  = regexp.MustCompile(`(?i)^(?:(?:please|abeg|and|also|okay|ok|then)[\s,]+)*(?:(?:do|record|put|add)\s+)?(?:the\s+)?same(?:\s+(?:thing|sale|one|again|record))?\s+(?:for|with|to|but(?:\s+(?:for|with))?)\s+(.+)$`)
-	voiceRecallRe = regexp.MustCompile(`(?i)^(?:(?:please|abeg|okay|ok|sorry|taskiem)[\s,]+)*(?:` +
+	// voiceAnotherRe is one more of what was just sold.
+	voiceAnotherRe = regexp.MustCompile(`(?i)^(?:(?:please|abeg|and|also|okay|ok|then)[\s,]+)*(?:(?:sold|i\s+sold|record|add)\s+)?(?:another\s+one|one\s+more|another\s+1|1\s+more)(?:\s+(?:again|like\s+that|the\s+same))?$`)
+	voiceRecallRe  = regexp.MustCompile(`(?i)^(?:(?:please|abeg|okay|ok|sorry|taskiem)[\s,]+)*(?:` +
 		`(?:what|wetin)\s+(?:(?:did|have|do)\s+)?(?:i|we)\s+(?:(?:just|don|last)\s+)*(?:record(?:ed)?|say|said|entered?|put|talk(?:ed)?|sell|sold)(?:\s+(?:in|down))?(?:\s+(?:just\s+now|now\s+now|last|for\s+you))?` +
 		`|(?:what|wetin)\s+(?:did|do)\s+you\s+(?:just\s+)?(?:record|save|write|put)(?:\s+(?:down|just\s+now|now))?` +
 		`|(?:what|wetin)\s+(?:was|is|be)\s+(?:the|my)\s+last\s+(?:one|thing|record|entry|sale)(?:\s+(?:i|you|we)\s+recorded)?` +
@@ -628,11 +682,24 @@ type voiceUndoWords struct {
 	of   string // "of rice": which
 	all  bool
 	last bool // "the last one"
+	nth  int  // "the second one": of the last recording's
 }
+
+var (
+	voiceUndoNth   = regexp.MustCompile(`(?i)^((?:(?:please|pls|abeg|no+|sorry)[\s,.!]+)*(?:undo|reverse|delete|remove|cancel))\s+(?:the\s+)?(first|second|third|fourth|1st|2nd|3rd|4th)(?:\s+(?:one|thing|sale|record))?$`)
+	voiceUndoNamed = regexp.MustCompile(`(?i)^((?:(?:please|pls|abeg|no+|sorry)[\s,.!]+)*(?:undo|reverse|delete|remove|cancel))\s+(?:that|the|this|my)\s+(?:last\s+)?(\p{L}[\p{L}' -]*?)(?:'s)?\s+(sale|expense|spending|debt|payment)$`)
+	voiceNths      = map[string]int{"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4}
+)
 
 // readVoiceUndo reads words that undo.
 func readVoiceUndo(words string) (voiceUndoWords, bool) {
 	t := strings.Trim(strings.Join(strings.Fields(voiceCurly.Replace(words)), " "), " .,!?")
+	if m := voiceUndoNth.FindStringSubmatch(t); m != nil {
+		return voiceUndoWords{nth: voiceNths[strings.ToLower(m[2])]}, true
+	}
+	if m := voiceUndoNamed.FindStringSubmatch(t); m != nil && !regexp.MustCompile(`(?i)^(?:last|other|cash|credit|whole|same)$`).MatchString(m[2]) {
+		t = m[1] + " the " + m[3] + " of " + m[2] // "undo the rice sale"
+	}
 	m := voiceUndoWhole.FindStringSubmatch(t)
 	if m == nil {
 		return voiceUndoWords{}, false
@@ -669,6 +736,9 @@ func readVoiceUndo(words string) (voiceUndoWords, bool) {
 func readVoiceAgain(words string) (voiceFix, bool) {
 	t := strings.Trim(voiceToRead(strings.Join(strings.Fields(voiceCurly.Replace(words)), " ")), " .,!")
 	m := voiceAgainRe.FindStringSubmatch(t)
+	if m == nil && voiceAnotherRe.MatchString(t) {
+		return voiceFix{sure: true, count: "1", again: true}, true
+	}
 	if m == nil {
 		return voiceFix{}, false
 	}
@@ -699,6 +769,10 @@ func voiceApplyAgain(as string, x voiceFacts, f voiceFix) (string, bool) {
 		}
 		if f.rest == "" {
 			y, ok := voiceApplyFix(as, x, f)
+			if ok && f.again && y.alt > 0 && !y.same {
+				// One more of several, at what each was sold for.
+				y, ok = voiceApplyFix(y.words, x, voiceFix{sure: true, kobo: y.alt})
+			}
 			return y.words, ok
 		}
 		counts, _, _ := voiceNums(as, x.kobo)

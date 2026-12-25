@@ -364,6 +364,10 @@ func TestVoiceSaidOffice(t *testing.T) { saidCorpus(t, "../evals/voice/office.js
 // bursar, the head, the front desk.
 func TestVoiceSaidSchool(t *testing.T) { saidCorpus(t, "../evals/voice/school.jsonl") }
 
+// What the review of VT1 to VT12 found put down wrong, or lost
+// (evals/voice/review.jsonl): each stays right.
+func TestVoiceSaidReview(t *testing.T) { saidCorpus(t, "../evals/voice/review.jsonl") }
+
 // What is said in Yoruba, Hausa and Igbo (evals/voice/yo.jsonl, ha.jsonl,
 // ig.jsonl, VT12), where the three are turned on.
 func TestVoiceSaidYoruba(t *testing.T) { saidCorpus(t, "../evals/voice/yo.jsonl") }

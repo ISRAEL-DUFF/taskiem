@@ -53,6 +53,8 @@ type namedOf struct {
 	// Newest and Oldest are "the last order", "the first order"; Today is
 	// "today's order".
 	Newest, Oldest, Today bool
+	// Day is the day a booking was said to be on, as said ("today").
+	Day string
 }
 
 // bare reports whether nothing said which: "the order".
@@ -369,7 +371,7 @@ var namedShapes = []namedShape{
 	nmDoes(`(?:decline|reject|refuse|turn\s+down|don't\s+accept|do\s+not\s+accept)\s+(.+?)`, namedDecline, 1),
 	nmDoes(`(?:cancel|call\s+off|remove|delete)\s+(.+?)`, namedCancel, 1),
 	nmTheirOrder(`(.+?)\s+(?:(?:has|don|just|is|wants?\s+(?:me\s+|us\s+)?to|wan)\s+)*cancel(?:led|ed|ling)?\s+(`+nmTheir+`\s+`+nmThing+`)`+nmTail, namedCancel, 1, 2, true),
-	{nmRe(`(.+?)\s+(?:(?:is|are)\s+(?:not|no\s+longer)|isn't|no\s+dey|won't(?:\s+be)?|will\s+not(?:\s+be)?|can't|cannot|no\s+fit)\s+(?:coming|come|make\s+it)(?:\s+(?:again|anymore|any\s+more|today|tomorrow|o))*`), nmBookingOf(namedCancel)},
+	{nmRe(`(.+?)\s+(?:(?:is|are)\s+(?:not|no\s+longer)|isn't|no\s+dey|won't(?:\s+be)?|will\s+not(?:\s+be)?|can't|cannot|no\s+fit)\s+(?:coming|come|make\s+it)(?:\s+(?:again|anymore|any\s+more|o|on))*(?:\s+` + nmDay + `)?(?:\s+(?:again|anymore|any\s+more|o))*`), nmBookingOn(namedCancel)},
 
 	// --- bookings ---
 	{nmRe(`(?:move|change|shift|reschedule|postpone|push|bring)\s+(.+?)\s+(?:(?:forward|back)\s+)?(?:to|till|until)\s+(.+)`), func(m []string) (namedSaid, bool) {
@@ -377,6 +379,9 @@ var namedShapes = []namedShape{
 			return namedSaid{Do: namedMove, Of: of, When: m[2], Sure: true, NeedsBookings: true}, of.Booking || of.Ref != ""
 		}
 		who, ok := namedPerson(m[1])
+		if nmNoMove.MatchString(m[1]) || nmMoneyTo.MatchString(strings.TrimSpace(m[2])) {
+			return namedSaid{}, false // "change haircut price to 5,000", "my closing time to 9"
+		}
 		return namedSaid{Do: namedMove, Of: namedOf{Booking: true, Terms: []string{who}}, Who: who, When: m[2], NeedsBookings: true}, ok
 	}},
 	{nmRe(`(.+?)\s+(?:(?:did\s+not|didn't|no|never|has\s+not|hasn't|don't)\s+)(?:show(?:ed)?(?:\s+up)?|come|came|turn(?:ed)?\s+up)(?:\s+(?:for\s+` + nmTheir + `\s+` + nmBooking + `|today|again|at\s+all|o))*`), nmBookingOf(namedNoShow)},
@@ -424,6 +429,27 @@ func nmBookingOf(do string) func(m []string) (namedSaid, bool) {
 		return namedSaid{Do: do, Of: namedOf{Booking: true, Terms: []string{who}}, Who: who, NeedsBookings: true}, ok
 	}
 }
+
+// nmBookingOn is nmBookingOf with the day it was said to be on.
+func nmBookingOn(do string) func(m []string) (namedSaid, bool) {
+	of := nmBookingOf(do)
+	return func(m []string) (namedSaid, bool) {
+		n, ok := of(m)
+		n.Of.Day = strings.ToLower(strings.TrimSpace(m[2]))
+		return n, ok
+	}
+}
+
+var (
+	// nmNoMove is what is changed and is no one's booking.
+	nmNoMove = regexp.MustCompile(`(?i)\b(?:prices?|cost|fees?|rate|time|hours?|name|number|address|account|pin|password|message|link|status|balance)$|^(?:my|our|the)\s+(?:closing|opening)\b`)
+	// nmMoneyTo is an amount, never a time.
+	nmMoneyTo = regexp.MustCompile(`(?i)^(?:₦\s?\d.*|\d{1,3}(?:,\d{3})+(?:\s*naira)?|\d{3,}(?:\s*naira)?|\d[\d.]*\s?k|\d[\d,]*\s*naira)(?:\s+(?:now|each))?$`)
+	// nmFromTime and nmTheirTime are the time a booking was at, said with
+	// where it goes: "from 2pm to 4pm", "Bisi's 2pm booking".
+	nmFromTime  = regexp.MustCompile(`(?i)\s+from\s+(?:` + shClock + `|` + nmDay + `)\s+to\s+`)
+	nmTheirTime = regexp.MustCompile(`(?i)('s?)\s+(?:` + shClock + `)\s+(` + nmBooking + `)\b`)
+)
 
 // nmBookingsOn lists the bookings of a day, or the week's. sure: bookings
 // were named.
@@ -596,7 +622,7 @@ func readNamed(text string) (namedSaid, bool) {
 	if strings.Contains(strings.TrimSpace(text), "\n") {
 		return namedSaid{}, false
 	}
-	t := everydayTidy(text)
+	t := nmTheirTime.ReplaceAllString(nmFromTime.ReplaceAllString(everydayTidy(text), " to "), "$1 $2")
 	for _, sh := range namedShapes {
 		m := sh.re.FindStringSubmatch(t)
 		if m == nil {

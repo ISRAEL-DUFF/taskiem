@@ -1235,6 +1235,8 @@ func (s *Server) schoolRemindFound(ctx context.Context, c *chat, sd schoolSaid, 
 			who = c.t("school.words.whole_school")
 		}
 		return s.schoolRemindAsk(ctx, c, cs, ids, who)
+	case len(f.students) == 0 && slClassLike.MatchString(sd.Name):
+		return c.say(ctx, s, c.t("school.words.no_class", "class", whatsapp.SafeText(sd.Name), "org", whatsapp.SafeText(c.tenant.Name)))
 	case len(f.students) == 0:
 		return c.say(ctx, s, c.t("school.words.no_student", "name", whatsapp.SafeText(sd.Name), "org", whatsapp.SafeText(c.tenant.Name)))
 	case f.family:

@@ -170,6 +170,9 @@ func (s *Server) everydayTyped(ctx context.Context, c *chat, loose bool) (string
 		return "", false
 	}
 	r, ok = read(rest, w)
+	if _, cmd, good := parseMoneyCommand(rest); !ok && cmd && good {
+		return rest + " " + day, true // "yesterday spent 5,000 on fuel"
+	}
 	if !ok || r.Action != "money.spent" && r.Action != "money.cash" {
 		return "", false // recorded under today, and not said so: left as typed
 	}

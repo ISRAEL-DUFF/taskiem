@@ -106,7 +106,7 @@ var (
 var (
 	// iOweRe is what the business owes someone ("we owe Bisi 40,000", "I
 	// dey owe Bisi 2k", "Bisi, I owe her 3,000"): not a debt to it.
-	iOweRe = regexp.MustCompile(`(?i)(?:^|\b(?:and|so|but|that|say)\s+|,\s*)(?:[\p{L}'’]+\s+)?(?:i|we|na\s+(?:me|we|us))(?:['’](?:m|re|ve))?(?:\s+(?:am|are|have|been|still|also|now|dey|don|just|really|actually|currently))*\s+(?:owe|owing)\s+.*\d`)
+	iOweRe = regexp.MustCompile(`(?i)(?:^|\b(?:and|so|but|that|say|says|said|claims?)\s+|,\s*)(?:[\p{L}'’]+\s+)?(?:i|we|na\s+(?:me|we|us)|(?:the|my|our|this)\s+(?:shop|store|business|company|school|salon))(?:['’](?:m|re|ve))?(?:\s+(?:am|are|have|been|still|also|now|dey|don|just|really|actually|currently))*\s+(?:owes?|owing)\s+.*\d`)
 	// moneyFromRe is money that came from someone, with nothing else said
 	// to have come: "received 50,000 from Bisi", "got 2k from Bisi cash".
 	moneyFromRe = regexp.MustCompile(`(?i)^(?:(?:i|we)(?:['’]ve)?\s+)?(?:(?:have|don|just)\s+)*(?:received|receive|got|get|gotten|collected|collect)\s+((?:₦\s*)?\d[\d,.]*\s?k?)(\s+naira)?(?:\s+(cash|transfer))?\s+from\s+(.{1,60}?)(?:[\s,]+(?:by\s+|in\s+|as\s+|via\s+)?(cash|transfer|bank))?$`)

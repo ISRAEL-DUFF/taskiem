@@ -66,7 +66,7 @@ const (
 	// evCost are things money is spent on, that are no one's name.
 	evCost = `(?:(?:shop|office|store|house|my|our|the)\s+)*(?:rent|light(?:\s+bill)?|nepa(?:\s+bill)?|electricity(?:\s+bill)?|power\s+bill|fuel|petrol|diesel|gas|kerosene|` +
 		`transport(?:ation)?|t-?fare|fare|logistics|waybill|salary|salaries|wages|tax(?:es)?|levy|dues|(?:market|union|association|estate|council)\s+(?:association\s+)?(?:dues|levy|fees?|money)|` +
-		`lawma|waste(?:\s+bill)?|security|water(?:\s+bill)?|internet|repairs?|maintenance|servicing|loading|offloading|packaging|nylon|printing|stationery|` +
+		`lawma|waste(?:\s+bill)?|airtime|data|recharge\s+cards?|security|water(?:\s+bill)?|internet|repairs?|maintenance|servicing|loading|offloading|packaging|nylon|printing|stationery|` +
 		`food|lunch|breakfast|dinner|feeding|school\s+fees|medicine|cleaning|advert(?:s|ising)?|ads|parking|toll|ticket)(?:\s+(?:for|in|to)\s+(?:the\s+|my\s+|our\s+)?[\p{L}' ]{2,40})?`
 	// evWorker are people paid for work, by what they do.
 	evWorker = `(?:electrician|plumber|carpenter|mechanic|tailor|welder|painter|cleaner|gate\s?man|security(?:\s+(?:man|guard))?|guard|driver|bricklayer|labou?rers?|loaders?|offloaders?|` +
@@ -288,7 +288,7 @@ var everydayShapes = []everydayShape{
 	}},
 	// "I put 20k in the till for change".
 	{re: evRe(`(?:` + evMe + `)(?:put|added|add|dropped|drop)\s+` + evMoney + `\s+(?:in|into|inside|for|to)\s+(?:the\s+|my\s+)?(?:till|drawer|cash\s*box|box)(?:\s+(?:for|as)\s+(.{2,60}?))?`), to: func(m []string, _ everydayWorld) (everydayRead, bool) {
-		why := "for the till"
+		why := "till"
 		if m[2] != "" {
 			why = "for " + m[2]
 		}
@@ -443,6 +443,16 @@ var everydayShapes = []everydayShape{
 	}},
 
 	// --- sales, asked ---
+	// How many of one thing sold: what sold, each with how many; never the
+	// day's takings as though that was asked.
+	{re: evRe(`how\s+many\s+(.{2,40}?)\s+(?:(?:did|have|has|do)\s+)?(?:i|we)\s+(?:(?:don|have)\s+)?(?:sell|sold)` + evWhen), asks: true, to: func(m []string, _ everydayWorld) (everydayRead, bool) {
+		return everydayRead{Say: strings.TrimSpace("what sold " + strings.Join(m[2:], "")), Kind: "read", Action: "sales.today"}, true
+	}},
+	{re: evRe(`how\s+many\s+(.{2,40}?)\s+(?:still\s+)?dey(?:\s+(?:for\s+|inside\s+)?(?:ground|shop|store|shelf))?(?:\s+now)?`), asks: true, to: func(m []string, _ everydayWorld) (everydayRead, bool) {
+		return everydayRead{Say: "how many " + evThing(m[1]), Kind: "read", Action: "stock.one"}, true
+	}},
+	evSays(`(?:did|has|don)\s+\p{L}[\p{L}'-]*(?:\s+\p{L}[\p{L}'-]*)?\s+(?:don\s+)?(?:pay|paid)(?:\s+(?:me|us))?\s+(today|yesterday|this\s+week|this\s+month)`, "who paid $1", "read", "money.week"),
+	evSays(`(?:who|which\s+(?:customers?|people|orders?))\s+(?:(?:has|have|is|are|still)\s+)*(?:not|never|hasn't|haven't|yet\s+to)\s+(?:yet\s+)?(?:been\s+)?(?:paid?|pay)\s+(?:for\s+)?(?:their|his|her|the|an?|dem)?\s*orders?(?:\s+yet)?|(?:which\s+)?(?:unpaid|not\s+paid)\s+orders?|which\s+orders?\s+(?:is|are|have|has)\s+(?:not|never)\s+(?:been\s+)?paid(?:\s+for)?(?:\s+yet)?`, "orders", "read", "orders.open"),
 	evSays(`(?:what|wetin)\s+(?:did\s+|do\s+|have\s+)?(?:i|we)\s+(?:don\s+)?(?:sell|sold)`+evWhen, "what sold $1", "read", "sales.today"),
 	evSays(`(?:what|which\s+(?:one|item|product|goods|thing)s?|wetin)\s+(?:(?:is|are|has|have|dey|did|don|that)\s+)*(?:sell(?:s|ing)?|sold|move|moves|moving|go|going)\s+(?:the\s+)?(?:most|best|pass|well(?:\s+pass)?|fast(?:est)?|more)`+evWhen+`|(?:what(?:'s|\s+is|\s+are)\s+|show\s+(?:me\s+)?)?(?:my|our|the)?\s*(?:best|top|fast(?:est)?)[\s-]+(?:sell(?:er|ers|ing)|moving|products?|items?)(?:\s+(?:products?|items?|goods|things?))?`+evWhen,
 		"best sellers $1 $2", "read", "sales.week"),
@@ -577,6 +587,10 @@ func evGone(n, what, why string, w everydayWorld) (everydayRead, bool) {
 	return everydayRead{Say: "adjust " + name + " -" + strings.ReplaceAll(n, ",", "") + unit + " " + why, Kind: "at_once", Action: "stock.adjust"}, true
 }
 
+// evPartSale is a sale told with what was paid of it, or is left: "sold 2
+// bags for 90,000, she paid 40,000", "… he has not paid".
+var evPartSale = regexp.MustCompile(`(?i)\bsold\b.*\d.*\b(?:paid|pay|dropped|collected|balance|remain(?:s|ing)?|owing|owes|left)\b`)
+
 // everyday reads a whole sentence said in people's own words as the
 // chat's command; false for any it does not know the whole of, which are
 // read as they always were.
@@ -586,6 +600,13 @@ func everyday(text string, w everydayWorld) (everydayRead, bool) {
 		return everydayRead{}, false
 	}
 	asks, not := everydayAsks(t), everydayNot.MatchString(t)
+	if !asks && evPartSale.MatchString(t) && !creditPaidRe.MatchString(t) {
+		// What was paid of it, or is left, is the sale's own (its parts are
+		// read, not its shape).
+		if r, ok := everydayLoose(text, w); ok && r.Action == "sales.sell" && strings.Contains(r.Say, " on credit") {
+			return r, true
+		}
+	}
 	bare := strings.TrimRight(t, "?")
 	for _, x := range everydayShapes {
 		if !x.asks && (asks || not) {

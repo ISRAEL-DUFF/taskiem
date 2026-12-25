@@ -3509,6 +3509,11 @@
       "reviewed": true,
       "context": "Done: a day off was added"
     },
+    "wa.booking.refund_by_hand_cash": {
+      "text": "{ref} was not paid by card, so Taskiem cannot send it back. Give {total} back to the customer yourself, then reply *refunded {ref}*.",
+      "reviewed": true,
+      "context": "An order paid in cash, or with money matched to it, is refunded by the owner by hand"
+    },
     "wa.booking.refund_by_hand": {
       "text": "{ref} was paid by bank transfer, so Taskiem cannot send it back. Send {total} to the customer from your bank, then reply *refunded {ref}*.",
       "reviewed": true,
@@ -5174,6 +5179,11 @@
       "reviewed": true,
       "context": "a spent or cash command that could not be read; keep the examples in English"
     },
+    "wa.money.of_day": {
+      "text": "It goes under {day}.",
+      "reviewed": true,
+      "context": "After the question to record an expense typed as of another day; {day} is a date like 24/12/2026"
+    },
     "wa.money.not_recorded": {
       "text": "Not recorded.",
       "reviewed": true,
@@ -5248,6 +5258,11 @@
       "text": "Your Taskiem account is not a member of this organisation.",
       "reviewed": true,
       "context": "Own number: the person is not in that organisation"
+    },
+    "wa.undo.how": {
+      "text": "I can't undo by typing. Open the record and undo or change it there: sales in Stock, money in Money, debts in Customers. For something you said by voice, open your voice list and tap Undo.",
+      "reviewed": true,
+      "context": "Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
     "wa.not_understood": {
       "text": "Sorry, I did not understand that.",
@@ -6043,6 +6058,11 @@
       "text": "That could not be saved: {reason}",
       "reviewed": true,
       "context": "A catalogue row was refused by the table's checks"
+    },
+    "wa.shop.hidden_now": {
+      "text": "It is off your page now.",
+      "reviewed": true,
+      "context": "After a product is hidden from the page of a published storefront"
     },
     "wa.shop.on_page": {
       "text": "It is on your page now.",
@@ -6969,6 +6989,11 @@
       "reviewed": true,
       "context": "Confirming goods received on an open purchase order"
     },
+    "wa.received.cost_differs": {
+      "text": "The order says {price} each, not {said}: it is kept at the order's price.",
+      "reviewed": true,
+      "context": "Goods received with a cost said that is not the order's; both are amounts"
+    },
     "wa.received.done": {
       "text": "Received on {reference}; the order is {status}. Your stock and cost price are updated.",
       "reviewed": true,
@@ -6979,10 +7004,20 @@
       "reviewed": true,
       "context": "paid a supplier with an amount that could not be read"
     },
+    "wa.paid.more": {
+      "text": "Only {left} is left to pay {supplier} on {reference}. Say the amount again, up to that.",
+      "reviewed": true,
+      "context": "A payment said to a supplier of more than their order still owes; {left} is an amount"
+    },
     "wa.paid.none": {
       "text": "No order to *{name}* is waiting to be paid.",
       "reviewed": true,
       "context": "paid a supplier with no order"
+    },
+    "wa.paid.all": {
+      "text": "{reference} from {supplier} is paid in full already. For something else, say what the money was for: spent 5,000 on transport.",
+      "reviewed": true,
+      "context": "A payment said to a supplier whose order is paid up"
     },
     "wa.paid.confirm": {
       "text": "Paid *{supplier}* {amount} {how}, for {reference}?",
@@ -10273,6 +10308,11 @@
       "text": "{supplier} delivered order {reference} through Taskiem. Tap *All came* if it all came, or say what came of each item on the order's page.",
       "reviewed": true,
       "context": "Goods received said of an order a linked supplier delivered: the link's own steps record it"
+    },
+    "wa.received.more": {
+      "text": "Only {left} of {item} are still to come on {reference} from {supplier}. Say how many came of that order. If more came, add the rest to stock on its own: add 5 {item}.",
+      "reviewed": true,
+      "context": "Goods said received, more than the order has still to come; {left} is a count with its unit"
     },
     "wa.received.linked_wait": {
       "text": "Order {reference} is with {supplier} on Taskiem and is not delivered yet; when it is, you record what came with *All came* or *Not all came*.",
@@ -14444,6 +14484,21 @@
       "reviewed": true,
       "context": "Two riders have the name said; the choices follow"
     },
+    "wa.named.supplier_order": {
+      "text": "{name} is a supplier. An order you made to them is in Stock, under Buying: see it, or cancel it, there. When goods come, say what came: received 20 bags of rice from {name}.",
+      "reviewed": true,
+      "context": "\"cancel the order from Dangote\", where Dangote supplies the business. Stock and Buying are page names"
+    },
+    "wa.named.part_paid": {
+      "text": "An order is kept as paid or not paid, so part of it can't be kept here. When all of it has come, say it is paid.",
+      "reviewed": true,
+      "context": "\"Bola paid part of her order\""
+    },
+    "wa.named.no_booking_on": {
+      "text": "{name} has no booking for {day}. Which one is it?",
+      "reviewed": true,
+      "context": "\"Bisi is not coming today\", whose booking is on another day: theirs are offered"
+    },
     "wa.named.which_order": {
       "text": "Which order do you mean?",
       "reviewed": true,
@@ -14669,10 +14724,20 @@
       "reviewed": true,
       "context": "The owner said when the shop opens or shuts, and no opening times could be made of it"
     },
+    "wa.own.close_later": {
+      "text": "Your page closes from the moment you say so, not from a later day. When {day} comes, say “close the shop today”.",
+      "reviewed": true,
+      "context": "The shop said to be closed on a day to come; {day} as it was said, e.g. tomorrow"
+    },
     "wa.own.till_when": {
       "text": "Till which day? Say it with a day or a date, like: close the shop till Monday.",
       "reviewed": true,
       "context": "Closing the shop until a day that could not be read"
+    },
+    "wa.own.one_add": {
+      "text": "I add one product at a time. Say the first one and its price: add zobo at 500.",
+      "reviewed": true,
+      "context": "Several new products were typed in one message, each with its price; zobo is a drink"
     },
     "wa.own.one_price": {
       "text": "I change one price at a time, so none is changed by mistake. Which product, and by how much?",
@@ -15383,6 +15448,11 @@
       "text": "I don't keep a daily register, so nothing was marked for {name}. Days present for the term go in the class's results.",
       "reviewed": true,
       "context": "School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
+    },
+    "school.words.one_child": {
+      "text": "That payment names more than one child, so nothing was recorded. Say how much each one paid, like “{name} paid 5,000 cash”.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): one sum said to be paid by two children; name is the first child"
     },
     "school.words.owes_one": {
       "text": "{who} owes {amount}: 1 student, {overdue} overdue.",

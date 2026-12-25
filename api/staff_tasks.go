@@ -597,6 +597,10 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		if !all {
 			q += ` AND (COALESCE(t.taken_by, t.to_user) = $2 OR (t.taken_by IS NULL AND t.to_role = ANY ($3)))`
 			args = append(args, p.UserID, p.Roles)
+		} else {
+			// What people remind themselves of is theirs alone.
+			q += ` AND (t.to_user IS DISTINCT FROM t.given_by OR t.taken_by IS NOT NULL OR t.given_by = $2)`
+			args = append(args, p.UserID)
 		}
 		rows, err := tx.Query(r.Context(), q+` ORDER BY t.state <> 'open', t.due_at NULLS LAST, t.created_at DESC LIMIT 200`, args...)
 		if err != nil {
@@ -624,7 +628,7 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		rows, err = tx.Query(r.Context(), `SELECT x.id, x.what, x.to_user, COALESCE(x.to_role, ''), COALESCE(CASE WHEN u.name = '' THEN 'Someone' ELSE u.name END, ''),
 			x.photo, x.every, COALESCE(x.weekday, ''), x.at
 			FROM staff_task_repeats x LEFT JOIN users u ON u.id = x.to_user
-			WHERE x.tenant_id = $1 AND x.stopped_at IS NULL ORDER BY x.created_at`, p.TenantID)
+			WHERE x.tenant_id = $1 AND x.stopped_at IS NULL AND (x.to_user IS DISTINCT FROM x.given_by OR x.given_by = $2) ORDER BY x.created_at`, p.TenantID, p.UserID)
 		if err != nil {
 			return err
 		}
@@ -1093,7 +1097,8 @@ func taskCountsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, now time.Tim
 	tomorrow := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, storefront.Lagos).AddDate(0, 0, 1)
 	var c taskCounts
 	err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE due_at >= $2 AND due_at < $3), count(*) FILTER (WHERE due_at < $2)
-		FROM staff_tasks WHERE tenant_id = $1 AND state = 'open' AND due_at IS NOT NULL`, tenant, now, tomorrow).Scan(&c.Today, &c.Late)
+		FROM staff_tasks WHERE tenant_id = $1 AND state = 'open' AND due_at IS NOT NULL
+			AND (to_user IS DISTINCT FROM given_by OR taken_by IS NOT NULL)`, tenant, now, tomorrow).Scan(&c.Today, &c.Late)
 	return c, err
 }
 

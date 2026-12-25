@@ -163,6 +163,9 @@ func TestVoiceShopPage(t *testing.T) {
 	hours("we open 10 to 4 on Saturdays", "Mon–Fri 08:00–18:00; Sat 10:00–16:00; Sun closed")
 	hours("we don't open on Mondays", "Mon closed; Tue–Fri 08:00–18:00; Sat 10:00–16:00; Sun closed")
 	hours("we now close at 7pm", "Tue–Fri 08:00–19:00; Sat 10:00–19:00")
+	hours("we close at 9 on Fridays", "Tue–Thu 08:00–19:00; Fri 08:00–21:00; Sat 10:00–19:00")
+	hours("we open on Sundays", "Sat 10:00–19:00; Sun 08:00–19:00")
+	hours("change my closing time to 8", "Tue–Fri 08:00–20:00")
 
 	v := g.say(t, o, "close the shop till Monday")
 	monday := time.Now().In(storefront.Lagos)
@@ -191,7 +194,21 @@ func TestVoiceShopPage(t *testing.T) {
 		{"close the shop for 3 days", "waiting", "page.shut", []string{"Closed until " + time.Now().In(storefront.Lagos).AddDate(0, 0, 3).Format("Monday 2 January")}},
 		{"close the shop till my mother comes", "unsorted", "page.shut", []string{"Till which day?"}},
 		{"is my shop open?", "answered", "page.see", nil},
+		// It closes from now: never today for a day to come.
+		{"the shop will be closed tomorrow", "answered", "page.shut", []string{"When tomorrow comes"}},
 	})
+	// Till an hour, tapped once that hour has passed: asked again, never
+	// closed till the same hour of the next day.
+	v = g.say(t, o, "close the shop till 11:59pm")
+	if v["state"] != "waiting" {
+		t.Fatalf("till 11:59pm: %v %s", v["state"], saidText(v))
+	}
+	if _, err := g.w.env.DB.Admin.Exec(context.Background(), `UPDATE voice_commands SET said_at = said_at - interval '1 day' WHERE id = $1`, v["id"]); err != nil {
+		t.Fatal(err)
+	}
+	if v = g.answer(t, v, "yes"); v["state"] == "recorded" || g.one(t, at) != "published none" {
+		t.Fatalf("too late: %v %s, %s", v["state"], saidText(v), g.one(t, at))
+	}
 	// Another page of the shop, by its name; a page that is none is not ours.
 	o.must(201, "POST", "/v1/storefront/fronts", map[string]any{"kind": "custom", "name": "Snacks"})
 	const front = `SELECT enabled::text FROM storefront_fronts WHERE name = 'Snacks'`
@@ -275,6 +292,88 @@ func TestVoiceSuppliers(t *testing.T) {
 	viewer := addMember(t, g.w.world, o, "vic", "viewer")
 	if v := g.say(t, viewer, "how much do I owe Dangote"); regexp.MustCompile(`₦|\d,\d`).MatchString(saidText(v)) {
 		t.Errorf("a viewer: %s", saidText(v))
+	}
+}
+
+// Goods said to come from a supplier go to their open order: no more than
+// is to come, at the order's price, and what could not be done is never
+// said to be recorded.
+func TestVoiceReceived(t *testing.T) {
+	t.Parallel()
+	g := saidShop(t, "ada@voicereceived.test")
+	o := g.owner
+	for n, name := range []string{"Beans brown", "Beans white"} {
+		o.must(201, "POST", "/v1/stock/items", map[string]any{"name": name, "quantity": 5, "price_kobo": 100000 * (n + 2)}, "Idempotency-Key", fmt.Sprintf("beans%d", n))
+	}
+	items := itemsByName(t, o.must(200, "GET", "/v1/stock", nil))
+	sup := o.must(200, "GET", "/v1/stock/suppliers", nil)["suppliers"].([]any)[0].(map[string]any)["id"].(string)
+	order := func(key, name string, n int) string {
+		po := o.must(201, "POST", "/v1/stock/purchases", map[string]any{"supplier_id": sup, "lines": []any{map[string]any{"item_id": items[name]["id"], "quantity": n, "cost_kobo": 4000000}}},
+			"Idempotency-Key", key)["purchase"].(map[string]any)
+		o.must(200, "POST", "/v1/stock/purchases/"+po["id"].(string)+"/send", nil)
+		return po["reference"].(string)
+	}
+	ref, beans := order("r1", "Rice", 20), order("r2", "Beans white", 10)
+	g.wants(t, []saidWants{
+		{"Dangote delivered 30 bags of rice", "answered", "", []string{"Only 20 bags of Rice", ref}},
+		{"received 5 bags of rice from Dangote at 50,000 each", "waiting", "buying.got", []string{ref, "The order says ₦40,000 each, not ₦50,000"}},
+		{"received 2 cartons of rice from Dangote", "answered", "", []string{"How many bags is 1 carton?"}},
+		{"received 5 bags of rice from Musa at 50,000 each", "waiting", "", []string{"Add 5 bags to Rice"}},
+	})
+	// Chosen of two, it is still from the supplier said.
+	v := g.say(t, o, "received 5 beans from Dangote")
+	v = g.answer(t, v, v["choices"].([]any)[1].(map[string]any)["value"].(string))
+	wantCame(t, v, "waiting", "Beans white", beans)
+	// Paid by hand between the asking and the tap.
+	paid := func() string { return g.one(t, `SELECT sum(paid_kobo)::text FROM purchase_orders`) }
+	// 800,000 fits the order for rice alone.
+	first, second := g.say(t, o, "I paid Dangote 800,000 cash"), g.say(t, o, "I paid Dangote 800,000 cash")
+	wantCame(t, g.answer(t, first, "yes"), "recorded")
+	if v := g.answer(t, second, "yes"); v["state"] == "recorded" || paid() != "80000000" {
+		t.Fatalf("paid twice over: %v %s, %s", v["state"], saidText(v), paid())
+	}
+}
+
+// Several things listed with one verb are each done.
+func TestVoiceEach(t *testing.T) {
+	t.Parallel()
+	g := saidShop(t, "ada@voiceeach.test")
+	for said, want := range map[string][]string{
+		"add zobo at 500 and chapman at 1,000 to the shop":                     {"add zobo at 500 to the shop", "add chapman at 1,000 to the shop"},
+		"change rice to 47,000 and indomie to 9,500":                           {"change rice to 47,000", "change indomie to 9,500"},
+		"Dangote delivered 10 bags of rice and 10 cartons of indomie":          {"Dangote delivered 10 bags of rice", "Dangote delivered 10 cartons of indomie"},
+		"Dangote delivered 20 bags of rice and I sold 2 bags of rice":          {"Dangote delivered 20 bags of rice", "I sold 2 bags of rice"},
+		"I paid the driver 5,000 for transport and collected 20,000 from Bisi": {"I paid the driver 5,000 for transport", "collected 20,000 from Bisi"},
+		"Bisi and Bola paid 3,000 each cash":                                   {"Bisi paid 3,000 cash", "Bola paid 3,000 cash"},
+		"Bisi, Emeka and Bola owe me 2,000 each":                               {"Bisi owes me 2,000", "Emeka owes me 2,000", "Bola owes me 2,000"},
+		"I have finished sweeping, sold 2 bags of rice cash":                   {"I have finished sweeping", "sold 2 bags of rice cash"},
+		"I have finished counting the stock, only 4 bags of rice remain":       {"I have finished counting the stock", "only 4 bags of rice remain"},
+		"Rice is finished, hide it":                                            {"Rice is finished, hide it"},
+	} {
+		v := g.say(t, g.owner, said)
+		var ids []uuid.UUID
+		rows, err := g.w.env.DB.Admin.Query(context.Background(), `SELECT id FROM voice_commands WHERE id = $1 OR part_of = $1 ORDER BY said_at`, v["id"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var id uuid.UUID
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, id)
+		}
+		rows.Close()
+		var got []string
+		for _, id := range ids {
+			got = append(got, fmt.Sprint(g.owner.voiceEnded(t, id)["words"]))
+		}
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%q: %q, want %q", said, got, want)
+		}
+	}
+	if r := taskiemSays(t, g.owner, "add zobo at 500 and chapman at 1,000 to the shop"); !strings.Contains(r, "one product at a time") {
+		t.Errorf("typed: %q", r)
 	}
 }
 

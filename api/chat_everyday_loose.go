@@ -104,7 +104,7 @@ func evNamed(t string, items []everydayItem) []everydayItem {
 // evPlainWord are words of a thing's name that say something else alone.
 var evPlainWord = regexp.MustCompile(`(?i)^(?:small|large|medium|size|with|plain|black|white|blue|green|brown|yellow|orange|pink|purple|grey|gray|gold|silver|half|full|water|light|shop|cash|card|money|service|delivery|transport|repairs?|fuel|good|best|original|fresh|special|classic|the|and|for|from|today|week|month|bank|account|customer|people|house|office|store|food|lunch|school|power)$`)
 
-const evCount = `(half(?:\s+of)?(?:\s+an?)?|\d[\d,]*(?:\s+and\s+(?:a\s+)?half)?|an?|one(?:\s+and\s+(?:a\s+)?half)?)`
+const evCount = `(half(?:\s+of)?(?:\s+an?)?|\d[\d,]*\.5|\d[\d,]*(?:\s+and\s+(?:a\s+)?half)?|an?|one(?:\s+and\s+(?:a\s+)?half)?)`
 
 // evParts are the things stocked that a sentence names, in its order. A
 // thing named twice counts where its number is said.
@@ -187,7 +187,7 @@ var evCountEnds = regexp.MustCompile(`(?i)^(?:and|cash|transfer|pos|now|left|in|
 
 func evHowMany(s string) (int64, bool) {
 	s = strings.ToLower(s)
-	half := strings.Contains(s, "half")
+	half := strings.Contains(s, "half") || strings.HasSuffix(s, ".5")
 	if strings.HasPrefix(s, "half") {
 		return 0, true
 	}
@@ -214,8 +214,8 @@ type evSum struct {
 var (
 	evSumRe  = regexp.MustCompile(`(?i)₦?\b\d[\d,]*(?:\.\d+)?\s?k?\b(?:\s+(?:naira|bucks))?`)
 	evEachRe = regexp.MustCompile(`(?i)^\s*(?:each|per\b|apiece|a\s+piece|for\s+(?:one|each)|for\s+1\b|a\s+(?:bag|carton|mudu|crate|pack|piece|tin|bottle)\b|one\s+one)`)
-	evPaidRe = regexp.MustCompile(`(?i)\b(?:paid|pay|dropped|drop|gave|give|brought|bring|deposited|deposit|sent|send|transferred|transfer)(?:\s+(?:me|us|down))*\s*$`)
-	evLeftRe = regexp.MustCompile(`(?i)\b(?:remain(?:s|ing)?|balance(?:\s+(?:is|na|of))?|left)\s*$`)
+	evPaidRe = regexp.MustCompile(`(?i)\b(?:paid|pay|dropped|drop|gave|give|brought|bring|deposited|deposit|sent|send|transferred|transfer|collected|received|got)(?:\s+(?:me|us|down|only|just|part|cash|like|about))*\s*$`)
+	evLeftRe = regexp.MustCompile(`(?i)\b(?:remain(?:s|ing)?|balance(?:\s+(?:is|na|of|remain(?:s|ing)?))?|left|the\s+rest(?:\s+(?:is|na))?|owe|owes|owing|owed)(?:\s+(?:me|us))?\s*$`)
 	evLeftAt = regexp.MustCompile(`(?i)^\s*(?:remain(?:s|ing)?|left|balance)\b`)
 	evNumber = regexp.MustCompile(`(?i)\b(?:code|pin|number|account|order|room|plate|meter|size|no)\s*$`)
 )
@@ -248,6 +248,13 @@ func evSums(t string, parts []evPart) []evSum {
 	return out
 }
 
+// evUnpaid is a sale said not to have been paid for ("and he has not
+// paid", "she never pay"): on credit, in the trade's word.
+var evUnpaid = regexp.MustCompile(`(?i)[\s,.;]*(?:\b(?:and|but)\s+)?(?:\b(?:he|she|they|e|dem|him|(?:the\s+)?customer|\p{L}+)\s+)?\b(?:(?:has|have|had|is|still|yet|did)\s+)*(?:not|never|no|hasn't|haven't|hadn't|didn't|hasnt|havent)\s+(?:yet\s+|even\s+)?(?:paid|pay)(?:\s+(?:me|us|for\s+(?:it|them|am)|yet|anything|at\s+all|o))*(?:\s*$|\s*[,.;])|[\s,.;]*\b(?:not|un)\s?paid(?:\s+yet)?\s*$`)
+
+// evSoldFirst is a sale told as done, in which what is unpaid is its own.
+var evSoldFirst = regexp.MustCompile(`(?i)\b(?:sold|bought|took|collected|carried)\b`)
+
 var (
 	evPOS      = regexp.MustCompile(`(?i)\bp\.?o\.?s\b|\bcard\b`)
 	evTransfer = regexp.MustCompile(`(?i)\b(?:transfer(?:s|red)?|trf)\b|\b(?:sent|send)\s+(?:it|am)\s+(?:to|enter)\b|\b(?:to|into|enter)\s+(?:the\s+|my\s+|our\s+)?account\b`)
@@ -255,6 +262,7 @@ var (
 	// evCredit: not paid, or not all of it.
 	evCredit = regexp.MustCompile(`(?i)\b(?:on|for)\s+credit\b|\b(?:go|will|she'll|he'll|they'll|to)\s+(?:pay|bring|balance|settle|drop)\b|'ll\s+(?:pay|bring|balance|settle)\b|\bpay\s+(?:me\s+|us\s+)?(?:on\s+)?(?:friday|saturday|sunday|monday|tuesday|wednesday|thursday|later|tomorrow|next\s+week|month\s+end)\b|` +
 		`\bbalance\s+(?:na|is|on|go|will|she|he|they|next|later|tomorrow)\b|\b(?:remain(?:s|ing)?|the\s+rest)\b|\bother\s+half\b|\bout\s+of\b`)
+	evOnCredit = regexp.MustCompile(`(?i)\b(?:on|for)\s+credit\b`)
 	evHalfPaid = regexp.MustCompile(`(?i)\b(?:paid|pay|dropped|gave|brought)\s+(?:me\s+)?half\b`)
 	evOutOf    = regexp.MustCompile(`(?i)₦?(\d[\d,.]*\s?k?)\s+out\s+of\s+(?:the\s+)?₦?(\d[\d,.]*\s?k?)`)
 
@@ -355,6 +363,9 @@ func everydayLoose(text string, w everydayWorld) (everydayRead, bool) {
 	}
 	if evWeOwe.MatchString(t) {
 		return everydayRead{}, false
+	}
+	if at := evUnpaid.FindStringIndex(t); at != nil && evSoldFirst.MatchString(t[:at[0]]) {
+		t = strings.TrimSpace(t[:at[0]] + " on credit " + t[at[1]:])
 	}
 	if r, ok := evLent(t); ok {
 		return r, true
@@ -663,6 +674,10 @@ func evStock(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
 		}
 		return everydayRead{Say: "count " + strings.Join(all, ", "), Kind: "at_once", Action: "stock.count", Tap: true}, true
 	case evCameWord.MatchString(t) && !evRx(`(?i:\border\b)|\bto\s+\p{Lu}`).MatchString(t) && len(parts) == 1 && one.qty > 0 && !one.half:
+		if m := evRx(`\bfrom\s+(\p{Lu}[\p{L}'-]*(?:\s+\p{Lu}[\p{L}'-]*)?)`).FindStringSubmatch(t); m != nil && len(sums) == 0 && !evNobody.MatchString(m[1]) {
+			// From whom is kept: it may be of an order to them.
+			return everydayRead{Say: "received " + one.words() + " from " + m[1], Kind: "at_once", Action: "stock.add", Tap: true}, true
+		}
 		return everydayRead{Say: "add " + one.words(), Kind: "at_once", Action: "stock.add", Tap: true}, true
 	case evRx(`(?i)\b(?:finish(?:ed)?|nothing\s+dey|sold\s+out)\b`).MatchString(t) && len(parts) == 1 && one.qty == 0 && !evSoldWord.MatchString(t):
 		return everydayRead{Say: "count " + one.item.Name + " 0", Kind: "at_once", Action: "stock.count", Tap: true}, true
@@ -674,6 +689,12 @@ func evStock(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
 // owes for it.
 func evSale(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
 	how, credit := evPayHow(t), evCredit.MatchString(t)
+	// Only some of it paid, by what was paid or by what is left.
+	part := slices.ContainsFunc(sums, func(s evSum) bool { return s.left }) || len(sums) > 1 && slices.ContainsFunc(sums, func(s evSum) bool { return s.paid }) && !slices.ContainsFunc(sums[1:], func(s evSum) bool { return s.paid && s.kobo >= sums[0].kobo })
+	if credit && !part && !slices.ContainsFunc(sums, func(s evSum) bool { return s.paid }) && !evHalfPaid.MatchString(t) && !evSoldWord.MatchString(t) && !evOnCredit.MatchString(t) {
+		return everydayRead{}, false // "Dangote will bring 20 bags": nothing sold
+	}
+	credit = credit || part && evSoldWord.MatchString(t)
 	if len(parts) == 0 || evWeBought.MatchString(t) || evCameWord.MatchString(evCustomerCame.ReplaceAllString(t, "")) || !evSoldWord.MatchString(t) && how == "" && !credit {
 		return everydayRead{}, false
 	}
@@ -699,7 +720,7 @@ func evSale(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
 		return everydayRead{}, false
 	}
 	// The money: what it came to, and what was paid of it.
-	var total, paid int64
+	var total, paid, left int64
 	if m := evOutOf.FindStringSubmatch(t); m != nil {
 		paid, total = evKobo(m[1]), evKobo(m[2])
 		if total > 0 && total < paid {
@@ -710,6 +731,7 @@ func evSale(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
 	for _, s := range sums {
 		switch {
 		case s.left:
+			left = s.kobo
 		case s.each && len(said) == 1 && !half:
 			total = s.kobo * parts[slices.IndexFunc(parts, func(p evPart) bool { return p.qty > 0 })].qty
 		case s.paid && credit:
@@ -733,13 +755,26 @@ func evSale(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
 	if paid > 0 && total == 0 {
 		total = known
 	}
+	if left > 0 && left < 100_000 && paid >= 1_000_000 {
+		left *= 1000 // "he dropped sixty thousand, remaining thirty"
+	}
+	if left > 0 && total == 0 && priced {
+		total = known
+	}
+	if left > 0 && paid == 0 && left < total {
+		paid = total - left
+	}
 	if half {
 		// Half of one is not counted off: the money is kept in its words.
+		// Of one and a half, the whole ones are.
 		if len(parts) != 1 || total == 0 || credit {
 			return everydayRead{}, false
 		}
-		// One and a half is three halves.
-		said = []string{strconv.FormatInt(2*parts[0].qty+1, 10) + " half " + strings.TrimSpace(parts[0].item.Unit+" of "+parts[0].item.Name)}
+		of := strings.TrimSpace(parts[0].item.Unit + " of " + parts[0].item.Name)
+		said = []string{"1 half " + of}
+		if parts[0].qty > 0 {
+			said = []string{parts[0].words(), "1 half " + of}
+		}
 	}
 	r.Say = "sold " + strings.Join(said, ", ")
 	if total > 0 {
@@ -751,10 +786,19 @@ func evSale(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
 		return r, true
 	}
 	who := evBuyer(t, parts)
-	if who == "" {
-		return everydayRead{Say: r.Say + " on credit", Kind: "at_once", Action: "sales.sell", Tap: true}, true
+	part = paid > 0 && paid < total
+	if how != "transfer" {
+		how = "cash"
 	}
-	if m := evTheyPaidName.FindStringSubmatch(t); m != nil && !strings.EqualFold(m[1], who) {
+	if who == "" {
+		// Who owes for it is asked (voiceCreditTo puts them in).
+		r.Say += " on credit"
+		if part {
+			r.Say += ", paid " + evFigure(paid) + " " + how
+		}
+		return r, true
+	}
+	if m := evTheyPaidName.FindStringSubmatch(t); m != nil && !strings.EqualFold(m[1], who) && !evNobody.MatchString(m[1]) {
 		return everydayRead{}, false // someone else paid: not a part of this
 	}
 	if paid >= total && total > 0 {
@@ -762,16 +806,22 @@ func evSale(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
 	}
 	r.Say += " on credit to " + who
 	if paid > 0 {
-		if how != "transfer" {
-			how = "cash"
-		}
 		r.Say += ", paid " + evFigure(paid) + " " + how
 	}
 	return r, true
 }
 
-// evMoneyMoved is money out or in with nothing stocked in it.
+// evMoneyMoved is money out or in with nothing stocked in it. Cash said of
+// money spent is kept: it is how a supplier was paid.
 func evMoneyMoved(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
+	r, ok := evMoneyMovedOf(t, parts, sums)
+	if ok && r.Action == "money.spent" && evRx(`(?i)\b(?:paid|pay|gave|give|settled)\b.*\bcash\b`).MatchString(t) && !strings.Contains(strings.ToLower(r.Say), "cash") {
+		r.Say += " cash"
+	}
+	return r, ok
+}
+
+func evMoneyMovedOf(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
 	if evPaidFirst.MatchString(t) || evState.MatchString(t) || evAskedTo.MatchString(t) || evTheyPaid.MatchString(t) && !evWePaid(t) || len(sums) != 1 || slices.ContainsFunc(parts, func(p evPart) bool { return p.qty > 0 }) {
 		return everydayRead{}, false
 	}
@@ -782,6 +832,9 @@ func evMoneyMoved(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
 	kobo := sums[0].kobo
 	if m := evWePaidName.FindStringSubmatch(t); m != nil && !sums[0].each && !evOweWord.MatchString(t) {
 		what := m[1]
+		if f := evRx(`(?i)\bfor\s+([^,.;₦\d]{2,60}?)\s*$`).FindStringSubmatch(t); m[2] == "" && f != nil {
+			m[2] = f[1] // "I paid Ali 5,000 cash for fuel"
+		}
 		if m[2] != "" {
 			what = strings.TrimSpace(evNoWhat.ReplaceAllString(m[2], " ")) + " (" + m[1] + ")"
 		}
@@ -789,7 +842,7 @@ func evMoneyMoved(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
 	}
 	switch {
 	case evTill.MatchString(t) && evTillIn.MatchString(t) && !evRx(`(?i)\b(?:took|comot|removed?|from\s+(?:the\s+)?(?:till|drawer))\b`).MatchString(t):
-		why := "for the till"
+		why := "till"
 		if evIn.MatchString(t) {
 			why = "my own money"
 		}

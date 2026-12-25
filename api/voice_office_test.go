@@ -177,6 +177,15 @@ func TestVoiceRemindMe(t *testing.T) {
 		t.Fatalf("in an hour: %v %s", v["state"], saidText(v))
 	}
 	g.answer(t, v, "no")
+	// Tapped long after it was said: an hour from the tap.
+	v = g.say(t, o, "remind me to buy diesel")
+	if _, err := g.w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET said_at = said_at - interval '3 hours' WHERE id = $1`, v["id"]); err != nil {
+		t.Fatal(err)
+	}
+	if v = g.answer(t, v, v["choices"].([]any)[0].(map[string]any)["value"].(string)); v["state"] != "waiting" || !strings.Contains(saidText(v), "13:00: buy diesel") {
+		t.Errorf("tapped late: %v %s", v["state"], saidText(v))
+	}
+	g.answer(t, v, "no")
 	if v = g.say(t, o, "remind me at 9am today to buy diesel"); v["state"] == "waiting" {
 		t.Errorf("a time gone: %s", saidText(v))
 	}
@@ -216,6 +225,18 @@ func TestVoiceRemindMe(t *testing.T) {
 	}
 	kemi.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": "yes"})
 	kemi.voiceEnded(t, voiceID(v))
+	// It is theirs alone: not in what the business sees of its tasks, nor in
+	// the figures of their work.
+	if s := fmt.Sprint(o.must(200, "GET", "/v1/staff/tasks?all=true", nil)["tasks"]); strings.Contains(s, "count the till") || !strings.Contains(s, "check stock") {
+		t.Errorf("everyone's tasks, as the owner sees them: %s", s)
+	}
+	if s := fmt.Sprint(kemi.must(200, "GET", "/v1/staff/tasks", nil)["tasks"]); !strings.Contains(s, "count the till") {
+		t.Errorf("the cashier's own: %s", s)
+	}
+	id := kemi.must(200, "GET", "/v1/me", nil)["user"].(map[string]any)["id"].(string)
+	if f := o.must(200, "GET", "/v1/staff/"+id+"/figures?period=week", nil)["tasks"].(map[string]any); f["open"] != float64(0) {
+		t.Errorf("the cashier's figures: %v", f)
+	}
 	clock(at(6, 14, 0))
 	tick()
 	if !strings.Contains(inChat(t, kemi), "Reminder: count the till") || told("count the till") != 0 {

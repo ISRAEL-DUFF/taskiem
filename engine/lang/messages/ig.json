@@ -3131,6 +3131,11 @@
       "text": "{day} bụ ụbọchị izu ike: a gaghị enye oge.",
       "reviewed": false
     },
+    "wa.booking.refund_by_hand_cash": {
+      "text": "E jighị kaadị kwụọ {ref}, ya mere Taskiem enweghị ike iziga ya azụ. Nyeghachi onye ahịa {total} n'onwe gị, wee zaa *refunded {ref}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order paid in cash, or with money matched to it, is refunded by the owner by hand"
+    },
     "wa.booking.refund_by_hand": {
       "text": "A kwụrụ {ref} site na nnyefe ego n'ụlọ akụ, ya mere Taskiem enweghị ike iweghachi ya. Zitere onye ahịa {total} site n'ụlọ akụ gị, wee zaa *refunded {ref}*.",
       "reviewed": false
@@ -4515,6 +4520,11 @@
       "text": "Kwuo ego ole na ihe ọ bụ maka ya, dị ka nke a: *spent 12,000 on diesel at Total*, ma ọ bụ *cash in 20,000 till*",
       "reviewed": false
     },
+    "wa.money.of_day": {
+      "text": "A ga-edebe ya n'okpuru {day}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After the question to record an expense typed as of another day; {day} is a date like 24/12/2026"
+    },
     "wa.money.not_recorded": {
       "text": "E deghị ya.",
       "reviewed": false
@@ -4574,6 +4584,11 @@
     "wa.not_member": {
       "text": "Akaụntụ Taskiem gị esoghị na nzukọ a.",
       "reviewed": false
+    },
+    "wa.undo.how": {
+      "text": "Enweghị m ike ịgbanwe ya site n'ide ihe. Mepee ndekọ ahụ gbanwee ya ebe ahụ: ahịa dị na Stock, ego dị na Money, ụgwọ dị na Customers. Maka ihe i kwuru n'olu, mepee ndepụta olu gị pịa Undo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
     "wa.not_understood": {
       "text": "Ndo, aghọtaghị m nke ahụ.",
@@ -5229,6 +5244,11 @@
     "wa.shop.not_saved": {
       "text": "Enweghị ike ichekwa nke a: {reason}",
       "reviewed": false
+    },
+    "wa.shop.hidden_now": {
+      "text": "Ọ pụọla na ibe gị ugbu a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a product is hidden from the page of a published storefront"
     },
     "wa.shop.on_page": {
       "text": "Ọ dị na peeji gị ugbu a.",
@@ -5982,6 +6002,11 @@
       "text": "Anatala {count} {item} n'ịtụ {reference} site na {supplier}?",
       "reviewed": false
     },
+    "wa.received.cost_differs": {
+      "text": "Ọda ahụ kwuru {price} n'otu, ọ bụghị {said}: ọnụ ahịa ọda ka a ga-edebe.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Goods received with a cost said that is not the order's; both are amounts"
+    },
     "wa.received.done": {
       "text": "Anatala na {reference}; ịtụ ahụ bụ {status}. Emelitere ngwa ahịa gị na ọnụ ahịa ịzụ.",
       "reviewed": false
@@ -5990,9 +6015,19 @@
       "text": "Dee ya dị ka *paid Dangote 425,000 transfer*.",
       "reviewed": false
     },
+    "wa.paid.more": {
+      "text": "Naanị {left} fọdụrụ ịkwụ {supplier} na {reference}. Kwughachi ego ahụ, ka ọ ghara ịkarị nke ahụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment said to a supplier of more than their order still owes; {left} is an amount"
+    },
     "wa.paid.none": {
       "text": "Ọ dịghị ịtụ nye *{name}* na-eche ịkwụ ụgwọ.",
       "reviewed": false
+    },
+    "wa.paid.all": {
+      "text": "A kwụchaala {reference} site n'aka {supplier}. Ọ bụrụ ihe ọzọ, kwuo ihe ego ahụ bụ maka ya: spent 5,000 on transport.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment said to a supplier whose order is paid up"
     },
     "wa.paid.confirm": {
       "text": "Ị kwụrụ *{supplier}* {amount} {how}, maka {reference}?",
@@ -8712,6 +8747,11 @@
     "wa.received.linked": {
       "text": "{supplier} buputara iwu {reference} site na Taskiem. Pịa *All came* ma ọ bụrụ na ha niile bịara, ma ọ bụ kwuo ihe bịara n'ihe ọ bụla na peeji iwu ahụ.",
       "reviewed": false
+    },
+    "wa.received.more": {
+      "text": "Ọ bụ naanị {left} nke {item} ka fọdụrụ ịbịa na {reference} site n'aka {supplier}. Kwuo ole bịara n'ọda ahụ. Ọ bụrụ na nke karịrị bịara, tinye ndị fọdụrụ n'ngwaahịa n'onwe ha: add 5 {item}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Goods said received, more than the order has still to come; {left} is a count with its unit"
     },
     "wa.received.linked_wait": {
       "text": "Iwu {reference} nọ n'aka {supplier} na Taskiem, ma ebubeghị ya; mgbe e bugara ya, ị ga-edekọ ihe bịara site na *All came* ma ọ bụ *Not all came*.",
@@ -12563,6 +12603,21 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Two riders have the name said; the choices follow"
     },
+    "wa.named.supplier_order": {
+      "text": "{name} bụ onye na-eweta ngwaahịa. Ọda i nyere ha dị na Stock, n'okpuru Buying: hụ ya ma ọ bụ kagbuo ya ebe ahụ. Mgbe ngwaahịa bịara, kwuo ihe bịara: received 20 bags of rice from {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"cancel the order from Dangote\", where Dangote supplies the business. Stock and Buying are page names"
+    },
+    "wa.named.part_paid": {
+      "text": "A na-edebe ọda dịka akwụrụ ụgwọ ma ọ bụ akwụghị, ya mere a gaghị edebe akụkụ ya ebe a. Mgbe ha niile bịara, kwuo na a kwụọla ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"Bola paid part of her order\""
+    },
+    "wa.named.no_booking_on": {
+      "text": "{name} enweghị oge edobere na {day}. Kedu nke ọ bụ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"Bisi is not coming today\", whose booking is on another day: theirs are offered"
+    },
     "wa.named.which_order": {
       "text": "Kedu ọda ị na-ekwu?",
       "reviewed": false,
@@ -12788,10 +12843,20 @@
       "reviewed": false,
       "context": "Draft, not reviewed: The owner said when the shop opens or shuts, and no opening times could be made of it"
     },
+    "wa.own.close_later": {
+      "text": "Ibe gị na-emechi site n'oge i kwuru ya, ọ bụghị site n'ụbọchị ọzọ. Mgbe {day} ruru, sị “close the shop today”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The shop said to be closed on a day to come; {day} as it was said, e.g. tomorrow"
+    },
     "wa.own.till_when": {
       "text": "Ruo ụbọchị ole? Kwuo ya na ụbọchị ma ọ bụ deeti, dịka: close the shop till Monday.",
       "reviewed": false,
       "context": "Draft, not reviewed: Closing the shop until a day that could not be read"
+    },
+    "wa.own.one_add": {
+      "text": "Otu ngwaahịa ka m na-atinye n'otu oge. Kwuo nke mbụ na ọnụ ahịa ya: add zobo at 500.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several new products were typed in one message, each with its price; zobo is a drink"
     },
     "wa.own.one_price": {
       "text": "Ana m agbanwe otu ọnụahịa n'otu oge, ka e wee ghara ime mmejọ. Kedu ngwaahịa, na ego ole?",
@@ -13502,6 +13567,11 @@
       "text": "Anaghị m edebe akwụkwọ ọbịbịa kwa ụbọchị, ya mere edeghị ihe ọ bụla maka {name}. A na-etinye ụbọchị ọbịbịa nke oge na rizọọtụ klas.",
       "reviewed": false,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
+    },
+    "school.words.one_child": {
+      "text": "Ịkwụ ụgwọ ahụ kpọrọ aha ihe karịrị otu nwa, ya mere e deghị ihe ọ bụla. Kwuo ego ole onye nke ọ bụla kwụrụ, dịka “{name} paid 5,000 cash”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): one sum said to be paid by two children; name is the first child"
     },
     "school.words.owes_one": {
       "text": "{who} ji {amount}: nwa akwụkwọ 1, {overdue} gafere oge.",

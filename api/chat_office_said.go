@@ -95,11 +95,36 @@ func ofSay(re, say, kind, action string) officeShape {
 // ofTask is a thing for someone to do.
 func ofTask(re string, who, what int, sure bool) officeShape {
 	return officeShape{re: ofRe(re), to: func(m []string) (officeSaid, bool) {
-		w, ok := officeWho(m[who])
-		do := strings.Trim(strings.TrimSpace(m[what]), " ,.:;")
+		named, do := officeNot(m[who], m[what])
+		w, ok := officeWho(named)
 		// "tell Ada to pay me", "ask Bola to send the money": of a debt.
 		return officeSaid{Do: officeTask, Who: w, What: do, Sure: sure && !ofMoneyTalk.MatchString(do)}, ok && do != "" && !ofNoTask.MatchString(do)
 	}}
+}
+
+var (
+	ofNotTo  = regexp.MustCompile(`(?i)^(.+?)\s+(not|never)$`)
+	ofNotDo  = regexp.MustCompile(`(?i)^(not|never)\s+(?:to\s+|be\s+)?(\S.*)$`)
+	ofNoWork = regexp.MustCompile(`(?i)^(?:be\s+)?(?:(?:late|absent|sick|busy|away)\b|(?:home|off|in|out|back|here|there|fine|ok|okay|free|around)(?:\s+(?:today|tomorrow|now|early|on\s+\w+|next\s+\w+))*$)`)
+)
+
+// officeNot is who is told, and what, when it is what not to do: "tell
+// Tunde not to open the shop".
+func officeNot(who, what string) (string, string) {
+	what = strings.Trim(strings.TrimSpace(what), " ,.:;")
+	no := ""
+	if m := ofNotTo.FindStringSubmatch(strings.TrimSpace(who)); m != nil {
+		who, no = m[1], strings.ToLower(m[2])
+	} else if m := ofNotDo.FindStringSubmatch(what); m != nil {
+		no, what = strings.ToLower(m[1]), m[2]
+	}
+	switch no {
+	case "not":
+		what = "do not " + what
+	case "never":
+		what = "never " + what
+	}
+	return who, what
 }
 
 // ofNever is what is done on its page only, never by voice (D5).

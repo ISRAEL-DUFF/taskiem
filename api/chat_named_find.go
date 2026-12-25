@@ -21,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/riders"
+	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -285,6 +286,9 @@ func (s *Server) named(ctx context.Context, c *chat, text string, said bool) (na
 	if aboutRiders && !s.Riders.Ready() || n.Action == "riders.auto" && !s.Dispatch.Ready() {
 		return namedOut{}, false, nil
 	}
+	if n.Do == namedPaid && nmPartOf.MatchString(text) {
+		return namedOut{Tell: c.t("wa.named.part_paid")}, true, nil
+	}
 	switch n.Do {
 	case namedSay:
 		return namedOut{Cmd: n.Say, Kind: n.Kind, Action: n.Action}, true, nil
@@ -323,6 +327,26 @@ func (s *Server) named(ctx context.Context, c *chat, text string, said bool) (na
 	return s.namedFind(ctx, c, n, said)
 }
 
+// namedSupplier is the supplier of that very name; "" when there is none,
+// or the person may not see them.
+func (s *Server) namedSupplier(ctx context.Context, c *chat, name string) string {
+	if !s.Purchases.Ready() || !c.p.Can(PermStorefrontManage) || !s.chatAreas(ctx, c).On(areas.Stock) {
+		return ""
+	}
+	list, err := s.chatSuppliers(ctx, c)
+	if err != nil {
+		return ""
+	}
+	x, _, err := stock.FindSupplier(list, name)
+	if err != nil {
+		return ""
+	}
+	return x.Name
+}
+
+// nmPartOf is some of an order paid for.
+var nmPartOf = regexp.MustCompile(`(?i)\b(?:part|half|some)\s+(?:of|for|payment)\b|\bdeposit\b`)
+
 // takesBookings reports whether the business has services to book.
 func (s *Server) takesBookings(ctx context.Context, c *chat) bool {
 	sf, err := s.shopOf(ctx, c)
@@ -331,7 +355,7 @@ func (s *Server) takesBookings(ctx context.Context, c *chat) bool {
 
 // namedFind finds the one a sentence is of, and makes its command.
 func (s *Server) namedFind(ctx context.Context, c *chat, n namedSaid, said bool) (namedOut, bool, error) {
-	now := time.Now()
+	now := s.chatNow(c)
 	var all []namedOne
 	var folk []riders.Rider
 	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
@@ -401,10 +425,21 @@ func (s *Server) namedFind(ctx context.Context, c *chat, n namedSaid, said bool)
 		rider = nil // taken there without being offered it here
 	}
 	// Those it may be.
-	var fit []namedOne
+	var fit, otherDay []namedOne
+	var onDay *time.Time
+	if d, ok := namedDay(n.Of.Day, now); ok && n.Of.Day != "" {
+		l := now.In(storefront.Lagos)
+		if at, ok := parseDay(strings.Fields(d), time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, storefront.Lagos)); ok {
+			onDay = &at
+		}
+	}
 	best := 1
 	for _, x := range all {
 		if n.Of.Today && !sameDay(x.o, now) {
+			continue
+		}
+		if x.fits(n.Of.Terms) > 0 && onDay != nil && !sameDay(x.o, *onDay) {
+			otherDay = append(otherDay, x) // theirs, but not the day said
 			continue
 		}
 		if rider != nil && n.Do != namedGive && !holds(x) {
@@ -494,6 +529,17 @@ func (s *Server) namedFind(ctx context.Context, c *chat, n namedSaid, said bool)
 		return out, true, nil
 	}
 	// None.
+	if len(otherDay) > 0 && (n.Sure || !s.namedOurs(ctx, c, n.Who)) {
+		out.Ask = c.t("wa.named.no_booking_on", "name", whatsapp.SafeText(n.Of.Terms[0]), "day", daySaid(n.Of.Day))
+		choose(otherDay)
+		return out, true, nil
+	}
+	if !n.Of.Booking && len(n.Of.Terms) > 0 {
+		if name := s.namedSupplier(ctx, c, n.Of.Terms[0]); name != "" {
+			out.Tell = c.t("wa.named.supplier_order", "name", whatsapp.SafeText(name))
+			return out, true, nil
+		}
+	}
 	switch {
 	case !said && !n.Sure:
 		return namedOut{}, false, nil

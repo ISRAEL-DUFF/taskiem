@@ -123,9 +123,9 @@ var whenKinds = []whenKind{
 		}
 		return true
 	}),
-	whenOf("day", wsOn+`(?:(?:this|next|coming)\s+)?`+wsDays+wsHalf, func(m []string, x *whenFound) bool { return x.weekday(m[1], m[2]) }),
+	whenOf("day", wsOn+`(?:(this|next|coming)\s+)?`+wsDays+wsHalf, func(m []string, x *whenFound) bool { return x.weekday(m[1], m[2], m[3]) }),
 	// Short, only after a word that says it is a day: "dry it in the sun".
-	whenOf("day", `(?:on|by|this|next|before)\s+`+wsDay3+wsHalf, func(m []string, x *whenFound) bool { return x.weekday(m[1], m[2]) }),
+	whenOf("day", `(on|by|this|next|before)\s+`+wsDay3+wsHalf, func(m []string, x *whenFound) bool { return x.weekday(m[1], m[2], m[3]) }),
 	whenOf("day", wsOn+`(?:the\s+)?(\d{1,2})`+wsNth+`?\s+(?:of\s+)?`+wsMonth+`(?:,?\s+(\d{4}))?`+wsHalf, func(m []string, x *whenFound) bool { return x.date(m[1], m[2], m[3], m[4]) }),
 	whenOf("day", wsOn+wsMonth+`\s+(?:the\s+)?(\d{1,2})`+wsNth+`?(?:,?\s+(\d{4}))?`+wsHalf, func(m []string, x *whenFound) bool { return x.date(m[2], m[1], m[3], m[4]) }),
 	whenOf("day", `(?:on|by|before)\s+the\s+(\d{1,2})`+wsNth+wsHalf, func(m []string, x *whenFound) bool {
@@ -184,11 +184,16 @@ var whenKinds = []whenKind{
 	}),
 }
 
-func (x *whenFound) weekday(name, part string) bool {
+func (x *whenFound) weekday(which, name, part string) bool {
 	x.part, x.weekly = strings.ToLower(part), true
 	for i := range 7 {
 		if d := x.today.AddDate(0, 0, i); strings.EqualFold(d.Format("Mon"), name[:3]) {
 			x.day = d
+			// "next Saturday" is of the week after this one, as a booking's
+			// is (namedDay).
+			if strings.EqualFold(which, "next") && i <= (7-int(x.today.Weekday()))%7 {
+				x.day = d.AddDate(0, 0, 7)
+			}
 			return true
 		}
 	}
@@ -217,12 +222,15 @@ func (x *whenFound) date(day, month, year, part string) bool {
 // is said.
 var whenParts = map[string]int{"morning": 8, "afternoon": 13, "evening": 18, "night": 20}
 
+var whenDayBy = regexp.MustCompile(`(?i)\s+((?:on\s+)?(?:(?:this|next)\s+)?(?:today|tomorrow|tonight|` + wsDays[1:len(wsDays)-1] + `)(?:\s+(?:morning|afternoon|evening|night))?)\s+(by\s+\d{1,2})[\s.,!]*$`)
+
 // takeWhen takes the day and the time out of the words; what is left is
 // what is to be done. dayAt is the hour of a day said alone. False when
 // when was said and cannot be: it is over.
 func takeWhen(words string, now time.Time, dayAt int) (rest string, w saidWhen, ok bool) {
 	now = now.In(storefront.Lagos)
-	rest = strings.TrimSpace(words)
+	// "tomorrow by 8": the time is read once its day is.
+	rest = whenDayBy.ReplaceAllString(strings.TrimSpace(words), " $2 $1")
 	x := whenFound{now: now, today: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, storefront.Lagos)}
 	have := map[string]bool{}
 	take := func(atStart bool) {
@@ -273,6 +281,8 @@ func takeWhen(words string, now time.Time, dayAt int) (rest string, w saidWhen, 
 		h = whenParts[x.part]
 	case !x.clock:
 		h = dayAt
+	case !x.sure && x.part == "night" && h >= 1 && h <= 4 && !x.day.IsZero():
+		x.day = x.day.AddDate(0, 0, 1) // "tomorrow night by 2" is past midnight
 	case !x.sure && h < 12 && (x.part == "afternoon" || x.part == "evening" || x.part == "night"):
 		h += 12
 	case !x.sure && x.part == "" && h >= 1 && h <= 6:

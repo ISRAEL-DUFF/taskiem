@@ -3132,6 +3132,11 @@
       "text": "An huta ranar {day}: ba za a bayar da lokaci ba.",
       "reviewed": false
     },
+    "wa.booking.refund_by_hand_cash": {
+      "text": "Ba a biya {ref} da kati ba, don haka Taskiem ba zai iya mayar da shi ba. Ka mayar wa abokin ciniki {total} da kanka, sannan ka amsa *refunded {ref}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order paid in cash, or with money matched to it, is refunded by the owner by hand"
+    },
     "wa.booking.refund_by_hand": {
       "text": "An biya {ref} ta hanyar canja wuri daga banki, don haka Taskiem ba zai iya mayar da shi ba. Aika {total} ga abokin ciniki daga bankinku, sannan ku amsa *refunded {ref}*.",
       "reviewed": false
@@ -4516,6 +4521,11 @@
       "text": "Ku faɗi adadi da abin da aka kashe a kai, kamar haka: *spent 12,000 on diesel at Total*, ko *cash in 20,000 till*",
       "reviewed": false
     },
+    "wa.money.of_day": {
+      "text": "Za a rubuta shi ƙarƙashin {day}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After the question to record an expense typed as of another day; {day} is a date like 24/12/2026"
+    },
     "wa.money.not_recorded": {
       "text": "Ban rubuta ba.",
       "reviewed": false
@@ -4575,6 +4585,11 @@
     "wa.not_member": {
       "text": "Asusunka na Taskiem ba memba ba ne na wannan ƙungiya.",
       "reviewed": false
+    },
+    "wa.undo.how": {
+      "text": "Ba zan iya mayar da shi ta rubutu ba. Buɗe bayanin ka gyara shi a can: tallace-tallace a Stock, kuɗi a Money, bashi a Customers. Abin da ka faɗa da murya, buɗe jerin muryarka ka taɓa Undo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
     "wa.not_understood": {
       "text": "Yi haƙuri, ban fahimta ba.",
@@ -5230,6 +5245,11 @@
     "wa.shop.not_saved": {
       "text": "Ba a iya ajiye wannan ba: {reason}",
       "reviewed": false
+    },
+    "wa.shop.hidden_now": {
+      "text": "Ya bar shafinka yanzu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a product is hidden from the page of a published storefront"
     },
     "wa.shop.on_page": {
       "text": "Yana kan shafinka yanzu.",
@@ -5983,6 +6003,11 @@
       "text": "An karɓi {count} {item} a kan oda {reference} daga {supplier}?",
       "reviewed": false
     },
+    "wa.received.cost_differs": {
+      "text": "Odar ta ce {price} kowanne, ba {said} ba: za a ajiye shi a farashin odar.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Goods received with a cost said that is not the order's; both are amounts"
+    },
     "wa.received.done": {
       "text": "An karɓa a kan {reference}; odar ta zama {status}. An sabunta kayanka da farashin saye.",
       "reviewed": false
@@ -5991,9 +6016,19 @@
       "text": "Rubuta shi kamar *paid Dangote 425,000 transfer*.",
       "reviewed": false
     },
+    "wa.paid.more": {
+      "text": "Saura {left} kawai a biya {supplier} a kan {reference}. Sake faɗin adadin, kada ya wuce haka.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment said to a supplier of more than their order still owes; {left} is an amount"
+    },
     "wa.paid.none": {
       "text": "Babu odar zuwa *{name}* da ke jiran biya.",
       "reviewed": false
+    },
+    "wa.paid.all": {
+      "text": "An riga an biya {reference} daga {supplier} gaba ɗaya. Idan wani abu ne, faɗi abin da kuɗin yake: spent 5,000 on transport.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment said to a supplier whose order is paid up"
     },
     "wa.paid.confirm": {
       "text": "Ka biya *{supplier}* {amount} {how}, don {reference}?",
@@ -8713,6 +8748,11 @@
     "wa.received.linked": {
       "text": "{supplier} ya kawo odar {reference} ta Taskiem. Danna *All came* idan duka ya iso, ko ka faɗi abin da ya iso na kowane kaya a shafin odar.",
       "reviewed": false
+    },
+    "wa.received.more": {
+      "text": "Saura {left} na {item} kawai ne za su zo a {reference} daga {supplier}. Faɗi nawa suka zo na wannan odar. Idan sun fi haka, ƙara sauran a kaya da kansu: add 5 {item}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Goods said received, more than the order has still to come; {left} is a count with its unit"
     },
     "wa.received.linked_wait": {
       "text": "Odar {reference} tana wurin {supplier} a Taskiem kuma ba a kawo ta ba tukuna; idan an kawo, za ka rubuta abin da ya iso da *All came* ko *Not all came*.",
@@ -12563,6 +12603,21 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Two riders have the name said; the choices follow"
     },
+    "wa.named.supplier_order": {
+      "text": "{name} mai kawo kaya ne. Odar da ka yi musu tana Stock, a ƙarƙashin Buying: duba ta ko soke ta a can. Idan kaya sun zo, faɗi abin da ya zo: received 20 bags of rice from {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"cancel the order from Dangote\", where Dangote supplies the business. Stock and Buying are page names"
+    },
+    "wa.named.part_paid": {
+      "text": "Ana ajiye oda a matsayin an biya ko ba a biya ba, don haka ba za a iya ajiye rabi a nan ba. Idan duka ya zo, ka ce an biya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"Bola paid part of her order\""
+    },
+    "wa.named.no_booking_on": {
+      "text": "{name} ba shi da ajiyar lokaci a {day}. Wanne ne?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"Bisi is not coming today\", whose booking is on another day: theirs are offered"
+    },
     "wa.named.which_order": {
       "text": "Wace oda kake nufi?",
       "reviewed": false,
@@ -12788,10 +12843,20 @@
       "reviewed": false,
       "context": "Draft, not reviewed: The owner said when the shop opens or shuts, and no opening times could be made of it"
     },
+    "wa.own.close_later": {
+      "text": "Shafinka yana rufewa daga lokacin da ka faɗa, ba daga wata rana ba. Idan {day} ta zo, ka ce “close the shop today”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The shop said to be closed on a day to come; {day} as it was said, e.g. tomorrow"
+    },
     "wa.own.till_when": {
       "text": "Har zuwa wace rana? Faɗa da rana ko kwanan wata, kamar haka: close the shop till Monday.",
       "reviewed": false,
       "context": "Draft, not reviewed: Closing the shop until a day that could not be read"
+    },
+    "wa.own.one_add": {
+      "text": "Kaya ɗaya nake ƙarawa a lokaci guda. Faɗi na farko da farashinsa: add zobo at 500.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several new products were typed in one message, each with its price; zobo is a drink"
     },
     "wa.own.one_price": {
       "text": "Ina canza farashi ɗaya bayan ɗaya, don kada a yi kuskure. Wane kaya, kuma da nawa?",
@@ -13502,6 +13567,11 @@
       "text": "Ba na riƙe rajistar kullum, don haka ba a yi wa {name} alama ba. Ana saka kwanakin halarta na zango a sakamakon aji.",
       "reviewed": false,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
+    },
+    "school.words.one_child": {
+      "text": "Wannan biyan ya ambaci yara fiye da ɗaya, don haka ba a rubuta komai ba. Faɗi nawa kowanne ya biya, kamar “{name} paid 5,000 cash”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): one sum said to be paid by two children; name is the first child"
     },
     "school.words.owes_one": {
       "text": "Ana bin {who} {amount}: ɗalibi 1, {overdue} ya wuce lokaci.",

@@ -454,7 +454,7 @@ func (s *Server) taskWordsOut(ctx context.Context, c *chat, n officeSaid) (named
 	if err != nil {
 		return namedOut{}, false, err
 	}
-	now := s.staffNow()
+	now := s.chatNow(c)
 	in, ok := parseTaskWords(n.What, now)
 	if !ok {
 		return namedOut{}, false, nil
@@ -521,7 +521,11 @@ var remindLead = regexp.MustCompile(`(?i)^(?:to|that|about|of|for|say|on)\s+`)
 // remindOut is a reminder to oneself: when it is, or a question.
 func (s *Server) remindOut(c *chat, n officeSaid) namedOut {
 	out := namedOut{Kind: "waiting"}
-	now := s.staffNow()
+	now := s.chatNow(c)
+	if rest, ok := strings.CutPrefix(n.What, remindFromTap+" "); ok {
+		// Tapped: an hour from the tap, not from when it was said.
+		now, n.What = s.staffNow(), "in one hour "+rest
+	}
 	if loMonthly.MatchString(n.What) {
 		out.Ask, out.More = c.t("wa.office.remind_monthly", "what", whatsapp.SafeText(notMonthly(n.What))), true
 		return out
@@ -546,13 +550,16 @@ func (s *Server) remindOut(c *chat, n officeSaid) namedOut {
 	add := func(id, when string) {
 		out.Choices = append(out.Choices, namedChoice{c.t(id), "remind me " + when + " to " + what})
 	}
-	add("wa.office.in_an_hour", "in one hour")
+	add("wa.office.in_an_hour", remindFromTap)
 	if now.In(lagos()).Hour() < 17 {
 		add("wa.office.this_evening", "this evening")
 	}
 	add("wa.office.tomorrow_morning", "tomorrow morning")
 	return out
 }
+
+// remindFromTap is "In an hour", as its button says it.
+const remindFromTap = "one hour from now"
 
 // remindDayAt is the hour of a reminder for a day alone.
 const remindDayAt = 9
@@ -880,18 +887,20 @@ func (s *Server) phoneKnown(ctx context.Context, c *chat, who string) (string, b
 	if !c.p.Can(PermOrders) {
 		return "", false, nil
 	}
-	tell := ""
+	// Every one of that name: two may be called Bisi.
+	var tell []string
 	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		threads, _, err := s.customerThreadsWith(ctx, tx, c.tenant.ID, "", nil, 500, true)
 		for _, v := range threads {
 			if v.Phone != "" && namedScore(who, v.Name) == 3 {
-				tell = c.t("wa.office.phone_of", "name", whatsapp.SafeText(v.Name), "phone", v.Phone)
-				return err
+				if one := c.t("wa.office.phone_of", "name", whatsapp.SafeText(v.Name), "phone", v.Phone); !slices.Contains(tell, one) && len(tell) < namedAsked {
+					tell = append(tell, one)
+				}
 			}
 		}
 		return err
 	})
-	return tell, tell != "", err
+	return strings.Join(tell, "\n"), len(tell) > 0, err
 }
 
 // saveOut is something to keep: its name asked for when none was said.

@@ -17,6 +17,8 @@ func TestParseSale(t *testing.T) {
 		amount int64 // kobo; -1 none
 		how    string
 	}{
+		{"3 bags of rice this morning for 135,000 cash", []item{{3, "bag", "rice"}}, 13500000, "cash"},
+		{"2 cartons indomie in the afternoon 18,000", []item{{2, "carton", "indomie"}}, 1800000, ""},
 		{"3 bags of rice 45,000 cash", []item{{3, "bag", "rice"}}, 4500000, "cash"},
 		{"2 cartons indomie, 1 bag rice 60,000 transfer", []item{{2, "carton", "indomie"}, {1, "bag", "rice"}}, 6000000, "transfer"},
 		{"indomie 500", []item{{1, "", "indomie"}}, 50000, ""},

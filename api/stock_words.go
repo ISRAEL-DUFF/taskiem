@@ -253,7 +253,11 @@ func (s *Server) waSaleNoStock(ctx context.Context, c *chat, text string) (bool,
 	}
 	what := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(strings.Join(f[1:cut], " ")), " for"), " at"))
 	if what == "" {
-		what = "a sale"
+		// "sold 5000 naira bread": what it was follows the money.
+		what = expenseHow.ReplaceAllString(soldForLead.ReplaceAllString(strings.TrimSpace(strings.Join(f[cut+1:], " ")), ""), "$1")
+		if what == "" || evHowOnly.MatchString(what) {
+			what = "a sale"
+		}
 	}
 	// The offer, once, over what the money words say next (a Yes, or
 	// what was recorded).
@@ -267,6 +271,11 @@ func (s *Server) waSaleNoStock(ctx context.Context, c *chat, text string) (bool,
 	_, err = s.waMoneyCommand(ctx, c, "cash in "+strconv.FormatInt(kobo/100, 10)+" for sale: "+what)
 	return true, err
 }
+
+var (
+	soldForLead = regexp.MustCompile(`(?i)^(?:(?:naira|worth|of)\s+)+`)
+	evHowOnly   = regexp.MustCompile(`(?i)^(?:naira|cash|transfer|pos|today|each)$`)
+)
 
 // soldForAfter are the words that may follow what something was sold for,
 // besides voiceBareAfter's.

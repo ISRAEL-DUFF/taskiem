@@ -41,6 +41,15 @@ var (
 	orderRefunded = regexp.MustCompile(`^refunded ` + bookingRef + `$`)
 )
 
+// refundByHand is what an order given back by hand is told with: how it was
+// paid, never said to be a bank transfer when it was not.
+func refundByHand(o storefront.Order) string {
+	if o.PaidBy == "transfer" {
+		return "wa.booking.refund_by_hand"
+	}
+	return "wa.booking.refund_by_hand_cash"
+}
+
 // waBookingCommand acts on a booking command; false when cmd is not one.
 func (s *Server) waBookingCommand(ctx context.Context, c *chat, cmd string) (bool, error) {
 	if s.Orders == nil {
@@ -166,7 +175,7 @@ func (s *Server) waBookingAsk(ctx context.Context, c *chat, b *chatBooking) erro
 			if b.Action == "refund" {
 				if o.PaidBy != "card" {
 					// Paid by bank transfer: Taskiem cannot send it back (N3).
-					return c.say(ctx, s, c.t("wa.booking.refund_by_hand", "ref", b.Reference, "total", total))
+					return c.say(ctx, s, c.t(refundByHand(o), "ref", b.Reference, "total", total))
 				}
 				ask = c.t("wa.booking.confirm_refund", "ref", b.Reference, "total", total)
 			}
@@ -236,7 +245,7 @@ func (s *Server) waBookingApply(ctx context.Context, c *chat) error {
 			return c.say(ctx, s, c.t("wa.booking.refund_failed", "ref", b.Reference, "why", plainError(err)))
 		}
 		if errors.Is(err, storefront.ErrRefundByHand) {
-			return c.say(ctx, s, c.t("wa.booking.refund_by_hand", "ref", b.Reference, "total", storefront.FormatNaira(o.RefundKobo())))
+			return c.say(ctx, s, c.t(refundByHand(o), "ref", b.Reference, "total", storefront.FormatNaira(o.RefundKobo())))
 		}
 	case "refunded":
 		var o storefront.Order

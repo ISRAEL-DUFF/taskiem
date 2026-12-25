@@ -58,6 +58,8 @@ type shopSaid struct {
 	// Until is what follows "till", For a time from now, Why the rest.
 	Until string
 	Days  int
+	// Later is a day to come it was said to be closed on.
+	Later string
 	Why   string
 	On    bool
 	// Phone and For are a new supplier's; How is cash or transfer; Lines
@@ -208,12 +210,19 @@ func shItem(re, do string, sure bool) shopShape {
 }
 
 // shNew is a new product, its price asked for when not said.
+// shTwoItems is a name with another thing's price in it.
+var shTwoItems = regexp.MustCompile(`(?i)\s(?:at|for|to|is)\s+₦?\d[\d,]*k?\s*(?:,|and\b)`)
+
 func shNew(re string, do string, sure bool) shopShape {
 	return shopShape{re: shRe(re), to: func(m []string) (shopSaid, bool) {
 		n := shopSaid{Do: do, Sure: sure}
 		var ok bool
 		if n.Item, ok = saidItem(m[1]); !ok {
 			return n, false
+		}
+		if shTwoItems.MatchString(n.Item) {
+			n.Item = "" // "zobo at 500 and chapman": one at a time
+			return n, true
 		}
 		if m[2] != "" {
 			if n.Kobo, ok = saidKobo(m[2]); !ok {
@@ -314,6 +323,7 @@ var shopShapes = []shopShape{
 	shNew(`new\s+(?:product|item)[\s,:]+(.+?)(?:`+shAt+shMoney+`|\s+`+shMoney+`)?`, saidAdd, true).money2(),
 	shNew(`(?:add|put|upload|include)\s+(.+?)`+shAt+shMoney+`\s+(?:to|on|in|for)\s+`+shMy+shPage+`()`, saidAdd, true),
 	shNew(`(?:add|put|upload|include)\s+(.+?)\s+(?:to|on|in|for)\s+`+shMy+shPage+`(?:`+shAt+shMoney+`|\s+`+shMoney+`)?`, saidAdd, true).money2(),
+	shNew(`(?:add|upload)\s+(\p{L}.*?)\s+(?:at|for)\s+`+shMoney+`()`, saidAdd, false),
 	shNew(`(?:i|we)\s+(?:(?:now|also|have|just|don|started|start)\s+)+(?:to\s+)?(?:sell|selling)\s+(.+?)(?:\s+(?:at|for|na)\s+|\s*,\s*)`+shMoney+`()`, saidSells, false),
 
 	// --- the price list ---
@@ -525,6 +535,12 @@ type shopHoursSaid struct {
 	Every []storefront.Span
 	// Open and Close are one end of the day alone, "we now close at 9".
 	Open, Close string
+	// EndOn are the days Open or Close is of, "we close at 9 on Fridays";
+	// none for every day.
+	EndOn []int
+	// OpenOn are days opened with no hours said, "we open on Sundays": the
+	// other days' hours.
+	OpenOn []int
 }
 
 const (
@@ -534,14 +550,16 @@ const (
 )
 
 var (
-	shSpanRe  = regexp.MustCompile(`(?i)(?:\bfrom\s+|\bbetween\s+)?\b(` + shClock + `)\s*(?:-|–|\bto\b|\btill\b|\buntil\b|\band\b)\s*(` + shClock + `|midnight)|\b24\s?(?:hours|hrs|/7)\b|\b(?:all\s+day|round\s+the\s+clock)\b`)
-	shDaysRe  = regexp.MustCompile(`(?i)\b(?:every\s+)?(` + shDaysN + `)\b`)
-	shShutRe  = regexp.MustCompile(`(?i)\b(?:(?:we're|we\s+are|are|is|be|we|but|i|and)\s+)*(?:always\s+)?(?:closed|don't\s+open|do\s+not\s+open|no\s+dey\s+open|not\s+open|don't\s+work)\s+(?:on\s+|every\s+)*((?:` + shDaysN + `)(?:(?:\s*,\s*|\s+and\s+|\s+or\s+)(?:on\s+)?(?:` + shDaysN + `))*)`)
-	shHabit   = regexp.MustCompile(`(?i)\b(?:every|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|weekends?|weekdays)\b|\b(?:don't|do\s+not|no\s+dey)\s+(?:open|work)\b`)
-	shOpenW   = regexp.MustCompile(`(?i)\b(?:open(?:s|ing)?|hours|closed|close|24\s?(?:hours|hrs|/7))\b`)
-	shHoursOK = regexp.MustCompile(`(?i)\b(?:we're|we|are|is|be|open(?:s|ing)?|hours?|times?|from|on|and|our|my|the|shop|store|business|now|change|set|make|update|to|it|dey|also|but|only|at|will|then|between|new|of|for|should|i)\b|[\s,.;&:]`)
-	shEndRe   = shRe(`(?:(?:we|i|the\s+shop|our\s+shop|my\s+shop|shop)\s+)?(?:(?:now|dey|will\s+now|always)\s+)?(open|close)s?\s+(?:by|at)\s+(` + shClock + `|midnight)(?:\s+(?:now|every\s?day|daily|from\s+now(?:\s+on)?))?`)
-	shOnce    = regexp.MustCompile(`(?i)\b(?:today|tonight|tomorrow|yesterday|this\s+(?:morning|afternoon|evening|week|weekend|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*|sun\w*)|next\s+\w+)\b`)
+	shSpanRe   = regexp.MustCompile(`(?i)(?:\bfrom\s+|\bbetween\s+)?\b(` + shClock + `)\s*(?:-|–|\bto\b|\btill\b|\buntil\b|\band\b)\s*(` + shClock + `|midnight)|\b24\s?(?:hours|hrs|/7)\b|\b(?:all\s+day|round\s+the\s+clock)\b`)
+	shDaysRe   = regexp.MustCompile(`(?i)\b(?:every\s+)?(` + shDaysN + `)\b`)
+	shShutRe   = regexp.MustCompile(`(?i)\b(?:(?:we're|we\s+are|are|is|be|we|but|i|and)\s+)*(?:always\s+)?(?:closed|don't\s+open|do\s+not\s+open|no\s+dey\s+open|not\s+open|don't\s+work)\s+(?:on\s+|every\s+)*((?:` + shDaysN + `)(?:(?:\s*,\s*|\s+and\s+|\s+or\s+)(?:on\s+)?(?:` + shDaysN + `))*)`)
+	shHabit    = regexp.MustCompile(`(?i)\b(?:every|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|weekends?|weekdays)\b|\b(?:don't|do\s+not|no\s+dey)\s+(?:open|work)\b`)
+	shOpenW    = regexp.MustCompile(`(?i)\b(?:open(?:s|ing)?|hours|closed|close|24\s?(?:hours|hrs|/7))\b`)
+	shHoursOK  = regexp.MustCompile(`(?i)\b(?:we're|we|are|is|be|open(?:s|ing)?|hours?|times?|from|on|and|our|my|the|shop|store|business|now|change|set|make|update|to|it|dey|also|but|only|at|will|then|between|new|of|for|should|i)\b|[\s,.;&:]`)
+	shEndRe    = shRe(`(?:(?:we|i|the\s+shop|our\s+shop|my\s+shop|shop)\s+)?(?:(?:now|dey|will\s+now|always)\s+)?(open|close)s?\s+(?:by|at)\s+(` + shClock + `|midnight)(?:\s+(?:now|every\s?day|daily|from\s+now(?:\s+on)?))?(?:\s+(?:on\s+|every\s+)*(` + shDaysN + `))?`)
+	shTimeTo   = shRe(`(?:change|set|move|make|shift)\s+(?:my|our|the)\s+(?:shop(?:'s)?\s+)?(closing|opening)\s+time\s+(?:to|be)\s+(.+)`)
+	shOpenOnRe = shRe(`(?:(?:we|i|the\s+shop|our\s+shop|my\s+shop|shop)\s+)(?:(?:now|dey|will\s+now|also|even|always)\s+)*opens?\s+(?:also\s+)?(?:on\s+|every\s+)+(` + shDaysN + `)(?:\s+(?:too|also|as\s+well|now))?`)
+	shOnce     = regexp.MustCompile(`(?i)\b(?:today|tonight|tomorrow|yesterday|this\s+(?:morning|afternoon|evening|week|weekend|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*|sun\w*)|next\s+\w+)\b`)
 )
 
 // shopClock is a time as the hours are kept, 24-hour: with neither am nor
@@ -614,6 +632,9 @@ func shopDays(s string) []int {
 // on Saturdays", "we don't open on Sundays". Never of one day alone
 // ("today", "this Friday").
 func readShopHours(t string) (shopSaid, bool) {
+	if m := shTimeTo.FindStringSubmatch(t); m != nil {
+		t = "we " + map[string]string{"closing": "close", "opening": "open"}[strings.ToLower(m[1])] + " at " + m[2]
+	}
 	if shOnce.MatchString(t) || !shOpenW.MatchString(t) || strings.HasSuffix(t, "?") {
 		return shopSaid{}, false
 	}
@@ -626,7 +647,15 @@ func readShopHours(t string) (shopSaid, bool) {
 		} else {
 			n.Hours.Open = at
 		}
+		if m[3] != "" {
+			n.Hours.EndOn = shopDays(m[3])
+			return n, ok && shHabit.MatchString(t) // "at 9 on Friday" is one Friday's
+		}
 		return n, ok
+	}
+	if m := shOpenOnRe.FindStringSubmatch(t); m != nil && shHabit.MatchString(t) {
+		n.Hours.OpenOn = shopDays(m[1])
+		return n, true
 	}
 	rest := t
 	set := func(days []int, spans []storefront.Span) {
@@ -730,7 +759,7 @@ func (h shopHoursSaid) week(was storefront.Hours) (string, bool) {
 			return "", false
 		}
 		for d := range out {
-			if len(out[d]) == 0 {
+			if len(out[d]) == 0 || h.EndOn != nil && !slices.Contains(h.EndOn, d) {
 				continue
 			}
 			s := slices.Clone(out[d])
@@ -742,6 +771,16 @@ func (h shopHoursSaid) week(was storefront.Hours) (string, bool) {
 			}
 			out[d] = s
 		}
+	}
+	for _, d := range h.OpenOn {
+		if len(out[d]) > 0 {
+			continue
+		}
+		i := slices.IndexFunc(out[:], func(x []storefront.Span) bool { return len(x) > 0 })
+		if i < 0 {
+			return "", false
+		}
+		out[d] = slices.Clone(out[i])
 	}
 	for d := range out {
 		if h.Every != nil && (!opens || len(was.Days[d]) > 0) {
@@ -775,6 +814,8 @@ var (
 	shCloseUntil = shRe(`(?:(?:close|shut)(?:\s+down)?(?:\s+` + shShop + `)?|(?:` + shWe + `|` + shShop + `)\s+(?:(?:are|am|is|don|have|has|will\s+be|go\s+dey|dey)\s+)*(?:closed?|closing|shut|on\s+(?:break|holidays?|leave))|(?:closed|on\s+break|on\s+holidays?))(?:\s+from\s+(?:today|now))?\s+` + shTill)
 	shCloseFor   = shRe(`(?:(?:close|shut)(?:\s+down)?(?:\s+` + shShop + `)?|(?:` + shWe + `|` + shShop + `)\s+(?:(?:are|am|is|don|have|has|will\s+be|go\s+dey|dey)\s+)*(?:closed?|closing|shut|on\s+(?:break|holidays?|leave)))\s+for\s+(?:(?:the\s+)?(?:next\s+)?)?(\d+|a|one|the)\s+(days?|weeks?|week|weekend)`)
 	shCloseDay   = shRe(`(?:(?:close|shut)(?:\s+down)?\s+` + shShop + `(?:\s+(?:for\s+)?(?:today|the\s+day))|(?:` + shWe + `|` + shShop + `)\s+(?:(?:are|am|is|don|have|has|dey|just)\s+)*(?:closed?|closing|shut|not\s+open(?:ing)?)\s+(?:for\s+)?(?:today|the\s+day))`)
+	shClosedOn   = regexp.MustCompile(`(?i)\b(?:are|is|dey)\s+(?:closed?|shut|not\s+open)\s+(?:on\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b`)
+	shCloseLater = shRe(`(?:(?:close|shut)(?:\s+down)?\s+` + shShop + `|(?:` + shWe + `|` + shShop + `)\s+(?:(?:are|am|is|will|go|going|to|be|dey)\s+)*(?:closed?|closing|shut|not\s+(?:be\s+)?open(?:ing)?))\s+(?:for\s+|on\s+|from\s+)*(tomorrow|next\s+(?:week|month)|(?:this\s+|next\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day)`)
 	shCloseWhy   = shRe(`(?:close|shut)(?:\s+down)?\s+` + shShop + `\s+for\s+((?:the\s+)?(?:christmas|new\s+year|easter|sallah|eid(?:[- ]\w+)*|holidays?|renovations?|repairs?|stock\s?taking|a\s+(?:wedding|burial|funeral)|prayers?|public\s+holiday))`)
 	shCloseNow   = shRe(`(?:close|shut)(?:\s+down)?\s+` + shShop + `(?:\s+(?:now|for\s+now))?|(?:stop|pause)\s+(?:taking\s+)?(?:new\s+)?orders(?:\s+(?:now|for\s+now))?|(?:` + shWe + `|` + shShop + `)\s+(?:(?:are|is|have|has|don|just)\s+)+closed?(?:\s+now)?`)
 	shOpenNow    = shRe(`(?:re-?)?open(?:\s+up)?\s+` + shShop + `(?:\s+(?:now|again|back|today))?|(?:` + shWe + `|` + shShop + `)\s+(?:(?:are|am|is|have|has|don|just|dey)\s+)+(?:re-?)?open(?:ed)?(?:\s+(?:now|again|today|for\s+business))?|(?:` + shWe + `)\s+(?:are\s+)?back(?:\s+(?:in\s+business|now|open))?|resume\s+(?:taking\s+)?orders|start\s+taking\s+orders\s+again`)
@@ -800,6 +841,11 @@ func readShopShut(t string) (shopSaid, bool) {
 		}
 		n.Days = d
 		return n, d <= 300
+	}
+	// "we are closed on Friday" may be of every Friday: not one to come.
+	if m := shCloseLater.FindStringSubmatch(t); m != nil && !shClosedOn.MatchString(t) {
+		n.Later = strings.ToLower(strings.TrimSpace(m[1]))
+		return n, true
 	}
 	if shCloseDay.MatchString(t) {
 		n.Why = "today"
@@ -881,7 +927,7 @@ func readShop(text string) (shopSaid, bool) {
 			continue
 		}
 		// Asked, nothing is done.
-		if asks && n.Kind != "read" && n.Do != supplierOwed && n.Do != supplierPrices {
+		if asks && n.Kind != "read" && n.Do != supplierOwed && n.Do != supplierPrices && n.Do != linkedTell {
 			return shopSaid{}, false
 		}
 		return n, true

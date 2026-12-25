@@ -94,6 +94,8 @@ var officeLoose = []officeShape{
 	{re: ofRe(`(?:remove|deduct|cut|comot|take|minus|hold)\s+` + ofMoney + `\s+(?:out\s+of|out\s+from|from|for|inside|off|on)\s+(.+?)(?:'s|s')?\s+(?:salary|pay|wages|money)` + loMonth), to: loPaid(2, 1, "deduct")},
 	{re: ofRe(`(?:cut|reduce|deduct)\s+(.+?)(?:'s|s')?\s+(?:salary|pay|wages)\s+(?:by|with)\s+` + ofMoney + loMonth), to: loPaid(1, 2, "deduct")},
 	ofSay(`(?:(?:let's|let\s+us|make\s+we|time\s+to|i\s+want\s+to|we\s+(?:need|have)\s+to)\s+)?pay\s+(?:everybody|everyone|all\s+(?:of\s+)?(?:them|dem|(?:the|my|our)\s+\w+|staff|workers)|(?:the|my|our)\s+(?:staff|workers|boys|girls|people|team))(?:\s+`+loHis+`)?(?:\s+(?:money|salary|salaries|pay|wages))?`+loMonth, "payroll", "read", "pay.payroll"),
+	ofPaidOut(`how\s+much\s+(?:did|have|has)\s+(?:i|we)\s+(?:don\s+)?(?:pay|paid|spend|spent)\s+(?:as|for|on|in)\s+(?:the\s+|my\s+|our\s+|staff\s+)*(?:salary|salaries|wages|payroll|staff)`),
+	ofPaidOut(`(?:who|which\s+staff)(?:\s+and\s+who|\s+all)?\s+(?:(?:has|have|don|did)\s+)*(?:been\s+paid|(?:collect(?:ed)?|gotten|got|get|receive[d]?)\s+(?:` + loHis + `\s+)?(?:pay|salary|salaries|wages))`),
 	ofSay(`(?:who|which\s+staff)(?:\s+and\s+who|\s+all)?\s+(?:(?:has|have|don|did)\s+)*(?:been\s+paid|(?:collect(?:ed)?|gotten|got|get|receive[d]?)\s+(?:`+loHis+`\s+)?(?:pay|salary|salaries|wages))(?:\s+.{1,20})?|(?:have|has|did)\s+(?:i|we)\s+(?:don\s+)?(?:paid|pay)\s+(?:everybody|everyone|all\s+(?:the\s+|my\s+)?staff|the\s+(?:staff|workers))(?:\s+.{1,20})?`, "payments made this week", "read", "pay.list"),
 	{re: ofRe(`(?:(?:has|have|did|is)\s+)?(.+?)\s+(?:don\s+)?(?:been\s+paid|(?:collect(?:ed)?|got|gotten|get|receive[d]?)\s+(?:` + loHis + `\s+)?(?:pay|salary|money|wages))(?:\s+.{1,20})?`), asks: true, to: loTeam(officeWhoPaid, 1)},
 
@@ -199,9 +201,10 @@ var officeLoose = []officeShape{
 
 func loTask(who, what int) func(m []string) (officeSaid, bool) {
 	return func(m []string) (officeSaid, bool) {
-		w, ok := officeWho(m[who])
-		do := strings.Trim(strings.TrimSpace(m[what]), " ,.:;")
-		return officeSaid{Do: officeTask, Who: w, What: do}, ok && do != "" && !ofNoTask.MatchString(do) && !ofMoneyTalk.MatchString(loBooks.ReplaceAllString(do, ""))
+		named, do := officeNot(m[who], m[what])
+		w, ok := officeWho(named)
+		// "Tunde will be late today", "let Tunde go home": told, not given.
+		return officeSaid{Do: officeTask, Who: w, What: do}, ok && do != "" && !ofNoWork.MatchString(do) && !ofNoTask.MatchString(do) && !ofMoneyTalk.MatchString(loBooks.ReplaceAllString(do, ""))
 	}
 }
 

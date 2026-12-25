@@ -25,6 +25,12 @@ func TestWhenSaid(t *testing.T) {
 		{"in 30 minutes to turn off the oven", "to turn off the oven", "2026-12-24 11:00"},
 		{"in half an hour to turn off the oven", "to turn off the oven", "2026-12-24 11:00"},
 		{"to lock up tonight", "to lock up", "2026-12-24 20:00"},
+		{"to sweep tomorrow by 8", "to sweep", "2026-12-25 08:00"},
+		{"to open up on Friday morning by 7", "to open up", "2026-12-25 07:00"},
+		{"to turn off the pump tomorrow night by 2", "to turn off the pump", "2026-12-26 02:00"},
+		{"to turn off the pump tomorrow night by 9", "to turn off the pump", "2026-12-25 21:00"},
+		{"next Saturday to pay the rent", "to pay the rent", "2027-01-02 09:00"},
+		{"on Saturday to pay the rent", "to pay the rent", "2026-12-26 09:00"},
 		{"to call her this evening", "to call her", "2026-12-24 18:00"},
 		{"to call her at 8", "to call her", "2026-12-24 20:00"}, // eight is past
 		{"to call her at 8 am", "to call her", "2026-12-25 08:00"},

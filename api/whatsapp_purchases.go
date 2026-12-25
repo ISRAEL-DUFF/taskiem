@@ -534,20 +534,23 @@ func (s *Server) waOrderFrom(ctx context.Context, c *chat, name string) error {
 func (s *Server) waReceived(ctx context.Context, c *chat, rest string) (bool, error) {
 	// "… from Dangote": against their order, whoever the item is usually
 	// bought from.
-	from := ""
+	from, other := "", ""
 	if m := receivedFrom.FindStringSubmatch(rest); m != nil && c.p.Can(PermTableEdit) {
 		list, err := s.chatSuppliers(ctx, c)
 		if err != nil {
 			return true, err
 		}
 		if x, _, err := stock.FindSupplier(list, m[2]); err == nil {
-			rest, from = m[1], x.Name
+			rest, from = m[1]+m[3], x.Name
+		} else {
+			other = m[1] + m[3]
 		}
 	}
 	a, ok := stock.ParseAdd("add " + rest)
 	if !ok {
 		return false, nil
 	}
+	a.From = from
 	if !c.p.Can(PermTableEdit) {
 		return true, c.say(ctx, s, c.t("wa.stock.denied", "org", c.tenant.Name))
 	}
@@ -556,6 +559,12 @@ func (s *Server) waReceived(ctx context.Context, c *chat, rest string) (bool, er
 		return true, err
 	}
 	match := matchStock(items, a.Name)
+	if b, ok := stock.ParseAdd("add " + other); ok && other != "" && len(match) == 0 {
+		// From someone who is no supplier: what came, not "rice from Musa".
+		if of := matchStock(items, b.Name); len(of) > 0 {
+			a, match = b, of
+		}
+	}
 	if len(match) == 1 {
 		if done, err := s.receivedItem(ctx, c, a, match[0], cmp.Or(from, match[0].Supplier)); done || err != nil {
 			return true, err
@@ -566,7 +575,9 @@ func (s *Server) waReceived(ctx context.Context, c *chat, rest string) (bool, er
 	return true, s.waStockAddFrom(ctx, c, a, true)
 }
 
-var receivedFrom = regexp.MustCompile(`(?i)^\s*(.+)\s+from\s+(.+?)\s*[.!]?\s*$`)
+// receivedFrom is what came and from whom, with a cost after the name too
+// ("… from Dangote at 50,000 each").
+var receivedFrom = regexp.MustCompile(`(?i)^\s*(.+)\s+from\s+(.+?)(\s+(?:at|for|@)\s*(?:₦|n)?\d.*?)?\s*[.!]?\s*$`)
 
 // receivedItem receives goods of one item against the open order from its
 // supplier, or the one said; false when there is none (a plain receipt, as add does).
@@ -589,10 +600,44 @@ func (s *Server) receivedItem(ctx context.Context, c *chat, a stock.Added, it st
 				orderButtons(c.lang.Tag, links.Told{Event: "delivered", Purchase: x.ID})...)
 		}
 		if err == nil {
+			cost := a.CostKobo
+			if a.Unit != "" && it.Uses <= 1 && !sameUnit(a.Unit, it.Unit) {
+				// "20 cartons" of a thing counted in bags: as stock in is.
+				qty, did, known, err := s.unitsIn(ctx, c, it, a.Unit, a.Quantity)
+				switch {
+				case err != nil:
+					return true, err
+				case !known:
+					return true, c.say(ctx, s, unitUnknown(c, "wa.unit.unknown", it.Name, a.Unit, it.Unit))
+				case did:
+					if cost != nil && qty > 0 {
+						one := (*cost*a.Quantity + qty/2) / qty
+						cost = &one
+					}
+					a.Quantity = qty
+				}
+			}
+			line, left := stock.PurchaseLine{}, int64(0)
+			if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+				var err error
+				line, left, err = stock.ToComeTx(ctx, tx, c.tenant.ID, x, it.ID)
+				return err
+			}); err != nil {
+				return true, err
+			}
+			if a.Quantity > left {
+				// Said before the Yes, not after it.
+				return true, c.say(ctx, s, c.t("wa.received.more", "left", whatsapp.SafeText(it.Quantity(left)), "item", whatsapp.SafeText(it.Name),
+					"reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier)))
+			}
+			note := ""
+			if cost != nil && *cost != line.CostKobo {
+				note = "\n" + c.t("wa.received.cost_differs", "price", storefront.FormatNaira(line.CostKobo), "said", storefront.FormatNaira(*cost))
+			}
 			return true, s.shopAsk(ctx, c, &chatShop{Action: "stock_receive", Name: it.Name, Row: it.ID,
 				StockChat: &stockChat{Purchase: &purchaseChat{Purchase: x.ID, Item: it.ID, Quantity: a.Quantity}}},
 				c.t("wa.received.confirm", "count", whatsapp.SafeText(it.Quantity(a.Quantity)), "item", whatsapp.SafeText(it.Name),
-					"reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier)))
+					"reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier))+note)
 		}
 		if !errors.Is(err, stock.ErrNoPurchase) {
 			return true, err
@@ -635,12 +680,23 @@ func (s *Server) waPaidSupplier(ctx context.Context, c *chat, m []string) (bool,
 	if len(orders) == 0 {
 		return true, c.say(ctx, s, c.t("wa.paid.none", "name", whatsapp.SafeText(sup.Name)))
 	}
-	return true, s.askPaySupplier(ctx, c, sup, orders[0], amount, how)
+	x := orders[0]
+	if i := slices.IndexFunc(orders, func(x stock.Purchase) bool { return x.TotalKobo-x.PaidKobo >= amount }); i > 0 {
+		x = orders[i] // one it fits
+	}
+	return true, s.askPaySupplier(ctx, c, sup, x, amount, how)
 }
 
 // askPaySupplier asks Yes to a payment of amount on order x (stock_pay).
 func (s *Server) askPaySupplier(ctx context.Context, c *chat, sup stock.Supplier, x stock.Purchase, amount int64, how string) error {
-	return s.shopAsk(ctx, c, &chatShop{Action: "stock_pay", StockChat: &stockChat{Purchase: &purchaseChat{Purchase: x.ID, Amount: amount, How: how}}},
+	if left := max(0, x.TotalKobo-x.PaidKobo); amount > left {
+		// Said before the Yes, not after it.
+		if left == 0 {
+			return c.say(ctx, s, c.t("wa.paid.all", "supplier", whatsapp.SafeText(sup.Name), "reference", x.Reference))
+		}
+		return c.say(ctx, s, c.t("wa.paid.more", "left", storefront.FormatNaira(left), "supplier", whatsapp.SafeText(sup.Name), "reference", x.Reference))
+	}
+	return s.shopAsk(ctx, c, &chatShop{Action: "stock_pay", StockChat: &stockChat{Purchase: &purchaseChat{Purchase: x.ID, Name: sup.Name, Amount: amount, How: how}}},
 		c.t("wa.paid.confirm", "supplier", whatsapp.SafeText(sup.Name), "amount", storefront.FormatNaira(amount), "how", c.t("sales.how_"+how),
 			"reference", x.Reference))
 }
@@ -683,6 +739,7 @@ func (s *Server) waPurchaseRef(ctx context.Context, c *chat, verb, ref string) e
 // purchaseChatFail says why a purchase step could not be made.
 func (s *Server) purchaseChatFail(ctx context.Context, c *chat, err error) error {
 	msg := err.Error()
+	c.refused = true
 	for _, p := range []string{"stock: that does not fit the order: ", "stock: already a supplier: ", "stock: a second person approves this order: "} {
 		msg = strings.ReplaceAll(msg, p, "")
 	}

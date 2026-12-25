@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"regexp"
@@ -56,6 +57,9 @@ type stockChat struct {
 	// Received: goods that came in ("received 12 air max 90"), received
 	// against the item's supplier's open order once it is chosen.
 	Received bool `json:"received,omitempty"`
+	// From is the supplier they were said to come from, whoever the item
+	// is usually bought from.
+	From string `json:"from,omitempty"`
 	// Material: something new counted in was answered No to "Do you sell
 	// it?" (stock_new): a stock item with no product.
 	Material bool `json:"material,omitempty"`
@@ -537,7 +541,7 @@ func (s *Server) waStockAddFrom(ctx context.Context, c *chat, a stock.Added, rec
 		return c.say(ctx, s, c.t("wa.stock.denied", "org", c.tenant.Name))
 	}
 	sh := &chatShop{Action: "stock_add", Name: a.Name, Stock: &a.Quantity, Old: a.Unit}
-	sh.StockChat = &stockChat{Quantity: a.Quantity, Unit: a.Unit, CostKobo: a.CostKobo, Received: received}
+	sh.StockChat = &stockChat{Quantity: a.Quantity, Unit: a.Unit, CostKobo: a.CostKobo, Received: received, From: a.From}
 	_, items, err := s.stockItems(s.waTablesCtx(ctx, c), c.tenant.ID)
 	if errors.Is(err, errStockOff) {
 		if !c.p.Can(PermStorefrontManage) {
@@ -569,6 +573,24 @@ func (s *Server) waStockAddFrom(ctx context.Context, c *chat, a stock.Added, rec
 		return err
 	}
 	return s.stockAskAdd(ctx, c, sh, nil)
+}
+
+// unitsIn is how many of an item's own unit n of another are ("2 cartons"
+// of a thing counted by the piece), by what the business told. did false
+// when nothing is to be converted; known false when nothing was told.
+func (s *Server) unitsIn(ctx context.Context, c *chat, it stock.Item, unit string, n int64) (qty int64, did, known bool, err error) {
+	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		per := func(u string) (int64, bool, error) { return unitPerTx(ctx, tx, c.tenant.ID, it.Name, u) }
+		if it.Unit == "" {
+			p, ok, err := per(unit)
+			qty, did, known = n*p, ok && p > 0, true
+			return err
+		}
+		var err error
+		qty, did, known, err = unitCount(per, it.Unit, unit, n)
+		return err
+	})
+	return qty, did, known, err
 }
 
 // stockAskAdd shows an add: goods received on an item, or something new
@@ -603,19 +625,8 @@ func (s *Server) stockAskAdd(ctx context.Context, c *chat, sh *chatShop, it *sto
 		// "2 cartons" in of a thing counted by the piece: converted by what
 		// the business told, as a sale is; with nothing told, asked, never
 		// guessed. A thing with no unit told nothing takes the unit said.
-		var qty int64
-		var did, known bool
-		if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
-			var err error
-			per := func(u string) (int64, bool, error) { return unitPerTx(ctx, tx, c.tenant.ID, it.Name, u) }
-			if it.Unit == "" {
-				p, ok, err := per(in.Unit)
-				qty, did, known = in.Quantity*p, ok && p > 0, true
-				return err
-			}
-			qty, did, known, err = unitCount(per, it.Unit, in.Unit, in.Quantity)
-			return err
-		}); err != nil {
+		qty, did, known, err := s.unitsIn(ctx, c, *it, in.Unit, in.Quantity)
+		if err != nil {
 			return err
 		}
 		switch {
@@ -1011,6 +1022,7 @@ func (s *Server) stockChatFail(ctx context.Context, c *chat, err error) error {
 		}
 		return c.say(ctx, s, c.t("wa.shop.no_item", "name", whatsapp.SafeText(c.data.Shop.Name)))
 	}
+	c.refused = true
 	s.Logger.Warn("chat: a stock change", "tenant", c.tenant.ID, "err", err)
 	return c.say(ctx, s, c.t("wa.shop.add_failed", "reason", tablesChatReason(err)))
 }
@@ -1118,6 +1130,7 @@ func (s *Server) waStockSale(ctx context.Context, c *chat, args string) error {
 		// "on credit" with no one named: who owes for it is asked, nothing
 		// recorded (never a sale for cash).
 		said := creditWordRe.ReplaceAllString(creditBareRe.ReplaceAllString(words, ""), "")
+		c.creditTo = true
 		return c.say(ctx, s, c.t("wa.sale.credit_who", "said", whatsapp.SafeText(strings.TrimSpace(said))))
 	}
 	said, ok := stock.ParseSale(args)
@@ -1636,7 +1649,7 @@ func (s *Server) creditSale(ctx context.Context, tx pgx.Tx, c *chat, sale *saleC
 func (s *Server) stockAddChosen(ctx context.Context, c *chat, sh *chatShop, it stock.Item) error {
 	if sc := sh.StockChat; sc != nil && sc.Received {
 		a := stock.Added{Name: it.Name, Quantity: sc.Quantity, Unit: sc.Unit, CostKobo: sc.CostKobo}
-		if done, err := s.receivedItem(ctx, c, a, it, it.Supplier); done || err != nil {
+		if done, err := s.receivedItem(ctx, c, a, it, cmp.Or(sc.From, it.Supplier)); done || err != nil {
 			return err
 		}
 	}

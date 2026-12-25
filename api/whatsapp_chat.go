@@ -239,7 +239,9 @@ type chat struct {
 	// its answer Someone new: no one is looked for. whoLater: of several
 	// the name fits, which is asked by the caller, from askWho, once the
 	// sale is worked out.
+	// creditTo: said to be on credit, with no one named.
 	askWho           string
+	creditTo         bool
 	askNames         []string // the customers it is close to, best first
 	newWho, whoLater bool
 	// said is a voice command's words, not typed ones; tapped, that the
@@ -248,6 +250,11 @@ type chat struct {
 	// done, tapped (chat_said.go).
 	said, tapped, actedNow bool
 	tapFirst               string
+	// saidAt is when a voice command was said: a day or an hour in it is
+	// told from then, however late it is tapped (chatNow). Zero for typed.
+	saidAt time.Time
+	// refused: what was confirmed could not be done, and the chat said why.
+	refused bool
 	// guessed: nothing read what was said, and a topic its words point to
 	// was shown instead (topicByWords).
 	guessed bool
@@ -1673,6 +1680,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		if done, err := s.waIntent(ctx, c, m); done || err != nil {
 			return err
 		}
+	}
+	if u, ok := readVoiceUndo(text); ok && !matched && !c.said && c.state == stateIdle && u.of == "" && u.kind != "invoice" {
+		// Undone by a tap where it is kept, or said by voice (VT4).
+		return c.say(ctx, s, c.t("wa.undo.how"))
 	}
 	if goal, ok := waBuildGoal(text, cmd); ok && c.state == stateIdle {
 		return s.waStartBuild(ctx, c, goal)

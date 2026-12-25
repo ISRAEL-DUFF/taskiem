@@ -1533,7 +1533,7 @@ func PayTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, amount int64, h
 }
 
 // OpenFromTx is a supplier's oldest order still to be received (sent,
-// confirmed or part received) with a line adding to the stock item an
+// confirmed or part received) with some still to come of a line adding to the stock item an
 // item is (a product's, or a material); ErrNoPurchase when none.
 func OpenFromTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, supplierName, itemID string) (Purchase, error) {
 	c, ok, err := productstock.ItemOfTx(ctx, tx, tenant, itemID)
@@ -1545,8 +1545,21 @@ func OpenFromTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, supplierName, 
 	}
 	return onePurchase(ctx, tx, tx.QueryRow(ctx, `SELECT `+purchaseCols+` FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id
 		WHERE o.tenant_id = $1 AND lower(s.name) = lower($2) AND o.status IN ('sent', 'confirmed', 'part_received')
-		  AND EXISTS (SELECT 1 FROM purchase_lines l WHERE l.tenant_id = o.tenant_id AND l.purchase_order_id = o.id AND l.stock_item_id = $3)
+		  AND EXISTS (SELECT 1 FROM purchase_lines l WHERE l.tenant_id = o.tenant_id AND l.purchase_order_id = o.id AND l.stock_item_id = $3 AND l.received < l.quantity)
 		ORDER BY o.created_at, o.id LIMIT 1`, tenant, strings.TrimSpace(supplierName), c.StockItemID))
+}
+
+// ToComeTx is an order's line of an item, and how many of it are still to
+// come; ErrNoPurchase when the order has none of it.
+func ToComeTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Purchase, itemID string) (PurchaseLine, int64, error) {
+	i, err := lineFor(ctx, tx, tenant, x.Lines, itemID)
+	if err != nil {
+		return PurchaseLine{}, 0, err
+	}
+	if i < 0 {
+		return PurchaseLine{}, 0, ErrNoPurchase
+	}
+	return x.Lines[i], max(0, x.Lines[i].Quantity-x.Lines[i].Received), nil
 }
 
 // UnpaidOfTx is a supplier's orders with something owed, the oldest
