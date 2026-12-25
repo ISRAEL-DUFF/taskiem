@@ -51,7 +51,7 @@ The contact form and the waiting list are Taskiem's own [forms](../../docs/forms
 1. Make the tables `waiting_list` (reference, name, phone, email, business, kind, city, source, status) and `website_messages` (reference, name, phone, email, about, message, source, status).
 2. Make and publish the two forms in the dashboard (they live in Taskiem's own business, not in this repository); each form's embed address is on the Forms page.
 3. Add `https://www.taskiem.ng` (the address visitors are on: `taskiem.ng` redirects there) as a website that may embed them, with the **file** proof, and put its `taskiem-site-verify=` value in the `SITE_VERIFY` variable.
-4. Set `SITE_CONTACT_FORM` and `SITE_WAITLIST_FORM` to the forms' `/embed/f/<id>` addresses, publish the site, then **Check** the website in Taskiem.
+4. Set `SITE_CONTACT_FORM` and `SITE_WAITLIST_FORM` to the forms' links from the Forms page (`https://<form host>/f/<id>`; the `/embed/f/<id>` address works too), publish the site, then **Check** the website in Taskiem.
 
 ## Visitors: Vercel Web Analytics
 
