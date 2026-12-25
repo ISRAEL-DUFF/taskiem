@@ -24,6 +24,7 @@ import '../kit/kit.dart' show TkPress, TkTextButton;
 import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart' show TkRoute, tkInitials;
 import '../kit/modal.dart' show openOrSay, showTkToast;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/sheet.dart' show showTkSheet;
 import '../kit/tap_area.dart' show TapArea;
 import '../theme/theme.dart';
@@ -453,7 +454,7 @@ class _PageOrderChatCardState extends State<PageOrderChatCard> {
     final c = _now;
     setState(() => _busy = true);
     try {
-      final said = await showTkSheet<String>(
+      final said = await showTkOpenSheet<String>(
         context,
         (_) => GiveRiderSheet(
           auth: widget.auth,

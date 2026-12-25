@@ -408,6 +408,12 @@ void main() {
     await t.ensureVisible(find.text('Preparing person 12'));
     expect(find.bySemanticsLabel('Show more orders'), findsNothing, reason: 'no more');
     await tap(t, find.bySemanticsLabel('Filter the orders'));
+    final tall = t.view.physicalSize;
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, 'orders-filter');
+    t.view.physicalSize = tall;
+    await t.pumpAndSettle();
     await tap(t, find.bySemanticsLabel('Pay on delivery'));
     await tap(t, find.text('Show orders'));
     expect(s.queues.last, containsPair('payment', 'on_delivery'));

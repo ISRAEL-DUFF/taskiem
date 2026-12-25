@@ -39,8 +39,9 @@ import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/mobile.dart';
 import '../kit/open.dart';
 import '../kit/look.dart' show TkFace;
+import '../kit/open_money.dart' show showTkOpenSheet, tkOnLine;
 import '../kit/polling.dart';
-import '../kit/sheet.dart' show showTkSheet;
+import '../kit/sheet.dart' show TkKitField;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -926,7 +927,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
   }
 
   Future<void> _pickFilters() async {
-    final p = await showTkSheet<({String payment, String kind})>(context, (_) => TkAppLook(child: _OrderFilters(payment: _payment ?? '', kind: _kind ?? '')));
+    final p = await showTkOpenSheet<({String payment, String kind})>(context, (_) => _OrderFilters(payment: _payment ?? '', kind: _kind ?? ''));
     if (p == null || !mounted) return;
     _show(filters: true, payment: p.payment.isEmpty ? null : p.payment, kind: p.kind.isEmpty ? null : p.kind);
   }
@@ -1335,22 +1336,13 @@ class _OrderFiltersState extends State<_OrderFilters> {
       title: 'Filter orders',
       fit: true,
       second: 'Clear',
+      secondUnder: true,
       onSecond: any ? () => setState(() => (_payment = '', _kind = '')) : null,
       action: 'Show orders',
       onAction: () => Navigator.of(context).pop((payment: _payment, kind: _kind)),
       children: [
-        TkSection(
-          title: 'How they pay',
-          children: [
-            TkChoiceChips<String>(label: 'How they pay', chips: const [('', 'Any way'), ('paid', 'Paid'), ('on_delivery', 'Pay on delivery')], on: _payment, onPick: (v) => setState(() => _payment = v)),
-          ],
-        ),
-        TkSection(
-          title: 'Who from',
-          children: [
-            TkChoiceChips<String>(label: 'Who from', chips: const [('', 'Everyone'), ('customer', 'Customers'), ('linked', 'Linked businesses')], on: _kind, onPick: (v) => setState(() => _kind = v)),
-          ],
-        ),
+        tkOnLine(TkKitField(label: 'How they pay', field: false, child: Padding(padding: const EdgeInsets.only(top: 6), child: TkChoiceChips<String>(label: 'How they pay', chips: const [('', 'Any way'), ('paid', 'Paid'), ('on_delivery', 'Pay on delivery')], on: _payment, onPick: (v) => setState(() => _payment = v))))),
+        tkOnLine(TkKitField(label: 'Who from', field: false, child: Padding(padding: const EdgeInsets.only(top: 6), child: TkChoiceChips<String>(label: 'Who from', chips: const [('', 'Everyone'), ('customer', 'Customers'), ('linked', 'Linked businesses')], on: _kind, onPick: (v) => setState(() => _kind = v))))),
       ],
     );
   }

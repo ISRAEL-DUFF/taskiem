@@ -12,7 +12,7 @@ import '../app/auth.dart';
 import '../app/links.dart' show openInBrowser;
 import '../kit/forms.dart' show CloseSoon, errorWords, nairaKobo, nairaText;
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkEmpty, TkLoading, TkPill, TkRow, TkSearchBox;
+import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/modal.dart' show openOrSay, showTkToast;
 import '../kit/open.dart';
 import '../kit/open_money.dart';
@@ -1564,7 +1564,7 @@ Future<void> showMatchSheet(
   String line = '',
   VoidCallback? onDone,
   ValueChanged<MatchAnswer>? onMatched,
-}) => showTkSheet<void>(context, (_) => MatchSheet(auth: auth, entry: entry, amount: amount, line: line, onDone: onDone, onMatched: onMatched));
+}) => showTkOpenSheet<void>(context, (_) => MatchSheet(auth: auth, entry: entry, amount: amount, line: line, onDone: onDone, onMatched: onMatched));
 
 class MatchSheet extends StatefulWidget {
   const MatchSheet({super.key, required this.auth, required this.entry, this.amount, this.line = '', this.onDone, this.onMatched});
@@ -1631,7 +1631,6 @@ class _MatchSheetState extends State<MatchSheet> with CloseSoon {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final q = _search.text.trim().toLowerCase().replaceAll(RegExp(r'[₦,\s]'), '');
     String whole(int kobo) => kobo % 100 == 0 ? '${kobo ~/ 100}' : '${kobo / 100}';
     final shown = (_list ?? const <Map<String, dynamic>>[])
@@ -1645,25 +1644,40 @@ class _MatchSheetState extends State<MatchSheet> with CloseSoon {
         .toList();
     return TkSheet(
       title: widget.amount != null ? 'Match ${naira(widget.amount!)}' : 'Match the payment',
+      crumb: widget.line.isEmpty ? null : widget.line,
+      sub: 'What does it pay?',
+      fit: true,
       overlay: _saved == null ? null : TkSavedTick(words: _saved!),
       body: ListView(
+        shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-            child: Text('${widget.line.isNotEmpty ? '${widget.line}. ' : ''}What does it pay?', style: tkText(size: 15, color: t.text)),
-          ),
           TkSearchBox(controller: _search, hint: 'Number, amount or name', margin: const EdgeInsets.only(bottom: 12)),
           if (_error != null) TkErrorBox(_error!),
           if (_list == null && _error == null) const TkLoading(rows: 3, label: 'Loading what is open…'),
-          if (_list != null && shown.isEmpty) TkEmpty(icon: 'invoices', title: q.isNotEmpty ? 'Nothing open like that' : 'Nothing open to match'),
-          for (final x in shown)
-            TkRow(
-              name: '${x['kind'] == 'order' ? 'Order ' : ''}${x['number']}',
-              icon: x['kind'] == 'order' ? 'orders' : 'invoices',
-              sub: '${x['customer']} · ${naira(_int(x['due_kobo']))} to pay',
-              pill: widget.amount != null && _int(x['due_kobo']) == widget.amount ? const TkPill('Same amount', tone: CardTone.lime) : null,
-              onTap: _busy ? null : () => _match(x),
+          if (_list != null && shown.isEmpty)
+            TkEmpty(
+              mark: q.isEmpty ? 'b-receipt' : 'b-search',
+              ring: true,
+              title: q.isNotEmpty ? 'Nothing open like that' : 'Nothing open to match',
+              line: q.isNotEmpty ? 'Try part of a name, a number or the amount.' : 'No invoice or order is waiting for money.',
+            ),
+          if (shown.isNotEmpty)
+            TkPanel(
+              inset: 66,
+              children: [
+                for (final x in shown)
+                  TkListRow(
+                    title: _str(x['customer']).isEmpty ? _str(x['number']) : _str(x['customer']),
+                    letters: _str(x['customer']).isEmpty ? _str(x['number']) : _str(x['customer']),
+                    sub: x['kind'] == 'order' ? '${x['number']} · order' : _str(x['number']),
+                    amount: naira(_int(x['due_kobo'])),
+                    amountSub: widget.amount != null && _int(x['due_kobo']) == widget.amount ? 'The same amount' : 'to pay',
+                    amountSubColor: widget.amount != null && _int(x['due_kobo']) == widget.amount ? TkLook.of(context).accent : null,
+                    chevron: false,
+                    onTap: _busy ? null : () => _match(x),
+                  ),
+              ],
             ),
         ],
       ),

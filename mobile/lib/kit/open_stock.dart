@@ -104,8 +104,14 @@ class TkDashedSquare extends StatelessWidget {
 /// what to choose in green words under an arrow; pressed, it opens the
 /// phone's own.
 class TkDashedBox extends StatelessWidget {
-  const TkDashedBox({super.key, required this.label, this.icon = 'b-upload', this.onTap, this.height = 124});
+  const TkDashedBox({super.key, required this.label, this.icon = 'b-upload', this.onTap, this.height = 124, this.sub = '', this.semantics});
   final String label, icon;
+
+  /// A quiet line under [label] (what it may be; Change the file).
+  final String sub;
+
+  /// What a screen reader hears it as, when not [label].
+  final String? semantics;
   final VoidCallback? onTap;
   final double height;
 
@@ -117,7 +123,7 @@ class TkDashedBox extends StatelessWidget {
       child: Semantics(
         button: true,
         enabled: onTap != null,
-        label: label,
+        label: semantics ?? label,
         excludeSemantics: true,
         onTap: onTap,
         child: TkPress(
@@ -134,7 +140,8 @@ class TkDashedBox extends StatelessWidget {
                 children: [
                   TkIcon(icon, size: 27, stroke: 1.8, color: ink),
                   const SizedBox(height: 7),
-                  Text(label, textAlign: TextAlign.center, style: tkText(size: 16, weight: 600, lineHeight: 1.35, color: ink)),
+                  Text(label, textAlign: TextAlign.center, style: tkText(size: sub.isEmpty ? 16 : 17, weight: sub.isEmpty ? 600 : 550, lineHeight: 1.35, color: sub.isEmpty ? ink : TkTheme.tokens(context).text)),
+                  if (sub.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(sub, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.4, color: TkTheme.tokens(context).muted))),
                 ],
               ),
             ),

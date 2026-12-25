@@ -14,18 +14,19 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/you_money.dart' show RequestKey;
 import '../kit/filters.dart' show TkChoiceChips;
-import '../kit/kit.dart';
-import '../kit/list.dart' show TkLoading, TkSearchBox;
+import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/look.dart';
 import '../kit/modal.dart';
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, TkLines, showTkSheet;
+import '../kit/sheet.dart' show TkKitField, TkLines;
 import '../kit/mobile.dart';
 import '../kit/open.dart' show TkOpen;
-import '../kit/open_money.dart' show TkSheetWords, showTkOpenSheet;
+import '../kit/open_money.dart' show TkFactLines, TkSheetWords, showTkOpenSheet, tkOnLine;
 import '../kit/open_stock.dart' show TkThingHead;
 import '../theme/look.dart';
 import '../kit/icon.dart' show TkIcon;
+import '../kit/open_pay.dart' show TkTaskRing;
+import '../kit/open_school.dart' show TkPageFigure;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show dayLabel, lagosDay, lagosTime, whenLabel;
@@ -64,54 +65,22 @@ bool paidByCard(Map<String, dynamic> o) {
 
 Widget _face(String name, {double size = 44}) => TkFace(tkInitials(name), size: size);
 
-Widget _figure(BuildContext context, String label, String value, List<String> lines, {String? semantics}) {
-  final t = TkTheme.tokens(context);
-  return Padding(
-    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-    child: Semantics(
-      container: true,
-      label: semantics ?? '$label $value',
-      excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: tkText(size: 13, color: t.muted)),
-          const SizedBox(height: 2),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(value, style: tkFigure(context, size: 28))),
-          for (final l in lines) ...[const SizedBox(height: 3), Text(l, style: tkText(size: 13.5, color: t.muted))],
-        ],
-      ),
-    ),
-  );
-}
+/// The money the sheet is about: what it is, large, and a line under it.
+Widget _figure(String label, String value, String line) => TkPageFigure(label: label, figure: value, line: line, semanticsLabel: '$label $value');
 
 /// What they ordered, line by line, with its money.
-Widget _basket(BuildContext context, Map<String, dynamic> o) {
-  final t = TkTheme.tokens(context);
+Widget? _basket(Map<String, dynamic> o) {
   final lines = _maps(o['basket']);
-  if (lines.isEmpty) return const SizedBox.shrink();
-  Widget row(String a, String b) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: Text(a, style: tkText(size: 15, color: t.text))),
-        const SizedBox(width: 12),
-        Text(b, style: tkText(size: 15, color: t.text).copyWith(fontFeatures: tkTabular)),
-      ],
-    ),
-  );
-  return Container(
-    padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-    decoration: BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))),
-    child: Column(
-      children: [
-        for (final l in lines)
-          row('${_str(l['name'])}${_int(l['quantity']) > 1 ? ' × ${_int(l['quantity'])}' : ''}', naira(_int(l['line_kobo']) > 0 ? _int(l['line_kobo']) : _int(l['price_kobo']) * (_int(l['quantity']) == 0 ? 1 : _int(l['quantity'])))),
-        if (_int(o['delivery_kobo']) > 0) row('Delivery${_str(o['zone']).isEmpty ? '' : ' to ${_str(o['zone'])}'}', naira(_int(o['delivery_kobo']))),
-      ],
-    ),
-  );
+  if (lines.isEmpty) return null;
+  return TkFactLines([
+    for (final l in lines)
+      (
+        words: '${_str(l['name'])}${_int(l['quantity']) > 1 ? ' × ${_int(l['quantity'])}' : ''}',
+        note: '',
+        end: naira(_int(l['line_kobo']) > 0 ? _int(l['line_kobo']) : _int(l['price_kobo']) * (_int(l['quantity']) == 0 ? 1 : _int(l['quantity']))),
+      ),
+    if (_int(o['delivery_kobo']) > 0) (words: 'Delivery${_str(o['zone']).isEmpty ? '' : ' to ${_str(o['zone'])}'}', note: '', end: naira(_int(o['delivery_kobo']))),
+  ]);
 }
 
 /// A menu row about orders, opened on its picker; [ref] (what Taskiem took
@@ -231,13 +200,13 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
     switch (widget.does) {
       case OrdersDo.refund:
         if (o['status'] != 'refund_due') return _openOrder(o);
-        final done = await showTkSheet<String>(context, (_) => RefundSheet(auth: widget.auth, order: o, onOrder: () => _openOrder(o)));
+        final done = await showTkOpenSheet<String>(context, (_) => RefundSheet(auth: widget.auth, order: o, onOrder: () => _openOrder(o)));
         if (done != null && mounted) {
           showTkToast(context, done);
           unawaited(_load());
         }
       case OrdersDo.move:
-        final to = await showTkSheet<String>(context, (_) => MarkOrderSheet(order: o, to: widget.to));
+        final to = await showTkOpenSheet<String>(context, (_) => MarkOrderSheet(order: o, to: widget.to));
         if (to == null || !mounted) return;
         setState(() => _busy = true);
         if (to == 'self') {
@@ -251,7 +220,7 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
         unawaited(_load());
       case OrdersDo.give:
         if (o['rider_id'] != null) return _takeBack(o);
-        final done = await showTkSheet<String>(context, (_) => GiveRiderSheet(auth: widget.auth, order: o));
+        final done = await showTkOpenSheet<String>(context, (_) => GiveRiderSheet(auth: widget.auth, order: o));
         if (done != null && mounted) {
           showTkToast(context, done);
           unawaited(_load());
@@ -314,11 +283,13 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
     return TkListRow(
       title: name,
       sub: sub,
-      subLines: 1,
+      subLines: 2,
       face: Opacity(opacity: faded ? 0.55 : 1, child: _face(name)),
+      quiet: faded,
       chevron: false,
       amountKobo: kobo > 0 ? kobo : null,
-      amountSub: relativeAge(_str(o['decided_at']).isNotEmpty ? _str(o['decided_at']) : _str(o['created_at']), now),
+      // The year only when it is not this one.
+      amountSub: relativeAge(_str(o['decided_at']).isNotEmpty ? _str(o['decided_at']) : _str(o['created_at']), now).replaceFirst(RegExp(' ${now.year}\$'), ''),
       onTap: () => unawaited(_pick(o)),
     );
   }
@@ -329,7 +300,7 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
     return TkListRow(
       title: _str(d['reference']),
       sub: [rider, st.label.toLowerCase(), if (_str(d['zone']).isNotEmpty) _str(d['zone'])].where((x) => x.isNotEmpty).join(' · '),
-      subLines: 1,
+      subLines: 2,
       face: _face(rider.isEmpty ? '?' : rider),
       chevron: false,
       amountSub: 'Take back',
@@ -338,8 +309,11 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
     );
   }
 
+  // The open look (docs/spec/mobile-app-look.md, "The last pages").
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final orders = _orders;
     final title = switch (widget.does) {
@@ -351,12 +325,12 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
     final first = [for (final o in orders ?? const <Map<String, dynamic>>[]) if (_has(o)) o];
     final second = [for (final o in _other) if (_has(o)) o];
     final chips = switch (widget.does) {
-      OrdersDo.refund => [(false, 'Refund due ${orders?.length ?? 0}'), (true, 'Refunded')],
-      OrdersDo.give => [(false, 'Ready ${orders?.length ?? 0}'), (true, 'With a rider ${_other.length}')],
+      OrdersDo.refund => [(false, 'Refund due · ${orders?.length ?? 0}'), (true, 'Refunded')],
+      OrdersDo.give => [(false, 'Ready · ${orders?.length ?? 0}'), (true, 'With a rider · ${_other.length}')],
       _ => const <(bool, String)>[],
     };
     final searching = _search.text.trim().isNotEmpty;
-    Widget nothing(String title, String sub) => TkSection(children: [TkListRow(title: title, sub: sub, icon: searching ? 'b-search' : 'b-box', chevron: false)]);
+    Widget nothing(String title, String sub) => TkEmpty(mark: searching ? 'b-search' : 'b-box', ring: true, title: title, line: sub);
     return TkPageScreen(
       title: title,
       backLabel: widget.backLabel,
@@ -364,9 +338,9 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
       under: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TkSearchBox(controller: _search, hint: 'Search a name or reference', margin: const EdgeInsets.fromLTRB(16, 4, 16, 0)),
+          TkSearchBox(controller: _search, hint: 'Search a name or reference', margin: EdgeInsets.fromLTRB(20, 4, 20, chips.isEmpty ? 6 : 0)),
           if (chips.isNotEmpty && orders != null)
-            TkChips<bool>(label: 'Show', chips: chips, on: _second, onPick: (v) => setState(() => _second = v), padding: const EdgeInsets.fromLTRB(16, 12, 16, 4)),
+            TkChips<bool>(label: 'Show', chips: chips, on: _second, onPick: (v) => setState(() => _second = v), padding: const EdgeInsets.fromLTRB(16, 6, 16, 4)),
         ],
       ),
       children: [
@@ -378,12 +352,12 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
           ...switch (widget.does) {
             OrdersDo.refund when !_second => [
               if (first.isEmpty) nothing(searching ? 'Nothing matches' : 'No refunds due', searching ? 'No order has “${_search.text.trim()}”' : 'A paid order declined or cancelled shows here'),
-              if (first.isNotEmpty) TkSection(title: 'Refund due', count: first.length, children: [for (final o in first) _orderRow(o)]),
+              if (first.isNotEmpty) TkPanel(inset: 66, children: [for (final o in first) _orderRow(o)]),
               if (!searching && second.isNotEmpty) TkSection(title: 'Refunded lately', children: [for (final o in second.take(5)) _orderRow(o, faded: true)]),
             ],
             OrdersDo.refund => [
               if (second.isEmpty) nothing(searching ? 'Nothing matches' : 'Nothing refunded yet', searching ? 'No order has “${_search.text.trim()}”' : 'Refunds show here once made'),
-              if (second.isNotEmpty) TkSection(title: 'Refunded', count: second.length, children: [for (final o in second) _orderRow(o, faded: true)]),
+              if (second.isNotEmpty) TkPanel(inset: 66, children: [for (final o in second) _orderRow(o, faded: true)]),
             ],
             OrdersDo.move => [
               if (first.isEmpty) nothing(searching ? 'Nothing matches' : 'No open orders', searching ? 'No order has “${_search.text.trim()}”' : 'Orders show here once they come in'),
@@ -391,11 +365,14 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
             ],
             OrdersDo.give when !_second => [
               if (first.isEmpty) nothing(searching ? 'Nothing matches' : 'Nothing ready to go', searching ? 'No order has “${_search.text.trim()}”' : 'Paid and accepted orders show here'),
-              if (first.isNotEmpty) TkSection(title: 'Ready to go', count: first.length, children: [for (final o in first) _orderRow(o)]),
+              if (first.isNotEmpty) TkPanel(inset: 66, children: [for (final o in first) _orderRow(o)]),
             ],
             _ => [
               if (second.isEmpty) nothing(searching ? 'Nothing matches' : 'No order is with a rider', searching ? 'No delivery has “${_search.text.trim()}”' : 'Orders a rider has show here'),
-              if (second.isNotEmpty) TkSection(title: 'With a rider', count: second.length, children: [for (final d in second) _deliveryRow(d)]),
+              if (second.isNotEmpty && widget.does == OrdersDo.give)
+                TkPanel(inset: 66, children: [for (final d in second) _deliveryRow(d)])
+              else if (second.isNotEmpty)
+                TkSection(title: 'With a rider', count: second.length, children: [for (final d in second) _deliveryRow(d)]),
             ],
           },
       ],
@@ -442,7 +419,6 @@ class _RefundSheetState extends State<RefundSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final o = _o;
     final card = paidByCard(o);
@@ -454,41 +430,37 @@ class _RefundSheetState extends State<RefundSheet> {
       if (o['kind'] == 'booking' && _str(o['service_name']).isNotEmpty) _str(o['service_name']),
       if (decided.isNotEmpty) 'refund due since ${whenLabel(decided)}',
     ].join(' · ');
+    final basket = _basket(o);
     return TkFormSheet(
       title: 'Refund an order',
+      fit: true,
+      second: widget.onOrder == null ? null : 'See the order',
+      secondUnder: true,
+      onSecond: widget.onOrder == null
+          ? null
+          : () {
+              Navigator.of(context).pop();
+              widget.onOrder!();
+            },
       action: card ? 'Refund ${naira(kobo)} to ${_first(name)}' : 'Mark ${naira(kobo)} refunded',
       onAction: _busy ? null : () => unawaited(_go()),
       children: [
         TkListRow(title: name, sub: '${o['reference']} · ordered ${whenLabel(_str(o['created_at']))}', face: _face(name, size: 48), chevron: false),
-        _figure(context, _int(o['deposit_kobo']) > 0 ? 'Paid as deposit' : 'Paid', naira(kobo), [paid]),
-        _basket(context, o),
+        _figure(_int(o['deposit_kobo']) > 0 ? 'Paid as deposit' : 'Paid', naira(kobo), paid),
+        ?basket,
         if (card)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
-            child: Text('Back to their card through Paystack · ${_first(name)} is told', style: tkText(size: 13.5, color: t.muted)),
-          )
+          TkSheetWords('Back to their card through Paystack. ${_first(name)} is told.')
         else ...[
-          TkCallout(leading: TkSquare('b-bank', color: look.blue), title: 'Send it from your bank', sub: 'Then mark it refunded here · ${_first(name)} is told', color: look.blue),
-          TkKitField(
-            label: 'How did you send it?',
-            field: false,
-            child: TkChoiceChips<String>(label: 'How did you send it?', chips: const [('Bank transfer', 'Bank transfer'), ('Cash', 'Cash'), ('Other', 'Other')], on: _how, onPick: (v) => setState(() => _how = v)),
-          ),
+          TkCallout(leading: TkSquare('b-bank', color: look.accent), title: 'Send it from your bank', sub: 'Then mark it refunded here. ${_first(name)} is told.', color: look.accent),
+          _choose('How did you send it?', TkChoiceChips<String>(label: 'How did you send it?', chips: const [('Bank transfer', 'Bank transfer'), ('Cash', 'Cash'), ('Other', 'Other')], on: _how, onPick: (v) => setState(() => _how = v))),
         ],
-        if (widget.onOrder != null)
-          Center(
-            child: TkTextButton(
-              label: 'See the order',
-              onTap: () {
-                Navigator.of(context).pop();
-                widget.onOrder!();
-              },
-            ),
-          ),
       ],
     );
   }
 }
+
+/// One of a few, under what it answers.
+Widget _choose(String label, Widget chips) => tkOnLine(TkKitField(label: label, field: false, child: Padding(padding: const EdgeInsets.only(top: 6), child: chips)));
 
 /// Mark ready or delivered: the order, then which. Pops "ready" or
 /// "delivered" (said to Taskiem as the menu's row does).
@@ -512,6 +484,7 @@ class _MarkOrderSheetState extends State<MarkOrderSheet> {
     final name = customerOf(o);
     return TkFormSheet(
       title: 'Mark ready or delivered',
+      fit: true,
       action: switch (_to) {
         'ready' => 'Mark it ready',
         'self' => 'I’ll deliver it myself',
@@ -520,11 +493,10 @@ class _MarkOrderSheetState extends State<MarkOrderSheet> {
       onAction: () => Navigator.of(context).pop(_to),
       children: [
         TkListRow(title: name, sub: '${o['reference']} · ordered ${whenLabel(_str(o['created_at']))}', face: _face(name, size: 48), chevron: false),
-        _figure(context, 'Total', naira(_int(o['total_kobo'])), [orderWhat(o)].where((x) => x.isNotEmpty).toList()),
-        TkKitField(
-          label: 'It is',
-          field: false,
-          child: TkChoiceChips<String>(label: 'It is', chips: [('ready', 'Ready'), _waits ? ('self', 'Going out with me') : ('delivered', widget.order['fulfilment'] == 'pickup' ? 'Collected' : 'Delivered')], on: _to, onPick: (v) => setState(() => _to = v)),
+        _figure('Total', naira(_int(o['total_kobo'])), orderWhat(o)),
+        _choose(
+          'It is',
+          TkChoiceChips<String>(label: 'It is', chips: [('ready', 'Ready'), _waits ? ('self', 'Going out with me') : ('delivered', widget.order['fulfilment'] == 'pickup' ? 'Collected' : 'Delivered')], on: _to, onPick: (v) => setState(() => _to = v)),
         ),
       ],
     );
@@ -653,69 +625,70 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
     final o = widget.order;
     final riders = _riders;
     final chosen = riders?.where((r) => _str(r['id']) == _on).firstOrNull;
-    final fees = {for (final r in riders ?? const <Map<String, dynamic>>[]) _str(r['id']): r['fee_kobo']};
-    Widget row(String id, String name, String sub, {bool faded = false, Widget? face, ({String fee, String rating})? end}) => Semantics(
-      checked: _on == id,
-      child: Opacity(
-        opacity: faded ? 0.55 : 1,
-        child: TkListRow(
-          title: name,
-          sub: sub,
-          face: face ?? _face(name),
-          chevron: false,
-          subLines: 2,
-          // The rider's fee and rating at the row's end (the kit's figure and
-          // the line under it), the tick after them.
-          amountKobo: end == null || end.fee.isEmpty ? null : _int(fees[id]),
-          amountSub: end == null || end.rating.isEmpty ? null : end.rating,
-          trailing: TkRoundTick(_on == id),
-          semanticsLabel: '$name, $sub${end == null || end.fee.isEmpty ? '' : ', ${end.fee}'}${end == null || end.rating.isEmpty ? '' : ', ${end.rating.toLowerCase()} of 5'}${_on == id ? ', chosen' : ''}',
-          onTap: () => setState(() => _on = id),
+    final look = TkLook.of(context);
+    Widget row(String id, String name, String sub, {bool faded = false, Widget? face, ({String fee, String rating})? end}) {
+      final under = [end?.fee ?? '', end?.rating ?? ''].where((x) => x.isNotEmpty).join(' · ');
+      return Semantics(
+        checked: _on == id,
+        child: Opacity(
+          opacity: faded ? 0.55 : 1,
+          child: TkListRow(
+            title: name,
+            // Their fee and rating on a line of their own.
+            sub: under.isEmpty ? sub : '$sub\n$under',
+            face: face ?? _face(name),
+            chevron: false,
+            subLines: 4,
+            trailing: TkTaskRing(done: _on == id),
+            semanticsLabel: '$name, $sub${end == null || end.fee.isEmpty ? '' : ', ${end.fee}'}${end == null || end.rating.isEmpty ? '' : ', ${end.rating.toLowerCase()} of 5'}${_on == id ? ', chosen' : ''}',
+            onTap: () => setState(() => _on = id),
+          ),
         ),
-      ),
+      );
+    }
+
+    // No dead end: one is added from here, and the list read again.
+    final add = TkListRow(
+      title: 'Add a rider',
+      sub: riders != null && riders.isEmpty ? 'No riders yet. Add the people who deliver your orders' : '',
+      subLines: 3,
+      leading: SizedBox(width: 46, child: Center(child: TkIcon('b-plus', size: 24, stroke: 1.8, color: look.accent))),
+      accent: true,
+      chevron: false,
+      onTap: () async {
+        await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => RidersPage(auth: widget.auth)));
+        if (mounted) _load();
+      },
     );
     return TkFormSheet(
       title: 'Give to a rider',
+      crumb: [customerOf(o), _str(o['reference']), if (_str(o['zone']).isNotEmpty) 'to ${_str(o['zone'])}', naira(_int(o['total_kobo']))].join(' · '),
+      fit: true,
       action: chosen == null ? 'Give to the next free rider' : 'Give to ${_str(chosen['name'])}',
       onAction: _busy || riders == null || riders.isEmpty ? null : () => unawaited(_give()),
       children: [
-        Text(
-          [customerOf(o), _str(o['reference']), if (_str(o['zone']).isNotEmpty) 'to ${_str(o['zone'])}', naira(_int(o['total_kobo']))].join(' · '),
-          style: tkText(size: 13.5, color: TkTheme.tokens(context).muted),
-        ),
-        if (_error case final e?) TkCallout(leading: TkSquare('b-alert', color: TkLook.of(context).red), title: 'Your riders did not load', sub: e, color: TkLook.of(context).red),
+        if (_error case final e?) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Your riders did not load', sub: e, color: look.red),
         if (riders == null && _error == null) const TkLoading(rows: 3, label: 'Loading your riders…'),
-        if (widget.release case final who?)
-          Text('$who has it now. They are told it goes to someone else.', style: tkText(size: 13.5, color: TkTheme.tokens(context).muted)),
-        // No dead end: one is added from here, and the list read again.
-        if (riders != null && riders.isEmpty)
-          TkSection(
+        if (widget.release case final who?) TkSheetWords('$who has it now. They are told it goes to someone else.'),
+        if (riders != null)
+          TkPanel(
+            inset: 66,
             children: [
-              TkListRow(
-                title: 'Add a rider',
-                sub: 'No riders yet. Add the people who deliver your orders',
-                subLines: 2,
-                icon: 'b-plus',
-                onTap: () async {
-                  await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => RidersPage(auth: widget.auth)));
-                  if (mounted) _load();
-                },
-              ),
-            ],
-          ),
-        if (riders != null && riders.isNotEmpty)
-          TkSection(
-            inset: 60,
-            children: [
-              row('', 'Next free rider', 'Asked one after another', face: TkSquare('b-bike', color: TkLook.of(context).blue)),
-              for (final r in riders)
-                row(_str(r['id']), _str(r['name']), riderRowLine(r), faded: riderAside(r, _str(o['zone'])), end: riderEnd(r)),
+              if (riders.isNotEmpty) row('', 'Next free rider', 'Asked one after another', face: _bikeRound(look)),
+              for (final r in riders) row(_str(r['id']), _str(r['name']), riderRowLine(r), faded: riderAside(r, _str(o['zone'])), end: riderEnd(r)),
+              add,
             ],
           ),
       ],
     );
   }
 }
+
+/// No one rider yet: a bike on the pale green round a face has.
+Widget _bikeRound(TkLook look) => DecoratedBox(
+  decoration: BoxDecoration(color: look.accent.withValues(alpha: 0.1), shape: BoxShape.circle),
+  child: Center(child: TkIcon('b-bike', size: 24, stroke: 1.7, color: look.accent)),
+);
 
 /// What a bookings picker is open for.
 enum BookingsDo { cancel, move }

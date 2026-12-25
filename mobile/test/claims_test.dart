@@ -203,6 +203,7 @@ void main() {
     expect(find.text('It counts once Mama’s Kitchen confirms it'), findsOneWidget);
     await door.press(t, find.text('Cash'));
     await door.typeIn(t, find.bySemanticsLabel(RegExp('^Note')), 'Paid at the shop');
+    await looks(t, 'claim-another-way');
     await door.press(t, find.text('Tell Mama’s Kitchen'));
     final post = api.sent('POST', '/v1/me/chats/c1/invoices/inv1/declare').single;
     final body = api.body(post);

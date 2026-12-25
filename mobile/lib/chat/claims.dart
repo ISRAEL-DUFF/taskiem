@@ -15,7 +15,7 @@ import 'package:flutter/widgets.dart';
 import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/filters.dart' show TkChoiceChips;
-import '../kit/forms.dart' show TkMoneyField, errorWords, nairaKobo, nairaText;
+import '../kit/forms.dart' show errorWords, nairaKobo, nairaText;
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
@@ -121,7 +121,7 @@ Future<bool> openDeclineClaim(BuildContext context, Auth auth, {required String 
 /// "I paid another way" (a person, on their invoice's card): true once the
 /// business is told.
 Future<bool> openPaidAnotherWay(BuildContext context, Auth auth, {required String chat, required String invoice, required String reference, required int dueKobo, required String business}) async {
-  final done = await showTkSheet<bool>(
+  final done = await showTkOpenSheet<bool>(
     context,
     (_) => PaidAnotherWaySheet(auth: auth, chat: chat, invoice: invoice, reference: reference, dueKobo: dueKobo, business: business),
   );
@@ -496,18 +496,19 @@ class _PaidAnotherWaySheetState extends State<PaidAnotherWaySheet> {
   Widget build(BuildContext context) {
     return TkFormSheet(
       title: 'I paid another way',
+      fit: true,
       crumb: '${widget.reference} · ${naira(widget.dueKobo)} to pay',
       action: _busy ? 'Sending…' : 'Tell ${widget.business}',
       onAction: _busy ? null : _send,
       foot: 'It counts once ${widget.business} confirms it',
       children: [
-        TkFormGroup(children: [TkMoneyField(label: 'How much you paid', controller: _amount)]),
         TkFormGroup(
           children: [
+            TkKitField(label: 'How much you paid', child: TkTextBox(controller: _amount, money: true, prefix: '₦', figure: 31)),
             TkChoiceChips<String>(label: 'How', chips: const [('transfer', 'Transfer'), ('cash', 'Cash'), ('other', 'Other')], on: _how, onPick: (v) => setState(() => _how = v)),
+            TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, lines: 2, max: 500, grip: false, hint: 'Paid at the shop')),
           ],
         ),
-        TkFormGroup(children: [TkKitField(label: 'Note', hint: 'Optional', child: TkTextBox(controller: _note, lines: 2, max: 500))]),
         if (_error != null) TkErrorBox(_error!),
       ],
     );

@@ -27,6 +27,7 @@ import '../kit/kit.dart' show TkSmallButton;
 import '../kit/open_money.dart';
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection, TkTick;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open_pay.dart' show TkTaskRing;
 import '../kit/sheet.dart' show TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -337,7 +338,8 @@ class ExplainFields extends StatelessWidget {
           square: look.teal,
           chevron: false,
           semanticsLabel: sub.isEmpty ? title : '$title. $sub',
-          trailing: TkTick(on),
+          // A leak's sheet has a ring on every choice of it.
+          trailing: unknown && TkOpen.on(context) ? TkTaskRing(done: on) : TkTick(on),
           onTap: onTap,
         ),
       );

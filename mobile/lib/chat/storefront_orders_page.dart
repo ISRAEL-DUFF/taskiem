@@ -20,13 +20,13 @@ import '../app/links.dart';
 import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show CloseSoon, TkSwitch, TkSwitchRow, errorWords;
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkEmpty, TkLoading, TkRow;
+import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/modal.dart';
 import '../kit/icon.dart';
 import '../kit/open.dart';
 import '../kit/page.dart';
 import '../kit/polling.dart';
-import '../kit/sheet.dart' show TkCta, TkKitField, TkSavedTick, TkSheet, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkSavedTick, TkSheet;
 import 'pay_sheet.dart' show openPay, PaySheet, nairaTyped, refundPayAction;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -39,9 +39,10 @@ import 'trade_orders_page.dart' show TradeOrdersPage, openTradeOrder;
 import 'words.dart' show CardTone, Tone, naira;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
+import '../kit/open_money.dart' show TkGoes, showTkOpenSheet;
 import '../theme/look.dart';
 import 'pages_page.dart' show PlacedPages;
-import 'groups.dart' show askSure;
+import 'groups.dart' show askSure, pickOneOf;
 import 'sales.dart' show SalesWith, invoicedWords, openSales;
 import 'order_lines.dart' show OrderLines;
 import 'order_take.dart' show OrderTakeRow, orderTakeShows;
@@ -239,6 +240,13 @@ String paymentSummary(Map<String, dynamic> o) {
   return '${payment == 'at_order' ? 'Pays when ordering' : 'Pays after you accept'} · $paid';
 }
 
+/// [paymentSummary] in a list, where the state is at the row's end: "Paid",
+/// or how they will.
+String payShort(Map<String, dynamic> o) {
+  if (_str(o['paid_at']).isEmpty) return paymentSummary(o).replaceFirst(' · not paid', '');
+  return _int(o['deposit_kobo']) > 0 ? 'Deposit ${naira(_int(o['deposit_kobo']))} paid' : 'Paid';
+}
+
 /// orders.ts refundLine.
 String refundLine(int kobo, String? paidBy) => paidBy != null && paidBy.isNotEmpty && paidBy != 'card'
     ? '${naira(kobo)} is due back to the customer. They paid by bank transfer, so send it back from your bank, then mark it refunded.'
@@ -385,40 +393,19 @@ void openStorefrontOrders(BuildContext context, Auth auth) => _push(context, Sto
 /// Opens one order from a customer on its own screen.
 void openStorefrontOrder(BuildContext context, Auth auth, String reference) => _push(context, StorefrontOrderPage(auth: auth, reference: reference));
 
-/// `.notice`: a line that needs reading, said once.
+/// What was just changed, in words, said once.
 class _Notice extends StatelessWidget {
-  const _Notice(this.words, {this.tone = Tone.ok});
+  const _Notice(this.words);
   final String words;
-  final Tone tone;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final (bg, ink) = switch (tone) {
-      Tone.warn => (t.tintWarn, t.tintWarnText),
-      Tone.danger => (t.tkDangerBg, t.tkDangerInk),
-      _ => (t.tkLimeSoft, t.text),
-    };
-    // The open look: words on the page, no box.
-    if (TkOpen.on(context)) {
-      final look = TkLook.of(context);
-      return Semantics(
-        liveRegion: true,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          child: Text(words, style: tkText(size: 15, weight: 600, lineHeight: 1.4, color: tone == Tone.warn ? look.orangeInk : (tone == Tone.danger ? look.redInk : look.accent))),
-        ),
-      );
-    }
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
-        child: Text(words, style: tkText(size: 14, weight: 500, color: ink)),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      child: Text(words, style: tkText(size: 15, weight: 600, lineHeight: 1.4, color: TkLook.of(context).accent)),
+    ),
+  );
 }
 
 /// StorefrontOrders: the storefront's orders, newest first; a filter by
@@ -501,8 +488,11 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
 
   String? _frontName(String id) => _fronts.length > 1 ? _fronts.where((f) => f['id'] == id).map((f) => _str(f['name'])).firstOrNull : null;
 
+  // The open look (docs/spec/mobile-app-look.md, "The last pages").
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final orders = _orders;
     final now = _now;
     final share = _sf != null && _int(_sf!['published_version']) > 0 ? _str(_sf!['preview_url']) : '';
@@ -512,15 +502,18 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
       onRefresh: _load,
       under: TkChips<String>(label: 'Show', chips: orderFilters, on: _status, onPick: (pick) => pick == _status ? null : _filter(status: pick)),
       action: _fronts.length > 1
-          ? TkSmallButton(
+          ? TkInWords(
               label: _front.isEmpty ? 'Every front' : (_frontName(_front) ?? 'Every front'),
               semantics: 'From: ${_front.isEmpty ? 'Every front' : (_frontName(_front) ?? 'Every front')}',
-              onPressed: () async {
-                final pick = await showTkModalChoices(
+              size: 16,
+              caret: true,
+              onTap: () async {
+                final pick = await pickOneOf(
                   context,
                   title: 'From',
                   value: _front,
-                  choices: [('', 'Every front'), for (final f in _fronts) (_str(f['id']), _str(f['name']))],
+                  open: true,
+                  choices: [('', 'Every front', ''), for (final f in _fronts) (_str(f['id']), _str(f['name']), '')],
                 );
                 if (pick != null && pick != _front) _filter(front: pick);
               },
@@ -529,22 +522,25 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
       children: [
         if (_trade)
           TkPanel(
+            inset: 56,
             children: [
               TkListRow(
                 title: 'Orders from linked businesses',
                 sub: 'What is theirs alone',
-                icon: 'link',
+                icon: 'b-store',
+                iconColor: TkLook.of(context).accent,
                 onTap: () => openTradeOrders(context, _auth),
               ),
             ],
           ),
         if (_error != null) TkErrorBox(_error!),
         if (orders == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading orders…'),
-        if (orders != null && _none) const TkEmpty(icon: 'storefront', title: 'This Taskiem does not take storefront orders yet.'),
+        if (orders != null && _none) const TkEmpty(mark: 'b-bag', ring: true, title: 'This Taskiem does not take storefront orders yet'),
         if (orders != null && !_none && orders.isEmpty)
           TkEmpty(
-            icon: 'storefront',
-            title: _status == 'open' || _status == 'all' ? 'No orders yet' : 'Nothing with this status.',
+            mark: 'b-bag',
+            ring: true,
+            title: _status == 'open' || _status == 'all' ? 'No orders yet' : 'Nothing with this status',
             line: _status == 'open' || _status == 'all'
                 ? (share.isNotEmpty
                       ? 'Share your page: ${share.replaceFirst(RegExp(r'^https?://'), '')}'
@@ -561,32 +557,29 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                   final what = orderWhat(o);
                   final front = _frontName(_str(o['front_id']));
                   final extra = [
-                    paymentSummary(o),
+                    payShort(o),
                     if (o['status'] == 'awaiting_payment' && _str(o['expires_at']).isNotEmpty) 'Expires ${timeLeft(_str(o['expires_at']), now)}',
                     if (o['status'] == 'price_changed' && o['price_change'] != null) priceChangeLine(_map(o['price_change'])),
                     if (_str(o['note']).isNotEmpty) _str(o['note']),
-                    // How to refund is on the order's page.
-                    if (o['status'] == 'refund_due') '${naira(_int(o['total_kobo']))} due back to the customer',
                   ];
                   return TkListRow(
                     title: [_str(c['name']), _str(c['phone'])].firstWhere((x) => x.isNotEmpty, orElse: () => 'A customer'),
                     semanticsLabel: '${kindLabel[o['kind']] ?? o['kind']}${front != null ? ', $front' : ''}',
-                    icon: o['status'] == 'refund_due' ? 'refund' : (o['kind'] == 'booking' ? 'clock' : (ridersCarry(o['kind']) ? null : 'inbox')),
+                    // A question or a call back asked for: its own icon.
+                    icon: ridersCarry(o['kind']) || o['kind'] == 'booking' || o['status'] == 'refund_due' ? null : (o['kind'] == 'callback' ? 'b-phone' : 'b-chat'),
                     // As drawn (21 December 2026): who, then what and how it
                     // is paid and when; the phone and the order's code are on
                     // its own page, not crammed in the line.
                     sub: [
                       if (what.isNotEmpty) what,
-                      ...extra.where((x) => x.isNotEmpty),
-                      relativeAge(_str(o['created_at']), now),
-                    ].join(' · '),
-                    subLines: o['status'] == 'refund_due' || o['status'] == 'price_changed' ? 4 : 2,
+                      [...extra.where((x) => x.isNotEmpty), relativeAge(_str(o['created_at']), now)].join(' · '),
+                    ].join('\n'),
+                    subLines: 5,
                     amount: _int(o['total_kobo']) > 0 && (isShopOrder(o['kind']) || o['kind'] == 'booking') ? null : (orderTotal(o).isEmpty ? null : orderTotal(o)),
                     amountKobo: _int(o['total_kobo']) > 0 && (isShopOrder(o['kind']) || o['kind'] == 'booking') ? _int(o['total_kobo']) : null,
                     status: st.label,
                     statusTone: _pillTone(st.tone),
-                    // StorefrontOrders.tsx WAITING: the dot; a refund due, red.
-                    tone: o['status'] == 'refund_due' ? CardTone.danger : null,
+                    // StorefrontOrders.tsx WAITING: the dot.
                     waiting: const {'received', 'awaiting_payment', 'price_changed', 'refund_due'}.contains(o['status']),
                     onTap: () async {
                       await Navigator.of(context).push(
@@ -2297,7 +2290,7 @@ const _offerWords = {'held': 'A rider has it already', 'no_rider': 'No rider cou
 /// Opens Assign rider for an order: the next in turn, or one by name;
 /// [onDone] once it is offered.
 Future<void> showRiderSheet(BuildContext context, {required Auth auth, required String reference, String line = '', VoidCallback? onDone}) =>
-    showTkSheet<void>(context, (_) => RiderSheet(auth: auth, reference: reference, line: line, onDone: onDone));
+    showTkOpenSheet<void>(context, (_) => RiderSheet(auth: auth, reference: reference, line: line, onDone: onDone));
 
 /// ChatAlerts.tsx RiderSheet.
 class RiderSheet extends StatefulWidget {
@@ -2354,29 +2347,39 @@ class _RiderSheetState extends State<RiderSheet> with CloseSoon {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final riders = _riders;
+    final look = TkLook.of(context);
+    Widget row(String name, String sub, {Widget? face, required VoidCallback onTap}) =>
+        TkListRow(title: name, letters: name, face: face, sub: sub, subLines: 2, trailing: const TkGoes(), chevron: false, onTap: _busy ? null : onTap);
     return TkSheet(
       title: 'A rider for ${widget.reference}',
+      crumb: widget.line.isEmpty ? null : widget.line,
+      fit: true,
       overlay: _saved == null ? null : TkSavedTick(words: _saved!),
       body: ListView(
+        shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
-          if (widget.line.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Text(widget.line, style: tkText(size: 15, color: t.text))),
-          if (_note != null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: _Notice(_note!, tone: Tone.warn)),
+          if (_note != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkCallout(leading: TkSquare('b-alert', color: look.orange), title: _note!, color: look.orange)),
           if (_error != null) TkErrorBox(_error!),
           if (riders == null && _error == null) const TkLoading(rows: 2, label: 'Loading your riders…'),
-          if (riders != null && riders.isEmpty) const TkEmpty(icon: 'store', title: 'No riders on duty', line: 'Add riders on the Riders page, under Deliveries.'),
-          if (riders != null && riders.isNotEmpty) ...[
-            TkRow(name: 'Next in turn', icon: 'loop', sub: 'Riders are asked one after another', onTap: _busy ? null : () => _offer()),
-            for (final r in riders)
-              TkRow(
-                name: _str(r['name']),
-                icon: 'store',
-                sub: ((r['zones'] as List?) ?? const []).whereType<String>().join(', ').ifEmptyAny,
-                onTap: _busy ? null : () => _offer(r),
-              ),
-          ],
+          if (riders != null && riders.isEmpty) const TkEmpty(mark: 'b-bike', ring: true, title: 'No riders on duty', line: 'Add riders on the Riders page, under Deliveries.'),
+          if (riders != null && riders.isNotEmpty)
+            TkPanel(
+              inset: 66,
+              children: [
+                row(
+                  'Next in turn',
+                  'Riders are asked one after another',
+                  face: DecoratedBox(
+                    decoration: BoxDecoration(color: look.accent.withValues(alpha: 0.1), shape: BoxShape.circle),
+                    child: Center(child: TkIcon('b-bike', size: 24, stroke: 1.7, color: look.accent)),
+                  ),
+                  onTap: _offer,
+                ),
+                for (final r in riders) row(_str(r['name']), ((r['zones'] as List?) ?? const []).whereType<String>().join(', ').ifEmptyAny, onTap: () => _offer(r)),
+              ],
+            ),
         ],
       ),
     );

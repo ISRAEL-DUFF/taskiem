@@ -179,7 +179,7 @@ void main() {
   testWidgets('the list: each order in words; filtered by status; one opened', (t) async {
     final r = await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now));
     expect(find.text('Ngozi'), findsOneWidget);
-    expect(find.text('2 × Jollof rice, 1 × Chapman · Pays when ordering · paid · 5 min ago'), findsOneWidget);
+    expect(find.text('2 × Jollof rice, 1 × Chapman\nPaid · 5 min ago'), findsOneWidget);
     expect(find.text('₦6,500'), findsOneWidget, reason: 'the amount at the row’s end');
     expect(r.sent.last, 'GET /v1/storefront/orders status=open');
     expect(find.bySemanticsLabel('Open'), findsWidgets);
@@ -844,11 +844,11 @@ void main() {
     await t.fling(find.byType(Scrollable).last, const Offset(0, 400), 1000);
     await settle(t);
     expect(find.text('Try again.'), findsNothing);
-    expect(find.text('This Taskiem does not take storefront orders yet.'), findsOneWidget);
+    expect(find.text('This Taskiem does not take storefront orders yet'), findsOneWidget);
     await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now), order: _order(status: 'received'));
     expect(t.widget<TkListRow>(find.byType(TkListRow).last).waiting, isTrue);
     await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now), order: _order(status: 'refund_due'));
-    expect(t.widget<TkListRow>(find.byType(TkListRow).last).tone, CardTone.danger);
+    expect(t.widget<TkListRow>(find.byType(TkListRow).last).statusTone, CardTone.danger);
   });
 
   testWidgets('from more than one front: the From filter asks for that front', (t) async {

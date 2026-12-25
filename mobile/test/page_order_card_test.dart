@@ -222,10 +222,9 @@ void main() {
     await t.tap(find.text('Give to a rider'));
     await settle(t);
     expect(find.text('Give to the next free rider'), findsOneWidget);
-    expect(find.text('Free · 3 deliveries today · covers Yaba, Ikeja'), findsOneWidget);
+    expect(find.text('Free · 3 deliveries today · covers Yaba, Ikeja\n₦1,500 · Rated 4.8'), findsOneWidget);
     final ys = [for (final n in ['Musa', 'Sade', 'Tunde', 'Ibrahim']) t.getTopLeft(find.text(n)).dy];
     expect(ys[0] < ys[1] && ys[1] < ys[2] && ys[2] < ys[3], isTrue);
-    expect(find.text('Rated 4.8'), findsOneWidget);
     await t.tap(find.text('Musa'));
     await t.pump();
     await looks(t, 'page-order-riders');

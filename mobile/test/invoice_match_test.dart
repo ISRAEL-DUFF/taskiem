@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/invoice_match.dart';
+import 'package:taskiem/kit/kit.dart' show TkAppLook, TkSmallButton;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/page.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -351,10 +353,11 @@ void main() {
 
   testWidgets('the alert’s Match it: nearest the amount first; one tapped is matched', (t) async {
     var done = 0;
-    final sent = await open(t, (c) => MatchSheet(auth: c.auth, entry: 'E1', amount: 3000000, line: '₦30,000 came in', onDone: () => done++));
-    expect(find.text('₦30,000 came in. What does it pay?'), findsOneWidget);
+    final sent = await open(t, (c) => TkAppLook(child: TkOpen(child: MatchSheet(auth: c.auth, entry: 'E1', amount: 3000000, line: '₦30,000 came in', onDone: () => done++))));
+    expect(find.text('₦30,000 came in'), findsOneWidget);
+    expect(find.text('What does it pay?'), findsOneWidget);
     expect(t.getTopLeft(find.text('INV-0008')).dy, lessThan(t.getTopLeft(find.text('INV-0009')).dy));
-    expect(find.text('Same amount'), findsOneWidget);
+    expect(find.text('The same amount'), findsOneWidget);
     await t.enterText(find.byType(EditableText), 'far');
     await t.pump();
     expect(find.text('INV-0008'), findsNothing);
@@ -366,6 +369,21 @@ void main() {
     expect(sent.single, 'POST /v1/taskiem-chat/money-match {"entry":"E1","invoice":"INV-0008"}');
     expect(done, 1);
     await t.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('Match it as drawn: a sheet as tall as what is open', (t) async {
+    await open(
+      t,
+      (c) => TkPageScreen(
+        title: 'Taskiem',
+        children: [Builder(builder: (context) => TkSmallButton(label: 'Match it', onPressed: () => showMatchSheet(context, auth: c.auth, entry: 'E1', amount: 3000000, line: '₦30,000 came in')))],
+      ),
+    );
+    t.view.physicalSize = const Size(390, 844);
+    await t.tap(find.text('Match it'));
+    await settle(t);
+    await t.pumpAndSettle();
+    await looks(t, 'money-match');
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
@@ -415,7 +433,7 @@ void main() {
       t,
       TaskiemApp(
         mode: TkMode.light,
-        home: MatchSheet(auth: chats.auth, entry: 'E1', amount: 3000000),
+        home: TkAppLook(child: TkOpen(child: MatchSheet(auth: chats.auth, entry: 'E1', amount: 3000000))),
       ),
       drive: settle,
     );
