@@ -591,14 +591,14 @@
       } catch (e) { if (e !== 'stop') throw e; }
     }
     new IntersectionObserver(es => es.forEach(e => {
-      if (e.isIntersecting && !inView) { inView = true; cycle(); }
+      if (e.intersectionRatio >= .25 && !inView) { inView = true; cycle(); }
       else if (!e.isIntersecting && inView) {
         inView = false; run++;
         txs.forEach(t => t.classList.remove('off'));
         setKid('ada', 1, 'Paid ✓'); setKid('tunde', .55, '₦85,000 to go'); setKid('chika', 1, 'Paid · shared transfer'); setKid('emeka', 1, 'Paid · shared transfer');
         tmOk.classList.remove('hide'); tm.style.opacity = 1;
       }
-    }), { threshold: .3 }).observe(sec);
+    }), { threshold: [0, .25] }).observe(sec);
   })();
 
   /* the canvas: always drawn; a test run ticks each step in turn */
@@ -650,9 +650,9 @@
       } catch (e) { if (e !== 'stop') throw e; }
     }
     new IntersectionObserver(es => es.forEach(e => {
-      if (e.isIntersecting && !inView) { inView = true; cycle(); }
+      if (e.intersectionRatio >= .25 && !inView) { inView = true; cycle(); }
       else if (!e.isIntersecting && inView) { inView = false; run++; pulse.style.opacity = 0; cards.forEach(c => c.classList.add('ran')); edges.forEach(e => e.classList.add('hot')); }
-    }), { threshold: .25 }).observe(frame);
+    }), { threshold: [0, .25] }).observe(frame);
   });
 
   /* the proprietor's numbers count up when they arrive */

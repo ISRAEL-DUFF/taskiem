@@ -44,7 +44,8 @@ const legalName = COMPANY.rc ? `${COMPANY.name} (${COMPANY.rc})` : COMPANY.name;
 const factsFile = arg("facts"); // for working offline: a file written earlier by docsite -data
 
 // Taskiem's own forms (made in Taskiem's own business), embedded from its form host:
-// each is given as the form's https://<form host>/embed/f/<id> address, and
+// each is given as the form's link, https://<form host>/f/<id> or its
+// /embed/f/<id> address, and
 // each is left off while empty (the contact page then keeps its email form,
 // and there is no /waitlist page).
 const embedForm = (name) => {
@@ -53,8 +54,10 @@ const embedForm = (name) => {
   let x;
   try { x = new URL(u); } catch { throw new Error(`--${name}: not an address: ${u}`); }
   const local = x.protocol === "http:" && ["localhost", "127.0.0.1"].includes(x.hostname); // a form host on this machine, for trying the site
-  if ((x.protocol !== "https:" && !local) || !/^\/embed\/f\/[A-Za-z0-9_-]+$/.test(x.pathname)) throw new Error(`--${name}: give the form's https://…/embed/f/<id> address, not ${u}`);
-  return { src: x.origin + x.pathname, page: x.origin + x.pathname.replace("/embed/f/", "/f/"), origin: x.origin };
+  // The form's Link (/f/<id>) is taken as well as its embed address (/embed/f/<id>).
+  const id = x.pathname.replace(/\/+$/, "").match(/^(?:\/embed)?\/f\/([A-Za-z0-9_-]+)$/);
+  if ((x.protocol !== "https:" && !local) || !id) throw new Error(`--${name}: give the form's link, https://…/f/<id> or https://…/embed/f/<id>, not ${u}`);
+  return { src: `${x.origin}/embed/f/${id[1]}`, page: `${x.origin}/f/${id[1]}`, origin: x.origin };
 };
 const contactForm = embedForm("contact-form");
 const waitlistForm = embedForm("waitlist-form");
