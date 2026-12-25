@@ -56,12 +56,13 @@ sheets and terms; then the Chats side's own pages (24 December 2026); then
 **the Business pages** (25 December 2026): Payments and what others may pay,
 Spending by label, Riders and Pay riders with their sheets, Who is it for and
 New order, Left without ordering, a business opened from Find a business, and
-Paid to your bank with one payout, a terminal's day and one sale; and
-for the bottom bar under every tab. Every other page keeps the calm look below until it is
-moved over: Pages, tables, and the list page of the
-business's own **Find a business** (a business opened from it is in it), which shares Discover's parts
-(`lib/chat/find_look.dart`, `lib/kit/market.dart`, `lib/chat/biz_page.dart`)
-and must look as it did when they change.
+Paid to your bank with one payout, a terminal's day and one sale; then
+**Tools and Find a business** (25 December 2026): Pages, one page, Page
+starters, Tables, Ready-made tools, running a tool and its full list, a
+business's tools in a customer's chat, To fill in, signing, and Find a business
+with its market pages; and for the bottom bar under every tab. Every other page
+keeps the calm look below until it is moved over. What a tool answers in a chat,
+the tools panel over a chat and the camera that scans a code stay as they are.
 
 **How it is built.** `TkOpen` (`mobile/lib/kit/open.dart`) above a screen
 puts it in force; the kit's own parts (`TkScreen`, `TkPageScreen`,
@@ -197,6 +198,14 @@ pushed from an open screen is not under its `TkOpen`.
 | A business opened from Find a business | As Discover's. Asked already: **You asked to link** in amber with Withdraw at its end, in Connect's place. They asked: said over Accept, Not now under it |
 | Paid to your bank | What is not paid out yet on the green, whose it is under it (a row each when two or more hold money); payouts, then each company's terminals by day; a company not connected or not answering in amber at the top |
 | A payout, a terminal's day, one sale (`PaidTop`, `AskCompany`) | A receipt's top: a tick, an amber or red mark, how it stands and the amount; its lines torn off; **I didn't get this**. Not received: the words to send the company with a line down their side, Copy message, It has arrived |
+| Pages, one page | The pages pinned, then all, each with its mark and an arrow. A page: its main figure on the green with the others two across, or a board's columns counted there; its search, choices and dates over a line; a list in its groups; a board's cards under each column's name, pressed for a sheet with the columns to move to; a chart with the figure of the bar pressed, and which is highest; a part that cannot be shown says why |
+| Page starters, Ready-made tools | Each with what it brings; its sheet names the page, its table and its tools; once added, a tick, what it was called and one thing to do next. Someone who may not build is told so at the top |
+| Tables | Each table with its rows counted; a table's rows by name with their other columns under it, amounts at the end in naira; a row pressed is a sheet of its fields, Yes or No as two words, **Remove this row** in red; add a row, bring in a file, delete the table each a sheet |
+| Running a tool | **Fill from words** first, with Fill at its line's end, then which fields it filled; the first amount large; choices as pills; Always ask before it runs. Then what it will do: the amount large, the rest on lines, **What will run** a row each, why it asks, **Yes, run it** with Change under it. One that pays says so in amber and asks for the passkey. Its full list is a page, what a row can do in words at its end |
+| What the phone is asked for | Its question small, what to press in words beside its icon, why under it, Can't at the end. Answered: a tick (or the photo, the signature) and how to do it again. Refused by the phone: amber, why, and **Turn it on in Settings** |
+| A business's tools in a chat with it | Their face and name, then Their shop, Book, Your orders with them, Pay, then **Their tools**. One of them: its fields, then who is asked and what is sent, **Yes, ask them** |
+| To fill in, signing | Who asks and until when at the top. Signing: drawn on the page itself over a line, in its own ink (kept as dark ink on white paper), Clear at the end of the line under it. Sent, or kept on the phone until it is online |
+| Find a business | The search with where it looks past a thin line and a cross once typed; eight kinds as bare icons; Supplies and Services for your business; the categories in words over a line with Filters; Near you and Featured as covers, the rest as rows, with Connect, Requested and Withdraw, Accept and Not now, or Message in words. A search says how many it found. A number: **Ask … to link?** with Send request. One kind: those where it looks as covers, then Across Nigeria. Nothing found: Look anywhere in Nigeria. No other business yet: the switch to be found, and Your business in Explore |
 | A sheet | Round at 30, its title in Geologica (23), a bare cross |
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |
@@ -2173,6 +2182,9 @@ The other pages from Settings:
 
 ## Discover and Find a business (11 December 2026)
 
+> How both look now is the open look's ("The open look", above: covers, words
+> over a line, no pills). What each holds and does is here.
+
 One design for both (the founder's drawing: "both the explorer and
 discover screens don't look appetizing to users"), built from the parts in
 `lib/chat/find_look.dart`: the Discover tab on You (`DiscoverTab`, its
@@ -2202,8 +2214,8 @@ Message, or Accept with Not now). Each keeps its own data and calls.
   `anywhere=true`): Near you becomes "In Ikorodu" (or Across Nigeria for
   Anywhere), Delivery puts the riders covering it first, and its Show
   more pages there; the other sections are Taskiem-wide, as before. An
-  area with no one: "No business in Ikorodu can be found yet. Try
-  Anywhere in Nigeria." with Anywhere in Nigeria to tap. There is no
+  area with no one: "No business in Ikorodu can be found yet"
+  with **Look anywhere in Nigeria** to tap. There is no
   "All of Lagos": the server knows no state of an area. **Your business
   in Explore** (how others find us) is under the head's ⋯
   (`FindPage(menu:)`); the chip never opens it.
