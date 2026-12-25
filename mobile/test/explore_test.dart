@@ -754,6 +754,7 @@ void main() {
       // Found now, with no category: asked what it sells.
       expect(find.text('What do you sell?'), findsOneWidget);
       await t.pumpAndSettle();
+      await looks(t, 'explore-what-you-sell');
       await t.tap(find.bySemanticsLabel('Food and drinks'));
       await t.pump();
       await t.tap(find.bySemanticsLabel('Save'));

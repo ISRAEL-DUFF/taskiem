@@ -40,6 +40,7 @@ const tkLookIcons = <String, String>{
   'b-phone': 'M6 3h3l2 5-2.5 1.5a11 11 0 0 0 5 5L15 12l5 2v3a2 2 0 0 1-2 2A15 15 0 0 1 4 5a2 2 0 0 1 2-2z',
   'b-plus': 'M12 5v14M5 12h14',
   'b-up': 'M12 4.5l8.5 14h-17z',
+  'b-down': 'M12 19.5l8.5-14h-17z',
   'b-sort': 'M8 4v16M4.5 16.5L8 20l3.5-3.5M16 20V4M12.5 7.5L16 4l3.5 3.5',
   'b-filter': 'M4 7h16M7 12h10M10 17h4',
   'b-leaf': 'M5 19C5 11 11 5 19 5c0 8-6 14-14 14zM5 19l7-7',

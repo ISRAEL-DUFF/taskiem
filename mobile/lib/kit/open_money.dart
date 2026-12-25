@@ -388,7 +388,10 @@ class TkDayBoxes extends StatelessWidget {
 /// their [total] under a line. A line with no money says its words there
 /// (a class).
 class TkFactLines extends StatelessWidget {
-  const TkFactLines(this.lines, {super.key, this.total, this.totalLabel = 'Total'});
+  const TkFactLines(this.lines, {super.key, this.total, this.totalLabel = 'Total', this.foot = false});
+
+  /// The total alone in a sheet's foot, whose own edge it keeps.
+  final bool foot;
   final List<({String words, String note, String end})> lines;
   final String? total;
   final String totalLabel;
@@ -431,7 +434,7 @@ class TkFactLines extends StatelessWidget {
           if (lines.isNotEmpty) ...[const SizedBox(height: 8), const TkOpenLine()],
           MergeSemantics(
             child: Padding(
-              padding: lines.isEmpty ? const EdgeInsets.symmetric(vertical: 2) : const EdgeInsets.fromLTRB(4, 14, 4, 4),
+              padding: lines.isEmpty ? EdgeInsets.symmetric(horizontal: foot ? 0 : 4, vertical: 2) : const EdgeInsets.fromLTRB(4, 14, 4, 4),
               child: Row(
                 children: [
                   Text(totalLabel, style: tkText(size: 16, lineHeight: 1.35, color: t.muted)),
@@ -757,6 +760,27 @@ class TkWordsFoot extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A sheet's foot: its button, and another way on in words under it (Ask
+/// for a quote, Change the time, Cancelled).
+class TkCtaWords extends StatelessWidget {
+  const TkCtaWords({super.key, required this.cta, required this.label, this.semantics, this.danger = false, this.onTap});
+  final Widget cta;
+  final String label;
+  final String? semantics;
+  final bool danger;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      cta,
+      Center(child: TkInWords(label: label, semantics: semantics, size: 16, danger: danger, room: const EdgeInsets.fromLTRB(20, 14, 20, 6), onTap: onTap)),
+    ],
+  );
 }
 
 /// What was just done, in words with a tick: no box round it.

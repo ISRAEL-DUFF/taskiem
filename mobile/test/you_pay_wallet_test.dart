@@ -763,7 +763,7 @@ void main() {
       'amount_kobo': 500000,
       'from': 'card',
     }, reason: 'what is left, never amount_changed for a part paid');
-    expect(find.text('₦5,000'), findsOneWidget);
+    expect(find.textContaining('₦5,000'), findsOneWidget);
     await drain(t);
   });
 

@@ -37,6 +37,7 @@ import '../kit/market.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/open.dart';
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/shop_art.dart' show shopArt;
 import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
@@ -851,7 +852,7 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
       if (chat == null || !mounted) return;
       final d = MyChatData(r.auth, chat.id, follow: false)..chat = chat;
       var placed = false;
-      await showTkSheet<void>(context, (_) => ShopSheet(d: d, bag: {line: 1}, onPlaced: () => placed = true));
+      await showTkOpenSheet<void>(context, (_) => ShopSheet(d: d, bag: {line: 1}, onPlaced: () => placed = true));
       d.dispose();
       if (placed && mounted) await r.onOpenChat(chat.id, notice: chat.notice);
     } on Object catch (e) {

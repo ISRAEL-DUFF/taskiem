@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/book_sheet.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/service_form.dart';
+import 'package:taskiem/kit/kit.dart' show TkAppLook;
 import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/sheet.dart';
 import 'package:taskiem/main.dart';
@@ -125,8 +126,9 @@ void main() {
   });
 
   testWidgets('book: a service, a day, a time; taken since, chosen again', (t) async {
-    final sent = await open(t, (chats) => BookSheet(auth: chats.auth, link: 'L1', business: 'Bayo Rice Mills'), bookRefusal: {'error': 'Taken', 'code': 'slot_taken'});
+    final sent = await open(t, (chats) => TkAppLook(child: TkOpen(child: BookSheet(auth: chats.auth, link: 'L1', business: 'Bayo Rice Mills'))), bookRefusal: {'error': 'Taken', 'code': 'slot_taken'});
     expect(find.text('Book with Bayo Rice Mills'), findsOneWidget);
+    await looks(t, 'book-with');
     await t.tap(find.text('Rice milling'));
     await settle(t);
     expect(find.text('30 min · ₦2,500'), findsOneWidget);
@@ -135,12 +137,16 @@ void main() {
     await settle(t);
     await t.tap(find.bySemanticsLabel('09:00'));
     await t.pump();
+    await looks(t, 'book-with-time');
     await t.tap(find.bySemanticsLabel('Sat 14 Nov at 09:00'));
     await t.pumpAndSettle();
     expect(find.text('Check your booking'), findsOneWidget);
+    await looks(t, 'book-with-check');
     await t.tap(find.bySemanticsLabel('Book'));
     await settle(t);
-    expect(find.text('That time was just taken. Please choose another.'), findsOneWidget);
+    expect(find.text('That time was just taken'), findsOneWidget);
+    expect(find.text('Please choose another.'), findsOneWidget);
+    await looks(t, 'book-with-taken');
     await t.tap(find.bySemanticsLabel('09:00'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Sat 14 Nov at 09:00'));

@@ -357,7 +357,7 @@ void main() {
         'GET /v1/me/devices': (_) => _json({
           'devices': [
             {'id': 'd1', 'name': 'Ada’s Tecno', 'platform': 'android', 'this': true, 'signed_in_at': '2026-11-01T10:00:00Z', 'last_used_at': '2026-11-14T10:00:00Z'},
-            {'id': 'd2', 'name': 'Ada’s iPhone', 'platform': 'ios', 'signed_in_at': '2026-11-01T10:00:00Z', 'last_used_at': '2026-11-10T10:00:00Z'},
+            {'id': 'd2', 'name': 'Ada’s iPhone', 'platform': 'ios', 'signed_in_at': '2026-11-01T10:00:00Z', 'last_used_at': DateTime.now().toUtc().subtract(const Duration(days: 44, hours: 1)).toIso8601String()},
           ],
         }),
         'GET /v1/me/whatsapp': (_) => _json({'enabled': true, 'flows': true, 'number': '+2348031239001', 'verified_at': '2026-11-11T10:00:00Z', 'dormant': true, 'pin': {'set': true}}),

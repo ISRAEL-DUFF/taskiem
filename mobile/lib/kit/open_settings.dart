@@ -313,6 +313,73 @@ class TkAsks extends StatelessWidget {
   }
 }
 
+/// Something being got ready, in a page's middle: a ring turning before its
+/// words (still with less motion).
+class TkWorking extends StatefulWidget {
+  const TkWorking(this.words, {super.key});
+  final String words;
+
+  @override
+  State<TkWorking> createState() => _TkWorkingState();
+}
+
+class _TkWorkingState extends State<TkWorking> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _a.stop();
+    } else if (!_a.isAnimating) {
+      _a.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    label: widget.words,
+    excludeSemantics: true,
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        RotationTransition(
+          turns: _a,
+          child: CustomPaint(size: const Size.square(20), painter: _Turning(TkLook.of(context).line, TkLook.of(context).accent)),
+        ),
+        const SizedBox(width: 12),
+        Flexible(child: Text(widget.words, style: tkText(size: 16, lineHeight: 1.4, color: TkTheme.tokens(context).muted))),
+      ],
+    ),
+  );
+}
+
+class _Turning extends CustomPainter {
+  _Turning(this.track, this.arc);
+  final Color track, arc;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = (Offset.zero & size).deflate(1.3);
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+    canvas.drawOval(box, p..color = track);
+    canvas.drawArc(box, -1.6, 1.6, false, p..color = arc);
+  }
+
+  @override
+  bool shouldRepaint(_Turning old) => old.track != track || old.arc != arc;
+}
+
 /// A quieter thing to do under a page's main button, in words, in the
 /// middle: another way, or a way out ([quiet], in grey).
 class TkMiddleWords extends StatelessWidget {

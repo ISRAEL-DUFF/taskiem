@@ -14,7 +14,7 @@ import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart';
-import '../kit/sheet.dart' show showTkSheet;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bills.dart' show BillFor, BillToken, billIcon, billWhat;
@@ -96,7 +96,7 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
     if (widget.payment != null) {
       await openPayment(context, widget.auth, widget.payment!);
     } else if (_b != null) {
-      await showTkSheet<void>(context, (_) => BatchSheet(auth: widget.auth, batch: _b!));
+      await showTkOpenSheet<void>(context, (_) => BatchSheet(auth: widget.auth, batch: _b!));
     }
     if (mounted) unawaited(_load());
   }

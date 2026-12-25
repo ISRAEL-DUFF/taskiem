@@ -2,20 +2,18 @@
 // drawing of 18 December 2026): a business's order review
 // (order_sheet.dart), a person's "Check your order" (my_chat_tools.dart)
 // and ordering together (basket.dart). Pickup | Delivery as a switch with
-// the bag and the bike; "Pick up from" as rows with a round tick; "Deliver
-// to" as a soft card with Change, or a green row when there is none; the
-// area as one row with its fee; the foot Items / Delivery · area / Total.
+// the bag and the bike; "Pick up from" as rows with a round tick; where it
+// is delivered as a row with Change, or a green row when there is none; the
+// area with its fee; Items, Delivery and the total under a dashed line.
 
 import 'package:flutter/widgets.dart';
 
 import '../kit/forms.dart' show TkSwitchRow;
 import '../kit/hours.dart' show tkHoursOpenWords;
-import '../kit/icon.dart';
-import '../kit/kit.dart';
 import '../kit/market.dart' show TkSegments;
-import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkPanel, TkRoundTick;
-import '../kit/sheet.dart' show TkKitField;
-import '../theme/look.dart';
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkPanel, TkRoundTick;
+import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/sheet.dart' show TkKitField, TkPickBox;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'words.dart' show naira;
@@ -37,7 +35,7 @@ class CheckoutLabel extends StatelessWidget {
       padding: section ? const EdgeInsets.only(left: 4, top: 14, bottom: 8) : const EdgeInsets.only(left: 4, top: 4, bottom: 6),
       child: Semantics(
         header: true,
-        child: Text(words, style: section ? tkText(size: 17, weight: 600, lineHeight: 1.3, color: t.text) : tkText(size: 13, weight: 600, color: t.muted)),
+        child: Text(words, style: TkOpen.on(context) ? tkText(size: 14.5, lineHeight: 1.4, color: t.muted) : section ? tkText(size: 17, weight: 600, lineHeight: 1.3, color: t.text) : tkText(size: 13, weight: 600, color: t.muted)),
       ),
     );
   }
@@ -107,8 +105,8 @@ class CheckoutPlaces extends StatelessWidget {
   );
 }
 
-/// Where it is delivered, as a soft card: the pin, the words (bold) and a
-/// line under them, and Change in green.
+/// Where it is delivered: the pin, the words and a line under them, and
+/// Change in words.
 class CheckoutAddressCard extends StatelessWidget {
   const CheckoutAddressCard({super.key, required this.title, this.sub = '', required this.onChange, this.changeSays = 'Change the delivery address'});
   final String title;
@@ -117,34 +115,44 @@ class CheckoutAddressCard extends StatelessWidget {
   final String changeSays;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-      decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(padding: const EdgeInsets.only(top: 1), child: ExcludeSemantics(child: TkIcon('b-pin', size: 20, color: look.accent))),
-          const SizedBox(width: 12),
-          Expanded(
-            child: MergeSemantics(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: t.text)),
-                  if (sub.isNotEmpty) Text(sub, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          TkTextButton(label: 'Change', semantics: changeSays, onTap: onChange),
-        ],
+  Widget build(BuildContext context) => TkListRow(
+    title: title,
+    titleLines: 4,
+    sub: sub,
+    subLines: 3,
+    icon: 'b-pin',
+    merge: false,
+    chevron: false,
+    trailing: TkInWords(label: 'Change', semantics: changeSays, size: 15.5, onTap: onChange),
+  );
+}
+
+/// The area delivered to in a review: Area, over the one chosen and its
+/// fee; "Choose an area" (how many the business delivers to) until one is.
+class CheckoutAreaField extends StatelessWidget {
+  const CheckoutAreaField({super.key, required this.business, required this.areas, this.name, this.feeKobo, this.onTap});
+  final String business;
+  final int areas;
+  final String? name;
+  final int? feeKobo;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => TkFormGroup(
+    children: [
+      TkKitField(
+        field: false,
+        label: 'Area',
+        hint: name != null ? null : '$business delivers to ${areas == 1 ? '1 area' : '$areas areas'}',
+        child: TkPickBox(
+          label: 'Area',
+          shown: name == null ? 'Choose an area' : [name!, if (feeKobo != null) checkoutFee(feeKobo!)].join(' · '),
+          empty: name == null,
+          onTap: onTap ?? () {},
+        ),
       ),
-    );
-  }
+    ],
+  );
 }
 
 /// "Add your delivery address": the green row of what is missing.
@@ -185,110 +193,17 @@ class CheckoutAreaRow extends StatelessWidget {
 /// An area's fee: Free when nothing.
 String checkoutFee(int kobo) => kobo == 0 ? 'Free' : naira(kobo);
 
-/// The items' lines on top of the review: "2 × Jollof rice" and its
-/// figure.
+/// The items' lines on top of the review: "2 × Jollof rice", what one is,
+/// and what they come to.
 class CheckoutLines extends StatelessWidget {
   const CheckoutLines(this.lines, {super.key});
-  final List<(String, String)> lines;
+  final List<({String words, String each, String figure})> lines;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, (words, figure)) in lines.indexed)
-          Padding(
-            padding: EdgeInsets.only(bottom: i == lines.length - 1 ? 0 : 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: Text(words, style: tkText(size: 15, color: t.text))),
-                const SizedBox(width: 12),
-                Text(figure, style: tkText(size: 15, weight: 700, color: t.text)),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// A line over the foot's total: its words grey, its figure at the end.
-class CheckoutFootLine extends StatelessWidget {
-  const CheckoutFootLine(this.words, this.figure, {super.key});
-  final String words;
-  final String figure;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          children: [
-            Expanded(child: Text(words, style: tkText(size: 14, color: t.muted))),
-            const SizedBox(width: 12),
-            Text(figure, style: tkText(size: 14, color: t.muted)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The foot's total: "Total" and the figure, large.
-class CheckoutTotal extends StatelessWidget {
-  const CheckoutTotal(this.figure, {super.key, this.words = 'Total'});
-  final String words;
-  final String figure;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return MergeSemantics(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Expanded(child: Text(words, style: tkText(size: 15, color: t.text))),
-          Text(figure, style: tkText(size: 22, weight: 700, color: t.text)),
-        ],
-      ),
-    );
-  }
-}
-
-/// The foot of a checkout: with a delivery, Items and Delivery · area over
-/// the total; then the button.
-class CheckoutFoot extends StatelessWidget {
-  const CheckoutFoot({super.key, required this.itemsKobo, this.area, this.feeKobo, required this.button});
-  final int itemsKobo;
-
-  /// The area delivered to, when there is one (its fee then shown).
-  final String? area;
-  final int? feeKobo;
-  final Widget button;
-
-  @override
-  Widget build(BuildContext context) {
-    final fee = area == null ? null : feeKobo;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (fee != null) ...[
-          CheckoutFootLine('Items', naira(itemsKobo)),
-          CheckoutFootLine(area!.isEmpty ? 'Delivery' : 'Delivery · $area', checkoutFee(fee)),
-          const SizedBox(height: 4),
-        ],
-        CheckoutTotal(naira(itemsKobo + (fee ?? 0))),
-        const SizedBox(height: 12),
-        button,
-      ],
-    );
-  }
+  Widget build(BuildContext context) => TkPanel(
+    inset: 12,
+    children: [for (final l in lines) TkListRow(title: l.words, titleLines: 3, sub: l.each, subLines: 2, leading: const SizedBox.shrink(), amount: l.figure)],
+  );
 }
 
 /// An address typed for a person's order: the address, a landmark, and
@@ -337,14 +252,15 @@ class _AddressSheetState extends State<AddressSheet> {
   @override
   Widget build(BuildContext context) => TkFormSheet(
     title: 'Deliver to',
+    fit: true,
     action: 'Use this address',
     onAction: _address.text.trim().isEmpty
         ? null
         : () => Navigator.of(context).pop((address: _address.text.trim(), landmark: _landmark.text.trim(), save: widget.save != null && _save, name: _name.text.trim())),
     children: [
       TkKitField(label: 'Address', child: TkTextBox(controller: _address, lines: 2, max: widget.save != null && _save ? widget.savedMax : widget.max, hint: '14 Herbert Macaulay Way, Yaba')),
-      TkKitField(label: 'Landmark', hint: 'Optional: what the rider looks for', child: TkTextBox(controller: _landmark, max: widget.landmarkMax)),
-      if (widget.save != null) TkSwitchRow(label: 'Save this address', on: _save, onChanged: (v) => setState(() => _save = v)),
+      TkKitField(label: 'Landmark (optional)', hint: 'What the rider looks for', child: TkTextBox(controller: _landmark, max: widget.landmarkMax)),
+      if (widget.save != null) TkSwitchRow(label: 'Save this address', hint: 'To use again, with any business', on: _save, onChanged: (v) => setState(() => _save = v)),
       if (widget.save != null && _save) TkKitField(label: 'Name it', hint: 'Home, unless you name it', child: TkTextBox(controller: _name, max: 40)),
     ],
   );

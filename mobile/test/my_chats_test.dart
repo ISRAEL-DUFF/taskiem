@@ -481,8 +481,9 @@ void main() {
     await typeIn(t, find.ancestor(of: find.text('Address'), matching: find.byType(TkKitField)), '12 Herbert Macaulay Way');
     await press(t, find.text('Use this address'));
     expect(find.text('12 Herbert Macaulay Way'), findsOneWidget);
+    await looks(t, 'chat-check-order');
     // The foot: the items, the delivery to its area, the total.
-    expect(find.text('Delivery · Yaba'), findsOneWidget);
+    expect(find.text('Delivery to Yaba'), findsOneWidget);
     expect(find.text('₦6,000'), findsOneWidget);
     await press(t, find.text('Place order · ₦6,000'));
     expect(find.text('Too many tries. Wait a moment and try again.'), findsOneWidget);
@@ -637,6 +638,34 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('Your orders with them, and what is to pay: amounts, how far each got, Pay in words', (t) async {
+    phone(t);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    Map<String, Object?> order(String ref, String what, int total, {int due = 0, bool pay = false, String status = 'new', String kind = 'app'}) =>
+        {'reference': ref, 'kind': kind, 'status': status, 'summary': what, 'total_kobo': total, 'due_kobo': due, 'pay': pay, 'created_at': '2026-11-14T10:30:00Z'};
+    api.routes['GET /v1/me/chats/c1/orders'] = (_) => {
+      'orders': [
+        order('MK-1050', '2 × Jollof rice, 1 × Chapman', 600000, due: 600000, pay: true, status: 'accepted'),
+        order('MK-1041', 'Party tray for 20', 4500000, due: 2000000, pay: true, status: 'accepted'),
+        order('MK-1038', '1 × Meat pie', 80000, status: 'completed'),
+        order('MK-1030', '3 × Fried rice', 750000, status: 'cancelled'),
+      ],
+    };
+    await openChat(t, api);
+    await press(t, find.bySemanticsLabel('Chat tools'));
+    await press(t, find.text('Your orders with them'));
+    expect(find.text('Party tray for 20'), findsOneWidget);
+    expect(find.text('Pay ₦6,000'), findsOneWidget);
+    expect(find.text('Pay the rest, ₦20,000'), findsOneWidget);
+    await looks(t, 'chat-your-orders');
+    await press(t, find.bySemanticsLabel('Close'));
+    await press(t, find.bySemanticsLabel('Chat tools'));
+    await press(t, find.text('What’s due on your orders'));
+    expect(find.text('Pay Mama’s Kitchen'), findsOneWidget);
+    expect(find.text('1 × Meat pie'), findsNothing);
+    await drain(t);
+  });
+
   testWidgets('Book as a customer: their services and free times, no phone asked, one Idempotency-Key', (t) async {
     phone(t);
     final api = conversation(c: chat(offers: 'no', ask: false));
@@ -660,7 +689,7 @@ void main() {
     await press(t, find.text('Book'));
     await press(t, find.text('Braids'));
     await press(t, find.text('10:00'));
-    await press(t, find.textContaining('at 10:00'));
+    await press(t, find.bySemanticsLabel(RegExp('at 10:00')));
     expect(find.text('Phone number they can reach you on'), findsNothing);
     await press(t, find.text('Book').last);
     final b = api.sent('POST', '/v1/me/chats/c1/bookings').single;

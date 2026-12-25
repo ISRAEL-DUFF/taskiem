@@ -28,8 +28,10 @@ import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/open.dart';
 import '../kit/look.dart' show tkFigure;
-import '../kit/mobile.dart' show tkPush;
+import '../kit/mobile.dart' show TkFormSheet, tkPush;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_settings.dart' show TkAsks;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -157,6 +159,7 @@ Future<String?> _pickAccount(BuildContext context, VoiceCommand c) {
     title: c.question,
     icon: 'b-bank',
     icons: const {_sayIt: 'b-mic'},
+    open: true,
     choices: [
       for (final x in voicePayChoices(c))
         // "Opay: OPay ••5678": its label, then the account.
@@ -194,7 +197,7 @@ Future<void> _payIt(BuildContext context, Auth auth, String id, void Function(St
       return;
     }
     if (p.ranOut == true) {
-      final next = await showTkSheet<Payment>(context, (_) => TkAppLook(child: RanOutSheet(auth: auth, payment: p)));
+      final next = await showTkOpenSheet<Payment>(context, (_) => RanOutSheet(auth: auth, payment: p));
       if (next == null) return;
       p = next;
       continue;
@@ -208,7 +211,7 @@ Future<void> _payIt(BuildContext context, Auth auth, String id, void Function(St
       final account = p.voice?.account ?? '', name = p.voice?.saveAs ?? '';
       if (account.isNotEmpty && name.isNotEmpty && !const {'waiting_ok', 'failed', 'rejected', 'reversed', 'cancelled'}.contains(paid.status)) {
         final sent = '${naira(paid.amountKobo)} sent to ${nameWritten(paid.payee)}';
-        final kept = await showTkSheet<String>(context, (_) => TkAppLook(child: SaveAccountSheet(auth: auth, payment: p, account: account, name: name, sent: sent)));
+        final kept = await showTkOpenSheet<String>(context, (_) => SaveAccountSheet(auth: auth, payment: p, account: account, name: name, sent: sent));
         if (kept != null && context.mounted) showTkToast(context, 'Saved as @$kept');
         return;
       }
@@ -500,24 +503,17 @@ class _RanOutSheetState extends State<RanOutSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final p = widget.payment;
     final what = p.bill == null ? '${naira(p.amountKobo)} to ${p.payee}' : '${naira(p.amountKobo)} ${billWhatShort(p)}';
-    return TkSheet(
-      title: 'This payment ran out',
+    return TkFormSheet(
       fit: true,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('$what, said at ${clock(p.voice?.saidAt ?? p.createdAt)}. A payment you say waits 1 hour. Nothing was sent.', style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
-            const SizedBox(height: 18),
-            TkCta(label: _busy ? 'Preparing…' : 'Prepare it again', waits: false, onTap: _busy ? null : () => unawaited(_again())),
-          ],
-        ),
-      ),
+      secondUnder: true,
+      title: 'This payment ran out',
+      action: _busy ? 'Preparing…' : 'Prepare it again',
+      onAction: _busy ? null : () => unawaited(_again()),
+      second: 'Not now',
+      onSecond: () => Navigator.of(context).pop(),
+      children: [TkAsks(icon: 'b-clock', title: what, words: 'Said at ${clock(p.voice?.saidAt ?? p.createdAt)}. A payment you say waits 1 hour. Nothing was sent.')],
     );
   }
 }

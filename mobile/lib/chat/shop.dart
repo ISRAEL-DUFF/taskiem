@@ -33,7 +33,7 @@ import '../kit/look.dart' show TkCallout, TkSquare, tkTabular;
 import '../kit/mobile.dart' show TkChips, TkRoute;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
-import '../kit/sheet.dart';
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/shop_art.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -353,7 +353,7 @@ class PersonShop extends ShopSource {
   @override
   Future<bool> checkout(BuildContext context, Map<String, int> lines) async {
     var placed = false;
-    await showTkSheet<void>(context, (_) => ShopSheet(d: d, bag: {...lines}, onPlaced: () => placed = true));
+    await showTkOpenSheet<void>(context, (_) => ShopSheet(d: d, bag: {...lines}, onPlaced: () => placed = true));
     return placed;
   }
 }

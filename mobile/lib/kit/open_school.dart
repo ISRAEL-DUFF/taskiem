@@ -59,13 +59,18 @@ class TkPageFigure extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 2),
-            Text.rich(
-              TextSpan(
-                text: figure,
-                style: tkOpenFigure(size: 38, color: t.text),
-                children: [if (after.isNotEmpty) TextSpan(text: '  $after', style: tkText(size: 16, lineHeight: 1.35, color: t.muted))],
+            // A figure on its own is one word: smaller where it does not
+            // fit, never broken.
+            if (after.isEmpty)
+              FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(figure, maxLines: 1, style: tkOpenFigure(size: 38, color: t.text)))
+            else
+              Text.rich(
+                TextSpan(
+                  text: figure,
+                  style: tkOpenFigure(size: 38, color: t.text),
+                  children: [TextSpan(text: '  $after', style: tkText(size: 16, lineHeight: 1.35, color: t.muted))],
+                ),
               ),
-            ),
             if (line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(line, style: small)),
             if (level != null) Padding(padding: const EdgeInsets.only(top: 14), child: TkProgress(level!.clamp(0.0, 1.0), color: levelInk ?? TkLook.of(context).on, semanticsLabel: levelSaid ?? label)),
             ...children,

@@ -454,7 +454,7 @@ void main() {
     // No amount for Chidi Okeke: Check waits.
     Finder check() => find.descendant(of: find.byType(PayManySheet), matching: find.bySemanticsLabel('Check'));
     expect(t.getSemantics(check()).flagsCollection.isEnabled, isNot(true));
-    await t.tap(find.text('wages').first);
+    await t.tap(find.text('Wages').first);
     await settle(t);
     // What for, kept on each row.
     expect(server.sent('PATCH', '/v1/pay-collection/c1').single, {'purpose': 'wages'});
@@ -468,7 +468,8 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     await settle(t);
     expect(server.sent('PATCH', '/v1/pay-collection/c2').last, {'amount_kobo': 2000000});
-    expect(find.text('2 people · ₦65,000'), findsOneWidget);
+    expect(find.text('2 people'), findsOneWidget);
+    expect(find.text('₦65,000'), findsOneWidget);
 
     await t.tap(find.text('Check'));
     await settle(t);
@@ -619,7 +620,8 @@ void main() {
     await settle(t);
     expect(find.text('@p0'), findsOneWidget);
     expect(find.text('from a message in your chats · Guaranty Trust Bank ••6780'), findsOneWidget);
-    expect(find.text('2 people · ₦20,000'), findsOneWidget);
+    expect(find.text('2 people'), findsOneWidget);
+    expect(find.text('₦20,000'), findsOneWidget);
     expect(find.text('From your list (2)'), findsNothing);
     await t.tap(find.text('Check'));
     await settle(t);

@@ -143,7 +143,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
     try {
       final whole = (await _auth.api.getPaymentBatch(id: id)).batch;
       if (!mounted) return;
-      await showTkSheet<PaymentBatch>(context, (_) => BatchSheet(auth: _auth, batch: whole, follow: widget.follow));
+      await showTkOpenSheet<PaymentBatch>(context, (_) => BatchSheet(auth: _auth, batch: whole, follow: widget.follow));
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     }
@@ -157,7 +157,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
       final fresh = (await _auth.api.createPaymentBatch(body: CreatePaymentBatchRequest(copyOf: b.id, from: 'tools'))).batch;
       if (!mounted) return;
       final held = [for (final h in fresh.held ?? const <PaymentBatchHeldItem>[]) (who: h.payee ?? 'Someone', problem: h.problem ?? '')];
-      await showTkSheet<PaymentBatch>(context, (_) => BatchSheet(auth: _auth, batch: fresh, fresh: true, held: held, follow: widget.follow));
+      await showTkOpenSheet<PaymentBatch>(context, (_) => BatchSheet(auth: _auth, batch: fresh, fresh: true, held: held, follow: widget.follow));
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {

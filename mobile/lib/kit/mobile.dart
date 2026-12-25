@@ -20,7 +20,7 @@ import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'open.dart';
-import 'open_money.dart' show TkGoes, TkWrong;
+import 'open_money.dart' show TkFactLines, TkGoes, TkWrong;
 import 'open_pay.dart' show TkEndActs, TkTimes;
 import 'open_settings.dart' show TkEndGoes, TkEndWords;
 import 'open_stock.dart' show TkCountBox;
@@ -1746,11 +1746,15 @@ class TkSkeleton extends StatelessWidget {
 /// screens"): the sheet's title large, what it is about over it, the form
 /// on the ground, and its buttons at the foot: the main one last, wide.
 class TkFormSheet extends StatelessWidget {
-  const TkFormSheet({super.key, required this.title, this.at = '', this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.wrong, this.danger = false, this.fit = false, this.sub, this.secondUnder = false, this.lead, this.third, this.onThird, this.footUnder = ''});
+  const TkFormSheet({super.key, required this.title, this.at = '', this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.wrong, this.danger = false, this.fit = false, this.sub, this.secondUnder = false, this.lead, this.third, this.onThird, this.footUnder = '', this.footTotal});
   final String title;
 
   /// A quiet line under the button (Ready to use at once).
   final String footUnder;
+
+  /// The open look: the money at the end of [foot]'s line, large ("3
+  /// people", ₦65,500).
+  final String? footTotal;
 
   /// The name a thing is called up by, green before [sub] ([TkSheet.at]).
   final String at;
@@ -1876,6 +1880,9 @@ class TkFormSheet extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (footTotal case final total?)
+          Semantics(liveRegion: true, container: true, child: Padding(padding: const EdgeInsets.only(bottom: 10), child: TkFactLines(const [], foot: true, totalLabel: words, total: total)))
+        else
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
           child: Semantics(liveRegion: true, child: Text(words, textAlign: TextAlign.center, style: TkOpen.on(context) ? tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted) : tkText(size: 14, weight: 600, lineHeight: 1.3, color: t.text))),

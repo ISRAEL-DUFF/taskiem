@@ -389,6 +389,8 @@ class TkSegments<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
+    final open = TkOpen.on(context);
+    Color ink(T v) => v == on ? (open ? t.primaryText : t.text) : t.muted;
     return Padding(
       padding: padding,
       child: Semantics(
@@ -413,13 +415,13 @@ class TkSegments<T> extends StatelessWidget {
                         behavior: HitTestBehavior.opaque,
                         onTap: () => onPick(v),
                         child: Container(
-                          constraints: const BoxConstraints(minHeight: 36),
+                          constraints: BoxConstraints(minHeight: open ? 44 : 36),
                           alignment: Alignment.center,
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                           decoration: BoxDecoration(
-                            color: v == on ? look.card : look.soft.withValues(alpha: 0),
+                            color: v == on ? (open ? t.primary : look.card) : look.soft.withValues(alpha: 0),
                             borderRadius: BorderRadius.circular(999),
-                            border: v == on ? Border.all(color: look.line) : null,
+                            border: v == on && !open ? Border.all(color: look.line) : null,
                           ),
                           // Large text: smaller to fit, never cut.
                           child: FittedBox(
@@ -428,14 +430,14 @@ class TkSegments<T> extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (icons[v] != null) ...[
-                                  TkIcon(icons[v]!, size: 18, color: v == on ? look.accent : t.muted),
+                                  TkIcon(icons[v]!, size: 18, color: open ? ink(v) : v == on ? look.accent : t.muted),
                                   const SizedBox(width: 7),
                                 ],
                                 Text(
                                   words,
                                   maxLines: 1,
                                   softWrap: false,
-                                  style: tkText(size: 14, weight: v == on ? 600 : 500, color: v == on ? t.text : t.muted),
+                                  style: tkText(size: open ? 15.5 : 14, weight: v == on ? 600 : 500, color: ink(v)),
                                 ),
                               ],
                             ),

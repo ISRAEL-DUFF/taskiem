@@ -428,9 +428,9 @@ void main() {
     await settle(t);
     expect(picked, [ImageSource.camera]);
     expect(api.sent('POST', '/v1/payment-batches/read').single, {'text': 'Bayo 0123456789 45k\nNgozi 12k', 'from': 'photo'});
-    expect(find.text('@bayo'), findsOneWidget);
+    // One is added; the other stays in the paste step's box to fix.
+    expect(find.textContaining('1 added to the list'), findsOneWidget);
     expect(find.text('Line 2: Ngozi 12k'), findsOneWidget);
-    // The paste box: under the people once there are some (the review).
     final box = find.descendant(of: find.byType(PayManySheet), matching: find.byWidgetPredicate((w) => w is EditableText && w.maxLines == null));
     expect(t.widget<EditableText>(box.first).controller.text, 'Ngozi 12k');
     await snap(t, 'photo-pay-many');

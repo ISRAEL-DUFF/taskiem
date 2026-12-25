@@ -20,10 +20,11 @@ import '../kit/filters.dart' show TkAnswers;
 import '../kit/forms.dart' show errorWords, nairaKobo;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
-import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/network_mark.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart';
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -68,7 +69,8 @@ String nameWritten(String n) => n != n.toUpperCase()
     ? n
     : n.toLowerCase().replaceAllMapped(RegExp(r'(^|[\s\-(])([^\s(])'), (m) => '${m[1]}${m[2]!.toUpperCase()}');
 
-/// The words heard, on their own soft row.
+/// The words heard, on their own soft row; quiet words on the page itself
+/// in the open look.
 class HeardWords extends StatelessWidget {
   const HeardWords(this.words, {super.key, this.onChange});
   final String words;
@@ -78,6 +80,20 @@ class HeardWords extends StatelessWidget {
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     final tight = onChange != null;
+    if (TkOpen.on(context)) {
+      final t = TkTheme.tokens(context);
+      return Padding(
+        padding: EdgeInsets.fromLTRB(4, tight ? 0 : 6, tight ? 0 : 4, tight ? 0 : 6),
+        child: Row(
+          children: [
+            TkIcon('b-mic', size: 20, stroke: 1.8, duo: true, color: look.icon),
+            const SizedBox(width: 12),
+            Expanded(child: Text(words.isEmpty ? 'Said by voice' : 'Heard: “$words”', style: tkText(size: 15, lineHeight: 1.4, color: t.muted))),
+            if (onChange != null) TkTextButton(label: 'Change', semantics: 'Change this payment', onTap: onChange),
+          ],
+        ),
+      );
+    }
     return Container(
       padding: tight ? const EdgeInsets.fromLTRB(14, 2, 4, 2) : const EdgeInsets.all(14),
       decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
@@ -97,7 +113,7 @@ class HeardWords extends StatelessWidget {
 
 /// Asks for the one thing [c] still needs; null when put away.
 Future<PayAnswer?> askPayNeed(BuildContext context, Auth auth, VoiceCommand c, {String? wallet, String? problem}) =>
-    showTkSheet<PayAnswer>(context, (_) => TkAppLook(child: PayAskSheet(auth: auth, command: c, wallet: wallet, problem: problem)));
+    showTkOpenSheet<PayAnswer>(context, (_) => PayAskSheet(auth: auth, command: c, wallet: wallet, problem: problem));
 
 class PayAskSheet extends StatefulWidget {
   const PayAskSheet({super.key, required this.auth, required this.command, this.wallet, this.problem});
@@ -164,11 +180,10 @@ class _PayAskSheetState extends State<PayAskSheet> {
     _give(words: kobo % 100 == 0 ? '${kobo ~/ 100}' : (kobo / 100).toStringAsFixed(2));
   }
 
-  TkListRow _row(String title, String icon, VoidCallback onTap) => TkListRow(title: title, icon: icon, chevron: false, onTap: _busy ? null : onTap);
+  TkListRow _row(String title, String icon, VoidCallback onTap) => TkListRow(title: title, icon: icon, trailing: const TkGoes(), onTap: _busy ? null : onTap);
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final a = _ask;
     const gap = SizedBox(height: 16);
     final to = groupedNumber(a.number);
@@ -185,52 +200,53 @@ class _PayAskSheetState extends State<PayAskSheet> {
         title = 'How much$what?';
         sub = widget.wallet;
         kids = [
-          if (to.isNotEmpty) ...[
-            MergeSemantics(
-              child: Row(
-                children: [
-                  if (a.network.isNotEmpty) ...[NetworkMark(name: a.network, on: true), const SizedBox(width: 12)],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(to, style: tkFigure(context, size: 22)),
-                        if (a.category.isEmpty && a.bank.isNotEmpty) Text(a.bank, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-                      ],
-                    ),
-                  ),
-                ],
+          if (to.isNotEmpty)
+            TkListRow(
+              leading: a.network.isEmpty ? null : NetworkMark(name: a.network, on: true),
+              icon: a.network.isEmpty ? 'b-bank' : null,
+              title: to,
+              sub: a.category.isEmpty ? a.bank : '',
+              chevron: false,
+            ),
+          if (_typing) ...[
+            const SizedBox(height: 8),
+            tkOnLine(
+              TkKitField(
+                label: 'Amount',
+                child: TkTextBox(controller: _typed, money: true, prefix: '₦', figure: 31, autofocus: true),
               ),
             ),
-            gap,
-          ],
-          if (_typing) ...[
-            TkKitField(
-              label: 'Amount',
-              child: TkTextBox(controller: _typed, money: true, prefix: '₦', autofocus: true),
-            ),
-            if (_error != null) _problem(t),
-            const SizedBox(height: 18),
-            TkCta(label: 'Continue', waits: false, onTap: _amount),
+            if (_error != null) _problem(),
+            const SizedBox(height: 22),
+            tkOnLine(TkCta(label: 'Continue', waits: false, onTap: _amount)),
             const SizedBox(height: 4),
-            Center(child: TkTextButton(label: 'Say the amount', onTap: () => _give(say: true))),
+            Center(child: TkTextButton(label: 'Say the amount', icon: 'b-mic', onTap: () => _give(say: true))),
           ] else ...[
-            if (_error != null) ...[_problem(t), gap],
-            TkAnswers(label: 'Amounts', answers: [for (final x in _choices) (x.label, () => _give(value: x.value))]),
-            const SizedBox(height: 10),
-            _row('Another amount', 'b-money', () => setState(() => _typing = true)),
-            _row('Say the amount', 'b-mic', () => _give(say: true)),
+            if (_error != null) ...[_problem(), gap],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
+              child: TkAnswers(label: 'Amounts', answers: [for (final x in _choices) (x.label, () => _give(value: x.value))]),
+            ),
+            TkPanel(
+              inset: 56,
+              children: [_row('Another amount', 'b-money', () => setState(() => _typing = true)), _row('Say the amount', 'b-mic', () => _give(say: true))],
+            ),
           ],
         ];
       case 'bank':
         title = 'Which bank?';
         sub = a.kobo > 0 ? '${naira(a.kobo)} to $to' : to;
         kids = [
-          if (_error != null) _problem(t),
-          for (final x in _choices) _row(x.label, 'b-bank', () => _give(value: x.value)),
-          _row('Another bank', 'search', () => unawaited(_anotherBank())),
-          _row('Say the bank', 'b-mic', () => _give(say: true)),
-          if (_choices.isNotEmpty) ...[const SizedBox(height: 10), Text('These banks fit the number.', style: tkHint(t))],
+          if (_error != null) _problem(),
+          if (_choices.isNotEmpty) ...[
+            const Padding(padding: EdgeInsets.only(bottom: 6), child: TkQuiet('These banks fit the number.')),
+            TkPanel(
+              inset: 66,
+              children: [for (final x in _choices) TkListRow(title: x.label, titleLines: 2, letters: x.label, trailing: const TkGoes(), onTap: _busy ? null : () => _give(value: x.value))],
+            ),
+            const TkOpenLine(),
+          ],
+          TkPanel(inset: 56, children: [_row('Another bank', 'search', () => unawaited(_anotherBank())), _row('Say the bank', 'b-mic', () => _give(say: true))]),
         ];
       default:
         final n = a.number.length;
@@ -256,35 +272,34 @@ class _PayAskSheetState extends State<PayAskSheet> {
           _ => '',
         };
         kids = [
-          if (why.isNotEmpty) ...[Text(why, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)), gap],
-          TkKitField(
-            label: '${what[0].toUpperCase()}${what.substring(1)}',
-            child: TkTextBox(controller: _typed, phone: true, max: 24),
+          if (why.isNotEmpty) ...[TkQuiet(why), gap],
+          tkOnLine(
+            TkKitField(
+              label: '${what[0].toUpperCase()}${what.substring(1)}',
+              child: TkTextBox(controller: _typed, phone: true, max: 24),
+            ),
           ),
-          if (_error != null) _problem(t),
-          gap,
+          if (_error != null) _problem(),
+          const SizedBox(height: 10),
           HeardWords(widget.command.words),
-          const SizedBox(height: 18),
-          TkCta(label: 'Check the number', waits: false, onTap: _number),
+          const SizedBox(height: 20),
+          tkOnLine(TkCta(label: 'Check the number', waits: false, onTap: _number)),
           const SizedBox(height: 4),
-          Center(child: TkTextButton(label: 'Say the number again', onTap: () => _give(say: true))),
+          Center(child: TkTextButton(label: 'Say the number again', icon: 'b-mic', onTap: () => _give(say: true))),
         ];
     }
     return TkSheet(
       title: title,
-      sub: (sub ?? '').isEmpty ? null : sub,
+      crumb: (sub ?? '').isEmpty ? null : sub,
       fit: true,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
+        padding: EdgeInsets.fromLTRB(16, 6, 16, 18 + MediaQuery.paddingOf(context).bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: kids),
       ),
     );
   }
 
-  Widget _problem(TkTokens t) => Padding(
-    padding: const EdgeInsets.only(top: 8),
-    child: Semantics(liveRegion: true, child: Text(_error!, style: tkText(size: 14, lineHeight: 1.4, color: t.danger))),
-  );
+  Widget _problem() => Padding(padding: const EdgeInsets.only(top: 8), child: TkWrong(_error!));
 }
 
 /// An account said, just paid: kept by a name in a tap, so next time the
@@ -346,38 +361,27 @@ class _SaveAccountSheetState extends State<SaveAccountSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final p = widget.payment;
     final said = nameWritten(cleanSavedName(_name.text).toUpperCase());
     final k = p.amountKobo % 100000 == 0 ? '${p.amountKobo ~/ 100000}k' : '${p.amountKobo ~/ 100}';
-    return TkSheet(
-      title: 'Save this account?',
-      sub: widget.sent,
+    return TkFormSheet(
       fit: true,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TkListRow(title: paymentName(p), sub: '${p.bankName} · ${groupedNumber(widget.account)}', icon: 'b-bank', chevron: false),
-            const SizedBox(height: 10),
-            TkKitField(
-              label: 'Name to call it up by',
-              child: TkTextBox(controller: _name, max: 33, plain: true),
-            ),
-            const SizedBox(height: 8),
-            if (_error != null)
-              Semantics(liveRegion: true, child: Text(_error!, style: tkText(size: 14, lineHeight: 1.4, color: t.danger)))
-            else if (said.isNotEmpty)
-              Text('Next time, say “send $k to $said”.', style: tkHint(t)),
-            const SizedBox(height: 18),
-            TkCta(label: _busy ? 'Saving…' : 'Save', onTap: _busy ? null : () => unawaited(_save())),
-            const SizedBox(height: 4),
-            Center(child: TkTextButton(label: 'Not now', onTap: () => Navigator.of(context).pop())),
-          ],
+      secondUnder: true,
+      title: 'Save this account?',
+      crumb: widget.sent,
+      wrong: _error,
+      action: _busy ? 'Saving…' : 'Save',
+      onAction: _busy ? null : () => unawaited(_save()),
+      second: 'Not now',
+      onSecond: () => Navigator.of(context).pop(),
+      children: [
+        TkListRow(title: paymentName(p), titleLines: 2, letters: paymentName(p), sub: '${p.bankName} · ${groupedNumber(widget.account)}', subLines: 2, chevron: false),
+        TkKitField(
+          label: 'Name to call it up by',
+          hint: said.isEmpty ? null : 'Next time, say “send $k to $said”.',
+          child: TkTextBox(controller: _name, max: 33, plain: true),
         ),
-      ),
+      ],
     );
   }
 }

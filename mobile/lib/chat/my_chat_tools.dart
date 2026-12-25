@@ -16,17 +16,15 @@ import '../api/transport.dart';
 import '../app/links.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show CloseSoon;
-import '../kit/kit.dart';
 import '../kit/list.dart';
-import '../kit/look.dart' show tkTabular;
-import '../kit/mobile.dart' show TkListRow, TkPanel, TkSection;
+import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkPanel;
 import '../kit/modal.dart';
-import '../kit/open_money.dart' show TkGoes, showTkOpenSheet;
+import '../kit/open.dart' show TkInWords, TkOpenLine;
+import '../kit/open_money.dart' show TkFactLines, TkGoes, TkQuiet, TkWrong, showTkOpenSheet;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'cards.dart' show CardPill;
 import 'book_sheet.dart' show showBookSheet, whenLabel;
 import 'chats.dart' show ChatAvatar;
 import 'checkout_look.dart';
@@ -35,8 +33,6 @@ import 'door.dart';
 import 'addresses.dart' show addressLine, maxSavedAddresses, maxSavedLine;
 import 'my_chat.dart';
 import 'my_chat_their_tools.dart';
-import 'order_sheet.dart' show BagBar, QtyStepper;
-import 'people_cards.dart' show shareWithPeople;
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
 import 'pay_transfer.dart' show pickPayWay;
 import 'sales.dart' show SalesWith, openSaleOf;
@@ -140,21 +136,18 @@ String payWords(String payment, String business) => switch (payment) {
   _ => 'You pay $business as you agree with them.',
 };
 
-// --- Their shop ---
+// --- Check your order ---
 
-Future<void> showShopSheet(BuildContext context, MyChatData d) => showTkSheet<void>(context, (_) => ShopSheet(d: d));
-
-/// One thing that can go in the bag: an item, or one of its sizes.
-typedef _Thing = ({String id, String name, int? price, int? left, bool available});
-
+/// A person's order from their shop's bag (shop.dart): how they get it,
+/// where to, a note, and what it comes to.
 class ShopSheet extends StatefulWidget {
-  const ShopSheet({super.key, required this.d, this.bag, this.onPlaced});
+  const ShopSheet({super.key, required this.d, required this.bag, this.onPlaced});
   final MyChatData d;
 
-  /// The bag filled in the shop's screens (shop.dart), by item or size id:
-  /// the sheet opens at the checkout with it, and [onPlaced] hears the
-  /// order went (the screens empty the bag and go back to the chat).
-  final Map<String, int>? bag;
+  /// The bag filled in the shop's screens (shop.dart), by item or size id;
+  /// [onPlaced] hears the order went (the screens empty the bag and go back
+  /// to the chat).
+  final Map<String, int> bag;
   final VoidCallback? onPlaced;
 
   @override
@@ -164,8 +157,7 @@ class ShopSheet extends StatefulWidget {
 class _ShopSheetState extends State<ShopSheet> with CloseSoon {
   MyChatShopResponse? _shop;
   String? _loadError;
-  late final Map<String, int> _bag = {...?widget.bag};
-  late bool _checkout = widget.bag != null;
+  late final Map<String, int> _bag = {...widget.bag};
   String _fulfilment = '';
   String? _zone;
 
@@ -233,31 +225,14 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
     super.dispose();
   }
 
-  Map<String, _Thing> get _things {
-    final out = <String, _Thing>{};
-    for (final i in _shop?.items ?? const <ShopItem>[]) {
-      final sizes = i.sizes ?? const [];
-      if (sizes.isEmpty) {
-        out[i.id] = (id: i.id, name: i.name, price: i.priceKobo, left: i.fewLeft, available: i.available);
-      } else {
-        for (final s in sizes) {
-          out[s.id] = (id: s.id, name: '${i.name} (${variantWords(s.variant)})', price: s.priceKobo ?? i.priceKobo, left: s.fewLeft, available: s.available && i.available);
-        }
-      }
-    }
-    return out;
-  }
-
-  int get _count => _bag.values.fold(0, (a, b) => a + b);
-
   /// Each bag line as the shop has it: its name with its size and choices,
   /// one's price with them (shop.dart, thingOfLine).
-  Map<String, _Thing> get _lines {
+  Map<String, ({String name, int? price})> get _lines {
     final things = thingsOf(_shop?.items ?? const []);
     return {
       for (final k in _bag.keys)
         if (thingOfLine(things, k) case final ShopThing x)
-          k: (id: k, name: x.sizeWords.isEmpty ? x.item.name : '${x.item.name} (${x.sizeWords})', price: x.price, left: x.left, available: x.available),
+          k: (name: x.sizeWords.isEmpty ? x.item.name : '${x.item.name} (${x.sizeWords})', price: x.price),
     };
   }
 
@@ -267,8 +242,6 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
   }
 
   int get _fee => _fulfilment == 'delivery' ? (_shop?.zones.where((z) => z.name == _zone).firstOrNull?.feeKobo ?? 0) : 0;
-
-  void _set(String id, int n) => setState(() => n <= 0 ? _bag.remove(id) : _bag[id] = n);
 
   /// The shop's pickup points, when it has two or more.
   List<PickupPlace> get _pickupPlaces => (_shop?.pickupPlaces?.length ?? 0) > 1 ? _shop!.pickupPlaces! : const [];
@@ -357,125 +330,22 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final s = _shop;
-    final total = naira(_subtotal + _fee);
-    final count = _count == 1 ? '1 item' : '$_count items';
-    return TkAppLook(child: TkSheet(
-      title: _checkout ? 'Check your order' : 'Their shop',
-      crumb: _checkout && widget.bag == null ? 'Their shop' : null,
-      onBack: _checkout && widget.bag == null ? () => setState(() => _checkout = false) : null,
-      lead: _checkout ? null : ChatAvatar(name: d.name, size: 48, letterSize: 16),
-      sub: _checkout ? null : '${d.name}’s shop, at their prices',
+    return TkSheet(
+      title: 'Check your order',
+      crumb: d.name,
+      fit: true,
       overlay: _done == null ? null : TkSavedTick(words: _done!),
-      bareFooter: !_checkout && _count > 0,
-      footer: s == null || !s.open || _count == 0
+      bareFooter: true,
+      footer: s == null || !s.open || _bag.isEmpty
           ? null
-          : _checkout
-          ? CheckoutFoot(
-              itemsKobo: _subtotal,
-              // The delivery's fee over the total, once its area is chosen.
-              area: _fulfilment == 'delivery' && _zone != null ? _zone : null,
-              feeKobo: _fee,
-              button: TkCta(label: _busy ? 'Placing…' : 'Place order · $total', onTap: _busy || _fulfilment.isEmpty ? null : _place),
-            )
-          : BagBar(count: count, total: total, onGo: () => setState(() => _checkout = true)),
+          : TkCta(label: _busy ? 'Placing…' : 'Place order · ${naira(_subtotal + _fee)}', onTap: _busy || _fulfilment.isEmpty ? null : _place),
       body: s == null
-          ? ListView(children: [if (_loadError != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TkErrorBox(_loadError!)) else const TkLoading(label: 'Loading their shop…')])
-          : _checkout
-          ? _checkoutBody(t, s)
-          : _list(t, s),
-    ));
-  }
-
-  Widget _list(TkTokens t, MyChatShopResponse s) {
-    if (s.items.isEmpty) return ListView(children: [TkEmpty(icon: 'b-box', title: '${d.name} has nothing in their shop yet', line: 'Ask them in the chat.')]);
-    Widget stepper(_Thing x) {
-      final n = _bag[x.id] ?? 0;
-      if (!x.available) return const CardPill('Sold out', CardTone.danger);
-      if (!s.open) return const SizedBox.shrink();
-      return QtyStepper(
-        name: x.name,
-        n: n,
-        on: n > 0,
-        onLess: n > 0 ? () => _set(x.id, n - 1) : null,
-        onMore: x.left == null || n < x.left! ? () => _set(x.id, n + 1) : null,
-      );
-    }
-
-    String? left(int? n) => n == null ? null : 'Only $n left';
-    final things = _things;
-    final look = TkLook.of(context);
-    Widget item(ShopItem i) {
-      final sizes = i.sizes ?? const <ShopItemSizesItem>[];
-      final choices = (i.options ?? const []).isNotEmpty;
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(i.name, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text)),
-                      Text(
-                        [if (i.priceKobo != null) naira(i.priceKobo!), if (sizes.isEmpty) ?left(i.fewLeft)].join(' · '),
-                        style: tkText(size: 13, color: sizes.isEmpty && i.fewLeft != null ? look.orangeInk : t.muted).copyWith(fontFeatures: tkTabular),
-                      ),
-                      if ((i.description ?? '').isNotEmpty) Text(i.description!, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),
-                      // Shared into a chat with a person (people-chatting
-                      // §10.1): they open it live, at its price then.
-                      if ((d.chat?.business ?? '').isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: TkSmallButton(
-                            label: 'Share',
-                            icon: 'b-share',
-                            semantics: 'Share ${i.name} with someone',
-                            onPressed: () => shareWithPeople(context, d.auth, SendPeopleMessageRequestCard(type: 'product', businessId: d.chat!.business, itemId: i.id), what: i.name),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                // Choices are picked on the item's page in the shop.
-                if (choices && i.available && s.open)
-                  TkSmallButton(label: 'Choose', semantics: 'Choose for ${i.name} in the shop', onPressed: () => openShop(context, d, item: i.id))
-                else if (sizes.isEmpty)
-                  stepper(things[i.id]!),
-              ],
-            ),
-            if (!choices)
-            for (final z in sizes)
-              Padding(
-                padding: const EdgeInsets.only(left: 12, top: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        [variantWords(z.variant), if (z.priceKobo != null && z.priceKobo != i.priceKobo) naira(z.priceKobo!), ?left(z.fewLeft)].join(' · '),
-                        style: tkText(size: 14, color: z.fewLeft != null ? look.orangeInk : t.text),
-                      ),
-                    ),
-                    stepper(things[z.id]!),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      );
-    }
-
-    // As drawn: what they sell as rows on one card, on the sheet's ground.
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-      children: [
-        if (!s.open && (s.closed ?? '').isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 12), child: Text(s.closed!, style: tkFormNow(t))),
-        TkPanel(inset: 14, children: [for (final i in s.items) item(i)]),
-      ],
+          ? ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              children: [if (_loadError != null) TkWrong(_loadError!) else const TkLoading(label: 'Loading their shop…')],
+            )
+          : _checkoutBody(s),
     );
   }
 
@@ -491,22 +361,21 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
         title: 'Deliver to',
         value: _addressId ?? (_address.text.trim().isEmpty ? null : 'new'),
         choices: [for (final a in _saved) (a.id, a.label, addressLine(a)), ('new', 'Another address', _address.text.trim())],
+        open: true,
       );
       if (v == null || !mounted) return;
       if (v != 'new') return setState(() => (_addressId = v, _chose = true, _error = null));
     }
     if (!mounted) return;
-    final r = await showTkSheet<TypedAddress>(
+    final r = await showTkOpenSheet<TypedAddress>(
       context,
-      (_) => TkAppLook(
-        child: AddressSheet(
-          address: _address.text,
-          landmark: _landmark.text,
-          // Hidden at the most a person keeps.
-          save: _canSave ? _saveIt : null,
-          name: _saveAs.text,
-          savedMax: maxSavedLine,
-        ),
+      (_) => AddressSheet(
+        address: _address.text,
+        landmark: _landmark.text,
+        // Hidden at the most a person keeps.
+        save: _canSave ? _saveIt : null,
+        name: _saveAs.text,
+        savedMax: maxSavedLine,
       ),
     );
     if (r == null || !mounted) return;
@@ -528,28 +397,34 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
       value: _zone,
       choices: [for (final z in s.zones) (z.name, z.name, '')],
       status: {for (final z in s.zones) z.name: checkoutFee(z.feeKobo)},
+      open: true,
     );
     if (v != null && mounted) setState(() => (_zone = v, _error = null));
   }
 
-  Widget _checkoutBody(TkTokens t, MyChatShopResponse s) {
+  Widget _checkoutBody(MyChatShopResponse s) {
     final th = _lines;
     final zone = s.zones.where((z) => z.name == _zone).firstOrNull;
-    final area = s.zones.isEmpty
-        ? null
-        : CheckoutAreaRow(business: d.name, areas: s.zones.length, name: zone?.name, feeKobo: zone?.feeKobo, onTap: _busy ? null : () => _pickZone(s));
     final saved = _savedChosen;
     final typed = _address.text.trim();
     final only = s.pickupPlaces?.length == 1 ? s.pickupPlaces!.single : null;
+    final delivery = _fulfilment == 'delivery';
     return TkFormBody(
       children: [
-        CheckoutLines([for (final e in _bag.entries) ('${e.value} × ${th[e.key]?.name ?? ''}', naira((th[e.key]?.price ?? 0) * e.value))]),
-        // How you get it: the switch when both are offered (the founder's
-        // drawing of 18 December 2026, checkout_look.dart).
+        if (!s.open && (s.closed ?? '').isNotEmpty) TkQuiet(s.closed!),
+        CheckoutLines([
+          for (final e in _bag.entries)
+            (
+              words: '${e.value} × ${th[e.key]?.name ?? ''}',
+              each: 'at ${naira(th[e.key]?.price ?? 0)}',
+              figure: naira((th[e.key]?.price ?? 0) * e.value),
+            ),
+        ]),
+        // How you get it: the switch when both are offered (checkout_look.dart).
         if (s.pickup && s.delivery)
           CheckoutWays(on: _fulfilment, padding: const EdgeInsets.only(top: 2), onPick: _busy ? (_) {} : (v) => setState(() => (_fulfilment = v, _error = null)))
         else if (!s.pickup && !s.delivery)
-          Text('${d.name} will tell you here how you get it.', style: tkFormNow(t)),
+          TkQuiet('${d.name} will tell you here how you get it.'),
         // Two or more pickup points: which one, as rows with a round tick;
         // one: where it is.
         if (_fulfilment == 'pickup' && (_pickupPlaces.isNotEmpty || only != null))
@@ -564,44 +439,38 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
                   onPick: _busy ? null : (id) => setState(() => (_pickupPlace = id, _error = null)),
                 )
               else
-                TkPanel(
-                  children: [
-                    TkListRow(
-                      title: only!.name,
-                      titleLines: 2,
-                      sub: checkoutPlaceLine((id: only.id, name: only.name, address: only.address ?? '', hours: only.hours?.toJson())),
-                      subLines: 3,
-                      icon: 'b-store',
-                      chevron: false,
-                    ),
-                  ],
+                TkListRow(
+                  title: only!.name,
+                  titleLines: 2,
+                  sub: checkoutPlaceLine((id: only.id, name: only.name, address: only.address ?? '', hours: only.hours?.toJson())),
+                  subLines: 3,
+                  icon: 'b-store',
+                  chevron: false,
                 ),
             ],
           ),
-        if (_fulfilment == 'delivery')
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const CheckoutLabel('Deliver to'),
-              // A saved address (§13), or one typed in the address sheet.
-              if (saved == null && typed.isEmpty)
-                TkPanel(children: [CheckoutAddAddress(onTap: _busy ? null : _changeAddress), ?area])
-              else ...[
-                if (saved != null)
-                  CheckoutAddressCard(title: saved.label, sub: addressLine(saved), onChange: _busy ? null : _changeAddress)
-                else
-                  CheckoutAddressCard(
-                    title: typed,
-                    sub: _landmark.text.trim(),
-                    onChange: _busy ? null : _changeAddress,
-                  ),
-                if (area != null) Padding(padding: const EdgeInsets.only(top: 4), child: TkPanel(children: [area])),
-              ],
-            ],
-          ),
-        TkKitField(label: 'Note for them', hint: 'Optional', child: TkTextBox(controller: _note, lines: 2, max: 500)),
-        Text(payWords(s.payment, d.name), style: tkFormNow(t)),
-        if (_error != null) TkErrorBox(_error!),
+        // A saved address (§13), or one typed in the address sheet.
+        if (delivery)
+          if (saved == null && typed.isEmpty)
+            CheckoutAddAddress(onTap: _busy ? null : _changeAddress)
+          else if (saved != null)
+            CheckoutAddressCard(title: saved.label, sub: addressLine(saved), onChange: _busy ? null : _changeAddress)
+          else
+            CheckoutAddressCard(title: typed, sub: _landmark.text.trim(), onChange: _busy ? null : _changeAddress),
+        if (delivery && s.zones.isNotEmpty)
+          CheckoutAreaField(business: d.name, areas: s.zones.length, name: zone?.name, feeKobo: zone?.feeKobo, onTap: _busy ? null : () => _pickZone(s)),
+        TkFormGroup(children: [TkKitField(label: 'Note for them (optional)', child: TkTextBox(controller: _note, lines: 2, max: 500))]),
+        TkQuiet(payWords(s.payment, d.name)),
+        const TkOpenLine(dashed: true),
+        TkFactLines(
+          [
+            // The delivery's fee over the total, once its area is chosen.
+            if (delivery && zone != null) (words: 'Items', note: '', end: naira(_subtotal)),
+            if (delivery && zone != null) (words: 'Delivery to ${zone.name}', note: '', end: checkoutFee(zone.feeKobo)),
+          ],
+          total: naira(_subtotal + _fee),
+        ),
+        if (_error != null) TkWrong(_error!),
       ],
     );
   }
@@ -609,7 +478,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
 
 // --- Your orders with them, and Pay ---
 
-Future<void> showMyOrdersSheet(BuildContext context, MyChatData d, {bool due = false}) => showTkSheet<void>(context, (_) => MyOrdersSheet(d: d, due: due));
+Future<void> showMyOrdersSheet(BuildContext context, MyChatData d, {bool due = false}) => showTkOpenSheet<void>(context, (_) => MyOrdersSheet(d: d, due: due));
 
 /// Opens an order's pay link, in the app's browser tab.
 Future<void> payOrder(BuildContext context, MyChatData d, String reference) async {
@@ -672,52 +541,78 @@ class _MyOrdersSheetState extends State<MyOrdersSheet> {
     if (mounted) _read();
   }
 
+  /// Where one is: what is still to pay, or how far it got, in its colour.
+  (String, Color?) _state(BuildContext context, DoorOrder o) {
+    final look = TkLook.of(context);
+    Color? ink(CardTone tone) => switch (tone) {
+      CardTone.lime => look.accent,
+      CardTone.warn => look.orangeInk,
+      CardTone.danger => look.redInk,
+      _ => null,
+    };
+    if (o.invoice != null) return ('Invoiced as ${o.invoice!.number}', ink(doorTone(o.invoice!.status)));
+    if (o.delivery != null) return (deliveryStatus(o.delivery!.status), ink(doorTone(o.delivery!.status)));
+    return (yourOrderStatus(o.status), ink(doorTone(o.status)));
+  }
+
+  Widget _row(BuildContext context, DoorOrder o) {
+    final t = TkTheme.tokens(context);
+    final (state, ink) = _state(context, o);
+    final pays = o.pay && o.invoice == null;
+    final rest = pays && o.dueKobo < o.totalKobo;
+    return TkListRow(
+      title: o.kind == 'booking' ? (o.serviceName ?? o.summary) : o.summary,
+      titleLines: 3,
+      sub: [
+        o.reference,
+        if (o.startsAt != null) whenLabel(o.startsAt!.toIso8601String()),
+        if (o.delivery != null) o.delivery!.line,
+        // To pay: how far it got beside it, Pay under the amount.
+        if (pays) state,
+      ].join(' · '),
+      subLines: 3,
+      leading: const SizedBox.shrink(),
+      amount: naira(o.totalKobo),
+      // Invoiced: paid through its invoice, opened from here.
+      amountSub: pays ? null : state,
+      amountSubColor: ink ?? t.muted,
+      foot: pays
+          ? Padding(
+              padding: const EdgeInsets.only(bottom: 9),
+              child: Align(
+              alignment: Alignment.centerRight,
+              child: TkInWords(label: rest ? 'Pay the rest, ${naira(o.dueKobo)}' : 'Pay ${naira(o.dueKobo)}', size: 15.5, semantics: 'Pay ${naira(o.dueKobo)} for ${o.reference}', onTap: () => _pay(o)),
+            ),
+            )
+          : null,
+      onTap: o.invoice == null ? null : () => _openInvoiced(o.invoice!),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final name = widget.d.name;
     final orders = _orders?.where((o) => !widget.due || o.pay).toList();
-    return TkAppLook(
-      child: TkSheet(
-        title: widget.due ? 'Pay $name' : 'Your orders with $name',
-        count: orders?.length,
-        body: orders == null
-            ? ListView(children: [if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TkErrorBox(_error!)) else const TkLoading(label: 'Loading your orders…')])
-            : orders.isEmpty
-            ? ListView(
-                children: [
-                  widget.due
-                      ? TkEmpty(icon: 'money', title: 'Nothing to pay', line: 'When something is due on an order with $name, you pay it here.')
-                      : TkEmpty(icon: 'orders', title: 'No orders with $name yet', line: 'Order from their shop or book with the button by the box.'),
-                ],
-              )
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-                children: [
-                  TkSection(
-                    children: [
-                      for (final o in orders)
-                        TkListRow(
-                          title: o.kind == 'booking' ? (o.serviceName ?? o.summary) : o.summary,
-                          sub: [o.reference, if (o.startsAt != null) whenLabel(o.startsAt!.toIso8601String()), if (o.delivery != null) o.delivery!.line].join(' · '),
-                          icon: o.kind == 'booking' ? 'b-calendar' : (o.delivery != null ? 'b-bike' : 'b-box'),
-                          tone: o.pay ? CardTone.warn : null,
-                          amount: naira(o.pay ? o.dueKobo : o.totalKobo) + (o.pay ? ' due' : ''),
-                          // Invoiced: paid through its invoice, opened from here.
-                          status: o.invoice != null
-                              ? 'Invoiced as ${o.invoice!.number}'
-                              : o.delivery != null
-                              ? deliveryStatus(o.delivery!.status)
-                              : yourOrderStatus(o.status),
-                          statusTone: o.invoice != null ? doorTone(o.invoice!.status) : (o.delivery != null ? doorTone(o.delivery!.status) : doorTone(o.status)),
-                          onTap: o.invoice == null ? null : () => _openInvoiced(o.invoice!),
-                          trailing: o.pay && o.invoice == null ? TkSmallButton(label: 'Pay', primary: true, semantics: 'Pay ${naira(o.dueKobo)} for ${o.reference}', onPressed: () => _pay(o)) : null,
-                        ),
-                    ],
-                  ),
-                  Padding(padding: const EdgeInsets.fromLTRB(4, 12, 4, 0), child: Text('Orders you placed here, in this chat.', style: tkHint(t))),
-                ],
-              ),
+    return TkSheet(
+      title: widget.due ? 'Pay $name' : 'Your orders',
+      crumb: widget.due ? null : name,
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 20 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          if (orders == null)
+            if (_error != null) TkWrong(_error!) else const TkLoading(label: 'Loading your orders…')
+          else if (orders.isEmpty)
+            widget.due
+                ? TkEmpty(mark: 'b-money', ring: true, title: 'Nothing to pay', line: 'When something is due on an order with $name, you pay it here.')
+                : TkEmpty(mark: 'b-bag', ring: true, title: 'No orders with $name yet', line: 'Order from their shop or book with the button by the box.')
+          else ...[
+            TkPanel(inset: 12, children: [for (final o in orders) _row(context, o)]),
+            const SizedBox(height: 12),
+            const TkQuiet('Orders you placed here, in this chat.'),
+          ],
+        ],
       ),
     );
   }

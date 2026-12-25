@@ -22,6 +22,7 @@ import 'package:taskiem/chat/pay_sheet.dart';
 import 'package:taskiem/kit/forms.dart' show TkSwitch, TkSwitchRow;
 import 'package:taskiem/kit/kit.dart' show TkField;
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
+import 'package:taskiem/kit/open_money.dart' show showTkOpenSheet;
 import 'package:taskiem/kit/sheet.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -342,13 +343,13 @@ void main() {
     await t.pumpWidget(
       TaskiemApp(
         mode: TkMode.light,
-        home: _Host((c) => showTkSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(b), follow: false))),
+        home: _Host((c) => showTkOpenSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(b), follow: false))),
       ),
     );
     await settle(t);
     expect(find.text('₦50'), findsOneWidget);
-    expect(find.text('Your balance is short'), findsOneWidget);
-    expect(find.text('₦25,000: ₦5,050 short for all 2 people. The first one fits: take some out, or add money first.'), findsOneWidget);
+    expect(find.text('Your balance is short by ₦5,050'), findsOneWidget);
+    expect(find.text('Not enough for all 2 people. The first one fits: take some out, or add money first.'), findsOneWidget);
     await looks(t, 'pay-batch-short');
   });
 

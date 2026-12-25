@@ -637,7 +637,7 @@ void main() {
     await press(t, find.text('Another address'));
     Finder field(String label) => find.ancestor(of: find.text(label), matching: find.byType(TkKitField));
     await typeIn(t, field('Address'), '7 Allen Avenue, Ikeja');
-    await typeIn(t, field('Landmark'), 'Blue gate');
+    await typeIn(t, field('Landmark (optional)'), 'Blue gate');
     await press(t, find.byType(TkSwitch));
     await typeIn(t, field('Name it'), 'Mum');
     await press(t, find.text('Use this address'));

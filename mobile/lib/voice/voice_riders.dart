@@ -15,7 +15,8 @@ import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart' show showTkModal, showTkToast;
-import '../kit/sheet.dart' show TkCta, showTkSheet;
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/sheet.dart' show TkCta;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'voice_command.dart' show VoiceWordsSheet;
@@ -152,7 +153,7 @@ class _VoiceRiderQuestionState extends State<VoiceRiderQuestion> {
   }
 
   Future<void> _typeIt() async {
-    final words = await showTkSheet<String>(context, (_) => VoiceWordsSheet(words: '', title: 'Type it', crumb: widget.command.question, action: 'Answer', label: 'Your answer'));
+    final words = await showTkOpenSheet<String>(context, (_) => VoiceWordsSheet(words: '', type: true, title: 'Type it', crumb: widget.command.question, action: 'Answer', label: 'Your answer'));
     if (words != null && mounted) await _answer({'words': words});
   }
 

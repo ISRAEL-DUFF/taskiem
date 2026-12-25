@@ -24,13 +24,13 @@ import '../app/store.dart' show LocalStore, keepMediaBytes, keptMedia;
 import '../kit/filters.dart';
 import '../kit/kit.dart';
 import '../kit/forms.dart' show TkSwitch;
-import '../kit/mobile.dart' show TkListRow, TkSection, tkPush;
+import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkSection, tkPush;
 import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine;
-import '../kit/open_money.dart' show TkGoes;
+import '../kit/open_money.dart' show TkGoes, showTkOpenSheet, tkOnLine;
 import '../kit/open_settings.dart' show TkMiddleWords;
 import '../kit/modal.dart';
 import '../kit/round_actions.dart';
-import '../kit/sheet.dart' show TkCta, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -2010,67 +2010,36 @@ class _OneCardState extends State<_OneCard> {
 /// The categories it is found by in Explore: pick one or two. A business
 /// already findable with none is asked to.
 class CategoryPicker extends StatelessWidget {
-  const CategoryPicker({super.key, required this.chosen, required this.asked, this.onChanged});
+  const CategoryPicker({super.key, required this.chosen, required this.asked, this.onChanged, this.alone = false});
+
+  /// The sheet's own title asks it: no label over the chips, why under the
+  /// title.
+  final bool alone;
   final List<String> chosen;
   final bool asked;
   final ValueChanged<List<String>>? onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('What you sell', style: tkText(size: 13, weight: 600, color: t.text)),
-        Text(
-          asked ? 'Pick one or two, so businesses looking for them find you.' : 'One or two. Businesses find you by them in Explore.',
-          style: tkText(size: 12.5, color: asked ? t.text : t.muted),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final MapEntry(:key, :value) in exploreCategoryNames.entries)
-              Builder(
-                builder: (context) {
-                  final on = chosen.contains(key);
-                  final full = !on && chosen.length >= 2;
-                  final tap = onChanged == null || full ? null : () => onChanged!(on ? chosen.where((k) => k != key).toList() : [...chosen, key]);
-                  return Semantics(
-                    button: true,
-                    selected: on,
-                    enabled: tap != null,
-                    label: value,
-                    excludeSemantics: true,
-                    onTap: tap,
-                    child: TkPress(
-                      onTap: tap,
-                      child: Opacity(
-                        opacity: full ? 0.45 : 1,
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 40),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: on ? (dark ? t.brandDark : t.brand) : t.panel,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: on ? const Color(0x00000000) : t.border),
-                          ),
-                          child: Text(value, style: tkText(size: 13.5, weight: 600, color: on ? (dark ? t.brandDarkText : t.brandDark) : t.text)),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-}
+  Widget build(BuildContext context) => alone ? _chips() : TkKitField(
+    label: 'What you sell',
+    field: false,
+    hint: asked ? 'Pick one or two, so businesses looking for them find you.' : 'One or two. Businesses find you by them in Explore.',
+    child: _chips(),
+  );
 
+  Widget _chips() => TkChoiceChips<String>(
+      label: 'What you sell',
+      struck: false,
+      chips: [for (final MapEntry(:key, :value) in exploreCategoryNames.entries) (key, value)],
+      on: '',
+      ons: chosen.toSet(),
+      off: {
+        for (final k in exploreCategoryNames.keys)
+          if (onChanged == null) k: '' else if (!chosen.contains(k) && chosen.length >= 2) k: 'Two are chosen already',
+      },
+      onPick: (k) => onChanged?.call(chosen.contains(k) ? chosen.where((x) => x != k).toList() : [...chosen, k]),
+    );
+}
 
 /// A business just made findable with no category: asked what it sells, so
 /// the chips find it (E-S6). Nothing is asked when it has some, or the
@@ -2083,7 +2052,7 @@ Future<void> askCategories(BuildContext context, Transport t) async {
     return;
   }
   if (((p['categories'] as List?) ?? const []).isNotEmpty || !context.mounted) return;
-  await showTkModal<void>(context, title: 'What do you sell?', builder: (context) => _AskCategories(transport: t, profile: p));
+  await showTkOpenSheet<void>(context, (_) => _AskCategories(transport: t, profile: p));
 }
 
 class _AskCategories extends StatefulWidget {
@@ -2131,21 +2100,15 @@ class _AskCategoriesState extends State<_AskCategories> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      CategoryPicker(chosen: _cats, asked: true, onChanged: _busy ? null : (v) => setState(() => _cats = v)),
-      if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: TkErrorBox(_error!)),
-      const SizedBox(height: 16),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          TkPlainButton(label: 'Not now', onTap: _busy ? null : () => Navigator.of(context).pop()),
-          const SizedBox(width: 8),
-          TkPlainButton(label: 'Save', primary: true, onTap: _busy || _cats.isEmpty ? null : _save),
-        ],
-      ),
-    ],
+  Widget build(BuildContext context) => TkFormSheet(
+    fit: true,
+    title: 'What do you sell?',
+    sub: 'Pick one or two, so businesses looking for them find you.',
+    wrong: _error,
+    action: _busy ? 'Saving…' : 'Save',
+    onAction: _busy || _cats.isEmpty ? null : _save,
+    second: 'Not now',
+    onSecond: _busy ? null : () => Navigator.of(context).pop(),
+    children: [tkOnLine(CategoryPicker(chosen: _cats, asked: true, alone: true, onChanged: _busy ? null : (v) => setState(() => _cats = v)))],
   );
 }

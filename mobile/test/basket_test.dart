@@ -295,7 +295,7 @@ void main() {
       await press(t, find.text('Add your delivery address'));
       Finder box(String label) => find.descendant(of: find.ancestor(of: find.text(label), matching: find.byType(TkKitField)), matching: find.byType(EditableText));
       await t.enterText(box('Address'), '7 Allen Avenue, Ikeja');
-      await t.enterText(box('Landmark'), 'Blue gate');
+      await t.enterText(box('Landmark (optional)'), 'Blue gate');
       await settle(t);
       await press(t, find.text('Use this address'));
       expect(find.text('7 Allen Avenue, Ikeja'), findsOneWidget);

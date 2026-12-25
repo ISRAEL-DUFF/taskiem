@@ -18,9 +18,9 @@ import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/icon.dart' show TkIcon;
-import '../kit/kit.dart' show TkAppLook, TkPress;
+import '../kit/kit.dart' show TkPress;
 import '../kit/modal.dart' show showTkToast;
-import '../kit/sheet.dart' show showTkSheet;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/tap_area.dart' show TapArea;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -192,12 +192,7 @@ Future<void> openPayList(BuildContext context, Auth auth, {bool follow = true}) 
     showTkToast(context, 'Your list is empty: add someone from a message.');
     return;
   }
-  await showTkSheet<PaymentBatch>(
-    context,
-    (_) => TkAppLook(
-      child: PayManySheet(auth: auth, kind: 'messages', title: 'From messages', collected: c, follow: follow),
-    ),
-  );
+  await showTkOpenSheet<PaymentBatch>(context, (_) => PayManySheet(auth: auth, kind: 'messages', title: 'From messages', collected: c, follow: follow));
   await list.refresh();
 }
 
@@ -215,12 +210,7 @@ Future<void> openListBatch(BuildContext context, Auth auth, {bool follow = true}
     return;
   }
   if (!context.mounted) return;
-  await showTkSheet<PaymentBatch>(
-    context,
-    (_) => TkAppLook(
-      child: BatchSheet(auth: auth, batch: b, follow: follow),
-    ),
-  );
+  await showTkOpenSheet<PaymentBatch>(context, (_) => BatchSheet(auth: auth, batch: b, follow: follow));
   await list.refresh();
 }
 
