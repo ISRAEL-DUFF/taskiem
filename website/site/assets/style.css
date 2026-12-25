@@ -165,6 +165,10 @@ button{font:inherit}
 .phone[data-skin="wa"] .compose{background:#f0f2f5} .phone[data-skin="wa"] .compose i{background:#00a884}
 .phone[data-skin="tg"] .compose{background:#fff} .phone[data-skin="tg"] .compose i{background:#517da2}
 
+/* What plays inside a phone never moves the page: a phone's browser holds its place by whatever is on the screen,
+   and messages coming and going there cancelled the reader's swipe and pulled the page back. */
+.phone,.phone *{overflow-anchor:none}
+
 /* chips that fly out of the phone */
 .chips{position:absolute;inset:0;z-index:3;pointer-events:none}
 .chip{position:absolute;top:var(--y);display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:14px;background:var(--lime);color:var(--pine);font-weight:800;font-size:14px;box-shadow:0 18px 30px -16px rgba(0,0,0,.6);white-space:nowrap;opacity:0;transform:translate(var(--fx,0),var(--fy,0)) scale(.3)}
