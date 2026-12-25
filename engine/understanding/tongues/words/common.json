@@ -1,0 +1,691 @@
+{
+  "language": "common",
+  "reviewed": false,
+  "reviewers": [],
+  "status": "English and loan words said in all three.",
+  "numbers": {
+    "words": {
+      "one": 1,
+      "two": 2,
+      "three": 3,
+      "four": 4,
+      "five": 5,
+      "six": 6,
+      "seven": 7,
+      "eight": 8,
+      "nine": 9,
+      "ten": 10,
+      "eleven": 11,
+      "twelve": 12
+    },
+    "parts": {
+      "naira": [
+        "naira"
+      ]
+    }
+  },
+  "units": {
+    "keg": [
+      "keg",
+      "kegs",
+      "jerrycan"
+    ],
+    "bucket": [
+      "bucket",
+      "buckets"
+    ],
+    "yard": [
+      "yard",
+      "yards"
+    ],
+    "sachet": [
+      "sachet",
+      "sachets"
+    ],
+    "roll": [
+      "roll",
+      "rolls"
+    ],
+    "loaf": [
+      "loaf",
+      "loaves"
+    ],
+    "litre": [
+      "litre",
+      "litres",
+      "liter",
+      "liters"
+    ],
+    "bag": [
+      "bag",
+      "bags"
+    ],
+    "carton": [
+      "carton",
+      "cartons"
+    ],
+    "mudu": [
+      "mudu",
+      "mudus"
+    ],
+    "crate": [
+      "crate",
+      "crates"
+    ],
+    "bottle": [
+      "bottle",
+      "bottles"
+    ],
+    "pack": [
+      "pack",
+      "packs",
+      "packet",
+      "packets"
+    ],
+    "dozen": [
+      "dozen",
+      "dozens"
+    ],
+    "kilo": [
+      "kilo",
+      "kilos",
+      "kg"
+    ],
+    "tin": [
+      "tin",
+      "tins"
+    ],
+    "cup": [
+      "cup",
+      "cups"
+    ],
+    "custard": [
+      "custard"
+    ]
+  },
+  "things": {
+    "maggi": [
+      "maggi"
+    ],
+    "omo": [
+      "omo"
+    ],
+    "coke": [
+      "coke"
+    ],
+    "fanta": [
+      "fanta"
+    ],
+    "milo": [
+      "milo"
+    ],
+    "battery": [
+      "battery"
+    ],
+    "charger": [
+      "charger"
+    ],
+    "biscuit": [
+      "biscuit"
+    ],
+    "ankara": [
+      "ankara"
+    ],
+    "cloth": [
+      "cloth"
+    ],
+    "security": [
+      "security"
+    ],
+    "waste": [
+      "waste"
+    ],
+    "broom": [
+      "broom"
+    ],
+    "biro": [
+      "biro"
+    ],
+    "receipt": [
+      "receipt"
+    ],
+    "permit": [
+      "permit"
+    ],
+    "association": [
+      "association"
+    ],
+    "toll": [
+      "toll"
+    ],
+    "oil": [
+      "oil"
+    ],
+    "onions": [
+      "onions"
+    ],
+    "pepper": [
+      "pepper"
+    ],
+    "candle": [
+      "candle"
+    ],
+    "matches": [
+      "matches"
+    ],
+    "torch": [
+      "torch"
+    ],
+    "shelf": [
+      "shelf"
+    ],
+    "chin chin": [
+      "chin chin"
+    ],
+    "plates": [
+      "plates"
+    ],
+    "spoons": [
+      "spoons"
+    ],
+    "token": [
+      "token"
+    ],
+    "light token": [
+      "light token"
+    ],
+    "lunch": [
+      "lunch"
+    ],
+    "tea": [
+      "tea"
+    ],
+    "beer": [
+      "beer"
+    ],
+    "cellotape": [
+      "cellotape"
+    ],
+    "fan": [
+      "fan"
+    ],
+    "phone": [
+      "phone"
+    ],
+    "rice": [
+      "rice"
+    ],
+    "garri": [
+      "garri",
+      "gari",
+      "gaari"
+    ],
+    "indomie": [
+      "indomie",
+      "indomi",
+      "noodles"
+    ],
+    "beans": [
+      "beans"
+    ],
+    "fuel": [
+      "fuel",
+      "petrol"
+    ],
+    "diesel": [
+      "diesel"
+    ],
+    "transport": [
+      "transport"
+    ],
+    "light bill": [
+      "nepa",
+      "nepa bill",
+      "light bill",
+      "phcn"
+    ],
+    "rent": [
+      "rent"
+    ],
+    "generator": [
+      "generator",
+      "gen"
+    ],
+    "freezer": [
+      "freezer",
+      "fridge"
+    ],
+    "nylon": [
+      "nylon"
+    ],
+    "data": [
+      "data"
+    ],
+    "airtime": [
+      "airtime",
+      "recharge card"
+    ],
+    "bread": [
+      "bread"
+    ],
+    "sugar": [
+      "sugar"
+    ],
+    "milk": [
+      "milk"
+    ],
+    "soap": [
+      "soap",
+      "detergent"
+    ],
+    "spaghetti": [
+      "spaghetti"
+    ],
+    "macaroni": [
+      "macaroni"
+    ],
+    "malt": [
+      "malt"
+    ],
+    "soft drink": [
+      "minerals",
+      "mineral"
+    ],
+    "groundnut oil": [
+      "groundnut oil",
+      "vegetable oil"
+    ],
+    "palm oil": [
+      "palm oil"
+    ],
+    "semovita": [
+      "semovita",
+      "semo"
+    ],
+    "flour": [
+      "flour"
+    ],
+    "cement": [
+      "cement"
+    ],
+    "eggs": [
+      "eggs",
+      "egg"
+    ],
+    "water": [
+      "pure water",
+      "water"
+    ],
+    "tomato": [
+      "tomato",
+      "tomatoes"
+    ],
+    "wood": [
+      "firewood",
+      "charcoal"
+    ],
+    "repair": [
+      "repair",
+      "repairs"
+    ],
+    "salary": [
+      "salary",
+      "wages"
+    ],
+    "tax": [
+      "tax",
+      "levy"
+    ],
+    "internet": [
+      "internet",
+      "subscription",
+      "sub"
+    ],
+    "landlord": [
+      "landlord"
+    ],
+    "mechanic": [
+      "mechanic"
+    ],
+    "goods": [
+      "goods"
+    ]
+  },
+  "words": {
+    "cash": [
+      "cash"
+    ],
+    "transfer": [
+      "opay",
+      "palmpay",
+      "moniepoint",
+      "alert",
+      "transfer",
+      "bank transfer"
+    ],
+    "pos": [
+      "pos"
+    ],
+    "credit": [
+      "credit",
+      "on credit"
+    ],
+    "naira": [
+      "naira"
+    ],
+    "someone": [
+      "customer",
+      "customers",
+      "one customer"
+    ],
+    "fees": [
+      "school fees"
+    ],
+    "each": [
+      "each"
+    ],
+    "in_all": [
+      "total"
+    ],
+    "filler": [
+      "account",
+      "shelf na",
+      "please",
+      "shop",
+      "store"
+    ],
+    "day": [
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday",
+      "saturday",
+      "sunday",
+      "last week",
+      "last month"
+    ]
+  },
+  "english": [
+    "a",
+    "abeg",
+    "about",
+    "after",
+    "again",
+    "all",
+    "also",
+    "am",
+    "an",
+    "and",
+    "any",
+    "anybody",
+    "are",
+    "as",
+    "ask",
+    "at",
+    "away",
+    "back",
+    "bad",
+    "bag",
+    "bags",
+    "balance",
+    "ban",
+    "bar",
+    "be",
+    "because",
+    "been",
+    "before",
+    "big",
+    "bill",
+    "bin",
+    "book",
+    "bought",
+    "boy",
+    "bring",
+    "but",
+    "buy",
+    "by",
+    "call",
+    "came",
+    "can",
+    "cancel",
+    "cash",
+    "check",
+    "children",
+    "class",
+    "close",
+    "come",
+    "cost",
+    "could",
+    "cup",
+    "cups",
+    "customer",
+    "customers",
+    "daddy",
+    "dan",
+    "day",
+    "dem",
+    "den",
+    "dey",
+    "did",
+    "din",
+    "do",
+    "does",
+    "don",
+    "done",
+    "down",
+    "each",
+    "em",
+    "enter",
+    "even",
+    "every",
+    "everybody",
+    "everyone",
+    "everything",
+    "exam",
+    "father",
+    "fees",
+    "few",
+    "find",
+    "finish",
+    "first",
+    "fit",
+    "food",
+    "for",
+    "from",
+    "full",
+    "fun",
+    "gave",
+    "get",
+    "girl",
+    "give",
+    "go",
+    "goods",
+    "got",
+    "gun",
+    "had",
+    "half",
+    "has",
+    "have",
+    "he",
+    "hello",
+    "help",
+    "her",
+    "here",
+    "him",
+    "his",
+    "hold",
+    "how",
+    "i",
+    "if",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "just",
+    "keep",
+    "know",
+    "last",
+    "left",
+    "let",
+    "list",
+    "look",
+    "lost",
+    "made",
+    "mai",
+    "make",
+    "man",
+    "many",
+    "market",
+    "me",
+    "mean",
+    "meet",
+    "men",
+    "money",
+    "month",
+    "more",
+    "morning",
+    "mother",
+    "much",
+    "mum",
+    "mummy",
+    "my",
+    "na",
+    "name",
+    "names",
+    "never",
+    "new",
+    "next",
+    "no",
+    "nobody",
+    "not",
+    "nothing",
+    "now",
+    "of",
+    "off",
+    "oga",
+    "on",
+    "one",
+    "only",
+    "open",
+    "or",
+    "order",
+    "other",
+    "our",
+    "out",
+    "over",
+    "owe",
+    "owes",
+    "owing",
+    "oya",
+    "paid",
+    "parent",
+    "parents",
+    "part",
+    "pay",
+    "people",
+    "person",
+    "pin",
+    "play",
+    "please",
+    "price",
+    "put",
+    "ran",
+    "read",
+    "received",
+    "record",
+    "remind",
+    "rice",
+    "san",
+    "say",
+    "school",
+    "see",
+    "sef",
+    "sell",
+    "send",
+    "sent",
+    "sha",
+    "she",
+    "shop",
+    "show",
+    "small",
+    "so",
+    "sold",
+    "some",
+    "somebody",
+    "something",
+    "son",
+    "soon",
+    "spend",
+    "spent",
+    "stock",
+    "student",
+    "students",
+    "sun",
+    "take",
+    "tan",
+    "tell",
+    "ten",
+    "than",
+    "thank",
+    "that",
+    "the",
+    "their",
+    "them",
+    "then",
+    "there",
+    "these",
+    "they",
+    "thing",
+    "things",
+    "this",
+    "those",
+    "time",
+    "tin",
+    "to",
+    "today",
+    "tomorrow",
+    "took",
+    "total",
+    "two",
+    "una",
+    "up",
+    "us",
+    "use",
+    "used",
+    "very",
+    "wahala",
+    "wan",
+    "want",
+    "wants",
+    "was",
+    "we",
+    "week",
+    "well",
+    "were",
+    "wetin",
+    "wey",
+    "what",
+    "when",
+    "where",
+    "which",
+    "who",
+    "whose",
+    "why",
+    "will",
+    "wit",
+    "with",
+    "woman",
+    "won",
+    "work",
+    "would",
+    "write",
+    "year",
+    "yes",
+    "yesterday",
+    "yet",
+    "you",
+    "your"
+  ]
+}

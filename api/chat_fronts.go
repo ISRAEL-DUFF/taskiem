@@ -84,7 +84,7 @@ func (s *Server) waFrontCommand(ctx context.Context, c *chat, text, cmd string) 
 	case turnOnForCmd.MatchString(text):
 		m := turnOnForCmd.FindStringSubmatch(text)
 		do = func() error { return s.waFrontTurnOn(ctx, c, m[1], m[2]) }
-	case s.Orders != nil && (strings.HasPrefix(cmd, "orders ") || strings.HasPrefix(cmd, "my orders ")):
+	case s.Orders != nil && !ordersOfCmd.MatchString(cmd) && (strings.HasPrefix(cmd, "orders ") || strings.HasPrefix(cmd, "my orders ")):
 		do = func() error { return s.waShopOrdersOn(ctx, c, ordersOnCmd.FindStringSubmatch(text)[1]) }
 	case s.Orders != nil && checkInCmd.MatchString(text):
 		do = func() error { return s.waCheckIn(ctx, c, checkInCmd.FindStringSubmatch(text)[1]) }

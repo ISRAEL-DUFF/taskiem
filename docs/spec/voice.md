@@ -799,8 +799,8 @@ Then (5 December 2026, the rest of V1; migration 01190,
   entered is reversed by a new entry (the log stays append-only); a debt
   or an invoice not yet sent is voided; a payment of debts is taken off
   the debts it paid, then reversed; a stock change is put back by an
-  adjustment. A record once paid against, matched, sent or changed since
-  is changed where it is kept, not undone. The phone and the web show
+  adjustment. A record once paid against, matched, sent, counted
+  after or changed since is changed where it is kept, not undone. The phone and the web show
   *Undo this sale* (and so on) in red words, asked first.
 - **Held messages (D12)**: an invoice said by voice is **made at once** and
   only its sending waits (*Made, waiting to be sent*); Send sends it, Don't
@@ -2539,12 +2539,14 @@ it up by ("Next time, say “send 3k to Bayo”."), saved in a tap
 (`voice.save_as`): only to who may manage saved things, and not when it is
 saved already. A number already saved is paid as that saved account.
 
-**The model reads before a note is kept.** Words no command was read in were
-kept as a note at once. Now the model (where the plan and the business have
-it) reads them first, the numbers masked as in the chat: something to do is
-done as if typed in the chat, with its tap or PIN; talk, a doubt, or no
-answer stays a note. Words that start as a note ("note that …") and forwarded
-ones are never sent to it for this.
+**The model reads before a note is kept.** Words with a number to pay or buy
+for (an account, a phone, a meter) that no command was read in are read first
+by the chat's model, where the plan and the business have it, the numbers
+masked as in the chat: something to do is done as if typed in the chat, with
+its tap or PIN; talk, a doubt, or no answer stays a note. Words with no such
+number go to voice's own reader ([§48](#48-the-ai-reader-as-built-vt9)), so
+the model is asked once. Words that start as a note ("note that …") and
+forwarded ones are never sent to it for this.
 
 **Who.** Only an owner pays an account number; staff pay saved accounts.
 
@@ -2554,3 +2556,377 @@ structure for the chat and voice), `voiceMeansCommand` in
 `api/voice_commands.go`; phone `voice/voice_pay_ask.dart`; web
 `pages/VoicePayAsk.tsx`. Tests: `api/pay_ask_test.go`,
 `mobile/test/voice_pay_test.dart`, `web/e2e/voice-pay.spec.ts`.
+
+## 40. What was said, before it is recorded, as built (VT1)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md) and a hearing test (§5 VT10 there). A wrong record is worse than a question. The rules are in `api/voice_said.go`.
+
+- **Read as people type it.** A speech service ends sentences with a full stop, writes "four mudu", "15000" and "₤5,000". These are read as "4 mudu", "15,000" and "₦5,000", with no full stop. Of two bare figures ("4500 on diesel for 3 generators") neither is made money: it still waits (§37, VF9). What is kept and shown stays as it was heard. $, £ and € wait for a Yes, since they may be naira heard wrong or may not.
+- **It must have happened.** A plan ("I will sell", "I wan sell", "I for sell"), a condition ("if I sell"), a near miss ("almost sold") or a no ("couldn't sell") is never recorded. It is kept as a note that says so. Only the record's own verb counts: "sold 2 bags, Bisi will pay tomorrow" is a sale. A plan carries over "and" ("I will sell 2 bags and spend 5,000"), but "…and I spent 5,000" is recorded.
+- **What the business owes** ("we owe Bisi 40,000") is never Bisi's debt. Said, it is a note that says it is not in the books; typed, the chat says the same.
+- **Money that came from someone** ("received 50,000 from Bisi") is money, for what they owe, and waits for a Yes; "cash, or transfer?" is asked when not said. A small bare figure with no "naira" ("received 100 from Dangote") is still read as goods.
+- **A total far from the usual price** (under a fifth of it, or over five times) waits. When a figure fits better it is offered: "₦45, or ₦45,000?", a tap each. For several of one thing, the price of one is offered ("6 bags for 45,000": ₦270,000). A discount is not questioned.
+- **The day.** "Yesterday", "on Monday", "3 days ago" put a sale, money spent and cash under that day, and the line says which. Other records, and times that name no day ("last week"), ask first, as they would go under today. The day is kept through an answer.
+- **"Each"** is the price of one, typed or said: "2 bags at 45k each" is ₦90,000.
+- **A small price is kept.** "I sold 1 bag of rice for 45 cash", typed or said, is never recorded at the list price instead. With no "for" ("1 iphone 13 cash") the amount is asked.
+- **Who a sale on credit is to** is asked when the name is no customer's own, not in the book, only close to one, or shared by several: "Who is BC?", the closest names and *Someone new*, as for a debt. An odd price is asked first. Typed, the sale is read back with who owes, as before.
+- **A story before a sale** ("I went to the bank and sold 2 bags") adds nothing to it. A sale naming something that is no thing ("90,000 cash, not 80") waits.
+
+**Not yet:** in Yoruba, Hausa and Igbo voice records nothing at once; what it was read as is shown and waits for a Yes ([§51](#51-yoruba-hausa-and-igbo-as-built-vt12)). Money the business owes cannot be kept (D2).
+
+## 41. Nothing lost, as built (VT2)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md).
+
+- **The chat's commands are tried before words become a note** (`api/voice_typed.go`). "Close shop", "my tasks", "approvals", "stock", "hours mon-sat 8-6" do said what they do typed, read by the menus' own patterns, so a command the menus gain is read too. So are a topic alone ("suppliers"), "who is in", "sales today" and "my plan". "Sign in" is not taken by voice: its link is a key.
+- **A command that acts typed with no question waits for a tap when said** (`api/chat_said.go`): offering an order to a rider, taking it back, confirming a rider's fee, adding a rider, sending an order to a supplier or a message to a linked business, a price to a customer, follow-ups and fronts on or off, checking in, clocking in or out, publishing an automation, signing out everywhere. It holds whichever way the command is reached, the model's reading too. Before this, "order TK-A1B2C3 to Musa" said was offered at once. After the tap the line is what the chat says it did, or why it did not. **A new command that acts with no question must be added there.**
+- **What is asked for is never kept as if it were done.** Words that start with something to do ("renew my DStv", "undo that") are never a note or *Kept, nothing to do*. When nothing reads them, voice says it cannot do that yet or heard it wrong, and asks. "Undo that" was answered with where Undo is; it now undoes (§43).
+- **What cannot be told yet is said, with the nearest thing that can** (`wa.cannot.*`), typed too: profit, VAT and tax; who visited the page.
+- **"How much…" looks for a product only when it may be one.** "How much money came in" is no longer "Nothing in your catalogue is called money came in".
+- **Approvals asked for by voice** go to the person's Taskiem chat, where they can be pressed. Before, this failed when something was waiting.
+- **"Received 50,000 from Bisi"** is money in a shop that keeps suppliers too (VT1 had missed that one).
+- **The sentences are a test that stays**: [evals/voice](../../evals/voice/README.md).
+
+**Not yet:** a record said in words not read was still kept as a note: see §42.
+
+## 42. The everyday sentences, as built (VT3)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). Said or typed, English or Pidgin. No AI is used. The two readers make the chat's own command from what was said, so what follows (the price check, Undo, who may see it) is the same as before.
+
+- **A whole sentence of a known shape** (`api/chat_everyday.go`) ends as its command does: "I buy fuel 5k", "I paid the electrician 15k", "I took 200,000 to the bank", "Bisi has paid everything, cash". Shapes that could be only talk ("transport 2,000", "indomie don finish") wait for a Yes.
+- **A sentence read by its parts** (`api/chat_everyday_loose.go`): who, what, how many, how much, how it was paid, in any order ("Na transfer Blessing use buy am, two carton Indomie, 18k"). It is a guess, so **it is always shown first**; an invoice is made as a draft and waits for Send. By voice it is tried when nothing else read the words, or when what read them made another kind of record than they say. Typed, it comes last, after every command, the understanding engine and the model. What is counted stays in the unit said: "2 dozen eggs" is never 2 crates.
+- **What is refused.** A plan, a wish, a price, a rule, a dream, what another person paid or bought, a return, two people paying, two amounts. A word that makes it unsure stops the reader; a new shape must keep `TestEverydayParts`'s refused list passing.
+- **Part paid.** "Bisi bought 2 bags, she paid 50k and will pay the balance on Friday" is a credit sale with ₦50,000 cash in. Undo takes back the payment, then the sale; once more is paid it can no longer be undone as one. **A part paid by transfer is not taken off** until it is seen in the account, and the question says so. The day the rest will be paid is not the day of the sale.
+- **Figures said short.** "One thousand five" is ₦1,500 and "for nine five" is ₦9,500, always shown first.
+- **Questions answered** (`api/chat_everyday_answers.go`): what sold and how many, best sellers, who sold what (the sales each person recorded; never the whole shop's as though theirs), what came in and how, who paid, what was spent on one thing, cash for the till, my statement; for today, yesterday, this week or this month. Each needs the right to see it. "My balance" with no wallet says it cannot see a bank's balance.
+- **"Remind everyone who owes me"** shows how many, how much and who, and names those with no phone or email. Yes sends each what they owe, once, 50 at most.
+- **"My" phone, meter or smartcard.** The person's own number is used when known. A meter or smartcard number is asked for, and the answer is put with what was said. Paying still needs the PIN.
+- **One thing told in pieces** stays one; two expenses in one breath are two.
+
+**Not yet:** about half of what people say in their own way (23 of the 50 unseen) is not read: it asks, or is kept as a note. VT9 is to read those with AI, always shown first. Taking back or changing the last record by voice: see §43.
+
+## 43. "No, it was 3", as built (VT4)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). The words are read in `api/voice_fix.go`, what they do is in `api/voice_follow.go`. No AI is used. Voice only: typed in the chat, these words are read as before.
+
+- **What is remembered.** The last things this person said in this business that made a record, or wait to, for ten minutes from when it was said or last changed. Never another person's, another business's or a forwarded recording's. Past that, voice says so and points to the voice list, where Undo has no such limit.
+- **"Undo that", "cancel that sale", "delete the last one", "undo both".** Shown first (*Undo "2 bags Rice, ₦90,000 in cash"?*) and done on the tap, or on "yes" said. A kind said ("that sale", "that debt") finds the last of that kind. The tap undoes the record shown, whatever was said since. Said of something still waiting, it is left as it was.
+- **"No, it was 3", "change that to 6,000", "it was transfer, not cash", "it was on credit to Bisi".** The question shows before and after. On the tap the old record is undone and the new one made, and its line ends *Before: 2 bags Rice, ₦90,000 in cash*. When the number of things changes, the total said is kept and the total at the same price each is offered beside it. The day it was put under and a part already paid are kept. A change to a change that still waits is of the same record. An invoice made and not sent is voided and made again, and still waits for Send.
+- **If the new one is not made** after the old one was undone (a question still to answer, a right taken away), the question says the old one was undone and the new one is not recorded yet. *Continue in chat* is not offered for a change, as the old record would stay.
+- **"Same for Indomie, 2 cartons"** makes the last record again for something else, shown first. When a number of things or a product is said it follows the last sale or stock change, not the last expense.
+- **"What did I just record?"** tells the last two, and how many still wait.
+- **Which one.** When several things were said in one recording, a change goes to the one it fits; when it fits more than one, or for "undo that", which is asked (`ask: follow`).
+- **Never undone this way**, with why and the page: a message or invoice sent, a payment sent or waiting for approval, a debt paid on since, money matched since, and stock counted since. The Undo button now refuses the last one too.
+- **Rights.** Both who said it and who taps must have the right to undo that kind of record. Each undo is audited as `voice.undo`.
+- A count of one thing said by voice can now be undone. Before, it kept no link to what it changed.
+
+**Not yet:** a price changed, a product added and a count of several things have no undo by voice: it says so. The words are read in English and Pidgin only (VT12).
+
+## 44. Orders, riders and bookings by name, as built (VT5)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. `api/chat_named.go` reads the sentence, `api/chat_named_find.go` finds which one is meant, and the sentence goes on as the chat's own command with its number. The steps that had no words in chat before are in `api/chat_order_steps.go`. It works typed in the chat too.
+
+- **How one is found.** By the customer's name, by what was ordered ("the fried yam order"), by "the last" or "the new one", by its number. An order that the step fits comes before one it does not: "accept the new order" is one still waiting to be accepted.
+- **Never guessed.** When two fit, voice asks which, five at most, each with whose it is and what was ordered. A customer's name is masked ("C•••"), as in every list of orders in chat, but for the words of it the person said. A name that is only like a customer's ("Chidu" for Chidi) is asked about, though there is only one. When none fits, voice says so and offers the open ones; a name said in answer takes the place of the one not found.
+- **Yes is to the one shown.** What was found is kept with the command (`voiceSaid.found`). If another order comes in, or this one moves on, before the tap, the tap is still for the one on the card, and voice says why when it can no longer be done.
+- **Orders:** the open ones, how many in a day, week or month, one order, ready, delivered, paid (cash or transfer is a tap when it was not said), refund, accept, decline, cancel. Cancelling an order that is not accepted yet declines it.
+- **Riders:** who is free, where one is and what is with them, add one (the phone number is asked for when not said), give an order, take it back, "Musa has collected the order", today's deliveries, offer every order.
+- **Told by the business for its rider.** Picked up and delivered are the rider's own steps, taken for them: the customer is told the same, and it is audited as `dispatch.told_by_business`. An order the rider has not collected, or one paid on delivery and not marked paid, is not marked delivered: voice says why.
+- **Bookings:** a day's or the week's, move (the day or the time not said stays as it was), cancel, a day off, and a customer who did not come, up to three days after.
+- **A booking made for a customer** is not something Taskiem does (plan decision D6). Voice says so and gives the page's link.
+- **Nothing is done and no customer is told before the tap.** "Ready" on an order for delivery sends its customer nothing, and the question now says so; before, it said a text would go.
+- **Rights** are those of the command. A person who works at some places finds only their orders by name, and is not told that others exist.
+- **Typed, a step that acts at once is asked first** when said in one's own words ("give Bola's order to Musa"). The exact command (`order TK-A1B2C3 to Musa`) still acts at once. **A forwarded message is never read this way**; that now holds for the everyday sentences of §42 too.
+
+**Not yet:** a booking made for a customer (D6). An order is found among the 200 newest open ones. The words are read in English and Pidgin only (VT12).
+
+## 45. Products, the shop page, suppliers and linked businesses, as built (VT6)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. `api/chat_shop_said.go` reads the sentence and `api/chat_shop_find.go` checks it against the products, the page, the suppliers and the links there are. The sentence goes on as the chat's own command, as in §44, and works typed in the chat too.
+
+- **Every change to the shop asks first**, with what will change: "increase rice by 2,000" shows the old price and the new one. The new price is worked out when it is said and is the one the tap sets.
+- **Products:** add, a price, up or down by an amount or a percent, hide, show, add a service, and "my prices". What was not said (the price, how long a service takes) is asked. A product already there is never added twice: its price is offered to be changed. A price that would come to nothing or less is not taken: voice asks what it should be. When two products fit, voice asks which, each with its old and new price.
+- **The shop page:** see it, its link, its hours, close it, open it, turn another page on or off by its name. "We open 10 to 4 on Tuesdays" changes Tuesday only; the typed command `hours tue 10-4` still sets the whole week, as before.
+- **"Close till Monday"** closes the shop and opens it again by itself on that day, and the page says until when. A day that can't be read is asked for. A salon or other business that takes bookings and is "closed today" takes a day off, as before.
+- **Suppliers:** list, add, order, what came, pay, where an order is to go, and what is owed. "What do I owe" adds up linked suppliers' bills and goods received from other suppliers and not paid for. "This week" counts only bills due by Sunday, and shows the rest under it.
+- **"I paid Dangote 200,000"** is taken off what is owed to Dangote when there is something to pay; otherwise it is money spent, as before. Cash or transfer is a tap when it was not said.
+- **"Dangote delivered 20 bags of rice"** is counted against their order on its way when there is one; otherwise it is goods bought, as before.
+- **"Pay Dangote's bill"** shows the bill, the account and the page to pay it on. No money moves. When there are two bills, voice asks which.
+- **Linked businesses:** a message is shown and waits for Send. An order from one, of one thing or several, is drafted from its price list and waits for the tap. It must be among the suppliers first; if it is not, the chat says so. A supplier who is not linked can't be messaged here, and voice says so.
+- **Typed, a step that acts at once is asked first** when said in one's own words. The exact commands do as they did. **Rights and switched-off areas** are those of the command. **A forwarded message is never read this way.**
+- **The practice shop was changed** so that these sentences have something to be about: its page is now published, and Dangote has one delivered order not yet paid for (₦400,000). The sentences in `said.jsonl` were not changed.
+
+Fixed on the way:
+
+- "Add Tunde as a rider", typed, asked for the phone number and then did not read the answer.
+- **The chat's questions, one after another** (`api/voice_replies.go`). A command is read again from its words at each answer, and only the last answer was kept, so a second question led back to the first. An order of something new from a linked supplier (how it is kept, its label, then the Yes) could not be finished by voice. Every answer is now kept with its question, 20 at most, and given again only to that same question.
+- An order said by voice was drafted again at each reading, which left spare drafts on the Purchases page. It now finds the one it made.
+- **A Yes does the command that was shown, not a second reading of it.** This holds for §44 too. Before, a Yes to goods from Dangote could be read again as plain stock coming in.
+- "Received 20 bags of rice from Dangote" is counted against Dangote's order. Before, only an item that had Dangote saved as its supplier was; otherwise the order stayed open and what is owed was missed.
+
+**Not yet:** where an order is to go works for linked suppliers only. Money owed to someone who is not a supplier is a note, not in the books (plan decision D2). The words are read in English and Pidgin only (VT12).
+
+## 46. Staff, payroll, lists, saved things, the account and any page, as built (VT7)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. `api/chat_office_said.go` reads the sentence, `api/chat_office_loose.go` reads the ways people say it aloud, `api/chat_office_find.go` finds who and what is meant, and the sentence goes on as the chat's own command. What had no command before is in `api/chat_office_do.go`. The day and time are taken out of the words in `api/when_said.go`.
+
+- **Tasks.** "Tell Tunde to sweep the shop tomorrow by 8am", "every Monday by eight, Tunde should sweep the front": shown with who and when, and given on the tap. Two of one name are asked about, and so is a name no one here has. "What are my tasks", "I have finished sweeping" (the task meant is found by its words), "what is waiting for my approval".
+- **Reminders to oneself.** "Remind me to call Bisi tomorrow at 10", "every evening". The time is asked for when not said. It is told in the app, and by push where that is on, when it is due. "My reminders" lists them and "stop reminding me to…" ends one. They are tasks to oneself, so nobody else is told and no right is needed. Once, every day or every week; every month is asked for as one day.
+- **At work.** "I just reach shop" asks to clock in, "I'm closing for today" to clock out. Who is at work, whether one person has come, and handing over a shift, which opens the page to count the cash.
+- **Bringing someone in.** "Add Kemi as cashier" asks for the phone number. "How do I add my staff" says how.
+- **Payroll.** Who is on it, add someone, a bonus, a deduction, leave someone out, pay salaries. Each is the chat's own payroll step, with its approvals. "Who have I paid this week", "the people I pay".
+- **Customers.** "Send Bisi a message that her cake is ready" is shown as she will read it and waits for Send. A payment link for an amount is an invoice. A refund is of the whole order: a part said is answered so.
+- **Lists.** See them, make one, add to one. A list not found is offered as a new one.
+- **Saved things.** A phone number, address or account number asked for, saved or shared, and when a document expires.
+- **Automations.** Run and stop one by its name (stop asks first), what ran, and "every Friday remind people who owe me", which goes to the builder where AI is set up.
+- **The account.** The plan, voice minutes left, the language of one's own chat, and "what can you do?", answered with five things this person can say in this business.
+- **Any page by its name.** "Open payroll" answers with a button that opens it. Opening is one tap: a recording is read on the server, so the app does not jump away by itself. A page this person may not see is said to be so.
+- **Never by voice, its page instead** (plan decision D5): passwords, PINs and passkeys, bank accounts, what a member may do or removing them, approving payroll or a payment, API keys and connections, and closing the account.
+- **As people say it.** Said, not typed, a sentence is also tried without the words around it ("Oga, … abeg"), with the time first, without a reason after it ("…, we don pay everybody") and in Pidgin. A part is left out only when it has no figure, no time and nothing to be done or recorded in it. "Clock me in, sold 2 bags of rice" is still two things. Typed, only the plainer sentences are read.
+- **On the phone**, a page the app has opens over the command. One it does not have (billing, automations, members, settings, reports) is said to be in the browser, and no button opens something else in its place. The buttons to Stock, Bookings and Riders under an answer opened Today before; they now open their own pages.
+- **Rights and switched-off areas** are those of the command. **A forwarded message is never read this way.**
+
+**How well it reads.** 210 office sentences and 45 of shop talk were written in three sets by other AI agents that saw neither the rules nor the earlier sets. Before it was widened, about 15 of the first 70 came out right. After each round the next set was scored before anything was changed for it: 39 of 70, then 35 of 70. So **about half of what people say in their own way is read**, the same as for sales and stock (§42). All 255 are now in `evals/voice/office.jsonl` and 218 are right, but that figure is flattering as they were used while building. The rest are marked for VT9. None put a wrong record in the books.
+
+Fixed on the way:
+
+- "Indomie don finish, only one carton remain" was counted as none left. It is counted as 1.
+- "Change language" said by voice claimed a change that was never made.
+- A date in a command could show its year as money when undone.
+
+**Not yet:**
+
+- There is no person to pass someone to: Taskiem has no support contact to give. Voice says so.
+- One message to every customer (plan decision D6). Voice says it writes to one at a time.
+- Switching business is done in the app, at the top of the screen. Voice lists the businesses and says so.
+- The personal space (You) has no voice.
+- A reminder every month; a part refund; a document's expiry date saved in one sentence.
+- The words are read in English and Pidgin only (VT12).
+
+## 47. Schools, as built (VT8)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. It adds to what a school could already say (§29). `api/chat_school_said.go` reads sentences of a known shape and answers them. `api/chat_school_loose.go` reads the rest by their parts: the class, the student or parent and the amount wherever they are in the sentence, and what is asked of them. It is used only for what is said, never typed, and only in a business with a school.
+
+- **Reminders to parents.** "Remind all the parents that are owing", "remind JSS 2A", "abeg tell Ike's mother say the fees never complete". Held for Send, as before. The question names the parent it goes to ("Send it to Chika Okafor?"), not the child. To more than one family the screen says how many, how much in all, and whose message is shown.
+- **Students in a class.** "How many students are in JSS 2A", "read me the names in JSS 2B". Opens Students on that class.
+- **Clearance.** "Is Ike cleared for exams", "who can't write in JSS 2A", "which students are cleared". Says why: paid, part paid with what is left, nothing paid, on a plan, or allowed until a date. Opens the student, or Clearance on that class. Clearing a student by hand stays on the page, with its reason.
+- **Two students of one name** are asked about by name and class. A tap answers, and so does "the one in JSS 2". A class said in the sentence settles it, and so does the parent's name.
+- **Payments.** "Ada Obi in JSS 1 paid 20k transfer" is recorded as before. Told in one's own words ("Mrs Obi came this morning, she brought ten thousand cash for her daughter"), it is shown first and recorded on the tap. How it was paid is asked when not said. What was promised, has not been seen, was given back or was given out by the school is never a payment.
+- **Classes as they are heard**: "J S S two", "JSS2", "JSS 2, the A arm".
+- **Rights** are those of the school's pages: who may not see fees is told so, with no figure.
+
+**What it says it cannot do.** Taskiem keeps no daily register, so "mark Tolu absent" marks nothing and says so. It cannot write a notice to all the parents of a class, only fee reminders, and says that.
+
+**How well it reads.** 320 sentences were written in five sets by other AI agents that saw neither the rules nor the earlier sets. Each set was scored before anything was changed for it: 20 of 60 with sentence shapes alone, then 38, 47 and 43 of 60, and 67 of 80 for the last. So after the first set **about three in four** of what a school's people say in their own way was read (195 of 260), and the last set was the best. All 320 are in `evals/voice/school.jsonl` and 317 are right, a flattering figure as they were used while building. The other three are marked for VT9. In the last set none put a wrong record in the books, though one offered money given back as money in; it is now a note that says so.
+
+Fixed on the way:
+
+- "Hundred and fifty thousand", with no "a" or "one" before it, was heard as 50,000. It is 150,000. This was wrong for every business, not only schools.
+- "The maths teacher is asking for salary advance, 30k" was offered as money spent. It is a note.
+- "Ngozi paid us twice so I returned her five thousand" was offered as money in. It is a note.
+
+**Not yet:** the words are read in English and Pidgin only (VT12).
+
+## 48. The AI reader, as built (VT9)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **Not measured with a real model yet**: that needs the AI account's key (below). `api/voice_ai.go` asks and checks, `api/voice_ai_acts.go` is the list of what may be picked, and `engine/ai/voiceread` is the only part that speaks to the model.
+
+**It comes last.** Every rule is tried first. Only what would have been kept as a note, or answered with "what did you mean?", goes to the model. It is not asked about: a sentence said as a note, a greeting, one or two words, an answer to a question, a reply to a message, or what someone else sent.
+
+**It picks; it does not write.** The model is given the things voice can do (94, fewer for a shop, which is not told the school ones), each with an id, its values and an example, and answers with one id and the values, or nothing. Taskiem then makes its own command of them and reads it as it reads any other, with that person's rights and limits. The list is one for shops and one for schools, so the provider can keep it between sentences.
+
+**What stops a wrong answer:**
+
+- Every word of a value must be in what was said. A name, a thing or an amount that is not there is dropped, and asked for ("How much?"). "Cash", "transfer" and the like count only when they were said.
+- What has not happened is refused: "I will", "if she comes", "I almost", "we owe", "she gave it back".
+- **Nothing is recorded before Yes**, even where the business lets voice record at once: the line says "Check it was read right". An invoice is made on the Yes and then waits for Send. A message waits for Send, a payment for the PIN.
+- Yes does the command that was shown. The model is not asked again.
+- What was said is what is kept, with the command beside it.
+
+**When it is not there** (no model, a plan without AI, the month's AI used up, more than 40 in an hour for one person, no answer in 8 seconds, or an answer that cannot be used), the sentence ends as it did before.
+
+**What is sent:** the words, with long numbers replaced by a placeholder and phones and emails masked, as the typed chat does. A customer's name in the sentence is sent, as in the typed chat; the rule that customers' names never go to the speech service (D16) is unchanged. The call is recorded (kind `voice`) with its tokens and no words ([AI](../ai.md#data-handling)).
+
+**Fixed on the way:**
+
+- With AI on, spoken questions the rules answer ("how many garri do we have?", "how much profit did I make?") went to the AI's table reader first and got "I couldn't answer that from your tables". The rules now come first. The table reader is asked only when nothing else could read the question, and when it cannot answer, voice asks what was meant.
+- With AI on, spoken words also went to the typed chat's reader, which could start a command of its own choice. Spoken words now go only to the reader here.
+- "Save Musa's address, 12 Allen Avenue" asked for a Yes without showing the address. It is shown.
+
+**Measuring it.** `TestVoiceAIEval` says all 1,021 sentences with no model and with each model named, and reports how many more are right, how many were read wrong and shown, any wrong record (which fails the run), the tokens, the cost and the time. With a model that reads nothing, about 100 of the 1,021 reach the reader and no score changes. To run it: GitHub, Actions, *ai-eval*, *Run workflow*, suite **voice**. It needs the repository secret `ANTHROPIC_API_KEY`.
+
+**Plans.** Shop and Shop Plus have no AI allowance today (`ai_monthly_tokens` is 0, `deploy/plans.yaml`), so there voice works by the rules alone. Whether they get the reader is D3, to be decided on the measured cost.
+
+## 49. Hearing, as built (VT10)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **Not measured on real people yet, and no service is chosen**: that needs the recordings and the services' keys (below). The rules are in `api/voice_heard.go`; how names are compared is in `engine/voice/names.go`.
+
+**A name heard as it sounds.** Speech services write a name they do not know as it sounds: "BC paid me 2,000", "2 bags of reis". Before, that was "no one called BC", or a sale of a thing not stocked, recorded at once with the rice still in the books.
+
+- A name that is not one of the business's own, but sounds like one, is taken for it. **Nothing is recorded before a tap**: "I took “BC” for Bisi. ₦2,000: is that right?", with **Yes** and **No, BC**. No reads the words again as they were heard.
+- Two that sound alike are asked about: "I heard “Phanta”. Who or what is that?", a tap each.
+- A question is answered at once, with "I took “BC” for Bisi." on top.
+- "BC owes me 5,000" may well be someone new, so it asks "Who is BC?" as before, now with Bisi as the first tap.
+- Compared with: customers, people on open orders and bookings, products, stock, staff, riders, suppliers, students, each only for a person who may see them. What a thing is counted in ("5 derika of beans") is matched too.
+- Only words heard. Words typed or put right by hand are taken as they are.
+- **It is done on Taskiem, after the words come back. No customer's or student's name is sent to the speech service** (D16). Products, staff and riders' first names are still sent as hints.
+- Voice notes in the Taskiem chat, WhatsApp and Telegram do the same, and say so under the answer. The chat asks for a yes before it records.
+
+**What the service was not sure of.** ElevenLabs and OpenAI's `gpt-` models say how sure they are of each word. A number or a name under 0.5 waits for a tap: "Not sure I heard “90,000” right: check it". Other unsure words do not matter. `whisper-1` and Intron do not say, so nothing changes with them. 0.5 is a first guess (`voice.UnsureUnder`); the recordings will set it.
+
+**The services.** Any of these can be set ([Languages](../languages.md#voice-notes)). The new ones are built from their published documentation, read 24 December 2026, and tried against stand-ins only.
+
+| | Names sent as hints | Says how sure | Price published | Languages |
+| --- | --- | --- | --- | --- |
+| OpenAI `gpt-transcribe` | yes, one by one | yes | $0.0045 a minute | hints for Yoruba, Hausa, Igbo; no figures given |
+| OpenAI `whisper-1` (today's default) | yes, as a sentence | no | $0.006 a minute | the same |
+| ElevenLabs `scribe_v2` | yes, one by one | yes | $0.25 an hour with names | Hausa good, Igbo and Yoruba moderate, by its own account; Pidgin not listed |
+| Intron Sahara | no | no | none found | English, Pidgin, Yoruba, Hausa, Igbo |
+
+- **OpenAI turns `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` off on 26 February 2027.** A deployment that uses OpenAI itself must set another (`gpt-transcribe`) before then, or voice stops. The server warns in its log when it starts. The default stays, since self-hosted servers use that name.
+- Their stated formats cover the phone's M4A, the browser's WebM and WhatsApp's Ogg. AMR, from some old phones, is not listed by any.
+- ElevenLabs keeps recordings unless the account has zero retention, which it sells to enterprises only. The terms are to be read before any business's voice is sent (needs-people L5).
+- Spitch's documentation could not be read, so it is left out.
+
+**Choosing one.** `tools/voicecompare` plays the same recordings to each service and reports amounts, names and words right, by language and by quiet or noisy place, the time, the cost, the formats, and what waiting on unsure numbers would catch and stop. [How to make the recordings](../../evals/voice/recording.md). It refuses a recording with no day of consent and a folder inside a repository, says the cost first, and stops at $5 unless told otherwise.
+
+**What it is worth, on made voices.** The 216 recordings of the first hearing test (the plan, §5), said to Taskiem as they were heard, a Yes tapped when asked. How many ended the same as the true words:
+
+| | Before | After |
+| --- | --- | --- |
+| Whisper (large-v2) | 150 | 179 |
+| ElevenLabs Scribe | 213 | 215 |
+
+A guide only: the voices were made, and by ElevenLabs. Whisper's "don't" for the Pidgin "don" remains; it is kept as a note, never as a record.
+
+**Fixed on the way:**
+
+- "I spent 5,000 on fuel and I sold 1 bag of rice for 45,000" was recorded as one expense, on "fuel and I sold 1 bag of rice". It is now two records. The same for "…and Bisi paid me 1,000", typed or said.
+- "Invoice Bisi, 2 cakes at 5,000", with the pause a speech service writes as a comma, took the whole sentence for the name.
+
+## 50. Speed, and how it does in real use, as built (VT11)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **There are no real figures yet**: they start when this is in use. The rules are in `api/voice_measure.go`.
+
+**What is kept,** on each command's own row (`voice_commands`, migration 01820). Times and kinds only, never words:
+
+| | What |
+| --- | --- |
+| Came to | recorded; to check (made, waiting to be sent, paid or its photo taken); answered; a note; asked (part understood, the rest asked for); not read (heard, not understood); nothing heard. The first reading counts: answering or sorting it later does not change it. |
+| Undone, put right | undone by the person; or put right, by changing its words or saying "no, it was 3" |
+| Sending | from the end of speaking until Taskiem has the recording |
+| Waiting | until Taskiem starts on it |
+| Hearing | the speech service |
+| Reading | from words to what is recorded or asked |
+| Showing | until the line is on screen |
+
+- The phone and the web tell Taskiem when the line showed (`POST /v1/voice/commands/{id}/shown`), once for each recording, by the person who said it.
+- Only recordings sent at the first try, with the person still in the app, are timed to the screen. One that waited for a network, or was put away, says nothing about how fast Taskiem is.
+- In WhatsApp and Telegram the end of speaking and the screen are not known, so only waiting, hearing and reading are.
+
+**The page for the team** is **Voice** in the [operator console](../operator-console.md) (`GET /v1/ops/voice`), over 7, 30 or 90 days: the middle and the slowest in 20 of each part, by place; then what commands came to, by area and by language. No business or person is named. The slowest in 20 needs 20.
+
+**How to read it:**
+
+- The aim is 3 seconds for a short sentence (10 seconds of speech or less, in the apps). It is a proposal, to be set once there are real figures.
+- The parts' middles do not add up to the middle of the whole.
+- A record changed on another page, and a recording deleted since, are not counted. Real mistakes are therefore a little more than the page says.
+- The phone asks every 1.5 seconds whether a command is read, and the web every 2. That wait is part of Showing, and is likely the first thing to shorten.
+
+**Fixed on the way,** in a business that keeps no stock list:
+
+- "Sold 3 bags of rice" was recorded at once as a **₦3** sale: how many was taken for how much. It now asks "How much were the 3 bags of rice?". A figure is the price when it is said as money ("5k", "₦5,000", "5,000 naira"), after "for" or "at", or is ₦100 or more with nothing after it that it could be counting.
+- A sale recorded there could not be undone by voice. It can now, unless it was changed or matched to something since.
+- "Sold 1000 sachets of water" was read as ₦1,000 spent. A sale is never read as spending.
+
+## 51. Yoruba, Hausa and Igbo, as built (VT12)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **Drafts: no native speaker has checked any of it, and no recording in these languages has been tried.** The three stay in beta until a native speaker has been through the words ([the sheet](../languages.md#checking-what-voice-knows)) and each passes [§21](#21-how-we-know-it-works).
+
+**When it is used.** Only where the operator or the business has turned the language on ([Languages](../languages.md#turning-languages-on)). Off, nothing changes. English and Pidgin are read exactly as before, wherever a language is on.
+
+**How it works.** Rules and word lists (`engine/understanding/tongues`) read what was said as one of Taskiem's own commands, in English, which then goes the way any command goes, with the same rights and checks.
+
+| Said | Read as |
+| --- | --- |
+| "Mo ta àpò ìrẹsì méjì, ẹgbẹ̀rún lọ́nà àádọ́rùn-ún, cash" | sold 2 bags of rice for ₦90,000 cash |
+| "Ina bin Bisi dubu uku" | Bisi owes ₦3,000 |
+| "Bisi tana bina dubu uku" (I owe Bisi) | a note: what the business owes is not kept yet |
+| "M ga-ere akpa osikapa abụọ echi" (I will sell) | a note: nothing is recorded |
+| "fagi lé e", "soke shi", "kagbuo ya" | undo that |
+
+What is read: sales, on credit too; money spent; someone paying a debt or school fees; what someone owes; stock in, spoilt and counted; questions about sales, money spent, debts, stock left and prices; undoing the last thing; talk. Several things said together are each read. Everything else in §40 to §47 is English and Pidgin only.
+
+**What keeps it safe:**
+
+- **It always waits for a tap,** whatever the business's setting for recording at once. The question starts "I took that as “…”", and the line says Taskiem is still learning the language. This is stricter than D22.
+- **Every word must be known.** One that is not, in a sentence of five or more, is let by and said ("I don't know the word “…”"). Two, and it asks for it another way or in English. Where the AI reader (§48) is on, it is asked first.
+- What has not happened (a no, a will, an if, a nearly) is never a record.
+- Who owes whom is read by its own words, both ways, and tested.
+- A number that may be two is not read. In Hausa "dubu goma da biyar" is 10,005, and short for 15,000 to some; in Igbo "iri puku anọ" may be 40,000, or ten of something and 4,000.
+- Marks and dots are not needed. Where two words differ only by them, the marks are used when there are any, else Taskiem asks.
+
+**In WhatsApp and Telegram** a voice note is read the same way. Taskiem says what it read it as, in the person's language, and asks for a yes. Typed messages are read as before ([Languages](../languages.md)).
+
+**The score,** the words given as text, AI off:
+
+| Sentences | Before | Now |
+| --- | --- | --- |
+| The 240 the rules were written with | 55 | 239 |
+| 60 never seen while building | 14 | **26** |
+
+**The second line is the honest one.** Nothing was put in the books wrongly in either. A further 210, written after the first rules, were first read at 32; with their words added it is 112. So people say these things in many more ways than the lists have. More made-up sentences help slowly. What should help most is native speakers' own ways of saying it, and the AI reader, which has not been measured (§48).
+
+**Wrong before, and fixed on the way:**
+
+- **Hausa debts were the wrong way round.** "Musa yana bina dubu biyar" (I owe Musa) was recorded as Musa owing the business, and 43 of Taskiem's own Hausa messages said debts backwards. The one who is owed comes first: "ina bin Musa" is Musa owes me ([Kamus](https://kamus.com.ng/owe.html)). A native speaker should check these first. A debt a business recorded in Hausa before this may be the wrong way round.
+- **"Sold 2 cartons of indomie to Chidi", in English,** went down as a product called "indomie to Chidi", and the Indomie stayed in the stock count. The buyer is no longer part of the name.
+- **"Eleven thousand eleven thousand", in English,** was 22,000. It is one number said twice.
+
+## 52. What the review of VT1 to VT12 changed
+
+Reviewed and fixed 25 December 2026. About 75 faults were found and 23 were serious: records made at once that were wrong, or something said that was lost without a word. Each has a test that failed before. 144 of the sentences, right ones among them, are kept in `evals/voice/review.jsonl` and run with the others.
+
+**Recorded at once only when every word is in the record** (`api/voice_whole.go`). Before, words not followed were dropped and the rest recorded. Now what is left over is named in the question: "I did not follow “plus zumbuli”. ₦90,000 for 2 bags Rice: is that right?". A record also waits for a tap when:
+
+- how many was not said, or more was sold than is in stock;
+- it is said as another country's money, or of another day that kind of record cannot be kept under;
+- it is only claimed, doubted or told as a story ("Tunde claims he sold…", "maybe we sold…");
+- it is an expense that is a big amount, or the business has turned recording at once off. Expenses had passed both by.
+
+**Who paid whom, and who owes whom.** "The shop owes Bisi", "Bisi says I owe her" and "Bisi owes Tunde" are not debts to the business. "Bisi paid her landlord" is not Bisi's debt paid. "They sold me 2 bags" is not a sale.
+
+**Money.** Part paid and part owed is kept as that. Two expenses in one sentence are two. "Forty-five thousand five hundred", "1 million 500 thousand", "1.5 bags" and "hundred mudus" are read as said. A price far from the usual one is asked about.
+
+**Nothing lost.** Two things said together are both read, though the first is a payment, a delivery or a task done. "Yes", "cash" or "no, it was Tunde", said while a question waits, answers it (`api/voice_reply.go`). An undo or a correction is of the newest thing said. "2 in the morning and 3 in the afternoon" is 5, and "Ike and Tolu paid 5k each" is two payments (`api/voice_short.go`).
+
+**Orders, stock, bookings and hours.** Goods go on the order of the supplier named, in the unit said. "Closed today", tapped late, closes the day it was said of. "Bisi is not coming today" cancels today's booking and no other.
+
+**Staff.** A reminder to oneself is seen by no one else: not in the list, the counts or the briefing. "Tomorrow by 8" is the time it is due. "Tell Tunde not to open the shop" is that. A time is counted from when it was said, except a tap on "In an hour", which counts from the tap.
+
+**Schools.** A class or a child the school does not have is asked about. Before, a reminder of an unknown class was made ready for the whole school. Two classes are taken one at a time. What a fee was said to be for besides school fees ("for bus", "last term"), or dollars, is said before it is recorded.
+
+**Hearing.**
+
+- A word not heard for sure stays unsure through a question, and a spoken answer's own unsure words count. An invoice says so too.
+- "I took “reis” for Rice", and its No, stay through a further question. After "No, reis" the record is shown before it is made.
+- "Who or what is that?" takes a name, however it is said ("It is Fanta"). "Neither", "no" or the same word again is not a name.
+- A first name many people have is never taken for another that sounds near it: Bassey is not Bisi, nor Bala Bola (`engine/voice/people.go`). Two spellings of one name still are (Shola, Sola).
+
+**The AI reader** is never shown words with a PIN, a password, a one-time code, a BVN or a NIN in them, and does not read the answer to a question again. It can now pick yesterday and this month.
+
+**Yoruba, Hausa and Igbo.** Asked about, not recorded: goods given back, money sent to someone, half of one, another day, and what someone only says. "Mo yá 5,000 lọ́wọ́ Bisi" (I borrowed from Bisi) is not Bisi's debt. "Otu nde na ọkara" is 1,500,000 and "ẹgbẹ̀rún méjì ààbọ̀" is 2,500. The new words are drafts, as all of them are, and are in the sheet for native speakers.
+
+**The phone** times a recording with several things in it until the last one shows, as the web does. A record that waits for a tap is under "Will be recorded when you answer", not "What I did".
+
+**The score now,** AI off, the words given as text: the plan's 250 are all right, and the 50 never seen are at **29** (28 before the review). The 60 never seen in the three languages are still at 26.
+
+**Known and left:**
+
+- "We used to have 18 bags" waits as a change to the stock, with "used to" named as not followed.
+- "Garri at seven hundred naira each, cash", with no number of mudus, is kept as a note.
+- Changing a record undoes the old one and then makes the new. If the second fails, Taskiem says the first was undone.
+- Bookings for "today" and school reminders go by when the words are read, not when they were said.
+- "Remind parents owing on Friday morning by 8" is not understood. Reminders go when Send is tapped.
+
+**Not tried yet:** recordings of real people, the AI reader with a real model, and the apps on a real phone.

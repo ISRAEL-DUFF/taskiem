@@ -28,6 +28,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -37,6 +38,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/understanding"
+	"github.com/israel-duff/taskiem/engine/voice"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -127,6 +129,11 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 		switch {
 		case rd.a.ID == "money.invoice" && who != "" && much != "":
 			return voiceQuestion{ask: "confirm", text: "Send " + who + " the invoice for " + much + "?"}
+		case e.reminder != nil && e.reminder.Families <= 1 && e.reminder.Guardian != nil && e.reminder.Guardian.Name != "":
+			// To the parent, never "to Ike Okafor", who is the child.
+			return voiceQuestion{ask: "confirm", text: "Send it to " + e.reminder.Guardian.Name + "?"}
+		case e.reminder != nil && e.reminder.Families > 1:
+			return voiceQuestion{ask: "confirm", text: "Send them?"}
 		case who != "":
 			return voiceQuestion{ask: "confirm", text: "Send it to " + who + "?"}
 		}
@@ -159,7 +166,7 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 		what := strings.TrimSpace(v["what"])
 		switch {
 		case k > 0 && what != "":
-			q.text = naira(k) + " for " + what + ": is that right?"
+			q.text = naira(k) + " for " + voiceMany(what) + ": is that right?"
 		case k > 0:
 			q.text = naira(k) + ": is that right?"
 		default:
@@ -187,7 +194,7 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 			case f.Kind == "money":
 				q := voiceQuestion{ask: "amount", text: f.Ask}
 				if what := strings.TrimSpace(v["what"]); what != "" && rd.a.ID == "sales.sell" {
-					q.text = "How much " + voiceWasWere(what) + " " + voiceThe(what) + "?"
+					q.text = "How much " + voiceWasWere(what) + " " + voiceThe(voiceMany(what)) + "?"
 					q.choices = s.voiceUsualPrices(ctx, j.tenant, what)
 				}
 				return q
@@ -206,8 +213,14 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 	if q := strings.TrimSpace(e.reason); strings.HasSuffix(q, "?") {
 		return voiceQuestion{ask: "words", text: q}
 	}
-	return voiceQuestion{ask: "words", text: "I wasn't sure what to do with this. What did you mean?"}
+	return voiceQuestion{ask: "words", text: voiceUnsure}
 }
+
+// voiceNotNow is what is asked when reading the words failed.
+const voiceNotNow = "I couldn't read this just now. Tell me again what you said?"
+
+// voiceUnsure is what is asked when nothing better is known to ask.
+const voiceUnsure = "I wasn't sure what to do with this. What did you mean?"
 
 // voiceNewCustomer is the question when the chat found no customer of
 // the name said, or only others like it, and may make one (B2 "Someone
@@ -222,6 +235,27 @@ func (s *Server) voiceNewCustomer(ctx context.Context, j voiceJob, c *chat) (voi
 	q := voiceQuestion{ask: "customer", text: "Who is " + d.Name + "? They're not in your customers yet.", choices: s.voiceCloseNames(ctx, j, d.Name)}
 	q.choices = append(q.choices, VoiceChoice{Label: "Someone new", Value: voiceSomeoneNew})
 	return q, true
+}
+
+// voiceCreditWho is the question for a sale on credit to a name that is
+// no customer's own: the customers found by it (found, one known only by
+// an invoice too), then the closest names in the book, three at most, and
+// Someone new.
+func (s *Server) voiceCreditWho(ctx context.Context, j voiceJob, name string, found []string) voiceQuestion {
+	q := voiceQuestion{ask: "customer", text: "Who is " + name + "? They're not in your customers by that name."}
+	add := func(n string) {
+		if len(q.choices) < 3 && !slices.ContainsFunc(q.choices, func(c VoiceChoice) bool { return strings.EqualFold(c.Value, n) }) {
+			q.choices = append(q.choices, VoiceChoice{Label: n, Value: n})
+		}
+	}
+	for _, n := range found {
+		add(n)
+	}
+	for _, c := range s.voiceCloseNames(ctx, j, name) {
+		add(c.Value)
+	}
+	q.choices = append(q.choices, VoiceChoice{Label: "Someone new", Value: voiceSomeoneNew})
+	return q
 }
 
 // voicePaidFirst is "paid Tunde 5,000" with no one said before "paid":
@@ -376,6 +410,7 @@ func (s *Server) voiceCloseNames(ctx context.Context, j voiceJob, said string) [
 			return nil
 		}
 	}
+	heard := said
 	said = strings.ToLower(said)
 	type near struct {
 		name string
@@ -397,6 +432,14 @@ func (s *Server) voiceCloseNames(ctx context.Context, j voiceJob, said string) [
 			}
 			if strings.HasPrefix(lower, said) || len(said) >= 3 && strings.HasPrefix(first[0], said[:3]) {
 				d = min(d, 1)
+			}
+			// Or it sounds like it ("BC" for Bisi, VT10).
+			if _, ok := voice.SoundApart(heard, lower); ok {
+				d = min(d, 1)
+			} else if len(first) > 0 {
+				if _, ok := voice.SoundApart(heard, first[0]); ok {
+					d = min(d, 1)
+				}
 			}
 			if d <= 2 {
 				all = append(all, near{voiceTitle(n), d})
@@ -459,9 +502,14 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 	}
 	// The words as kept, with the numbers said in words as figures, as
 	// when first read ("spent twelve k" is ₦12,000 once the rest is said).
-	j.words = understanding.SpokenNumbers(j.words)
-	if ask == "confirm" && strings.EqualFold(answer, "yes") {
+	j.words = voiceToRead(j.words)
+	if ask == "confirm" && (strings.EqualFold(answer, "yes") || value == "" && voiceYesWords.MatchString(answer)) {
 		return j.words, true, nil
+	}
+	if (ask == "words" || ask == "pick") && value == "" {
+		if said, ok := voiceNamedAnswer(j.words, answer); ok {
+			return said, false, nil // whose order, rider or booking (VT5)
+		}
 	}
 	if ask == "pick" {
 		// A tap is the words said with the choice (a bill's company or
@@ -539,6 +587,20 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 			return voiceFiller.ReplaceAllString(j.words, "") + " for " + naira, false, nil
 		}
 	case "customer":
+		if out := s.voiceCreditTo(ctx, j, answer); out != "" {
+			return out, false, nil
+		}
+		if voiceOnCredit(rd) {
+			// Who a sale on credit is to. Its price was settled before who
+			// was asked, so it is not asked about again.
+			if out, ok := set("paid", "credit to "+answer); ok {
+				return out, true, nil
+			}
+		}
+		// Which student, by the class said ("the one in JSS 2").
+		if who := strings.TrimSpace(rd.er.Values["who"]); value == "" && who != "" && strings.HasPrefix(rd.a.ID, "school.") {
+			answer, j.words = schoolWhich(who, answer), schoolClassSaid(j.words)
+		}
 		if out, ok := set("who", answer); ok {
 			return out, false, nil
 		}
@@ -649,24 +711,90 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// Which of several things said to undo or change (VT4).
+	if ask == "follow" && j.follow != nil {
+		id, all, ok := voiceFollowPick(offered, in.Value, in.Words)
+		if !ok {
+			s.fail(w, r, fmt.Errorf("%w: tap one of them", errBadRequest))
+			return
+		}
+		f := *j.follow
+		if !all {
+			f.target = id
+		}
+		f.All = all
+		r = r.WithContext(context.WithValue(r.Context(), voiceFollowKey{}, &f))
+		s.voiceSortAndReadAs(w, r, "", f.Op == followUndo, true, "unsorted", "waiting")
+		return
+	}
+	notSure := false // of what was said for an answer
 	// Neither of the deliveries asked about: nothing to do.
 	if ask == "delivery" && strings.EqualFold(strings.TrimSpace(in.Value), "neither") {
 		s.voiceMark(w, r, "nothing", false, "unsorted", "waiting")
 		return
 	}
 	if heard != nil {
-		words, why := s.voiceTranscribe(r.Context(), p.TenantID, p.UserID, heard.data, heard.mime)
+		words, unsure, why := s.voiceTranscribe(r.Context(), p.TenantID, p.UserID, heard.data, heard.mime)
 		if words == "" {
 			s.fail(w, r, fmt.Errorf("%w: %s", errConflict, strings.ToLower(why[:1])+why[1:]))
 			return
 		}
 		in.Words = words
+		notSure = voiceUnsureOf("- "+words, unsure, voiceReading{}) != ""
+		r = r.WithContext(context.WithValue(r.Context(), voiceUnsureKey{}, append(voiceSettled(j.unsure, ask, words), unsure...)))
+	} else {
+		r = r.WithContext(context.WithValue(r.Context(), voiceUnsureKey{}, voiceSettled(j.unsure, ask, in.Words+" "+in.Value)))
 	}
 	if in.Value == voiceContinue && j.words != "" && slices.ContainsFunc(offered, func(c VoiceChoice) bool { return c.Value == voiceContinue }) {
 		// Option B (VC0): what was said goes on in the person's chat with
 		// Taskiem.
 		s.voiceContinueChat(w, r, j, pay)
 		return
+	}
+	if f := j.follow; f != nil && f.As == "" {
+		if f.Op == followUndo {
+			if in.Value != "yes" && !voiceYesWords.MatchString(in.Words) {
+				s.fail(w, r, fmt.Errorf("%w: say yes to undo it, or just keep it", errBadRequest))
+				return
+			}
+			s.voiceSortAndReadAs(w, r, "", true, true, "unsorted", "waiting")
+			return
+		}
+		// What should change, said: read as a correction of that one.
+		words := strings.TrimSpace(in.Words)
+		if words == "" {
+			s.fail(w, r, fmt.Errorf("%w: say what should change", errBadRequest))
+			return
+		}
+		if _, ok := readVoiceFix(words); !ok {
+			words = "no, " + words
+		}
+		s.voiceSortAndReadAs(w, r, words, false, true, "unsorted", "waiting")
+		return
+	}
+	if in.Value == voiceAsHeard && j.words != "" && slices.ContainsFunc(offered, func(c VoiceChoice) bool { return c.Value == voiceAsHeard }) {
+		// Not the name it was taken for (VT10): read as it was heard.
+		r = r.WithContext(context.WithValue(r.Context(), voiceAsHeardKey{}, true))
+		s.voiceSortAndReadAs(w, r, voiceToRead(j.words), false, true, "unsorted", "waiting")
+		return
+	}
+	if ask == "name" && j.words != "" && in.Value != voiceContinue {
+		if in.Value != "" && !slices.ContainsFunc(offered, func(c VoiceChoice) bool { return c.Value == in.Value }) {
+			s.fail(w, r, fmt.Errorf("%w: tap one of the names, or say the name", errBadRequest))
+			return
+		}
+		words, err := s.voiceNamePicked(r.Context(), j, in.Value, in.Words)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		r = r.WithContext(context.WithValue(r.Context(), voiceNamePickedKey{}, true))
+		s.voiceSortAndReadAs(w, r, words, false, true, "unsorted", "waiting")
+		return
+	}
+	j.asRead()
+	if j.ai != "" {
+		j.words = j.ai // read by the model: its reading is what is completed
 	}
 	if ask == "chat" && j.words != "" {
 		// The chat's question (VC0): a tap is its button or menu number,
@@ -685,14 +813,19 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), voiceReplyKey{}, reply))
-		s.voiceSortAndReadAs(w, r, understanding.SpokenNumbers(j.words), false, true, "unsorted", "waiting")
+		s.voiceSortAndReadAs(w, r, voiceToRead(j.words), false, true, "unsorted", "waiting")
 		return
 	}
 	if ask == "customer" && in.Value == voiceSomeoneNew && j.words != "" {
 		// Someone new: the words read again as said, the new customer
 		// made from them.
 		r = r.WithContext(context.WithValue(r.Context(), voiceNewKey{}, true))
-		s.voiceSortAndReadAs(w, r, understanding.SpokenNumbers(j.words), false, true, "unsorted", "waiting")
+		words := voiceToRead(j.words)
+		dj := j
+		dj.words, _, _ = voiceDay(words, j.saidAt)
+		_, _, _, rd := s.voiceKind(r.Context(), dj, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id))
+		// Who a sale on credit is to is asked once its price is settled.
+		s.voiceSortAndReadAs(w, r, words, voiceOnCredit(rd) || j.foundDoes == "sales.sell", true, "unsorted", "waiting")
 		return
 	}
 	if pay != nil && ask == "pick" && heard != nil {
@@ -732,15 +865,54 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		s.voiceSortAndReadAs(w, r, "", false, true, "unsorted", "waiting")
 		return
 	}
+	// The day it was said to be of is kept through the answer ("yesterday
+	// I sold… for 45": ₦45,000, yesterday).
+	day := ""
+	if ask == "amount" || ask == "confirm" || ask == "customer" {
+		if rest, phrase, _ := voiceDay(voiceToRead(j.words), j.saidAt); phrase != "" {
+			j.words, day = rest, " "+phrase
+		}
+	}
 	words, yes, err := s.voiceAnswered(r.Context(), j, ask, in.Value, in.Words)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	words += day
+	if j.follow != nil && ask != "confirm" {
+		yes = false // a change is shown before it is made
+	}
+	yes = yes && !notSure
 	if utf8.RuneCountInString(words) > voiceMaxTranscript {
 		words = string([]rune(words)[:voiceMaxTranscript])
 	}
 	s.voiceSortAndReadAs(w, r, words, yes, true, "unsorted", "waiting")
+}
+
+// voiceSettled is what is still not sure of the words heard once a question
+// of them is answered: an amount said again settles the figures, a name
+// the names, and any word said again itself.
+func voiceSettled(unsure []string, ask, answer string) []string {
+	said := voiceTokens(answer)
+	return slices.DeleteFunc(slices.Clone(unsure), func(u string) bool {
+		w := strings.TrimFunc(u, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+		if w == "" {
+			return true
+		}
+		figure := strings.ContainsFunc(w, unicode.IsDigit) || voiceNumberWord.MatchString(w)
+		switch ask {
+		case "amount", "confirm":
+			if figure {
+				return true
+			}
+		case "customer", "name":
+			if !figure && unicode.IsUpper([]rune(w)[0]) {
+				return true
+			}
+		}
+		t := voiceTokens(w)
+		return len(t) > 0 && slices.Contains(said, t[0])
+	})
 }
 
 // voiceAnswersAMinute is how many answers by voice one person has heard a
@@ -830,7 +1002,7 @@ func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voi
 	}
 	// Said in the chat first; the command marked continued only once it
 	// is there, so a failure leaves it to sort, to continue again.
-	in := whatsapp.Inbound{Type: "text", Text: understanding.SpokenNumbers(j.words)}
+	in := whatsapp.Inbound{Type: "text", Text: voiceToRead(j.words)}
 	on := context.WithoutCancel(ctx)
 	if pay != nil {
 		// What was answered already is kept: only what it still needs is
@@ -863,4 +1035,25 @@ func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voi
 		return
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+// voiceOnCredit reports whether a reading is of a sale on credit.
+func voiceOnCredit(rd voiceReading) bool {
+	return rd.ok && rd.a.ID == "sales.sell" && strings.HasPrefix(rd.er.Values["paid"], "credit")
+}
+
+var voiceHowMany = regexp.MustCompile(`^(\d[\d,]*)\s+([a-z]+)\s+of\s`)
+
+// voiceMany is what was sold with its unit for how many of it: "2 bag of
+// rice" is 2 bags of rice.
+func voiceMany(what string) string {
+	m := voiceHowMany.FindStringSubmatchIndex(what)
+	if m == nil {
+		return what
+	}
+	n, err := strconv.ParseInt(strings.ReplaceAll(what[m[2]:m[3]], ",", ""), 10, 64)
+	if unit := what[m[4]:m[5]]; err == nil && understanding.UnitOne(unit) != "" {
+		return what[:m[4]] + unitWords(n, unit) + what[m[5]:]
+	}
+	return what
 }

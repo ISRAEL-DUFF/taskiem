@@ -285,6 +285,43 @@ class VoiceQueue extends ChangeNotifier {
     return l != null && l.id == id && !_now().isAfter(l.at.add(voiceJustSaid)) ? l.where : null;
   }
 
+  /// When each one still timed ended, and when Taskiem had it (VT11): how
+  /// long it took is told to Taskiem once its line shows, in numbers only.
+  /// Only one sent at the first try, the person still there: anything else
+  /// is not how long Taskiem takes.
+  final _timed = <String, ({DateTime ended, DateTime? sent})>{};
+
+  /// This one did not go: nor, unless it is refused for good, do those
+  /// behind it, which wait with it.
+  void _notNow(String id, bool refused) => _timed.removeWhere((k, t) => k == id || !refused && t.sent == null);
+
+  /// Something said shows its line. Of a recording with several things in
+  /// it, the time is taken once the last of them does, as the web app
+  /// takes it.
+  void _told(VoiceCommand c) {
+    final first = c.recordingId;
+    if (_reading.values.any((v) => v.id == first || v.partOf == first)) return;
+    _shown(first);
+  }
+
+  /// One never read, or gone: its recording is no longer timed.
+  void _untime(VoiceCommand? c, String id) => _timed.remove(c?.recordingId ?? id);
+
+  void _shown(String id) {
+    final t = _timed.remove(id);
+    final sent = t?.sent;
+    if (t == null || sent == null || _stopped) return;
+    final sentMs = sent.difference(t.ended).inMilliseconds, shownMs = _now().difference(t.ended).inMilliseconds;
+    if (sentMs < 0 || shownMs < sentMs) return; // the phone's clock was changed
+    unawaited(() async {
+      try {
+        await auth.transport.send('POST', '$voiceApi/$id/shown', body: {'sent_ms': sentMs, 'shown_ms': shownMs});
+      } on Object {
+        // Lost: nothing waits for it.
+      }
+    }());
+  }
+
   bool _sending = false;
   Timer? _follow;
   Timer? _retry;
@@ -397,6 +434,7 @@ class VoiceQueue extends ChangeNotifier {
     _away = !front;
     if (_away) {
       _lastSaid = null;
+      _timed.clear();
       _retry?.cancel();
       _follow?.cancel();
       if (waitingCount > 0) sendLater?.call();
@@ -408,11 +446,13 @@ class VoiceQueue extends ChangeNotifier {
 
   /// A recording just ended: kept first, then sent. [where] is the tab it
   /// was said on (today, wallet, orders, school, chats). False when the
-  /// phone already holds [voiceMaxWaiting].
-  Future<bool> add(Uint8List bytes, {required String where, required int seconds, String type = 'audio/mp4'}) async {
+  /// phone already holds [voiceMaxWaiting]. [since] is how long ago the
+  /// person stopped speaking.
+  Future<bool> add(Uint8List bytes, {required String where, required int seconds, String type = 'audio/mp4', Duration since = Duration.zero}) async {
     if (full || _stopped || noBusiness) return false;
     final v = (id: _newId(), at: _now(), json: <String, dynamic>{'where': where, 'seconds': seconds, 'type': type, 'tenant': ?tenant}, file: bytes);
     _lastSaid = (id: v.id, at: v.at, where: where);
+    _timed[v.id] = (ended: v.at.subtract(since), sent: null);
     final local = auth.local;
     if (local != null) {
       local.keepVoice(v);
@@ -454,7 +494,9 @@ class VoiceQueue extends ChangeNotifier {
         Object? res;
         try {
           res = await voiceUpload(auth.transport, v, file);
+          if (_timed[v.id] case final t?) _timed[v.id] = (ended: t.ended, sent: _now());
         } on ApiError catch (e) {
+          _notNow(v.id, voiceRefusedForGood(e.status));
           _whyNot[v.id] = e.message;
           if (voiceRefusedForGood(e.status)) {
             // Refused for good (too long, not sound, too big): it cannot
@@ -477,10 +519,12 @@ class VoiceQueue extends ChangeNotifier {
           // order said (VF3 vf-phone-order); tried again later.
           break;
         } on Offline {
+          _notNow(v.id, false);
           _whyNot.remove(v.id);
           failed = true;
           break; // No network: kept, tried again when it is back.
         } on Object catch (e) {
+          _notNow(v.id, false);
           _whyNot[v.id] = 'The server could not be reached ($e)';
           failed = true;
           _changed();
@@ -496,6 +540,7 @@ class VoiceQueue extends ChangeNotifier {
           } else {
             _tell(c);
             if (c.parts > 1 && c.partOf == null) await _parts(c);
+            _told(c);
           }
         }
         _changed();
@@ -562,7 +607,7 @@ class VoiceQueue extends ChangeNotifier {
         for (final id in [..._reading.keys]) {
           final since = _readingSince[id];
           if (since != null && now.difference(since) >= voiceReadingGiveUp) {
-            _reading.remove(id);
+            _untime(_reading.remove(id), id);
             _readingSince.remove(id);
             _missing.remove(id);
           }
@@ -586,12 +631,13 @@ class VoiceQueue extends ChangeNotifier {
             _readingSince.remove(v.id);
             _tell(v, counted: true);
             if (v.parts > 1 && v.partOf == null) await _parts(v);
+            _told(v);
           }
           for (final id in asked) {
             if (seen.contains(id)) continue;
             final n = (_missing[id] ?? 0) + 1;
             if (n >= 3) {
-              _reading.remove(id);
+              _untime(_reading.remove(id), id);
               _readingSince.remove(id);
               _missing.remove(id);
             } else {

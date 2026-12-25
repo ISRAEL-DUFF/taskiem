@@ -62,7 +62,7 @@ import (
 // chatSchool is a school word waiting: a pick among students, how a
 // payment was made, or a reminder or payment read back for yes.
 type chatSchool struct {
-	// Do: balance, remind or cash; Phase: pick, how or confirm.
+	// Do: balance, clear, remind or cash; Phase: pick, how or confirm.
 	Do    string `json:"do"`
 	Phase string `json:"phase"`
 	// Said is the name as said; Pick the students offered, by number.
@@ -92,6 +92,18 @@ type schoolSaid struct {
 	// Cue: said as the school's (fees, school, a class), not words a shop
 	// uses too.
 	Cue bool
+	// Whole: said of the whole school. Show is what is asked of a class:
+	// "names" of its students; those "cleared" or "not" for exams, or "do"
+	// to clear someone.
+	Whole bool
+	Show  string
+	// Wide: said in a looser way (chat_school_said.go), the school's only
+	// when it finds someone or has a cue; Found: only when it finds
+	// someone.
+	Wide, Found bool
+	// Loose: read by its parts (chat_school_loose.go), so it waits for a
+	// tap before a payment is recorded.
+	Loose bool
 }
 
 const (
@@ -245,6 +257,7 @@ func schoolShape(text string) (schoolSaid, bool) {
 			sd.Cue, sd.For = true, strings.TrimSpace(swFeesOf.FindStringSubmatch(forWhat)[1])
 		default:
 			sd.For = forWhat
+			sd.Name = strings.TrimSpace(ssFeesAfter.ReplaceAllString(sd.Name, ""))
 		}
 		return sd, true
 	}
@@ -524,12 +537,42 @@ type schoolFound struct {
 	family bool
 	// Payer: who paid, when not the student (a guardian named).
 	payer string
+	// elsewhere: no student of that name is in the class said, so those
+	// found are of other classes, and asked about, never taken.
+	elsewhere bool
+}
+
+// schoolLook is the school's record as one message is read, looked up
+// once however many ways it may be meant.
+type schoolLook struct {
+	classes  []schools.Class
+	students []schools.Student
+	families []schools.Family
+	got      [2]bool
+}
+
+func (l *schoolLook) allClasses(ctx context.Context, s *Server, tx pgx.Tx, tenant uuid.UUID) ([]schools.Class, error) {
+	var err error
+	if !l.got[0] {
+		l.classes, err = s.schoolsSvc().Classes(ctx, tx, tenant)
+		l.got[0] = err == nil
+	}
+	return l.classes, err
+}
+
+func (l *schoolLook) allStudents(ctx context.Context, s *Server, tx pgx.Tx, tenant uuid.UUID) ([]schools.Student, error) {
+	var err error
+	if !l.got[1] {
+		l.students, err = s.schoolStudents(ctx, tx, tenant)
+		l.got[1] = err == nil
+	}
+	return l.students, err
 }
 
 // schoolFind looks up what school words are about, and whether they are
 // the school's to answer (false: they pass on, as the shop's or anyone
 // else's words).
-func (s *Server) schoolFind(ctx context.Context, c *chat, sd schoolSaid) (schoolFound, bool, error) {
+func (s *Server) schoolFind(ctx context.Context, c *chat, sd schoolSaid, look *schoolLook) (schoolFound, bool, error) {
 	if c.p == nil || c.tenant.ID == uuid.Nil || s.Invoices == nil {
 		return schoolFound{}, false, nil
 	}
@@ -544,12 +587,9 @@ func (s *Server) schoolFind(ctx context.Context, c *chat, sd schoolSaid) (school
 		if ok, err := schools.Enabled(ctx, tx, c.tenant.ID); err != nil || !ok {
 			return err
 		}
-		var classes []schools.Class
-		var err error
-		if sd.Class != "" || sd.Do == "remind" {
-			if classes, err = s.schoolsSvc().Classes(ctx, tx, c.tenant.ID); err != nil {
-				return err
-			}
+		classes, err := look.allClasses(ctx, s, tx, c.tenant.ID)
+		if err != nil {
+			return err
 		}
 		switch sd.Do {
 		case "today", "publish":
@@ -567,29 +607,53 @@ func (s *Server) schoolFind(ctx context.Context, c *chat, sd schoolSaid) (school
 				f.whole, claim = true, sd.Do == "approve" && sd.Cue
 				return nil
 			}
-			if classes == nil {
-				if classes, err = s.schoolsSvc().Classes(ctx, tx, c.tenant.ID); err != nil {
-					return err
-				}
-			}
 			f.classes = findClasses(classes, sd.Class)
 			claim = len(f.classes) > 0 || sd.Do == "approve" && sd.Cue
-		case "balance":
-			list, err := s.schoolStudents(ctx, tx, c.tenant.ID)
+		case "students":
+			if sd.Class == "" || schoolWholeWords[schoolFold(sd.Class)] {
+				f.whole, claim = true, sd.Whole || !shop
+				return nil
+			}
+			f.classes = findClasses(classes, sd.Class)
+			claim = len(f.classes) > 0 || sd.Cue
+		case "balance", "clear":
+			if sd.Do == "clear" && sd.Name == "" {
+				if sd.Class == "" || schoolWholeWords[schoolFold(sd.Class)] {
+					f.whole, claim = true, true
+					return nil
+				}
+				f.classes = findClasses(classes, sd.Class)
+				claim = len(f.classes) > 0 || sd.Cue
+				return nil
+			}
+			if sd.Do == "clear" {
+				if f.classes = findClasses(classes, sd.Name); len(f.classes) > 0 {
+					claim = true
+					return nil
+				}
+			}
+			list, err := look.allStudents(ctx, s, tx, c.tenant.ID)
 			if err != nil {
 				return err
 			}
-			f.students = findStudents(list, sd.Name)
+			f.students, f.elsewhere, _ = schoolNamed(classes, list, sd.Name)
+			if len(f.students) == 0 {
+				// A parent's children: "how much does Mrs Okafor owe".
+				if f.students, err = s.guardianStudents(ctx, tx, c.tenant.ID, list, sd.Name); err != nil {
+					return err
+				}
+			}
 			claim = len(f.students) > 0 || sd.Cue || !shop
 		case "remind":
+			if sd.Whole || schoolWholeWords[schoolFold(sd.Name)] {
+				f.whole, claim = true, sd.Cue || !shop
+				return nil
+			}
 			if f.classes = findClasses(classes, sd.Name); len(f.classes) > 0 {
 				claim = true
 				return nil
 			}
-			if schoolWholeWords[schoolFold(sd.Name)] {
-				return nil
-			}
-			list, err := s.schoolStudents(ctx, tx, c.tenant.ID)
+			list, err := look.allStudents(ctx, s, tx, c.tenant.ID)
 			if err != nil {
 				return err
 			}
@@ -600,51 +664,66 @@ func (s *Server) schoolFind(ctx context.Context, c *chat, sd schoolSaid) (school
 				f.family = len(f.students) > 0
 			}
 			if len(f.students) == 0 {
-				f.students = findStudents(list, sd.Name)
+				f.students, f.elsewhere, _ = schoolNamed(classes, list, sd.Name)
+			}
+			if len(f.students) == 0 {
+				if f.students, err = s.guardianStudents(ctx, tx, c.tenant.ID, list, sd.Name); err != nil {
+					return err
+				}
+				f.family = len(f.students) > 0
 			}
 			claim = len(f.students) > 0 || sd.Cue
 		case "cash":
-			list, err := s.schoolStudents(ctx, tx, c.tenant.ID)
+			list, err := look.allStudents(ctx, s, tx, c.tenant.ID)
 			if err != nil {
 				return err
 			}
-			if f.students, err = s.schoolPayFor(ctx, tx, c.tenant.ID, list, sd); err != nil {
+			if f, err = s.schoolPayFor(ctx, tx, c.tenant.ID, classes, list, sd); err != nil {
 				return err
-			}
-			if sd.For != "" && len(f.students) > 0 {
-				f.payer = sd.Name
 			}
 			claim = len(f.students) > 0 || sd.Cue || !shop
 		}
 		return nil
 	})
+	if found := f.whole || len(f.classes)+len(f.students) > 0; !found && sd.Do != "today" && (sd.Found || sd.Wide && !sd.Cue) {
+		claim = false
+	}
 	return f, claim, err
 }
 
 // schoolPayFor are the students a payment said is for: the one it is for
 // ("for Tunde"), among the family of who paid when they are a guardian;
 // else who paid, a student or a guardian's children.
-func (s *Server) schoolPayFor(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, list []schools.Student, sd schoolSaid) ([]schools.Student, error) {
+func (s *Server) schoolPayFor(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, classes []schools.Class, list []schools.Student, sd schoolSaid) (schoolFound, error) {
+	var f schoolFound
+	parent := false
 	if sd.For != "" {
-		found := findStudents(list, sd.For)
-		if len(found) > 1 {
+		if f.students, f.elsewhere, _ = schoolNamed(classes, list, sd.For); len(f.students) > 0 {
+			f.payer = sd.Name
+		}
+		if len(f.students) > 1 {
 			// Among the family of who paid, when that says which.
 			fam, err := s.guardianStudents(ctx, tx, tenant, list, sd.Name)
 			if err != nil {
-				return nil, err
+				return f, err
 			}
-			if mine := slices.DeleteFunc(slices.Clone(found), func(st schools.Student) bool {
+			if mine := slices.DeleteFunc(slices.Clone(f.students), func(st schools.Student) bool {
 				return !slices.ContainsFunc(fam, func(x schools.Student) bool { return x.ID == st.ID })
 			}); len(mine) > 0 {
-				return mine, nil
+				f.students = mine
 			}
 		}
-		return found, nil
+		return f, nil
 	}
-	if found := findStudents(list, sd.Name); len(found) > 0 {
-		return found, nil
+	if f.students, f.elsewhere, parent = schoolNamed(classes, list, sd.Name); len(f.students) > 0 {
+		if parent {
+			f.payer = sd.Name // "Tolu's mother"
+		}
+		return f, nil
 	}
-	return s.guardianStudents(ctx, tx, tenant, list, sd.Name)
+	var err error
+	f.students, err = s.guardianStudents(ctx, tx, tenant, list, sd.Name)
+	return f, err
 }
 
 // guardianStudents are the children of the guardians a name says ("Mrs
@@ -654,14 +733,17 @@ func (s *Server) guardianStudents(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 	if err != nil {
 		return nil, err
 	}
-	sur := familyWords(said)
+	sur, full := familyWords(said), said
+	for w := strings.Fields(said); len(w) > 2 && slTitle.MatchString(strings.Trim(w[0], ".")); w = w[1:] {
+		full = strings.Join(w[1:], " ") // "Oga Emeka Obi"
+	}
 	in := map[uuid.UUID]bool{}
 	for _, f := range fams {
 		for _, g := range f.Guardians {
 			if g.Name == schools.Erased {
 				continue
 			}
-			if nameMatch(said, g.Name) == 2 || sur != "" && tokenSame(lastWord(g.Name), sur) {
+			if nameMatch(full, g.Name) == 2 || sur != "" && tokenSame(lastWord(g.Name), sur) {
 				for _, st := range f.Students {
 					in[st.ID] = true
 				}
@@ -690,11 +772,7 @@ func (s *Server) waSchoolWords(ctx context.Context, c *chat, text, cmd string) (
 	if c.state != stateIdle || c.in.Reply != "" {
 		return false, nil
 	}
-	sd, ok := schoolShape(text)
-	if !ok {
-		return false, nil
-	}
-	f, claim, err := s.schoolFind(ctx, c, sd)
+	sd, f, claim, err := s.schoolRead(ctx, c, text, c.said)
 	if err != nil || !claim {
 		return claim, err
 	}
@@ -730,15 +808,23 @@ func (s *Server) schoolAnswer(ctx context.Context, c *chat, sd schoolSaid, f sch
 			return s.schoolDenied(ctx, c, "school.words.denied_read")
 		}
 		return s.schoolToday(ctx, c)
+	case "students", "clear":
+		if !c.p.Can(PermSchoolRead) {
+			return s.schoolDenied(ctx, c, "school.words.denied_read")
+		}
+		if sd.Do == "students" {
+			return s.schoolCount(ctx, c, sd, f)
+		}
+		return s.schoolClear(ctx, c, sd, f)
 	case "balance":
 		if !c.p.Can(PermSchoolRead) {
 			return s.schoolDenied(ctx, c, "school.words.denied_read")
 		}
-		switch len(f.students) {
-		case 0:
+		switch {
+		case len(f.students) == 0:
 			schoolSee(c, "", "")
 			return c.say(ctx, s, c.t("school.words.no_student", "name", whatsapp.SafeText(sd.Name), "org", whatsapp.SafeText(c.tenant.Name)))
-		case 1:
+		case len(f.students) == 1 && !f.elsewhere:
 			return s.schoolBalance(ctx, c, f.students[0].ID)
 		}
 		return s.schoolPick(ctx, c, &chatSchool{Do: "balance", Said: sd.Name}, f.students)
@@ -755,10 +841,10 @@ func (s *Server) schoolAnswer(ctx context.Context, c *chat, sd schoolSaid, f sch
 		if sd.For != "" {
 			cs.Said = sd.For
 		}
-		switch len(f.students) {
-		case 0:
+		switch {
+		case len(f.students) == 0:
 			return c.say(ctx, s, c.t("school.words.no_student", "name", whatsapp.SafeText(cs.Said), "org", whatsapp.SafeText(c.tenant.Name)))
-		case 1:
+		case len(f.students) == 1 && !f.elsewhere:
 			cs.Student = f.students[0].ID
 			return s.schoolCashHow(ctx, c, cs)
 		}
@@ -795,7 +881,7 @@ func (s *Server) schoolPick(ctx context.Context, c *chat, cs *chatSchool, found 
 func (s *Server) schoolWaitingReply(ctx context.Context, c *chat, text, cmd string) (bool, error) {
 	cs := c.data.School
 	need := PermSchoolManage
-	if cs.Do == "balance" {
+	if cs.Do == "balance" || cs.Do == "clear" {
 		need = PermSchoolRead
 	}
 	if !c.p.Can(need) {
@@ -807,19 +893,30 @@ func (s *Server) schoolWaitingReply(ctx context.Context, c *chat, text, cmd stri
 	}
 	switch cs.Phase {
 	case "pick":
-		n, err := strconv.Atoi(strings.TrimSpace(text))
-		if err != nil {
-			break
-		}
-		if n < 1 || n > len(cs.Pick) {
+		var id uuid.UUID
+		if n, err := strconv.Atoi(strings.TrimSpace(text)); err != nil {
+			// By their class, or the rest of their name.
+			one, ok, err := s.schoolPicked(ctx, c, cs, text)
+			if err != nil {
+				return true, err
+			}
+			if !ok {
+				break
+			}
+			id = one
+		} else if n < 1 || n > len(cs.Pick) {
 			return true, c.say(ctx, s, c.t("wa.rows.pick_again", "max", strconv.Itoa(len(cs.Pick))))
+		} else {
+			id = cs.Pick[n-1]
 		}
-		id := cs.Pick[n-1]
 		cs.Pick = nil
 		switch cs.Do {
-		case "balance":
+		case "balance", "clear":
 			if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 				return true, err
+			}
+			if cs.Do == "clear" {
+				return true, s.schoolClearOne(ctx, c, id)
 			}
 			return true, s.schoolBalance(ctx, c, id)
 		case "remind":
@@ -927,8 +1024,11 @@ func (s *Server) schoolOwes(ctx context.Context, c *chat, sd schoolSaid, f schoo
 		return c.say(ctx, s, c.t("school.words.owes_none", "who", whatsapp.SafeText(who)))
 	}
 	sort.SliceStable(list, func(i, j int) bool { return list[i].BalanceKobo > list[j].BalanceKobo })
-	lines := []string{c.t("school.words.owes", "who", whatsapp.SafeText(who), "amount", invoicing.Naira(total), "students", strconv.Itoa(len(list)),
-		"overdue", strconv.Itoa(overdue)), c.t("school.words.owes_most")}
+	head := c.t("school.words.owes", "who", whatsapp.SafeText(who), "amount", invoicing.Naira(total), "students", strconv.Itoa(len(list)), "overdue", strconv.Itoa(overdue))
+	if len(list) == 1 {
+		head = c.t("school.words.owes_one", "who", whatsapp.SafeText(who), "amount", invoicing.Naira(total), "overdue", strconv.Itoa(overdue))
+	}
+	lines := []string{head, c.t("school.words.owes_most")}
 	for _, x := range list[:min(len(list), 3)] {
 		name := x.Name
 		if name == "" || name == schools.Erased {
@@ -1109,7 +1209,7 @@ func (s *Server) schoolToday(ctx context.Context, c *chat) error {
 func (s *Server) schoolRemindFound(ctx context.Context, c *chat, sd schoolSaid, f schoolFound) error {
 	cs := &chatSchool{Do: "remind", Said: sd.Name}
 	switch {
-	case len(f.classes) > 0:
+	case f.whole || len(f.classes) > 0:
 		in := map[uuid.UUID]bool{}
 		for _, cl := range f.classes {
 			in[cl.ID] = true
@@ -1121,7 +1221,7 @@ func (s *Server) schoolRemindFound(ctx context.Context, c *chat, sd schoolSaid, 
 				return err
 			}
 			// The longest owing first, as many as one send takes.
-			list := slices.DeleteFunc(d.Debtors, func(x schools.Debtor) bool { return !in[x.ClassID] })
+			list := slices.DeleteFunc(d.Debtors, func(x schools.Debtor) bool { return !f.whole && !in[x.ClassID] })
 			sort.SliceStable(list, func(i, j int) bool { return list[i].DaysPastDue > list[j].DaysPastDue })
 			for _, x := range list {
 				ids = append(ids, x.StudentID)
@@ -1130,7 +1230,13 @@ func (s *Server) schoolRemindFound(ctx context.Context, c *chat, sd schoolSaid, 
 		}); err != nil {
 			return err
 		}
-		return s.schoolRemindAsk(ctx, c, cs, ids, classesLabel(f.classes))
+		who := classesLabel(f.classes)
+		if f.whole {
+			who = c.t("school.words.whole_school")
+		}
+		return s.schoolRemindAsk(ctx, c, cs, ids, who)
+	case len(f.students) == 0 && slClassLike.MatchString(sd.Name):
+		return c.say(ctx, s, c.t("school.words.no_class", "class", whatsapp.SafeText(sd.Name), "org", whatsapp.SafeText(c.tenant.Name)))
 	case len(f.students) == 0:
 		return c.say(ctx, s, c.t("school.words.no_student", "name", whatsapp.SafeText(sd.Name), "org", whatsapp.SafeText(c.tenant.Name)))
 	case f.family:
@@ -1139,7 +1245,7 @@ func (s *Server) schoolRemindFound(ctx context.Context, c *chat, sd schoolSaid, 
 			ids[i] = st.ID
 		}
 		return s.schoolRemindAsk(ctx, c, cs, ids, sd.Name)
-	case len(f.students) == 1:
+	case len(f.students) == 1 && !f.elsewhere:
 		return s.schoolRemindAsk(ctx, c, cs, []uuid.UUID{f.students[0].ID}, "")
 	}
 	return s.schoolPick(ctx, c, cs, f.students)
@@ -1652,7 +1758,8 @@ var (
 )
 
 // schoolVoiceActions are the actions school words are by voice.
-var schoolVoiceActions = map[string]string{"owes": "school.debtors", "balance": "school.balance", "today": "school.today", "remind": "school.remind", "cash": "school.pay"}
+var schoolVoiceActions = map[string]string{"owes": "school.debtors", "balance": "school.balance", "today": "school.today",
+	"students": "school.students", "clear": "school.clear", "remind": "school.remind", "cash": "school.pay"}
 
 // voiceSchoolKind reads school words said by voice, before the engine:
 // the kind (read; held for a reminder; at_once for cash, unsure when
@@ -1660,11 +1767,7 @@ var schoolVoiceActions = map[string]string{"owes": "school.debtors", "balance": 
 // reading a question's answer fills. ok false: not the school's words.
 // Said by one who may not, it is read as a question, answered with why.
 func (s *Server) voiceSchoolKind(ctx context.Context, c *chat, words string, forwarded bool) (string, string, int64, voiceReading, bool) {
-	sd, ok := schoolShape(words)
-	if !ok {
-		return "", "", 0, voiceReading{}, false
-	}
-	fd, claim, err := s.schoolFind(ctx, c, sd)
+	sd, _, claim, err := s.schoolRead(ctx, c, words, true)
 	if err != nil || !claim {
 		return "", "", 0, voiceReading{}, false
 	}
@@ -1685,8 +1788,11 @@ func (s *Server) voiceSchoolKind(ctx context.Context, c *chat, words string, for
 	case "cash":
 		a, need = schoolPayVoice, PermSchoolManage
 		kind = "at_once"
-		if forwarded {
+		switch {
+		case forwarded:
 			kind = "unsure"
+		case sd.Loose:
+			kind = "waiting"
 		}
 		er.Action = a.ID
 		if sd.For != "" {
@@ -1703,7 +1809,6 @@ func (s *Server) voiceSchoolKind(ctx context.Context, c *chat, words string, for
 	if !c.p.Can(need) {
 		kind = "read"
 	}
-	_ = fd
 	er.Sure = len(er.Missing) == 0
 	return kind, a.ID, sd.AmountKobo, voiceReading{er: er, a: a, ok: true}, true
 }
@@ -1711,9 +1816,15 @@ func (s *Server) voiceSchoolKind(ctx context.Context, c *chat, words string, for
 // voiceSchoolSays: words that are school words by their shape, for
 // telling several things said at once apart.
 func voiceSchoolSays(t string) bool {
-	_, ok := schoolShape(t)
-	return ok
+	if _, ok := schoolShape(t); ok {
+		return true
+	}
+	// A looser one stands by itself only when it says what to do or asks:
+	// "the ones owing" is of the sentence it is in.
+	return ssStarts.MatchString(t) && slices.ContainsFunc(schoolReadings(t, false, nil), func(sd schoolSaid) bool { return sd.Cue })
 }
+
+var ssStarts = regexp.MustCompile(`(?i)^\W*(?:(?:and|then|also|please|abeg)\W+)*(?:remind|send|nudge|chase|how|who|which|what|is|are|has|have|can|show|list|check)\b`)
 
 // voiceSchoolQuestion is what a school word waiting by voice asks: which
 // student, with each as a tap (their name and class, answered by their
@@ -1738,7 +1849,15 @@ func (s *Server) voiceSchoolQuestion(ctx context.Context, c *chat) (voiceQuestio
 		})
 		return q, true
 	case "how":
-		return voiceQuestion{ask: "words", text: "How was the " + naira(cs.AmountKobo) + " paid?",
+		of := ""
+		_ = chatTx(ctx, s, c, func(tx pgx.Tx) error {
+			st, err := s.schoolsSvc().Student(ctx, tx, c.tenant.ID, cs.Student.String())
+			if err == nil {
+				of = " for " + schoolStudentName(st.Name, st.AdmissionNumber) + ", " + st.Class + ","
+			}
+			return err
+		})
+		return voiceQuestion{ask: "words", text: "How was the " + naira(cs.AmountKobo) + of + " paid?",
 			choices: []VoiceChoice{{Label: "Cash", Value: "cash"}, {Label: "Transfer", Value: "transfer"}, {Label: "POS", Value: "pos"}}}, true
 	}
 	return voiceQuestion{}, false

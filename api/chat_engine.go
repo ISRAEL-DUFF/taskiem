@@ -208,7 +208,8 @@ var chatIntents = map[string]chatIntent{
 	"owe.add": {Words: []string{"owes", "owe", "owing", "dey owe"}, Not: []string{"who owes", "who owe", "how much", "people owing", "customers owing",
 		"who is owing"},
 		Who: "who", WhoIs: customers, After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
-	"owe.paid": {Words: []string{"paid", "don pay", "has paid"}, Not: []string{"i paid", "we paid", "i have paid", "we have paid"},
+	"owe.paid": {Words: []string{"paid", "don pay", "has paid"}, Not: []string{"i paid", "we paid", "i have paid", "we have paid",
+		"i don pay", "we don pay", "i just paid", "we just paid", "i already paid", "we already paid", "i've paid", "we've paid"},
 		Who: "who", WhoIs: customers, Needs: []string{"who", "amount"}},
 	"owe.send": {Words: []string{"balance", "what she owes", "what he owes", "what they owe"}, Weight: 3, Who: "who", WhoIs: customers,
 		Needs: []string{"who"}},
@@ -386,6 +387,16 @@ func engineSaid(an *understanding.Analysis, actions []chatAction) []chatAction {
 		if in.NoAt && strings.Contains(an.Text, "@") {
 			// "what is @mum's phone?": the saved things' own words read it.
 			continue
+		}
+		if a.ID == "owe.add" && iOwe(an.Text) {
+			// "We owe Bisi 40,000": the business's debt, never Bisi's.
+			continue
+		}
+		if a.ID == "stock.add" {
+			// "Received 50,000 from Bisi": money, never goods.
+			if _, _, _, ok := moneyFrom(an.Text); ok {
+				continue
+			}
 		}
 		if saidNot(an, in.Words) || in.WhoAt && saidNot(an, []string{"send", "make", "create", "raise"}) {
 			// "Don't pay Chidi", "Ada hasn't paid", "don't send a 50k
@@ -970,6 +981,27 @@ func forEach(an *understanding.Analysis, sp understanding.Span) bool {
 	return false
 }
 
+var (
+	// smallPriceRe is a price too small to be read as money by itself, where
+	// a sale's price goes: "for 45 cash", "45 cash", "for 45 on credit to Bisi".
+	smallPriceRe = regexp.MustCompile(`(?i)\b(for\s+|at\s+)?(\d{1,2})(?:\s+each)?(?:(?:\s+(?:to|for)\s+[^\d]{1,60}?)?[\s,]+(?:in\s+|by\s+|on\s+|with\s+)?(cash|transfer|pos|card|credit(?:\s+(?:to|for)\s+[^\d]{1,60})?))?[\s.!]*$`)
+	smallEach    = regexp.MustCompile(`(?i)\d\s+each\b`)
+)
+
+// smallPrice is a sale's price of under ₦100 as said, in naira; 0 for
+// none. Never dropped: the item's own price would be recorded in its
+// place, and what was said lost ("I sold 1 bag of rice for 45 cash" was
+// ₦45,000). Said with no "for" ("1 iphone 13 cash") it may be the
+// thing's name: not sure, so asked.
+func smallPrice(text string) (n int64, sure bool) {
+	m := smallPriceRe.FindStringSubmatch(strings.TrimSpace(text))
+	if m == nil || m[1] == "" && m[3] == "" {
+		return 0, false
+	}
+	n, _ = strconv.ParseInt(m[2], 10, 64)
+	return n, m[1] != ""
+}
+
 // itemValues are an action's fields its things fill: the things listed,
 // the one corrected and by how many, the money besides them, the words
 // that say why; and those read in doubt. A field of these with nothing
@@ -1066,6 +1098,18 @@ func itemValues(an *understanding.Analysis, in chatIntent) (map[string]string, [
 				}
 				if kobo > 0 {
 					out[in.Money] = nairaWords(kobo)
+				}
+			}
+			if in.Total && out[in.Money] == "" && !slices.Contains(unsure, in.Money) {
+				n, sure := smallPrice(an.Text)
+				switch {
+				case n > 0 && !sure:
+					unsure = append(unsure, in.Money)
+				case n > 0:
+					if len(lines) == 1 && smallEach.MatchString(an.Text) {
+						n *= max(lines[0].Quantity, 1)
+					}
+					out[in.Money] = nairaWords(n * 100)
 				}
 			}
 		}

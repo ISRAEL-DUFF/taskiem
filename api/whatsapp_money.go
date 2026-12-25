@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/spend"
 	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -57,6 +59,11 @@ type chatMoney struct {
 	Entry    *uuid.UUID `json:"entry,omitempty"`
 	AskWords bool       `json:"ask_words,omitempty"`
 	When     string     `json:"when,omitempty"`
+	// Day is the day an expense or cash typed was said to be of
+	// ("yesterday"): kept under it. Zero for today.
+	Day time.Time `json:"day,omitzero"`
+	// inCash: said to be paid in cash.
+	inCash bool
 }
 
 // parseKobo reads an amount as chat writes it: "12,000", "₦12,000.50",
@@ -204,6 +211,9 @@ func parseMoneyArgs(m chatMoney, rest, forWords []string) (_ chatMoney, isAmount
 		return m, false, false
 	}
 	m.AmountKobo, rest = kobo, rest[1:]
+	if len(rest) > 1 && strings.EqualFold(rest[0], "naira") {
+		rest = rest[1:] // "5,000 naira on fuel"
+	}
 	if len(rest) > 0 && (strings.EqualFold(rest[0], "on") || isForWord(rest[0], forWords)) {
 		rest = rest[1:]
 	}
@@ -226,6 +236,14 @@ func finishMoney(m chatMoney) (chatMoney, bool) {
 		if m.Description == "" {
 			return m, false
 		}
+		if d := expenseHow.ReplaceAllString(m.Description, "$1"); !strings.EqualFold(d, "petty") && d != m.Description {
+			m.inCash = strings.HasSuffix(strings.ToLower(m.Description), "cash")
+			m.Description = d
+		}
+		// When in the day it was is not what it was on ("fuel this morning").
+		if d := strings.TrimSpace(voiceInTheDay.ReplaceAllString(m.Description, "$1$2")); d != "" {
+			m.Description = d
+		}
 		m.Label = labelFrom(m.Description)
 	} else if m.Description == "" {
 		m.Description = "Cash " + m.Direction
@@ -235,6 +253,10 @@ func finishMoney(m chatMoney) (chatMoney, bool) {
 	}
 	return m, true
 }
+
+// expenseHow is how an expense was paid, said after what it was for
+// ("fuel cash"): not part of what it was for. "Petty cash" is.
+var expenseHow = regexp.MustCompile(`(?i)^(.*?[^\s,])[\s,]+(?:(?:in|by|with|via|through|on)\s+(?:cash|transfer|pos|card)|cash|transfer|pos)$`)
 
 // labelFrom is the label what an expense was for reads as: its words
 // with a capital, less a leading "a", "an", "the", "some" or "worth of"
@@ -337,6 +359,13 @@ func lastFold(words []string, w string) int {
 // the text is not one.
 func (s *Server) waMoneyCommand(ctx context.Context, c *chat, text string) (bool, error) {
 	m, command, ok := parseMoneyCommand(text, c.lang.Match()...)
+	if rest, phrase, on := voiceDay(text, time.Now()); command && ok && !c.said && phrase != "" && !on.IsZero() {
+		// "spent 5,000 on fuel yesterday": of that day, not fuel yesterday.
+		if dm, dc, dok := parseMoneyCommand(rest, c.lang.Match()...); dc && dok {
+			dm.Day = on
+			m = dm
+		}
+	}
 	return s.waMoneyStart(ctx, c, m, command, ok)
 }
 
@@ -445,7 +474,7 @@ func (s *Server) waMoneyOwed(ctx context.Context, c *chat, m chatMoney) (bool, e
 			if !c.p.Can(PermStorefrontManage) {
 				return true, c.say(ctx, s, c.t("wa.supplier.denied", "org", c.tenant.Name))
 			}
-			return true, s.askPaySupplier(ctx, c, sup, orders[i], m.AmountKobo, stock.Transfer)
+			return true, s.askPaySupplier(ctx, c, sup, orders[i], m.AmountKobo, map[bool]string{true: stock.Cash, false: stock.Transfer}[m.inCash])
 		}
 	}
 	if !c.p.Can(PermInvoiceRead) {
@@ -475,6 +504,14 @@ func (s *Server) waMoneyOwed(ctx context.Context, c *chat, m chatMoney) (bool, e
 }
 
 func moneyConfirmText(c *chat, m chatMoney) string {
+	t := moneyConfirmOf(c, m)
+	if !m.Day.IsZero() {
+		t += " " + c.t("wa.money.of_day", "day", m.Day.In(storefront.Lagos).Format("02/01/2006"))
+	}
+	return t
+}
+
+func moneyConfirmOf(c *chat, m chatMoney) string {
 	amount, what := invoicing.Naira(m.AmountKobo), whatsapp.SafeText(m.Description)
 	switch {
 	case m.Kind == "cash" && m.Direction == "in" && m.Reason != "":
@@ -516,7 +553,10 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, text, cmd string) er
 		return c.say(ctx, s, c.t("wa.money.denied", "org", c.tenant.Name))
 	}
 	in := moneylog.Entered{Kind: m.Kind, Direction: m.Direction, AmountKobo: m.AmountKobo, Description: m.Description, Vendor: m.Vendor,
-		Key: "chat:" + c.data.Nonce}
+		Key: "chat:" + c.data.Nonce, When: c.on}
+	if in.When.IsZero() {
+		in.When = m.Day
+	}
 	category := "cash"
 	var entry uuid.UUID
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {

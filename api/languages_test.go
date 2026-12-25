@@ -180,8 +180,17 @@ func TestWhatsAppVoiceNotes(t *testing.T) {
 		t.Fatalf("voice on, kept as a voice command: %d -> %d", before, kept)
 	}
 
+	// Read after the reply: ended before the transcripts are counted.
+	for i := 0; countRows(t, w.world, `SELECT count(*) FROM voice_commands WHERE state IN ('received', 'heard')`) > 0; i++ {
+		if i > 100 {
+			t.Fatal("the voice command was never read")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	heard := len(tr.Calls())
+
 	// An unbound number's voice note is never transcribed.
-	if got := w.send(t, "+2348019999999", whatsapptest.Audio("m-ok", "audio/ogg", true)); len(got) != 1 || !strings.Contains(got[0].Text, "not linked") || len(tr.Calls()) != 0 {
+	if got := w.send(t, "+2348019999999", whatsapptest.Audio("m-ok", "audio/ogg", true)); len(got) != 1 || !strings.Contains(got[0].Text, "not linked") || len(tr.Calls()) != heard {
 		t.Fatalf("unbound: %+v", got)
 	}
 }

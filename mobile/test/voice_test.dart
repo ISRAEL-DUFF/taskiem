@@ -21,6 +21,7 @@ import 'package:taskiem/main.dart' show TaskiemApp;
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/chat/sale_page.dart';
 import 'package:taskiem/kit/mobile.dart' show TkListRow, TkRowEnd;
+import 'package:taskiem/chat/team_pages.dart' show TasksPage;
 import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_list.dart';
 import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder, voiceMenuHint;
@@ -43,6 +44,9 @@ import 'support.dart';
 class _Server {
   bool down = false;
   final sent = <String>[];
+
+  /// How long each took, as the app told it (VT11).
+  final shown = <({String id, int sent, int shown})>[];
 
   /// Answers for the next uploads, in turn: a status and its body.
   final refuse = <(int, Map<String, dynamic>)>[];
@@ -277,6 +281,8 @@ class _Server {
             {
               ...cmd(id),
               if (partsOf[id] != null) ...{'part': 1, 'parts': partsOf[id]!.length + 1},
+              for (final MapEntry(key: first, value: others) in partsOf.entries)
+                if (others.any((p) => p['id'] == id)) 'part_of': first,
             },
         ],
         'to_sort': states.values.where((s) => s == 'unsorted').length,
@@ -326,6 +332,11 @@ class _Server {
         ],
         'sent': ids.length,
       });
+    }
+    if (req.method == 'POST' && u.path.endsWith('/shown')) {
+      final b = (jsonDecode(req.body) as Map).cast<String, dynamic>();
+      shown.add((id: u.path.split('/')[4], sent: b['sent_ms'] as int, shown: b['shown_ms'] as int));
+      return http.Response('', 204);
     }
     if (req.method == 'POST' && u.path.startsWith('/v1/voice/commands/')) {
       final parts = u.path.split('/');
@@ -448,6 +459,84 @@ void main() {
     expect(told[1].text, 'A question about “sold 2 rice”');
     expect(q.toSort, 1);
     await t.runAsync(sub.cancel);
+    q.dispose();
+  });
+
+  testWidgets('how long it took is told once its line shows, only when it went at once and the person stayed (VT11)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    q.news.stream.listen((_) {});
+    Future<void> read() => t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
+    // Stopped speaking 200 ms before the recording was ready.
+    await t.runAsync(() => q.add(_rec(1), where: 'today', seconds: 3, since: const Duration(milliseconds: 200)));
+    await read();
+    expect(s.shown, hasLength(1));
+    expect(s.shown.single.id, s.sent.single);
+    expect(s.shown.single.sent, inInclusiveRange(200, 1500));
+    expect(s.shown.single.shown, inInclusiveRange(s.shown.single.sent + 1400, 10000));
+    // No network at first: how long that took is not Taskiem's, nor for the
+    // one waiting behind it.
+    s.down = true;
+    await t.runAsync(() async {
+      await q.add(_rec(2), where: 'today', seconds: 3);
+      await q.add(_rec(3), where: 'today', seconds: 3);
+    });
+    s.down = false;
+    await t.runAsync(q.send);
+    await read();
+    expect(s.sent, hasLength(3));
+    expect(q.readingCount, 0);
+    expect(s.shown, hasLength(1));
+    // Put away while it was read.
+    await t.runAsync(() => q.add(_rec(4), where: 'today', seconds: 3));
+    await t.runAsync(() async {
+      q.foreground(false);
+      q.foreground(true);
+    });
+    await read();
+    expect(q.readingCount, 0);
+    expect(s.sent, hasLength(4));
+    expect(s.shown, hasLength(1));
+    q.dispose();
+  });
+
+  testWidgets('several things in one recording: how long it took is told once the last of them shows, as on the web', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    q.news.stream.listen((_) {});
+    Future<void> read() => t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
+    const other = 'a2a2a2a2-0000-4000-8000-000000000002';
+    await t.runAsync(() async {
+      await q.add(_rec(1), where: 'today', seconds: 9);
+      s.words[other] = 'Ada paid 5k cash';
+      s.partsOf[s.sent.single] = [
+        {...s.cmd(other), 'part': 2, 'parts': 2, 'part_of': s.sent.single},
+      ];
+    });
+    await read();
+    expect(q.readingCount, 1, reason: 'the second is still read');
+    expect(s.shown, isEmpty);
+    await read();
+    expect(q.readingCount, 0);
+    expect(s.shown, hasLength(1));
+    expect(s.shown.single.id, s.sent.single, reason: 'told of the recording');
+    expect(s.shown.single.shown, greaterThan(3000));
+    q.dispose();
+  });
+
+  testWidgets('one that waits for a tap is not said to be done', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    // Someone else's: seen, not answered.
+    const id = '11111111-1111-4111-8111-111111111111';
+    s.states[id] = 'waiting';
+    s.lines[id] = 'Sale: 2 bags of rice, ₦90,000';
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceCommandPage(auth: q.auth, command: VoiceCommand({...s.cmd(id), 'action': 'sales.sell', 'can_sort': false}))));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('Will be recorded when you answer'), findsOneWidget);
+    expect(find.text('What I did'), findsNothing);
+    await t.pumpWidget(const SizedBox());
     q.dispose();
   });
 
@@ -1278,6 +1367,59 @@ void main() {
     await t.tap(find.text('See today’s money'));
     expect(opened, ['/money']);
     await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('a page asked for by name: its button, or where it is when the phone has none (VT7)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    final opened = <String>[];
+    Future<void> show(String name, String path) async {
+      final asked = VoiceCommand({
+        ...s.cmd('b1b1b1b1-0000-4000-8000-0000000000d7'),
+        'state': 'answered',
+        'words': 'open $name',
+        'line': 'Here is $name.',
+        'answer': {
+          'lines': ['Here is $name.'],
+          'see': 'page',
+          'see_query': Uri(queryParameters: {'path': path, 'name': name}).query,
+        },
+      });
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(
+        TaskiemApp(
+          mode: TkMode.light,
+          home: VoiceCommandPage(auth: q.auth, command: asked, onOpenPath: opened.add, now: () => DateTime.utc(2026, 11, 2, 12)),
+        ),
+      );
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pumpAndSettle();
+    }
+
+    await show('Approvals', '/approvals');
+    await t.ensureVisible(find.text('Open Approvals'));
+    await t.tap(find.text('Open Approvals'));
+    expect(opened, ['/approvals']);
+    // One the app has: over this one, not the tab it falls to.
+    await show('Tasks', '/tasks');
+    await t.ensureVisible(find.text('Open Tasks'));
+    await t.tap(find.text('Open Tasks'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(TasksPage), findsOneWidget);
+    expect(opened, ['/approvals']);
+    // One it has not: said, with no button that opens another page.
+    await show('Billing', '/settings/billing');
+    expect(find.text('Open Billing'), findsNothing);
+    expect(find.textContaining('Billing is not in the phone app yet'), findsOneWidget);
+    // Not a page of Taskiem's: nothing to open.
+    await show('Evil', '//evil.test');
+    expect(find.text('Open Evil'), findsNothing);
+    expect(voicePageOf('path=https%3A%2F%2Fevil.test'), isNull);
+    expect(voicePageOf('path=%2Fpayroll&name=Payroll'), (path: '/payroll', name: 'Payroll'));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 10));
     q.dispose();
   });
 

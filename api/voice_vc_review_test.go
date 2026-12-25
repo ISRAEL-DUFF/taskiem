@@ -169,3 +169,34 @@ func TestVoidAgainLagosTimeToRun(t *testing.T) {
 		t.Fatalf("times in Lagos: %q (ended %s)", s, ended.In(lagos).Format("15:04"))
 	}
 }
+
+// "rice is now 48,000 naira" is its price, changed on a tap: it was
+// recorded at once as a count of 48,000 bags. "um" is no product.
+func TestVoicePriceIsNoCountAndUmIsNoItem(t *testing.T) {
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vcr8.test")
+	o := g.owner
+	o.must(200, "POST", "/v1/stock/setup", nil)
+	o.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Rice", "quantity": 20, "unit": "bag", "price_kobo": 4500000}, "Idempotency-Key", "rice")
+	v := g.say(t, o, "rice is now 48,000 naira")
+	if v["state"] != "waiting" || v["action"] != "products.price" || !strings.Contains(v["line"].(string), "₦48,000") {
+		t.Fatalf("a price: %v", v)
+	}
+	if v := g.say(t, o, "how many bags of rice do I have"); !strings.Contains(v["line"].(string), "20 bags") {
+		t.Fatalf("the count was changed: %v", v)
+	}
+	// A word that counts nothing is no count; the shop's own unit is.
+	o.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Cloth", "quantity": 20, "unit": "wrapper", "price_kobo": 100000}, "Idempotency-Key", "cloth")
+	if v := g.say(t, o, "rice is 2 days old"); v["state"] == "recorded" {
+		t.Fatalf("days counted as stock: %v", v)
+	}
+	if v := g.say(t, o, "cloth is 6 wrappers now"); v["state"] != "recorded" || v["action"] != "stock.count" {
+		t.Fatalf("the shop's own unit: %v", v)
+	}
+	v = g.say(t, o, "um so I sold like 2 bags of rice this morning for 90 thousand")
+	if v["state"] != "recorded" || strings.Contains(strings.ToLower(v["line"].(string)), "um") || !strings.Contains(v["line"].(string), "2 bags Rice, ₦90,000") {
+		t.Fatalf("um sold: %v", v)
+	}
+	if v["words"] != "um so I sold like 2 bags of rice this morning for 90 thousand" {
+		t.Fatalf("the words kept as said: %v", v["words"])
+	}
+}

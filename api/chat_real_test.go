@@ -425,7 +425,7 @@ func TestChatYourInvoicesCountsThemAll(t *testing.T) {
 	}
 	got := w.send(t, owner, "/invoices").words
 	// ispend's (₦16,800) and the ten (₦1,000 each).
-	if !strings.Contains(got, "Your invoices not paid yet: 11, ₦26,800 still due.") || !strings.Contains(got, "And 3 more on the Invoices page.") {
+	if !strings.Contains(got, "Your unpaid invoices: 11, ₦26,800 still due.") || !strings.Contains(got, "And 3 more on the Invoices page.") {
 		t.Fatalf("counted: %q", got)
 	}
 	lines := strings.Split(got, "\n")

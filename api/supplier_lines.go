@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -139,7 +140,13 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 	if len(asked) == 0 {
 		return true, c.say(ctx, s, c.t("wa.order.lines_unlisted", "names", whatsapp.SafeText(strings.Join(unlisted, ", ")), "first", whatsapp.SafeText(unlisted[0])))
 	}
-	drafted, _, err := s.Purchases.DraftPurchase(ctx, c.tenant.ID, stock.DraftAsk{Supplier: sup.Name, Lines: asked, Actor: c.p.Actor(), Key: "wa-" + uuid.NewString()})
+	ask := stock.DraftAsk{Supplier: sup.Name, Lines: asked, Actor: c.p.Actor(), Key: c.draftKey()}
+	drafted, _, err := s.Purchases.DraftPurchase(ctx, c.tenant.ID, ask)
+	if err == nil && c.byVoice() && slices.ContainsFunc(drafted, func(x stock.Purchase) bool { return x.Status != stock.Drafted }) {
+		// Sent, or let go, since it was said: drafted anew.
+		ask.Key = "wa-" + uuid.NewString()
+		drafted, _, err = s.Purchases.DraftPurchase(ctx, c.tenant.ID, ask)
+	}
 	if err != nil {
 		return true, err
 	}
