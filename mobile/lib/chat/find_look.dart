@@ -573,10 +573,9 @@ class FindCard extends StatelessWidget {
           ),
           // No hours to say: what can be done, under the words.
           if (b.pill == null && b.action != null)
-            Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerLeft, child: b.action))
+            Align(alignment: Alignment.centerLeft, child: b.action)
           else
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   // Said with the card above; a tap opens it too.

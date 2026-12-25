@@ -111,7 +111,8 @@ class _StrokesPainter extends CustomPainter {
     // On the page itself, in its ink; what is kept is on paper ([png]).
     _draw(canvas, strokes.strokes, ink);
     // The line to sign on.
-    canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), Paint()
+    // Room under it for the tails of letters.
+    canvas.drawLine(Offset(0, size.height - 34), Offset(size.width, size.height - 34), Paint()
       ..color = line
       ..strokeWidth = 1);
   }

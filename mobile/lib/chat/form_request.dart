@@ -12,7 +12,6 @@
 // [takeFormPhoto] and [codeScanner], so a test gives its own.
 
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
@@ -27,7 +26,7 @@ import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart' show TkFormGroup, TkSkeleton, tkInitials;
 import '../kit/open.dart';
-import '../kit/open_pages.dart' show TkMadePicture, TkPhoneAsks;
+import '../kit/open_pages.dart' show TkMadePicture, TkPhoneAsks, tkShot;
 import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField;
@@ -155,7 +154,9 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
   Signed? _signed;
   String? _signedField;
   String? _reading;
-  PlaceProblem? _placeProblem;
+
+  /// Why a place could not be read, by its question.
+  final _placeProblem = <String, PlaceProblem>{};
   bool _busy = false;
   String? _error;
   final _missing = <String>{};
@@ -219,7 +220,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
   Future<void> _readPlace(String field) async {
     setState(() {
       _reading = field;
-      _placeProblem = null;
+      _placeProblem.remove(field);
     });
     try {
       final at = await formPlaceFinder.here();
@@ -232,7 +233,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
     } on PlaceRefused catch (e) {
       if (!mounted) return;
       setState(() {
-        _placeProblem = e.problem;
+        _placeProblem[field] = e.problem;
         _device[field] = e.problem == PlaceProblem.refused || e.problem == PlaceProblem.refusedForever
             ? {'state': 'refused', 'reason': 'the phone was not allowed to read where I am'}
             : {'state': 'unavailable', 'reason': 'the phone could not read where I am'};
@@ -292,7 +293,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
   }
 
   void _cannot(String field) => setState(() {
-    if (_req != null && _props(_req!)[field]?['type'] == 'location') _placeProblem = null;
+    _placeProblem.remove(field);
     _device[field] = {'state': 'refused', 'reason': 'I cannot answer this here'};
     if (_photoField == field) {
       _photo = null;
@@ -494,7 +495,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
     final v = _device[name];
     final refused = v != null && v['state'] != null;
     final read = v != null && !refused;
-    final trouble = kind == 'location' ? _placeProblem : null;
+    final trouble = _placeProblem[name];
     var answered = '', line = '';
     Widget? picture;
     final String icon, act;
@@ -512,7 +513,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
         go = () => _takePhoto(name);
         if (taken) {
           (answered, line) = ('Taken with your camera', _madeAt[name] ?? '');
-          picture = TkMadePicture(MemoryImage(Uint8List.fromList(_photo!.bytes)), says: 'The photo you took');
+          picture = TkMadePicture(tkShot(_photo!.bytes), says: 'The photo you took');
         }
       case 'scan':
         icon = 'b-qr';

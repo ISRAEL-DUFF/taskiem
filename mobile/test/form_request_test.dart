@@ -77,7 +77,7 @@ void main() {
   });
 
   /// The screen, its request answered; what it sent, and the auth.
-  Future<({List<String> sent, Auth auth})> open(WidgetTester t, {bool Function()? online, Size size = const Size(390, 1400)}) async {
+  Future<({List<String> sent, Auth auth})> open(WidgetTester t, {Map<String, dynamic>? request, bool Function()? online, Size size = const Size(390, 1400)}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
@@ -89,7 +89,7 @@ void main() {
       also: (req) async {
         if (online != null && !online()) throw http.ClientException('no connection');
         final p = req.url.path;
-        if (req.method == 'GET' && p == '/v1/form-requests/$_rid') return ok(_request);
+        if (req.method == 'GET' && p == '/v1/form-requests/$_rid') return ok(request ?? _request);
         if (req.method == 'POST' && p == '/v1/form-requests/$_rid/answers') {
           sent.add('${req.headers['content-type']} ${latin1.decode(req.bodyBytes)}');
           return ok({
@@ -159,6 +159,21 @@ void main() {
     expect(body, contains('"where":{"state":"refused"'));
     expect(body, contains('"proof":{"state":"refused"'));
     expect(photos, 0);
+  });
+
+  testWidgets('two places asked: one refused says so of itself only', (t) async {
+    final two = jsonDecode(jsonEncode(_request)) as Map<String, dynamic>;
+    final schema = two['schema'] as Map<String, dynamic>;
+    (schema['properties'] as Map<String, dynamic>)['shop'] = {'type': 'location', 'title': 'The shop', 'why': 'so it is found again'};
+    await open(t, request: two);
+    await t.tap(find.text('Use my location').first);
+    await settle(t);
+    expect(find.text('Read it again'), findsOneWidget);
+    places.problem = PlaceProblem.refused;
+    await t.tap(find.text('Use my location'));
+    await settle(t);
+    expect(find.text('Your phone would not say where it is'), findsOneWidget);
+    expect(find.text('Read it again'), findsOneWidget);
   });
 
   testWidgets('made with no connection: kept on the phone, sent when back with online false', (t) async {

@@ -8,7 +8,6 @@
 // a card, a list).
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
@@ -174,10 +173,6 @@ class MadeToolChip extends StatelessWidget {
     );
   }
 }
-
-/// Whether the tool asks before it runs: its steps say so, or an owner
-/// made it always ask.
-bool madeAsks(MadeTool t) => t.alwaysAsk || t.care.level != 'answers';
 
 bool isOwner(Auth auth) => (auth.me?.roles as List?)?.contains('owner') ?? false;
 
@@ -557,7 +552,7 @@ class _SchemaForm extends StatelessWidget {
       answered: answered,
       line: trouble != null ? placeProblemWords(trouble) : line,
       picture: photo != null
-          ? TkMadePicture(MemoryImage(Uint8List.fromList(photo.bytes)), says: 'The photo you took')
+          ? TkMadePicture(tkShot(photo.bytes), says: 'The photo you took')
           : (sign != null ? TkMadePicture(MemoryImage(sign.png), says: 'The signature', paper: true) : null),
       cant: cant && trouble == null,
       trouble: trouble == null ? '' : 'Your phone would not say where it is',
@@ -1066,6 +1061,7 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
       title: widget.tool.name,
       crumb: money ? 'Check it, then confirm with your passkey' : 'Check it before it runs',
       fit: true,
+      wrong: _error == null ? null : 'Not started. ${_error!}',
       second: 'Change',
       secondUnder: true,
       onSecond: _busy ? null : () => setState(() => _confirm = null),
@@ -1083,25 +1079,25 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
         ),
         if (because.isNotEmpty)
           TkSheetGroup(
-            'What will run',
+            'Why it asks',
+            // The steps that make it ask, not all it does.
             children: [for (final b in because) TkListRow(title: _willRun(b), titleLines: 4, icon: _runIcon(b))],
           ),
         if (money)
           TkListRow(title: 'It moves money out of the business', titleLines: 3, sub: 'Your passkey is asked for before it runs.', subLines: 3, icon: 'b-warn', iconColor: TkLook.of(context).orangeInk)
         else
           TkListRow(
-            title: 'Why it asks',
-            sub: because.isEmpty ? 'An owner chose that it always asks before it runs.' : 'Its steps change things, so it runs only when you say yes.',
+            title: because.isEmpty ? 'Why it asks' : 'It runs only when you say yes',
+            sub: because.isEmpty ? 'An owner chose that it always asks before it runs.' : 'Its steps change things.',
             subLines: 3,
             icon: 'b-shield',
           ),
-        if (_error != null) TkErrorBox('Not started. ${_error!}'),
       ],
     );
   }
 }
 
-/// A step that asks, as what will run: "It adds a row to Expenses" is "Adds
+/// A step that asks, as what it does: "It adds a row to Expenses" is "Adds
 /// a row to Expenses".
 String _willRun(String because) {
   final w = because.trim().replaceFirst(RegExp(r'^it (?=[a-z])', caseSensitive: false), '').replaceFirst(RegExp(r'\.$'), '');

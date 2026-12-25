@@ -42,7 +42,6 @@ import '../kit/sheet.dart' show TkCta, TkFormBody, TkLines, TkSheet, showTkSheet
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show ApproveSheet;
-import 'cards.dart' show CardPill;
 import 'groups.dart' show askSure;
 import 'invoices_page.dart' show openInvoice;
 import 'made_tools.dart' show showMadeToolSheet;
@@ -1328,9 +1327,6 @@ String runWaitsFor(PageRowRunStatus? s) {
   final who = [for (final w in s?.waitingFor ?? const <ToolAnswerWait>[]) if (w.you == true) 'you' else w.who];
   return who.isEmpty ? '' : 'For ${who.join(', ')}';
 }
-
-/// A tone for a status pill, exported for the tests' words.
-Widget pagePill(String words, String? tone) => CardPill(words, pageTone(tone));
 
 /// A yes/no cell of a page's table that this person may change here
 /// (table.edit): the app's box, 48 px to press, its column's name under it

@@ -3,6 +3,8 @@
 // board's columns counted on the green, a line that says why something
 // cannot be done here, Show more under a list, and a chart's bars.
 
+import 'dart:typed_data';
+
 import 'package:flutter/widgets.dart';
 
 import '../theme/look.dart';
@@ -463,6 +465,12 @@ class TkPhoneAsks extends StatelessWidget {
     );
   }
 }
+
+final _shots = Expando<ImageProvider>();
+
+/// A photo just taken, small: one picture however often its page is drawn
+/// again (a letter typed under it), so it is read once.
+ImageProvider tkShot(List<int> bytes) => _shots[bytes] ??= ResizeImage(MemoryImage(bytes is Uint8List ? bytes : Uint8List.fromList(bytes)), width: 240);
 
 /// A picture that was just made (a photo, a signature), small, at the start
 /// of its line; a signature keeps its paper.

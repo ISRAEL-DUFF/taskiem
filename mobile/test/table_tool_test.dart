@@ -82,7 +82,7 @@ void main() {
     expect(importError(['Town'], cols, const {'Town': ''}), 'The file has none of the table’s columns.');
   });
 
-  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Map<String, dynamic>? table, int count = 2, bool none = false}) async {
+  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Map<String, dynamic>? table, int count = 2, bool none = false, bool Function()? secondGone}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 1400);
     t.view.devicePixelRatio = 1;
@@ -106,7 +106,9 @@ void main() {
             final b = jsonDecode(req.body) as Map;
             final second = b['cursor'] == 'c2';
             return ok({
-              'rows': second
+              'rows': second && (secondGone?.call() ?? false)
+                  ? <Object>[]
+                  : second
                   ? [
                       {'id': 3, 'name': 'Chidi'},
                     ]
@@ -169,6 +171,23 @@ void main() {
         {'column': 'status', 'op': 'ilike', 'value': '%ada%'},
       ],
     });
+  });
+
+  testWidgets('the last row of a later page removed: the page before it, never “No rows yet”', (t) async {
+    var gone = false;
+    await open(t, (c) => TablePage(auth: c.auth, table: _table), secondGone: () => gone);
+    await t.tap(find.bySemanticsLabel('Next page'));
+    await settle(t);
+    await t.tap(find.text('Chidi'));
+    await settle(t);
+    gone = true;
+    await t.tap(find.text('Remove this row'));
+    await settle(t);
+    await t.tap(find.text('Remove row'));
+    await settle(t);
+    expect(find.text('No rows yet'), findsNothing);
+    expect(find.text('Ada Obi'), findsOneWidget);
+    expect(find.text('1–2 of 3'), findsOneWidget);
   });
 
   testWidgets('a row changed: only what changed; a row added', (t) async {

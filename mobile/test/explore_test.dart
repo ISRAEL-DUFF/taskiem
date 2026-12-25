@@ -621,6 +621,8 @@ void main() {
     await t.pump(const Duration(seconds: 5));
 
     // A category chip: its businesses in the sections' place.
+    list.position.jumpTo(0);
+    await t.pump();
     await t.ensureVisible(find.bySemanticsLabel('Food and drinks'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Food and drinks'));

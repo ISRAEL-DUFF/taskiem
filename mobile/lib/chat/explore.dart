@@ -956,6 +956,9 @@ class _ExploreState extends State<_Explore> {
     return out;
   }
 
+  /// The most a search gives back (the server's).
+  static const _mostFound = 20;
+
   /// Over what a search found: how many, Clear (when filters are on too)
   /// and Filters.
   Widget _foundBar(BuildContext context, int n) {
@@ -964,7 +967,7 @@ class _ExploreState extends State<_Explore> {
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
       child: Row(
         children: [
-          Expanded(child: n == 0 ? const SizedBox.shrink() : Semantics(liveRegion: true, child: Text('$n found', style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted)))),
+          Expanded(child: n == 0 ? const SizedBox.shrink() : Semantics(liveRegion: true, child: Text(n >= _mostFound ? '$n or more found' : '$n found', style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted)))),
           if (on > 0) ...[TkInWords(label: 'Clear', semantics: 'Clear the search and filters', size: 15, onTap: _clear), const SizedBox(width: 14)],
           if (_start?.categoryList.isNotEmpty ?? false)
             TkInWords(label: on == 0 ? 'Filters' : 'Filters $on', semantics: on == 0 ? 'Filters: all categories' : 'Filters, $on on', icon: 'b-filter', worded: true, size: 15, onTap: _openFilters),
@@ -1255,7 +1258,7 @@ Widget? _wordsAction(
   VoidCallback? onWithdraw,
   ValueChanged<String>? onAnswer,
 }) {
-  Widget words(String label, String said, VoidCallback? tap, {bool quiet = false}) => TkInWords(label: label, semantics: said, size: 15.5, quiet: quiet, flush: true, onTap: busy && label != 'Message' ? null : tap);
+  Widget words(String label, String said, VoidCallback? tap, {bool quiet = false}) => TkInWords(label: label, semantics: said, size: 15.5, quiet: quiet, flush: true, room: const EdgeInsets.symmetric(vertical: 14), onTap: busy && label != 'Message' ? null : tap);
   Widget state(String s) => Text(s, style: tkText(size: 14.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted));
   Widget two(Widget a, Widget b) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [a, b]);
   return switch (offer) {
@@ -1265,7 +1268,7 @@ Widget? _wordsAction(
     'asked' => manage && onAnswer != null
         ? two(
             words('Accept', "Accept ${c.name}'s request to link", () => onAnswer('accept')),
-            Padding(padding: const EdgeInsets.only(top: 10), child: words('Not now', 'Not now: say no to ${c.name}', () => onAnswer('decline'), quiet: true)),
+            words('Not now', 'Not now: say no to ${c.name}', () => onAnswer('decline'), quiet: true),
           )
         : state('Asked you'),
     _ => null,

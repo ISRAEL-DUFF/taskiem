@@ -338,6 +338,8 @@ class _TableRowsState extends State<TableRows> {
         },
       ) as Map).cast<String, dynamic>();
       if (!mounted || asked != _asked) return;
+      // The last row of a later page removed: the page before it.
+      if (_cursors.isNotEmpty && _maps(r['rows']).isEmpty) return _before();
       setState(() {
         _page = (rows: _maps(r['rows']), next: r['next_cursor'] as String?, count: (r['count'] as num?)?.toInt());
         _error = null;
@@ -726,6 +728,8 @@ class _RowSheetState extends State<_RowSheet> with TkSending {
     return cellValue(_str(c['type']), s);
   }
 
+  bool _removing = false;
+
   @override
   void dispose() {
     for (final c in _boxes.values) {
@@ -761,10 +765,12 @@ class _RowSheetState extends State<_RowSheet> with TkSending {
       icon: 'b-trash',
     );
     if (!gone || !mounted) return;
+    setState(() => _removing = true);
     await sending(() async {
       await widget.auth.transport.send('DELETE', '$_base/${Uri.encodeComponent('${widget.row!['id']}')}');
       return true;
     });
+    if (mounted) setState(() => _removing = false);
   }
 
   Widget _box(Map<String, dynamic> c) {
@@ -824,7 +830,8 @@ class _RowSheetState extends State<_RowSheet> with TkSending {
       sub: row == null ? null : 'A row of $_title',
       lead: row == null ? null : TkFace(name == said ? tkInitials(name) : '#', size: 56, name: name),
       fit: true,
-      action: busy ? 'Saving…' : (row == null ? 'Add the row' : 'Save'),
+      wrong: error,
+      action: busy ? (_removing ? 'Removing…' : 'Saving…') : (row == null ? 'Add the row' : 'Save'),
       onAction: busy || missing ? null : () => unawaited(_save()),
       second: row == null ? 'Cancel' : 'Remove this row',
       secondUnder: true,
@@ -833,7 +840,6 @@ class _RowSheetState extends State<_RowSheet> with TkSending {
       children: [
         Padding(padding: const EdgeInsets.only(top: 8), child: TkFormGroup(children: boxes)),
         if (_photo != null) const TkSheetWords('Photos are added from Products, by whoever looks after the shop’s page.'),
-        if (error case final e?) TkErrorBox(e),
       ],
     );
   }
@@ -1189,12 +1195,14 @@ class _ImportFormState extends State<_ImportForm> with TkSending {
     final problem = importError(_header, _cols, _mapping);
     final unmatched = matchHeaders(_header, _cols).unmatched;
     String named(String c) => _cols.where((x) => x['name'] == c).map((x) => _str(x['title']).isEmpty ? c : _str(x['title'])).firstOrNull ?? c;
-    final wrong = error ?? problem;
+    // What stops it now, over what the last try said.
+    final wrong = problem ?? error;
     return TkFormSheet(
       title: 'Import ${widget.file.name}',
       crumb: _str(widget.table['title']).isNotEmpty ? _str(widget.table['title']) : _str(widget.table['name']),
       sub: 'A header row naming the columns, in any case; up to 5,000 rows.',
       fit: true,
+      wrong: wrong,
       action: busy ? 'Importing…' : 'Import',
       onAction: busy || problem != null ? null : () => unawaited(_import()),
       second: 'Cancel',
@@ -1234,7 +1242,6 @@ class _ImportFormState extends State<_ImportForm> with TkSending {
             ],
           ),
         ],
-        if (wrong != null) TkErrorBox(wrong),
       ],
     );
   }
@@ -1274,12 +1281,11 @@ class _DeleteTableState extends State<_DeleteTable> with TkSending {
   Widget build(BuildContext context) {
     final name = _str(widget.table['name']);
     final title = _str(widget.table['title']).isNotEmpty ? _str(widget.table['title']) : name;
-    final n = widget.table['row_count'] as num?;
     return TkMiddleSheet(
       icon: 'b-trash',
       face: const TkSureIcon('b-trash', danger: true),
       title: 'Delete $title?',
-      line: '${n == null || n == 0 ? 'Every row goes with it.' : (n == 1 ? 'Its one row goes with it.' : 'Its ${numberWords(n)} rows go with it.')} There is no undo.',
+      line: 'Every row goes with it. There is no undo.',
       footer: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

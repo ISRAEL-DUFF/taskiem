@@ -164,7 +164,7 @@ void main() {
     await settle(t);
     final start = server.sent.single;
     expect(start.body['input'], {'amount': 4500, 'what': 'Diesel for the generator', 'paid': 'Cash'});
-    expect(find.text('What will run'), findsOneWidget);
+    expect(find.text('Why it asks'), findsOneWidget);
     expect(find.text('Diesel for the generator'), findsOneWidget);
     expect(find.text('Adds a row to Expenses'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Yes, run it'));

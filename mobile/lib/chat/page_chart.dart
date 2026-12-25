@@ -24,7 +24,19 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 
 /// Where the plot starts, after the scale's marks.
-const _left = 48.0;
+const _leastLeft = 48.0;
+
+/// The room left of the bars, as wide as the widest mark ("₦12.5m"): a
+/// mark cut short reads as another amount.
+double _roomFor(List<PageBlockTicksItem> ticks) {
+  var widest = 0.0;
+  for (final k in ticks) {
+    final tp = TextPainter(text: TextSpan(text: k.shown, style: tkText(size: 13)), textDirection: TextDirection.ltr, maxLines: 1)..layout();
+    widest = math.max(widest, tp.width);
+    tp.dispose();
+  }
+  return math.max(_leastLeft, widest.ceilToDouble() + 12);
+}
 const _plot = 190.0;
 
 /// A chart part, on the page itself: the picked figure large over it.
@@ -68,6 +80,7 @@ class _PageChartState extends State<PageChart> {
       body.add(TkQuiet(b.empty ?? 'Nothing to show yet'));
     } else {
       final at = points[_picked.clamp(0, points.length - 1)];
+      final left = _roomFor(b.ticks ?? const <PageBlockTicksItem>[]);
       body.addAll([
         MergeSemantics(
           child: Semantics(
@@ -101,6 +114,7 @@ class _PageChartState extends State<PageChart> {
                         kind: b.kind ?? 'bars',
                         points: points,
                         ticks: b.ticks ?? const <PageBlockTicksItem>[],
+                        left: left,
                         zero: b.zero ?? 0,
                         picked: _picked,
                         mark: t.primary,
@@ -115,7 +129,7 @@ class _PageChartState extends State<PageChart> {
                 // Each bar pressed, where each is wide enough for a finger
                 // (48 px); narrower ones are in See the figures.
                 Positioned.fill(
-                  left: _left,
+                  left: left,
                   child: LayoutBuilder(
                     builder: (context, c) => c.maxWidth / points.length < 48
                         ? const SizedBox.shrink()
@@ -144,7 +158,7 @@ class _PageChartState extends State<PageChart> {
         const SizedBox(height: 8),
         ExcludeSemantics(
           child: Padding(
-            padding: const EdgeInsets.only(left: _left),
+            padding: EdgeInsets.only(left: left),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -191,6 +205,7 @@ class _ChartPainter extends CustomPainter {
     required this.kind,
     required this.points,
     required this.ticks,
+    required this.left,
     required this.zero,
     required this.picked,
     required this.mark,
@@ -202,6 +217,7 @@ class _ChartPainter extends CustomPainter {
   final String kind;
   final List<PageChartPoint> points;
   final List<PageBlockTicksItem> ticks;
+  final double left;
   final double zero;
   final int picked;
   final Color mark, rest, grid, card, muted;
@@ -210,22 +226,22 @@ class _ChartPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const top = 6.0;
     final h = size.height - top - 2;
-    final w = size.width - _left;
+    final w = size.width - left;
     double y(double share) => top + h - share * h;
     final line = Paint()
       ..color = grid
       ..strokeWidth = 1;
     for (final tk in ticks) {
       final yy = y(tk.share);
-      canvas.drawLine(Offset(_left, yy), Offset(size.width, yy), line);
+      canvas.drawLine(Offset(left, yy), Offset(size.width, yy), line);
       final tp = TextPainter(
         text: TextSpan(text: tk.shown, style: tkText(size: 13, color: muted)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
-      )..layout(maxWidth: _left - 8);
+      )..layout();
       tp.paint(canvas, Offset(4, yy - tp.height / 2));
     }
-    canvas.drawLine(Offset(_left, y(zero)), Offset(size.width, y(zero)), line);
+    canvas.drawLine(Offset(left, y(zero)), Offset(size.width, y(zero)), line);
     if (points.isEmpty) return;
     final band = w / points.length;
     // The one pressed is dark (lime at night), the others pale.
@@ -234,7 +250,7 @@ class _ChartPainter extends CustomPainter {
     if (kind == 'line') {
       final path = Path();
       for (var i = 0; i < points.length; i++) {
-        final o = Offset(_left + band * i + band / 2, y(points[i].share));
+        final o = Offset(left + band * i + band / 2, y(points[i].share));
         if (i == 0) {
           path.moveTo(o.dx, o.dy);
         } else {
@@ -251,7 +267,7 @@ class _ChartPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round,
       );
       for (var i = 0; i < points.length; i++) {
-        final o = Offset(_left + band * i + band / 2, y(points[i].share));
+        final o = Offset(left + band * i + band / 2, y(points[i].share));
         canvas.drawCircle(o, i == picked ? 7 : 6, Paint()..color = card);
         canvas.drawCircle(o, i == picked ? 5 : 4, fill);
       }
@@ -259,7 +275,7 @@ class _ChartPainter extends CustomPainter {
     }
     final barW = math.max(4.0, math.min(34.0, band * 0.52));
     for (var i = 0; i < points.length; i++) {
-      final cx = _left + band * i + band / 2;
+      final cx = left + band * i + band / 2;
       final a = y(points[i].share), b = y(zero);
       final topY = math.min(a, b), height = (a - b).abs();
       // Nothing that week: a sliver, so its place can be seen.
@@ -278,5 +294,5 @@ class _ChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ChartPainter old) =>
-      old.picked != picked || old.points != points || old.kind != kind || old.mark != mark || old.card != card || old.ticks != ticks || old.zero != zero;
+      old.picked != picked || old.points != points || old.kind != kind || old.mark != mark || old.card != card || old.ticks != ticks || old.zero != zero || old.left != left;
 }
