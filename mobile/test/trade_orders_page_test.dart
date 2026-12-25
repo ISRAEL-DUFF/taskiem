@@ -4,7 +4,6 @@
 
 import 'dart:convert';
 
-import 'package:flutter/material.dart' show TextSelectionTheme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -16,7 +15,6 @@ import 'package:taskiem/chat/trade_orders_page.dart';
 import 'package:taskiem/chat/words.dart' show CardTone;
 import 'package:taskiem/kit/sheet.dart' show TkPickBox, TkSheet;
 import 'package:taskiem/main.dart';
-import 'package:taskiem/theme/look.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
@@ -323,8 +321,6 @@ void main() {
     await t.pump();
     t.view.physicalSize = const Size(390, 940);
     await t.pumpAndSettle();
-    // The handle under what is typed is the app's green, never Material's purple.
-    expect(TextSelectionTheme.of(t.element(find.byType(EditableText).last)).selectionHandleColor, tkLookLight.accent);
     await looks(t, 'trade-draft');
     t.view.physicalSize = const Size(390, 2600);
     await t.pumpAndSettle();

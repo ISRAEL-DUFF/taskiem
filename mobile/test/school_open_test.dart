@@ -137,7 +137,7 @@ void main() {
   });
 
   testWidgets('one student’s sheets: a payment, a promise, a plan, options, discounts, dismiss, more', (t) async {
-    final sent = await open(t, (c) => StudentPage(auth: c.auth, id: 'S1'));
+    final sent = await open(t, (c) => StudentPage(auth: c.auth, id: 'S1', now: () => DateTime(2026, 11, 17, 10)));
     Future<void> sheet(Finder f, String name, {Future<void> Function()? then}) async {
       await tap(t, f);
       await then?.call();

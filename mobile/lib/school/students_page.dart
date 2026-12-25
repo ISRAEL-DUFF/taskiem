@@ -365,7 +365,10 @@ class _AddStudentSheetState extends State<AddStudentSheet> with TkSending {
 // --- One student ---
 
 class StudentPage extends StatelessWidget {
-  const StudentPage({super.key, required this.auth, required this.id});
+  const StudentPage({super.key, required this.auth, required this.id, this.now});
+
+  /// The clock a promise's days are counted from (a test's own).
+  final DateTime Function()? now;
   final Auth auth;
   final String id;
 
@@ -565,7 +568,7 @@ class _StudentPageState extends State<_StudentPageOpen> {
           items: [
             if (manage) TkRoundAction(icon: 'b-cash', label: 'Record cash', semantics: 'Record a payment for ${nameOr(s)}', onTap: () => _sheet(CashSheet(auth: _auth, student: s, balance: balance))),
             if (manage && balance > 0) TkRoundAction(icon: 'b-bell', label: 'Remind', semantics: 'Send a reminder', onTap: () => _sheet(RemindSheet(auth: _auth, students: [s], balances: [balance], rung: rungFor(days)))),
-            if (manage && balance > 0) TkRoundAction(icon: 'b-hand', label: 'A promise', semantics: 'Record a promise to pay', onTap: () => _sheet(PromiseSheet(auth: _auth, student: s, balance: balance))),
+            if (manage && balance > 0) TkRoundAction(icon: 'b-hand', label: 'A promise', semantics: 'Record a promise to pay', onTap: () => _sheet(PromiseSheet(auth: _auth, student: s, balance: balance, now: widget.page.now))),
             TkRoundAction(icon: 'b-receipt', label: 'Receipts', semantics: 'Receipts for ${nameOr(s)}', onTap: () => pushSchool<void>(context, ReceiptsPage(auth: _auth, student: str(s['id'])))),
           ],
         ),

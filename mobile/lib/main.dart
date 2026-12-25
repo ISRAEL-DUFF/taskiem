@@ -3,7 +3,9 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' show MaterialApp, TextSelectionThemeData, Theme;
+import 'package:flutter/cupertino.dart' show CupertinoTheme, InheritedCupertinoTheme;
+import 'package:flutter/material.dart' show MaterialApp, TextSelectionTheme, TextSelectionThemeData;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -415,7 +417,7 @@ class _Themed extends StatelessWidget {
 }
 
 /// The handle under what is typed and the words chosen, in the app's green:
-/// Material's own is purple, on Android and on an iPhone.
+/// Android's own is purple, an iPhone's blue.
 class _TypingInks extends StatelessWidget {
   const _TypingInks({required this.child});
   final Widget child;
@@ -423,13 +425,16 @@ class _TypingInks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final green = TkLook.of(context).accent;
-    final theme = Theme.of(context);
-    return Theme(
-      data: theme.copyWith(
-        colorScheme: theme.colorScheme.copyWith(primary: green),
-        textSelectionTheme: TextSelectionThemeData(selectionHandleColor: green, selectionColor: green.withValues(alpha: 0.3)),
-      ),
+    final typing = TextSelectionTheme(
+      data: TextSelectionThemeData(selectionHandleColor: green, selectionColor: green.withValues(alpha: 0.3)),
       child: child,
+    );
+    if (defaultTargetPlatform != TargetPlatform.iOS) return typing;
+    // An iPhone's handle takes its colour from here. There alone: every list
+    // measures itself again when this changes, with the light or dark.
+    return InheritedCupertinoTheme(
+      theme: CupertinoTheme(data: CupertinoTheme.of(context).copyWith(primaryColor: green, selectionHandleColor: green), child: typing),
+      child: typing,
     );
   }
 }
