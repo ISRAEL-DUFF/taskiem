@@ -128,11 +128,8 @@ void main() {
     expect(body, {'channel': 'gtbank/current', 'label_id': 'f'});
     expect(saveRequest(c, c).toJson(), isEmpty);
     final s = SpendingChartData.parse(jsonEncode(_spending))!;
-    expect(s.split, '₦702,000 to sell or make with · ₦0 to keep · ₦583,500 running');
+    expect((s.toSell, s.toKeep, s.running), (70200000, 0, 58350000));
     expect(s.month, '2026-12');
-    final bars = spendingBars(s.labels);
-    expect((bars.first.width, bars.first.bought, bars[1].bought), (1.0, 1.0, 0.0));
-    expect(bars.last.width, 0.02);
   });
 
   testWidgets('The expense card: Change, then Save once; saved, no buttons', (t) async {
@@ -222,7 +219,7 @@ void main() {
     expect(find.text('Save'), findsNothing);
   });
 
-  testWidgets('The spending card: bars by label, and See it on Money', (t) async {
+  testWidgets('The spending card: a line for each label, and See it on Money', (t) async {
     phone(t);
     final api = _Api();
     api.routes['GET /v1/money/spending'] = (_) => {
@@ -244,7 +241,12 @@ void main() {
     expect(find.text('₦1,285,500'), findsOneWidget);
     expect(find.text('Rice and grains'), findsOneWidget);
     expect(find.text('Other'), findsOneWidget);
-    expect(find.text('₦702,000 to sell or make with · ₦0 to keep · ₦583,500 running'), findsOneWidget);
+    expect(find.text('To sell or make with'), findsOneWidget);
+    expect(find.text('₦702,000'), findsNWidgets(2));
+    expect(find.text('To keep'), findsOneWidget);
+    expect(find.text('₦0'), findsOneWidget);
+    expect(find.text('Running'), findsOneWidget);
+    expect(find.text('₦583,500'), findsOneWidget);
     await looks(t, 'spending-card');
     await t.tap(find.text('See it on Money'));
     await settle(t);

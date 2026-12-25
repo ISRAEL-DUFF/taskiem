@@ -329,7 +329,8 @@ void main() {
       api.routes['GET /v1/payments/b1'] = (_) => {'payment': airtime('b1')};
       await card(t, api, 'b1');
       expect(find.text('Ready to buy'), findsOneWidget);
-      expect(find.text('₦500 MTN airtime'), findsOneWidget);
+      expect(find.text('₦500'), findsOneWidget);
+      expect(find.text('MTN airtime'), findsOneWidget);
       expect(find.text('MTN ••4567'), findsOneWidget);
       // Airtime is face value: no fee.
       expect(find.text('No fee'), findsOneWidget);
@@ -343,18 +344,18 @@ void main() {
       final api = _Api();
       api.routes['GET /v1/payments/b2'] = (_) => {'payment': data('b2')};
       await card(t, api, 'b2');
-      expect(find.text('1GB data, 7 days'), findsOneWidget);
+      expect(find.text('MTN 1GB data, 7 days'), findsOneWidget);
       expect(find.text('MTN ••4567'), findsOneWidget);
     });
 
-    testWidgets('electricity: the name on the meter large, its address', (t) async {
+    testWidgets('electricity: the name on the meter, its address', (t) async {
       phone(t);
       final api = _Api();
       api.routes['GET /v1/payments/b3'] = (_) => {'payment': light('b3')};
       await card(t, api, 'b3');
-      expect(find.text('₦10,000 Ikeja Electric prepaid'), findsOneWidget);
+      expect(find.text('₦10,000'), findsOneWidget);
       expect(find.text('ADEYEMI STORES'), findsOneWidget);
-      expect(find.text('Meter ••5678 · 12 Allen Avenue, Ikeja'), findsOneWidget);
+      expect(find.text('Ikeja Electric prepaid\nMeter ••5678 · 12 Allen Avenue, Ikeja'), findsOneWidget);
       expect(find.text("₦10,000 + ₦100 provider's fee"), findsOneWidget);
       await snap(t, 'bill-card');
       await looks(t, 'bill-card');
@@ -377,9 +378,8 @@ void main() {
       final api = _Api();
       api.routes['GET /v1/payments/b4'] = (_) => {'payment': tv('b4')};
       await card(t, api, 'b4');
-      expect(find.text('DStv Compact'), findsOneWidget);
       expect(find.text('ADA OBI'), findsOneWidget);
-      expect(find.text('Smartcard ••3456'), findsOneWidget);
+      expect(find.text('DStv Compact\nSmartcard ••3456'), findsOneWidget);
     });
   });
 
@@ -398,6 +398,9 @@ void main() {
     expect(find.text('Token for the meter'), findsOneWidget);
     expect(find.textContaining('kWh'), findsNothing);
     expect(find.text('Fee ₦100'), findsOneWidget);
+    expect(find.text('Paid'), findsOneWidget);
+    expect(find.text('Check and pay'), findsNothing);
+    await looks(t, 'bill-card-paid');
     await press(t, find.bySemanticsLabel('Copy the token'));
     expect(copied, '12345678901234567890');
     await t.pump(const Duration(seconds: 4));

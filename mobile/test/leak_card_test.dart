@@ -108,6 +108,12 @@ Widget _app(Auth auth, Map<String, Object?> card) => TaskiemApp(
 void main() {
   setUpAll(loadFonts);
 
+  test('a fee leak in its parts; any other words stand as they are', () {
+    final f = LeakFee.of(leakDetailWords('a fee of ₦3,000 on ₦200,000.50 through the shop, where the agreed rate makes ₦1,500'))!;
+    expect((f.taken, f.amount, f.through, f.agreed), ('₦3,000', '₦200,000.50', 'the shop', '₦1,500'));
+    expect(LeakFee.of('Payment FT1 of ₦5,000 matched to nothing'), isNull);
+  });
+
   test('reads the card and says it as the web does', () {
     final c = LeakCardData.parse(jsonEncode(_open))!;
     expect((c.kind, c.amountKobo, c.open), ('fee', 15000, true));
@@ -137,7 +143,10 @@ void main() {
     await settle(t);
     expect(find.text('Leak · Fee above the agreed rate'), findsOneWidget);
     expect(find.text('₦150 more in fees than agreed'), findsOneWidget);
-    expect(find.text('A fee of ₦450 on ₦30,000 through Paystack (main), where the agreed rate makes ₦300.'), findsOneWidget);
+    // The sentence in its parts, as a receipt's lines.
+    for (final w in ['Through Paystack (main)', '₦30,000', 'The fee you agreed', '₦300', 'The fee taken', '₦450']) {
+      expect(find.text(w), findsOneWidget);
+    }
     for (final b in ['Recovered', 'Written off', 'Not a leak', 'Assign to']) {
       expect(find.text(b), findsOneWidget);
     }
@@ -156,7 +165,8 @@ void main() {
     await settle(t);
     expect(api.sent('POST', '/v1/money/leaks/l1/close').single, {'status': 'recovered', 'recovered_kobo': 15000, 'note': 'Paystack refunded the difference'});
     expect(find.text('How much came back?'), findsNothing);
-    expect(find.text('Recovered'), findsNothing, reason: 'the closed line says how, no pill');
+    expect(find.bySemanticsLabel(RegExp('^Recovered: ')), findsNothing);
+    expect(find.text('Recovered'), findsOneWidget, reason: 'the stamp');
     expect(find.text('₦150 came back · closed by you, 10:16'), findsOneWidget);
     expect(find.text('Undo'), findsOneWidget);
     expect(find.text(' for 24 hours'), findsOneWidget);

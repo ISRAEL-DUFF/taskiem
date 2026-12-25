@@ -81,6 +81,94 @@ class TkLook {
   }
 }
 
+/// The paper Taskiem's money cards are drawn on (docs/spec/mobile-app-look.md,
+/// "Paper slips"; lib/kit/slip.dart): the paper, the holes' dashed seam, the
+/// rules, a notebook's lines and margin, the sticky note, the stamps' inks.
+class TkPaperLook {
+  const TkPaperLook({
+    required this.paper,
+    required this.seam,
+    required this.rule,
+    required this.dots,
+    required this.link,
+    required this.linked,
+    required this.linkedInk,
+    required this.empty,
+    required this.ruled,
+    required this.margin,
+    required this.note,
+    required this.noteInk,
+    required this.good,
+    required this.warn,
+    required this.bad,
+    this.inGround,
+    this.inInk,
+    this.outGround,
+    this.outInk,
+  });
+
+  final Color paper, seam, rule, dots;
+
+  /// The round on a seam: a question still, and joined.
+  final Color link, linked, linkedInk;
+
+  /// The empty place a payment's invoice goes.
+  final Color empty;
+
+  /// A notebook page's lines, and its red margin.
+  final Color ruled, margin;
+  final Color note, noteInk;
+
+  /// Stamps and the red pen.
+  final Color good, warn, bad;
+
+  /// Last week's money: its In and Out boxes and their labels (the light
+  /// alone; in the dark they are as any figure's box).
+  final Color? inGround, inInk, outGround, outInk;
+
+  static TkPaperLook of(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? tkPaperDark : tkPaperLight;
+}
+
+const tkPaperLight = TkPaperLook(
+  paper: Color(0xFFFFFEFB),
+  seam: Color(0xFFD6D9CF),
+  rule: Color(0xFFDDE0D6),
+  dots: Color(0xFFB9C0B5),
+  link: Color(0xFFFFFFFF),
+  linked: Color(0xFF1E8E4E),
+  linkedInk: Color(0xFFFFFFFF),
+  empty: Color(0x66FFFFFF),
+  ruled: Color(0xFFDCE7EE),
+  margin: Color(0xFFF0B7AE),
+  note: Color(0xFFFFF1B8),
+  noteInk: Color(0xFF4B3D05),
+  good: Color(0xFF1E8E4E),
+  warn: Color(0xFFC2500F),
+  bad: Color(0xFFC5302B),
+  inGround: Color(0xFFE1F4E6),
+  inInk: Color(0xFF14663A),
+  outGround: Color(0xFFFDECDD),
+  outInk: Color(0xFF9A3F0C),
+);
+
+const tkPaperDark = TkPaperLook(
+  paper: Color(0xFF1B2621),
+  seam: Color(0xFF3A4841),
+  rule: Color(0xFF36443D),
+  dots: Color(0xFF52635A),
+  link: Color(0xFF2A3832),
+  linked: Color(0xFF8FD36B),
+  linkedInk: Color(0xFF0B2A1D),
+  empty: Color(0x0AFFFFFF),
+  ruled: Color(0xFF2C3B3D),
+  margin: Color(0xFF6A3B36),
+  note: Color(0xFF4A4018),
+  noteInk: Color(0xFFF6E6A6),
+  good: Color(0xFF8FE0A8),
+  warn: Color(0xFFFFB27A),
+  bad: Color(0xFFFF9A93),
+);
+
 /// The Tools tray's colours (docs/spec/mobile-app-look.md, "The Tools
 /// tray"): its ground where the keyboard sits, a tool's square, the chosen
 /// tab's pill, the page dots, the count at a tool's corner, and one colour

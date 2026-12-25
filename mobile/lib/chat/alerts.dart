@@ -17,6 +17,7 @@ import '../kit/notice.dart' show showTkToast;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/slip.dart';
 import 'approve.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart' show TkLook;
@@ -858,6 +859,15 @@ class _AlertCardState extends State<_AlertCard> {
     final nfi = notForInvoiceReply(a, can);
     final reply = widget.onReply;
     final notForInvoice = nfi != null && reply != null ? () => reply(nfi, notForInvoiceWords) : null;
+    if (a.kind == 'overdue') {
+      return _slip(a, child: _overdue(a, step == null ? null : slipAnswer(step.words, _busy ? null : step.go), later));
+    }
+    if (a.kind == 'unmatched') {
+      return _slip(a, child: _unmatched(a, later, [
+        if (notForInvoice != null) slipAnswer(notForInvoiceWords, _busy ? null : notForInvoice, quiet: true),
+        if (step != null) slipAnswer(step.words, _busy ? null : step.go),
+      ]));
+    }
     // As drawn: compact; the next step short, Give this to… as a person's
     // icon, Later as the ✕ in the corner.
     return Semantics(
@@ -961,6 +971,82 @@ class _AlertCardState extends State<_AlertCard> {
           ],
         ),
       ),
+    );
+  }
+
+  /// A paper card (kit/slip.dart), and what went wrong under it.
+  Widget _slip(ChatAlert a, {required Widget child}) => TkSlipFrame(
+    label: a.title,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        child,
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
+      ],
+    ),
+  );
+
+  /// An overdue invoice, as the invoice itself with its stamp: whose, how
+  /// much and since when, as the server says them ("L••• · ₦68,500 to pay ·
+  /// due 2 Nov").
+  Widget _overdue(ChatAlert a, TkSlipAnswer? remind, VoidCallback? later) {
+    final parts = a.line.split(' · ');
+    final due = parts.where((p) => p.startsWith('due ')).firstOrNull ?? '';
+    final pays = a.amountKobo == null ? null : '${naira(a.amountKobo!)} to pay';
+    // Whatever else the line says is said, so nothing is lost.
+    final who = parts.where((p) => p != due && p != pays).join(' · ');
+    final number = a.reference ?? '';
+    return TkSlip(
+      under: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TkSlipHead(label: pays == null || who.isEmpty ? '' : '$who has to pay', figure: pays == null ? who : naira(a.amountKobo!), title: pays == null),
+          TkSlipAnswers([slipAnswer('Not now', later, said: 'Later', quiet: true), ?remind], named: a.title),
+        ],
+      ),
+      child: TkSlipHead(
+        label: 'Invoice',
+        figure: number.isEmpty ? a.title : number,
+        title: number.isEmpty,
+        line: due.isEmpty ? '' : 'D${due.substring(1)}',
+        end: const TkStamp('Overdue', tone: TkStampTone.warn),
+      ),
+    );
+  }
+
+  /// A payment not matched yet: its slip, and the empty place its invoice
+  /// goes, with the likely ones to tap.
+  Widget _unmatched(ChatAlert a, VoidCallback? later, List<TkSlipAnswer> answers) {
+    final maybe = widget.maybe.isNotEmpty && widget.onMatched != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TkSlip(
+          holes: maybe || answers.isNotEmpty,
+          child: TkSlipHead(
+            label: a.amountKobo == null ? '' : 'Not matched yet',
+            figure: a.amountKobo == null ? a.title : naira(a.amountKobo!),
+            title: a.amountKobo == null,
+            line: a.line,
+            end: TkSlipClose(semantics: 'Later: ${a.title}', onTap: later),
+          ),
+        ),
+        if (maybe || answers.isNotEmpty) ...[
+          const SizedBox(height: 9),
+          TkSlipGrow(
+            child: TkSlipPlace(
+              answers: answers.isNotEmpty,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (maybe) MayBeFor(auth: widget.auth, entry: a.id ?? '', title: a.title, amountKobo: a.amountKobo, options: widget.maybe, onMatched: widget.onMatched!) else const TkSlipSmall('Which invoice is it for?'),
+                  if (answers.isNotEmpty) TkSlipAnswers(answers, named: a.title),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

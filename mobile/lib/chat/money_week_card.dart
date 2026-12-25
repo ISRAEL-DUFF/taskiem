@@ -14,7 +14,8 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show MoneyAccountant, MoneyAccountantIn, MoneyAccountantSendRequest, MoneyAccountantSent;
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkErrorBox, TkTextButton;
+import '../kit/kit.dart' show TkErrorBox;
+import '../kit/slip.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart' show TkStatTiles;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkPanel, TkSection;
@@ -27,7 +28,6 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart' show handOffFile;
-import 'cards.dart' show CardButton;
 import 'words.dart' show naira;
 
 /// The weekly card as the chat keeps it (kind money_week).
@@ -168,6 +168,7 @@ class _MoneyWeekChatCardState extends State<MoneyWeekChatCard> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final paper = TkPaperLook.of(context);
     final c = widget.card;
     final week = weekWords(c.from, c.to);
     final may = widget.auth.can('invoice.read');
@@ -178,42 +179,73 @@ class _MoneyWeekChatCardState extends State<MoneyWeekChatCard> {
         label: 'Money, $week: in ${naira(c.inKobo)}, out ${naira(c.outKobo)}',
         child: Container(
           constraints: const BoxConstraints(maxWidth: 420),
-          padding: const EdgeInsets.all(16),
           decoration: _frame(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Money · $week', maxLines: 2, style: tkText(size: 13, weight: 600, color: t.muted)),
-              const SizedBox(height: 10),
-              TkStatTiles([
-                (label: 'In', ink: t.text, value: naira(c.inKobo), line: ''),
-                (label: 'Out', ink: t.text, value: naira(c.outKobo), line: ''),
-              ], across: 2),
-              const SizedBox(height: 6),
-              for (final (k, v) in c.rows)
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: 9),
-                  decoration: BoxDecoration(border: Border(top: BorderSide(color: t.border))),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(k, style: tkText(size: 15, color: t.muted)),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(v, textAlign: TextAlign.right, style: tkText(size: 15, weight: 600, color: t.text))),
-                    ],
-                  ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(16, 16, 16, may ? 7 : 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Money · $week', maxLines: 2, style: tkText(size: 13, weight: 600, color: t.muted)),
+                    const SizedBox(height: 10),
+                    TkStatTiles([
+                      (label: 'In', ink: t.text, value: naira(c.inKobo), line: ''),
+                      (label: 'Out', ink: t.text, value: naira(c.outKobo), line: ''),
+                    ], across: 2, tints: [(paper.inGround, paper.inInk), (paper.outGround, paper.outInk)]),
+                    const SizedBox(height: 6),
+                    for (final (i, (k, v)) in c.rows.indexed)
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        decoration: i == 0 ? null : BoxDecoration(border: Border(top: BorderSide(color: t.border))),
+                        // A figure too wide beside its words goes under them,
+                        // never broken in two.
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 12,
+                          children: [
+                            Text(k, style: tkText(size: 15, color: t.muted)),
+                            Text(v, textAlign: TextAlign.right, style: tkText(size: 15, weight: 600, color: t.text)),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
-              if (may) ...[
-                const SizedBox(height: 10),
-                // One filled button (Send); the statement in words (the review,
-                // 22 December 2026).
-                Center(child: TkTextButton(label: _getting ? 'Getting it…' : 'Get the statement (PDF)', semantics: 'Get the statement (PDF)', onTap: _getting ? null : () => unawaited(_statement()))),
-                const SizedBox(height: 8),
-                CardButton(label: 'Send to my accountant', primary: true, onTap: () => unawaited(_send())),
-              ],
+              ),
+              if (may)
+                _WeekFoot([
+                  slipAnswer(_getting ? 'Getting it…' : 'Statement (PDF)', _getting ? null : () => unawaited(_statement()), said: 'Get the statement (PDF)'),
+                  slipAnswer('Send to accountant', () => unawaited(_send()), said: 'Send to my accountant'),
+                ]),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The week card's foot: its two answers in green words, a hairline over
+/// and between them (one under the other for large text).
+class _WeekFoot extends StatelessWidget {
+  const _WeekFoot(this.two);
+  final List<TkSlipAnswer> two;
+
+  @override
+  Widget build(BuildContext context) {
+    final edge = BorderSide(color: TkTheme.tokens(context).border);
+    final large = MediaQuery.textScalerOf(context).scale(100) > 125;
+    Widget cell(int i) => Container(
+      decoration: BoxDecoration(border: Border(top: edge, left: i == 1 && !large ? edge : BorderSide.none)),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: TkSlipWord(two[i], fill: true),
+    );
+    if (large) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [cell(0), cell(1)]);
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [Expanded(flex: 43, child: cell(0)), Expanded(flex: 50, child: cell(1))],
       ),
     );
   }

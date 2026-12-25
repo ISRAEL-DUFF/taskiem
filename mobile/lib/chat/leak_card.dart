@@ -1,6 +1,6 @@
 // The leak card of the Taskiem chat (web ChatLeakCard.tsx, lib/chatleak.ts;
-// api/chat_leaks.go): a leak Taskiem found, in Money's words, drawn as the
-// alert cards are with a red tile. Its buttons are Money's leak screen's:
+// api/chat_leaks.go): a leak Taskiem found, in Money's words, as a till
+// receipt with the wrong fee ringed in red pen (kit/slip.dart). Its buttons are Money's leak screen's:
 // Recovered (how much came back), Written off, Not a leak and Assign to.
 // Closed, the card says how, by whom and when, with Undo for 24 hours,
 // which opens the leak again (POST /v1/money/leaks/{id}/reopen).
@@ -13,16 +13,13 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show AssignMoneyLeakRequest, CloseMoneyLeakRequest, MoneyLeak;
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords, nairaKobo;
-import '../kit/kit.dart' show TkTextButton;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkRoute;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/sheet.dart' show TkKitField;
-import '../theme/look.dart' show TkLook;
+import '../kit/slip.dart';
 import '../theme/theme.dart';
-import 'alerts.dart' show alertCardLook, alertTile;
 import 'approve.dart' show TkTextBox;
-import 'cards.dart' show CardButton;
 import 'expense_card.dart' show expenseWhen;
 import 'groups.dart' show pickOneOf;
 import 'money_page.dart' show MoneyLeaksPage, leakKindWords, leakStatus, plainSentence;
@@ -169,6 +166,9 @@ class _LeakChatCardState extends State<LeakChatCard> {
   late LeakCardData _now = widget.card;
   bool _busy = false;
 
+  /// Closed here just now: its stamp comes down.
+  bool _fresh = false;
+
   DateTime get _clock => (widget.now ?? DateTime.now)();
 
   @override
@@ -199,7 +199,7 @@ class _LeakChatCardState extends State<LeakChatCard> {
     );
     final l = MoneyLeak.fromJson((j! as Map).cast<String, dynamic>());
     if (!mounted) return;
-    setState(() => _now = _now.from(l));
+    setState(() => (_now = _now.from(l), _fresh = true));
     showTkToast(context, status == 'recovered' ? '$_kind closed: recovered ${naira(recovered ?? 0)}.' : '$_kind closed as ${leakStatus(status).label.toLowerCase()}.');
   });
 
@@ -256,80 +256,59 @@ class _LeakChatCardState extends State<LeakChatCard> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     final c = _now;
     if (c.more > 0) return _more(context);
     final may = widget.auth.can('invoice.manage');
     final me = widget.auth.me?.user?.id;
     final out = leakStatus(c.status);
     final assigned = c.assignedTo == null ? '' : (c.assignedTo == me ? 'you' : (c.assignedName ?? 'a member'));
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Semantics(
-        container: true,
-        label: '${c.title}, ${c.open ? 'open' : out.label.toLowerCase()}',
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 420),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-          decoration: alertCardLook(t, dark),
+    final fee = LeakFee.of(leakDetailWords(c.detail));
+    TkSlipAnswer answer(String words, Future<void> Function() go, {bool quiet = true}) => slipAnswer(words, _busy ? null : () => unawaited(go()), quiet: quiet);
+    return TkSlipFrame(
+      label: '${c.title}, ${c.open ? 'open' : out.label.toLowerCase()}',
+      child: TkSlipGrow(
+        child: TkSlip(
+          torn: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  alertTile(context, 'leak'),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // As drawn (21 December 2026): the kind a small grey
-                        // line over the title, in sentence case.
-                        _kicker(context, leakKicker(c)),
-                        const SizedBox(height: 2),
-                        Text(c.title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text)),
-                        const SizedBox(height: 2),
-                        Text(leakDetailWords(c.detail), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-                        if (c.open && assigned.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text('Assigned to $assigned', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+              TkSlipHead(
+                label: leakKicker(c),
+                figure: c.title,
+                title: true,
+                end: c.open ? null : TkStamp(_stampOf(c.status), tone: c.status == 'written_off' ? TkStampTone.warn : TkStampTone.good, lands: _fresh),
               ),
+              const TkSlipRule(),
+              if (fee != null) ...[
+                TkSlipLine('Through ${fee.through}', fee.amount),
+                TkSlipLine('The fee you agreed', fee.agreed),
+                TkSlipLine('The fee taken', fee.taken, ringed: true),
+              ] else if (c.detail.isNotEmpty)
+                Text(leakDetailWords(c.detail), style: tkText(size: 14.5, lineHeight: 1.4, color: TkTheme.tokens(context).text)),
+              if (c.open && assigned.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: TkSlipSmall('Assigned to $assigned')),
               if (!c.open) ...[
-                const SizedBox(height: 10),
-                Text(leakClosedWords(c, me, _clock), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                const TkSlipRule(),
+                TkSlipSmall(leakClosedWords(c, me, _clock)),
                 if (may && leakCanUndo(c, _clock))
                   Row(
                     children: [
-                      TkTextButton(label: 'Undo', semantics: 'Undo: ${c.title}', onTap: _busy ? null : () => unawaited(_undo())),
-                      Text(' for 24 hours', style: tkText(size: 13.5, color: t.muted)),
+                      TkSlipWord(slipAnswer('Undo', _busy ? null : () => unawaited(_undo())), named: c.title),
+                      const Flexible(child: TkSlipSmall(' for 24 hours')),
                     ],
-                  ),
+                  )
+                else
+                  const SizedBox(height: 6),
               ],
-              if (c.open && may)
-                // The choices as green words at the card's end, over a
-                // hairline (as the other cards in the chat).
-                Container(
-                  margin: const EdgeInsets.only(top: 10, left: 48),
-                  padding: const EdgeInsets.only(top: 4),
-                  decoration: BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))),
-                  child: Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 14,
-                    children: [
-                      TkTextButton(label: 'Assign to', semantics: 'Assign to: ${c.title}', onTap: _busy ? null : () => unawaited(_assign())),
-                      TkTextButton(label: 'Not a leak', semantics: 'Not a leak: ${c.title}', onTap: _busy ? null : () => unawaited(_close('not_a_leak'))),
-                      TkTextButton(label: 'Written off', semantics: 'Written off: ${c.title}', onTap: _busy ? null : () => unawaited(_close('written_off'))),
-                      TkTextButton(label: 'Recovered', semantics: 'Recovered: ${c.title}', onTap: _busy ? null : () => unawaited(_recovered())),
-                    ],
-                  ),
-                ),
+              if (c.open && may) ...[
+                const TkSlipRule(),
+                TkSlipPairs([
+                  answer('Recovered', _recovered, quiet: false),
+                  answer('Not a leak', () => _close('not_a_leak')),
+                  answer('Written off', () => _close('written_off')),
+                  answer('Assign to', _assign),
+                ], named: c.title),
+              ] else if (c.open)
+                const SizedBox(height: 6),
             ],
           ),
         ),
@@ -339,57 +318,43 @@ class _LeakChatCardState extends State<LeakChatCard> {
 
   /// The leaks past the first three: how many, their total, and Money.
   Widget _more(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     final c = _now;
     final title = '${c.more} more ${c.more == 1 ? 'leak' : 'leaks'} found';
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Semantics(
-        container: true,
-        label: title,
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 420),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-          decoration: alertCardLook(t, dark),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _kicker(context, 'Leaks'),
-              const SizedBox(height: 10),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  alertTile(context, 'leak'),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: tkText(size: 15.5, weight: 700, lineHeight: 1.3, color: t.text)),
-                        const SizedBox(height: 2),
-                        Text('${naira(c.amountKobo)} in all. They are on Money, with the others.', style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              CardButton(
-                label: 'See the leaks',
-                onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => MoneyLeaksPage(auth: widget.auth))),
-              ),
-            ],
-          ),
+    return TkSlipFrame(
+      label: title,
+      child: TkSlip(
+        pile: true,
+        answers: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TkSlipHead(label: 'Leaks', figure: title, title: true, line: '${naira(c.amountKobo)} in all. They are on Money, with the others.'),
+            TkSlipAnswers([
+              slipAnswer('See the leaks', () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => MoneyLeaksPage(auth: widget.auth)))),
+            ]),
+          ],
         ),
       ),
     );
   }
 }
 
-Widget _kicker(BuildContext context, String words) {
-  final t = TkTheme.tokens(context);
-  return Text(words, semanticsLabel: words, style: tkText(size: 13, weight: 600, color: t.muted));
+/// A closed leak's stamp: the state in a word or two.
+String _stampOf(String status) => status == 'resolved' ? 'Closed' : leakStatus(status).label;
+
+/// A fee leak's sentence (engine/leaks: "A fee of ₦450 on ₦30,000 through
+/// Paystack (main), where the agreed rate makes ₦300.") in its parts, for
+/// the receipt's lines; null for any other words, which stand as they are.
+class LeakFee {
+  const LeakFee({required this.taken, required this.amount, required this.through, required this.agreed});
+  final String taken, amount, through, agreed;
+
+  static final _said = RegExp(r'^A fee of (₦[\d,.]*\d) on (₦[\d,.]*\d) through (.+), where the agreed rate makes (₦[\d,.]*\d)\.?$');
+
+  static LeakFee? of(String words) {
+    final m = _said.firstMatch(words.trim());
+    return m == null ? null : LeakFee(taken: m[1]!, amount: m[2]!, through: m[3]!, agreed: m[4]!);
+  }
 }
 
 /// Recovered: how much came back (the leak's amount to start), and a note.

@@ -204,18 +204,23 @@ void main() {
     final said = <String>[];
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _cards(api.auth(), onSaid: (l) => said.addAll(l.map((m) => m.id)))));
     await settle(t);
-    expect(find.text('₦85,000 came in'), findsOneWidget);
-    expect(find.text('From A••• · into Paystack (main) · 10:42'), findsOneWidget);
-    expect(find.text('Is this for INV-0002, ₦85,000 due from L•••?'), findsOneWidget);
+    // The slip's figure, and the invoice asked about joined to it.
+    expect(find.bySemanticsLabel('₦85,000 came in'), findsOneWidget);
+    expect(find.text('₦85,000'), findsNWidgets(2));
+    expect(find.text('Came in at 10:42'), findsOneWidget);
+    expect(find.text('From A••• · into Paystack (main)'), findsOneWidget);
+    expect(find.bySemanticsLabel('Is this for INV-0002, ₦85,000 due from L•••?'), findsOneWidget);
+    expect(find.text('Due from L•••'), findsOneWidget);
+    expect(find.text('It fits no invoice'), findsOneWidget);
     expect(find.text('Yes, INV-0002'), findsOneWidget);
     expect(find.text('Which is it for?'), findsOneWidget);
-    expect(find.text('Matched by itself to INV-0005.'), findsOneWidget);
+    expect(find.text('INV-0005  Matched by itself'), findsOneWidget);
     await looks(t, 'chat-money-in-cards');
 
     await t.tap(find.text('Yes, INV-0002'));
     await settle(t);
     expect(api.sent('POST', '/v1/taskiem-chat/money-match').single, {'entry': 'e-1', 'suggestion': 's-1'});
-    expect(find.text('Matched to INV-0002.'), findsOneWidget);
+    expect(find.text('INV-0002  Matched'), findsOneWidget);
     expect(find.text('Yes, INV-0002'), findsNothing);
     expect(said, ['c-1', 'm-9']);
 
@@ -264,7 +269,7 @@ void main() {
     phone(t);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _cards(_Api().auth(permissions: ['invoice.read']))));
     await settle(t);
-    expect(find.text('₦85,000 came in'), findsOneWidget);
+    expect(find.bySemanticsLabel('₦85,000 came in'), findsOneWidget);
     expect(find.text('No'), findsNothing);
     expect(find.text('Later'), findsNothing);
   });
@@ -283,7 +288,8 @@ void main() {
       home: TkPageScreen(title: 'Taskiem', children: [MatchedMessage(auth: api.auth(), m: m, card: MatchedData.parse(m.text)!, onSaid: (l) => said.addAll(l.map((x) => x.id)))]),
     ));
     await settle(t);
-    expect(find.text('Matched to INV-0002. It is now paid.'), findsOneWidget);
+    expect(find.text('INV-0002  It is now paid'), findsOneWidget);
+    expect(find.text('₦85,000'), findsOneWidget);
     await looks(t, 'chat-matched-message');
     await t.tap(find.text('Undo'));
     await settle(t);
@@ -295,6 +301,19 @@ void main() {
     await t.pump(const Duration(seconds: 4));
     await settle(t);
     await looks(t, 'chat-matched-undone');
+  });
+
+  testWidgets('The matched message right under its own card: no second slip', (t) async {
+    phone(t, 400);
+    final m = TaskiemMessage.fromJson(_msg('m-9', 'matched', _matched));
+    await t.pumpWidget(TaskiemApp(
+      mode: TkMode.light,
+      home: TkPageScreen(title: 'Taskiem', children: [MatchedMessage(auth: _Api().auth(), m: m, card: MatchedData.parse(m.text)!, under: true)]),
+    ));
+    await settle(t);
+    expect(find.text('INV-0002  It is now paid'), findsOneWidget);
+    expect(find.text('₦85,000'), findsNothing);
+    expect(find.text('Undo'), findsOneWidget);
   });
 
   testWidgets('The unmatched payment’s card: the two nearest, each with Match', (t) async {
@@ -341,21 +360,24 @@ void main() {
       ),
     ));
     await settle(t);
-    expect(find.text('May be for'), findsOneWidget);
+    expect(find.text('Not matched yet'), findsOneWidget);
+    expect(find.text('₦30,000'), findsOneWidget);
+    expect(find.text('Reference FT2611100042 · 9 Dec, 23:00'), findsOneWidget);
+    expect(find.text('May be for one of these. Tap to match'), findsOneWidget);
     expect(find.text('INV-0001'), findsOneWidget);
     expect(find.text('INV-0007'), findsOneWidget);
     expect(find.text('INV-0003'), findsNothing);
     expect(find.text('Same amount'), findsOneWidget);
     expect(find.text('Another invoice'), findsOneWidget);
     expect(find.text('Not for an invoice'), findsOneWidget);
-    expect(find.text('Match'), findsNWidgets(2));
+    expect(find.bySemanticsLabel(RegExp('^Match to ')), findsNWidgets(2));
     await looks(t, 'chat-alert-may-be-for');
-    await t.tap(find.text('Match').first);
+    await t.tap(find.bySemanticsLabel(RegExp('^Match to invoice INV-0001|^Match to INV-0001')));
     await settle(t);
     expect(api.sent('POST', '/v1/taskiem-chat/money-match').single, {'entry': 'e-9', 'invoice': 'INV-0001'});
     expect(said, ['m-9']);
     expect(changed, 1);
-    expect(find.text('May be for'), findsNothing);
+    expect(find.text('May be for one of these. Tap to match'), findsNothing);
   });
 
   testWidgets('The morning card: Money in yesterday and To match', (t) async {

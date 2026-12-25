@@ -1,8 +1,8 @@
 // The expense and spending cards of the Taskiem chat (web
 // ChatExpenseCard.tsx; api/chat_expense.go, api/chat_spending.go): a spend
 // said in words ("spent 12,000 on diesel at Total"), checked, changed and
-// saved on its card; and "what did I spend this month?" as a bar for each
-// label, drawn as the chat's chart card is (ChartCard in taskiem.dart).
+// saved on its card; and "what did I spend this month?" by label. Both are
+// till receipts (kit/slip.dart).
 
 import 'dart:async';
 import 'dart:convert' show jsonDecode;
@@ -18,12 +18,13 @@ import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkRoute;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/sheet.dart' show TkKitField, TkPickBox;
+import '../kit/slip.dart';
+import '../theme/look.dart' show TkPaperLook;
 import '../theme/theme.dart';
-import 'cards.dart' show CardButton, CardPill;
 import 'invoice_match.dart' show channelWords, unmatchedPath;
 import 'money_page.dart' show knownChannels;
 import 'spending.dart' show SpendingPage;
-import 'words.dart' show CardTone, naira;
+import 'words.dart' show naira;
 
 /// An expense card as the chat keeps it (kind expense).
 class ExpenseCardData {
@@ -166,23 +167,6 @@ SaveChatExpenseRequest saveRequest(ExpenseCardData was, ExpenseCardData now) {
   );
 }
 
-/// The card's frame: the chart card's (taskiem.dart ChartCard).
-BoxDecoration _frame(BuildContext context) {
-  final t = TkTheme.tokens(context);
-  final dark = TkTheme.of(context).mode == TkMode.dark;
-  return BoxDecoration(
-    color: t.panel,
-    borderRadius: BorderRadius.circular(22),
-    border: dark ? Border.all(color: t.border) : null,
-    boxShadow: dark ? null : [BoxShadow(color: t.brand.withValues(alpha: 0.45), offset: const Offset(0, 10), blurRadius: 30, spreadRadius: -18)],
-  );
-}
-
-Widget _kicker(BuildContext context, String words) {
-  final t = TkTheme.tokens(context);
-  return Text(words, semanticsLabel: words, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 600, color: t.muted));
-}
-
 /// A spend said in words: Change (label, paid from, when) comes before
 /// Save; saved, the card has no buttons (a later fix is made on Money).
 class ExpenseChatCard extends StatefulWidget {
@@ -205,6 +189,9 @@ class _ExpenseChatCardState extends State<ExpenseChatCard> {
   late ExpenseCardData _now = widget.card;
   bool _busy = false;
 
+  /// Saved here just now: its stamp comes down.
+  bool _fresh = false;
+
   @override
   void didUpdateWidget(ExpenseChatCard old) {
     super.didUpdateWidget(old);
@@ -223,7 +210,7 @@ class _ExpenseChatCardState extends State<ExpenseChatCard> {
     try {
       final r = await widget.auth.api.saveChatExpense(id: widget.id, body: saveRequest(widget.card, _now));
       final saved = ExpenseCardData.fromJson(r.card.toJson());
-      if (mounted && saved != null) setState(() => _now = saved);
+      if (mounted && saved != null) setState(() => (_now = saved, _fresh = true));
       widget.onSaved?.call();
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -234,7 +221,6 @@ class _ExpenseChatCardState extends State<ExpenseChatCard> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final c = _now;
     final may = widget.auth.can('invoice.manage');
     final rows = [
@@ -243,51 +229,30 @@ class _ExpenseChatCardState extends State<ExpenseChatCard> {
       ('Paid from', accountName(c.channel)),
       ('When', expenseWhen(c.occurredAt, (widget.now ?? DateTime.now)())),
     ];
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Semantics(
-        container: true,
-        label: 'Expense ${naira(c.amountKobo)}, ${c.saved ? 'saved' : 'not saved'}',
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 420),
-          padding: const EdgeInsets.all(16),
-          decoration: _frame(context),
+    return TkSlipFrame(
+      label: 'Expense ${naira(c.amountKobo)}, ${c.saved ? 'saved' : 'not saved'}',
+      child: TkSlipGrow(
+        child: TkSlip(
+          torn: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(child: _kicker(context, 'Expense · check it')),
-                  const SizedBox(width: 8),
-                  CardPill(c.saved ? 'Saved' : 'Not saved', c.saved ? CardTone.lime : CardTone.warn),
-                ],
+              TkSlipHead(
+                label: c.saved ? 'Expense' : 'Expense, check it',
+                figure: naira(c.amountKobo),
+                end: c.saved
+                    ? TkStamp('Saved', lands: _fresh)
+                    : Text('Not saved', style: tkText(size: 13, weight: 580, lineHeight: 1.35, color: TkPaperLook.of(context).warn)),
               ),
-              const SizedBox(height: 4),
-              Text(naira(c.amountKobo), style: tkText(size: 28, weight: 700, letterSpacing: -0.56, color: t.text)),
-              const SizedBox(height: 8),
-              for (final (k, v) in rows)
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: 9),
-                  decoration: BoxDecoration(border: Border(top: BorderSide(color: t.border))),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(k, style: tkText(size: 15, color: t.muted)),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(v, textAlign: TextAlign.right, style: tkText(size: 15, weight: 600, color: t.text))),
-                    ],
-                  ),
-                ),
-              if (!c.saved && may) ...[
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(child: CardButton(label: 'Change', onTap: _busy ? null : () => unawaited(_change()))),
-                    const SizedBox(width: 10),
-                    Expanded(child: CardButton(label: _busy ? 'Saving…' : 'Save', primary: true, busy: _busy, onTap: () => unawaited(_save()))),
-                  ],
-                ),
-              ],
+              const TkSlipRule(),
+              for (final (k, v) in rows) TkSlipLine(k, v),
+              if (!c.saved && may)
+                TkSlipAnswers([
+                  slipAnswer('Change', _busy ? null : () => unawaited(_change()), quiet: true),
+                  slipAnswer(_busy ? 'Saving…' : 'Save', _busy ? null : () => unawaited(_save()), said: 'Save'),
+                ])
+              else
+                const SizedBox(height: 6),
             ],
           ),
         ),
@@ -457,106 +422,50 @@ class SpendingChartData {
     }
   }
 
-  /// chatexpense.ts spendingSplit.
-  String get split => '${naira(toSell)} to sell or make with · ${naira(toKeep)} to keep · ${naira(running)} running';
-
   /// The month Money's spending opens on: the month the period starts in.
   String get month => from.length >= 7 ? from.substring(0, 7) : '';
 }
 
-/// chatexpense.ts spendingBars: each bar's length against the biggest, and
-/// the part of it that was bought (the rest, running costs, lighter).
-List<({double width, double bought})> spendingBars(List<SpendingBar> bars) {
-  final most = bars.fold<int>(0, (m, b) => b.kobo > m ? b.kobo : m);
-  return [
-    for (final b in bars)
-      (
-        width: most > 0 ? (b.kobo / most).clamp(b.kobo > 0 ? 0.02 : 0.0, 1.0) : 0.0,
-        bought: b.kobo > 0 ? ((b.toSell + b.toKeep) / b.kobo).clamp(0.0, 1.0) : 0.0,
-      ),
-  ];
-}
-
-/// "What did I spend this month?": the total, a bar for each of the
-/// biggest labels (running costs lighter than what was bought), what it
-/// bought, and Money's spending.
+/// "What did I spend this month?", as a receipt: the total, a line for each
+/// of the biggest labels, what it bought, and Money's spending.
 class SpendingChatCard extends StatelessWidget {
   const SpendingChatCard({super.key, required this.auth, required this.chart});
   final Auth auth;
   final SpendingChartData chart;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    // The chart card's colours: pine (the text's colour in the dark), and
-    // the same at a quarter for what is lighter.
-    final ink = dark ? t.text : t.brand;
-    final bars = spendingBars(chart.labels);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Semantics(
-        container: true,
-        label: '${chart.title}: ${naira(chart.totalKobo)}',
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 420),
-          padding: const EdgeInsets.all(16),
-          decoration: _frame(context),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _kicker(context, chart.title),
-              const SizedBox(height: 4),
-              Text(naira(chart.totalKobo), style: tkText(size: 28, weight: 700, letterSpacing: -0.56, color: t.text)),
-              if (chart.labels.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Semantics(
-                  label: [for (final b in chart.labels) '${b.name} ${naira(b.kobo)}'].join(', '),
-                  excludeSemantics: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < chart.labels.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(child: Text(chart.labels[i].name, style: tkText(size: 14, color: chart.labels[i].other ? t.muted : t.text))),
-                            const SizedBox(width: 10),
-                            Text(naira(chart.labels[i].kobo), style: tkText(size: 14, color: t.text)),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        LayoutBuilder(
-                          builder: (context, box) => Align(
-                            alignment: Alignment.centerLeft,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(999),
-                              child: Container(
-                                width: box.maxWidth * bars[i].width,
-                                height: 10,
-                                color: ink.withValues(alpha: 0.25),
-                                alignment: Alignment.centerLeft,
-                                child: FractionallySizedBox(widthFactor: bars[i].bought, heightFactor: 1, child: ColoredBox(color: ink)),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 10),
-              Text(chart.split, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-              const SizedBox(height: 10),
-              CardButton(
-                label: 'See it on Money',
-                onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => SpendingPage(auth: auth, month: chart.month, backLabel: 'Back to the chat'))),
+  Widget build(BuildContext context) => TkSlipFrame(
+    label: '${chart.title}: ${naira(chart.totalKobo)}',
+    child: TkSlip(
+      torn: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TkSlipHead(label: chart.title, figure: naira(chart.totalKobo)),
+          const TkSlipRule(),
+          if (chart.labels.isNotEmpty) ...[
+            Semantics(
+              container: true,
+              label: [for (final b in chart.labels) '${b.name} ${naira(b.kobo)}'].join(', '),
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (final b in chart.labels) TkSlipLine(b.name, naira(b.kobo), quiet: b.other)],
               ),
-            ],
-          ),
-        ),
+            ),
+            const TkSlipRule(),
+          ],
+          TkSlipLine('To sell or make with', naira(chart.toSell), quiet: true),
+          TkSlipLine('To keep', naira(chart.toKeep), quiet: true),
+          TkSlipLine('Running', naira(chart.running), quiet: true),
+          TkSlipAnswers([
+            slipAnswer(
+              'See it on Money',
+              () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => SpendingPage(auth: auth, month: chart.month, backLabel: 'Back to the chat'))),
+            ),
+          ], centre: true),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

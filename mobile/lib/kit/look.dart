@@ -1410,7 +1410,11 @@ typedef TkStat = ({String label, Color ink, String value, String line});
 /// cut: too wide for its tile, it shrinks. At the largest text, one
 /// across.
 class TkStatTiles extends StatelessWidget {
-  const TkStatTiles(this.stats, {super.key, this.across, this.onTaps, this.semantics, this.warn = const {}});
+  const TkStatTiles(this.stats, {super.key, this.across, this.onTaps, this.semantics, this.warn = const {}, this.tints});
+
+  /// Each tile's own ground and label ink, by its place (last week's In and
+  /// Out in the light); the page's soft grey where there is none.
+  final List<(Color?, Color?)>? tints;
 
   /// The tiles, by their place, whose figure is amber: owed, not failed (a
   /// sales list's Still owed while anything is).
@@ -1438,6 +1442,7 @@ class TkStatTiles extends StatelessWidget {
       final i = stats.indexOf(s);
       final tap = onTaps != null && i < onTaps!.length ? onTaps![i] : null;
       final said = semantics != null && i < semantics!.length ? semantics![i] : null;
+      final (ground, ink) = tints != null && i < tints!.length ? tints![i] : (null, null);
       final box = Semantics(
       container: true,
       button: tap != null,
@@ -1446,11 +1451,11 @@ class TkStatTiles extends StatelessWidget {
       excludeSemantics: true,
       child: Container(
         padding: open ? EdgeInsets.zero : EdgeInsets.fromLTRB(narrow ? 12 : 14, 13, narrow ? 10 : 14, 13),
-        decoration: open ? null : BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
+        decoration: open ? null : BoxDecoration(color: ground ?? look.soft, borderRadius: BorderRadius.circular(16)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(s.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: open ? 14 : 13, weight: open ? 400 : 500, color: t.muted)),
+            Text(s.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: open ? 14 : 13, weight: open ? 400 : 500, color: open ? t.muted : ink ?? t.muted)),
             SizedBox(height: open ? 2 : 6),
             FittedBox(
               fit: BoxFit.scaleDown,

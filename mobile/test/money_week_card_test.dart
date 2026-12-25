@@ -153,10 +153,11 @@ void main() {
     expect(find.text('₦1,284,000'), findsOneWidget);
     expect(find.text('14 · ₦1,120,000'), findsOneWidget);
     expect(find.text('1 · ₦150'), findsOneWidget);
-    expect(find.text('Get the statement (PDF)'), findsOneWidget);
+    expect(find.bySemanticsLabel('Get the statement (PDF)'), findsOneWidget);
+    expect(find.text('Statement (PDF)'), findsOneWidget);
     await looks(t, 'money-week-card');
 
-    await t.tap(find.text('Send to my accountant'));
+    await t.tap(find.text('Send to accountant'));
     await settle(t);
     expect(find.text('Send to your accountant'), findsOneWidget);
     expect(find.text("Saved in Money’s settings. Next week’s files go to this email."), findsOneWidget);
@@ -177,7 +178,7 @@ void main() {
 
     // Next week: prefilled, nothing saved again.
     await t.pump(const Duration(seconds: 4));
-    await t.tap(find.text('Send to my accountant'));
+    await t.tap(find.text('Send to accountant'));
     await settle(t);
     expect(find.text('Bola Adeyemi'), findsOneWidget);
     await t.tap(find.text('Email the files'));
@@ -195,7 +196,7 @@ void main() {
     ));
     await settle(t);
     expect(find.text('Money · 1 to 7 December'), findsOneWidget);
-    expect(find.text('Send to my accountant'), findsNothing);
+    expect(find.text('Send to accountant'), findsNothing);
   });
 
   testWidgets("Your accountant in Money's settings: the row opens the sheet, Save keeps it", (t) async {

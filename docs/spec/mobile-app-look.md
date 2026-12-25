@@ -1337,6 +1337,36 @@ business's conversation ("In a business's chat", below). `ToolsTray` and
 - **One height** for its three tabs, so the box stays where it is as they are
   swiped.
 
+## Paper slips (25 December 2026)
+
+The founder chose paper for the cards of the Taskiem chat: a chat people
+stay in all day, so clean, small and a little fun; no large buttons, no
+green cards, nothing like a dashboard. Built for a payment that came in,
+one not matched, who owes you, someone paid, an overdue invoice, an
+expense, what you spent, a leak, and a payment ready to send. Last week's
+money keeps its card.
+
+- **The parts** (`kit/slip.dart`; colours `TkPaperLook.of(context)`): a
+  slip 304 wide, two parts joined at a seam (`TkSlip(under:, joined:)`:
+  nothing, "?" while asked, a tick when it is so); torn at the foot when it
+  is a receipt; on a pile when it counts others; a page of a book with
+  holes and a margin for a list of debts (`TkBookPage`); an empty dashed
+  place for what is not known yet (`TkSlipPlace`); a sticky note for a
+  suggestion (`TkSlipNote`).
+- **Answers are words** at the slip's foot (`TkSlipAnswers`), the one meant
+  in green at the right, never filled; each with 48 to press. Four are two
+  and two (`TkSlipPairs`). Only **Change** the account to pay is a small
+  pale green button (`TkSlipChip`), so that it is not missed.
+- **What became of it is a stamp** (`TkStamp`): Saved, Paid, Overdue,
+  Recovered, Undone. The figure stays where it was.
+- **Motion**: a slip closes up as its answers go, the tick pops onto the
+  seam, a stamp lands, a ring is drawn. Only when it happens in front of
+  you, not when the chat is opened; none with the phone's motion off.
+- **Large text**: a value too wide for its line goes under it, an amount
+  under its name; nothing is broken or cut.
+- **Where things went**: × on an overdue invoice is **Not now**; Match on
+  each invoice is the ticket itself; the spending bars are receipt lines.
+
 ## A tool in the message box (25 December 2026)
 
 The founder's choice, for the Taskiem chat and a business's: a tool pressed
@@ -1794,17 +1824,21 @@ the same cards (`web/src/pages/Chat*Card.tsx`).
   likely answers as `TkAnswers`.
 - **An expense** (`chat/expense_card.dart`, pictures `expense-card`,
   `expense-card-saved`): a spend said in words ("spent 12,000 on diesel at
-  Total"), "Expense · check it" with Spent, Paid from, Label and When;
-  **Change** opens its form sheet, **Save** turns it to Saved with **See it
+  Total"), as a torn receipt: the amount, For, At, Paid from and When;
+  **Change** opens its form sheet, **Save** stamps it Saved, with **See it
   on Money**. **Spending** ("what did I spend this month?", picture
-  `spending-card`): a bar for each label, as the chat's chart card.
+  `spending-card`): the total, a receipt line for each label, then what it
+  bought (to sell or make with, to keep, running).
 - **Money in** (`chat/money_in_card.dart`, pictures `chat-money-in-cards`,
   `chat-money-in-answered`, `chat-alert-may-be-for`,
-  `chat-matched-message`, `chat-matched-undone`): a payment that came in;
-  with a likely invoice or order, No and "Yes, INV-0002"; with none, Later
+  `chat-matched-message`, `chat-matched-undone`): a payment that came in,
+  as a slip; the likely invoice or order is joined under it at a seam with
+  "?", with No and "Yes, INV-0002"; with none, an empty dashed place, Later
   and **Which is it for?** (the match picker). The alert card lists the top
-  options under **May be for**: the number, the customer masked, what is
-  to pay, **Same amount** as a pill when it is, each with its own Match.
+  invoices as small tickets in the empty place: the number, the customer
+  masked, what is to pay, **Same amount** when it is; **pressing a ticket
+  matches it**. The matched message right under its own card is one short
+  slip ("INV-0002  It is now paid", Undo): the payment is not said twice.
   Answered, the card says what happened and has no buttons. A match that
   needs a second person (a school's fees over the cash limit) is "Sent for
   a second person to approve." and stays held until it is decided, then
@@ -1813,20 +1847,23 @@ the same cards (`web/src/pages/Chat*Card.tsx`).
   "Match undone"), only when Settings › Money in says so (Show all money
   that matched by itself).
   **Many at once** (kept by the founder, 10 December): past five payments
-  in ten minutes, one card counts the rest ("3 more payments came in",
-  "₦21,000 in all · the last at 10:44") with **See them in To match**,
+  in ten minutes, one slip on a pile counts the rest ("3 more came in",
+  "₦21,000 in all", "The last at 10:45") with **See them** (To match),
   rather than a card each.
 - **The week's money** (`chat/money_week_card.dart`, pictures
   `money-week-card`, `money-week-sheet`): on Monday, last week's money In
-  and Out as stat tiles, then invoices paid, fees, money not explained and
-  leaks found as rows; **Get the statement (PDF)** and **Send to my
-  accountant**: a form sheet with the accountant (name and email, saved
+  and Out as stat tiles (in light, green words on pale green and brown on
+  pale orange; dark as the kit's), then invoices paid, fees, money not
+  explained and leaks found as rows; a line, then **Statement (PDF)** and
+  **Send to accountant** side by side as words. It keeps its card (the
+  founder, 25 December 2026): not a slip. Send to accountant is a form sheet with the accountant (name and email, saved
   once in Money's settings, where Your accountant is a row) and the files
   with round ticks (Statement, Invoices, Money log, Accounting journal).
 - **A leak** (`chat/leak_card.dart`, pictures `leak-card`,
   `leak-card-closed`, `leak-card-reopened`, `leak-recovered-sheet`): a
-  leak Taskiem found, in Money's words, on the alert card's red tile, with
-  Money's leak buttons: **Recovered** (how much came back, the leak's
+  leak Taskiem found, in Money's words, as a torn receipt: a fee above the
+  agreed rate in its parts, the fee taken ringed in red (any other leak in
+  its sentence), with Money's leak buttons: **Recovered** (how much came back, the leak's
   amount to start, and a note), **Written off**, **Not a leak** and
   **Assign to**. Closed, it says how, by whom and when ("₦150 came back ·
   closed by you, 10:16"), with Undo for 24 hours ("Leak reopened"). Past
@@ -2883,7 +2920,7 @@ As drawn with the founder (17 December 2026; docs/spec/app-finishing-touches.md,
 
 - **The customer picker** in Someone owes you and Send a customer their balance (a form field the server marks `picker: customer`): typing searches the customers, a row each with their face, name and "Owes ₦55,000 · 1 debt" (red when late, amber when due soon). A name that is no one's exactly says "No customer is called that. Did you mean" over the close ones, then "No, a new customer “…”" last (Someone owes you only). Picked, the customer sits in a soft box with Change. The form sends the customer's id; what was asked is shown by name. The buttons say what they do: Save debt, Send.
 - **Someone paid** is its own sheet: the customer with what they owe and how late, How much? with ₦, Cash or Transfer (Cash first; a transfer asks which account), then "It pays" (oldest first, Choose to pay one first): each invoice with its due date, how late in red, the amount and "Paid in full" or "₦5,000 of it" in the accent; money over what they owe in a note ("kept as credit for ispend, taken off their next invoice"); "Still owing after this" over the buttons; the button "Record ₦17,000". Recorded from the Taskiem chat, its card lands there.
-- **The Who owes you card** under "who owes me": "Who owes you", the total as the figure, "5 customers · 1 late", a row each, late first (red "38 days late"), then the biggest; due soon in amber ("due Fri"). One due by a time says it: "Late since 5:00 pm" in red from that time, "Today, 5:00 pm" in amber (24 December 2026). Two who may be one: "X and Y may be the same customer." with Merge (the owner only; which name to keep is asked, Undo after). Remind all (asks "Send to N customers?") and Record payment, side by side. It reads the list live, so it is right whenever the chat is read.
+- **The Who owes you card** under "who owes me", on the phone a page of a debt book ("Paper slips"): "Who owes you", the total as the figure, "5 customers · 1 late", a row each, late first (red "38 days late"), then the biggest; due soon in amber ("due Fri"). One due by a time says it: "Late since 5:00 pm" in red from that time, "Today, 5:00 pm" in amber (24 December 2026). Two who may be one: "X and Y may be the same customer." with Merge (the owner only; which name to keep is asked, Undo after). Remind all (asks "Send to N customers?") and Record payment, side by side. It reads the list live, so it is right whenever the chat is read.
 - **A row tapped**: the customer's sheet: their face, "Owes ₦55,000", debts, how late, their number masked; What they owe, a row each (what for, the invoice, due, late); Record payment, Send a reminder (asked first), Merge with another customer (the owner).
 - **Payment recorded**: "Payment recorded", the amount, "From ispend · Transfer"; each invoice it paid ("Paid" in the accent, or "Part paid"); "Kept as credit"; "ispend owes nothing now."; Undo (asked first; undone, the figure struck and "Payment undone" in red) and Receipt (the invoice's receipt, to read or share: receipts go to the customer by themselves, so nothing is sent twice).
 
