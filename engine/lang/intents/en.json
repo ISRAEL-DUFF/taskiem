@@ -64,6 +64,7 @@
     "staff": ["staff", "task", "worker", "team", "approv", "employee"],
     "lists": ["list", "table", "record", "spreadsheet"],
     "auto": ["automat", "workflow", "remind", "every week", "every day", "every month", "every friday"],
+    "smarto": ["smarto", "smartos"],
     "saved": ["save", "saved", "remember"],
     "school": ["student", "school", "fees", "parent", "pupil", "term", "clearance"],
     "account": ["language", "password", "login", "sign in", "subscription", "my plan"]

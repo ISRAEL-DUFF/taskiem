@@ -206,7 +206,7 @@ var extraReserved = []string{
 	"pay", "paid", "transfer", "send", "invoice", "invoices", "bill", "bills", "balance", "receipt", "refund", "owes", "owe",
 	"spent", "spend", "expense", "expenses", "cash", "sold", "sell", "sale", "sales", "received", "receive",
 	"count", "stock", "take", "order", "orders", "customer", "customers", "product", "products", "price", "prices",
-	"save", "saved", "remind", "reminder", "done", "can", "add", "invite", "link", "sign", "pin", "switch", "language",
+	"save", "saved", "smarto", "smartos", "remind", "reminder", "done", "can", "add", "invite", "link", "sign", "pin", "switch", "language",
 	"tables", "find", "search", "publish", "build", "connect",
 	// Building a workflow from words (the chat's build words).
 	"create", "automate", "automatically", "every", "each", "whenever", "when", "daily", "weekly", "monthly", "once",

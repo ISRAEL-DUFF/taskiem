@@ -13678,6 +13678,103 @@
     "wa.shop.on_way_sent": {
       "text": "Odar {ref} na kan hanya, tana wurinka. Amsa *order {ref} delivered* idan sun karɓa.",
       "reviewed": false
+    },
+    "button.make_smarto": {
+      "text": "Yi shi",
+      "reviewed": false
+    },
+    "menu.topic.smarto": {
+      "text": "Smarto",
+      "reviewed": false,
+      "same": true
+    },
+    "menu.smarto.list": {
+      "text": "Smarto ɗinka",
+      "reviewed": false
+    },
+    "menu.smarto.list.line": {
+      "text": "Duk wanda ka ajiye ƙarƙashin suna ɗaya",
+      "reviewed": false
+    },
+    "menu.smarto.new": {
+      "text": "Sabon Smarto",
+      "reviewed": false
+    },
+    "menu.smarto.new.line": {
+      "text": "Suna ɗaya ga duk abin da ka sani game da mutum",
+      "reviewed": false
+    },
+    "menu.smarto.open": {
+      "text": "Buɗe Smarto",
+      "reviewed": false
+    },
+    "menu.smarto.open.line": {
+      "text": "Abin da ke ciki, don amfani ko canzawa",
+      "reviewed": false
+    },
+    "menu.smarto.open.ask.name": {
+      "text": "Wane Smarto? Sunansa, kamar ade.",
+      "reviewed": false
+    },
+    "wa.smarto.help": {
+      "text": "Da {cmd} za ka iya:\n• {cmd}: ganin su duka\n• {cmd} ade: buɗe ɗaya\n• {cmd} new tunde: 08031234567: yin ɗaya\n• {cmd} add ade: Opay 9128940507: ƙara wa ɗaya\n• {cmd} edit ade: canza shi\n• {cmd} delete ade: cire shi",
+      "reviewed": false
+    },
+    "wa.smarto.none_yet": {
+      "text": "Ba ka da Smarto tukuna. Smarto suna ɗaya ne ga duk abin da ya shafi mutum: asusunsa, wayoyinsa, imel da adireshinsa.\nYi ɗaya haka: {cmd} new tunde: 08031234567",
+      "reviewed": false
+    },
+    "wa.smarto.list": {
+      "text": "Smarto ɗinka ({count}):\n{lines}\n\nBuɗe ɗaya: {cmd} {name}\nYi ɗaya: {cmd} new tunde: 08031234567",
+      "reviewed": false
+    },
+    "wa.smarto.more": {
+      "text": "da ƙarin {count}, a shafin Ajiya",
+      "reviewed": false
+    },
+    "wa.smarto.one_tip": {
+      "text": "Biya: send 5k to @{name}\nƘara masa: {cmd} add {name}\nCanza shi: {cmd} edit {name}",
+      "reviewed": false
+    },
+    "wa.smarto.one_thing": {
+      "text": "@{name} abu ɗaya ne da aka ajiye. Ƙara masa wani abu zai zama Smarto: {cmd} add {name}: 08031234567",
+      "reviewed": false
+    },
+    "wa.smarto.add_how": {
+      "text": "Me zan ƙara wa @{name}? Asusu, waya, imel ko adireshi, kamar: {cmd} add {name}: Opay 9128940507",
+      "reviewed": false
+    },
+    "wa.smarto.edit_how": {
+      "text": "Don canza @{name}, ce:\n• make @{part} main: na farko a irinsa\n• label @{part} as {label}: abin da ake kiransa\n• remove @{part} from @{name}\n• {cmd} add {name}: 08031234567\n• {cmd} delete {name}",
+      "reviewed": false
+    },
+    "wa.smarto.new_how": {
+      "text": "Gaya mini abu ɗaya da ka sani game da su, zan yi Smarto: {cmd} new {name}: 08031234567\nAsusu, imel ko adireshi ma ya yi.",
+      "reviewed": false
+    },
+    "wa.smarto.not_found": {
+      "text": "Babu Smarto mai suna {name}.",
+      "reviewed": false
+    },
+    "wa.smarto.already": {
+      "text": "Kana da Smarto @{name} tuni. Ƙara masa.",
+      "reviewed": false
+    },
+    "wa.smarto.made": {
+      "text": "An yi Smarto @{name}. Ƙara a kowane lokaci: {cmd} add {name}",
+      "reviewed": false
+    },
+    "wa.smarto.delete_ask": {
+      "text": "A cire Smarto @{name} daga {where}? Abin da ke ciki zai ci gaba da kasancewa a ajiye: {parts}.",
+      "reviewed": false
+    },
+    "wa.smarto.delete_reminder": {
+      "text": "A cire Smarto @{name}? Yes ko No.",
+      "reviewed": false
+    },
+    "wa.smarto.deleted": {
+      "text": "An cire Smarto @{name}. Har yanzu suna ajiye: {parts}.",
+      "reviewed": false
     }
   }
 }

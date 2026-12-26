@@ -57,6 +57,12 @@ class TagSuggestion {
   /// A short word on the right ("Invoice").
   final String? badge;
 
+  /// A saved thing's line without its title: what it holds.
+  String get hintOnly {
+    final line = sub ?? '', title = words ?? '';
+    return title.isNotEmpty && line.startsWith('$title · ') ? line.substring(title.length + 3) : (line == title ? '' : line);
+  }
+
   /// A business we are not linked with, found in Explore: picking it shows
   /// its card (with Connect) rather than tagging it.
   final ExploreCard? explore;
@@ -100,8 +106,16 @@ const refLabel = {
 /// mentions.ts mentionQuery: "@" or "#" at the start or after a space or
 /// "(", then up to 40 characters on the line, before the caret; or
 /// "/invoice ada" ("/invoices/ada"), looked for a little further back.
-TagQuery? tagQuery(String text, int caret) {
+///
+/// With [smarto] (the Taskiem chat), "/smarto" and what follows it as the
+/// whole message (saved-smart-objects.md §16): kind smarto, its query what
+/// was typed after it.
+TagQuery? tagQuery(String text, int caret, {bool smarto = false}) {
   final before = text.substring(0, caret.clamp(0, text.length));
+  if (smarto && before.startsWith('/')) {
+    final m = RegExp(r'^/(?:sm|sma|smar|smart|smarto|smartos)$|^/smartos? (.*)$', caseSensitive: false).firstMatch(before);
+    if (m != null) return (mark: '/', query: m[1] ?? '', start: 0, kind: 'smarto');
+  }
   for (var i = before.length - 1; i >= 0 && before.length - i <= 51; i--) {
     final ch = before[i];
     if (ch == '\n') return null;
@@ -162,6 +176,39 @@ List<TagSuggestion> suggest(List<TagSuggestion> list, String query, {int? limit 
   }
   final all = [...starts, ...holds, ...about];
   return limit == null ? all : all.take(limit).toList();
+}
+
+/// "/smarto …" as a whole message: Taskiem's own, whatever a tool is called.
+bool saysSmarto(String words) => RegExp(r'^\s*/smartos?(\s|$)', caseSensitive: false).hasMatch(words);
+
+/// What "/smarto" offers: all of them and New Smarto, then the Smartos by
+/// what was typed, the one by that very name first; after add, edit or delete, the Smartos to do it to. Each
+/// is said in the chat as its [TagSuggestion.words]. Nothing once a new
+/// one's details are being typed.
+List<TagGroup> smartoGroups(String typed, List<TagSuggestion> saved) {
+  final all = [for (final s in saved) if (s.savedKind == 'smart') s];
+  final m = RegExp(r'^(add|edit|delete|remove|new|open|show)(?:\s+(.*))?$', caseSensitive: false).firstMatch(typed.trimLeft());
+  final verb = m?[1]?.toLowerCase() ?? '';
+  if (verb == 'new') return const [];
+  final rest = verb.isEmpty ? typed.trim() : (m?[2] ?? '').trim();
+  final said = rest.replaceFirst('@', '').toLowerCase();
+  final found = suggest(all, said, limit: null);
+  final first = [...found.where((s) => s.name == said), ...found.where((s) => s.name != said)].take(5);
+  List<TagSuggestion> named(String verb) => [
+    for (final s in first)
+      TagSuggestion(kind: 'smarto', id: s.id, name: (s.words ?? '').isEmpty ? s.name : s.words!, sub: '@${s.name}${s.hintOnly.isEmpty ? '' : ' · ${s.hintOnly}'}', words: '/smarto ${verb.isEmpty ? '' : '$verb '}${s.name}'),
+  ];
+  if (verb.isNotEmpty) {
+    final got = named(verb == 'open' || verb == 'show' ? '' : verb);
+    final label = switch (verb) { 'add' => 'Add to', 'edit' => 'Change', 'delete' || 'remove' => 'Remove', _ => 'Open' };
+    return [if (got.isNotEmpty) (label: label, items: got)];
+  }
+  final got = named('');
+  final menu = [
+    if (rest.isEmpty || 'list'.startsWith(rest.toLowerCase())) const TagSuggestion(kind: 'smarto-list', id: 'smarto-list', name: 'Your Smartos', sub: 'See everyone you have saved', words: '/smarto'),
+    if (rest.isEmpty || 'new'.startsWith(rest.toLowerCase())) const TagSuggestion(kind: 'smarto-new', id: 'smarto-new', name: 'New Smarto', sub: 'One name for everything about someone', words: '/smarto new'),
+  ];
+  return [if (menu.isNotEmpty || got.isNotEmpty) (label: 'Smarto', items: [...menu, ...got])];
 }
 
 /// A group of the "@" picker: "Products", "Services", "Businesses", or the

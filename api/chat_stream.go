@@ -336,8 +336,15 @@ func (s *Server) chatStream(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				if len(fresh) > 0 {
-					id, b := fresh[len(fresh)-1].CreatedAt.UnixMicro(), mustJSON(map[string]any{"messages": fresh})
-					sends = append(sends, func() error { return sent("taskiem", write("id: %d\nevent: taskiem\ndata: %s\n\n", id, b)) })
+					id := fresh[len(fresh)-1].CreatedAt.UnixMicro()
+					sends = append(sends, func() error {
+						// Once this look's transaction is done: a Smarto's card
+						// is filled in from the person's own scope.
+						if err := s.fillSmartos(ctx, p, fresh); err != nil {
+							return err
+						}
+						return sent("taskiem", write("id: %d\nevent: taskiem\ndata: %s\n\n", id, mustJSON(map[string]any{"messages": fresh})))
+					})
 				}
 			}
 			// A page order card whose order moved on: the card again, as
