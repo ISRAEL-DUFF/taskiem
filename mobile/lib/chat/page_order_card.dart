@@ -20,17 +20,18 @@ import '../app/links.dart' show callPhone;
 import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart' show TkIcon;
-import '../kit/kit.dart' show TkPress, TkTextButton;
+import '../kit/kit.dart' show TkPress;
 import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart' show TkRoute, tkInitials;
 import '../kit/modal.dart' show openOrSay, showTkToast;
+import '../kit/motion.dart' show TkRoll;
 import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/slip.dart';
 import '../kit/tap_area.dart' show TapArea;
+import '../theme/look.dart' show TkPaperLook;
 import '../theme/theme.dart';
-import 'alerts.dart' show alertCardLook;
 import 'approve.dart' show ApproveSheet;
 import 'book_sheet.dart' show lagosTime;
-import 'cards.dart' show CardButton, CardPill, CardProgress;
 import 'groups.dart' show askSure, pickAction;
 import 'order_pickers.dart' show GiveRiderSheet;
 import 'riders_page.dart' show openRiders;
@@ -251,11 +252,15 @@ String pageOrderPaid(PageOrderCardData c) => c.paid
         _ => 'No online payment',
       };
 
+/// Where it goes: "delivery to Yaba, ₦1,500 inside", "they collect it".
+String pageOrderWhere(PageOrderCardData c) {
+  final where = c.delivery ? (c.zone.isEmpty ? 'delivery' : 'delivery to ${c.zone}') : (c.fulfilment == 'pickup' ? 'they collect it' : '');
+  return c.deliveryKobo > 0 ? '$where, ${naira(c.deliveryKobo)} inside' : where;
+}
+
 /// "Chiamaka · 2 Jollof rice · Paid · delivery to Yaba, ₦1,500 inside".
 String pageOrderWhat(PageOrderCardData c) {
-  var where = c.delivery ? (c.zone.isEmpty ? 'delivery' : 'delivery to ${c.zone}') : (c.fulfilment == 'pickup' ? 'they collect it' : '');
-  if (c.deliveryKobo > 0) where = '$where, ${naira(c.deliveryKobo)} inside';
-  return [c.customer, c.items, pageOrderPaid(c), where].where((s) => s.isNotEmpty).join(' · ');
+  return [c.customer, c.items, pageOrderPaid(c), pageOrderWhere(c)].where((s) => s.isNotEmpty).join(' · ');
 }
 
 /// How far the rider is, with its time: "Has 4 min to accept", "Picked up
@@ -321,7 +326,7 @@ class PageOrderChatCard extends StatefulWidget {
 
 class _PageOrderChatCardState extends State<PageOrderChatCard> {
   late PageOrderCardData _now = widget.card;
-  bool _busy = false;
+  bool _busy = false, _fresh = false;
   final _key = RequestKey(prefix: 'card');
 
   /// While a rider was asked: the minutes they have left, and the order
@@ -356,6 +361,8 @@ class _PageOrderChatCardState extends State<PageOrderChatCard> {
   }
 
   void _set(PageOrderCardData c) {
+    // Over in front of the person: its stamp lands.
+    if (_stampOf(_now) == null && _stampOf(c) != null) _fresh = true;
     _now = c;
     _watch();
   }
@@ -550,128 +557,141 @@ class _PageOrderChatCardState extends State<PageOrderChatCard> {
     }
   }
 
+  /// How it ended, as its slip is stamped; null while it goes on.
+  static TkStampTone? _stampOf(PageOrderCardData c) {
+    if (c.gone) return null;
+    if (c.status == 'completed' || c.rider?.status == 'delivered') return TkStampTone.good;
+    return switch (c.status) {
+      'declined' => TkStampTone.bad,
+      'refunded' || 'cancelled' || 'expired' => TkStampTone.quiet,
+      _ => null,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
+    final paper = TkPaperLook.of(context);
     final c = _now;
-    final kicker = 'Order · ${c.reference}';
+    final kicker = 'Order ${c.reference}';
     final may = widget.auth.can('storefront.manage') || widget.auth.can('order.handle');
     final st = pageOrderState(c);
+    if (c.gone) {
+      return TkSlipFrame(label: kicker, child: TkSlip(top: 11, child: TkSlipSmall(kicker)));
+    }
     final rating = ratingLine(c);
     final deciding = may && c.approval != null && c.status == 'received';
     final next = pageOrderNext(c);
-    final also = [
-      if (may)
-        for (final x in c.also)
-          if (pageOrderAlso(c, x) case final words when words.isNotEmpty) (x, words),
-    ];
     // Nothing else to do with it but let it go: on the card, not in the ⋯.
     final cancelHere = may && _mayCancel && next.isEmpty;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Semantics(
-        container: true,
-        label: c.gone ? kicker : '$kicker, ${st.word}',
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 420),
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-          decoration: alertCardLook(t, dark),
+    VoidCallback? go(VoidCallback f) => _busy ? null : f;
+    final answers = [
+      if (deciding) ...[
+        slipAnswer('Decline', go(() => unawaited(_decide('rejected'))), quiet: true),
+        slipAnswer('Accept', go(() => unawaited(_decide('approved')))),
+      ],
+      if (may)
+        for (final x in c.also)
+          if (pageOrderAlso(c, x) case final words when words.isNotEmpty) slipAnswer(words, go(() => unawaited(_do(x)))),
+      if (may && next.isNotEmpty) slipAnswer(next, go(() => unawaited(_do(c.next)))),
+      // Waiting for a payment that may never come: never stuck.
+      if (cancelHere) slipAnswer('Cancel order', go(() => unawaited(_cancel())), quiet: true),
+    ];
+    final tone = _stampOf(c);
+    final stamp = tone == null ? null : TkStamp(st.word, tone: tone, lands: _fresh);
+    final r = c.rider;
+    final where = pageOrderWhere(c);
+    final what = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (c.items.isNotEmpty) Text(c.items, style: tkText(size: 15, weight: 540, lineHeight: 1.4, color: t.text)),
+        TkSlipSmall(pageOrderPaid(c), size: 13),
+        if (where.isNotEmpty) TkSlipSmall(where[0].toUpperCase() + where.substring(1), size: 13),
+      ],
+    );
+    return TkSlipFrame(
+      label: '$kicker, ${st.word}',
+      child: TkSlipGrow(
+        child: TkSlip(
+          top: 11,
+          under: r == null && answers.isEmpty
+              ? null
+              : r == null
+              ? TkSlipAnswers(answers, named: kicker, start: true)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ...[
+                      _rider(context, r, stamp),
+                      if (rating.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Row(
+                            children: [
+                              TkIcon('b-star', size: 17, stroke: 1.8, color: paper.low),
+                              const SizedBox(width: 7),
+                              Expanded(child: TkSlipSmall(rating, size: 14)),
+                            ],
+                          ),
+                        ),
+                    ],
+                    if (answers.isNotEmpty) TkSlipAnswers(answers, named: kicker, start: true) else const SizedBox(height: 11),
+                  ],
+                ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  Expanded(child: _kicker(context, kicker)),
-                  if (!c.gone) ...[
-                    CardPill(st.word, st.tone),
-                    TapArea(
-                      child: Semantics(
-                        button: true,
-                        enabled: !_busy,
-                        label: 'More: $kicker',
-                        excludeSemantics: true,
-                        onTap: _busy ? null : () => unawaited(_more(may)),
-                        child: TkPress(
-                          onTap: _busy ? null : () => unawaited(_more(may)),
-                          child: SizedBox(width: 40, height: 40, child: Center(child: TkIcon('b-more', size: 20, stroke: 2, color: t.muted))),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              if (!c.gone) ...[
-                Text(naira(c.totalKobo), style: tkText(size: 22, weight: 700, lineHeight: 1.25, color: t.text)),
-                const SizedBox(height: 2),
-                Text(pageOrderWhat(c), style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)),
-                if (st.step case final step?) ...[
-                  const SizedBox(height: 14),
-                  CardProgress(steps: pageOrderSteps(c), step: step),
-                ],
-                if (c.rider case final r?) ...[
-                  const SizedBox(height: 12),
-                  Container(height: 1, color: t.border),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      TkFace(tkInitials(r.name), size: 40),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: MergeSemantics(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(r.name, style: tkText(size: 15, weight: 600, color: t.text)),
-                              Text(pageOrderRiderLine(r, DateTime.now()), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (r.phone.isNotEmpty && !isMasked(r.phone) && r.status != 'delivered')
-                        TkTextButton(label: 'Call', semantics: 'Call ${r.name}', onTap: () => openOrSay(context, () => callPhone(r.phone), 'That number could not be called.')),
-                    ],
-                  ),
-                  if (rating.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Row(
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
                       children: [
-                        TkIcon('star', size: 16, color: t.muted),
-                        const SizedBox(width: 6),
-                        Expanded(child: Text(rating, style: tkText(size: 13, color: t.muted))),
+                        TkSlipSmall(kicker, size: 13),
+                        if (stamp == null)
+                          TkRoll(
+                            value: st.word,
+                            onShow: false,
+                            child: Text(
+                              st.word,
+                              style: tkText(size: 13, weight: 600, lineHeight: 1.4, color: switch (st.tone) { CardTone.lime => paper.good, CardTone.warn => paper.warn, CardTone.danger => paper.bad, CardTone.blue => paper.blue, _ => t.muted }),
+                            ),
+                          ),
                       ],
                     ),
-                  ],
-                ],
-                if (deciding) ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: CardButton(label: 'Decline', semantics: 'Decline: $kicker', busy: _busy, onTap: () => unawaited(_decide('rejected'))),
+                  ),
+                  const SizedBox(width: 8),
+                  TapArea(
+                    child: Semantics(
+                      button: true,
+                      enabled: !_busy,
+                      label: 'More: $kicker',
+                      excludeSemantics: true,
+                      onTap: _busy ? null : () => unawaited(_more(may)),
+                      child: TkPress(
+                        onTap: _busy ? null : () => unawaited(_more(may)),
+                        child: SizedBox(width: 24, height: 24, child: Center(child: TkIcon('b-more', size: 20, stroke: 2, color: t.muted))),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: CardButton(label: 'Accept', semantics: 'Accept: $kicker', primary: true, busy: _busy, onTap: () => unawaited(_decide('approved'))),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
-                if (may && next.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  CardButton(label: next, semantics: '$next: $kicker', primary: true, busy: _busy, lines: 2, onTap: () => unawaited(_do(c.next))),
+              ),
+              // The total and whose it is; a long name goes under it.
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                children: [
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(naira(c.totalKobo), style: tkText(size: 22, weight: 700, lineHeight: 1.25, letterSpacing: -0.45, color: t.text))),
+                  if (c.customer.isNotEmpty) Text(c.customer, style: tkText(size: 16, weight: 640, lineHeight: 1.3, color: t.text)),
                 ],
-                for (final (x, words) in also) ...[
-                  const SizedBox(height: 4),
-                  Center(
-                    child: TkTextButton(label: words, semantics: '$words: $kicker', lines: 2, onTap: _busy ? null : () => unawaited(_do(x))),
-                  ),
-                ],
-                // Waiting for a payment that may never come: never stuck.
-                if (cancelHere) ...[
-                  const SizedBox(height: 8),
-                  CardButton(label: 'Cancel order', semantics: 'Cancel order: $kicker', busy: _busy, onTap: () => unawaited(_cancel())),
-                ],
+              ),
+              const TkSlipRule(),
+              if (stamp != null && r == null) Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: what), const SizedBox(width: 10), stamp]) else what,
+              if (st.step case final step?) ...[
+                const SizedBox(height: 10),
+                TkSlipSteps(steps: pageOrderSteps(c), at: step),
               ],
             ],
           ),
@@ -679,9 +699,30 @@ class _PageOrderChatCardState extends State<PageOrderChatCard> {
       ),
     );
   }
-}
 
-Widget _kicker(BuildContext context, String words) {
-  final t = TkTheme.tokens(context);
-  return Text(words, semanticsLabel: words, style: tkText(size: 13, weight: 600, color: t.muted));
+  /// The rider's stub: who, how far, and Call, or the stamp once there.
+  Widget _rider(BuildContext context, PageOrderRider r, Widget? stamp) {
+    final t = TkTheme.tokens(context);
+    final call = r.phone.isNotEmpty && !isMasked(r.phone) && r.status != 'delivered';
+    return Row(
+      children: [
+        TkFace(tkInitials(r.name), size: 38),
+        const SizedBox(width: 11),
+        Expanded(
+          child: MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(r.name, style: tkText(size: 15.5, weight: 620, lineHeight: 1.3, color: t.text)),
+                TkSlipSmall(pageOrderRiderLine(r, DateTime.now()), size: 13),
+              ],
+            ),
+          ),
+        ),
+        if (call || stamp != null) const SizedBox(width: 10),
+        if (call) TkSlipWord(slipAnswer('Call', () => openOrSay(context, () => callPhone(r.phone), 'That number could not be called.'), said: 'Call ${r.name}')),
+        ?stamp,
+      ],
+    );
+  }
 }

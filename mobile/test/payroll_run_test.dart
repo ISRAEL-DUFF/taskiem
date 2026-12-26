@@ -429,7 +429,7 @@ void main() {
       home: TkPageScreen(title: 'Chat', backLabel: 'Back', children: [PayrollChatCard(auth: api.auth(), run: _run, period: 'November 2026')]),
     ));
     await settle(t);
-    expect(find.text('November 2026 payroll'), findsOneWidget);
+    expect(find.text('November 2026 payroll ›'), findsOneWidget);
     expect(find.textContaining('Your Payrolla wallet is short by'), findsOneWidget);
     expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Reject'), findsOneWidget);
@@ -452,7 +452,7 @@ void main() {
     await snap(t, 'payroll-chat-card-draft-dark');
     await t.pumpWidget(card(TkMode.light));
     await settle(t);
-    final recalc = find.byKey(const ValueKey('payroll-card-recalculate'));
+    final recalc = find.text('Recalculate');
     expect(recalc, findsOneWidget);
     expect(find.text('Approve'), findsNothing);
     expect(find.bySemanticsLabel('Recalculate November 2026 payroll'), findsOneWidget);

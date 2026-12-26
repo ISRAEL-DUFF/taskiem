@@ -475,6 +475,23 @@ const _bankShortForms = {
 };
 const _joiningWords = {'from', 'for', 'to', 'by', 'of', 'and', 'the', 'via', 'with'};
 
+/// A receipt's words, or a "paid you" card's, as the slip's lines: who,
+/// how much, what for, the day and the account. Null when they are not the
+/// server's English sentence: the slip then says them whole.
+({String who, String amount, String what, String on, String account})? payCardWords(String kind, String text) {
+  const sum = r'(₦[\d,]+(?:\.\d{1,2})?)', day = r'(?: on (\d{1,2} \p{L}+ \d{4}))?';
+  final m = RegExp(
+    kind == 'receipt' ? '^Paid (.+?) $sum(?: for (.+?))?$day(?: · (.+?))?\\.?\$' : '^(.+?) paid you $sum(?: for (.+?))?$day(?:, to your account ending (\\d*))?\\.?\$',
+    unicode: true,
+  ).firstMatch(text.trim());
+  if (m == null) return null;
+  final what = m[3] ?? '';
+  return (who: m[1]!, amount: m[2]!, what: what.isEmpty ? '' : what[0].toUpperCase() + what.substring(1), on: m[4] ?? '', account: m[5] ?? '');
+}
+
+/// A receipt sent into the chat, and what a staff member or a rider sees
+/// when the business paid them: a till's receipt, its stamp Paid; one the
+/// bank sent back, its figure struck and the stamp Came back.
 class PayChatCard extends StatelessWidget {
   const PayChatCard({super.key, required this.auth, required this.kind, required this.text, this.payment, this.status});
   final Auth auth;
@@ -491,20 +508,44 @@ class PayChatCard extends StatelessWidget {
     final receipt = kind == 'receipt';
     final back = !receipt && (status == 'reversed' || status == 'failed');
     final words = bankNameCase(text.trim().replaceFirst(RegExp(r'\.$'), ''));
-    // As drawn (21 December 2026): the same notice as the payment lines,
-    // red only on its word, never a pink or grey card of its own.
-    return DiaryLine(
-      icon: back ? 'b-x' : 'tick',
-      words: receipt ? 'Receipt: $words' : words,
-      sub: back ? '· Came back: it did not reach your account' : null,
-      when: receipt ? 'Receipt' : (back ? 'Came back' : 'Paid to you'),
-      onTap: receipt && payment != null ? () => unawaited(openPayment(context, auth, payment!)) : null,
-      more: receipt && payment != null
-          ? Align(
-              alignment: Alignment.centerLeft,
-              child: TkTextButton(label: 'Open', semantics: 'Open the payment', onTap: () => unawaited(openPayment(context, auth, payment!))),
-            )
-          : null,
+    final w = payCardWords(kind, words);
+    final look = TkTrayLook.of(context);
+    return TkSlipFrame(
+      label: '${receipt ? 'Receipt: ' : ''}$words${back ? '. Came back: it did not reach your account' : ''}',
+      child: TkSlip(
+        torn: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TkSlipHead(
+              label: receipt ? 'Receipt' : 'Paid to you',
+              figure: w?.amount ?? words,
+              title: w == null,
+              struck: back,
+              end: receipt
+                  ? const TkStamp('Paid')
+                  : back
+                  ? const TkStamp('Came back', tone: TkStampTone.bad)
+                  : Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: look.held, borderRadius: BorderRadius.circular(11)),
+                      child: TkIcon('b-money-in', size: 20, stroke: 2, color: look.heldInk),
+                    ),
+            ),
+            if (w != null) ...[
+              const TkSlipRule(),
+              TkSlipLine(receipt ? 'To' : 'From', w.who),
+              if (w.what.isNotEmpty) TkSlipLine('For', w.what),
+              if (w.on.isNotEmpty) TkSlipLine('On', w.on),
+              if (w.account.isNotEmpty) TkSlipLine(receipt ? 'Account' : 'Your account', receipt ? w.account : '••${w.account}'),
+            ],
+            if (back) Padding(padding: const EdgeInsets.only(top: 4), child: TkSlipSmall('It did not reach your account', size: 14, ink: TkPaperLook.of(context).bad)),
+            if (receipt && payment != null) TkSlipAnswers([slipAnswer('Open the payment', () => unawaited(openPayment(context, auth, payment!)))], start: true) else const SizedBox(height: 6),
+          ],
+        ),
+      ),
     );
   }
 }

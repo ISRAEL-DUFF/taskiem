@@ -15,7 +15,6 @@ import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
-import 'package:taskiem/chat/cards.dart' show CardButton;
 import 'package:taskiem/chat/page_order_card.dart';
 import 'package:taskiem/chat/words.dart' show CardTone;
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
@@ -176,10 +175,12 @@ void main() {
     };
     await t.pumpWidget(_app(api.auth(), [_card({'status': 'received', 'approval': _approval})]));
     await settle(t);
-    expect(find.text('Order · AK-7QX4KD'), findsOneWidget);
+    expect(find.text('Order AK-7QX4KD'), findsOneWidget);
     expect(find.text('Paid'), findsWidgets);
     expect(find.text('₦12,500'), findsOneWidget);
-    expect(find.text('Chiamaka · 2 Jollof rice, 1 Chicken · Paid by transfer · delivery to Yaba, ₦1,500 inside'), findsOneWidget);
+    for (final w in ['Chiamaka', '2 Jollof rice, 1 Chicken', 'Paid by transfer', 'Delivery to Yaba, ₦1,500 inside']) {
+      expect(find.text(w), findsOneWidget, reason: w);
+    }
     expect(find.text('Decline'), findsOneWidget);
     expect(find.text('Accept'), findsOneWidget);
     expect(find.text('Give to a rider'), findsNothing);
@@ -216,7 +217,8 @@ void main() {
     for (final no in ['Accept', 'Approve', 'Reject', 'Cancel order']) {
       expect(find.text(no), findsNothing, reason: no);
     }
-    expect(find.byWidgetPredicate((w) => w is CardButton && w.label.contains('elivered')), findsNothing);
+    expect(find.textContaining('elivered it'), findsNothing);
+    expect(find.textContaining('Mark delivered'), findsNothing);
     await looks(t, 'page-order-accepted');
 
     await t.tap(find.text('Give to a rider'));
@@ -262,11 +264,12 @@ void main() {
     expect(find.text('Pay Musa’s fee, ₦1,500'), findsOneWidget);
     expect(find.text('Chiamaka rated the delivery 5 of 5'), findsOneWidget);
     // Nothing to press for Musa: only in the ⋯, asked first.
-    expect(find.byType(CardButton), findsNothing);
+    expect(find.textContaining('Mark delivered'), findsNothing);
+    expect(find.textContaining('elivered it'), findsNothing);
     await looks(t, 'page-order-rider');
     after(api, _card({'status': 'completed'}));
     api.routes['GET /v1/taskiem-chat/page-orders/m1'] = api.routes['GET /v1/taskiem-chat/page-orders/m0']!;
-    await t.tap(find.bySemanticsLabel('More: Order · AK-9TRW2C'));
+    await t.tap(find.bySemanticsLabel('More: Order AK-9TRW2C'));
     await settle(t);
     await t.tap(find.text('Mark delivered for Musa'));
     await settle(t);

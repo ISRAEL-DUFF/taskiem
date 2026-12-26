@@ -91,7 +91,7 @@ class TkSlip extends StatelessWidget {
               children: [
                 CustomPaint(
                   painter: _Paper(look.paper, dark: dark, above: true, seam: look.seam),
-                  child: Padding(padding: EdgeInsets.fromLTRB(_side, joined == null ? 13 : 22, _side, 3), child: SizedBox(width: double.infinity, child: under)),
+                  child: Padding(padding: EdgeInsets.fromLTRB(_side, joined != null ? 22 : (under is TkSlipAnswers ? 4 : 13), _side, 3), child: SizedBox(width: double.infinity, child: under)),
                 ),
                 if (joined != null)
                   Positioned(
@@ -243,8 +243,17 @@ class _Paper extends CustomPainter {
 /// A slip's top: a quiet [label], the [figure], a quiet [line]; at its end
 /// a stamp or a word. Money is never cut: it shrinks to fit.
 class TkSlipHead extends StatelessWidget {
-  const TkSlipHead({super.key, this.label = '', required this.figure, this.line = '', this.end, this.struck = false, this.title = false});
+  const TkSlipHead({super.key, this.label = '', required this.figure, this.line = '', this.end, this.struck = false, this.title = false, this.beside = false, this.size, this.was = ''});
   final String label, figure, line;
+
+  /// The figure's size: 22, or 16.5 for words, unless given.
+  final double? size;
+
+  /// The words beside the stamp, not under it (a short title).
+  final bool beside;
+
+  /// The figure before it changed, crossed out beside it.
+  final String was;
   final Widget? end;
 
   /// Undone: the figure crossed out.
@@ -257,19 +266,32 @@ class TkSlipHead extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final quiet = tkText(size: 13, lineHeight: 1.35, color: t.muted);
+    // In large text a long word needs the slip's whole width.
+    final beside = this.beside && MediaQuery.textScalerOf(context).scale(10) <= 13;
+    final heading = Padding(
+      padding: const EdgeInsets.only(top: 1),
+      child: Text(figure, style: tkText(size: size ?? 16.5, weight: size == null ? 640 : 700, lineHeight: 1.3, letterSpacing: size == null ? 0 : -0.3, color: t.text)),
+    );
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (label.isNotEmpty) Text(label, style: quiet),
+        if (title && beside) heading,
         if (!title)
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              figure,
+            child: Text.rich(
+              TextSpan(
+                text: figure,
+                children: [
+                  if (was.isNotEmpty) const TextSpan(text: '  ', style: TextStyle(fontSize: 13)),
+                  if (was.isNotEmpty) TextSpan(text: was, semanticsLabel: ', it was $was', style: tkText(size: 15, weight: 500, lineHeight: 1.25, color: t.muted, decoration: TextDecoration.lineThrough)),
+                ],
+              ),
               maxLines: 1,
               softWrap: false,
-              style: tkText(size: 22, weight: 700, lineHeight: 1.25, letterSpacing: -0.45, color: struck ? t.muted : t.text, decoration: struck ? TextDecoration.lineThrough : null),
+              style: tkText(size: size ?? 22, weight: 700, lineHeight: 1.25, letterSpacing: -0.45, color: struck ? t.muted : t.text, decoration: struck ? TextDecoration.lineThrough : null),
             ),
           ),
       ],
@@ -279,11 +301,7 @@ class TkSlipHead extends StatelessWidget {
       children: [
         if (end == null) words else Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: words), const SizedBox(width: 10), end!]),
         // Words have the slip's whole width, under a stamp too.
-        if (title)
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Text(figure, style: tkText(size: 16.5, weight: 640, lineHeight: 1.3, color: t.text)),
-          ),
+        if (title && !beside) heading,
         if (line.isNotEmpty) Text(line, style: quiet),
       ],
     );
@@ -293,8 +311,17 @@ class TkSlipHead extends StatelessWidget {
 /// A receipt's line: what, dots, how much. Words too long for one line go
 /// one over the other.
 class TkSlipLine extends StatelessWidget {
-  const TkSlipLine(this.label, this.value, {super.key, this.count = '', this.quiet = false, this.ink, this.ringed = false, this.ringNow = true});
+  const TkSlipLine(this.label, this.value, {super.key, this.count = '', this.quiet = false, this.ink, this.ringed = false, this.ringNow = true, this.dot, this.inkAll = false, this.strong = false});
   final String label, value;
+
+  /// A small round before the words: their colour in the bar over them.
+  final Color? dot;
+
+  /// The words in [ink] too, not the figure alone.
+  final bool inkAll;
+
+  /// A total: both bold.
+  final bool strong;
 
   /// A small grey number after the words ("Invoices paid 14").
   final String count;
@@ -308,8 +335,8 @@ class TkSlipLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final a = tkText(size: quiet ? 13.5 : 14.8, lineHeight: 1.32, color: quiet ? t.muted : t.text);
-    final b = tkText(size: quiet ? 13.5 : 14.8, weight: quiet ? 500 : 620, lineHeight: 1.32, color: ink ?? (quiet ? t.muted : t.text)).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    final a = tkText(size: quiet ? 13.5 : 14.8, weight: strong ? 660 : (inkAll ? 580 : 400), lineHeight: 1.32, color: inkAll && ink != null ? ink! : (quiet ? t.muted : t.text));
+    final b = tkText(size: quiet ? 13.5 : 14.8, weight: quiet ? 500 : (strong || inkAll ? 680 : 620), lineHeight: 1.32, color: ink ?? (quiet ? t.muted : t.text)).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
     final words = TextSpan(style: a, text: label, children: [if (count.isNotEmpty) TextSpan(text: ' $count', style: a.copyWith(fontSize: 13, color: t.muted))]);
     final scaler = MediaQuery.textScalerOf(context);
     double wide(InlineSpan s) {
@@ -325,18 +352,20 @@ class TkSlipLine extends StatelessWidget {
       padding: EdgeInsets.symmetric(vertical: ringed ? 5.5 : 4),
       child: LayoutBuilder(
         builder: (context, box) {
-          final fits = wide(words) + wide(TextSpan(text: value, style: b)) + 28 <= box.maxWidth;
+          final round = dot == null ? null : Container(width: 9, height: 9, margin: const EdgeInsets.only(right: 9), decoration: BoxDecoration(color: dot, shape: BoxShape.circle));
+          final fits = wide(words) + wide(TextSpan(text: value, style: b)) + (round == null ? 17 : 35) <= box.maxWidth;
           if (!fits) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text.rich(words),
+                if (round == null) Text.rich(words) else Row(children: [round, Expanded(child: Text.rich(words))]),
                 Align(alignment: Alignment.centerRight, child: amount),
               ],
             );
           }
           return Row(
             children: [
+              ?round,
               Text.rich(words),
               Expanded(
                 child: Padding(
@@ -427,15 +456,16 @@ class TkSlipRule extends StatelessWidget {
 
 /// A quiet line on a slip.
 class TkSlipSmall extends StatelessWidget {
-  const TkSlipSmall(this.words, {super.key, this.ink});
+  const TkSlipSmall(this.words, {super.key, this.ink, this.size = 13.5});
   final String words;
+  final double size;
   final Color? ink;
 
   @override
-  Widget build(BuildContext context) => Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: ink ?? TkTheme.tokens(context).muted));
+  Widget build(BuildContext context) => Text(words, style: tkText(size: size, weight: ink == null ? 400 : 570, lineHeight: 1.4, color: ink ?? TkTheme.tokens(context).muted));
 }
 
-enum TkStampTone { good, warn, bad }
+enum TkStampTone { good, warn, bad, quiet, blue }
 
 /// A rubber stamp, a little askew: Paid, Saved, Overdue. [lands]: it has
 /// just been stamped, and comes down on the paper.
@@ -448,7 +478,7 @@ class TkStamp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = TkPaperLook.of(context);
-    final ink = switch (tone) { TkStampTone.good => look.good, TkStampTone.warn => look.warn, TkStampTone.bad => look.bad };
+    final ink = switch (tone) { TkStampTone.good => look.good, TkStampTone.warn => look.warn, TkStampTone.bad => look.bad, TkStampTone.quiet => look.stamped, TkStampTone.blue => look.blue };
     final stamp = Padding(
       padding: const EdgeInsets.only(top: 5),
       child: Transform.rotate(
@@ -474,16 +504,19 @@ TkSlipAnswer slipAnswer(String label, VoidCallback? onTap, {String? said, bool q
 /// A slip's answers, in words at its two ends (one alone: in the middle
 /// when [centre], else at the end). [named] is the slip they are for.
 class TkSlipAnswers extends StatelessWidget {
-  const TkSlipAnswers(this.answers, {super.key, this.named = '', this.centre = false});
+  const TkSlipAnswers(this.answers, {super.key, this.named = '', this.centre = false, this.start = false});
   final List<TkSlipAnswer> answers;
   final String named;
   final bool centre;
+
+  /// One alone at the start: what a receipt opens.
+  final bool start;
 
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
     child: Wrap(
-      alignment: centre ? WrapAlignment.center : (answers.length == 1 ? WrapAlignment.end : WrapAlignment.spaceBetween),
+      alignment: centre ? WrapAlignment.center : (answers.length == 1 ? (start ? WrapAlignment.start : WrapAlignment.end) : WrapAlignment.spaceBetween),
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 18,
       children: [for (final a in answers) TkSlipWord(a, named: named)],
@@ -537,7 +570,13 @@ class TkSlipWord extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (a.icon != null) ...[TkIcon(a.icon!, size: 19, color: ink), const SizedBox(width: 8)],
-                  Flexible(child: Text(a.label, textAlign: fill ? TextAlign.center : TextAlign.start, style: tkText(size: 15, weight: a.quiet ? 530 : 600, lineHeight: 1.25, color: ink))),
+                  Flexible(
+                    // Room over and under a long answer on two lines.
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Text(a.label, textAlign: fill ? TextAlign.center : TextAlign.start, style: tkText(size: 15, weight: a.quiet ? 530 : 600, lineHeight: 1.25, color: ink)),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -655,8 +694,11 @@ class _Place extends CustomPainter {
 
 /// A sticky note on the page, a little askew.
 class TkSlipNote extends StatelessWidget {
-  const TkSlipNote({super.key, required this.child});
+  const TkSlipNote({super.key, required this.child, this.answers = true});
   final Widget child;
+
+  /// It ends with an answer, whose own room is enough under it.
+  final bool answers;
 
   @override
   Widget build(BuildContext context) {
@@ -665,7 +707,7 @@ class TkSlipNote extends StatelessWidget {
     return Transform.rotate(
       angle: -math.pi / 180,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(13, 9, 13, 2),
+        padding: EdgeInsets.fromLTRB(13, 9, 13, answers ? 2 : 10),
         decoration: BoxDecoration(
           color: look.note,
           borderRadius: const BorderRadius.only(topLeft: Radius.circular(3), topRight: Radius.circular(3), bottomLeft: Radius.circular(3), bottomRight: Radius.circular(14)),
@@ -741,4 +783,283 @@ class _Book extends CustomPainter {
 
   @override
   bool shouldRepaint(_Book old) => old.paper != paper || old.margin != margin || old.dark != dark;
+}
+
+/// A slip's label over its two ends: what it is, and when or what kind.
+class TkSlipLabel extends StatelessWidget {
+  const TkSlipLabel(this.label, this.end, {super.key});
+  final String label, end;
+
+  @override
+  Widget build(BuildContext context) {
+    final quiet = tkText(size: 13, lineHeight: 1.35, color: TkTheme.tokens(context).muted);
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: 10,
+      children: [Text(label, style: quiet), Text(end, style: quiet)],
+    );
+  }
+}
+
+/// The rail a kitchen's tickets hang from, a torn ticket under it.
+class TkSlipRail extends StatelessWidget {
+  const TkSlipRail({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkPaperLook.of(context);
+    final dark = TkTheme.of(context).mode == TkMode.dark;
+    return Stack(
+      children: [
+        Padding(padding: const EdgeInsets.fromLTRB(11, 7, 11, 0), child: SizedBox(width: double.infinity, child: child)),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          child: Container(
+            height: 13,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(4),
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [look.rail, look.railFoot]),
+              boxShadow: [BoxShadow(color: dark ? const Color(0x66000000) : const Color(0x4D141E14), offset: const Offset(0, 2), blurRadius: 4, spreadRadius: -1)],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// How many are where, as one bar of colours: each part as wide as its
+/// count, never too thin to see; a count that changes, its part follows.
+class TkSlipBar extends StatelessWidget {
+  const TkSlipBar(this.parts, {super.key});
+  final List<({int count, Color color})> parts;
+
+  static const _gap = 2.5;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkPaperLook.of(context);
+    final still = tkStill(context);
+    final all = parts.fold(0, (n, p) => n + p.count);
+    final shown = parts.where((p) => p.count > 0).length;
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: 9,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            if (all == 0) return DecoratedBox(decoration: BoxDecoration(color: look.track, borderRadius: BorderRadius.circular(4.5)), child: const SizedBox.expand());
+            final room = box.maxWidth - _gap * (shown - 1);
+            // The least a part is, 5% of the bar, taken from the others' room.
+            final least = all * 0.05;
+            final weights = [for (final p in parts) p.count == 0 ? 0.0 : (p.count < least ? least : p.count.toDouble())];
+            final sum = weights.fold(0.0, (n, w) => n + w);
+            final first = parts.indexWhere((p) => p.count > 0);
+            return Row(
+              children: [
+                for (final (i, p) in parts.indexed)
+                  AnimatedContainer(
+                    duration: still ? Duration.zero : const Duration(milliseconds: 420),
+                    curve: Tk.ease,
+                    width: room * weights[i] / sum,
+                    margin: EdgeInsets.only(left: p.count == 0 || i == first ? 0 : _gap),
+                    decoration: BoxDecoration(color: p.color, borderRadius: BorderRadius.circular(4)),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// How far an order is, thin on its slip: a line with a round for each of
+/// [steps], done and here in green, the words under them.
+class TkSlipSteps extends StatelessWidget {
+  const TkSlipSteps({super.key, required this.steps, required this.at});
+  final List<String> steps;
+  final int at;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkPaperLook.of(context);
+    final n = steps.length;
+    return Semantics(
+      label: 'Step ${at + 1} of $n: ${steps[at]}',
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<double>(
+        // A step taken in front of you runs along the line to the next.
+        tween: Tween(end: at.toDouble()),
+        duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 520),
+        curve: Curves.easeInOutCubic,
+        builder: (context, now, words) => CustomPaint(painter: _Steps(n, now, look.linked, look.track, look.seam, look.paper), child: words),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 21),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, s) in steps.indexed)
+                Expanded(
+                  child: Text(
+                    s,
+                    textAlign: TextAlign.center,
+                    // A quarter of the slip each: past this a word would break.
+                    textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                    style: tkText(size: 11.5, weight: i == at ? 640 : 400, lineHeight: 1.2, color: i <= at ? t.text : t.muted),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Steps extends CustomPainter {
+  const _Steps(this.n, this.at, this.on, this.off, this.edge, this.paper);
+  final int n;
+  final double at;
+  final Color on, off, edge, paper;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const y = 9.0;
+    final step = size.width / n;
+    double x(double i) => step * (i + 0.5);
+    final line = Paint()..strokeWidth = 2;
+    canvas.drawLine(Offset(x(0), y), Offset(x(n - 1), y), line..color = off);
+    canvas.drawLine(Offset(x(0), y), Offset(x(at), y), line..color = on);
+    canvas.drawCircle(Offset(x(at), y), 9, Paint()..color = on.withValues(alpha: 0.18));
+    for (var i = 0; i < n; i++) {
+      final c = Offset(x(i.toDouble()), y);
+      if (i <= at + 0.02) {
+        canvas.drawCircle(c, 5, Paint()..color = on);
+      } else {
+        canvas.drawCircle(c, 5, Paint()..color = paper);
+        canvas.drawCircle(
+          c,
+          4.2,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.7
+            ..color = Color.lerp(edge, const Color(0xFF6F7F75), 0.35)!,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Steps old) => old.at != at || old.n != n || old.on != on || old.off != off || old.edge != edge || old.paper != paper;
+}
+
+/// Who has approved: a box for each that is needed, ticked for each given.
+class TkSlipTicks extends StatelessWidget {
+  const TkSlipTicks({super.key, required this.given, required this.needed});
+  final int given, needed;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkPaperLook.of(context);
+    return ExcludeSemantics(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < needed; i++)
+            Padding(
+              padding: EdgeInsets.only(right: i == needed - 1 ? 0 : 7),
+              child: i < given
+                  ? Container(
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: look.linked, borderRadius: BorderRadius.circular(6)),
+                      child: TkIcon('b-check', size: 15, stroke: 2.8, color: look.linkedInk),
+                    )
+                  : CustomPaint(painter: _Box(look.warn), size: const Size(22, 22)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Box extends CustomPainter {
+  const _Box(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = Path()..addRRect(RRect.fromRectAndRadius((Offset.zero & size).deflate(0.9), const Radius.circular(5.5)));
+    final p = Paint()
+      ..color = color.withValues(alpha: 0.7)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    for (final m in box.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 6.4) {
+        canvas.drawPath(m.extractPath(d, d + 3.8), p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Box old) => old.color != color;
+}
+
+/// A small photo print laid on a slip, a little askew.
+class TkSlipPrint extends StatelessWidget {
+  const TkSlipPrint({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkPaperLook.of(context);
+    final dark = TkTheme.of(context).mode == TkMode.dark;
+    return Transform.rotate(
+      angle: -3 * math.pi / 180,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(5, 5, 5, 14),
+        decoration: BoxDecoration(
+          color: dark ? look.link : const Color(0xFFFFFFFF),
+          borderRadius: BorderRadius.circular(3),
+          boxShadow: [BoxShadow(color: dark ? const Color(0x66000000) : const Color(0x4D1E281E), offset: const Offset(0, 2), blurRadius: 7, spreadRadius: -2)],
+        ),
+        child: ClipRRect(borderRadius: BorderRadius.circular(2), child: SizedBox(width: 74, height: 74, child: child)),
+      ),
+    );
+  }
+}
+
+/// How much of a low item is left, thin on its line of the book; it fills
+/// as it is first seen.
+class TkSlipLeft extends StatelessWidget {
+  const TkSlipLeft(this.part, {super.key, this.index = 0});
+  final double part;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkPaperLook.of(context);
+    return ExcludeSemantics(
+      child: Container(
+        height: 5,
+        alignment: Alignment.centerLeft,
+        decoration: BoxDecoration(color: look.track, borderRadius: BorderRadius.circular(4)),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: tkStill(context) ? part : 1, end: part),
+          duration: Duration(milliseconds: 620 + index * 90),
+          curve: Curves.easeOutCubic,
+          builder: (_, at, bar) => FractionallySizedBox(widthFactor: at.clamp(0.0, 1.0), heightFactor: 1, child: bar),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 5),
+            decoration: BoxDecoration(color: look.low, borderRadius: BorderRadius.circular(4)),
+          ),
+        ),
+      ),
+    );
+  }
 }

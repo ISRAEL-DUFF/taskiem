@@ -254,7 +254,8 @@ void main() {
       home: TkPageScreen(title: 'Taskiem', children: [PayrollAddChatCard(auth: auth, id: 'card-1', staff: 'u9', name: 'Musa Ali')]),
     ));
     await settle(t);
-    expect(find.text('Add Musa Ali to payroll'), findsOneWidget);
+    expect(find.text('Musa Ali'), findsOneWidget);
+    expect(find.text('Not on payroll yet'), findsOneWidget);
     await looks(t, 'payroll-add-card');
     await t.tap(find.text('Add to payroll'));
     await settle(t);
@@ -309,8 +310,8 @@ void main() {
     await t.binding.handlePopRoute();
     await settle(t);
     expect(find.text('Done'), findsNothing);
-    expect(find.text('Added to payroll'), findsOneWidget);
-    expect(find.text('Added Musa Ali — Zenith Bank ••3333'), findsOneWidget);
+    expect(find.text('On payroll'), findsOneWidget);
+    expect(find.bySemanticsLabel('Added Musa Ali — Zenith Bank ••3333'), findsOneWidget);
     await looks(t, 'payroll-add-card-done');
   });
 
@@ -331,7 +332,7 @@ void main() {
       home: TkPageScreen(title: 'Taskiem', children: [PayrollAddChatCard(auth: api.auth(), id: 'card-1', staff: 'new', name: 'Musa Bello', employee: 'e2')]),
     ));
     await settle(t);
-    expect(find.text('Added Musa Bello — Access Bank ••2222'), findsOneWidget);
+    expect(find.bySemanticsLabel('Added Musa Bello — Access Bank ••2222'), findsOneWidget);
     expect(find.text('Add to payroll'), findsNothing);
     expect(payrollAddCardOf('{"staff":"new","name":"Kemi Ade"}'), (staff: 'new', name: 'Kemi Ade', employee: null));
     expect(payrollAddCardOf('add musa to payroll'), isNull);

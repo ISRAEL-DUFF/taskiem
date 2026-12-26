@@ -30,6 +30,7 @@ import '../kit/open_school.dart' show TkPageFigure;
 import '../kit/open_stock.dart' show TkCountBox, TkTwoFields;
 import '../kit/page.dart';
 import '../kit/sheet.dart';
+import '../kit/slip.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'pay_diary.dart' show bankNameCase;
@@ -502,6 +503,9 @@ class _PayrollAddChatCardState extends State<PayrollAddChatCard> {
   bool _failed = false;
   bool _busy = false;
 
+  /// Added from here just now: the stamp lands.
+  bool _fresh = false;
+
   @override
   void initState() {
     super.initState();
@@ -534,36 +538,55 @@ class _PayrollAddChatCardState extends State<PayrollAddChatCard> {
     }
     if (!mounted) return;
     final r = await showTkOpenSheet<PayrollTeamMember>(context, (_) => PayrollAddSheet(auth: widget.auth, from: from, name: widget.name, card: widget.id));
-    if (r != null && mounted) setState(() => (_added = r.id, _member = r));
+    if (r != null && mounted) setState(() => (_added = r.id, _member = r, _fresh = true));
   }
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
+    final t = TkTheme.tokens(context);
     final m = _member;
+    final name = m?.name ?? widget.name;
+    final bank = _map(m?.bank);
+    Widget who(String line, {Widget? end}) => Row(
+      children: [
+        TkFace(tkInitials(name), size: 40),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(name, style: tkText(size: 15.5, weight: 620, lineHeight: 1.3, color: t.text)),
+              if (line.isNotEmpty) TkSlipSmall(line, size: 13),
+            ],
+          ),
+        ),
+        if (end != null) ...[const SizedBox(width: 8), end],
+      ],
+    );
     if (_added != null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: TkCallout(
-          leading: TkSquare('b-check', color: look.lime),
-          title: 'Added to payroll',
-          sub: m != null ? payrollAddedWords(m) : (_failed ? 'You can’t see the team here.' : 'Loading…'),
-          subLines: 3,
-          color: look.lime,
+      return TkSlipFrame(
+        width: 316,
+        label: m != null ? payrollAddedWords(m) : '$name, on payroll',
+        child: TkSlip(
+          top: 12,
+          child: who(m != null ? (bank == null ? '' : payrollBankLine(bank)) : (_failed ? 'You can’t see the team here.' : 'Loading…'), end: TkStamp('On payroll', lands: _fresh)),
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: TkCallout(
-        leading: TkSquare('b-person', color: look.teal),
-        title: 'Add ${widget.name} to payroll',
-        sub: 'Their pay and bank account go in a form, checked with the bank before you save.',
-        subLines: 5,
-        color: look.teal,
-        button: _busy ? 'Opening…' : 'Add to payroll',
-        semantics: 'Add ${widget.name} to payroll',
-        onPressed: _busy ? null : () => unawaited(_open()),
+    return TkSlipFrame(
+      width: 316,
+      label: 'Add ${widget.name} to payroll',
+      child: TkSlipPlace(
+        answers: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            who('Not on payroll yet'),
+            const SizedBox(height: 7),
+            const TkSlipSmall('Their pay and bank account go in a form, checked with the bank before you save.'),
+            TkSlipAnswers([slipAnswer(_busy ? 'Opening…' : 'Add to payroll', _busy ? null : () => unawaited(_open()), said: 'Add ${widget.name} to payroll')], start: true),
+          ],
+        ),
       ),
     );
   }

@@ -20,7 +20,7 @@ import '../app/auth.dart';
 import '../app/links.dart' show openOutside;
 import '../kit/forms.dart' show errorWords;
 import '../kit/filters.dart' show TkChoiceChips;
-import '../kit/kit.dart' show TkSmallButton;
+import '../kit/kit.dart' show TkPress;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show openOrSay, showTkToast;
@@ -29,6 +29,7 @@ import '../kit/open_money.dart';
 import '../kit/open_pay.dart';
 import '../kit/page.dart';
 import '../kit/sheet.dart';
+import '../kit/slip.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -1062,54 +1063,102 @@ class _PayrollChatCardState extends State<PayrollChatCard> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
+    final paper = TkPaperLook.of(context);
     final got = _got;
     final r = got?.run.summary;
+    final name = '${widget.period.isEmpty ? 'This month’s' : widget.period} payroll';
+    if (r == null) {
+      return TkSlipFrame(
+        label: name,
+        child: TkSlip(top: 12, child: TkSlipHead(label: name, figure: _failed ? 'You can’t see this payroll here' : 'Loading the payroll…', title: true)),
+      );
+    }
     final pay = got?.payment;
-    final next = r != null && (got?.may?.approve ?? false) ? (payrollNextDecision(r.status) ?? ((pay?.mayRetry ?? false) ? 'retry_failed' : null)) : null;
-    final st = payrollStatus(r?.status ?? '');
-    final recalc = r != null && payrollMayRecalculate(r.status, got?.may?.prepare ?? false);
-    return TkSection(
-      title: '${widget.period.isEmpty ? 'This month’s' : widget.period} payroll',
-      inset: 56,
-      children: [
-        if (_failed) const TkListRow(title: 'You can’t see this payroll here', icon: 'b-lock', chevron: false),
-        if (r != null) ...[
-          TkListRow(
-            title: naira(r.totalNetKobo),
-            sub: [peopleCount(r.employeeCount), 'pay day ${shortDay(r.payDate)}', ...payrollChanges(got?.changes)].join(' · '),
-            subLines: 3,
-            icon: 'b-calendar',
-            square: look.lime,
-            status: got?.paysOn ?? st.words,
-            statusTone: st.tone,
-            semanticsLabel: '${widget.period} payroll: ${naira(r.totalNetKobo)}, ${peopleCount(r.employeeCount)}, ${got?.paysOn ?? st.words}. Open',
-            onTap: () => unawaited(_push(context, PayrollRunPage(auth: widget.auth, run: r.runId, summary: r, backLabel: 'Back to the chat'))),
+    final next = (got?.may?.approve ?? false) ? (payrollNextDecision(r.status) ?? ((pay?.mayRetry ?? false) ? 'retry_failed' : null)) : null;
+    final st = payrollStatus(r.status);
+    final recalc = payrollMayRecalculate(r.status, got?.may?.prepare ?? false);
+    final changes = got?.changes;
+    // What became of it is stamped; what it waits for is said.
+    final on = got?.paysOn;
+    final stamp = on != null
+        ? null
+        : switch (r.status) {
+            'DRAFT' || 'LOCKED' || 'CANCELLED' => TkStampTone.quiet,
+            'APPROVED' || 'COMPLETED' => TkStampTone.good,
+            'FAILED' => TkStampTone.bad,
+            _ => null,
+          };
+    final said = [
+      if (pay != null && pay.status != 'NOT_SCHEDULED' && pay.status != 'SCHEDULED')
+        TkSlipSmall(pay.words, key: const ValueKey('payroll-card-payment'), size: 14, ink: pay.tone == 'ok' ? paper.good : paper.warn),
+      if (pay == null && (got?.funding?.shortByKobo ?? 0) > 0) TkSlipSmall('Your Payrolla wallet is short by ${naira(got!.funding!.shortByKobo)}', size: 14, ink: paper.warn),
+      if (_said != null) Semantics(liveRegion: true, child: TkSlipSmall(_said!, size: 14)),
+    ];
+    void open() => unawaited(_push(context, PayrollRunPage(auth: widget.auth, run: r.runId, summary: r, backLabel: 'Back to the chat')));
+    return TkSlipFrame(
+      width: 316,
+      label: name,
+      child: TkSlipGrow(
+        child: TkSlip(
+          under: next == null && !recalc
+              ? null
+              : TkSlipAnswers([
+                  if (next == 'approve') slipAnswer('Reject', () => unawaited(_decide(r, 'reject')), said: 'Reject ${widget.period} payroll', quiet: true),
+                  if (next != null) slipAnswer(payrollActionWords(next), () => unawaited(_decide(r, next)), said: '${payrollActionWords(next)} ${widget.period} payroll'),
+                  if (recalc)
+                    slipAnswer(_busy ? 'Recalculating…' : 'Recalculate', _busy ? null : () => unawaited(_recalculate()), said: 'Recalculate ${widget.period} payroll'),
+                ], start: true),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // The slip itself opens the payroll.
+              Semantics(
+                container: true,
+                button: true,
+                label: '${widget.period} payroll: ${naira(r.totalNetKobo)}, ${peopleCount(r.employeeCount)}, ${on ?? st.words}. Open',
+                onTap: open,
+                excludeSemantics: true,
+                child: TkPress(
+                  scale: 0.985,
+                  onTap: open,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (stamp == null) TkSlipSmall('$name ›', size: 13),
+                      TkSlipHead(
+                        label: stamp == null ? '' : '$name ›',
+                        figure: naira(r.totalNetKobo),
+                        end: stamp != null
+                            ? TkStamp(st.words, tone: stamp, lands: _said != null)
+                            : Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 150),
+                                  child: Text(
+                                    on ?? st.words,
+                                    textAlign: TextAlign.right,
+                                    style: tkText(size: 14, weight: 580, lineHeight: 1.3, color: st.tone == CardTone.warn ? paper.warn : (st.tone == CardTone.danger ? paper.bad : t.muted)),
+                                  ),
+                                ),
+                              ),
+                      ),
+                      const TkSlipRule(),
+                      TkSlipLine('To', peopleCount(r.employeeCount)),
+                      TkSlipLine('Pay day', shortDay(r.payDate)),
+                      if (changes != null) ...[
+                        if (changes.new_.isNotEmpty) TkSlipLine('New this month', changes.new_.join(', ')),
+                        if (changes.left.isNotEmpty) TkSlipLine('Not paid this month', changes.left.join(', ')),
+                        for (final p in changes.payChanged) TkSlipLine(p.name, '${naira(p.fromKobo)} to ${naira(p.toKobo)}'),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              for (final w in said) Padding(padding: const EdgeInsets.only(top: 5), child: w),
+            ],
           ),
-          if (pay != null && pay.status != 'NOT_SCHEDULED' && pay.status != 'SCHEDULED')
-            TkListRow(key: const ValueKey('payroll-card-payment'), title: pay.words, icon: 'b-cash', square: pay.tone == 'ok' ? look.lime : look.orange, titleLines: 2, chevron: false),
-          if (pay == null && (got?.funding?.shortByKobo ?? 0) > 0)
-            TkListRow(title: 'Your Payrolla wallet is short by ${naira(got!.funding!.shortByKobo)}', icon: 'b-alert', square: look.orange, titleLines: 2, chevron: false),
-          if (_said != null) TkListRow(title: _said!, icon: 'b-check', square: look.teal, titleLines: 3, chevron: false),
-          if (next != null || recalc)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: TkButtonRow([
-                if (recalc)
-                  TkSmallButton(
-                      key: const ValueKey('payroll-card-recalculate'),
-                      label: _busy ? 'Recalculating…' : 'Recalculate',
-                      primary: true,
-                      semantics: 'Recalculate ${widget.period} payroll',
-                      onPressed: _busy ? null : () => unawaited(_recalculate())),
-                if (next != null)
-                  TkSmallButton(label: payrollActionWords(next), primary: true, semantics: '${payrollActionWords(next)} ${widget.period} payroll', onPressed: () => unawaited(_decide(r, next))),
-                if (next == 'approve') TkSmallButton(label: 'Reject', semantics: 'Reject ${widget.period} payroll', onPressed: () => unawaited(_decide(r, 'reject'))),
-              ]),
-            ),
-        ],
-        if (r == null && !_failed) Padding(padding: const EdgeInsets.all(12), child: Text('Loading the payroll…', style: tkText(size: 14, color: t.muted))),
-      ],
+        ),
+      ),
     );
   }
 }

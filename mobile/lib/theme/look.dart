@@ -101,6 +101,13 @@ class TkPaperLook {
     required this.good,
     required this.warn,
     required this.bad,
+    required this.stamped,
+    required this.blue,
+    required this.rail,
+    required this.railFoot,
+    required this.track,
+    required this.low,
+    required this.stages,
     this.inGround,
     this.inInk,
     this.outGround,
@@ -119,8 +126,19 @@ class TkPaperLook {
   final Color ruled, margin;
   final Color note, noteInk;
 
-  /// Stamps and the red pen.
-  final Color good, warn, bad;
+  /// Stamps and the red pen; [stamped] a stamp that only says how it is
+  /// (Closed, Draft), [blue] one of a kind (Transfer).
+  final Color good, warn, bad, stamped, blue;
+
+  /// The kitchen's rail a ticket hangs from, its top and its foot.
+  final Color rail, railFoot;
+
+  /// A thin bar's empty part, and how much is left of a low item.
+  final Color track, low;
+
+  /// A day's orders by where they are: need you, then the stages in turn,
+  /// each green paler (in the dark, deeper) than the one before.
+  final List<Color> stages;
 
   /// Last week's money: its In and Out boxes and their labels (the light
   /// alone; in the dark they are as any figure's box).
@@ -145,6 +163,13 @@ const tkPaperLight = TkPaperLook(
   good: Color(0xFF1E8E4E),
   warn: Color(0xFFC2500F),
   bad: Color(0xFFC5302B),
+  stamped: Color(0xFF66756B),
+  blue: Color(0xFF2F6FD6),
+  rail: Color(0xFFD3D8D3),
+  railFoot: Color(0xFFB5BDB6),
+  track: Color(0xFFEDE7DC),
+  low: Color(0xFFF08A3C),
+  stages: [Color(0xFFF08A3C), Color(0xFF1E6B4A), Color(0xFF7DBB97), Color(0xFFBCDCC8)],
   inGround: Color(0xFFE1F4E6),
   inInk: Color(0xFF14663A),
   outGround: Color(0xFFFDECDD),
@@ -167,6 +192,13 @@ const tkPaperDark = TkPaperLook(
   good: Color(0xFF8FE0A8),
   warn: Color(0xFFFFB27A),
   bad: Color(0xFFFF9A93),
+  stamped: Color(0xFFA3B2A9),
+  blue: Color(0xFF8DB6FF),
+  rail: Color(0xFF3B4942),
+  railFoot: Color(0xFF2B3731),
+  track: Color(0xFF2C3833),
+  low: Color(0xFFFFA45C),
+  stages: [Color(0xFFFFA45C), Color(0xFF8FD36B), Color(0xFF5C8F55), Color(0xFF3B5F43)],
 );
 
 /// The Tools tray's colours (docs/spec/mobile-app-look.md, "The Tools

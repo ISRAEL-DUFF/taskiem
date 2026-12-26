@@ -12,17 +12,12 @@ import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../app/auth.dart';
-import '../kit/filters.dart' show TkAnswers;
-import '../kit/kit.dart';
-import '../kit/tap_area.dart';
-import '../kit/icon.dart';
-import '../theme/look.dart' show TkLook;
+import '../kit/slip.dart';
+import '../theme/look.dart' show TkPaperLook, TkTrayLook;
 import '../theme/theme.dart';
-import 'alerts.dart' show AlertPill, alertCardLook, alertTile;
-import 'cards.dart' show CardPill;
 import 'chats.dart' show ChatsData;
 import 'order_sheet.dart' show OrderStart, showOrderSheet;
-import 'words.dart' show CardTone, naira;
+import 'words.dart' show naira;
 
 // --- words (lowstock.ts) ---
 
@@ -201,142 +196,88 @@ class _LowStockCardState extends State<LowStockCard> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final look = TkLook.of(context);
     final shown = _shown;
     final title = lowTitle(shown);
     final line = lowLine(shown);
     final groups = widget.chats == null ? const <LowGroup>[] : lowBySupplier(shown);
+    final mine = {for (final g in groups) for (final a in g.items) a.key};
     final later = widget.busy ? null : widget.onLater;
-    final can = widget.auth.can;
-    return Semantics(
-      container: true,
+    final step = widget.auth.can('table.edit') ? 'Record stock in' : 'Open stock';
+    var i = 0;
+    // Each supplier's items with its Reorder, then those no supplier here
+    // sells, then what is on order already.
+    final rest = [for (final a in shown) if (!mine.contains(a.key) && !lowOnOrder(a)) a];
+    return TkSlipFrame(
+      width: 328,
       label: title,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 10, 14),
-        decoration: alertCardLook(t, dark),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      child: TkBookPage(
+        rows: [
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 9),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                alertTile(context, 'low_stock'),
-                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: tkText(size: 15.5, weight: 700, lineHeight: 1.3, color: t.text)),
-                      if (line.isNotEmpty) ...[const SizedBox(height: 2), Text(line, style: tkText(size: 13, lineHeight: 1.35, color: t.muted))],
+                      Text(title, style: tkText(size: 16.5, weight: 640, lineHeight: 1.3, color: t.text)),
+                      for (final l in line.split(' · ')) if (l.isNotEmpty) TkSlipSmall(l, size: 13),
                     ],
                   ),
                 ),
-                if (widget.onLater != null)
-                  TapArea(
-                    child: Semantics(
-                      button: true,
-                      enabled: later != null,
-                      label: 'Later: $title',
-                      onTap: later,
-                      excludeSemantics: true,
-                      child: TkPress(
-                        onTap: later,
-                        child: SizedBox(width: 30, height: 30, child: Center(child: TkIcon('close', size: 16, color: t.muted))),
-                      ),
-                    ),
-                  ),
+                if (widget.onLater != null) ...[const SizedBox(width: 10), TkSlipClose(semantics: 'Later: $title', onTap: later)],
               ],
             ),
-            const SizedBox(height: 6),
-            Padding(
-              padding: const EdgeInsets.only(left: 46, right: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (i, a) in shown.indexed)
-                    _LowRow(
-                      a: a,
-                      first: i == 0,
-                      fillColour: look.orange,
-                      step: a.reorder == null && !lowOnOrder(a) && (a.id ?? '').isNotEmpty && widget.onStock != null
-                          ? (can('table.edit') ? 'Record stock in' : 'Open stock')
-                          : null,
-                      onStep: () => widget.onStock?.call(a),
-                    ),
-                ],
-              ),
-            ),
-            for (final g in groups) ...[
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.only(left: 46, right: 4),
-                child: TapArea(
-                  child: AlertPill(label: reorderFromWords(g), named: title, height: 40, onTap: widget.busy ? null : () => unawaited(_reorder(g))),
-                ),
-              ),
-            ],
+          ),
+          for (final g in groups) ...[
+            for (final a in g.items) _LowRow(a: a, index: i++),
+            TkSlipAnswers([slipAnswer(reorderFromWords(g), widget.busy ? null : () => unawaited(_reorder(g)))], named: title),
           ],
-        ),
+          for (final a in rest) ...[
+            _LowRow(a: a, index: i++),
+            if (a.reorder == null && (a.id ?? '').isNotEmpty && widget.onStock != null) TkSlipAnswers([slipAnswer(step, () => widget.onStock?.call(a))], named: _nameOf(a)),
+          ],
+          for (final a in shown) if (lowOnOrder(a)) _LowRow(a: a, index: i++),
+        ],
       ),
     );
   }
 }
 
-/// One item of the grouped card: its name (On order at its end), how
-/// many are left, the bar, and its step in green words.
+/// One item of the grouped card, a line of the book: its name (On order at
+/// its end), how many are left, and the bar of how full it is.
 class _LowRow extends StatelessWidget {
-  const _LowRow({required this.a, required this.first, required this.fillColour, this.step, this.onStep});
+  const _LowRow({required this.a, required this.index});
   final ChatAlert a;
-  final bool first;
-  final Color fillColour;
-  final String? step;
-  final VoidCallback? onStep;
+  final int index;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final tray = TkTrayLook.of(context);
     final fill = lowFill(a);
-    final name = _nameOf(a);
-    return Container(
-      padding: EdgeInsets.only(top: first ? 4 : 10, bottom: 10),
-      decoration: BoxDecoration(border: first ? null : Border(top: BorderSide(color: t.border))),
+    return Padding(
+      padding: const EdgeInsets.only(top: 9, bottom: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: Text(name, style: tkText(size: 15, weight: 700, lineHeight: 1.3, color: t.text))),
-              if (lowOnOrder(a)) ...[const SizedBox(width: 8), const CardPill('On order', CardTone.plain)],
+              Expanded(child: Text(_nameOf(a), style: tkText(size: 15.5, weight: 500, lineHeight: 1.3, color: t.text))),
+              if (lowOnOrder(a)) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(color: tray.held, borderRadius: BorderRadius.circular(6)),
+                  child: Text('On order', style: tkText(size: 12.5, weight: 600, lineHeight: 1.3, color: tray.heldInk)),
+                ),
+              ],
             ],
           ),
-          const SizedBox(height: 2),
-          Text(a.line, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-          if (fill != null) ...[
-            const SizedBox(height: 6),
-            ExcludeSemantics(
-              child: Container(
-                height: 6,
-                decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  widthFactor: fill,
-                  heightFactor: 1,
-                  child: Container(
-                    constraints: const BoxConstraints(minWidth: 4),
-                    decoration: BoxDecoration(color: fillColour, borderRadius: BorderRadius.circular(999)),
-                  ),
-                ),
-              ),
-            ),
-          ],
-          if (step != null) ...[
-            const SizedBox(height: 2),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TkTextButton(label: step!, semantics: '$step: $name', align: TextAlign.start, onTap: onStep),
-            ),
-          ],
+          Text(a.line, style: tkText(size: 13.5, lineHeight: 1.4, color: TkPaperLook.of(context).warn)),
+          if (fill != null) ...[const SizedBox(height: 7), TkSlipLeft(fill, index: index)],
         ],
       ),
     );
@@ -344,8 +285,8 @@ class _LowRow extends StatelessWidget {
 }
 
 /// ChatStockCard.tsx ReorderAnswer: under the answer to how many of a low
-/// item are left, Reorder (the supplier's order sheet with the item) and
-/// Not now (the pills go) as answer pills, what it comes to under them.
+/// item are left, a slip of what to reorder and from whom, with Reorder
+/// (the supplier's order sheet with the item) and Not now (it goes).
 class ReorderAnswer extends StatefulWidget {
   const ReorderAnswer({super.key, required this.name, required this.reorder, required this.chats});
   final String name;
@@ -378,27 +319,20 @@ class _ReorderAnswerState extends State<ReorderAnswer> {
   @override
   Widget build(BuildContext context) {
     if (_gone) return const SizedBox.shrink();
-    final t = TkTheme.tokens(context);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 480),
-        padding: const EdgeInsets.only(top: 2, bottom: 4),
+    final r = widget.reorder;
+    return TkSlipFrame(
+      label: 'Reorder ${widget.name}',
+      child: TkSlip(
+        under: TkSlipAnswers([
+          slipAnswer('Not now', () => setState(() => _gone = true), quiet: true),
+          slipAnswer('Reorder ${r.quantity}', () => unawaited(_open()), said: reorderWords(r)),
+        ]),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TkAnswers(
-              label: 'Reorder ${widget.name}',
-              answers: [
-                (reorderWords(widget.reorder), () => unawaited(_open())),
-                ('Not now', () => setState(() => _gone = true)),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: Text(reorderTotal(widget.reorder), style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-            ),
+            TkSlipHead(label: 'To reorder, from ${r.supplier}', figure: naira(r.quantity * r.priceKobo)),
+            const SizedBox(height: 3),
+            TkSlipLine('${r.quantity} ${widget.name}', 'at ${naira(r.priceKobo)}'),
           ],
         ),
       ),

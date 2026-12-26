@@ -139,8 +139,8 @@ void main() {
   test('reads the card and says it as the web does', () {
     final c = accountCardOf(jsonEncode(_card))!;
     expect((c.name, c.saveAs, c.state), ('FRANCIS OBI', 'francis', 'read'));
-    expect(accountCardLine(c), 'GTBank ••6789 · name checked with the bank');
-    expect(accountSavedLine('francis'), 'Send "pay @francis 5k for stock" any time');
+    expect(accountCardLine(c), 'GTBank ••6789');
+    expect(accountSavedLine('francis'), 'Send “pay @francis 5k for stock” any time');
     expect(accountCardOf('nope'), isNull);
     expect(accountCardOf(jsonEncode({'name': 'X'})), isNull);
   });
@@ -155,9 +155,10 @@ void main() {
     };
     await t.pumpWidget(_app(api.auth(), _card));
     await settle(t);
-    expect(find.text('Account · read from your message'), findsOneWidget);
+    expect(find.text('Account, read from your message'), findsOneWidget);
     expect(find.text('FRANCIS OBI'), findsOneWidget);
-    expect(find.text('GTBank ••6789 · name checked with the bank'), findsOneWidget);
+    expect(find.text('GTBank ••6789'), findsOneWidget);
+    expect(find.text('Name checked with the bank'), findsOneWidget);
     expect(find.text('Pay'), findsOneWidget);
     expect(find.text('Save as @francis'), findsOneWidget);
     expect(find.textContaining('0123'), findsNothing);
@@ -195,7 +196,7 @@ void main() {
     expect(api.sent('POST', '/v1/taskiem-chat/accounts/a1/save').last, {'name': 'francis-o'});
     expect(find.text('Save as'), findsNothing);
     expect(find.text('Saved'), findsOneWidget); // the pill
-    expect(find.text('Send "pay @francis-o 5k for stock" any time'), findsOneWidget);
+    expect(find.text('Send “pay @francis-o 5k for stock” any time'), findsOneWidget);
     expect(find.text('Pay'), findsNothing);
     expect(find.textContaining('Save as @'), findsNothing);
     await t.pump(const Duration(seconds: 4));

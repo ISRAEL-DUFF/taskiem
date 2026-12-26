@@ -13,18 +13,17 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show AccountReadCard, Payment, ReadPaymentResponse, SaveChatAccountRequest;
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open_money.dart' show showTkOpenSheet;
-import '../theme/look.dart';
+import '../kit/slip.dart';
+import '../theme/look.dart' show TkPaperLook;
 import '../theme/theme.dart';
-import 'alerts.dart' show alertCardLook;
-import 'cards.dart' show CardButton, CardPill;
 import 'pay_chip.dart' show askToSave, payFormsOf, payFromReading;
 import 'pay_sheet.dart' show PaySheet, openPay;
 import 'saved_accounts.dart' show cleanSavedName, savedNameProblem;
 import 'saved_one.dart' show SavedNameBox, savedNameField;
-import 'words.dart' show CardTone;
 
 /// An account card's JSON (kind account_read), or null when it cannot be
 /// read (chataccount.ts parseAccountCard).
@@ -38,14 +37,15 @@ AccountReadCard? accountCardOf(String text) {
   }
 }
 
-/// The line under the name: "GTBank ••6789 · name checked with the bank".
-String accountCardLine(AccountReadCard c) => '${'${c.bank} ${c.account}'.trim()} · name checked with the bank';
+/// The line under the name: "GTBank ••6789".
+String accountCardLine(AccountReadCard c) => '${c.bank} ${c.account}'.trim();
 
 /// How to pay it by name once saved.
-String accountSavedLine(String name) => 'Send "pay @$name 5k for stock" any time';
+String accountSavedLine(String name) => 'Send “pay @$name 5k for stock” any time';
 
-/// The card: Pay and "Save as @francis"; saved, the Saved pill and how to
-/// pay it by name.
+/// The card, a paper slip: whose account, its name checked with the bank,
+/// "Save as @francis" and Pay; saved, the Saved stamp and how to pay it by
+/// name.
 class AccountChatCard extends StatefulWidget {
   const AccountChatCard({super.key, required this.auth, required this.id, required this.card});
   final Auth auth;
@@ -61,6 +61,9 @@ class AccountChatCard extends StatefulWidget {
 class _AccountChatCardState extends State<AccountChatCard> {
   late AccountReadCard _now = widget.card;
   bool _busy = false;
+
+  /// Saved in front of the person: the stamp lands.
+  bool _fresh = false;
 
   bool get _saved => _now.state == 'saved';
 
@@ -95,66 +98,77 @@ class _AccountChatCardState extends State<AccountChatCard> {
   Future<void> _save() async {
     if (_busy) return;
     final c = await showTkOpenSheet<AccountReadCard>(context, (_) => AccountSaveSheet(auth: widget.auth, id: widget.id, suggested: _now.saveAs));
-    if (c != null && mounted) setState(() => _now = c);
+    if (c == null || !mounted) return;
+    setState(() {
+      _now = c;
+      _fresh = true;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final look = TkLook.of(context);
     final c = _now;
     final mayPay = widget.auth.can('money.pay');
     final maySave = widget.auth.can('saved.manage') && c.saveAs.isNotEmpty;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Semantics(
-        container: true,
-        label: 'Account of ${c.name}, ${_saved ? 'saved' : 'read from your message'}',
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 420),
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-          decoration: alertCardLook(t, dark),
+    final checked = Row(
+      children: [
+        TkIcon('b-check', size: 17, stroke: 2.4, color: TkPaperLook.of(context).good),
+        const SizedBox(width: 7),
+        Expanded(child: Text('Name checked with the bank', style: tkText(size: 14, lineHeight: 1.35, color: t.text))),
+      ],
+    );
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    return TkSlipFrame(
+      label: 'Account of ${c.name}, ${_saved ? 'saved' : 'read from your message'}',
+      child: TkSlipGrow(
+        child: TkSlip(
+          under: _saved
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(accountSavedLine(c.savedName ?? c.saveAs), style: tkText(size: 14.5, lineHeight: 1.4, color: t.text)),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    checked,
+                    if (mayPay || maySave)
+                      TkSlipAnswers([
+                        if (maySave) slipAnswer('Save as @${c.saveAs}', _busy ? null : () => unawaited(_save())),
+                        if (mayPay) slipAnswer('Pay', _busy ? null : () => unawaited(_pay()), said: 'Pay ${c.name}'),
+                      ])
+                    else
+                      const SizedBox(height: 10),
+                  ],
+                ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              const TkSlipSmall('Account, read from your message', size: 13),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _kicker(context, 'Account · read from your message'),
-                  if (_saved) const CardPill('Saved', CardTone.lime),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(c.name, style: tkText(size: 20, weight: 700, lineHeight: 1.3, letterSpacing: -0.3, color: t.text)),
+                        Text(accountCardLine(c), style: tkText(size: 15.5, weight: 540, lineHeight: 1.35, color: t.text)),
+                      ],
+                    ),
+                  ),
+                  if (_saved && !large) ...[const SizedBox(width: 10), TkStamp('Saved', lands: _fresh)],
                 ],
               ),
-              const SizedBox(height: 8),
-              Text(c.name, style: tkText(size: 21, weight: 700, lineHeight: 1.25, color: look.accent)),
-              const SizedBox(height: 4),
-              Text(accountCardLine(c), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-              if (_saved) ...[
-                const SizedBox(height: 10),
-                Text(accountSavedLine(c.savedName ?? c.saveAs), style: tkText(size: 14, lineHeight: 1.35, color: t.text)),
-              ] else if (mayPay || maySave) ...[
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    if (mayPay) Expanded(child: CardButton(label: 'Pay', semantics: 'Pay ${c.name}', busy: _busy, onTap: () => unawaited(_pay()))),
-                    if (mayPay && maySave) const SizedBox(width: 10),
-                    if (maySave) Expanded(flex: 2, child: CardButton(label: 'Save as @${c.saveAs}', primary: true, onTap: _busy ? null : () => unawaited(_save()))),
-                  ],
-                ),
-              ],
+              // In large text the name has the slip's whole width.
+              if (_saved && large) Align(alignment: Alignment.centerRight, child: TkStamp('Saved', lands: _fresh)),
+              if (_saved) const Padding(padding: EdgeInsets.only(top: 3), child: TkSlipSmall('Name checked with the bank', size: 13)),
             ],
           ),
         ),
       ),
     );
   }
-}
-
-Widget _kicker(BuildContext context, String words) {
-  final t = TkTheme.tokens(context);
-  return Text(words, semanticsLabel: words, style: tkText(size: 13, weight: 600, color: t.muted));
 }
 
 /// "Save as": the name to call the account by, the card's suggestion

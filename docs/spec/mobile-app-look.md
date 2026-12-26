@@ -1343,8 +1343,11 @@ The founder chose paper for the cards of the Taskiem chat: a chat people
 stay in all day, so clean, small and a little fun; no large buttons, no
 green cards, nothing like a dashboard. Built for a payment that came in,
 one not matched, who owes you, someone paid, an overdue invoice, an
-expense, what you spent, a leak, and a payment ready to send. Last week's
-money keeps its card.
+expense, what you spent, a leak, and a payment ready to send; then (26
+December) for a bank account read from a message, a payment sent or paid to
+you, approvals, a shop order, the other alerts, today's orders, a sale,
+items running low and a reorder, a payroll, and adding someone to it. Last
+week's money and the sales chart keep their cards.
 
 - **The parts** (`kit/slip.dart`; colours `TkPaperLook.of(context)`): a
   slip 304 wide, two parts joined at a seam (`TkSlip(under:, joined:)`:
@@ -1352,7 +1355,11 @@ money keeps its card.
   is a receipt; on a pile when it counts others; a page of a book with
   holes and a margin for a list of debts (`TkBookPage`); an empty dashed
   place for what is not known yet (`TkSlipPlace`); a sticky note for a
-  suggestion (`TkSlipNote`).
+  suggestion (`TkSlipNote`); a ticket on a rail for the day's orders, a
+  bar of how many are where over its lines, a dot of the bar's colour before
+  each (`TkSlipRail`, `TkSlipBar`, `TkSlipLine(dot:)`); how far an order is
+  (`TkSlipSteps`); approvals given, as ticks (`TkSlipTicks`); a photo as a
+  print (`TkSlipPrint`); how full an item is (`TkSlipLeft`).
 - **Answers are words** at the slip's foot (`TkSlipAnswers`), the one meant
   in green at the right, never filled; each with 48 to press. Four are two
   and two (`TkSlipPairs`). Only **Change** the account to pay is a small
@@ -1366,6 +1373,10 @@ money keeps its card.
   under its name; nothing is broken or cut.
 - **Where things went**: × on an overdue invoice is **Not now**; Match on
   each invoice is the ticket itself; the spending bars are receipt lines.
+  × on an order alert is **Later** (the founder, 26 December); items running
+  low keep their ×. A payroll's card is pressed to open the payroll ("›" by
+  its name). "Needs you" is a small centred line over the alerts, as a day
+  is in a chat.
 
 ## A tool in the message box (25 December 2026)
 

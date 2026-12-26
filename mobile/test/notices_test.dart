@@ -219,14 +219,15 @@ void main() {
     expect(jsonDecode(sent.single.body), {'decision': 'approved'});
     expect(find.text('You approved this'), findsOneWidget);
     expect(find.text('Only you can approve'), findsNothing, reason: 'decided: nothing more to approve');
-    expect(find.text('Approve this order?'), findsOneWidget, reason: 'the card stays, decided');
+    expect(find.text('P-F8N6E3 from Ada'), findsOneWidget, reason: 'the card stays, decided');
+    expect(find.text('Approved'), findsOneWidget, reason: 'its stamp');
   });
 
   testWidgets('an approval of anything else: tidy rows, and Reject says so in place', (t) async {
     final sent = await open(t);
     await seeInThread(t, find.text('Approve this?'));
     expect(find.text('Pay the supplier'), findsOneWidget);
-    expect(find.text('From Pay supplier bills on WhatsApp'), findsOneWidget);
+    expect(find.text('On WhatsApp'), findsOneWidget);
     expect(find.text('Amount'), findsOneWidget);
     expect(find.text('₦45,000'), findsOneWidget);
     expect(find.text('Kunle Supplies'), findsOneWidget);

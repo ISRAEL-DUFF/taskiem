@@ -2127,11 +2127,11 @@ class ChartCard extends StatelessWidget {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
-                              // `height: N%` of the 120 px column, the label's
-                              // 14 px and the 4 px gap kept below it.
+                              // The day's part of the largest: 102 px, the
+                              // label's 14 and the 4 px gap kept below it.
                               Container(
                                 width: 28,
-                                height: ((heights[i] * 100).round() / 100 * 120).clamp(0.0, 102.0),
+                                height: (heights[i] * 100).round() / 100 * 102,
                                 decoration: BoxDecoration(
                                   color: i == chart.highlight || chart.highlight < 0
                                       // The accent: lime in the dark, not white.

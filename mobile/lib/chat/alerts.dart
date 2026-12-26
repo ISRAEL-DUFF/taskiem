@@ -20,9 +20,8 @@ import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/slip.dart';
 import 'approve.dart';
 import '../kit/tap_area.dart';
-import '../theme/look.dart' show TkLook;
+import '../theme/look.dart' show TkLook, TkPaperLook;
 import '../theme/theme.dart';
-import 'cards.dart' show CardPill;
 import 'chats.dart' show ChatsData;
 import 'stock_card.dart' show LowStockCard;
 import 'give_task.dart';
@@ -30,30 +29,11 @@ import 'order_decide.dart' show askTradeOrderCard;
 import 'money_in_card.dart' show MatchAnswer, MayBeFor, nearestOptions;
 import 'left_page.dart' show openLeft;
 import 'pages_page.dart' show openPage;
+import 'thread.dart' show DayChip;
 import 'words.dart';
 import '../school/school_money.dart' show SchoolApproveSheet;
 
 // --- words (web/src/lib/alerts.ts, lib/approvals.ts, lib/staff.ts) ---
-
-/// alerts.ts ALERT_LOOK: each kind's icon and tile.
-const alertLook = <String, ({String icon, CardTone tone})>{
-  'low_stock': (icon: 'warn', tone: CardTone.warn),
-  'overdue': (icon: 'invoices', tone: CardTone.warn),
-  'new_order': (icon: 'orders', tone: CardTone.lime),
-  'rider': (icon: 'store', tone: CardTone.plain),
-  'confirm': (icon: 'money', tone: CardTone.lime),
-  'unmatched': (icon: 'money', tone: CardTone.plain),
-  'approval': (icon: 'approvals', tone: CardTone.plain),
-  'school_approval': (icon: 'approvals', tone: CardTone.plain),
-  'deal': (icon: 'money', tone: CardTone.warn),
-  'order_draft': (icon: 'chat', tone: CardTone.lime),
-  'page': (icon: 'tables', tone: CardTone.warn),
-  'left': (icon: 'orders', tone: CardTone.warn),
-  // A leak card in the Taskiem chat (leak_card.dart): red, as drawn.
-  'leak': (icon: 'warn', tone: CardTone.danger),
-  // Money that came in, as its card in the conversation (money_in_card.dart).
-  'money_in': (icon: 'money', tone: CardTone.lime),
-};
 
 /// alerts.ts ago: "Just now", "3 min ago", "2 h ago", "Yesterday", "9 Nov".
 String ago(DateTime at, DateTime now) {
@@ -570,11 +550,8 @@ class _AlertCardsState extends State<AlertCards> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: _gaps([
-              // As drawn: NEEDS YOU over the cards.
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
-                child: ExcludeSemantics(child: Text('Needs you', style: tkText(size: 13, weight: 600, color: TkTheme.tokens(context).muted))),
-              ),
+              // As drawn: Needs you over the cards, as a day is.
+              const Center(child: ExcludeSemantics(child: DayChip('Needs you', margin: false))),
               // chat.css `.tk-alerts > li`: each rises 300 ms after the last.
               for (final (i, a) in shown.indexed)
                 if (!grouped.contains(a) || a == grouped.first)
@@ -627,88 +604,6 @@ class _AlertCardsState extends State<AlertCards> {
                       ),
                 ),
             ], 12),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-BoxDecoration _cardLook(TkTokens t, bool dark) => BoxDecoration(
-  color: t.panel,
-  borderRadius: BorderRadius.circular(22),
-  border: dark ? Border.all(color: t.border) : null,
-  boxShadow: dark ? null : [BoxShadow(color: cssMix(t.brand, const Color(0x00000000), 0.45), offset: const Offset(0, 10), blurRadius: 30, spreadRadius: -18)],
-);
-
-/// The alert cards' look, for a card drawn beside them (stock_card.dart).
-BoxDecoration alertCardLook(TkTokens t, bool dark) => _cardLook(t, dark);
-
-/// The alert cards' pill, for a card drawn beside them (stock_card.dart).
-typedef AlertPill = _Pill;
-
-/// An alert card's icon: grey on a soft round, as the app's rows (calm,
-/// 21 December 2026; it was a square in the kind's colour).
-Widget alertTile(BuildContext context, String kind) {
-  final look = alertLook[kind] ?? (icon: 'info', tone: CardTone.plain);
-  final colours = TkLook.of(context);
-  return Container(
-    width: 36,
-    height: 36,
-    margin: const EdgeInsets.only(top: 2),
-    decoration: BoxDecoration(color: colours.soft, shape: BoxShape.circle),
-    alignment: Alignment.center,
-    child: TkIcon(look.icon, size: 18, stroke: 1.9, color: colours.icon),
-  );
-}
-
-/// `.tk-alert-go`, `.tk-alert-soft`, `.tk-approve-go`: the cards' 52 px pills.
-class _Pill extends StatelessWidget {
-  const _Pill({required this.label, required this.named, required this.onTap, this.kind = 'go', this.icon, this.height = 52, this.said});
-  final String label;
-  final double height;
-
-  /// The words in full for a screen reader, when [label] is short.
-  final String? said;
-
-  /// The card it is for, said after the label ("Later: Rice is running low").
-  final String named;
-  final VoidCallback? onTap;
-  final String kind;
-  final String? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    // Calm (21 December 2026): the cards' actions are green words, never
-    // a stack of filled pills (nor a black slab in the dark).
-    final ink = dark ? TkLook.of(context).lime : TkLook.of(context).accent;
-    return Semantics(
-      container: true,
-      button: true,
-      enabled: onTap != null,
-      label: '${said ?? label}: $named',
-      onTap: onTap,
-      excludeSemantics: true,
-      child: TkPress(
-        scale: 0.97,
-        onTap: onTap,
-        child: Opacity(
-          opacity: onTap == null ? 0.45 : 1,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            // As wide as its words, so several sit side by side.
-            child: Center(
-              widthFactor: 1,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[TkIcon(icon!, size: 18, color: ink), const SizedBox(width: 6)],
-                  Flexible(child: Text(label, textAlign: TextAlign.center, style: tkText(size: 15, weight: 600, lineHeight: 1.2, color: ink))),
-                ],
-              ),
-            ),
           ),
         ),
       ),
@@ -843,8 +738,6 @@ class _AlertCardState extends State<_AlertCard> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     final a = widget.a;
     final step = _step();
     // ChatAlerts.tsx: "Give this to…" a low stock item, for those who give tasks.
@@ -868,114 +761,118 @@ class _AlertCardState extends State<_AlertCard> {
         if (step != null) slipAnswer(step.words, _busy ? null : step.go),
       ]));
     }
-    // As drawn: compact; the next step short, Give this to… as a person's
-    // icon, Later as the ✕ in the corner.
-    return Semantics(
-      container: true,
-      label: a.title,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 10, 14),
-        decoration: _cardLook(t, dark),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // As drawn: a solid square in the card's colour.
-                alertTile(context, a.kind),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(a.title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text)),
-                      const SizedBox(height: 2),
-                      Text(a.line, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-                    ],
-                  ),
-                ),
-                TapArea(
-                  child: Semantics(
-                    button: true,
-                    enabled: later != null,
-                    label: 'Later: ${a.title}',
-                    onTap: later,
-                    excludeSemantics: true,
-                    child: TkPress(
-                      onTap: later,
-                      child: SizedBox(width: 30, height: 30, child: Center(child: TkIcon('close', size: 16, color: t.muted))),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (a.proof case final proof?) ...[
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.only(left: 46, right: 4),
-                child: DeliveryProof(proof: proof, reference: a.reference ?? ''),
-              ),
-            ],
-            if (widget.maybe.isNotEmpty && widget.onMatched != null) ...[
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.only(left: 46, right: 4),
-                child: MayBeFor(auth: widget.auth, entry: a.id ?? '', title: a.title, amountKobo: a.amountKobo, options: widget.maybe, onMatched: widget.onMatched!),
-              ),
-            ],
-            if (step != null || give != null || notForInvoice != null) ...[
-              const SizedBox(height: 10),
-              // As drawn: the actions as green words at the card's end, over
-              // a hairline; Give this to… a person's grey icon at the start.
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(left: 48),
-                padding: const EdgeInsets.only(top: 4),
-                decoration: BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))),
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 18,
-                  children: [
-                    if (give != null)
-                      TapArea(
-                        child: Semantics(
-                          button: true,
-                          label: 'Give this to…: ${a.title}',
-                          onTap: _busy ? null : give,
-                          excludeSemantics: true,
-                          child: TkPress(
-                            onTap: _busy ? null : give,
-                            child: SizedBox(width: 40, height: 40, child: Center(child: TkIcon('b-people', size: 18, color: TkLook.of(context).icon))),
-                          ),
-                        ),
-                      ),
-                    if (notForInvoice != null) TapArea(child: _Pill(label: notForInvoiceWords, named: a.title, kind: 'soft', height: 40, onTap: _busy ? null : notForInvoice)),
-                    if (step != null)
-                      TapArea(
-                        child: _Pill(
-                          label: step.short ?? step.words,
-                          said: step.words,
-                          named: a.title,
-                          kind: widget.maybe.isNotEmpty ? 'soft' : 'go',
-                          height: 40,
-                          onTap: _busy ? null : step.go,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-            if (_error != null) TkErrorBox(_error!),
+    final go = step == null ? null : slipAnswer(step.short ?? step.words, _busy ? null : step.go, said: step.words);
+    if (a.kind == 'low_stock') return _slip(a, child: _low(a, later, give, go));
+    final answers = TkSlipAnswers([slipAnswer('Later', later, quiet: true), ?go], named: a.title, start: true);
+    return _slip(a, width: a.proof != null ? 318 : 304, child: (a.kind == 'new_order' ? _newOrder(a, answers) : a.kind == 'deal' ? _deal(a, answers) : null) ?? _plain(a, answers));
+  }
+
+  /// A word on a delivery, a customer's order, people who left: what it is
+  /// and its answers; a delivered one with its proof.
+  Widget _plain(ChatAlert a, Widget answers) {
+    final proof = a.proof;
+    return TkSlip(
+      top: 12,
+      answers: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // What to do is its answer: the slip says what happened.
+          TkSlipHead(figure: a.kind == 'confirm' ? a.title.replaceFirst(RegExp('^Confirm '), '') : a.title, title: true, line: proof == null ? a.line : lineBesideProof(a.line, proof)),
+          if (proof != null) ...[
+            const SizedBox(height: 11),
+            DeliveryProof(proof: proof, reference: a.reference ?? ''),
+            const SizedBox(height: 3),
+            const TkSlipRule(),
           ],
-        ),
+          answers,
+        ],
+      ),
+    );
+  }
+
+  /// A linked business's order: how much, whose and which. Null for a
+  /// delivery offered or a price offered, said in words.
+  Widget? _newOrder(ChatAlert a, Widget answers) {
+    final who = RegExp(r'^New order (\S+) from (.+)$').firstMatch(a.title);
+    if (who == null || a.amountKobo == null) return null;
+    final sum = naira(a.amountKobo!);
+    return TkSlip(
+      under: answers,
+      child: TkSlipHead(label: 'New order', figure: sum, size: 20, line: ['${who[2]} · ${who[1]}', if (a.line != sum && a.line.isNotEmpty) a.line].join('\n')),
+    );
+  }
+
+  /// A price staff would agree to, left to the owner: it, the price before
+  /// it crossed out, and that it is under the lowest.
+  Widget? _deal(ChatAlert a, Widget answers) {
+    final m = RegExp(r'^(.+?) would agree (₦[\d,.]+) with (.+)$').firstMatch(a.title);
+    if (m == null) return null;
+    final parts = a.line.split(' · ').where((p) => p.isNotEmpty).toList();
+    final was = parts.where((p) => p.startsWith('was ₦')).firstOrNull;
+    final under = parts.where((p) => p == 'under your lowest price').firstOrNull;
+    return TkSlip(
+      under: answers,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TkSlipHead(
+            label: '${m[1]} would agree',
+            figure: m[2]!,
+            was: was?.substring(4) ?? '',
+            size: 20,
+            line: ['With ${m[3]}', for (final p in parts) if (p != was && p != under) p].join(' · '),
+          ),
+          if (under != null) Padding(padding: const EdgeInsets.only(top: 2), child: TkSlipSmall('Under your lowest price', size: 14, ink: TkPaperLook.of(context).warn)),
+        ],
+      ),
+    );
+  }
+
+  /// One item running low: how many are left, who may see to it, and its
+  /// Reorder.
+  Widget _low(ChatAlert a, VoidCallback? later, VoidCallback? give, TkSlipAnswer? go) {
+    final t = TkTheme.tokens(context);
+    final cut = a.line.indexOf(' · ');
+    final left = cut < 0 ? a.line : a.line.substring(0, cut);
+    return TkSlip(
+      top: 12,
+      answers: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: Text(a.title, style: tkText(size: 16.5, weight: 640, lineHeight: 1.3, color: t.text))),
+              const SizedBox(width: 10),
+              TkSlipClose(semantics: 'Later: ${a.title}', onTap: later),
+            ],
+          ),
+          if (a.line.isNotEmpty)
+            Text.rich(
+              TextSpan(
+                text: left,
+                style: tkText(size: 13.5, weight: 600, lineHeight: 1.4, color: TkPaperLook.of(context).warn),
+                children: [if (cut >= 0) TextSpan(text: a.line.substring(cut), style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted))],
+              ),
+            ),
+          if (give != null || go != null) ...[
+            const TkSlipRule(),
+            TkSlipAnswers([
+              if (give != null) slipAnswer('Give this to…', _busy ? null : give, quiet: true, icon: 'b-person'),
+              ?go,
+            ], named: a.title),
+          ] else
+            const SizedBox(height: 10),
+        ],
       ),
     );
   }
 
   /// A paper card (kit/slip.dart), and what went wrong under it.
-  Widget _slip(ChatAlert a, {required Widget child}) => TkSlipFrame(
+  Widget _slip(ChatAlert a, {required Widget child, double width = 304}) => TkSlipFrame(
+    width: width,
     label: a.title,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1069,6 +966,16 @@ class _AlertCardState extends State<_AlertCard> {
   signed: p.signed == true ? 'Signed by the customer' : null,
 );
 
+/// A delivered order's line without what its proof says under it: the place,
+/// the photo and the signature are said once.
+String lineBesideProof(String line, ChatAlertProof p) {
+  final w = proofWords(p);
+  return [
+    for (final s in line.split(' · '))
+      if (!(s.startsWith('location') && p.where != null && w.where != null) && !(s.startsWith('photo') && w.photo != null) && !(s.startsWith('signed') && w.signed != null)) s,
+  ].join(' · ');
+}
+
 /// alerts.ts pinLink: the masked pin on a map, never the coordinates in
 /// words.
 Uri pinLink(ChatAlertProofWhere w) => Uri.parse('https://www.google.com/maps?q=${w.lat.toStringAsFixed(3)},${w.lng.toStringAsFixed(3)}');
@@ -1092,24 +999,17 @@ class DeliveryProof extends StatelessWidget {
     final look = TkLook.of(context);
     final w = proofWords(proof);
     final where = proof.where;
-    Widget line(String icon, Color tone, String words, {String? said, VoidCallback? open}) {
+    Widget line(String icon, String words, {String? said, VoidCallback? open}) {
       final row = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 24,
-            height: 24,
-            child: Center(child: TkIcon(icon, size: 17, stroke: 1.9, color: look.icon)),
-          ),
+          Padding(padding: const EdgeInsets.only(top: 1), child: TkIcon(icon, size: 17, stroke: 1.9, color: open != null ? t.text : look.icon)),
           const SizedBox(width: 8),
+          // What opens is dark, with its ›.
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(
-                words,
-                // A link in the kit's way (TkLink bold): bold, never underlined.
-                style: tkText(size: 13, weight: open != null ? 700 : 400, lineHeight: 1.35, color: open != null ? t.text : t.muted),
-              ),
+            child: Text.rich(
+              TextSpan(text: words, children: [if (open != null) const TextSpan(text: '\u00A0›', semanticsLabel: '')]),
+              style: tkText(size: 13, weight: open != null ? 600 : 400, lineHeight: 1.35, color: open != null ? t.text : t.muted),
             ),
           ),
         ],
@@ -1130,16 +1030,14 @@ class DeliveryProof extends StatelessWidget {
       if (where != null)
         line(
           'b-pin',
-          look.teal,
           '${w.where ?? 'Location'}${where.coarse == true ? ' (rough)' : ''}',
           said: 'Open the place on a map: ${w.where ?? 'Location'}',
           open: () => unawaited(openInBrowser(pinLink(where))),
         ),
-      if (w.photo != null) line('b-camera', look.violet, w.photo!),
+      if (w.photo != null) line('b-camera', w.photo!),
       if (w.signed != null)
         line(
           'b-note',
-          look.blue,
           w.signed!,
           said: proof.signatureUrl != null ? 'See what the customer signed' : null,
           open: proof.signatureUrl == null ? null : () => unawaited(openInBrowser(Uri.parse(proof.signatureUrl!))),
@@ -1152,11 +1050,8 @@ class DeliveryProof extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (proof.photoUrl != null) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 72,
-                height: 72,
+            TkSlipPrint(
+              child: ColoredBox(
                 color: t.tkSoft,
                 child: Image(
                   image: proofImage(proof.photoUrl!),
@@ -1166,7 +1061,7 @@ class DeliveryProof extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 15),
           ],
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: _gaps(lines, 6))),
         ],
@@ -1186,91 +1081,70 @@ class _ApprovalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     final ap = a.approval;
     final sp = a.school;
     if (ap == null && sp == null) return const SizedBox.shrink();
-    // A school's request (cash at the desk, a discount), as drawn: what it
-    // is for, the amount, and the student's class, how and invoice.
-    final w = ap != null
-        ? subjectWords(ap.subject)
-        : (
-            amount: naira(sp!.amountKobo) as String?,
-            to: null as String?,
-            rest: const <(String, String)>[],
-            account: [
-              [?sp.class_, if (sp.details['how'] is String) '${sp.details['how']}'].join(' · '),
-              ?sp.invoiceNumber,
-            ].where((x) => x.isNotEmpty).join('\n') as String?,
-          );
-    final title = sp == null ? a.title : '${schoolKindWords(sp.kind)} for ${sp.admissionNumber ?? 'a student'}';
-    final notes = <Widget>[
-      if (ap?.firstPayment == true) const CardPill('First payment to this account', CardTone.warn),
-      if (ap != null && ap.levels > 1) CardPill('Level ${ap.level} of ${ap.levels}', CardTone.plain),
-      if (ap != null && ap.required > 1) CardPill('${ap.approvals} of ${ap.required} approvals', CardTone.plain),
-    ];
-    final parts = <Widget>[
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          // As drawn: the kicker in the warning's colour.
-          Expanded(child: Text('Needs your OK', style: tkText(size: 13, weight: 600, color: t.tkWarnInk))),
-          Text(ago(a.at, now), style: tkText(size: 13, color: t.muted)),
-        ],
-      ),
-      Text(a.who != null ? '${a.who} asks: $title' : title, style: tkText(size: 15, weight: 600, lineHeight: 1.3, color: t.text)),
-      if (w.amount != null || w.to != null || w.account != null)
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.end,
-          spacing: 12,
-          runSpacing: 4,
-          children: [
-            if (w.amount != null) Text(w.amount!, style: tkText(size: 28, weight: 800, letterSpacing: -0.6, color: t.text)),
-            if (w.to != null || w.account != null)
-              Text(
-                [if (w.to != null) 'to ${w.to}', ?w.account].join('\n'),
-                textAlign: TextAlign.right,
-                style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted),
-              ),
-          ],
-        ),
-      if (notes.isNotEmpty) Wrap(spacing: 6, runSpacing: 6, children: notes),
-      // `.tk-approve-acts`: Decline `flex: 1`, Approve `flex: 1.4`, each
-      // first as wide as its words, the room left shared 1 to 1.4.
-      LayoutBuilder(
-        builder: (context, box) {
-          double words(String s) => (TextPainter(
-            text: TextSpan(text: s, style: tkText(size: 15, weight: 700, lineHeight: 1.2)),
-            textDirection: TextDirection.ltr,
-          )..layout()).width;
-          final no = words('Decline') + 36, yes = 20 + 8 + words('Approve') + 36;
-          final room = (box.maxWidth - 10 - no - yes).clamp(0.0, double.infinity);
-          return Row(
-            children: [
-              // As drawn: 40 px; Approve in pine (lime in the dark).
-              SizedBox(width: no + room / 2.4, child: TapArea(child: _Pill(label: 'Decline', named: a.title, kind: 'soft', height: 40, onTap: () => onDecide('rejected')))),
-              const SizedBox(width: 10),
-              SizedBox(width: yes + room * 1.4 / 2.4, child: TapArea(child: _Pill(label: 'Approve', named: a.title, icon: sp == null ? 'fingerprint' : null, height: 40, onTap: () => onDecide('approved')))),
-            ],
-          );
-        },
-      ),
-    ];
-    return Semantics(
-      container: true,
+    final w = ap != null ? subjectWords(ap.subject) : (amount: naira(sp!.amountKobo) as String?, to: null as String?, account: null as String?, rest: const <(String, String)>[]);
+    // "Pay Bayo Rice Mills ₦450,000": the slip says it as a payment slip
+    // does. Anything else is said in its own words.
+    final pays = ap != null && w.amount != null && w.to != null && a.title == 'Pay ${w.to} ${w.amount}';
+    final who = a.who;
+    final String asks;
+    if (sp != null) {
+      final what = '${schoolKindWords(sp.kind)} for ${sp.admissionNumber ?? 'a student'}';
+      asks = who == null ? what[0].toUpperCase() + what.substring(1) : '$who asks: $what';
+    } else {
+      asks = who == null ? 'Needs your OK' : (pays ? '$who asks to pay' : '$who asks');
+    }
+    final many = ap != null && ap.required > 1, levels = ap != null && ap.levels > 1;
+    final level = levels ? 'Level ${ap.level} of ${ap.levels}' : '';
+    final answers = TkSlipAnswers([
+      slipAnswer('Decline', () => onDecide('rejected'), quiet: true),
+      slipAnswer('Approve', () => onDecide('approved'), icon: sp == null ? 'fingerprint' : null),
+    ], named: a.title);
+    return TkSlipFrame(
       label: 'Needs your OK: ${a.title}',
-      // As drawn: an orange edge down its left side.
-      child: Container(
-        decoration: _cardLook(t, dark),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
+      child: TkSlip(
+        under: many || levels
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (many)
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 10,
+                      runSpacing: 4,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TkSlipTicks(given: ap.approvals, needed: ap.required),
+                            const SizedBox(width: 11),
+                            Flexible(child: Text('${ap.approvals} of ${ap.required} approvals', style: tkText(size: 14, lineHeight: 1.35, color: t.text))),
+                          ],
+                        ),
+                        if (levels) TkSlipSmall(level, size: 13),
+                      ],
+                    )
+                  else
+                    TkSlipSmall(level),
+                  answers,
+                ],
+              )
+            : answers,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _gaps(parts, 10)),
-            ),
-            Positioned(left: 0, top: 0, bottom: 0, child: Container(width: 4, color: const Color(0xFFF2994A))),
+            TkSlipLabel(asks, ago(a.at, now)),
+            if (ap != null && !pays) Text(a.title, style: tkText(size: 16.5, weight: 640, lineHeight: 1.3, color: t.text)),
+            if (w.amount != null) TkSlipHead(figure: w.amount!),
+            if (pays || w.to != null) Text(pays ? w.to! : 'To ${w.to}', style: tkText(size: 15.5, weight: 620, lineHeight: 1.35, color: t.text)),
+            if (w.account != null) TkSlipSmall(w.account!, size: 13),
+            // The student's class, how it was paid, and the invoice.
+            if (sp != null)
+              if ([?sp.class_, if (sp.details['how'] is String) '${sp.details['how']}', ?sp.invoiceNumber].where((x) => x.isNotEmpty).join(' · ') case final line when line.isNotEmpty) TkSlipSmall(line, size: 13),
+            if (ap?.firstPayment == true) Padding(padding: const EdgeInsets.only(top: 4), child: TkSlipSmall('First payment to this account', size: 14, ink: TkPaperLook.of(context).warn)),
           ],
         ),
       ),
