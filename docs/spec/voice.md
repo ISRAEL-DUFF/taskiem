@@ -501,6 +501,11 @@ Rush hour in a market is often where the network is worst (D7):
 - **Deleting**: the speaker or the owner can delete a recording at any time
   (the record and its words stay). Undoing a record keeps its recording
   (it is why the record was undone).
+- **Saving or sharing**: whoever can play a recording can save it, from its
+  own page: the phone's share sheet, or a file in the browser
+  (`voice-2026-12-26-1405.m4a`: when it was said; webm from a browser). A
+  copy saved this way is theirs: deleting the recording in Taskiem does
+  not take it back.
 - **Stored** in the business's own storage (as photos and files are),
   sealed, never in a public place; played through a short-lived link only
   to someone allowed (§17).
