@@ -94,7 +94,8 @@ class _RecordSheetState extends State<RecordSheet> with TkSending {
     return _days != null && open != null && _days! > open ? 'Only $open days open' : '';
   }
 
-  /// The next student's id for Save and next; '' when it only closes.
+  /// The next student's id for Save and next; '' when it only closes, or
+  /// was put away while it saved: the next one is not opened then.
   Future<void> _save(bool next) => sending(() async {
     final x = widget.x;
     final r = mapOf(x['result']) ?? const {};
@@ -111,9 +112,9 @@ class _RecordSheetState extends State<RecordSheet> with TkSending {
         if (_openTyped && _openDays != null) 'days_open': _openDays,
       },
     );
-    if (mounted) said(context, '${str(r['name'])}’s record saved');
-    return next ? str(mapOf(x['next'])?['id']) : '';
-  });
+    final here = mounted && (ModalRoute.of(context)?.isActive ?? true);
+    return next && here ? str(mapOf(x['next'])?['id']) : '';
+  }, done: '${str(mapOf(widget.x['result'])?['name'])}’s record saved');
 
   @override
   Widget build(BuildContext context) {

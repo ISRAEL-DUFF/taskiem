@@ -26,6 +26,7 @@ import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/open.dart';
 import '../kit/open_money.dart';
 import '../kit/open_school.dart';
+import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/open_stock.dart';
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField, TkCta, TkPickBox;
@@ -556,14 +557,15 @@ class _ClassFeesPageState extends State<_ClassFeesPageOpen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  /// [keep]: what was typed (or opened to change) while it was read stays.
+  Future<void> _load({bool keep = false}) async {
     try {
       final r = mapOf(await _page.auth.transport.send('GET', _base));
       if (!mounted) return;
       setState(() {
         _r = r;
         if (_class.isEmpty && _classes.isNotEmpty) _class = str(_classes.first['class_id']);
-        _show();
+        if (!keep || !_changed && (ModalRoute.of(context)?.isCurrent ?? true)) _show();
         _error = null;
       });
     } on Object catch (e) {
@@ -589,8 +591,14 @@ class _ClassFeesPageState extends State<_ClassFeesPageOpen> {
   Future<bool> _leave() async =>
       !_changed || await askSure(context, title: 'Leave ${str(_c?['class'])}’s changes?', body: 'They are not saved.', ok: 'Leave them', cancel: 'Stay', icon: 'b-note');
 
+  Future<void> _refresh() async {
+    if (_busy || !await _leave() || !mounted) return;
+    setState(_show);
+    await _load(keep: true);
+  }
+
   Future<void> _pick(String id) async {
-    if (id == _class) return;
+    if (_busy || id == _class) return;
     if (!await _leave()) return;
     setState(() {
       _class = id;
@@ -605,8 +613,10 @@ class _ClassFeesPageState extends State<_ClassFeesPageOpen> {
       if (!mounted) return;
       final drafts = kobo(r?['drafts_updated']);
       said(context, drafts > 0 ? '$done; $drafts drafts updated' : done);
-      setState(() => _busy = false);
+      _changed = false;
+      // The boxes stay shut until the saved fees are in them.
       await _load();
+      if (mounted) setState(() => _busy = false);
     } on Object catch (e) {
       if (mounted) setState(() => (_error = errorWords(e), _busy = false));
     }
@@ -668,6 +678,7 @@ class _ClassFeesPageState extends State<_ClassFeesPageOpen> {
       child: TkPageScreen(
         title: 'Fees for ${str(_page.term['name'])}',
         backLabel: 'Back to Classes and terms',
+        onRefresh: _refresh,
         // Each class with what its students pay.
         under: _classes.isEmpty
             ? null
@@ -689,7 +700,7 @@ class _ClassFeesPageState extends State<_ClassFeesPageOpen> {
               )
             : null,
         children: [
-          if (_error != null && c == null) TkErrorBox(_error!),
+          if (_error != null && c == null) TkNotLoaded('Couldn’t load the fees', why: _error!, onTry: _load),
           if (_r == null && _error == null) const TkLoading(rows: 3, label: 'Loading fees…'),
           if (c != null) ...[
             TkSection(
@@ -705,10 +716,10 @@ class _ClassFeesPageState extends State<_ClassFeesPageOpen> {
                     subLines: 2,
                     semanticsLabel: '${r.name}, ${r.optional ? 'optional' : 'every student pays it'}${r.forWhom.isEmpty ? '' : ', collected for ${r.forWhom}'}${_editable ? ': change' : ''}',
                     merge: false,
-                    trailing: TkCountBox(controller: r.amount, label: '${r.name}, amount', money: true, enabled: _editable),
-                    onTap: _editable ? () => _edit(r) : null,
+                    trailing: TkCountBox(controller: r.amount, label: '${r.name}, amount', money: true, enabled: _editable && !_busy),
+                    onTap: _editable ? () => _busy ? null : _edit(r) : null,
                   ),
-                if (_editable) TkListRow(title: 'Add an item', icon: 'b-plus', accent: true, onTap: () => _edit(null)),
+                if (_editable) TkListRow(title: 'Add an item', icon: 'b-plus', accent: true, onTap: () => _busy ? null : _edit(null)),
               ],
             ),
             // As it is typed: what every student pays.
@@ -1261,7 +1272,10 @@ class _AccountNumbersPageState extends State<_AccountNumbersPageOpen> {
 
   void _follow() {
     _poll?.cancel();
+    var asking = false;
     _poll = Timer.periodic(const Duration(seconds: 2), (_) async {
+      if (asking) return;
+      asking = true;
       try {
         final j = mapOf(await _page.auth.transport.send('GET', '$schoolApi/accounts/jobs/${str(_job?['id'])}'));
         final job = mapOf(j?['job']) ?? j;
@@ -1271,8 +1285,11 @@ class _AccountNumbersPageState extends State<_AccountNumbersPageOpen> {
           _poll?.cancel();
           await _check();
         }
-      } on Object {
-        _poll?.cancel();
+      } on Object catch (e) {
+        // A weak connection is asked again; a job they may not see is not.
+        if (e is ApiError && const {401, 403, 404}.contains(e.status)) _poll?.cancel();
+      } finally {
+        asking = false;
       }
     });
   }

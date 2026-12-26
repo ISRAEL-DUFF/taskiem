@@ -31,7 +31,7 @@ import '../theme/theme.dart';
 import 'school_chasing.dart' show shareCsv;
 import 'school_tab.dart' show pushSchool, said;
 import 'school_words.dart';
-import 'students_page.dart' show StudentPage, loadClasses;
+import 'students_page.dart' show SchoolClasses, StudentPage;
 
 // --- Clearance ---
 
@@ -55,31 +55,34 @@ class _ClearancePageOpen extends StatefulWidget {
   State<_ClearancePageOpen> createState() => _ClearancePageState();
 }
 
-class _ClearancePageState extends State<_ClearancePageOpen> {
+class _ClearancePageState extends State<_ClearancePageOpen> with SchoolClasses {
   ClearancePage get _page => widget.page;
   String _show = 'not';
   late String _class = _page.classId;
-  List<Map<String, dynamic>> _classes = const [];
   Map<String, dynamic>? _r;
   String? _error;
+
+  /// The last time it was read: an answer to one before is dropped.
+  int _asked = 0;
 
   Auth get _auth => _page.auth;
 
   @override
   void initState() {
     super.initState();
-    loadClasses(_auth).then((c) {
-      if (mounted) setState(() => _classes = c);
-    }, onError: (_) {});
+    unawaited(readClasses(_auth));
     _load();
   }
 
+  Future<void> _refresh() => Future.wait([_load(), readClasses(_auth)]);
+
   Future<void> _load() async {
+    final n = ++_asked;
     try {
       final r = mapOf(await _auth.transport.send('GET', '$schoolApi/clearance', query: {if (_class.isNotEmpty) 'class': _class, if (_auth.mayReveal) 'reveal': 'true'}));
-      if (mounted) setState(() => (_r = r, _error = null));
+      if (mounted && n == _asked) setState(() => (_r = r, _error = null));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted && n == _asked) setState(() => _error = errorWords(e));
     }
   }
 
@@ -106,7 +109,7 @@ class _ClearancePageState extends State<_ClearancePageOpen> {
     return TkPageScreen(
       title: 'Clearance',
       backLabel: 'Back to School',
-      onRefresh: _load,
+      onRefresh: _refresh,
       description: 'Cleared is worked out from the fees, never set by hand: paid in full, nothing to pay, a payment plan in good standing, or an override with its reason.',
       action: Row(
         mainAxisSize: MainAxisSize.min,
@@ -134,7 +137,7 @@ class _ClearancePageState extends State<_ClearancePageOpen> {
             label: 'Show',
             opens: const {pick},
             chips: [
-              if (_classes.isNotEmpty) (pick, _class.isEmpty ? 'All classes' : str(_classes.firstWhere((c) => str(c['id']) == _class, orElse: () => const {})['label'])),
+              if (classes.isNotEmpty || classesFailed) (pick, classWords(_class)),
               ('not', 'Not cleared'),
               ('yes', 'Cleared'),
               ('all', 'Everyone'),
@@ -145,7 +148,8 @@ class _ClearancePageState extends State<_ClearancePageOpen> {
                 setState(() => _show = v);
                 return;
               }
-              final c = await pickOneOf(context, open: true, title: 'Class', value: _class, choices: [('', 'All classes', ''), for (final c in _classes) (str(c['id']), str(c['label']), '')]);
+              if (classes.isEmpty && !await readClasses(_auth, say: true) || !context.mounted) return;
+              final c = await pickOneOf(context, open: true, title: 'Class', value: _class, choices: [('', 'All classes', ''), for (final c in classes) (str(c['id']), str(c['label']), '')]);
               if (c == null || !mounted) return;
               setState(() => _class = c);
               _load();

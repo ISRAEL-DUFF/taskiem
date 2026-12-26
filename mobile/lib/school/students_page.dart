@@ -17,6 +17,7 @@ import '../chat/invoices_page.dart' show openInvoice;
 import '../chat/saved_fill.dart' show SavedButton, pickSavedPhone;
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show errorWords, nairaKobo;
+import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading, TkSearchBox;
 import '../kit/look.dart';
@@ -43,6 +44,31 @@ import 'school_words.dart';
 /// The school's classes, read once a screen (for chips and pickers).
 Future<List<Map<String, dynamic>>> loadClasses(Auth auth) async => maps(mapOf(await auth.transport.send('GET', '$schoolApi/classes'))?['classes']);
 
+/// The classes a page's filter offers: read with the page and again when
+/// it is pulled down, or on the press that needs them if that failed.
+mixin SchoolClasses<T extends StatefulWidget> on State<T> {
+  List<Map<String, dynamic>> classes = const [];
+
+  /// They could not be read: the filter stays, and asks again when pressed.
+  bool classesFailed = false;
+
+  /// Whether they are read; [say]: what went wrong is said.
+  Future<bool> readClasses(Auth auth, {bool say = false}) async {
+    try {
+      final c = await loadClasses(auth);
+      if (mounted) setState(() => (classes = c, classesFailed = false));
+      return mounted;
+    } on Object catch (e) {
+      if (mounted) setState(() => classesFailed = classes.isEmpty);
+      if (say && mounted) said(context, 'The classes did not load. ${errorWords(e)}', error: true);
+      return false;
+    }
+  }
+
+  /// The filter's own word for the class [id] ('' for all of them).
+  String classWords(String id) => id.isEmpty ? 'All classes' : (classes.where((c) => str(c['id']) == id).map((c) => str(c['label'])).firstOrNull ?? 'One class');
+}
+
 // --- Students ---
 
 class StudentsPage extends StatelessWidget {
@@ -63,16 +89,19 @@ class _StudentsPageOpen extends StatefulWidget {
   State<_StudentsPageOpen> createState() => _StudentsPageState();
 }
 
-class _StudentsPageState extends State<_StudentsPageOpen> {
+class _StudentsPageState extends State<_StudentsPageOpen> with SchoolClasses {
   StudentsPage get _page => widget.page;
   late String _class = _page.classId;
   String _status = 'active';
   final _q = TextEditingController();
   Timer? _typing;
   List<Map<String, dynamic>>? _students;
-  List<Map<String, dynamic>> _classes = const [];
   int _total = 0;
   String? _error;
+  bool _adding = false;
+
+  /// The last time it was read: an answer to one before is dropped.
+  int _asked = 0;
 
   Auth get _auth => _page.auth;
 
@@ -83,9 +112,7 @@ class _StudentsPageState extends State<_StudentsPageOpen> {
       _typing?.cancel();
       _typing = Timer(const Duration(milliseconds: 300), _load);
     });
-    loadClasses(_auth).then((c) {
-      if (mounted) setState(() => _classes = c);
-    }, onError: (_) {});
+    unawaited(readClasses(_auth));
     _load();
   }
 
@@ -96,7 +123,10 @@ class _StudentsPageState extends State<_StudentsPageOpen> {
     super.dispose();
   }
 
+  Future<void> _refresh() => Future.wait([_load(), readClasses(_auth)]);
+
   Future<void> _load() async {
+    final n = ++_asked;
     final q = {
       if (_class.isNotEmpty) 'class': _class,
       if (_status.isNotEmpty) 'status': _status,
@@ -106,21 +136,30 @@ class _StudentsPageState extends State<_StudentsPageOpen> {
     };
     try {
       final r = mapOf(await _auth.transport.send('GET', '$schoolApi/students', query: q));
-      if (mounted) setState(() => (_students = maps(r?['students']), _total = kobo(r?['total']), _error = null));
+      if (mounted && n == _asked) setState(() => (_students = maps(r?['students']), _total = kobo(r?['total']), _error = null));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted && n == _asked) setState(() => _error = errorWords(e));
     }
   }
 
   Future<void> _pickClass() async {
-    final v = await pickOneOf(context, open: true, title: 'Class', value: _class, choices: [('', 'All classes', ''), for (final c in _classes) (str(c['id']), str(c['label']), '')]);
+    if (classes.isEmpty && !await readClasses(_auth, say: true) || !mounted) return;
+    final v = await pickOneOf(context, open: true, title: 'Class', value: _class, choices: [('', 'All classes', ''), for (final c in classes) (str(c['id']), str(c['label']), '')]);
     if (v == null || !mounted) return;
     setState(() => _class = v);
     _load();
   }
 
   Future<void> _add() async {
-    final added = await showTkOpenSheet<({String id, String name})>(context, (_) => AddStudentSheet(auth: _auth, classes: _classes));
+    // A student goes in a class: without the list there is none to choose.
+    if (_adding) return;
+    if (classes.isEmpty) {
+      _adding = true;
+      final got = await readClasses(_auth, say: true);
+      _adding = false;
+      if (!got || !mounted) return;
+    }
+    final added = await showTkOpenSheet<({String id, String name})>(context, (_) => AddStudentSheet(auth: _auth, classes: classes));
     if (added == null || !mounted) return;
     said(context, '${added.name} is added');
     unawaited(_load());
@@ -134,11 +173,10 @@ class _StudentsPageState extends State<_StudentsPageOpen> {
     final s = _students;
     final manage = _auth.schoolManage;
     const pick = '#class';
-    final className = _class.isEmpty ? 'All classes' : (_classes.where((c) => str(c['id']) == _class).map((c) => str(c['label'])).firstOrNull ?? 'One class');
     return TkPageScreen(
       title: 'Students',
       backLabel: 'Back to School',
-      onRefresh: _load,
+      onRefresh: _refresh,
       action: manage
           ? Row(
               mainAxisSize: MainAxisSize.min,
@@ -159,7 +197,7 @@ class _StudentsPageState extends State<_StudentsPageOpen> {
           TkChips<String>(
             label: 'Show',
             opens: const {pick},
-            chips: [if (_classes.isNotEmpty) (pick, className), ('active', 'Active'), ('', 'Everyone'), ('withdrawn', 'Withdrawn'), ('graduated', 'Graduated')],
+            chips: [if (classes.isNotEmpty || classesFailed) (pick, classWords(_class)), ('active', 'Active'), ('', 'Everyone'), ('withdrawn', 'Withdrawn'), ('graduated', 'Graduated')],
             on: _status,
             onPick: (v) {
               if (v == pick) {
@@ -400,6 +438,11 @@ class _StudentPageState extends State<_StudentPageOpen> {
   String? _error;
   bool _busy = false;
 
+  /// The parts that could not be read, by the end of their path: said, and
+  /// never shown as nothing there.
+  Set<String> _missing = const {};
+  String _why = '';
+
   Auth get _auth => _page.auth;
   String get _path => '$schoolApi/students/${Uri.encodeComponent(_page.id)}';
 
@@ -409,30 +452,38 @@ class _StudentPageState extends State<_StudentPageOpen> {
     _load();
   }
 
-  Future<Map<String, dynamic>?> _get(String p) async {
-    try {
-      return mapOf(await _auth.transport.send('GET', p));
-    } on ApiError catch (e) {
-      if (p.endsWith('/fees') && e.status == 409) _noTerm = e.message;
-      return null;
-    } on Object {
-      return null;
-    }
-  }
-
   Future<void> _load() async {
+    final missing = <String>{};
+    var why = '';
+    String? noTerm;
+    Future<Map<String, dynamic>?> get(String part, String p) async {
+      try {
+        return mapOf(await _auth.transport.send('GET', p));
+      } on Object catch (e) {
+        // No current term: said on the green, nothing wrong.
+        if (part == 'fees' && e is ApiError && e.status == 409) {
+          noTerm = e.message;
+          return null;
+        }
+        missing.add(part);
+        why = errorWords(e);
+        return null;
+      }
+    }
+
+
     try {
       final s = mapOf(await _auth.transport.send('GET', '$_path${_auth.reveal()}'));
       final id = str(mapOf(s?['student'])?['id']);
       final base = '$schoolApi/students/${Uri.encodeComponent(id.isEmpty ? _page.id : id)}';
       final got = await Future.wait([
-        _get('$base/chasing'),
-        _get('$base/fees'),
-        _get('$base/accounts${_auth.reveal()}'),
-        _get('$base/clearance'),
-        _get('$base/discounts'),
-        _get('$schoolApi/plans?status=any&student=$id'),
-        _get('$schoolApi/claims?status=open&student=$id'),
+        get('chasing', '$base/chasing'),
+        get('fees', '$base/fees'),
+        get('accounts', '$base/accounts${_auth.reveal()}'),
+        get('clearance', '$base/clearance'),
+        get('discounts', '$base/discounts'),
+        get('plans', '$schoolApi/plans?status=any&student=$id'),
+        get('claims', '$schoolApi/claims?status=open&student=$id'),
       ]);
       if (!mounted) return;
       setState(() {
@@ -445,6 +496,9 @@ class _StudentPageState extends State<_StudentPageOpen> {
         _discounts = maps(got[4]?['discounts']).where((d) => d['ended_at'] == null).toList();
         _plans = maps(got[5]?['plans']);
         _claims = maps(got[6]?['claims']);
+        _noTerm = noTerm;
+        _missing = missing;
+        _why = why;
         _error = null;
       });
     } on Object catch (e) {
@@ -515,6 +569,17 @@ class _StudentPageState extends State<_StudentPageOpen> {
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (s == null && _error == null) const TkLoading(rows: 4, label: 'Loading the student…'),
+        if (s != null && _missing.isNotEmpty)
+          TkCallout(
+            leading: TkIcon('b-alert', size: 26, stroke: 1.7, color: TkLook.of(context).redInk),
+            title: _missing.contains('chasing') ? 'What is left to pay did not load' : 'Some of this did not load',
+            sub: _why,
+            subLines: 3,
+            color: TkLook.of(context).red,
+            under: true,
+            button: 'Try again',
+            onPressed: () => unawaited(_load()),
+          ),
         if (s != null) ..._body(s),
       ],
     );
@@ -524,6 +589,7 @@ class _StudentPageState extends State<_StudentPageOpen> {
   /// cleared, and what can be done about it.
   Widget _green(Map<String, dynamic> s, bool manage) {
     final c = _chasing;
+    final known = !_missing.contains('chasing');
     final inv = mapOf(_fees?['invoice']);
     final balance = kobo(c?['balance_kobo']);
     final days = kobo(c?['days_past_due']);
@@ -537,11 +603,11 @@ class _StudentPageState extends State<_StudentPageOpen> {
       if (cleared.isNotEmpty) inv == null && _noTerm == null ? cleared : cleared.toLowerCase(),
     ].join(' · ');
     return TkMoneyTop(
-      semanticsLabel: 'Still to pay ${naira(balance)}',
-      label: balance > 0 ? 'Still to pay' : 'Nothing to pay',
-      labelInk: balance > 0 ? TkPine.late : TkPine.good,
+      semanticsLabel: known ? 'Still to pay ${naira(balance)}' : 'Still to pay: not known, it did not load',
+      label: balance > 0 || !known ? 'Still to pay' : 'Nothing to pay',
+      labelInk: balance > 0 ? TkPine.late : (known ? TkPine.good : null),
       end: days > 0 ? lateWords(days) : '',
-      kobo: balance,
+      kobo: known ? balance : null,
       sub: sub,
       children: [
         if (total > 0) ...[
@@ -591,9 +657,9 @@ class _StudentPageState extends State<_StudentPageOpen> {
     final lines = maps(_fees?['lines']);
     final optional = maps(_fees?['items']).where((i) => str(i['kind']) == 'optional').toList();
     return [
-      if (account != null || (manage && _accounts.isEmpty)) _account(account, manage),
+      if (account != null || (manage && !_missing.contains('accounts'))) _account(account, manage),
       if (family != null) _familySection(family, id, manage),
-      if (lines.isNotEmpty || optional.isNotEmpty || _discounts.isNotEmpty || manage)
+      if (lines.isNotEmpty || optional.isNotEmpty || _discounts.isNotEmpty || (manage && !_missing.contains('discounts')))
         TkSection(
           title: inv == null ? 'This term’s fees' : '${str(inv['term']).split(' · ').first} fees',
           inset: 56,
@@ -625,7 +691,7 @@ class _StudentPageState extends State<_StudentPageOpen> {
                 trailing: QuietValue('${(_fees?['chosen'] as List? ?? const []).length} of ${optional.length}'),
                 onTap: manage ? () => _sheet(_OptionsSheet(auth: _auth, id: id, fees: _fees!)) : null,
               ),
-            TkListRow(
+            if (!_missing.contains('discounts')) TkListRow(
               title: 'Discounts',
               icon: 'b-hand',
               trailing: QuietValue(_discounts.isEmpty ? 'None' : _discounts.map(_discountWords).join(', ')),
@@ -984,9 +1050,11 @@ class _DiscountsSheetState extends State<_DiscountsSheet> with TkSending {
   Future<void> _end(Map<String, dynamic> d) async {
     if (busy) return;
     setState(() => (busy = true, error = null));
+    final route = ModalRoute.of(context);
     try {
-      await widget.auth.transport.send('DELETE', '$schoolApi/students/${widget.id}/discounts/${str(d['id'])}');
-      if (!mounted) return;
+      // Put away while it goes: said on the page under it.
+      await keeping(widget.auth.transport.send('DELETE', '$schoolApi/students/${widget.id}/discounts/${str(d['id'])}').then<Object>((_) => mounted && (route?.isActive ?? true) ? true : 'Discount ended'));
+      if (!mounted || !(route?.isActive ?? true)) return;
       setState(() => (widget.discounts.remove(d), _changed = true, busy = false));
       said(context, 'Discount ended');
     } on Object catch (e) {
@@ -996,7 +1064,8 @@ class _DiscountsSheetState extends State<_DiscountsSheet> with TkSending {
 
   @override
   Widget build(BuildContext context) {
-    void close() => Navigator.of(context).pop(_changed);
+    // While it sends, what came of it is told once known (showTkOpenSheet).
+    void close() => Navigator.of(context).pop(busy ? null : _changed);
     return TkFormSheet(
       fit: true,
       title: 'Discounts',
@@ -1039,7 +1108,7 @@ class _DiscountsSheetState extends State<_DiscountsSheet> with TkSending {
                     ? TkTextBox(key: const ValueKey('percent'), controller: _value, digits: 3, figure: 31, end: Text('%', style: tkText(size: 22, color: TkTheme.tokens(context).muted)))
                     : TkTextBox(key: const ValueKey('amount'), controller: _value, money: true, prefix: '₦', hint: '0', figure: 31),
               ),
-              TkKitField(label: 'Reason', hint: 'At or above the owner’s amount, a second person approves it.', child: TkTextBox(controller: _reason, max: 300)),
+              TkKitField(label: 'Reason', hint: 'At or above the owner’s amount, a second person approves it.', child: TkTextBox(controller: _reason, max: 200)),
             ],
           ),
       ],

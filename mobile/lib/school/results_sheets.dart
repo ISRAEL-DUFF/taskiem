@@ -373,10 +373,13 @@ class _SharedSheetPageState extends State<_SharedSheetPageOpen> {
 
   Future<void> _change() async {
     final x = await takeSheet(context);
-    if (x != null && mounted) setState(() => (_file = x, _picked = true));
+    if (x == null || !mounted) return;
+    // Another file may be another class's: what its name says is read again.
+    setState(() => (_file = x, _picked = true, _classId = null, _class = null, _sheet = null));
+    if (_list != null) await _guess();
   }
 
-  String get _slug => _page.file.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
+  String get _slug => _file.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
 
   @override
   void initState() {
@@ -389,13 +392,17 @@ class _SharedSheetPageState extends State<_SharedSheetPageOpen> {
       final r = mapOf(await _auth.transport.send('GET', '$resultsApi/classes', query: {if (_term.isNotEmpty) 'term': _term}));
       if (!mounted) return;
       setState(() => (_list = r, _error = null, _term = str(mapOf(r?['term'])?['id'])));
-      // The class its name says, longest name first ("jss-1a-…" is JSS 1A, not JSS 1).
-      final classes = maps(r?['classes'])..sort((a, b) => str(b['class']).length.compareTo(str(a['class']).length));
-      final guess = classes.where((c) => _slug.contains(str(c['class']).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ''))).firstOrNull;
-      if (guess != null) await _pickClass(str(guess['class_id']));
+      await _guess();
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
+  }
+
+  /// The class its name says, longest name first ("jss-1a-…" is JSS 1A, not JSS 1).
+  Future<void> _guess() async {
+    final classes = maps(_list?['classes'])..sort((a, b) => str(b['class']).length.compareTo(str(a['class']).length));
+    final guess = classes.where((c) => _slug.contains(str(c['class']).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ''))).firstOrNull;
+    if (guess != null) await _pickClass(str(guess['class_id']));
   }
 
   Future<void> _pickClass(String id) async {

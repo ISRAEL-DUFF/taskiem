@@ -2,6 +2,7 @@
 // school"): the sheets and pages behind a class's results, each looked at
 // and doing what it did.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -27,7 +28,7 @@ const _c1 = '/v1/schools/results/terms/t1/classes/c1';
 void main() {
   setUpAll(loadFonts);
 
-  Future<List<_Sent>> open(WidgetTester t, Widget Function(ChatsData c) home, {double height = 844}) async {
+  Future<List<_Sent>> open(WidgetTester t, Widget Function(ChatsData c) home, {double height = 844, Future<void>? hold}) async {
     t.view.physicalSize = Size(390, height);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -35,6 +36,7 @@ void main() {
     final sent = <_Sent>[];
     final auth = f.auth(also: (req) async {
       if (req.method != 'GET') sent.add((method: req.method, path: req.url.path, body: req.body.isEmpty ? null : jsonDecode(req.body)));
+      if (req.method == 'PUT') await hold;
       return resultsServer(req);
     });
     auth.me = Me.fromJson({...auth.me!.toJson(), 'schools': true, 'permissions': _all});
@@ -67,6 +69,24 @@ void main() {
     expect(body['ratings'], {'Neatness': 3, 'Punctuality': 5});
     expect(body.containsKey('days_open'), isFalse, reason: 'set for the class already');
     expect(find.text('Kelechi Umeh'), findsNWidgets(2), reason: 'the next one’s sheet, over the list');
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a record’s sheet put away while it saves: said, and the next student is not opened', (t) async {
+    final wait = Completer<void>();
+    await open(t, (c) => RecordsPage(auth: c.auth, path: _c1), hold: wait.future);
+    await tap(t, find.text('Amina Yusuf'));
+    await t.ensureVisible(find.text('Save, and next: Kelechi'));
+    await t.pump();
+    await t.tap(find.text('Save, and next: Kelechi'));
+    await t.pump();
+    await t.tapAt(const Offset(10, 10));
+    await _settle(t);
+    expect(find.text('Saving…'), findsNothing);
+    wait.complete();
+    await _settle(t);
+    expect(find.textContaining('’s record saved'), findsOneWidget);
+    expect(find.text('Kelechi Umeh'), findsOneWidget, reason: 'on the list only');
     await t.pump(const Duration(seconds: 6));
   });
 
@@ -191,6 +211,26 @@ void main() {
   testWidgets('a sheet shared to Taskiem: the file, where it goes', (t) async {
     await open(t, (c) => SharedSheetPage(auth: c.auth, file: _file, from: 'WhatsApp'));
     await looks(t, 'results-sheet-shared');
+  });
+
+  testWidgets('a sheet shared, then changed for another: its class and subject read from the new name', (t) async {
+    final was = pickResultsSheet;
+    addTearDown(() => pickResultsSheet = was);
+    var name = 'JSS 1B English Language.xlsx';
+    pickResultsSheet = () async => (name: name, bytes: _file.bytes);
+    await open(t, (c) => SharedSheetPage(auth: c.auth, file: _file, from: 'WhatsApp'));
+    expect(find.text('SS 1 Science'), findsOneWidget);
+    expect(find.text('Mathematics'), findsOneWidget);
+    await tap(t, find.bySemanticsLabel('Choose another file'));
+    await tap(t, find.text('Files'));
+    expect(find.text('JSS 1B'), findsOneWidget);
+    expect(find.text('Mathematics'), findsNothing, reason: 'the first file’s subject');
+    // A name that says nothing leaves both to be chosen.
+    name = 'scan-004.xlsx';
+    await tap(t, find.bySemanticsLabel('Choose another file'));
+    await tap(t, find.text('Files'));
+    expect(find.text('JSS 1B'), findsNothing);
+    expect(find.text('Choose'), findsOneWidget);
   });
 }
 

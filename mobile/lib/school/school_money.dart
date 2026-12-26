@@ -3,13 +3,13 @@
 // at or above the owner's amount), payments and discounts waiting or
 // decided, receipts with their PDF, and deciding a request.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../app/passkey.dart' show PasskeyCancelled;
-import '../app/session.dart' show uuid4;
 import '../chat/approve.dart' show TkTextBox;
 import '../chat/attachments.dart' show handOffFile;
 import '../chat/words.dart' show naira;
@@ -22,6 +22,7 @@ import '../kit/list.dart' show TkLoading, TkSearchBox;
 import '../kit/icon.dart';
 import '../kit/look.dart';
 import '../chat/groups.dart' show pickOneOf;
+import '../chat/product_form.dart' show SaveKey;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/open_money.dart';
 import '../kit/mobile.dart';
@@ -52,7 +53,7 @@ class _CashSheetState extends State<CashSheet> with TkSending {
   String _how = 'cash';
   int _daysAgo = 0;
   int? _threshold;
-  final _key = uuid4();
+  final _key = SaveKey();
 
   @override
   void initState() {
@@ -76,20 +77,18 @@ class _CashSheetState extends State<CashSheet> with TkSending {
   Future<void> _post() async {
     final k = nairaKobo(_amount.text);
     if (k == null || k <= 0) return;
+    final body = {
+      'student': str(widget.student['id']),
+      'amount_kobo': k,
+      'how': _how,
+      'date': dayKey(_today.subtract(Duration(days: _daysAgo))),
+      if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+    };
     await sending(() async {
-      final r = mapOf(await widget.auth.transport.send(
-        'POST',
-        '$schoolApi/payments',
-        body: {
-          'student': str(widget.student['id']),
-          'amount_kobo': k,
-          'how': _how,
-          'date': dayKey(_today.subtract(Duration(days: _daysAgo))),
-          if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
-        },
-        headers: {'Idempotency-Key': _key},
-      ));
-      return str(r?['code']) == 'needs_approval' ? 'Sent for a second person to approve' : 'Posted ${naira(k)}; the receipt goes to the family';
+      final r = mapOf(await widget.auth.transport.send('POST', '$schoolApi/payments', body: body, headers: {'Idempotency-Key': _key.of(body)}));
+      if (str(r?['code']) == 'needs_approval') return 'Sent for a second person to approve';
+      // What the server posted, not what was typed.
+      return 'Posted ${naira(kobo(mapOf(r?['posting'])?['amount_kobo'] ?? k))}; the receipt goes to the family';
     });
   }
 
@@ -130,7 +129,7 @@ class _CashSheetState extends State<CashSheet> with TkSending {
                 },
               ),
             ),
-            TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, max: 300)),
+            TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, max: 200)),
           ],
         ),
         if (waits)
@@ -146,6 +145,9 @@ class _CashSheetState extends State<CashSheet> with TkSending {
 }
 
 // --- Payments and cash ---
+
+/// The most the server gives of payments or receipts, the latest first.
+const _most = 500;
 
 String _kindWords(String k) => const {
   'cash_posting': 'Cash',
@@ -179,6 +181,9 @@ class _PaymentsPageState extends State<_PaymentsPageOpen> {
   List<Map<String, dynamic>>? _rows;
   String? _error;
 
+  /// The last time it was read: an answer to one before is dropped.
+  int _asked = 0;
+
   Auth get _auth => _page.auth;
 
   @override
@@ -188,11 +193,12 @@ class _PaymentsPageState extends State<_PaymentsPageOpen> {
   }
 
   Future<void> _load() async {
+    final n = ++_asked;
     try {
-      final r = mapOf(await _auth.transport.send('GET', '$schoolApi/payments', query: {if (_status.isNotEmpty) 'status': _status, 'limit': '200', if (_auth.mayReveal) 'reveal': 'true'}));
-      if (mounted) setState(() => (_rows = maps(r?['postings']), _error = null));
+      final r = mapOf(await _auth.transport.send('GET', '$schoolApi/payments', query: {if (_status.isNotEmpty) 'status': _status, 'limit': '$_most', if (_auth.mayReveal) 'reveal': 'true'}));
+      if (mounted && n == _asked) setState(() => (_rows = maps(r?['postings']), _error = null));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted && n == _asked) setState(() => _error = errorWords(e));
     }
   }
 
@@ -221,6 +227,7 @@ class _PaymentsPageState extends State<_PaymentsPageOpen> {
             empty: _status == 'pending' ? 'Nothing waiting for a second person.' : 'No payments here yet.',
             children: [for (final p in rows) _posting(p)],
           ),
+        if (rows != null && rows.length >= _most) const TkQuiet('These are the latest $_most.'),
       ],
     );
   }
@@ -282,12 +289,10 @@ class SchoolApproveSheet extends StatefulWidget {
   State<SchoolApproveSheet> createState() => _SchoolApproveSheetState();
 }
 
-class _SchoolApproveSheetState extends State<SchoolApproveSheet> {
+class _SchoolApproveSheetState extends State<SchoolApproveSheet> with TkSending {
   final _reason = TextEditingController();
   late bool _declining = widget.declining;
-  bool _busy = false;
   bool _saved = false;
-  String? _error;
 
   @override
   void initState() {
@@ -302,19 +307,29 @@ class _SchoolApproveSheetState extends State<SchoolApproveSheet> {
   }
 
   Future<void> _decide(String decision) async {
-    setState(() => (_busy = true, _error = null));
+    if (busy) return;
+    setState(() => (busy = true, error = null));
+    final route = ModalRoute.of(context);
     try {
-      await widget.auth.transport.send('POST', '$schoolApi/approvals/${str(widget.request['id'])}', body: {
-        'decision': decision,
-        if (decision == 'declined') 'reason': _reason.text.trim(),
-      });
-      setState(() => _saved = true);
+      // Put away while it goes: who opened it still hears what came of it.
+      final done = await keeping(_send({'decision': decision, if (decision == 'declined') 'reason': _reason.text.trim()}));
+      if (!mounted) return;
+      setState(() => done ? _saved = true : busy = false);
+      if (!done) return;
       await Future<void>.delayed(const Duration(milliseconds: 900));
-      if (mounted) Navigator.of(context).pop(true);
-    } on PasskeyCancelled {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && (route?.isCurrent ?? true)) Navigator.of(context).pop(true);
     } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
+      if (mounted) setState(() => (error = errorWords(e), busy = false));
+    }
+  }
+
+  /// False: the passkey was put away, and nothing was sent.
+  Future<bool> _send(Map<String, String> body) async {
+    try {
+      await widget.auth.transport.send('POST', '$schoolApi/approvals/${str(widget.request['id'])}', body: body);
+      return true;
+    } on PasskeyCancelled {
+      return false;
     }
   }
 
@@ -398,15 +413,15 @@ class _SchoolApproveSheetState extends State<SchoolApproveSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(_error!)),
+          if (error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(error!)),
           if (_declining) ...[
-            TkCta(label: 'Decline it', danger: true, onTap: _busy || _reason.text.trim().isEmpty ? null : () => _decide('declined')),
+            TkCta(label: 'Decline it', danger: true, onTap: busy || _reason.text.trim().isEmpty ? null : () => _decide('declined')),
             const SizedBox(height: 6),
-            TkGhostButton(label: 'Don’t decline', onTap: _busy ? null : (widget.declining ? close : () => setState(() => _declining = false))),
+            TkGhostButton(label: 'Don’t decline', onTap: busy ? null : (widget.declining ? close : () => setState(() => _declining = false))),
           ] else ...[
-            TkCta(label: 'Approve $amount', onTap: _busy ? null : () => _decide('approved')),
+            TkCta(label: 'Approve $amount', onTap: busy ? null : () => _decide('approved')),
             const SizedBox(height: 6),
-            TkGhostButton(label: 'Decline', danger: true, onTap: _busy ? null : () => setState(() => _declining = true)),
+            TkGhostButton(label: 'Decline', danger: true, onTap: busy ? null : () => setState(() => _declining = true)),
           ],
         ],
       ),
@@ -441,34 +456,45 @@ class _ReceiptsPageState extends State<_ReceiptsPageOpen> {
   List<Map<String, dynamic>>? _rows;
   String? _error;
 
+  /// The last time it was read: an answer to one before is dropped.
+  int _asked = 0;
+  Timer? _typing;
+  late String _was = _find.text.trim();
+
   Auth get _auth => _page.auth;
 
   @override
   void initState() {
     super.initState();
     _find.addListener(() {
-      if (_find.text.trim().isEmpty || _find.text.trim().length >= 3) _load();
+      final q = _find.text.trim();
+      if (q == _was) return;
+      _was = q;
+      _typing?.cancel();
+      if (q.isEmpty || q.length >= 3) _typing = Timer(const Duration(milliseconds: 300), _load);
     });
     _load();
   }
 
   @override
   void dispose() {
+    _typing?.cancel();
     _find.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    final n = ++_asked;
     try {
       final r = mapOf(await _auth.transport.send('GET', '$schoolApi/receipts', query: {
         if (_find.text.trim().isNotEmpty) 'number': _find.text.trim(),
         if ((_page.student ?? '').isNotEmpty) 'student': _page.student!,
-        'limit': '50',
+        'limit': '$_most',
         if (_auth.mayReveal) 'reveal': 'true',
       }));
-      if (mounted) setState(() => (_rows = maps(r?['receipts']), _error = null));
+      if (mounted && n == _asked) setState(() => (_rows = maps(r?['receipts']), _error = null));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted && n == _asked) setState(() => _error = errorWords(e));
     }
   }
 
@@ -493,6 +519,7 @@ class _ReceiptsPageState extends State<_ReceiptsPageOpen> {
         if (_error != null) TkErrorBox(_error!),
         if (rows == null && _error == null) const TkLoading(rows: 3, label: 'Loading receipts…'),
         if (rows != null) TkSection(empty: 'No receipts here yet.', children: [for (final r in rows) _receipt(r)]),
+        if (rows != null && rows.length >= _most) TkQuiet('These are the latest $_most.${_page.student == null ? ' Find an older one by its number.' : ''}'),
       ],
     );
   }

@@ -2,6 +2,7 @@
 // who owes, by how late; reminders on a ladder of three; a promise to pay
 // by a day; a payment plan a family asked for, decided.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' show showDatePicker;
@@ -26,7 +27,7 @@ import '../kit/sheet.dart' show TkCta, TkKitField;
 import '../theme/theme.dart';
 import 'school_tab.dart' show AgeColumns, lateInk, pushSchool, said, schoolSheet;
 import 'school_words.dart';
-import 'students_page.dart' show StudentPage, loadClasses;
+import 'students_page.dart' show SchoolClasses, StudentPage;
 
 /// The CSV the server makes, handed to the phone to share (Q2).
 Future<void> shareCsv(BuildContext context, Auth auth, String path, String name) async {
@@ -65,26 +66,26 @@ class _DebtorsPageOpen extends StatefulWidget {
   State<_DebtorsPageOpen> createState() => _DebtorsPageState();
 }
 
-class _DebtorsPageState extends State<_DebtorsPageOpen> {
+class _DebtorsPageState extends State<_DebtorsPageOpen> with SchoolClasses {
   DebtorsPage get _page => widget.page;
   late String? _bucket = _page.bucket;
   String _has = '';
   late String _class = _page.klass;
   late String _level = _page.klass.isEmpty ? _page.level : '';
-  List<Map<String, dynamic>> _classes = const [];
   Map<String, dynamic>? _r;
   final _chosen = <String>{};
   String? _error;
   bool _busy = false;
+
+  /// The last time it was read: an answer to one before is dropped.
+  int _asked = 0;
 
   Auth get _auth => _page.auth;
 
   @override
   void initState() {
     super.initState();
-    loadClasses(_auth).then((c) {
-      if (mounted) setState(() => _classes = c);
-    }, onError: (_) {});
+    unawaited(readClasses(_auth));
     _load();
   }
 
@@ -95,12 +96,15 @@ class _DebtorsPageState extends State<_DebtorsPageOpen> {
     if (_has.isNotEmpty) 'has': _has,
   };
 
+  Future<void> _refresh() => Future.wait([_load(), readClasses(_auth)]);
+
   Future<void> _load() async {
+    final n = ++_asked;
     try {
       final r = mapOf(await _auth.transport.send('GET', '$schoolApi/debtors', query: {..._query, if (_auth.mayReveal) 'reveal': 'true'}));
-      if (mounted) setState(() => (_r = r, _error = null));
+      if (mounted && n == _asked) setState(() => (_r = r, _error = null));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted && n == _asked) setState(() => _error = errorWords(e));
     }
   }
 
@@ -117,12 +121,13 @@ class _DebtorsPageState extends State<_DebtorsPageOpen> {
   }
 
   Future<void> _pickClass() async {
+    if (classes.isEmpty && !await readClasses(_auth, say: true) || !mounted) return;
     final v = await pickOneOf(
       context,
       open: true,
       title: 'Class',
       value: _class,
-      choices: [('', 'All classes', ''), for (final c in _classes) (str(c['id']), str(c['label']), '')],
+      choices: [('', 'All classes', ''), for (final c in classes) (str(c['id']), str(c['label']), '')],
     );
     if (v == null || !mounted) return;
     setState(() {
@@ -154,13 +159,11 @@ class _DebtorsPageState extends State<_DebtorsPageOpen> {
     final n = kobo(r?['students']);
     // The class, a choice of its own, then who, by what they said.
     const pick = '#class';
-    final className = _class.isNotEmpty
-        ? str(_classes.firstWhere((c) => str(c['id']) == _class, orElse: () => const {})['label'])
-        : (_level.isNotEmpty ? _level : 'All classes');
+    final className = _class.isEmpty && _level.isNotEmpty ? _level : classWords(_class);
     return TkPageScreen(
       title: 'Debtors',
       backLabel: 'Back to School',
-      onRefresh: _load,
+      onRefresh: _refresh,
       action: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -205,7 +208,7 @@ class _DebtorsPageState extends State<_DebtorsPageOpen> {
             label: 'Show',
             opens: const {pick},
             chips: [
-              if (_classes.isNotEmpty || _level.isNotEmpty) (pick, className),
+              if (classes.isNotEmpty || classesFailed || _level.isNotEmpty) (pick, className),
               ('', 'Everyone'),
               ('promise', 'With a promise'),
               ('missed', 'Missed a promise'),
