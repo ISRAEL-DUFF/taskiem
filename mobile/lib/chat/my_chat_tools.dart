@@ -551,7 +551,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
         else if (!s.pickup && !s.delivery)
           Text('${d.name} will tell you here how you get it.', style: tkFormNow(t)),
         // Two or more pickup points: which one, as rows with a round tick;
-        // one: where it is.
+        // one: where it is, or that they say it in the chat.
         if (_fulfilment == 'pickup' && (_pickupPlaces.isNotEmpty || only != null))
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -564,18 +564,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
                   onPick: _busy ? null : (id) => setState(() => (_pickupPlace = id, _error = null)),
                 )
               else
-                TkPanel(
-                  children: [
-                    TkListRow(
-                      title: only!.name,
-                      titleLines: 2,
-                      sub: checkoutPlaceLine((id: only.id, name: only.name, address: only.address ?? '', hours: only.hours?.toJson())),
-                      subLines: 3,
-                      icon: 'b-store',
-                      chevron: false,
-                    ),
-                  ],
-                ),
+                CheckoutPickupAt(place: (id: only!.id, name: only.name, address: only.address ?? '', hours: only.hours?.toJson()), business: d.name),
             ],
           ),
         if (_fulfilment == 'delivery')

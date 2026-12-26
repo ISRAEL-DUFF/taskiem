@@ -46,7 +46,7 @@ async function shop(req: APIRequestContext, look: string): Promise<string> {
   await must(req.put("/v1/settings/brand", { headers: H, data: { theme: look, color: "#0b6e4f", logo: "", cover: "" } }), 200);
   const made = (await (await req.post("/v1/templates/storefront-order/instantiate", { headers: H, data: { params: {}, name: "Orders" } })).json()) as { id: string };
   await must(req.post(`/v1/workflows/${made.id}/versions/1/publish`, { headers: H }), 200);
-  await must(req.put("/v1/storefront/actions/order", { headers: H, data: { enabled: true, payment: "after_accept", options: { pickup: true, delivery: true, zones: [{ name: "Yaba", fee_kobo: 100000 }] } } }), 200);
+  await must(req.put("/v1/storefront/actions/order", { headers: H, data: { enabled: true, payment: "after_accept", pickup_address: "14 Allen Avenue, Ikeja", options: { pickup: true, delivery: true, zones: [{ name: "Yaba", fee_kobo: 100000 }] } } }), 200);
   await must(req.post("/v1/storefront/publish", { headers: H }), 200);
   sql(`UPDATE storefronts SET catalogue_synced_at = now() WHERE tenant_id = '${tenant}'`);
   const items = [
@@ -125,11 +125,15 @@ for (const look of LOOKS) {
     await expect(address).toBeHidden();
     await page.locator("input[name=fulfilment][value=delivery]").evaluate((r: HTMLInputElement) => r.click());
     await expect(address).toBeVisible();
+    await expect(page.locator(".pickup-at")).toBeHidden();
     await page.locator("select[name=zone]").selectOption("Yaba");
     await expect(page.locator(".co-send [data-total]")).toHaveText("Total: ₦38,000 with ₦1,000 delivery");
     await page.locator("input[name=fulfilment][value=pickup]").evaluate((r: HTMLInputElement) => r.click());
     await expect(address).toBeHidden();
     await expect(page.locator(".co-send [data-total]")).toHaveText("Total: ₦37,000");
+    // One place: where it is collected, said with Pickup only.
+    await expect(page.locator(".pickup-at")).toHaveText("Pick up from Adunni Bakes, 14 Allen Avenue, Ikeja");
+    if (process.env.PICKUP_SHOTS) await page.screenshot({ path: `${process.env.PICKUP_SHOTS}/shop-${look}.png`, fullPage: true });
     await page.locator("input[name=name]").fill("Bola Ade");
     await page.locator("input[name=phone]").fill("0803 555 1234");
     // Sent at once (autofill, one tap): it waits a moment and goes, not

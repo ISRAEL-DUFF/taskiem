@@ -586,6 +586,50 @@ class CardViewRow extends StatelessWidget {
   }
 }
 
+/// Something a card says over its foot, under a hairline: a grey line icon,
+/// the words (and a line under them), and in green what can be done about
+/// it (Directions; Add address).
+class CardLineRow extends StatelessWidget {
+  const CardLineRow({super.key, required this.icon, required this.title, this.sub = '', this.action = '', this.semantics, this.onTap});
+  final String icon;
+  final String title;
+  final String sub;
+  final String action;
+
+  /// What a screen reader says of the action (Directions to …).
+  final String? semantics;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: 10),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: look.line))),
+      child: Row(
+        children: [
+          ExcludeSemantics(child: TkIcon(icon, size: 20, color: look.icon)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: t.text)),
+                  if (sub.isNotEmpty) Text(sub, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
+                ],
+              ),
+            ),
+          ),
+          if (action.isNotEmpty) ...[const SizedBox(width: 8), TkTextButton(label: action, semantics: semantics, onTap: onTap)],
+        ],
+      ),
+    );
+  }
+}
+
 /// Conversation.tsx TaskiemNote: what Taskiem answered a "@Taskiem" typed
 /// in a business's conversation, kept on our side only (the business never
 /// sees it): the words asked, the answer, and the way to the Taskiem chat.

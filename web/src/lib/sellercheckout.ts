@@ -93,7 +93,7 @@ export function checkoutMissing(c: SellerCheckout | null | undefined, ch: Checko
   if (!ch.way) return "Choose pickup or delivery.";
   const places = c.pickup_places ?? [];
   if (ch.way === "pickup") {
-    if (places.length > 0 && !places.some((p) => p.id === ch.placeId)) return "Choose where you pick it up.";
+    if (places.length > 1 && !places.some((p) => p.id === ch.placeId)) return "Choose where you pick it up.";
     return "";
   }
   if (ch.typing && ch.address.trim() === "") return "Add your delivery address.";

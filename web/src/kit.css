@@ -637,6 +637,19 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
    the customer's rating. */
 .tk-chart-row > .tk-page-order { flex: 1; min-width: 0; max-width: 480px; }
 .tk-page-order-total { font-size: 20px; font-variant-numeric: tabular-nums; }
+/* Something a card says over its foot: an icon, the words, and what can be
+   done about it (Directions; Add address). */
+.tk-card-line { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.tk-page-order .tk-card-line { margin-top: 0; }
+.tk-card-line > svg { flex: none; width: 20px; height: 20px; color: var(--muted); }
+.tk-card-line-words { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.tk-card-line-words b { font-size: 14px; font-weight: 600; color: var(--text); }
+.tk-card-line-words small { font-size: 13px; line-height: 1.4; color: var(--muted); }
+.tk-card-line > .tk-link { flex: none; min-height: 40px; display: inline-flex; align-items: center; padding: 0 4px; border: 0; background: none; box-shadow: none; color: var(--accent); font-size: 14.5px; font-weight: 650; text-decoration: none; }
+.tk-card-line > .tk-link:hover:not(:disabled) { background: none; text-decoration: underline; }
+.tk-alert-close { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; margin: -8px -8px -8px 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--muted); cursor: pointer; }
+.tk-alert-close:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+.tk-alert-close svg { width: 18px; height: 18px; }
 .tk-page-order-rider { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
 .tk-page-order-end { display: inline-flex; align-items: center; gap: 4px; }
 .tk-page-order-what { display: grid; gap: 2px; }
@@ -1224,6 +1237,8 @@ button.tk-owing-row { cursor: pointer; }
 .tk-way-label { margin: 2px 0 0; padding: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
 .tk-way-group > .tk-way-label + .tk-way-row { margin-top: -6px; }
 .tk-way-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.tk-way-row.still { cursor: default; border-bottom: 0; padding-bottom: 4px; }
+.tk-pickup-tell { margin: 0; padding: 14px; background: var(--tk-soft); border-radius: 14px; font-size: 15px; line-height: 1.4; color: var(--text); }
 .tk-way-row > svg, .tk-addr > svg { width: 22px; height: 22px; flex: none; color: var(--muted); }
 .tk-addr > svg { color: var(--accent); margin-top: 1px; }
 .tk-way-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

@@ -338,7 +338,7 @@ The same in plain words: "my smartos", "show my smartos", "new smarto", "smarto 
 
 **Older apps.** An app from before this shows the card's text as it came: it must be updated.
 
-**Code.** Web: `lib/smarto.ts`, `pages/SmartoCard.tsx`, `SmartSheet`. App: `chat/smarto_card.dart`, `chat/smarto_sheets.dart`, `kit/tiles.dart`. Migration `01835_chat_smarto.sql`.
+**Code.** Web: `lib/smarto.ts`, `pages/SmartoCard.tsx`, `SmartSheet`. App: `chat/smarto_card.dart`, `chat/smarto_sheets.dart`, `kit/tiles.dart`. Migration `01850_chat_smarto.sql`.
 
 **Tests.** `api/saved_smarto_chat_test.go` and `_internal_test.go`; `web/src/lib/smarto.test.ts`, `web/e2e/smarto-chat.spec.ts` (360 px, axe in both themes); `mobile/test/smarto_chat_test.dart` (pictures `smarto-typed`, `-list`, `-one`, `-new`, `-edit`).
 

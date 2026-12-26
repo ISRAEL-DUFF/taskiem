@@ -466,14 +466,16 @@ type pickupPlace struct {
 	Hours   json.RawMessage `json:"hours,omitempty"`
 }
 
-// pickupPlacesTx is a published shop's pickup points to choose from: none
-// unless there are two or more (with one, it is where they collect).
+// pickupPlacesTx is where a published shop's orders are collected: two or
+// more to choose from, or the one place (its main place, by the business's
+// name, when no place takes pickups), with no address when the business
+// has said none (its customers are then told in the chat).
 func pickupPlacesTx(ctx context.Context, tx pgx.Tx, storefront uuid.UUID) ([]pickupPlace, error) {
 	rows, err := tx.Query(ctx, `SELECT id, name, address, hours FROM taskiem_public_pickup_places($1)`, storefront)
 	if err != nil {
 		return nil, err
 	}
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pickupPlace, error) {
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (pickupPlace, error) {
 		var x pickupPlace
 		var hours []byte
 		err := r.Scan(&x.ID, &x.Name, &x.Address, &hours)
@@ -482,10 +484,6 @@ func pickupPlacesTx(ctx context.Context, tx pgx.Tx, storefront uuid.UUID) ([]pic
 		}
 		return x, err
 	})
-	if err != nil || len(list) < 2 {
-		return nil, err
-	}
-	return list, nil
 }
 
 // runInMyPlaces refuses a decision on an order's request (its run) for one

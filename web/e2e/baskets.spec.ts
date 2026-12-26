@@ -199,7 +199,8 @@ test("order together in a chat: a shared basket, each their own items, placed by
 
   // C1: the business offers pick-up only: said, not asked (no switch); Ada
   // closes; Bola can't change it; reopened and closed.
-  await expect(sheet.getByTestId("basket-one-way")).toContainText("You pick it up from");
+  await expect(sheet.getByTestId("basket-pickup-at")).toContainText("Pick up from");
+  await expect(sheet.getByTestId("basket-pickup-at")).toContainText("3 Montgomery Road, Yaba");
   await expect(sheet.getByTestId("basket-fulfilment")).toHaveCount(0);
   await sheet.getByTestId("basket-close").click();
   await expect(sheet.getByTestId("basket-reopen")).toBeVisible();

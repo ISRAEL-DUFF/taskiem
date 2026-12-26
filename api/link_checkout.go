@@ -64,9 +64,14 @@ func (s *Server) sellerCheckout(w http.ResponseWriter, r *http.Request) {
 	if zones == nil {
 		zones = []storefront.Zone{}
 	}
-	places := c.PickupPlaces()
+	places := c.PickupFrom
 	if places == nil {
 		places = []links.SellerPlace{}
+	}
+	for i := range places {
+		if places[i].Zones == nil {
+			places[i].Zones = []string{}
+		}
 	}
 	// Each area with the place it comes from: the first serving it.
 	from := map[string]string{}

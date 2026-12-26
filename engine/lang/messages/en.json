@@ -509,6 +509,21 @@
       "reviewed": true,
       "context": "SMS to a customer: the payment link"
     },
+    "customer.order_ready_here": {
+      "text": "Your order {reference} is ready.",
+      "reviewed": true,
+      "context": "In the customer's chat with the business in the Taskiem app: their order is ready"
+    },
+    "customer.order_ready_here_at": {
+      "text": "Your order {reference} is ready at {place}.",
+      "reviewed": true,
+      "context": "In the customer's chat with the business in the Taskiem app: the order is ready to collect; {place} is its place's name and address"
+    },
+    "customer.order_collect_at": {
+      "text": "Collect your order {reference} from {place}.",
+      "reviewed": true,
+      "context": "To a customer who was not told where to collect their order: the business has now said; {place} is its name and address"
+    },
     "customer.order_ready": {
       "text": "{name}: your order {reference} is ready.",
       "reviewed": true,

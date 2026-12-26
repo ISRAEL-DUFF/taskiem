@@ -915,7 +915,9 @@ businesses with several"). `chat/order_places.dart`:
   to accept. Under All places an order's line starts with its place.
 - **Checkout**: with two or more pickup points and pickup chosen, "Pick up
   from" rows (name, address · whether open now) with a round tick; placing
-  without one says "Choose where you'll pick it up."
+  without one says "Choose where you'll pick it up." With one place the
+  row has no tick (`CheckoutPickupAt`); with no address, a soft box says
+  the business tells them in the chat.
 - **Every checkout's pickup or delivery** (18 December 2026, the founder's
   drawing; `chat/checkout_look.dart`): a business's order review, a
   person's Check your order and ordering together draw it the same.
@@ -1441,6 +1443,14 @@ person's side once theirs to rate a filled "Rate your order" (the rate
 sheet), then "You rated it" with the stars (`OrderLiveView`,
 `chat/door.dart`). The pay buttons, Invoiced as and View order stay as
 they were. The business's side shows the same card, never Rate.
+A pickup accepted and not collected yet says where, under a hairline
+(`CardLineRow`): the shop icon, "Pick up from Gina Peanut Plug", its
+address · open now, and on the person's side Directions in green (it
+replaces the line "Ready for pickup"). The business's card in the Taskiem
+chat has the same row for "Tolu doesn't know where to collect it", Add
+address; and "Where do customers collect?" is asked once as an alert card
+(Pickup, ✕, Add the address). Both open "Where customers collect"
+(`PickupAddressSheet`, `chat/pickup_address.dart`).
 ### Cards in the Taskiem chat (10 December 2026)
 
 From the website's chat demos, picked by the founder (eleven of them) and

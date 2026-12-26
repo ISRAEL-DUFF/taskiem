@@ -1783,6 +1783,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             onRateOrder: m.card?.type == 'order' && m.card?.order?.canRate == true && !x.local ? () => unawaited(_rate(m.card!)) : null,
                             // While a rider has it: Call beside "On the way with Bayo" (phase 6).
                             onCallRider: m.card?.type == 'order' && !x.local ? (phone) => unawaited(openOrSay(context, () => callPhone(phone), 'That number could not be called.')) : null,
+                            onDirections: m.card?.type == 'order' && !x.local ? (address) => unawaited(openOrSay(context, () => openOutside(directionsTo(address)), 'Your maps app could not be opened.')) : null,
                             // I paid another way (invoices-and-money-log.md §6.10): the claim's card, and on an invoice still due its button.
                             claim: m.card?.type == 'claim' ? ClaimDoorCard(card: m.card!, theirs: false, who: '', seller: name) : null,
                             onDeclare: card != null && !m.mine && !x.local && card.type == 'invoice' && card.canDeclare == true && (card.invoiceId ?? '').isNotEmpty
