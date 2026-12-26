@@ -13,6 +13,7 @@ import '../api/transport.dart' show ApiError, Offline;
 import '../theme/look.dart' show TkTrayLook;
 import 'chats.dart';
 import 'made_tools.dart';
+import 'tag_box.dart' show putWords;
 import 'tools.dart';
 
 /// The pages a panel shows for what follows "/": the pinned ones with
@@ -151,9 +152,10 @@ class ToolsController extends ChangeNotifier {
   /// menu, even when the menu was the view used last.
   bool get bySlash => _slash != null;
 
-  /// Clears the box's "/" and word (ChatComposer.tsx closeTools): set by
-  /// the screen whose box it is.
-  VoidCallback? clearSlash;
+  /// The message box: its "/" and word are cleared (ChatComposer.tsx
+  /// closeTools), and what was said to a tool goes back to it. Set by the
+  /// screen whose box it is.
+  TextEditingController? box;
 
   /// Attach's tray takes the tools' place now, not the chat: they go as
   /// that comes.
@@ -163,7 +165,7 @@ class ToolsController extends ChangeNotifier {
     if (lit) return close();
     if (_slash != null) {
       _slash = null;
-      clearSlash?.call();
+      box?.clear();
     }
     _open = true;
     notifyListeners();
@@ -176,7 +178,7 @@ class ToolsController extends ChangeNotifier {
     _open = false;
     if (_slash != null) {
       _slash = null;
-      clearSlash?.call();
+      box?.clear();
     }
     _notify();
   }
@@ -200,22 +202,33 @@ class ToolsController extends ChangeNotifier {
 
   void hold(HeldTool x) {
     pressed = null;
-    _held = x;
     _open = false;
     if (_slash != null) {
       _slash = null;
-      clearSlash?.call();
+      box?.clear();
     }
-    find.clear();
+    _putDown();
+    _held = x;
     chats.prefs?.rememberTool(x.key);
     _notify();
   }
 
-  void letGo() {
+  /// The tool put away; [used]: its words did their work.
+  void letGo({bool used = false}) {
     if (_held == null) return;
+    _putDown(used: used);
+    _notify();
+  }
+
+  /// A sentence said to one of the business's own is kept, as the message,
+  /// when there is none, whichever way the tool goes.
+  void _putDown({bool used = false}) {
+    final said = used || _held?.made == null ? '' : find.text.trim();
+    // The tool first: words put in the box while one is there send it away.
     _held = null;
     find.clear();
-    _notify();
+    final b = box;
+    if (said.isNotEmpty && b != null && b.text.isEmpty) putWords(b, said);
   }
 
   bool _disposed = false;

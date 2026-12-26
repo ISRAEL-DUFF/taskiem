@@ -245,6 +245,37 @@ void main() {
     expect(w.sent.length, 2, reason: 'nothing is sent by a button');
   });
 
+  testWidgets('a message half written waits while a card’s sentence has the box, and comes back once that is sent, cleared, or the chat left', (t) async {
+    final w = _World();
+    final chats = await w.open(t);
+    await _say(t, '/smarto ade');
+    await _type(t, 'Good morning, the rice');
+    await press(t, find.text('Pay'));
+    expect(_words(t), 'Send ₦ to @ade');
+    expect(chats.draft('taskiem'), 'Good morning, the rice');
+    // Another sentence over the first: that one is not kept.
+    await press(t, find.text('Airtime'));
+    expect(_words(t), 'Send ₦ airtime to @ade');
+    await t.tap(find.bySemanticsLabel(RegExp('^Send')).last);
+    await settle(t);
+    await t.pump(const Duration(milliseconds: 500));
+    expect(w.sent.last, 'Send ₦ airtime to @ade');
+    expect(_words(t), 'Good morning, the rice');
+    await press(t, find.text('Pay').first);
+    expect(_words(t), 'Send ₦ to @ade');
+    await _type(t, '');
+    await t.pump(const Duration(milliseconds: 500));
+    expect(_words(t), 'Good morning, the rice');
+    // Nothing waiting: emptied, it stays so.
+    await _type(t, '');
+    await t.pump(const Duration(milliseconds: 500));
+    expect(_words(t), '');
+    await press(t, find.text('Pay').first);
+    await _type(t, '');
+    await t.pump(const Duration(milliseconds: 500));
+    expect(_words(t), '');
+  });
+
   testWidgets('New Smarto: a name and what is known, each saved, then its card', (t) async {
     final w = _World();
     await w.open(t);

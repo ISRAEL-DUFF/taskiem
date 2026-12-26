@@ -636,11 +636,19 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => OrdersPickPage(auth: widget.data.chats.auth, does: OrdersDo.give))).then((_) => _today.read()),
   );
 
+  /// The saved things came, or one was picked: the tools' "/" list goes or
+  /// comes with the tags'.
+  void _tagsChanged() {
+    if (!mounted) return;
+    _tools.typed(_tags.tagging ? '' : _text.text);
+    setState(() {});
+  }
+
   // TaskiemChat.tsx: with chat tools "@" tags things and businesses in
   // groups and finds businesses not yet linked; Taskiem is who is being
   // talked to, so it is not offered. "#" the business's own products, then
   // what suppliers sell; "/invoice" and the like what the person may see.
-  late final _tags = TagBox(
+  late final TagBox _tags = TagBox(
     text: _text,
     sources: _tagSources,
     // Invoices, orders and customers searched on the server, every record
@@ -652,18 +660,15 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     },
     grouped: () => widget.data.chats.chatTools,
     taskiem: false,
-    onChange: () {
-      if (mounted) setState(() {});
-    },
+    onChange: _tagsChanged,
+    toolCalled: (q) => _trayTools(widget.data).calls(q),
     explore: (q) async => (await widget.data.chats.api.explore(q: q)).results,
     onExplore: (c) => showExploreCard(context, widget.data.chats, c, onOpen: widget.onOpenLink),
     // Saved things by @name (saved objects S1): Taskiem reads any of them.
     saved: SavedPicks(
       auth: widget.data.chats.auth,
       textsOnly: false,
-      onChange: () {
-        if (mounted) setState(() {});
-      },
+      onChange: _tagsChanged,
     ),
     // "/smarto": a row picked is said; New Smarto opens its sheet at once.
     onSmarto: (words) => words == '/smarto new' ? unawaited(_newSmarto()) : unawaited(widget.data.say(text: words)),
@@ -717,7 +722,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   }
 
   // The tools panel (ChatTools.tsx): every tool the person may open.
-  late final _tools = ToolsController(chats: widget.data.chats)..clearSlash = _text.clear;
+  late final _tools = ToolsController(chats: widget.data.chats)..box = _text;
 
   // Your tools' runs from here (made tools M1), each read until it ends.
   late final _runs = MadeRuns(widget.data.chats.auth, now: widget.data.chats.now);
@@ -860,7 +865,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   /// The form of the tool in the box, filled in from the words; the tool
   /// stays there, with them, until its run starts.
   Future<void> _sayTool(MadeTool made, String? words) async {
-    if (await _openMade(made, words: words)) _tools.letGo();
+    if (await _openMade(made, words: words)) _tools.letGo(used: true);
   }
 
   void _openTool(Tool tool, {String? openId, bool add = false}) {
@@ -997,7 +1002,8 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     super.initState();
     // The words left unsent here, back in the box, and kept as they change.
     _text.text = widget.data.chats.draft('taskiem');
-    _text.addListener(() => widget.data.chats.setDraft('taskiem', _text.text));
+    // (A message a card's sentence took the place of is the one kept.)
+    _text.addListener(() => widget.data.chats.setDraft('taskiem', _tags.waiting ?? _text.text));
     _text.addListener(_tags.typed);
     // "/" and a word as the whole message: the panel, filtered by it.
     _text.addListener(() => _tools.typed(_tags.tagging ? '' : _text.text));
@@ -1027,7 +1033,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     // A payment recorded from its sheet: its card lands here.
     owingChanged.addListener(_owing);
     _back = widget.data.givenBack.listen((words) {
-      if (_text.text.isEmpty) _text.text = words;
+      if (_text.text.isEmpty || _tags.waitAgain()) putWords(_text, words);
     });
   }
 

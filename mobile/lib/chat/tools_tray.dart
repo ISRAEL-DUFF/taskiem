@@ -137,6 +137,9 @@ class TrayTools {
 
   bool _holds(HeldTool x) => onHold?.call(x) ?? false;
 
+  /// Whether "/" and [q] finds a tool here.
+  bool calls(String q) => built(q: q).isNotEmpty || yours(q: q).isNotEmpty;
+
   /// Taskiem's own tools matching [q], in their order.
   List<TrayItem> built({String q = '', List<String> first = const []}) {
     final listed = tools.toolsHere(q);

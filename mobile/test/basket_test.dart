@@ -411,6 +411,62 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('sold out, or gone from their shop, since you added it: it can be taken out, and the rest saved', (t) async {
+    phone(t, 1300);
+    final api = Api();
+    final b = basketJson();
+    (((b['people'] as List)[0] as Map)['lines'] as List<Map<String, dynamic>>).addAll([
+      {...line('l8', '8', 'Moi moi', 1, 60000), 'available': false},
+      {...line('l9', '9', 'Suya', 2, 200000), 'available': false},
+    ]);
+    api.routes['GET /v1/me/baskets/b1'] = (_) => b;
+    api.routes['GET /v1/me/baskets/b1/shop'] = (_) => {
+      'open': true, 'payment': 'none', 'pickup': true, 'delivery': false, 'zones': <Object>[],
+      'items': [
+        {'id': '1', 'name': 'Jollof rice', 'price_kobo': 450000, 'available': true},
+        {'id': '9', 'name': 'Suya', 'price_kobo': 200000, 'available': false},
+      ],
+    };
+    api.routes['PUT /v1/me/baskets/b1/mine'] = (_) => basketJson();
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+    await settle(t);
+    await press(t, find.text('Change my items'));
+    expect(find.text('Moi moi'), findsOneWidget);
+    expect(find.text('Not in their shop now'), findsOneWidget);
+    await snap(t, 'basket-take-out');
+    await press(t, find.text('Take my 2 out'));
+    await press(t, find.text('Take it out'));
+    expect(find.text('Moi moi'), findsNothing);
+    await press(t, find.text('Put my 1 in the basket'));
+    expect(api.body(api.sent('PUT', '/v1/me/baskets/b1/mine').single), {
+      'lines': [
+        {'item_id': '1', 'quantity': 1},
+      ],
+    });
+    await drain(t);
+  });
+
+  testWidgets('handing it on, and cancelling it, are asked first', (t) async {
+    phone(t, 1300);
+    final api = Api();
+    api.routes['GET /v1/me/baskets/b1'] = (_) => basketJson();
+    api.routes['POST /v1/me/baskets/b1/cancel'] = (_) => basketJson(state: 'cancelled');
+    api.routes['PUT /v1/me/baskets/b1/holder'] = (_) => basketJson(youHold: false);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+    await settle(t);
+    await press(t, find.text('Cancel the basket'));
+    expect(find.text('Cancel this basket?'), findsOneWidget);
+    await snap(t, 'basket-cancel-sure');
+    await press(t, find.text('Keep it'));
+    expect(api.sent('POST', '/v1/me/baskets/b1/cancel'), isEmpty);
+    await press(t, find.text('Bola Ade').last);
+    expect(find.text('Hand the basket to Bola Ade?'), findsOneWidget);
+    expect(api.sent('PUT', '/v1/me/baskets/b1/holder'), isEmpty);
+    await press(t, find.text('Hand it on'));
+    expect(api.body(api.sent('PUT', '/v1/me/baskets/b1/holder').single), {'person_id': 'bola'});
+    await drain(t);
+  });
+
   testWidgets('a basket that cannot be read says so, and is read again', (t) async {
     phone(t, 860);
     final api = Api();

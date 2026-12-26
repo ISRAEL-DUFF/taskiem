@@ -37,7 +37,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'checkout_look.dart';
 import 'door.dart' show BusinessFace;
-import 'groups.dart' show pickOneOf;
+import 'groups.dart' show askSure, pickOneOf;
 import 'my_chat.dart' show sayFailure;
 import 'people_live.dart';
 import 'words.dart';
@@ -318,6 +318,16 @@ class _BasketScreenState extends State<BasketScreen> {
     showTkToast(context, 'Share cards sent');
   }
 
+  Future<void> _hand(Basket b, BasketMember p) async {
+    if (!await askSure(context, title: 'Hand the basket to ${p.name}?', body: 'They close it and place the order, not you.', ok: 'Hand it on', face: p.name) || !mounted) return;
+    await _do(() => _api.handBasket(id: b.id, body: HandBasketRequest(personId: p.personId)), 'Handed on');
+  }
+
+  Future<void> _cancel(Basket b) async {
+    if (!await askSure(context, title: 'Cancel this basket?', body: 'Nobody can add to it or order from it any more.', ok: 'Cancel basket', danger: true, cancel: 'Keep it') || !mounted) return;
+    await _do(() => _api.cancelBasket(id: b.id), 'Basket cancelled');
+  }
+
   /// A page of this basket's own (your items, placing it), as it is now.
   Future<void> _step(Widget Function(ValueListenable<Basket?> now) page) async {
     final b = await tkPush<Basket>(context, page(_now));
@@ -449,8 +459,8 @@ class _BasketScreenState extends State<BasketScreen> {
           busy: _busy,
           onWay: (f, z) => _do(() => _api.putBasket(id: b.id, body: PutBasketRequest(fulfilment: f, zone: z))),
           onPickupPlace: (id) => _do(() => _api.putBasket(id: b.id, body: PutBasketRequest(fulfilment: 'pickup', pickupPlaceId: id))),
-          onHand: (id) => _do(() => _api.handBasket(id: b.id, body: HandBasketRequest(personId: id)), 'Handed on'),
-          onCancel: () => _do(() => _api.cancelBasket(id: b.id), 'Basket cancelled'),
+          onHand: (p) => unawaited(_hand(b, p)),
+          onCancel: () => unawaited(_cancel(b)),
         ),
       TkQuiet('${b.business} sees one order from the one who places it, with a note of whose items are whose. It never sees this ${b.where == 'group' ? 'group' : 'chat'}. Taskiem moves no money between you.'),
     ];
@@ -526,7 +536,7 @@ class _HolderControls extends StatelessWidget {
 
   /// Pick up from: the shop chosen of its two or more pickup places.
   final ValueChanged<String> onPickupPlace;
-  final ValueChanged<String> onHand;
+  final ValueChanged<BasketMember> onHand;
   final VoidCallback onCancel;
 
   /// Delivery, with its area: the areas to choose from first, when the
@@ -621,7 +631,7 @@ class _HolderControls extends StatelessWidget {
                   sub: 'They close it and place the order',
                   subLines: 2,
                   trailing: const TkGoes(),
-                  onTap: busy ? null : () => onHand(p.personId),
+                  onTap: busy ? null : () => onHand(p),
                 ),
             ],
           ),
@@ -647,6 +657,10 @@ class _MinePage extends StatefulWidget {
 class _MinePageState extends State<_MinePage> {
   List<BasketPick>? _picks;
   final Map<String, int> _qty = {};
+
+  /// What each item in the basket is called: one gone from their shop is
+  /// not among [_picks].
+  final Map<String, String> _names = {};
   String? _error;
   bool _busy = false;
 
@@ -656,6 +670,7 @@ class _MinePageState extends State<_MinePage> {
     for (final p in widget.basket.people) {
       if (!p.you) continue;
       for (final l in p.lines) {
+        _names[l.itemId] = l.name;
         _qty[l.itemId] = (_qty[l.itemId] ?? 0) + l.quantity;
       }
     }
@@ -689,9 +704,22 @@ class _MinePageState extends State<_MinePage> {
   @override
   Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
 
+  /// An item with no stepper that is in the basket already: it can still
+  /// be taken out (the server refuses the rest while a sold out one stays).
+  Widget? _takeOut(String id) => (_qty[id] ?? 0) == 0
+      ? null
+      : TkInWords(
+          label: _qty[id] == 1 ? 'Take it out' : 'Take my ${_qty[id]} out',
+          semantics: 'Take ${_names[id] ?? 'it'} out',
+          size: 15.5,
+          flush: true,
+          onTap: _busy ? null : () => setState(() => _qty[id] = 0),
+        );
+
   Widget _page(BuildContext context) {
     final picks = _picks;
     final n = _qty.values.fold(0, (a, b) => a + b);
+    final gone = picks == null ? const <String>[] : [for (final e in _qty.entries) if (e.value > 0 && !picks.any((p) => p.id == e.key)) e.key];
     return TkPageScreen(
       title: '${widget.basket.business}’s items',
       foot: picks == null
@@ -706,6 +734,14 @@ class _MinePageState extends State<_MinePage> {
             ),
       children: [
         if (picks == null) _error == null ? const TkLoading(label: 'Loading their shop…') : TkNotLoaded('Couldn’t load their shop', why: _error!, onTry: _load),
+        if (gone.isNotEmpty)
+          TkPanel(
+            inset: 4,
+            children: [
+              for (final id in gone)
+                TkListRow(title: _names[id] ?? '', titleLines: 2, sub: 'Not in their shop now', leading: const SizedBox.shrink(), quiet: true, merge: false, foot: _takeOut(id)),
+            ],
+          ),
         if (picks != null && picks.isEmpty) const TkEmpty(mark: 'b-bag', ring: true, title: 'Nothing to add', line: 'Their shop has nothing in it now.'),
         if (picks != null && picks.isNotEmpty)
           TkPanel(
@@ -727,6 +763,7 @@ class _MinePageState extends State<_MinePage> {
                   trailing: p.available && p.price != null && !p.choices
                       ? TkStepper(label: 'How many ${p.name}', what: p.name, value: _qty[p.id] ?? 0, onChanged: (v) => setState(() => _qty[p.id] = v))
                       : null,
+                  foot: p.available && p.price != null && !p.choices ? null : _takeOut(p.id),
                 ),
             ],
           ),

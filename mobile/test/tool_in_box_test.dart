@@ -4,6 +4,7 @@
 // finds; its cross puts it away, the message being written still there; one
 // of the business's own takes the words that fill its form.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -19,6 +20,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
 import 'made_tools_stub.dart';
+import 'saved_stub.dart' show savedThing;
 import 'support.dart';
 import 'topics_stub.dart';
 
@@ -43,7 +45,7 @@ void main() {
 
   final said = <String>[];
 
-  Future<MadeServer> chat(WidgetTester t, {double text = 1, Size size = const Size(390, 844), TkMode mode = TkMode.light, bool still = false, Object? stock}) async {
+  Future<MadeServer> chat(WidgetTester t, {double text = 1, Size size = const Size(390, 844), TkMode mode = TkMode.light, bool still = false, Object? stock, List<String> saved = const [], Future<void>? savedAfter}) async {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     t.platformDispatcher.textScaleFactorTestValue = text;
@@ -57,6 +59,10 @@ void main() {
       also: (req) async {
         final p = req.url.path;
         if (p == '/v1/chat/actions') return http.Response(jsonEncode(topicsAnswer), 200, headers: _json);
+        if (p == '/v1/saved' || p == '/v1/me/saved') {
+          await savedAfter;
+          return http.Response(jsonEncode({'saved': [if (p == '/v1/saved') for (final n in saved) savedThing(n, 'business', 'bank_account', n, 'Our account', 'Zenith ••7890', {'bank_name': 'Zenith Bank'})], 'limit': 500}), 200, headers: _json);
+        }
         if (p == '/v1/invoices') return http.Response(jsonEncode({'invoices': _invoices}), 200, headers: _json);
         if (p == '/v1/stock' && stock != null) return stock is int ? http.Response('{}', stock, headers: _json) : http.Response(jsonEncode(stock), 200, headers: _json);
         if (req.method == 'POST' && p == '/v1/taskiem-chat') {
@@ -202,6 +208,77 @@ void main() {
     await t.tap(chip('Log an expense'));
     await settle(t);
     expect(words(t), '4500 diesel');
+  });
+
+  Future<void> sayTo(WidgetTester t, String words) async {
+    await t.tap(find.bySemanticsLabel('Open tools'));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('Yours'));
+    await settle(t);
+    await t.tap(tile('Log an expense'));
+    await settle(t);
+    await t.enterText(find.bySemanticsLabel('What to say to Log an expense'), words);
+    await settle(t);
+  }
+
+  testWidgets('what was said to the business’s own tool is the message, whichever way the tool goes: its cross, the phone’s back, another tool', (t) async {
+    await chat(t);
+    TextSelection caret() => t.widget<EditableText>(find.byType(EditableText).first).controller.selection;
+    final ways = <String, Future<void> Function()>{
+      'its cross': () => t.tap(chip('Log an expense')),
+      'back': () => t.binding.handlePopRoute(),
+      'another tool': () async {
+        await press(t, 'Products');
+        await t.tap(chip('Products'));
+      },
+    };
+    for (final MapEntry(:key, value: go) in ways.entries) {
+      await sayTo(t, '4500 diesel');
+      await go();
+      await settle(t);
+      expect(chip('Log an expense'), findsNothing, reason: key);
+      expect(words(t), '4500 diesel', reason: key);
+      expect(caret(), const TextSelection.collapsed(offset: 11), reason: '$key: typed on after it');
+      await t.enterText(box, '');
+      await settle(t);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('a long sentence at large text on a small phone, the keyboard up: Send stays over the keys', (t) async {
+    await chat(t, text: 2, size: const Size(340, 640), still: true);
+    const long = '4500 diesel for the generator at the shop in Yaba and also the one at home, paid by Tunde in cash this morning before we opened up for the day';
+    await sayTo(t, long);
+    t.view.viewInsets = const FakeViewPadding(bottom: 260);
+    await settle(t);
+    expect(t.takeException(), isNull);
+    expect(t.getRect(find.bySemanticsLabel('Send')).bottom, lessThanOrEqualTo(380));
+    await t.tap(chip('Log an expense'));
+    await settle(t);
+    expect(words(t), long);
+    expect(t.takeException(), isNull);
+    expect(t.getRect(find.bySemanticsLabel('Send')).bottom, lessThanOrEqualTo(380));
+  });
+
+  testWidgets('"/" and a tool’s name is the tool’s, though something saved starts so; no tool’s, the saved thing’s', (t) async {
+    final read = Completer<void>();
+    await chat(t, saved: ['mumsie', 'sellotape-man'], savedAfter: read.future);
+    final saved = find.textContaining('mumsie', findRichText: true), none = find.textContaining('No tool called');
+    await t.enterText(box, '/mum');
+    await settle(t);
+    expect(none, findsOneWidget);
+    // Read now: in the other's place, not over it.
+    read.complete();
+    await settle(t);
+    expect(saved, findsOneWidget);
+    expect(none, findsNothing);
+    await t.enterText(box, '/sell');
+    await settle(t);
+    expect(tile('Sell'), findsOneWidget);
+    expect(find.textContaining('sellotape', findRichText: true), findsNothing);
+    // In a message going on, "/" finds no tools: the saved thing it is.
+    await t.enterText(box, 'pay /sell');
+    await settle(t);
+    expect(find.textContaining('sellotape', findRichText: true), findsOneWidget);
   });
 
   testWidgets('"/" and a word: the one pressed is in the box, the keyboard still up', (t) async {

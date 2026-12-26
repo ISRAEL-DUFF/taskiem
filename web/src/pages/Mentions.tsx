@@ -79,6 +79,9 @@ export function useMentions(
     /** Save "mum"… when nothing saved has the name typed (saved objects
      * S1, part 4): the name, to save something as. */
     saveNamed?: (name: string) => void;
+    /** Whether "/" and this word, the whole message, finds a tool: it is
+     * the tools' then, not a saved thing's whose name starts so. */
+    toolCalled?: (word: string) => boolean;
     /** "/smarto" offered (Taskiem's own chat, saved-smart-objects §16): a
      * row picked, its words to be said. */
     onSmarto?: (words: string) => void;
@@ -237,7 +240,7 @@ export function useMentions(
           ]
         : q?.mark === "/"
           ? // "/" and a name: the saved things by that name, if any (§15 1).
-            sources.saved
+            sources.saved && !(/^\/\S*$/.test(text) && sources.toolCalled?.(q.query))
             ? [{ label: "Saved", items: suggest(sources.saved, q.query).slice(0, 4) }].filter((g) => g.items.length > 0)
             : []
           : q

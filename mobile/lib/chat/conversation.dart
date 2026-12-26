@@ -1084,7 +1084,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   // The tools (ChatTools.tsx), about this business only: the tray under the
   // box, or "/" and a word (tools_tray.dart).
-  late final _tools = ToolsController(chats: widget.data.chats, scope: widget.data.conv.link)..clearSlash = _text.clear;
+  late final _tools = ToolsController(chats: widget.data.chats, scope: widget.data.conv.link)..box = _text;
 
   final _tray = GlobalKey<ToolsTrayState>();
 
@@ -1534,8 +1534,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
+  /// The saved things came, or one was picked: the tools' "/" list goes or
+  /// comes with the tags'.
+  void _tagsChanged() {
+    if (!mounted) return;
+    _tools.typed(_tags.tagging ? '' : _text.text);
+    setState(() {});
+  }
+
   // Tags (Mentions.tsx useMentions), shared with Taskiem's conversation.
-  late final _tags = TagBox(
+  late final TagBox _tags = TagBox(
     text: _text,
     sources: _tagSources,
     // Invoices, orders and customers searched on the server, every record
@@ -1547,9 +1555,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
     },
     grouped: () => widget.data.chats.chatTools,
     taskiem: true,
-    onChange: () {
-      if (mounted) setState(() {});
-    },
+    onChange: _tagsChanged,
+    toolCalled: (q) => _trayTools().calls(q),
     explore: (q) async => (await widget.data.chats.api.explore(q: q)).results,
     onExplore: (c) => showExploreCard(context, widget.data.chats, c, onOpen: (o) => widget.onOpenLink?.call(o.link)),
     // Saved things (saved objects S1): a text's words into the box; the
@@ -1557,9 +1564,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     saved: SavedPicks(
       auth: widget.data.chats.auth,
       textsOnly: false,
-      onChange: () {
-        if (mounted) setState(() {});
-      },
+      onChange: _tagsChanged,
     ),
     savedAsTags: true,
     priceList: () => (title: 'Price list', whose: widget.data.priceWhose == 'theirs' ? widget.data.conv.name : 'Yours'),
@@ -1599,9 +1604,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (_text.text != _words) {
       _words = _text.text;
       widget.data.typed(_words);
-      // Kept unsent; "/pro" opening the tools is not a message to keep.
+      // Kept unsent; "/pro" opening the tools is not a message to keep, nor
+      // are the words of a sent one being edited.
       final d = widget.data;
-      d.chats.setDraft(d.conv.link, d.chats.chatTools && RegExp(r'^/\S*$').hasMatch(_words) ? '' : _words);
+      if (_editing == null) d.chats.setDraft(d.conv.link, d.chats.chatTools && RegExp(r'^/\S*$').hasMatch(_words) ? '' : _words);
     }
     _tags.typed();
     // "/" and a word as the whole message: the panel, filtered by it ("/invoice/"

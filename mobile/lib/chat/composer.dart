@@ -26,6 +26,7 @@ import 'package:record/record.dart';
 import '../api/api.g.dart' show MadeTool;
 import '../app/lock.dart' show stepOut;
 import '../kit/icon.dart';
+import '../kit/keyboard.dart' show KeyboardRoom;
 import '../kit/kit.dart';
 import '../kit/modal.dart' show showComingSoon;
 import '../kit/motion.dart';
@@ -36,6 +37,7 @@ import 'attach_tray.dart';
 import 'attachments.dart';
 import 'file_card.dart' show FileTypeTile, documentTypeGroups, documentTypeOf, fileFamily, fileLine;
 import 'link_preview.dart' show ComposerLinkCard, ComposerPreview;
+import 'tag_box.dart' show putWords;
 import 'tool_in_box.dart' show HeldBox;
 import 'tools_panel.dart';
 import 'pick_problem.dart';
@@ -342,6 +344,17 @@ class ComposerState extends State<Composer> {
   @override
   void didUpdateWidget(Composer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.editing != null && oldWidget.editing == null) {
+      // The box is the edit's now: what was being written waits for it.
+      final held = widget.tools?.held?.made == null ? '' : widget.tools!.find.text.trim();
+      _kept = _shown.trim().isEmpty ? held : _shown;
+    } else if (widget.editing == null && oldWidget.editing != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || widget.editing != null) return;
+        if (_kept.isNotEmpty && widget.text.text.isEmpty) putWords(widget.text, _kept);
+        _kept = '';
+      });
+    }
     // A message being edited or answered: the box is for it again.
     if ((widget.editing != null && oldWidget.editing == null) || (widget.replying != null && oldWidget.replying == null)) _forMessages();
   }
@@ -357,17 +370,23 @@ class ComposerState extends State<Composer> {
   /// nor a file waiting for its caption.
   bool get free => widget.editing == null && _file == null && _secs == null;
 
-  /// The tool put away; a sentence said to one of the business's own is
-  /// kept, as the message, when there is none.
-  void _letGo() {
-    final tools = widget.tools!;
-    final said = tools.held?.made == null ? '' : tools.find.text.trim();
-    tools.letGo();
-    if (said.isNotEmpty && widget.text.text.isEmpty) widget.text.text = said;
-  }
+  void _letGo() => widget.tools!.letGo();
 
   /// The message as it was: the caret moving is no change to it.
   String _was = '';
+
+  /// The message as last drawn, and the one half written when an edit took
+  /// the box: put back once that is saved or cancelled.
+  String _shown = '';
+  String _kept = '';
+
+  /// The words' most lines: at large text on a short phone fewer, or Send
+  /// would be under the keyboard.
+  int _lines(TextStyle style) {
+    final room = MediaQuery.sizeOf(context).height - KeyboardRoom.heightOf(context);
+    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    return (room * 0.45 / line).floor().clamp(2, 6);
+  }
 
   /// Delete with nothing typed after the tool: the tool goes, as a word would.
   KeyEventResult _key(FocusNode _, KeyEvent e) {
@@ -583,6 +602,7 @@ class ComposerState extends State<Composer> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    _shown = widget.text.text;
     final file = _file;
     final tool = widget.tools?.held;
     // A tool's list is found in as one types: there is nothing to send.
@@ -732,7 +752,7 @@ class ComposerState extends State<Composer> {
                                 controller: controller,
                                 focusNode: _box,
                                 minLines: 1,
-                                maxLines: finds ? 1 : 6,
+                                maxLines: finds ? 1 : _lines(style),
                                 maxLength: 4000,
                                 buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
                                 textCapitalization: finds ? TextCapitalization.none : TextCapitalization.sentences,

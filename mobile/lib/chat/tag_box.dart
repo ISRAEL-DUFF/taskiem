@@ -24,8 +24,12 @@ typedef TagSources = ({
   Map<String, List<TagSuggestion>> refs,
 });
 
+/// [words] in the box, the caret after them: a box's text set alone has no
+/// caret, and what is typed next would go in front.
+void putWords(TextEditingController box, String words) => box.value = TextEditingValue(text: words, selection: TextSelection.collapsed(offset: words.length));
+
 class TagBox {
-  TagBox({required this.text, required this.sources, required this.grouped, required this.taskiem, required this.onChange, this.explore, this.onExplore, this.saved, this.onShareSaved, this.savedAsTags = false, this.onSaveNamed, this.onAttachSaved, this.searchRefs, this.priceList, this.onSmarto});
+  TagBox({required this.text, required this.sources, required this.grouped, required this.taskiem, required this.onChange, this.explore, this.onExplore, this.saved, this.onShareSaved, this.savedAsTags = false, this.onSaveNamed, this.onAttachSaved, this.searchRefs, this.priceList, this.onSmarto, this.toolCalled});
 
   final TextEditingController text;
   final TagSources Function() sources;
@@ -67,6 +71,10 @@ class TagBox {
   /// row picked, its words to be said.
   final ValueChanged<String>? onSmarto;
 
+  /// Whether "/" and this word, the whole message, finds a tool: it is the
+  /// tools' then, not a saved thing's whose name starts so.
+  final bool Function(String word)? toolCalled;
+
   /// Invoices, orders and customers searched on the server, every record
   /// and not only the newest (menus-everywhere.md §7): the words, the
   /// kinds ("invoice,bill"), where the last page ended; the next page and
@@ -107,6 +115,7 @@ class TagBox {
 
   void dispose() {
     _soon?.cancel();
+    _back?.cancel();
     _refSoon?.cancel();
   }
 
@@ -145,6 +154,7 @@ class TagBox {
   void typed() {
     final was = _was;
     _was = text.text;
+    _emptied(_was);
     if (_picking) return;
     final v = text.value;
     if (_entered(was, v)) return;
@@ -212,6 +222,7 @@ class TagBox {
     if (smarto) return smartoGroups(q.query, saved?.list ?? const []);
     final src = sources();
     if (q.mark == '/' && q.kind == null) {
+      if (RegExp(r'^/\S*$').hasMatch(text.text) && (toolCalled?.call(q.query) ?? false)) return const [];
       // "/mum": the saved things by that name, if any.
       final found = suggest(saved?.list ?? const [], q.query).take(4).toList();
       return [if (found.isNotEmpty) (label: 'Saved', items: found)];
@@ -468,12 +479,62 @@ class TagBox {
   /// A sentence started in the box by a card's button ("Send ₦| to @ade"),
   /// the caret between: [name] is one it names, not a search.
   void start(String before, String after, String name) {
+    // The message half written waits, its picks with it, till this one is
+    // sent or cleared. One started over another just takes its place.
+    if (!_started && text.text.trim().isNotEmpty) {
+      _waits = (words: text.text, picked: [...picked]);
+      picked.clear();
+    }
+    _started = true;
+    _back?.cancel();
     _named.add(name);
     _picking = true;
     text.value = TextEditingValue(text: before + after, selection: TextSelection.collapsed(offset: before.length));
     _picking = false;
     query = null;
     onChange();
+  }
+
+  ({String words, List<TagSuggestion> picked})? _waits, _given;
+
+  /// The box holds a sentence a card's button started.
+  bool _started = false;
+  Timer? _back;
+
+  /// The message half written when a card's sentence took the box.
+  String? get waiting => _waits?.words;
+
+  /// The box emptied, sent or cleared: the message that waits comes back,
+  /// a moment after, so a Delete still held does not eat it.
+  void _emptied(String now) {
+    if (now.isNotEmpty) return;
+    _started = false;
+    if (_waits == null) return;
+    _back?.cancel();
+    _back = Timer(const Duration(milliseconds: 400), () {
+      final w = _waits;
+      if (w == null || text.text.isNotEmpty) return;
+      _waits = null;
+      _given = w;
+      picked.addAll(w.picked);
+      _picking = true;
+      putWords(text, w.words);
+      _picking = false;
+      query = null;
+      onChange();
+    });
+  }
+
+  /// The sentence was not sent after all, and the message that waited, put
+  /// back, is as it was: it waits again, and the box is free (true).
+  bool waitAgain() {
+    final g = _given;
+    if (g == null || text.text != g.words) return false;
+    _waits = g;
+    _given = null;
+    _started = true;
+    picked.clear();
+    return true;
   }
 
   /// What the message sends of its tags, and the picks forgotten (kept in
