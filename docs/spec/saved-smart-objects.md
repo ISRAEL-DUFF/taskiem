@@ -332,6 +332,8 @@ The same in plain words: "my smartos", "show my smartos", "new smarto", "smarto 
 
 **The cards** (`api/saved_smarto_chat.go`) are messages of kind `smarto`, their text the card's JSON. What is kept is the view and which Smarto; what it holds is filled in, masked, each time the chat is read, so an old card never shows what is no longer so, and one removed says so; while cards are on the screen, they are read again after each thing said. A saved person with a phone, an email and an address has a tile for each; an address is shown in full, as on the Saved page. A button shows only when it can be used: Pay with an account and Airtime with a phone, for whoever may pay; Deliver with an address, for whoever runs the shop; Invoice, for whoever may invoice. A button starts the sentence in the message box ("Send ₦| to @ade"), so a payment is read, shown and confirmed exactly as when it is typed; nothing is paid from the card.
 
+**In the app** they are paper (the founder, 26 December 2026, "Keep the new smarto design as drawn"): all of them a page of an address book, one a slip, its buttons a green icon over each word ([The app's look](mobile-app-look.md), "Paper slips").
+
 **On the chat apps** it is words: WhatsApp and Telegram answer `/smarto …` with a list or the parts, masked, and what to type next. Slack keeps `/` for its own commands, so there it is the plain words.
 
 **As it is typed** (the Taskiem chat on the web and in the app), "/sm" offers Your Smartos, New Smarto and the Smartos by name; after `add`, `edit` or `delete`, the Smartos to do it to. A tool or a page a business called "smarto" never takes the word.
@@ -340,7 +342,7 @@ The same in plain words: "my smartos", "show my smartos", "new smarto", "smarto 
 
 **Code.** Web: `lib/smarto.ts`, `pages/SmartoCard.tsx`, `SmartSheet`. App: `chat/smarto_card.dart`, `chat/smarto_sheets.dart`, `kit/tiles.dart`. Migration `01850_chat_smarto.sql`.
 
-**Tests.** `api/saved_smarto_chat_test.go` and `_internal_test.go`; `web/src/lib/smarto.test.ts`, `web/e2e/smarto-chat.spec.ts` (360 px, axe in both themes); `mobile/test/smarto_chat_test.dart` (pictures `smarto-typed`, `-list`, `-one`, `-new`, `-edit`).
+**Tests.** `api/saved_smarto_chat_test.go` and `_internal_test.go`; `web/src/lib/smarto.test.ts`, `web/e2e/smarto-chat.spec.ts` (360 px, axe in both themes); `mobile/test/smarto_chat_test.dart` (pictures `smarto-typed`, `-list`, `-one`, `-new`, `-which`, `-account`, `-edit`).
 
 ## As built: phase 4, suggestions (6 December 2026)
 
