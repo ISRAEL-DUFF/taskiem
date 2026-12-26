@@ -68,6 +68,7 @@ func New(o Options) *connector.Connector {
 		"transfer":     connector.ActionFunc(c.transfer),
 		"payout":       connector.ActionFunc(c.payout),
 		"get_payout":   connector.ActionFunc(c.getPayout),
+		"find_request": connector.ActionFunc(c.findRequest),
 		"name_enquiry": connector.ActionFunc(c.nameEnquiry),
 		"list_banks":   connector.ActionFunc(c.listBanks),
 
@@ -433,6 +434,104 @@ func (c *client) getPayout(ctx context.Context, req connector.Request) (connecto
 		}
 	}
 	return connector.Response{Output: pick(r, "outflow_id", "wallet_id", "status", "amount", "fee", "provider_reference", "confirmed_at")}, nil
+}
+
+// requestKind is the kind of request a payment step's input makes, "" when
+// it says none (find_request run with a reference alone).
+func requestKind(in map[string]any) string {
+	switch {
+	case str(in, "bank_code") != "":
+		return "outflow"
+	case str(in, "to_wallet_id") != "":
+		return "transfer"
+	case str(in, "biller_code") != "":
+		return BillKind
+	}
+	return ""
+}
+
+// findRequest answers what became of a payment sent under a key: the
+// record iswallet keeps of it (GET /v1/requests/{key}), in the shape the
+// payment's own action answers. It sends nothing. It is the payments'
+// reconcile action: given the payment step's input, with the key.
+//
+// connector.ErrNotFound says that no money moved, so it is answered only
+// when iswallet says it surely: its own code for a key it has no record of
+// (not any 404), from a client that can read the wallet the payment was to
+// come from (another client's key, or the wrong host, has no record of
+// anything), or a transfer it records as failed.
+func (c *client) findRequest(ctx context.Context, req connector.Request) (connector.Response, error) {
+	key := req.IdempotencyKey
+	if key == "" {
+		key = str(req.Input, "reference")
+	}
+	if key == "" {
+		return connector.Response{}, fmt.Errorf("iswallet: no reference to look up: %w", effects.ErrFatal)
+	}
+	wallet := str(req.Input, "wallet_id")
+	if wallet == "" {
+		wallet = str(req.Input, "from_wallet_id")
+	}
+	// A shared client's connection without wallets reads no request either.
+	if err := allowWallet(req, "wallet_id", wallet); errors.Is(err, ErrAllowListMissing) || wallet != "" && err != nil {
+		return connector.Response{}, err
+	}
+	var rec requestRecord
+	err := c.do(ctx, req, http.MethodGet, "/v1/requests/"+url.PathEscape(key), nil, &rec)
+	if ErrorCode(err) == "IDEMPOTENCY_KEY_NOT_FOUND" {
+		if wallet == "" {
+			return connector.Response{}, err
+		}
+		var bal map[string]any
+		if e := c.do(ctx, req, http.MethodGet, "/v1/wallets/"+url.PathEscape(wallet)+"/balance", nil, &bal); e != nil {
+			return connector.Response{}, fmt.Errorf("iswallet has no record of this key, but the wallet it was to pay from cannot be read (%s), so that proves nothing: %w", e.Error(), effects.ErrUnknownOutcome)
+		}
+		return connector.Response{}, err
+	}
+	if err != nil {
+		return connector.Response{}, fmt.Errorf("iswallet: looking up a request by its key: %w: %w", withoutNotFound(err), effects.ErrUnknownOutcome)
+	}
+	if want := requestKind(req.Input); want != "" && rec.Kind != want {
+		return connector.Response{}, fmt.Errorf("iswallet: this key is recorded for a %q, not a %s: check the wallet's ledger: %w", rec.Kind, want, effects.ErrIndeterminate)
+	}
+	if list := connector.ListValues(req.Credentials["wallet_ids"]); len(list) > 0 && !slices.Contains(list, rec.WalletID) {
+		return connector.Response{}, fmt.Errorf("iswallet %w: the request was made from wallet %q, which is not one of this connection's wallet_ids; its details are withheld: %w", ErrWalletNotAllowed, rec.WalletID, effects.ErrFatal)
+	}
+	out := map[string]any{"kind": rec.Kind, "wallet_id": rec.WalletID, "status": rec.Status, "amount": rec.Amount, "currency": rec.Currency, "idempotency_key": key}
+	switch rec.Kind {
+	case "outflow":
+		out["outflow_id"] = rec.ResourceID
+	case "transfer":
+		// A transfer is final when it returns: one recorded otherwise is
+		// neither paid nor not paid yet.
+		switch {
+		case rec.Terminal && rec.Status == "completed":
+		case rec.Terminal && rec.Status == "failed":
+			return connector.Response{}, fmt.Errorf("iswallet: transfer %s failed and moved nothing: %w", rec.ResourceID, connector.ErrNotFound)
+		default:
+			return connector.Response{}, fmt.Errorf("iswallet: transfer %s is %s: %w", rec.ResourceID, rec.Status, effects.ErrUnknownOutcome)
+		}
+		out["transfer_id"] = rec.ResourceID
+	case BillKind:
+		var r map[string]any
+		if err := c.do(ctx, req, http.MethodGet, "/v1/bills/payments/"+url.PathEscape(rec.ResourceID), nil, &r); err != nil {
+			return connector.Response{}, fmt.Errorf("iswallet: reading bill payment %s: %w: %w", rec.ResourceID, withoutNotFound(err), effects.ErrUnknownOutcome)
+		}
+		for k, v := range billOut(r) {
+			out[k] = v
+		}
+		out["bill_payment_id"] = rec.ResourceID
+	}
+	return connector.Response{Output: out}, nil
+}
+
+// withoutNotFound is err's words without its class: a 404 that is not
+// about the key says nothing of the payment, and must not read as one.
+func withoutNotFound(err error) error {
+	if errors.Is(err, connector.ErrNotFound) {
+		return errors.New(err.Error())
+	}
+	return err
 }
 
 func (c *client) nameEnquiry(ctx context.Context, req connector.Request) (connector.Response, error) {

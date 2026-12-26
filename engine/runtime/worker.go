@@ -1227,107 +1227,114 @@ func (w *Worker) record(ctx context.Context, p *plan, outcome *history.Event) er
 		if outcome == nil {
 			return nil
 		}
-		// A copy: this function can run more than once (a failover), and
-		// each pass must start from what the call returned, not from what
-		// the pass before made of it.
-		ev := *outcome
-		result := &ev
-		// The history cannot hold a NUL character (jsonb refuses it): one
-		// in what a provider or a script returned is replaced.
-		raw, err := dropNUL(result.Payload)
+		return w.recordOutcome(ctx, tx, p, outcome)
+	})
+}
+
+// recordOutcome appends how a step's attempt ended to the run and does
+// all that follows from it (a payout's money log entry, the wallet paid,
+// the accounts paid, the next decision), in the caller's transaction.
+func (w *Worker) recordOutcome(ctx context.Context, tx pgx.Tx, p *plan, outcome *history.Event) error {
+	// A copy: record's transaction can run more than once (a failover), and
+	// each pass must start from what the call returned, not from what
+	// the pass before made of it.
+	ev := *outcome
+	result := &ev
+	// The history cannot hold a NUL character (jsonb refuses it): one
+	// in what a provider or a script returned is replaced.
+	raw, err := dropNUL(result.Payload)
+	if err != nil {
+		return err
+	}
+	result.Payload = raw
+	if len(p.scrub) > 0 {
+		// A provider error or a script may repeat a secret (an API key in
+		// a URL, a token echoed back): it is replaced before it is written.
+		raw, err := scrubSecrets(result.Payload, p.scrub)
 		if err != nil {
 			return err
 		}
 		result.Payload = raw
-		if len(p.scrub) > 0 {
-			// A provider error or a script may repeat a secret (an API key in
-			// a URL, a token echoed back): it is replaced before it is written.
-			raw, err := scrubSecrets(result.Payload, p.scrub)
+	}
+	if len(p.drift) > 0 && result.Type == history.StepCompleted {
+		if err := w.recordDrift(ctx, tx, p); err != nil {
+			return err
+		}
+	}
+	proj := result.Type == history.StepCompleted && projected(p)
+	*result = project(p, *result)
+	// The payout told first: a payment it pays then knows its payout,
+	// so the money log's entry for it says what it was for.
+	if err := w.tellPayoutSent(ctx, tx, p, *result); err != nil {
+		return err
+	}
+	if err := w.recordPayout(ctx, tx, p, *result); err != nil {
+		return err
+	}
+	if err := w.keepWalletTransfer(ctx, tx, p, *result); err != nil {
+		return err
+	}
+	if err := w.rememberPaidAccounts(ctx, tx, p, *result); err != nil {
+		return err
+	}
+	var payload any = result.Payload
+	if w.Store.PII != nil {
+		// Personal data in what the provider returned is sealed before it
+		// is written: values seen earlier in the run, and values the
+		// detectors recognise (spec 9.3). Free text is masked.
+		v, err := expr.DecodeJSON(result.Payload)
+		if err != nil {
+			return err
+		}
+		redactText(v, p.taint)
+		var paths []pii.Path
+		switch {
+		case result.Type == history.StepCompleted && proj:
+			paths = capabilityOutputPaths(p)
+		case result.Type == history.StepCompleted:
+			paths = outputPIIPaths(p.conn, p.action) // what the manifest declares personal
+			// A data table's rows: only its personal columns
+			// (datatables.StepRows), by its definition now.
+			if v, paths, err = sealTableRows(ctx, w.Store.PII, tx, p.c.tenant, v, tableRows(p.sched, p.env, true), paths, p.taint); err != nil {
+				return err
+			}
+		}
+		if v, err = pii.Seal(ctx, w.Store.PII, tx, p.c.tenant, v, paths, p.taint); err != nil {
+			return err
+		}
+		if payload, err = pii.SealDetected(ctx, w.Store.PII, tx, p.c.tenant, v, p.taint); err != nil {
+			return err
+		}
+	}
+	if _, err := appendEvent(ctx, tx, p.c.run, result.Type, result.StepID, result.Attempt, payload, history.OriginWorker); err != nil {
+		return err
+	}
+	if result.Type == history.StepFailed {
+		var fp history.FailedPayload
+		_ = json.Unmarshal(result.Payload, &fp)
+		if fp.Error.Next == "park" {
+			tag, err := tx.Exec(ctx, `UPDATE runs SET status = 'needs_reconciliation' WHERE id = $1 AND status NOT IN ('completed', 'failed', 'cancelled')`, p.c.run)
 			if err != nil {
 				return err
 			}
-			result.Payload = raw
-		}
-		if len(p.drift) > 0 && result.Type == history.StepCompleted {
-			if err := w.recordDrift(ctx, tx, p); err != nil {
-				return err
-			}
-		}
-		proj := result.Type == history.StepCompleted && projected(p)
-		*result = project(p, *result)
-		// The payout told first: a payment it pays then knows its payout,
-		// so the money log's entry for it says what it was for.
-		if err := w.tellPayoutSent(ctx, tx, p, *result); err != nil {
-			return err
-		}
-		if err := w.recordPayout(ctx, tx, p, *result); err != nil {
-			return err
-		}
-		if err := w.keepWalletTransfer(ctx, tx, p, *result); err != nil {
-			return err
-		}
-		if err := w.rememberPaidAccounts(ctx, tx, p, *result); err != nil {
-			return err
-		}
-		var payload any = result.Payload
-		if w.Store.PII != nil {
-			// Personal data in what the provider returned is sealed before it
-			// is written: values seen earlier in the run, and values the
-			// detectors recognise (spec 9.3). Free text is masked.
-			v, err := expr.DecodeJSON(result.Payload)
-			if err != nil {
-				return err
-			}
-			redactText(v, p.taint)
-			var paths []pii.Path
-			switch {
-			case result.Type == history.StepCompleted && proj:
-				paths = capabilityOutputPaths(p)
-			case result.Type == history.StepCompleted:
-				paths = outputPIIPaths(p.conn, p.action) // what the manifest declares personal
-				// A data table's rows: only its personal columns
-				// (datatables.StepRows), by its definition now.
-				if v, paths, err = sealTableRows(ctx, w.Store.PII, tx, p.c.tenant, v, tableRows(p.sched, p.env, true), paths, p.taint); err != nil {
-					return err
-				}
-			}
-			if v, err = pii.Seal(ctx, w.Store.PII, tx, p.c.tenant, v, paths, p.taint); err != nil {
-				return err
-			}
-			if payload, err = pii.SealDetected(ctx, w.Store.PII, tx, p.c.tenant, v, p.taint); err != nil {
-				return err
-			}
-		}
-		if _, err := appendEvent(ctx, tx, p.c.run, result.Type, result.StepID, result.Attempt, payload, history.OriginWorker); err != nil {
-			return err
-		}
-		if result.Type == history.StepFailed {
-			var fp history.FailedPayload
-			_ = json.Unmarshal(result.Payload, &fp)
-			if fp.Error.Next == "park" {
-				tag, err := tx.Exec(ctx, `UPDATE runs SET status = 'needs_reconciliation' WHERE id = $1 AND status NOT IN ('completed', 'failed', 'cancelled')`, p.c.run)
-				if err != nil {
-					return err
-				}
-				if tag.RowsAffected() == 1 {
-					if err := QueueOutcome(ctx, tx, p.c.run, "needs_reconciliation"); err != nil {
-						return err
-					}
-				}
-			}
-			if fp.Error.Kind == KindKeyUnavailable {
-				mode := "send"
-				if p.mode == modeReconcile {
-					mode = "reconcile"
-				}
-				if _, err := tx.Exec(ctx, `INSERT INTO key_parked_steps (tenant_id, run_id, step_id, attempt, mode) VALUES ($1, $2, $3, $4, $5)
-					ON CONFLICT DO NOTHING`, p.c.tenant, p.c.run, p.c.step, p.c.attempt, mode); err != nil {
+			if tag.RowsAffected() == 1 {
+				if err := QueueOutcome(ctx, tx, p.c.run, "needs_reconciliation"); err != nil {
 					return err
 				}
 			}
 		}
-		return w.Store.decideInline(ctx, tx, RunRef{ID: p.c.run, TenantID: p.c.tenant})
-	})
+		if fp.Error.Kind == KindKeyUnavailable {
+			mode := "send"
+			if p.mode == modeReconcile {
+				mode = "reconcile"
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO key_parked_steps (tenant_id, run_id, step_id, attempt, mode) VALUES ($1, $2, $3, $4, $5)
+				ON CONFLICT DO NOTHING`, p.c.tenant, p.c.run, p.c.step, p.c.attempt, mode); err != nil {
+				return err
+			}
+		}
+	}
+	return w.Store.decideInline(ctx, tx, RunRef{ID: p.c.run, TenantID: p.c.tenant})
 }
 
 // reconcile asks the provider whether an earlier attempt's effect happened.

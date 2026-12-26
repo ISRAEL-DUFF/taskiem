@@ -156,6 +156,66 @@ func TestPastTheReplayWindowLooksTheKeyUpFirst(t *testing.T) {
 	}
 }
 
+// find_request says what a payment became, in the shape its own action
+// answers, and sends nothing. "No record" is taken as nothing sent only
+// from a client that can read the wallet, with iswallet's own code for it.
+func TestFindRequestSaysWhatAPaymentBecame(t *testing.T) {
+	req := connector.Request{IdempotencyKey: key, Attempt: 1}
+	r, err := call(t, "find_request", payoutIn, req, "request_outflow_pending")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := r.Output.(map[string]any); out["outflow_id"] != "8d3f" || out["status"] != "pending" || out["kind"] != "outflow" {
+		t.Errorf("a payout: %v", out)
+	}
+	transferIn := map[string]any{"from_wallet_id": "6f1e", "to_wallet_id": "9c2a", "amount": 4500000}
+	if r, err = call(t, "find_request", transferIn, req, "request_transfer_completed"); err != nil || r.Output.(map[string]any)["transfer_id"] != "tr_1" {
+		t.Errorf("a transfer: %v %v", r.Output, err)
+	}
+	if _, err := call(t, "find_request", transferIn, req, "request_transfer_pending"); err == nil || errors.Is(err, connector.ErrNotFound) {
+		t.Errorf("a transfer still being posted: %v", err)
+	}
+	if _, err := call(t, "find_request", transferIn, req, "request_outflow_pending"); effects.Classify(err) != effects.KindIndeterminate {
+		t.Errorf("another kind's key: %v", err)
+	}
+	// Nothing recorded, and the wallet is this client's.
+	if _, err := call(t, "find_request", payoutIn, req, "request_not_found", "balance"); !errors.Is(err, connector.ErrNotFound) {
+		t.Errorf("no record: %v", err)
+	}
+
+	// Any other "not found" proves nothing: a wallet this client cannot
+	// read, or an address that is not iswallet's.
+	for name, answer := range map[string]func(w http.ResponseWriter, path string){
+		"another client's key": func(w http.ResponseWriter, path string) {
+			w.WriteHeader(http.StatusNotFound)
+			code := "WALLET_NOT_FOUND"
+			if strings.HasPrefix(path, "/v1/requests/") {
+				code = "IDEMPOTENCY_KEY_NOT_FOUND"
+			}
+			_, _ = w.Write([]byte(`{"error":{"code":"` + code + `","message":"none"}}`))
+		},
+		"another 404": func(w http.ResponseWriter, _ string) {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"code":"NOT_FOUND","message":"no such route"}}`))
+		},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet {
+				t.Errorf("%s: sent %s %s", name, r.Method, r.URL.Path)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			answer(w, r.URL.Path)
+		}))
+		c := New(Options{BaseURL: srv.URL})
+		_, err := c.Actions["find_request"].Execute(context.Background(), connector.Request{Input: payoutIn, IdempotencyKey: key, HTTP: srv.Client(),
+			Credentials: map[string]string{"api_key": "isw_test_key"}})
+		srv.Close()
+		if err == nil || errors.Is(err, connector.ErrNotFound) || effects.Classify(err) != effects.KindUnknownOutcome {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestRateLimitWaitsForTheWindowReset(t *testing.T) {
 	_, err := call(t, "payout", payoutIn, write(1, now), "payout_rate_limited")
 	var ra interface{ RetryAfterDelay() time.Duration }

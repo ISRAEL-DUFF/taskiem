@@ -404,6 +404,15 @@ A review of phase 1 found these; each is fixed, with its test (migration
   PIN, a withdrawal over the balance is refused (409 `not_enough`, "…
   The bank's fee comes on top": iswallet quotes no fee ahead). A paid
   withdrawal is on Transactions (the payout's entry).
+- **One nobody knows the end of is settled** (26 December 2026). A money
+  space has no members, so a parked or unknown withdrawal, payment or
+  purchase had nobody to settle it. An engineer does, with `taskiem
+  payments` ([runbook](../runbooks/stuck-withdrawals.md)): iswallet is
+  asked by the payment's key and its answer decides; what someone at
+  iswallet told us is taken only when their records do not say. The
+  person is told, and both audit chains keep why. Tests:
+  `TestStuckWithdrawalIsSettledByISwallet`,
+  `TestStuckWithdrawalTheBankNeverConfirmed`, `TestStuckPaymentsOnYou`.
 - **Failed and unknown in the limits.** The engine never fails a payment
   that may have reached the bank: it parks it (`needs_reconciliation`).
   A run can still end failed after its payment was accepted (the bank's

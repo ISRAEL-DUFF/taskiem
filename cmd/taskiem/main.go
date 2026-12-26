@@ -96,6 +96,8 @@ Usage:
                                      the platform number's WhatsApp templates: their statuses, submit them to Meta, check now (docs/whatsapp.md)
   taskiem iswallet subscribe|status|unsubscribe [-mode live|test] [ID]
                                      Taskiem's own iswallet client's subscription: make it and print its secret, read its health, remove it (docs/runbooks/iswallet-platform.md)
+  taskiem payments stuck|check RUN|settle RUN --note WHY [--iswallet-told-us paid|not-paid]
+                                     payments out of people's own wallets that nobody knows the end of: list them, ask iswallet, settle one (audited; docs/runbooks/stuck-withdrawals.md)
   taskiem canary setup|probe|run     set up and run the synthetic end-to-end probe (docs/reliability.md)
   taskiem media check TENANT_ID      round trip through a tenant's Xenibase storage (docs/media.md)
   taskiem healthcheck [ADDR]         probe the local API, or ADDR's /readyz (container health checks)
@@ -160,6 +162,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return tenantsCmd(context.Background(), args[1:], stdout)
 	case "billing":
 		return billingCmd(context.Background(), args[1:], stdout)
+	case "payments":
+		return paymentsCmd(context.Background(), args[1:], stdout)
 	case "pools":
 		return poolsCmd(context.Background(), args[1:], stdout)
 	case "connector":

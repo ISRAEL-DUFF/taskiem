@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/chatlinks"
+	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/pii"
@@ -288,10 +289,7 @@ func withdrawOutcomeTx(ctx context.Context, tx pgx.Tx, run uuid.UUID, status str
 	for _, e := range evs {
 		var p struct {
 			Output map[string]any `json:"output"`
-			Error  struct {
-				Message      string `json:"message"`
-				MaybeApplied bool   `json:"maybe_applied"`
-			} `json:"error"`
+			Error  history.Error  `json:"error"`
 		}
 		_ = json.Unmarshal(e.payload, &p)
 		switch {
@@ -302,25 +300,21 @@ func withdrawOutcomeTx(ctx context.Context, tx pgx.Tx, run uuid.UUID, status str
 			settle, _ = p.Output["status"].(string)
 		case e.typ == "StepFailed" && e.step == "withdraw":
 			failure = p.Error.Message
-			maybe = maybe || p.Error.MaybeApplied
+			// Known since to have moved nothing (an operator asked the
+			// bank): what an earlier attempt may have done is settled.
+			maybe = !p.Error.Settles() && (maybe || p.Error.MaybeApplied)
 		case e.typ == "StepFailed" && e.step == "check_name":
 			nameFailed = true
 		}
 	}
 	amount := invoicing.Naira(sp.Amount)
-	dest := sp.To.Bank
-	if dest == "" {
-		dest = "your bank"
-	}
-	if n := sp.To.AccountNumber; len(n) >= 4 {
-		dest += " ••" + n[len(n)-4:]
-	}
+	dest := withdrawToWords(sp)
 	unknown := "We cannot yet say whether " + amount + " reached " + dest + ". Taskiem is checking with the bank; it counts in today's limits until then."
 	switch {
 	case settle == "settled" || settle == "" && paid == "settled":
-		return "paid", amount + " sent to " + dest + ".", nil
+		return "paid", withdrawPaidWords(sp), nil
 	case settle == "failed" || settle == "reversed" || paid == "failed":
-		return "failed", amount + " did not reach " + dest + ": the bank did not take it, and the money is back in your wallet.", nil
+		return "failed", withdrawBackWords(sp), nil
 	case withdrawn || maybe:
 		return "unknown", unknown, nil
 	case status == "" && len(evs) == 0:

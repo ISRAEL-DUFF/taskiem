@@ -78,6 +78,7 @@ actions:
       length: 32
       prefix: "tsk_"
       limits: { max_length: 255 }
+    reconcile: find_request
     # Undo with a transfer the other way, under its own key.
     compensate: transfer
     input:
@@ -111,6 +112,7 @@ actions:
       length: 32
       prefix: "tsk_"
       limits: { max_length: 255 }
+    reconcile: find_request
     compensate: null
     input:
       type: object
@@ -153,6 +155,34 @@ actions:
         amount:       { type: integer }
         fee:          { type: integer }
         confirmed_at: { type: string }
+  find_request:
+    title: Find what a payment became
+    description: >-
+      GET /v1/requests/{key}: what iswallet recorded under one of our
+      Idempotency-Keys (a payout, a transfer or a bill payment), as it stands
+      now. No record is iswallet's word that nothing was posted. The payment
+      steps' check when nobody knows if the money left; it sends nothing.
+    class: read
+    input:
+      type: object
+      required: [reference]
+      properties:
+        reference: { type: string, description: The Idempotency-Key the payment was sent under }
+    output:
+      type: object
+      properties:
+        kind:            { type: string, description: "outflow, transfer or bill_payment" }
+        outflow_id:      { type: string, description: A payout's }
+        transfer_id:     { type: string, description: A transfer's }
+        bill_payment_id: { type: string, description: "A bill payment's; its other fields as get_bill_payment's" }
+        wallet_id:       { type: string, description: The wallet it was debited from }
+        status:          { type: string, description: "As the payment's own action answers it" }
+        amount:          { type: integer }
+        currency:        { type: string }
+        idempotency_key: { type: string }
+        fulfillment_token: { type: string, description: A prepaid meter's token }
+    pii:
+      - { field: output.fulfillment_token, category: other }
   name_enquiry:
     title: Resolve account name
     description: Call before paying a new account; a payout to the wrong valid account cannot be recovered.
@@ -487,6 +517,7 @@ actions:
       length: 32
       prefix: "tsk_"
       limits: { max_length: 255 }
+    reconcile: find_request
     compensate: null
     input:
       type: object

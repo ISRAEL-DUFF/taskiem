@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -40,19 +41,51 @@ var ErrNoReconcile = errors.New("the step's action has no read-only reconcile ac
 // the provider says. Only a reconcile action of class read is run. Nothing
 // is written to the run.
 func (w *Worker) CheckReconcile(ctx context.Context, ref RunRef, step string) (*ReconcileReport, error) {
+	a, err := w.AskProvider(ctx, ref, step)
+	if err != nil {
+		return nil, err
+	}
+	if a.RunStatus != "needs_reconciliation" {
+		return nil, fmt.Errorf("run %s is %s, not waiting for reconciliation: %w", ref.ID, a.RunStatus, ErrNotFound)
+	}
+	return &a.ReconcileReport, nil
+}
+
+// ProviderAnswer is what the provider says now of a write a run sent.
+type ProviderAnswer struct {
+	ReconcileReport
+	// RunStatus is the run's status when it was asked about.
+	RunStatus string
+	// Payout is the payment's output (payout_id, status and the rest), for
+	// a payment step the provider has: as the step itself would record it.
+	Payout map[string]any
+	// SentAt is when the write was last sent.
+	SentAt time.Time
+
+	raw any
+	p   *plan
+}
+
+// AskProvider runs the reconcile action of a write a run sent, whatever
+// became of the run since, with the key of its last send. Only a reconcile
+// action of class read is run, and nothing is written. A provider that
+// could not answer is said in Error, not returned as one.
+func (w *Worker) AskProvider(ctx context.Context, ref RunRef, step string) (*ProviderAnswer, error) {
 	w.defaults()
+	a := &ProviderAnswer{}
 	p := &plan{c: claim{tenant: ref.TenantID, run: ref.ID, step: step}, mode: modeReconcile}
+	a.p = p
 	var key string
 	err := db.InTenantTx(ctx, w.Store.Pool, []uuid.UUID{ref.TenantID}, func(tx pgx.Tx) error {
-		var status string
-		if err := tx.QueryRow(ctx, `SELECT environment, status FROM runs WHERE id = $1`, ref.ID).Scan(&p.env, &status); err != nil {
+		var wf uuid.UUID
+		var version int
+		var digest []byte
+		if err := tx.QueryRow(ctx, `SELECT environment, status, workflow_id, version, expansion FROM runs WHERE id = $1`, ref.ID).
+			Scan(&p.env, &a.RunStatus, &wf, &version, &digest); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound
 			}
 			return err
-		}
-		if status != "needs_reconciliation" {
-			return fmt.Errorf("run %s is %s, not waiting for reconciliation: %w", ref.ID, status, ErrNotFound)
 		}
 		raw, err := History(ctx, tx, ref.ID)
 		if err != nil {
@@ -78,9 +111,15 @@ func (w *Worker) CheckReconcile(ctx context.Context, ref RunRef, step string) (*
 				if err := json.Unmarshal(e.Payload, &ip); err != nil {
 					return err
 				}
-				key = ip.Key
+				key, a.SentAt = ip.Key, e.RecordedAt
 			}
 		}
+		def, err := w.Store.runDefinition(ctx, tx, wf, version, digest)
+		if err != nil {
+			return err
+		}
+		_, id := history.SplitInstance(step)
+		p.step = def.Step(id)
 		return nil
 	})
 	if err != nil {
@@ -112,11 +151,12 @@ func (w *Worker) CheckReconcile(ctx context.Context, ref RunRef, step string) (*
 	if spec.Idempotency != nil {
 		p.field = spec.Idempotency.Field
 	}
-	rep := &ReconcileReport{Step: step, Connector: conn.Ref(), Action: p.sched.Action, Reconcile: spec.Reconcile}
+	rep := &a.ReconcileReport
+	*rep = ReconcileReport{Step: step, Connector: conn.Ref(), Action: p.sched.Action, Reconcile: spec.Reconcile}
 	creds, err := w.credentials(ctx, p)
 	if err != nil {
 		rep.Error = pii.Redact(p.taint.RedactText(err.Error()))
-		return rep, nil
+		return a, nil
 	}
 	hc, err := w.client(ctx, p, w.CallTimeout)
 	if err != nil {
@@ -125,7 +165,7 @@ func (w *Worker) CheckReconcile(ctx context.Context, ref RunRef, step string) (*
 	input, err := w.reconcileInput(ctx, p, key)
 	if err != nil {
 		rep.Error = pii.Redact(p.taint.RedactText(scrubText(err.Error(), p.scrub)))
-		return rep, nil
+		return a, nil
 	}
 	rctx, cancel := context.WithTimeout(ctx, w.CallTimeout)
 	defer cancel()
@@ -133,13 +173,61 @@ func (w *Worker) CheckReconcile(ctx context.Context, ref RunRef, step string) (*
 		Attempt: p.c.attempt, Secrets: p.scrub, Logger: w.stepLogger(p), HTTP: hc, Rotate: w.rotate(p)})
 	switch {
 	case err == nil:
-		rep.Found, rep.Output = true, MaskPersonal(resp.Output)
+		rep.Found, rep.Output, a.raw = true, MaskPersonal(resp.Output), resp.Output
+		if projected(p) {
+			ev := project(p, completedEvent(p.c, resp.Output, true))
+			if ev.Type != history.StepCompleted {
+				rep.Found, rep.Error = false, "the provider's answer could not be read as this payment"
+				return a, nil
+			}
+			var done history.CompletedPayload
+			if err := json.Unmarshal(ev.Payload, &done); err != nil {
+				return nil, err
+			}
+			a.Payout, _ = done.Output.(map[string]any)
+		}
 	case errors.Is(err, connector.ErrNotFound):
 		rep.Found = false
 	default:
 		rep.Error = pii.Redact(p.taint.RedactText(scrubText(err.Error(), p.scrub)))
 	}
-	return rep, nil
+	return a, nil
+}
+
+// SettleFound settles a parked step with what the provider says of it: the
+// step completes with the provider's record, and all that follows from it
+// is done as if the step had just answered (a payout's money log entry,
+// the wallet paid), which ResolveStep, given an output by hand, cannot do.
+// It is audited in the business's chain, with the note and who settled it.
+func (w *Worker) SettleFound(ctx context.Context, ref RunRef, a *ProviderAnswer, note, by string) error {
+	if a == nil || a.p == nil || !a.Found || a.Error != "" {
+		return errors.New("the provider has not said the step happened")
+	}
+	step := a.Step
+	return db.InTenantTx(ctx, w.Store.Pool, []uuid.UUID{ref.TenantID}, func(tx pgx.Tx) error {
+		attempt, err := unpark(ctx, tx, ref, step, false)
+		if err != nil {
+			return err
+		}
+		if attempt != a.p.c.attempt {
+			return fmt.Errorf("step %q was sent again since the provider was asked: ask again", step)
+		}
+		if err := auditResolve(ctx, tx, ref, step, ResolveCompleted, note, by); err != nil {
+			return err
+		}
+		ev := completedEvent(a.p.c, a.raw, true)
+		return w.recordOutcome(ctx, tx, a.p, &ev)
+	})
+}
+
+// RecordFoundPayoutTx writes the money log entry of a payout the provider
+// now says settled, for one whose run ended before anyone knew. The entry
+// is the one the provider's own event makes, so heard twice it is one.
+func (w *Worker) RecordFoundPayoutTx(ctx context.Context, tx pgx.Tx, a *ProviderAnswer) error {
+	if a == nil || a.p == nil || !a.Found {
+		return nil
+	}
+	return w.recordPayout(ctx, tx, a.p, project(a.p, completedEvent(a.p.c, a.raw, true)))
 }
 
 // MaskPersonal returns a copy of v with the personal values the detectors

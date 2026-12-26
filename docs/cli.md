@@ -30,6 +30,8 @@ Deploy publishes to every environment not gated on another; `promote` carries a 
 
 `taskiem iswallet subscribe|status|unsubscribe [-mode live|test] [ID]` manages the webhook subscription of Taskiem's own iswallet client, for businesses that receive money with Taskiem: `subscribe` makes it and prints its signing secret once, `status` reads its health and iswallet's last delivery to us, `unsubscribe` removes it ([runbook](runbooks/iswallet-platform.md)).
 
+`taskiem payments stuck|check|settle` is for payments out of people's own wallets that nobody knows the end of: `stuck` lists them, `check RUN` asks iswallet and changes nothing, `settle RUN --note WHY` settles one with iswallet's answer and tells the person (audited; [runbook](runbooks/stuck-withdrawals.md)).
+
 ## Local development
 
 `taskiem dev` runs every engine role in one process with the web app (when `web/dist` is built) and watches a directory:

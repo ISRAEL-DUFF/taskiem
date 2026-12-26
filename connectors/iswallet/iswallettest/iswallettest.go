@@ -173,6 +173,8 @@ type Server struct {
 	outflows   map[string]*Outflow
 	transfers  map[string]*Transfer
 	refuseOut  string
+	lose       bool
+	pendingOut bool
 }
 
 // Outflow is one bank payout as the fake keeps it.
@@ -203,6 +205,56 @@ func (s *Server) RefuseNextPayout(code string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refuseOut = code
+}
+
+// LoseNextPayment makes the next payment (a payout, a transfer or a bill)
+// go through, and answers it as a key used already: the caller cannot tell
+// whether it left, and parks it.
+func (s *Server) LoseNextPayment() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lose = true
+}
+
+// PendPayouts makes bank payouts answer pending, until SettleOutflow says
+// how one ended; no event is sent.
+func (s *Server) PendPayouts(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pendingOut = on
+}
+
+// SettleOutflow gives a payout its status (confirmed, failed, unresolved).
+func (s *Server) SettleOutflow(id, status string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if o := s.outflows[id]; o != nil {
+		o.Status = status
+	}
+}
+
+// record is what iswallet keeps of a request under its Idempotency-Key.
+func (s *Server) record(key string) (map[string]any, bool) {
+	if key == "" {
+		return nil, false
+	}
+	if p, ok := s.byKey[key]; ok {
+		return map[string]any{"kind": "bill_payment", "resource_id": p.ID, "status": p.FulfillmentStatus, "terminal": p.FulfillmentStatus != "pending",
+			"wallet_id": p.WalletID, "amount": p.Amount, "currency": "NGN"}, true
+	}
+	for _, o := range s.outflows {
+		if o.key == key {
+			return map[string]any{"kind": "outflow", "resource_id": o.ID, "status": o.Status, "terminal": o.Status == "confirmed" || o.Status == "failed",
+				"wallet_id": o.WalletID, "amount": o.AmountKobo, "currency": "NGN"}, true
+		}
+	}
+	for _, t := range s.transfers {
+		if t.key == key {
+			return map[string]any{"kind": "transfer", "resource_id": t.ID, "status": t.Status, "terminal": true,
+				"wallet_id": t.From, "amount": t.AmountKobo, "currency": "NGN"}, true
+		}
+	}
+	return nil, false
 }
 
 // Outflows are the bank payouts made, oldest first.
@@ -505,6 +557,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Request-ID", reqID)
 	reply := func(code int, v any) {
+		if s.lose && code < 300 && r.Method == http.MethodPost && (path == "/v1/outflows" || path == "/v1/transfers" || path == "/v1/bills/payments") {
+			s.lose = false
+			code, v = http.StatusConflict, map[string]any{"error": map[string]any{"code": "IDEMPOTENCY_KEY_REUSED", "message": "this key was used before", "request_id": reqID}}
+		}
 		w.WriteHeader(code)
 		_ = json.NewEncoder(w).Encode(v)
 	}
@@ -566,13 +622,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(http.StatusOK, s.paymentJSON(p))
 	case r.Method == http.MethodGet && len(seg) == 3 && seg[1] == "requests":
-		p, ok := s.byKey[seg[2]]
+		rec, ok := s.record(seg[2])
 		if !ok {
-			refuse(http.StatusNotFound, "NOT_FOUND", "no request under that key")
+			refuse(http.StatusNotFound, "IDEMPOTENCY_KEY_NOT_FOUND", "no request recorded under this key")
 			return
 		}
-		reply(http.StatusOK, map[string]any{"kind": "bill_payment", "resource_id": p.ID, "status": p.FulfillmentStatus, "terminal": p.FulfillmentStatus != "pending",
-			"wallet_id": p.WalletID, "amount": p.Amount, "currency": "NGN"})
+		reply(http.StatusOK, rec)
 	default:
 		s.serveWallets(r, path, seg, body, reply, refuse)
 	}
@@ -900,6 +955,9 @@ func (s *Server) payout(key string, body map[string]any, reply func(int, any), r
 	s.balances[wallet] = s.balanceLocked(wallet) - amount - s.PayoutFeeKobo
 	o := &Outflow{ID: fmt.Sprintf("out_%04d", len(s.outflows)+1), WalletID: wallet, AmountKobo: amount, FeeKobo: s.PayoutFeeKobo,
 		BankCode: fmt.Sprint(dest["bank_code"]), AccountNumber: fmt.Sprint(dest["account_number"]), Status: "confirmed", key: key}
+	if s.pendingOut {
+		o.Status = "pending"
+	}
 	s.outflows[o.ID] = o
 	reply(http.StatusCreated, o)
 }
