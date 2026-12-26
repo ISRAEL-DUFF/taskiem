@@ -34,6 +34,7 @@ import '../kit/look.dart' show TkButtonRow, TkCallout, TkEyebrow, TkSquare, TkTo
 import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkRoute, TkSection;
 import '../kit/modal.dart' show openOrSay, showTkToast;
 import '../kit/open.dart';
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart' show showTkSheet;
 import '../theme/look.dart';
@@ -322,7 +323,7 @@ class _WalletCardState extends State<WalletCard> {
   }
 
   Future<void> _open() async {
-    final opened = await showTkSheet<bool>(context, (_) => TkOpen(child: OpenWalletSheet(auth: widget.auth)));
+    final opened = await showTkOpenSheet<bool>(context, (_) => OpenWalletSheet(auth: widget.auth));
     if (opened == true && mounted) {
       showTkToast(context, 'Your Taskiem wallet is open');
       widget.onChanged?.call();

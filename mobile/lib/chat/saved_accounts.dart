@@ -911,11 +911,9 @@ class OpenWalletSheet extends StatefulWidget {
   State<OpenWalletSheet> createState() => _OpenWalletSheetState();
 }
 
-class _OpenWalletSheetState extends State<OpenWalletSheet> {
+class _OpenWalletSheetState extends State<OpenWalletSheet> with TkSending {
   final _email = TextEditingController();
   final _bvn = TextEditingController();
-  bool _busy = false;
-  String? _error;
 
   @override
   void dispose() {
@@ -928,18 +926,15 @@ class _OpenWalletSheetState extends State<OpenWalletSheet> {
     final email = _email.text.trim();
     final bvn = _bvn.text.replaceAll(RegExp(r'\D'), '');
     final you = widget.auth.isYou;
-    if (!email.contains('@') || bvn.length != 11) return setState(() => _error = you ? 'Give your email and your 11-digit BVN.' : 'Give your business email and the director’s 11-digit BVN.');
-    setState(() => (_busy = true, _error = null));
-    try {
+    if (!email.contains('@') || bvn.length != 11) return setState(() => error = you ? 'Give your email and your 11-digit BVN.' : 'Give your business email and the director’s 11-digit BVN.');
+    await sending(() async {
       if (you) {
         await widget.auth.api.openYouWallet(body: OpenYouWalletRequest(email: email, bvn: bvn));
       } else {
         await widget.auth.transport.send('POST', '/v1/settings/receive-money', body: {'business_email': email, 'bvn': bvn});
       }
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
-    }
+      return true;
+    });
   }
 
   @override
@@ -950,8 +945,8 @@ class _OpenWalletSheetState extends State<OpenWalletSheet> {
     return TkFormSheet(
       title: you ? 'Open your wallet' : 'Open a Taskiem wallet',
       crumb: you ? 'Wallet' : 'Saved',
-      action: _busy ? 'Opening…' : 'Open my wallet',
-      onAction: _busy ? null : _open,
+      action: busy ? 'Opening…' : 'Open my wallet',
+      onAction: busy ? null : _open,
       children: [
         if (!you)
           TkCallout(
@@ -976,7 +971,7 @@ class _OpenWalletSheetState extends State<OpenWalletSheet> {
                   ),
                 ],
         ),
-        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
+        if (error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: error!, color: look.red),
       ],
     );
   }

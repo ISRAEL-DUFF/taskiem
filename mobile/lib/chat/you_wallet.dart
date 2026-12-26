@@ -37,6 +37,7 @@ import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
@@ -248,7 +249,7 @@ class _YouWalletPageState extends State<_YouWalletPageOpen> {
   }
 
   Future<void> _open(YouWalletView w) async {
-    final opened = await showTkSheet<bool>(context, (_) => TkOpen(child: OpenWalletSheet(auth: _money, why: w.raw.why)));
+    final opened = await showTkOpenSheet<bool>(context, (_) => OpenWalletSheet(auth: _money, why: w.raw.why));
     if (opened == true && mounted) {
       showTkToast(context, 'Your Taskiem wallet is open');
       await _load();
