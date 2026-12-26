@@ -8,6 +8,8 @@ import { parsePayslipCard } from "../lib/payslip";
 import { SaleChatCard } from "./ChatSaleCard";
 import { parseSaleCard } from "../lib/salecard";
 import { useSavedPicks } from "./SavedPicks";
+import { SmartoChatCard, smartoSheetOf, SmartoSheets, type SmartoSheetOf } from "./SmartoCard";
+import { parseSmarto } from "../lib/smarto";
 import { Link, useSearchParams } from "react-router-dom";
 import { TOOLS, type ToolKey } from "../lib/tools";
 import { DiaryLine } from "../kit";
@@ -292,6 +294,8 @@ export function TaskiemPane({
     !!chatTools && (can("storefront.manage") || can("invoice.manage"));
   // Saved things by @name (saved objects S1): Taskiem reads any of them.
   const savedPicks = useSavedPicks("all");
+  // The Smarto sheet open over the chat (SmartoCard.tsx).
+  const [smarto, setSmarto] = useState<SmartoSheetOf>();
   // Save as… on a message (saved objects S1, part 4): in a business, its
   // saved things for whoever may manage them; else one's own.
   const saveAs = useSaveAs({
@@ -396,6 +400,8 @@ export function TaskiemPane({
       savedComplete: savedPicks.complete,
       wantSaved: savedPicks.want,
       saveNamed: (name) => saveAs.named(name),
+      // "/smarto": a row picked is said; New Smarto opens its sheet at once.
+      onSmarto: (words) => (words === "/smarto new" ? setSmarto({ open: "new", title: "" }) : say({ text: words })),
     },
     onSend: (s) => {
       if (!s.file && briefs && asksBriefing(s.text)) showBriefing();
@@ -499,6 +505,15 @@ export function TaskiemPane({
       .catch(setError);
     // The thread's reset is stable.
   }, []);
+  // The newest messages read again, for the cards whose words are filled in
+  // as they are read (a Smarto changed from its sheet).
+  const refresh = () => {
+    savedPicks.reload();
+    void get<{ messages: TaskiemMessage[] }>("/v1/taskiem-chat").then(
+      (out) => setMessages((cur) => mergeTaskiem(cur ?? [], out.messages)),
+      () => undefined,
+    );
+  };
   const loadOlder = async () => {
     const first = messages?.[0];
     if (!first || loadingOlder.current) return;
@@ -600,6 +615,12 @@ export function TaskiemPane({
             out.messages,
           ),
         );
+        // "/smarto new", "edit ade" and "add ade" open their sheet.
+        const opens = out.messages
+          .filter((m) => m.kind === "smarto" && !m.inbound)
+          .map((m) => parseSmarto(m.text))
+          .find((x) => x?.open);
+        if (opens) setSmarto(smartoSheetOf(opens));
       }, false)
       .then((ok) => {
         // The page going away fails the request: that is not a message that
@@ -921,6 +942,16 @@ export function TaskiemPane({
                 </div>
               );
           }
+          // "/smarto": all of them, one, or New Smarto (SmartoCard.tsx).
+          if (m.kind === "smarto") {
+            const card = parseSmarto(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <SmartoChatCard card={card} onSay={(text) => say({ text })} onStart={c.mentions.start} onOpen={setSmarto} />
+                </div>
+              );
+          }
           if (m.kind === "debt_paid") {
             const card = parseDebtPaid(m.text);
             if (card)
@@ -1201,6 +1232,7 @@ export function TaskiemPane({
       )}
       {saveAs.node}
       {sure.node}
+      {smarto && <SmartoSheets sheet={smarto} onSheet={setSmarto} onMade={(name) => (savedPicks.reload(), say({ text: `/smarto ${name}` }))} onChanged={refresh} />}
     </section>
   );
 }

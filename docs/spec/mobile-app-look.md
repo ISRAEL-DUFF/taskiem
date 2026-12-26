@@ -30,9 +30,11 @@ figure, Inter Tight, titles of 30), this section is what is built.
 One accent: the green (pine in the light, lime in the dark). Lime, teal,
 orange, blue and violet are for charts and a status word, not for icons,
 squares or cards. Red is only for danger (a leak, a failure, Delete). The
-two exceptions: the phone networks' marks (`NetworkMark`, "Buying airtime,
-data and bills") and Attach's sheet in a chat, its buttons each in its
-colour (11 December 2026, "Attach's and Send's arcs").
+three exceptions: the phone networks' marks (`NetworkMark`, "Buying airtime,
+data and bills"), Attach's sheet in a chat, its buttons each in its
+colour (11 December 2026, "Attach's and Send's arcs"), and a Smarto's tiles
+(26 December 2026, `TkFactTile`: account sand, phone green, email blue,
+address amber; [Smarto in the chat](saved-smart-objects.md) §16).
 
 **Type**: Inter only (Inter Tight is gone).
 
@@ -1041,6 +1043,7 @@ businesses with several"). `chat/order_places.dart`:
 | `showTkToast`, `showTkTip` | The notice and the tip over a button (`lib/kit/notice.dart`): the dark pill above ("The notice and the tip") |
 | `showTkArcMenu` | A round button's menu as round buttons in an arc (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu") and the Orders tab's + ("New order") |
 | `showTkGridSheet` | A sheet of round buttons from the bottom, four to a row, no title, each in its colour (`TkGridItem`, `TkGridColour`; `lib/kit/grid_sheet.dart`): a chat's Attach ("Attach's and Send's arcs") |
+| `TkFactTile`, `TkTileGrid`, `TkDoRow` | What is known of someone, as coloured tiles two across, dashed with Add when not known, and up to four filled buttons with their words under them (`lib/kit/tiles.dart`): a Smarto's card and New Smarto only |
 
 ## Motion
 

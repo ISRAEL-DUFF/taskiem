@@ -19,6 +19,11 @@ export interface Suggestion {
     | "purchase"
     | "customer"
     | "saved"
+    /** What "/smarto" offers (saved-smart-objects §16, lib/smarto.ts): a
+     * Smarto, all of them, New Smarto. Picked, its `body` is said. */
+    | "smarto"
+    | "smarto-list"
+    | "smarto-new"
     /** Save "mum"…: a name nothing has yet, to save as (saved objects S1). */
     | "save-new";
   /** The link (a business) or the seller's item id. */
@@ -99,6 +104,8 @@ export interface MentionQuery {
   /** "/": what is being picked; none for "/mum", which looks for a saved
    * thing by its name (saved objects §15 1). */
   kind?: RefKind;
+  /** "/smarto" and what follows it, as the whole message (Taskiem's chat). */
+  smarto?: boolean;
 }
 
 const REF_STATUS: Record<string, string> = {
