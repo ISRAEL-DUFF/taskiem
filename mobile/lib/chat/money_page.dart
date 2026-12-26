@@ -23,7 +23,7 @@ import '../app/lock.dart' show stepOut;
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/filters.dart' show TkChoiceChips;
-import '../kit/forms.dart' show TkSwitchRow, errorWords, nairaKobo;
+import '../kit/forms.dart' show TkSwitch, TkSwitchRow, errorWords, nairaKobo;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart';
@@ -38,7 +38,8 @@ import '../kit/open_pages.dart' show TkSoftCta;
 import '../kit/open_pay.dart' show TkTaskRing;
 import '../kit/open_school.dart' show TkPageFigure;
 import '../kit/open_stock.dart' show TkDashedBox, TkTwoFields;
-import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox;
+import '../kit/motion.dart' show tkStill;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox, TkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -431,10 +432,9 @@ class _MoneyState extends State<_Money> with Polling {
 
   void _exports() {
     final p = _period;
-    showTkModal<void>(
+    showTkOpenSheet<void>(
       context,
-      title: 'Download ${periodWords(p)}',
-      builder: (_) => _Exports(reveals: _page.auth.can('pii.reveal'), export: (kind, reveal) => _export(kind, p, reveal)),
+      (_) => _Exports(when: periodWords(p), reveals: _page.auth.can('pii.reveal'), export: (kind, reveal) => _export(kind, p, reveal)),
     );
   }
 
@@ -835,7 +835,10 @@ class _MoneyState extends State<_Money> with Polling {
 /// The CSV files of a period, in a modal: each shared through the phone's
 /// share sheet.
 class _Exports extends StatefulWidget {
-  const _Exports({required this.reveals, required this.export});
+  const _Exports({required this.when, required this.reveals, required this.export});
+
+  /// The period, under the title.
+  final String when;
   final bool reveals;
   final Future<void> Function(String kind, bool reveal) export;
 
@@ -850,33 +853,57 @@ class _ExportsState extends State<_Exports> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('A CSV file for your accountant or a spreadsheet: share it, or keep it in your files.', style: tkHint(t)),
-        const SizedBox(height: 8),
-        for (final (kind, label, help) in moneyExports)
-          TkListRow(
-            title: _getting == kind ? 'Getting it…' : label,
-            sub: help,
-            icon: 'file',
-            semanticsLabel: 'Download ${label.toLowerCase()}',
-            onTap: _getting != null
-                ? null
-                : () async {
-                    setState(() => _getting = kind);
-                    await widget.export(kind, _reveal);
-                    if (mounted) setState(() => _getting = null);
-                  },
+    final look = TkLook.of(context);
+    return TkSheet(
+      title: 'Download',
+      sub: widget.when,
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 18 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Text('A CSV file for your accountant or a spreadsheet: share it, or keep it in your files.', style: tkText(size: 15, lineHeight: 1.45, color: t.muted)),
           ),
-        if (widget.reveals)
-          TkChoiceRow(
-            control: TkCheckbox(checked: _reveal),
-            label: Text('Invoices with customers’ names (the access is recorded)', style: tkText(size: 15, color: t.text)),
-            onTap: () => setState(() => _reveal = !_reveal),
+          TkPanel(
+            inset: 56,
+            children: [
+              for (final (kind, label, help) in moneyExports)
+                TkListRow(
+                  title: _getting == kind ? 'Getting it…' : label,
+                  sub: help,
+                  subLines: 3,
+                  icon: switch (kind) { 'invoices' => 'b-receipt', 'journal' => 'b-table', _ => 'b-money' },
+                  trailing: AnimatedOpacity(
+                    duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 160),
+                    opacity: _getting == null ? 1 : 0.4,
+                    child: TkIcon('b-download', size: 22, stroke: 1.8, color: look.accent),
+                  ),
+                  chevron: false,
+                  semanticsLabel: 'Download ${label.toLowerCase()}, $help',
+                  onTap: _getting != null
+                      ? null
+                      : () async {
+                          setState(() => _getting = kind);
+                          await widget.export(kind, _reveal);
+                          if (mounted) setState(() => _getting = null);
+                        },
+                ),
+              if (widget.reveals)
+                TkListRow(
+                  title: 'Customers’ names in Invoices',
+                  titleLines: 2,
+                  sub: 'The access is recorded',
+                  icon: 'b-people',
+                  merge: false,
+                  trailing: TkSwitch(label: 'Customers’ names in Invoices. The access is recorded', on: _reveal, onChanged: (v) => setState(() => _reveal = v)),
+                  chevron: false,
+                ),
+            ],
           ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -14,6 +14,7 @@ import 'package:taskiem/chat/thread.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 const _kola = '69e1c5b4-3a47-49b6-827a-f0d24955eee6';
@@ -82,6 +83,7 @@ void main() {
     // Block is under ⋯.
     await t.tap(find.bySemanticsLabel("More for Kola's Bakery"));
     await t.pumpAndSettle();
+    await looks(t, 'link-block');
     await t.tap(find.text("Block Kola's Bakery"));
     await t.pumpAndSettle();
     expect(find.text("Block Kola's Bakery?"), findsOneWidget);
@@ -140,6 +142,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Request link with Lagos Grains Depot'));
     await t.pumpAndSettle();
     expect(find.text('Ask Lagos Grains Depot to link'), findsOneWidget);
+    await looks(t, 'link-ask');
     await t.tap(find.bySemanticsLabel('They buy from us'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Send request'));

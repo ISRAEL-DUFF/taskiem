@@ -18,6 +18,7 @@ import 'package:taskiem/chat/menu.dart' show SelectionBar;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 const _link = '3af349e2-b776-4306-bdb8-10df59687c55';
@@ -220,15 +221,18 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Received'), findsOneWidget);
     expect(find.text('Read by you'), findsOneWidget);
+    await looks(t, 'message-info');
     await t.tap(find.bySemanticsLabel('Close'));
     await t.pumpAndSettle();
     await hold(t);
     await chooseHeld(t, 'Forward');
     await t.pumpAndSettle();
     expect(find.text('Forward to'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Bayo Rice Mills'));
-    await t.pump();
-    await t.tap(find.bySemanticsLabel('Forward'));
+    expect(find.text('Choose up to 5 chats'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel(RegExp('^Bayo Rice Mills')));
+    await t.pumpAndSettle();
+    await looks(t, 'forward-business');
+    await t.tap(find.bySemanticsLabel('Send').last);
     await settle(t);
     expect(calls.single.$2, '/v1/link-chats/$_link/forward');
     expect((calls.single.$3 as Map)['message'], _first);

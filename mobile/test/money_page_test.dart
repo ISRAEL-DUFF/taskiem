@@ -290,6 +290,11 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Download as a spreadsheet'));
     await t.pumpAndSettle();
+    final size = t.view.physicalSize;
+    t.view.physicalSize = const Size(390, 844);
+    await looks(t, 'money-download');
+    t.view.physicalSize = size;
+    await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel(RegExp('^Download money log')));
     await settle(t);
     expect(shared.single, 'log-2026-11-09-to-2026-11-12.csv text/csv date,amount\n');

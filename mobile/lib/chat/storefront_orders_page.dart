@@ -39,7 +39,8 @@ import 'trade_orders_page.dart' show TradeOrdersPage, openTradeOrder;
 import 'words.dart' show CardTone, Tone, naira;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
-import '../kit/open_money.dart' show TkGoes, showTkOpenSheet;
+import '../kit/open_money.dart' show TkGoes, TkWrong, showTkOpenSheet;
+import '../kit/open_settings.dart' show TkEndWords;
 import '../theme/look.dart';
 import 'pages_page.dart' show PlacedPages;
 import 'groups.dart' show askSure, pickOneOf;
@@ -1691,7 +1692,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
   }
 
   Future<void> _choose() async {
-    final id = await showTkModal<String>(context, title: 'Choose the rider', builder: (_) => _ChooseRider(auth: widget.auth));
+    final id = await showTkOpenSheet<String>(context, (_) => _ChooseRider(auth: widget.auth, reference: _ref));
     if (id != null) await _offer(id);
   }
 
@@ -1877,8 +1878,9 @@ class OrderDeliveryState extends State<OrderDelivery> {
 
 /// ChooseRider: the current riders, free first; pops the rider chosen.
 class _ChooseRider extends StatefulWidget {
-  const _ChooseRider({required this.auth});
+  const _ChooseRider({required this.auth, required this.reference});
   final Auth auth;
+  final String reference;
 
   @override
   State<_ChooseRider> createState() => _ChooseRiderState();
@@ -1906,44 +1908,49 @@ class _ChooseRiderState extends State<_ChooseRider> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final riders = _riders;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_error != null) TkErrorBox(_error!),
-        if (riders == null && _error == null) Text('Loading your riders…', style: tkHint(t)),
-        if (riders != null && riders.isEmpty) ...[
-          Text('No riders yet. Add the people who deliver your orders.', style: tkHint(t)),
-          Align(alignment: Alignment.centerLeft, child: TkLink(label: 'Riders', onTap: () => openRiders(context, widget.auth))),
-        ],
-        if (riders != null)
-          for (final r in riders)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: MergeSemantics(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(_str(r['name']), style: tkText(size: 15, weight: 600, color: t.text)),
-                          Text(((r['zones'] as List?) ?? const []).whereType<String>().join(', ').ifEmptyAll, style: tkHint(t)),
-                        ],
-                      ),
-                    ),
-                  ),
-                  TkSmallButton(label: 'Offer', semantics: 'Offer to ${r['name']}', onPressed: () => Navigator.of(context).pop(_str(r['id']))),
-                ],
-              ),
+    return TkSheet(
+      title: 'Choose the rider',
+      crumb: 'Order ${widget.reference}',
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 18 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          if (_error case final e?) TkWrong(e),
+          if (riders == null && _error == null) const TkLoading(rows: 2, label: 'Loading your riders…'),
+          if (riders != null && riders.isEmpty)
+            TkEmpty(
+              mark: 'b-bike',
+              ring: true,
+              title: 'No riders yet',
+              line: 'Add the people who deliver your orders.',
+              action: TkInWords(label: 'Riders', size: 16, onTap: () => openRiders(context, widget.auth)),
             ),
-        const SizedBox(height: 4),
-        Align(alignment: Alignment.centerLeft, child: TkButton(label: 'Cancel', onPressed: () => Navigator.of(context).pop())),
-      ],
+          if (riders != null && riders.isNotEmpty)
+            TkPanel(
+              inset: 66,
+              children: [
+                for (final r in riders)
+                  TkListRow(
+                    title: _str(r['name']),
+                    titleLines: 2,
+                    letters: _str(r['name']),
+                    sub: _zones(r),
+                    subLines: 2,
+                    chevron: false,
+                    trailing: TkEndWords('Offer', ink: TkLook.of(context).accent),
+                    semanticsLabel: 'Offer to ${r['name']}, ${_zones(r)}',
+                    onTap: () => Navigator.of(context).pop(_str(r['id'])),
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
+
+  static String _zones(Map<String, dynamic> r) => ((r['zones'] as List?) ?? const []).whereType<String>().join(', ').ifEmptyAll;
 }
 
 extension on String {

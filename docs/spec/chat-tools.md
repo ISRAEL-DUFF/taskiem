@@ -428,14 +428,14 @@ match the words join the picker's Businesses group after the linked ones,
 three at most, each "Not linked · Yaba" (or "you asked to link", "asked you
 to link"; linked and blocked ones are not offered there). Picking one tags
 nothing: the words stay as typed and its Explore card opens in a sheet over
-the chat, its logo, name, line and area, its photos with their captions and
-dots, and what it says about itself, with **Connect** (`POST /v1/links`, both
+the chat (a slip of paper on the phone), its logo, name, line and area, its
+photos with their captions, and what it says about itself, with **Connect** (`POST /v1/links`, both
 ways, as Explore). Connect says "Asked Kola's Bakery to link" and the card
 says Requested, with **Withdraw**; nothing is shared until they accept. A
 business that asked us is answered on its card (**Accept**, **Not now**), in
 the sheet and in Explore; once linked, **Message** opens its conversation.
 The picker's row follows what was done in the sheet. Someone who may not link
-sees the card with "Not linked" and "An owner or admin can connect." Asking,
+sees the card with "Not linked with you" and "An owner or admin can connect." Asking,
 taking an ask back and each answer are diary lines ("Asked Kola's Bakery to
 link", "Linked with Kola's Bakery"), named as the link list names the
 business. The

@@ -17,6 +17,7 @@ import '../kit/kit.dart';
 import '../kit/list.dart' show TkPill;
 import '../kit/mobile.dart' show TkChips;
 import '../kit/modal.dart';
+import '../kit/paper_sheet.dart' show TkPaperChoice, showTkPaperPick;
 import '../kit/polling.dart';
 import '../kit/tap_area.dart';
 import '../theme/theme.dart';
@@ -205,6 +206,10 @@ String lineNote(Map<String, dynamic> l) {
 
 /// customerorders.ts orderSource: the card's kicker.
 String orderSource(Map<String, dynamic> d) => d['by_reader'] == true ? 'Order from their message' : 'Order';
+
+/// What the business sells, and its pickup places, as a pick's lines.
+List<TkPaperChoice> _itemChoices(List<Map<String, dynamic>> items) => [for (final it in items) (id: _str(it['id']), name: _str(it['name']), sub: '', price: it['price_kobo'] == null ? '' : naira(_int(it['price_kobo'])))];
+List<TkPaperChoice> _shopChoices(List<Map<String, dynamic>> shops) => [for (final p in shops) (id: _str(p['id']), name: _str(p['name']), sub: _str(p['address']).trim(), price: '')];
 
 /// The orders of one customer's conversation, followed as the thread is.
 class CustomerOrders extends StatefulWidget {
@@ -537,11 +542,7 @@ class _OrderCardState extends State<_OrderCard> {
   Future<void> _confirm(String getBy, List<Map<String, dynamic>> shops) async {
     var shop = _str(_d['pickup_place_id']);
     if (getBy == 'pickup' && shops.length > 1 && shop.isEmpty) {
-      final pick = await showTkModalChoices(
-        context,
-        title: 'Where will they pick it up?',
-        choices: [for (final p in shops) (_str(p['id']), _str(p['address']).trim().isEmpty ? _str(p['name']) : '${_str(p['name'])} · ${_str(p['address']).trim()}')],
-      );
+      final pick = await showTkPaperPick(context, title: 'Where will they pick it up?', over: orderSource(_d), choices: _shopChoices(shops));
       if (pick == null || !mounted) return;
       shop = pick;
     }
@@ -647,14 +648,7 @@ class _OrderCardState extends State<_OrderCard> {
                           onPressed: busy
                               ? null
                               : () async {
-                                  final pick = await showTkModalChoices(
-                                    context,
-                                    title: 'Add an item',
-                                    choices: [
-                                      for (final it in items)
-                                        (_str(it['id']), '${_str(it['name'])}${it['price_kobo'] != null ? ' · ${naira(_int(it['price_kobo']))}' : ''}'),
-                                    ],
-                                  );
+                                  final pick = await showTkPaperPick(context, title: 'Add an item', over: orderSource(d), choices: _itemChoices(items));
                                   if (pick != null) await _change({'op': 'add', 'item_id': pick, 'quantity': 1});
                                 },
                         ),
@@ -687,12 +681,7 @@ class _OrderCardState extends State<_OrderCard> {
                         onPressed: busy
                             ? null
                             : () async {
-                                final pick = await showTkModalChoices(
-                                  context,
-                                  title: 'Pick up from',
-                                  value: _str(d['pickup_place_id']),
-                                  choices: [for (final p in shops) (_str(p['id']), _str(p['address']).trim().isEmpty ? _str(p['name']) : '${_str(p['name'])} · ${_str(p['address']).trim()}')],
-                                );
+                                final pick = await showTkPaperPick(context, title: 'Pick up from', over: orderSource(d), value: _str(d['pickup_place_id']), choices: _shopChoices(shops));
                                 if (pick == null) return;
                                 await _change({'op': 'details', 'pickup_place_id': pick});
                               },
@@ -713,11 +702,12 @@ class _OrderCardState extends State<_OrderCard> {
                           onPressed: busy
                               ? null
                               : () async {
-                                  final pick = await showTkModalChoices(
+                                  final pick = await showTkPaperPick(
                                     context,
                                     title: 'Delivery area',
+                                    over: orderSource(d),
                                     value: _str(d['zone']),
-                                    choices: [for (final z in zones) (_str(z['name']), '${_str(z['name'])} · ${naira(_int(z['fee_kobo']))}')],
+                                    choices: [for (final z in zones) (id: _str(z['name']), name: _str(z['name']), sub: '', price: naira(_int(z['fee_kobo'])))],
                                   );
                                   if (pick == null) return;
                                   final z = zones.where((x) => x['name'] == pick).firstOrNull;
@@ -1028,11 +1018,7 @@ class _LineRowState extends State<_LineRow> {
                     onPressed: busy
                         ? null
                         : () async {
-                            final pick = await showTkModalChoices(
-                              context,
-                              title: 'The item for “${_str(l['said'])}”',
-                              choices: [for (final it in widget.items) (_str(it['id']), _str(it['name']))],
-                            );
+                            final pick = await showTkPaperPick(context, title: 'Which item is it?', over: 'They wrote “${_str(l['said'])}”', choices: _itemChoices(widget.items));
                             if (pick != null) await widget.change({'op': 'choose', 'line': i, 'item_id': pick});
                           },
                   ),

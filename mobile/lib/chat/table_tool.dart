@@ -22,7 +22,7 @@ import '../kit/kit.dart';
 import '../kit/look.dart' show TkFace;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkPill, TkRow, TkSearchBox;
 import '../kit/mobile.dart';
-import '../kit/modal.dart' show showTkModalChoices, showTkToast;
+import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
 import '../kit/open_chats.dart' show TkMiddleSheet;
 import '../kit/open_money.dart';
@@ -370,9 +370,7 @@ class _TableRowsState extends State<TableRows> {
         for (final c in cols)
           if (textCols.contains(c['name'])) (_str(c['name']), named(c)),
       ];
-      final pick = widget.cards
-          ? await showTkPick(context, title: 'Search in', value: _in, choices: [for (final (v, w) in choices) (v, w, '')])
-          : await showTkModalChoices(context, title: 'Search in', value: _in, choices: choices);
+      final pick = await showTkPick(context, title: 'Search in', value: _in, choices: [for (final (v, w) in choices) (v, w, '')]);
       if (pick != null && pick != _in && mounted) {
         setState(() => (_in = pick, _cursors = []));
         unawaited(_load());
@@ -385,9 +383,7 @@ class _TableRowsState extends State<TableRows> {
         ('', 'Newest first'),
         for (final c in cols) ...[('${c['name']}:up', '${named(c)}, low to high'), ('${c['name']}:down', '${named(c)}, high to low')],
       ];
-      final pick = widget.cards
-          ? await showTkPick(context, title: 'Sort', value: value, choices: [for (final (v, w) in choices) (v, w, '')])
-          : await showTkModalChoices(context, title: 'Sort', value: value, choices: choices);
+      final pick = await showTkPick(context, title: 'Sort', value: value, choices: [for (final (v, w) in choices) (v, w, '')]);
       if (pick == null || !mounted) return;
       final i = pick.lastIndexOf(':');
       setState(() => (_sort = pick.isEmpty ? null : (column: pick.substring(0, i), desc: pick.substring(i + 1) == 'down'), _cursors = []));

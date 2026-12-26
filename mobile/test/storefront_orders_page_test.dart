@@ -265,7 +265,8 @@ void main() {
     // Free first; those not working now left out.
     expect(t.getTopLeft(find.text('Bayo').last).dy, lessThan(t.getTopLeft(find.text('Tunde')).dy));
     expect(find.text('Gone'), findsNothing);
-    await t.tap(find.bySemanticsLabel('Offer to Tunde'));
+    await looks(t, 'choose-rider');
+    await t.tap(find.bySemanticsLabel(RegExp('^Offer to Tunde, ')));
     await settle(t);
     expect(r.sent.single, 'POST /v1/storefront/orders/OR-5K2Q/offer {"rider_id":"R2"}');
     r.sent.clear();
@@ -1253,6 +1254,13 @@ void main() {
     expect(find.text('About this page'), findsOneWidget);
     expect(find.text('Invoice this order'), findsNothing);
     expect(find.text('Sales to Ngozi'), findsNothing);
+    await t.tap(find.text('About this page'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('You accept or decline each one'), findsOneWidget);
+    await looks(t, 'about-page');
+    await t.tap(find.bySemanticsLabel('Close').last);
+    await t.pumpAndSettle();
+    expect(find.textContaining('You accept or decline each one'), findsNothing);
   });
 }
 

@@ -9,7 +9,6 @@
 
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:share_plus/share_plus.dart';
@@ -29,9 +28,11 @@ import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine;
 import '../kit/open_money.dart' show TkGoes, showTkOpenSheet, tkOnLine;
 import '../kit/open_settings.dart' show TkMiddleWords;
 import '../kit/modal.dart';
+import '../kit/motion.dart' show tkStill;
+import '../kit/paper_sheet.dart' show TkPaperSheet, TkPaperStrip;
+import '../kit/slip.dart' show TkSlipAnswers, slipAnswer;
 import '../kit/round_actions.dart';
-import '../kit/sheet.dart' show TkCta, TkKitField;
-import '../kit/tap_area.dart';
+import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'biz_page.dart';
@@ -1098,155 +1099,10 @@ class _ExploreState extends State<_Explore> {
   }
 }
 
-/// A business's card (over the page, from Find a business or an "@"):
-/// the panel, 24 px corners, a hairline round it (calm: no shadow).
-class _Frame extends StatelessWidget {
-  const _Frame({required this.child, this.label});
-  final Widget child;
-  final String? label;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
-    return Semantics(
-      container: true,
-      label: label,
-      explicitChildNodes: true,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(24), border: Border.all(color: look.line)),
-        child: child,
-      ),
-    );
-  }
-}
-
-/// `.tk-x-connect`: the pine pill (soft for Message), 30 px as drawn.
-class _Pill extends StatelessWidget {
-  const _Pill({required this.label, this.onTap, this.soft = false, this.semantics});
-  final String label;
-  final VoidCallback? onTap;
-  final bool soft;
-  final String? semantics;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final (bg, ink) = soft ? (t.tkSoft, dark ? t.text : t.brand) : (dark ? t.brandDark : t.brand, dark ? t.brandDarkText : t.tkOnPine);
-    return TapArea(child: Semantics(
-      button: true,
-      label: semantics ?? label,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: TkPress(
-        onTap: onTap,
-        scale: 0.96,
-        child: Container(
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-          child: Text(label, style: tkText(size: 13, weight: 700, lineHeight: 1.2, color: ink)),
-        ),
-      ),
-    ));
-  }
-}
-
 /// What a business found offers, from our link with it (Explore.tsx
 /// Card's action): Connect, Requested with Withdraw, Message, or Accept
 /// with Not now; for one who may not link, the state in words.
 Widget? exploreAction(
-  BuildContext context,
-  ExploreCard c, {
-  required String? offer,
-  required bool manage,
-  required bool busy,
-  required bool canWithdraw,
-  required VoidCallback onConnect,
-  required VoidCallback onMessage,
-  VoidCallback? onWithdraw,
-  ValueChanged<String>? onAnswer,
-}) {
-  // On Find a business the words themselves; the card over a chat keeps
-  // its pills.
-  if (TkOpen.on(context)) return _wordsAction(context, c, offer: offer, manage: manage, busy: busy, canWithdraw: canWithdraw, onConnect: onConnect, onMessage: onMessage, onWithdraw: onWithdraw, onAnswer: onAnswer);
-  final t = TkTheme.tokens(context);
-  final pill = CardPillWords;
-  Widget? act;
-  switch (offer) {
-    case 'connect':
-      act = manage
-          ? _Pill(label: 'Connect', semantics: 'Connect with ${c.name}', onTap: busy ? null : onConnect)
-          : pill('Not linked', lime: false, t: t);
-    case 'requested':
-      act = Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          pill('Requested', lime: true, t: t),
-          if (manage && canWithdraw) ...[
-            const SizedBox(height: 2),
-            TapArea(child: Semantics(
-              container: true,
-              button: true,
-              label: 'Withdraw request to ${c.name}',
-              onTap: busy || onWithdraw == null ? null : onWithdraw,
-              excludeSemantics: true,
-              child: GestureDetector(
-                onTap: busy || onWithdraw == null ? null : onWithdraw,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 24),
-                  child: Center(
-                    child: Text(
-                      'Withdraw',
-                      style: tkText(size: 12, weight: 500, color: t.muted),
-                    ),
-                  ),
-                ),
-              ),
-            )),
-          ],
-        ],
-      );
-    case 'message':
-      act = _Pill(label: 'Message', semantics: 'Message ${c.name}', soft: true, onTap: onMessage);
-    case 'asked':
-      act = manage && onAnswer != null
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _Pill(label: 'Accept', semantics: "Accept ${c.name}'s request to link", onTap: busy ? null : () => onAnswer('accept')),
-                const SizedBox(height: 2),
-                TapArea(child: Semantics(
-                  container: true,
-                  button: true,
-                  label: 'Not now: say no to ${c.name}',
-                  onTap: busy ? null : () => onAnswer('decline'),
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    onTap: busy ? null : () => onAnswer('decline'),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 24),
-                      child: Center(
-                        child: Text(
-                          'Not now',
-                          style: tkText(size: 12, weight: 500, color: t.muted),
-                        ),
-                      ),
-                    ),
-                  ),
-                )),
-              ],
-            )
-          : pill('Asked you', lime: true, t: t);
-  }
-  return act;
-}
-
-Widget? _wordsAction(
   BuildContext context,
   ExploreCard c, {
   required String? offer,
@@ -1273,301 +1129,6 @@ Widget? _wordsAction(
         : state('Asked you'),
     _ => null,
   };
-}
-
-/// Explore.tsx Card.
-class _Card extends StatelessWidget {
-  const _Card({
-    required this.card,
-    required this.offer,
-    required this.manage,
-    required this.busy,
-    required this.pictures,
-    required this.canWithdraw,
-    required this.onConnect,
-    required this.onMessage,
-    this.categories = const [],
-    this.onWithdraw,
-    this.onAnswer,
-  });
-  final ExploreCard card;
-  final String? offer;
-  final bool manage;
-  final bool busy;
-  final _Pictures pictures;
-
-  /// Its categories' names, under its line.
-  final List<String> categories;
-
-
-  final bool canWithdraw;
-  final VoidCallback onConnect;
-  final VoidCallback onMessage;
-  final VoidCallback? onWithdraw;
-  final ValueChanged<String>? onAnswer;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final c = card;
-    final line = exploreLine(c);
-    final popular = popularLine(c);
-    final act = exploreAction(context, c, offer: offer, manage: manage, busy: busy, canWithdraw: canWithdraw, onConnect: onConnect, onWithdraw: onWithdraw, onMessage: onMessage, onAnswer: onAnswer);
-    return _Frame(
-      label: c.name,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // `.explore-head { padding: 4px 4px 12px; gap: 12px }`; the
-          // Featured card's, under its cover, as drawn.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-            child: Row(
-              children: [
-                // As drawn: how many it is linked with, a badge on its logo.
-                Semantics(
-                  label: popular,
-                  child: SizedBox(
-                    width: 52,
-                    height: 52,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        ListenableBuilder(
-                          listenable: pictures,
-                          builder: (context, _) => ChatAvatar(name: c.name, logo: c.logo ? pictures.of(_logo(c)) : null, size: 48, letterSize: 16),
-                        ),
-                        if ((c.links ?? 0) >= 3)
-                          Positioned(
-                            right: -2,
-                            bottom: 0,
-                            child: ExcludeSemantics(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                decoration: BoxDecoration(
-                                  color: t.brand,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: TkLook.of(context).card, width: 2),
-                                ),
-                                child: Text('${c.links}+', style: tkText(size: 10, weight: 700, color: TkLook.of(context).lime)),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(c.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 15.5, weight: 700, lineHeight: 1.25, color: t.text)),
-                      if (line.isNotEmpty)
-                        Text(line, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 12.5, lineHeight: 1.3, color: t.muted)),
-                      if (categories.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Wrap(
-                            spacing: 4,
-                            runSpacing: 4,
-                            children: [
-                              for (final k in categories)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                                  child: Text(k, style: tkText(size: 11, weight: 600, color: t.muted)),
-                                ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (act != null) ...[const SizedBox(width: 12), act],
-              ],
-            ),
-          ),
-          if (c.photos > 0) _Carousel(card: c, pictures: pictures),
-          if ((c.about ?? '').isNotEmpty)
-            Padding(
-              // `.explore-about { margin: 6px 4px 4px; line-height: 1.5 }`, four lines at most.
-              padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
-              child: Text(
-                c.about!,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: tkText(size: 14, lineHeight: 1.5, color: cssMix(t.text, t.muted, 0.82)),
-              ),
-            ),
-          if (!manage && (offer == 'connect' || offer == 'asked'))
-            Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 2), child: Text('An owner or admin can connect.', style: tkHint(t))),
-          if (offer == 'asked' && manage)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 2),
-              child: Text('${c.name} asked to link with you. Accept to message, share price lists and order.', style: tkHint(t)),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// kit.css `.tk-pill` (lime for Requested and Asked you).
-// ignore: non_constant_identifier_names
-Widget CardPillWords(String word, {required bool lime, required TkTokens t}) => Container(
-  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-  decoration: BoxDecoration(color: lime ? t.brandDark : t.tkSoft, borderRadius: BorderRadius.circular(999)),
-  child: Text(word, maxLines: 1, style: tkText(size: 12, weight: 700, color: lime ? t.brandDarkText : t.text)),
-);
-
-/// Explore.tsx Carousel: the photos in a row that swipes, 210 px tall,
-/// each with its words on it, and dots under them.
-class _Carousel extends StatefulWidget {
-  const _Carousel({required this.card, required this.pictures});
-  final ExploreCard card;
-  final _Pictures pictures;
-
-  @override
-  State<_Carousel> createState() => _CarouselState();
-}
-
-class _CarouselState extends State<_Carousel> {
-  final _pages = PageController();
-  int _at = 0;
-
-  @override
-  void dispose() {
-    _pages.dispose();
-    super.dispose();
-  }
-
-  void _go(int n) {
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (still) {
-      _pages.jumpToPage(n);
-    } else {
-      _pages.animateToPage(n, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final c = widget.card;
-    final count = c.photos;
-    return Semantics(
-      container: true,
-      label: 'Photos of ${c.name}',
-      explicitChildNodes: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: SizedBox(
-              height: 210,
-              child: PageView.builder(
-                controller: _pages,
-                itemCount: count,
-                onPageChanged: (n) {
-                  setState(() => _at = n);
-                },
-                itemBuilder: (context, n) {
-                  final path = _photo(c, n);
-                  final caption = n < c.captions.length ? c.captions[n] : '';
-                  return Semantics(
-                    image: true,
-                    label: caption.isNotEmpty ? caption : 'Photo ${n + 1} of ${c.name}',
-                    child: ListenableBuilder(
-                      listenable: widget.pictures,
-                      builder: (context, _) {
-                        final bytes = widget.pictures.of(path);
-                        return Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ColoredBox(
-                              color: t.tkTile,
-                              child: widget.pictures.bad(path) ? Center(child: Opacity(opacity: 0.55, child: TkIcon('image', size: 56, color: t.muted))) : null,
-                            ),
-                            if (bytes != null) Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true),
-                            if (caption.isNotEmpty)
-                              Positioned(
-                                left: 12,
-                                bottom: 12,
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.6),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: BackdropFilter(
-                                      filter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                        color: t.tkPhotoChip,
-                                        child: Text(
-                                          caption,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          softWrap: false,
-                                          style: tkText(size: 13, weight: 600, color: t.tkPhotoInk),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-          if (count > 1)
-            Padding(
-              // `.carousel-dots { padding-top: 6px; gap: 2px }`, each 24 px.
-              padding: const EdgeInsets.only(top: 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var n = 0; n < count; n++) ...[
-                    if (n > 0) const SizedBox(width: 2),
-                    TapArea(child: Semantics(
-                      button: true,
-                      selected: n == _at,
-                      label: 'Show photo ${n + 1} of $count',
-                      onTap: () => _go(n),
-                      excludeSemantics: true,
-                      child: GestureDetector(
-                        onTap: () => _go(n),
-                        child: SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: Center(
-                            child: AnimatedContainer(
-                              duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? Duration.zero : const Duration(milliseconds: 300),
-                              width: n == _at ? 22 : 7,
-                              height: 7,
-                              decoration: BoxDecoration(
-                                color: n == _at ? (dark ? t.brandDark : t.brand) : t.borderStrong,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    )),
-                  ],
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }
 
 /// What Find a business does once a business's page closes on a linked
@@ -1901,7 +1462,7 @@ extension on String {
 /// Explore card (with Connect, Withdraw, or Accept); its conversation by
 /// [onOpen] once linked.
 Future<void> showExploreCard(BuildContext context, ChatsData chats, ExploreCard card, {ValueChanged<LinkConversation>? onOpen}) =>
-    showTkModal<void>(context, title: card.name, builder: (_) => _OneCard(chats: chats, card: card, onOpen: onOpen));
+    showTkSheet<void>(context, (_) => TkAppLook(child: TkOpen(child: _OneCard(chats: chats, card: card, onOpen: onOpen))));
 
 class _OneCard extends StatefulWidget {
   const _OneCard({required this.chats, required this.card, this.onOpen});
@@ -1945,64 +1506,191 @@ class _OneCardState extends State<_OneCard> {
     if (mounted) setState(() => _busy = false);
   }
 
+  void _connect() => _run(() async {
+    final out = await d.auth.transport.send('POST', '/v1/links', body: {'business': c.business, 'role': 'both'});
+    _asked = out is Map && out['link'] is Map ? BusinessLink.fromJson((out['link'] as Map).cast<String, dynamic>()) : null;
+    _state = 'requested';
+    unawaited(d.load());
+    return 'Asked ${c.name} to link';
+  });
+
+  void _withdraw(BusinessLink l) => _run(() async {
+    await d.auth.transport.send('POST', '/v1/links/${Uri.encodeComponent(l.id)}/cancel', body: const {});
+    _asked = null;
+    _state = 'none';
+    unawaited(d.load());
+    return 'Request withdrawn';
+  });
+
+  void _answer(BusinessLink l, String a) => _run(() async {
+    final why = await d.answer(l, a);
+    if (why != null) throw ApiError(0, {'error': why});
+    _state = a == 'accept' ? 'active' : 'none';
+    return a == 'accept' ? 'Linked with ${c.name}' : 'Request declined';
+  });
+
+  Future<void> _message() async {
+    LinkConversation? find() => d.conversations.where((x) => x.business == c.business).firstOrNull;
+    var conv = find();
+    if (conv == null) {
+      await d.load();
+      conv = find();
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    if (conv != null) widget.onOpen?.call(conv);
+  }
+
+  /// What is torn off under it: its answers in words, or how it stands for
+  /// one who may not link.
+  Widget? _strip(BuildContext context, String? offer, BusinessLink? pending, BusinessLink? incoming) {
+    const size = 16.5;
+    final state = tkText(size: size, weight: 550, color: TkTheme.tokens(context).muted);
+    VoidCallback? unless(VoidCallback go) => _busy ? null : go;
+    return switch (offer) {
+      'connect' => d.manage ? TkSlipAnswers([slipAnswer('Connect', unless(_connect), said: 'Connect with ${c.name}')], size: size) : null,
+      'requested' => TkSlipAnswers([
+        if (d.manage && pending != null) slipAnswer('Withdraw', unless(() => _withdraw(pending)), said: 'Withdraw request to ${c.name}', quiet: true),
+      ], lead: Text('Requested', style: state), size: size),
+      'message' => TkSlipAnswers([slipAnswer('Message', _message, said: 'Message ${c.name}')], size: size),
+      'asked' when d.manage && incoming != null => TkSlipAnswers([
+        slipAnswer('Not now', unless(() => _answer(incoming, 'decline')), said: 'Not now: say no to ${c.name}', quiet: true),
+        slipAnswer('Accept', unless(() => _answer(incoming, 'accept')), said: "Accept ${c.name}'s request to link"),
+      ], size: size),
+      _ => null,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([d, _pictures]),
+    builder: (context, _) {
+      final t = TkTheme.tokens(context);
+      final offer = cardOffer(_state);
+      final pending = _asked ?? d.links.where((l) => l.business == c.business && l.state == 'requested' && l.askedByUs).firstOrNull;
+      final incoming = d.links.where((l) => l.business == c.business && l.state == 'asked_us').firstOrNull;
+      final strip = _strip(context, offer, pending, incoming);
+      final line = exploreLine(c);
+      final sells = [for (final k in c.categories ?? const <String>[]) exploreCategoryNames[k] ?? k].join(', ');
+      final popular = popularLine(c);
+      final quiet = tkText(size: 15, lineHeight: 1.45, color: t.muted);
+      final why = switch (offer) {
+        'connect' || 'asked' when !d.manage => 'An owner or admin can connect.',
+        'asked' => 'Accept to message, share price lists and order.',
+        _ => '',
+      };
+      return TkPaperSheet(
+        title: c.name,
+        over: switch (offer) {
+          'requested' => 'Waiting for their answer',
+          'asked' => 'They asked to link with you',
+          'message' => 'Linked with you',
+          _ => 'Not linked with you',
+        },
+        strips: [
+          // The answer given, the next comes up in its place.
+          if (strip != null)
+            TkPaperStrip(
+              answers: true,
+              child: tkStill(context) ? strip : AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: KeyedSubtree(key: ValueKey(offer), child: strip)),
+            ),
+        ],
+        children: [
+          Row(
+            children: [
+              ChatAvatar(name: c.name, logo: c.logo ? _pictures.of(_logo(c)) : null, size: 52, letterSize: 17),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (line.isNotEmpty) Text(line, style: tkText(size: 16, weight: 500, lineHeight: 1.4, color: t.text)),
+                    if (sells.isNotEmpty) Text(sells, style: quiet),
+                    if (popular != null) Text(popular, style: quiet),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (c.photos > 0) Padding(padding: const EdgeInsets.only(top: 14), child: _PaperPhotos(card: c, pictures: _pictures)),
+          if ((c.about ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(c.about!, style: tkText(size: 15.5, lineHeight: 1.45, color: t.text))),
+          if (why.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(why, style: quiet)),
+          if (_error case final e?) Padding(padding: const EdgeInsets.only(top: 12), child: Semantics(liveRegion: true, child: Text(e, style: tkText(size: 14.5, weight: 600, lineHeight: 1.4, color: t.danger)))),
+          const SizedBox(height: 4),
+        ],
+      );
+    },
+  );
+}
+
+/// Its photos in a row to swipe, the next one showing at the edge, each with
+/// its words on it.
+class _PaperPhotos extends StatelessWidget {
+  const _PaperPhotos({required this.card, required this.pictures});
+  final ExploreCard card;
+  final _Pictures pictures;
+
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: d,
-      builder: (context, _) {
-        final pending = _asked ?? d.links.where((l) => l.business == c.business && l.state == 'requested' && l.askedByUs).firstOrNull;
-        final incoming = d.links.where((l) => l.business == c.business && l.state == 'asked_us').firstOrNull;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Card(
-              card: c,
-              categories: [for (final k in c.categories ?? const <String>[]) exploreCategoryNames[k] ?? k],
-              offer: cardOffer(_state),
-              manage: d.manage,
-              busy: _busy,
-              pictures: _pictures,
-              canWithdraw: pending != null,
-              onConnect: () => _run(() async {
-                final out = await d.auth.transport.send('POST', '/v1/links', body: {'business': c.business, 'role': 'both'});
-                _asked = out is Map && out['link'] is Map ? BusinessLink.fromJson((out['link'] as Map).cast<String, dynamic>()) : null;
-                _state = 'requested';
-                unawaited(d.load());
-                return 'Asked ${c.name} to link';
-              }),
-              onWithdraw: pending == null
-                  ? null
-                  : () => _run(() async {
-                      await d.auth.transport.send('POST', '/v1/links/${Uri.encodeComponent(pending.id)}/cancel', body: const {});
-                      _asked = null;
-                      _state = 'none';
-                      unawaited(d.load());
-                      return 'Request withdrawn';
-                    }),
-              onMessage: () async {
-                var conv = d.conversations.where((x) => x.business == c.business).firstOrNull;
-                if (conv == null) {
-                  await d.load();
-                  conv = d.conversations.where((x) => x.business == c.business).firstOrNull;
-                }
-                if (!context.mounted) return;
-                Navigator.of(context).pop();
-                if (conv != null) widget.onOpen?.call(conv);
-              },
-              onAnswer: incoming == null
-                  ? null
-                  : (a) => _run(() async {
-                      final why = await d.answer(incoming, a);
-                      if (why != null) throw ApiError(0, {'error': why});
-                      _state = a == 'accept' ? 'active' : 'none';
-                      return a == 'accept' ? 'Linked with ${c.name}' : 'Request declined';
-                    }),
-            ),
-            if (_error != null) TkErrorBox(_error!),
-          ],
-        );
-      },
+    final t = TkTheme.tokens(context);
+    final c = card;
+    return Semantics(
+      container: true,
+      label: 'Photos of ${c.name}',
+      explicitChildNodes: true,
+      child: SizedBox(
+        height: 150,
+        child: LayoutBuilder(
+          builder: (context, box) => ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: c.photos,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, n) {
+              final path = _photo(c, n);
+              final bytes = pictures.of(path);
+              final caption = n < c.captions.length ? c.captions[n] : '';
+              return Semantics(
+                image: true,
+                label: caption.isNotEmpty ? caption : 'Photo ${n + 1} of ${c.name}',
+                excludeSemantics: true,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(
+                    // One alone fills the slip.
+                    width: c.photos == 1 ? box.maxWidth : 206,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ColoredBox(color: t.tkTile, child: pictures.bad(path) ? Center(child: TkIcon('b-image', size: 34, color: t.muted)) : null),
+                        if (bytes != null) Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true),
+                        if (caption.isNotEmpty)
+                          Positioned(
+                            left: 8,
+                            right: 8,
+                            bottom: 8,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: ColoredBox(
+                                  color: t.tkPhotoChip,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    child: Text(caption, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 600, color: t.tkPhotoInk)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }

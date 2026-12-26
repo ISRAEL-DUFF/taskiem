@@ -8,11 +8,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../theme/look.dart' show TkPaperLook;
 import '../theme/theme.dart';
 import 'icon.dart' show TkIcon;
-import 'kit.dart' show TkOnPaper, TkPress;
+import 'kit.dart' show TkAppLook, TkOnPaper, TkPress;
 import 'motion.dart';
-import 'sheet.dart' show tkSheetFrame;
+import 'open.dart' show TkOpen;
+import 'sheet.dart' show showTkSheet, tkSheetFrame;
 import 'slip.dart';
 import 'tap_area.dart';
 
@@ -186,4 +188,86 @@ class TkPaperStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(padding: answers ? const EdgeInsets.fromLTRB(20, 5, 20, 5) : const EdgeInsets.fromLTRB(20, 13, 20, 13), child: child);
+}
+
+/// One of a few on a paper sheet: [name], what it comes to at the end of its
+/// dots ([price], none when empty), a line under it ([sub]).
+typedef TkPaperChoice = ({String id, String name, String sub, String price});
+
+/// Asks which of [choices] over the chat, on paper, as a menu's lines: the one
+/// [value] ticked. Its id, or null when put away.
+Future<String?> showTkPaperPick(BuildContext context, {required String title, String over = '', required List<TkPaperChoice> choices, String? value}) => showTkSheet<String>(
+  context,
+  (_) => TkAppLook(
+    child: TkOpen(
+      child: Builder(
+        builder: (context) {
+          final ticked = value != null && choices.any((c) => c.id == value);
+          return TkPaperSheet(
+            title: title,
+            over: over,
+            strips: const [],
+            children: [
+              for (final (i, c) in choices.indexed) ...[
+                if (i > 0) const TkSlipRule(),
+                TkPaperPickRow(c, on: ticked ? c.id == value : null, onTap: () => Navigator.of(context).pop(c.id)),
+              ],
+              const SizedBox(height: 4),
+            ],
+          );
+        },
+      ),
+    ),
+  ),
+);
+
+/// A line of [showTkPaperPick]. [on] is null when none of them is chosen yet:
+/// no room is kept for a tick.
+class TkPaperPickRow extends StatelessWidget {
+  const TkPaperPickRow(this.choice, {super.key, this.on, required this.onTap});
+  final TkPaperChoice choice;
+  final bool? on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final c = choice;
+    final name = TextSpan(text: c.name, style: tkText(size: 16.5, weight: 560, lineHeight: 1.35, color: t.text));
+    return Semantics(
+      container: true,
+      button: true,
+      selected: on,
+      label: [c.name, c.price, c.sub].where((s) => s.isNotEmpty).join(', '),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        scale: 0.98,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (c.price.isEmpty) Text.rich(name) else TkSlipDots(name, TextSpan(text: c.price, style: tkText(size: 16.5, weight: 650, lineHeight: 1.35, color: t.text))),
+                    if (c.sub.isNotEmpty) Text(c.sub, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+                  ],
+                ),
+              ),
+              if (on case final on?)
+                SizedBox(
+                  width: 34,
+                  child: Align(alignment: Alignment.centerRight, child: on ? TkIn.pop(child: TkIcon('b-check', size: 22, stroke: 2.4, color: TkPaperLook.of(context).good)) : null),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

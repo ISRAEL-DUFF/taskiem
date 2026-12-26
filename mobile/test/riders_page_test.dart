@@ -251,7 +251,8 @@ void main() {
     await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
     await t.pumpAndSettle();
-    expect(find.text('Confirm: Musa’s bank account'), findsOneWidget);
+    expect(find.text('Confirm it is you'), findsOneWidget);
+    expect(find.text('Musa’s bank account'), findsWidgets, reason: 'what is being changed, over it');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Code from your authenticator')), matching: find.byType(EditableText)), '123456');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Confirm'));

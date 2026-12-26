@@ -84,8 +84,12 @@ business, and since 25 December the last pages too (the way in, the lock,
 switching, search, the sales desk, paying several people and by voice, ordering
 and booking from a chat, a business's page in Explore, Leaks, Cash and expenses,
 the statement, Fees, matching, the Orders list and its sheets, and the sheets
-opened from a chat). Not moved over yet: the small pop-ups on `showTkModal` and
-`showTkModalChoices` (`kit/modal.dart`), which the founder has not seen drawn. **So a new page or sheet is built in it.** What stays as it
+opened from a chat), and since 26 December the small pop-ups (message info,
+forwarding, blocking, asking to link, confirming a change, downloads, a page's
+help, sorting, choosing a rider, the order card's choices, a business not linked).
+Still on `showTkModal` (`kit/modal.dart`): Linked businesses, How orders are
+offered, and a delivery that needs its photo. Not moved over yet: the order card
+itself (`customer_orders.dart`) and the Asks to link page. **So a new page or sheet is built in it.** What stays as it
 was, on purpose: what is drawn inside a conversation (its cards,
 the Tools tray, the tables tool in it), Linked businesses
 (`links_screen.dart`), the deliveries pages (`deliveries_tab.dart`), a shop with
@@ -139,7 +143,9 @@ kit part changed must be looked at in both.
 | Words someone said (a voice note's) under what it became | `TkListRow(sub: '“…”', subFade: true)`: one line that fades at its end, never "…", whole on the row's own page; the time at the row's end with `trailing: TkRowEnd(time, under:, action:)` (who said it when not the person, "Said 4 times", or the tap's action in the accent). As the Voice page (`voice/voice_list.dart`) |
 | A list of many of the business's things to find, switch or pick (its products) | As Products (`chat/products_page.dart`): `TkPageScreen(under:)` with `TkSearchBox` and `TkChips` (a Category chip opening `pickOneOf`), the rows in their categories as `TkSection`s with counts, a photo in `leading:` (`ProductPhoto`), 60 drawn then Show more; a switch on each row saved at once with Undo in the toast; a pick opening its sheet with the figure now (`PriceSheet`). A menu row about them opens this page (`openActionInApp`, which also opens Record a sale, the handover and any `Page` the app has), never a form of chips or a link in words |
 | One order, item, rider or booking to act on (Refund an order, Correct a count, Give to a rider, Cancel a booking) | As Refund an order (`chat/order_pickers.dart`): the list to pick from (`TkPageScreen(under: TkSearchBox)`, faces, the money at the end), then a `TkFormSheet` that shows the thing picked (who, the figure now with `tkFigure`, what it holds) and one button saying what it does ("Refund ₦12,500 to Chidi", "Change to 44 cartons"; `danger: true` for Cancel). Opened from the menus by `openActionInApp`; never the generic `ActionFormSheet` with a row of chips |
-| Choosing several from a list (riders, chats to send to) | A round tick at each row's end (`TkRoundTick(on)`, as WhatsApp's), never `TkCheckbox` or `TkRadio`; chats to send to: `ChatPickView` (`chat/chat_pick.dart`) |
+| Choosing several from a list (riders, chats to send to) | A round tick at each row's end (`TkRoundTick(on)`, as WhatsApp's), never `TkCheckbox` or `TkRadio`; chats to send to: `ChatPickView` (`chat/chat_pick.dart`; `hint:`, `face:` for a business's logo, `wrong:` over Send, `busy:`) |
+| Picking one thing on a chat's card (an item, an area, a shop) | `showTkPaperPick(context, title:, over:, choices:, value:)` (`kit/paper_sheet.dart`): a slip, each name and its price on dots, the chosen one ticked |
+| What a page is for, from its ⋯ | `TkPageScreen`'s own "About this page" (`showAboutPage`, `kit/page.dart`) |
 | A link | `TkLink(label:, bold: true)` |
 | A note, a warning, a locked thing | `TkCallout(leading:, title:, sub:, color:)` |
 | Filters | `TkChips` (`off:` for ones that cannot be chosen) for a few short ones; a long list (categories) is `TkFilterBar` + `pickFilters` (`kit/filters.dart`): several at once, chips with ✕, Clear |

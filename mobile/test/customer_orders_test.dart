@@ -14,6 +14,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
+import 'looks.dart';
 import 'support.dart';
 
 Map<String, dynamic> _draft({String status = 'open', int questions = 1, bool ready = false, Map<String, dynamic> more = const {}}) => {
@@ -159,7 +160,14 @@ void main() {
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"choose","line":1,"item_id":"ch"}');
     await t.tap(find.bySemanticsLabel('The item for “small chops”'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Small chops'));
+    expect(find.text('Which item is it?'), findsOneWidget);
+    expect(find.text('They wrote “small chops”'), findsOneWidget);
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, 'order-pick-item');
+    t.view.physicalSize = const Size(390, 2400);
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Small chops, ₦3,000'));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"choose","line":2,"item_id":"sc"}');
     await t.enterText(find.descendant(of: find.bySemanticsLabel('How many moi moi'), matching: find.byType(EditableText)), '3');
@@ -176,7 +184,7 @@ void main() {
     // Where it goes, and how they pay.
     await t.tap(find.bySemanticsLabel('Delivery area: none picked'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Lekki · ₦2,500'));
+    await t.tap(find.bySemanticsLabel('Lekki, ₦2,500'));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"details","zone":"Lekki","delivery_kobo":250000}');
     await t.ensureVisible(find.text('They pay when it arrives'));
@@ -257,7 +265,7 @@ void main() {
     await t.ensureVisible(find.bySemanticsLabel('Pick up from: none picked'));
     await t.tap(find.bySemanticsLabel('Pick up from: none picked'));
     await settle(t);
-    await t.tap(find.text('Lekki shop · 4 Admiralty Way'));
+    await t.tap(find.bySemanticsLabel('Lekki shop, 4 Admiralty Way'));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"details","pickup_place_id":"p1"}');
     // None on the order (the stand-in kept none): Confirm asks which first.
@@ -265,7 +273,12 @@ void main() {
     await settle(t);
     expect(find.text('Where will they pick it up?'), findsOneWidget);
     expect(sent.where((x) => x.contains('/confirm')), isEmpty);
-    await t.tap(find.text('Ikeja branch · 12 Allen Avenue'));
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, 'order-pick-shop');
+    t.view.physicalSize = const Size(390, 2400);
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Ikeja branch, 12 Allen Avenue'));
     await settle(t);
     expect(sent.last, 'POST /v1/order-drafts/OD1/confirm {"version":3,"pickup_place_id":"p2"}');
     await t.pump(const Duration(seconds: 5));
@@ -330,7 +343,7 @@ void main() {
     await t.pump();
     await t.tap(find.bySemanticsLabel('Delivery area: none picked'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Lekki · ₦2,500'));
+    await t.tap(find.bySemanticsLabel('Lekki, ₦2,500'));
     await settle(t);
     expect(find.text('9 Broad Street'), findsOneWidget, reason: 'typed, not saved: kept');
     expect(find.text('2500'), findsOneWidget, reason: 'the fee saved: shown');
@@ -397,6 +410,17 @@ void main() {
     h.dispose();
   });
 
+  testWidgets('Delivery area: the one on the order ticked', (t) async {
+    await open(t, [_draft(more: {'zone': 'Yaba'})]);
+    await t.tap(find.bySemanticsLabel('Delivery area: Yaba'));
+    await t.pumpAndSettle();
+    expect(t.getSemantics(find.bySemanticsLabel('Yaba, ₦1,000')).flagsCollection.isSelected.toString(), 'Tristate.isTrue');
+    expect(t.getSemantics(find.bySemanticsLabel('Lekki, ₦2,500')).flagsCollection.isSelected.toString(), 'Tristate.isFalse');
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, 'order-pick-area');
+  });
+
   testWidgets('a price given, an item added, dropped', (t) async {
     final sent = await open(t, [
       _draft(more: {
@@ -413,7 +437,7 @@ void main() {
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"price","line":0,"price_kobo":250000}');
     await t.tap(find.bySemanticsLabel('Add an item'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Small chops · ₦3,000'));
+    await t.tap(find.bySemanticsLabel('Small chops, ₦3,000'));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"add","item_id":"sc","quantity":1}');
     await t.tap(find.bySemanticsLabel('Drop'));

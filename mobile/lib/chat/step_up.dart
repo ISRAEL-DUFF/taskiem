@@ -12,11 +12,10 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/passkey.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart';
-import '../kit/modal.dart';
-import '../kit/sheet.dart' show TkKitField;
+import '../kit/open_money.dart' show TkCtaWords, TkWrong, showTkOpenSheet;
+import '../kit/sheet.dart' show TkCta, TkSheet;
+import '../screens/sign_in.dart' show CodeBoxes;
 import '../theme/theme.dart';
-import 'approve.dart' show TkTextBox;
 
 /// [send] with no proof; asked to confirm, with the passkey (given [auth])
 /// or a code, then sent again. Closing the passkey's sheet or the code's
@@ -48,18 +47,17 @@ Future<T> withStepUp<T>(BuildContext context, String title, Future<T> Function(M
       });
     }
     if (!context.mounted) rethrow;
-    final out = await showTkModal<({T value})>(
-      context,
-      title: 'Confirm: $title',
-      builder: (_) => _StepUp<T>(send: send),
-    );
+    final out = await showTkOpenSheet<({T value})>(context, (_) => _StepUp<T>(what: title, send: send));
     if (out == null) throw ApiError(400, {'error': 'Not confirmed: nothing was changed.'});
     return out.value;
   }
 }
 
 class _StepUp<T> extends StatefulWidget {
-  const _StepUp({required this.send});
+  const _StepUp({required this.what, required this.send});
+
+  /// What is being changed ("Your bank account"), over the title.
+  final String what;
   final Future<T> Function(Map<String, Object> proof) send;
 
   @override
@@ -72,56 +70,48 @@ class _StepUpState<T> extends State<_StepUp<T>> {
   String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    _code.addListener(() => setState(() {}));
-  }
-
-  @override
   void dispose() {
     _code.dispose();
     super.dispose();
   }
 
+  Future<void> _confirm() async {
+    if (_busy || _code.text.length != 6) return;
+    setState(() => (_busy = true, _error = null));
+    try {
+      final v = await widget.send({'totp': _code.text});
+      if (mounted) Navigator.of(context).pop((value: v));
+    } on Object catch (e) {
+      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final code = _code.text.replaceAll(RegExp(r'\D'), '');
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Confirm it is you. The confirmation is good for this change only.', style: tkText(size: 15, color: t.text)),
-        const SizedBox(height: 10),
-        TkKitField(
-          label: 'Code from your authenticator app',
-          child: TkTextBox(controller: _code, digits: 6),
-        ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            TkButton(
-              label: 'Confirm',
-              primary: true,
-              enabled: !_busy && code.length == 6,
-              onPressed: () async {
-                setState(() => (_busy = true, _error = null));
-                try {
-                  final v = await widget.send({'totp': code});
-                  if (context.mounted) Navigator.of(context).pop((value: v));
-                } on Object catch (e) {
-                  if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-                }
-              },
-            ),
-            TkButton(label: 'Cancel', onPressed: () => Navigator.of(context).pop()),
-          ],
-        ),
-      ],
+    const asked = 'Code from your authenticator app';
+    return TkSheet(
+      title: 'Confirm it is you',
+      crumb: widget.what,
+      fit: true,
+      bareFooter: true,
+      footer: TkCtaWords(
+        cta: TkCta(label: _busy ? 'Confirming…' : 'Confirm', onTap: _busy || _code.text.length != 6 ? null : _confirm),
+        label: 'Cancel',
+        onTap: _busy ? null : () => Navigator.of(context).pop(),
+      ),
+      body: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
+        children: [
+          Text('The confirmation is good for this change only.', style: tkText(size: 15, lineHeight: 1.45, color: t.muted)),
+          const SizedBox(height: 22),
+          ExcludeSemantics(child: Text(asked, style: tkText(size: 15, weight: 550, lineHeight: 1.4, color: t.text))),
+          const SizedBox(height: 6),
+          CodeBoxes(controller: _code, lined: true, wrong: _error != null, hint: asked, onChanged: (_) => setState(() => _error = null), onSubmitted: (_) => _confirm()),
+          if (_error case final e?) Padding(padding: const EdgeInsets.only(top: 12), child: TkWrong(e)),
+        ],
+      ),
     );
   }
 }
-

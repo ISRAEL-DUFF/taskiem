@@ -68,9 +68,10 @@ riders, and the sheets opened from a chat; and for the bottom bar under every
 tab. **What stays as it is, on purpose**: what is drawn inside a conversation
 (its cards, a tool's answer, the tools panel's tiles), Linked businesses, the
 deliveries pages, a shop with its photos and an item's page, and the camera that
-scans a code. **Not moved over yet**: the small pop-ups on `showTkModal` (a
-message's info, forwarding to a linked business, choosing a rider on Deliveries,
-confirming a change, downloads of Money, a page's help). Nothing new should be
+scans a code. **The small pop-ups** (26 December 2026) are "Small pop-ups"
+below; the few still on `showTkModal` are Linked businesses', How orders are
+offered, and a delivery that needs its photo. **Not moved over yet**: the order
+card in a customer's chat and the Asks to link page. Nothing new should be
 built in the calm look below.
 
 **How it is built.** `TkOpen` (`mobile/lib/kit/open.dart`) above a screen
@@ -1520,6 +1521,33 @@ in, a business's replies to its customers among them.
   comes up in its place: the amount, the rest on dotted lines, why it asks,
   **Change** and **Yes, run it**. With large text or on a short phone the
   switch and the reasons scroll with the rest, so the answers stay in sight.
+
+## Small pop-ups
+
+Built as drawn, 26 December 2026. Over a page, a sheet (`TkSheet`); over a
+chat's card, a slip of paper (`TkPaperSheet`).
+
+- **Message info.** The message itself on the chat's wallpaper, when it was
+  sent or received, who read it and when, then each reaction with who gave it.
+- **Forward to** (a linked business's chat): as sending anywhere, with search,
+  round ticks, five at most, the message's words over **Send**; a refusal is
+  said there and the page stays open.
+- **Block**, under a request's ⋯: their face and how you trade over it, in red.
+- **Ask to link.** How you trade as three rows with rings; Not now in words.
+- **Confirm it is you.** What is being changed over the title, the six digits
+  on lines, a wrong code said in red until it is typed again.
+- **Download** (Money). The period under the title, one row for each file, and
+  customers' names in Invoices as a switch, off at first.
+- **About this page.** The page's name over it, its words, nothing else.
+- **Sort, Search in** (tables). One row each, the one in use ticked.
+- **Choose the rider.** Their face and areas, **Offer** in words; none yet
+  says so and leads to Riders.
+- **The order card's choices** (which item, add an item, delivery area, pick up
+  from). A slip, each name and its price on dots, the chosen one ticked.
+- **A business not linked**, from "@": a slip that says how you stand (Not
+  linked with you, Waiting for their answer, They asked to link with you,
+  Linked with you), their line, photos and words, and the answers torn off
+  under it; what is pressed changes the slip in place.
 
 ## Motion
 

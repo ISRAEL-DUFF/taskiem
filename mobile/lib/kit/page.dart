@@ -14,8 +14,9 @@ import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'mobile.dart' show TkEnter, TkHeadButton, tkWordsWide;
-import 'modal.dart' show showTkModal;
 import 'open.dart';
+import 'open_money.dart' show showTkOpenSheet;
+import 'sheet.dart' show TkSheet;
 
 /// A page as a screen, in the app's own look (mobile.dart): the head
 /// (Back, the title, its buttons; on a tab the title large), and its parts
@@ -167,11 +168,7 @@ class TkPageScreen extends StatelessWidget {
                             if (description != null)
                               (
                                 'About this page',
-                                () => showTkModal<void>(
-                                  context,
-                                  title: title,
-                                  builder: (context) => Text(description!, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
-                                ),
+                                () => showAboutPage(context, title, description!),
                               ),
                           ]));
                         },
@@ -369,3 +366,19 @@ class _OpenTitle extends StatelessWidget {
     );
   }
 }
+
+/// What a page is for, from its ⋯ (About this page): the page's name over the
+/// title, the words under it.
+Future<void> showAboutPage(BuildContext context, String page, String words) => showTkOpenSheet<void>(
+  context,
+  (context) => TkSheet(
+    title: 'About this page',
+    crumb: page,
+    fit: true,
+    body: ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.fromLTRB(20, 2, 20, 30 + MediaQuery.paddingOf(context).bottom),
+      children: [Text(words, style: tkText(size: 16, lineHeight: 1.5, color: TkTheme.tokens(context).text))],
+    ),
+  ),
+);

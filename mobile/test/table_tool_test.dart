@@ -274,6 +274,7 @@ void main() {
     final sent = await open(t, (c) => TablePage(auth: c.auth, table: _table));
     await t.tap(find.bySemanticsLabel('Sort: Newest first'));
     await t.pumpAndSettle();
+    await looks(t, 'table-sort');
     await t.tap(find.text('Balance, high to low'));
     await t.pumpAndSettle();
     await settle(t);

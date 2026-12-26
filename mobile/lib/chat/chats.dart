@@ -16,13 +16,17 @@ import '../app/auth.dart';
 import '../app/prefs.dart';
 import '../app/sound.dart';
 import '../app/store.dart';
-import '../kit/look.dart' show tkFaceTint;
+import '../kit/look.dart' show TkFace, tkFaceTint;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
 import 'groups.dart' show askSure;
 import '../kit/open.dart' show TkOpen;
-import '../kit/mobile.dart' show TkChips, TkCoveredBuilder, TkHeadButton, TkPanel, TkRoute;
+import '../kit/open_money.dart' show TkCtaWords, TkWrong, showTkOpenSheet;
+import '../kit/open_saved.dart' show showTkActs;
+import '../kit/open_settings.dart' show TkPickRow;
+import '../kit/sheet.dart' show TkCta, TkSheet;
+import '../kit/mobile.dart' show TkChips, TkCoveredBuilder, TkHeadButton, TkPanel, TkRoute, tkInitials;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -623,11 +627,7 @@ class _ChatsScreenState extends State<_Chats> {
 
   /// RequestSheet: how we trade with them, then Send request.
   Future<void> _ask({required String title, required String hint, required Map<String, dynamic> to, required String done}) async {
-    final sent = await showTkModal<bool>(
-      context,
-      title: title,
-      builder: (context) => _RequestForm(data: _w.data, hint: hint, to: to),
-    );
+    final sent = await showTkOpenSheet<bool>(context, (_) => _RequestForm(data: _w.data, title: title, hint: hint, to: to));
     if (sent != true || !mounted) return;
     showTkToast(context, done);
     _q.clear();
@@ -1610,7 +1610,13 @@ class _Asked extends StatelessWidget {
 extension on _Asked {
   /// ⋯ on a request: Block, after yes.
   Future<void> _more(BuildContext context, BusinessLink l) async {
-    final pick = await showTkModalChoices(context, title: l.name, choices: [('block', 'Block ${l.name}')]);
+    final pick = await showTkActs(
+      context,
+      title: l.name,
+      sub: roleLine(l.role),
+      lead: TkFace(tkInitials(l.name), size: 48, name: l.name),
+      rows: [(key: 'block', words: 'Block ${l.name}', sub: 'Their requests will not reach you, and they are not told', icon: 'b-x-ring', danger: true)],
+    );
     if (pick != 'block' || !context.mounted) return;
     final yes = await askSure(
       context,
@@ -2028,8 +2034,9 @@ class _CustomersFound extends StatelessWidget {
 /// Links.tsx RequestSheet's form: what the request means, how we trade
 /// with them, Send request or Not now; closes with true once sent.
 class _RequestForm extends StatefulWidget {
-  const _RequestForm({required this.data, required this.hint, required this.to});
+  const _RequestForm({required this.data, required this.title, required this.hint, required this.to});
   final ChatsData data;
+  final String title;
   final String hint;
   final Map<String, dynamic> to;
 
@@ -2062,64 +2069,40 @@ class _RequestFormState extends State<_RequestForm> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(widget.hint, style: tkHint(t)),
-        const SizedBox(height: 12),
-        Semantics(
-          container: true,
-          label: 'How do you trade with them?',
-          explicitChildNodes: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('How do you trade with them?', style: tkText(size: 13, weight: 600, color: t.text)),
-              const SizedBox(height: 6),
-              for (final (role, label) in roleChoices)
-                Semantics(
-                  inMutuallyExclusiveGroup: true,
-                  checked: _role == role,
-                  label: label,
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _role = role),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 16,
-                            height: 16,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: _role == role ? t.primary : t.borderStrong, width: _role == role ? 5 : 1),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(label, style: tkText(size: 14, color: t.text)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+    return TkSheet(
+      title: widget.title,
+      fit: true,
+      bareFooter: true,
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_error case final e?) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(e)),
+          TkCtaWords(
+            cta: TkCta(label: _busy ? 'Sending…' : 'Send request', onTap: _busy ? null : _send),
+            label: 'Not now',
+            onTap: _busy ? null : () => Navigator.of(context).pop(false),
           ),
-        ),
-        if (_error != null) ...[const SizedBox(height: 8), TkErrorBox(_error!)],
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            TkPlainButton(label: 'Send request', primary: true, onTap: _busy ? null : _send),
-            TkPlainButton(label: 'Not now', onTap: () => Navigator.of(context).pop(false)),
-          ],
-        ),
-      ],
+        ],
+      ),
+      body: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 18),
+            child: Text(widget.hint, style: tkText(size: 15, lineHeight: 1.45, color: t.muted)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
+            child: Semantics(header: true, child: Text('How do you trade with them?', style: tkText(size: 16.5, weight: 600, lineHeight: 1.35, color: t.text))),
+          ),
+          TkPanel(
+            inset: 12,
+            children: [for (final (role, label) in roleChoices) TkPickRow(title: label, on: _role == role, ring: true, onTap: () => setState(() => _role = role))],
+          ),
+        ],
+      ),
     );
   }
 }

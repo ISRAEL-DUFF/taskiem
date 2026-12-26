@@ -275,8 +275,11 @@ void main() {
     await t.tap(kola);
     await t.pumpAndSettle();
     expect(t.widget<EditableText>(find.byType(EditableText)).controller.text, 'Ask @ko', reason: 'the words stay as typed');
+    expect(find.text('Not linked with you'), findsOneWidget);
     await t.tap(find.bySemanticsLabel("Connect with Kola's Bakery"));
     await settle(t);
+    await t.pumpAndSettle();
+    expect(find.text('Waiting for their answer'), findsOneWidget, reason: 'the slip says so in place');
     expect(asked.where((a) => a.$1 == 'POST' && a.$2 == '/v1/links').single.$3, {'business': 'kola-1', 'role': 'both'});
     expect(find.text("Asked Kola's Bakery to link"), findsOneWidget);
     await t.pump(const Duration(seconds: 5));

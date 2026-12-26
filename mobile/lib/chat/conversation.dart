@@ -22,8 +22,10 @@ import '../kit/kit.dart';
 import '../kit/modal.dart';
 import '../kit/slip.dart' show TkSlipClip, TkSlipFrame;
 import 'groups.dart' show askSure;
-import '../kit/mobile.dart' show afterSlideIn, tkInitials;
+import '../kit/mobile.dart' show TkListRow, TkPanel, TkSection, afterSlideIn, tkInitials;
 import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_settings.dart' show TkEndWords;
+import 'chat_pick.dart' show ChatPickView, openChatPick;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart';
@@ -1826,149 +1828,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   /// Conversation.tsx InfoSheet: when it was sent and read, who reacted.
-  Future<void> _info(LinkMessage m) {
-    final other = _d.conv.name;
-    final now = _d.chats.now();
-    return showTkModal<void>(
-      context,
-      title: 'Message info',
-      builder: (context) {
-        final t = TkTheme.tokens(context);
-        String when(DateTime? d) => d == null ? 'Not yet' : whenWords(d, now);
-        Widget row(String k, String v) => Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 120,
-                child: Text(k, style: tkText(size: 14, color: t.muted)),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Text(v, style: tkText(size: 14, weight: 600, color: t.text)),
-              ),
-            ],
-          ),
-        );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('“${m.kind == 'card' && m.card != null ? cardLine(m.card!, m.mine, other) : previewLine(m, other)}”', style: tkHint(t)),
-            const SizedBox(height: 8),
-            row(m.mine ? 'Sent' : 'Received', whenWords(m.createdAt, now)),
-            row(m.mine ? 'Read by $other' : 'Read by you', when(m.readAt)),
-            const SizedBox(height: 8),
-            if (m.reactions?.isNotEmpty ?? false) ...[
-              Text('Reactions', style: tkText(size: 15, weight: 600, color: t.text)),
-              const SizedBox(height: 4),
-              for (final r in m.reactions!)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(reactionWords(r), style: tkText(size: 14, color: t.text)),
-                ),
-              const SizedBox(height: 8),
-            ],
-            TkPlainButton(label: 'Close', onTap: () => Navigator.of(context).pop()),
-          ],
-        );
-      },
-    );
-  }
+  Future<void> _info(LinkMessage m) => showTkOpenSheet<void>(context, (_) => _MessageInfo(m: m, other: _d.conv.name, now: _d.chats.now()));
 
-  /// Conversation.tsx ForwardSheet: to up to five linked businesses.
+  /// Conversation.tsx ForwardSheet: to up to five linked businesses, chosen
+  /// on the page people and groups are ([ChatPickView]).
   Future<void> _forward(List<LinkMessage> all) async {
     if (all.isEmpty) return;
-    final from = _d.conv;
-    final to = _others;
-    final picked = <String>[];
-    var busy = false;
-    String? error;
-    await showTkModal<void>(
-      context,
-      title: 'Forward to',
-      builder: (context) => StatefulBuilder(
-        builder: (context, set) {
-          final t = TkTheme.tokens(context);
-          Future<void> send() async {
-            set(() {
-              busy = true;
-              error = null;
-            });
-            try {
-              for (final m in all) {
-                await _d.chats.auth.transport.send('POST', '/v1/link-chats/${from.link}/forward', body: {'message': m.id, 'to': picked});
-              }
-              final words = picked.length == 1 ? (to.where((c) => c.link == picked.first).firstOrNull?.name ?? '1 chat') : '${picked.length} chats';
-              if (context.mounted) {
-                Navigator.of(context).pop();
-                showTkToast(context, 'Forwarded to $words');
-              }
-              unawaited(_d.chats.load());
-            } on ApiError catch (e) {
-              set(() => error = e.message);
-            } on Offline {
-              set(() => error = 'You’re offline. Try again when you’re back online.');
-            } finally {
-              if (context.mounted) set(() => busy = false);
-            }
-          }
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(all.length == 1 ? '“${previewLine(all.single, from.name)}”' : '${all.length} messages', style: tkHint(t)),
-              const SizedBox(height: 12),
-              Text('Linked businesses (up to five)', style: tkText(size: 14, color: t.text)),
-              const SizedBox(height: 6),
-              for (final c in to)
-                Semantics(
-                  checked: picked.contains(c.link),
-                  label: c.name,
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => set(() {
-                      if (picked.contains(c.link)) {
-                        picked.remove(c.link);
-                      } else if (picked.length < 5) {
-                        picked.add(c.link);
-                      }
-                    }),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        children: [
-                          TkCheckbox(checked: picked.contains(c.link)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(c.name, style: tkText(size: 14, color: t.text)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              if (error != null) TkErrorBox(error!),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  Opacity(
-                    opacity: busy || picked.isEmpty ? 0.5 : 1,
-                    child: TkPlainButton(label: 'Forward', primary: true, onTap: busy || picked.isEmpty ? null : send),
-                  ),
-                  TkPlainButton(label: 'Cancel', onTap: () => Navigator.of(context).pop()),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
-    );
+    final to = await openChatPick<List<String>>(context, _ForwardTo(data: _d, all: all, to: _others));
+    if (to == null || !mounted) return;
+    showTkToast(context, 'Forwarded to ${to.length == 1 ? to.single : '${to.length} chats'}');
+    unawaited(_d.chats.load());
   }
 
   @override
@@ -3032,4 +2901,152 @@ class TagChip extends StatelessWidget {
       child: GestureDetector(onTap: onTap, child: chip),
     );
   }
+}
+
+/// A message's info, as a group's (showReadBy): the message as it stands in
+/// the chat, when it was sent and read, and who gave which reaction.
+class _MessageInfo extends StatelessWidget {
+  const _MessageInfo({required this.m, required this.other, required this.now});
+  final LinkMessage m;
+  final String other;
+  final DateTime now;
+
+  /// "Tunde", "You and Sade", "Ada and 2 more"; how many alone when nobody
+  /// is named.
+  static String _who(LinkReaction r) {
+    final by = r.by ?? const <String>[];
+    if (by.isEmpty) return r.count == 1 ? '1 person' : '${r.count} people';
+    final more = r.count - by.length;
+    final said = more > 0 ? [...by, '$more more'] : by;
+    return said.length == 1 ? said.single : '${said.take(said.length - 1).join(', ')} and ${said.last}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final reactions = m.reactions ?? const <LinkReaction>[];
+    return TkSheet(
+      title: 'Message info',
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 18 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          // The message as it stands in the chat.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: WallpaperBox(
+                ground: t.chatWallpaper,
+                doodle: t.chatDoodle,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+                  child: BubbleFrame(
+                    mine: m.mine,
+                    first: true,
+                    last: true,
+                    inline: false,
+                    stamp: Text(clock(m.createdAt), style: tkText(size: 12, lineHeight: 1.3, color: t.muted)),
+                    children: [Text(m.kind == 'taskiem' ? previewLine(m, other) : replyLine(m, other), maxLines: 3, overflow: TextOverflow.ellipsis, style: tkText(size: 16, lineHeight: 1.35, color: t.text))],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          TkPanel(
+            inset: 56,
+            children: [
+              TkListRow(title: m.mine ? 'Sent' : 'Received', icon: 'b-check', trailing: TkEndWords(whenWords(m.createdAt, now)), chevron: false),
+              TkListRow(title: m.mine ? 'Read by $other' : 'Read by you', titleLines: 2, icon: 'b-eye', trailing: TkEndWords(m.readAt == null ? 'Not yet' : whenWords(m.readAt!, now)), chevron: false),
+            ],
+          ),
+          if (reactions.isNotEmpty)
+            TkSection(
+              title: 'Reactions',
+              count: reactions.fold<int>(0, (n, r) => n + r.count),
+              inset: 56,
+              children: [
+                for (final r in reactions)
+                  TkListRow(
+                    title: _who(r),
+                    titleLines: 3,
+                    leading: SizedBox(width: 28, child: Center(child: Text(r.emoji, style: tkText(size: 23, lineHeight: 1.2)))),
+                    semanticsLabel: '${r.emoji} ${_who(r)}',
+                    chevron: false,
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Forward to: the businesses linked with us, up to five. Closes with the
+/// names it went to.
+class _ForwardTo extends StatefulWidget {
+  const _ForwardTo({required this.data, required this.all, required this.to});
+  final ConversationData data;
+  final List<LinkMessage> all;
+  final List<LinkConversation> to;
+
+  @override
+  State<_ForwardTo> createState() => _ForwardToState();
+}
+
+class _ForwardToState extends State<_ForwardTo> {
+  static const _most = 5;
+  final _picked = <String>[];
+  bool _busy = false;
+  String? _wrong;
+
+  ChatsData get _chats => widget.data.chats;
+
+  void _toggle(String link) {
+    if (_busy) return;
+    if (!_picked.contains(link) && _picked.length >= _most) return showTkToast(context, 'At most $_most chats at once.', error: true);
+    setState(() {
+      _wrong = null;
+      if (!_picked.remove(link)) _picked.add(link);
+    });
+  }
+
+  Future<void> _send() async {
+    setState(() => (_busy = true, _wrong = null));
+    try {
+      for (final m in widget.all) {
+        await _chats.auth.transport.send('POST', '/v1/link-chats/${widget.data.conv.link}/forward', body: {'message': m.id, 'to': _picked});
+      }
+      if (mounted) Navigator.of(context).pop([for (final k in _picked) widget.to.where((c) => c.link == k).first.name]);
+    } on Object catch (e) {
+      if (mounted) setState(() => (_wrong = errorWords(e), _busy = false));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    // A logo read since.
+    listenable: _chats,
+    builder: (context, _) {
+      final logos = {for (final c in widget.to) c.link: c.logo ? _chats.logo(c.business) : null};
+      String how(LinkConversation c) => switch (_chats.links.where((l) => l.id == c.link).firstOrNull) { final l? => roleLine(l.role), null => '' };
+      return ChatPickView(
+        transport: _chats.auth.transport,
+        title: 'Forward to',
+        what: widget.all.length == 1 ? replyLine(widget.all.single, widget.data.conv.name) : '${widget.all.length} messages',
+        max: _most,
+        hint: 'Search a business',
+        empty: 'No other linked businesses',
+        emptyLine: 'Link with another business to forward to it.',
+        rows: [for (final c in widget.to) (key: c.link, name: c.name, sub: [how(c), if (c.archived) 'Archived'].where((s) => s.isNotEmpty).join(' · '), photo: null, group: false)],
+        face: (c) => ChatAvatar(name: c.name, logo: logos[c.key], size: 46, letterSize: 16),
+        picked: _picked,
+        onToggle: _toggle,
+        onSend: _send,
+        wrong: _wrong,
+        busy: _busy,
+      );
+    },
+  );
 }
