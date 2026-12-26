@@ -324,7 +324,7 @@ class _BasketScreenState extends State<BasketScreen> {
   }
 
   Future<void> _cancel(Basket b) async {
-    if (!await askSure(context, title: 'Cancel this basket?', body: 'Nobody can add to it or order from it any more.', ok: 'Cancel basket', danger: true, cancel: 'Keep it') || !mounted) return;
+    if (!await askSure(context, title: 'Cancel this basket?', icon: 'b-bag', body: 'Nobody can add to it or order from it any more.', ok: 'Cancel basket', danger: true, cancel: 'Keep it') || !mounted) return;
     await _do(() => _api.cancelBasket(id: b.id), 'Basket cancelled');
   }
 
