@@ -259,3 +259,75 @@ func TestLookBackFailures(t *testing.T) {
 		t.Errorf("failures %d", n)
 	}
 }
+
+// windowRails answers only the credits inside the window asked for, as a
+// rail does.
+type windowRails struct{ *fakeRails }
+
+func (f windowRails) Call(ctx context.Context, tenant uuid.UUID, r invoicing.Rail, c string, in map[string]any, k effects.KeyInput) (map[string]any, error) {
+	out, err := f.fakeRails.Call(ctx, tenant, r, c, in, k)
+	if err != nil {
+		return nil, err
+	}
+	since, _ := time.Parse(time.RFC3339, in["since"].(string))
+	until, _ := time.Parse(time.RFC3339, in["until"].(string))
+	list := []any{}
+	for _, c := range out["credits"].([]any) {
+		at, _ := time.Parse(time.RFC3339, c.(map[string]any)["occurred_at"].(string))
+		if !at.Before(since) && !at.After(until) {
+			list = append(list, c)
+		}
+	}
+	return map[string]any{"credits": list}, nil
+}
+
+// Money that arrived while a business was suspended for days is found when
+// it is resumed: the look-back reads from the last time it worked, not only
+// the last 48 hours, in spans of at most 48 hours.
+func TestLookBackCoversASuspension(t *testing.T) {
+	w := newWorld(t)
+	w.l.Rails = windowRails{w.rails}
+	tg := w.target("paystack/main", "")
+	w.in(func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type) VALUES ($1, $2, 'prod', 'paystack', 'main', 'none')`, uuid.New(), w.env.Tenant)
+		return err
+	})
+	if res, err := w.l.Look(ctx, tg); err != nil || !res.Ran {
+		t.Fatalf("before %+v %v", res, err)
+	}
+	set := func(status string) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE tenants SET status = $2 WHERE id = $1`, w.env.Tenant, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("suspended")
+	// Ten days on, still suspended: not read.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE money_lookbacks SET last_run_at = last_run_at - interval '10 days', last_ok_at = last_ok_at - interval '10 days' WHERE tenant_id = $1`, w.env.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	w.rails.calls = nil
+	w.rails.credits = []any{credit("DAY1", 9*24*time.Hour, w.now), credit("DAY5", 5*24*time.Hour, w.now), credit("DAY9", 26*time.Hour, w.now)}
+	if err := w.l.Tick(ctx); err != nil || len(w.rails.calls) != 0 {
+		t.Fatalf("while suspended: %v, %d calls", err, len(w.rails.calls))
+	}
+	set("active")
+	if err := w.l.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.count(`SELECT count(*) FROM money_entries WHERE tenant_id = $1 AND source = 'lookup'`, w.env.Tenant); n != 3 {
+		t.Errorf("%d of the 3 payments of the suspension are in the money log", n)
+	}
+	for _, c := range w.rails.calls {
+		since, _ := time.Parse(time.RFC3339, c["since"].(string))
+		until, _ := time.Parse(time.RFC3339, c["until"].(string))
+		if until.Sub(since) > lookback.Window {
+			t.Errorf("read %v at once", until.Sub(since))
+		}
+	}
+	// Caught up: the next one reads the last 48 hours only.
+	w.rails.calls, w.now = nil, w.now.Add(lookback.Every)
+	if res, err := w.l.Look(ctx, tg); err != nil || res.Found != 0 || len(w.rails.calls) != 1 {
+		t.Errorf("after %+v %v, %d calls", res, err, len(w.rails.calls))
+	}
+}

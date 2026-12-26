@@ -2,7 +2,9 @@
 // the rails that issued them (docs/spec/schools.md 6.5, B4;
 // docs/schools.md#the-look-back): for each prod connection that issued
 // customers' accounts and maps list_credits, every 15 minutes, the last
-// 48 hours, an overlapping window. Each credit is recorded through the
+// 48 hours, an overlapping window, or from the last time it worked when
+// that is longer ago (a suspended business is not read back until it is
+// resumed), in spans of at most 48 hours. Each credit is recorded through the
 // money log's writer as the rail's virtual_account.credited event would
 // be, with the same key (connection, event, the account's reference and
 // credit_id), so a credit heard by webhook and read back is one entry, and
@@ -44,6 +46,9 @@ const (
 	// Late is how old a credit the look-back found first must be for the
 	// webhook to have missed it, rather than be on its way.
 	Late = 30 * time.Minute
+	// overlap is how far before the last look-back that worked a longer one
+	// starts, for credits the rail listed late.
+	overlap = time.Hour
 	// Failing is how many failures in a row raise an alert.
 	Failing = 3
 )
@@ -126,10 +131,18 @@ func (l *Looker) Look(ctx context.Context, t Target) (Result, error) {
 	var res Result
 	now := l.now()
 	claimed := false
+	// through is when the last look-back that worked ran: what came before
+	// it was read. One that never worked has read nothing since it was set
+	// up.
+	through := now
 	err := db.InTenantTx(ctx, l.Pool, []uuid.UUID{t.Tenant}, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE money_lookbacks SET last_run_at = $4 WHERE tenant_id = $1 AND channel = $2 AND account = $3
-			AND (last_run_at IS NULL OR last_run_at <= $4::timestamptz - $5::interval)`, t.Tenant, t.Channel, t.Account, now, fmt.Sprintf("%d seconds", int(Every.Seconds())-5))
-		claimed = err == nil && tag.RowsAffected() == 1
+		err := tx.QueryRow(ctx, `UPDATE money_lookbacks SET last_run_at = $4 WHERE tenant_id = $1 AND channel = $2 AND account = $3
+			AND (last_run_at IS NULL OR last_run_at <= $4::timestamptz - $5::interval) RETURNING COALESCE(last_ok_at, created_at)`,
+			t.Tenant, t.Channel, t.Account, now, fmt.Sprintf("%d seconds", int(Every.Seconds())-5)).Scan(&through)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		claimed = err == nil
 		return err
 	})
 	if err != nil || !claimed {
@@ -146,9 +159,25 @@ func (l *Looker) Look(ctx context.Context, t Target) (Result, error) {
 		return res, nil // the wallet is not known: nothing to read
 	}
 	res.Ran = true
-	credits, short, err := l.read(ctx, t, rail, now.Add(-Window), now)
-	if err != nil {
-		return res, l.failed(ctx, t, err)
+	since := now.Add(-Window)
+	if through.Before(since) {
+		since = through.Add(-overlap)
+	}
+	var credits []map[string]any
+	var short error
+	for from := since; from.Before(now); from = from.Add(Window) {
+		until := from.Add(Window)
+		if until.After(now) {
+			until = now
+		}
+		part, more, err := l.read(ctx, t, rail, from, until)
+		if err != nil {
+			return res, l.failed(ctx, t, err)
+		}
+		if short == nil {
+			short = more
+		}
+		credits = append(credits, part...)
 	}
 	res.Read = len(credits)
 	webhook := rail.Events["virtual_account.credited"]

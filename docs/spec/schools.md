@@ -178,7 +178,7 @@ Taskiem derives each account's reference from the business and the student (`<te
 
 ### 6.5 Credits that never arrive as webhooks
 
-For rails with a credit lookup, the poller reads back credits over an **overlapping window** (the last 48 hours, every 15 minutes) for each connection that issued students' accounts; the money log's key makes reading the same credit again a no-op. A credit found only by the look-back is recorded and matched like any other, and the owner is told when the look-back found money the webhook missed (a sign the webhook is not set up). A look-back that fails repeatedly raises an alert.
+For rails with a credit lookup, the poller reads back credits over an **overlapping window** (the last 48 hours, or from the last read that worked when that is longer ago, every 15 minutes) for each connection that issued students' accounts; the money log's key makes reading the same credit again a no-op. A credit found only by the look-back is recorded and matched like any other, and the owner is told when the look-back found money the webhook missed (a sign the webhook is not set up). A look-back that fails repeatedly raises an alert.
 
 ## 7. Matching school money
 

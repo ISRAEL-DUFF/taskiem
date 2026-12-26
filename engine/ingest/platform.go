@@ -160,7 +160,8 @@ func (h *Handler) platformTargets(ctx context.Context, connectorID, mode, accoun
 func (h *Handler) deliverToConnections(ctx context.Context, w http.ResponseWriter, r *http.Request, targets []appTarget, ev eventItem) (int, bool) {
 	n := 0
 	for _, t := range targets {
-		throttled, exists, ok := h.admit(ctx, w, r, t.tenant)
+		ev.env = t.env
+		throttled, exists, ok := h.admit(ctx, w, r, target{tenant: t.tenant, connection: t.connection}, ev)
 		if !ok {
 			return n, false
 		}
@@ -176,7 +177,6 @@ func (h *Handler) deliverToConnections(ctx context.Context, w http.ResponseWrite
 			h.unavailable(w, r, err)
 			return n, false
 		}
-		ev.env = t.env
 		if _, ok := h.deliverInto(ctx, w, r, target{tenant: t.tenant, connection: t.connection, throttled: throttled, subs: subs}, ev); !ok {
 			return n, false
 		}

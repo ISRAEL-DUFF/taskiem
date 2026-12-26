@@ -2,6 +2,8 @@ package ingest_test
 
 import (
 	"crypto/sha512"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/google/uuid"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/israel-duff/taskiem/connectors/moniepoint"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/ingest"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 )
 
@@ -156,4 +159,51 @@ func TestMoneyLogHearsRefunds(t *testing.T) {
 	if g := got[1]; g.kind != "refund" || g.status != "settled" || g.reference != "PAY-9" || g.source != "event" || g.corrects == nil {
 		t.Errorf("processed: %+v", g)
 	}
+}
+
+// Money that moves while a business is suspended is still in its money log:
+// the delivery is verified and its movement recorded, then refused with 423
+// as before, so nothing runs and the rail delivers it again after the
+// resume, when it is the same entry.
+func TestMoneyLogHearsASuspendedBusiness(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.Vault.CreateConnection(ctx, w.Tenant, "prod", "paystack", "main", "api_key", map[string]string{"secret_key": "sk_test_x"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	w.setStatus(t, "suspended")
+	// An edge that has not seen the tenant before refuses at its gate.
+	fresh := &ingest.Handler{Store: w.Store, Secrets: w.Vault, Connections: w.Vault, Registry: w.Registry, MoneyLog: &moneylog.Log{Pool: w.DB.App, PII: w.Vault}}
+	mux := http.NewServeMux()
+	mux.Handle("/hooks/", http.StripPrefix("/hooks", fresh))
+	edge := httptest.NewServer(mux)
+	t.Cleanup(edge.Close)
+	w.srv = edge
+
+	paid := []byte(`{"event":"charge.success","data":{"reference":"PAY-1","amount":250000,"currency":"NGN","paid_at":"2026-10-23T10:00:00Z"}}`)
+	// Not signed by the rail: refused, and nothing recorded.
+	if st, _ := w.post(t, "/connectors/paystack@1/charge_event", paid, "x-paystack-signature", sign(sha512.New, "sk_wrong", paid)); st == 202 {
+		t.Errorf("a forged delivery was taken")
+	}
+	if got := w.moneyLog(t); len(got) != 0 {
+		t.Fatalf("a forged delivery is in the log: %+v", got)
+	}
+	for range 2 {
+		if st, out := w.post(t, "/connectors/paystack@1/charge_event", paid, "x-paystack-signature", sign(sha512.New, "sk_test_x", paid)); st != 423 || out["code"] != "suspended" {
+			t.Fatalf("while suspended: %d %v", st, out)
+		}
+	}
+	if got := w.moneyLog(t); len(got) != 1 || got[0].reference != "PAY-1" || got[0].status != "settled" {
+		t.Fatalf("while suspended, the log has %+v", got)
+	}
+	if n := w.countAll(t, `SELECT count(*) FROM runs WHERE tenant_id = $1`); n != 0 {
+		t.Errorf("%d runs started", n)
+	}
+}
+
+func (w *world) countAll(t *testing.T, q string) (n int) {
+	t.Helper()
+	if err := w.DB.Admin.QueryRow(ctx, q, w.Tenant).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

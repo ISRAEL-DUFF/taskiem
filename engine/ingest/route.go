@@ -239,7 +239,11 @@ func (h *Handler) routeEvent(ctx context.Context, w http.ResponseWriter, r *http
 			continue
 		}
 		// The sub-tenant's own gate, as at its own URL.
-		throttled, exists, ok := h.admit(ctx, w, r, *t.sub)
+		conn := ""
+		if t.connection != nil {
+			conn = *t.connection
+		}
+		throttled, exists, ok := h.admit(ctx, w, r, target{tenant: *t.sub, connection: conn}, ev)
 		if !ok {
 			return 0, false
 		}
@@ -255,10 +259,6 @@ func (h *Handler) routeEvent(ctx context.Context, w http.ResponseWriter, r *http
 			h.unavailable(w, r, err)
 			return 0, false
 		}
-		conn := ""
-		if t.connection != nil {
-			conn = *t.connection
-		}
 		if _, ok := h.deliverInto(ctx, w, r, target{tenant: *t.sub, connection: conn, throttled: throttled, subs: subs}, ev); !ok {
 			return 0, false
 		}
@@ -272,8 +272,9 @@ func (h *Handler) routeEvent(ctx context.Context, w http.ResponseWriter, r *http
 // at its own URL: its ceiling (429), its suspension (423) and its soft
 // rate (throttled: the runs it starts wait as queued). exists is false for
 // a tenant that no longer exists; ok false means the delivery has been
-// answered with an error.
-func (h *Handler) admit(ctx context.Context, w http.ResponseWriter, r *http.Request, tenant uuid.UUID) (throttled, exists, ok bool) {
+// answered with an error. A suspended tenant's money is recorded first.
+func (h *Handler) admit(ctx context.Context, w http.ResponseWriter, r *http.Request, t target, ev eventItem) (throttled, exists, ok bool) {
+	tenant := t.tenant
 	g, err := h.gate(ctx, tenant)
 	switch {
 	case errors.Is(err, errBusy):
@@ -286,7 +287,7 @@ func (h *Handler) admit(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	case g.hard == nil:
 		return false, false, true
 	case g.suspended:
-		h.suspended(w, r, tenant)
+		h.refuseSuspended(ctx, w, r, t, ev)
 		return false, false, false
 	}
 	if !g.hard.Allow() {
@@ -298,15 +299,19 @@ func (h *Handler) admit(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	return !g.soft.Allow(), true, true
 }
 
-// deliverNormalised delivers the rail's normalised event for a delivery
-// (connector/v1 rule 16), if it is one: to runs waiting on it (an
-// await_settlement waits on paystack@1:payout.settled correlated on the
-// payout_id, whichever rail it is), and as a new run of every workflow
-// whose capability_event trigger lists it. It reports the runs it woke and
-// started; on failure it has answered the delivery.
-func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, r *http.Request, t target, ev eventItem) (int, []uuid.UUID, bool) {
+// normalEvent is a rail's normalised event read out of a delivery.
+type normalEvent struct {
+	name   string
+	spec   *capability.Event
+	fields map[string]any
+	body   any // the delivery as the rail meant it
+}
+
+// normalised reads the rail's normalised event out of a delivery
+// (connector/v1 rule 16); nil when it is none.
+func (h *Handler) normalised(ctx context.Context, t target, ev eventItem) (*normalEvent, error) {
 	if ev.conn == nil || len(ev.conn.Manifest.Events) == 0 || ev.test {
-		return 0, nil, true
+		return nil, nil
 	}
 	body := ev.body
 	if enrich := ev.conn.Enrichers[ev.name]; enrich != nil {
@@ -314,44 +319,87 @@ func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, 
 		// mapping reads that, not the envelope.
 		b, err := h.enrich(ctx, enrich, t.tenant, ev.env, ev.conn, t.connection, nil, ev.body)
 		if err != nil {
-			h.unavailable(w, r, fmt.Errorf("completing the event: %w", err))
-			return 0, nil, false
+			return nil, fmt.Errorf("completing the event: %w", err)
 		}
 		body = b
 	}
 	act := map[string]any{"body": body, "headers": map[string]any{}, "query": map[string]any{}, "item": ev.item}
 	name, fields, err := ev.conn.Manifest.EventOf(ev.name, act)
 	if err != nil {
-		return 0, nil, true // none, or a delivery its mapping cannot read: the trigger's own signal went out
+		return nil, nil //nolint:nilerr // none, or a delivery its mapping cannot read
 	}
 	spec, ok := capability.GetEvent(name)
 	if !ok {
-		return 0, nil, true
+		return nil, nil
 	}
-	// The money log hears every movement in prod, whether or not a
-	// workflow listens (decision 0045); the books' events are records of
-	// money, not movements of it. A failed write is answered 503 so
-	// the rail delivers again; the log keeps it once.
-	if h.MoneyLog != nil && ev.env == "prod" && spec.Kind == "rail" {
-		if _, err := h.MoneyLog.RecordEvent(ctx, t.tenant, ev.env, ev.conn.Manifest.ID, t.connection, name, fields); err != nil {
+	return &normalEvent{name: name, spec: spec, fields: fields, body: body}, nil
+}
+
+// recordMoney keeps a rail's normalised event in the money log. The log
+// hears every movement in prod, whether or not a workflow listens (decision
+// 0045); the books' events are records of money, not movements of it. A
+// failed write is answered 503 so the rail delivers again; the log keeps
+// it once.
+func (h *Handler) recordMoney(ctx context.Context, t target, ev eventItem, n *normalEvent) error {
+	if h.MoneyLog == nil || ev.env != "prod" || n.spec.Kind != "rail" {
+		return nil
+	}
+	if _, err := h.MoneyLog.RecordEvent(ctx, t.tenant, ev.env, ev.conn.Manifest.ID, t.connection, n.name, n.fields); err != nil {
+		return err
+	}
+	if n.name != settlements.Event {
+		return nil
+	}
+	// What the rail paid to the business's bank is not a movement of its
+	// own: it is kept as a payout of sales the log has.
+	return db.InTenantTx(ctx, h.MoneyLog.Pool, []uuid.UUID{t.tenant}, func(tx pgx.Tx) error {
+		channel, err := h.MoneyLog.Channel(ctx, tx, t.tenant, ev.env, ev.conn.Manifest.ID, t.connection)
+		if err != nil {
+			return err
+		}
+		return settlements.Heard(ctx, tx, t.tenant, channel, ev.conn.Manifest.Name, n.fields, time.Now())
+	})
+}
+
+// refuseSuspended refuses verified events for a suspended tenant with 423,
+// as suspended does, once the money they tell of is in its money log: its
+// wallet or its rail took the money whatever Taskiem does, and a rail that
+// stops retrying before the resume would not tell of it again. Nothing
+// else is done with them: no run starts and none is woken. Delivered again
+// after the resume, each is the same entry.
+func (h *Handler) refuseSuspended(ctx context.Context, w http.ResponseWriter, r *http.Request, t target, evs ...eventItem) {
+	for _, ev := range evs {
+		n, err := h.normalised(ctx, t, ev)
+		if err == nil && n != nil {
+			err = h.recordMoney(ctx, t, ev, n)
+		}
+		if err != nil {
 			h.unavailable(w, r, err)
-			return 0, nil, false
-		}
-		// What the rail paid to the business's bank is not a movement of its
-		// own: it is kept as a payout of sales the log has.
-		if name == settlements.Event {
-			if err := db.InTenantTx(ctx, h.MoneyLog.Pool, []uuid.UUID{t.tenant}, func(tx pgx.Tx) error {
-				channel, err := h.MoneyLog.Channel(ctx, tx, t.tenant, ev.env, ev.conn.Manifest.ID, t.connection)
-				if err != nil {
-					return err
-				}
-				return settlements.Heard(ctx, tx, t.tenant, channel, ev.conn.Manifest.Name, fields, time.Now())
-			}); err != nil {
-				h.unavailable(w, r, err)
-				return 0, nil, false
-			}
+			return
 		}
 	}
+	h.suspended(w, r, t.tenant)
+}
+
+// deliverNormalised delivers the rail's normalised event for a delivery
+// (connector/v1 rule 16), if it is one: to runs waiting on it (an
+// await_settlement waits on paystack@1:payout.settled correlated on the
+// payout_id, whichever rail it is), and as a new run of every workflow
+// whose capability_event trigger lists it. It reports the runs it woke and
+// started; on failure it has answered the delivery.
+func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, r *http.Request, t target, ev eventItem) (int, []uuid.UUID, bool) {
+	n, err := h.normalised(ctx, t, ev)
+	if err == nil && n != nil {
+		err = h.recordMoney(ctx, t, ev, n)
+	}
+	if err != nil {
+		h.unavailable(w, r, err)
+		return 0, nil, false
+	}
+	if n == nil {
+		return 0, nil, true // the trigger's own signal went out
+	}
+	name, spec, fields, body := n.name, n.spec, n.fields, n.body
 	woken := 0
 	corr := fmt.Sprint(fields[spec.Correlation])
 	if fields[spec.Correlation] != nil && corr != "" {
