@@ -1,6 +1,6 @@
 // A saved thing shared in a chat (saved objects S1, part 3; saved-objects
-// §6.2): a copy of it as it was sent, folded to a row (its kind's tile,
-// its title, what it is), opening to each detail with Copy beside it, and
+// §6.2): a copy of it as it was sent, a slip of paper folded to its kind,
+// its title and what it is, opening to each detail with Copy beside it, and
 // Save this for whoever received it, as a saved thing of their own. And
 // sending one: once, then again with the sender's yes when the server asks
 // for one before sharing what is sensitive (409 confirm_share).
@@ -14,42 +14,57 @@ import '../app/auth.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
+import '../kit/motion.dart' show tkStill;
 import '../kit/open_money.dart' show showTkOpenSheet;
-import '../theme/look.dart';
+import '../kit/slip.dart';
 import '../theme/theme.dart';
-import 'cards.dart' show CardButton;
 import 'groups.dart' show askSure;
+import 'pay_transfer.dart' show spacedNumber;
 import 'saved_accounts.dart';
 
-/// Under a card's title: the kind, and the first detail that is not the
-/// title ("Bank account · Guaranty Trust Bank").
-String savedCardSub(SavedCard c) {
-  final kind = switch (c.kind) {
-    'bank_account' => 'Bank account',
-    'person' => 'Person',
-    'place' => 'Place',
-    'text' => 'Text',
-    'provider_account' => 'Account with a provider',
-    // A made-up kind's own name ("Car").
-    'custom' => c.kindName ?? 'Saved',
-    _ => 'Saved',
-  };
-  final first = c.lines.isEmpty ? '' : c.lines.first.value.split('\n').first;
-  return [kind, if (first.isNotEmpty && c.kind != 'text') first].join(' · ');
-}
+/// What kind of saved thing it is ("Bank account"; a made-up kind's own
+/// name, "Car").
+String savedCardKind(SavedCard c) => switch (c.kind) {
+  'bank_account' => 'Bank account',
+  'person' => 'Person',
+  'place' => 'Place',
+  'text' => 'Text',
+  'provider_account' => 'Account with a provider',
+  'custom' => c.kindName ?? 'Saved',
+  _ => 'Saved',
+};
 
+/// The first detail that is not the title ("Guaranty Trust Bank").
+String _first(SavedCard c) => c.kind == 'text' || c.lines.isEmpty ? '' : c.lines.first.value.split('\n').first;
+
+/// What a folded card says, in one line: "Bank account · Guaranty Trust
+/// Bank".
+String savedCardSub(SavedCard c) => [savedCardKind(c), if (_first(c).isNotEmpty) _first(c)].join(' · ');
+
+/// A saved thing's card, a slip of paper: its kind and the time, its title
+/// and what it is; pressed, it opens to who shared it and each detail with
+/// Copy, and under the seam Save this.
 class SavedCardView extends StatefulWidget {
-  const SavedCardView({super.key, required this.card, required this.mine, this.onSave, this.ink});
+  const SavedCardView({super.key, required this.card, required this.mine, this.onSave, this.time, this.over = const [], this.words = '', this.clipped = false});
   final SavedCard card;
 
   /// Sent by the one reading it: no Save this.
   final bool mine;
 
-  /// Save this (saveSavedCard); none, no button.
+  /// Save this (saveSavedCard); none, no answer.
   final VoidCallback? onSave;
 
-  /// The words' colour on the bubble; none, the theme's.
-  final Color? ink;
+  /// The time (and ticks), at the top's end.
+  final Widget? time;
+
+  /// Over it on the slip (Forwarded, the message it answers).
+  final List<Widget> over;
+
+  /// Words sent with it.
+  final String words;
+
+  /// Under a message's paper clip: its words start clear of it.
+  final bool clipped;
 
   @override
   State<SavedCardView> createState() => _SavedCardViewState();
@@ -58,107 +73,87 @@ class SavedCardView extends StatefulWidget {
 class _SavedCardViewState extends State<SavedCardView> {
   bool _open = false;
 
+  void _turn() => setState(() => _open = !_open);
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final c = widget.card;
-    final ink = widget.ink ?? t.text;
-    final muted = widget.ink == null ? t.muted : ink.withValues(alpha: 0.75);
     final icon = c.kind == 'custom' ? 'b-box' : (savedKinds[c.kind]?.icon ?? 'b-note');
-    final head = Semantics(
-      button: true,
-      label: '${c.title}, shared. ${savedCardSub(c)}. ${_open ? 'Show less' : 'Show details'}',
-      excludeSemantics: true,
-      onTap: () => setState(() => _open = !_open),
-      child: TkPress(
-        onTap: () => setState(() => _open = !_open),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(10)),
-                child: TkIcon(icon, size: 19, color: t.text),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15, weight: 600, lineHeight: 1.3, color: ink)),
-                    Text(_open ? 'Shared as @${c.name}' : savedCardSub(c), maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 12.5, lineHeight: 1.35, color: muted)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              RotatedBox(quarterTurns: _open ? 3 : 1, child: TkIcon('chevron', size: 16, color: muted)),
-            ],
-          ),
-        ),
-      ),
+    final chevron = AnimatedRotation(
+      turns: _open ? 0.75 : 0.25,
+      duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 220),
+      curve: Tk.ease,
+      child: TkIcon('chevron', size: 16, color: t.muted),
     );
     return Semantics(
       container: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          head,
-          if (_open) ...[
-            const SizedBox(height: 6),
-            for (final l in c.lines) _Line(line: l, ink: ink, muted: muted, copy: !(widget.mine && l.sensitive == true)),
-            if (!widget.mine && widget.onSave != null) ...[const SizedBox(height: 10), CardButton(label: 'Save this', primary: true, onTap: widget.onSave)],
-          ],
-        ],
+      explicitChildNodes: true,
+      child: TkSlipGrow(
+        child: TkSlip(
+          under: _open && !widget.mine && widget.onSave != null ? TkSlipStub([TkSlipAnswers([slipAnswer('Save this', widget.onSave)], start: true)]) : null,
+          child: Padding(
+            padding: EdgeInsets.only(left: widget.clipped ? 20 : 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ...widget.over,
+                Semantics(
+                  container: true,
+                  button: true,
+                  label: '${c.title}, shared. ${savedCardSub(c)}. ${_open ? 'Show less' : 'Show details'}',
+                  excludeSemantics: true,
+                  onTap: _turn,
+                  child: TkPress(
+                    scale: 0.985,
+                    onTap: _turn,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: TkSlipTop(
+                        icon: icon,
+                        label: savedCardKind(c),
+                        time: widget.time,
+                        title: c.title,
+                        big: true,
+                        under: _open ? 'Shared as @${c.name}' : _first(c),
+                        end: Padding(padding: const EdgeInsets.only(top: 15), child: chevron),
+                      ),
+                    ),
+                  ),
+                ),
+                if (_open) ...[
+                  const TkSlipRule(),
+                  for (final l in c.lines) _line(l),
+                ],
+                if (widget.words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 9), child: Text(widget.words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
-}
 
-class _Line extends StatelessWidget {
-  const _Line({required this.line, required this.ink, required this.muted, this.copy = true});
-  final SavedCardLinesItem line;
-  final Color ink;
-  final Color muted;
-
-  /// Copy beside it; not on one's own masked line (nothing there to copy).
-  final bool copy;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = line.label == 'Text';
-    final what = text ? 'the text' : line.label.toLowerCase();
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!text) Text(line.label, style: tkText(size: 12, lineHeight: 1.3, color: muted)),
-              Text(line.value, style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: ink)),
-            ],
-          ),
-        ),
-        if (copy)
-        Semantics(
-          button: true,
-          label: 'Copy $what',
-          excludeSemantics: true,
-          child: TkPress(
-            onTap: () async {
-              await Clipboard.setData(ClipboardData(text: line.value));
-              if (context.mounted) showTkToast(context, '${what[0].toUpperCase()}${what.substring(1)} copied');
+  /// One detail; Copy beside it, not on one's own masked line (nothing
+  /// there to copy).
+  Widget _line(SavedCardLinesItem l) {
+    final text = l.label == 'Text';
+    final what = text ? 'the text' : l.label.toLowerCase();
+    // An account number large, in groups, as it is read out.
+    final number = RegExp(r'^\d{10}$').hasMatch(l.value.trim()) && what.contains('account');
+    return TkSlipCopy(
+      label: text ? '' : l.label,
+      words: number ? spacedNumber(l.value) : l.value,
+      spoken: number ? l.value.trim().split('').join(' ') : null,
+      big: number,
+      copy: 'Copy $what',
+      onCopy: widget.mine && l.sensitive == true
+          ? null
+          : () async {
+              await Clipboard.setData(ClipboardData(text: l.value));
+              if (mounted) showTkToast(context, '${what[0].toUpperCase()}${what.substring(1)} copied');
             },
-            child: SizedBox(width: 48, height: 48, child: Center(child: TkIcon('copy', size: 18, color: muted))),
-          ),
-        ),
-      ],
     );
   }
 }

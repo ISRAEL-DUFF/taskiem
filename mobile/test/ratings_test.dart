@@ -98,7 +98,7 @@ void main() {
     final api = rateApi();
     await openChat(t, api);
     expect(find.text('How was your order?'), findsOneWidget);
-    expect(find.text('$ref · Jollof rice & chicken, Zobo, 50cl'), findsOneWidget);
+    expect(find.text('Jollof rice & chicken, Zobo, 50cl'), findsOneWidget);
     expect(find.text('Tap a star to rate'), findsOneWidget);
     for (var n = 1; n <= 5; n++) {
       expect(find.bySemanticsLabel(n == 1 ? '1 star' : '$n stars'), findsOneWidget, reason: 'each star its own button');

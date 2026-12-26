@@ -1429,6 +1429,40 @@ transfer account, receipts, credit notes and claims the same way.
 - **What came in while you look** keeps what was opened or typed in it when
   the chat is drawn again (`MessageArrive`).
 
+### In a customer's chat, and between people (26 December 2026)
+
+The founder chose the same paper for the nine cards left: a customer's order,
+rating, invoice and booking, what a customer says by voice, and in people's
+chats a business shared, a share of a bill, a saved thing or a place, and an
+order made together. A booking also has its day as a page of a calendar.
+
+- **Every one** (`DoorCard`, `RateCard`, `PeopleCardView`, `SavedCardView`,
+  `PlaceSlip`): the kind and number, the time and ticks at the top's end (they
+  were at the foot), the figure or the name large, the state as a stamp, and
+  every button as words under the seam (`TkSlipStub`, rows with a hairline
+  between). What a message answers, and Forwarded, are on the slip.
+- **A state too long for a stamp** is short there and whole in the words
+  under it: "Waiting", "Waiting for them to accept".
+- **An order**: its steps as dots on a line, hollow until they accept. **Call**
+  is **Call Bayo**, at the foot beside View order; Rate your order takes its
+  place once delivered, then "You rated it" with the stars, which pop in.
+  "Invoiced as INV-0007 · Paid" is a row of its own.
+- **An invoice**: what is due, and once some is paid a thin bar with "₦18,000
+  of ₦30,000 paid"; the ways to pay on one row, View invoice (it was "See the
+  invoice" on a paid one) and I paid another way on the next.
+- **A booking**: `TkCalendarPage` (the month on red, the day, the weekday),
+  the service, When and Price on dotted lines. On one made already Book is
+  **Book again**. A line that is not a day is shown as it is, no calendar.
+- **An order to confirm** is clipped under the message: Confirm, Confirm and
+  pay; or each shop with its address and Choose, the whole row pressed.
+- **By voice**: an order or a promise in their words is clipped under the
+  voice note, a dotted line for each thing or day. The answer at once is a
+  slip; "Sent to …: they answer this one themselves" a small line.
+- **A share**: the account number large and in groups, **Copy number** beside
+  it (not on your own). **A saved thing** is folded to its name; pressed, its
+  details each with Copy. In a linked business's chat it is clipped under the
+  message, no longer inside it.
+
 ## A tool in the message box (25 December 2026)
 
 The founder's choice, for the Taskiem chat and a business's: a tool pressed
@@ -1853,9 +1887,11 @@ cancelled. Under it, each a grey line: where it is ("Ready for pickup", "On
 the way with Bayo"), each item taken off ("Parfait was sold out, ₦3,000
 refunded" / "coming back"), "Usually ready in about 40 minutes"; on the
 person's side once theirs to rate a filled "Rate your order" (the rate
-sheet), then "You rated it" with the stars (`OrderLiveView`,
-`chat/door.dart`). The pay buttons, Invoiced as and View order stay as
-they were. The business's side shows the same card, never Rate.
+sheet), then "You rated it" with the stars. The business's side shows the
+same card, never Rate. Since 26 December 2026 it is a slip of paper ("Paper
+slips", "In a customer's chat"): the same facts, the steps as dots, the
+buttons as words.
+
 ### Cards in the Taskiem chat (10 December 2026)
 
 From the website's chat demos, picked by the founder (eleven of them) and
@@ -2976,7 +3012,7 @@ Three server additions, built with the screens:
 
 ## Paying in the chat
 
-As drawn ("Pay in the chat", 13 December 2026; docs/spec/invoices-and-money-log.md §6.7). An invoice's, a linked bill's or an order's card still due carries its two ways to pay, stacked the card's whole width under its words: "Pay by transfer" (soft, the bank's icon) over "Pay from wallet" (filled), as the server's `ways_to_pay` says (`PayButtons`). No sheet of ways first. Staff whose payment goes for approval read "Ask to pay from wallet"; once sent, a line under the bill says "Sent to Tunde to approve". The card's pill reads live: To pay, Paying, Part paid, Paid; paid, its buttons go.
+As drawn ("Pay in the chat", 13 December 2026; docs/spec/invoices-and-money-log.md §6.7). An invoice's, a linked bill's or an order's card still due carries its two ways to pay, words side by side under its slip's seam: "Pay by transfer" and "Pay from wallet", as the server's `ways_to_pay` says (`PayWays`; stacked buttons until 26 December). No sheet of ways first. Staff whose payment goes for approval read "Ask to pay from wallet"; once sent, a line under the bill says "Sent to Tunde to approve". The card's pill reads live: To pay, Paying, Part paid, Paid; paid, its buttons go.
 
 - **By transfer** puts the account card into the conversation, never a sheet: in a person's chat under the invoice's or order's card, in a linked chat as the bill's own transfer card. Bank, number and name each with Copy; the exact amount; the countdown, amber in the last five minutes; I need longer where offered. Expired: the amount struck through, "This number has expired. Don't send to it." and Get a new number. Closed (paid from the wallet while it was open): the amount struck, the countdown gone, "Closed: paid from your wallet. Don't send to this number." Pay by transfer is off on the card above while a number is open; Pay from wallet stays.
 - **Into the business's own bank account** (`ways_to_pay` has `bank`, with `bank_account`; docs/spec/invoice-bank-account.md): Pay by transfer asks for no number. It puts the account under the invoice's card in the thread (`BankDetailsCard`, `chat/pay_transfer.dart`): "Pay by bank transfer · INV-0042", Send and the amount due, the bank, the number and the name each with Copy, "Put INV-0042 in the transfer's description, so Ada Stores knows it is for this invoice." and that they mark it paid once they see it (from the wallet, at once). Pay by transfer is then off; Pay from wallet stays: a bank transfer into that account, confirmed as any payment, its confirm (the payment's `pays.own_bank`) saying "To Ada Stores Limited" over "GTBank ••6789 · their bank account" and, under the details, "A bank transfer: the invoice is marked paid and you get a receipt as soon as it goes through."

@@ -108,6 +108,7 @@ class TkPaperLook {
     required this.track,
     required this.low,
     required this.stages,
+    required this.calendar,
     this.inGround,
     this.inInk,
     this.outGround,
@@ -139,6 +140,9 @@ class TkPaperLook {
   /// A day's orders by where they are: need you, then the stages in turn,
   /// each green paler (in the dark, deeper) than the one before.
   final List<Color> stages;
+
+  /// A calendar page's month.
+  final Color calendar;
 
   /// Last week's money: its In and Out boxes and their labels (the light
   /// alone; in the dark they are as any figure's box).
@@ -174,6 +178,7 @@ const tkPaperLight = TkPaperLook(
   track: Color(0xFFEDE7DC),
   low: Color(0xFFF08A3C),
   stages: [Color(0xFFF08A3C), Color(0xFF1E6B4A), Color(0xFF7DBB97), Color(0xFFBCDCC8)],
+  calendar: Color(0xFFE4756E),
   inGround: Color(0xFFE1F4E6),
   inInk: Color(0xFF14663A),
   outGround: Color(0xFFFDECDD),
@@ -203,6 +208,7 @@ const tkPaperDark = TkPaperLook(
   track: Color(0xFF2C3833),
   low: Color(0xFFFFA45C),
   stages: [Color(0xFFFFA45C), Color(0xFF8FD36B), Color(0xFF5C8F55), Color(0xFF3B5F43)],
+  calendar: Color(0xFFB4544E),
 );
 
 /// The Tools tray's colours (docs/spec/mobile-app-look.md, "The Tools

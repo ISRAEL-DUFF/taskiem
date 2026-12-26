@@ -89,7 +89,8 @@ void main() {
     expect(p.voice!.seconds, 6);
     expect(p.voice!.playable, isTrue);
     expect(voiceDay(p.voice!.keptUntil!), '6 Jan');
-    expect(p.order!.words, '2 × Jollof rice · 1 × Chapman · delivery to Akoka · ₦6,500');
+    expect([for (final l in p.order!.lines) '${l.qty} × ${l.name}'], ['2 × Jollof rice', '1 × Chapman']);
+    expect((p.order!.delivery, p.order!.totalKobo), ('Akoka', 650000));
     expect(p.json.keys, ['voice', 'suggested_order']);
     expect(p.order!.draftId, 'd9');
     expect(VoiceOrder.of({..._order, 'made': {'reference': 'R-1043', 'order_status': 'pending'}})!.made, 'R-1043');
@@ -98,8 +99,8 @@ void main() {
     expect(answerRow('With Bola Stores'), (label: 'With', value: 'Bola Stores', figure: false));
     expect(answerRow('INV-0042 · 2 Dec ₦8,000'), (label: 'INV-0042 · 2 Dec', value: '₦8,000', figure: true));
     expect(answerRow('Ready for pickup'), (label: 'Ready for pickup', value: '', figure: false));
-    expect(VoicePlan.of(_plan)!.words, '₦22,500 on Fri 11 Dec · ₦22,500 the week after');
-    expect(VoicePlan.of({..._plan, 'parts': [{'amount_kobo': 100000, 'on': '2026-12-11'}, {'amount_kobo': 100000, 'on': '2026-12-31'}]})!.words, '₦1,000 on Fri 11 Dec · ₦1,000 on Thu 31 Dec');
+    expect(VoicePlan.of(_plan)!.days, [('Fri 11 Dec', 2250000), ('The week after', 2250000)]);
+    expect(VoicePlan.of({..._plan, 'parts': [{'amount_kobo': 100000, 'on': '2026-12-11'}, {'amount_kobo': 100000, 'on': '2026-12-31'}]})!.days, [('Fri 11 Dec', 100000), ('Thu 31 Dec', 100000)]);
     expect(VoiceOrder.of({'lines': const []}), isNull, reason: 'nothing to order');
     expect(VoiceOrder.of({'lines': [{'name': 'Suya', 'qty': 3, 'price_kobo': 100000}]})!.totalKobo, 300000, reason: 'the total from its lines when not given');
     expect(VoiceParts.of({'id': 'x', 'body': 'Hello'}), isNull, reason: 'a plain message carries none');
@@ -119,7 +120,9 @@ void main() {
     expect(find.text('“Send me two jollof and one chapman to Akoka”'), findsOneWidget);
     expect(find.text('Voice note · kept to 6 Jan'), findsOneWidget);
     expect(find.text('An order in their words'), findsOneWidget);
-    expect(find.text('2 × Jollof rice · 1 × Chapman · delivery to Akoka · ₦6,500'), findsOneWidget);
+    expect(find.text('2 × Jollof rice'), findsOneWidget);
+    expect(find.text('Delivery to Akoka'), findsOneWidget);
+    expect(find.text('₦6,500'), findsOneWidget, reason: 'the total');
     expect(find.text('“Is my order ready?”'), findsOneWidget);
     expect(find.text('Answered at once: on its way with Bayo'), findsOneWidget);
     expect(find.byType(VoicePlayer), findsNWidgets(2));
@@ -141,7 +144,8 @@ void main() {
     expect(api.sent('POST', '/v1/customer-chats/$_ngozi/messages/m1/make_order'), hasLength(1));
     expect(find.text('Order made: OR-5K2Q'), findsWidgets);
     expect(find.text('Make the order'), findsNothing, reason: 'made once');
-    expect(find.text('2 × Jollof rice · 1 × Chapman · delivery to Akoka · ₦6,500\nOrder made: OR-5K2Q'), findsOneWidget);
+    expect(find.text('2 × Jollof rice'), findsOneWidget);
+    expect(find.text('Order made: OR-5K2Q'), findsWidgets, reason: 'on its slip (and in the toast)');
     await t.pump(const Duration(seconds: 5));
   });
 
@@ -176,7 +180,7 @@ void main() {
       _voiceNote('m1', 'Send me two jollof and one chapman to Akoka', more: {'suggested_order': {..._order, 'ready': false}}),
     ]);
     expect(find.text('Make the order'), findsNothing, reason: 'a line waits on a question');
-    expect(find.text('2 × Jollof rice · 1 × Chapman · delivery to Akoka · ₦6,500\nA line waits on a question: change it first'), findsOneWidget);
+    expect(find.text('A line waits on a question: change it first'), findsOneWidget);
     final reads = api.sent('GET', '/v1/customer-chats/$_ngozi/orders').length;
     await press(t, find.bySemanticsLabel('Change the order'));
     expect(api.sent('POST', '/v1/customer-chats/$_ngozi/orders'), isEmpty);
@@ -214,7 +218,10 @@ void main() {
     ]);
     expect(find.text('Answered at once: ₦45,000, due 15 Dec'), findsOneWidget);
     expect(find.text('A promise to pay, in their words'), findsOneWidget);
-    expect(find.text('For Ada · ₦22,500 on Fri 11 Dec · ₦22,500 the week after'), findsOneWidget);
+    expect(find.text('For Ada'), findsOneWidget);
+    expect(find.text('Fri 11 Dec'), findsOneWidget);
+    expect(find.text('The week after'), findsOneWidget);
+    expect(find.text('₦22,500'), findsNWidgets(2));
     await looks(t, 'customer-voice-promise');
     expect(api.calls.where((c) => c.url.path.contains('record_plan')), isEmpty);
     api.routes['POST /v1/customer-chats/$_ngozi/messages/m2/record_plan'] = (_) => {'plan': {'id': 'pl1'}, 'sent': const {}};
@@ -327,7 +334,8 @@ void main() {
       expect(find.text('Voice notes you send are kept 30 days so Mama Put can play them back.'), findsOneWidget, reason: 'once, over the first voice note');
       expect(find.text('“Is my order ready?”'), findsOneWidget);
       expect(find.byType(VoicePlayer), findsNWidgets(2));
-      expect(find.text('OR-5K2Q · on its way'), findsOneWidget);
+      expect(find.text('Order · OR-5K2Q'), findsOneWidget);
+      expect(find.text('On its way'), findsOneWidget);
       expect(find.text('Bayo, picked up 11:20'), findsOneWidget);
       expect(find.text('Akoka, Yaba'), findsOneWidget);
       expect(find.text('₦6,500 · paid ₦6,500'), findsOneWidget);
@@ -352,7 +360,8 @@ void main() {
         mine('m3', 'Abeg I go pay Friday', seconds: 5, quiet: 'Sent to Ada Stores: they answer this one themselves.', at: '2026-11-16T09:03:00Z'),
       ]);
       await openChat(t, api);
-      expect(find.text('You owe Ada Stores ₦12,500'), findsOneWidget);
+      expect(find.text('You owe Ada Stores'), findsOneWidget);
+      expect(find.text('₦12,500'), findsOneWidget);
       expect(find.text('INV-0042 · 2 Nov'), findsOneWidget);
       expect(find.text('₦8,000'), findsOneWidget);
       expect(find.text('INV-0047 · 5 Nov'), findsOneWidget);

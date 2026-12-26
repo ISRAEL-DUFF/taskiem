@@ -20,6 +20,7 @@ import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
+import '../kit/slip.dart' show TkSlipClip, TkSlipFrame;
 import 'groups.dart' show askSure;
 import '../kit/mobile.dart' show afterSlideIn, tkInitials;
 import '../kit/open_money.dart' show showTkOpenSheet;
@@ -53,7 +54,6 @@ import 'statement_page.dart' show openStatement;
 import 'tool_forms.dart' show toolDetail;
 import '../app/store.dart' show KeptOut;
 import '../kit/sheet.dart' show TkCta, TkSheet;
-import '../kit/slip.dart' show TkSlipFrame;
 import 'doc_slip.dart';
 import 'composer.dart';
 import 'edits.dart';
@@ -2466,6 +2466,8 @@ class _Bubble extends StatelessWidget {
     );
   }
 
+  static Widget _clipped(bool first, Widget slip) => first ? TkSlipClip(child: slip) : slip;
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -2689,19 +2691,6 @@ class _Bubble extends StatelessWidget {
                                       now: now,
                                       load: () => refs!.auth.api.linkChatCard(link: refs!.link, kind: x.kind, name: x.name),
                                     ),
-                                // Saved things it shares (saved objects S1), each as its
-                                // card; Save this into the business's Saved.
-                                for (final x in msg.mentions ?? const <LinkMention>[])
-                                  if (x.kind == 'saved' && x.saved != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 6),
-                                      child: SavedCardView(
-                                        key: ValueKey('saved:${x.name}'),
-                                        card: x.saved!,
-                                        mine: mine,
-                                        onSave: refs == null ? null : () => saveSavedCard(context, refs!.auth, x.saved!, mine: false),
-                                      ),
-                                    ),
                                 if (!inline && !voiceOnly)
                                   Padding(
                                     // `.stamp { margin-top: 1px }`, which collapses
@@ -2737,11 +2726,27 @@ class _Bubble extends StatelessWidget {
     // A product or service tagged: its slip clipped under the message
     // (docs/spec/mobile-app-look.md, "Paper slips").
     final tagged = live != null ? liveTag(msg.mentions) : null;
-    final placed = tagged == null
+    // Saved things it shares (saved objects S1), a slip each, the first
+    // clipped to it; Save this into the business's Saved.
+    final shared = [for (final x in msg.mentions ?? const <LinkMention>[]) if (x.kind == 'saved' && x.saved != null) x];
+    final placed = tagged == null && shared.isEmpty
         ? held
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [held, LiveCard(m: tagged, mine: mine, items: live!.items, whose: live!.whose, stock: live!.stock, onOrder: onOrder)],
+            children: [
+              held,
+              if (tagged != null) LiveCard(m: tagged, mine: mine, items: live!.items, whose: live!.whose, stock: live!.stock, onOrder: onOrder),
+              for (final (i, x) in shared.indexed)
+                TkSlipFrame(
+                  key: ValueKey('saved:${x.name}'),
+                  width: 308,
+                  mine: mine,
+                  child: Padding(
+                    padding: EdgeInsets.only(left: mine ? 0 : 8, bottom: i == shared.length - 1 ? 5 : 0),
+                    child: _clipped(i == 0, SavedCardView(card: x.saved!, mine: mine, clipped: true, onSave: refs == null ? null : () => saveSavedCard(context, refs!.auth, x.saved!, mine: false))),
+                  ),
+                ),
+            ],
           );
     if (!failed) return placed;
     if (out?.editOf != null) {

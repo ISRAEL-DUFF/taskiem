@@ -52,12 +52,13 @@ void main() {
     };
     await openPeople(t, api);
     expect(find.text('Mum'), findsOneWidget);
-    expect(find.text('Bank account · Guaranty Trust Bank'), findsOneWidget);
-    expect(find.text('0123452222'), findsNothing);
+    expect(find.text('Bank account'), findsOneWidget);
+    expect(find.text('Guaranty Trust Bank'), findsOneWidget);
+    expect(find.text('0123 452 222'), findsNothing);
 
     await press(t, find.bySemanticsLabel(RegExp(r'^Mum, shared\. .*Show details$')));
     expect(find.text('Shared as @mum'), findsOneWidget);
-    expect(find.text('0123452222'), findsOneWidget);
+    expect(find.text('0123 452 222'), findsOneWidget);
     expect(find.bySemanticsLabel('Copy account number'), findsOneWidget);
     await looks(t, 'saved-card');
 

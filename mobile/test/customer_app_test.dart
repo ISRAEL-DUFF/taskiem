@@ -382,7 +382,7 @@ void main() {
     expect(sent, hasLength(2));
     expect(sent[1]['client_id'], sent[0]['client_id'], reason: 'it may have arrived: the same id');
     expect(find.text('₦12,500 due'), findsOneWidget);
-    expect(find.text('Invoice'), findsOneWidget);
+    expect(find.text('Invoice · INV-0007'), findsOneWidget);
     await drain(t);
     d.dispose();
   });

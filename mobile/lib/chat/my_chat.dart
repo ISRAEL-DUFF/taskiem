@@ -48,7 +48,7 @@ import '../theme/theme.dart';
 import 'attachments.dart';
 import 'book_sheet.dart' show showBookSheet;
 import 'doc_slip.dart' show docSlipWidth;
-import 'cards.dart' show CardButton, DiaryLine, PayButtons, PayingNote, chatCardColor, onChatCard;
+import 'cards.dart' show CardButton, DiaryLine, PayWays, chatCardColor, onChatCard;
 import 'chats.dart' show ChatRow, ChatRowsCard, unreadGreen;
 import 'claims.dart' show openPaidAnotherWay;
 import 'composer.dart';
@@ -1260,18 +1260,18 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
 
   /// The card's two buttons, as its `ways_to_pay` says (the server's,
   /// read with the messages): Pay by transfer and Pay from wallet.
-  Widget? _payButtons(CustomerCard c) {
+  PayWays? _payButtons(CustomerCard c) {
     // Invoiced: paid through its invoice, never on its own.
     if (c.invoice != null) return null;
     final ways = c.waysToPay;
     final key = _payKey(c);
     if (ways == null || ways.isEmpty || key == null) return null;
     // Paid from the wallet, on its way: that, no Pay, until it lands.
-    if (_payingOf(key, c)) return PayingNote(amountKobo: _payingNow[key], reference: c.reference ?? '');
+    if (_payingOf(key, c)) return PayWays.paying(amountKobo: _payingNow[key], reference: c.reference ?? '');
     // The server says so too (`wallet_paying_kobo`), when the chat is
     // opened again while it is still on its way.
     final serverPaying = c.walletPayingKobo ?? 0;
-    if (serverPaying > 0 && c.status != 'paid') return PayingNote(amountKobo: serverPaying, reference: c.reference ?? '');
+    if (serverPaying > 0 && c.status != 'paid') return PayWays.paying(amountKobo: serverPaying, reference: c.reference ?? '');
     // Into the business's own bank account: its account shown, no number.
     final bank = _bankOf(c) != null;
     final transfer = ways.contains('transfer') || bank;
@@ -1280,7 +1280,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     // on its way), whatever `ways_to_pay` says.
     final wallet = ways.contains('wallet') && c.payFromWallet == true ? _walletAction(c) ?? _walletOf(c) : null;
     if (!transfer && wallet == null) return null;
-    return PayButtons(
+    return PayWays(
       reference: c.reference ?? '',
       amountKobo: (c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo,
       transferOff: bank ? _bankShown.contains(key) : _open.contains(key) || (_askNow.contains(key) && !_shown.contains(key)),
@@ -1538,8 +1538,9 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
         onWallet: (s) => unawaited(_walletOnce(() => _wallet(WalletPays.invoice(chat: d.id, invoice: c.invoiceId!, what: c.title), s.leftKobo > 0 ? s.leftKobo : c.totalKobo))),
       ),
     ),
-    'invoice' when (c.url ?? '').isNotEmpty => ((c.totalKobo ?? 0) > 0 && c.status != 'paid' ? 'Pay' : 'See the invoice', () => _openUrl(c.url!, 'The invoice didn’t open. Try again.')),
-    'booking' => ('Book', () => showBookSheet(context, auth: d.auth, link: '', business: d.name, customer: d.base, service: c.serviceId, onBooked: (_) => d.refresh())),
+    'invoice' when (c.url ?? '').isNotEmpty => ((c.totalKobo ?? 0) > 0 && c.status != 'paid' ? 'Pay' : 'View invoice', () => _openUrl(c.url!, 'The invoice didn’t open. Try again.')),
+    // One made already: the same service, another time.
+    'booking' => ((c.reference ?? '').isEmpty ? 'Book' : 'Book again', () => showBookSheet(context, auth: d.auth, link: '', business: d.name, customer: d.base, service: c.serviceId, onBooked: (_) => d.refresh())),
     'product' => ('See in their shop', () => openShop(context, d, item: c.itemId)),
     'order' => ('View order', () => showMyOrdersSheet(context, d)),
     'delivery' => ('View delivery', () => showMyOrdersSheet(context, d)),

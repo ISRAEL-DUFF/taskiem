@@ -18,7 +18,7 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/app/passkey.dart' show passkeys;
 import 'package:taskiem/chat/bill_pay_now.dart';
 import 'package:taskiem/chat/bills_page.dart' show BillsPage;
-import 'package:taskiem/chat/cards.dart' show PayButtons;
+import 'package:taskiem/chat/cards.dart' show PayWays;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/file_card.dart' show PdfViewerScreen, pdfPages;
@@ -29,6 +29,7 @@ import 'package:taskiem/chat/receipts.dart';
 import 'package:taskiem/chat/taskiem.dart';
 import 'package:taskiem/kit/look.dart' show TkCallout;
 import 'package:taskiem/kit/page.dart';
+import 'package:taskiem/kit/slip.dart' show TkSlipAnswers;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -564,7 +565,7 @@ void main() {
       await _settle(t);
       expect(find.text('Invoiced as INV-0032'), findsOneWidget);
       expect(find.text('Part-paid'), findsOneWidget, reason: 'the invoice\'s state');
-      expect(find.byType(PayButtons), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('^Pay (by transfer|from wallet),')), findsNothing);
       expect(_label('Pay from my wallet'), findsNothing);
       expect(find.text('Pay'), findsNothing, reason: 'its pay link is not offered: it is paid through the invoice');
       expect(find.text('Closed: this order was invoiced as INV-0032. Pay the invoice instead.'), findsOneWidget);
@@ -642,7 +643,7 @@ void main() {
           children: [
             Padding(
               padding: const EdgeInsets.all(16),
-              child: PayButtons(onTransfer: () {}, onWallet: () {}, walletLabel: 'Ask to pay from wallet', reference: 'INV-0008', amountKobo: 140000),
+              child: TkSlipAnswers(PayWays(onTransfer: () {}, onWallet: () {}, reference: 'INV-0008', amountKobo: 140000).answers, start: true),
             ),
             CreditCardView(credit: CreditNoteCard.fromJson(creditJson()), words: creditWordsBuyer, business: 'Mama Tunde’s Market', onView: () {}),
           ],

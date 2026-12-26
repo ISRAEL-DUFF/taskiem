@@ -29,16 +29,17 @@ import '../kit/open_money.dart' show TkGoes, TkQuiet, TkWrong, showTkOpenSheet, 
 import '../kit/open_stock.dart' show TkTwoFields;
 import '../kit/page.dart';
 import '../kit/sheet.dart';
+import '../kit/slip.dart';
 import '../kit/sure.dart' show TkEvenText;
 import '../kit/timeline.dart' show TkStageBar;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'chat_pick.dart';
-import 'cards.dart' show CardButton, CardPill, CardProgress;
-import 'door.dart' show BusinessFace, deliveryStep, deliverySteps, yourOrderStatus, doorTone;
+import 'door.dart' show BusinessFace, deliveryRail, deliveryStep, deliverySteps, doorStamp, shortState, yourOrderStatus;
 import 'groups.dart' show pickChatsAndGroups, pickOneOf;
 import 'my_chat.dart' show OpenMyChat, chatWithBusiness, sayFailure;
+import 'pay_transfer.dart' show spacedNumber;
 import 'people.dart';
 import 'saved_fill.dart' show SavedButton, fillSavedAccount;
 import 'words.dart' hide deliverySteps;
@@ -60,13 +61,22 @@ String peopleCardKind(PeopleCard c) => switch (c.type) {
 /// A bank account in one line: "GTBank · 0123456789 · Ada Obi".
 String accountLine(PayoutAccount a) => [a.bank, a.accountNumber, a.accountName].where((s) => s.isNotEmpty).join(' · ');
 
-/// A card in a people chat: what it is, its business, its price or state,
-/// a delivery's progress, a share's amount and who to pay; and its
-/// buttons (Open, Mark as paid).
+/// A card in a people chat, a slip of paper: what it is and the time, its
+/// business, its price or state, a delivery's progress, a share's amount
+/// and who to pay; and under the seam what can be done (Open, Mark as paid).
 class PeopleCardView extends StatelessWidget {
-  const PeopleCardView({super.key, required this.card, required this.mine, this.onOpen, this.onPaid, this.onWallet, this.busy = false});
+  const PeopleCardView({super.key, required this.card, required this.mine, this.onOpen, this.onPaid, this.onWallet, this.busy = false, this.time, this.over = const [], this.words = ''});
   final PeopleCard card;
   final bool mine;
+
+  /// The time (and ticks), at the top's end.
+  final Widget? time;
+
+  /// Over it on the slip (Forwarded, the message it answers).
+  final List<Widget> over;
+
+  /// Words sent with it.
+  final String words;
 
   /// Open it live (not a share).
   final VoidCallback? onOpen;
@@ -83,89 +93,146 @@ class PeopleCardView extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final c = card;
-    final wallet = c.type == 'split' && !mine && c.paid != true ? onWallet : null;
-    final split = c.type == 'split';
-    final kicker = [peopleCardKind(c), if (!split && (c.business ?? '').isNotEmpty && c.type != 'business') c.business!].join(' · ');
-    final paid = c.paid == true;
-    final d = c.delivery;
-    final to = c.payTo;
+    final (top, answers) = c.type == 'split' ? _split(context) : _shared(context);
     return Semantics(
       container: true,
+      explicitChildNodes: true,
       label: '${peopleCardKind(c)}: ${c.title}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
+      child: TkSlipGrow(
+        child: TkSlip(
+          under: answers.isEmpty ? null : TkSlipStub([TkSlipAnswers(answers, start: true)]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ...over,
+              ...top,
+              if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 9), child: Text(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A business, one of its products, an order or its delivery, or an order
+  /// made together.
+  (List<Widget>, List<TkSlipAnswer>) _shared(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final c = card;
+    final business = c.business ?? '';
+    final basket = c.type == 'basket' && business.isNotEmpty;
+    final face = c.type == 'business' || basket;
+    final d = c.delivery;
+    final area = c.area ?? '';
+    return (
+      [
+        TkSlipTop(
+          label: [peopleCardKind(c), if (!face && business.isNotEmpty) business].join(' · '),
+          time: time,
+          title: basket ? business : c.title,
+          big: true,
+          lead: face ? ExcludeSemantics(child: BusinessFace(name: basket ? business : c.title, size: 44, letterSize: 15.5)) : null,
+          under: [if (area.isNotEmpty) area, if (d != null) d.line].join('\n'),
+          end: c.priceKobo == null ? null : Padding(padding: const EdgeInsets.only(top: 4), child: Text(naira(c.priceKobo!), style: tkText(size: 17, weight: 660, lineHeight: 1.4, color: t.text))),
+          stamp: (c.state ?? '').isEmpty ? '' : shortState(yourOrderStatus(c.state!)).stamp,
+          tone: doorStamp(c.state ?? ''),
+        ),
+        if (d != null) Padding(padding: const EdgeInsets.only(top: 11), child: deliveryRail(d)),
+      ],
+      [if (onOpen != null) slipAnswer(switch (c.type) { 'business' => 'See the business', 'basket' => 'Open basket', _ => 'Open' }, onOpen)],
+    );
+  }
+
+  /// A share: its amount and what for, the account to pay it to.
+  (List<Widget>, List<TkSlipAnswer>) _split(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final c = card;
+    final paid = c.paid == true;
+    final to = c.payTo;
+    final wallet = !mine && !paid ? onWallet : null;
+    final amount = c.amountKobo ?? 0;
+    Future<void> copy() async {
+      await Clipboard.setData(ClipboardData(text: to!.accountNumber));
+      if (context.mounted) showTkToast(context, 'Account number copied');
+    }
+
+    return (
+      [
+        TkSlipTop(label: peopleCardKind(c), time: time, figure: naira(amount), stamp: paid ? 'Paid' : 'Not paid yet', tone: paid ? TkStampTone.good : TkStampTone.warn),
+        if ((c.what ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text('For ${c.what}', style: tkText(size: 14.5, lineHeight: 1.4, color: t.text))),
+        if (to != null) ...[
+          const SizedBox(height: 4),
+          const TkSlipRule(),
+          Text(mine ? 'To be paid to you at' : 'Pay to', style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
           Row(
             children: [
               Expanded(
-                child: Text(
-                  kicker,
-                  semanticsLabel: kicker,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tkText(size: 13, weight: 600, color: t.muted),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    spacedNumber(to.accountNumber),
+                    semanticsLabel: to.accountNumber.split('').join(' '),
+                    maxLines: 1,
+                    style: tkText(size: 20, weight: 670, lineHeight: 1.35, letterSpacing: 0.3, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                  ),
                 ),
               ),
-              if (split) ...[const SizedBox(width: 8), CardPill(paid ? 'Paid' : 'Not paid yet', paid ? CardTone.lime : CardTone.warn)],
-              if ((c.state ?? '').isNotEmpty && !split) ...[const SizedBox(width: 8), CardPill(yourOrderStatus(c.state!), doorTone(c.state!))],
+              if (!mine) ...[const SizedBox(width: 10), TkSlipWord(slipAnswer('Copy number', copy, icon: 'copy'), close: true, size: 14.4)],
             ],
           ),
-          const SizedBox(height: 6),
-          if (split) ...[
-            Text(naira(c.amountKobo ?? 0), style: tkDisplay(size: 24, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
-            if ((c.what ?? '').isNotEmpty) Text('For ${c.what}', style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: t.text)),
-            if (to != null) ...[
-              const SizedBox(height: 6),
-              Text(mine ? 'To be paid to you at' : 'Pay to', style: tkText(size: 12.5, color: t.muted)),
-              Text(accountLine(to), style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: t.text)),
-            ],
-            const SizedBox(height: 4),
-            Text(
-              mine
-                  ? 'They pay you by their bank app or their Taskiem wallet.'
-                  : wallet != null
-                  ? 'Pay from your Taskiem wallet, or by your bank app and mark it paid.'
-                  : 'Pay by your bank app. Taskiem does not check bank app payments.',
-              style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted),
-            ),
-          ] else ...[
-            Text(c.title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text)),
-            if (c.priceKobo != null) Text(naira(c.priceKobo!), style: tkText(size: 14, weight: 600, color: t.text)),
-            if ((c.area ?? '').isNotEmpty) Text(c.area!, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-            if (d != null) ...[
-              const SizedBox(height: 2),
-              Text(d.line, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-              const SizedBox(height: 8),
-              CardProgress(steps: deliverySteps, step: deliveryStep(d)),
-            ],
-          ],
-          if (wallet != null) ...[
-            const SizedBox(height: 10),
-            CardButton(label: 'Pay from my wallet', semantics: 'Pay ${naira(c.amountKobo ?? 0)} from my wallet', primary: true, busy: busy, onTap: wallet),
-          ],
-          if (split && onPaid != null) ...[
-            SizedBox(height: wallet != null ? 8 : 10),
-            Row(
-              children: [
-                if (!mine && to != null) ...[
-                  Expanded(
-                    child: CardButton(
-                      label: 'Copy number',
-                      onTap: () async {
-                        await Clipboard.setData(ClipboardData(text: to.accountNumber));
-                        if (context.mounted) showTkToast(context, 'Account number copied');
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(child: CardButton(label: paid ? 'Not paid yet' : 'Mark as paid', primary: !paid && wallet == null, busy: busy, onTap: () => onPaid!(!paid))),
-              ],
-            ),
-          ],
-          if (!split && onOpen != null) ...[const SizedBox(height: 10), CardButton(label: switch (c.type) { 'business' => 'See the business', 'basket' => 'Open basket', _ => 'Open' }, primary: true, onTap: onOpen)],
+          Text([to.bank, to.accountName].where((w) => w.isNotEmpty).join(' · '), style: tkText(size: 14.4, weight: 580, lineHeight: 1.35, color: t.text)),
         ],
+        const SizedBox(height: 5),
+        TkSlipSmall(
+          mine
+              ? 'They pay you by their bank app or their Taskiem wallet.'
+              : wallet != null
+              ? 'Pay from your Taskiem wallet, or by your bank app and mark it paid.'
+              : 'Pay by your bank app. Taskiem does not check bank app payments.',
+        ),
+      ],
+      [
+        if (onPaid != null) slipAnswer(paid ? 'Not paid yet' : 'Mark as paid', busy ? null : () => onPaid!(!paid), quiet: paid),
+        if (wallet != null) slipAnswer('Pay from my wallet', busy ? null : wallet, said: 'Pay ${naira(amount)} from my wallet'),
+      ],
+    );
+  }
+}
+
+/// A place sent in a chat, a slip of paper; Open in maps opens it in the
+/// phone's own map app.
+class PlaceSlip extends StatelessWidget {
+  const PlaceSlip({super.key, required this.name, required this.onOpen, this.time, this.over = const [], this.words = ''});
+
+  /// None: "A place".
+  final String name;
+  final VoidCallback onOpen;
+  final Widget? time;
+  final List<Widget> over;
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = name.isEmpty ? 'A place' : name;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: 'Place: $shown',
+      child: TkSlip(
+        under: TkSlipStub([
+          TkSlipAnswers([slipAnswer('Open in maps', onOpen, said: '$shown, open it in your map app')], start: true),
+        ]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ...over,
+            TkSlipTop(icon: 'b-pin', label: 'Place', time: time, title: shown, big: true),
+            if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 9), child: Text(words, style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).text))),
+          ],
+        ),
       ),
     );
   }

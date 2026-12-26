@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'look.dart' show tkTabular;
+import 'motion.dart' show TkIn;
 import 'open.dart' show TkOpen, TkPine, tkOpenEdge;
 import 'kit.dart' show TkPress;
 
@@ -24,7 +25,13 @@ String tkStarCount(int n) => n == 1 ? '1 star' : '$n stars';
 /// Five stars showing [value] (rounded to whole stars), the rest soft.
 /// Seen only: the words beside them say the figure.
 class TkStars extends StatelessWidget {
-  const TkStars({super.key, required this.value, this.size = 13, this.gap = 1, this.pine = false});
+  const TkStars({super.key, required this.value, this.size = 13, this.gap = 1, this.pine = false, this.line = false, this.lands = false});
+
+  /// On paper: a star not given is a line round its shape.
+  final bool line;
+
+  /// Just given: they pop in one after another.
+  final bool lands;
 
   /// On a page's green: the brighter star, the ones not given faint white.
   final bool pine;
@@ -46,12 +53,16 @@ class TkStars extends StatelessWidget {
           for (var i = 0; i < 5; i++)
             Padding(
               padding: EdgeInsets.only(right: i < 4 ? gap : 0),
-              child: TkIcon('b-star', size: size, fill: true, color: i < on ? ink : rest),
+              child: _in(i, on, i >= on && line ? TkIcon('b-star', size: size, stroke: 1.5, color: t.muted.withValues(alpha: 0.6)) : TkIcon('b-star', size: size, fill: true, color: i < on ? ink : rest)),
             ),
         ],
       ),
     );
   }
+
+  Widget _in(int i, int on, Widget star) => lands && i < on
+      ? TkIn(duration: const Duration(milliseconds: 320), delay: Duration(milliseconds: 60 * i), curve: Tk.springBounce, scale: 0.4, child: star)
+      : star;
 }
 
 /// An average as a card or a row shows it: the stars and "4.7 (128)", or
@@ -118,7 +129,10 @@ class TkRatingLine extends StatelessWidget {
 /// star colour, the rest soft grey; each labelled "N stars" (with [what],
 /// "N stars for Jollof rice"), selected when it is the one given.
 class TkStarPick extends StatelessWidget {
-  const TkStarPick({super.key, required this.value, required this.onPick, this.what, this.size = 28, this.center = false, this.outline = false});
+  const TkStarPick({super.key, required this.value, required this.onPick, this.what, this.size = 28, this.center = false, this.outline = false, this.spread = false});
+
+  /// Across the whole of its room.
+  final bool spread;
 
   /// The open look: a star not given is a line round its shape, not grey.
   final bool outline;
@@ -137,8 +151,8 @@ class TkStarPick extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final cell = size + 20 < 48 ? 48.0 : size + 20;
     return Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: center ? MainAxisAlignment.center : MainAxisAlignment.start,
+      mainAxisSize: spread ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: spread ? MainAxisAlignment.spaceBetween : (center ? MainAxisAlignment.center : MainAxisAlignment.start),
       children: [
         for (var n = 1; n <= 5; n++)
           Semantics(
@@ -155,7 +169,7 @@ class TkStarPick extends StatelessWidget {
                 height: cell,
                 child: Center(
                   child: outline && n > value
-                      ? TkIcon('b-star', size: size, stroke: 1.6, color: t.muted)
+                      ? TkIcon('b-star', size: size, stroke: 1.6, color: spread ? t.muted.withValues(alpha: 0.7) : t.muted)
                       : TkIcon('b-star', size: size, fill: true, color: n <= value ? t.star : t.muted.withValues(alpha: 0.35)),
                 ),
               ),

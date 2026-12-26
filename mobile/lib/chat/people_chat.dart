@@ -40,13 +40,15 @@ import '../kit/open_settings.dart' show TkMeet;
 import '../kit/page.dart';
 import '../kit/modal.dart';
 import '../kit/polling.dart';
+import '../kit/slip.dart' show TkSlipFrame;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart';
-import 'cards.dart' show CardButton, cardDecoration, chatCardColor, onChatCard;
+import 'cards.dart' show CardButton, chatCardColor, onChatCard;
 import 'composer.dart';
 import 'wallet_page.dart' show openWalletSend;
 import 'edits.dart';
+import 'doc_slip.dart' show docSlipWidth;
 import 'door.dart' show doorFileMessage, doorFiles;
 import 'menu.dart';
 import 'my_chat.dart' show OpenMyChat, sayFailure;
@@ -1450,7 +1452,8 @@ class PeopleBubble extends StatelessWidget {
     final mine = m.mine;
     final deleted = m.deleted == true;
     final c = deleted ? null : m.card;
-    final meta = mine && c == null ? t.chatOutMeta : t.muted;
+    final slip = c != null || (!deleted && m.location != null);
+    final meta = mine && !slip ? t.chatOutMeta : t.muted;
     final ink = t.text;
     final stamp = Row(
       mainAxisSize: MainAxisSize.min,
@@ -1469,30 +1472,28 @@ class PeopleBubble extends StatelessWidget {
     final words = deleted ? '' : (a != null && const {'Photo', 'Voice note', 'File'}.contains(m.body) ? '' : (c != null && m.body == c.title ? '' : m.body));
     final place = deleted ? null : m.location;
     final Widget shown;
-    if (c != null) {
-      shown = LayoutBuilder(
-        builder: (context, box) => Align(
-          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-          child: Container(
-            width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-            decoration: cardDecoration(context, mine: mine, first: first),
-            child: onChatCard(context, Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ?head,
-                ?forwarded,
-                ?q,
-                if (c.type == 'saved' && c.saved != null)
-                  SavedCardView(card: c.saved!, mine: mine, onSave: onOpenCard)
-                else
-                  PeopleCardView(card: c, mine: mine, onOpen: onOpenCard, onPaid: onPaid, onWallet: onWallet, busy: busy),
-                if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
-                Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
-              ],
-            )),
-          ),
+    if (c != null || place != null) {
+      // A card or a place is a slip of paper, not a bubble; what it answers
+      // and Forwarded are on it.
+      final over = [
+        if (forwarded != null) Padding(padding: const EdgeInsets.only(bottom: 4), child: forwarded),
+        if (quote != null || quoteMissing) _Quote(m: quote, mine: false, other: quoteName ?? other),
+      ];
+      shown = TkSlipFrame(
+        width: docSlipWidth,
+        mine: mine,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (head != null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 3), child: head),
+            if (c == null)
+              PlaceSlip(name: place!.label ?? '', onOpen: () => openPlace(place), time: stamp, over: over, words: words)
+            else if (c.type == 'saved' && c.saved != null)
+              SavedCardView(card: c.saved!, mine: mine, onSave: onOpenCard, time: stamp, over: over, words: words)
+            else
+              PeopleCardView(card: c, mine: mine, onOpen: onOpenCard, onPaid: onPaid, onWallet: onWallet, busy: busy, time: stamp, over: over, words: words),
+          ],
         ),
       );
     } else {
@@ -1512,31 +1513,6 @@ class PeopleBubble extends StatelessWidget {
               // The first link's card, at the top as on WhatsApp.
               if (m.preview != null && !deleted && !line.local) LinkPreviewCard(preview: m.preview!, transport: files.transport, path: previewPath),
               if (a != null) AttachmentView(m: doorFileMessage(id: m.id, mine: mine, a: a, at: m.createdAt), files: files, other: other, room: room, local: line.file),
-              if (place != null)
-                // Opens in the phone's own map app.
-                Semantics(
-                  button: true,
-                  label: '${(place.label ?? '').isEmpty ? 'A place' : place.label!}, open it in your map app',
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => openPlace(place),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            TkIcon('pin', size: 16, stroke: 2, color: meta),
-                            const SizedBox(width: 6),
-                            Flexible(child: Text((place.label ?? '').isEmpty ? 'A place' : place.label!, style: tkText(size: 15, weight: 600, color: ink))),
-                          ],
-                        ),
-                        Text('Open in maps', style: tkText(size: 13, weight: 600, color: mine ? t.chatOutMeta : TkLook.of(context).limeInk)),
-                      ],
-                    ),
-                  ),
-                ),
               if (deleted)
                 Text('This message was deleted', style: tkText(size: 15, lineHeight: 23 / 16, color: meta).copyWith(fontStyle: FontStyle.italic))
               else if (words.isNotEmpty)

@@ -2,8 +2,8 @@
 // (docs/spec/taskiem-for-everyone.md §8.3, §8.5, §15), in the app's own
 // chat look (docs/spec/mobile-app-look.md, "The chat", "Cards in a
 // conversation"): a message's bubble with its photo, voice note or file;
-// an order, pay, invoice, delivery, booking or product card standing free
-// of the bubbles; an offer marked Offer; and, under a business's message
+// an order, pay, invoice, delivery, booking or product card a slip of
+// paper, free of the bubbles; an offer marked Offer; and, under a business's message
 // asking for a transfer, the warning to pay only through Taskiem. The
 // person's side (You, my_chat.dart) and the business's (customer.dart) draw
 // messages the same way.
@@ -13,12 +13,11 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../kit/api_image.dart' show NetImage;
 import '../kit/icon.dart';
-import '../kit/kit.dart' show TkTextButton;
+import '../kit/kit.dart' show TkPress;
 import '../kit/look.dart' show tkTabular;
 import '../kit/slip.dart';
 import '../kit/stars.dart' show TkStars, tkStarCount;
-import '../kit/timeline.dart' show TkStageBar;
-import '../kit/tap_area.dart';
+import '../kit/motion.dart' show TkIn;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart';
@@ -28,7 +27,7 @@ import 'rating.dart' show RateCard;
 import 'receipts.dart' show CreditCardView, ReceiptCardView;
 import 'claims.dart' show claimLines, claimPill;
 import 'doc_slip.dart';
-import 'cards.dart' show CardActionRows, CardAnswers, CardButton, CardPill, CardProgress, CardViewRow, cardDecoration, noAnswers, onChatCard;
+import 'cards.dart' show CardAnswers, CardPill, PayWays, noAnswers;
 import 'chats.dart' show ChatAvatar;
 import 'saved_card.dart' show SavedCardView;
 import 'thread.dart';
@@ -152,16 +151,54 @@ String? orderPaidWords(CustomerCard c) {
   return null;
 }
 
-/// A card in a customer's chat: an order (what, total, its state), a pay
-/// link, an invoice (what is due), a delivery (the rider's progress), a
-/// booking offer, a product; and its button, where the side reading it can
-/// act on it. As drawn: the kind small in capitals with its state as a
-/// pill, the amount large, a line of what it is, then its button.
+/// How a card stands, as a stamp says it: one word or two, the rest in the
+/// words under the figure ("Waiting", "Waiting for them to accept").
+({String stamp, String says}) shortState(String words) => words.startsWith('Waiting ') ? (stamp: 'Waiting', says: words) : (stamp: stampWords(words), says: '');
+
+/// A state's stamp, for either side: green while it goes well, orange while
+/// it waits on somebody, red when it did not go ahead.
+TkStampTone doorStamp(String s) => switch (s) {
+  'accepted' || 'dispatched' || 'on_the_way' || 'arrived' || 'picked_up' => TkStampTone.good,
+  _ => stampTone(doorTone(s)),
+};
+
+const _weekdays = 'Mon|Tue|Wed|Thu|Fri|Sat|Sun';
+const _monthNames = 'Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec';
+final _bookedLine = RegExp('^(.+), ($_weekdays) (\\d{1,2}) ($_monthNames) at (\\d{1,2}:\\d{2})\$');
+
+/// A booking's line read into its service and its day ("Braids, Fri 20 Nov
+/// at 14:00"); null when it says anything else.
+({String service, String weekday, String day, String month, String time})? bookedAt(String line) {
+  final m = _bookedLine.firstMatch(line.trim());
+  return m == null ? null : (service: m[1]!, weekday: m[2]!, day: m[3]!, month: m[4]!, time: m[5]!);
+}
+
+/// "1 h 30 min", "45 min".
+String minutesWords(int n) => n >= 60 ? '${n ~/ 60} h${n % 60 == 0 ? '' : ' ${n % 60} min'}' : '$n min';
+
+/// A card in a customer's chat, on either side, as a slip of paper
+/// (docs/spec/mobile-app-look.md, "Paper slips", "A customer's chat"): an
+/// order (what, total, how far it is), a pay link, an invoice (what is due),
+/// a delivery (the rider's progress), a booking, a product. Its kind, number
+/// and time on top, its figure with its state stamped beside it, and under
+/// the seam, in words, what the side reading it can do.
 class DoorCard extends StatelessWidget {
-  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice, this.onDeclare, this.onRate, this.rated, this.onCallRider});
+  const DoorCard({super.key, required this.card, this.time, this.offer = false, this.words = '', this.clipped = false, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice, this.onDeclare, this.onRate, this.rated, this.onCallRider});
   final CustomerCard card;
 
-  /// An order's rider rung (the person's side, OrderLiveView.onCallRider).
+  /// The time (and ticks), at the top's end.
+  final Widget? time;
+
+  /// Marked Offer, before its kind.
+  final bool offer;
+
+  /// Words sent with it.
+  final String words;
+
+  /// Under a message's paper clip: its words start clear of it.
+  final bool clipped;
+
+  /// An order's rider rung (the person's side only).
   final ValueChanged<String>? onCallRider;
 
   /// An order card's Rate your order (the person's side, where its order
@@ -173,7 +210,7 @@ class DoorCard extends StatelessWidget {
   final CustomerCardRated? rated;
 
   /// "I paid another way" on an invoice still due (the person's side,
-  /// where the server says `can_declare`): under its ways to pay.
+  /// where the server says `can_declare`): beside View invoice.
   final VoidCallback? onDeclare;
 
   /// An order or pay card of an order invoiced (`invoice`): its invoice
@@ -181,245 +218,381 @@ class DoorCard extends StatelessWidget {
   /// pay of its own.
   final VoidCallback? onInvoice;
 
-  /// Its two ways to pay (PayButtons: Pay by transfer, Pay from wallet),
-  /// where the server says `ways_to_pay`; its action is then the quiet
-  /// row under them (View invoice, View order).
-  final Widget? pay;
+  /// Its two ways to pay (Pay by transfer, Pay from wallet), where the
+  /// server says `ways_to_pay`, or that a payment is on its way.
+  final PayWays? pay;
 
   /// Pay from my wallet, beside its Pay (the person's side, where the
   /// server offers it).
   final VoidCallback? onWallet;
 
-  /// The button's words (Pay, Book, See in their shop) and what it does.
+  /// The answer's words (Pay, Book, See in their shop) and what it does.
   final String? action;
   final VoidCallback? onAction;
 
+  /// Its way to its document, quiet; anything else green.
+  TkSlipAnswer? get _open => action == null || onAction == null
+      ? null
+      : slipAnswer(action!, onAction, said: action!.startsWith('View ') ? '$action ${card.reference ?? ''}'.trim() : null, quiet: action!.startsWith('View '));
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final c = card;
-    final minutes = c.minutes == null || c.minutes == 0 ? null : (c.minutes! >= 60 ? '${c.minutes! ~/ 60} h${c.minutes! % 60 == 0 ? '' : ' ${c.minutes! % 60} min'}' : '${c.minutes} min');
-    // An order as it is now (phase 6): its stage's name in the pill, its
-    // reference in the kicker (not again as a title), what is paid on its
-    // line, its steps and where it is under it.
-    final o = c.type == 'order' ? c.order : null;
-    final ref = c.reference ?? '';
-    final bareTitle = o != null && ref.isNotEmpty && c.title.contains(ref) && (c.line ?? '').isNotEmpty;
-    final line = [if ((c.line ?? '').isNotEmpty && c.type != 'delivery') c.line!, if (o != null) ?orderPaidWords(c), ?minutes].join(' · ');
-    final kicker = [cardKind(c), if (ref.isNotEmpty && (bareTitle || !c.title.contains(ref))) ref].join(' · ');
-    // Invoiced: paid through its invoice, never on its own.
-    final inv = c.type == 'order' || c.type == 'pay' ? c.invoice : null;
-    final pay = inv == null ? this.pay : null;
-    final onWallet = inv == null ? this.onWallet : null;
-    final action = inv != null && c.type == 'pay' ? null : this.action;
-    final due = inv == null && (c.type == 'pay' || (c.type == 'invoice' && (c.totalKobo ?? 0) > 0 && c.status != 'paid'));
-    final d = c.delivery;
-    // What is due now, read live, on a card still due.
-    final amount = due && (c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo;
+    final (top, rows) = switch (c.type) {
+      'order' => _order(context),
+      'delivery' => _delivery(context),
+      'booking' => _booking(context),
+      'product' => _product(context),
+      _ => _money(context),
+    };
     return Semantics(
       container: true,
-      label: '${cardKind(c)}: ${c.title}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  kicker,
-                  semanticsLabel: kicker,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tkText(size: 13, weight: 600, color: t.muted),
-                ),
-              ),
-              if (o != null) ...[const SizedBox(width: 8), CardPill(o.name, orderTone(o, c.status))]
-              else if ((c.status ?? '').isNotEmpty) ...[const SizedBox(width: 8), CardPill(cardStatus(c), doorTone(c.status!))],
-            ],
-          ),
-          const SizedBox(height: 6),
-          if (amount != null && c.type != 'product' && c.type != 'booking') ...[
-            Text(due ? '${naira(amount)} due' : naira(amount), style: tkDisplay(size: 24, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
-            const SizedBox(height: 2),
-            if (!bareTitle) Text(c.title, style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: t.text)),
-          ] else ...[
-            Text(c.title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text)),
-            if (amount != null) Text(naira(amount), style: tkText(size: 14, weight: 600, color: t.text).copyWith(fontFeatures: tkTabular)),
-          ],
-          if (line.isNotEmpty) Text(line, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-          if (d != null) ...[
-            const SizedBox(height: 2),
-            Text(d.line, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-            const SizedBox(height: 8),
-            CardProgress(steps: deliverySteps, step: deliveryStep(d)),
-          ],
-          if (o != null) OrderLiveView(order: o, reference: ref, rated: rated, onRate: onRate, onCallRider: onCallRider),
-          if (inv != null) CardInvoicedRow(invoice: inv, onTap: onInvoice),
-          // An order's or a delivery's way to it is the app's card foot
-          // (View order ›, under a hairline); any other a button.
-          // An order still waiting for its payment: from the wallet, over
-          // its foot.
-          if (pay != null) ...[const SizedBox(height: 10), pay],
-          if (pay != null && action != null && onAction != null)
-            CardViewRow(label: action, semantics: '$action ${c.reference ?? ''}'.trim(), onTap: onAction)
-          else if (onWallet != null && c.type == 'order') ...[
-            const SizedBox(height: 10),
-            CardButton(label: 'Pay from my wallet', semantics: 'Pay ${c.reference ?? ''} from my wallet', onTap: onWallet),
-          ],
-          if (pay != null)
-            const SizedBox.shrink()
-          else if (action != null && onAction != null && (c.type == 'order' || c.type == 'delivery'))
-            CardViewRow(label: action, semantics: '$action ${c.reference ?? ''}'.trim(), onTap: onAction)
-          else if (action != null && onAction != null) ...[
-            const SizedBox(height: 10),
-            if (onWallet != null)
-              // Its Pay and, beside it, from the wallet.
-              CardActionRows(
-                children: [
-                  CardButton(label: action, primary: true, onTap: onAction),
-                  CardButton(label: 'Pay from my wallet', semantics: 'Pay ${amount == null ? '' : '${naira(amount)} '}from my wallet', onTap: onWallet),
-                ],
-              )
-            else
-              CardButton(label: action, primary: c.type == 'pay' || c.type == 'invoice' || c.type == 'booking', onTap: onAction),
-          ],
-          if (onDeclare != null) ...[
-            const SizedBox(height: 6),
-            CardButton(label: 'I paid another way', lines: 2, semantics: 'I paid ${c.reference ?? 'it'} another way', onTap: onDeclare),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// An order card's order as it is now (docs/spec/busy-day.md, phase 6):
-/// its steps as a bar in parts, green as far as it went, their names
-/// under it with the one it is at bold (none once it did not go ahead);
-/// then where it is in words, each item taken off with what goes back, how
-/// long the place's orders usually take, and on the person's side Rate
-/// your order once it is theirs to rate, or "You rated it" with the stars;
-/// while a rider has it, Call beside "On the way with Bayo" (the person's
-/// side, `rider_phone`).
-class OrderLiveView extends StatelessWidget {
-  const OrderLiveView({super.key, required this.order, this.reference = '', this.rated, this.onRate, this.onCallRider});
-  final OrderCardLive order;
-  final String reference;
-  final CustomerCardRated? rated;
-  final VoidCallback? onRate;
-
-  /// Rings the rider's number; null on the business's side (no Call).
-  final ValueChanged<String>? onCallRider;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final o = order;
-    final steps = o.steps ?? const <OrderCardLiveStepsItem>[];
-    final now = steps.indexWhere((s) => s.now == true);
-    final phone = (o.riderPhone ?? '').trim();
-    final call = onCallRider != null && phone.isNotEmpty && !phone.contains('•') ? onCallRider : null;
-    final notes = [
-      if ((o.line ?? '').isNotEmpty && call == null) o.line!,
-      for (final r in o.removed ?? const <OrderCardLiveRemovedItem>[]) removedWords(r),
-      if ((o.usualMinutes ?? 0) > 0) 'Usually ready in about ${usualWords(o.usualMinutes!)}',
-    ];
-    final given = rated?.stars ?? (o.rated == true ? (o.stars ?? 0) : null);
-    final note = tkText(size: 13, lineHeight: 1.4, color: t.muted);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (steps.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          TkStageBar(
-            stages: [for (final s in steps) (label: s.name, fill: s.done ? 1.0 : 0.0, faint: false)],
-            now: now < 0 ? null : now,
-            size: 11.5,
-            label: [
-              if (now >= 0) '${steps[now].name}: step ${now + 1} of ${steps.length}' else o.name,
-              [for (final s in steps) s.name].join(', '),
-            ].join('. '),
-          ),
-        ],
-        if (notes.isNotEmpty || call != null) const SizedBox(height: 8),
-        // Where it is, with Call at its end while the rider has it.
-        if (call != null)
-          Row(
-            children: [
-              Expanded(child: Text((o.line ?? '').isEmpty ? 'With your rider' : o.line!, style: note)),
-              const SizedBox(width: 8),
-              TkTextButton(
-                label: 'Call',
-                semantics: 'Call ${(o.rider ?? '').isEmpty ? 'the rider' : o.rider!}, your rider, on $phone',
-                onTap: () => call(phone),
-              ),
-            ],
-          ),
-        for (final w in notes) Text(w, style: note),
-        if (given != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Semantics(
-              container: true,
-              label: given > 0 ? 'You rated it, ${tkStarCount(given)}' : 'You rated it',
-              excludeSemantics: true,
-              child: Row(
-                children: [
-                  Text('You rated it', style: tkText(size: 13.5, weight: 600, color: t.text)),
-                  if (given > 0) ...[const SizedBox(width: 8), TkStars(value: given.toDouble(), size: 16, gap: 2)],
-                ],
-              ),
-            ),
-          )
-        else if (o.canRate == true && onRate != null) ...[
-          const SizedBox(height: 10),
-          CardButton(label: 'Rate your order', primary: true, semantics: 'Rate your order $reference'.trim(), onTap: onRate),
-        ],
-      ],
-    );
-  }
-}
-
-/// An invoiced order's card foot: "Invoiced as INV-0007" in the accent
-/// with the invoice's state, under a hairline; a tap opens the invoice.
-class CardInvoicedRow extends StatelessWidget {
-  const CardInvoicedRow({super.key, required this.invoice, this.onTap});
-  final OrderInvoice invoice;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final state = invoiceWords(invoice.status);
-    return TapArea(
-      child: Semantics(
-        button: onTap != null,
-        label: 'Invoiced as ${invoice.number}, $state',
-        onTap: onTap,
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            margin: const EdgeInsets.only(top: 8),
-            padding: const EdgeInsets.only(top: 10, bottom: 2),
-            decoration: BoxDecoration(border: Border(top: BorderSide(color: look.line))),
-            child: Row(
-              children: [
-                Expanded(child: Text('Invoiced as ${invoice.number}', style: tkText(size: 14, weight: 600, lineHeight: 1.3, color: onTap == null ? t.text : look.accent))),
-                const SizedBox(width: 8),
-                CardPill(state, doorTone(invoice.status)),
-                if (onTap != null) ...[const SizedBox(width: 4), TkIcon('chevron', size: 16, color: t.muted)],
-              ],
+      explicitChildNodes: true,
+      label: '${offer ? 'Offer, ' : ''}${cardKind(c)}: ${c.title}',
+      child: TkSlipGrow(
+        child: TkSlip(
+          under: rows.isEmpty ? null : TkSlipStub(rows),
+          child: Padding(
+            padding: EdgeInsets.only(left: clipped ? 20 : 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [...top, if (words.isNotEmpty) _Words(words)],
             ),
           ),
         ),
       ),
     );
   }
+
+  String get _mark => offer ? 'Offer' : '';
+
+  /// "Order · P-NT5A5Y".
+  String get _label => [cardKind(card), if ((card.reference ?? '').isNotEmpty) card.reference!].join(' · ');
+
+  /// The title when it says more than the label ("Order P-NT5A5Y" does not).
+  String get _title {
+    final ref = card.reference ?? '';
+    if (ref.isEmpty) return card.title;
+    final rest = card.title.replaceAll(ref, '').trim().toLowerCase();
+    return rest.isEmpty || rest == cardKind(card).toLowerCase() ? '' : card.title;
+  }
+
+  /// "Invoiced as INV-0007 · Paid ›".
+  List<Widget> _invoiced(OrderInvoice? inv) => [
+    if (inv != null)
+      TkSlipMore(
+        slipAnswer('Invoiced as ${inv.number}', onInvoice, said: 'Invoiced as ${inv.number}, ${invoiceWords(inv.status)}'),
+        end: _State(invoiceWords(inv.status), doorTone(inv.status)),
+      ),
+  ];
+
+  // --- an order ---
+
+  (List<Widget>, List<Widget>) _order(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final c = card;
+    final o = c.order;
+    final ref = c.reference ?? '';
+    final (:stamp, :says) = shortState(o?.name ?? ((c.status ?? '').isEmpty ? '' : cardStatus(c)));
+    final tone = o == null || o.stage == 'cancelled' ? doorStamp((c.status ?? '').isEmpty ? 'cancelled' : c.status!) : (o.stage == 'to_accept' ? TkStampTone.warn : TkStampTone.good);
+    final steps = o?.steps ?? const <OrderCardLiveStepsItem>[];
+    final now = steps.indexWhere((x) => x.now == true);
+    final paid = o == null ? null : orderPaidWords(c);
+    final what = [_title, c.line ?? ''].where((w) => w.isNotEmpty).toList();
+    final amount = c.totalKobo;
+    final where = o == null || o.line == o.name ? '' : (o.line ?? '');
+    final phone = (o?.riderPhone ?? '').trim();
+    final call = onCallRider != null && phone.isNotEmpty && !phone.contains('•') ? onCallRider : null;
+    final rider = (o?.rider ?? '').trim();
+    // Taken off, and what goes back for it.
+    final removed = [for (final r in o?.removed ?? const <OrderCardLiveRemovedItem>[]) removedWords(r)];
+    final usual = o?.usualMinutes ?? 0;
+    final inv = c.invoice;
+    final pay = inv == null ? this.pay : null;
+    final given = rated?.stars ?? (o?.rated == true ? (o!.stars ?? 0) : null);
+    final quiet = tkText(size: 14, lineHeight: 1.4, color: t.muted);
+    final top = <Widget>[
+      TkSlipTop(label: _label, mark: _mark, time: time, figure: amount == null ? '' : naira(amount), title: amount == null ? (what.firstOrNull ?? '') : '', big: true, stamp: stamp, tone: tone),
+      if (amount != null && (what.isNotEmpty || paid != null) || amount == null && (what.length > 1 || paid != null))
+        Padding(
+          padding: const EdgeInsets.only(top: 7),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: (amount == null ? what.skip(1) : what).join(' · ')),
+                if (paid != null) ...[
+                  if ((amount == null ? what.skip(1) : what).isNotEmpty) TextSpan(text: ' · ', style: TextStyle(color: t.muted)),
+                  TextSpan(text: paid, style: TextStyle(color: look.accent, fontWeight: FontWeight.w600, fontVariations: const [FontVariation('wght', 620)])),
+                ],
+              ],
+            ),
+            style: tkText(size: 14.5, lineHeight: 1.4, color: t.text),
+          ),
+        ),
+      if (says.isNotEmpty) Text(says, style: quiet),
+      if (where.isNotEmpty) Text(where, style: quiet),
+      if (pay?.paying == true) Padding(padding: const EdgeInsets.only(top: 6), child: _Paying(pay!)),
+      if (steps.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 11),
+          child: TkSlipSteps(
+            steps: [for (final x in steps) x.name],
+            at: now,
+            ahead: now >= 0,
+            label: [
+              if (now >= 0) '${steps[now].name}: step ${now + 1} of ${steps.length}' else o!.name,
+              [for (final x in steps) x.name].join(', '),
+            ].join('. '),
+          ),
+        ),
+      if (usual > 0) Padding(padding: const EdgeInsets.only(top: 10), child: TkSlipSays('b-clock', 'Usually ready in about ${usualWords(usual)}', size: 14)),
+      if (removed.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final w in removed) Text(w, style: quiet)]),
+        ),
+    ];
+    final ways = pay?.answers ?? [if (inv == null && onWallet != null) slipAnswer('Pay from my wallet', onWallet, said: 'Pay $ref from my wallet')];
+    // Beside View order: the rider's call, or its rating.
+    final beside = call != null
+        ? slipAnswer('Call ${rider.isEmpty ? 'the rider' : rider}', () => call(phone), said: 'Call ${rider.isEmpty ? 'the rider' : rider}, your rider, on $phone')
+        : (given == null && o?.canRate == true && onRate != null ? slipAnswer('Rate your order', onRate, said: 'Rate your order $ref'.trim()) : null);
+    final rows = <Widget>[
+      if (ways.isNotEmpty) TkSlipAnswers(ways, start: true),
+      ..._invoiced(inv),
+      if (given != null) _Rated(given, lands: rated != null),
+    ];
+    final open = _open;
+    if (beside != null) {
+      rows.add(TkSlipAnswers([?open, beside], start: open == null));
+    } else if (open != null) {
+      rows.add(rows.isEmpty ? TkSlipAnswers([open], start: true) : TkSlipMore(open));
+    }
+    return (top, rows);
+  }
+
+  // --- a delivery ---
+
+  (List<Widget>, List<Widget>) _delivery(BuildContext context) {
+    final c = card;
+    final d = c.delivery;
+    final st = cardStatus(c);
+    return (
+      [
+        TkSlipTop(label: c.title, mark: _mark, time: time, title: d?.line ?? c.line ?? '', big: true, stamp: st, tone: doorStamp(c.status ?? '')),
+        if (d != null) Padding(padding: const EdgeInsets.only(top: 11), child: deliveryRail(d)),
+      ],
+      _answers([?_open]),
+    );
+  }
+
+  // --- a booking ---
+
+  (List<Widget>, List<Widget>) _booking(BuildContext context) {
+    final c = card;
+    final at = bookedAt(c.line ?? '');
+    final made = (c.reference ?? '').isNotEmpty;
+    final (:stamp, :says) = shortState((c.status ?? '').isEmpty ? '' : cardStatus(c));
+    final title = at?.service ?? (made ? (c.line ?? c.title) : c.title.replaceFirst(RegExp('^Book '), ''));
+    final minutes = c.minutes ?? 0;
+    return (
+      [
+        TkSlipTop(
+          label: _label,
+          mark: _mark,
+          time: time,
+          title: title,
+          big: true,
+          stamp: stamp,
+          tone: doorStamp(c.status ?? ''),
+          under: says,
+          // The day, as a calendar's page.
+          lead: at == null ? null : TkCalendarPage(month: at.month, day: at.day, weekday: at.weekday),
+        ),
+        SizedBox(height: at == null ? 6 : 9),
+        if (!made && (c.line ?? '').isNotEmpty) SlipWords([c.line!]),
+        if (at != null) TkSlipLine('When', '${at.weekday} ${at.day} ${at.month} at ${at.time}'),
+        if (minutes > 0) TkSlipLine('Takes', minutesWords(minutes)),
+        if (c.totalKobo != null) TkSlipLine('Price', naira(c.totalKobo!)),
+      ],
+      _answers([?_open]),
+    );
+  }
+
+  // --- a product ---
+
+  (List<Widget>, List<Widget>) _product(BuildContext context) {
+    final c = card;
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    return (
+      [
+        TkSlipTop(
+          label: 'Product',
+          mark: _mark,
+          time: time,
+          title: c.title,
+          big: true,
+          under: c.line ?? '',
+          lead: Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: look.orange.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(12)),
+            child: TkIcon('b-tag', size: 22, color: look.orangeInk),
+          ),
+          end: c.totalKobo == null ? null : Text(naira(c.totalKobo!), style: tkText(size: 16, weight: 660, lineHeight: 1.45, color: t.text).copyWith(fontFeatures: tkTabular)),
+        ),
+      ],
+      _answers([?_open]),
+    );
+  }
+
+  // --- an invoice, a pay link, anything else ---
+
+  (List<Widget>, List<Widget>) _money(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final c = card;
+    final inv = c.type == 'pay' ? c.invoice : null;
+    final pay = inv == null ? this.pay : null;
+    final settled = c.status == 'paid' || c.paidAt != null || ((c.paidKobo ?? 0) > 0 && (c.dueKobo ?? 1) <= 0);
+    final due = inv == null && !settled && c.status != 'void' && (c.type == 'pay' || (c.type == 'invoice' && (c.totalKobo ?? 0) > 0));
+    // What is due now, read live, on a card still due.
+    final amount = due && (c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo;
+    final paying = pay?.paying == true;
+    final (stamp, tone) = paying
+        ? ('Paying', TkStampTone.quiet)
+        : (c.status ?? '').isNotEmpty && !(c.type == 'pay' && (due || settled))
+        ? (stampWords(cardStatus(c)), doorStamp(c.status!))
+        : c.type == 'pay' && inv == null
+        ? (settled ? ('Paid', TkStampTone.good) : ('To pay', TkStampTone.warn))
+        : ('', TkStampTone.quiet);
+    // Paid in part: how much of it, on a bar.
+    final part = c.type == 'invoice' && due && (c.paidKobo ?? 0) > 0 && (c.totalKobo ?? 0) > c.paidKobo!;
+    final label = c.type == 'pay' ? cardKind(c) : _label;
+    final title = c.type == 'pay' ? c.title : _title;
+    final top = <Widget>[
+      TkSlipTop(
+        label: label,
+        mark: _mark,
+        time: time,
+        figure: amount == null ? '' : naira(amount),
+        after: due && amount != null ? 'due' : '',
+        title: amount == null ? title : '',
+        big: true,
+        stamp: stamp,
+        tone: tone,
+      ),
+      if (amount != null && title.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text(title, style: tkText(size: 14.5, lineHeight: 1.4, color: t.text))),
+      if ((c.line ?? '').isNotEmpty) TkSlipSmall(c.line!, size: 14),
+      if (part) ...[
+        const SizedBox(height: 9),
+        TkSlipLeft(c.paidKobo! / c.totalKobo!, color: TkPaperLook.of(context).linked, from: 0),
+        const SizedBox(height: 7),
+        Text('${naira(c.paidKobo!)} of ${naira(c.totalKobo!)} paid', style: tkText(size: 13.7, lineHeight: 1.35, color: t.muted)),
+      ],
+      if (paying) Padding(padding: const EdgeInsets.only(top: 7), child: _Paying(pay!)),
+    ];
+    final open = inv != null || (c.type == 'pay' && settled) ? null : _open;
+    final ways = pay?.answers ??
+        [
+          if (inv == null && !settled && onWallet != null) slipAnswer('Pay from my wallet', onWallet, said: 'Pay ${amount == null ? '' : '${naira(amount)} '}from my wallet'),
+          if (open != null && !open.quiet) open,
+        ];
+    final rest = [
+      if (open != null && (open.quiet || pay != null)) open,
+      if (onDeclare != null) slipAnswer('I paid another way', onDeclare, said: 'I paid ${c.reference ?? 'it'} another way', quiet: true),
+    ];
+    return (
+      top,
+      [
+        if (ways.isNotEmpty) TkSlipAnswers(ways, start: true),
+        ..._invoiced(inv),
+        if (rest.isNotEmpty) TkSlipAnswers(rest, start: true),
+      ],
+    );
+  }
+
+  static List<Widget> _answers(List<TkSlipAnswer> a) => [if (a.isNotEmpty) TkSlipAnswers(a, start: true)];
+}
+
+/// A delivery's progress on its slip: each step, the one it is at.
+Widget deliveryRail(DeliveryProgress d) {
+  final at = deliveryStep(d);
+  return TkSlipSteps(steps: deliverySteps, at: at, ahead: true, label: '${deliverySteps[at]}: step ${at + 1} of ${deliverySteps.length}');
+}
+
+/// Words sent with a card, on its slip.
+class _Words extends StatelessWidget {
+  const _Words(this.words);
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 9),
+    child: LinkedText(words, style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).text)),
+  );
+}
+
+/// How an invoice stands, in its colour, at a row's end.
+class _State extends StatelessWidget {
+  const _State(this.words, this.tone);
+  final String words;
+  final CardTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkPaperLook.of(context);
+    final ink = switch (tone) {
+      CardTone.lime => look.good,
+      CardTone.warn => look.warn,
+      CardTone.danger => look.bad,
+      _ => TkTheme.tokens(context).muted,
+    };
+    return Text(words, style: tkText(size: 14.5, weight: 600, lineHeight: 1.25, color: ink));
+  }
+}
+
+/// A payment of it from the wallet on its way: "Paying ₦12,500…", until the
+/// card turns Paid.
+class _Paying extends StatelessWidget {
+  const _Paying(this.pay);
+  final PayWays pay;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    liveRegion: true,
+    label: [pay.payingWords, if (pay.reference.isNotEmpty) pay.reference].join(' '),
+    excludeSemantics: true,
+    child: TkSlipSays('b-clock', pay.payingWords, size: 14),
+  );
+}
+
+/// "You rated it" with the stars, on an order's slip; just given, they pop
+/// in.
+class _Rated extends StatelessWidget {
+  const _Rated(this.stars, {this.lands = false});
+  final int stars;
+  final bool lands;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: stars > 0 ? 'You rated it, ${tkStarCount(stars)}' : 'You rated it',
+    excludeSemantics: true,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Row(
+        children: [
+          Expanded(child: Text('You rated it', style: tkText(size: 14.5, weight: 600, lineHeight: 1.25, color: TkTheme.tokens(context).text))),
+          if (stars > 0) ...[const SizedBox(width: 8), TkStars(value: stars.toDouble(), size: 20, gap: 3, line: true, lands: lands)],
+        ],
+      ),
+    ),
+  );
 }
 
 /// `.offer-mark`: Offer, over an offer's words.
@@ -556,7 +729,7 @@ class DoorBubble extends StatelessWidget {
   final VoidCallback? onWallet;
 
   /// The card's two ways to pay (DoorCard.pay).
-  final Widget? pay;
+  final PayWays? pay;
 
   /// An invoiced order's "Invoiced as INV-0007" (DoorCard.onInvoice).
   final VoidCallback? onInvoice;
@@ -611,33 +784,8 @@ class DoorBubble extends StatelessWidget {
         ),
       );
     } else if (c != null && a == null) {
-      // A card is its own message, on the card's frame, not a bubble's.
-      shown = LayoutBuilder(
-        builder: (context, box) => Align(
-          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-          child: Container(
-            width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-            decoration: cardDecoration(context, mine: mine, first: first),
-            child: onChatCard(context, Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ?name,
-                if (offer) const OfferMark(),
-                if (c.type == 'saved' && c.saved != null)
-                  SavedCardView(card: c.saved!, mine: mine, onSave: onCard)
-                else if (c.type == 'rate' && onRate != null)
-                  RateCard(card: c, rated: rated ?? c.rated, onRate: onRate, onChange: onRateChange)
-                else
-                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, pay: pay, onInvoice: onInvoice, onDeclare: onDeclare, onRate: onRateOrder, rated: c.type == 'order' ? rated : null, onCallRider: onCallRider),
-                if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: LinkedText(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
-                Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
-              ],
-            )),
-          ),
-        ),
-      );
+      // A card is its own message, a slip of paper, not a bubble.
+      shown = _slip(c, name: name, time: stamp, words: words);
     } else {
       shown = LayoutBuilder(
         builder: (context, box) {
@@ -651,25 +799,62 @@ class DoorBubble extends StatelessWidget {
             inline: false,
             children: [
               ?name,
-              if (offer) const OfferMark(),
+              if (offer && c == null) const OfferMark(),
               // The first link's card, at the top as on WhatsApp.
               if (preview != null && local == null) LinkPreviewCard(preview: preview!, transport: files.transport, path: previewPath),
               if (a != null) AttachmentView(m: doorFileMessage(id: id, mine: mine, a: a, at: at), files: files, other: other, room: room, local: local),
-              if (c != null) Padding(padding: const EdgeInsets.only(top: 4), child: DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, onInvoice: onInvoice)),
               if (words.isNotEmpty) LinkedText(words, style: tkText(size: 16, lineHeight: 23 / 16, color: ink)),
             ],
           );
         },
       );
     }
-    if (!warn && under == null) return shown;
+    // A card sent with a file: its slip clipped under it.
+    final clipped = c != null && a != null ? _slip(c, clip: true) : null;
+    if (!warn && under == null && clipped == null) return shown;
     return Column(
       crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
         shown,
+        ?clipped,
         if (warn) const TransferWarning(),
         if (under != null) Padding(padding: const EdgeInsets.only(left: 4, right: 4), child: under),
       ],
+    );
+  }
+
+  Widget _slip(CustomerCard c, {Widget? name, Widget? time, String words = '', bool clip = false}) {
+    final Widget slip = c.type == 'saved' && c.saved != null
+        ? SavedCardView(card: c.saved!, mine: mine, onSave: onCard, time: time, words: words, clipped: clip)
+        : c.type == 'rate' && onRate != null
+        ? RateCard(card: c, rated: rated ?? c.rated, onRate: onRate, onChange: onRateChange, time: time, words: words)
+        : DoorCard(
+            card: c,
+            time: time,
+            offer: offer,
+            words: words,
+            clipped: clip,
+            action: cardAction,
+            onAction: onCard,
+            onWallet: onWallet,
+            pay: pay,
+            onInvoice: onInvoice,
+            onDeclare: onDeclare,
+            onRate: onRateOrder,
+            rated: c.type == 'order' ? rated : null,
+            onCallRider: onCallRider,
+          );
+    return TkSlipFrame(
+      width: docSlipWidth,
+      mine: mine,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (name != null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 3), child: name),
+          clip ? Padding(padding: EdgeInsets.only(left: mine ? 0 : 8, bottom: 4), child: TkSlipClip(child: slip)) : slip,
+        ],
+      ),
     );
   }
 }
@@ -776,14 +961,14 @@ class LineMark extends StatelessWidget {
   );
 }
 
-/// Confirm and Confirm and pay under a business's message that is an order
-/// sent to the person to confirm, while it waits on their yes (the
-/// founder's New order demo; api/order_buttons.go): as WhatsApp's reply
-/// buttons, the order's own words above them. Confirm and pay, where
-/// offered, is the main step; [onConfirm] is told which was pressed. A
-/// pickup from a business with several shops (phase 7, `confirm.places`):
-/// a button for each shop in their place (the message above asks "Which
-/// shop will you pick up from?"), each the person's yes collected there
+/// Confirm and Confirm and pay on a slip clipped under a business's message
+/// that is an order sent to the person to confirm, while it waits on their
+/// yes (the founder's New order demo; api/order_buttons.go): the order's own
+/// words are the message. Confirm and pay, where offered, is the one meant;
+/// [onConfirm] is told which was pressed. A pickup from a business with
+/// several shops (phase 7, `confirm.places`): a row for each shop in their
+/// place, its address under its name (the message above asks "Which shop
+/// will you pick up from?"), each the person's yes collected there
 /// ([onPlace]).
 class OrderConfirmButtons extends StatelessWidget {
   const OrderConfirmButtons({super.key, required this.confirm, required this.onConfirm, this.onPlace, this.busy = false});
@@ -794,44 +979,82 @@ class OrderConfirmButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
     final pay = (confirm.payButton ?? '').isNotEmpty;
     final places = onPlace == null ? const <PersonMessageConfirmPlacesItem>[] : confirm.places ?? const [];
-    if (places.isNotEmpty) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 320),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CardActionRows(
+    Widget slip(double width, Widget child) => TkIn(
+      duration: const Duration(milliseconds: 280),
+      dy: -6,
+      child: TkSlipFrame(
+        width: width,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 3),
+          child: TkSlipClip(
+            child: TkSlip(
+              top: 3,
+              answers: true,
+              child: Padding(padding: const EdgeInsets.only(left: 21), child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (places.isEmpty) {
+      return slip(
+        pay ? 276 : 180,
+        TkSlipAnswers([
+          slipAnswer('Confirm', busy ? null : () => onConfirm(false), said: 'Confirm the order', quiet: pay),
+          if (pay) slipAnswer('Confirm and pay', busy ? null : () => onConfirm(true), said: 'Confirm the order and pay'),
+        ], start: true),
+      );
+    }
+    Widget shop(PersonMessageConfirmPlacesItem p) {
+      final address = (p.address ?? '').trim();
+      final onTap = busy ? null : () => onPlace!(p);
+      return Semantics(
+        container: true,
+        button: true,
+        enabled: onTap != null,
+        label: 'Confirm the order, picked up at ${p.name}${address.isEmpty ? '' : ', $address'}',
+        onTap: onTap,
+        excludeSemantics: true,
+        child: TkPress(
+          scale: 0.98,
+          onTap: onTap,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 140),
+            opacity: busy ? 0.45 : 1,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
                 children: [
-                  for (final p in places)
-                    CardButton(
-                      label: p.name,
-                      lines: 2,
-                      semantics: 'Confirm the order, picked up at ${p.name}${(p.address ?? '').trim().isEmpty ? '' : ', ${p.address!.trim()}'}',
-                      busy: busy,
-                      onTap: () => onPlace!(p),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(p.name, style: tkText(size: 15, weight: 620, lineHeight: 1.3, color: t.text)),
+                        if (address.isNotEmpty) Text(address, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                      ],
                     ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text('Choose', style: tkText(size: 15, weight: 600, lineHeight: 1.25, color: TkLook.of(context).accent)),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 320),
-        child: CardActionRows(
-          children: [
-            CardButton(label: 'Confirm', semantics: 'Confirm the order', primary: !pay, busy: busy, onTap: () => onConfirm(false)),
-            if (pay) CardButton(label: 'Confirm and pay', semantics: 'Confirm the order and pay', primary: true, busy: busy, onTap: () => onConfirm(true)),
-          ],
-        ),
+
+    return slip(
+      302,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, p) in places.indexed) ...[if (i > 0) Container(height: 1, color: TkPaperLook.of(context).rule), shop(p)],
+        ],
       ),
     );
   }

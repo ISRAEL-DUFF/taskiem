@@ -15,16 +15,16 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../chat/attachments.dart' show ChatFiles, VoicePlayer;
 import '../chat/door.dart' show doorFileMessage;
-import '../chat/cards.dart' show cardDecoration, onChatCard;
 import '../chat/thread.dart' show BubbleFrame;
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show TkSwitch, errorWords;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
-import '../kit/look.dart' show tkTabular;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/motion.dart' show TkIn;
+import '../kit/slip.dart';
 import '../kit/open.dart' show TkOpen;
 import '../kit/open_money.dart' show TkGoes, TkQuiet;
 import '../kit/open_settings.dart' show TkEndWords, showTkPick;
@@ -148,13 +148,6 @@ class VoiceOrder {
       version: m['version'] is num ? (m['version'] as num).toInt() : null,
     );
   }
-
-  /// "2 × Jollof rice · 1 × Chapman · delivery to Akoka · ₦6,500".
-  String get words => [
-    for (final l in lines) '${l.qty} × ${l.name}',
-    if (delivery.isNotEmpty) 'delivery to $delivery',
-    if (totalKobo > 0) naira(totalKobo),
-  ].join(' · ');
 }
 
 /// A promise to pay in a parent's words (`suggested_plan`): the payment
@@ -184,16 +177,19 @@ class VoicePlan {
     );
   }
 
-  /// "₦22,500 on Fri 12 Dec · ₦22,500 the week after".
-  String get words => [
+  /// Each part's day and amount: "Fri 12 Dec", "The week after"; no day
+  /// where none was said.
+  List<(String, int)> get days => [
     for (var i = 0; i < parts.length; i++)
-      if (parts[i].on == null)
-        naira(parts[i].amountKobo)
-      else if (i > 0 && parts[i - 1].on != null && _dayOnly(parts[i].on!).difference(_dayOnly(parts[i - 1].on!)).inDays == 7)
-        '${naira(parts[i].amountKobo)} the week after'
-      else
-        '${naira(parts[i].amountKobo)} on ${voiceWeekday(parts[i].on!)}',
-  ].join(' · ');
+      (
+        parts[i].on == null
+            ? ''
+            : i > 0 && parts[i - 1].on != null && _dayOnly(parts[i].on!).difference(_dayOnly(parts[i - 1].on!)).inDays == 7
+            ? 'The week after'
+            : voiceWeekday(parts[i].on!),
+        parts[i].amountKobo,
+      ),
+  ];
 }
 
 DateTime _dayOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
@@ -393,47 +389,59 @@ class VoiceNoteBubble extends StatelessWidget {
   }
 }
 
-/// A card for staff, on the customer's side of the thread: its title, a
-/// line, and its actions as green words.
-class _StaffCard extends StatelessWidget {
-  const _StaffCard({required this.title, required this.line, required this.actions});
+/// A slip for staff, clipped under the customer's voice note: what it is,
+/// its lines, and its answers in words under the seam.
+class _StaffSlip extends StatelessWidget {
+  const _StaffSlip({required this.title, required this.lines, required this.answers});
   final String title;
-  final String line;
-  final List<Widget> actions;
+  final List<Widget> lines;
+  final List<TkSlipAnswer> answers;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return LayoutBuilder(
-      builder: (context, box) => Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
-          margin: const EdgeInsets.only(top: 6, bottom: 2),
-          padding: const EdgeInsets.fromLTRB(14, 12, 8, 2),
-          decoration: cardDecoration(context, mine: false, first: false),
-          child: onChatCard(context, Semantics(
-            container: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(padding: const EdgeInsets.only(right: 6), child: Text(title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text))),
-                const SizedBox(height: 2),
-                Padding(padding: const EdgeInsets.only(right: 6), child: Text(line, style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted))),
-                if (actions.isEmpty) const SizedBox(height: 10) else Transform.translate(offset: const Offset(-6, 0), child: Wrap(spacing: 8, children: actions)),
-              ],
+  Widget build(BuildContext context) => TkSlipFrame(
+    label: title,
+    width: 308,
+    child: Padding(
+      padding: const EdgeInsets.only(left: 8, bottom: 4),
+      child: TkSlipClip(
+        child: TkSlipGrow(
+          child: TkSlip(
+            under: answers.isEmpty ? null : TkSlipStub([TkSlipAnswers(answers, start: true)]),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [Text(title, style: tkText(size: 13, lineHeight: 1.35, color: TkTheme.tokens(context).muted)), const SizedBox(height: 3), ...lines],
+              ),
             ),
-          )),
+          ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// *An order in their words* (§35 drawing 3): Make the order makes it
-/// through the staff's own order path; Change it opens the order form
-/// filled. Nothing is ordered until one is tapped.
+/// Done with it, in green, its tick popping in as it is done.
+class _Done extends StatelessWidget {
+  const _Done(this.words);
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: TkIn(
+      duration: const Duration(milliseconds: 260),
+      dy: 4,
+      child: TkSlipSays('b-check', words, ink: TkLook.of(context).accent, live: true),
+    ),
+  );
+}
+
+/// *An order in their words* (§35 drawing 3): each thing asked for with its
+/// price, where to, the total. Make the order makes it through the staff's
+/// own order path; Change it opens the order form filled. Nothing is ordered
+/// until one is tapped.
 class VoiceOrderCard extends StatelessWidget {
   const VoiceOrderCard({super.key, required this.order, this.onMake, this.onChange, this.busy = false});
   final VoiceOrder order;
@@ -442,16 +450,35 @@ class VoiceOrderCard extends StatelessWidget {
   final bool busy;
 
   @override
-  Widget build(BuildContext context) => _StaffCard(
-    title: 'An order in their words',
-    line: order.made.isNotEmpty
-        ? '${order.words}\n${order.made == 'made' ? 'Order made' : 'Order made: ${order.made}'}'
-        : (order.ready ? order.words : '${order.words}\nA line waits on a question: change it first'),
-    actions: [
-      if (order.made.isEmpty && order.ready) TkTextButton(label: 'Make the order', onTap: busy ? null : onMake),
-      if (order.made.isEmpty) TkTextButton(label: 'Change it', semantics: 'Change the order', onTap: busy ? null : onChange),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final o = order;
+    final made = o.made.isNotEmpty;
+    final plain = tkText(size: 14.8, lineHeight: 1.32, color: t.text);
+    return _StaffSlip(
+      title: 'An order in their words',
+      lines: [
+        for (final l in o.lines)
+          if (l.priceKobo > 0)
+            TkSlipLine('${l.qty} × ${l.name}', naira(l.qty * l.priceKobo))
+          else
+            Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('${l.qty} × ${l.name}', style: plain)),
+        if (o.delivery.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('Delivery to ${o.delivery}', style: plain)),
+        if (o.totalKobo > 0) ...[const TkSlipRule(), TkSlipLine('Total', naira(o.totalKobo), strong: true)],
+        if (made)
+          _Done(o.made == 'made' ? 'Order made' : 'Order made: ${o.made}')
+        else if (!o.ready)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('A line waits on a question: change it first', style: tkText(size: 14, weight: 580, lineHeight: 1.38, color: TkLook.of(context).orangeInk)),
+          ),
+      ],
+      answers: [
+        if (!made) slipAnswer('Change it', busy ? null : onChange, said: 'Change the order', quiet: o.ready),
+        if (!made && o.ready) slipAnswer('Make the order', busy ? null : onMake),
+      ],
+    );
+  }
 }
 
 /// *A promise to pay, in their words* (§35 drawing 9): Record the promise
@@ -464,18 +491,22 @@ class VoicePromiseCard extends StatelessWidget {
   final bool busy;
 
   @override
-  Widget build(BuildContext context) => _StaffCard(
+  Widget build(BuildContext context) => _StaffSlip(
     title: 'A promise to pay, in their words',
-    line: [if (plan.student.isNotEmpty) 'For ${plan.student}', plan.words].join(' · ') + (plan.planId.isEmpty ? '' : '\nRecorded as a payment plan'),
-    actions: [
-      if (plan.planId.isEmpty) TkTextButton(label: 'Record the promise', onTap: busy ? null : onRecord),
-      TkTextButton(label: 'Reply', semantics: 'Reply to them', onTap: busy ? null : onReply),
+    lines: [
+      if (plan.student.isNotEmpty) Text('For ${plan.student}', style: tkText(size: 16, weight: 620, lineHeight: 1.35, color: TkTheme.tokens(context).text)),
+      for (final (day, kobo) in plan.days) TkSlipLine(day.isEmpty ? 'No day said' : day, naira(kobo)),
+      if (plan.planId.isNotEmpty) const _Done('Recorded as a payment plan'),
+    ],
+    answers: [
+      slipAnswer('Reply', busy ? null : onReply, said: 'Reply to them', quiet: plan.planId.isEmpty),
+      if (plan.planId.isEmpty) slipAnswer('Record the promise', busy ? null : onRecord),
     ],
   );
 }
 
-/// In the customer's own app: what the business answered at once, as a
-/// card (§35 drawings 1 and 2): an order with whom and where, Track it; or
+/// In the customer's own app: what the business answered at once, a slip of
+/// paper (§35 drawings 1 and 2): an order with whom and where, Track it; or
 /// what they owe, each invoice, Pay.
 class VoiceAnswerCard extends StatelessWidget {
   const VoiceAnswerCard({super.key, required this.answer, required this.business, this.onAction, required this.stamp});
@@ -486,69 +517,56 @@ class VoiceAnswerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final a = answer;
     final order = !a.owed;
-    // A row: a short label, the value taking the rest ("With", "To",
-    // "Total"); an invoice's reference and day, its amount whole at the end.
-    Widget row(String line) {
-      final r = answerRow(line);
-      if (r.value.isEmpty) return Padding(padding: const EdgeInsets.only(top: 4), child: Text(line, style: tkText(size: 14, lineHeight: 1.35, color: t.text)));
-      final l = Text(r.label, style: tkText(size: 14, lineHeight: 1.35, color: t.muted));
-      final v = Text(r.value, textAlign: TextAlign.end, style: tkText(size: 14, lineHeight: 1.35, color: t.text).copyWith(fontFeatures: r.figure ? tkTabular : null));
-      return Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: r.figure ? [Expanded(child: l), const SizedBox(width: 12), v] : [l, const SizedBox(width: 12), Expanded(child: v)],
-        ),
-      );
-    }
-
     final title = a.title.isNotEmpty ? a.title : (order ? 'Your order' : 'You owe $business ${naira(a.totalKobo)}');
     final action = a.label.isNotEmpty ? a.label : (order ? 'Track it' : 'Pay ${naira(a.totalKobo)}');
-    return LayoutBuilder(
-      builder: (context, box) => Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          width: (box.maxWidth * 0.84).clamp(0.0, 340.0),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-          decoration: cardDecoration(context, mine: false, first: true),
-          child: onChatCard(context, Semantics(
-            container: true,
-            label: 'Answered at once: $title',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text)),
-                for (final l in a.lines) row(l),
-                if (onAction != null) ...[
-                  const SizedBox(height: 8),
-                  Container(height: 1, color: look.line),
-                  Center(child: TkTextButton(label: action, semantics: '$action: $title', onTap: onAction)),
-                ],
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(child: Text(order ? 'Answered at once, from your order' : 'Answered at once, from your invoices', style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted))),
-                    const SizedBox(width: 8),
-                    stamp,
-                  ],
+    final (:label, :figure, :head) = answerHead(title);
+    return TkSlipFrame(
+      width: 312,
+      label: 'Answered at once: $title',
+      child: TkSlip(
+        under: onAction == null ? null : TkSlipStub([TkSlipAnswers([slipAnswer(action, onAction, said: '$action: $title')], start: true)]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TkSlipTop(label: label, time: stamp, figure: figure, title: head, big: true),
+            const SizedBox(height: 4),
+            for (final l in a.lines)
+              if (answerRow(l) case final r when r.value.isNotEmpty)
+                TkSlipLine(r.label, r.value)
+              else
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(l, style: tkText(size: 14.8, lineHeight: 1.32, color: TkTheme.tokens(context).text)),
                 ),
-              ],
-            ),
-          )),
+            const SizedBox(height: 4),
+            TkSlipSmall(order ? 'Answered at once, from your order' : 'Answered at once, from your invoices'),
+          ],
         ),
       ),
     );
   }
 }
 
+/// An answer's title as its slip's top: "OR-5K2Q · on its way" is the order
+/// and how it is, "You owe Bola Stores ₦12,500" whom and how much; any other
+/// is said whole.
+({String label, String figure, String head}) answerHead(String title) {
+  final owe = RegExp(r'^(.+?)[:,]?\s+(₦[\d,]+(?:\.\d+)?)$').firstMatch(title);
+  if (owe != null) return (label: owe[1]!, figure: owe[2]!, head: '');
+  final order = RegExp(r'^(?:Order\s+)?([A-Z0-9]+-[A-Z0-9-]+)\s*·\s*(.+)$').firstMatch(title);
+  if (order != null) {
+    final how = order[2]!;
+    return (label: 'Order · ${order[1]}', figure: '', head: '${how[0].toUpperCase()}${how.substring(1)}');
+  }
+  return (label: 'Answered at once', figure: '', head: title);
+}
+
 /// In the customer's own app, after a voice note that was not a question
 /// about their own orders or invoices: it went to the business, who answer
-/// it themselves (never sent on WhatsApp).
+/// it themselves (never sent on WhatsApp). A small line, not a card.
 class VoiceSentToStaff extends StatelessWidget {
   const VoiceSentToStaff({super.key, required this.line});
 
@@ -559,26 +577,41 @@ class VoiceSentToStaff extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return LayoutBuilder(
-      builder: (context, box) => Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          width: (box.maxWidth * 0.78).clamp(0.0, 340.0),
-          margin: const EdgeInsets.only(top: 6),
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-          decoration: BoxDecoration(color: TkLook.of(context).soft, borderRadius: BorderRadius.circular(16)),
-          child: Semantics(
-            container: true,
-            liveRegion: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(line, style: tkText(size: 14.5, lineHeight: 1.4, color: t.text)),
-                const SizedBox(height: 2),
-                Text('Not a question about your orders or invoices', style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),
-              ],
-            ),
+    final look = TkLook.of(context);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 330),
+        margin: const EdgeInsets.only(top: 6),
+        padding: const EdgeInsets.fromLTRB(9, 8, 13, 9),
+        decoration: BoxDecoration(color: TkPaperLook.pill(context), borderRadius: BorderRadius.circular(16)),
+        child: Semantics(
+          container: true,
+          liveRegion: true,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: Container(
+                  width: 27,
+                  height: 27,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: look.accent.withValues(alpha: 0.14), shape: BoxShape.circle),
+                  child: TkIcon('b-send', size: 15, color: look.accent),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(line, style: tkText(size: 13.8, weight: 580, lineHeight: 1.38, color: t.text)),
+                    Text('Not a question about your orders or invoices', style: tkText(size: 13, lineHeight: 1.38, color: t.muted)),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),

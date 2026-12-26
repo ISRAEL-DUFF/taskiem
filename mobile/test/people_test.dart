@@ -786,7 +786,8 @@ void main() {
     };
     await openPeople(t, api);
     expect(find.text('₦3,000'), findsOneWidget);
-    expect(find.text('GTBank · 0123456789 · Ada Obi'), findsOneWidget);
+    expect(find.text('0123 456 789'), findsOneWidget);
+    expect(find.text('GTBank · Ada Obi'), findsOneWidget);
     expect(find.text('Not paid yet'), findsOneWidget);
     await press(t, find.text('Mark as paid'));
     expect(api.body(api.sent('POST', '/v1/me/people/pc1/messages/s1/paid').single), {'paid': true});

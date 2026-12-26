@@ -118,7 +118,7 @@ class TkSlip extends StatelessWidget {
               children: [
                 CustomPaint(
                   painter: _Paper(look.paper, dark: dark, above: true, seam: look.seam),
-                  child: Padding(padding: EdgeInsets.fromLTRB(_side, joined != null ? 22 : (under is TkSlipAnswers || under is TkSlipYesNo || under is TkSlipFoot ? 4 : 13), _side, 3), child: SizedBox(width: double.infinity, child: under)),
+                  child: Padding(padding: EdgeInsets.fromLTRB(_side, joined != null ? 22 : (under is TkSlipAnswers || under is TkSlipYesNo || under is TkSlipFoot || under is TkSlipStub ? 4 : 13), _side, 3), child: SizedBox(width: double.infinity, child: under)),
                 ),
                 if (joined != null)
                   Positioned(
@@ -950,11 +950,16 @@ class TkSlipBar extends StatelessWidget {
 /// How far an order is, thin on its slip: a line with a round for each of
 /// [steps], done and here in green, the words under them.
 class TkSlipSteps extends StatelessWidget {
-  const TkSlipSteps({super.key, required this.steps, required this.at, this.ahead = false});
+  const TkSlipSteps({super.key, required this.steps, required this.at, this.ahead = false, this.label});
+
+  /// Its words to a screen reader; none, the step it is at.
+  final String? label;
   final List<String> steps;
 
   /// The line goes on, half the way to the next step.
   final bool ahead;
+
+  /// The step it is at; -1 before the first.
   final int at;
 
   @override
@@ -963,7 +968,7 @@ class TkSlipSteps extends StatelessWidget {
     final look = TkPaperLook.of(context);
     final n = steps.length;
     return Semantics(
-      label: 'Step ${at + 1} of $n: ${steps[at]}',
+      label: label ?? 'Step ${at + 1} of $n: ${steps[at]}',
       excludeSemantics: true,
       child: TweenAnimationBuilder<double>(
         // A step taken in front of you runs along the line to the next.
@@ -1009,8 +1014,10 @@ class _Steps extends CustomPainter {
     double x(double i) => step * (i + 0.5);
     final line = Paint()..strokeWidth = 2;
     canvas.drawLine(Offset(x(0), y), Offset(x(n - 1), y), line..color = off);
-    canvas.drawLine(Offset(x(0), y), Offset(x(ahead ? math.min(at + 0.5, n - 1) : at), y), line..color = on);
-    canvas.drawCircle(Offset(x(at), y), 9, Paint()..color = on.withValues(alpha: 0.18));
+    if (at > 0 || (ahead && at == 0)) canvas.drawLine(Offset(x(0), y), Offset(x(ahead ? math.min(at + 0.5, n - 1) : at), y), line..color = on);
+    // Before the first step: nothing lit; it comes up as the first is taken.
+    final lit = (at + 1).clamp(0.0, 1.0);
+    if (lit > 0) canvas.drawCircle(Offset(x(math.max(at, 0)), y), 9 * lit, Paint()..color = on.withValues(alpha: 0.18 * lit));
     for (var i = 0; i < n; i++) {
       final c = Offset(x(i.toDouble()), y);
       if (i <= at + 0.02) {
@@ -1565,8 +1572,27 @@ class TkSlipYesNo extends StatelessWidget {
 /// the end; its [figure], quiet words [over] and [under] it, and its state
 /// as a small stamp beside it. Money is never cut: it shrinks to fit.
 class TkSlipTop extends StatelessWidget {
-  const TkSlipTop({super.key, required this.label, this.time, this.figure = '', this.title = '', this.over = '', this.under = '', this.stamp = '', this.tone = TkStampTone.quiet, this.struck = false, this.says});
+  const TkSlipTop({super.key, required this.label, this.time, this.figure = '', this.title = '', this.over = '', this.under = '', this.stamp = '', this.tone = TkStampTone.quiet, this.struck = false, this.says, this.big = false, this.after = '', this.mark = '', this.icon, this.lead, this.end});
   final String label, figure, over, under, stamp;
+
+  /// The title is what the slip is about, as large as a figure's words
+  /// ("Braids", "How was your order?").
+  final bool big;
+
+  /// Small grey words after the figure ("due").
+  final String after;
+
+  /// Before the label, in orange ("Offer").
+  final String mark;
+
+  /// A small icon before the label (a saved thing's kind).
+  final String? icon;
+
+  /// A picture at the start, beside the title (a calendar page, a face).
+  final Widget? lead;
+
+  /// At the title's end (a price, a chevron).
+  final Widget? end;
 
   /// Words in the figure's place (no amount known).
   final String title;
@@ -1587,42 +1613,77 @@ class TkSlipTop extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (over.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5), child: Text(over, style: quiet)),
-        if (title.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.35, color: t.text))),
+        if (title.isNotEmpty) Padding(padding: EdgeInsets.only(top: lead == null ? (big ? 4 : 3) : 0), child: Text(title, style: big ? tkText(size: 18.5, weight: 660, lineHeight: 1.28, letterSpacing: -0.28, color: t.text) : tkText(size: 15.5, weight: 600, lineHeight: 1.35, color: t.text))),
         if (figure.isNotEmpty)
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              figure,
+            child: Text.rich(
+              TextSpan(
+                text: figure,
+                children: [if (after.isNotEmpty) TextSpan(text: ' $after', style: tkText(size: 15, weight: 500, lineHeight: 1.25, color: t.muted))],
+              ),
               maxLines: 1,
               softWrap: false,
               style: tkText(size: 23, weight: 680, lineHeight: 1.25, letterSpacing: -0.55, color: struck ? t.muted : t.text, decoration: struck ? TextDecoration.lineThrough : null).copyWith(decorationThickness: struck ? 1.2 : null),
             ),
           ),
-        if (under.isNotEmpty) Text(under, style: quiet),
+        if (under.isNotEmpty && lead == null) Text(under, style: quiet),
       ],
     );
+    final what = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: says == null ? money : Semantics(label: says, excludeSemantics: true, child: money)),
+        if (end != null) ...[const SizedBox(width: 10), end!],
+        if (stamp.isNotEmpty) ...[
+          const SizedBox(width: 10),
+          // A little past the words' edge, as a hand stamps.
+          Transform.translate(offset: const Offset(3, 0), child: TkSlipStamp(stamp, tone: tone)),
+        ],
+      ],
+    );
+    final said = [if (mark.isNotEmpty) mark, label].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: Text(label, semanticsLabel: label, style: tkText(size: 13, lineHeight: 1.35, color: t.muted))),
+            if (icon != null) Padding(padding: const EdgeInsets.only(right: 7, top: 1), child: TkIcon(icon!, size: 16, color: t.muted)),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    if (mark.isNotEmpty) TextSpan(text: mark, style: TextStyle(color: TkLook.of(context).orangeInk, fontWeight: FontWeight.w600, fontVariations: const [FontVariation('wght', 650)])),
+                    TextSpan(text: mark.isEmpty ? label : ' · $label'),
+                  ],
+                ),
+                semanticsLabel: said,
+                style: tkText(size: 13, lineHeight: 1.35, color: t.muted),
+              ),
+            ),
             if (time != null) ...[const SizedBox(width: 10), Padding(padding: const EdgeInsets.only(top: 0.5), child: time)],
           ],
         ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: says == null ? money : Semantics(label: says, excludeSemantics: true, child: money)),
-            if (stamp.isNotEmpty) ...[
-              const SizedBox(width: 10),
-              // A little past the words' edge, as a hand stamps.
-              Transform.translate(offset: const Offset(3, 0), child: TkSlipStamp(stamp, tone: tone)),
-            ],
-          ],
-        ),
+        if (lead == null)
+          what
+        else
+          Padding(
+            padding: const EdgeInsets.only(top: 9),
+            child: Row(
+              children: [
+                lead!,
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [what, if (under.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(under, style: quiet))],
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -1682,8 +1743,11 @@ class TkSlipFoot extends StatelessWidget {
 
 /// A slip's way to its document: grey words, a chevron at the end.
 class TkSlipMore extends StatelessWidget {
-  const TkSlipMore(this.answer, {super.key});
+  const TkSlipMore(this.answer, {super.key, this.end});
   final TkSlipAnswer answer;
+
+  /// Before the chevron: how it stands ("Paid").
+  final Widget? end;
 
   @override
   Widget build(BuildContext context) {
@@ -1700,11 +1764,71 @@ class TkSlipMore extends StatelessWidget {
         scale: 0.98,
         onTap: a.onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minHeight: 48),
           child: Row(
             children: [
-              Expanded(child: Text(a.label, style: tkText(size: 14.5, weight: 530, lineHeight: 1.25, color: t.muted))),
-              TkIcon('chevron', size: 16, color: t.muted),
+              Expanded(child: Text(a.label, style: tkText(size: a.quiet ? 14.5 : 15, weight: a.quiet ? 530 : 600, lineHeight: 1.25, color: a.quiet ? t.muted : TkLook.of(context).accent))),
+              if (end != null) ...[const SizedBox(width: 10), end!],
+              if (a.onTap != null) ...[const SizedBox(width: 7), TkIcon('chevron', size: 16, color: t.muted)],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Under a slip's seam, rows with a hairline between: its ways to pay, what
+/// it was invoiced as, its stars, the way to its document.
+class TkSlipStub extends StatelessWidget {
+  const TkSlipStub(this.rows, {super.key});
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (i, r) in rows.indexed) ...[if (i > 0) Container(height: 1, color: TkPaperLook.of(context).rule), r],
+    ],
+  );
+}
+
+/// A day torn from a calendar: the month on red, the day large, the weekday
+/// under it (a booking's day).
+class TkCalendarPage extends StatelessWidget {
+  const TkCalendarPage({super.key, required this.month, required this.day, required this.weekday});
+  final String month, day, weekday;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkPaperLook.of(context);
+    final dark = TkTheme.of(context).mode == TkMode.dark;
+    return ExcludeSemantics(
+      child: MediaQuery.withNoTextScaling(
+        child: Container(
+          width: 62,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: dark ? look.link : const Color(0xFFFFFFFF),
+            borderRadius: BorderRadius.circular(11),
+            boxShadow: dark ? null : const [BoxShadow(color: Color(0x40282814), offset: Offset(0, 3), blurRadius: 6, spreadRadius: -3)],
+          ),
+          foregroundDecoration: BoxDecoration(borderRadius: BorderRadius.circular(11), border: Border.all(color: look.seam, width: 1.3)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: double.infinity,
+                height: 20,
+                alignment: Alignment.center,
+                color: look.calendar,
+                child: Text(month.toUpperCase(), style: tkText(size: 11, weight: 680, lineHeight: 1.2, letterSpacing: 0.3, color: const Color(0xFFFFFFFF))),
+              ),
+              const SizedBox(height: 3),
+              Text(day, style: tkText(size: 24, weight: 690, lineHeight: 1.1, letterSpacing: -0.5, color: t.text)),
+              Text(weekday, style: tkText(size: 11.5, lineHeight: 1.2, color: t.muted)),
+              const SizedBox(height: 6),
             ],
           ),
         ),
@@ -1794,7 +1918,9 @@ class TkSlipCopy extends StatefulWidget {
   /// The words as a screen reader says them (a number digit by digit).
   final String? spoken;
   final bool big;
-  final Future<void> Function() onCopy;
+
+  /// None: nothing to copy (one's own number, hidden).
+  final Future<void> Function()? onCopy;
 
   @override
   State<TkSlipCopy> createState() => _TkSlipCopyState();
@@ -1810,7 +1936,7 @@ class _TkSlipCopyState extends State<TkSlipCopy> {
   }
 
   Future<void> _copy() async {
-    await widget.onCopy();
+    await widget.onCopy!();
     if (!mounted) return;
     _back?.cancel();
     setState(() => _back = Timer(const Duration(milliseconds: 1500), () => setState(() => _back = null)));
@@ -1830,7 +1956,7 @@ class _TkSlipCopyState extends State<TkSlipCopy> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(w.label, style: tkText(size: 12.3, lineHeight: 1.35, color: t.muted)),
+                  if (w.label.isNotEmpty) Text(w.label, style: tkText(size: 12.3, lineHeight: 1.35, color: t.muted)),
                   if (w.big)
                     FittedBox(
                       fit: BoxFit.scaleDown,
@@ -1843,8 +1969,8 @@ class _TkSlipCopyState extends State<TkSlipCopy> {
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          TapArea(
+          if (w.onCopy != null) const SizedBox(width: 10),
+          if (w.onCopy != null) TapArea(
             child: Semantics(
               container: true,
               button: true,

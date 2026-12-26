@@ -6,7 +6,6 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -137,123 +136,6 @@ Widget onChatCard(BuildContext context, Widget child, {bool card = true}) {
     look: dark ? on : theme.look,
     child: child,
   );
-}
-
-/// `.tk-chatcard-actions` (flex-wrap, each button `flex: 1` and its word on
-/// one line): the buttons share a row, 8 px apart, as wide as each other
-/// where they can be; one that does not fit beside the others goes to the
-/// next row, rather than its word being cut or broken.
-class CardActionRows extends MultiChildRenderObjectWidget {
-  const CardActionRows({super.key, required super.children});
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderActionRows();
-}
-
-class _ActionRowsData extends ContainerBoxParentData<RenderBox> {}
-
-class _RenderActionRows extends RenderBox
-    with ContainerRenderObjectMixin<RenderBox, _ActionRowsData>, RenderBoxContainerDefaultsMixin<RenderBox, _ActionRowsData> {
-  static const gap = 8.0;
-
-  @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! _ActionRowsData) child.parentData = _ActionRowsData();
-  }
-
-  List<RenderBox> get _kids {
-    final out = <RenderBox>[];
-    var c = firstChild;
-    while (c != null) {
-      out.add(c);
-      c = childAfter(c);
-    }
-    return out;
-  }
-
-  /// The children in rows, each with the width it needs.
-  List<List<(RenderBox, double)>> _rows(double width) {
-    final rows = <List<(RenderBox, double)>>[];
-    var row = <(RenderBox, double)>[];
-    var used = 0.0;
-    for (final c in _kids) {
-      final need = c.getMaxIntrinsicWidth(double.infinity).clamp(0.0, width);
-      if (row.isNotEmpty && used + gap + need > width) {
-        rows.add(row);
-        row = [];
-        used = 0;
-      }
-      used += (row.isEmpty ? 0 : gap) + need;
-      row.add((c, need));
-    }
-    if (row.isNotEmpty) rows.add(row);
-    return rows;
-  }
-
-  /// `flex: 1` from nothing: as wide as each other, and none narrower than
-  /// its word.
-  static List<double> _widths(List<(RenderBox, double)> row, double width) {
-    final room = width - gap * (row.length - 1);
-    final even = room / row.length;
-    if (row.every((r) => r.$2 <= even)) return [for (final _ in row) even];
-    final extra = (room - row.fold(0.0, (a, r) => a + r.$2)) / row.length;
-    return [for (final r in row) r.$2 + extra];
-  }
-
-  @override
-  void performLayout() {
-    final width = constraints.maxWidth;
-    var y = 0.0;
-    for (final row in _rows(width)) {
-      final ws = _widths(row, width);
-      var h = 0.0;
-      for (var i = 0; i < row.length; i++) {
-        row[i].$1.layout(BoxConstraints.tightFor(width: ws[i]), parentUsesSize: true);
-        h = h > row[i].$1.size.height ? h : row[i].$1.size.height;
-      }
-      var x = 0.0;
-      for (var i = 0; i < row.length; i++) {
-        final c = row[i].$1;
-        (c.parentData! as _ActionRowsData).offset = Offset(x, y + (h - c.size.height) / 2);
-        x += ws[i] + gap;
-      }
-      y += h + gap;
-    }
-    size = constraints.constrain(Size(width, y > 0 ? y - gap : 0));
-  }
-
-  @override
-  double computeMinIntrinsicWidth(double height) => _kids.fold(0.0, (a, c) => a > c.getMinIntrinsicWidth(height) ? a : c.getMinIntrinsicWidth(height));
-
-  @override
-  double computeMaxIntrinsicWidth(double height) {
-    final k = _kids;
-    return k.fold(0.0, (a, c) => a + c.getMaxIntrinsicWidth(height)) + gap * (k.isEmpty ? 0 : k.length - 1);
-  }
-
-  @override
-  double computeMinIntrinsicHeight(double width) => computeMaxIntrinsicHeight(width);
-
-  @override
-  double computeMaxIntrinsicHeight(double width) {
-    var y = 0.0;
-    for (final row in _rows(width)) {
-      final ws = _widths(row, width);
-      var h = 0.0;
-      for (var i = 0; i < row.length; i++) {
-        final ch = row[i].$1.getMaxIntrinsicHeight(ws[i]);
-        h = h > ch ? h : ch;
-      }
-      y += h + gap;
-    }
-    return y > 0 ? y - gap : 0;
-  }
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) => defaultHitTestChildren(result, position: position);
-
-  @override
-  void paint(PaintingContext context, Offset offset) => defaultPaint(context, offset);
 }
 
 /// kit.css `.tk-pill`: a state in a word.
@@ -589,44 +471,6 @@ TkSlipAnswer viewAnswer(LinkDocCard card, CardActs acts) {
   return slipAnswer(label, acts.onOpen == null ? null : () => acts.onOpen!(card), said: '$label ${card.reference}', quiet: true);
 }
 
-/// A card's way to its document, at its foot: a hairline, the words, a
-/// chevron at the end.
-class CardViewRow extends StatelessWidget {
-  const CardViewRow({super.key, required this.label, required this.semantics, this.onTap});
-  final String label;
-  final String semantics;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return TapArea(
-      child: Semantics(
-        button: true,
-        enabled: onTap != null,
-        label: semantics,
-        onTap: onTap,
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            margin: const EdgeInsets.only(top: 6),
-            padding: const EdgeInsets.only(top: 10, bottom: 2),
-            decoration: BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))),
-            child: Row(
-              children: [
-                Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, color: t.text))),
-                TkIcon('chevron', size: 16, color: t.muted),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Conversation.tsx TaskiemNote: what Taskiem answered a "@Taskiem" typed
 /// in a business's conversation, kept on our side only (the business never
 /// sees it): the words asked, the answer, and the way to the Taskiem chat.
@@ -881,94 +725,32 @@ class CardProgress extends StatelessWidget {
   }
 }
 
-/// The two ways to pay on an invoice's, bill's or order's card in a chat
-/// (docs/spec/mobile-app-look.md, "Paying in the chat"; the drawing "Pay
-/// in the chat"): "Pay by transfer" (soft, the bank's icon) over "Pay from
-/// wallet" (filled), stacked the card's whole width. Pay by transfer is off
-/// while a number is open for it (its card in the chat holds it); Pay from
-/// wallet stays. [walletLabel] is "Ask to pay from wallet" for staff whose
-/// payment goes for approval. Either may be left out.
-/// In place of a card's ways to pay while a payment of it from the wallet
-/// is on its way (by bank): "Paying ₦12,500…", no Pay; the card turns
-/// Paid when it lands.
-class PayingNote extends StatelessWidget {
-  const PayingNote({super.key, this.amountKobo, this.reference = ''});
-  final int? amountKobo;
-  final String reference;
-
-  /// "Paying ₦12,500…", or "Paying…" with no amount.
-  static String words(int? kobo) => kobo != null && kobo > 0 ? 'Paying ${naira(kobo)}…' : 'Paying…';
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final w = words(amountKobo);
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      label: reference.isEmpty ? w : '$w $reference',
-      excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            TkIcon('b-clock', size: 16, stroke: 2, color: t.muted),
-            const SizedBox(width: 6),
-            Expanded(child: Text(w, style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: t.muted))),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class PayButtons extends StatelessWidget {
-  const PayButtons({
-    super.key,
-    this.onTransfer,
-    this.onWallet,
-    this.walletLabel = 'Pay from wallet',
-    this.transferOff = false,
-    this.walletOff = false,
-    this.busy = false,
-    this.reference = '',
-    this.amountKobo,
-  });
+/// The two ways to pay on a person's invoice's or order's card in a chat
+/// (docs/spec/mobile-app-look.md, "Paying in the chat"), words under its
+/// slip's seam: Pay by transfer, off while a number is open for it (its slip
+/// in the chat holds it), and Pay from wallet. Either may be left out.
+/// While a payment of it from the wallet is on its way ([paying]) there is
+/// neither: "Paying ₦12,500…", until the card turns Paid.
+class PayWays {
+  const PayWays({this.onTransfer, this.onWallet, this.transferOff = false, this.reference = '', this.amountKobo}) : paying = false;
+  const PayWays.paying({this.amountKobo, this.reference = ''}) : paying = true, onTransfer = null, onWallet = null, transferOff = false;
 
   final VoidCallback? onTransfer;
   final VoidCallback? onWallet;
-  final String walletLabel;
-  final bool transferOff;
-
-  /// Pay from wallet shown and off: paying bills from the wallet waits for
-  /// a second person to approve it.
-  final bool walletOff;
-  final bool busy;
+  final bool transferOff, paying;
 
   /// The document's number and what is due, for a screen reader.
   final String reference;
   final int? amountKobo;
 
-  @override
-  Widget build(BuildContext context) {
-    final what = [if (amountKobo != null) naira(amountKobo!), if (reference.isNotEmpty) reference].join(', ');
-    final tail = what.isEmpty ? '' : ', $what';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (onTransfer != null)
-          Opacity(
-            opacity: transferOff ? 0.5 : 1,
-            child: CardButton(label: 'Pay by transfer', icon: 'b-bank', lines: 2, busy: busy, semantics: 'Pay by transfer$tail', onTap: transferOff ? null : onTransfer),
-          ),
-        if (onTransfer != null && onWallet != null) const SizedBox(height: 6),
-        if (onWallet != null)
-          Opacity(
-            opacity: walletOff ? 0.5 : 1,
-            child: CardButton(label: walletLabel, icon: 'b-wallet', lines: 2, primary: true, busy: busy, semantics: '$walletLabel$tail', onTap: walletOff ? null : onWallet),
-          ),
-      ],
-    );
+  /// "Paying ₦12,500…", or "Paying…" with no amount.
+  String get payingWords => (amountKobo ?? 0) > 0 ? 'Paying ${naira(amountKobo!)}…' : 'Paying…';
+
+  List<TkSlipAnswer> get answers {
+    final tail = [if (amountKobo != null) naira(amountKobo!), if (reference.isNotEmpty) reference].map((w) => ', $w').join();
+    return [
+      if (onTransfer != null) slipAnswer('Pay by transfer', transferOff ? null : onTransfer, said: 'Pay by transfer$tail'),
+      if (onWallet != null) slipAnswer('Pay from wallet', onWallet, said: 'Pay from wallet$tail'),
+    ];
   }
 }
