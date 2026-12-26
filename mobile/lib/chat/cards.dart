@@ -4,6 +4,8 @@
 // state as a pill, what happened, the amount, an order's progress, and its
 // buttons. A change we made ourselves is a diary line instead.
 
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -16,10 +18,12 @@ import '../kit/look.dart' show tkTabular;
 import '../kit/motion.dart';
 import '../kit/tap_area.dart';
 import '../kit/open.dart';
+import '../kit/slip.dart' show TkSlipGrow;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bill_pay_now.dart' show BillsLive;
 import 'deal.dart';
+import 'diary_mark.dart';
 import 'words.dart';
 
 /// `.tk-chatcard`: the frame, inside its bubble.
@@ -707,19 +711,23 @@ class TaskiemNote extends StatelessWidget {
 }
 
 /// kit.tsx DiaryLine: a change we made ourselves, told as a notice
-/// (docs/spec/mobile-app-look.md, "Notices"; drawn 11 December 2026): a
-/// small box with corners of 8, centred, the tick at the start of the first
-/// line, the words left-aligned, the time small and muted at the end;
-/// [more] (a fold's link, Try again) inside the box under the words.
+/// (docs/spec/mobile-app-look.md, "Notices"; drawn 25 December 2026): a
+/// quiet white pill in the middle, a small coloured round at the start of
+/// the first line for what it is ([DiaryMark]), the words, the time small
+/// right after them; [more] (a fold's link, Try again) under the words.
 class DiaryLine extends StatelessWidget {
-  const DiaryLine({super.key, required this.words, this.sub, required this.when, this.time, this.more, this.onTap, this.semantics, this.icon = 'tick'});
+  const DiaryLine({super.key, required this.words, this.sub, this.subInk, this.subStrong = false, required this.when, this.time, this.more, this.onTap, this.semantics, this.mark});
 
-  /// The mark at the start: the tick; a clock for what waits (sent for
-  /// approval).
-  final String icon;
+  /// The round at the start; left out, by what the words say.
+  final DiaryMark? mark;
 
   final String words;
+
+  /// How it stands now, after the words; quiet, or [subInk], bold when
+  /// [subStrong].
   final String? sub;
+  final Color? subInk;
+  final bool subStrong;
 
   /// "You, 10:42": said, not drawn.
   final String when;
@@ -756,25 +764,40 @@ class DiaryLine extends StatelessWidget {
             child: Text(
               words.substring(arrow + 3),
               semanticsLabel: words.substring(arrow + 3),
-              style: tkText(size: 13, weight: 700, color: t.text),
+              style: tkText(size: 13.8, weight: 700, lineHeight: 1.38, color: t.text),
             ),
           ),
         ),
       ] else
         TextSpan(text: words),
       if (sub != null && sub!.isNotEmpty)
+        ...[
+        // The dot before it as quiet as the time.
+        TextSpan(text: sub!.startsWith('· ') ? ' · ' : ' ', style: TextStyle(color: t.muted)),
         TextSpan(
-          text: ' $sub',
-          style: TextStyle(color: t.muted),
+          text: sub!.startsWith('· ') ? sub!.substring(2) : sub,
+          style: subStrong ? TextStyle(color: subInk ?? t.muted, fontWeight: FontWeight.w600, fontVariations: const [FontVariation('wght', 600)]) : TextStyle(color: subInk ?? t.muted),
         ),
+        ],
     ];
+    final said = Text.rich(TextSpan(children: spans), style: tkText(size: 13.8, lineHeight: 1.38, color: t.text));
+    final line = (time ?? '').isEmpty
+        ? said
+        : WordsThenTime(
+            words: said,
+            time: ExcludeSemantics(child: Text(time!, style: tkText(size: 11.5, lineHeight: 1.4, color: t.muted).copyWith(fontFeatures: tkTabular))),
+          );
+    final first = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 22),
+      child: Align(alignment: Alignment.centerLeft, widthFactor: 1, heightFactor: 1, child: line),
+    );
+    final dot = DiaryDot(mark ?? diaryMarkOf(this.words));
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: LayoutBuilder(
         builder: (context, box) => Center(
           child: ConstrainedBox(
-            // `.tk-diary { max-width: 86% }`
-            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.86),
+            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.92),
             child: Semantics(
               label: when,
               button: semantics,
@@ -784,41 +807,23 @@ class DiaryLine extends StatelessWidget {
                 child: TkLand(
                   fresh: fresh,
                   decoration: BoxDecoration(
-                    color: t.panel,
-                    borderRadius: BorderRadius.circular(8),
+                    color: TkPaperLook.pill(context),
+                    borderRadius: BorderRadius.circular(17),
                     boxShadow: [BoxShadow(color: t.chatShadow, offset: const Offset(0, 1), blurRadius: 1)],
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    // The tick at the start of the first line, the words
+                    padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+                    // The round at the start of the first line, the words
                     // beside it (a wrapped line starts under the words, not
-                    // under the tick), the time at their end.
+                    // under the round), the time after the last of them.
                     child: Stack(
                       children: [
                         Padding(
-                          padding: const EdgeInsets.only(left: 22),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Flexible(child: Text.rich(TextSpan(children: spans), style: tkText(size: 13, lineHeight: 1.4, color: t.text))),
-                                  if (time != null && time!.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(left: 6, bottom: 1),
-                                      child: ExcludeSemantics(child: Text(time!, style: tkText(size: 11, lineHeight: 1.3, color: t.muted).copyWith(fontFeatures: tkTabular))),
-                                    ),
-                                ],
-                              ),
-                              ?more,
-                            ],
-                          ),
+                          padding: const EdgeInsets.only(left: 30),
+                          child: more == null ? first : TkSlipGrow(child: IntrinsicWidth(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [first, Align(alignment: Alignment.centerLeft, child: more)]))),
                         ),
                         // Kept on the middle of the first line as the words grow.
-                        Positioned(left: 0, top: 1.5 + (MediaQuery.textScalerOf(context).scale(18.2) - 18.2) / 2, child: TkIcon(icon, size: 15, color: icon == 'tick' ? t.ok : t.muted)),
+                        Positioned(left: 0, top: math.max(0, (MediaQuery.textScalerOf(context).scale(19) - 22) / 2), child: fresh ? TkIn.pop(child: dot) : dot),
                       ],
                     ),
                   ),

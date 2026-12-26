@@ -1346,7 +1346,9 @@ one not matched, who owes you, someone paid, an overdue invoice, an
 expense, what you spent, a leak, and a payment ready to send; then (26
 December) for a bank account read from a message, a payment sent or paid to
 you, approvals, a shop order, the other alerts, today's orders, a sale,
-items running low and a reorder, a payroll, and adding someone to it. Last
+items running low and a reorder, a payroll, and adding someone to it, and
+the same day for a payslip, the menu and its forms, questions with choices,
+the things a message names, and a made tool's answers. Last
 week's money and the sales chart keep their cards.
 
 - **The parts** (`kit/slip.dart`; colours `TkPaperLook.of(context)`): a
@@ -1371,6 +1373,26 @@ week's money and the sales chart keep their cards.
   you, not when the chat is opened; none with the phone's motion off.
 - **Large text**: a value too wide for its line goes under it, an amount
   under its name; nothing is broken or cut.
+- **The menu** (`MenuCard` with an `id`, the chat's own; the tray, Today and
+  a sheet keep theirs) is a page of a book: the topics two to a line, each
+  icon in its kind's colour (`topicInk`), or a topic's rows, "All topics"
+  and "All 6 for Riders" at its foot. The rest open in place ("Show fewer"),
+  no sheet. An action that asks something asks it there too
+  (`ActionFormSlip`, sharing `_ActionForm` with the sheet): questions over
+  dotted lines, Cancel back to the menu. Done, a small line ("Riders · You
+  chose Add a rider", `TkSlipDone`); the tip a sticky note. The page turned
+  to and what is typed are kept while the reader scrolls away.
+- **A question with choices** (`_ReplySlip`, `chat/taskiem.dart`): each
+  choice a strip to tear off (`TkSlip(strips:)`, `TkSlipChoice`), an amount
+  at its end; a yes and a no are words at the foot (`TkSlipYesNo`).
+  Answered, the one chosen is ticked, the rest faint.
+- **What a message names** (`RefSlips`, `chat/ref_card.dart`): clipped under
+  the bubble, not in it, a row each on one slip; one pressed opens as its
+  own slip, with Open, Give this to… and what is to be done. A linked
+  business's chat keeps `RefCard`.
+- **A made tool's answer** (`MadeAnswerCard`): a torn receipt, a list a page
+  of a book, a failure a slip with a red stamp. **A payslip**: its month,
+  what is paid, earned and taken off, Open the payslip.
 - **Where things went**: × on an overdue invoice is **Not now**; Match on
   each invoice is the ticket itself; the spending bars are receipt lines.
   × on an order alert is **Later** (the founder, 26 December); items running
@@ -1906,23 +1928,29 @@ the same cards (`web/src/pages/Chat*Card.tsx`).
   length and the words. Taskiem's reply quotes what was heard at its top
   (Heard: "sold three rice cash").
 
-### Notices (11 December 2026)
+### Notices (11 December 2026, redrawn 26 December 2026)
 
 Drawn with the founder from a phone's picture of the Taskiem chat, where
 each change was a fat oval with its tick on a line of its own and no time.
 A change we made ourselves (a price, stock, an order's step: a diary line)
-is a **notice**, as WhatsApp's: a small box, not a pill.
+is a **notice**: a small quiet pill in the middle.
 
 - **The box** (`DiaryLine`, `chat/cards.dart`; the web's `.tk-diary` in
-  `web/src/kit.css` matches): corners of 8, centred, at most 86% of the
-  thread's width, the panel's colour with a 1 px soft shadow, padding 6 by
-  10, words at 13. The tick at the start of the first line (a wrapped line
-  starts under the words, not under the tick), the words left-aligned, the
-  time small and muted at their end ("20:59"; "You, 20:59" is still what a
-  screen reader hears). A new value after "→" is bold, and a fresh line
+  `web/src/kit.css` still has the box of 11 December, a tick and corners of
+  8): corners of 17, centred, at most 92% of the thread's width, white
+  (`TkPaperLook.pill`) with a 1 px soft shadow, words at 13.8. At the start of
+  the first line a small coloured round says what it is (`DiaryMark`,
+  `chat/diary_mark.dart`: a blue plane for something sent, an orange tag for a
+  price, a teal bike on its way, a green home delivered, a red alert when it
+  failed; a tick for what it does not know); a wrapped line starts under the
+  words, not under the round. The time is small and muted right after the
+  last word (`WordsThenTime`; "You, 20:59" is still what a screen reader
+  hears). A new value after "→" is bold, and a fresh line
   lands lit in lime, as before. What a line adds (a fold's link, Try
   again, Add to saved) sits inside the box under its words. A payment's
-  line (`PayDiaryLine`) is the same box with how it stands.
+  line (`PayDiaryLine`) is the same, with how it stands: Received by the bank
+  in bold green, a failure in red. Add this account to @name is plain words
+  under a hairline in it.
 - **One order, one line** (`chat/diary_fold.dart`): the lines about one
   order (the server says which: a diary line's `order_ref` and
   `order_step`) are one line on a day, where its latest step is: "Order

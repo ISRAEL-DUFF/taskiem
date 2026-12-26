@@ -25,6 +25,7 @@ import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
 import '../kit/polling.dart' show Polling;
+import '../kit/slip.dart';
 import '../theme/theme.dart';
 import '../theme/look.dart' show TkLook;
 import 'alerts.dart';
@@ -1812,7 +1813,7 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
     final heard = heardOf(m);
     // The time sits in the corner of the last line when there are no
     // buttons and it came from here (under a note's bars, or the beta line).
-    final inline = m.channel == 'web' && buttons.isEmpty && note == VoiceNoteState.words && (heard?.note?.trim() ?? '').isEmpty;
+    final inline = m.channel == 'web' && note == VoiceNoteState.words && (heard?.note?.trim() ?? '').isEmpty;
     final meta = mine ? t.chatOutMeta : t.muted;
     final fold = reveal(m.text, _taps);
     final stamp = Row(
@@ -1934,114 +1935,119 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
     // TaskiemChat.tsx: a message's menu holds Copy (not one still going);
     // a voice note's, Delete the recording while it is kept.
     final copyable = !widget.x.local && m.text.isNotEmpty && widget.onHold != null && note != VoiceNoteState.gone;
+    final said = [
+      // As drawn: no name over Taskiem's words; this is its own
+      // conversation (a screen reader hears "Message from Taskiem").
+      if (heard != null) HeardQuote(heard: heard),
+      if (note != VoiceNoteState.words)
+        TaskiemVoiceNote(auth: widget.auth, id: m.id, voice: m.voice!)
+      else if (fold.folded)
+        Semantics(
+          button: true,
+          label: 'Read more',
+          child: GestureDetector(onTap: () => setState(() => _taps++), child: words),
+        )
+      else
+        words,
+      if (heard != null) HeardNote(heard: heard),
+    ];
+    // The documents it names, as slips clipped under it, read now.
+    final refs = widget.auth == null ? const <KnownRef>[] : cardRefs(m.text, widget.known);
+    final bubble = buttons.isEmpty
+        ? BubbleFrame(mine: mine, first: widget.first, stamp: stamp, inline: inline, children: said)
+        // A question with choices: a slip, each choice a strip of it.
+        : _ReplySlip(words: said, stamp: stamp, inline: inline, buttons: buttons, choice: widget.choice, pressable: widget.pressable, onPress: widget.onPress);
     return BubbleHold(
       label: note != VoiceNoteState.words ? 'Your voice note' : (mine ? 'Your message' : 'Message from Taskiem'),
       onHold: copyable ? (_) => widget.onHold!() : null,
-      child: BubbleFrame(
-        mine: mine,
-        first: widget.first,
-        stamp: stamp,
-        inline: inline,
-        children: [
-          // As drawn: no name over Taskiem's words; this is its own
-          // conversation (a screen reader hears "Message from Taskiem").
-          if (heard != null) HeardQuote(heard: heard),
-          if (note != VoiceNoteState.words)
-            TaskiemVoiceNote(auth: widget.auth, id: m.id, voice: m.voice!)
-          else if (fold.folded)
-            Semantics(
-              button: true,
-              label: 'Read more',
-              child: GestureDetector(onTap: () => setState(() => _taps++), child: words),
-            )
-          else
-            words,
-          if (heard != null) HeardNote(heard: heard),
-          // The documents it names, each as its card, read now.
-          for (final r in cardRefs(m.text, widget.known))
-            RefCard(
-              key: ValueKey('${r.kind}:${r.id}'),
-              auth: widget.auth!,
-              now: widget.now ?? DateTime.now(),
-              load: () => widget.auth!.api.chatCard(kind: r.kind, id: r.id),
-              onMessage: widget.onCustomer,
+      child: refs.isEmpty
+          ? bubble
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                bubble,
+                RefSlips(
+                  auth: widget.auth!,
+                  now: widget.now ?? DateTime.now(),
+                  refs: refs,
+                  mine: mine,
+                  load: (r) => widget.auth!.api.chatCard(kind: r.kind, id: r.id),
+                  onMessage: widget.onCustomer,
+                ),
+              ],
             ),
-          if (buttons.isNotEmpty) _ReplyButtons(buttons: buttons, choice: widget.choice, pressable: widget.pressable, onPress: widget.onPress),
-        ],
-      ),
     );
   }
 }
 
-/// `.reply-buttons`: Taskiem's choices under its words, one a row, lines
-/// between; pressable on its newest answer, else the one chosen ticked.
-class _ReplyButtons extends StatelessWidget {
-  const _ReplyButtons({required this.buttons, required this.choice, required this.pressable, required this.onPress});
+/// Taskiem's question with its choices, as a slip (kit/slip.dart): its
+/// words, then each choice a strip to tear off, or a yes and a no in words
+/// at its foot; pressable on its newest answer, else the one chosen ticked
+/// and the rest faint.
+class _ReplySlip extends StatelessWidget {
+  const _ReplySlip({required this.words, required this.stamp, required this.inline, required this.buttons, required this.choice, required this.pressable, required this.onPress});
+  final List<Widget> words;
+  final Widget stamp;
+  final bool inline;
   final List<TaskiemMessageButtonsItem> buttons;
   final String? choice;
   final bool pressable;
   final void Function(TaskiemMessageButtonsItem b) onPress;
 
+  /// The one that says no: by what it sends back (in any language), else by
+  /// its English words.
+  static bool _no(TaskiemMessageButtonsItem b) =>
+      RegExp(r'(^|[:.])(no|cancel|cant)([:.]|$)').hasMatch(b.id ?? '') || RegExp("^(no|cancel|reject|can['’]t|not now)\\b", caseSensitive: false).hasMatch(b.title);
+
+  /// "BILL-0021 · ₦340,000": the amount apart, at the strip's end.
+  static (String, String) _amount(String title) {
+    final m = RegExp(r'^(.+?) · (₦[\d,]+(?:\.\d+)?)$').firstMatch(title);
+    return m == null ? (title, '') : (m[1]!, m[2]!);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Semantics(
-      container: true,
-      label: 'Replies',
-      // `margin: 8px -6px -2px; border-top: 1px solid var(--border)`
-      child: Bleed(
-        top: 8,
-        side: 6,
-        bottom: 2,
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: t.border)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < buttons.length; i++)
-                Builder(
-                  builder: (context) {
-                    final b = buttons[i];
-                    final live = pressable && b.id != null;
-                    final chosen = choice == b.title;
-                    final row = Container(
-                      constraints: const BoxConstraints(minHeight: 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        border: i < buttons.length - 1 ? Border(bottom: BorderSide(color: t.border)) : null,
-                      ),
-                      alignment: Alignment.center,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (chosen) ...[TkIcon('tick', size: 16, stroke: 2.2, color: t.text), const SizedBox(width: 6)],
-                          Flexible(
-                            child: Text(
-                              b.title,
-                              textAlign: TextAlign.center,
-                              style: tkText(size: 14, weight: live || chosen ? 600 : 500, color: live ? t.accent : (chosen ? t.text : t.muted)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                    return live
-                        ? Semantics(
-                            button: true,
-                            label: b.title,
-                            onTap: () => onPress(b),
-                            excludeSemantics: true,
-                            child: TkPress(onTap: () => onPress(b), child: row),
-                          )
-                        : Semantics(label: chosen ? 'You chose ${b.title}' : b.title, excludeSemantics: true, child: row);
-                  },
-                ),
-            ],
-          ),
+    final top = Stack(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [...words, if (!inline) Padding(padding: const EdgeInsets.only(top: 1), child: Align(alignment: Alignment.centerRight, child: stamp))],
         ),
-      ),
+        if (inline) Positioned(right: 0, bottom: 0, child: stamp),
+      ],
+    );
+    final no = buttons.where(_no).firstOrNull;
+    final two = buttons.length == 2 && buttons.where(_no).length == 1 && buttons.every((b) => b.title.length <= 24);
+    final Widget slip;
+    if (two) {
+      final yes = buttons.firstWhere((b) => !identical(b, no));
+      slip = TkSlip(
+        under: TkSlipYesNo(
+          yes: yes.title,
+          no: no!.title,
+          chosen: choice == yes.title ? true : (choice == no.title ? false : null),
+          onAnswer: pressable && yes.id != null && no.id != null ? (y) => onPress(y ? yes : no) : null,
+        ),
+        child: top,
+      );
+    } else {
+      slip = TkSlip(
+        stripsLabel: 'Replies',
+        strips: [
+          for (final b in buttons)
+            () {
+              final (label, end) = _amount(b.title);
+              return TkSlipChoice(label: label, end: end, semantics: b.title, chosen: choice == b.title, onTap: pressable && b.id != null ? () => onPress(b) : null);
+            }(),
+        ],
+        child: top,
+      );
+    }
+    return TkSlipFrame(
+      width: 312,
+      // What a held message is lifted by (thread.dart heldBubble).
+      child: DecoratedBox(decoration: const BoxDecoration(), child: slip),
     );
   }
 }

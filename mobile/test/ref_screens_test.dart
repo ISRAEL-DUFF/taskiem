@@ -330,7 +330,21 @@ void main() {
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
     expect(asked, contains('GET /v1/chat-card?kind=invoice&id=inv-1'));
-    expect(find.byType(RefCard), findsNWidgets(2), reason: 'the invoice and the customer, once each');
+    // Under the message on one slip, a row each; no card in the bubble.
+    expect(find.byType(RefCard), findsNothing);
+    final named = find.descendant(of: find.byType(RefSlips), matching: find.bySemanticsLabel(RegExp('^(Invoice|Customer) ')));
+    expect(named, findsNWidgets(2), reason: 'the invoice and the customer, once each');
+    // One pressed opens in place with what can be done; pressed again, a row.
+    final invoice = find.descendant(of: find.byType(RefSlips), matching: find.bySemanticsLabel(RegExp('^Invoice INV-'))).first;
+    expect(find.bySemanticsLabel(RegExp('^Open Invoice INV-')), findsNothing);
+    await t.tap(invoice);
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('^Open Invoice INV-')), findsOneWidget);
+    await Scrollable.ensureVisible(t.element(invoice), alignment: 0.4);
+    await t.pumpAndSettle();
+    await t.tap(invoice);
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('^Open Invoice INV-')), findsNothing);
     await t.tapOnText(find.textRange.ofSubstring('#Bisi Okafor'));
     await t.pump();
     expect(opened, ['c1']);

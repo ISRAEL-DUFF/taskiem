@@ -10,7 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/chats.dart';
-import 'package:taskiem/chat/menu_card.dart' show ActionFormSheet;
+import 'package:taskiem/chat/menu_card.dart' show ActionFormSheet, ActionFormSlip;
 import 'package:taskiem/chat/pay_sheet.dart' show PaySheet;
 import 'package:taskiem/chat/payroll_page.dart' show PayrollPage;
 import 'package:taskiem/chat/payroll_team.dart' show PayrollChangesPage;
@@ -88,6 +88,14 @@ void main() {
     }
   }
 
+  /// Brought to the middle of the thread, once the menu has grown or shrunk
+  /// to its page.
+  Future<void> bring(WidgetTester t, Finder f) async {
+    await t.pump(const Duration(milliseconds: 600));
+    await Scrollable.ensureVisible(t.element(f), alignment: 0.5);
+    await settle(t);
+  }
+
   testWidgets('help shows the topics; a topic its rows; a row asks and the card folds', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
@@ -139,20 +147,21 @@ void main() {
     await looks(t, 'taskiem-menu-topics');
 
     // A tile: that topic's menu in place, five rows and All 6.
-    await t.ensureVisible(find.text('Riders'));
-    await settle(t);
+    await bring(t, find.text('Riders'));
     await t.tap(find.text('Riders'));
     await settle(t);
     expect(find.text('Add a rider'), findsOneWidget);
     expect(find.text('Offer every order to riders'), findsNothing, reason: 'the sixth is behind All 6');
-    await t.ensureVisible(find.text('All 6 for Riders'));
-    await settle(t);
+    await bring(t, find.text('All 6 for Riders'));
     await t.tap(find.text('All 6 for Riders'));
     await settle(t);
-    expect(find.byType(TkSheet), findsOneWidget);
+    // The rest in place, no sheet; and fewer again.
+    expect(find.byType(TkSheet), findsNothing);
     expect(find.text('Offer every order to riders'), findsOneWidget);
-    Navigator.of(t.element(find.byType(TkSheet))).pop();
+    await bring(t, find.text('Show fewer'));
+    await t.tap(find.text('Show fewer'));
     await settle(t);
+    expect(find.text('Offer every order to riders'), findsNothing);
 
     // help riders: a newer menu; the older folds to its line.
     await t.enterText(find.byType(EditableText), 'help riders');
@@ -166,20 +175,27 @@ void main() {
 
     // A row that takes values: its form (M4), the areas offered as chips;
     // sent as form:, the values as the words; the card folds.
-    await t.ensureVisible(find.text('Add a rider').last);
-    await settle(t);
+    await bring(t, find.text('Add a rider').last);
     await t.tap(find.text('Add a rider').last);
     await settle(t);
-    await t.pump(const Duration(milliseconds: 600)); // the sheet arrives
-    expect(find.byType(ActionFormSheet), findsOneWidget);
+    // In the menu's own place, not a sheet; Cancel is back to the menu.
+    expect(find.byType(ActionFormSheet), findsNothing);
+    expect(find.byType(ActionFormSlip), findsOneWidget);
+    await bring(t, find.text('Cancel'));
+    await t.tap(find.text('Cancel'));
+    await settle(t);
+    expect(find.byType(ActionFormSlip), findsNothing);
+    await bring(t, find.text('Add a rider').last);
+    await t.tap(find.text('Add a rider').last);
+    await settle(t);
     expect(find.text('Which areas do they cover? (optional)'), findsOneWidget);
-    final boxes = find.descendant(of: find.byType(ActionFormSheet), matching: find.byType(EditableText));
+    final boxes = find.descendant(of: find.byType(ActionFormSlip), matching: find.byType(EditableText));
     await t.enterText(boxes.at(0), 'Musa Bello');
     await t.enterText(boxes.at(1), '08031234567');
     await t.tap(find.text('Yaba'));
     await settle(t);
     await looks(t, 'taskiem-menu-form');
-    await t.tap(find.descendant(of: find.byType(ActionFormSheet), matching: find.text('Add a rider')).last);
+    await t.tap(find.descendant(of: find.byType(ActionFormSlip), matching: find.text('Add a rider')).last);
     await settle(t);
     expect(said.last['reply'], startsWith('form:riders.add:'));
     expect(jsonDecode((said.last['reply'] as String).substring('form:riders.add:'.length)), {'name': 'Musa Bello', 'phone': '08031234567', 'areas': 'Yaba'});
@@ -289,21 +305,18 @@ void main() {
     expect(find.text('Record a sale'), findsOneWidget);
 
     // The picked row with values: its form with them in, not the sell tool.
-    await t.ensureVisible(find.text('Record a sale'));
-    await settle(t);
+    await bring(t, find.text('Record a sale'));
     await t.tap(find.text('Record a sale'));
     await settle(t);
-    await t.pump(const Duration(milliseconds: 600));
-    expect(find.byType(ActionFormSheet), findsOneWidget);
+    expect(find.byType(ActionFormSlip), findsOneWidget);
     expect(find.text('3 bags of rice'), findsOneWidget);
-    Navigator.of(t.element(find.byType(ActionFormSheet))).pop();
+    await bring(t, find.text('Cancel'));
+    await t.tap(find.text('Cancel'));
     await settle(t);
-    await t.pump(const Duration(milliseconds: 600));
 
     // An add row: the tool's sheet, opened on its add form (the form above
     // was let go unsent, so the card is still open).
-    await t.ensureVisible(find.text('Add a product'));
-    await settle(t);
+    await bring(t, find.text('Add a product'));
     await t.tap(find.text('Add a product'));
     await settle(t);
     expect(find.byWidgetPredicate((w) => w is ToolSheet && w.add), findsOneWidget);
@@ -350,8 +363,7 @@ void main() {
     await t.pump();
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
-    await t.ensureVisible(find.text('Pay someone'));
-    await settle(t);
+    await bring(t, find.text('Pay someone'));
     await t.tap(find.text('Pay someone'));
     await settle(t);
     await t.pump(const Duration(milliseconds: 600));
@@ -369,8 +381,7 @@ void main() {
     await t.pump();
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
-    await t.ensureVisible(find.text('Airtime, data and bills').last);
-    await settle(t);
+    await bring(t, find.text('Airtime, data and bills').last);
     await t.tap(find.text('Airtime, data and bills').last);
     await settle(t);
     await t.pump(const Duration(milliseconds: 600));
@@ -414,8 +425,7 @@ void main() {
     await t.pump();
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
-    await t.ensureVisible(find.text('Payroll'));
-    await settle(t);
+    await bring(t, find.text('Payroll'));
     await t.tap(find.text('Payroll'));
     await settle(t);
     await t.pump(const Duration(milliseconds: 600));
@@ -457,8 +467,7 @@ void main() {
     await t.pump();
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
-    await t.ensureVisible(find.text('Account changes'));
-    await settle(t);
+    await bring(t, find.text('Account changes'));
     await t.tap(find.text('Account changes'));
     await settle(t);
     await t.pump(const Duration(milliseconds: 600));

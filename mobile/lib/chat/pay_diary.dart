@@ -12,7 +12,6 @@ import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../app/auth.dart';
-import '../kit/kit.dart';
 import '../kit/icon.dart' show TkIcon;
 import '../kit/look.dart' show TkFace;
 import '../kit/open.dart' show TkOpen;
@@ -22,6 +21,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bills.dart' show BillToken, billIcon, billName, billWhatShort, billWho;
 import 'cards.dart' show DiaryLine;
+import 'diary_mark.dart' show DiaryMark;
 import 'pay_many.dart' show BatchSheet, batchStatus;
 import 'pay_sheet.dart' show openPay, PaymentSheet, payDiaryState, payFeeWords, payPurposes, paymentName;
 import 'words.dart' show initialsOf, naira;
@@ -110,18 +110,29 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
     final b = _b;
     final state = p == null ? null : payDiaryState(p.status, bill: p.kind == 'bill');
     final offer = _offer;
+    final paper = TkPaperLook.of(context);
+    // Paid green, gone wrong red, still on its way with a clock.
+    final (ink, strong, mark) = switch (p?.status) {
+      'paid' => (paper.good, true, DiaryMark.paid),
+      'failed' || 'reversed' || 'rejected' => (paper.bad, false, DiaryMark.wrong),
+      'cancelled' => (null, false, DiaryMark.stopped),
+      null => (null, false, DiaryMark.paid),
+      _ => (null, false, DiaryMark.waits),
+    };
     return DiaryLine(
       words: bankNameCase(widget.words),
+      subInk: ink,
+      subStrong: strong,
+      mark: mark,
       sub: state != null ? '· ${state.words}' : (b != null ? '· ${batchStatus(b).words}' : null),
       when: widget.when,
       time: widget.time,
       onTap: p != null || b != null ? _open : null,
       more: _more(own: state != null && state.again
-          ? Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: TkTextButton(
-                label: 'Try again',
-                onTap: () async {
+          ? TkSlipWord(
+              slipAnswer(
+                'Try again',
+                () async {
                   try {
                     final again = (await widget.auth.api.payAgain(id: p!.id)).payment;
                     if (!context.mounted) return;
@@ -131,12 +142,10 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
                   }
                 },
               ),
+              close: true,
             )
           : offer != null && p?.status == 'paid'
-          ? Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: AddToSavedNote(key: ValueKey('add-to ${offer.payment}'), auth: widget.auth, offer: offer, onGone: () => setState(() => _offer = null)),
-            )
+          ? AddToSavedNote(key: ValueKey('add-to ${offer.payment}'), auth: widget.auth, offer: offer, inLine: true, onGone: () => setState(() => _offer = null))
           : null, fold: widget.fold),
     );
   }

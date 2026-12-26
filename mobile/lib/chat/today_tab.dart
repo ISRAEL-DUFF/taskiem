@@ -539,7 +539,6 @@ class _TodayTabState extends State<_Today> with Polling {
                 auth: _auth,
                 menu: MenuMessage(topic: topic),
                 open: true,
-                head: false,
                 shortcuts: true,
                 sheet: true,
                 onTopics: () => Navigator.of(sheet).pop(),
@@ -867,7 +866,6 @@ class _TodayTabState extends State<_Today> with Polling {
           auth: _auth,
           menu: const MenuMessage(),
           open: true,
-          head: false,
           tiles: 4,
           shortcuts: true,
           onTopic: (topic) {

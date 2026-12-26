@@ -41,6 +41,7 @@ import 'order_sheet.dart';
 import 'shop.dart' show openShopOf;
 import 'bills_page.dart' show openBill;
 import 'diary_fold.dart';
+import 'diary_mark.dart' show DiaryMark;
 import 'pay_diary.dart' show PayDiaryLine;
 import 'pay_chip.dart' show PayChip, mayHoldAccount, mayPayFromMessages;
 import 'bill_pay_now.dart' show BillsLive, payBillFromWallet;
@@ -2282,7 +2283,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             children: [
               if (note != null) DiaryLine(words: note, when: clock(m.m.createdAt), time: clock(m.m.createdAt)),
               bubble,
-              if (sent != null) DiaryLine(words: sent.words, when: sent.since == null ? 'Now' : clock(sent.since!), time: sent.since == null ? null : clock(sent.since!), icon: 'clock'),
+              if (sent != null) DiaryLine(words: sent.words, when: sent.since == null ? 'Now' : clock(sent.since!), time: sent.since == null ? null : clock(sent.since!), mark: DiaryMark.waits),
             ],
           );
         }

@@ -5,6 +5,7 @@
 // message) and "Give this to…" work from it; Open and Pay lead to its
 // screen.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -14,7 +15,10 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/look.dart' show TkFace;
 import '../kit/modal.dart';
+import '../kit/motion.dart' show TkIn;
+import '../kit/slip.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'due_when.dart' show atClock;
@@ -144,7 +148,83 @@ List<KnownRef> cardRefs(String text, List<KnownRef> known) {
 
 // --- the card ---
 
+/// A tagged thing as read, and what is done from it: read again once acted
+/// on. [changed] says it is to be drawn again.
+class _Ref {
+  _Ref({required this.load, required this.changed});
+  final Future<ChatCard> Function() load;
+  final VoidCallback changed;
+
+  ChatCard? card;
+
+  /// Shown in full: a tagged card is one short row until it is pressed, so
+  /// a message naming several stays short; pressed again, a row once more.
+  bool open = false;
+
+  /// Not one this person may see, or gone: the words stay as they are.
+  bool gone = false;
+  bool busy = false;
+  int _tick = 0;
+  final _key = 'card-${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(1 << 30)}';
+
+  Future<void> read() async {
+    try {
+      card = await load();
+    } on Object {
+      gone = true;
+    }
+    changed();
+  }
+
+  /// Its one action: a customer's message, a bill's paying, an invoice sent
+  /// or reminded of.
+  Future<void> act(BuildContext context, Auth auth, ValueChanged<String>? onMessage) async {
+    final c = card!;
+    if (c.action == 'message') {
+      onMessage?.call(c.id);
+      return;
+    }
+    if (c.action == 'pay') {
+      // Paying is the bill's screen; the card read again on return.
+      await openBill(context, auth, c.id);
+      if (context.mounted) await read();
+      return;
+    }
+    busy = true;
+    changed();
+    try {
+      await auth.transport.send('POST', '/v1/invoices/${Uri.encodeComponent(c.id)}/send', body: const {}, headers: {'Idempotency-Key': '$_key:$_tick'});
+      if (context.mounted) showTkToast(context, c.action == 'remind' ? 'Reminder sent for ${c.name}' : '${c.name} sent');
+      _tick++;
+      await read();
+    } on ApiError catch (e) {
+      if (context.mounted) showTkToast(context, e.message, error: true);
+    } on Offline {
+      if (context.mounted) showTkToast(context, 'That didn\'t go through. Try again.', error: true);
+    } finally {
+      busy = false;
+      changed();
+    }
+  }
+
+  /// Open shows it where it is worked on, each on its own screen
+  /// (ChatRefCard.tsx); read again when back, as it may be paid or changed.
+  Future<void> show(BuildContext context, Auth auth) async {
+    final c = card!;
+    if (c.kind == 'order') return openStorefrontOrder(context, auth, c.name);
+    await (c.kind == 'invoice'
+        ? openInvoice(context, auth, c.id)
+        : c.kind == 'bill'
+        ? openBill(context, auth, c.id)
+        : openPurchase(context, auth, c.id));
+    if (context.mounted) await read();
+  }
+
+  static bool mayGive(ChatCard c, Auth auth) => c.kind != 'customer' && auth.can('member.manage|invoice.manage');
+}
+
 /// ChatRefCard.tsx RefCard: read from [load], live: again once acted on.
+/// In a linked business's conversation; the Taskiem chat's are [RefSlips].
 class RefCard extends StatefulWidget {
   const RefCard({super.key, required this.load, required this.auth, required this.now, this.onMessage});
 
@@ -161,65 +241,22 @@ class RefCard extends StatefulWidget {
 }
 
 class _RefCardState extends State<RefCard> {
-  ChatCard? _c;
-
-  /// Shown in full: a tagged card is one short row until it is pressed, so
-  /// a message naming several stays short; pressed again, a row once more.
-  /// Kept while the conversation is open.
-  bool _open = false;
-  bool _gone = false;
-  bool _busy = false;
-  int _tick = 0;
-  final _key = 'card-${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(1 << 30)}';
+  late final _r = _Ref(load: () => widget.load(), changed: () => mounted ? setState(() {}) : null);
 
   @override
   void initState() {
     super.initState();
-    _read();
-  }
-
-  Future<void> _read() async {
-    try {
-      final c = await widget.load();
-      if (mounted) setState(() => _c = c);
-    } on Object {
-      // Not one this person may see, or gone: the words stay as they are.
-      if (mounted) setState(() => _gone = true);
-    }
-  }
-
-  Future<void> _act(ChatCard c) async {
-    if (c.action == 'message') {
-      widget.onMessage?.call(c.id);
-      return;
-    }
-    if (c.action == 'pay') {
-      // Paying is the bill's screen; the card read again on return.
-      await openBill(context, widget.auth, c.id);
-      if (mounted) await _read();
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      await widget.auth.transport.send('POST', '/v1/invoices/${Uri.encodeComponent(c.id)}/send', body: const {}, headers: {'Idempotency-Key': '$_key:$_tick'});
-      if (mounted) showTkToast(context, c.action == 'remind' ? 'Reminder sent for ${c.name}' : '${c.name} sent');
-      _tick++;
-      await _read();
-    } on ApiError catch (e) {
-      if (mounted) showTkToast(context, e.message, error: true);
-    } on Offline {
-      if (mounted) showTkToast(context, 'That didn\'t go through. Try again.', error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    _r.read();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_gone) return const SizedBox.shrink();
+    if (_r.gone) return const SizedBox.shrink();
+    final open = _r.open;
+    void turn() => setState(() => _r.open = !_r.open);
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
-    final c = _c;
+    final c = _r.card;
     // `.tk-ref { background: var(--panel); border-radius: 14px; margin: 6px 0;
     // box-shadow: 0 0 0 1px var(--border); max-width: 360px; width: 100% }`
     Widget frame(Widget child, {String? label}) => Padding(
@@ -278,31 +315,13 @@ class _RefCardState extends State<RefCard> {
       'customer' => 'members',
       _ => 'orders',
     };
-    final can = widget.auth.can;
-    final giving = c.kind != 'customer' && can('member.manage|invoice.manage');
     final action = c.action;
     final acts = <Widget>[
-      // Open shows it where it is worked on, each on its own screen
-      // (ChatRefCard.tsx).
-      if (c.kind != 'customer')
-        _Btn(
-          label: 'Open',
-          named: label,
-          onTap: () async {
-            if (c.kind == 'order') return openStorefrontOrder(context, widget.auth, c.name);
-            await (c.kind == 'invoice'
-                ? openInvoice(context, widget.auth, c.id)
-                : c.kind == 'bill'
-                ? openBill(context, widget.auth, c.id)
-                : openPurchase(context, widget.auth, c.id));
-            // Paid or changed there: read again.
-            if (mounted) await _read();
-          },
-        ),
-      if (giving)
+      if (c.kind != 'customer') _Btn(label: 'Open', named: label, onTap: () => unawaited(_r.show(context, widget.auth))),
+      if (_Ref.mayGive(c, widget.auth))
         _Btn(label: 'Give this to…', named: label, onTap: () => giveThis(context, widget.auth, (kind: c.kind, id: c.id, name: c.name))),
       if (action != null && (action != 'message' || widget.onMessage != null))
-        _Btn(label: actionWord[action] ?? action, named: label, primary: true, onTap: _busy ? null : () => _act(c)),
+        _Btn(label: actionWord[action] ?? action, named: label, primary: true, onTap: _r.busy ? null : () => unawaited(_r.act(context, widget.auth, widget.onMessage))),
     ];
     final share = paidShare(c);
     final sub = [?c.party, c.kind == 'customer' ? 'last wrote ${shortDate(c.when, widget.now)}' : shortDate(c.when, widget.now)].where((s) => s.isNotEmpty).join(' · ');
@@ -311,19 +330,19 @@ class _RefCardState extends State<RefCard> {
     // Pressed, the card opens or closes; a screen reader hears which.
     Widget toggle(Widget child) => Semantics(
       button: true,
-      expanded: _open,
+      expanded: open,
       label: '$label${pill != null ? ', ${pill.text}' : ''}${amount != null ? ', $amount' : ''}',
-      hint: _open ? 'Show less' : 'Show details',
-      onTap: () => setState(() => _open = !_open),
+      hint: open ? 'Show less' : 'Show details',
+      onTap: turn,
       excludeSemantics: true,
-      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => setState(() => _open = !_open), child: child),
+      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: turn, child: child),
     );
     Widget chevron() => AnimatedRotation(
-      turns: _open ? 0.75 : 0.25,
+      turns: open ? 0.75 : 0.25,
       duration: still ? Duration.zero : const Duration(milliseconds: 180),
       child: TkIcon('chevron', size: 16, color: t.muted),
     );
-    if (!_open) {
+    if (!open) {
       // One short row: what it is, where it stands, how much.
       return frame(
         label: label,
@@ -582,6 +601,336 @@ class _Btn extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
             child: Text(label, style: tkText(size: 14, weight: 700, lineHeight: 1.2, color: ink)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// --- the Taskiem chat's, on paper ---
+
+/// The things a message names, as slips clipped under its bubble
+/// (docs/spec/mobile-app-look.md, "Paper slips"): a row each on one slip,
+/// what it is, whose, how much and how it stands; one pressed opens as its
+/// own slip, with its facts and what can be done from it.
+class RefSlips extends StatefulWidget {
+  const RefSlips({super.key, required this.auth, required this.now, required this.refs, required this.load, this.mine = false, this.onMessage});
+  final Auth auth;
+  final DateTime now;
+  final List<KnownRef> refs;
+
+  /// GET /v1/chat-card.
+  final Future<ChatCard> Function(KnownRef r) load;
+
+  /// Under one's own message, at its side.
+  final bool mine;
+
+  /// A customer's "Message them": their conversation.
+  final ValueChanged<String>? onMessage;
+
+  @override
+  State<RefSlips> createState() => _RefSlipsState();
+}
+
+/// "3 Nov" kept on one line.
+final _dayMonth = RegExp(r'(\d{1,2}) ([A-Z][a-z]{2})\b');
+
+class _RefSlipsState extends State<RefSlips> {
+  final _held = <String, _Ref>{};
+
+  static String _idOf(KnownRef r) => '${r.kind}:${r.id}';
+
+  /// Read once; a thing the message comes to name later (its tags are read
+  /// after the message) is read then.
+  void _follow() {
+    for (final r in widget.refs) {
+      _held.putIfAbsent(_idOf(r), () => _Ref(load: () => widget.load(r), changed: () => mounted ? setState(() {}) : null)..read());
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(RefSlips old) {
+    super.didUpdateWidget(old);
+    _follow();
+  }
+
+  String _named(ChatCard c) => '${kindWord[c.kind] ?? c.kind} ${c.name}';
+
+  static String _amountOf(ChatCard c) => c.kind == 'customer' ? '' : naira((c.dueKobo ?? 0) > 0 ? c.dueKobo! : (c.totalKobo ?? 0));
+
+  /// Pressed, one opens or closes; a screen reader hears which.
+  Widget _turn(_Ref r, Widget child) {
+    final c = r.card!;
+    final pill = cardPill(c);
+    final amount = _amountOf(c);
+    void turn() => setState(() => r.open = !r.open);
+    return Semantics(
+      container: true,
+      button: true,
+      expanded: r.open,
+      label: '${_named(c)}${pill != null ? ', ${pill.text}' : ''}${amount.isEmpty ? '' : ', $amount'}',
+      hint: r.open ? 'Show less' : 'Show details',
+      onTap: turn,
+      excludeSemantics: true,
+      child: TkPress(onTap: turn, child: child),
+    );
+  }
+
+  Widget _caret(bool open) => RotatedBox(quarterTurns: open ? 3 : 1, child: TkIcon('chevron', size: 16, stroke: 2, color: TkTheme.tokens(context).muted));
+
+  /// Still being read: two soft bars.
+  Widget _waiting() {
+    final rule = TkPaperLook.of(context).rule;
+    Widget bar(double part) => FractionallySizedBox(widthFactor: part, alignment: Alignment.centerLeft, child: Container(height: 11, decoration: BoxDecoration(color: rule, borderRadius: BorderRadius.circular(6))));
+    return Semantics(
+      label: 'Loading…',
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Column(children: [bar(0.55), const SizedBox(height: 9), bar(0.8)])),
+    );
+  }
+
+  /// One short row: what it is, where it stands, how much.
+  Widget _row(_Ref r) {
+    final c = r.card;
+    if (c == null) return _waiting();
+    final t = TkTheme.tokens(context);
+    final look = TkPaperLook.of(context);
+    final pill = cardPill(c);
+    final amount = _amountOf(c);
+    final large = MediaQuery.textScalerOf(context).scale(10) > 12;
+    final stands = [
+      if (amount.isNotEmpty) Text(amount, style: tkText(size: 15, weight: 620, lineHeight: 1.3, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+      if (pill != null)
+        Text(
+          pill.text,
+          style: tkText(
+            size: 13.4,
+            weight: pill.tone == CardTone.plain ? 400 : 560,
+            lineHeight: 1.35,
+            color: switch (pill.tone) { CardTone.danger => look.bad, CardTone.warn => look.warn, CardTone.lime => look.good, _ => t.text },
+          ),
+        ),
+    ];
+    return _turn(
+      r,
+      Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(c.name, style: tkText(size: 15, weight: 640, lineHeight: 1.3, color: t.text)),
+                  Text([kindWord[c.kind] ?? c.kind, ?c.party, shortDate(c.when, widget.now)].where((x) => x.isNotEmpty).join(' · ').replaceAllMapped(_dayMonth, (m) => '${m[1]}\u00a0${m[2]}'), style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+                  if (large) ...stands,
+                ],
+              ),
+            ),
+            if (!large && stands.isNotEmpty) ...[const SizedBox(width: 8), Column(crossAxisAlignment: CrossAxisAlignment.end, children: stands)],
+            const SizedBox(width: 7),
+            _caret(false),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// In full: its facts, and at its foot what can be done.
+  Widget _whole(_Ref r, {required bool clipped}) {
+    final c = r.card!;
+    final t = TkTheme.tokens(context);
+    final look = TkPaperLook.of(context);
+    final pill = cardPill(c);
+    final customer = c.kind == 'customer';
+    final when = shortDate(c.when, widget.now);
+    final kind = kindWord[c.kind] ?? c.kind;
+    final tone = switch (pill?.tone) { CardTone.danger => TkStampTone.bad, CardTone.warn => TkStampTone.warn, CardTone.lime => TkStampTone.good, _ => TkStampTone.quiet };
+    // Its kind past the clip, then what it is; the whole top closes it.
+    final top = _turn(
+      r,
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(left: clipped ? 26 : 0),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(child: Text(customer ? kind : '$kind · $when', style: tkText(size: 13, lineHeight: 1.35, color: t.muted))),
+                        const SizedBox(width: 7),
+                        _caret(true),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  if (customer)
+                    Row(
+                      children: [
+                        TkFace(initialsOf(c.name), size: 38, name: c.name),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(c.name, style: tkText(size: 16, weight: 640, lineHeight: 1.3, color: t.text)),
+                              TkSlipSmall([if ((c.party ?? '').isNotEmpty) c.party!, 'last wrote $when'].join(' · ')),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Text([c.name, if ((c.party ?? '').isNotEmpty) c.party!].join(' · '), style: tkText(size: 15.2, weight: 640, lineHeight: 1.3, color: t.text)),
+                ],
+              ),
+            ),
+            if (pill != null) ...[const SizedBox(width: 7), TkStamp(stampWords(pill.text), tone: tone)],
+          ],
+        ),
+      ),
+    );
+    final action = c.action;
+    final forward = action != null && (action != 'message' || widget.onMessage != null);
+    String said(String words) => '$words ${_named(c)}';
+    final answers = [
+      // The way forward is green: its action, else opening it.
+      if (!customer) slipAnswer('Open', () => unawaited(r.show(context, widget.auth)), said: said('Open'), quiet: forward),
+      if (_Ref.mayGive(c, widget.auth)) slipAnswer('Give this to…', () => giveThis(context, widget.auth, (kind: c.kind, id: c.id, name: c.name)), said: said('Give this to…'), quiet: true),
+      if (forward) slipAnswer(actionWord[action] ?? action, r.busy ? null : () => unawaited(r.act(context, widget.auth, widget.onMessage)), said: said(actionWord[action] ?? action)),
+    ];
+    return TkSlip(
+      top: 11,
+      under: answers.isEmpty ? null : TkSlipAnswers(answers, start: true, spacing: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          top,
+          const TkSlipRule(),
+          if (customer) ..._customer(c, look) else ..._document(c, look),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _customer(ChatCard c, TkPaperLook look) {
+    final last = c.lastOrder;
+    return [
+      TkSlipLine('Orders', '${c.orders ?? 0}'),
+      if (c.owesKobo != null) TkSlipLine('Owes', naira(c.owesKobo!), ink: c.owesKobo! > 0 ? look.warn : null),
+      if (last != null) ...[TkSlipLine('Last order', last.reference), TkSlipLine(shortDate(last.when, widget.now), naira(last.totalKobo), quiet: true)],
+    ];
+  }
+
+  List<Widget> _document(ChatCard c, TkPaperLook look) {
+    final t = TkTheme.tokens(context);
+    final due = c.dueKobo ?? 0, total = c.totalKobo ?? 0, paid = c.paidKobo ?? 0;
+    final part = paid > 0 && total > 0;
+    final lines = c.lines ?? const <ChatCardLinesItem>[];
+    final quiet = tkText(size: 13.5, lineHeight: 1.3, color: t.muted);
+    return [
+      Wrap(
+        spacing: 7,
+        crossAxisAlignment: WrapCrossAlignment.end,
+        children: [
+          Text(naira(due > 0 ? due : total), style: tkText(size: 22, weight: 700, lineHeight: 1.25, letterSpacing: -0.45, color: t.text)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3),
+            child: Text(
+              due > 0
+                  ? [
+                      // The bar under it says what it is of, once some is paid.
+                      due != total && !part ? 'to pay of ${naira(total)}' : 'to pay',
+                      if (c.dueOn != null) 'due ${shortDate(DateTime.parse(c.dueOn!), widget.now)}${atClock(c.dueTime)}',
+                    ].join(' · ')
+                  : 'total',
+              style: quiet,
+            ),
+          ),
+        ],
+      ),
+      if (part)
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 5),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final words = Text('${naira(paid)} paid of ${naira(total)}', style: quiet);
+              final bar = TkSlipLeft(paidShare(c), color: look.good, from: 0);
+              // In large text, or for large sums, the words go under the bar.
+              final p = TextPainter(text: TextSpan(text: '${naira(paid)} paid of ${naira(total)}', style: quiet), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout();
+              final wide = p.width;
+              p.dispose();
+              return wide + 60 > box.maxWidth
+                  ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [bar, const SizedBox(height: 4), words])
+                  : Row(children: [Expanded(child: bar), const SizedBox(width: 10), words]);
+            },
+          ),
+        ),
+      for (final l in lines) TkSlipLine('${l.quantity} × ${l.name}', naira(l.totalKobo)),
+      if ((c.more ?? 0) > 0) Padding(padding: const EdgeInsets.only(top: 3), child: TkSlipSmall('and ${c.more} more ${c.more == 1 ? 'line' : 'lines'}', size: 13.5)),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The folded ones next to one another on one slip; an opened one alone.
+    final runs = <List<KnownRef>>[];
+    var folded = false;
+    for (final r in widget.refs) {
+      final x = _held[_idOf(r)]!;
+      if (x.gone) continue;
+      if (x.open || !folded) {
+        runs.add([r]);
+      } else {
+        runs.last.add(r);
+      }
+      folded = !x.open;
+    }
+    if (runs.isEmpty) return const SizedBox.shrink();
+    final rule = TkPaperLook.of(context).rule;
+    Widget slip(List<KnownRef> run, bool first) {
+      final x = _held[_idOf(run.first)]!;
+      if (x.open) return TkIn(key: ValueKey('open ${_idOf(run.first)}'), duration: const Duration(milliseconds: 240), dy: 5, child: _whole(x, clipped: first));
+      return TkSlip(
+        key: ValueKey('rows ${_idOf(run.first)}'),
+        top: 9,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, r) in run.indexed) ...[
+              if (i > 0) Container(height: 1.2, color: rule),
+              _row(_held[_idOf(r)]!),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(left: widget.mine ? 0 : 8, right: widget.mine ? 8 : 0, top: 2),
+      child: TkSlipFrame(
+        width: 320,
+        mine: widget.mine,
+        child: TkSlipGrow(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, run) in runs.indexed)
+                if (i == 0) TkSlipClip(child: slip(run, true)) else Padding(padding: const EdgeInsets.only(top: 7), child: slip(run, false)),
+            ],
           ),
         ),
       ),

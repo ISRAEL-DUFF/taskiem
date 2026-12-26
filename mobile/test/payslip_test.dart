@@ -343,8 +343,10 @@ void main() {
     final auth = api.auth(permissions: const []);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Chat', backLabel: 'Back', children: [PayslipChatCard(auth: auth, payslip: _slipZ, period: 'November 2026')])));
     await settle(t);
-    expect(find.text('Your payslip for November is ready'), findsOneWidget);
+    expect(find.text('Payslip · November 2026'), findsOneWidget);
     expect(find.text('₦382,500'), findsOneWidget);
+    expect(find.text('Open the payslip'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Your payslip for November is ready')), findsOneWidget);
     await snap(t, 'payslip-chat-card');
     expect(payslipCardOf('{"payslip_id":"p1","period":"November 2026"}')?.payslip, 'p1');
     expect(payslipCardOf('{"run_id":"r1"}'), isNull);

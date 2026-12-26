@@ -17,7 +17,9 @@ import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/look.dart';
+import '../kit/motion.dart' show TkIn;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
@@ -25,6 +27,7 @@ import '../kit/open_money.dart';
 import '../kit/open_pay.dart';
 import '../kit/page.dart';
 import '../kit/sheet.dart';
+import '../kit/slip.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart' show handOffFile;
@@ -343,29 +346,65 @@ class _PayslipChatCardState extends State<PayslipChatCard> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final p = _slip;
-    final month = p?.month ?? (widget.period.split(' ').firstOrNull ?? '');
-    return TkSection(
-      title: payslipReady(month),
-      inset: 56,
-      children: [
-        if (_failed) const TkListRow(title: 'You can’t see this payslip here', icon: 'b-lock', chevron: false),
-        if (p != null)
-          TkListRow(
-            title: naira(p.netKobo),
-            sub: [p.period, p.employer.name].where((s) => s.isNotEmpty).join(' · '),
-            subLines: 2,
-            icon: 'b-cash',
-            square: look.lime,
-            status: p.payment.words,
-            statusTone: payrollLineState(p.payment.state).tone,
-            semanticsLabel: 'Your payslip for ${p.period}: ${naira(p.netKobo)}, ${p.payment.words}. Open',
-            onTap: () => unawaited(_push(context, PayslipPage(auth: widget.auth, payslip: widget.payslip, own: true, backLabel: 'Back to the chat'))),
+    if (p == null) {
+      // Not theirs to see here, or still being read: the payslip's place.
+      final t = TkTheme.tokens(context);
+      return TkSlipFrame(
+        child: TkSlipPlace(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TkSlipSmall(widget.period.isEmpty ? 'Payslip' : 'Payslip · ${widget.period}'),
+              const SizedBox(height: 3),
+              if (_failed)
+                Row(
+                  children: [
+                    TkIcon('b-lock', size: 17, stroke: 2, color: t.text),
+                    const SizedBox(width: 9),
+                    Expanded(child: Text('You can’t see this payslip here', style: tkText(size: 15, lineHeight: 1.35, color: t.text))),
+                  ],
+                )
+              else
+                Text('Loading your payslip…', style: tkText(size: 15, lineHeight: 1.35, color: t.text)),
+            ],
           ),
-        if (p == null && !_failed) Padding(padding: const EdgeInsets.all(12), child: Text('Loading your payslip…', style: tkText(size: 14, color: t.muted))),
-      ],
+        ),
+      );
+    }
+    void open() => unawaited(_push(context, PayslipPage(auth: widget.auth, payslip: widget.payslip, own: true, backLabel: 'Back to the chat')));
+    final employer = p.employer.name;
+    return TkSlipFrame(
+      label: '${payslipReady(p.month)}. Your payslip for ${p.period}: ${naira(p.netKobo)}, ${p.payment.words}',
+      child: TkIn(
+        duration: const Duration(milliseconds: 260),
+        dy: 6,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: open,
+          child: TkSlip(
+            under: TkSlipAnswers([slipAnswer('Open the payslip', open, said: 'Open the payslip for ${p.period}')], start: true),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TkSlipHead(label: 'Payslip · ${p.period}', figure: naira(p.netKobo), end: payslipStamp(p.payment.state, p.payment.words)),
+                const TkSlipRule(),
+                if (employer.isNotEmpty) TkSlipLine('From', employer),
+                TkSlipLine('Earned', naira(p.totalEarningsKobo > 0 ? p.totalEarningsKobo : p.grossKobo)),
+                TkSlipLine('Taken off', naira(p.totalDeductionsKobo)),
+                if (p.payDate.isNotEmpty) TkSlipLine('Pay day', shortDay(p.payDate)),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
+
+/// How a payslip's money stands, as its stamp, in the server's own words.
+Widget payslipStamp(String state, String words) => TkStamp(
+  stampWords(words),
+  tone: switch (payrollLineState(state).tone) { CardTone.lime => TkStampTone.good, CardTone.danger => TkStampTone.bad, CardTone.warn => TkStampTone.warn, _ => TkStampTone.quiet },
+);

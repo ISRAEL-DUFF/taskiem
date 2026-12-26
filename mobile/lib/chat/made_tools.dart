@@ -29,12 +29,12 @@ import '../kit/kit.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/sheet.dart';
+import '../kit/slip.dart';
 import '../theme/icons.g.dart';
 import '../theme/look.dart';
 import '../theme/look_icons.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'cards.dart';
 import 'code_scanner.dart';
 import 'form_request.dart' show formPlaceFinder, takeFormPhoto;
 import 'people_place.dart' show PlaceProblem, PlaceRefused, placeProblemWords;
@@ -1370,173 +1370,118 @@ class MadeAnswerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = run.answer!;
-    final failed = a.status == 'failed';
-    return LayoutBuilder(
-      builder: (context, box) => Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          width: (box.maxWidth * 0.86).clamp(0.0, 420.0),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          decoration: cardDecoration(context, mine: false, first: true),
-          child: onChatCard(context, failed ? _failed(context, a) : (a.type == 'list' ? _list(context, a) : _card(context, a))),
-        ),
-      ),
-    );
+    return a.status == 'failed' ? _failed(context, a) : (a.type == 'list' ? _list(context, a) : _card(context, a));
   }
 
-  Widget _kicker(BuildContext context, String words, ToolAnswerState? st, {CardTone? tone, String? pill}) {
-    final t = TkTheme.tokens(context);
-    final p = pill ?? st?.text ?? '';
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            words,
-            semanticsLabel: words,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tkText(size: 13, weight: 600, color: t.muted),
-          ),
-        ),
-        if (p.isNotEmpty) ...[const SizedBox(width: 8), Flexible(child: CardPill(p, tone ?? answerTone(st?.tone)))],
-      ],
-    );
-  }
-
-  List<Widget> _spaced(List<Widget> children) => [
-    for (var i = 0; i < children.length; i++) ...[if (i > 0) SizedBox(height: i == 1 ? 6 : 4), children[i]],
-  ];
-
-  Widget _buttons(List<ToolButton> bs, String at) => CardActionRows(
+  /// An answer's buttons as words: the first the way forward, the rest
+  /// after it; one used, or gone, faint and not to press again.
+  Widget _buttons(List<ToolButton> bs) => Wrap(
+    spacing: 20,
     children: [
       for (final (i, b) in pressableButtons(bs))
-        () {
-          final key = '$at:$i';
-          final used = run.pressed.contains(key);
-          final button = CardButton(label: b.label, primary: i == 0, onTap: used ? null : () => onButton(run, b, key));
-          // Used, or gone: greyed, as the web greys a button it cannot press.
-          return used ? Opacity(opacity: 0.45, child: button) : button;
-        }(),
+        TkSlipWord(slipAnswer(b.label, run.pressed.contains('card:$i') ? null : () => onButton(run, b, 'card:$i'))),
     ],
   );
 
+  /// A receipt out of the tool: its number, the figure, what it is, how it
+  /// stands as a stamp, its facts.
   Widget _card(BuildContext context, ToolAnswer a) {
-    final t = TkTheme.tokens(context);
     final title = (a.title ?? '').isEmpty ? run.name : a.title!;
     final amount = a.amountKobo;
     final lines = a.lines ?? const <ToolAnswerLinesItem>[];
-    final buttons = [for (final (_, b) in pressableButtons(a.buttons)) b];
-    return Semantics(
-      container: true,
+    final state = a.state?.text ?? '';
+    return TkSlipFrame(
       label: '${run.name}: $title',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: _spaced([
-          _kicker(context, (a.ref ?? '').isNotEmpty ? a.ref! : run.name, a.state),
-          if (amount != null) ...[
-            Text(naira(amount), style: tkDisplay(size: 26, lineHeight: 1.15, letterSpacing: -0.9, color: t.text)),
-            Text(title, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-          ] else
-            Text(title, style: tkText(size: 15.5, weight: 600, color: t.text)),
-          if (lines.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: TkLines([for (final l in lines) (l.label, l.value)])),
-          if (buttons.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: _buttons(a.buttons!, 'card')),
-        ]),
+      child: TkSlip(
+        torn: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TkSlipHead(
+              label: (a.ref ?? '').isNotEmpty ? a.ref! : run.name,
+              figure: amount == null ? title : naira(amount),
+              title: amount == null,
+              end: state.isEmpty ? null : TkStamp(stampWords(state), tone: _stampTone(a.state?.tone)),
+            ),
+            if (amount != null) Text(title, style: tkText(size: 14.8, lineHeight: 1.35, color: TkTheme.tokens(context).text)),
+            if (lines.isNotEmpty) ...[const TkSlipRule(), for (final l in lines) TkSlipLine(l.label, l.value)],
+            if (pressableButtons(a.buttons).isNotEmpty) _buttons(a.buttons!) else const SizedBox(height: 6),
+          ],
+        ),
       ),
     );
   }
 
+  /// A list as a page of a book: its first rows, the rest and what can be
+  /// done with each on its own page.
   Widget _list(BuildContext context, ToolAnswer a) {
     final t = TkTheme.tokens(context);
+    final look = TkPaperLook.of(context);
     final rows = a.rows ?? const <ToolAnswerRowsItem>[];
     final title = (a.title ?? '').isEmpty ? run.name : a.title!;
     final more = rows.length > shownRows || rows.any((r) => pressableButtons(r.actions).isNotEmpty);
-    return Semantics(
-      container: true,
+    Color? ink(String? tone) => switch (answerTone(tone)) { CardTone.lime => look.good, CardTone.warn => look.warn, CardTone.danger => look.bad, _ => null };
+    return TkSlipFrame(
       label: '${run.name}: $title',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: _spaced([
-          _kicker(context, run.name, null, pill: rows.isEmpty ? null : (rows.length == 1 ? '1 row' : '${rows.length} rows'), tone: CardTone.plain),
-          Text(title, style: tkText(size: 15.5, weight: 600, color: t.text)),
+      width: 330,
+      child: TkBookPage(
+        rows: [
+          TkBookHead(title, line: title == run.name ? '' : run.name, end: rows.isEmpty ? '' : (rows.length == 1 ? '1 row' : '${rows.length} rows')),
           if (rows.isEmpty)
-            Text((a.empty ?? '').isEmpty ? 'Nothing to show.' : a.empty!, style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text((a.empty ?? '').isEmpty ? 'Nothing to show.' : a.empty!, style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted)),
+            )
           else
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final (i, r) in rows.take(shownRows).indexed) _row(context, r, i > 0)]),
+            for (final r in rows.take(shownRows)) TkBookRow(title: r.title, line: r.sub ?? '', end: r.state?.text ?? '', endInk: ink(r.state?.tone)),
           if (more)
-            CardViewRow(
-              label: rows.length > shownRows ? 'See all ${rows.length}' : 'See all',
-              semantics: 'See all of $title',
-              onTap: () => Navigator.of(context).push(
-                TkRoute<void>(
-                  pageBuilder: (_, _, _) => MadeListPage(run: run, onButton: onButton),
-                ),
+            TkSlipAnswers([
+              slipAnswer(
+                rows.length > shownRows ? 'See all ${rows.length}' : 'See all',
+                () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => MadeListPage(run: run, onButton: onButton))),
+                said: 'See all of $title',
               ),
-            ),
-        ]),
-      ),
-    );
-  }
-
-  Widget _row(BuildContext context, ToolAnswerRowsItem r, bool line) {
-    final t = TkTheme.tokens(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        border: line ? Border(top: BorderSide(color: TkLook.of(context).line)) : null,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  r.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tkText(size: 14, weight: 600, color: t.text),
-                ),
-                if ((r.sub ?? '').isNotEmpty)
-                  Text(
-                    r.sub!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tkText(size: 12.5, color: t.muted),
-                  ),
-              ],
-            ),
-          ),
-          if ((r.state?.text ?? '').isNotEmpty) ...[const SizedBox(width: 8), CardPill(r.state!.text, answerTone(r.state!.tone))],
+            ], start: true),
         ],
       ),
     );
   }
 
   Widget _failed(BuildContext context, ToolAnswer a) {
-    final t = TkTheme.tokens(context);
     final why = (a.error ?? '').isEmpty ? 'It stopped before it finished.' : _sentence(a.error!);
-    return Semantics(
-      container: true,
+    return TkSlipFrame(
       label: '${run.name} failed',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: _spaced([
-          _kicker(context, run.name, null, pill: 'Failed', tone: CardTone.danger),
-          Text('${run.name} didn’t finish', style: tkText(size: 15.5, weight: 600, color: t.text)),
-          Text(why, style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)),
-          CardViewRow(
-            label: 'See the run',
-            semantics: 'See the run of ${run.name}',
-            onTap: () => openOrSay(
-              context,
-              () => openInBrowser(Uri.parse('${auth.transport.base}/runs/${Uri.encodeComponent(run.id)}')),
-              'The run could not be opened.',
-            ),
-          ),
-        ]),
+      child: TkSlip(
+        answers: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TkSlipHead(label: run.name, figure: '${run.name} didn’t finish', title: true, beside: true, end: const TkStamp('Failed', tone: TkStampTone.bad)),
+            const SizedBox(height: 3),
+            TkSlipSmall(why, size: 14),
+            TkSlipAnswers([
+              slipAnswer(
+                'See the run',
+                () => openOrSay(
+                  context,
+                  () => openInBrowser(Uri.parse('${auth.transport.base}/runs/${Uri.encodeComponent(run.id)}')),
+                  'The run could not be opened.',
+                ),
+                said: 'See the run of ${run.name}',
+              ),
+            ], start: true),
+          ],
+        ),
       ),
     );
   }
+
+  static TkStampTone _stampTone(String? tone) => switch (answerTone(tone)) {
+    CardTone.lime => TkStampTone.good,
+    CardTone.warn => TkStampTone.warn,
+    CardTone.danger => TkStampTone.bad,
+    _ => TkStampTone.quiet,
+  };
 }
 
 /// A list answer's every row and its buttons ("See all").

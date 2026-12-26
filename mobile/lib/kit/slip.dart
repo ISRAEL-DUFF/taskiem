@@ -24,14 +24,17 @@ double _textScale(BuildContext context, double most) => (MediaQuery.textScalerOf
 /// A slip's place in the conversation: at Taskiem's side, as wide as a
 /// slip is (wider for large text), named to a screen reader.
 class TkSlipFrame extends StatelessWidget {
-  const TkSlipFrame({super.key, this.label, this.width = 304, required this.child});
+  const TkSlipFrame({super.key, this.label, this.width = 304, this.mine = false, required this.child});
+
+  /// Under one's own message: at one's own side.
+  final bool mine;
   final String? label;
   final double width;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerLeft,
+    alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
     child: Container(
       constraints: BoxConstraints(maxWidth: width * _textScale(context, 1.5)),
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -57,9 +60,16 @@ class TkSlipGrow extends StatelessWidget {
 /// a tick once the two belong together. [torn] is a till receipt's foot,
 /// [pile] a slip on others, [holes] an edge that waits for its other half.
 class TkSlip extends StatelessWidget {
-  const TkSlip({super.key, required this.child, this.under, this.joined, this.torn = false, this.pile = false, this.holes = false, this.answers = false, this.top = 14});
+  const TkSlip({super.key, required this.child, this.under, this.joined, this.torn = false, this.pile = false, this.holes = false, this.answers = false, this.top = 14, this.strips = const [], this.stripsLabel});
   final Widget child;
   final Widget? under;
+
+  /// Under it, each a strip to tear off at a seam of its own (an answer's
+  /// choices).
+  final List<Widget> strips;
+
+  /// What a screen reader calls the strips together ("Replies").
+  final String? stripsLabel;
   final bool? joined;
   final bool torn, pile, holes;
 
@@ -73,7 +83,7 @@ class TkSlip extends StatelessWidget {
   Widget build(BuildContext context) {
     final look = TkPaperLook.of(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
-    final two = under != null;
+    final two = under != null || strips.isNotEmpty;
     final foot = joined == null ? 13.0 : 21.0;
     return Padding(
       padding: EdgeInsets.only(bottom: pile ? 8 : 0),
@@ -85,13 +95,29 @@ class TkSlip extends StatelessWidget {
             painter: _Paper(look.paper, dark: dark, torn: torn, pile: pile, below: two || holes),
             child: Padding(padding: EdgeInsets.fromLTRB(_side, top, _side, torn ? 11 : (answers ? 2 : (two || holes ? foot : 13))), child: child),
           ),
-          if (two)
+          if (strips.isNotEmpty)
+            Semantics(
+              container: true,
+              explicitChildNodes: true,
+              label: stripsLabel,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, s) in strips.indexed)
+                    CustomPaint(
+                      painter: _Paper(look.paper, dark: dark, above: true, below: i < strips.length - 1, seam: look.seam),
+                      child: s,
+                    ),
+                ],
+              ),
+            ),
+          if (under != null)
             Stack(
               clipBehavior: Clip.none,
               children: [
                 CustomPaint(
                   painter: _Paper(look.paper, dark: dark, above: true, seam: look.seam),
-                  child: Padding(padding: EdgeInsets.fromLTRB(_side, joined != null ? 22 : (under is TkSlipAnswers ? 4 : 13), _side, 3), child: SizedBox(width: double.infinity, child: under)),
+                  child: Padding(padding: EdgeInsets.fromLTRB(_side, joined != null ? 22 : (under is TkSlipAnswers || under is TkSlipYesNo ? 4 : 13), _side, 3), child: SizedBox(width: double.infinity, child: under)),
                 ),
                 if (joined != null)
                   Positioned(
@@ -220,6 +246,7 @@ class _Paper extends CustomPainter {
       canvas.clipRect(Rect.fromLTRB(-30, 0, size.width + 30, size.height + 40));
       _lay(canvas, _path(size), color);
       canvas.restore();
+      if (below) _meet(canvas, size);
       final line = Paint()
         ..color = seam ?? color
         ..strokeWidth = 1.5
@@ -231,10 +258,12 @@ class _Paper extends CustomPainter {
       }
     } else {
       _lay(canvas, _path(size), color);
-      // The two halves meet with no line of the wallpaper between them.
-      if (below) canvas.drawRect(Rect.fromLTRB(_hole, size.height - 1, size.width - _hole, size.height + 0.5), Paint()..color = color);
+      if (below) _meet(canvas, size);
     }
   }
+
+  /// The two halves meet with no line of the wallpaper between them.
+  void _meet(Canvas canvas, Size size) => canvas.drawRect(Rect.fromLTRB(_hole, size.height - 1, size.width - _hole, size.height + 0.5), Paint()..color = color);
 
   @override
   bool shouldRepaint(_Paper old) => old.color != color || old.dark != dark || old.torn != torn || old.pile != pile || old.above != above || old.below != below || old.seam != seam;
@@ -468,7 +497,8 @@ class TkSlipSmall extends StatelessWidget {
 enum TkStampTone { good, warn, bad, quiet, blue }
 
 /// A rubber stamp, a little askew: Paid, Saved, Overdue. [lands]: it has
-/// just been stamped, and comes down on the paper.
+/// just been stamped, and comes down on the paper. A long one is on two
+/// lines ("Returned by", "the bank").
 class TkStamp extends StatelessWidget {
   const TkStamp(this.words, {super.key, this.tone = TkStampTone.good, this.lands = false});
   final String words;
@@ -479,6 +509,7 @@ class TkStamp extends StatelessWidget {
   Widget build(BuildContext context) {
     final look = TkPaperLook.of(context);
     final ink = switch (tone) { TkStampTone.good => look.good, TkStampTone.warn => look.warn, TkStampTone.bad => look.bad, TkStampTone.quiet => look.stamped, TkStampTone.blue => look.blue };
+    final two = words.contains('\n');
     final stamp = Padding(
       padding: const EdgeInsets.only(top: 5),
       child: Transform.rotate(
@@ -486,12 +517,32 @@ class TkStamp extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
           decoration: BoxDecoration(border: Border.all(color: ink, width: 2), borderRadius: BorderRadius.circular(7)),
-          child: Text(words, maxLines: 1, textScaler: TextScaler.linear(_textScale(context, 1.2)), style: tkText(size: words.length > 7 ? 14 : 16.5, weight: 680, lineHeight: 1.15, color: ink)),
+          child: Text(
+            words,
+            maxLines: two ? 2 : 1,
+            textAlign: TextAlign.center,
+            semanticsLabel: words.replaceAll('\n', ' '),
+            textScaler: TextScaler.linear(_textScale(context, 1.2)),
+            style: tkText(size: two ? 13 : (words.length > 7 ? 14 : 16.5), weight: 680, lineHeight: 1.15, color: ink),
+          ),
         ),
       ),
     );
     return lands ? TkIn(duration: const Duration(milliseconds: 340), curve: Tk.springBounce, scale: 1.7, fadeBy: 0.4, child: stamp) : stamp;
   }
+}
+
+/// A stamp's words, a long one on two lines, broken where they come out
+/// nearest ("Returned by", "the bank").
+String stampWords(String words) {
+  final parts = words.split(' ');
+  if (words.length <= 13 || parts.length < 2) return words;
+  var at = 1, best = words.length;
+  for (var i = 1; i < parts.length; i++) {
+    final off = (parts.take(i).join(' ').length - parts.skip(i).join(' ').length).abs();
+    if (off < best) (best, at) = (off, i);
+  }
+  return '${parts.take(at).join(' ')}\n${parts.skip(at).join(' ')}';
 }
 
 /// One answer at a slip's foot.
@@ -504,7 +555,7 @@ TkSlipAnswer slipAnswer(String label, VoidCallback? onTap, {String? said, bool q
 /// A slip's answers, in words at its two ends (one alone: in the middle
 /// when [centre], else at the end). [named] is the slip they are for.
 class TkSlipAnswers extends StatelessWidget {
-  const TkSlipAnswers(this.answers, {super.key, this.named = '', this.centre = false, this.start = false});
+  const TkSlipAnswers(this.answers, {super.key, this.named = '', this.centre = false, this.start = false, this.spacing = 18});
   final List<TkSlipAnswer> answers;
   final String named;
   final bool centre;
@@ -512,13 +563,16 @@ class TkSlipAnswers extends StatelessWidget {
   /// One alone at the start: what a receipt opens.
   final bool start;
 
+  /// The least between two of them.
+  final double spacing;
+
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
     child: Wrap(
       alignment: centre ? WrapAlignment.center : (answers.length == 1 ? (start ? WrapAlignment.start : WrapAlignment.end) : WrapAlignment.spaceBetween),
       crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 18,
+      spacing: spacing,
       children: [for (final a in answers) TkSlipWord(a, named: named)],
     ),
   );
@@ -538,7 +592,11 @@ class TkSlipPairs extends StatelessWidget {
 }
 
 class TkSlipWord extends StatelessWidget {
-  const TkSlipWord(this.answer, {super.key, this.named = '', this.fill = false});
+  const TkSlipWord(this.answer, {super.key, this.named = '', this.fill = false, this.close = false});
+
+  /// Under a small line: drawn no taller than its words, a finger's room
+  /// round it all the same.
+  final bool close;
   final TkSlipAnswer answer;
 
   /// As wide as its place, the words in the middle.
@@ -564,7 +622,7 @@ class TkSlipWord extends StatelessWidget {
             duration: const Duration(milliseconds: 140),
             opacity: a.onTap == null ? 0.45 : 1,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
+              constraints: BoxConstraints(minHeight: close ? 30 : 44),
               child: Row(
                 mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -1037,8 +1095,12 @@ class TkSlipPrint extends StatelessWidget {
 /// How much of a low item is left, thin on its line of the book; it fills
 /// as it is first seen.
 class TkSlipLeft extends StatelessWidget {
-  const TkSlipLeft(this.part, {super.key, this.index = 0});
+  const TkSlipLeft(this.part, {super.key, this.index = 0, this.color, this.from = 1});
   final double part;
+
+  /// What is paid of a whole: green, and from nothing.
+  final Color? color;
+  final double from;
   final int index;
 
   @override
@@ -1050,16 +1112,423 @@ class TkSlipLeft extends StatelessWidget {
         alignment: Alignment.centerLeft,
         decoration: BoxDecoration(color: look.track, borderRadius: BorderRadius.circular(4)),
         child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: tkStill(context) ? part : 1, end: part),
+          tween: Tween(begin: tkStill(context) ? part : from, end: part),
           duration: Duration(milliseconds: 620 + index * 90),
           curve: Curves.easeOutCubic,
           builder: (_, at, bar) => FractionallySizedBox(widthFactor: at.clamp(0.0, 1.0), heightFactor: 1, child: bar),
           child: Container(
             constraints: const BoxConstraints(minWidth: 5),
-            decoration: BoxDecoration(color: look.low, borderRadius: BorderRadius.circular(4)),
+            decoration: BoxDecoration(color: color ?? look.low, borderRadius: BorderRadius.circular(4)),
           ),
         ),
       ),
     );
   }
+}
+
+/// A slip held to the message over it by a paper clip: [child] with the clip
+/// over its top edge, at its start.
+class TkSlipClip extends StatelessWidget {
+  const TkSlipClip({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 11),
+    child: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned(left: 19, top: -11, child: IgnorePointer(child: CustomPaint(painter: _Clip(TkPaperLook.of(context)), size: const Size(11, 26)))),
+      ],
+    ),
+  );
+}
+
+class _Clip extends CustomPainter {
+  const _Clip(this.look);
+  final TkPaperLook look;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height, r = Radius.circular(w / 2), inner = Radius.circular(w / 2 - 2.8);
+    // One wire, wound in on itself.
+    final wire = Path()
+      ..moveTo(w, 8)
+      ..lineTo(w, h - w / 2)
+      ..arcToPoint(Offset(0, h - w / 2), radius: r)
+      ..lineTo(0, w / 2)
+      ..arcToPoint(Offset(w - 2.8, w / 2), radius: Radius.circular((w - 2.8) / 2))
+      ..lineTo(w - 2.8, h - w / 2 - 1)
+      ..arcToPoint(Offset(2.8, h - w / 2 - 1), radius: inner)
+      ..lineTo(2.8, 9);
+    canvas.drawPath(
+      wire,
+      Paint()
+        ..color = Color.lerp(look.stamped, look.railFoot, 0.45)!
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.7
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Clip old) => old.look != look;
+}
+
+/// A choice on its own strip: its words, how much it is at the end, a tick
+/// once it is the one [chosen]. Null [onTap]: no longer to choose, faded
+/// unless it was the one.
+class TkSlipChoice extends StatelessWidget {
+  const TkSlipChoice({super.key, required this.label, this.end = '', required this.semantics, this.chosen = false, this.onTap});
+  final String label, end, semantics;
+  final bool chosen;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final still = tkStill(context);
+    final live = onTap != null;
+    final words = tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: live && !chosen ? TkLook.of(context).accent : t.text);
+    return Semantics(
+      container: true,
+      button: live,
+      label: chosen ? 'You chose $semantics' : semantics,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        onTap: onTap,
+        child: AnimatedOpacity(
+          duration: still ? Duration.zero : const Duration(milliseconds: 260),
+          opacity: live || chosen ? 1 : 0.42,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: _side, vertical: 9),
+              child: Row(
+                children: [
+                  // The tick pops in, and the words make room for it.
+                  AnimatedSize(
+                    duration: still ? Duration.zero : const Duration(milliseconds: 220),
+                    curve: Tk.ease,
+                    child: AnimatedSwitcher(
+                      duration: still ? Duration.zero : const Duration(milliseconds: 340),
+                      switchInCurve: Tk.springBounce,
+                      transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
+                      child: chosen
+                          ? Padding(padding: const EdgeInsets.only(right: 10), child: TkIcon('b-check', size: 18, stroke: 2.4, color: TkPaperLook.of(context).good))
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 14,
+                      children: [Text(label, style: words), if (end.isNotEmpty) Text(end, style: words.copyWith(fontFeatures: const [FontFeature.tabularFigures()]))],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The top of a book's page: what it is ([count] of them), a quiet [line],
+/// and at its end a × ([onClose]) or words ([end]).
+class TkBookHead extends StatelessWidget {
+  const TkBookHead(this.title, {super.key, this.count = '', this.line = '', this.end = '', this.closes = 'Close', this.closeKey, this.onClose});
+  final String title, count, line, end, closes;
+  final Key? closeKey;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 10, 0, 9),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    text: title,
+                    children: [if (count.isNotEmpty) TextSpan(text: ' $count', style: TextStyle(fontWeight: FontWeight.w400, fontVariations: const [FontVariation('wght', 400)], fontSize: 15, color: t.muted))],
+                  ),
+                  style: tkText(size: 17, weight: 660, lineHeight: 1.3, color: t.text),
+                ),
+                if (line.isNotEmpty) Text(line, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+              ],
+            ),
+          ),
+          if (end.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 10, top: 2), child: Text(end, style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted))),
+          if (onClose != null) Padding(padding: const EdgeInsets.only(left: 8), child: TkSlipClose(key: closeKey, semantics: closes, onTap: onClose)),
+        ],
+      ),
+    );
+  }
+}
+
+/// A row on a book's line: an [icon] in its colour, what it is, a quiet
+/// [line] under it, how it stands at the end.
+class TkBookRow extends StatelessWidget {
+  const TkBookRow({super.key, required this.title, this.line = '', this.icon, this.ink, this.end = '', this.endInk, this.semantics, this.onTap});
+  final String title, line, end;
+  final String? icon, semantics;
+  final Color? ink, endInk;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    // In large text how it stands goes under the words.
+    final under = end.isNotEmpty && MediaQuery.textScalerOf(context).scale(10) > 13;
+    final stands = Text(end, style: tkText(size: 14, weight: endInk == null ? 400 : 600, lineHeight: 1.35, color: endInk ?? t.muted));
+    final row = Container(
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          if (icon != null) ...[SizedBox(width: 20, child: Center(child: TkIcon(icon!, size: 20, stroke: 1.75, tint: true, color: ink))), const SizedBox(width: 11)],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(title, style: tkText(size: 15, weight: 600, lineHeight: 1.3, color: t.text)),
+                if (line.isNotEmpty) Text(line, style: tkText(size: 13.2, lineHeight: 1.35, color: t.muted)),
+                if (under) stands,
+              ],
+            ),
+          ),
+          if (end.isNotEmpty && !under) ...[const SizedBox(width: 10), ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: stands)],
+        ],
+      ),
+    );
+    if (semantics == null) return row;
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: onTap != null,
+      label: semantics,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: TkPress(onTap: onTap, child: Opacity(opacity: onTap == null ? 0.45 : 1, child: row)),
+    );
+  }
+}
+
+/// Two to a line of a book's page (one, in large text): a list of short
+/// words, each with its icon.
+class TkBookPairs extends StatelessWidget {
+  const TkBookPairs(this.items, {super.key});
+  final List<({String label, String icon, Color ink, VoidCallback? onTap})> items;
+
+  /// The lines of [items] as a page's rows.
+  static List<Widget> rows(BuildContext context, List<({String label, String icon, Color ink, VoidCallback? onTap})> items) {
+    final across = MediaQuery.textScalerOf(context).scale(10) > 12 ? 1 : 2;
+    return [for (var i = 0; i < items.length; i += across) TkBookPairs(items.sublist(i, math.min(i + across, items.length)))];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    Widget one(({String label, String icon, Color ink, VoidCallback? onTap}) x) => Semantics(
+      container: true,
+      button: true,
+      label: x.label,
+      onTap: x.onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        onTap: x.onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          alignment: Alignment.centerLeft,
+          child: Row(
+            children: [
+              TkIcon(x.icon, size: 19, stroke: 1.75, tint: true, color: x.ink),
+              const SizedBox(width: 9),
+              Expanded(child: Text(x.label, style: tkText(size: 14.6, weight: 570, lineHeight: 1.25, color: t.text))),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Row(
+      children: [
+        for (final x in items) Expanded(child: one(x)),
+        if (items.length == 1 && MediaQuery.textScalerOf(context).scale(10) <= 12) const Spacer(),
+      ],
+    );
+  }
+}
+
+/// A question on a paper form with its answer written on a dotted line.
+class TkSlipField extends StatelessWidget {
+  const TkSlipField({super.key, required this.label, required this.child, this.hint = '', this.lined = true});
+  final String label, hint;
+  final Widget child;
+
+  /// False: what answers it draws itself (choices).
+  final bool lined;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Semantics(
+      container: true,
+      explicitChildNodes: !lined,
+      child: MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(label, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+            if (hint.isNotEmpty) Text(hint, style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),
+            // The box is a finger's height, its words nearer the question.
+            if (!lined)
+              child
+            else
+              Transform.translate(
+                offset: const Offset(0, -7),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [child, CustomPaint(painter: _Dots(TkPaperLook.of(context).dots), size: const Size(double.infinity, 3))]),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A few short answers on a paper form, one of them picked: small words,
+/// the one picked on the tool highlight's green.
+class TkSlipPicks extends StatelessWidget {
+  const TkSlipPicks({super.key, required this.label, required this.choices, required this.on, required this.onPick});
+  final String label, on;
+  final List<String> choices;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkTrayLook.of(context), paper = TkPaperLook.of(context);
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: label,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 9),
+        child: Wrap(
+          spacing: 7,
+          runSpacing: 9,
+          children: [
+            for (final c in choices)
+              TapArea(
+                child: Semantics(
+                  container: true,
+                  button: true,
+                  selected: c == on,
+                  label: c,
+                  onTap: () => onPick(c),
+                  excludeSemantics: true,
+                  child: TkPress(
+                    scale: 0.95,
+                    onTap: () => onPick(c),
+                    child: AnimatedContainer(
+                      duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: c == on ? look.held : look.held.withValues(alpha: 0),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: c == on ? look.held : paper.seam),
+                      ),
+                      child: Text(c, style: tkText(size: 14, weight: 560, lineHeight: 1.25, color: c == on ? look.heldInk : t.text)),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What a card that has done its work leaves: a small centred line, what it
+/// was ([name]) and what became of it.
+class TkSlipDone extends StatelessWidget {
+  const TkSlipDone(this.name, this.what, {super.key});
+  final String name, what;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
+        decoration: BoxDecoration(color: TkPaperLook.pill(context), borderRadius: BorderRadius.circular(15), boxShadow: [BoxShadow(color: t.chatShadow, offset: const Offset(0, 1), blurRadius: 1)]),
+        child: Text.rich(
+          TextSpan(children: [TextSpan(text: name, style: const TextStyle(fontWeight: FontWeight.w600, fontVariations: [FontVariation('wght', 600)])), TextSpan(text: ' · $what')]),
+          textAlign: TextAlign.center,
+          style: tkText(size: 13, lineHeight: 1.35, color: t.muted),
+        ),
+      ),
+    );
+  }
+}
+
+/// Two answers to one question at a slip's foot, the no grey at the start,
+/// the yes green at the end; once answered, the one [chosen] (true: the
+/// yes) ticked, the other faint. Null [onAnswer]: no longer to answer.
+class TkSlipYesNo extends StatelessWidget {
+  const TkSlipYesNo({super.key, required this.yes, required this.no, this.chosen, this.onAnswer, this.named = 'Replies'});
+  final String yes, no, named;
+  final bool? chosen;
+  final ValueChanged<bool>? onAnswer;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final go = onAnswer;
+    Widget word(bool which, String label) {
+      if (go != null) return TkSlipWord(slipAnswer(label, () => go(which), quiet: !which));
+      if (chosen != which) return Semantics(container: true, label: label, excludeSemantics: true, child: Opacity(opacity: 0.45, child: _word(label, t.muted)));
+      return Semantics(
+        container: true,
+        label: 'You chose $label',
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TkIn.pop(child: TkIcon('b-check', size: 18, stroke: 2.4, color: TkPaperLook.of(context).good)),
+            const SizedBox(width: 8),
+            Flexible(child: _word(label, t.text)),
+          ],
+        ),
+      );
+    }
+
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: named,
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 18, children: [word(false, no), word(true, yes)]),
+      ),
+    );
+  }
+
+  static Widget _word(String label, Color ink) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 44),
+    child: Align(alignment: Alignment.centerLeft, widthFactor: 1, heightFactor: 1, child: Text(label, style: tkText(size: 15, weight: 600, lineHeight: 1.25, color: ink))),
+  );
 }

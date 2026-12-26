@@ -14,9 +14,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/approval_card.dart';
 import 'package:taskiem/chat/cards.dart';
+import 'package:taskiem/chat/diary_mark.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/taskiem.dart';
-import 'package:taskiem/kit/icon.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -143,7 +143,7 @@ void main() {
       ),
     );
     final text = t.getRect(find.text(keepCodesWhole(words)));
-    final tick = t.getRect(find.byWidgetPredicate((w) => w is TkIcon && w.name == 'tick'));
+    final tick = t.getRect(find.byType(DiaryDot));
     expect(text.height, greaterThan(30), reason: 'the words wrap');
     expect((tick.top - text.top).abs(), lessThan(6), reason: 'the tick at the start of the first line');
     expect(tick.right, lessThan(text.left), reason: 'beside the words, not above them');
@@ -153,6 +153,37 @@ void main() {
     expect(keepCodesWhole('a well-known shop'), 'a well-known shop');
     expect(t.getRect(find.text('20:59')).left, greaterThan(text.left), reason: 'at the end of the words');
     expect(find.bySemanticsLabel(RegExp('You, 20:59')), findsOneWidget);
+  });
+
+  test('a small line’s mark is by what it says', () {
+    for (final (words, mark) in [
+      ('Sent invoice INV-0003', DiaryMark.sent),
+      ('Sent a reminder for invoice INV-0003', DiaryMark.sent),
+      ('Price of Rice: ₦76,000 → ₦78,000', DiaryMark.price),
+      ('Rice, 25kg bag: ₦48,000 → ₦50,000', DiaryMark.price),
+      ('Stock in: Rice +20', DiaryMark.stock),
+      ('Stock of Rice counted: 12 → 9', DiaryMark.stock),
+      ('Added Garri, 10kg', DiaryMark.stock),
+      ('Added a row to Visitors', DiaryMark.done),
+      ('You accepted order P-F8N6E3', DiaryMark.order),
+      ('You declined order P-F8N6E3', DiaryMark.stopped),
+      ('Order P-F8N6E3 is ready', DiaryMark.order),
+      ('Order P-F8N6E3 is on its way', DiaryMark.onWay),
+      ('Offered order P-F8N6E3 to Musa', DiaryMark.onWay),
+      ('You delivered order P-F8N6E3', DiaryMark.delivered),
+      ('Paid MUSA BELLO ₦3,000 (delivery)', DiaryMark.paid),
+      ("Ada's Kitchen paid ₦1,400 by transfer", DiaryMark.paid),
+      ('Counted ₦45,000 on INV-0003, paid outside Taskiem', DiaryMark.paid),
+      ('Received ₦1,400 from Vedhub · RCT-2026-0042', DiaryMark.receipt),
+      ('Cancelled invoice INV-0003', DiaryMark.stopped),
+      ('Undid merging Bola', DiaryMark.undone),
+      ('Sent to Tunde for approval', DiaryMark.waits),
+      ('New main photo of Rice', DiaryMark.photo),
+      ('Linked with Vedhub', DiaryMark.link),
+      ('Something new', DiaryMark.done),
+    ]) {
+      expect(diaryMarkOf(words), mark, reason: words);
+    }
   });
 
   testWidgets('one order, one line: its latest step, with its steps to open', (t) async {

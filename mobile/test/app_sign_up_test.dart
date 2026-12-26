@@ -111,7 +111,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await t.pump();
-    expect(find.text('Before we start: do you agree to the terms?'), findsOneWidget);
+    expect(find.textContaining('Before we start: do you agree to the terms?'), findsOneWidget);
     expect(find.text('Yes'), findsOneWidget);
     expect(t.takeException(), isNull);
   });

@@ -144,6 +144,10 @@ class TkPaperLook {
   /// alone; in the dark they are as any figure's box).
   final Color? inGround, inInk, outGround, outInk;
 
+  /// A small line's pill in a chat: white, and in the dark the paper's
+  /// green rather than a near-black lost on the wallpaper.
+  static Color pill(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? of(context).paper : TkTheme.tokens(context).panel;
+
   static TkPaperLook of(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? tkPaperDark : tkPaperLight;
 }
 

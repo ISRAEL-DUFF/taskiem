@@ -196,7 +196,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Log another'));
     await settle(t);
     expect(find.text('/expense'), findsOneWidget);
-    expect(find.bySemanticsLabel('Cash'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cash'), findsNWidgets(2), reason: 'the card behind says how it was paid, and the form has it to choose');
   });
 
   testWidgets('a tool that moves money: Yes with the passkey for this tool; its failure in plain words with the run', (t) async {
