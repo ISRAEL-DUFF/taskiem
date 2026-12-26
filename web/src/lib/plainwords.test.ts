@@ -249,6 +249,8 @@ const OWNER_FILES = [
   "pages/Mentions.tsx",
   "pages/Statement.tsx",
   "pages/VoiceNote.tsx",
+  "pages/Knowledge.tsx",
+  "pages/Conversations.tsx",
   "pages/Invoices.tsx",
   "pages/ReceiveMoney.tsx",
   "pages/MoneyPayouts.tsx",

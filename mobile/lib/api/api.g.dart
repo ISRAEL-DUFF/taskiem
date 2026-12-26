@@ -25782,10 +25782,15 @@ class TemplateStepsItem {
 }
 
 class TemplateTable {
-  const TemplateTable({required this.columns, this.description, required this.name, this.title});
+  const TemplateTable({required this.columns, this.description, this.keepDays, this.keepWithConversations, required this.name, this.title});
 
   final List<TemplateTableColumnsItem> columns;
   final String? description;
+  /// Rows go this many days after they were added
+  final int? keepDays;
+  /// Rows are kept as long as the business keeps its conversations with
+  /// customers
+  final bool? keepWithConversations;
   /// The table's name, or a `{{parameter}}` marker naming the parameter that
   /// chooses it.
   final String name;
@@ -25794,6 +25799,8 @@ class TemplateTable {
   factory TemplateTable.fromJson(Map<String, dynamic> j) => TemplateTable(
         columns: (j['columns'] as List).map((e) => TemplateTableColumnsItem.fromJson(e as Map<String, dynamic>)).toList(),
         description: j['description'] == null ? null : j['description'] as String,
+        keepDays: j['keep_days'] == null ? null : (j['keep_days'] as num).toInt(),
+        keepWithConversations: j['keep_with_conversations'] == null ? null : j['keep_with_conversations'] as bool,
         name: j['name'] as String,
         title: j['title'] == null ? null : j['title'] as String,
       );
@@ -25801,6 +25808,8 @@ class TemplateTable {
   Map<String, dynamic> toJson() => {
         'columns': columns.map((e) => e.toJson()).toList(),
         'description': ?description,
+        'keep_days': ?keepDays,
+        'keep_with_conversations': ?keepWithConversations,
         'name': name,
         'title': ?title,
       };

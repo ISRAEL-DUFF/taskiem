@@ -195,7 +195,7 @@ func send(ctx context.Context, hc HTTPClient, to, header, key, file string, a Au
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, sendMax))
 	if resp.StatusCode/100 != 2 {
-		return nil, fmt.Errorf("voice: the transcription service answered %s (%s)", resp.Status, kind(raw))
+		return nil, &ServiceError{Service: "transcription", Status: resp.StatusCode, Kind: kind(raw)}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("voice: reading the transcription: %w", err)

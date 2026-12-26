@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/alerts"
+	"github.com/israel-duff/taskiem/engine/assistant"
 	"github.com/israel-duff/taskiem/engine/capability"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
@@ -30,13 +31,14 @@ type subscriber struct {
 	events     []string
 	connection *string
 	options    map[string]any
+	guard      *assistant.Config
 }
 
 // loadSubscribers reads the workflows subscribed to a connector trigger in
 // the tenant tx is scoped to; owner, when set, keeps only that workflow (a
 // remotely registered trigger).
 func loadSubscribers(ctx context.Context, tx pgx.Tx, env, ref, name string, owner uuid.UUID) ([]subscriber, error) {
-	rows, err := tx.Query(ctx, `SELECT workflow_id, version, COALESCE(events, '{}'), connection, options FROM triggers
+	rows, err := tx.Query(ctx, `SELECT workflow_id, version, COALESCE(events, '{}'), connection, options, guard FROM triggers
 		WHERE type = 'connector_event' AND environment = $1 AND connector = $2 AND trigger_name = $3 AND ($4::uuid IS NULL OR workflow_id = $4)`,
 		env, ref, name, nullUUID(owner))
 	if err != nil {
@@ -46,12 +48,24 @@ func loadSubscribers(ctx context.Context, tx pgx.Tx, env, ref, name string, owne
 	var subs []subscriber
 	for rows.Next() {
 		var s subscriber
-		var opts []byte
-		if err := rows.Scan(&s.workflow, &s.version, &s.events, &s.connection, &opts); err != nil {
+		var opts, guard []byte
+		if err := rows.Scan(&s.workflow, &s.version, &s.events, &s.connection, &opts, &guard); err != nil {
 			return nil, err
 		}
 		if len(opts) > 0 {
 			_ = json.Unmarshal(opts, &s.options)
+		}
+		if len(guard) > 0 {
+			// A stored guard that no longer reads (a setting since
+			// tightened) guards with the defaults: never unguarded.
+			cfg := assistant.Defaults()
+			var raw map[string]any
+			if json.Unmarshal(guard, &raw) == nil {
+				if c, err := assistant.ParseConfig(raw); err == nil {
+					cfg = c
+				}
+			}
+			s.guard = &cfg
 		}
 		subs = append(subs, s)
 	}
@@ -74,6 +88,7 @@ type eventItem struct {
 	event, dedup, correlation string
 	body, item                any
 	split, test               bool
+	conv                      *conversation // a customer's message, for a customer guard
 }
 
 // deliverInto delivers an event into one tenant: the signal to runs
@@ -104,7 +119,7 @@ func (h *Handler) deliverInto(ctx context.Context, w http.ResponseWriter, r *htt
 		out["test"], trig["test"] = true, true
 	}
 	if ev.correlation != "" {
-		woke, fresh, err := h.Store.DeliverSignalOnce(ctx, t.tenant, ev.env, ev.ref+":"+ev.name, ev.correlation, ev.dedup, payload)
+		woke, fresh, err := h.Store.DeliverSignalPII(ctx, t.tenant, ev.env, ev.ref+":"+ev.name, ev.correlation, ev.dedup, payload, triggerPII(ev))
 		if err != nil {
 			h.unavailable(w, r, err)
 			return nil, false
@@ -136,13 +151,32 @@ func (h *Handler) deliverInto(ctx context.Context, w http.ResponseWriter, r *htt
 			runTrig = maps.Clone(trig)
 			runTrig["body"] = body
 		}
+		var customer *runtime.Customer
+		triggerPII := triggerPII(ev)
+		var guardedAs guarded
+		if s.guard != nil {
+			g, err := h.guardEvent(ctx, t, ev, s)
+			guardedAs = g
+			if err != nil {
+				h.unavailable(w, r, fmt.Errorf("guarding the conversation: %w", err))
+				return nil, false
+			}
+			out["guard"] = guardSummary(g)
+			if !g.start {
+				continue
+			}
+			runTrig = maps.Clone(runTrig)
+			runTrig["guard"] = g.trigger
+			customer = g.customer
+			triggerPII = append(slices.Clone(triggerPII), g.pii...)
+		}
 		// Signals above were delivered whatever the tenant's limits; a
 		// refused start fails the delivery so the provider retries, and
 		// the retry's signal is recognised as a duplicate.
 		run, _, err := h.Store.StartRun(ctx, runtime.StartRequest{
 			TenantID: t.tenant, WorkflowID: s.workflow, Version: s.version, Environment: ev.env,
 			Trigger: runTrig, StartedBy: "connector:" + ev.ref, TriggerID: "event/" + s.workflow.String() + "/" + ev.env, DedupKey: ev.dedup,
-			Throttled: t.throttled, TriggerPII: triggerPII(ev),
+			Throttled: t.throttled, TriggerPII: triggerPII, Customer: customer, Received: true, Conversation: conversationOf(guardedAs),
 		})
 		if le, ok := runtime.IsLimit(err); ok {
 			limited(w, le)

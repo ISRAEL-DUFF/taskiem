@@ -13775,6 +13775,162 @@
     "wa.smarto.deleted": {
       "text": "Ewepụla Smarto @{name}. Ndị a ka echekwara: {parts}.",
       "reviewed": false
+    },
+    "speech.cannot_hear.empty": {
+      "text": "Ndo, anụghị m ihe ọ bụla n'ozi olu ahụ. Biko depụta ya ọzọ ma ọ bụ dee ozi gị.",
+      "reviewed": false
+    },
+    "speech.cannot_hear.too_long": {
+      "text": "Ndo, ozi olu ahụ dị ogologo karịa. Biko ziga nke dị mkpụmkpụ ma ọ bụ dee ozi gị.",
+      "reviewed": false
+    },
+    "speech.cannot_hear.unreadable": {
+      "text": "Ndo, enweghị m ike ịkpọ ozi olu ahụ. Biko depụta ya ọzọ ma ọ bụ dee ozi gị.",
+      "reviewed": false
+    },
+    "speech.cannot_hear.unavailable": {
+      "text": "Ndo, enweghị m ike ige ozi olu ugbu a. Biko dee ozi gị, m ga-aza gị.",
+      "reviewed": false
+    },
+    "ready.speech_hear": {
+      "text": "Taskiem a enwebeghị ike ịnụ ozi olu, ma ọrụ a na-ege ha ntị. Gwa onye na-agba Taskiem gị ka ọ hazie ịnụ ozi olu.",
+      "reviewed": false
+    },
+    "ready.speech_speak": {
+      "text": "Taskiem a enwebeghị ike iji olu zaa, ma ọrụ a na-ekwu azịza ya n'olu. Gwa onye na-agba Taskiem gị ka ọ hazie azịza olu.",
+      "reviewed": false
+    },
+    "ready.voice_in_workflows": {
+      "text": "Agbanyụrụ Voice in workflows, ya mere ọrụ a enweghị ike ịnụ ozi olu ma ọ bụ iji olu zaa. Gbanye ya na Settings.",
+      "reviewed": false
+    },
+    "ready.file_scanner": {
+      "text": "Taskiem a enwebeghị ike ịlele faịlụ ndị ahịa na-eziga maka nje virus, ya mere ọ na-ajụ ha, ma ọrụ a na-ewere ha. Gwa onye na-agba Taskiem gị ka ọ gbanye nlele faịlụ.",
+      "reviewed": false
+    },
+    "ready.whatsapp_callback": {
+      "text": "Ozi ndị ahịa ga-eru ọrụ a naanị mgbe {service} na-ezitere ha Taskiem. Na App Dashboard nke Meta, n'okpuru WhatsApp wee Configuration, mado {url} dị ka adreesị callback, tinye otu uru nlele ahụ ị chekwara na njikọ gị, ma mee subscribe na messages. Chekwaa app secret na njikọ gị kwa, ma ọ bụghị ya a ga-ajụ ozi ọ bụla.",
+      "reviewed": false
+    },
+    "wa.stock.confirm_first": {
+      "text": "Malite idebe ngwa ahịa na *{name}*: {qty}{cost}? Taskiem ga-eme tebụl products maka ngwa ahịa gị.",
+      "reviewed": false
+    },
+    "wa.stock.waiting": {
+      "text": "Edekọọla maka *{name}*. Ọ ga-eru tebụl products gị n'oge na-adịghị anya.",
+      "reviewed": false
+    },
+    "wd.ai.conversation": {
+      "text": "Jiri ụdị AI zaa na mkparịta ụka ahụ, ezoro ya ozi nzuzo",
+      "reviewed": false
+    },
+    "wd.ai.conversation_through": {
+      "text": "Jiri ụdị AI zaa na mkparịta ụka ahụ, nke ga-ahụ {fields} otú ha dị; ezoro ya ozi nzuzo ndị ọzọ",
+      "reviewed": false
+    },
+    "wd.ai.history_words": {
+      "text": "okwu mkparịta ụka ahụ (nọmba, ozi-e na aha dị na ya ka zoro ezo)",
+      "reviewed": false
+    },
+    "wd.ai.fallback": {
+      "text": "Ọ bụrụ na ụdị AI enweghị ike ịza, ọ ga-eji azịza edobere zaa kama",
+      "reviewed": false
+    },
+    "assistant.notice": {
+      "text": "Ndeewo! Ị na-akparịta ụka na onye enyemaka akpaaka nke {business}. Ọ na-agụ ozi gị ma na-ege ozi olu gị iji zaa gị. Zaghachi PERSON ka gị na mmadụ na {business} kwurịta, ma ọ bụ STOP ka onye enyemaka kwụsị.",
+      "reviewed": false
+    },
+    "assistant.limited": {
+      "text": "Ị zitela ọtụtụ ozi n'oge dị mkpirikpi. Biko chere ntakịrị, aga m azaghachi gị ọzọ.",
+      "reviewed": false
+    },
+    "assistant.stopped": {
+      "text": "Ọ dị mma. Onye enyemaka agaghị azaghachi gị ọzọ. Zaghachi START ka ịmalite ya ọzọ.",
+      "reviewed": false
+    },
+    "assistant.started": {
+      "text": "Nnọọ ọzọ! Onye enyemaka ga-azaghachi gị ọzọ. Kedu ka m ga-esi nyere gị aka?",
+      "reviewed": false
+    },
+    "assistant.handover": {
+      "text": "Ọ dị mma, agwala m mmadụ na {business} ka ọ zaa gị. Ha ga-aza gị ebe a ozugbo ha nwere ike.",
+      "reviewed": false
+    },
+    "assistant.kind": {
+      "text": "Ndo, ọ bụ naanị ozi ederede ka m nwere ike ịgụ na ozi olu ka m nwere ike ige. Biko dee ozi gị ma ọ bụ zite ozi olu.",
+      "reviewed": false
+    },
+    "assistant.held": {
+      "text": "Ka m lelee ya na ndị otu anyị, aga m alọghachikwute gị.",
+      "reviewed": false
+    },
+    "wd.trigger.guard": {
+      "text": ", site na ozi ọhụrụ ndị ahịa na nkata nzuzo naanị (kachasị {per_minute} n'otu nkeji na {per_day} n'otu ụbọchị maka onye ọ bụla; a na-asọpụrụ STOP na ịrịọ ka mmadụ zaa)",
+      "reviewed": false
+    },
+    "ready.ai_allowance": {
+      "text": "Azịza AI atụmatụ gị nyere gị maka ọnwa a agwụla, ya mere usoro AI nke ọrụ a ga-akwụsị ruo ọnwa ọzọ: nke nwere azịza nnọchi ga-eji ya (onye inyeaka gị ga-agwa ndị ahịa na mmadụ ga-alaghachikwute ha). Lelee atụmatụ gị, ma ọ bụ jụọ onye na-agba Taskiem gị.",
+      "reviewed": false
+    },
+    "ready.voice_allowance": {
+      "text": "Olu atụmatụ gị nyere gị maka ọnwa a agwụla, ya mere ọrụ a enweghị ike ịnụ ozi olu ma ọ bụ iji olu zaa ruo ọnwa ọzọ: a ga-arịọ ndị ahịa zitere otu ka ha dee ya. Lelee atụmatụ gị, ma ọ bụ jụọ onye na-agba Taskiem gị.",
+      "reviewed": false
+    },
+    "ready.delivery": {
+      "text": "{service} anaghị ezitere Taskiem ozi ọrụ a: {why}. Taskiem ka na-anwa; lelee njikọ ahụ na Connections, ma jikọọ bot ahụ ọzọ ma ọ bụrụ na agbanwere ya na BotFather.",
+      "reviewed": false
+    },
+    "ready.area_off": {
+      "text": "{area} agbanyeghị maka azụmahịa a, ya mere ọrụ a enweghị ike ime ihe ọ chọrọ na ya. Onye nwe ya na-agbanye ya na Settings, What your business uses.",
+      "reviewed": false
+    },
+    "wa.knowledge.denied": {
+      "text": "Naanị ndị na-elekọta ntọala {org} nwere ike ịgbakwunye ihe onye inyeaka ya maara.",
+      "reviewed": false
+    },
+    "wa.knowledge.slack": {
+      "text": "Gbakwunye akwụkwọ maka onye inyeaka gị na weebụ: {link}",
+      "reviewed": false
+    },
+    "wa.knowledge.unavailable": {
+      "text": "Ihe onye inyeaka gị maara adịghị na Taskiem a.",
+      "reviewed": false
+    },
+    "wa.knowledge.too_big": {
+      "text": "Akwụkwọ ahụ buru ibu nke ukwuu ịgụ site na nkata. Gbakwunye ya na weebụ: {link}",
+      "reviewed": false
+    },
+    "wa.knowledge.scanned": {
+      "text": "Akwụkwọ ahụ bụ foto na-enweghị ederede, Taskiem enweghịkwa ike ịgụ ya ugbu a. Zite nke nwere ederede ị nwere ike ịhọrọ, ma ọ bụ dee ihe ọ na-ekwu.",
+      "reviewed": false
+    },
+    "wa.knowledge.unreadable": {
+      "text": "Enweghị m ike ịgụ akwụkwọ ahụ. Zite faịlụ PDF ma ọ bụ Word (.docx) na-enweghị okwuntughe.",
+      "reviewed": false
+    },
+    "wa.knowledge.added": {
+      "text": "Agbakwunyela m {name} na ihe onye inyeaka gị maara. A malitebeghị iji ya: lelee ya pịa Use this ebe a: {link}",
+      "reviewed": false
+    },
+    "wa.knowledge.reading": {
+      "text": "Ana m na-agụ {name} maka onye inyeaka gị…",
+      "reviewed": false
+    },
+    "wa.knowledge.updated": {
+      "text": "Agụla m {name} ọhụrụ maka onye inyeaka gị. A malitebeghị iji nke ọhụrụ: lelee ya pịa Use this ebe a: {link}",
+      "reviewed": false
+    },
+    "wa.knowledge.still_reading": {
+      "text": "Agbakwunyela m {name} na ihe onye inyeaka gị maara, mana a ka na-agụ ya. Lee ya mgbe otu nkeji gasịrị pịa Use this ebe a: {link}",
+      "reviewed": false
+    },
+    "wa.knowledge.not_kept": {
+      "text": "Enweghị m ike ịgbakwunye akwụkwọ ahụ: {why}. Lee ihe onye inyeaka gị maara ebe a: {link}",
+      "reviewed": false
+    },
+    "wa.knowledge.old_word": {
+      "text": "Nke ahụ bụ akwụkwọ Word ochie (.doc), nke Taskiem na-enweghị ike ịgụ. Chekwaa ya dị ka .docx ma ọ bụ PDF zitekwa ya ọzọ.",
+      "reviewed": false
     }
   }
 }

@@ -13776,6 +13776,162 @@
     "wa.smarto.deleted": {
       "text": "A ti yọ Smarto @{name} kúrò. Èyí ṣì wà ní ìpamọ́: {parts}.",
       "reviewed": false
+    },
+    "speech.cannot_hear.empty": {
+      "text": "Ẹ jọ̀ọ́ má bínú, mi ò gbọ́ nǹkan kankan nínú ohùn tí ẹ fi ránṣẹ́. Ẹ jọ̀ọ́ ẹ gbà á sílẹ̀ lẹ́ẹ̀kan sí i tàbí kí ẹ tẹ ọ̀rọ̀ yín.",
+      "reviewed": false
+    },
+    "speech.cannot_hear.too_long": {
+      "text": "Ẹ jọ̀ọ́ má bínú, ohùn tí ẹ fi ránṣẹ́ ti gùn jù fún mi. Ẹ jọ̀ọ́ ẹ fi èyí tó kúrú ránṣẹ́ tàbí kí ẹ tẹ ọ̀rọ̀ yín.",
+      "reviewed": false
+    },
+    "speech.cannot_hear.unreadable": {
+      "text": "Ẹ jọ̀ọ́ má bínú, mi ò lè ṣí ohùn tí ẹ fi ránṣẹ́. Ẹ jọ̀ọ́ ẹ gbà á sílẹ̀ lẹ́ẹ̀kan sí i tàbí kí ẹ tẹ ọ̀rọ̀ yín.",
+      "reviewed": false
+    },
+    "speech.cannot_hear.unavailable": {
+      "text": "Ẹ jọ̀ọ́ má bínú, mi ò lè gbọ́ ohùn lásìkò yìí. Ẹ jọ̀ọ́ ẹ tẹ ọ̀rọ̀ yín, màá sì fèsì.",
+      "reviewed": false
+    },
+    "ready.speech_hear": {
+      "text": "Taskiem yìí kò tíì lè gbọ́ àwọn ìfiránṣẹ́ ohùn, iṣẹ́ yìí sì ń tẹ́tí sí wọn. Sọ fún ẹni tó ń ṣiṣẹ́ Taskiem rẹ kí ó ṣètò gbígbọ́ ìfiránṣẹ́ ohùn.",
+      "reviewed": false
+    },
+    "ready.speech_speak": {
+      "text": "Taskiem yìí kò tíì lè dáhùn pẹ̀lú ohùn, iṣẹ́ yìí sì ń sọ ìdáhùn rẹ̀ jáde. Sọ fún ẹni tó ń ṣiṣẹ́ Taskiem rẹ kí ó ṣètò ìdáhùn ohùn.",
+      "reviewed": false
+    },
+    "ready.voice_in_workflows": {
+      "text": "Voice in workflows wà ní pípa, nítorí náà iṣẹ́ yìí kò lè gbọ́ ìfiránṣẹ́ ohùn tàbí dáhùn pẹ̀lú ohùn. Tàn án ní Settings.",
+      "reviewed": false
+    },
+    "ready.file_scanner": {
+      "text": "Taskiem yìí kò tíì lè yẹ àwọn fáìlì tí àwọn oníbàárà fi ránṣẹ́ wò fún kòkòrò àrùn, nítorí náà ó ń kọ̀ wọ́n, iṣẹ́ yìí sì ń gbà wọ́n. Sọ fún ẹni tó ń ṣiṣẹ́ Taskiem rẹ kí ó tan àyẹ̀wò fáìlì.",
+      "reviewed": false
+    },
+    "ready.whatsapp_callback": {
+      "text": "Àwọn ìfiránṣẹ́ oníbàárà yóò dé iṣẹ́ yìí kìkì nígbà tí {service} bá ń fi wọ́n ránṣẹ́ sí Taskiem. Ní App Dashboard Meta, lábẹ́ WhatsApp lẹ́yìn náà Configuration, lẹ {url} mọ́ àdírẹ́sì callback, tẹ iye àyẹ̀wò kan náà tí o fi pamọ́ sórí ìsopọ̀ rẹ, kí o sì ṣe subscribe sí messages. Fi app secret pamọ́ sórí ìsopọ̀ rẹ pẹ̀lú, bí bẹ́ẹ̀ kọ́ a ó kọ gbogbo ìfiránṣẹ́.",
+      "reviewed": false
+    },
+    "wa.stock.confirm_first": {
+      "text": "Ṣé kí a bẹ̀rẹ̀ sí í tọ́jú ọjà pẹ̀lú *{name}*: {qty}{cost}? Taskiem yóò ṣe tábìlì products fún àwọn ọjà rẹ.",
+      "reviewed": false
+    },
+    "wa.stock.waiting": {
+      "text": "A ti kọ ọ́ sílẹ̀ fún *{name}*. Yóò dé tábìlì products rẹ láìpẹ́.",
+      "reviewed": false
+    },
+    "wd.ai.conversation": {
+      "text": "Dáhùn nínú ìfọ̀rọ̀wérọ̀ náà pẹ̀lú AI, pẹ̀lú ìfipamọ́ àlàyé ìkọ̀kọ̀ kúrò lọ́dọ̀ rẹ̀",
+      "reviewed": false
+    },
+    "wd.ai.conversation_through": {
+      "text": "Dáhùn nínú ìfọ̀rọ̀wérọ̀ náà pẹ̀lú AI, tí yóò rí {fields} bí wọ́n ṣe wà; a fi àlàyé ìkọ̀kọ̀ yòókù pamọ́ fún un",
+      "reviewed": false
+    },
+    "wd.ai.history_words": {
+      "text": "àwọn ọ̀rọ̀ ìfọ̀rọ̀wérọ̀ náà (àwọn nọ́mbà, ímeèlì àti orúkọ inú rẹ̀ ṣì wà ní ìpamọ́)",
+      "reviewed": false
+    },
+    "wd.ai.fallback": {
+      "text": "Bí AI kò bá lè dáhùn, yóò lo ìdáhùn tí a ti ṣètò dípò rẹ̀",
+      "reviewed": false
+    },
+    "assistant.notice": {
+      "text": "Ẹ n lẹ́! Olùrànlọ́wọ́ aládàáṣe {business} ni ẹ ń bá sọ̀rọ̀. Ó ń ka ọ̀rọ̀ yín, ó sì ń gbọ́ ohùn tí ẹ fi ránṣẹ́ láti dá yín lóhùn. Ẹ kọ PERSON láti bá ẹnìkan ní {business} sọ̀rọ̀, tàbí STOP láti dá olùrànlọ́wọ́ dúró.",
+      "reviewed": false
+    },
+    "assistant.limited": {
+      "text": "Ẹ ti fi ọ̀pọ̀ ọ̀rọ̀ ránṣẹ́ láàárín àkókò kúkúrú. Ẹ jọ̀ọ́ ẹ dúró díẹ̀, màá tún dá yín lóhùn.",
+      "reviewed": false
+    },
+    "assistant.stopped": {
+      "text": "Ó dáa. Olùrànlọ́wọ́ náà kò ní dá yín lóhùn mọ́. Ẹ kọ START láti tún un tàn.",
+      "reviewed": false
+    },
+    "assistant.started": {
+      "text": "Ẹ kú àbọ̀! Olùrànlọ́wọ́ náà yóò máa dá yín lóhùn padà. Báwo ni mo ṣe lè ràn yín lọ́wọ́?",
+      "reviewed": false
+    },
+    "assistant.handover": {
+      "text": "Ó dáa, mo ti sọ fún ẹnìkan ní {business} láti dá yín lóhùn. Wọn yóò fèsì níbí ní kété tí wọ́n bá lè ṣe é.",
+      "reviewed": false
+    },
+    "assistant.kind": {
+      "text": "Ẹ jọ̀ọ́ má bínú, ọ̀rọ̀ tí a tẹ̀ àti ohùn nìkan ni mo lè kà àti gbọ́. Ẹ jọ̀ọ́ ẹ tẹ ọ̀rọ̀ yín tàbí kí ẹ fi ohùn ránṣẹ́.",
+      "reviewed": false
+    },
+    "assistant.held": {
+      "text": "Ẹ jẹ́ kí n bá àwọn ẹgbẹ́ wa ṣàyẹ̀wò rẹ̀, màá padà wá bá yín.",
+      "reviewed": false
+    },
+    "wd.trigger.guard": {
+      "text": ", láti inú àwọn ìfiránṣẹ́ tuntun oníbàárà nínú ìfọ̀rọ̀wérọ̀ ìkọ̀kọ̀ nìkan (ó pọ̀ jù {per_minute} ní ìṣẹ́jú kan àti {per_day} ní ọjọ́ kan fún ẹnìkọ̀ọ̀kan; a ń bọ̀wọ̀ fún STOP àti bíbéèrè fún ènìyàn)",
+      "reviewed": false
+    },
+    "ready.ai_allowance": {
+      "text": "Ìdáhùn AI tí ètò rẹ fún ọ fún oṣù yìí ti tán, nítorí náà àwọn ìgbésẹ̀ AI inú iṣẹ́ yìí yóò dúró títí di oṣù tó ń bọ̀: èyí tó ní ìdáhùn àfidípò yóò lò ó (olùrànlọ́wọ́ rẹ yóò sọ fún àwọn oníbàárà pé ẹnìkan yóò pada sí wọn). Wo ètò rẹ, tàbí béèrè lọ́wọ́ ẹni tó ń ṣiṣẹ́ Taskiem rẹ.",
+      "reviewed": false
+    },
+    "ready.voice_allowance": {
+      "text": "Ohùn tí ètò rẹ fún ọ fún oṣù yìí ti tán, nítorí náà iṣẹ́ yìí kò lè gbọ́ àwọn ìfiránṣẹ́ ohùn tàbí dáhùn pẹ̀lú ohùn títí di oṣù tó ń bọ̀: a ó ní kí àwọn oníbàárà tó fi ránṣẹ́ kọ ọ́ dípò. Wo ètò rẹ, tàbí béèrè lọ́wọ́ ẹni tó ń ṣiṣẹ́ Taskiem rẹ.",
+      "reviewed": false
+    },
+    "ready.delivery": {
+      "text": "{service} kò fi àwọn ìfiránṣẹ́ iṣẹ́ yìí ránṣẹ́ sí Taskiem: {why}. Taskiem ń gbìyànjú síbẹ̀; ṣàyẹ̀wò ìsopọ̀ náà ní Connections, kí o sì so bot náà pọ̀ lẹ́ẹ̀kan sí i bí wọ́n bá yí i padà ní BotFather.",
+      "reviewed": false
+    },
+    "ready.area_off": {
+      "text": "{area} kò tíì tàn fún iṣẹ́ òwò yìí, nítorí náà iṣẹ́ yìí kò lè ṣe ohun tó nílò láti inú rẹ̀. Olúwa rẹ̀ lè tàn án ní Settings, What your business uses.",
+      "reviewed": false
+    },
+    "wa.knowledge.denied": {
+      "text": "Àwọn tó ń ṣàkóso ètò {org} nìkan ló lè fi kún ohun tí olùrànlọ́wọ́ rẹ̀ mọ̀.",
+      "reviewed": false
+    },
+    "wa.knowledge.slack": {
+      "text": "Fi àwọn ìwé kún un fún olùrànlọ́wọ́ rẹ lórí wẹ́ẹ̀bù: {link}",
+      "reviewed": false
+    },
+    "wa.knowledge.unavailable": {
+      "text": "Ohun tí olùrànlọ́wọ́ rẹ mọ̀ kò sí lórí Taskiem yìí.",
+      "reviewed": false
+    },
+    "wa.knowledge.too_big": {
+      "text": "Ìwé yẹn tóbi jù láti kà láti inú ìjíròrò. Fi kún un lórí wẹ́ẹ̀bù: {link}",
+      "reviewed": false
+    },
+    "wa.knowledge.scanned": {
+      "text": "Ìwé yẹn jẹ́ àwòrán tí kò ní ọ̀rọ̀ nínú, Taskiem kò sì lè ka irú rẹ̀ báyìí. Fi èyí tó ní ọ̀rọ̀ tí o lè yàn ránṣẹ́, tàbí tẹ ohun tó sọ.",
+      "reviewed": false
+    },
+    "wa.knowledge.unreadable": {
+      "text": "Mi ò lè ka ìwé yẹn. Fi fáìlì PDF tàbí Word (.docx) tí kò ní ọ̀rọ̀ aṣínà ránṣẹ́.",
+      "reviewed": false
+    },
+    "wa.knowledge.added": {
+      "text": "Mo ti fi {name} kún ohun tí olùrànlọ́wọ́ rẹ mọ̀. A kò tíì lò ó: ṣàyẹ̀wò rẹ̀ kí o sì tẹ Use this níbí: {link}",
+      "reviewed": false
+    },
+    "wa.knowledge.reading": {
+      "text": "Mo ń ka {name} fún olùrànlọ́wọ́ rẹ…",
+      "reviewed": false
+    },
+    "wa.knowledge.updated": {
+      "text": "Mo ti ka {name} tuntun fún olùrànlọ́wọ́ rẹ. A kò tíì lo ẹ̀yà tuntun náà: ṣàyẹ̀wò rẹ̀ kí o sì tẹ Use this níbí: {link}",
+      "reviewed": false
+    },
+    "wa.knowledge.still_reading": {
+      "text": "Mo ti fi {name} kún ohun tí olùrànlọ́wọ́ rẹ mọ̀, ṣùgbọ́n mo ṣì ń kà á. Wò ó lẹ́yìn ìṣẹ́jú kan kí o sì tẹ Use this níbí: {link}",
+      "reviewed": false
+    },
+    "wa.knowledge.not_kept": {
+      "text": "Mi ò lè fi ìwé yẹn kún un: {why}. Wo ohun tí olùrànlọ́wọ́ rẹ mọ̀ níbí: {link}",
+      "reviewed": false
+    },
+    "wa.knowledge.old_word": {
+      "text": "Ìwé Word àtijọ́ (.doc) nìyẹn, Taskiem kò sì lè kà á. Fi pamọ́ bí .docx tàbí PDF kí o sì fi ránṣẹ́ lẹ́ẹ̀kan sí i.",
+      "reviewed": false
     }
   }
 }
