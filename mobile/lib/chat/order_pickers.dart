@@ -21,7 +21,7 @@ import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField, TkLines;
 import '../kit/mobile.dart';
 import '../kit/open.dart' show TkOpen;
-import '../kit/open_money.dart' show TkFactLines, TkSheetWords, showTkOpenSheet, tkOnLine;
+import '../kit/open_money.dart' show TkFactLines, TkSending, TkSheetWords, showTkOpenSheet, tkOnLine;
 import '../kit/open_stock.dart' show TkThingHead;
 import '../theme/look.dart';
 import '../kit/icon.dart' show TkIcon;
@@ -397,24 +397,18 @@ class RefundSheet extends StatefulWidget {
   State<RefundSheet> createState() => _RefundSheetState();
 }
 
-class _RefundSheetState extends State<RefundSheet> {
-  bool _busy = false;
+class _RefundSheetState extends State<RefundSheet> with TkSending {
   String _how = 'Bank transfer';
 
   Map<String, dynamic> get _o => widget.order;
 
-  Future<void> _go() async {
+  Future<void> _go() {
     final card = paidByCard(_o);
     final ref = Uri.encodeComponent(_str(_o['reference']));
-    setState(() => _busy = true);
-    try {
+    return sending(() async {
       await widget.auth.transport.send('POST', '/v1/storefront/orders/$ref/${card ? 'refund' : 'refunded'}', body: card ? const {} : {'note': _how});
-      if (mounted) Navigator.of(context).pop(card ? '${naira(refundKoboOf(_o))} is on its way back to ${_first(customerOf(_o))}' : '${_o['reference']} is marked refunded');
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      showTkToast(context, e is ApiError && e.message.isNotEmpty ? e.message : 'It was not refunded. Try again.', error: true);
-    }
+      return card ? '${naira(refundKoboOf(_o))} is on its way back to ${_first(customerOf(_o))}' : '${_o['reference']} is marked refunded';
+    });
   }
 
   @override
@@ -436,14 +430,15 @@ class _RefundSheetState extends State<RefundSheet> {
       fit: true,
       second: widget.onOrder == null ? null : 'See the order',
       secondUnder: true,
-      onSecond: widget.onOrder == null
+      onSecond: widget.onOrder == null || busy
           ? null
           : () {
               Navigator.of(context).pop();
               widget.onOrder!();
             },
       action: card ? 'Refund ${naira(kobo)} to ${_first(name)}' : 'Mark ${naira(kobo)} refunded',
-      onAction: _busy ? null : () => unawaited(_go()),
+      onAction: busy ? null : () => unawaited(_go()),
+      wrong: error,
       children: [
         TkListRow(title: name, sub: '${o['reference']} · ordered ${whenLabel(_str(o['created_at']))}', face: _face(name, size: 48), chevron: false),
         _figure(_int(o['deposit_kobo']) > 0 ? 'Paid as deposit' : 'Paid', naira(kobo), paid),
@@ -569,13 +564,12 @@ class GiveRiderSheet extends StatefulWidget {
   State<GiveRiderSheet> createState() => _GiveRiderSheetState();
 }
 
-class _GiveRiderSheetState extends State<GiveRiderSheet> {
+class _GiveRiderSheetState extends State<GiveRiderSheet> with TkSending {
   List<Map<String, dynamic>>? _riders;
-  String? _error;
+  String? _failed;
 
   /// The rider chosen; '' the next free rider in turn.
   String _on = '';
-  bool _busy = false;
   bool _released = false;
 
   @override
@@ -592,32 +586,21 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
         setState(() => _riders = all);
       },
       onError: (Object e) {
-        if (mounted) setState(() => _error = e is ApiError && e.message.isNotEmpty ? e.message : 'Your riders did not load.');
+        if (mounted) setState(() => _failed = e is ApiError && e.message.isNotEmpty ? e.message : 'Your riders did not load.');
       },
     );
   }
 
-  Future<void> _give() async {
-    setState(() => _busy = true);
+  Future<void> _give() {
     final path = '/v1/storefront/orders/${Uri.encodeComponent(_str(widget.order['reference']))}';
-    try {
+    return sending(() async {
       if (widget.release != null && !_released) {
         await widget.auth.transport.send('POST', '$path/release');
         _released = true;
       }
-      final out = (await widget.auth.transport.send(
-                'POST',
-                '$path/offer',
-                body: {if (_on.isNotEmpty) 'rider_id': _on},
-              )
-              as Map?)
-          ?.cast<String, dynamic>();
-      if (mounted) Navigator.of(context).pop(offerOutcome(out ?? const {}));
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      showTkToast(context, e is ApiError && e.message.isNotEmpty ? e.message : 'It was not given. Try again.', error: true);
-    }
+      final out = (await widget.auth.transport.send('POST', '$path/offer', body: {if (_on.isNotEmpty) 'rider_id': _on}) as Map?)?.cast<String, dynamic>();
+      return offerOutcome(out ?? const {});
+    });
   }
 
   @override
@@ -665,10 +648,10 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
       crumb: [customerOf(o), _str(o['reference']), if (_str(o['zone']).isNotEmpty) 'to ${_str(o['zone'])}', naira(_int(o['total_kobo']))].join(' · '),
       fit: true,
       action: chosen == null ? 'Give to the next free rider' : 'Give to ${_str(chosen['name'])}',
-      onAction: _busy || riders == null || riders.isEmpty ? null : () => unawaited(_give()),
+      onAction: busy || riders == null || riders.isEmpty ? null : () => unawaited(_give()),
       children: [
-        if (_error case final e?) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Your riders did not load', sub: e, color: look.red),
-        if (riders == null && _error == null) const TkLoading(rows: 3, label: 'Loading your riders…'),
+        if (_failed case final e?) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Your riders did not load', sub: e, color: look.red),
+        if (riders == null && _failed == null) const TkLoading(rows: 3, label: 'Loading your riders…'),
         if (widget.release case final who?) TkSheetWords('$who has it now. They are told it goes to someone else.'),
         if (riders != null)
           TkPanel(
@@ -870,8 +853,7 @@ class CancelBookingSheet extends StatefulWidget {
 /// after "Reason:" (POST …/cancel reason).
 const cancelWhys = [('We are closed that day', 'We are closed'), ('The stylist is away', 'Stylist away'), ('You asked us to cancel', 'They asked')];
 
-class _CancelBookingSheetState extends State<CancelBookingSheet> {
-  bool _busy = false;
+class _CancelBookingSheetState extends State<CancelBookingSheet> with TkSending {
   String _why = '';
   final _own = TextEditingController();
 
@@ -894,17 +876,7 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
 
   String get _reason => _own.text.trim().isNotEmpty ? _own.text.trim() : _why;
 
-  Future<void> _cancel() async {
-    setState(() => _busy = true);
-    try {
-      final said = await cancelBooking(widget.auth, widget.booking, reason: _reason);
-      if (mounted) Navigator.of(context).pop(said);
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      showTkToast(context, e is ApiError && e.message.isNotEmpty ? e.message : 'It was not cancelled. Try again.', error: true);
-    }
-  }
+  Future<void> _cancel() => sending(() => cancelBooking(widget.auth, widget.booking, reason: _reason));
 
   @override
   Widget build(BuildContext context) {
@@ -918,10 +890,11 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
       fit: true,
       action: 'Cancel and tell ${_first(name)}',
       danger: true,
-      onAction: _busy ? null : () => unawaited(_cancel()),
+      onAction: busy ? null : () => unawaited(_cancel()),
       second: 'Move it instead',
       secondUnder: true,
-      onSecond: () => Navigator.of(context).pop('move'),
+      onSecond: busy ? null : () => Navigator.of(context).pop('move'),
+      wrong: error,
       children: [
         TkThingHead(
           art: _face(name, size: 56),

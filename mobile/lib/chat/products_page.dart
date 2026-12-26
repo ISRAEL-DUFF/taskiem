@@ -19,7 +19,7 @@ import '../kit/kit.dart';
 import '../kit/look.dart';
 import '../kit/modal.dart';
 import '../kit/open.dart' show TkOpen;
-import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_money.dart' show TkSending, showTkOpenSheet;
 import '../kit/open_stock.dart' show TkThingHead;
 import '../kit/shop_art.dart' show TkGoodsArt;
 import '../kit/page.dart';
@@ -38,7 +38,7 @@ import 'price_lists_page.dart' show PriceListsPage;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage;
 import 'sell_sheet.dart' show showHandoverSheet, showSellSheet;
 import 'taskiem.dart' show openAppPage;
-import 'product_form.dart' show ProductAdd, ProductForm, listLabel;
+import 'product_form.dart' show ProductAdd, ProductForm, SaveKey, listLabel;
 import 'tags.dart' show quantity;
 import 'tools.dart' show tileLetters;
 import 'words.dart' show naira, toneOf;
@@ -709,10 +709,9 @@ class PriceSheet extends StatefulWidget {
   State<PriceSheet> createState() => _PriceSheetState();
 }
 
-class _PriceSheetState extends State<PriceSheet> {
+class _PriceSheetState extends State<PriceSheet> with TkSending {
   late final _box = TextEditingController(text: widget.typed?.replaceAll(RegExp(r'[^0-9.,]'), '') ?? '');
   List<String> _lists = const [];
-  bool _busy = false;
 
   Product get _p => widget.product;
 
@@ -747,18 +746,11 @@ class _PriceSheetState extends State<PriceSheet> {
     }
   }
 
-  Future<void> _save(int kobo) async {
-    setState(() => _busy = true);
-    try {
-      final r = await widget.auth.transport.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(_p.id)}', body: {'price_kobo': kobo});
-      final note = r is Map && r['shop_note'] is String && (r['shop_note'] as String).isNotEmpty ? r['shop_note'] as String : null;
-      if (mounted) Navigator.of(context).pop(PriceSaved(kobo, shopNote: note));
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      showTkToast(context, e is ApiError && e.message.isNotEmpty ? e.message : 'The price did not change. Try again.', error: true);
-    }
-  }
+  Future<void> _save(int kobo) => sending(() async {
+    final r = await widget.auth.transport.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(_p.id)}', body: {'price_kobo': kobo});
+    final note = r is Map && r['shop_note'] is String && (r['shop_note'] as String).isNotEmpty ? r['shop_note'] as String : null;
+    return PriceSaved(kobo, shopNote: note);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -781,7 +773,8 @@ class _PriceSheetState extends State<PriceSheet> {
       title: 'Change a price',
       fit: true,
       action: ok ? 'Change to ${naira(kobo)}' : 'Change the price',
-      onAction: ok && !_busy ? () => unawaited(_save(kobo)) : null,
+      onAction: ok && !busy ? () => unawaited(_save(kobo)) : null,
+      wrong: error,
       children: [
         TkThingHead(
           art: ProductPhoto(transport: widget.auth.transport, name: _p.name, photo: _p.photo, size: 64),
@@ -857,37 +850,29 @@ String countedLine(Map<String, dynamic> item, {bool by = true}) {
 /// Why a count changes: the chat action's words (chat_actions.go stock.adjust).
 const countWhys = [('counted wrong', 'Counted wrong'), ('spoilt', 'Spoilt'), ('missing', 'Missing'), ('used', 'Used')];
 
-class _CountSheetState extends State<CountSheet> {
+class _CountSheetState extends State<CountSheet> with TkSending {
   Product get _p => widget.product;
   late final int? _now = _p.stock;
   late int _n = ((_now ?? 0) + (int.tryParse((widget.by ?? '').replaceAll(RegExp(r'[^0-9-]'), '')) ?? 0)).clamp(0, 1000000);
   late String _why = countWhys.map((w) => w.$1).firstWhere((w) => w == widget.why?.trim().toLowerCase(), orElse: () => '');
-  final _key = 'count-${DateTime.now().microsecondsSinceEpoch}';
-  bool _busy = false;
+  final _key = SaveKey();
 
   String _qty(int n) => quantity(n, _p.unit.isEmpty ? null : _p.unit);
 
-  Future<void> _save() async {
-    setState(() => _busy = true);
-    final set = _now == null || _why == 'counted wrong';
-    try {
-      await widget.auth.transport.send(
-        'POST',
-        '/v1/stock/movements',
-        body: {
-          'item_id': _p.id,
-          'reason': set ? 'count' : 'adjustment',
-          'note': _why,
-          if (set) 'count': _n else 'change': _n - _now,
-        },
-        headers: {'Idempotency-Key': _key},
-      );
-      if (mounted) Navigator.of(context).pop(_n);
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      showTkToast(context, e is ApiError && e.message.isNotEmpty ? e.message : 'The count did not change. Try again.', error: true);
-    }
+  Future<void> _save() {
+    final now = _now;
+    final n = _n;
+    final set = now == null || _why == 'counted wrong';
+    final body = {
+      'item_id': _p.id,
+      'reason': set ? 'count' : 'adjustment',
+      'note': _why,
+      if (set) 'count': n else 'change': n - now,
+    };
+    return sending(() async {
+      await widget.auth.transport.send('POST', '/v1/stock/movements', body: body, headers: {'Idempotency-Key': _key.of(body)});
+      return n;
+    });
   }
 
   @override
@@ -895,7 +880,9 @@ class _CountSheetState extends State<CountSheet> {
     final t = TkTheme.tokens(context);
     final now = _now;
     final d = now == null ? null : _n - now;
-    final ok = (now == null || d != 0) && (_why.isNotEmpty || now == null);
+    // What is spoilt, missing or used is gone: more than now is a count.
+    final whys = d != null && d > 0 ? countWhys.take(1).toList() : countWhys;
+    final ok = now == null || (d != 0 && whys.any((w) => w.$1 == _why));
     final unit = _p.unit.isEmpty ? 'How many you have' : '${_cap(quantity(2, _p.unit).substring(2))} you have';
     final about = [if (_p.category.isNotEmpty) _p.category, if (_p.priceKobo != null) '${naira(_p.priceKobo!)}${_p.unit.isEmpty ? '' : ' a ${_p.unit}'}'].join(' · ');
     final counted = countedLine(_p.item);
@@ -903,7 +890,8 @@ class _CountSheetState extends State<CountSheet> {
       title: 'Correct a count',
       fit: true,
       action: ok ? 'Change to ${_qty(_n)}' : 'Change the count',
-      onAction: ok && !_busy ? () => unawaited(_save()) : null,
+      onAction: ok && !busy ? () => unawaited(_save()) : null,
+      wrong: error,
       children: [
         TkThingHead(
           art: ProductPhoto(transport: widget.auth.transport, name: _p.name, photo: _p.photo, size: 64),
@@ -934,7 +922,7 @@ class _CountSheetState extends State<CountSheet> {
               TkKitField(
                 label: 'Why',
                 field: false,
-                child: TkChoiceChips<String>(label: 'Why', chips: countWhys, on: _why, onPick: (v) => setState(() => _why = v)),
+                child: TkChoiceChips<String>(label: 'Why', chips: whys, on: _why, onPick: (v) => setState(() => _why = v)),
               ),
             ],
           ),

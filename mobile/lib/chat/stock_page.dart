@@ -12,7 +12,6 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show ListStockItemsResponse, StockItemRow;
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../app/session.dart' show uuid4;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show TkMoneyField, TkStepper;
 import '../kit/icon.dart' show TkIcon;
@@ -32,7 +31,7 @@ import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show whenLabel;
 import 'code_scanner.dart';
 import 'groups.dart' show pickOneOf;
-import 'product_form.dart' show sizesWords;
+import 'product_form.dart' show SaveKey, sizesWords;
 import 'purchases_page.dart' show PurchasesCard, SuppliesPage;
 import 'sale_page.dart';
 import 'stock_items.dart';
@@ -870,7 +869,7 @@ class _ItemForm extends StatefulWidget {
   State<_ItemForm> createState() => _ItemFormState();
 }
 
-class _ItemFormState extends State<_ItemForm> {
+class _ItemFormState extends State<_ItemForm> with TkSending {
   Map<String, dynamic> get _it => widget.item;
   bool get _material => _it['material'] == true;
   late final _name = _c(_it['name'] as String? ?? '');
@@ -880,8 +879,6 @@ class _ItemFormState extends State<_ItemForm> {
   late final _reorder = _c(_int(_it['reorder_level'])?.toString() ?? '');
   late final _target = _c(_int(_it['target_level'])?.toString() ?? '');
   late final _supplier = _c(_it['supplier'] as String? ?? '');
-  bool _busy = false;
-  String? _error;
 
   TextEditingController _c(String text) => TextEditingController(text: text)..addListener(() => setState(() {}));
 
@@ -908,10 +905,9 @@ class _ItemFormState extends State<_ItemForm> {
     return null;
   }
 
-  Future<void> _save() async {
-    setState(() => (_busy = true, _error = null));
+  Future<void> _save() {
     final it = _it;
-    try {
+    return sending(() async {
       // stock.ts changeRequest: what changed only.
       String was(String k) => switch (k) {
         'cost_kobo' || 'price_kobo' => _int(it[k]) == null ? '' : feeTyped(_int(it[k])!),
@@ -928,14 +924,8 @@ class _ItemFormState extends State<_ItemForm> {
         if (_target.text.trim() != was('target_level') && _target.text.trim().isNotEmpty) 'target_level': _whole(_target.text),
       };
       await widget.auth.transport.send('PATCH', '/v1/stock/items/${it['id']}', body: out);
-      if (!mounted) return;
-      showTkToast(context, 'Saved');
-      Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      if (mounted) setState(() => (_error = e.message, _busy = false));
-    } on Offline {
-      if (mounted) setState(() => (_error = 'You’re offline. Try again when you’re back online.', _busy = false));
-    }
+      return true;
+    }, done: 'Saved');
   }
 
   Widget _field(String label, TextEditingController c, {String? hint, bool number = false, int? max}) =>
@@ -948,8 +938,8 @@ class _ItemFormState extends State<_ItemForm> {
     return TkFormSheet(
       title: 'Change ${_it['name']}',
       fit: true,
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy || _problem != null ? null : _save,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy || _problem != null ? null : _save,
       second: 'Cancel',
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
@@ -967,7 +957,7 @@ class _ItemFormState extends State<_ItemForm> {
             TkKitField(label: 'Supplier', child: SupplierBox(auth: widget.auth, controller: _supplier)),
           ],
         ),
-        if (_error != null || problem != null) TkWrong(_error ?? problem!),
+        if (error != null || problem != null) TkWrong(error ?? problem!),
       ],
     );
   }
@@ -984,14 +974,12 @@ class _MoveForm extends StatefulWidget {
   State<_MoveForm> createState() => _MoveFormState();
 }
 
-class _MoveFormState extends State<_MoveForm> {
+class _MoveFormState extends State<_MoveForm> with TkSending {
   String _kind = 'received';
   bool _off = true;
   int _n = 0;
   final _note = TextEditingController();
-  late final _key = uuid4();
-  bool _busy = false;
-  String? _error;
+  final _key = SaveKey();
 
   @override
   void initState() {
@@ -1023,29 +1011,18 @@ class _MoveFormState extends State<_MoveForm> {
     return '$now → ${stockQuantity(to, widget.item['unit'] as String?)}';
   }
 
-  Future<void> _save() async {
+  Future<void> _save() {
     final n = _n;
-    setState(() => (_busy = true, _error = null));
-    try {
-      await widget.auth.transport.send(
-        'POST',
-        '/v1/stock/movements',
-        body: {
-          'item_id': widget.item['id'],
-          'reason': _kind,
-          'note': _note.text.trim(),
-          if (_kind == 'count') 'count': n else 'change': _kind == 'adjustment' && _off ? -n : n,
-        },
-        headers: {'Idempotency-Key': '$_key-$_kind'},
-      );
-      if (!mounted) return;
-      showTkToast(context, 'Recorded');
-      Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      if (mounted) setState(() => (_error = e.message, _busy = false));
-    } on Offline {
-      if (mounted) setState(() => (_error = 'You’re offline. Try again when you’re back online.', _busy = false));
-    }
+    final body = {
+      'item_id': widget.item['id'],
+      'reason': _kind,
+      'note': _note.text.trim(),
+      if (_kind == 'count') 'count': n else 'change': _kind == 'adjustment' && _off ? -n : n,
+    };
+    return sending(() async {
+      await widget.auth.transport.send('POST', '/v1/stock/movements', body: body, headers: {'Idempotency-Key': _key.of(body)});
+      return true;
+    }, done: 'Recorded');
   }
 
   /// A count starts from what Taskiem has; the others from nothing.
@@ -1068,14 +1045,14 @@ class _MoveFormState extends State<_MoveForm> {
       title: 'Record stock',
       crumb: widget.item['name'] as String? ?? '',
       fit: true,
-      action: _busy
+      action: busy
           ? 'Recording…'
           : switch (_kind) {
               'count' => 'Counted $of',
               'adjustment' => _n == 0 ? 'Record it' : (_off ? 'Take $of off' : 'Add $of'),
               _ => _n == 0 ? 'Record it' : '$of came in',
             },
-      onAction: _busy || problem != null ? null : _save,
+      onAction: busy || problem != null ? null : _save,
       second: 'Cancel',
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
@@ -1123,7 +1100,7 @@ class _MoveFormState extends State<_MoveForm> {
           ],
         ),
         // Why the button waits, once something was entered.
-        if (_error != null || (problem != null && (_n > 0 || _note.text.length > 200))) TkWrong(_error ?? problem!),
+        if (error != null || (problem != null && (_n > 0 || _note.text.length > 200))) TkWrong(error ?? problem!),
       ],
     );
   }
@@ -1151,7 +1128,7 @@ class _Line {
   int? get each => price ?? _int(item['price_kobo']);
 }
 
-class _SaleFormState extends State<_SaleForm> {
+class _SaleFormState extends State<_SaleForm> with TkSending {
   final _lines = <_Line>[];
   late String _how = widget.entry != null ? 'pos' : 'cash';
   final _amount = TextEditingController();
@@ -1159,9 +1136,7 @@ class _SaleFormState extends State<_SaleForm> {
 
   /// Another amount than the items' prices is being typed.
   bool _typing = false;
-  late final _key = uuid4();
-  bool _busy = false;
-  String? _error;
+  final _key = SaveKey();
 
   void _changed() => setState(() {});
 
@@ -1212,37 +1187,25 @@ class _SaleFormState extends State<_SaleForm> {
     return null;
   }
 
-  Future<void> _save() async {
-    setState(() => (_busy = true, _error = null));
+  Future<void> _save() {
     final entry = widget.entry;
-    try {
-      // stock.ts saleRequest.
-      await widget.auth.transport.send(
-        'POST',
-        '/v1/stock/sales',
-        body: {
-          'lines': [
-            for (final l in _lines)
-              {'item_id': l.item['id'], 'quantity': l.quantity, 'price_kobo': ?l.price},
-          ],
-          'paid_how': entry != null ? 'pos' : _how,
-          if (entry != null) ...{
-            'amount_kobo': entry['amount_kobo'],
-            'entry_id': entry['entry_id'],
-          } else if (_amount.text.trim().isNotEmpty)
-            'amount_kobo': feeKobo(_amount.text),
-          'note': _note.text.trim(),
-        },
-        headers: {'Idempotency-Key': _key},
-      );
-      if (!mounted) return;
-      showTkToast(context, 'Sale recorded');
-      Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      if (mounted) setState(() => (_error = e.message, _busy = false));
-    } on Offline {
-      if (mounted) setState(() => (_error = 'You’re offline. Try again when you’re back online.', _busy = false));
-    }
+    // stock.ts saleRequest.
+    final body = {
+      'lines': [
+        for (final l in _lines) {'item_id': l.item['id'], 'quantity': l.quantity, 'price_kobo': ?l.price},
+      ],
+      'paid_how': entry != null ? 'pos' : _how,
+      if (entry != null) ...{
+        'amount_kobo': entry['amount_kobo'],
+        'entry_id': entry['entry_id'],
+      } else if (_amount.text.trim().isNotEmpty)
+        'amount_kobo': feeKobo(_amount.text),
+      'note': _note.text.trim(),
+    };
+    return sending(() async {
+      await widget.auth.transport.send('POST', '/v1/stock/sales', body: body, headers: {'Idempotency-Key': _key.of(body)});
+      return true;
+    }, done: 'Sale recorded');
   }
 
   /// Another item sold, picked from them all; the same one again is one more
@@ -1328,8 +1291,8 @@ class _SaleFormState extends State<_SaleForm> {
       title: entry == null ? 'Record a sale' : 'What was sold for ${naira(_int(entry['amount_kobo']) ?? 0)}',
       crumb: entry == null ? null : 'On the terminal · ${whenLabel(entry['at'] as String? ?? '')}',
       fit: true,
-      action: _busy ? 'Recording…' : (entry != null || problem != null || taken == null ? 'Record the sale' : 'Record ${naira(taken)}'),
-      onAction: _busy || problem != null ? null : _save,
+      action: busy ? 'Recording…' : (entry != null || problem != null || taken == null ? 'Record the sale' : 'Record ${naira(taken)}'),
+      onAction: busy || problem != null ? null : _save,
       second: 'Cancel',
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
@@ -1381,7 +1344,7 @@ class _SaleFormState extends State<_SaleForm> {
           ],
         ),
         if (entry == null && _how != 'cash') TkQuiet('The sale waits for its money, and is matched when the ${_how == 'pos' ? 'terminal reports it' : 'transfer comes in'}.'),
-        if (_error != null || (_lines.isNotEmpty && problem != null)) TkWrong(_error ?? problem!),
+        if (error != null || (_lines.isNotEmpty && problem != null)) TkWrong(error ?? problem!),
       ],
     );
   }
@@ -1638,12 +1601,10 @@ class _CountForm extends StatefulWidget {
   State<_CountForm> createState() => _CountFormState();
 }
 
-class _CountFormState extends State<_CountForm> {
+class _CountFormState extends State<_CountForm> with TkSending {
   late final _boxes = {for (final it in widget.items) it['id'] as String: TextEditingController()..addListener(_changed)};
   final _reason = TextEditingController();
-  late final _key = uuid4();
-  bool _busy = false;
-  String? _error;
+  final _key = SaveKey();
 
   /// Codes scanned that no item has yet, and how many times each.
   final _unknown = <String, int>{};
@@ -1725,10 +1686,10 @@ class _CountFormState extends State<_CountForm> {
       if (!mounted) return;
       setState(() {
         _addTo(id, _unknown.remove(code) ?? 0);
-        _error = null;
+        error = null;
       });
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
+      if (mounted) setState(() => error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
     } finally {
       if (mounted) setState(() => _naming = null);
     }
@@ -1751,25 +1712,18 @@ class _CountFormState extends State<_CountForm> {
     return null;
   }
 
-  Future<void> _save() async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      await widget.auth.transport.send(
-        'POST',
-        '/v1/stock/counts',
-        body: {
-          'lines': [
-            for (final e in _boxes.entries)
-              if (e.value.text.trim().isNotEmpty) {'item_id': e.key, 'count': _whole(e.value.text)},
-          ],
-          'reason': _reason.text.trim(),
-        },
-        headers: {'Idempotency-Key': _key},
-      );
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.', _busy = false));
-    }
+  Future<void> _save() {
+    final body = {
+      'lines': [
+        for (final e in _boxes.entries)
+          if (e.value.text.trim().isNotEmpty) {'item_id': e.key, 'count': _whole(e.value.text)},
+      ],
+      'reason': _reason.text.trim(),
+    };
+    return sending(() async {
+      await widget.auth.transport.send('POST', '/v1/stock/counts', body: body, headers: {'Idempotency-Key': _key.of(body)});
+      return true;
+    });
   }
 
   @override
@@ -1779,8 +1733,8 @@ class _CountFormState extends State<_CountForm> {
     final problem = _problem;
     return TkFormSheet(
       title: 'Count the shelf',
-      action: _busy ? 'Recording…' : 'Record the count',
-      onAction: _busy || problem != null ? null : _save,
+      action: busy ? 'Recording…' : 'Record the count',
+      onAction: busy || problem != null ? null : _save,
       second: 'Cancel',
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
@@ -1794,7 +1748,7 @@ class _CountFormState extends State<_CountForm> {
               sub: 'Each scan adds one to that item',
               icon: 'b-qr',
               trailing: TkIcon('chevron', size: 20, color: TkTheme.tokens(context).muted),
-              onTap: _busy ? null : _scan,
+              onTap: busy ? null : _scan,
             ),
             for (final e in _unknown.entries)
               TkListRow(
@@ -1832,7 +1786,7 @@ class _CountFormState extends State<_CountForm> {
           ],
         ),
         TkFormGroup(children: [TkKitField(label: 'Why they differ', child: TkTextBox(controller: _reason, max: 200, hint: 'Spoilt, rats, a miscount'))]),
-        if (_error != null || (filled && problem != null)) TkWrong(_error ?? problem!),
+        if (error != null || (filled && problem != null)) TkWrong(error ?? problem!),
       ],
     );
   }

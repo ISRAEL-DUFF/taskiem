@@ -17,7 +17,7 @@ import '../kit/modal.dart';
 import 'groups.dart' show askSure, pickAction;
 import '../kit/page.dart';
 import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine, TkWordsLine, tkOpenFigure;
-import '../kit/open_money.dart' show TkQuiet, TkSheetWords, TkWrong, showTkOpenSheet, tkOnLine;
+import '../kit/open_money.dart' show TkQuiet, TkSending, TkSheetWords, TkWrong, showTkOpenSheet, tkOnLine;
 import '../kit/open_stock.dart' show TkTwoFields;
 import '../kit/sheet.dart' show TkKitField;
 import '../kit/shop_art.dart' show TkGoodsArt;
@@ -335,11 +335,9 @@ class _ListItems extends StatefulWidget {
   State<_ListItems> createState() => _ListItemsState();
 }
 
-class _ListItemsState extends State<_ListItems> {
+class _ListItemsState extends State<_ListItems> with TkSending {
   List<_Row>? _rows;
   List<Map<String, dynamic>> _all = const [];
-  String? _error;
-  bool _busy = false;
   final _openSizes = <String>{};
 
   void _changed() => setState(() {});
@@ -362,7 +360,7 @@ class _ListItemsState extends State<_ListItems> {
           onError: (Object e) {
             if (mounted) {
               setState(
-                () => _error = e is ApiError && e.status == 409
+                () => error = e is ApiError && e.status == 409
                     ? 'Keep your stock on Taskiem first: its items are what a price list sells.'
                     : (e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.'),
               );
@@ -371,9 +369,7 @@ class _ListItemsState extends State<_ListItems> {
         );
   }
 
-  Future<void> _save() async {
-    setState(() => (_busy = true, _error = null));
-    try {
+  Future<void> _save() => sending(() async {
       await widget.auth.transport.send(
         'PUT',
         '/v1/price-lists/${widget.list['id']}/items',
@@ -397,15 +393,8 @@ class _ListItemsState extends State<_ListItems> {
           ],
         },
       );
-      if (!mounted) return;
-      showTkToast(context, 'Saved. The businesses it is shared with see it now.');
-      Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      if (mounted) setState(() => (_error = e.message, _busy = false));
-    } on Offline {
-      if (mounted) setState(() => (_error = 'You’re offline. Try again when you’re back online.', _busy = false));
-    }
-  }
+      return true;
+  }, done: 'Saved. The businesses it is shared with see it now.');
 
   @override
   Widget build(BuildContext context) {
@@ -430,14 +419,14 @@ class _ListItemsState extends State<_ListItems> {
           ? '${bad.item['name']} needs a price and a whole number for “At least”.'
           : badBreaks != null
           ? '${badBreaks.r.item['name']}: ${badBreaks.why}'
-          : _error,
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy || rows == null || bad != null || badBreaks != null ? null : _save,
+          : error,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy || rows == null || bad != null || badBreaks != null ? null : _save,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(false),
       secondUnder: true,
       children: [
-        if (rows == null && _error == null) const TkQuiet('Loading your items…'),
+        if (rows == null && error == null) const TkQuiet('Loading your items…'),
         if (rows != null && rows.isEmpty) const TkQuiet('No stock items yet. Add them on the Stock page.'),
         for (final (i, r) in (rows ?? const <_Row>[]).indexed)
           Column(
@@ -555,32 +544,21 @@ class _Share extends StatefulWidget {
   State<_Share> createState() => _ShareState();
 }
 
-class _ShareState extends State<_Share> {
+class _ShareState extends State<_Share> with TkSending {
   late final _picked = ((widget.list['links'] as List?) ?? const []).whereType<String>().toList();
-  bool _busy = false;
-  String? _error;
 
-  Future<void> _save() async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      await widget.auth.transport.send('PUT', '/v1/price-lists/${widget.list['id']}/links', body: {'links': _picked});
-      if (!mounted) return;
-      showTkToast(context, 'Shared');
-      Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      if (mounted) setState(() => (_error = e.message, _busy = false));
-    } on Offline {
-      if (mounted) setState(() => (_error = 'You’re offline. Try again when you’re back online.', _busy = false));
-    }
-  }
+  Future<void> _save() => sending(() async {
+    await widget.auth.transport.send('PUT', '/v1/price-lists/${widget.list['id']}/links', body: {'links': _picked});
+    return true;
+  }, done: 'Shared');
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
     title: 'Share ${widget.list['name']}',
     crumb: 'Who sees it',
     fit: true,
-    action: _busy ? 'Saving…' : 'Save',
-    onAction: _busy ? null : _save,
+    action: busy ? 'Saving…' : 'Save',
+    onAction: busy ? null : _save,
     second: 'Cancel',
     onSecond: () => Navigator.of(context).pop(false),
     secondUnder: true,
@@ -605,7 +583,7 @@ class _ShareState extends State<_Share> {
               )),
           ],
         ),
-      if (_error != null) TkWrong(_error!),
+      if (error != null) TkWrong(error!),
     ],
   );
 }
@@ -622,11 +600,9 @@ class _LinkPrices extends StatefulWidget {
   State<_LinkPrices> createState() => _LinkPricesState();
 }
 
-class _LinkPricesState extends State<_LinkPrices> {
+class _LinkPricesState extends State<_LinkPrices> with TkSending {
   List<Map<String, dynamic>>? _items;
   final _prices = <String, TextEditingController>{};
-  bool _busy = false;
-  String? _error;
 
   @override
   void initState() {
@@ -646,14 +622,12 @@ class _LinkPricesState extends State<_LinkPrices> {
             });
           },
           onError: (Object e) {
-            if (mounted) setState(() => _error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
+            if (mounted) setState(() => error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
           },
         );
   }
 
-  Future<void> _save() async {
-    setState(() => (_busy = true, _error = null));
-    try {
+  Future<void> _save() => sending(() async {
       await widget.auth.transport.send(
         'PUT',
         '/v1/link-prices/${widget.link}',
@@ -664,15 +638,8 @@ class _LinkPricesState extends State<_LinkPrices> {
           },
         },
       );
-      if (!mounted) return;
-      showTkToast(context, '${widget.name}’s prices saved');
-      Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      if (mounted) setState(() => (_error = e.message, _busy = false));
-    } on Offline {
-      if (mounted) setState(() => (_error = 'You’re offline. Try again when you’re back online.', _busy = false));
-    }
-  }
+      return true;
+  }, done: '${widget.name}’s prices saved');
 
   @override
   Widget build(BuildContext context) {
@@ -682,16 +649,16 @@ class _LinkPricesState extends State<_LinkPrices> {
         items!.where((x) => x['item_id'] == it['item_id'] && x['overridden'] != true).map((x) => _int(x['price_kobo'])).firstOrNull ?? _int(it['price_kobo']) ?? 0;
     return TkFormSheet(
       title: '${widget.name}’s prices',
-      wrong: _error,
+      wrong: error,
       fit: true,
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy || items == null || bad ? null : _save,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy || items == null || bad ? null : _save,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(false),
       secondUnder: true,
       children: [
         const TkSheetWords('Leave a price empty for the list’s.'),
-        if (items == null && _error == null) const TkQuiet('Loading their prices…'),
+        if (items == null && error == null) const TkQuiet('Loading their prices…'),
         TkFormGroup(
           children: [
             for (final it in items ?? const <Map<String, dynamic>>[])

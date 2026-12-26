@@ -35,6 +35,7 @@ import 'book_sheet.dart' show lagosTime, whenLabel;
 import 'menu_card.dart' show catalogueOf;
 import 'pay_many.dart' show payAllRiders, peopleWords;
 import 'pay_sheet.dart' show openPay, PaySheet, paymentSentWords, pickPayBank, riderPayAction;
+import 'product_form.dart' show SaveKey;
 import 'saved_fill.dart' show SavedButton, bankCodeIn, pickSavedAccount, pickSavedPhone;
 import 'step_up.dart' show withStepUp;
 import 'stock_page.dart' show feeKobo, feeTyped;
@@ -207,11 +208,14 @@ class _RidersPageState extends State<RidersPage> with Polling {
   }
 
   Future<void> _load() async {
+    final retired = _retired;
     try {
-      final v = (await _auth.transport.send('GET', '/v1/riders', query: _retired ? {'retired': 'true'} : null) as Map).cast<String, dynamic>();
-      if (mounted) setState(() => (_view = v, _error = null));
+      final v = (await _auth.transport.send('GET', '/v1/riders', query: retired ? {'retired': 'true'} : null) as Map).cast<String, dynamic>();
+      // Another filter was picked meanwhile: its own answer is coming.
+      if (!mounted || retired != _retired) return;
+      setState(() => (_view = v, _error = null));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && retired == _retired) setState(() => _error = e);
       return;
     }
     // What Pay riders says, on its row: due, and the cash owed.
@@ -934,14 +938,21 @@ class _RemitState extends State<_Remit> with TkSending {
     super.dispose();
   }
 
-  Future<void> _save() => sending(() async {
-    await widget.auth.transport.send(
-      'POST',
-      '/v1/riders/${Uri.encodeComponent(_str(widget.owed['rider_id']))}/remit',
-      body: {'amount_kobo': feeKobo(_amount.text), 'how': 'cash'},
-    );
-    return true;
-  });
+  /// One handing-in, counted once however often it is tried.
+  final _key = SaveKey();
+
+  Future<void> _save() {
+    final body = {'amount_kobo': feeKobo(_amount.text), 'how': 'cash'};
+    return sending(() async {
+      await widget.auth.transport.send(
+        'POST',
+        '/v1/riders/${Uri.encodeComponent(_str(widget.owed['rider_id']))}/remit',
+        body: body,
+        headers: {'Idempotency-Key': _key.of(body)},
+      );
+      return true;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

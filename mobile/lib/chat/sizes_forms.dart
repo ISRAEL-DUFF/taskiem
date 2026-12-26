@@ -764,7 +764,9 @@ class _SizesEditorState extends State<SizesEditor> {
             {
               'id': _old(v, cs)?['id'],
               'variant': v,
-              'count': int.parse(_countOf(v, cs)),
+              // One counted already is counted again only when its box was
+              // typed in: a sale made meanwhile is not undone.
+              if (_old(v, cs) == null || _old(v, cs)!['available'] != true || _counts.containsKey(keyOf(v))) 'count': int.parse(_countOf(v, cs)),
               if (_own && _priceOf(v, cs).trim().isNotEmpty) 'price_kobo': nairaKobo(_priceOf(v, cs)),
             },
         ],

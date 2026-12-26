@@ -223,6 +223,11 @@ class _PriceListFormState extends State<PriceListForm> {
         'price_kobo': to,
         'min_quantity': it['min_quantity'],
         'available': it['available'],
+        // Its prices by quantity, those still under the price.
+        'breaks': [
+          for (final b in _maps(it['breaks']))
+            if ((_int(b['price_kobo']) ?? 0) < (to ?? 0)) b,
+        ],
         if (own.isNotEmpty) 'sizes': own,
       });
     }

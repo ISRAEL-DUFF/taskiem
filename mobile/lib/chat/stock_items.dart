@@ -8,7 +8,6 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show PutCountedByRequest, StockItemRow, StockItemRowSoldAsItem;
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show TkFormRow, TkMoneyField, TkStepper, nairaKobo;
 import '../kit/list.dart' show TkSoftButton;
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -18,11 +17,12 @@ import '../kit/open_stock.dart' show TkFieldNote, TkTwoFields;
 import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
 import '../theme/look.dart' show TkLook;
 import '../kit/open.dart' show TkInWords, TkOpen;
-import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet, tkOnLine;
+import '../kit/open_money.dart' show TkQuiet, TkSending, TkWrong, showTkOpenSheet, tkOnLine;
 import '../kit/shop_art.dart' show TkGoodsArt;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'groups.dart' show pickOneOf;
+import 'product_form.dart' show SaveKey;
 import 'stock_page.dart' show stockQuantity;
 import 'tools.dart' show tileLetters;
 import 'words.dart' show naira;
@@ -122,7 +122,7 @@ class AddToCountSheet extends StatefulWidget {
   State<AddToCountSheet> createState() => _AddToCountSheetState();
 }
 
-class _AddToCountSheetState extends State<AddToCountSheet> {
+class _AddToCountSheetState extends State<AddToCountSheet> with TkSending {
   bool? _sell;
   final _name = TextEditingController();
   final _quantity = TextEditingController();
@@ -132,9 +132,7 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
   final _low = TextEditingController();
   final _target = TextEditingController();
   final _supplier = TextEditingController();
-  late final _key = uuid4();
-  bool _busy = false;
-  String? _error;
+  final _key = SaveKey();
 
   List<TextEditingController> get _all => [_name, _quantity, _unit, _price, _cost, _low, _target, _supplier];
 
@@ -169,30 +167,23 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
     return null;
   }
 
-  Future<void> _save() async {
-    setState(() => (_busy = true, _error = null));
+  Future<void> _save() {
     final name = _name.text.trim();
-    try {
-      await widget.auth.transport.send(
-        'POST',
-        '/v1/stock/items',
-        body: {
-          'name': name,
-          'quantity': _quantity.text.trim().isEmpty ? 0 : _whole(_quantity.text),
-          'unit': _unit.text.trim(),
-          if (_sell! && _price.text.trim().isNotEmpty) 'price_kobo': nairaKobo(_price.text),
-          if (_cost.text.trim().isNotEmpty) 'cost_kobo': nairaKobo(_cost.text),
-          if (_low.text.trim().isNotEmpty) 'reorder_level': _whole(_low.text),
-          if (_target.text.trim().isNotEmpty) 'target_level': _whole(_target.text),
-          if (_supplier.text.trim().isNotEmpty) 'supplier': _supplier.text.trim(),
-          if (!_sell!) 'material': true,
-        },
-        headers: {'Idempotency-Key': _key},
-      );
-      if (mounted) Navigator.of(context).pop(name);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = _why(e), _busy = false));
-    }
+    final body = {
+      'name': name,
+      'quantity': _quantity.text.trim().isEmpty ? 0 : _whole(_quantity.text),
+      'unit': _unit.text.trim(),
+      if (_sell! && _price.text.trim().isNotEmpty) 'price_kobo': nairaKobo(_price.text),
+      if (_cost.text.trim().isNotEmpty) 'cost_kobo': nairaKobo(_cost.text),
+      if (_low.text.trim().isNotEmpty) 'reorder_level': _whole(_low.text),
+      if (_target.text.trim().isNotEmpty) 'target_level': _whole(_target.text),
+      if (_supplier.text.trim().isNotEmpty) 'supplier': _supplier.text.trim(),
+      if (!_sell!) 'material': true,
+    };
+    return sending(() async {
+      await widget.auth.transport.send('POST', '/v1/stock/items', body: body, headers: {'Idempotency-Key': _key.of(body)});
+      return name;
+    });
   }
 
   Widget _choice(bool yes, String title, String sub) => Semantics(
@@ -220,8 +211,8 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
     return TkFormSheet(
       title: 'Add something to count',
       crumb: 'Stock',
-      action: _busy ? 'Adding…' : 'Add it',
-      onAction: _busy || problem != null ? null : _save,
+      action: busy ? 'Adding…' : 'Add it',
+      onAction: busy || problem != null ? null : _save,
       second: 'Cancel',
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
@@ -244,7 +235,7 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
             TkKitField(label: 'Supplier', child: SupplierBox(auth: widget.auth, controller: _supplier)),
           ],
         ),
-        if (_error != null || (problem != null && _sell != null && _name.text.trim().isNotEmpty)) TkWrong(_error ?? problem!),
+        if (error != null || (problem != null && _sell != null && _name.text.trim().isNotEmpty)) TkWrong(error ?? problem!),
       ],
     );
   }
@@ -399,11 +390,9 @@ class CountedBySheet extends StatefulWidget {
   State<CountedBySheet> createState() => _CountedBySheetState();
 }
 
-class _CountedBySheetState extends State<CountedBySheet> {
+class _CountedBySheetState extends State<CountedBySheet> with TkSending {
   late String? _chosen = widget.by?.id;
   late final _uses = TextEditingController(text: '${widget.uses}')..addListener(() => setState(() {}));
-  bool _busy = false;
-  String? _error;
 
   @override
   void dispose() {
@@ -432,15 +421,10 @@ class _CountedBySheetState extends State<CountedBySheet> {
     if (id != null) setState(() => _chosen = id);
   }
 
-  Future<void> _send(Future<void> Function() call) async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      await call();
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = _why(e), _busy = false));
-    }
-  }
+  Future<void> _send(Future<void> Function() call) => sending(() async {
+    await call();
+    return true;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -452,13 +436,13 @@ class _CountedBySheetState extends State<CountedBySheet> {
     return TkFormSheet(
       title: 'Counted by',
       crumb: widget.name,
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy || _chosen == null || n == null || !changed
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy || _chosen == null || n == null || !changed
           ? null
           : () => _send(() => widget.auth.api.putCountedBy(id: widget.product, body: PutCountedByRequest(stockItemId: _chosen!, uses: n))),
       second: widget.by != null ? 'Count by none' : null,
       secondDanger: true,
-      onSecond: _busy ? null : () => _send(() => widget.auth.api.deleteCountedBy(id: widget.product)),
+      onSecond: busy ? null : () => _send(() => widget.auth.api.deleteCountedBy(id: widget.product)),
       children: [
         TkFormGroup(
           children: [
@@ -476,7 +460,7 @@ class _CountedBySheetState extends State<CountedBySheet> {
             ),
           ],
         ),
-        if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+        if (error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: error!, color: look.red, subLines: 3),
       ],
     );
   }
@@ -489,13 +473,13 @@ class _CountedBySheetState extends State<CountedBySheet> {
       crumb: widget.name,
       fit: true,
       secondUnder: true,
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy || _chosen == null || n == null || !changed
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy || _chosen == null || n == null || !changed
           ? null
           : () => _send(() => widget.auth.api.putCountedBy(id: widget.product, body: PutCountedByRequest(stockItemId: _chosen!, uses: n))),
       second: widget.by != null ? 'Count by none' : null,
       secondDanger: true,
-      onSecond: _busy ? null : () => _send(() => widget.auth.api.deleteCountedBy(id: widget.product)),
+      onSecond: busy ? null : () => _send(() => widget.auth.api.deleteCountedBy(id: widget.product)),
       children: [
         TkQuiet('What a sale of ${widget.name} lowers'),
         TkListRow(
@@ -524,7 +508,7 @@ class _CountedBySheetState extends State<CountedBySheet> {
             style: tkText(size: 15, color: n == null ? t.danger : t.muted),
           ),
         ),
-        if (_error != null) TkWrong(_error!),
+        if (error != null) TkWrong(error!),
       ],
     );
   }

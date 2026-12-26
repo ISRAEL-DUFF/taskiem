@@ -617,7 +617,7 @@ class _RenderWide extends RenderShiftedBox {
 /// came of it once that is known, so the page under it says so and reads
 /// again; what went wrong is a toast, the sheet being gone.
 Future<T?> showTkOpenSheet<T>(BuildContext context, WidgetBuilder builder) async {
-  final away = _Away();
+  final away = _Away(context);
   final out = await showTkSheet<T>(context, (_) => TkAppLook(child: TkOpen(child: _AwayOf(away: away, child: Builder(builder: builder)))));
   final going = away.going;
   if (out != null || going == null) return out;
@@ -632,6 +632,10 @@ Future<T?> showTkOpenSheet<T>(BuildContext context, WidgetBuilder builder) async
 
 /// What a sheet is sending, for when it is put away before it is done.
 class _Away {
+  _Away(this.page);
+
+  /// The page it was opened from, to say it on.
+  final BuildContext page;
   Future<Object?>? going;
 }
 
@@ -663,8 +667,9 @@ mixin TkSending<T extends StatefulWidget> on State<T> {
   }
 
   /// Does it and shuts the sheet with what [f] gave; what went wrong is said
-  /// in the sheet, which stays.
-  Future<void> sending(Future<Object?> Function() f) async {
+  /// in the sheet, which stays. [done] is said once it is done, on the page
+  /// under it if the sheet was put away meanwhile.
+  Future<void> sending(Future<Object?> Function() f, {String? done}) async {
     // A second press before the button shows it is busy sends nothing.
     if (busy) return;
     setState(() => (busy = true, error = null));
@@ -674,6 +679,10 @@ mixin TkSending<T extends StatefulWidget> on State<T> {
       final going = f();
       away?.going = going;
       final out = await going;
+      if (done != null) {
+        final page = mounted ? context : away?.page;
+        if (page != null && page.mounted) showTkToast(page, done);
+      }
       if (!mounted) return;
       if (route == null || route.isCurrent) {
         Navigator.of(context).pop(out);
