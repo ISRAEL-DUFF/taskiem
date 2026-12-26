@@ -305,6 +305,8 @@ class _PageScreenState extends State<PageScreen> {
   final _values = <String, String>{};
   final _search = TextEditingController();
   Timer? _typing;
+  // Each read's number: an answer to an older one (other filters) is let go.
+  int _asked = 0;
   // Rows read with More, by part; a board's further cards, by part and column.
   final _more = <String, PageBlock>{};
   final _laneMore = <String, PageLane>{};
@@ -420,6 +422,7 @@ class _PageScreenState extends State<PageScreen> {
     if ((ids.isEmpty && !all) || _gone) return;
     _liveBusy = true;
     _liveLast = DateTime.now();
+    final n = _asked;
     try {
       final r = await widget.auth.api.viewPage(name: widget.name, filters: filtersParam(_values));
       final again = <String, PageBlock>{};
@@ -432,13 +435,15 @@ class _PageScreenState extends State<PageScreen> {
         if (o == null) continue; // the page's first rows, as drawn
         again[id] = await widget.auth.api.getPageBlock(name: widget.name, block: id, order: o.column, desc: o.desc ? '1' : null, filters: filtersParam(_values));
       }
-      if (mounted) {
+      if (mounted && n == _asked) {
         setState(() {
           _page = r;
           _error = null;
           _more
             ..clear()
             ..addAll(again);
+          // A board named: its columns as drawn now, so no card is in two.
+          _laneMore.removeWhere((k, _) => all || ids.any((id) => k.startsWith('$id/')));
         });
       }
     } on Object {
@@ -462,9 +467,10 @@ class _PageScreenState extends State<PageScreen> {
   }
 
   Future<void> _load() async {
+    final n = ++_asked;
     try {
       final r = await widget.auth.api.viewPage(name: widget.name, filters: filtersParam(_values));
-      if (mounted) {
+      if (mounted && n == _asked) {
         setState(() {
           _page = r;
           _error = null;
@@ -472,12 +478,12 @@ class _PageScreenState extends State<PageScreen> {
           _laneMore.clear();
           _working();
         });
-        // A search a link set shows in the box.
+        // A search a link set shows in the box; one just emptied stays so.
         final q = _searchId;
-        if (q != null && _search.text.isEmpty && (_values[q] ?? '').isNotEmpty) _search.text = _values[q]!;
+        if (q != null && _search.text.isEmpty && _typing?.isActive != true && (_values[q] ?? '').isNotEmpty) _search.text = _values[q]!;
       }
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && n == _asked) setState(() => _error = e);
     }
   }
 
@@ -490,6 +496,7 @@ class _PageScreenState extends State<PageScreen> {
     final cursor = b.more;
     if (cursor is! String || _loadingMore != null) return;
     setState(() => _loadingMore = b.id);
+    final n = _asked;
     try {
       final o = b.order;
       final next = await widget.auth.api.getPageBlock(
@@ -504,7 +511,7 @@ class _PageScreenState extends State<PageScreen> {
       for (final g in next.groups ?? const <PageBlockGroupsItem>[]) {
         if (!groups.any((x) => x.key == g.key)) groups.add(g);
       }
-      if (mounted) {
+      if (mounted && n == _asked) {
         setState(() => _more[b.id] = PageBlock.fromJson({
               ...b.toJson(),
               'rows': [...?b.rows, ...?next.rows].map((r) => r.toJson()).toList(),
@@ -548,9 +555,10 @@ class _PageScreenState extends State<PageScreen> {
     }
     final desc = now?.column == picked ? !now!.desc : false;
     setState(() => _loadingMore = b.id);
+    final n = _asked;
     try {
       final next = await widget.auth.api.getPageBlock(name: widget.name, block: b.id, order: picked, desc: desc ? '1' : null, filters: filtersParam(_values));
-      if (mounted) setState(() => _more[b.id] = next);
+      if (mounted && n == _asked) setState(() => _more[b.id] = next);
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
@@ -714,10 +722,11 @@ class _PageScreenState extends State<PageScreen> {
     final cursor = lane.more;
     if (cursor is! String || _loadingMore != null) return;
     setState(() => _loadingMore = '${b.id}/${lane.value}');
+    final n = _asked;
     try {
       final next = await widget.auth.api.getPageBlock(name: widget.name, block: b.id, lane: lane.value, cursor: cursor, filters: filtersParam(_values));
       final got = (next.lanes ?? const <PageLane>[]).where((l) => l.value == lane.value).firstOrNull;
-      if (got != null && mounted) {
+      if (got != null && mounted && n == _asked) {
         setState(() => _laneMore['${b.id}/${lane.value}'] = PageLane(
               count: got.count,
               label: lane.label,

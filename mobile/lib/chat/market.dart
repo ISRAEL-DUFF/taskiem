@@ -38,6 +38,7 @@ import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/open.dart';
 import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/shop_art.dart' show shopArt;
 import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
@@ -45,7 +46,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'book_sheet.dart' show formatDuration;
 import 'chats.dart' show ChatsData;
-import 'discover.dart' show DiscoverProfileScreen, discoverBiz, discoverProblem, kmWords;
+import 'discover.dart' show DiscoverProfileScreen, discoverBiz, discoverMaxOffset, discoverProblem, kmWords;
 import 'door.dart' show BusinessFace, photoUrl;
 import 'explore.dart' show ExploreBizScreen, ExploreOpen, cardOffer;
 import 'find_look.dart';
@@ -413,6 +414,9 @@ class _MarketCategoryScreenState extends State<_MarketCategoryScreenOpen> {
   /// The businesses tab (a person's): Discover's search.
   List<DiscoverResult>? _businesses;
 
+  /// How many of them the server gave, the next page's offset.
+  int _got = 0;
+
   @override
   void initState() {
     super.initState();
@@ -458,20 +462,42 @@ class _MarketCategoryScreenState extends State<_MarketCategoryScreenOpen> {
     }
   }
 
+  DiscoverSearchRequest _businessAsk({int? offset}) => DiscoverSearchRequest(
+    q: _ask.q.isEmpty ? null : _ask.q,
+    area: _ask.area.isEmpty ? null : _ask.area,
+    categories: _ask.category == null ? null : [_ask.category!],
+    offset: offset,
+  );
+
   Future<void> _loadBusinesses(int n) async {
     final r = _page.reader;
     if (r is! PersonMarket) return;
     try {
-      final out = await r.api.discoverSearch(
-        body: DiscoverSearchRequest(
-          q: _ask.q.isEmpty ? null : _ask.q,
-          area: _ask.area.isEmpty ? null : _ask.area,
-          categories: _ask.category == null ? null : [_ask.category!],
-        ),
-      );
-      if (mounted && n == _asked) setState(() => _businesses = out.results);
+      final out = await r.api.discoverSearch(body: _businessAsk());
+      if (mounted && n == _asked) setState(() => (_businesses = out.results, _got = out.results.length, _more = out.more && _got <= discoverMaxOffset));
     } on Object catch (e) {
       if (mounted && n == _asked) setState(() => (_error = discoverProblem(e, 'search'), _businesses = const []));
+    }
+  }
+
+  Future<void> _nextBusinesses() async {
+    final have = _businesses, r = _page.reader;
+    if (have == null || r is! PersonMarket || _loadingMore) return;
+    final n = _asked;
+    setState(() => _loadingMore = true);
+    try {
+      final out = await r.api.discoverSearch(body: _businessAsk(offset: _got));
+      if (!mounted || n != _asked) return;
+      final seen = {for (final x in have) x.business};
+      setState(() {
+        _businesses = [...have, ...out.results.where((x) => !seen.contains(x.business))];
+        _got += out.results.length;
+        _more = out.more && _got <= discoverMaxOffset;
+      });
+    } on Object catch (e) {
+      if (mounted && n == _asked) showTkToast(context, discoverProblem(e, 'search'), error: true);
+    } finally {
+      if (mounted && n == _asked) setState(() => _loadingMore = false);
     }
   }
 
@@ -576,6 +602,12 @@ class _MarketCategoryScreenState extends State<_MarketCategoryScreenOpen> {
     );
   }
 
+  /// The next page, on a tap.
+  Widget _showMore(String words, VoidCallback go) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Center(child: TkTextButton(label: _loadingMore ? 'Loading…' : words, onTap: _loadingMore ? null : go)),
+  );
+
   /// Nothing found: honest words, and a way to look wider.
   Widget _empty() {
     final what = _tab == 'service' ? 'services' : 'products';
@@ -613,7 +645,7 @@ class _MarketCategoryScreenState extends State<_MarketCategoryScreenOpen> {
         body.add(FindEmpty(title: 'No businesses found', words: 'Only businesses that chose to be found are listed.'));
       } else if (reader is PersonMarket) {
         body.add(FindRows(items: [for (final x in r) discoverBiz(context, reader.auth, reader.onOpenChat, x)]));
-        body.add(const FindFoot());
+        body.add(_more ? _showMore('Show more businesses', _nextBusinesses) : const FindFoot());
       }
     } else if (items == null) {
       body.add(Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkSkeleton(rows: 4, label: _tab == 'service' ? 'Finding services…' : 'Finding products…')));
@@ -627,18 +659,7 @@ class _MarketCategoryScreenState extends State<_MarketCategoryScreenOpen> {
           tiles: [for (final e in items) marketTile(e, onTap: () => openMarketItem(context, _page.reader, e))],
         ),
       );
-      if (_more) {
-        body.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Center(
-              child: TkTextButton(label: _loadingMore ? 'Loading…' : 'Show more', onTap: _loadingMore ? null : _next),
-            ),
-          ),
-        );
-      } else {
-        body.add(const FindFoot());
-      }
+      body.add(_more ? _showMore('Show more', _next) : const FindFoot());
     }
     return FindPage(
       title: _title,
@@ -766,6 +787,9 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
   MarketItemScreen get _page => widget.page;
   DiscoverItemPage? _p;
   String? _error;
+
+  /// Taken out of their shop, rather than not read.
+  bool _gone = false;
   bool _busy = false;
 
   /// The size chosen (its id), a product's.
@@ -777,6 +801,10 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
   List<DateTime>? _times;
   DateTime? _time;
   bool _timesLoading = false;
+
+  /// The day whose times did not come, to ask for it again.
+  ({String? day, DateTime? first})? _timesLost;
+  int _timesAsked = 0;
   final _bookKey = RequestKey(prefix: 'book');
 
   /// Our link with the business, as changed here (Connect).
@@ -802,17 +830,23 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
       });
       if (_service && p.item.open) unawaited(_loadTimes(null, first: p.item.nextFree));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e is ApiError && e.status == 404 ? (e.message.isEmpty ? 'This item is not in their shop any more.' : e.message) : sayFailure(e));
+      if (!mounted) return;
+      setState(() {
+        _gone = e is ApiError && e.status == 404;
+        _error = _gone ? ((e as ApiError).message.isEmpty ? 'This item is not in their shop any more.' : e.message) : sayFailure(e);
+      });
     }
   }
 
   /// The free days and one day's times; at first, the next free time
   /// chosen.
   Future<void> _loadTimes(String? day, {DateTime? first}) async {
-    setState(() => (_timesLoading = true, _times = null));
+    final n = ++_timesAsked;
+    setState(() => (_timesLoading = true, _times = null, _timesLost = null));
     try {
       final r = await _page.reader.times(_page.business, _page.item, day);
-      if (!mounted) return;
+      // Another day chosen meanwhile: these are not its.
+      if (!mounted || n != _timesAsked) return;
       setState(() {
         _freeDays = r.days;
         _day = r.day ?? day ?? (r.times.isEmpty ? null : _dayKey(_lagos(r.times.first)));
@@ -825,7 +859,7 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
         _timesLoading = false;
       });
     } on Object {
-      if (mounted) setState(() => (_timesLoading = false, _times = const []));
+      if (mounted && n == _timesAsked) setState(() => (_timesLoading = false, _timesLost = (day: day, first: first)));
     }
   }
 
@@ -990,7 +1024,8 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
         ],
       ),
       if (p == null && _error == null) const Padding(padding: EdgeInsets.all(16), child: TkSkeleton(rows: 3, label: 'Loading…')),
-      if (_error != null) FindEmpty(title: 'Not here any more', words: _error!),
+      if (_error != null)
+        if (_gone) FindEmpty(title: 'Not here any more', words: _error!) else TkNotLoaded('This did not load', why: _error!, onTry: _load),
       if (p != null) ...(_service ? _serviceBody(context, p) : _productBody(context, p)),
     ];
     final foot = p == null ? null : _foot(context, p);
@@ -1251,6 +1286,19 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
           padding: EdgeInsets.symmetric(horizontal: _side),
           child: _timesLoading
               ? Semantics(liveRegion: true, child: Text('Finding free times…', style: tkHint(t)))
+              : _timesLost != null
+              ? Semantics(
+                  liveRegion: true,
+                  container: true,
+                  explicitChildNodes: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('The free times did not load.', style: tkHint(t)),
+                      TkWordsLine(TkInWords(label: 'Try again', size: 15, flush: true, onTap: () => unawaited(_loadTimes(_timesLost!.day, first: _timesLost!.first)))),
+                    ],
+                  ),
+                )
               : times == null || times.isEmpty
               ? Text(_freeDays.isEmpty ? 'No free times right now. Ask them in the chat.' : 'No free times on this day.', style: tkHint(t))
               : TkChoiceChips<String>(

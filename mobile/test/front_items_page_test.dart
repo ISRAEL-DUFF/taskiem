@@ -174,6 +174,7 @@ void main() {
     await settle(t);
     expect(sent.single, 'PATCH /v1/storefront/fronts/F2 {"settings":{"notes":true}}');
     sent.clear();
+    expect(t.getSemantics(find.bySemanticsLabel('Show Pepper soup on the page')).label, 'Show Pepper soup on the page', reason: 'the switch apart from its row, for a screen reader');
     await t.tap(find.bySemanticsLabel('Show Pepper soup on the page'));
     await settle(t);
     expect(sent.single, 'PATCH /v1/storefront/fronts/F2/items/3 {"available":true}');

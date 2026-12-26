@@ -82,7 +82,7 @@ void main() {
     expect(importError(['Town'], cols, const {'Town': ''}), 'The file has none of the table’s columns.');
   });
 
-  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Map<String, dynamic>? table, int count = 2, bool none = false, bool Function()? secondGone}) async {
+  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Map<String, dynamic>? table, int count = 2, bool none = false, bool Function()? secondGone, http.Response Function()? shop, bool Function()? rowsFail}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 1400);
     t.view.devicePixelRatio = 1;
@@ -94,7 +94,7 @@ void main() {
       f.auth(
         also: (req) async {
           final p = req.url.path;
-          if (p == '/v1/storefront') return ok({'catalogue_table': 'other'});
+          if (p == '/v1/storefront') return shop?.call() ?? ok({'catalogue_table': 'other'});
           if (p == '/v1/tables' && req.method == 'GET') {
             return ok({
               'tables': [table ?? _table],
@@ -102,6 +102,7 @@ void main() {
           }
           if (p.endsWith('/rows/query')) {
             sent.add('QUERY ${req.body}');
+            if (rowsFail?.call() ?? false) return ok({'error': 'Not now'}, 500);
             if (none) return ok({'rows': <Object>[], 'count': 0});
             final b = jsonDecode(req.body) as Map;
             final second = b['cursor'] == 'c2';
@@ -189,6 +190,48 @@ void main() {
     expect(find.text('Ada Obi'), findsOneWidget);
     expect(find.text('1–2 of 3'), findsOneWidget);
   });
+
+  testWidgets('the next page does not come: the page shown keeps its place, and Next asks for it again', (t) async {
+    var fail = false;
+    final sent = await open(t, (c) => TkSheet(title: 'Customers', body: TableTool(auth: c.auth, table: _table, onSaved: (_) {})), rowsFail: () => fail);
+    fail = true;
+    await t.tap(find.bySemanticsLabel('Next page'));
+    await settle(t);
+    expect(find.text('Ada Obi'), findsOneWidget);
+    expect(find.text('1–2 of 3'), findsOneWidget);
+    fail = false;
+    await t.tap(find.bySemanticsLabel('Next page'));
+    await settle(t);
+    expect(sent.last, 'QUERY {"limit":25,"count":"exact","cursor":"c2"}');
+    expect(find.text('26–26 of 3'), findsOneWidget);
+  });
+
+  for (final known in [false, true]) {
+    testWidgets('a price ${known ? 'in a table that is not the shop’s: in naira' : 'while the shop’s unit is not known: the number as kept, no ₦'}', (t) async {
+      final goods = {
+        'id': 'TB1',
+        'name': 'goods',
+        'title': 'Goods',
+        'columns': [
+          {'name': 'name', 'title': 'Name', 'type': 'text'},
+          {'name': 'price', 'title': 'Price', 'type': 'integer'},
+        ],
+      };
+      final sent = await open(
+        t,
+        (c) => TablePage(auth: c.auth, table: goods),
+        table: goods,
+        shop: known ? null : () => http.Response('{"error":"Not yours"}', 403, headers: {'content-type': 'application/json'}),
+      );
+      await t.tap(find.bySemanticsLabel('Add a row'));
+      await settle(t);
+      expect(find.text('₦'), known ? findsOneWidget : findsNothing);
+      await t.enterText(find.byType(EditableText).last, '5000');
+      await t.tap(find.bySemanticsLabel('Add the row'));
+      await settle(t);
+      expect(sent.where((x) => x.startsWith('POST')).single, 'POST /v1/tables/TB1/rows {"row":{"price":5000}}');
+    });
+  }
 
   testWidgets('a row changed: only what changed; a row added', (t) async {
     final lines = <String?>[];

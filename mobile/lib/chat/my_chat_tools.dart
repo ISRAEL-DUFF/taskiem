@@ -339,7 +339,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
       bareFooter: true,
       footer: s == null || !s.open || _bag.isEmpty
           ? null
-          : TkCta(label: _busy ? 'Placing…' : 'Place order · ${naira(_subtotal + _fee)}', onTap: _busy || _fulfilment.isEmpty ? null : _place),
+          : TkCta(label: _busy ? 'Placing…' : 'Place order · ${naira(_subtotal + _fee)}', onTap: _busy || _noWay(s) ? null : _place),
       body: s == null
           ? ListView(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -401,6 +401,10 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
     );
     if (v != null && mounted) setState(() => (_zone = v, _error = null));
   }
+
+  /// They offer pickup or delivery, and neither is chosen. One that offers
+  /// neither says in the chat how it is had: its order still goes.
+  bool _noWay(MyChatShopResponse s) => _fulfilment.isEmpty && (s.pickup || s.delivery);
 
   Widget _checkoutBody(MyChatShopResponse s) {
     final th = _lines;

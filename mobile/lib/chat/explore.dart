@@ -23,10 +23,10 @@ import '../app/store.dart' show LocalStore, keepMediaBytes, keptMedia;
 import '../kit/filters.dart';
 import '../kit/kit.dart';
 import '../kit/forms.dart' show TkSwitch;
-import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkSection, tkPush;
+import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkSection, TkSkeleton, tkPush;
 import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine;
 import '../kit/open_money.dart' show TkGoes, showTkOpenSheet, tkOnLine;
-import '../kit/open_settings.dart' show TkMiddleWords;
+import '../kit/open_settings.dart' show TkMiddleWords, TkNotLoaded;
 import '../kit/modal.dart';
 import '../kit/motion.dart' show tkStill;
 import '../kit/paper_sheet.dart' show TkPaperSheet, TkPaperStrip;
@@ -588,23 +588,28 @@ class _ExploreState extends State<_Explore> {
   void _typing() {
     if (_q.text == _was) return;
     _was = _q.text;
-    setState(() {});
+    setState(() => _error = null);
     _soon?.cancel();
-    final q = _typed;
+    if (_typed.isEmpty) return;
+    _soon = Timer(const Duration(milliseconds: 250), _search);
+  }
+
+  /// Searches for the words typed; an answer to words typed before them, or
+  /// for another place, is let go.
+  Future<void> _search() async {
+    final q = _typed, where = _where;
     if (q.isEmpty) return;
-    _soon = Timer(const Duration(milliseconds: 250), () {
-      final where = _where;
-      d.api.explore(q: q, area: _areaAsked, anywhere: _anywhereAsked).then((r) {
-        if (mounted && where == _where) {
-          setState(() {
-            _found = (q: q, r: r);
-            _error = null;
-          });
-        }
-      }, onError: (Object e) {
-        if (mounted) setState(() => _error = _say(e));
-      });
-    });
+    try {
+      final r = await d.api.explore(q: q, area: _areaAsked, anywhere: _anywhereAsked);
+      if (mounted && where == _where && q == _typed) {
+        setState(() {
+          _found = (q: q, r: r);
+          _error = null;
+        });
+      }
+    } on Object catch (e) {
+      if (mounted && where == _where && q == _typed) setState(() => _error = _say(e));
+    }
   }
 
   Future<void> _run(Future<String> Function() f) async {
@@ -837,7 +842,8 @@ class _ExploreState extends State<_Explore> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([d, _pictures]), builder: (context, _) => _page(context));
 
-  /// Read again (pulled down): the start page as it is now.
+  /// Read again (pulled down): the start page as it is now, and the search
+  /// typed over it.
   Future<void> _reload() async {
     _loadMarket();
     try {
@@ -853,6 +859,7 @@ class _ExploreState extends State<_Explore> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = _say(e));
     }
+    if (mounted) await _search();
   }
 
   /// Lets other businesses find us, then asks what we sell.
@@ -983,6 +990,8 @@ class _ExploreState extends State<_Explore> {
     final s = _start;
     final trusted = {for (final c in s?.trustedCards ?? const <ExploreCard>[]) c.business};
     final start = typed.isEmpty && _cats.isEmpty && s != null;
+    // A search that did not go says so in the results' place.
+    final lost = typed.isNotEmpty && results == null && _error != null;
     final body = <Widget>[
       if (start) ..._marketRows(context),
       // A search: how many it found and Filters over them, below.
@@ -994,11 +1003,13 @@ class _ExploreState extends State<_Explore> {
           onFilters: s.categoryList.isEmpty ? null : _openFilters,
           onClear: _cats.isEmpty ? null : _clear,
         ),
-      if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: TkErrorBox(_error!)),
+      if (_error != null && !lost) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: TkErrorBox(_error!)),
     ];
     if (typed.isNotEmpty) {
-      if (results == null) {
-        body.add(Semantics(label: 'Searching businesses…', child: const SizedBox(height: 120)));
+      if (lost) {
+        body.add(TkNotLoaded('The search did not go', why: _error!, onTry: _search));
+      } else if (results == null) {
+        body.add(const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: TkSkeleton(rows: 4, label: 'Searching businesses…')));
       } else if (results.blind != null) {
         final b = results.blind!;
         final sent = _blindSent == typed;

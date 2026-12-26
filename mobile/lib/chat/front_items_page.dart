@@ -387,6 +387,8 @@ class _FrontItemsPageState extends State<_FrontItemsPageOpen> {
                   chevron: false,
                   semanticsLabel: '${_str(it['name'])}${frontItemLine(it).isEmpty ? '' : ', ${frontItemLine(it)}'}. Change it',
                   onTap: () => unawaited(_open(it)),
+                  // The switch is heard and pressed on its own.
+                  merge: _takes['available'] != true,
                   trailing: _takes['available'] == true
                       ? TkSwitch(
                           label: 'Show ${_str(it['name'])} on the page',

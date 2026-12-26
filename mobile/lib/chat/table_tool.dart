@@ -317,7 +317,9 @@ class _TableRowsState extends State<TableRows> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  /// Reads the page at [_cursors]; when it does not come the rows shown stay,
+  /// so the page they are ([back], for Next and Previous) does too.
+  Future<void> _load({List<String>? back}) async {
     final asked = ++_asked;
     setState(() => _loading = true);
     final filter = searchFilter(_q, _in.isNotEmpty ? [_in] : _textCols);
@@ -346,7 +348,7 @@ class _TableRowsState extends State<TableRows> {
         _loading = false;
       });
     } on Object catch (e) {
-      if (mounted && asked == _asked) setState(() => (_error = errorWords(e), _loading = false));
+      if (mounted && asked == _asked) setState(() => (_error = errorWords(e), _loading = false, _cursors = back ?? _cursors));
     }
   }
 
@@ -480,13 +482,15 @@ class _TableRowsState extends State<TableRows> {
   }
 
   void _before() {
-    setState(() => _cursors = _cursors.sublist(0, _cursors.length - 1));
-    _load();
+    final back = _cursors;
+    setState(() => _cursors = back.sublist(0, back.length - 1));
+    _load(back: back);
   }
 
   void _after() {
-    setState(() => _cursors = [..._cursors, _page!.next!]);
-    _load();
+    final back = _cursors;
+    setState(() => _cursors = [...back, _page!.next!]);
+    _load(back: back);
   }
 
   /// The rows on the table's own page.
@@ -700,7 +704,15 @@ class _RowSheetState extends State<_RowSheet> with TkSending {
 
   String get _title => _str(widget.table['title']).isNotEmpty ? _str(widget.table['title']) : _str(widget.table['name']);
   String get _base => '/v1/tables/${Uri.encodeComponent(_str(widget.table['id']))}/rows';
-  String _view(Map<String, dynamic> c) => columnView(c, widget.shop);
+
+  /// How a column is drawn. A price or a cost while it is not known whether
+  /// this is the shop's products (they may be kept in kobo) is the number as
+  /// it is kept, never a guess at naira.
+  String _view(Map<String, dynamic> c) {
+    final view = columnView(c, widget.shop);
+    return widget.shop == null && view == 'money:naira' && RegExp(r'^(price|cost)$', caseSensitive: false).hasMatch(_str(c['name'])) ? 'number' : view;
+  }
+
   String _named(Map<String, dynamic> c) => _str(c['title']).isEmpty ? _str(c['name']) : _str(c['title']);
 
   /// A value as its box holds it: kobo as naira.
@@ -842,12 +854,12 @@ class _RowSheetState extends State<_RowSheet> with TkSending {
 }
 
 /// The shop's own columns (price, cost, their unit, photo), when [table]
-/// is its products table.
+/// is its products table; empty when it is not, null when that is not known.
 Future<Map<String, dynamic>?> _shopColumns(Auth auth, Map<String, dynamic> table) async {
   try {
     final sf = (await auth.transport.send('GET', '/v1/storefront') as Map).cast<String, dynamic>();
-    if (sf['catalogue_table'] != table['id']) return null;
-    return (sf['catalogue_columns'] as Map?)?.cast<String, dynamic>();
+    if (sf['catalogue_table'] != table['id']) return const {};
+    return (sf['catalogue_columns'] as Map?)?.cast<String, dynamic>() ?? const {};
   } on Object {
     return null;
   }
@@ -1079,7 +1091,9 @@ class _TablePageState extends State<TablePage> {
   }
 
   Future<void> _open(Map<String, dynamic>? row) async {
-    final changed = await showTkOpenSheet<bool>(context, (_) => _RowSheet(auth: widget.auth, table: widget.table, row: row, shop: _shop));
+    // As it is known now: its boxes keep one unit while it is open.
+    final shop = _shop;
+    final changed = await showTkOpenSheet<bool>(context, (_) => _RowSheet(auth: widget.auth, table: widget.table, row: row, shop: shop));
     if (changed == true && mounted) setState(() => _reads++);
   }
 

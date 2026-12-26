@@ -47,6 +47,17 @@ class SignatureStrokes extends ChangeNotifier {
 
   bool get isEmpty => strokes.every((s) => s.isEmpty);
 
+  /// Enough drawn to be a signature, not a finger that touched the pad.
+  bool get signed {
+    var drawn = 0.0;
+    for (final s in strokes) {
+      for (var i = 1; i < s.length; i++) {
+        drawn += (s[i] - s[i - 1]).distance;
+      }
+    }
+    return drawn >= 24;
+  }
+
   void start(Offset p) {
     strokes.add([p]);
     notifyListeners();
@@ -187,7 +198,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
     super.dispose();
   }
 
-  bool get _ready => !_strokes.isEmpty && (!widget.askName || _name.text.trim().isNotEmpty);
+  bool get _ready => _strokes.signed && (!widget.askName || _name.text.trim().isNotEmpty);
 
   Future<void> _use() async {
     final box = _pad.currentContext?.findRenderObject() as RenderBox?;

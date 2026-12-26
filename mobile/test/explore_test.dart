@@ -2,6 +2,7 @@
 // Requested and Withdraw), an ask answered from its card, a linked
 // business messaged, a phone number offered a request, and nothing found.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -203,6 +204,62 @@ void main() {
       await t.widget<ChatsScreen>(find.byType(ChatsScreen, skipOffstage: false)).data.load();
       await _settle(t);
       expect(await seen(), isTrue);
+    });
+
+    http.Response found(String q) => _answer({
+      'results': [
+        {'business': q, 'name': 'Found $q', 'logo': false, 'photos': 0, 'captions': <Object>[], 'state': 'none', 'v': '1'},
+      ],
+      'near': <Object>[],
+      'near_more': false,
+      'fresh': <Object>[],
+      'more': false,
+      'delivery': <Object>[],
+      'delivery_more': false,
+    });
+
+    testWidgets('an answer to words typed before is let go', (t) async {
+      final gate = Completer<void>();
+      await open(
+        t,
+        also: (req) async {
+          final q = req.url.queryParameters['q'];
+          if (req.url.path != '/v1/explore' || q == null) return null;
+          if (q == 'ri') await gate.future;
+          return found(q);
+        },
+      );
+      for (final q in ['ri', 'rice']) {
+        await t.enterText(find.byType(EditableText), q);
+        await t.pump(const Duration(milliseconds: 300));
+        await _settle(t);
+      }
+      expect(find.text('Found rice'), findsOneWidget);
+      gate.complete();
+      await _settle(t);
+      expect(find.text('Found rice'), findsOneWidget);
+    });
+
+    testWidgets('a search that does not go says so, and is tried again', (t) async {
+      var up = false;
+      await open(
+        t,
+        also: (req) async {
+          final q = req.url.queryParameters['q'];
+          if (req.url.path != '/v1/explore' || q == null) return null;
+          if (!up) throw http.ClientException('no connection');
+          return found(q);
+        },
+      );
+      await t.enterText(find.byType(EditableText), 'rice');
+      await t.pump(const Duration(milliseconds: 300));
+      await _settle(t);
+      expect(find.text('The search did not go'), findsOneWidget);
+      up = true;
+      await t.tap(find.text('Try again'));
+      await _settle(t);
+      expect(find.text('Found rice'), findsOneWidget);
+      expect(find.text('The search did not go'), findsNothing);
     });
 
     testWidgets('searched: a linked business messaged, in Explore\'s place', (t) async {
