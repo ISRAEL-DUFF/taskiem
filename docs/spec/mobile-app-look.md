@@ -1230,7 +1230,12 @@ businesses with several"). `chat/order_places.dart`:
   the name 17 medium, the line 15 grey, the time and the unread count in
   one green (`unreadGreen`, lime in the dark), what needs you in the same
   green (no orange); **Asks to link** one row (the hand, who asks, how
-  many) opening its own page with Accept, Decline and ⋯; section names as
+  many) opening its own page (since 26 December: each business's face and
+  whole name, what they are to you, when they asked, Accept with Decline in
+  words and ⋯ at the end; what accepting means, or who answers, said once
+  under them); **Waiting for an answer** and **Businesses on Taskiem** (a
+  search) are the same rows (`LinkSection`), their state in quiet grey words,
+  Request link and Send request in green ones; section names as
   small grey labels ("Customers · 1 waiting"); the chips' edge 16 from the
   screen's, under the search box's (`chatChipsPadding`).
 - **Chats on You** (11 December 2026, the founder's drawing: "the customer

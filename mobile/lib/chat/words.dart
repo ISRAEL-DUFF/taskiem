@@ -46,6 +46,12 @@ String whenWords(DateTime d, DateTime now) {
   return '${dayWords(d, now)}, ${_pad(l.hour)}:${_pad(l.minute)}';
 }
 
+/// [whenWords] inside a sentence: "Asked today, 09:41".
+String whenInWords(DateTime d, DateTime now) {
+  final w = whenWords(d, now);
+  return RegExp(r'^(Today|Tomorrow|Yesterday)\b').hasMatch(w) ? w[0].toLowerCase() + w.substring(1) : w;
+}
+
 /// linkchat.ts clock: a message's time, 09:41.
 String clock(DateTime d) {
   final l = d.toLocal();

@@ -2,6 +2,7 @@
 // asked first), the Starred chip's messages, one opened at itself in its
 // conversation, and that conversation back at its newest from there.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -28,6 +29,14 @@ Future<void> _settle(WidgetTester t) async {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
     await t.pump();
   }
+}
+
+/// Someone who may see the requests to link, not answer them.
+class _Staff extends ChatsData {
+  _Staff(super.auth, {super.now});
+
+  @override
+  bool get manage => false;
 }
 
 void main() {
@@ -102,6 +111,126 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  // Three ask, with every pair of roles; one long name, whole.
+  Map<String, dynamic> asking(Fixture f, {bool waiting = false}) {
+    final links = f.json('/v1/links');
+    final all = (links['links'] as List).cast<Map<String, dynamic>>();
+    final k = all.firstWhere((l) => l['state'] == 'asked_us');
+    Map<String, dynamic> one(String id, String name, String role, String at) => {...k, 'id': id, 'business': 'b$id', 'name': name, 'role': role, 'requested_at': at, 'slug': null};
+    links['links'] = [
+      for (final l in all)
+        if (l['state'] != 'asked_us' && l['state'] != 'requested') l,
+      if (waiting)
+        {...one('w1', 'Lagos Grains Depot', 'supplier', '2026-11-10T08:00:00Z'), 'asked_by_us': true, 'state': 'requested'}
+      else ...[
+        {...k, 'requested_at': '2026-11-11T09:10:00Z'},
+        one('q2', 'Iya Basira Foods', 'customer', '2026-11-10T15:40:00Z'),
+        one('q3', 'Sunrise Packaging and Printing Ltd', 'both', '2026-11-07T11:00:00Z'),
+      ],
+    ];
+    if (waiting) {
+      links['sent'] = [
+        {'id': 's1', 'kind': 'phone', 'shown': '+234 803 555 0101', 'state': 'sent', 'role': 'supplier', 'created_at': '2026-11-09T08:00:00Z', 'expires_at': '2026-12-09T08:00:00Z'},
+      ];
+    }
+    return links;
+  }
+
+  testWidgets('Asks to link: who, what they are to you and when; one answered leaves, the others stay', (t) async {
+    final links = asking(Fixture('chats-starred'));
+    Completer<void>? held;
+    final asked = await list(
+      t,
+      also: (req) async {
+        if (req.method == 'POST' && held != null) await held.future;
+        if (req.url.path != '/v1/links') return null;
+        return http.Response.bytes(utf8.encode(jsonEncode(links)), 200, headers: {'content-type': 'application/json'});
+      },
+    );
+    await t.tap(find.bySemanticsLabel(RegExp('^Asks to link: ')));
+    await t.pumpAndSettle();
+    expect(find.text('They supply you\nAsked today, 09:10'), findsOneWidget);
+    expect(find.text('They buy from you\nAsked yesterday, 15:40'), findsOneWidget);
+    expect(find.text('Sunrise Packaging and Printing Ltd'), findsOneWidget);
+    expect(find.text('Asks to link'), findsOneWidget, reason: 'the page says it, not each row');
+    await looks(t, 'asks-to-link');
+    // While one is answered a second press sends nothing more.
+    held = Completer<void>();
+    await t.tap(find.bySemanticsLabel('Decline Iya Basira Foods'));
+    await t.pump(const Duration(milliseconds: 200));
+    await t.tap(find.bySemanticsLabel('Accept Sunrise Packaging and Printing Ltd'), warnIfMissed: false);
+    await t.pump(const Duration(milliseconds: 200));
+    (links['links'] as List).removeWhere((l) => (l as Map)['id'] == 'q2');
+    held.complete();
+    await _settle(t);
+    await t.pumpAndSettle();
+    expect(asked, ['POST /v1/links/q2/decline']);
+    expect(find.text('Iya Basira Foods'), findsNothing);
+    expect(find.text('Sunrise Packaging and Printing Ltd'), findsOneWidget);
+    expect(find.text('Declined. They are not told.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Asks to link, for staff: seen, and who answers said once', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final f = Fixture('chats-starred');
+    final links = asking(f);
+    final data = _Staff(
+      f.auth(also: (req) async => req.url.path != '/v1/links' ? null : http.Response.bytes(utf8.encode(jsonEncode(links)), 200, headers: {'content-type': 'application/json'})),
+      now: () => f.at,
+    );
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatsScreen(data: data)));
+    await _settle(t);
+    await t.tap(find.bySemanticsLabel(RegExp('^Asks to link: ')));
+    await t.pumpAndSettle();
+    expect(find.text('An owner or admin answers these.'), findsOneWidget);
+    expect(find.text('Accept'), findsNothing);
+    expect(find.text('Decline'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^More for')), findsNothing);
+    await looks(t, 'asks-to-link-staff');
+  });
+
+  testWidgets('Waiting for an answer: the businesses asked, as the chats’ rows', (t) async {
+    final links = asking(Fixture('chats-starred'), waiting: true);
+    await list(
+      t,
+      also: (req) async => req.url.path != '/v1/links' ? null : http.Response.bytes(utf8.encode(jsonEncode(links)), 200, headers: {'content-type': 'application/json'}),
+    );
+    await t.dragUntilVisible(find.text('Waiting for an answer'), find.byType(Scrollable).first, const Offset(0, -300));
+    await t.drag(find.byType(Scrollable).first, const Offset(0, -900));
+    await t.pumpAndSettle();
+    expect(find.text('Lagos Grains Depot'), findsOneWidget);
+    expect(find.text('Asked'), findsOneWidget);
+    expect(find.text('Asked yesterday, 08:00'), findsOneWidget);
+    expect(find.text('+234 803 555 0101'), findsOneWidget);
+    expect(find.text('Request sent'), findsOneWidget);
+    expect(find.text('Sent Mon 9 Nov, 08:00'), findsOneWidget);
+    await looks(t, 'chats-waiting');
+  });
+
+  testWidgets('search: a phone number gets a request; nothing found is said in a line', (t) async {
+    Map<String, Object> found = {'results': <Object>[], 'blind': {'kind': 'phone', 'shown': '+234 803 555 0101'}};
+    await list(
+      t,
+      fixture: 'chats-search',
+      also: (req) async => req.url.path != '/v1/links/search' ? null : http.Response.bytes(utf8.encode(jsonEncode(found)), 200, headers: {'content-type': 'application/json'}),
+    );
+    await t.enterText(find.byType(EditableText), '08035550101');
+    await t.pump(const Duration(milliseconds: 200));
+    await _settle(t);
+    expect(find.text('Send a link request to +234 803 555 0101'), findsOneWidget);
+    expect(find.text('Send request'), findsOneWidget);
+    await looks(t, 'chats-search-phone');
+    found = {'results': <Object>[]};
+    await t.enterText(find.byType(EditableText), 'zzyx');
+    await t.pump(const Duration(milliseconds: 200));
+    await _settle(t);
+    expect(find.text('No business found for “zzyx”. Only businesses that chose to be found are listed.'), findsOneWidget);
+    await looks(t, 'chats-search-none');
+  });
+
   testWidgets('Starred: the messages, each opened at itself', (t) async {
     (LinkConversation, String)? opened;
     final asked = await list(t, onOpenAt: (c, m) => opened = (c, m));
@@ -139,6 +268,7 @@ void main() {
     await t.enterText(find.byType(EditableText), 'rice');
     await t.pump(const Duration(milliseconds: 200));
     await _settle(t);
+    await looks(t, 'chats-search-found');
     await t.tap(find.bySemanticsLabel('Request link with Lagos Grains Depot'));
     await t.pumpAndSettle();
     expect(find.text('Ask Lagos Grains Depot to link'), findsOneWidget);

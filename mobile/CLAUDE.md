@@ -86,10 +86,10 @@ and booking from a chat, a business's page in Explore, Leaks, Cash and expenses,
 the statement, Fees, matching, the Orders list and its sheets, and the sheets
 opened from a chat), and since 26 December the small pop-ups (message info,
 forwarding, blocking, asking to link, confirming a change, downloads, a page's
-help, sorting, choosing a rider, the order card's choices, a business not linked).
+help, sorting, choosing a rider, the order card's choices, a business not linked),
+and Asks to link with the other rows of businesses not linked yet (`LinkSection`).
 Still on `showTkModal` (`kit/modal.dart`): Linked businesses, How orders are
-offered, and a delivery that needs its photo. Not moved over yet: the Asks to link
-page. **So a new page or sheet is built in it.** What stays as it
+offered, and a delivery that needs its photo (all left as they are on purpose). **So a new page or sheet is built in it.** What stays as it
 was, on purpose: what is drawn inside a conversation (its cards,
 the Tools tray, the tables tool in it), Linked businesses
 (`links_screen.dart`), the deliveries pages (`deliveries_tab.dart`), a shop with

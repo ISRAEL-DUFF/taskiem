@@ -41,12 +41,9 @@ import 'approve.dart' show TkTextBox;
 import 'deal.dart' show dealKobo;
 import 'pay_sheet.dart' show PayBankPage, openPay;
 import 'pin_pad.dart';
-import 'words.dart' show naira, whenWords;
+import 'words.dart' show naira, whenInWords;
 
 bool _isOwner(Auth auth) => (auth.me?.roles as List?)?.contains('owner') ?? false;
-
-/// "Today, 15:30" inside a sentence: "today, 15:30".
-String _inSentence(String w) => RegExp(r'^(Today|Tomorrow|Yesterday)\b').hasMatch(w) ? w[0].toLowerCase() + w.substring(1) : w;
 
 /// Words of the page itself, in line with its fields.
 Widget _said(String words, Color color) => Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(words, style: tkText(size: 15, lineHeight: 1.42, color: color)));
@@ -279,7 +276,7 @@ class _WithdrawPageState extends State<_WithdrawPage> {
             child: TkCallout(
               leading: TkSquare('b-clock', color: look.orange),
               title: 'Your bank account changed',
-              sub: 'Withdrawals reach it from ${_inSentence(whenWords(until, _page.you!.now()))}.',
+              sub: 'Withdrawals reach it from ${whenInWords(until, _page.you!.now())}.',
               color: look.orange,
               subLines: 3,
             ),
