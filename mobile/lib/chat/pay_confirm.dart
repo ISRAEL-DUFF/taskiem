@@ -536,7 +536,7 @@ class PayConfirm extends ChangeNotifier {
     final now = await _read();
     // Not answered in time, it may still be on its way there: "not gone"
     // is believed only once it has stayed so for a while.
-    var waits = e is Offline && e.slow ? 4 : 0;
+    var waits = e is Offline && e.slow || e is ApiError && e.status == 504 ? 4 : 0;
     if (now != null && (_went(now) || waits == 0)) return _known(now, e);
     errorTitle = 'Not known yet';
     error = payNotKnown;
