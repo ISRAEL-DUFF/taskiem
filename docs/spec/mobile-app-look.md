@@ -594,39 +594,28 @@ no pill over them.
 as WhatsApp's attach, coloured (below). The arc stays the microphone's and
 the Orders tab's +.
 
-- **Attach, in a chat: a sheet, as WhatsApp's** (11 December 2026, the
-  founder: "implement WhatsApp style for the attach on chat"; the arc of 9
-  December is gone; drawn and approved in the attach-sheet demo, with
-  coloured icons chosen over grey). The paperclip in the message box
-  (`Composer`; every chat that uses it: the Taskiem chat, people, groups, a
-  customer's chat with a business on You, linked businesses) opens a sheet
-  from the bottom over the dimmed chat (`showTkGridSheet`, on `TkSheet`
-  with no head, as tall as its buttons): the grab bar, **no title**, round
-  buttons **four to a row**, their words under them. As drawn: 56 px
-  rounds, words 12.5 medium 8 under them, rows 18 apart and columns 6,
-  the sheet's corners 26, inside 10 over the grab bar, 14 from the sides,
-  22 from the bottom (and the phone's own inset). The buttons rise and fade
-  in, 25 ms after one another, as the sheet comes up; with less motion,
-  there at once. In order: **Photo** (`b-image`), **Camera** (`b-camera`),
-  **Document** (`b-file`, only where the chat takes documents,
+- **Attach, in a chat: a tray, as the Tools tray** (26 December 2026, the
+  founder's choice of three drawings; the sheet over a dimmed chat of 11
+  December is gone). The paperclip in the message box (`Composer`; every
+  chat that uses it) opens `AttachTray` (`chat/attach_tray.dart`) under the
+  box, where the keyboard sits: the box moves up, the chat stays in view and
+  in use. White squares **four to a row**, as the tools', their words under
+  them, **no title**. In order: **Photo** (`b-image`), **Camera**
+  (`b-camera`), **Document** (`b-file`, only where the chat takes documents,
   `FileRules.documents`: not the Taskiem chat), then the chat's own
-  (`Composer(attachMore:)`, below). No photos in the sheet: Photo still
-  opens the phone's own picker, photos only. A tap on a button closes the
-  sheet, then does what it did (`_attach`); the caption, the file waiting,
-  its errors and the camera beside the clip are as before. Swiped down, a
-  tap on the dim or back closes it. **The keyboard closes first** when it
-  is up, and does not come back when the sheet closes. To a screen reader
-  the clip stays "Attach", expanded while the sheet is open; the sheet is
-  named "Attach"; each button is one, 48 px at least. With large text the
-  words grow and wrap, a word never split: fewer to a row where a word
-  would not fit (three, or two at twice the text).
+  (`Composer(attachMore:)`, below). Photo opens the phone's own picker. A
+  tap on one puts the tray away, then does it. The clip again, a press on
+  the chat, a pull down or back puts it away; a press in the box brings the
+  keyboard in its place, and the tools button the Tools tray, the box not
+  dipping between them. The tiles rise in a wave from the top left; with
+  less motion, there at once. To a screen reader the clip is "Attach",
+  expanded while the tray is open; the tray "Things to attach".
   - **Coloured icons**: each kind of button its own colour, the same in
-    every chat: the icon in it on a soft round of it (14% in light, 24% in
-    dark, the icon lightened in dark so it reads). Photo blue `#2563eb`,
+    every chat, on a white square (the paper's grey in the dark). Photo blue `#2563eb`,
     Camera pink `#db2777`, Document violet `#7c3aed`, Saved teal
     `#0d9488`, Order orange `#ea580c`, Invoice them cyan `#0891b2`, Make an
     offer amber `#ca8a04`, Send money green `#16a34a`, Pay a bill amber
-    `#d97706`. They are the theme's `attach*` tokens (`TkGridColour`),
+    `#d97706`. They are the theme's `attach*` tokens (`AttachColour`),
     made from the web's `--attach-*` (`web/src/styles.css`, `go run
     ./tools/mobilegen`), never typed into a screen; with the networks'
     marks, the one place such colours are drawn.
@@ -1281,7 +1270,7 @@ businesses with several"). `chat/order_places.dart`:
 | `TkSkeleton` | Shimmering rows while a section loads |
 | `showTkToast`, `showTkTip` | The notice and the tip over a button (`lib/kit/notice.dart`): the dark pill above ("The notice and the tip") |
 | `showTkArcMenu` | A round button's menu as round buttons in an arc (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu") and the Orders tab's + ("New order") |
-| `showTkGridSheet` | A sheet of round buttons from the bottom, four to a row, no title, each in its colour (`TkGridItem`, `TkGridColour`; `lib/kit/grid_sheet.dart`): a chat's Attach ("Attach's and Send's arcs") |
+| `TkPaperSheet` | A slip of paper that comes up over the chat, its head and strips kept, the rest scrolling (`lib/kit/paper_sheet.dart`): a tool's form ("A tool's form") |
 
 ## The Tools tray (25 December 2026)
 
@@ -1493,6 +1482,44 @@ in the tray (or found with "/") does not cover the chat. `HeldBox`,
 - **Motion**, once: the tile's icon glides from the tray to where the box
   comes to rest, its name coming in on the way; the list rises after it and
   its height follows what is found. Motion turned down: simply there.
+
+## The message box (26 December 2026)
+
+The founder's choices of three drawings each, for every chat that is typed
+in, a business's replies to its customers among them.
+
+- **One box.** What goes with the message sits inside the box, over its
+  words, a hairline between them, never as a card above it: what it answers
+  or the message being edited (a green bar, what it is, its words, ×), the
+  photo, document or voice note waiting (its name and size, **Remove** as a
+  word), what the phone or the file refuses (in red), a link's card. It
+  opens and closes as one; the words typed stay.
+- **Recording** is one line in the box's place: a breathing red dot, how
+  long, bars that follow the voice, **Cancel** and **Done** as words. Held,
+  the microphone grows with the voice and follows the finger ("release to
+  send, slide left to cancel"). With no level from the phone the bars only
+  move on.
+- **The list over the message box** ("@", "#", "/invoice …"; `TagPicker`,
+  `TagBox`): paper with its kinds as index tabs, a row its name, dotted
+  lines and its price, the first match under a highlighter (Enter picks
+  it). "#" is a **Price list**, whose it is at its head. There is no
+  search box: what is typed in the message box after the mark searches, and
+  the box says faintly what may be typed ("its number", "from their price
+  list"). "/" alone still opens the tools, on a small slip.
+- **The shortcut.** A sentence that starts with words one of the business's
+  tools says ("spent 4500 diesel"): those words are highlighted in the box
+  and a small bubble rises from them, "Open Log an expense, filled in", with
+  the words it would use (`MadeToolBubble`). Sent instead, the words go to
+  the chat. It hides while a list, the tray or a held tool is there.
+- **A tool's form** (`MadeToolSheet` on `TkPaperSheet`): a slip that comes up
+  over the chat. `/expense` over its name and ×; the words to fill it from on
+  a yellow note; each field on a line, the first amount large; a few short
+  choices as boxes to tick; torn off under it, an owner's "Always ask before
+  it runs" and **Next** or **Run it**, as a word. A field words just filled
+  is highlighted for a moment. What it asks before it runs is a slip that
+  comes up in its place: the amount, the rest on dotted lines, why it asks,
+  **Change** and **Yes, run it**. With large text or on a short phone the
+  switch and the reasons scroll with the rest, so the answers stay in sight.
 
 ## Motion
 

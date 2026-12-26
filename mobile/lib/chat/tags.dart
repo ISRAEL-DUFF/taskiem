@@ -382,6 +382,17 @@ String priceWords(PriceItem it) {
   return parts.join(' · ');
 }
 
+/// A line with a price in it ("₦9,500 a bag · at least 2"), as a price list
+/// says it: the price, what of, and the rest.
+({String price, String per, String rest})? pricedLine(String? line) {
+  final all = (line ?? '').split(' · ');
+  for (var i = 0; i < all.length; i++) {
+    final m = RegExp(r'^(₦[\d,.]+)(?: (an? .+))?$').firstMatch(all[i]);
+    if (m != null) return (price: m[1]!, per: m[2] ?? '', rest: ([...all]..removeAt(i)).join(' · '));
+  }
+  return null;
+}
+
 /// links.ts linkedLine: "Linked · supplies you".
 String linkedLine(String? role) => switch (role) {
   'supplier' => 'Linked · supplies you',

@@ -1,9 +1,8 @@
-// A chat's Attach opens a sheet from the bottom, as WhatsApp's (the founder,
-// 11 December 2026: "implement WhatsApp style for the attach on chat";
-// docs/spec/mobile-app-look.md, "Attach's and Send's arcs"): Photo, Camera, Document
-// (where the chat takes documents) and the chat's own
-// (attach_by_chat_test.dart) as round buttons four to a row, each in its
-// colour, over the dimmed chat.
+// A chat's Attach opens a tray under the message box, where the keyboard
+// sits (the founder, 26 December 2026; docs/spec/mobile-app-look.md,
+// "Attach's and Send's arcs"): Photo, Camera, Document (where the chat takes
+// documents) and the chat's own (attach_by_chat_test.dart) as white squares
+// four to a row, each in its colour, the chat still in view.
 // The Wallet's Send opens a sheet as Bills' (the founder, 11 December
 // 2026: Bank account, Saved person, Several people, each with its line).
 // Each item does what it did before.
@@ -18,6 +17,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
+import 'package:taskiem/chat/attach_tray.dart' show AttachTray;
 import 'package:taskiem/chat/attachments.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/composer.dart';
@@ -27,7 +27,6 @@ import 'package:taskiem/chat/pay_sheet.dart' show PaySheet;
 import 'package:taskiem/chat/taskiem.dart' show TaskiemData, TaskiemScreen;
 import 'package:taskiem/chat/wallet_page.dart';
 import 'package:taskiem/chat/you_wallet.dart' show YouWalletPage;
-import 'package:taskiem/kit/grid_sheet.dart';
 import 'package:taskiem/kit/icon.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -168,22 +167,19 @@ void main() {
 
   /// The sheet's buttons, in order.
   List<String> items(WidgetTester t) => [
-    for (final e in find.descendant(of: find.byType(TkGridSheet), matching: find.byType(Text)).evaluate()) (e.widget as Text).data!,
+    for (final e in find.descendant(of: find.byType(AttachTray), matching: find.byType(Text)).evaluate()) (e.widget as Text).data!,
   ];
 
-  /// The sheet, named "Attach" to a screen reader.
-  final named = find.byWidgetPredicate((w) => w is Semantics && w.properties.namesRoute == true && w.properties.label == 'Attach');
-
-  testWidgets('Attach: a tap opens a sheet from the bottom, its round buttons four to a row, no title', (t) async {
+  testWidgets('Attach: a tap opens it under the box, the chat still in view, four to a row, no title', (t) async {
     await business(t);
     expect(expanded(t, 'Attach'), isFalse);
     final box = t.getRect(find.byType(EditableText));
     await openAttach(t);
     expect(expanded(t, 'Attach'), isTrue);
-    expect(find.byType(TkGridSheet), findsOneWidget);
-    expect(named, findsOneWidget, reason: 'the sheet is named Attach');
+    expect(find.bySemanticsLabel('Things to attach'), findsOneWidget);
     expect(items(t), _attach, reason: 'only the buttons\' words: no title');
     expect(find.text('Close'), findsNothing);
+    expect(t.getRect(find.byType(EditableText)).top, lessThan(box.top - 100), reason: 'the box moved up over it');
     final rects = [for (final w in _attach) t.getRect(find.bySemanticsLabel(w))];
     for (final (i, r) in rects.indexed) {
       final w = _attach[i];
@@ -192,7 +188,7 @@ void main() {
       expect(r.height, greaterThanOrEqualTo(48), reason: w);
       expect(r.left, greaterThanOrEqualTo(0), reason: w);
       expect(r.right, lessThanOrEqualTo(390), reason: w);
-      expect(r.top, greaterThan(box.top - 260), reason: '$w low on the screen, under the thumb');
+      expect(r.top, greaterThan(t.getRect(find.byType(EditableText)).bottom), reason: '$w under the message box');
     }
     // Four to a row, left to right; the fifth starts the next row.
     for (var i = 1; i < 4; i++) {
@@ -202,18 +198,18 @@ void main() {
     expect(rects[4].top, greaterThan(rects[0].bottom), reason: 'Saved on the second row');
     expect(rects[4].center.dx, closeTo(rects[0].center.dx, 0.5));
     // Each in its colour, from the theme.
-    final colours = [for (final e in find.descendant(of: find.byType(TkGridSheet), matching: find.byType(TkIcon)).evaluate()) (e.widget as TkIcon).color];
+    final colours = [for (final e in find.descendant(of: find.byType(AttachTray), matching: find.byType(TkIcon)).evaluate()) (e.widget as TkIcon).color];
     expect(colours.toSet(), hasLength(_attach.length), reason: 'a colour for each kind');
     await expectPressable(t);
     await looks(t, 'chat-attach-sheet');
   });
 
-  testWidgets('Attach: each button closes the sheet and picks as before', (t) async {
+  testWidgets('Attach: each closes it and picks as before', (t) async {
     final pickers = await business(t);
     await openAttach(t);
     await t.tap(find.text('Photo'));
     await settle(t);
-    expect(find.byType(TkGridSheet), findsNothing);
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing);
     expect(find.text('Photo: tomatoes.jpg · 13 KB'), findsOneWidget);
     await t.tap(find.text('Remove'));
     await settle(t);
@@ -221,8 +217,8 @@ void main() {
     await openAttach(t);
     await t.tap(find.text('Document'));
     await settle(t);
-    expect(find.byType(TkGridSheet), findsNothing);
-    expect(find.text('List.pdf · PDF · 10 B'), findsOneWidget);
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing);
+    expect(find.text('List.pdf'), findsOneWidget);
     await t.tap(find.text('Remove'));
     await settle(t);
 
@@ -234,26 +230,31 @@ void main() {
     expect(expanded(t, 'Attach'), isFalse);
   });
 
-  testWidgets('Attach: a tap on the dim, back and a swipe down close it', (t) async {
+  testWidgets('Attach: a tap on the chat, back, the clip again and a pull down close it', (t) async {
     await business(t);
     await openAttach(t);
     await t.tapAt(const Offset(40, 120));
     await t.pumpAndSettle();
-    expect(find.byType(TkGridSheet), findsNothing, reason: 'closed by the dim');
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing, reason: 'closed by a tap on the chat');
     expect(expanded(t, 'Attach'), isFalse);
 
     await openAttach(t);
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
-    expect(find.byType(TkGridSheet), findsNothing, reason: 'closed by back');
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing, reason: 'closed by back');
     expect(find.byType(ConversationScreen), findsOneWidget, reason: 'the chat stays');
 
     await openAttach(t);
-    // By its grab bar, thrown down.
-    final top = t.getRect(find.bySemanticsLabel('Photo')).top;
-    await t.flingFrom(Offset(195, top - 24), const Offset(0, 300), 1500);
+    await t.tap(find.bySemanticsLabel('Attach'));
     await t.pumpAndSettle();
-    expect(find.byType(TkGridSheet), findsNothing, reason: 'closed by a swipe down');
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing, reason: 'closed by the clip');
+
+    await openAttach(t);
+    // Anywhere on it, thrown down.
+    final top = t.getRect(find.bySemanticsLabel('Photo')).top;
+    await t.flingFrom(Offset(195, top - 6), const Offset(0, 300), 1500);
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing, reason: 'closed by a swipe down');
     expect(find.byType(ConversationScreen), findsOneWidget);
   });
 
@@ -267,6 +268,20 @@ void main() {
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(t.binding.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('Attach: the box pressed brings the keyboard in its place; the tools button, the tools', (t) async {
+    await business(t);
+    await openAttach(t);
+    await t.tap(find.byType(EditableText));
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing);
+    expect(t.binding.testTextInput.isVisible, isTrue, reason: 'the keyboard in its place');
+    await openAttach(t);
+    await t.tap(find.bySemanticsLabel('Open tools'));
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing);
+    expect(find.bySemanticsLabel('Close tools'), findsOneWidget, reason: 'the tools in its place');
   });
 
   testWidgets('Attach in the Taskiem chat: Photo and Camera, no Document', (t) async {

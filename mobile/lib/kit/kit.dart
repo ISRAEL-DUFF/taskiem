@@ -26,6 +26,17 @@ class TkAppLook extends InheritedWidget {
   bool updateShouldNotify(TkAppLook old) => false;
 }
 
+/// Under it is a slip of paper: its fields' words and lines are nearer each
+/// other, and an amount's ₦ is in the figure's own colour (a tool's form).
+class TkOnPaper extends InheritedWidget {
+  const TkOnPaper({super.key, required super.child});
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<TkOnPaper>() != null;
+
+  @override
+  bool updateShouldNotify(TkOnPaper old) => false;
+}
+
 class TkPress extends StatefulWidget {
   const TkPress({super.key, required this.child, this.onTap, this.scale = Tk.pressScale, this.said = true});
 
@@ -155,7 +166,8 @@ BoxDecoration tkFieldBox(BuildContext context, {double radius = 14}) =>
 /// it is wrong.
 BoxDecoration tkFieldLine(BuildContext context, {bool on = false, Color? ink}) {
   final look = TkLook.of(context);
-  return BoxDecoration(border: Border(bottom: BorderSide(color: ink ?? (on ? look.on : look.line), width: on || ink != null ? 2 : 1.5)));
+  final paper = TkOnPaper.of(context);
+  return BoxDecoration(border: Border(bottom: BorderSide(color: ink ?? (on ? look.on : (paper ? TkTheme.tokens(context).muted.withValues(alpha: 0.42) : look.line)), width: on || ink != null ? 2 : (paper ? 1 : 1.5))));
 }
 
 /// A field's hint: its own words' size and line, in the Chats search box's

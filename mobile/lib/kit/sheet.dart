@@ -68,6 +68,14 @@ class _SheetFrame extends InheritedWidget {
   bool updateShouldNotify(_SheetFrame old) => old.rise != rise || old.dim != dim;
 }
 
+/// How far up the sheet's route has brought what it shows (1: in its place)
+/// and how dark the page behind it is, for a sheet that draws itself
+/// ([TkPaperSheet]).
+({double rise, double dim}) tkSheetFrame(BuildContext context) {
+  final f = context.dependOnInheritedWidgetOfExactType<_SheetFrame>();
+  return (rise: f?.rise ?? 1, dim: f?.dim ?? 1);
+}
+
 /// kit.tsx useSheetStep: a step open inside a sheet (a product's sizes over
 /// its form, a bill's "paid outside" over the bill). While it is there the
 /// sheet's Back, and the phone's own back, come back from it first, however
@@ -188,7 +196,7 @@ class TkSheet extends StatefulWidget {
   final bool fit;
 
   /// The head (the title and Close). Without it, only the grab bar over
-  /// what it holds, its corners 26 (as WhatsApp's attach: `TkGridSheet`);
+  /// what it holds, its corners 26;
   /// [title] then only names it to a screen reader. Fitting what it holds,
   /// it keeps fitting with large text (no head grows), its body scrolling.
   final bool head;
@@ -1020,6 +1028,7 @@ class TkPickBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final open = TkOpen.on(context);
+    final paper = open && TkOnPaper.of(context);
     // A finger's 48 px, as the boxes beside it (46 drawn).
     return TapArea(child: Semantics(
       button: true,
@@ -1031,13 +1040,13 @@ class TkPickBox extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          constraints: BoxConstraints(minHeight: open ? 48 : 46),
-          padding: open ? const EdgeInsets.fromLTRB(0, 6, 0, 11) : const EdgeInsets.symmetric(horizontal: 12),
+          constraints: BoxConstraints(minHeight: paper ? 42 : (open ? 48 : 46)),
+          padding: open ? EdgeInsets.fromLTRB(0, paper ? 2 : 6, 0, paper ? 8 : 11) : const EdgeInsets.symmetric(horizontal: 12),
           decoration: open ? tkFieldLine(context) : tkFieldBox(context),
           child: Row(
             children: [
               if (open && face.isNotEmpty) ...[ExcludeSemantics(child: TkFace(tkInitials(face), size: 32, name: face)), const SizedBox(width: 12)],
-              Expanded(child: Text(shown, style: !open ? tkText(size: 15, color: t.text) : (empty ? tkText(size: 17, lineHeight: 1.5, color: t.muted) : tkText(size: 19, weight: 550, lineHeight: 1.4, color: t.text)))),
+              Expanded(child: Text(shown, style: !open ? tkText(size: 15, color: t.text) : (empty ? tkText(size: 17, lineHeight: 1.5, color: t.muted) : tkText(size: paper ? 17.5 : 19, weight: 550, lineHeight: 1.4, color: t.text)))),
               open && icon.isNotEmpty ? TkIcon(icon, size: 21, stroke: 1.7, color: TkLook.of(context).accent) : TkIcon('chevron', size: open ? 20 : 18, color: t.muted),
             ],
           ),

@@ -16,7 +16,7 @@ import '../api/transport.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show errorWords;
 import '../kit/motion.dart';
-import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
+import 'attach_tray.dart' show AttachColour, AttachItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
@@ -1482,13 +1482,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
   /// to us, as the head's Their shop), Invoice them (invoice.manage), Make
   /// an offer (we buy from them, with leave to order) and Saved (an "@" in
   /// the box, on the saved things).
-  List<TkGridItem> _attachMore() {
+  List<AttachItem> _attachMore() {
     final can = widget.data.chats.auth.can;
     return [
-      if (_sells) TkGridItem(label: 'Order', icon: 'b-store', colour: TkGridColour.order, onTap: () => unawaited(_shop())),
-      if (can('invoice.manage')) TkGridItem(label: 'Invoice them', icon: 'b-receipt', colour: TkGridColour.invoice, onTap: () => unawaited(_invoiceThem())),
-      if (_supplies) TkGridItem(label: 'Make an offer', icon: 'b-tag', colour: TkGridColour.offer, onTap: () => unawaited(_order(const OrderStart(offer: true)))),
-      TkGridItem(label: 'Saved', icon: 'b-bookmark', colour: TkGridColour.saved, onTap: _saved),
+      if (_sells) AttachItem(label: 'Order', icon: 'b-store', colour: AttachColour.order, onTap: () => unawaited(_shop())),
+      if (can('invoice.manage')) AttachItem(label: 'Invoice them', icon: 'b-receipt', colour: AttachColour.invoice, onTap: () => unawaited(_invoiceThem())),
+      if (_supplies) AttachItem(label: 'Make an offer', icon: 'b-tag', colour: AttachColour.offer, onTap: () => unawaited(_order(const OrderStart(offer: true)))),
+      AttachItem(label: 'Saved', icon: 'b-bookmark', colour: AttachColour.saved, onTap: _saved),
     ];
   }
 
@@ -1560,6 +1560,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       },
     ),
     savedAsTags: true,
+    priceList: () => (title: 'Price list', whose: widget.data.priceWhose == 'theirs' ? widget.data.conv.name : 'Yours'),
     onSaveNamed: (name) => unawaited(saveNamed(context, widget.data.chats.auth, name, business: true)),
     onAttachSaved: (s) => unawaited(attachSavedFile(context, widget.data.chats.auth, s, (f) => composerKey.currentState?.choose(f))),
   );
@@ -2028,10 +2029,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
               ),
               // The people to pay collected from messages (pay_collect.dart).
               PayListBar(auth: d.chats.auth, follow: d.follow),
-              ListenableBuilder(listenable: Listenable.merge([d, _tools]), builder: (context, _) => _tools.held == null ? _tags.plain() : const SizedBox.shrink()),
-              // The tools' picker floats over the thread from the box, 8 px
-              // above it, its shadow over the box too (`.composer > .tk-picker`).
-              ListenableBuilder(listenable: Listenable.merge([d, _tools]), builder: (context, _) => _tools.held == null ? _tags.anchor(context) : const SizedBox(width: double.infinity)),
+              // What "@", "#" and "/invoice" offer floats over the thread from
+              // the box.
+              ListenableBuilder(listenable: Listenable.merge([d, _tools]), builder: (context, _) => _tags.anchor(context, shown: _tools.held == null)),
               // "/" and a word: the tools it finds, over the box.
               ListenableBuilder(listenable: d, builder: (context, _) => ToolsFind(of: _trayTools())),
               Focus(
@@ -2049,7 +2049,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     key: composerKey,
                     attachMore: _attachMore,
                     text: _text,
-                    replying: _reply == null ? null : previewLine(_reply!, c.name),
+                    ghost: _tags.ghost,
+                    replying: _reply == null ? null : (who: _reply!.kind == 'taskiem' ? 'Taskiem' : (_reply!.mine ? 'your message' : c.name), words: replyLine(_reply!, c.name)),
                     onCancelReply: () => setState(() => _reply = null),
                     editing: _editing,
                     onCancelEdit: () {

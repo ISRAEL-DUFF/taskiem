@@ -530,6 +530,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
       );
     }
     final open = TkOpen.on(context);
+    final paper = open && TkOnPaper.of(context);
     final figure = open ? widget.figure : null;
     TextStyle words(double size) => !open
         ? tkText(size: size, weight: 600, lineHeight: 1.5, color: t.text)
@@ -540,7 +541,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
         : tkText(size: size, weight: widget.money || widget.decimal ? 650 : 550, lineHeight: 1.4, color: t.text);
     Widget typed(double size) => Material(
       type: MaterialType.transparency,
-      child: _Prefixed(prefix: widget.prefix, style: open ? words(size).copyWith(color: look.accent) : tkText(size: size, weight: 600, lineHeight: 1.5, color: t.muted), close: open, empty: open && widget.prefix != '@' && RegExp('[A-Za-z]').hasMatch(widget.hint ?? '') ? widget.controller : null, child: TextField(
+      child: _Prefixed(prefix: widget.prefix, style: open ? (paper ? words(size) : words(size).copyWith(color: look.accent)) : tkText(size: size, weight: 600, lineHeight: 1.5, color: t.muted), close: open, empty: open && widget.prefix != '@' && RegExp('[A-Za-z]').hasMatch(widget.hint ?? '') ? widget.controller : null, child: TextField(
         controller: widget.controller,
         enabled: widget.enabled,
         focusNode: _focus,
@@ -585,7 +586,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
       )),
     );
     final field = figure == null
-        ? typed(open && title != null ? title : (open && !area ? 19 : widget.size))
+        ? typed(open && title != null ? title : (open && !area ? (paper ? 17.5 : 19) : widget.size))
         : ValueListenableBuilder(
             valueListenable: widget.controller,
             builder: (context, v, _) => LayoutBuilder(
@@ -616,10 +617,10 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
                 if (v != null && v.typed) const CustomSemanticsAction(label: 'Take out the words typed by voice'): v.takeOut,
               },
         child: Container(
-          constraints: BoxConstraints(minHeight: open ? 48 : widget.height),
+          constraints: BoxConstraints(minHeight: open ? (paper ? 42 : 48) : widget.height),
           // Where the words sat inside the outline it had: the same place,
           // the outline drawn only while it listens or is over its limit.
-          padding: open ? EdgeInsets.fromLTRB(0, 6, 0, widget.bare ? 6 : (_focus.hasFocus || border != null ? 10.5 : 11)) : EdgeInsets.fromLTRB(
+          padding: open ? EdgeInsets.fromLTRB(0, paper ? 2 : 6, 0, (widget.bare ? 6 : (_focus.hasFocus || border != null ? 10.5 : 11)) - (paper ? 3 : 0)) : EdgeInsets.fromLTRB(
             (listening ? 12 : 16) + edge,
             (area || listening ? (listening ? 12 : 14) : 0) + edge,
             (listening ? 12 : (eye ? 4 : 16)) + edge,

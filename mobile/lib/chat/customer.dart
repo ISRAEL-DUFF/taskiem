@@ -43,7 +43,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'chats.dart';
 import 'attachments.dart';
-import 'composer.dart' show EditDraft, EditingStrip, Pickers;
+import 'composer.dart' show BoxNote, BoxTop, BoxWords, EditDraft, Pickers, boxColor;
 import 'edits.dart';
 import 'customer_app.dart';
 import 'customer_orders.dart' show CustomerOrders;
@@ -1457,20 +1457,17 @@ class _CustomerScreenState extends State<CustomerScreen> {
                   ),
                   // The people to pay collected from messages (pay_collect.dart).
                   PayListBar(auth: d.chats.auth, follow: d.follow),
-                  if (canSend) _saved.plain(),
-                  if (canSend && _appLine) ComposerLinkCard(preview: _linkPreview),
-                  if (canSend && _editing != null)
-                    EditingStrip(
-                      was: _editing!.text,
-                      onCancel: () {
-                        setState(() => _editing = null);
-                        _text.clear();
-                      },
-                    ),
+                  if (canSend) _saved.anchor(context),
                   if (canSend)
                     _ReplyBox(
                       focus: _box,
-                      editing: _editing != null,
+                      ghost: _saved.ghost,
+                      preview: _appLine ? _linkPreview : null,
+                      editing: _editing,
+                      onCancelEdit: () {
+                        setState(() => _editing = null);
+                        _text.clear();
+                      },
                       text: _text,
                       onSend: d.busy || tooLong ? null : _send,
                       bottom: pad.bottom,
@@ -1697,14 +1694,22 @@ class _Note extends StatelessWidget {
 
 /// CustomerPane's box: the round box alone, and Send.
 class _ReplyBox extends StatelessWidget {
-  const _ReplyBox({required this.text, required this.onSend, required this.bottom, required this.label, this.hint = 'Reply', this.onMore, this.editing = false, this.focus});
+  const _ReplyBox({required this.text, required this.onSend, required this.bottom, required this.label, this.hint = 'Reply', this.onMore, this.editing, this.onCancelEdit, this.preview, this.focus, this.ghost = ''});
+
+  /// Faint after "@": what may be typed next.
+  final String ghost;
+
   final TextEditingController text;
 
   /// Reply on a promise's card puts the cursor here.
   final FocusNode? focus;
 
   /// A reply of ours being edited: Send is a tick that saves.
-  final bool editing;
+  final EditDraft? editing;
+  final VoidCallback? onCancelEdit;
+
+  /// The card a link in the words makes, on the app's line.
+  final ComposerPreview? preview;
   final VoidCallback? onSend;
   final double bottom;
   final String label;
@@ -1737,7 +1742,7 @@ class _ReplyBox extends StatelessWidget {
                 child: Container(
                   width: 46,
                   height: 46,
-                  decoration: BoxDecoration(color: t.panel, shape: BoxShape.circle, boxShadow: lift),
+                  decoration: BoxDecoration(color: boxColor(context), shape: BoxShape.circle, boxShadow: lift),
                   alignment: Alignment.center,
                   child: TkIcon('plus', size: 22, stroke: 2, color: dark ? t.text : t.brand),
                 ),
@@ -1748,16 +1753,28 @@ class _ReplyBox extends StatelessWidget {
           Expanded(
             child: Container(
               constraints: const BoxConstraints(minHeight: 46),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(24), boxShadow: lift),
-              child: TapField(child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+              decoration: BoxDecoration(color: boxColor(context), borderRadius: BorderRadius.circular(23), boxShadow: lift),
+              // As the composer's: what the reply is with, in its top.
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ListenableBuilder(
+                listenable: preview ?? ValueNotifier(0),
+                builder: (context, _) => BoxTop(children: [
+                  if (editing != null) BoxNote(title: 'Editing message', line: editing!.text, close: 'Cancel the edit', onClose: onCancelEdit),
+                  if (preview?.shows ?? false) ComposerLinkCard(preview: preview!),
+                ]),
+              ),
+              TapField(child: Padding(
+                padding: const EdgeInsets.fromLTRB(13, 12, 10, 12),
                 child: Material(
                   type: MaterialType.transparency,
                   child: Semantics(
                     label: label,
                     textField: true,
-                    child: TextField(
+                    child: BoxWords(
+                      controller: text,
+                      style: tkText(size: 15.5, lineHeight: 1.4, color: t.text),
+                      ghost: ghost,
+                      child: TextField(
                       controller: text,
                       focusNode: focus,
                       minLines: 1,
@@ -1770,10 +1787,11 @@ class _ReplyBox extends StatelessWidget {
                       showCursor: !TkField.debugHideCaret,
                       style: tkText(size: 15.5, lineHeight: 1.4, color: t.text),
                       decoration: InputDecoration.collapsed(hintText: hint, hintStyle: tkText(size: 15.5, lineHeight: 1.4, color: t.muted)),
-                    ),
+                    )),
                   ),
                 ),
               )),
+              ]),
             ),
           ),
           const SizedBox(width: 8),
@@ -1781,7 +1799,7 @@ class _ReplyBox extends StatelessWidget {
           TapArea(child: Semantics(
             button: true,
             enabled: ready,
-            label: editing ? 'Save the edit' : 'Send',
+            label: editing != null ? 'Save the edit' : 'Send',
             child: TkPress(
               onTap: ready ? onSend : null,
               child: Container(
@@ -1789,7 +1807,7 @@ class _ReplyBox extends StatelessWidget {
                 height: 46,
                 decoration: BoxDecoration(color: dark ? t.brandDark : t.brand, shape: BoxShape.circle),
                 alignment: Alignment.center,
-                child: TkIcon(editing ? 'check' : 'arrow-up', size: 22, stroke: 2.4, color: dark ? t.brandDarkText : t.brandDark),
+                child: TkIcon(editing != null ? 'check' : 'arrow-up', size: 22, stroke: 2.4, color: dark ? t.brandDarkText : t.brandDark),
               ),
             ),
           )),

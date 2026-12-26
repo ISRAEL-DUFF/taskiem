@@ -96,7 +96,7 @@ import 'saved_files.dart' show attachSavedFile;
 import 'tool_in_box.dart' show ToolFindsUnder, ToolOpens;
 import 'tools_tray.dart' show ToolsFind, ToolsTray, ToolsTrayState, TrayTools;
 import '../kit/mobile.dart' show TkRoute, afterSlideIn;
-import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
+import 'attach_tray.dart' show AttachColour, AttachItem;
 import '../school/school_chasing.dart' show DebtorsPage;
 import '../school/school_clearance.dart' show ClearancePage;
 import '../school/school_money.dart' show PaymentsPage;
@@ -579,7 +579,11 @@ class TaskiemScreen extends StatefulWidget {
 }
 
 class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
-  final _text = TextEditingController();
+  late final _text = MarkedWords((_) => _shortcut?.mark ?? 0);
+
+  /// The tool the words in the box start a phrase of: the phrase is
+  /// highlighted and its form offered over it.
+  ({MadeTool tool, String words, int mark})? get _shortcut => _tools.shown || _tools.held != null || _tags.tagging ? null : madeByPhrase(_tools.made, _text.text);
   StreamSubscription<String>? _back;
 
   // The day of orders (order_day_card.dart): the pinned bar's counts, read
@@ -643,20 +647,20 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   /// money (the ways the Wallet's Send offers, for who may pay people; the
   /// person's own wallet on You) and Pay a bill (airtime, data, electricity
   /// and TV, `buyBills`, for the same people).
-  List<TkGridItem> _attachMore() {
+  List<AttachItem> _attachMore() {
     final auth = widget.data.chats.auth;
     return [
-      TkGridItem(
+      AttachItem(
         label: 'Saved',
         icon: 'b-bookmark',
-        colour: TkGridColour.saved,
+        colour: AttachColour.saved,
         onTap: () {
           _tags.beginSaved();
           _composer.currentState?.focusBox();
         },
       ),
-      if (auth.isYou || auth.can('money.pay')) TkGridItem(label: 'Send money', icon: 'b-send', colour: TkGridColour.send, onTap: () => unawaited(openWalletSend(context, auth))),
-      if (auth.isYou || auth.can('money.pay')) TkGridItem(label: 'Pay a bill', icon: 'b-bolt', colour: TkGridColour.bill, onTap: () => unawaited(buyBills(context, auth, from: 'chat'))),
+      if (auth.isYou || auth.can('money.pay')) AttachItem(label: 'Send money', icon: 'b-send', colour: AttachColour.send, onTap: () => unawaited(openWalletSend(context, auth))),
+      if (auth.isYou || auth.can('money.pay')) AttachItem(label: 'Pay a bill', icon: 'b-bolt', colour: AttachColour.bill, onTap: () => unawaited(buyBills(context, auth, from: 'chat'))),
     ];
   }
 
@@ -1043,7 +1047,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                 // The message waits while a tool is in the box.
                 ListenableBuilder(
                   listenable: _tools,
-                  builder: (context, _) => _tools.held != null ? const SizedBox(width: double.infinity) : Column(mainAxisSize: MainAxisSize.min, children: [_tags.plain(), _tags.anchor(context)]),
+                  builder: (context, _) => _tags.anchor(context, shown: _tools.held == null),
                 ),
                 // "/" and a word: the tools it finds, over the box.
                 ToolsFind(of: _trayTools(d)),
@@ -1052,18 +1056,13 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                 // chip). Sent instead, the words go to the chat.
                 ListenableBuilder(
                   listenable: Listenable.merge([_tools, _text]),
-                  builder: (context, _) {
-                    final r = _tools.shown || _tools.held != null || _tags.tagging ? null : madeByPhrase(_tools.made, _text.text);
-                    if (r == null) return const SizedBox.shrink();
-                    return MadeToolChip(
-                      tool: r.tool,
-                      words: r.words,
-                      onOpen: () {
-                        _text.clear();
-                        unawaited(_openMade(r.tool, words: r.words.isEmpty ? null : r.words));
-                      },
-                    );
-                  },
+                  builder: (context, _) => MadeToolBubble(
+                    found: _shortcut,
+                    onOpen: (tool, words) {
+                      _text.clear();
+                      unawaited(_openMade(tool, words: words.isEmpty ? null : words));
+                    },
+                  ),
                 ),
                 Focus(
                   // The caret in the box: the keyboard, in the tray's place.
@@ -1081,6 +1080,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                     onSayTool: (made, words) => unawaited(_sayTool(made, words)),
                     tools: d.chats.chatTools || _tools.made.isNotEmpty || _tools.pages.isNotEmpty ? _tools : null,
                     text: _text,
+                    ghost: _tags.ghost,
                     // TaskiemChat.tsx: with chat tools "Ask Taskiem, or @ to
                     // tag"; a phone shows the words before the comma.
                     hint: 'Ask Taskiem',

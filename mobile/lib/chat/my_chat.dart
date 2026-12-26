@@ -28,7 +28,7 @@ import '../app/notify.dart' show PhoneNotifications;
 import '../app/prefs.dart' show Prefs;
 import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show errorWords;
-import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
+import 'attach_tray.dart' show AttachColour, AttachItem;
 import '../kit/icon.dart';
 import '../kit/open.dart' show TkOpen;
 import '../kit/kit.dart';
@@ -1827,20 +1827,21 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                   if (c != null && !c.blocked && c.blockedYou) _Note(text: '$name is not taking messages from you.'),
                   // The people to pay collected from messages (pay_collect.dart).
                   PayListBar(auth: d.auth),
-                  if (canSend) _saved.plain(),
+                  if (canSend) _saved.anchor(context),
                   if (canSend)
                     Composer(
                       key: _composer,
                       text: _text,
+                      ghost: _saved.ghost,
                       bottom: pad.bottom,
                       rules: doorFiles,
                       // Attach's Saved (10 December 2026): an "@" in the box,
                       // on the saved things, as typing it does.
                       attachMore: () => [
-                        TkGridItem(
+                        AttachItem(
                           label: 'Saved',
                           icon: 'b-bookmark',
-                          colour: TkGridColour.saved,
+                          colour: AttachColour.saved,
                           onTap: () {
                             _saved.beginSaved();
                             _composer.currentState?.focusBox();

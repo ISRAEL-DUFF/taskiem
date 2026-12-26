@@ -194,6 +194,14 @@ String previewLine(LinkMessage m, String other) {
   return (m.mine ? 'You: ' : '') + words;
 }
 
+/// A message answered, over the box: its words, whose they are said beside
+/// them.
+String replyLine(LinkMessage m, String other) {
+  final line = previewLine(m, other);
+  final said = m.kind == 'taskiem' ? 'Taskiem: ' : (m.mine && m.kind != 'card' ? 'You: ' : '');
+  return line.startsWith(said) ? line.substring(said.length) : line;
+}
+
 /// The list's preview of a conversation's last message (Links.tsx): ours
 /// lose their "You: ", as the ticks before them say it.
 String listPreview(LinkMessage m, String other) {

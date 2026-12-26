@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/chats.dart';
-import 'package:taskiem/chat/composer.dart' show Composer;
+import 'package:taskiem/chat/composer.dart' show BoxWords, Composer;
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/tags.dart';
 import 'package:taskiem/chat/thread.dart';
@@ -161,15 +161,14 @@ void main() {
       final box = _box;
       await t.enterText(box, 'Send 2 @');
       await t.pump();
-      expect(find.bySemanticsLabel('Search what to tag'), findsOneWidget);
+      expect(find.bySemanticsLabel('Tag something'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Taskiem, Ask Taskiem')), findsOneWidget, reason: 'Taskiem last');
       await t.enterText(box, 'Send 2 @ric');
       await t.pump();
-      expect(_searchWords(t), 'ric', reason: 'the search box says what was typed');
       await t.tap(find.bySemanticsLabel(RegExp('^Rice, 50kg bag, ')));
       await t.pump();
       expect(t.widget<EditableText>(box).controller.text, 'Send 2 @Rice, 50kg bag ');
-      expect(find.bySemanticsLabel('Search what to tag'), findsNothing, reason: 'closed once picked');
+      expect(find.bySemanticsLabel('Tag something'), findsNothing, reason: 'closed once picked');
       await t.enterText(box, 'Send 2 @Rice, 50kg bag and @mam');
       await t.pump();
       await t.tap(find.bySemanticsLabel(RegExp("^Mama Tunde's Market, Linked")));
@@ -191,7 +190,7 @@ void main() {
 
     testWidgets('typing on after a pick keeps the picker shut; a new "@", or the name changed, opens it', (t) async {
       await open(t);
-      final picker = find.bySemanticsLabel('Search what to tag');
+      final picker = find.bySemanticsLabel('Tag something');
       await t.enterText(_box, 'Send 2 @ric');
       await t.pump();
       await t.tap(find.bySemanticsLabel(RegExp('^Rice, 50kg bag, ')));
@@ -215,12 +214,32 @@ void main() {
       await t.enterText(_box, 'Send 20k to @ade for groceries');
       await t.pump();
       expect(picker, findsNothing);
-      // Typed in the picker's own search box, it stays, and says so.
+    });
+
+    testWidgets('the box says what may be looked for, until something is', (t) async {
+      await open(t);
+      String ghost() => t.widget<BoxWords>(find.byType(BoxWords)).ghost;
       await t.enterText(_box, 'Send @');
       await t.pump();
-      await t.enterText(find.descendant(of: picker, matching: find.byType(EditableText)), 'zz top');
+      expect(ghost(), isNotEmpty);
+      await t.enterText(_box, 'Send @ric');
       await t.pump();
-      expect(picker, findsOneWidget);
+      expect(ghost(), isEmpty);
+      await t.enterText(_box, 'Send it');
+      await t.pump();
+      expect(ghost(), isEmpty);
+    });
+
+    testWidgets('Enter with the list open takes the first; with none, a new line', (t) async {
+      await open(t);
+      await t.enterText(_box, 'Send 2 @ric');
+      await t.pump();
+      await t.enterText(_box, 'Send 2 @ric\n');
+      await t.pump();
+      expect(t.widget<EditableText>(_box).controller.text, 'Send 2 @Rice, 50kg bag ');
+      await t.enterText(_box, 'Send 2 @Rice, 50kg bag \n');
+      await t.pump();
+      expect(t.widget<EditableText>(_box).controller.text, 'Send 2 @Rice, 50kg bag \n');
     });
 
     testWidgets('"#": the price list, above the box', (t) async {
@@ -228,13 +247,13 @@ void main() {
       await t.enterText(_box, '#');
       await t.pump();
       expect(find.text('#Rice, 50kg bag'), findsOneWidget);
-      expect(find.bySemanticsLabel('Search what to tag'), findsNothing, reason: 'the plain list, not the picker');
+      expect(find.bySemanticsLabel('Tag something'), findsNothing, reason: 'the plain list, not the picker');
       await t.tap(find.text('#Basmati rice, 5kg'));
       await t.pump();
       expect(t.widget<EditableText>(_box).controller.text, '#Basmati rice, 5kg ');
     });
 
-    testWidgets('the picker searches (menus-everywhere.md §7): a box, the kinds as chips, six then Show more, every invoice on the server', (t) async {
+    testWidgets('the picker searches (menus-everywhere.md §7): by the message box, the kinds as tabs, six then Show more, every invoice on the server', (t) async {
       final asked = <Map<String, String>>[];
       Map<String, dynamic> inv(int i) => {
         'kind': 'invoice', 'id': 'i$i', 'name': 'INV-${(200 - i).toString().padLeft(4, '0')}', 'party': 'Bayo Rice Mills',
@@ -254,8 +273,8 @@ void main() {
       await t.enterText(_box, '/invoice ');
       await t.pump();
       await _wait(t);
-      // The box, the kinds there are, Invoices on; six of them, and more.
-      expect(find.bySemanticsLabel('Search what to tag'), findsOneWidget);
+      // The kinds there are, Invoices on; six of them, and more.
+      expect(find.bySemanticsLabel('Tag something'), findsOneWidget);
       expect(find.text('Invoices'), findsWidgets);
       expect(find.text('Products'), findsOneWidget);
       expect(asked.last, {'q': '', 'kind': 'invoice,bill', 'limit': '20'});
@@ -266,11 +285,10 @@ void main() {
       await t.tap(find.text('Show more'));
       await _wait(t);
       expect(_invoices, findsNWidgets(12));
-      // Typed in the search box: the message box says it too, and the server
-      // finds one older than any the phone has.
-      await t.enterText(find.descendant(of: find.bySemanticsLabel('Search what to tag'), matching: find.byType(EditableText)), '0060');
+      // Typed on in the message box: the server finds one older than any
+      // the phone has.
+      await t.enterText(_box, '/invoice 0060');
       await _wait(t);
-      expect(t.widget<EditableText>(_box).controller.text, '/invoice 0060');
       expect(asked.last['q'], '0060');
       expect(find.bySemanticsLabel(RegExp(r'^INV-0060, ')), findsOneWidget);
       expect(find.text('Show more'), findsNothing);
@@ -302,11 +320,8 @@ void main() {
 /// The invoices the picker lists, scrolled out of sight too.
 Finder get _invoices => find.textContaining(RegExp(r'^INV-\d{4}$'), skipOffstage: false);
 
-/// The message box (the picker's search box is another).
+/// The message box.
 Finder get _box => find.descendant(of: find.byType(Composer), matching: find.byType(EditableText));
-
-String _searchWords(WidgetTester t) =>
-    t.widget<EditableText>(find.descendant(of: find.bySemanticsLabel('Search what to tag'), matching: find.byType(EditableText))).controller.text;
 
 Future<void> _wait(WidgetTester t) async {
   // The search asks a moment after the last key: the clock moved past it.

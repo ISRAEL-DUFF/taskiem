@@ -155,6 +155,10 @@ class ToolsController extends ChangeNotifier {
   /// the screen whose box it is.
   VoidCallback? clearSlash;
 
+  /// Attach's tray takes the tools' place now, not the chat: they go as
+  /// that comes.
+  bool swap = false;
+
   void toggle() {
     if (lit) return close();
     if (_slash != null) {

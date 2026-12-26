@@ -126,6 +126,10 @@ void main() {
     final tools = [tool('expense', ['spent', 'i bought']), tool('fuel', ['i bought fuel']), tool('leave', ['leave for'])];
     expect(madeByPhrase(tools, 'Spent  4,500 on diesel')?.tool.command, 'expense');
     expect(madeByPhrase(tools, 'Spent  4,500 on diesel')?.words, '4,500 on diesel');
+    // What is highlighted: the phrase as it was typed, spaces and all.
+    expect(madeByPhrase(tools, 'Spent  4,500 on diesel')?.mark, 5);
+    expect(madeByPhrase(tools, ' i   bought  rice')?.mark, ' i   bought'.length);
+    expect(madeByPhrase(tools, 'leave for')?.mark, 9);
     // The longest phrase wins.
     expect(madeByPhrase(tools, 'i bought fuel for 4500')?.tool.command, 'fuel');
     expect(madeByPhrase(tools, 'i bought fuel for 4500')?.words, 'for 4500');
@@ -151,7 +155,7 @@ void main() {
     await settle(t);
     expect(server.sent.map((s) => '${s.method} ${s.path}'), ['POST /v1/tools/expense/read']);
     expect(server.sent.single.body, {'text': '4500 diesel'});
-    expect(valueOf(t, 'Amount'), '4500');
+    expect(valueOf(t, 'Amount'), '4,500');
     expect(valueOf(t, 'What for'), 'diesel');
     t.state<NavigatorState>(find.byType(Navigator).first).pop();
     await settle(t);
@@ -183,7 +187,7 @@ void main() {
     expect(server.sent.map((s) => '${s.method} ${s.path}'), ['POST /v1/tools/expense/read']);
     expect(server.sent.single.body, {'text': '4500 diesel'});
     expect(find.text('/expense'), findsOneWidget, reason: 'its sheet');
-    expect(valueOf(t, 'Amount'), '4500');
+    expect(valueOf(t, 'Amount'), '4,500');
     expect(valueOf(t, 'What for'), 'diesel');
     expect(valueOf(t, 'Fill from words'), '4500 diesel');
     expect(find.text('Filled: Amount, What for. Check them before you go on.'), findsOneWidget);
@@ -202,7 +206,7 @@ void main() {
     await t.pump();
     await t.tap(find.bySemanticsLabel('Fill the form from these words'));
     await settle(t);
-    expect(valueOf(t, 'Amount'), '5000');
+    expect(valueOf(t, 'Amount'), '5,000');
     expect(valueOf(t, 'What for'), 'fuel');
     expect(server.sent.where((s) => s.path.endsWith('/start')), isEmpty);
     await t.tap(find.bySemanticsLabel('Next'));

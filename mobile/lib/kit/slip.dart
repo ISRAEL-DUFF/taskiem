@@ -61,7 +61,11 @@ class TkSlipGrow extends StatelessWidget {
 /// a tick once the two belong together. [torn] is a till receipt's foot,
 /// [pile] a slip on others, [holes] an edge that waits for its other half.
 class TkSlip extends StatelessWidget {
-  const TkSlip({super.key, required this.child, this.under, this.joined, this.torn = false, this.pile = false, this.holes = false, this.answers = false, this.top = 14, this.strips = const [], this.stripsLabel});
+  const TkSlip({super.key, required this.child, this.under, this.joined, this.torn = false, this.pile = false, this.holes = false, this.answers = false, this.top = 14, this.strips = const [], this.stripsLabel, this.fits = false});
+
+  /// In a place of a set height (a sheet): what is on it takes what is left
+  /// over its strips, and scrolls there.
+  final bool fits;
   final Widget child;
   final Widget? under;
 
@@ -86,16 +90,17 @@ class TkSlip extends StatelessWidget {
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final two = under != null || strips.isNotEmpty;
     final foot = joined == null ? 13.0 : 21.0;
+    final paper = CustomPaint(
+      painter: _Paper(look.paper, dark: dark, torn: torn, pile: pile, below: two || holes),
+      child: Padding(padding: fits ? EdgeInsets.only(top: top) : EdgeInsets.fromLTRB(_side, top, _side, torn ? 11 : (answers ? 2 : (two || holes ? foot : 13))), child: child),
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: pile ? 8 : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          CustomPaint(
-            painter: _Paper(look.paper, dark: dark, torn: torn, pile: pile, below: two || holes),
-            child: Padding(padding: EdgeInsets.fromLTRB(_side, top, _side, torn ? 11 : (answers ? 2 : (two || holes ? foot : 13))), child: child),
-          ),
+          if (fits) Flexible(child: paper) else paper,
           if (strips.isNotEmpty)
             Semantics(
               container: true,
@@ -411,6 +416,47 @@ class TkSlipLine extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// A price list's line: [words], dots to [value]; one over the other when
+/// they do not fit on one.
+class TkSlipDots extends StatelessWidget {
+  const TkSlipDots(this.words, this.value, {super.key});
+  final InlineSpan words, value;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double wide(InlineSpan s) {
+      final p = TextPainter(text: s, textDirection: TextDirection.ltr, textScaler: scaler)..layout();
+      final w = p.width;
+      p.dispose();
+      return w;
+    }
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (wide(words) + wide(value) + 17 > box.maxWidth) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [Text.rich(words), Text.rich(value, textAlign: TextAlign.right)],
+          );
+        }
+        return Row(
+          children: [
+            Text.rich(words),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 7),
+                child: CustomPaint(painter: _Dots(TkPaperLook.of(context).dots), size: Size(double.infinity, scaler.scale(17))),
+              ),
+            ),
+            Text.rich(value),
+          ],
+        );
+      },
     );
   }
 }
@@ -765,8 +811,11 @@ class _Place extends CustomPainter {
 
 /// A sticky note on the page, a little askew.
 class TkSlipNote extends StatelessWidget {
-  const TkSlipNote({super.key, required this.child, this.answers = true});
+  const TkSlipNote({super.key, required this.child, this.answers = true, this.askew = true});
   final Widget child;
+
+  /// Laid a little askew; straight where it is written on.
+  final bool askew;
 
   /// It ends with an answer, whose own room is enough under it.
   final bool answers;
@@ -776,7 +825,7 @@ class TkSlipNote extends StatelessWidget {
     final look = TkPaperLook.of(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     return Transform.rotate(
-      angle: -math.pi / 180,
+      angle: askew ? -math.pi / 180 : 0,
       child: Container(
         padding: EdgeInsets.fromLTRB(13, 9, 13, answers ? 2 : 10),
         decoration: BoxDecoration(
@@ -1489,6 +1538,79 @@ class TkSlipPicks extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Choices as boxes to tick (a tool's form): one of them, or [several]; a
+/// tick pops in as it is made.
+class TkSlipBoxes<T> extends StatelessWidget {
+  const TkSlipBoxes({super.key, required this.label, required this.choices, required this.on, required this.onPick, this.several = false});
+
+  /// What a screen reader hears the group as.
+  final String label;
+  final List<(T, String)> choices;
+  final bool Function(T value) on;
+  final ValueChanged<T> onPick;
+  final bool several;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkPaperLook.of(context);
+    final quick = tkStill(context) ? Duration.zero : const Duration(milliseconds: 160);
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: label,
+      child: Wrap(
+        spacing: 34,
+        children: [
+          for (final (v, words) in choices)
+            TapArea(
+              child: Semantics(
+                container: true,
+                button: several ? null : true,
+                selected: several ? null : on(v),
+                checked: several ? on(v) : null,
+                label: words,
+                onTap: () => onPick(v),
+                excludeSemantics: true,
+                child: TkPress(
+                  scale: 0.97,
+                  onTap: () => onPick(v),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AnimatedContainer(
+                          duration: quick,
+                          width: 25,
+                          height: 25,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: on(v) ? look.linked : look.linked.withValues(alpha: 0),
+                            borderRadius: BorderRadius.circular(7),
+                            border: Border.all(color: on(v) ? look.linked : t.muted.withValues(alpha: 0.75), width: 1.5),
+                          ),
+                          child: AnimatedScale(
+                            scale: on(v) ? 1 : 0,
+                            duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 260),
+                            curve: on(v) ? Tk.springBounce : Tk.easeOut,
+                            child: TkIcon('b-check', size: 16, stroke: 2.8, color: look.linkedInk),
+                          ),
+                        ),
+                        const SizedBox(width: 11),
+                        Flexible(child: Text(words, style: tkText(size: 16.5, weight: 550, lineHeight: 1.3, color: t.text))),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

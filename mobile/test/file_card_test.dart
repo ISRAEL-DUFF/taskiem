@@ -259,7 +259,8 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.bySemanticsLabel('Document'));
       await settle(t);
-      expect(find.text('Order form.docx · Word · 84 KB'), findsOneWidget);
+      expect(find.descendant(of: find.byType(Composer), matching: find.text('Order form.docx')), findsOneWidget);
+      expect(find.descendant(of: find.byType(Composer), matching: find.text('Word · 84 KB')), findsOneWidget);
       expect(t.widget<FileTypeTile>(find.byType(FileTypeTile).last).family, FileFamily.word);
       await snap(t, 'files-send-${mode.name}');
     });

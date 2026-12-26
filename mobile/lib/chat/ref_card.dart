@@ -59,6 +59,9 @@ const _refStatus = {
 /// reference shows it.
 String refStatusWords(String s) => _refStatus[s] ?? s.replaceAll('_', ' ');
 
+/// Whether a state, as words ("To pay"), still wants something done.
+bool refNeeds(String words) => const {'to pay', 'part-paid', 'overdue', 'questioned', 'new', 'changed'}.contains(words.toLowerCase());
+
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /// refs.ts shortDate: "9 Nov", or "9 Nov 2025" in another year.

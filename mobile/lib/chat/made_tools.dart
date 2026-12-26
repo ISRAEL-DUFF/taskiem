@@ -16,18 +16,21 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart' show openInBrowser;
 import '../app/passkey.dart';
-import '../kit/forms.dart' show TkSwitch, errorWords, nairaKobo;
+import '../kit/boxes.dart' show TkBoxesWait;
+import '../kit/forms.dart' show TkSwitch, errorWords, groupNaira, nairaKobo;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/list.dart' show TkEmpty;
-import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/open.dart';
-import '../kit/open_money.dart' show TkSheetWords, showTkOpenSheet;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/open_pages.dart';
-import '../kit/open_saved.dart' show TkShownFact, showTkActs;
+import '../kit/open_saved.dart' show showTkActs;
 import '../kit/page.dart' show TkPageScreen;
+import '../kit/keyboard.dart';
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../kit/motion.dart' show tkStill;
+import '../kit/paper_sheet.dart';
 import '../kit/sheet.dart';
 import '../kit/slip.dart';
 import '../theme/icons.g.dart';
@@ -40,6 +43,7 @@ import 'form_request.dart' show formPlaceFinder, takeFormPhoto;
 import 'people_place.dart' show PlaceProblem, PlaceRefused, placeProblemWords;
 import 'signature_pad.dart' show Signed, signOnScreen;
 import 'groups.dart' show pickOneOf;
+import 'over_box.dart' show OverBox, tkBubbleShadows;
 import 'saved_fill.dart';
 import 'words.dart';
 
@@ -92,7 +96,9 @@ List<MadeTool> madeMatching(List<MadeTool> tools, String query) {
 /// says "i bought", and the words after the phrase are read into its form.
 /// The longest phrase wins; null when no phrase starts it, or when the
 /// longest is said by two tools (the chat asks which), and for a "/command".
-({MadeTool tool, String words})? madeByPhrase(List<MadeTool> tools, String text) {
+/// [mark] is how many of [text]'s first characters the phrase takes (it is
+/// highlighted in the box).
+({MadeTool tool, String words, int mark})? madeByPhrase(List<MadeTool> tools, String text) {
   final t = text.trim().replaceAll(RegExp(r'\s+'), ' ');
   if (t.isEmpty || t.startsWith('/')) return null;
   final folded = t.toLowerCase();
@@ -113,69 +119,140 @@ List<MadeTool> madeMatching(List<MadeTool> tools, String query) {
     }
   }
   if (best == null || tie) return null;
-  return (tool: best, words: String.fromCharCodes(t.substring(len).trim().runes.take(300)));
+  // The same phrase as it was typed: each run of spaces was one.
+  var mark = text.length - text.trimLeft().length;
+  for (var n = 0; n < len && mark < text.length; n++) {
+    final gap = RegExp(r'\s+').matchAsPrefix(text, mark);
+    mark = gap?.end ?? mark + 1;
+  }
+  return (tool: best, words: String.fromCharCodes(t.substring(len).trim().runes.take(300)), mark: mark);
 }
 
-/// "Open X, filled in" over the Taskiem conversation's box, when what is
-/// typed starts with a phrase one of the person's tools says (the web's
-/// made-tool chip): pressed, the tool's sheet opens with the words read;
-/// sending the words still goes to the chat.
-class MadeToolChip extends StatelessWidget {
-  const MadeToolChip({super.key, required this.tool, required this.words, required this.onOpen});
-  final MadeTool tool;
-  final String words;
-  final VoidCallback onOpen;
+/// "Open X, filled in", rising from the highlighted phrase in the Taskiem
+/// conversation's box, when what is typed starts with one that one of the
+/// person's tools says ([found], [madeByPhrase]): pressed, the tool's form
+/// opens with the words read; sending the words still goes to the chat.
+class MadeToolBubble extends StatelessWidget {
+  const MadeToolBubble({super.key, required this.found, required this.onOpen});
+  final ({MadeTool tool, String words, int mark})? found;
+  final void Function(MadeTool tool, String words) onOpen;
 
   @override
   Widget build(BuildContext context) {
+    final f = found;
+    final still = tkStill(context);
+    // The box starts past the tools button (as the list of tools "/" finds).
+    return OverBox(
+      left: 64,
+      width: MediaQuery.sizeOf(context).width - 64 - 12,
+      child: AnimatedSwitcher(
+        duration: still ? Duration.zero : const Duration(milliseconds: 380),
+        reverseDuration: still ? Duration.zero : const Duration(milliseconds: 140),
+        layoutBuilder: (now, before) => Stack(alignment: Alignment.bottomLeft, children: [for (final b in before) IgnorePointer(child: ExcludeSemantics(child: b)), ?now]),
+        // Out of its tail, over the phrase.
+        transitionBuilder: (child, a) => FadeTransition(
+          alwaysIncludeSemantics: true,
+          opacity: CurvedAnimation(parent: a, curve: const Interval(0, 0.5)),
+          child: ScaleTransition(
+            alignment: const Alignment(-0.78, 1),
+            scale: Tween(begin: 0.72, end: 1.0).animate(CurvedAnimation(parent: a, curve: Tk.springBounce, reverseCurve: Tk.easeOut)),
+            child: child,
+          ),
+        ),
+        child: f == null ? const SizedBox.shrink() : _bubble(context, f.tool, f.words),
+      ),
+    );
+  }
+
+  Widget _bubble(BuildContext context, MadeTool tool, String words) {
     final t = TkTheme.tokens(context);
+    final look = TkTrayLook.of(context);
     final kicker = 'Open ${tool.name}, filled in';
     final shown = words.isEmpty ? '/${tool.command}' : words;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Semantics(
-          container: true,
-          button: true,
-          label: '$kicker: $shown',
-          excludeSemantics: true,
-          onTap: onOpen,
-          child: TkPress(
-            onTap: onOpen,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 56, maxWidth: 520),
-              padding: const EdgeInsets.fromLTRB(10, 9, 14, 9),
-              decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(18), boxShadow: t.tkLift),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(color: t.brand, shape: BoxShape.circle),
-                    alignment: Alignment.center,
-                    child: TkIcon(madeIcon(tool), size: 18, stroke: 2, color: t.brandDark),
+    void open() => onOpen(tool, words);
+    return Semantics(
+      key: ValueKey(tool.command),
+      container: true,
+      button: true,
+      label: '$kicker: $shown',
+      excludeSemantics: true,
+      onTap: open,
+      child: TkPress(
+        onTap: open,
+        child: CustomPaint(
+          painter: _Bubble(look.held, line: TkTheme.of(context).mode == TkMode.dark ? look.heldInk.withValues(alpha: 0.16) : null),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(15, 8, 13, 8 + _Bubble.tail),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TkIcon(madeIcon(tool), size: 22, stroke: 1.8, duo: true, color: look.yours),
+                const SizedBox(width: 13),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(kicker, maxLines: 3, overflow: TextOverflow.ellipsis, style: tkText(size: 15, weight: 620, lineHeight: 1.3, color: look.heldInk)),
+                      Text(shown, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13.5, lineHeight: 1.35, color: Color.lerp(look.heldInk, t.muted, 0.35)!)),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(kicker, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 600, color: t.muted)),
-                        Text(shown, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: t.text)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 11),
+                TkIcon('chevron', size: 17, stroke: 2, color: look.heldInk),
+              ],
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// A round-cornered bubble with a tail under it, pointing at the phrase.
+class _Bubble extends CustomPainter {
+  const _Bubble(this.color, {this.line});
+  final Color color;
+
+  /// Its edge, in the dark, where it has no shadow.
+  final Color? line;
+
+  static const tail = 8.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const at = 34.0;
+    final foot = size.height - tail;
+    final p = Path.combine(
+      PathOperation.union,
+      Path()..addRRect(RRect.fromRectAndRadius(Rect.fromLTRB(0, 0, size.width, foot), const Radius.circular(17))),
+      Path()
+        ..moveTo(at - 10, foot - 1)
+        ..lineTo(at + 10, foot - 1)
+        ..quadraticBezierTo(at + 5, foot + 1, at + 1.6, foot + tail - 1.4)
+        ..quadraticBezierTo(at, foot + tail, at - 1.6, foot + tail - 1.4)
+        ..quadraticBezierTo(at - 5, foot + 1, at - 10, foot - 1)
+        ..close(),
+    );
+    if (line == null) {
+      for (final s in tkBubbleShadows) {
+        canvas.drawPath(p.shift(s.offset), s.toPaint());
+      }
+    }
+    canvas.drawPath(p, Paint()..color = color);
+    if (line case final l?) {
+      canvas.drawPath(
+        p,
+        Paint()
+          ..color = l
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Bubble old) => old.color != color || old.line != line;
 }
 
 bool isOwner(Auth auth) => (auth.me?.roles as List?)?.contains('owner') ?? false;
@@ -338,6 +415,9 @@ String _shown(Object? v) => switch (v) {
   _ => '$v',
 };
 
+/// What a box is filled with: an amount as one is written, 4,500.
+String _typed(String kind, Object? v) => kind == 'money' ? groupNaira(_shown(v)) : _shown(v);
+
 /// The form's values, kept while the sheet is open: typed ones in boxes,
 /// chosen ones as they are.
 class _FormValues {
@@ -352,7 +432,7 @@ class _FormValues {
         case 'choices':
           picked[f.name] = v is List ? [...v] : <Object?>[];
         case 'text' || 'long' || 'number' || 'money':
-          boxes[f.name] = TextEditingController(text: _shown(v));
+          boxes[f.name] = TextEditingController(text: _typed(f.kind, v));
         case 'scan':
           // A code read from the home screen comes as {text, format}.
           final text = v is Map ? '${v['text'] ?? ''}' : _shown(v);
@@ -394,8 +474,8 @@ class _FormValues {
 
   /// Values read from words (POST /v1/tools/{command}/read) into the
   /// fields they name; those that fit no field left out. The filled ones.
-  List<String> fill(Map<String, dynamic> values) {
-    final n = <String>[];
+  List<SchemaField> fill(Map<String, dynamic> values) {
+    final n = <SchemaField>[];
     for (final f in fields) {
       if (!values.containsKey(f.name)) continue;
       final v = values[f.name];
@@ -403,22 +483,22 @@ class _FormValues {
         case 'yes_no':
           if (v is bool) {
             picked[f.name] = v;
-            n.add(f.label);
+            n.add(f);
           }
         case 'choice':
           final c = f.choices.where((c) => '$c' == '$v').firstOrNull;
           if (c != null) {
             picked[f.name] = c;
-            n.add(f.label);
+            n.add(f);
           }
         case 'choices':
           if (v is List) {
             picked[f.name] = [for (final c in f.choices) if (v.any((x) => '$x' == '$c')) c];
-            n.add(f.label);
+            n.add(f);
           }
         case 'text' || 'long' || 'number' || 'money' || 'scan':
-          boxes[f.name]!.text = v is Map ? '${v['text'] ?? ''}' : _shown(v);
-          n.add(f.label);
+          boxes[f.name]!.text = v is Map ? '${v['text'] ?? ''}' : _typed(f.kind, v);
+          n.add(f);
       }
     }
     return n;
@@ -494,7 +574,10 @@ class _FormValues {
 
 /// The tool's form: a field for each input, in a form group.
 class _SchemaForm extends StatelessWidget {
-  const _SchemaForm({required this.values, required this.onChanged, this.onSaved, this.onScan, this.onDevice, this.picking, this.busy = false});
+  const _SchemaForm({required this.values, required this.onChanged, this.onSaved, this.onScan, this.onDevice, this.picking, this.busy = false, this.filled = const {}});
+
+  /// How many times words filled each field: its ground lights up then.
+  final Map<String, int> filled;
 
   /// A location, photo or signature input pressed: the phone is asked
   /// now, after its why (build-plan-gaps H3).
@@ -515,7 +598,10 @@ class _SchemaForm extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fields = values.fields.where((f) => f.kind != 'other' && (f.kind != 'device' || onDevice != null)).toList();
-    return TkFormGroup(children: [for (final f in fields) _field(context, f)]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [for (final f in fields) Padding(padding: const EdgeInsets.only(top: 13), child: _JustFilled(times: filled[f.name] ?? 0, child: _field(context, f)))],
+    );
   }
 
   String _label(SchemaField f) => f.required || f.kind == 'yes_no' ? f.label : '${f.label} (optional)';
@@ -590,12 +676,13 @@ class _SchemaForm extends StatelessWidget {
             label: _label(f),
             hint: f.hint,
             field: false,
-            child: TkChoiceChips<Object?>(
+            child: TkSlipBoxes<Object?>(
               label: f.label,
-              chips: [for (final c in f.choices) (c, '$c')],
-              on: on,
+              choices: [for (final c in f.choices) (c, '$c')],
+              on: (v) => v == on,
               onPick: (v) {
-                values.picked[f.name] = v;
+                // Ticked again, one it can do without is unticked.
+                values.picked[f.name] = v == on && !f.required ? null : v;
                 onChanged();
               },
             ),
@@ -638,23 +725,15 @@ class _SchemaForm extends StatelessWidget {
           label: _label(f),
           hint: f.hint,
           field: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final c in f.choices)
-                Semantics(
-                  checked: on.contains(c),
-                  child: TkListRow(
-                    title: '$c',
-                    titleLines: 3,
-                    leading: TkCheckbox(checked: on.contains(c), deep: true),
-                    onTap: () {
-                      on.contains(c) ? on.remove(c) : on.add(c);
-                      onChanged();
-                    },
-                  ),
-                ),
-            ],
+          child: TkSlipBoxes<Object?>(
+            label: f.label,
+            several: true,
+            choices: [for (final c in f.choices) (c, '$c')],
+            on: on.contains,
+            onPick: (c) {
+              on.contains(c) ? on.remove(c) : on.add(c);
+              onChanged();
+            },
           ),
         );
     }
@@ -664,7 +743,7 @@ class _SchemaForm extends StatelessWidget {
       lines: f.kind == 'long' ? 3 : 1,
       money: f.kind == 'money',
       // The first amount is what the tool is about.
-      figure: f.kind == 'money' && f == values.fields.where((x) => x.kind == 'money').first ? 31 : null,
+      figure: f.kind == 'money' && f == values.fields.where((x) => x.kind == 'money').first ? 27 : null,
       hint: f.kind == 'money' ? '0' : (f.required ? null : 'None'),
       end: saved == null
           ? null
@@ -681,6 +760,55 @@ class _SchemaForm extends StatelessWidget {
     );
     return TkKitField(label: _label(f), hint: f.hint, error: values.problem(f), child: box);
   }
+}
+
+/// A field words were just read into: a highlighter's stroke over it that
+/// fades, so the eye finds what to check.
+class _JustFilled extends StatefulWidget {
+  const _JustFilled({required this.times, required this.child});
+  final int times;
+  final Widget child;
+
+  @override
+  State<_JustFilled> createState() => _JustFilledState();
+}
+
+class _JustFilledState extends State<_JustFilled> with SingleTickerProviderStateMixin {
+  late final AnimationController _on = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500), value: 1);
+
+  @override
+  void didUpdateWidget(_JustFilled old) {
+    super.didUpdateWidget(old);
+    if (widget.times > old.times && !tkStill(context)) _on.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _on.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(painter: _Filled(_on, TkTrayLook.of(context).held), child: widget.child);
+}
+
+class _Filled extends CustomPainter {
+  _Filled(this.on, this.color) : super(repaint: on);
+  final Animation<double> on;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = on.value;
+    if (v >= 1) return;
+    // Drawn along in the first fifth, gone by the end.
+    final along = Tk.easeOut.transform((v / 0.22).clamp(0.0, 1.0));
+    final left = 1 - ((v - 0.4) / 0.6).clamp(0.0, 1.0);
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(-8, -4, (size.width + 16) * along, size.height + 6), const Radius.circular(9)), Paint()..color = color.withValues(alpha: color.a * left));
+  }
+
+  @override
+  bool shouldRepaint(_Filled old) => old.color != color || old.on != on;
 }
 
 // --- the sheet ---
@@ -748,6 +876,7 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
   bool _reading = false;
   String? _readSaid;
   List<String> _readNotes = const [];
+  final _filled = <String, int>{};
 
   /// The field whose saved things are being picked from.
   String? _picking;
@@ -778,8 +907,12 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
     try {
       final r = await widget.auth.api.readTool(command: widget.tool.command, body: ReadToolRequest(text: words));
       if (!mounted) return;
-      final n = _values.fill(r.values);
+      final got = _values.fill(r.values);
+      final n = [for (final f in got) f.label];
       setState(() {
+        for (final f in got) {
+          _filled[f.name] = (_filled[f.name] ?? 0) + 1;
+        }
         _readNotes = r.notes;
         _readSaid = n.isEmpty
             ? (r.notes.isEmpty ? 'Nothing in those words fits its fields. Fill them in below.' : null)
@@ -979,80 +1112,120 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => _confirm != null ? _summary(context) : _form(context);
+  Widget build(BuildContext context) => TkAppLook(child: TkOpen(child: Builder(builder: (context) => _confirm != null ? _summary(context) : _form(context))));
+
+  /// Large text, a short phone or the keyboard up: the strips would leave the
+  /// fields no room, so only the answers stay in sight.
+  bool _short(BuildContext context) => MediaQuery.textScalerOf(context).scale(10) > 13 || MediaQuery.sizeOf(context).height < 640 || KeyboardRoom.up(context);
 
   Widget _form(BuildContext context) {
     final t = TkTheme.tokens(context);
     final shown = _values.fields.where((f) => f.kind != 'other');
     final typed = shown.where((f) => f.kind != 'device');
-    return TkFormSheet(
+    final always = isOwner(widget.auth) ? _always(context) : null;
+    final short = _short(context);
+    return TkPaperSheet(
       title: widget.tool.name,
-      crumb: '/${widget.tool.command}',
-      fit: true,
-      action: _busy ? 'Starting…' : (_asks ? 'Next' : 'Run it'),
-      onAction: _busy || !_values.ready ? null : _start,
+      over: '/${widget.tool.command}',
+      strips: [
+        if (always != null && !short) TkPaperStrip(child: always),
+        TkPaperStrip(
+          answers: true,
+          child: TkBoxesWait(onTap: _busy || !_values.ready ? null : _start, builder: (go) => TkSlipAnswers([slipAnswer(_busy ? 'Starting…' : (_asks ? 'Next' : 'Run it'), go)], size: 16.5)),
+        ),
+      ],
       children: [
-        const SizedBox.shrink(),
-        if (typed.isNotEmpty)
-          TkFormGroup(
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TkKitField(
-                    label: 'Fill from words',
-                    child: TkTextBox(
-                      controller: _words,
-                      max: 300,
-                      hint: 'Say it as you would in the chat',
-                      end: TkInWords(
-                        label: _reading ? 'Reading…' : 'Fill',
-                        semantics: 'Fill the form from these words',
-                        size: 16,
-                        onTap: _reading || _words.text.trim().isEmpty ? null : _read,
-                      ),
-                    ),
+        if (typed.isNotEmpty) ...[
+          _note(context),
+          TkSlipGrow(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_readSaid != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Semantics(liveRegion: true, child: Text(_readSaid!, style: tkText(size: 14.5, lineHeight: 1.42, color: t.muted))),
                   ),
-                  if (_readSaid != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Semantics(liveRegion: true, child: Text(_readSaid!, style: tkText(size: 15, lineHeight: 1.42, color: t.muted))),
-                    ),
-                  for (final n in _readNotes)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(n, style: tkText(size: 15, weight: 500, lineHeight: 1.42, color: t.text)),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        if (shown.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 5),
-            child: _SchemaForm(values: _values, onChanged: () => setState(() {}), onSaved: _fromSaved, onScan: _scanInto, onDevice: _askDevice, picking: _picking, busy: _busy),
-          )
-        else
-          TkSheetWords(widget.tool.about.isEmpty ? 'It needs nothing from you.' : widget.tool.about, loud: true),
-        if (_problems != null) TkErrorBox('Check these\n${_problems!.map(_sentence).join('\n')}'),
-        if (isOwner(widget.auth))
-          TkListRow(
-            title: 'Always ask before it runs',
-            icon: 'b-shield',
-            sub: widget.tool.care.level == 'answers' ? 'It only reads, so it runs at once' : 'It asks: its steps change things',
-            subLines: 3,
-            titleLines: 2,
-            trailing: TkSwitch(
-              label: 'Always ask before it runs',
-              on: _alwaysAsk || widget.tool.care.level != 'answers',
-              onChanged: _saving || widget.tool.care.level != 'answers' ? null : _setAlwaysAsk,
+                for (final n in _readNotes)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(n, style: tkText(size: 14.5, weight: 550, lineHeight: 1.42, color: t.text)),
+                  ),
+              ],
             ),
           ),
+        ],
+        if (shown.isNotEmpty)
+          _SchemaForm(values: _values, onChanged: () => setState(() {}), onSaved: _fromSaved, onScan: _scanInto, onDevice: _askDevice, picking: _picking, busy: _busy, filled: _filled)
+        else
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(widget.tool.about.isEmpty ? 'It needs nothing from you.' : widget.tool.about, style: tkText(size: 16, lineHeight: 1.45, color: t.text)),
+          ),
+        TkSlipGrow(
+          child: _problems == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(padding: const EdgeInsets.only(top: 14), child: TkSlipSays('b-alert', 'Check these\n${_problems!.map(_sentence).join('\n')}', ink: TkPaperLook.of(context).bad, live: true, size: 15)),
+        ),
+        if (always != null && short) Padding(padding: const EdgeInsets.only(top: 20), child: always),
+      ],
+    );
+  }
+
+  /// The words it can be filled in from, on a yellow note.
+  Widget _note(BuildContext context) {
+    final look = TkPaperLook.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 5),
+      child: TkTheme.recolour(
+        context,
+        (t) => t.copyWith(text: look.noteInk, muted: look.noteInk.withValues(alpha: 0.78)),
+        TkSlipNote(
+          askew: false,
+          child: TkKitField(
+            label: 'Fill from words',
+            child: TkTextBox(
+              controller: _words,
+              bare: true,
+              max: 300,
+              hint: 'Say it as you would in the chat',
+              end: TkInWords(
+                label: _reading ? 'Reading…' : 'Fill',
+                semantics: 'Fill the form from these words',
+                size: 16.5,
+                onTap: _reading || _words.text.trim().isEmpty ? null : _read,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// An owner's switch.
+  Widget _always(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final own = widget.tool.care.level == 'answers';
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Said by the switch.
+              ExcludeSemantics(child: Text('Always ask before it runs', style: tkText(size: 16, weight: 580, lineHeight: 1.35, color: t.text))),
+              Text(own ? 'It only reads, so it runs at once' : 'It asks: its steps change things', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 14),
+        TkSwitch(label: 'Always ask before it runs', on: _alwaysAsk || !own, onChanged: _saving || !own ? null : _setAlwaysAsk),
       ],
     );
   }
 
   Widget _summary(BuildContext context) {
+    final t = TkTheme.tokens(context);
     final c = _confirm!;
     final money = c.care == 'step_up';
     final because = widget.tool.care.because ?? const [];
@@ -1060,43 +1233,98 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
     final amounts = {for (final f in _values.fields) if (f.kind == 'money') f.label};
     String said(String label, String value) => amounts.contains(label) ? switch (nairaKobo(value)) { final int k => naira(k), _ => value } : value;
     final top = c.values.where((v) => amounts.contains(v.label) && nairaKobo(v.value) != null).firstOrNull;
-    final lines = [for (final v in c.values) if (v != top) (v.label, said(v.label, v.value))];
-    return TkFormSheet(
-      title: widget.tool.name,
-      crumb: money ? 'Check it, then confirm with your passkey' : 'Check it before it runs',
-      fit: true,
-      wrong: _error == null ? null : 'Not started. ${_error!}',
-      second: 'Change',
-      secondUnder: true,
-      onSecond: _busy ? null : () => setState(() => _confirm = null),
-      action: _busy ? 'Starting…' : (money ? 'Yes, with passkey' : 'Yes, run it'),
-      actionIcon: money ? 'b-key' : null,
-      onAction: _busy ? null : _yes,
+    final why = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        Text('Why it asks', style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+        const SizedBox(height: 3),
+        // The steps that make it ask, not all it does.
+        for (final b in because) _reason(context, _runIcon(b), _willRun(b)),
+        if (money)
+          _reason(context, 'b-warn', 'It moves money out of the business', 'Your passkey is asked for before it runs.', TkPaperLook.of(context).warn)
+        else if (because.isEmpty)
+          _reason(context, 'b-shield', 'An owner chose that it always asks before it runs.')
+        else
+          _reason(context, 'b-shield', 'It runs only when you say yes', 'Its steps change things.'),
+      ],
+    );
+    final short = _short(context) || because.length > 3;
+    return TkPaperSheet(
+      face: 1,
+      title: widget.tool.name,
+      over: money ? 'Check it, then confirm with your passkey' : 'Check it before it runs',
+      strips: [
+        if (!short) TkPaperStrip(child: why),
+        TkPaperStrip(
+          answers: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkSlipGrow(
+                child: _error == null
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(padding: const EdgeInsets.fromLTRB(0, 8, 0, 4), child: TkSlipSays('b-alert', 'Not started. ${_error!}', ink: TkPaperLook.of(context).bad, live: true)),
+              ),
+              TkSlipAnswers([
+                slipAnswer('Change', _busy ? null : () => setState(() => _confirm = null), quiet: true),
+                slipAnswer(_busy ? 'Starting…' : (money ? 'Yes, with passkey' : 'Yes, run it'), _busy ? null : _yes, icon: money && !_busy ? 'b-key' : null),
+              ], size: 16.5),
+            ],
+          ),
+        ),
+      ],
+      children: [
+        if (top != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 4),
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(top.label, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+                  Align(alignment: Alignment.centerLeft, child: FittedBox(fit: BoxFit.scaleDown, child: Text(naira(nairaKobo(top.value)!), maxLines: 1, style: tkOpenFigure(size: 27, color: t.text)))),
+                ],
+              ),
+            ),
+          ),
+        for (final v in c.values)
+          if (v != top)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: MergeSemantics(
+                child: TkSlipDots(
+                  TextSpan(text: v.label, style: tkText(size: 15.5, lineHeight: 1.35, color: t.muted)),
+                  TextSpan(text: said(v.label, v.value), style: tkText(size: 15.5, weight: 620, lineHeight: 1.35, color: t.text)),
+                ),
+              ),
+            ),
+        if (c.values.isEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('It needs nothing from you.', style: tkText(size: 16, lineHeight: 1.45, color: t.text))),
+        if (short) Padding(padding: const EdgeInsets.only(top: 18), child: why),
+      ],
+    );
+  }
+
+  Widget _reason(BuildContext context, String icon, String words, [String under = '', Color? ink]) {
+    final t = TkTheme.tokens(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: MergeSemantics(
+        child: Row(
           children: [
-            if (top != null) TkShownFact(label: top.label, words: naira(nairaKobo(top.value)!), figure: true),
-            if (lines.isNotEmpty) TkLines(lines),
-            if (c.values.isEmpty) const TkSheetWords('It needs nothing from you.'),
+            SizedBox(width: 24, child: Center(child: ExcludeSemantics(child: TkIcon(icon, size: 22, stroke: 1.7, color: ink ?? t.muted)))),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(words, style: tkText(size: 16, lineHeight: 1.35, color: t.text)),
+                  if (under.isNotEmpty) Text(under, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+                ],
+              ),
+            ),
           ],
         ),
-        if (because.isNotEmpty)
-          TkSheetGroup(
-            'Why it asks',
-            // The steps that make it ask, not all it does.
-            children: [for (final b in because) TkListRow(title: _willRun(b), titleLines: 4, icon: _runIcon(b))],
-          ),
-        if (money)
-          TkListRow(title: 'It moves money out of the business', titleLines: 3, sub: 'Your passkey is asked for before it runs.', subLines: 3, icon: 'b-warn', iconColor: TkLook.of(context).orangeInk)
-        else
-          TkListRow(
-            title: because.isEmpty ? 'Why it asks' : 'It runs only when you say yes',
-            sub: because.isEmpty ? 'An owner chose that it always asks before it runs.' : 'Its steps change things.',
-            subLines: 3,
-            icon: 'b-shield',
-          ),
-      ],
+      ),
     );
   }
 }

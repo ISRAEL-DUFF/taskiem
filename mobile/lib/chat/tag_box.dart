@@ -3,14 +3,15 @@
 // "/invoice" and the like; what was picked (sent with the words while they
 // still name it); with chat tools, "@" asks Explore too after two letters,
 // a business not linked shown by its card rather than tagged; and the
-// picker over the box, floating for "@" and "/" with the tools, else the
-// plain list above it.
+// list floating over the box: with its tabs for "@" and "/" with the
+// tools, else one list. What is typed in the message box is its search.
 
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
+import 'over_box.dart';
 import 'saved_picks.dart';
 import 'tag_picker.dart';
 import 'tags.dart';
@@ -24,7 +25,7 @@ typedef TagSources = ({
 });
 
 class TagBox {
-  TagBox({required this.text, required this.sources, required this.grouped, required this.taskiem, required this.onChange, this.explore, this.onExplore, this.saved, this.onShareSaved, this.savedAsTags = false, this.onSaveNamed, this.onAttachSaved, this.searchRefs});
+  TagBox({required this.text, required this.sources, required this.grouped, required this.taskiem, required this.onChange, this.explore, this.onExplore, this.saved, this.onShareSaved, this.savedAsTags = false, this.onSaveNamed, this.onAttachSaved, this.searchRefs, this.priceList});
 
   final TextEditingController text;
   final TagSources Function() sources;
@@ -68,6 +69,9 @@ class TagBox {
   /// where it ends ("" for no more).
   final Future<({List<TagSuggestion> list, String cursor})> Function(String words, String kinds, String? cursor)? searchRefs;
 
+  /// What "#" lists here, and whose ("Price list", "Bayo Rice Mills").
+  final TagHead Function()? priceList;
+
   TagQuery? query;
 
   /// The picker's chip, when one other than the first was pressed.
@@ -84,11 +88,7 @@ class TagBox {
   bool offline = false;
   Timer? _refSoon;
 
-  /// The picker's search box: what is typed after the mark, both ways.
-  final search = TextEditingController();
   final picked = <TagSuggestion>[];
-  final overlay = OverlayPortalController();
-  final boxTop = LayerLink();
 
   /// The words changed by a pick, not by typing: the picker stays shut
   /// until the next keystroke (the web reads the tag on input only).
@@ -98,26 +98,16 @@ class TagBox {
   /// going on, not a search. Forgotten when the box is emptied.
   final _named = <String>{};
 
-  /// The tag's words were last typed in the picker's own search box, not in
-  /// the message: the picker stays, whatever it finds.
-  bool _bySearch = false;
   ({String q, List<TagSuggestion> list})? _found;
   Timer? _soon;
 
   void dispose() {
     _soon?.cancel();
     _refSoon?.cancel();
-    search.dispose();
   }
 
-  /// The floating picker shut, when it is open: a box with no floating
-  /// picker (a chat offering only saved texts) never placed it.
-  void _hideFloating() {
-    if (overlay.isShowing) overlay.hide();
-  }
-
-  /// Floating over the thread (the tools' picker), not the plain list.
-  bool get floats => query != null && grouped() && (query!.mark == '@' || query!.mark == '/');
+  /// With its tabs (the tools' picker), not one list.
+  bool get tabbed => query != null && grouped() && (query!.mark == '@' || query!.mark == '/');
 
   String get _words => query != null && grouped() && query!.mark == '@' ? query!.query.trim() : '';
 
@@ -126,21 +116,36 @@ class TagBox {
   /// find a business by them).
   bool hidden(List<TagGroup> groups) {
     final q = query;
-    return q != null && !_bySearch && (_chip == null || _chip == 'saved') && ranPast(q, groups);
+    return q != null && (_chip == null || _chip == 'saved') && ranPast(q, groups);
+  }
+
+  String _was = '';
+
+  /// Enter with the list open takes its first (the highlighted one), not a
+  /// new line.
+  bool _entered(String was, TextEditingValue v) {
+    final at = v.selection.baseOffset;
+    if (query == null || at < 1 || at > v.text.length || v.text[at - 1] != '\n' || v.text.replaceRange(at - 1, at, '') != was) return false;
+    final now = groups();
+    final f = first(now);
+    if (f == null || (tabbed && hidden(now))) return false;
+    text.value = TextEditingValue(text: was, selection: TextSelection.collapsed(offset: at - 1));
+    pick(f);
+    return true;
   }
 
   /// The text or the caret moved.
-  void typed() => _read();
-
-  void _read({bool bySearch = false}) {
+  void typed() {
+    final was = _was;
+    _was = text.text;
     if (_picking) return;
     final v = text.value;
+    if (_entered(was, v)) return;
     if (v.text.isEmpty) _named.clear();
     final caret = v.selection.baseOffset < 0 ? v.text.length : v.selection.baseOffset;
     var q = tagQuery(v.text, caret);
-    if (q != null && !bySearch && alreadyPicked(q, _named)) q = null;
+    if (q != null && alreadyPicked(q, _named)) q = null;
     if (q == query) return;
-    _bySearch = bySearch;
     // Another tag begun: the picker starts again on its own chip.
     if (q == null || query == null || q.start != query!.start || q.mark != query!.mark || q.kind != query!.kind) {
       _chip = null;
@@ -148,16 +153,10 @@ class TagBox {
       opened = null;
     }
     query = q;
-    if (q != null && search.text != q.query) search.text = q.query;
     _askRefs();
     if (q?.mark == '@' || (q?.mark == '/' && q?.kind == null)) saved?.want();
     _ask();
     onChange();
-    if (floats) {
-      overlay.show();
-    } else {
-      _hideFloating();
-    }
   }
 
   void _ask() {
@@ -209,7 +208,7 @@ class TagBox {
       final found = suggest(saved?.list ?? const [], q.query).take(4).toList();
       return [if (found.isNotEmpty) (label: 'Saved', items: found)];
     }
-    if (floats && chip != 'all') return [_chipGroup(q, chip)];
+    if (tabbed && chip != 'all') return [_chipGroup(q, chip)];
     if (q.mark == '/') {
       final kind = q.kind ?? '';
       return [(label: refLabel[kind] ?? '', items: suggest(src.refs[kind] ?? const [], q.query))];
@@ -243,7 +242,7 @@ class TagBox {
   /// to offer (menus-everywhere.md §7). None for "/mum".
   List<String> chips() {
     final q = query;
-    if (q == null || !floats || (q.mark == '/' && q.kind == null)) return const [];
+    if (q == null || !tabbed || (q.mark == '/' && q.kind == null)) return const [];
     final src = sources();
     return [
       for (final k in tagChipLabels.keys)
@@ -259,7 +258,7 @@ class TagBox {
 
   /// Attach's Saved (10 December 2026): an "@" put in the box at the
   /// caret, as typing it would, on its own word, so the picker opens on
-  /// the saved things (its Saved chip, where the picker floats with chips).
+  /// the saved things (its Saved chip, where the picker tabbed with chips).
   void beginSaved() {
     final v = text.value;
     final caret = v.selection.baseOffset < 0 ? v.text.length : v.selection.baseOffset.clamp(0, v.text.length);
@@ -267,7 +266,7 @@ class TagBox {
     final mark = before.isEmpty || RegExp(r'[\s(]$').hasMatch(before) ? '@' : ' @';
     text.value = TextEditingValue(text: before + mark + v.text.substring(caret), selection: TextSelection.collapsed(offset: caret + mark.length));
     typed();
-    if (floats && saved != null) pickChip('saved');
+    if (tabbed && saved != null) pickChip('saved');
   }
 
   /// A chip pressed: its list, from its first six.
@@ -316,7 +315,7 @@ class TagBox {
   /// Whether the chip has more than it shows.
   bool get hasMore {
     final q = query;
-    if (q == null || !floats || chip == 'all') return false;
+    if (q == null || !tabbed || chip == 'all') return false;
     final served = _served;
     final all = served != null ? served.list.length : suggest(_local(chip, sources()), q.query, limit: null).length;
     return all > 6 * (_more + 1) || (served != null && served.cursor.isNotEmpty);
@@ -348,7 +347,7 @@ class TagBox {
     final look = searchRefs;
     final q = query;
     final kinds = _kinds;
-    if (look == null || q == null || !floats || kinds == null) return;
+    if (look == null || q == null || !tabbed || kinds == null) return;
     final words = q.query.trim().toLowerCase();
     final key = '${_narrow ?? chip}|$words';
     if (_found2?.key == key) return;
@@ -362,24 +361,6 @@ class TagBox {
       }
       onChange();
     });
-  }
-
-  /// The search box typed in: its words in the message box, after the mark
-  /// (and "/invoice "), so both say the same.
-  void searchFor(String words) {
-    final q = query;
-    if (q == null) return;
-    final v = text.value;
-    final head = q.mark == '/' ? RegExp(r'^[a-z]+[/ ]', caseSensitive: false).firstMatch(v.text.substring(q.start + 1))?.end ?? 0 : 0;
-    final from = q.start + 1 + head;
-    final end = (from + q.query.length).clamp(0, v.text.length);
-    final next = v.text.substring(0, from) + words + v.text.substring(end);
-    // The box's listeners read the tag as typed in the message: read here
-    // first, as the search it is.
-    _picking = true;
-    text.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: from + words.length));
-    _picking = false;
-    _read(bySearch: true);
   }
 
   /// Save "@mum"… under Saved, once the saved things are read and none
@@ -411,8 +392,7 @@ class TagBox {
     if (explored != null) {
       // Not linked: its card, with Connect; the words stay as typed.
       query = null;
-      _hideFloating();
-      onChange();
+        onChange();
       onExplore?.call(explored);
       return;
     }
@@ -431,8 +411,7 @@ class TagBox {
       text.value = TextEditingValue(text: out.text, selection: TextSelection.collapsed(offset: out.caret));
       _picking = false;
       query = null;
-      _hideFloating();
-      onChange();
+        onChange();
       attach(s);
       return;
     }
@@ -443,8 +422,7 @@ class TagBox {
       text.value = TextEditingValue(text: out.text, selection: TextSelection.collapsed(offset: out.caret));
       _picking = false;
       query = null;
-      _hideFloating();
-      onChange();
+        onChange();
       named(s.name);
       return;
     }
@@ -455,8 +433,7 @@ class TagBox {
       text.value = TextEditingValue(text: out.text, selection: TextSelection.collapsed(offset: out.caret));
       _picking = false;
       query = null;
-      _hideFloating();
-      onChange();
+        onChange();
       share(s);
       return;
     }
@@ -467,7 +444,6 @@ class TagBox {
     text.value = TextEditingValue(text: next.text, selection: TextSelection.collapsed(offset: next.caret));
     _picking = false;
     query = null;
-    _hideFloating();
     onChange();
   }
 
@@ -498,63 +474,66 @@ class TagBox {
     return q.kind != null || groups().isNotEmpty;
   }
 
-  /// The plain list above the box, when it is the one shown.
-  Widget plain() {
+  /// What may be typed next, faint after the mark in the message box.
+  String get ghost {
     final q = query;
-    if (q == null || floats) return const SizedBox.shrink();
-    final shown = [for (final g in groups()) ...g.items];
-    if (shown.isEmpty) return const SizedBox.shrink();
-    // Only saved things to offer (a chat with no one else to name).
-    final onlySaved = shown.every((s) => s.kind == 'saved' || s.kind == 'save-new');
-    return TagList(mark: q.mark, items: shown, onPick: pick, label: onlySaved ? 'Saved things' : null, onParts: openParts, opened: opened);
+    if (q == null || q.query.isNotEmpty) return '';
+    if (q.mark == '#') {
+      final whose = priceList?.call().whose ?? '';
+      return whose.isEmpty ? 'a product' : (whose == 'Yours' ? 'from your price list' : 'from their price list');
+    }
+    if (!tabbed) return q.mark == '@' ? (sources().businesses.isEmpty ? 'something saved' : 'a business') : 'its name';
+    return switch (chip) {
+      'all' => 'things and businesses',
+      'invoice' || 'order' => 'its number',
+      'customer' => 'a customer',
+      'product' => 'a product',
+      'service' => 'a service',
+      'business' => 'a business',
+      _ => 'its name',
+    };
   }
 
-  /// The floating picker's place: put just above the box; it hangs 8 px
-  /// over the thread from there (`.composer > .tk-picker`).
-  Widget anchor(BuildContext context) => OverlayPortal(
-    controller: overlay,
-    overlayChildBuilder: (context) => Positioned(
-      left: 0,
-      top: 0,
-      child: CompositedTransformFollower(
-        link: boxTop,
-        targetAnchor: Alignment.topLeft,
-        followerAnchor: Alignment.bottomLeft,
-        offset: const Offset(10, -8),
-        child: SizedBox(width: MediaQuery.sizeOf(context).width - 20, child: _Floating(box: this)),
-      ),
-    ),
-    child: CompositedTransformTarget(link: boxTop, child: const SizedBox(width: double.infinity)),
-  );
-}
+  /// The list's place, put just above the box: it floats over the chat from
+  /// there, nothing in the chat moving. Nothing with [shown] false (a tool
+  /// in the box).
+  Widget anchor(BuildContext context, {bool shown = true}) => OverBox(child: shown ? _list() : null);
 
-/// The tools' picker, drawn from the box's groups.
-class _Floating extends StatelessWidget {
-  const _Floating({required this.box});
-  final TagBox box;
-
-  @override
-  Widget build(BuildContext context) {
-    final q = box.query;
-    if (q == null || !box.floats) return const SizedBox.shrink();
-    final groups = box.groups();
-    if (box.hidden(groups)) return const SizedBox.shrink();
-    // Empty under the tag's own words with no chips to try: nothing shown.
-    if (groups.every((g) => g.items.isEmpty) && box.chips().length < 2) return const SizedBox.shrink();
+  Widget? _list() {
+    final q = query;
+    if (q == null) return null;
+    final now = groups();
+    final none = now.every((g) => g.items.isEmpty);
+    if (tabbed) {
+      // Empty under the tag's own words with no tabs to try: nothing shown.
+      if (hidden(now) || (none && chips().length < 2)) return null;
+      return TagPicker(
+        query: q.query,
+        groups: now,
+        first: first(now),
+        onPick: pick,
+        onParts: openParts,
+        opened: opened,
+        chips: chips(),
+        chip: chip,
+        onChip: pickChip,
+        more: hasMore ? showMore : null,
+        offline: offline && tagChipKinds.containsKey(chip),
+      );
+    }
+    if (none) return null;
+    // Only saved things to offer (a chat with no one else to name).
+    final onlySaved = now.every((g) => g.items.every((s) => s.kind == 'saved' || s.kind == 'save-new'));
     return TagPicker(
       query: q.query,
-      groups: groups,
-      first: box.first(groups),
-      onPick: box.pick,
-      onParts: box.openParts,
-      opened: box.opened,
-      search: box.search,
-      onSearch: box.searchFor,
-      chips: box.chips(),
-      chip: box.chip,
-      onChip: box.pickChip,
-      more: box.hasMore ? box.showMore : null,
-      offline: box.offline && tagChipKinds.containsKey(box.chip),
+      groups: now,
+      first: first(now),
+      onPick: pick,
+      onParts: openParts,
+      opened: opened,
+      mark: q.mark,
+      label: onlySaved ? 'Saved things' : (q.mark == '@' ? 'Businesses to mention' : (q.mark == '/' ? 'Things to tag' : 'Items to mention')),
+      head: q.mark == '#' ? (priceList?.call() ?? (title: 'Products', whose: '')) : null,
     );
   }
 }

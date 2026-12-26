@@ -33,6 +33,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'made_tools.dart';
 import 'menu_card.dart' show catalogueOf, catalogueRead, menuIcon;
+import 'over_box.dart';
 import 'tools.dart';
 import 'tool_in_box.dart' show toolHeld;
 import 'tools_panel.dart' show ExtraTile, HeldTool, ToolsController;
@@ -338,8 +339,9 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
 
   /// Away; for the keyboard ([typing]), once that has come up over it.
   void _fall() {
-    final typing = _typing;
+    final typing = _typing, swap = _tools.swap;
     _typing = false;
+    _tools.swap = false;
     if (_still) {
       _up.value = 0;
       return;
@@ -347,6 +349,9 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
     unawaited(
       typing
           ? _up.animateBack(0, duration: const Duration(milliseconds: 620), curve: const Interval(0.55, 1, curve: Tk.ease))
+          : swap
+          // Attach comes in its place: the one leaves as the other comes.
+          ? _up.animateBack(0, duration: const Duration(milliseconds: 340), curve: Tk.ease)
           : _up.animateBack(0, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic),
     );
   }
@@ -501,30 +506,7 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
         if (popped) return;
         _topic != null ? _openTopic(null) : _tools.close();
       },
-      child: AnimatedBuilder(
-        animation: _up,
-        child: RepaintBoundary(child: _tray(context, foot)),
-        builder: (context, child) {
-          if (!_open && _up.value == 0) return SizedBox(height: pad, width: double.infinity);
-          final seen = math.max(0.0, _height * _up.value - _keys);
-          final room = math.max(pad, seen);
-          return SizedBox(
-            height: room,
-            width: double.infinity,
-            child: ClipRect(
-              child: OverflowBox(
-                alignment: Alignment.topCenter,
-                minHeight: _height,
-                maxHeight: _height,
-                child: Transform.translate(
-                  offset: Offset(0, room - seen),
-                  child: IgnorePointer(ignoring: !_open, child: ExcludeSemantics(excluding: !_open, child: child)),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
+      child: TrayRoom(up: _up, open: _open, height: _height, keys: _keys, bar: pad, child: _tray(context, foot)),
     );
   }
 
@@ -620,7 +602,7 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
     }
     final row = _rowHeight(MediaQuery.textScalerOf(context));
     final wide = (math.min(480.0, MediaQuery.sizeOf(context).width) - 28) / _across - 6;
-    final sizes = _nameSizes(context, items, wide);
+    final sizes = trayNameSizes(context, items, wide);
     final statement = kind == 3 || kind == 4 ? widget.of.trade?.onStatement : null;
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(14, statement == null ? 15 : 3, 14, 0),
@@ -659,7 +641,7 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
       key: ValueKey(x.key),
       child: AnimatedBuilder(
         animation: Listenable.merge([_wave, _pages]),
-        child: _Tile(item: x, nameSize: nameSize, pop: _wave.drive(CurveTween(curve: pop))),
+        child: TrayTile(item: x, nameSize: nameSize, pop: _wave.drive(CurveTween(curve: pop))),
         builder: (context, child) {
           final v = rise.transform(_wave.value);
           final from = (page - _page).clamp(-1.0, 1.0);
@@ -728,6 +710,58 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
   }
 }
 
+/// What a tray under the message box takes of the screen: nothing while it
+/// is away (only the phone's own [bar]), else up from the bottom as [up]
+/// goes, or uncovered by the keyboard ([keys] of it still there) as that
+/// goes. [kept]: the [bar]'s room is another's under it (Attach's, over the
+/// Tools tray): it is drawn over, not taken twice.
+class TrayRoom extends StatelessWidget {
+  const TrayRoom({super.key, required this.up, required this.open, required this.height, required this.keys, required this.bar, this.kept = false, required this.child});
+  final Animation<double> up;
+  final bool open, kept;
+  final double height, keys, bar;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final under = kept ? bar : 0.0;
+    return AnimatedBuilder(
+      animation: up,
+      child: RepaintBoundary(child: child),
+      builder: (context, child) {
+        if (!open && up.value == 0) return SizedBox(height: bar - under, width: double.infinity);
+        final seen = math.max(0.0, height * up.value - keys);
+        final room = math.max(bar, seen);
+        return SizedBox(
+          height: room - under,
+          width: double.infinity,
+          child: ClipRect(
+            clipper: _Lower(under),
+            child: OverflowBox(
+              alignment: Alignment.topCenter,
+              minHeight: height,
+              maxHeight: height,
+              child: Transform.translate(
+                offset: Offset(0, room - seen),
+                child: IgnorePointer(ignoring: !open, child: ExcludeSemantics(excluding: !open, child: child)),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Lower extends CustomClipper<Rect> {
+  const _Lower(this.by);
+  final double by;
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, 0, size.width, size.height + by);
+  @override
+  bool shouldReclip(_Lower old) => old.by != by;
+}
+
 /// The tiles, and a topic's choices over them: the one goes a little to the
 /// side and fades as the other comes from there.
 class _Slide extends StatelessWidget {
@@ -761,7 +795,7 @@ class _Slide extends StatelessWidget {
   );
 }
 
-const _tileSide = 60.0;
+const trayTileSide = 60.0;
 
 /// The line of what is owed, and the room under it.
 double _owedHeight(TextScaler s) => math.max(48.0, s.scale(14) * 1.3 + 14) + 3;
@@ -849,7 +883,7 @@ class _Owed extends StatelessWidget {
 }
 
 /// A tile and two lines of its name, clear of the count over the tile below.
-double _rowHeight(TextScaler s) => _tileSide + 7 + 2 * s.scale(12.5) * 1.2 + 9;
+double _rowHeight(TextScaler s) => trayTileSide + 7 + 2 * s.scale(12.5) * 1.2 + 9;
 
 /// The size a name is drawn at under a tile: 12.5, or a little smaller
 /// where, at the phone's large text, a word of it is wider than the tile's
@@ -878,7 +912,7 @@ double _fitted(BuildContext context, String name, double width) {
 
 /// One size for the names side by side, unless one long word would make them
 /// all small: that one alone is then smaller.
-List<double> _nameSizes(BuildContext context, List<TrayItem> items, double width) {
+List<double> trayNameSizes(BuildContext context, List<TrayItem> items, double width) {
   final each = [for (final x in items) _fitted(context, x.title, width)];
   final all = math.max(11.0, each.fold(12.5, math.min<double>));
   return [for (final e in each) math.min(e, all)];
@@ -886,8 +920,8 @@ List<double> _nameSizes(BuildContext context, List<TrayItem> items, double width
 
 /// A tool: its icon in its colour on a white square, its name under it, and
 /// how many need a look at its corner.
-class _Tile extends StatelessWidget {
-  const _Tile({required this.item, required this.pop, required this.nameSize, this.side = _tileSide});
+class TrayTile extends StatelessWidget {
+  const TrayTile({super.key, required this.item, required this.pop, required this.nameSize, this.side = trayTileSide});
   final TrayItem item;
   final double nameSize;
 
@@ -899,7 +933,7 @@ class _Tile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final l = TkTrayLook.of(context);
-    final small = side < _tileSide;
+    final small = side < trayTileSide;
     final mark = item.failed ? '!' : item.count;
     void press() {
       final box = context.findRenderObject();
@@ -1185,8 +1219,8 @@ class _Words extends StatelessWidget {
   }
 }
 
-/// "/" and a word: what it finds, in one row over the message box, the
-/// keyboard still up. Those that stay slide together as others go.
+/// "/" and a word: what it finds, on a slip over the message box, the
+/// keyboard still up; the chat behind it stays where it is.
 class ToolsFind extends StatefulWidget {
   const ToolsFind({super.key, required this.of});
   final TrayTools of;
@@ -1195,16 +1229,7 @@ class ToolsFind extends StatefulWidget {
   State<ToolsFind> createState() => _ToolsFindState();
 }
 
-class _ToolsFindState extends State<ToolsFind> with SingleTickerProviderStateMixin {
-  late final _up = AnimationController(vsync: this, duration: const Duration(milliseconds: 260), reverseDuration: const Duration(milliseconds: 180));
-  final _scroll = ScrollController();
-  bool _on = false;
-  String _query = '';
-  List<TrayItem> _items = const [];
-
-  /// Those just gone, where they were, fading.
-  List<(int, TrayItem)> _gone = const [];
-
+class _ToolsFindState extends State<ToolsFind> {
   @override
   void initState() {
     super.initState();
@@ -1214,146 +1239,107 @@ class _ToolsFindState extends State<ToolsFind> with SingleTickerProviderStateMix
   @override
   void dispose() {
     widget.of.tools.removeListener(_changed);
-    _up.dispose();
-    _scroll.dispose();
     super.dispose();
   }
 
   void _changed() {
-    if (!mounted) return;
-    final c = widget.of.tools;
-    final on = c.shown && c.bySlash;
-    if (!on && !_on) return;
-    setState(() {
-      if (on) {
-        final q = c.query;
-        final now = [...widget.of.built(q: q), ...widget.of.yours(q: q)];
-        final keys = {for (final x in now) x.key};
-        if (q != _query && _on && !tkStill(context)) _gone = [for (final (i, x) in _items.indexed) if (!keys.contains(x.key)) (i, x)];
-        if (q != _query && _scroll.hasClients) _scroll.jumpTo(0);
-        if (!_on) _gone = const [];
-        _query = q;
-        _items = now;
-      }
-      _on = on;
-    });
-    if (tkStill(context)) {
-      _up.value = on ? 1 : 0;
-    } else {
-      on ? _up.forward() : _up.reverse();
-    }
+    if (mounted) setState(() {});
   }
-
-  static const _step = 84.0;
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final still = tkStill(context);
-    final scaler = MediaQuery.textScalerOf(context);
-    final sizes = _nameSizes(context, _items, _step - 6);
-    double lines(int i, TrayItem x) {
-      final p = TextPainter(
-        text: TextSpan(text: x.title, style: tkText(size: sizes[i], weight: 500, lineHeight: 1.2)),
-        textDirection: TextDirection.ltr,
-        textScaler: scaler,
-        maxLines: 2,
-      )..layout(maxWidth: _step - 6);
-      final h = p.height;
-      p.dispose();
-      return h;
-    }
+    final c = widget.of.tools;
+    if (!c.shown || !c.bySlash) return const OverBox(child: null);
+    final q = c.query;
+    final items = [...widget.of.built(q: q), ...widget.of.yours(q: q)];
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    // From the message box's own side.
+    const left = 64.0;
+    final room = MediaQuery.sizeOf(context).width - left - 10;
+    return OverBox(left: left, width: math.min(room, 252 * math.max(1, scale)), child: _slip(context, q, items));
+  }
 
-    final words = _items.isEmpty ? scaler.scale(12.5) * 1.2 : [for (final (i, x) in _items.indexed) lines(i, x)].reduce(math.max);
-    final high = 10 + 52 + 6 + words + 4;
-    final slide = still ? Duration.zero : const Duration(milliseconds: 240);
-    final none = _items.isEmpty;
-    return AnimatedBuilder(
-      animation: _up,
-      builder: (context, child) {
-        if (!_on && _up.value == 0) return const SizedBox(width: double.infinity);
-        final v = Tk.easeOut.transform(_up.value);
-        return ClipRect(
-          child: Align(
-            alignment: Alignment.topCenter,
-            heightFactor: v,
-            child: IgnorePointer(ignoring: !_on, child: ExcludeSemantics(excluding: !_on, child: Opacity(opacity: v, child: child))),
-          ),
-        );
-      },
+  Widget _slip(BuildContext context, String q, List<TrayItem> items) {
+    final t = TkTheme.tokens(context);
+    final body = items.isEmpty
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(17, 13, 17, 13),
+            child: Text('No tool called “$q”. Send sends it as a message.', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+          )
+        : SingleChildScrollView(
+            primary: false,
+            padding: const EdgeInsets.fromLTRB(17, 3, 17, 3),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, x) in items.indexed)
+                  TkIn.rise(key: ValueKey(x.key), index: i, child: _FindRow(item: x, line: i > 0)),
+              ],
+            ),
+          );
+    return TkIn(
+      duration: const Duration(milliseconds: 240),
+      curve: Tk.ease,
+      dy: 12,
+      scale: 0.98,
+      alignment: Alignment.bottomLeft,
       child: Semantics(
         container: true,
         label: 'Tools',
         explicitChildNodes: true,
-        child: AnimatedSize(
-          duration: slide,
-          curve: Tk.ease,
-          alignment: Alignment.topCenter,
-          child: none
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 2),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(12)),
-                    child: Text(
-                      'No tool called “$_query”. Send sends it as a message.',
-                      textAlign: TextAlign.center,
-                      style: tkText(size: 13, lineHeight: 1.35, color: t.muted),
-                    ),
-                  ),
-                )
-              : SizedBox(
-                  height: high,
-                  width: double.infinity,
-                  child: SingleChildScrollView(
-                    controller: _scroll,
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 9),
-                    child: SizedBox(
-                      width: _step * math.max<int>(_items.length, _gone.isEmpty ? 0 : _gone.last.$1 + 1),
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          for (final (i, x) in _gone)
-                            Positioned(
-                              key: ValueKey('gone:${x.key}'),
-                              left: i * _step,
-                              top: 10,
-                              width: _step,
-                              child: ExcludeSemantics(
-                                child: IgnorePointer(
-                                  child: TweenAnimationBuilder<double>(
-                                    tween: Tween(begin: 1, end: 0),
-                                    duration: const Duration(milliseconds: 100),
-                                    onEnd: () => mounted ? setState(() => _gone = const []) : null,
-                                    builder: (context, v, child) => Opacity(opacity: v, child: Transform.scale(scale: 0.8 + 0.2 * v, child: child)),
-                                    child: _Tile(item: x, nameSize: _fitted(context, x.title, _step - 6), side: 52, pop: kAlwaysCompleteAnimation),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          for (final (i, x) in _items.indexed)
-                            AnimatedPositioned(
-                              key: ValueKey(x.key),
-                              duration: slide,
-                              curve: Tk.ease,
-                              left: i * _step,
-                              top: 10,
-                              width: _step,
-                              child: TkIn(
-                                duration: const Duration(milliseconds: 260),
-                                curve: Tk.spring,
-                                scale: 0.8,
-                                fadeBy: 0.7,
-                                delay: tkStagger(i, each: const Duration(milliseconds: 22), most: 5),
-                                child: _Tile(item: x, nameSize: sizes[i], side: 52, pop: kAlwaysCompleteAnimation),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+        child: OverPaper(
+          child: tkStill(context) ? body : AnimatedSize(duration: const Duration(milliseconds: 200), curve: Tk.ease, alignment: Alignment.bottomCenter, child: body),
+        ),
+      ),
+    );
+  }
+}
+
+/// A tool "/" found: its icon, its name, and how many need a look.
+class _FindRow extends StatefulWidget {
+  const _FindRow({required this.item, required this.line});
+  final TrayItem item;
+  final bool line;
+
+  @override
+  State<_FindRow> createState() => _FindRowState();
+}
+
+class _FindRowState extends State<_FindRow> {
+  /// It flies into the message box from its icon.
+  final at = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final item = widget.item;
+    void press() {
+      final box = at.currentContext?.findRenderObject();
+      if (item.tools != null && box is RenderBox && box.hasSize) item.tools!.pressed = (box.localToGlobal(Offset.zero) & box.size).inflate(8);
+      item.onTap();
+    }
+
+    return Semantics(
+      button: true,
+      label: [item.title, if (item.said.isNotEmpty) item.said].join(', '),
+      onTap: press,
+      excludeSemantics: true,
+      child: TkPress(
+        scale: 0.98,
+        onTap: press,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(border: widget.line ? Border(top: BorderSide(color: TkPaperLook.of(context).rule)) : null),
+          child: Row(
+            children: [
+              TkIcon(item.icon, key: at, size: 23, stroke: 1.75, tint: true, color: item.colour(TkTrayLook.of(context))),
+              const SizedBox(width: 13),
+              Expanded(child: Text(item.title, style: tkText(size: 15.5, weight: 570, lineHeight: 1.3, color: t.text))),
+              const SizedBox(width: 8),
+              _Count(words: item.failed ? '!' : item.count, quiet: item.failed),
+            ],
+          ),
         ),
       ),
     );

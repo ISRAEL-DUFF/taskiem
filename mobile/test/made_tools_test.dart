@@ -382,6 +382,34 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('a choice ticked, another in its place, and unticked where it can do without; Change goes back to the form', (t) async {
+    await taskiem(t);
+    await open(t, 'Log an expense');
+    await type(t, 'Amount', '4500');
+    await type(t, 'What for', 'Diesel');
+    bool ticked(String w) => t.widget<Semantics>(find.byWidgetPredicate((x) => x is Semantics && x.properties.label == w && x.properties.selected != null)).properties.selected!;
+    await t.tap(find.bySemanticsLabel('Cash'));
+    await t.pumpAndSettle();
+    expect(ticked('Cash'), isTrue);
+    await t.tap(find.bySemanticsLabel('Transfer'));
+    await t.pumpAndSettle();
+    expect((ticked('Cash'), ticked('Transfer')), (false, true));
+    await t.tap(find.bySemanticsLabel('Transfer'));
+    await t.pumpAndSettle();
+    expect(ticked('Transfer'), isFalse, reason: 'optional: ticked again, unticked');
+    await t.tap(find.bySemanticsLabel('Next'));
+    await settle(t);
+    expect(find.text('Check it before it runs'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Change'));
+    await settle(t);
+    expect(find.text('Check it before it runs'), findsNothing);
+    expect(find.text('Diesel'), findsOneWidget, reason: 'the form as it was left');
+    // Pulled down by its head, it goes.
+    await t.fling(find.text('/expense'), const Offset(0, 300), 1500);
+    await t.pumpAndSettle();
+    expect(find.text('/expense'), findsNothing);
+  });
+
   testWidgets('pictures: the sheet, and a card and a list answered', (t) async {
     await taskiem(t);
     await open(t, 'Log an expense');

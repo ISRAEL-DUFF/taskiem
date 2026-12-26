@@ -1,9 +1,11 @@
 // The box to write in, as the web's (web/src/pages/ChatComposer.tsx
 // ComposerView, AttachMenu.tsx, PendingFile.tsx, VoiceNote.tsx): the tools,
-// the round box with the clip (its sheet: Photo, Camera, Document, then
-// what the chat adds: `attachMore`) and the camera, and
-// the microphone, which becomes Send once there are words or a file. A file
-// chosen waits above the box for its caption; a voice note records while
+// the round box with the clip (attach_tray.dart, under the box: Photo,
+// Camera, Document, then what the chat adds: `attachMore`) and the camera,
+// and the microphone, which becomes Send once there are words or a file.
+// What the message is with (a reply, an edit, a link's card, a file waiting
+// for its caption, what went wrong) is in the box, over its words
+// (docs/spec/mobile-app-look.md, "The message box"); a voice note records while
 // the microphone is held (released, it goes; slid left, it is thrown away)
 // or, tapped, until Done or Cancel.
 
@@ -12,6 +14,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show ValueListenable, defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart' show InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -21,13 +25,14 @@ import 'package:record/record.dart';
 
 import '../api/api.g.dart' show MadeTool;
 import '../app/lock.dart' show stepOut;
-import '../kit/grid_sheet.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart' show showComingSoon;
+import '../kit/motion.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'attach_tray.dart';
 import 'attachments.dart';
 import 'file_card.dart' show FileTypeTile, documentTypeGroups, documentTypeOf, fileFamily, fileLine;
 import 'link_preview.dart' show ComposerLinkCard, ComposerPreview;
@@ -162,6 +167,15 @@ class Recorder {
     }
   }
 
+  /// How often [level] tells.
+  static const beat = Duration(milliseconds: 110);
+
+  /// How loud it is now, 0 (quiet) to 1, while it records; nothing where the
+  /// phone does not say.
+  Stream<double> get level =>
+      // dBFS: about -45 is a quiet room, 0 the loudest.
+      _rec?.onAmplitudeChanged(beat).map((a) => ((a.current + 45) / 45).clamp(0.0, 1.0)) ?? const Stream.empty();
+
   void dispose() => _rec?.dispose();
 }
 
@@ -207,9 +221,14 @@ class Composer extends StatefulWidget {
     this.onTools,
     this.linkPreview,
     this.attachMore,
+    this.ghost = '',
   });
 
   final TextEditingController text;
+
+  /// Faint after the caret: what may be typed next ("things and
+  /// businesses", after "@").
+  final String ghost;
 
   /// A link typed: its card above the box (chat-previews-and-editing.md
   /// §2.1); none without it.
@@ -221,8 +240,8 @@ class Composer extends StatefulWidget {
   final void Function(EditDraft d, String text)? onSaveEdit;
   final VoidCallback? onCancelEdit;
 
-  /// The message being answered, in a line (ChatComposer's replyLine).
-  final String? replying;
+  /// The message being answered: whose it is, and its words in a line.
+  final ({String who, String words})? replying;
   final VoidCallback? onCancelReply;
 
   /// The tools panel this composer's button opens (with chat tools).
@@ -258,7 +277,7 @@ class Composer extends StatefulWidget {
   /// What Attach's sheet holds after Photo, Camera and Document: the
   /// chat's own (Order, Invoice them, Send money, Saved…), each with its
   /// colour, asked each time it opens, as the person may use them now.
-  final List<TkGridItem> Function()? attachMore;
+  final List<AttachItem> Function()? attachMore;
 
   @override
   State<Composer> createState() => ComposerState();
@@ -271,8 +290,21 @@ class ComposerState extends State<Composer> {
   /// The box's focus: [focusBox] puts the caret in it (Saved's "@").
   final _box = FocusNode(debugLabel: 'The message box');
 
-  /// Attach's sheet is open.
+  /// Attach's tray is up, and how it goes.
   bool _attaching = false;
+  AttachGoes _goes = AttachGoes.away;
+  Offset? _outside;
+
+  /// [_error] is the microphone's.
+  bool _micError = false;
+
+  /// The note as it is spoken: how loud now, how loud it was at each moment,
+  /// and how far the finger has slid to cancel it.
+  final _level = ValueNotifier<double>(0);
+  final _levels = ValueNotifier<List<double>>(const []);
+  final _slid = ValueNotifier<double>(0);
+  StreamSubscription<double>? _hears;
+  final _roundKey = GlobalKey();
   late final Recorder _recorder = widget.recorder ?? Recorder();
 
   /// Recording: the seconds so far (null when not), and whether it is held.
@@ -291,6 +323,7 @@ class ComposerState extends State<Composer> {
     super.initState();
     _was = widget.text.text;
     widget.text.addListener(_typed);
+    _box.addListener(_focused);
   }
 
   @override
@@ -298,6 +331,10 @@ class ComposerState extends State<Composer> {
     widget.text.removeListener(_typed);
     _box.dispose();
     _tick?.cancel();
+    unawaited(_hears?.cancel());
+    _level.dispose();
+    _levels.dispose();
+    _slid.dispose();
     if (widget.recorder == null) _recorder.dispose();
     super.dispose();
   }
@@ -366,37 +403,49 @@ class ComposerState extends State<Composer> {
     if (f == null) return;
     final problem = fileProblem(f, widget.rules);
     setState(() {
+      _micError = false;
       _error = problem;
       _file = problem == null ? f : null;
     });
     if (problem == null) _forMessages();
   }
 
-  /// Attach (the founder, 11 December 2026: "implement WhatsApp style for
-  /// the attach on chat"): a sheet from the bottom over the dimmed chat,
-  /// its round buttons four to a row, each in its colour: Photo, Camera,
-  /// Document (where the chat takes documents) and the chat's own
-  /// ([Composer.attachMore]). The keyboard goes first, as WhatsApp's attach
-  /// does, and does not come back after; a button tapped closes the sheet,
-  /// then does what it does.
-  Future<void> _openAttach() async {
-    if (_attaching) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _attaching = true);
-    try {
-      await showTkGridSheet(
-        context,
-        label: 'Attach',
-        items: [
-          TkGridItem(label: 'Photo', icon: 'b-image', colour: TkGridColour.photo, onTap: () => unawaited(_attach('photo'))),
-          TkGridItem(label: 'Camera', icon: 'b-camera', colour: TkGridColour.camera, onTap: () => unawaited(_attach('camera'))),
-          if (widget.rules.documents) TkGridItem(label: 'Document', icon: 'b-file', colour: TkGridColour.document, onTap: () => unawaited(_attach('document'))),
-          ...?widget.attachMore?.call(),
-        ],
-      );
-    } finally {
-      if (mounted) setState(() => _attaching = false);
+  List<AttachItem> _attachItems() => [
+    AttachItem(label: 'Photo', icon: 'b-image', colour: AttachColour.photo, onTap: () => unawaited(_attach('photo'))),
+    AttachItem(label: 'Camera', icon: 'b-camera', colour: AttachColour.camera, onTap: () => unawaited(_attach('camera'))),
+    if (widget.rules.documents) AttachItem(label: 'Document', icon: 'b-file', colour: AttachColour.document, onTap: () => unawaited(_attach('document'))),
+    ...?widget.attachMore?.call(),
+  ];
+
+  /// Attach (attach_tray.dart): under the box, where the keyboard sits; the
+  /// keyboard, or the tools, go as it comes. Pressed again, it goes.
+  void _openAttach() {
+    if (_attaching) return _putAway();
+    final tools = widget.tools;
+    if (tools != null && tools.opened) {
+      tools.swap = true;
+      tools.close();
+    } else {
+      tools?.close();
     }
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _attaching = true;
+      _goes = AttachGoes.away;
+    });
+  }
+
+  void _putAway([AttachGoes goes = AttachGoes.away]) {
+    if (!mounted || (!_attaching && _goes == goes)) return;
+    setState(() {
+      _attaching = false;
+      _goes = goes;
+    });
+  }
+
+  /// The caret in the box: the keyboard comes in Attach's place.
+  void _focused() {
+    if (_box.hasFocus && _attaching) _putAway(AttachGoes.typing);
   }
 
   Future<void> _attach(String what) async {
@@ -413,7 +462,7 @@ class ComposerState extends State<Composer> {
       // taken, CAMERA being declared): plain words and the phone's
       // settings.
       if (what == 'document') {
-        setState(() => _error = 'That could not be opened. Try again.');
+        setState(() => (_micError = false, _error = 'That could not be opened. Try again.'));
       } else {
         sayPickProblem(context, e, camera: what == 'camera');
       }
@@ -448,6 +497,7 @@ class ComposerState extends State<Composer> {
   // --- the voice note ---
 
   Future<void> _record() async {
+    _putAway();
     setState(() => _error = null);
     final take = ++_take;
     bool ok;
@@ -461,11 +511,16 @@ class ComposerState extends State<Composer> {
     if (!ok) {
       setState(() {
         _holding = false;
+        _micError = true;
         _error = 'Taskiem may not use your microphone: allow it in your phone’s settings.';
       });
       return;
     }
     setState(() => _secs = 0);
+    _hears = _recorder.level.listen((v) {
+      _level.value = v;
+      _levels.value = [..._levels.value.skip(_levels.value.length > 60 ? 1 : 0), v];
+    }, onError: (Object _) {});
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       setState(() => _secs = (_secs ?? 0) + 1);
       if ((_secs ?? 0) >= _maxVoice) _stop(keep: true, send: _holding);
@@ -477,6 +532,7 @@ class ComposerState extends State<Composer> {
   Future<void> _stop({required bool keep, bool send = false}) async {
     _take++;
     _tick?.cancel();
+    unawaited(_hears?.cancel());
     PickedFile? f;
     try {
       f = await _recorder.stop(keep: keep);
@@ -488,6 +544,8 @@ class ComposerState extends State<Composer> {
       _secs = null;
       _holding = false;
     });
+    _level.value = _slid.value = 0;
+    _levels.value = const [];
     if (f == null) return;
     if (send) {
       _send(f);
@@ -504,7 +562,10 @@ class ComposerState extends State<Composer> {
   }
 
   void _move(PointerMoveEvent e) {
-    if (_holding && _pressX - e.position.dx > _slideCancel) _stop(keep: false);
+    if (!_holding) return;
+    final by = _pressX - e.position.dx;
+    _slid.value = by.clamp(0.0, _slideCancel);
+    if (by > _slideCancel) _stop(keep: false);
   }
 
   void _release(PointerUpEvent e) {
@@ -512,6 +573,7 @@ class ComposerState extends State<Composer> {
     final at = _pressedAt;
     if (at != null && DateTime.now().difference(at) < _hold) {
       // A tap: it records until Done or Cancel.
+      _slid.value = 0;
       setState(() => _holding = false);
     } else {
       _stop(keep: true, send: true);
@@ -521,305 +583,599 @@ class ComposerState extends State<Composer> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     final file = _file;
     final tool = widget.tools?.held;
     // A tool's list is found in as one types: there is nothing to send.
     final words = tool == null ? widget.text.text.trim().isNotEmpty : tool.made != null && widget.tools!.find.text.trim().isNotEmpty;
     final recording = _secs != null || _holding;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_error != null) Container(color: t.panel, padding: const EdgeInsets.symmetric(horizontal: 12), child: TkErrorBox(_error!)),
-        if (widget.editing != null && !recording) EditingStrip(was: widget.editing!.text, onCancel: widget.onCancelEdit)
-        else if (widget.replying != null && !recording) _Replying(line: widget.replying!, onCancel: widget.onCancelReply),
-        if (file == null && !recording && tool == null && widget.linkPreview != null) ComposerLinkCard(preview: widget.linkPreview!),
-        if (file != null && !recording) _Pending(file: file, onRemove: () => setState(() => _file = null)),
-        Container(
-          // On the chat's wallpaper, as WhatsApp's (`.chat-pane .composer` on a
-          // phone): no strip of its own.
-          // `.chat-pane .composer { padding: 8px 10px 12px; gap: 8px }`
-          padding: EdgeInsets.fromLTRB(10, 8, 10, 12 + widget.bottom),
-          child: recording ? _recordingBar(t) : _row(t, dark, file, words),
+    return PopScope(
+      canPop: !_attaching || defaultTargetPlatform != TargetPlatform.android,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _putAway();
+      },
+      child: TapRegion(
+        // A press on the chat puts Attach away; what is in the chat still
+        // answers its own press, and scrolling it keeps the tray.
+        enabled: _attaching,
+        onTapOutside: (e) => _outside = e.position,
+        onTapUpOutside: (e) {
+          final from = _outside;
+          if (from != null && (e.position - from).distance < kTouchSlop) _putAway();
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              // On the chat's wallpaper, as WhatsApp's (`.chat-pane .composer` on a
+              // phone): no strip of its own.
+              // `.chat-pane .composer { padding: 8px 10px 12px; gap: 8px }`
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  ComposerFold(shown: !recording, child: Padding(padding: const EdgeInsets.only(right: 8), child: _toolsButton(t))),
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        // Kept while a note records, unseen: its caret and the
+                        // keyboard stay, and what waits in it.
+                        Offstage(offstage: recording, child: _field(t, file, words)),
+                        if (recording) _recordingBar(t),
+                      ],
+                    ),
+                  ),
+                  ComposerFold(shown: !recording || _holding, child: Padding(padding: const EdgeInsets.only(left: 8), child: _go(t, file, words))),
+                ],
+              ),
+            ),
+            AttachTray(items: _attachItems(), open: _attaching, goes: _goes, bottom: widget.bottom, onClose: _putAway),
+          ],
         ),
-      ],
+      ),
     );
   }
 
-  Widget _row(TkTokens t, bool dark, PickedFile? file, bool words) {
-    Widget small(String icon, String label, VoidCallback onTap, {bool? expanded}) => TapArea(
+  Widget _toolsButton(TkTokens t) => ListenableBuilder(
+    listenable: widget.tools ?? const _Still(),
+    builder: (context, _) {
+      final dark = TkTheme.of(context).mode == TkMode.dark;
+      // `.composer-tools.open { background: var(--brand); color: var(--brand-dark) }`
+      final open = widget.tools?.lit ?? false;
+      final time = tkStill(context) ? Duration.zero : const Duration(milliseconds: 260);
+      return TapArea(
+        child: Semantics(
+          button: true,
+          expanded: widget.tools == null ? null : open,
+          label: widget.tools == null ? 'Chat tools' : (open ? 'Close tools' : 'Open tools'),
+          child: TkPress(
+            // Without chat tools, the tools are not here yet.
+            onTap: () {
+              if (_attaching) _putAway(widget.tools == null ? AttachGoes.away : AttachGoes.tools);
+              (widget.tools?.toggle ?? widget.onTools ?? () => showComingSoon(context))();
+            },
+            child: AnimatedContainer(
+              duration: time,
+              curve: Tk.easeOut,
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(color: open ? t.brand : boxColor(context), shape: BoxShape.circle, boxShadow: _lift),
+              alignment: Alignment.center,
+              // Its four squares turn a quarter as the tools come.
+              child: AnimatedRotation(
+                turns: open ? 0.25 : 0,
+                duration: time,
+                curve: Tk.ease,
+                child: TkIcon('grid', size: 22, stroke: 2, color: open ? t.brandDark : (dark ? t.text : t.brand)),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  /// The box: what the message is with (a reply, a file, a link's card, what
+  /// went wrong) in its top, over the words being written.
+  Widget _field(TkTokens t, PickedFile? file, bool words) {
+    Widget small(Widget icon, String label, VoidCallback onTap, {bool? expanded}) => TapArea(
       child: Semantics(
         button: true,
         expanded: expanded,
         label: label,
         child: TkPress(
           onTap: onTap,
-          child: SizedBox(
-            width: 40,
-            height: 40,
-            child: Center(child: TkIcon(icon, size: 18, color: t.muted)),
-          ),
+          child: SizedBox(width: 40, height: 40, child: Center(child: icon)),
         ),
       ),
     );
+    final time = tkStill(context) ? Duration.zero : const Duration(milliseconds: 220);
     final tool = widget.tools?.held;
     final finds = tool?.tool != null;
-    final editing = widget.editing;
-    final sendable = words || file != null || editing != null;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        ListenableBuilder(
-          listenable: widget.tools ?? const _Still(),
-          builder: (context, _) {
-            // `.composer-tools.open { background: var(--brand); color: var(--brand-dark) }`
-            final open = widget.tools?.lit ?? false;
-            final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-            final time = still ? Duration.zero : const Duration(milliseconds: 260);
-            return TapArea(
-              child: Semantics(
-                button: true,
-                expanded: widget.tools == null ? null : open,
-                label: widget.tools == null ? 'Chat tools' : (open ? 'Close tools' : 'Open tools'),
-                child: TkPress(
-                  // Without chat tools, the tools are not here yet.
-                  onTap: widget.tools?.toggle ?? widget.onTools ?? () => showComingSoon(context),
-                  child: AnimatedContainer(
-                    duration: time,
-                    curve: Tk.easeOut,
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(color: open ? t.brand : t.panel, shape: BoxShape.circle, boxShadow: _lift),
-                    alignment: Alignment.center,
-                    // Its four squares turn a quarter as the tools come.
-                    child: AnimatedRotation(
-                      turns: open ? 0.25 : 0,
-                      duration: time,
-                      curve: Tk.ease,
-                      child: TkIcon('grid', size: 22, stroke: 2, color: open ? t.brandDark : (dark ? t.text : t.brand)),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Container(
+    final style = tkText(size: 15.5, lineHeight: 1.4, color: t.text);
+    final controller = tool == null ? widget.text : widget.tools!.find;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 46),
+      decoration: BoxDecoration(color: boxColor(context), borderRadius: BorderRadius.circular(23), boxShadow: _lift),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListenableBuilder(listenable: widget.linkPreview ?? const _Still(), builder: (context, _) => BoxTop(children: _with(file))),
+          ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 46),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(24), boxShadow: _lift),
-            child: Row(
-              children: [
-                Expanded(
-                  child: HeldBox(tools: widget.tools, onLetGo: _letGo, child: TapField(child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      // Its own box, not the kit's TkTextBox: a chat keeps its
-                      // microphone for voice notes and never types by voice
-                      // (docs/spec/voice.md §31.7).
-                      child: Semantics(
-                        label: tool == null ? widget.label : (finds ? 'Find in ${tool.title}' : 'What to say to ${tool.title}'),
-                        textField: true,
-                        child: Focus(
-                          canRequestFocus: false,
-                          skipTraversal: true,
-                          includeSemantics: false,
-                          onKeyEvent: _key,
-                          child: TextField(
-                          controller: tool == null ? widget.text : widget.tools!.find,
-                          focusNode: _box,
-                          minLines: 1,
-                          maxLines: finds ? 1 : 6,
-                          maxLength: 4000,
-                          buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
-                          textCapitalization: finds ? TextCapitalization.none : TextCapitalization.sentences,
-                          keyboardType: finds ? TextInputType.text : TextInputType.multiline,
-                          textInputAction: finds ? TextInputAction.search : TextInputAction.newline,
-                          cursorColor: t.text,
-                          showCursor: !TkField.debugHideCaret,
-                          style: tkText(size: 15.5, lineHeight: 1.4, color: t.text),
-                          decoration: InputDecoration.collapsed(
-                            hintText: file != null ? 'Add a caption' : (tool == null ? widget.hint : (finds ? 'Type to find' : 'Say it in your own words')),
-                            hintMaxLines: tool == null ? null : 1,
-                            hintStyle: tkText(size: 15.5, lineHeight: 1.4, color: t.muted),
-                          ),
-                        )),
-                      ),
-                    ),
-                  ))),
-                ),
-                // Both away while a tool is in the box.
-                ComposerFold(shown: tool == null, child: small('attach', 'Attach', () => unawaited(_openAttach()), expanded: _attaching)),
-                // As WhatsApp's: the camera folds away while there are words,
-                // Attach sliding into its place and the box taking the room;
-                // it comes back when the box is empty. Gone while a file waits.
-                if (file == null)
-                  ComposerFold(shown: !words && tool == null, child: small('camera', 'Take a photo', () => _attach('camera'))),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        if (editing != null)
-          TapArea(child: Semantics(
-            button: true,
-            label: 'Save the edit',
-            child: TkPress(onTap: widget.busy || (!words && !editing.caption) ? null : _send, child: _round(t, dark, 'check')),
-          ))
-        else if (sendable)
-          TapArea(child: Semantics(
-            button: true,
-            label: 'Send',
-            child: TkPress(onTap: widget.busy ? null : _send, child: _round(t, dark, 'arrow-up')),
-          ))
-        else
-          // MicButton: hold to record, release to send; tap to record and
-          // send when done.
-          TapArea(child: Semantics(
-            button: true,
-            label: 'Record a voice note',
-            hint: 'Hold to record, release to send. Tap to record and send when you are done.',
-            // A screen reader's double tap: a tap, recording until Done or
-            // Cancel.
-            onTap: _record,
-            child: Listener(
-              onPointerDown: _press,
-              onPointerMove: _move,
-              onPointerUp: _release,
-              onPointerCancel: (_) => _holding ? _stop(keep: false) : null,
-              child: _round(t, dark, 'mic'),
-            ),
-          )),
-      ],
-    );
-  }
-
-  Widget _round(TkTokens t, bool dark, String icon) => Container(
-    width: 46,
-    height: 46,
-    decoration: BoxDecoration(color: dark ? t.brandDark : t.brand, shape: BoxShape.circle),
-    alignment: Alignment.center,
-    child: TkIcon(icon, size: 22, stroke: 2.4, color: dark ? t.brandDarkText : t.brandDark),
-  );
-
-  /// RecordingBar: the time, and Cancel and Done; while held, how to send
-  /// or cancel it.
-  Widget _recordingBar(TkTokens t) {
-    final s = _secs ?? 0;
-    final time = '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Semantics(
-            liveRegion: true,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 40),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(24)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Row(
                 children: [
-                  // The red dot breathing with each second.
-                  AnimatedOpacity(
-                    opacity: s.isEven ? 1 : 0.35,
-                    duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? Duration.zero : const Duration(milliseconds: 600),
-                    curve: Curves.easeInOut,
-                    child: AnimatedScale(
-                      scale: s.isEven ? 1 : 0.8,
-                      duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? Duration.zero : const Duration(milliseconds: 600),
-                      curve: Curves.easeInOut,
-                      child: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(color: t.danger, shape: BoxShape.circle),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(text: 'Recording $time'),
-                          if (_holding)
-                            TextSpan(
-                              text: ' · release to send, slide left to cancel',
-                              style: tkText(size: 13, color: t.muted),
+                  Expanded(
+                    child: HeldBox(tools: widget.tools, onLetGo: _letGo, child: TapField(child: Padding(
+                      padding: const EdgeInsets.fromLTRB(9, 10, 6, 10),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        // Its own box, not the kit's TkTextBox: a chat keeps its
+                        // microphone for voice notes and never types by voice
+                        // (docs/spec/voice.md §31.7).
+                        child: Semantics(
+                          label: tool == null ? widget.label : (finds ? 'Find in ${tool.title}' : 'What to say to ${tool.title}'),
+                          textField: true,
+                          child: Focus(
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            includeSemantics: false,
+                            onKeyEvent: _key,
+                            child: BoxWords(
+                              controller: controller,
+                              style: style,
+                              ghost: tool == null && file == null ? widget.ghost : '',
+                              child: TextField(
+                                controller: controller,
+                                focusNode: _box,
+                                minLines: 1,
+                                maxLines: finds ? 1 : 6,
+                                maxLength: 4000,
+                                buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                                textCapitalization: finds ? TextCapitalization.none : TextCapitalization.sentences,
+                                keyboardType: finds ? TextInputType.text : TextInputType.multiline,
+                                textInputAction: finds ? TextInputAction.search : TextInputAction.newline,
+                                cursorColor: t.text,
+                                showCursor: !TkField.debugHideCaret,
+                                style: style,
+                                decoration: InputDecoration.collapsed(
+                                  hintText: file != null ? 'Add a caption' : (tool == null ? widget.hint : (finds ? 'Type to find' : 'Say it in your own words')),
+                                  hintMaxLines: tool == null ? null : 1,
+                                  hintStyle: tkText(size: 15.5, lineHeight: 1.4, color: t.muted),
+                                ),
+                              ),
                             ),
-                        ],
+                          ),
+                        ),
                       ),
-                      maxLines: 2,
-                      style: tkText(size: 14, color: t.text).copyWith(fontFeatures: const [ui.FontFeature.tabularFigures()]),
+                    ))),
+                  ),
+                  // Both away while a tool is in the box.
+                  ComposerFold(
+                    shown: tool == null,
+                    child: small(
+                      // Lit, and leaning a little, while its tray is up.
+                      AnimatedRotation(
+                        turns: _attaching ? 0.06 : 0,
+                        duration: time,
+                        curve: Tk.springBounce,
+                        child: TweenAnimationBuilder<Color?>(
+                          tween: ColorTween(end: _attaching ? TkLook.of(context).accent : t.muted),
+                          duration: time,
+                          builder: (context, c, _) => TkIcon('attach', size: 19, color: c ?? t.muted),
+                        ),
+                      ),
+                      'Attach',
+                      _openAttach,
+                      expanded: _attaching,
                     ),
                   ),
+                  // As WhatsApp's: the camera folds away while there are words,
+                  // Attach sliding into its place and the box taking the room;
+                  // it comes back when the box is empty. Gone while a file waits.
+                  if (file == null)
+                    ComposerFold(shown: !words && tool == null, child: small(TkIcon('camera', size: 19, color: t.muted), 'Take a photo', () {
+                      _putAway();
+                      unawaited(_attach('camera'));
+                    })),
                 ],
               ),
             ),
           ),
-        ),
-        if (!_holding) ...[
-          const SizedBox(width: 8),
-          _PlainSmall(label: 'Cancel', semantics: 'Cancel the voice note', onTap: () => _stop(keep: false)),
-          const SizedBox(width: 8),
-          Semantics(
-            button: true,
-            label: 'Done',
-            onTap: () => _stop(keep: true),
-            excludeSemantics: true,
-            child: TkPress(
-              onTap: () => _stop(keep: true),
-              child: Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: t.primary,
-                  border: Border.all(color: t.primary),
-                  borderRadius: BorderRadius.circular(8),
-                  boxShadow: const [BoxShadow(color: Color(0x1F0E0F0C), offset: Offset(0, 1), blurRadius: 2)],
-                ),
-                alignment: Alignment.center,
-                child: Text('Done', style: tkText(size: 13.5, weight: 500, lineHeight: 1.2, color: t.primaryText)),
-              ),
-            ),
-          ),
         ],
+      ),
+    );
+  }
+
+  /// What the message is with, one over the other.
+  List<Widget> _with(PickedFile? file) => [
+    if (_error != null) _Wrong(_error!, mic: _micError),
+    if (widget.editing != null)
+      BoxNote(title: 'Editing message', line: widget.editing!.text, close: 'Cancel the edit', onClose: widget.onCancelEdit)
+    else if (widget.replying case final r?)
+      BoxNote(title: 'Replying to ${r.who}', line: r.words, close: 'Cancel the reply', onClose: widget.onCancelReply),
+    if (file == null && widget.tools?.held == null && widget.linkPreview != null && widget.linkPreview!.shows) ComposerLinkCard(preview: widget.linkPreview!),
+    if (file != null) _Pending(key: ObjectKey(file), file: file, onRemove: () => setState(() => _file = null)),
+  ];
+
+  /// At the box's end: Send, the edit's tick, or the microphone; the one
+  /// round, its icon turning into the other.
+  Widget _go(TkTokens t, PickedFile? file, bool words) {
+    final editing = widget.editing;
+    Widget round(String icon) => _Round(key: _roundKey, icon: icon, held: _holding, level: _level, slid: _slid);
+    if (_holding || (editing == null && !words && file == null)) {
+      // MicButton: hold to record, release to send; tap to record and
+      // send when done.
+      return TapArea(child: Semantics(
+        button: true,
+        label: 'Record a voice note',
+        hint: 'Hold to record, release to send. Tap to record and send when you are done.',
+        // A screen reader's double tap: a tap, recording until Done or
+        // Cancel.
+        onTap: _record,
+        child: Listener(
+          onPointerDown: _press,
+          onPointerMove: _move,
+          onPointerUp: _release,
+          onPointerCancel: (_) => _holding ? _stop(keep: false) : null,
+          child: round('mic'),
+        ),
+      ));
+    }
+    final can = !widget.busy && (editing == null || words || editing.caption);
+    return TapArea(child: Semantics(
+      button: true,
+      label: editing != null ? 'Save the edit' : 'Send',
+      child: TkPress(onTap: can ? _send : null, child: round(editing != null ? 'check' : 'arrow-up')),
+    ));
+  }
+
+  /// RecordingBar: the time, and how to send or cancel it while it is held;
+  /// tapped, how loud it is, Cancel and Done.
+  Widget _recordingBar(TkTokens t) {
+    final s = _secs ?? 0;
+    final still = tkStill(context);
+    final clock = '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+    final time = 'Recording $clock';
+    final style = tkText(size: 15.5, weight: 560, lineHeight: 1.3, color: t.text).copyWith(fontFeatures: const [ui.FontFeature.tabularFigures()]);
+    Widget said([String? short]) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // The red dot breathing with each second.
+        AnimatedContainer(
+          duration: still ? Duration.zero : const Duration(milliseconds: 600),
+          curve: Curves.easeInOut,
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: t.danger, shape: BoxShape.circle, boxShadow: [BoxShadow(color: t.danger.withValues(alpha: 0.18), spreadRadius: s.isEven ? 4 : 1.5)]),
+        ),
+        const SizedBox(width: 11),
+        Flexible(child: Semantics(liveRegion: true, child: Text(short ?? time, semanticsLabel: time, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: style))),
       ],
+    );
+    double wide(String words, TextStyle style) {
+      final p = TextPainter(text: TextSpan(text: words, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout();
+      final w = p.width;
+      p.dispose();
+      return w;
+    }
+
+    final cancel = _BoxWord('Cancel', semantics: 'Cancel the voice note', onTap: () => _stop(keep: false));
+    final done = _BoxWord('Done', strong: true, onTap: () => _stop(keep: true));
+    return Container(
+      constraints: const BoxConstraints(minHeight: 46),
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(17, 0, _holding ? 14 : 8, 0),
+      decoration: BoxDecoration(color: boxColor(context), borderRadius: BorderRadius.circular(23), boxShadow: _lift),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Both on one line, or (large text) one over the other.
+          final one = 21 + wide(time, style);
+          if (_holding) {
+            final beside = box.maxWidth - 14 - wide('slide left to cancel', tkText(size: 13));
+            // A narrow phone has the time alone; large text, one over the other.
+            final fits = one <= beside, narrow = 21 + wide(clock, style) <= beside;
+            final row = fits || narrow;
+            final hint = Text('release to send,\nslide left to cancel', textAlign: row ? TextAlign.end : TextAlign.start, style: tkText(size: 13, lineHeight: 1.25, color: t.muted));
+            final told = ValueListenableBuilder<double>(
+              valueListenable: _slid,
+              child: hint,
+              // It goes with the finger, fainter as letting go would cancel.
+              builder: (context, x, child) => Opacity(opacity: 1 - 0.75 * (x / _slideCancel).clamp(0.0, 1.0), child: Transform.translate(offset: Offset(-x * 0.35, 0), child: child)),
+            );
+            return ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 46),
+              child: row
+                  ? Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [said(fits ? null : clock), told])
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [said(), told]),
+                    ),
+            );
+          }
+          final words = wide('Cancel', _BoxWord.of(t, false)) + wide('Done', _BoxWord.of(t, true)) + 36;
+          final bars = box.maxWidth - one - words - 22;
+          if (bars < 0) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(padding: const EdgeInsets.only(top: 12), child: said()),
+                Wrap(alignment: WrapAlignment.spaceBetween, children: [cancel, done]),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              said(),
+              const SizedBox(width: 11),
+              Expanded(child: bars < 24 ? const SizedBox.shrink() : LiveBars(levels: _levels)),
+              const SizedBox(width: 11),
+              cancel,
+              done,
+            ],
+          );
+        },
+      ),
     );
   }
 }
 
-/// The web's plain `button.small`: 0.85 em, a line round it, 40 px tall.
-class _PlainSmall extends StatelessWidget {
-  const _PlainSmall({required this.label, required this.onTap, this.semantics});
-  final String label;
-  final String? semantics;
-  final VoidCallback onTap;
+/// The box's ground: white, and in the dark the paper's, so it shows on
+/// the wallpaper.
+Color boxColor(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? TkPaperLook.of(context).paper : TkTheme.tokens(context).panel;
+
+/// The round at the box's end: held, it grows under the finger, a soft ring
+/// round it as large as the voice is loud, and goes a little with the slide.
+class _Round extends StatelessWidget {
+  const _Round({super.key, required this.icon, required this.held, required this.level, required this.slid});
+  final String icon;
+  final bool held;
+  final ValueListenable<double> level, slid;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return Semantics(
+    final dark = TkTheme.of(context).mode == TkMode.dark;
+    final still = tkStill(context);
+    final time = still ? Duration.zero : const Duration(milliseconds: 220);
+    final ground = dark ? t.brandDark : t.brand;
+    final face = AnimatedScale(
+      scale: held ? 56 / 46 : 1,
+      duration: time,
+      curve: held ? Tk.springBounce : Tk.ease,
+      child: Container(
+        width: 46,
+        height: 46,
+        decoration: BoxDecoration(color: ground, shape: BoxShape.circle),
+        alignment: Alignment.center,
+        child: AnimatedSwitcher(
+          duration: still ? Duration.zero : const Duration(milliseconds: 180),
+          transitionBuilder: (child, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.6, end: 1.0).animate(a), child: child)),
+          child: TkIcon(icon, key: ValueKey(icon), size: 22, stroke: 2.4, color: dark ? t.brandDarkText : t.brandDark),
+        ),
+      ),
+    );
+    return ValueListenableBuilder<double>(
+      valueListenable: slid,
+      builder: (context, x, child) => Transform.translate(offset: Offset(held ? -x * 0.35 : 0, 0), child: child),
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          Positioned(
+            left: -13,
+            top: -13,
+            right: -13,
+            bottom: -13,
+            child: IgnorePointer(
+              child: ValueListenableBuilder<double>(
+                valueListenable: level,
+                builder: (context, v, _) => AnimatedScale(
+                  scale: held ? 1 + 0.35 * v : 0.6,
+                  duration: still ? Duration.zero : const Duration(milliseconds: 140),
+                  curve: Curves.easeOut,
+                  child: AnimatedOpacity(opacity: held ? 1 : 0, duration: time, child: DecoratedBox(decoration: BoxDecoration(color: ground.withValues(alpha: 0.13), shape: BoxShape.circle))),
+                ),
+              ),
+            ),
+          ),
+          face,
+        ],
+      ),
+    );
+  }
+}
+
+/// How loud the note is as it is spoken: a bar for each moment, the newest
+/// coming in at the end, each going back as the next comes.
+class LiveBars extends StatefulWidget {
+  const LiveBars({super.key, required this.levels});
+  final ValueListenable<List<double>> levels;
+
+  @override
+  State<LiveBars> createState() => _LiveBarsState();
+}
+
+class _LiveBarsState extends State<LiveBars> with SingleTickerProviderStateMixin {
+  late final _on = AnimationController(vsync: this, duration: Recorder.beat, value: 1);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.levels.addListener(_next);
+  }
+
+  void _next() {
+    if (mounted) tkStill(context) ? setState(() {}) : unawaited(_on.forward(from: 0));
+  }
+
+  @override
+  void dispose() {
+    widget.levels.removeListener(_next);
+    _on.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: RepaintBoundary(
+      child: CustomPaint(size: const Size(double.infinity, 28), painter: _Bars(widget.levels, _on, TkTrayLook.of(context).selling)),
+    ),
+  );
+}
+
+class _Bars extends CustomPainter {
+  _Bars(this.levels, this.on, this.color) : super(repaint: Listenable.merge([on, levels]));
+  final ValueListenable<List<double>> levels;
+  final Animation<double> on;
+  final Color color;
+
+  static const _wide = 2.6, _step = 5.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Offset.zero & size);
+    final paint = Paint()..color = color;
+    final all = levels.value;
+    // The newest is still coming in from the end.
+    final late = (1 - on.value) * _step;
+    for (var i = 0; i * _step < size.width + _step; i++) {
+      final v = i < all.length ? all[all.length - 1 - i] : 0.0;
+      final h = 3 + (size.height - 6) * v;
+      final x = size.width - _wide - i * _step + late;
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, (size.height - h) / 2, _wide, h), const Radius.circular(2)), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Bars old) => old.color != color || old.levels != levels;
+}
+
+/// A word pressed in the box (Remove, Cancel, Done): no button drawn round
+/// it, a finger's room all the same.
+class _BoxWord extends StatelessWidget {
+  const _BoxWord(this.label, {required this.onTap, this.semantics, this.strong = false});
+  final String label;
+  final String? semantics;
+  final VoidCallback onTap;
+
+  /// The one that goes on, in green.
+  final bool strong;
+
+  static TextStyle of(TkTokens t, bool strong, [Color? ink]) => tkText(size: strong ? 15.3 : 14.6, weight: strong ? 640 : 570, lineHeight: 1.3, color: ink ?? t.muted);
+
+  @override
+  Widget build(BuildContext context) => TapArea(
+    child: Semantics(
       button: true,
       label: semantics ?? label,
       onTap: onTap,
       excludeSemantics: true,
       child: TkPress(
+        scale: 0.95,
         onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: t.panel,
-            border: Border.all(color: t.borderStrong),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(label, style: tkText(size: 11.9, weight: 500, lineHeight: 1.2, color: t.text)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 11),
+          child: Text(label, style: of(TkTheme.tokens(context), strong, strong ? TkLook.of(context).accent : null)),
         ),
+      ),
+    ),
+  );
+}
+
+/// What the message is with, in the top of its box, a hairline under it;
+/// the box grows and shrinks as they come and go.
+class BoxTop extends StatelessWidget {
+  const BoxTop({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final all = children.isEmpty
+        ? const SizedBox(width: double.infinity)
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final x in children) TkIn(key: ValueKey(x.key ?? x.runtimeType), duration: const Duration(milliseconds: 240), dy: 8, child: x),
+              Container(height: 1, color: TkPaperLook.of(context).rule),
+            ],
+          );
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(23)),
+      child: tkStill(context) ? all : AnimatedSize(duration: const Duration(milliseconds: 220), curve: Tk.ease, alignment: Alignment.topCenter, child: all),
+    );
+  }
+}
+
+/// What the message answers, or the one being edited: a green bar, what it
+/// is, its words, and ×.
+class BoxNote extends StatelessWidget {
+  const BoxNote({super.key, required this.title, required this.line, required this.close, this.onClose});
+  final String title, line;
+
+  /// What × says to a screen reader.
+  final String close;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 9, 6, 9),
+      child: Row(
+        children: [
+          Expanded(
+            child: MergeSemantics(
+              child: Container(
+                padding: const EdgeInsets.only(left: 11),
+                decoration: BoxDecoration(border: Border(left: BorderSide(color: TkLook.of(context).lime, width: 3))),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, lineHeight: 1.32, color: t.text)),
+                    if (line.isNotEmpty) Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14, lineHeight: 1.32, color: t.muted)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          TapArea(
+            child: Semantics(
+              button: true,
+              label: close,
+              onTap: onClose,
+              excludeSemantics: true,
+              child: TkPress(onTap: onClose, child: SizedBox(width: 36, height: 36, child: Center(child: TkIcon('b-x', size: 18, stroke: 2, color: t.muted)))),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What went wrong, in red.
+class _Wrong extends StatelessWidget {
+  const _Wrong(this.words, {required this.mic});
+  final String words;
+  final bool mic;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      child: Row(
+        children: [
+          TkIcon(mic ? 'mic' : 'b-warn', size: 20, stroke: 1.9, color: t.danger),
+          const SizedBox(width: 11),
+          Expanded(child: Semantics(liveRegion: true, child: Text(words, style: tkText(size: 14, lineHeight: 1.35, color: t.danger)))),
+        ],
       ),
     );
   }
@@ -828,61 +1184,56 @@ class _PlainSmall extends StatelessWidget {
 /// PendingFile.tsx: a file waiting for its caption: the photo itself, or
 /// the name and size, and Remove.
 class _Pending extends StatelessWidget {
-  const _Pending({required this.file, required this.onRemove});
+  const _Pending({super.key, required this.file, required this.onRemove});
   final PickedFile file;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final words =
-        '${file.voice
-            ? 'Voice note'
-            : file.photo
-            ? 'Photo: ${file.name}'
-            : file.name} · ${file.voice || file.photo ? fileSize(file.bytes.length) : fileLine(file.attachment)}';
-    return Container(
-      decoration: BoxDecoration(
-        color: t.panel,
-        border: Border(top: BorderSide(color: t.border)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Column(
+    final quiet = tkText(size: 13, lineHeight: 1.35, color: t.muted);
+    final remove = _BoxWord('Remove', semantics: 'Remove the file', onTap: onRemove);
+    if (file.photo) {
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (file.photo) ...[
-            // `.pending-photo { max-height: 200px; flex-basis: 100%;
-            // object-fit: contain; background: var(--panel-2) }`
-            Semantics(
-              image: true,
-              label: 'Preview of ${file.name}',
-              child: _PendingPhoto(file: file),
-            ),
-            const SizedBox(height: 8),
-          ],
-          Row(
-            children: [
-              if (file.voice) ...[
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(color: t.tint, borderRadius: BorderRadius.circular(8)),
-                  alignment: Alignment.center,
-                  child: TkIcon('mic', size: 20, color: t.tintText),
-                ),
-                const SizedBox(width: 10),
-              ] else if (!file.photo) ...[
-                // The card the chat will show: the type's icon and line.
-                FileTypeTile(fileFamily(type: file.type, name: file.name)),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                child: Text(words, style: tkText(size: 13, color: t.muted)),
-              ),
-              const SizedBox(width: 10),
-              _PlainSmall(label: 'Remove', semantics: 'Remove the file', onTap: onRemove),
-            ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(7, 7, 7, 0),
+            child: Semantics(image: true, label: 'Preview of ${file.name}', child: _PendingPhoto(file: file)),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 2, 5, 4),
+            child: Row(children: [Expanded(child: Text('Photo: ${file.name} · ${fileSize(file.bytes.length)}', style: quiet)), remove]),
+          ),
+        ],
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.fromLTRB(file.voice ? 14 : 11, 6, 5, 6),
+      child: Row(
+        children: [
+          if (file.voice) ...[
+            TkIcon('mic', size: 22, stroke: 1.9, color: TkTrayLook.of(context).selling),
+            const SizedBox(width: 12),
+            Expanded(child: Text('Voice note · ${fileSize(file.bytes.length)}', style: quiet.copyWith(fontSize: 14.5))),
+          ] else ...[
+            // The card the chat will show: the type's icon and line.
+            FileTypeTile(fileFamily(type: file.type, name: file.name)),
+            const SizedBox(width: 11),
+            Expanded(
+              child: MergeSemantics(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(file.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, lineHeight: 1.32, color: t.text)),
+                    Text(fileLine(file.attachment), style: quiet),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          remove,
         ],
       ),
     );
@@ -920,7 +1271,7 @@ class _PendingPhotoState extends State<_PendingPhoto> {
       builder: (context, box) {
         final h = (box.maxWidth * size.height / size.width).clamp(0.0, 200.0);
         return ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(17),
           child: Container(
             width: box.maxWidth,
             height: h,
@@ -933,114 +1284,126 @@ class _PendingPhotoState extends State<_PendingPhoto> {
   }
 }
 
-/// `.composer-editing`: "Editing message" with the old words, and ✕.
-class EditingStrip extends StatelessWidget {
-  const EditingStrip({super.key, required this.was, this.onCancel});
-  final String was;
-  final VoidCallback? onCancel;
+/// The message's words, some of them marked: those that name one of the
+/// business's own tools ("spent"), as the tool in the box is highlighted.
+class MarkedWords extends TextEditingController {
+  MarkedWords(this.marks);
+
+  /// How many of the first characters are marked now.
+  final int Function(String text) marks;
+  int get mark => marks(text).clamp(0, text.length);
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-        decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(16)),
-        child: Row(
-          children: [
-            TkIcon('pencil', size: 18, color: t.muted),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.only(left: 9),
-                decoration: BoxDecoration(border: Border(left: BorderSide(color: look.lime, width: 3))),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('Editing message', style: tkText(size: 13, weight: 600, color: t.text)),
-                    if (was.isNotEmpty) Text(was, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            TapArea(
-              child: Semantics(
-                button: true,
-                label: 'Cancel the edit',
-                onTap: onCancel,
-                excludeSemantics: true,
-                child: TkPress(
-                  onTap: onCancel,
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: look.soft, shape: BoxShape.circle),
-                    child: TkIcon('b-x', size: 16, stroke: 2.2, color: t.text),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+  TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
+    final n = mark;
+    if (n == 0) return super.buildTextSpan(context: context, style: style, withComposing: withComposing);
+    final ink = TextStyle(color: TkTrayLook.of(context).heldInk);
+    const under = TextStyle(decoration: TextDecoration.underline);
+    final at = value.isComposingRangeValid && withComposing ? value.composing : TextRange.empty;
+    // Cut where the mark ends and where the word being typed starts and ends.
+    final cuts = {0, n, if (at.isValid) ...[at.start, at.end], text.length}.toList()..sort();
+    return TextSpan(
+      style: style,
+      children: [
+        for (var i = 0; i + 1 < cuts.length; i++)
+          TextSpan(
+            text: text.substring(cuts[i], cuts[i + 1]),
+            style: [if (cuts[i] < n) ink, if (at.isValid && cuts[i] >= at.start && cuts[i] < at.end) under].fold<TextStyle?>(null, (a, b) => a?.merge(b) ?? b),
+          ),
+      ],
     );
   }
 }
 
-/// `.composer-reply`: "Replying to …" with its line, and Cancel.
-class _Replying extends StatelessWidget {
-  const _Replying({required this.line, this.onCancel});
-  final String line;
-  final VoidCallback? onCancel;
+/// The box's words ([child], a field in [style]), the marked ones on their
+/// highlight, and after the caret, faint, what may be typed next ([ghost]).
+class BoxWords extends StatelessWidget {
+  const BoxWords({super.key, required this.controller, required this.style, this.ghost = '', required this.child});
+  final TextEditingController controller;
+  final TextStyle style;
+  final String ghost;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    // On a card: a lime bar, what is answered, and a round ×.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-        decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(16)),
-        child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.only(left: 9),
-              decoration: BoxDecoration(border: Border(left: BorderSide(color: look.lime, width: 3))),
-              child: Text('Replying to $line', maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-            ),
-          ),
-          const SizedBox(width: 8),
-          TapArea(
-            child: Semantics(
-              button: true,
-              label: 'Cancel the reply',
-              onTap: onCancel,
-              excludeSemantics: true,
-              child: TkPress(
-                onTap: onCancel,
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: look.soft, shape: BoxShape.circle),
-                  child: TkIcon('b-x', size: 16, stroke: 2.2, color: t.text),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      ),
-    );
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: controller,
+    child: child,
+    builder: (context, v, child) {
+      final c = controller;
+      final mark = c is MarkedWords ? c.mark : 0;
+      final scaler = MediaQuery.textScalerOf(context);
+      final last = v.selection.baseOffset < 0 || (v.selection.isCollapsed && v.selection.baseOffset == v.text.length);
+      // The highlight is drawn along the word as it is recognised.
+      return TweenAnimationBuilder<double>(
+        tween: Tween(end: mark > 0 ? 1 : 0),
+        duration: tkStill(context) || mark == 0 ? Duration.zero : const Duration(milliseconds: 260),
+        curve: Tk.easeOut,
+        child: child,
+        builder: (context, on, child) => CustomPaint(
+          painter: mark == 0 ? null : _Marker(v.text, mark, style, scaler, TkTrayLook.of(context).held, on),
+          foregroundPainter: ghost.isEmpty || !last || v.text.isEmpty ? null : _Ghost(v.text, ghost, style, scaler, TkTheme.tokens(context).muted),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// The room a field keeps at its line's end for its caret.
+const _caret = 3.0;
+
+class _Marker extends CustomPainter {
+  const _Marker(this.text, this.mark, this.style, this.scaler, this.color, this.on);
+  final String text;
+  final int mark;
+  final TextStyle style;
+  final TextScaler scaler;
+  final Color color;
+  final double on;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textScaler: scaler)..layout(maxWidth: size.width - _caret);
+    // More lines than the box shows: the first ones are out of sight.
+    if (p.height <= size.height + 1) {
+      final boxes = p.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: mark));
+      var left = boxes.fold(0.0, (a, b) => a + b.right - b.left) * on;
+      for (final b in boxes) {
+        if (left <= 0) break;
+        final w = left < b.right - b.left ? left : b.right - b.left;
+        left -= w;
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(b.left - 5, b.top - 1, b.left + w + 2.5, b.bottom + 1), const Radius.circular(8)), Paint()..color = color);
+      }
+    }
+    p.dispose();
   }
+
+  @override
+  bool shouldRepaint(_Marker old) => old.text != text || old.mark != mark || old.on != on || old.color != color || old.scaler != scaler;
+}
+
+class _Ghost extends CustomPainter {
+  const _Ghost(this.text, this.ghost, this.style, this.scaler, this.color);
+  final String text, ghost;
+  final TextStyle style;
+  final TextScaler scaler;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textScaler: scaler)..layout();
+    final room = size.width - p.width - 4;
+    // On one line only, and never a word or two cut to nothing.
+    if (p.width < size.width - _caret && room > 48 && !text.contains('\n')) {
+      final g = TextPainter(text: TextSpan(text: ghost, style: style.copyWith(color: color.withValues(alpha: 0.72))), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1, ellipsis: '…')..layout(maxWidth: room);
+      g.paint(canvas, Offset(p.width + 4, 0));
+      g.dispose();
+    }
+    p.dispose();
+  }
+
+  @override
+  bool shouldRepaint(_Ghost old) => old.text != text || old.ghost != ghost || old.color != color || old.scaler != scaler;
 }
 
 class _Still extends Listenable {

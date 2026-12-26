@@ -163,6 +163,9 @@ The picker over the message box ("/product", "/invoice", "@"):
 - **The picker** (app `tag_box.dart`, `tag_picker.dart`; web `Mentions.tsx`):
   a search box at the top holding the words after the mark (typed in either,
   both change); the kinds as chips, only those with something to offer;
+  (on the phone app since 26 December 2026: no search box of its own, the
+  message box is where the words are typed; the kinds are index tabs:
+  mobile-app-look.md, "The message box");
   "/invoice" opens on Invoices, "/bill" and "/purchase" keep to their own kind
   until another chip is pressed; six, then "Show more", six at a time, the
   server's next page when those run out; "Nothing found" when nothing matched,

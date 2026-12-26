@@ -29,7 +29,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/notify.dart' show PhoneNotifications;
-import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
+import 'attach_tray.dart' show AttachColour, AttachItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -38,6 +38,7 @@ import '../kit/modal.dart' show showTkToast;
 import '../kit/open_money.dart' show TkWrong, showTkOpenSheet;
 import '../kit/open_settings.dart' show TkEndWords, TkMiddleWords;
 import '../kit/polling.dart';
+import '../kit/tap_area.dart';
 import '../kit/sheet.dart';
 import '../kit/list.dart' show TkLoading;
 import '../theme/look.dart';
@@ -1462,20 +1463,21 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
                   if (suggest.isNotEmpty) _MentionPicker(members: suggest, transport: d.auth.transport, onPick: _mention),
                   // The people to pay collected from messages (pay_collect.dart).
                   PayListBar(auth: d.auth),
-                  if (d.canSend) _saved.plain(),
+                  if (d.canSend) _saved.anchor(context),
                   if (d.canSend)
                     Composer(
                       key: _composer,
                       text: _text,
+                      ghost: _saved.ghost,
                       bottom: pad.bottom,
                       rules: doorFiles,
                       // Attach's Saved (10 December 2026): an "@" in the box,
                       // on the saved things, as typing it does.
                       attachMore: () => [
-                        TkGridItem(
+                        AttachItem(
                           label: 'Saved',
                           icon: 'b-bookmark',
-                          colour: TkGridColour.saved,
+                          colour: AttachColour.saved,
                           onTap: () {
                             _saved.beginSaved();
                             _composer.currentState?.focusBox();
@@ -1485,7 +1487,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
                       label: 'Message $name',
                       pickers: widget.pickers,
                       recorder: widget.recorder,
-                      replying: _reply == null ? null : (_reply!.mine ? 'your message: ' : '${_reply!.sender}: ') + groupLine(_reply!),
+                      replying: _reply == null ? null : (who: _reply!.mine ? 'your message' : _reply!.sender, words: groupLine(_reply!)),
                       onCancelReply: () => setState(() => _reply = null),
                       editing: _editing,
                       onSaveEdit: _saveEdit,
@@ -1588,10 +1590,12 @@ class GroupReactionChips extends StatelessWidget {
           for (final r in list)
             PopIn(
               key: ValueKey('react ${r.reaction}'),
-              child: Semantics(
+              child: TapArea(child: Semantics(
                 container: true,
                 button: onReact != null,
                 label: '${reactionNames[r.reaction] ?? r.reaction}, ${r.count}${r.reaction == mine ? ', yours. Tap to take it back.' : '. Tap to react the same.'}',
+                onTap: onReact == null ? null : () => onReact!(r.reaction),
+                onLongPress: onWho,
                 excludeSemantics: true,
                 child: GestureDetector(
                   onTap: onReact == null ? null : () => onReact!(r.reaction),
@@ -1616,7 +1620,7 @@ class GroupReactionChips extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
+              )),
             ),
         ],
       ),

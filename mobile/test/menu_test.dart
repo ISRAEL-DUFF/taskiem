@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/chats.dart';
+import 'package:taskiem/chat/composer.dart' show Composer;
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/emoji_panel.dart';
 import 'package:taskiem/chat/menu.dart' show SelectionBar;
@@ -158,7 +159,8 @@ void main() {
     await hold(t);
     await chooseHeld(t, 'Reply');
     await t.pumpAndSettle();
-    expect(find.text('Replying to Good morning ma, tomatoes are cheaper today. ₦28,000 a basket.'), findsOneWidget);
+    expect(find.text('Replying to Mama Tunde’s Market').evaluate().length + find.text("Replying to Mama Tunde's Market").evaluate().length, 1);
+    expect(find.descendant(of: find.byType(Composer), matching: find.textContaining('Good morning ma, tomatoes are cheaper today.')), findsOneWidget, reason: 'its words under it');
     await t.enterText(find.byType(EditableText), 'Send 4 baskets');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Send'));
@@ -173,7 +175,7 @@ void main() {
     await open(t);
     await t.drag(find.textContaining('Good morning ma', findRichText: true), const Offset(90, 0));
     await t.pumpAndSettle();
-    expect(find.textContaining('Replying to Good morning'), findsOneWidget);
+    expect(find.textContaining('Replying to Mama Tunde'), findsOneWidget);
   });
 
   testWidgets('Copy: the words to the clipboard, the menu saying so', (t) async {

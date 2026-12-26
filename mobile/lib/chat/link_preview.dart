@@ -236,8 +236,9 @@ class LinkPreviewCard extends StatelessWidget {
       margin: const EdgeInsets.only(top: 2, bottom: 6),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: onClose != null ? t.panel : t.panel2,
-        borderRadius: BorderRadius.circular(6),
+        // In the message box ([onClose]), its top corners in the box's.
+        color: t.panel2,
+        borderRadius: onClose != null ? const BorderRadius.horizontal(left: Radius.circular(4), right: Radius.circular(15)) : BorderRadius.circular(6),
         border: Border(left: BorderSide(color: chatLinkColor(context), width: 3)),
       ),
       child: Semantics(
@@ -275,7 +276,7 @@ class LinkPreviewCard extends StatelessWidget {
                 child: Container(
                   width: 28,
                   height: 28,
-                  decoration: BoxDecoration(color: t.panel2, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: t.panel, shape: BoxShape.circle),
                   child: Center(child: TkIcon('close', size: 16, stroke: 2, color: t.text)),
                 ),
               ),
@@ -322,6 +323,9 @@ class ComposerPreview extends ChangeNotifier {
 
   /// Asking for it now.
   bool get loading => !_off && _url.isNotEmpty && _closed != _url && _loading;
+
+  /// Whether the box shows anything of it now.
+  bool get shows => card != null || loading;
 
   /// The words changed.
   void typed(String text) {
@@ -406,7 +410,7 @@ class ComposerLinkCard extends StatelessWidget {
       if (c != null) {
         final img = c.image;
         return Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+          padding: const EdgeInsets.fromLTRB(8, 7, 8, 3),
           child: Semantics(
             container: true,
             label: 'Link preview',
@@ -423,7 +427,7 @@ class ComposerLinkCard extends StatelessWidget {
       }
       if (preview.loading) {
         return Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+          padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
           child: Semantics(liveRegion: true, child: Text('Loading preview…', style: tkText(size: 13, color: t.muted))),
         );
       }
