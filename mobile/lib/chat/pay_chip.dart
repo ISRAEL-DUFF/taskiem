@@ -32,7 +32,7 @@ import 'my_chat.dart' show sayFailure;
 import 'pay_collect.dart' show MessageFrom, addReadingToList;
 import 'pay_save.dart' show PaySaveSheet, PaySaved, maySaveFromMessages;
 import 'pay_sheet.dart' show openPay, PaySheet, noAccountInPhoto;
-import 'photo_text.dart' show PhotoAI, noWordsInPhoto, readChatPhoto;
+import 'photo_text.dart' show PhotoAI, noWordsInPhoto, readChatPhoto, filledFromPhoto;
 import 'words.dart' show naira;
 
 /// Ten digits together (a space or a dash between them allowed), not
@@ -144,6 +144,7 @@ Future<void> payFromChatPhoto(BuildContext context, Auth auth, String path) => _
     showTkToast(context, askToSave);
     return;
   }
+  if (r.unsure?.contains('account_number') ?? false) showTkToast(context, filledFromPhoto(unsure: true));
   await openPay<Payment>(context, (_) => PaySheet(auth: auth, action: fill.action, initial: fill.initial, from: 'message', said: r.name ?? '', saidIn: 'photo'),
   );
 });

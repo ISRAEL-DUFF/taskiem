@@ -234,7 +234,7 @@ test("Settings: an owner turns reading handwriting with AI on and off; an admin 
   await expect.poll(async () => (await (await page.request.get("/v1/settings/ai-photo-reading", { headers: H })).json()).ai_photo_reading).toBe(false);
 });
 
-test("the Pay sheet: off, an owner is told where to turn it on; on, Read it with AI fills it in from the photo", async ({ page, context }) => {
+test("the Pay sheet: off, an owner turns it on with the photo and it is read; on, Read it with AI fills it in from the photo", async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await followTheme(page);
@@ -244,19 +244,23 @@ test("the Pay sheet: off, an owner is told where to turn it on; on, Read it with
   const pay = await payApi(page);
   const sent = await photoText(page, (r) => json(r, 200, { text: `  ${WORDS.replace(/\n/g, "\n\n")}  ` }));
 
-  // Off: as before, and the owner is pointed at Settings. Nothing sent.
+  // Off: the owner is offered to turn it on there. Nothing sent before.
   await page.goto("/payments");
   await page.getByTestId("pay-account").click();
   const sheet = page.getByTestId("pay-sheet");
   await sheet.getByTestId("pay-photo-file").setInputFiles(file(SCRAWL));
-  const told = page.locator(".toast").filter({ hasText: "No account number in that photo. Type it in." });
-  await expect(told).toBeVisible();
-  await expect(told.getByRole("link", { name: "Turn on reading with AI" })).toHaveAttribute("href", "/settings#ai-photo-reading");
-  await expect(sheet.getByTestId("photo-ai")).toHaveCount(0);
+  const turnOn = sheet.getByTestId("photo-ai");
+  await expect(turnOn).toContainText("No account number in that photo.");
+  await expect(turnOn).toContainText("This turns on Read handwriting with AI for your business and sends this photo. It is not kept.");
   expect(sent).toHaveLength(0);
+  await noAxe(page, "the Pay sheet offering to turn AI reading on", "pay-sheet-ai-turn-on");
+  await turnOn.getByRole("button", { name: "Turn on and read it" }).click();
+  await expect(sheet.getByTestId("pay-field-number")).toHaveValue("0123456789");
+  expect(sent).toHaveLength(1);
+  expect((await (await page.request.get("/v1/settings/ai-photo-reading", { headers: H })).json()).ai_photo_reading).toBe(true);
 
-  // On (read once a page view: a new one here).
-  await turn(page, true);
+  // On from now on (a new page view, nothing read in it yet).
+  sent.length = 0;
   await page.reload();
   await page.getByTestId("pay-account").click();
   // Found on this device: nothing offered, nothing sent.
@@ -278,6 +282,7 @@ test("the Pay sheet: off, an owner is told where to turn it on; on, Read it with
   expect(sent).toHaveLength(0);
   expect(pay.reads()).toEqual([
     { text: SCRAWL, from: "photo" },
+    { text: WORDS, from: "photo" },
     { text: WORDS, from: "photo" },
     { text: SCRAWL, from: "photo" },
   ]);

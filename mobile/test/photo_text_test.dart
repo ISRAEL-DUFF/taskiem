@@ -206,6 +206,18 @@ void main() {
       'Chidi 0123456789\nBayo 45k\nThank you',
     );
     expect(photoLinesText(const []), '');
+    // Handwriting that climbs across the page: still one row, in order,
+    // and the line under it its own.
+    expect(
+      photoLinesText([
+        (box: const Rect.fromLTWH(10, 100, 80, 30), text: '1 3 5'),
+        (box: const Rect.fromLTWH(100, 88, 80, 30), text: '8 7 6'),
+        (box: const Rect.fromLTWH(190, 76, 80, 30), text: '2 9'),
+        (box: const Rect.fromLTWH(280, 64, 80, 30), text: '04'),
+        (box: const Rect.fromLTWH(10, 150, 200, 30), text: 'GT Bank'),
+      ]),
+      '1 3 5 8 7 6 2 9 04\nGT Bank',
+    );
   });
 
   testWidgets('the Pay sheet from a photo: read on the phone, only the words sent with from photo, filled in as from a message', (t) async {

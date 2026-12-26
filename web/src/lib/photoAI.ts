@@ -5,7 +5,7 @@
 // do (from: "photo"). The setting is read once a page view, when first
 // needed.
 
-import { get, upload } from "../api";
+import { get, put, upload } from "../api";
 import type { BatchLine } from "./batches";
 import { tidyLines } from "./photoText";
 
@@ -37,6 +37,11 @@ export function setAIPhotoSetting(s: AIPhotoSetting) {
   setting = Promise.resolve(s);
 }
 
+/** An owner turns it on, from a photo this device could not read. */
+export async function turnOnAIPhotos(): Promise<void> {
+  setAIPhotoSetting(await put<AIPhotoSetting>("/v1/settings/ai-photo-reading", { ai_photo_reading: true }));
+}
+
 /** Forgets it (sign-out, another business). */
 export function forgetAIPhotoSetting() {
   setting = undefined;
@@ -45,18 +50,23 @@ export function forgetAIPhotoSetting() {
 /** Whether "Read it with AI" is offered. */
 export const aiOffered = (s: AIPhotoSetting) => s.available && s.ai_photo_reading;
 
-/** Whether an owner is told they can turn it on. */
+/** Whether an owner is offered to turn it on. */
 export const aiHinted = (s: AIPhotoSetting, owner: boolean) => owner && s.available && !s.ai_photo_reading;
 
 /** Under the button: what tapping it does. */
 export const aiOfferLine = "Sends this photo to Taskiem's AI. It is not kept.";
 
+/** Under the button where it is off, for an owner: that the tap turns it
+ * on too. */
+export const aiTurnOnLine =
+  "Handwriting? Taskiem's AI can read it. This turns on Read handwriting with AI for your business and sends this photo. It is not kept. You can turn it off in Settings.";
+
+/** Said to anyone but an owner, where it is off. */
+export const aiAskOwner = "For handwriting, an owner can turn on Read handwriting with AI in Settings.";
+
 /** What the device found, said above the offer: "Type it in" is the
  * other button there. */
 export const offerSaid = (said: string) => said.replace(/\s*Type it in\.?\s*$/, "").trim() || "This device could not read that photo.";
-
-/** Where an owner turns it on. */
-export const aiSettingsPath = "/settings#ai-photo-reading";
 
 /** A list read from a photo where not one line could be read. */
 export const noLineRead = (lines: Pick<BatchLine, "problem">[]) => lines.every((l) => !!l.problem);

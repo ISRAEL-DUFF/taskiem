@@ -37,7 +37,7 @@ import 'groups.dart' show pickOneOf;
 import 'pay_collect.dart' show PayList, collectedRow, toPayWords;
 import 'pay_confirm.dart' show confirmPaymentInApp, severalNeedPasskey;
 import 'pay_sheet.dart';
-import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
+import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto, PhotoAIOffer;
 import 'saved_fill.dart' show readSaved;
 import 'words.dart' show CardTone, naira;
 
@@ -227,6 +227,7 @@ class _PayManySheetState extends State<PayManySheet> {
   PhotoReading? _unreadPhoto;
   bool _aiBusy = false;
   late final _ai = PhotoAI(widget.auth);
+  bool _aiTurnOn = false;
   bool _picking = false;
   bool _busy = false;
   // Lines of the pasted list that could not be read: kept in the box.
@@ -545,12 +546,13 @@ class _PayManySheetState extends State<PayManySheet> {
       final n = await _readPhotoWords(photo.words);
       if (n == null || n > 0 || !mounted) return;
     }
-    if (await _ai.offered()) {
-      if (mounted) setState(() => _unreadPhoto = photo);
+    final how = await _ai.offered();
+    if (how != null) {
+      if (mounted) setState(() => (_unreadPhoto = photo, _aiTurnOn = how == PhotoAIOffer.turnOn));
       return;
     }
-    // Off: as before (a photo with no words said), and for an owner that
-    // it can be turned on.
+    // Off: as before (a photo with no words said), and that an owner can
+    // turn it on.
     final said = await _ai.offWords(photo.words.isEmpty ? noWordsInPhoto : null);
     if (mounted && said != null) showTkToast(context, said);
   }
@@ -569,6 +571,11 @@ class _PayManySheetState extends State<PayManySheet> {
     final photo = _unreadPhoto;
     if (photo == null || _aiBusy || _busy) return;
     setState(() => _aiBusy = true);
+    if (!await _ai.ready(context) || !mounted) {
+      if (mounted) setState(() => _aiBusy = false);
+      return;
+    }
+    _aiTurnOn = false;
     final words = await readPhotoWithAI(context, _auth, photo);
     if (!mounted) return;
     setState(() => _aiBusy = false);
@@ -803,6 +810,7 @@ TkSection(
       if (_collected) ...[] else if (_unreadPhoto case final photo?)
         PhotoAICallout(
           title: photo.words.isEmpty ? 'No words found' : 'No line of the list read',
+          turnOn: _aiTurnOn,
           busy: _aiBusy || _reading,
           onPressed: () => unawaited(_readWithAI()),
         ),

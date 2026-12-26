@@ -26,6 +26,7 @@ import { BANK_SEARCH_FROM, filterBanks, groupOfferOf, type BankList, type GroupO
 import {
   answerWords,
   askToSave,
+  filledFromPhoto,
   nameWarning,
   noAccountInPhoto,
   photoFill,
@@ -1156,7 +1157,7 @@ export function PaySheet({
     setExpectName(r.name?.trim() || undefined);
     setSaidIn("photo");
     setFilled((n) => n + 1);
-    toast("Filled in from the photo. Check it before you pay.", "success");
+    toast(filledFromPhoto(r), r.unsure?.includes("account_number") ? "info" : "success");
     return null;
   };
   const fromPhoto = async (photo: File) => {

@@ -1907,7 +1907,9 @@ A photo the phone could not read (no account, no line of a list): where
 reading with AI is on, a violet `PhotoAICallout` under "From a photo"
 ("No account number found", "Read it with AI", "Sends this photo to
 Taskiem's AI. It is not kept."); from a chat photo's menu, the same as a
-`pickAction` sheet.
+`pickAction` sheet. Where it is off, an owner sees **Turn on and read it**
+in the same places, under the whole of what it does (never cut short);
+anyone else is told an owner can turn it on.
 
 Every row that has more opens its own page (`SettingsPage`, Back to
 Settings), with its groups as headings over cards (`SettingsCard`).

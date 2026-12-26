@@ -42,7 +42,7 @@ import 'pay_diary.dart' show bankNameCase;
 import 'pay_chip.dart' show askToSave, payFromReading;
 import 'pay_confirm.dart';
 import 'pin_pad.dart' show askPin, openPinSettings;
-import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAICut, readingPhoto;
+import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAICut, readingPhoto, PhotoAIOffer, filledFromPhoto;
 import 'words.dart' show CardTone, naira;
 import 'saved_accounts.dart' show SavedApi;
 import 'saved_suggest.dart' show AddToSavedNote, addToOfferOf;
@@ -542,6 +542,7 @@ class _PaySheetState extends State<PaySheet> {
   // A photo the phone could not read, offered to be read with AI.
   PhotoReading? _unreadPhoto;
   late final _ai = PhotoAI(widget.auth);
+  bool _aiTurnOn = false;
   // What it is paid from, for the balance under How much? (null until
   // read, or where it could not be).
   GetPayBalanceResponse? _balance;
@@ -725,8 +726,9 @@ class _PaySheetState extends State<PaySheet> {
     final photo = await readPhotoFromPhone(context, title: 'Account details from a photo');
     if (photo == null || !mounted) return;
     if (await _fill(photo.words) || !mounted) return;
-    if (await _ai.offered()) {
-      if (mounted) setState(() => _unreadPhoto = photo);
+    final how = await _ai.offered();
+    if (how != null) {
+      if (mounted) setState(() => (_unreadPhoto = photo, _aiTurnOn = how == PhotoAIOffer.turnOn));
       return;
     }
     final said = await _ai.offWords(photo.words.isEmpty ? noWordsInPhoto : noAccountInPhoto);
@@ -739,6 +741,11 @@ class _PaySheetState extends State<PaySheet> {
     final photo = _unreadPhoto;
     if (photo == null || _busy || _photoBusy) return;
     setState(() => _photoBusy = true);
+    if (!await _ai.ready(context) || !mounted) {
+      if (mounted) setState(() => _photoBusy = false);
+      return;
+    }
+    _aiTurnOn = false;
     final read = await readPhotoWithAICut(context, widget.auth, photo);
     final words = read.words;
     if (!mounted) return;
@@ -783,7 +790,7 @@ class _PaySheetState extends State<PaySheet> {
         final v = fill.initial[f.key];
         if (f.kind != 'bank' && v != null) _boxes[f.key]!.text = v;
       }
-      showTkToast(context, cut ? 'Filled in from the photo. The list was long: check the last lines before you pay.' : 'Filled in from the photo. Check it before you pay.');
+      showTkToast(context, filledFromPhoto(unsure: r.unsure?.contains('account_number') ?? false, cut: cut));
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
@@ -809,7 +816,7 @@ class _PaySheetState extends State<PaySheet> {
   Widget? _photoAI() {
     final photo = _unreadPhoto;
     if (photo == null) return null;
-    return PhotoAICallout(title: photo.words.isEmpty ? 'No words found' : 'No account number found', busy: _photoBusy, onPressed: () => unawaited(_readWithAI()));
+    return PhotoAICallout(title: photo.words.isEmpty ? 'No words found' : 'No account number found', turnOn: _aiTurnOn, busy: _photoBusy, onPressed: () => unawaited(_readWithAI()));
   }
 
   /// The balance it is paid from, under How much? where it is known; in

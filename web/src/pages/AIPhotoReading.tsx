@@ -16,7 +16,7 @@ export function AIPhotoReadingSwitch() {
   const act = useAction();
   // What was just chosen shows at once; the saved value once it is back.
   const [chosen, setChosen] = useState<boolean | null>(null);
-  // Come from a photo's "Turn on reading with AI": shown once it is here.
+  // Come by a link to this switch: shown once it is here.
   const shown = !!view.data?.available;
   useEffect(() => {
     if (shown && window.location.hash === "#ai-photo-reading") document.getElementById("ai-photo-reading")?.scrollIntoView({ block: "center" });

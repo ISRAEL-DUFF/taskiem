@@ -37,6 +37,7 @@ import {
   askToSave,
   chipFor,
   chipWords,
+  filledFromPhoto,
   mayHoldAccount,
   messageFill,
   noAccountInPhoto,
@@ -296,7 +297,11 @@ function usePhotoReading() {
 export function usePayFromPhoto(): ((url: string, from: DOMRect) => void) | null {
   const p = usePhotoReading();
   if (!p) return null;
-  return (url, from) => p.read(url, (r, words) => p.ctx.open(r, words, from, "photo"));
+  return (url, from) =>
+    p.read(url, (r, words) => {
+      p.ctx.open(r, words, from, "photo");
+      if (r.unsure?.includes("account_number")) toast(filledFromPhoto(r), "info");
+    });
 }
 
 /** Which bank an account read with none is with, before it goes on the

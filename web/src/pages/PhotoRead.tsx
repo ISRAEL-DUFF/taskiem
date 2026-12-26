@@ -7,14 +7,14 @@
 // When this device finds nothing in it (handwriting, mostly) and an owner
 // turned on reading with AI (I3, src/lib/photoAI.ts), "Read it with AI" is
 // offered: only on that tap is the photo sent, to POST /v1/photo-text, and
-// its words go on as the device's would. Off, an owner is told where to
-// turn it on.
+// its words go on as the device's would. Off, an owner may turn it on
+// there and then; anyone else is told an owner can.
 
 import { useState } from "react";
 import { getBlob } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
-import { aiHinted, aiOffered, aiOfferLine, aiPhotoSetting, aiSettingsPath, listLong, offerSaid, readPhotoAI } from "../lib/photoAI";
+import { aiAskOwner, aiHinted, aiOffered, aiOfferLine, aiPhotoSetting, aiTurnOnLine, listLong, offerSaid, readPhotoAI, turnOnAIPhotos } from "../lib/photoAI";
 import { readOnDevice, readPhotoText } from "../lib/photoText";
 import { toast, untoast, type ToastKind } from "../toast";
 import { Modal } from "../ui";
@@ -74,6 +74,8 @@ export interface AIOffer {
   /** What the device found, said above the button. */
   said: string;
   use: UseWords;
+  /** It is off, and this owner's tap turns it on first. */
+  turnOn?: boolean;
 }
 
 /** A photo read on this device and, where it finds nothing and reading
@@ -84,17 +86,18 @@ export function usePhotoAI() {
   const owner = !!me?.roles.includes("owner");
   const [offer, setOffer] = useState<AIOffer>();
 
-  /** Nothing found in the photo: offered with AI where on (true), else
-   * said, with where an owner turns it on. */
+  /** Nothing found in the photo: offered with AI where on, or where this
+   * owner may turn it on (true); else said, and that an owner can. */
   const nothing = async (photo: Blob, said: string, use: UseWords, kind: ToastKind = "info"): Promise<boolean> => {
     const s = await aiPhotoSetting();
     // "Reading the photo…" is over: it would cover what is said now.
     untoast(readingWords);
-    if (aiOffered(s)) {
-      setOffer({ photo, said, use });
+    const turnOn = aiHinted(s, owner);
+    if (aiOffered(s) || turnOn) {
+      setOffer({ photo, said, use, turnOn });
       return true;
     }
-    toast(said, kind, aiHinted(s, owner) ? { href: aiSettingsPath, linkText: "Turn on reading with AI" } : {});
+    toast(s.available ? `${said} ${aiAskOwner}` : said, kind);
     return false;
   };
 
@@ -120,10 +123,15 @@ export function usePhotoAI() {
 export function AIReadOffer({ offer, onClose, testid = "photo-ai" }: { offer: AIOffer; onClose: () => void; testid?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [turnOn, setTurnOn] = useState(!!offer.turnOn);
   const go = async () => {
     setBusy(true);
     setError(undefined);
     try {
+      if (turnOn) {
+        await turnOnAIPhotos();
+        setTurnOn(false);
+      }
       const { text, truncated } = await readPhotoAI(offer.photo);
       if (!text) {
         setError("No words could be read in that photo. Type it in.");
@@ -145,13 +153,13 @@ export function AIReadOffer({ offer, onClose, testid = "photo-ai" }: { offer: AI
       <div className="photo-ai-row">
         <button type="button" className="primary small" onClick={() => void go()} disabled={busy} data-testid={`${testid}-go`}>
           <Icon name="sparkle" />
-          {busy ? "Reading with AI…" : "Read it with AI"}
+          {busy ? "Reading with AI…" : turnOn ? "Turn on and read it" : "Read it with AI"}
         </button>
         <button type="button" className="small" onClick={onClose} disabled={busy} data-testid={`${testid}-no`}>
           Type it in
         </button>
       </div>
-      <p className="photo-ai-note">{aiOfferLine}</p>
+      <p className="photo-ai-note">{turnOn ? aiTurnOnLine : aiOfferLine}</p>
       {error && (
         <p className="photo-ai-error" role="alert" data-testid={`${testid}-error`}>
           {error}
