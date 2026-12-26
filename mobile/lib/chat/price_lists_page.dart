@@ -645,8 +645,11 @@ class _LinkPricesState extends State<_LinkPrices> with TkSending {
   Widget build(BuildContext context) {
     final items = _items;
     final bad = _prices.values.any((p) => p.text.trim().isNotEmpty && !((feeKobo(p.text) ?? 0) > 0));
-    int listed(Map<String, dynamic> it) =>
-        items!.where((x) => x['item_id'] == it['item_id'] && x['overridden'] != true).map((x) => _int(x['price_kobo'])).firstOrNull ?? _int(it['price_kobo']) ?? 0;
+    // The list's price; not known from an older server for one with its own.
+    String listed(Map<String, dynamic> it) => switch (it['overridden'] == true ? _int(it['list_price_kobo']) : _int(it['price_kobo'])) {
+      final int kobo => ' · list ${naira(kobo)}',
+      _ => '',
+    };
     return TkFormSheet(
       title: '${widget.name}’s prices',
       wrong: error,
@@ -663,7 +666,7 @@ class _LinkPricesState extends State<_LinkPrices> with TkSending {
           children: [
             for (final it in items ?? const <Map<String, dynamic>>[])
               TkKitField(
-                label: '${it['name']} · list ${naira(listed(it))}',
+                label: '${it['name']}${listed(it)}',
                 child: TkTextBox(controller: _prices[it['item_id']]!, money: true, prefix: '₦', hint: 'The list’s'),
               ),
           ],

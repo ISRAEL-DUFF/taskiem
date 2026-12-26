@@ -93,6 +93,9 @@ void main() {
     List<String> methods = const ['totp'],
     bool noBanks = false,
     SavedStub? stub,
+    Map<String, Object?> weekly = const {},
+    List<String?>? keys,
+    bool Function(http.Request req)? lost,
   }) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 2600);
@@ -137,6 +140,7 @@ void main() {
                   },
                 ],
                 'workflow_id': 'W1',
+                ...weekly,
               }),
               '/v1/receive-money/banks' => ok({
                 'banks': [
@@ -147,6 +151,8 @@ void main() {
             };
           }
           sent.add('${req.method} $p ${req.body}');
+          keys?.add(req.headers['idempotency-key'] ?? req.headers['Idempotency-Key']);
+          if (lost?.call(req) == true) throw http.ClientException('lost');
           if (stepUp && p.endsWith('/bank') && !req.body.contains('totp')) {
             return ok({'error': 'Confirm it is you.', 'step_up': 'required', 'operation': 'rider.bank', 'methods': methods}, 403);
           }
@@ -234,6 +240,39 @@ void main() {
     await t.tap(find.bySemanticsLabel('Pay them'));
     await settle(t);
     expect(sent.last, 'POST /v1/riders/pay {}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('cash handed in, the answer lost: the same again keeps its key; corrected, it is a new one', (t) async {
+    final keys = <String?>[];
+    var tries = 0;
+    final sent = await open(t, (c) => RidersPayPage(auth: c.auth), keys: keys, lost: (_) => ++tries < 3);
+    await t.tap(find.bySemanticsLabel('Record cash handed in by Musa'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Record it'));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('Record it'));
+    await settle(t);
+    await t.enterText(find.byType(EditableText).last, '3000');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Record it'));
+    await settle(t);
+    expect(sent, hasLength(3));
+    expect(sent.last, contains('"amount_kobo":300000'));
+    expect(keys.first, isNotNull);
+    expect(keys[1], keys[0]);
+    expect(keys[2], isNot(keys[0]));
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the weekly pay opens as it is set', (t) async {
+    final sent = await open(t, (c) => RidersPayPage(auth: c.auth), weekly: const {'pay_day': 1, 'pay_time': '09:30'});
+    await t.tap(find.bySemanticsLabel('Change the weekly pay'));
+    await t.pumpAndSettle();
+    expect(find.text('Monday'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    expect(sent.last, 'PUT /v1/riders/pay/setup {"pay_day":1,"pay_time":"09:30"}');
     await t.pump(const Duration(seconds: 5));
   });
 

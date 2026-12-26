@@ -1460,33 +1460,29 @@ class TkSlipField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return Semantics(
-      container: true,
-      explicitChildNodes: !lined,
-      child: MergeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // None where the question is right over it.
-            if (label.isNotEmpty) Text(label, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-            if (hint.isNotEmpty) Text(hint, style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),
-            // The box is a finger's height, its words nearer the question.
-            if (!lined)
-              child
-            else
-              Transform.translate(
-                offset: const Offset(0, -7),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [child, CustomPaint(painter: _Dots(TkPaperLook.of(context).dots), size: const Size(double.infinity, 3))]),
-              ),
-            if (error.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2, bottom: 6),
-                child: Semantics(liveRegion: true, child: Text(error, style: tkText(size: 13, weight: 550, lineHeight: 1.35, color: t.danger))),
-              ),
-          ],
-        ),
-      ),
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // None where the question is right over it.
+        if (label.isNotEmpty) Text(label, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+        if (hint.isNotEmpty) Text(hint, style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),
+        // The box is a finger's height, its words nearer the question.
+        if (!lined)
+          child
+        else
+          Transform.translate(
+            offset: const Offset(0, -7),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [child, CustomPaint(painter: _Dots(TkPaperLook.of(context).dots), size: const Size(double.infinity, 3))]),
+          ),
+        if (error.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 6),
+            child: Semantics(liveRegion: true, child: Text(error, style: tkText(size: 13, weight: 550, lineHeight: 1.35, color: t.danger))),
+          ),
+      ],
     );
+    // One box is one thing with its question; choices are each their own.
+    return Semantics(container: true, explicitChildNodes: !lined, child: lined ? MergeSemantics(child: column) : column);
   }
 }
 

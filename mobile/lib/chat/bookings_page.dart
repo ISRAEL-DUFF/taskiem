@@ -397,13 +397,15 @@ class _BookingsPageState extends State<_BookingsPageOpen> {
 
   Future<void> _loadBookings() async {
     final from = lagosDay(_now().toUtc().toIso8601String());
+    // The other range picked meanwhile: its own answer is coming.
+    final range = _range;
     try {
-      final r = await _t.send('GET', '/v1/storefront/bookings', query: {'from': from, 'to': addDays(from, _range == 'week' ? 7 : 31)});
-      if (mounted) setState(() => (_bookings = _maps((r as Map)['bookings']), _error = null));
+      final r = await _t.send('GET', '/v1/storefront/bookings', query: {'from': from, 'to': addDays(from, range == 'week' ? 7 : 31)});
+      if (mounted && range == _range) setState(() => (_bookings = _maps((r as Map)['bookings']), _error = null));
     } on ApiError catch (e) {
-      if (mounted) setState(() => e.status == 404 ? _noBookings = true : _error = e.message);
+      if (mounted && range == _range) setState(() => e.status == 404 ? _noBookings = true : _error = e.message);
     } on Offline catch (e) {
-      if (mounted) setState(() => _error = _why(e));
+      if (mounted && range == _range) setState(() => _error = _why(e));
     }
   }
 
@@ -619,7 +621,8 @@ class _BookingsPageState extends State<_BookingsPageOpen> {
           on: _range,
           onPick: (v) {
             if (v == _range) return;
-            setState(() => _range = v);
+            // Not the last range's bookings under this one's name.
+            setState(() => (_range = v, _bookings = null));
             _loadBookings();
           },
         ),
@@ -628,7 +631,7 @@ class _BookingsPageState extends State<_BookingsPageOpen> {
       if (_noBookings)
         const TkQuiet('This Taskiem does not take storefront bookings yet.')
       else if (groups == null)
-        const TkQuiet('Loading bookings…')
+        TkQuiet(_error == null ? 'Loading bookings…' : 'Pull down to try again.')
       else if (groups.isEmpty)
         TkQuiet('No bookings ${_range == 'week' ? 'this week' : 'in the next 30 days'}.')
       else
@@ -1095,14 +1098,12 @@ class _MoveForm extends StatefulWidget {
   State<_MoveForm> createState() => _MoveFormState();
 }
 
-class _MoveFormState extends State<_MoveForm> {
+class _MoveFormState extends State<_MoveForm> with TkSending {
   late final _day = TextEditingController(
     text: dayWritten(widget.booking['starts_at'] != null ? lagosDay(widget.booking['starts_at'] as String) : lagosDay(DateTime.now().toUtc().toIso8601String())),
   )..addListener(() => setState(() {}));
   late final _time = TextEditingController(text: widget.booking['starts_at'] != null ? lagosTime(widget.booking['starts_at'] as String) : '')
     ..addListener(() => setState(() {}));
-  bool _busy = false;
-  String? _error;
 
   @override
   void dispose() {
@@ -1138,18 +1139,16 @@ class _MoveFormState extends State<_MoveForm> {
     return s != null && lagosDay(s) == dayTyped(_day.text) && lagosTime(s) == _time.text.trim();
   }
 
-  Future<void> _move() async {
-    setState(() => (_busy = true, _error = null));
-    try {
+  Future<void> _move() {
+    final startsAt = '${dayTyped(_day.text)}T${_time.text.trim()}:00+01:00';
+    return sending(() async {
       final r = (await widget.auth.transport.send(
         'POST',
         '/v1/storefront/bookings/${Uri.encodeComponent(widget.booking['reference'] as String)}/move',
-        body: {'starts_at': '${dayTyped(_day.text)}T${_time.text.trim()}:00+01:00'},
+        body: {'starts_at': startsAt},
       ) as Map)['booking'];
-      if (mounted) Navigator.of(context).pop((r as Map).cast<String, dynamic>());
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-    }
+      return (r as Map).cast<String, dynamic>();
+    });
   }
 
   @override
@@ -1159,11 +1158,14 @@ class _MoveFormState extends State<_MoveForm> {
     final problem = _problem;
     // Not said while a day is still being typed.
     final wrong = day == null && _day.text.trim().length >= 10 ? 'That is not a date.' : (problem == 'Choose a date from today.' ? problem : null);
+    // A time not written as it is read ("2pm"), said once it is more than begun.
+    final time = _time.text.trim();
+    final badTime = !_hhmm.hasMatch(time) && (time.length >= 5 || RegExp('[a-zA-Z]').hasMatch(time)) ? 'Write it as 14:00.' : null;
     return TkFormSheet(
       title: 'Move booking ${b['reference']}',
       fit: true,
-      action: _busy ? 'Moving…' : 'Move',
-      onAction: _busy || problem != null || _same ? null : _move,
+      action: busy ? 'Moving…' : 'Move',
+      onAction: busy || problem != null || _same ? null : _move,
       second: 'Cancel',
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
@@ -1182,17 +1184,18 @@ class _MoveFormState extends State<_MoveForm> {
               ),
               TkKitField(
                 label: 'New time',
+                error: badTime,
                 child: TkTextBox(controller: _time, hint: '10:30'),
               ),
               wide: 1.5,
             ),
             Align(
               alignment: Alignment.centerLeft,
-              child: SavedButton(label: 'A saved date', semantics: 'Pick a date from your saved things', picking: _picking, busy: _busy, onPressed: _dayFromSaved),
+              child: SavedButton(label: 'A saved date', semantics: 'Pick a date from your saved things', picking: _picking, busy: busy, onPressed: _dayFromSaved),
             ),
           ],
         ),
-        if (_error != null) TkWrong(_error!),
+        if (error != null) TkWrong(error!),
       ],
     );
   }
@@ -1210,13 +1213,11 @@ class BookingSheet extends StatefulWidget {
   State<BookingSheet> createState() => _BookingSheetState();
 }
 
-class _BookingSheetState extends State<BookingSheet> {
+class _BookingSheetState extends State<BookingSheet> with TkSending {
   List<String>? _days;
   String _day = '';
   List<String>? _times;
   String _time = '';
-  String? _error;
-  bool _busy = false;
   bool _cantRead = false;
 
   Map<String, dynamic> get _b => widget.booking;
@@ -1228,46 +1229,48 @@ class _BookingSheetState extends State<BookingSheet> {
     _load();
   }
 
+  /// The day asked for last: an earlier one's answer is dropped.
+  int _asked = 0;
+
   Future<void> _load([String day = '']) async {
-    setState(() => (_times = null, _time = ''));
+    final asked = ++_asked;
+    setState(() {
+      _times = null;
+      _time = '';
+      error = null;
+      if (day.isNotEmpty) _day = day;
+    });
     try {
       final r = (await widget.auth.transport.send(
         'GET',
         '/v1/storefront/bookings/${Uri.encodeComponent(_ref)}/times',
         query: {if (day.isNotEmpty) 'day': day},
       ) as Map).cast<String, dynamic>();
-      if (!mounted) return;
+      if (!mounted || asked != _asked) return;
       setState(() {
         _days = [for (final d in (r['days'] as List? ?? const [])) '$d'];
         _day = r['day'] as String? ?? '';
         _times = [for (final t in (r['times'] as List? ?? const [])) '$t'];
+        _cantRead = false;
       });
     } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _cantRead = true, _days = const [], _times = const []));
+      // The days already read stay, to pick another or this one again.
+      if (mounted && asked == _asked) setState(() => (error = errorWords(e), _cantRead = true, _days ??= const [], _times = const [], _day = ''));
     }
   }
 
   Future<void> _move() async {
     if (_time.isEmpty) return;
-    setState(() => (_busy = true, _error = null));
-    try {
-      final r = (await widget.auth.transport.send('POST', '/v1/storefront/bookings/${Uri.encodeComponent(_ref)}/move', body: {'starts_at': _time}) as Map)['booking'] as Map;
-      if (!mounted) return;
-      Navigator.of(context).pop('${r['reference']} is moved to ${r['starts_at'] != null ? whenLabel(r['starts_at'] as String) : 'its new time'}; the customer is told.');
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-    }
+    final time = _time;
+    await sending(() async {
+      final r = (await widget.auth.transport.send('POST', '/v1/storefront/bookings/${Uri.encodeComponent(_ref)}/move', body: {'starts_at': time}) as Map)['booking'] as Map;
+      return '${r['reference']} is moved to ${r['starts_at'] != null ? whenLabel(r['starts_at'] as String) : 'its new time'}; the customer is told.';
+    });
   }
 
   Future<void> _cancel() async {
     if (!await askCancelBooking(context, _b) || !mounted) return;
-    setState(() => (_busy = true, _error = null));
-    try {
-      final said = await cancelBooking(widget.auth, _b);
-      if (mounted) Navigator.of(context).pop(said);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-    }
+    await sending(() => cancelBooking(widget.auth, _b));
   }
 
   /// The days across: those with a free time, and the others between them
@@ -1343,14 +1346,14 @@ class _BookingSheetState extends State<BookingSheet> {
               TkWide(child: TkDayStrip(label: 'Days', plain: true, days: _strip(), on: _day, onPick: (d) => d == _day ? null : _load(d))),
               if (_times == null)
                 const TkLoading(rows: 1, label: 'Loading free times…')
-              else
+              else if (_times!.isNotEmpty)
                 tkOnLine(
                   TkChoiceChips<String>(label: 'Times on ${dayLabel(_day)}', chips: [for (final x in _times!) (x, lagosTime(x))], on: _time, onPick: (x) => setState(() => _time = x)),
                 ),
               const SizedBox(height: 12),
               const TkQuiet('Free times only · the customer is texted the new time'),
             ],
-            if (_error != null) TkWrong(_error!),
+            if (error != null) TkWrong(error!),
             TkWordsLine(
               top: 12,
               tkOnLine(
@@ -1373,9 +1376,9 @@ class _BookingSheetState extends State<BookingSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TkCta(label: _busy ? 'Moving…' : (_time.isEmpty ? 'Move' : 'Move to ${whenLabel(_time)}'), onTap: _busy || _time.isEmpty ? null : _move),
+          TkCta(label: busy ? 'Moving…' : (_time.isEmpty ? 'Move' : 'Move to ${whenLabel(_time)}'), onTap: busy || _time.isEmpty ? null : _move),
           const SizedBox(height: 6),
-          TkGhostButton(label: 'Cancel booking', danger: true, onTap: _busy ? null : _cancel),
+          TkGhostButton(label: 'Cancel booking', danger: true, onTap: busy ? null : _cancel),
         ],
       ),
     );

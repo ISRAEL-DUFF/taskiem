@@ -116,6 +116,41 @@ void main() {
     expect((body['cells'] as List).map((c) => '${(c as Map)['variant']['Size']}=${c['count']}'), ['Small=3', 'Medium=3']);
   });
 
+  testWidgets('sizes changed: only a count typed is sent, so a sale made meanwhile stays', (t) async {
+    const kaftan = {
+      'id': 'kaftan',
+      'name': 'Kaftan',
+      'price_kobo': 2500000,
+      'available': true,
+      'choices': [
+        {
+          'name': 'Size',
+          'values': ['Small', 'Large'],
+        },
+      ],
+    };
+    Map<String, Object> size(String v, int stock) => {
+      'id': 'k-$v',
+      'name': 'Kaftan ($v)',
+      'variant_of': 'kaftan',
+      'variant': {'Size': v},
+      'available': true,
+      'stock': stock,
+      'price_kobo': 2500000,
+    };
+    final sent = await open(
+      t,
+      (chats, said) => SizesEditor(auth: chats.auth, item: kaftan, onSaved: said.add, onCancel: () {}),
+      stock: [kaftan, size('Small', 4), size('Large', 6)],
+    );
+    await t.enterText(find.descendant(of: find.bySemanticsLabel('Large: how many'), matching: find.byType(EditableText)), '9');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    final body = jsonDecode(sent.single.substring(sent.single.indexOf('{'))) as Map<String, dynamic>;
+    expect((body['cells'] as List).map((c) => '${(c as Map)['variant']['Size']}=${c['count']}'), ['Small=null', 'Large=9']);
+  });
+
   testWidgets('stock in by the grid: the low ones marked, only boxes filled sent', (t) async {
     final sent = await open(
       t,

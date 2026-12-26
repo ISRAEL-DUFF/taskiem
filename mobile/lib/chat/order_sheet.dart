@@ -807,7 +807,7 @@ class _OrderSheetState extends State<OrderSheet> {
           ),
           if (offered) Semantics(liveRegion: true, child: TkQuiet('${offWords(offerKobo, bag.total)} their price')),
         ],
-        tkOnLine(TkInWords(label: _offering ? 'Pay their price instead' : 'Make an offer', flush: true, onTap: () => setState(() => _offering = !_offering))),
+        tkOnLine(TkInWords(label: _offering ? 'Pay their price instead' : 'Make an offer', flush: true, onTap: _busy ? null : () => setState(() => _offering = !_offering))),
         TkFormGroup(children: [TkKitField(label: 'A note for them (optional)', child: TkTextBox(controller: _note, hint: 'Deliver before Friday'))]),
         TkQuiet(_checkout != null ? 'Payment as you agree in the chat. The invoice arrives here.' : 'Delivery and payment as you agree in the chat. The invoice arrives here.'),
         const TkOpenLine(dashed: true),

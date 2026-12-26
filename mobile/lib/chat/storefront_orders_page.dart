@@ -933,7 +933,9 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
             amount: l['line_kobo'] != null ? naira(_int(l['line_kobo'])) : '',
             icon: null,
           ),
-        if (zone.isNotEmpty) (name: 'Delivery to $zone', n: null, sub: '', amount: naira(_int(o['delivery_kobo'])), icon: 'b-bike'),
+        // With a fee and no area picked, the fee still shows: the lines add
+        // up to the total.
+        if (zone.isNotEmpty || _int(o['delivery_kobo']) > 0) (name: zone.isEmpty ? 'Delivery' : 'Delivery to $zone', n: null, sub: '', amount: naira(_int(o['delivery_kobo'])), icon: 'b-bike'),
       ],
       total: naira(_int(o['total_kobo'])),
     );

@@ -102,6 +102,7 @@ void main() {
     Future<http.Response?> Function(http.Request req, List<Map<String, dynamic>> orders)? also,
     List<Map<String, dynamic>> shops = const [],
     TkMode mode = TkMode.light,
+    ValueNotifier<int>? reload,
   }) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 2400);
@@ -145,7 +146,7 @@ void main() {
         home: ColoredBox(
           color: mode == TkMode.dark ? const Color(0xFF0B0D0C) : const Color(0xFFFFFFFF),
           child: SafeArea(
-            child: SingleChildScrollView(child: CustomerOrders(auth: chats.auth, chatId: 'C1', canSend: canSend, name: name, follow: false)),
+            child: SingleChildScrollView(child: CustomerOrders(auth: chats.auth, chatId: 'C1', canSend: canSend, name: name, follow: false, reload: reload)),
           ),
         ),
       ),
@@ -390,6 +391,41 @@ void main() {
     await t.tap(find.bySemanticsLabel('Save the address and fee'));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"details","address":"9 Broad Street","delivery_kobo":150000}');
+  });
+
+  testWidgets('an item picked after the order changed goes with the version it was asked on', (t) async {
+    final orders = [_draft()];
+    final reload = ValueNotifier(0);
+    addTearDown(reload.dispose);
+    final sent = await open(t, orders, reload: reload);
+    await see(t);
+    await t.tap(find.bySemanticsLabel('The item for “small chops”'));
+    await t.pumpAndSettle();
+    // Read again under the list, a line added above it.
+    orders[0] = {..._draft(), 'version': 4};
+    reload.value++;
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('Small chops, ₦3,000'));
+    await settle(t);
+    expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"choose","line":2,"item_id":"sc"}');
+  });
+
+  testWidgets('a fee typed and not saved is saved before the order is confirmed; one that is not money stops it', (t) async {
+    final sent = await open(t, [_draft(questions: 0, ready: true, more: {'lines': _all})]);
+    await see(t);
+    final fee = find.descendant(of: find.bySemanticsLabel(RegExp('^Delivery fee')), matching: find.byType(EditableText));
+    await t.enterText(fee, 'abc');
+    await t.pump();
+    await t.tap(on(find.bySemanticsLabel('Confirm')));
+    await settle(t);
+    expect(sent, isEmpty);
+    await t.enterText(fee, '1,500');
+    await t.pump();
+    await t.tap(on(find.bySemanticsLabel('Confirm')));
+    await settle(t);
+    expect(sent.first, allOf(startsWith('PUT /v1/order-drafts/OD1 '), contains('"op":"details"'), contains('"delivery_kobo":150000')));
+    expect(sent.last, startsWith('POST /v1/order-drafts/OD1/confirm '));
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('paid at the door, then picked up: the choice it still offers shows chosen', (t) async {

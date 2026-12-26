@@ -339,6 +339,27 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('a low level emptied is cleared', (t) async {
+    final sent = await open(t);
+    sent.clear();
+    await t.tap(find.text('Indomie').first);
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Change'));
+    await t.pumpAndSettle();
+    final boxes = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText));
+    await t.enterText(boxes.at(4), '');
+    await t.enterText(boxes.at(3), '');
+    await t.pump();
+    // A price is not taken off here: said, not dropped without a word.
+    expect(find.textContaining('Write the selling price.'), findsOneWidget);
+    await t.enterText(boxes.at(3), '9500');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    expect(sent.first, 'PATCH /v1/stock/items/indomie {"clear":["reorder_level"]}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('an item changed: only what changed sent; History filters every change', (t) async {
     final sent = await open(t);
     sent.clear();

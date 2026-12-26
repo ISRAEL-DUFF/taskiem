@@ -507,6 +507,7 @@ class _StockPageState extends State<_StockPageOpen> {
 
   Future<void> _supplies(List<Map<String, dynamic>> items) async {
     await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => SuppliesPage(auth: _page.auth, items: items, backLabel: 'Back to Stock')));
+    if (!mounted) return;
     setState(() => _round++);
     await _reload();
   }
@@ -897,6 +898,7 @@ class _ItemFormState extends State<_ItemForm> with TkSending {
     if (_unit.text.trim().length > 30) return 'A unit is one word, like bag or carton.';
     if (_cost.text.trim().isNotEmpty && feeKobo(_cost.text) == null) return 'The cost price is an amount, like 8500.';
     if (_price.text.trim().isNotEmpty && feeKobo(_price.text) == null) return 'The selling price is an amount, like 8500.';
+    if (!_material && _price.text.trim().isEmpty && _int(_it['price_kobo']) != null) return 'Write the selling price. To stop selling it, take it off your storefront.';
     if (_reorder.text.trim().isNotEmpty && _whole(_reorder.text) == null) return 'The low level is a whole number.';
     if (_target.text.trim().isNotEmpty && _whole(_target.text) == null) return 'The level to order up to is a whole number.';
     if (_reorder.text.trim().isNotEmpty && _target.text.trim().isNotEmpty && _whole(_target.text)! <= _whole(_reorder.text)!) {
@@ -907,6 +909,11 @@ class _ItemFormState extends State<_ItemForm> with TkSending {
 
   Future<void> _save() {
     final it = _it;
+    // Emptied: it has none now.
+    final clear = [
+      for (final (k, c) in [('cost_kobo', _cost), ('reorder_level', _reorder), ('target_level', _target)])
+        if (c.text.trim().isEmpty && _int(it[k]) != null) k,
+    ];
     return sending(() async {
       // stock.ts changeRequest: what changed only.
       String was(String k) => switch (k) {
@@ -922,6 +929,7 @@ class _ItemFormState extends State<_ItemForm> with TkSending {
         if (!_material && _price.text.trim() != was('price_kobo') && _price.text.trim().isNotEmpty) 'price_kobo': feeKobo(_price.text),
         if (_reorder.text.trim() != was('reorder_level') && _reorder.text.trim().isNotEmpty) 'reorder_level': _whole(_reorder.text),
         if (_target.text.trim() != was('target_level') && _target.text.trim().isNotEmpty) 'target_level': _whole(_target.text),
+        if (clear.isNotEmpty) 'clear': clear,
       };
       await widget.auth.transport.send('PATCH', '/v1/stock/items/${it['id']}', body: out);
       return true;

@@ -905,7 +905,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
   Future<void> _setup() async {
     final done = await showTkOpenSheet<bool>(
       context,
-      (_) => _PaySetup(auth: _auth),
+      (_) => _PaySetup(auth: _auth, now: _pay),
     );
     if (done == true && mounted) {
       showTkToast(context, 'Saved: riders are paid weekly after you approve');
@@ -1121,16 +1121,19 @@ class _BankState extends State<_Bank> with TkSending {
 }
 
 class _PaySetup extends StatefulWidget {
-  const _PaySetup({required this.auth});
+  const _PaySetup({required this.auth, this.now});
   final Auth auth;
+
+  /// Paying riders as it is set now: its pay_day and pay_time, once set.
+  final Map<String, dynamic>? now;
 
   @override
   State<_PaySetup> createState() => _PaySetupState();
 }
 
 class _PaySetupState extends State<_PaySetup> with TkSending {
-  int _day = 5;
-  final _time = TextEditingController(text: '17:00');
+  late int _day = widget.now?['pay_day'] is num ? _int(widget.now!['pay_day']) : 5;
+  late final _time = TextEditingController(text: _str(widget.now?['pay_time']).ifEmpty('17:00'));
 
   @override
   void initState() {

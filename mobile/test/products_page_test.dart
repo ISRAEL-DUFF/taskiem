@@ -167,6 +167,22 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('a count: more than now is only “counted wrong”; what is spoilt is fewer', (t) async {
+    final sent = await _open(t, ProductsDo.count, height: 1600);
+    await t.tap(find.text('Peanuts'));
+    await _settle(t);
+    await t.tap(find.bySemanticsLabel(RegExp('^One fewer')));
+    await t.pump();
+    await t.tap(find.text('Spoilt'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel(RegExp('^One more')));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel(RegExp('^One more')));
+    await _settle(t);
+    expect(find.text('Spoilt'), findsNothing);
+    expect(sent, isEmpty);
+  });
+
   testWidgets('a price saved the shop does not show yet: the toast says so', (t) async {
     const note = 'Saved, but your shop still shows the old price. It will update within 15 minutes.';
     final sent = await _open(t, ProductsDo.price, shopNote: note);

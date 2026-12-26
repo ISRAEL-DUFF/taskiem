@@ -229,6 +229,12 @@ void main() {
     }
   });
 
+  testWidgets('a delivery fee with no area picked is still a line, so the lines add up', (t) async {
+    await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now), order: _order(more: {'zone': '', 'delivery_kobo': 150000}));
+    expect(find.text('Delivery'), findsWidgets);
+    expect(find.text('₦1,500'), findsWidgets);
+  });
+
   testWidgets('no total or steps: how it was paid and when it was ordered are in About; a masked email is said', (t) async {
     await serve(
       t,

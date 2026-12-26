@@ -494,14 +494,20 @@ type stockDetails struct {
 	// row's), or to follow a product renamed.
 	Name     *string
 	Category *string
+	// Clear names what it has none of now: cost_kobo, reorder_level,
+	// target_level.
+	Clear []string
 }
+
+// stockClears are the details Clear may name.
+var stockClears = []string{"cost_kobo", "reorder_level", "target_level"}
 
 // maxStockLevel is the most a stock item's cost or level may be (the
 // table's bound).
 const maxStockLevel = 1_000_000_000_000
 
 func (d stockDetails) any() bool {
-	return d.Unit != nil || d.CostKobo != nil || d.Reorder != nil || d.Target != nil || d.Supplier != nil || d.Name != nil || d.Category != nil
+	return d.Unit != nil || d.CostKobo != nil || d.Reorder != nil || d.Target != nil || d.Supplier != nil || d.Name != nil || d.Category != nil || len(d.Clear) > 0
 }
 
 // stockSetDetailsTx changes an item's stock item, in tx: a product not
@@ -516,7 +522,8 @@ func stockSetDetailsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, it stoc
 			return sid, err
 		}
 	}
-	set := stock.ItemSet{Name: d.Name, Unit: d.Unit, Category: d.Category, CostKobo: d.CostKobo, Low: d.Reorder, Target: d.Target}
+	set := stock.ItemSet{Name: d.Name, Unit: d.Unit, Category: d.Category, CostKobo: d.CostKobo, Low: d.Reorder, Target: d.Target,
+		ClearCost: slices.Contains(d.Clear, "cost_kobo"), ClearLow: slices.Contains(d.Clear, "reorder_level"), ClearTarget: slices.Contains(d.Clear, "target_level")}
 	if d.Supplier != nil {
 		id, err := supplierOfTx(ctx, tx, tenant, *d.Supplier)
 		if err != nil {
@@ -1079,10 +1086,19 @@ func (s *Server) patchStockItem(w http.ResponseWriter, r *http.Request) {
 		// choice's price in kobo; [] clears them. The catalogue gets an
 		// options column the first time any are set.
 		Options *[]storefront.ItemOption `json:"options"`
+		// Clear names the numbers it has none of now (cost_kobo,
+		// reorder_level, target_level): one left out is as it is.
+		Clear []string `json:"clear"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	for _, c := range in.Clear {
+		if !slices.Contains(stockClears, c) {
+			s.fail(w, r, fmt.Errorf("%w: %q cannot be cleared", errBadRequest, c))
+			return
+		}
 	}
 	key := ""
 	if strings.TrimSpace(r.Header.Get("Idempotency-Key")) != "" {
@@ -1234,7 +1250,7 @@ func (s *Server) patchStockItem(w http.ResponseWriter, r *http.Request) {
 			return nil
 		},
 		func() error {
-			d.CostKobo, d.Reorder, d.Target = in.CostKobo, in.Reorder, in.Target
+			d.CostKobo, d.Reorder, d.Target, d.Clear = in.CostKobo, in.Reorder, in.Target, in.Clear
 			return nil
 		},
 		func() error {

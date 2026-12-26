@@ -24930,6 +24930,14 @@ paths:
                   workflow_id:
                     type: [string, 'null']
                     format: uuid
+                  pay_day:
+                    type: integer
+                    minimum: 0
+                    maximum: 6
+                    description: The day the weekly payout starts (0 is Sunday), as last set; left out until it is set up
+                  pay_time:
+                    type: string
+                    description: When it starts that day, Lagos time (17:00)
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -25154,6 +25162,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 100
+        description: 'Makes cash handed in safe to send again: the same key is counted once'
       requestBody:
         required: true
         content:
@@ -25418,6 +25432,13 @@ paths:
                   type: integer
                 target_level:
                   type: integer
+                clear:
+                  type: array
+                  maxItems: 3
+                  description: The numbers it has none of now; one neither set nor named here is left as it is
+                  items:
+                    type: string
+                    enum: [cost_kobo, reorder_level, target_level]
                 supplier:
                   type: string
                 category:
@@ -72291,6 +72312,9 @@ components:
         overridden:
           type: boolean
           description: This link's own price, not the list's
+        list_price_kobo:
+          type: integer
+          description: The list's price of one with this link's own, on the seller's view of one link
         breaks:
           type: array
           maxItems: 5

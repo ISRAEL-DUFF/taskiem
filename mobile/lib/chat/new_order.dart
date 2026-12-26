@@ -254,8 +254,12 @@ List<OrderProduct> orderProducts(List<ListOrderDraftsResponseItemsItem> items) {
   return out;
 }
 
+/// Every size of it is counted, and none is left.
+bool soldOutSizes(OrderProduct p) => p.sizes.isNotEmpty && p.sizes.every((z) => z.left == 0);
+
 /// The words for what a sized product costs: its one price, or "From …".
 String sizesPrice(OrderProduct p) {
+  if (soldOutSizes(p)) return 'None left';
   final prices = {for (final z in p.sizes) ?z.priceKobo};
   if (prices.isEmpty) return '${p.sizes.length} sizes';
   final least = prices.reduce((a, b) => a < b ? a : b);
@@ -604,7 +608,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
   Future<void> _sizes(OrderProduct p, OrderDraft d) async {
     final pick = await _pickSize(p);
     if (pick == null || !mounted) return;
-    final key = _keyOf(d, pick);
+    // The order as it is now: one saved while the sheet was up has its line.
+    final key = _keyOf(_d ?? d, pick);
     final most = p.sizes.where((z) => z.id == pick).firstOrNull?.left;
     final n = (_qty[key] ?? 0) + 1;
     _set(key, most != null && n > most ? most : n);
@@ -953,7 +958,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
               leading: const SizedBox.shrink(),
               titleLines: 5,
               merge: false,
-              trailing: TkSmallButton(label: 'Add', primary: true, semantics: 'Add ${p.name}: pick its choices', onPressed: () => unawaited(_choices(p, d))),
+              trailing: TkSmallButton(label: 'Add', primary: true, semantics: 'Add ${p.name}: pick its choices', onPressed: soldOutSizes(p) ? null : () => unawaited(_choices(p, d))),
             ),
             for (final s in shown)
               if (s.qty > 0 && s.itemId != null && (s.itemId == p.id || p.sizes.any((z) => z.id == s.itemId))) lineRow(s.key, s.name, itemId: s.itemId!),
@@ -968,7 +973,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
             leading: const SizedBox.shrink(),
             titleLines: 5,
             merge: false,
-            trailing: TkAddRound(semantics: 'Add ${p.name}: pick the size', onPressed: () => unawaited(_sizes(p, d))),
+            trailing: TkAddRound(semantics: 'Add ${p.name}: pick the size', onPressed: soldOutSizes(p) ? null : () => unawaited(_sizes(p, d))),
           ),
           for (final z in p.sizes)
             if ((_qty[_keyOf(d, z.id)] ?? 0) > 0) lineRow(_keyOf(d, z.id), z.name, itemId: z.id),

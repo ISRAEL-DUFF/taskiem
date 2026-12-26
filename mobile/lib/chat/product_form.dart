@@ -23,6 +23,7 @@ import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkPanel, TkRoundTick, TkSection;
+import '../kit/notice.dart' show showTkToast;
 import '../kit/open.dart' show TkInWords, TkOpen, tkStandOut;
 import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet;
 import '../kit/open_stock.dart' show TkDashedSquare, TkTwoFields;
@@ -36,7 +37,7 @@ import 'sizes_forms.dart';
 import 'stock_items.dart' show CountedByRow;
 import 'made_daily.dart' show HowItIsSold;
 import 'products_page.dart' show ProductPhoto;
-import 'groups.dart' show pickOneOf;
+import 'groups.dart' show askSure, pickOneOf;
 import 'option_groups.dart';
 import 'tags.dart' show quantity;
 import 'tools.dart' show tileLetters;
@@ -556,19 +557,21 @@ class _ProductPhotosState extends State<ProductPhotos> {
     _load();
   }
 
+  /// They could not be read: said, and none is added to what is not known.
+  bool _lost = false;
+
   Future<void> _load() async {
     try {
       if (widget.read != null) {
         _item = await widget.read!();
-        if (mounted) setState(() => _read = true);
-        return;
+      } else {
+        final r = await _t.send('GET', '/v1/storefront/catalogue') as Map<String, dynamic>;
+        _item = _maps(r['items']).where((x) => x['id'] == widget.row).firstOrNull;
       }
-      final r = await _t.send('GET', '/v1/storefront/catalogue') as Map<String, dynamic>;
-      _item = _maps(r['items']).where((x) => x['id'] == widget.row).firstOrNull;
+      if (mounted) setState(() => (_read = true, _lost = false));
     } on Object {
-      _item = null;
+      if (mounted) setState(() => (_read = false, _lost = true));
     }
-    if (mounted) setState(() => _read = true);
   }
 
   /// What the page shows changes with the photos: read again.
@@ -662,7 +665,7 @@ class _ProductPhotosState extends State<ProductPhotos> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (shots.isEmpty)
-            Center(child: Semantics(label: 'No photo yet', child: ProductPhoto(transport: _t, name: widget.name, size: 128)))
+            Center(child: Semantics(label: _lost ? 'Its photos did not load' : 'No photo yet', child: ProductPhoto(transport: _t, name: widget.name, size: 128)))
           else ...[
             Center(
               child: Semantics(image: true, label: at == 0 ? '${widget.name}, its main photo' : '${widget.name}, photo ${at + 1}', child: shot(at, 190)),
@@ -719,6 +722,11 @@ class _ProductPhotosState extends State<ProductPhotos> {
                   ],
                 ),
             ],
+          ],
+          if (_lost) ...[
+            const SizedBox(height: 10),
+            Center(child: Text('Its photos did not load.', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted))),
+            Center(child: TkTextButton(label: 'Try again', onTap: () => unawaited(_load()))),
           ],
           // Full of photos: said, as there is no place for another.
           if (may && _read && (shots.isEmpty || _more || ids.length > maxGallery)) ...[const SizedBox(height: 16), ways, const SizedBox(height: 8)],
@@ -1036,12 +1044,60 @@ class _ProductFormState extends State<ProductForm> {
     return _open(context, chosen: chosen, names: names, sizes: sizes, line: line, tradeKobo: tradeKobo, floorKobo: floorKobo);
   }
 
+  /// A price it has, emptied: nothing takes a price off here, so it is said
+  /// instead of kept without a word.
+  String? get _priceGone => _price.text.trim().isEmpty && _int(_it['price_kobo']) != null
+      ? 'Write its price. To stop selling it, turn off Show on your storefront.'
+      : _tradeTyped && _tradePrice.text.trim().isEmpty && _onList != null
+      ? 'Write its trade price. To take it off the list, use Price lists.'
+      : null;
+
   bool _ready(int? kobo, int? tradeKobo, int? floorKobo) =>
       _name.text.trim().isNotEmpty &&
+      _priceGone == null &&
       (!_groupsChanged || optionsProblem(_groups) == null) &&
       (_price.text.trim().isEmpty || kobo != null) &&
       (_tradePrice.text.trim().isEmpty || tradeKobo != null) &&
       floorKobo != null;
+
+  /// Something here is changed and not saved.
+  bool get _changed =>
+      _price.text.trim().isNotEmpty && nairaKobo(_price.text) != _int(_it['price_kobo']) ||
+      _name.text.trim() != _it['name'] ||
+      _shown != (_it['available'] == true) ||
+      _category.text.trim() != (_it['category'] as String? ?? '') ||
+      _groupsChanged ||
+      _tradeTyped ||
+      _floorTyped ||
+      _share != null ||
+      _count != _countWas;
+
+  /// Its sizes and colours, set up elsewhere: this form goes once they are
+  /// saved, so what is changed on it is saved first.
+  Future<void> _toSizes() async {
+    if (_changed) {
+      final kobo = nairaKobo(_price.text), trade = nairaKobo(_tradePrice.text), floor = _floor.text.trim().isEmpty ? 0 : nairaKobo(_floor.text);
+      final yes = await askSure(
+        context,
+        title: 'Save your changes first?',
+        body: 'What you changed here is saved, then you set the sizes and colours.',
+        ok: 'Save and go on',
+        icon: 'b-box',
+      );
+      if (!yes || !mounted) return;
+      if (!_ready(kobo, trade, floor)) return showTkToast(context, 'Finish what you changed first.', error: true);
+      try {
+        await _save();
+      } on Object catch (e) {
+        if (mounted) showTkToast(context, errorWords(e), error: true);
+        return;
+      }
+      if (!mounted) return;
+    }
+    final to = widget.onSizes;
+    if (to != null) return to();
+    await _sizesSheet();
+  }
 
   /// Its sizes and colours, on a sheet of their own; saved, the product is.
   Future<void> _sizesSheet() async {
@@ -1126,6 +1182,7 @@ class _ProductFormState extends State<ProductForm> {
               ),
           ],
         ),
+        if (_priceGone case final said?) TkWrong(said),
         if (chosen != null)
           TkPanel(
             inset: 12,
@@ -1186,7 +1243,7 @@ class _ProductFormState extends State<ProductForm> {
                       label: sizes ? 'Change' : 'Set up',
                       size: 15,
                       semantics: '${sizes ? 'Change' : 'Set up'} sizes and colours',
-                      onTap: widget.onSizes ?? () => unawaited(_sizesSheet()),
+                      onTap: () => unawaited(_toSizes()),
                     )
                   : const SizedBox.shrink(),
             ),

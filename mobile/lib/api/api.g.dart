@@ -12952,7 +12952,7 @@ class LinkChatItemsResponse {
 }
 
 class PriceItem {
-  const PriceItem({required this.available, this.breaks, this.category, this.choices, this.description, required this.itemId, this.left, required this.minQuantity, required this.name, this.overridden, this.photo, required this.priceKobo, this.sizes, this.unit, this.variant, this.variantOf});
+  const PriceItem({required this.available, this.breaks, this.category, this.choices, this.description, required this.itemId, this.left, this.listPriceKobo, required this.minQuantity, required this.name, this.overridden, this.photo, required this.priceKobo, this.sizes, this.unit, this.variant, this.variantOf});
 
   final bool available;
   /// Lower prices from a quantity up (from 10 bags ₦39,500), quantity going
@@ -12970,6 +12970,9 @@ class PriceItem {
   /// On a storefront offered to a linked business, how many are left where the
   /// storefront counts them
   final int? left;
+  /// The list's price of one with this link's own, on the seller's view of one
+  /// link
+  final int? listPriceKobo;
   final int minQuantity;
   final String name;
   /// This link's own price, not the list's
@@ -12995,6 +12998,7 @@ class PriceItem {
         description: j['description'] == null ? null : j['description'] as String,
         itemId: j['item_id'] as String,
         left: j['left'] == null ? null : (j['left'] as num).toInt(),
+        listPriceKobo: j['list_price_kobo'] == null ? null : (j['list_price_kobo'] as num).toInt(),
         minQuantity: (j['min_quantity'] as num).toInt(),
         name: j['name'] as String,
         overridden: j['overridden'] == null ? null : j['overridden'] as bool,
@@ -13014,6 +13018,7 @@ class PriceItem {
         'description': ?description,
         'item_id': itemId,
         'left': ?left,
+        'list_price_kobo': ?listPriceKobo,
         'min_quantity': minQuantity,
         'name': name,
         'overridden': ?overridden,

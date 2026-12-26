@@ -125,6 +125,32 @@ void main() {
     expect(said.single, 'Trade: saved');
   });
 
+  testWidgets('a price list: an item’s prices by quantity stay when its price changes', (t) async {
+    final list = {
+      'id': 'PL1',
+      'name': 'Trade',
+      'items': [
+        {
+          'item_id': 'rice',
+          'name': 'Rice',
+          'price_kobo': 4000000,
+          'min_quantity': 1,
+          'available': true,
+          'breaks': [
+            {'min_quantity': 10, 'price_kobo': 3900000},
+            {'min_quantity': 50, 'price_kobo': 3700000},
+          ],
+        },
+      ],
+    };
+    final sent = await open(t, (chats) => TkOpen(child: TkSheet(title: 'Trade', body: PriceListForm(auth: chats.auth, list: list, onSaved: (_) {}))));
+    await t.enterText(find.byType(EditableText), '38,000');
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    // One no longer under the price goes; the others are kept.
+    expect(sent.single, contains('"breaks":[{"min_quantity":50,"price_kobo":3700000}]'));
+  });
+
   testWidgets('book: a service, a day, a time; taken since, chosen again', (t) async {
     final sent = await open(t, (chats) => TkAppLook(child: TkOpen(child: BookSheet(auth: chats.auth, link: 'L1', business: 'Bayo Rice Mills'))), bookRefusal: {'error': 'Taken', 'code': 'slot_taken'});
     expect(find.text('Book with Bayo Rice Mills'), findsOneWidget);

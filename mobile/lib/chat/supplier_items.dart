@@ -10,13 +10,13 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show ItemMemory;
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../kit/forms.dart' show errorWords;
+import '../kit/forms.dart' show FormProblem, errorWords;
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkSection;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/open.dart' show TkOpen;
-import '../kit/open_money.dart' show TkWrong, showTkOpenSheet;
+import '../kit/open_money.dart' show TkSending, TkWrong, showTkOpenSheet;
 import '../kit/shop_art.dart' show TkGoodsArt;
 import '../kit/icon.dart' show TkIcon;
 import '../theme/theme.dart';
@@ -135,9 +135,8 @@ class _ItemSheet extends StatefulWidget {
   State<_ItemSheet> createState() => _ItemSheetState();
 }
 
-class _ItemSheetState extends State<_ItemSheet> {
+class _ItemSheetState extends State<_ItemSheet> with TkSending {
   late Treat _v = Treat.ofMemory(widget.memory);
-  bool _busy = false;
 
   @override
   void initState() {
@@ -158,31 +157,30 @@ class _ItemSheetState extends State<_ItemSheet> {
   ItemMemory get _m => widget.memory;
 
   Future<void> _save({bool many = false}) async {
-    setState(() => _busy = true);
-    try {
-      final tr = await widget.choices.made(_v);
-      final body = {...tr.fields(), if (many) 'track_many': true};
-      if (widget.link.isNotEmpty) {
-        await widget.auth.transport.send('PUT', '/v1/item-links/${Uri.encodeComponent(widget.link)}', body: {'seller_item_id': _m.sellerItemId, 'seller_item': _m.name, ...body});
-      } else {
-        await widget.auth.transport.send('PUT', '/v1/stock/suppliers/${Uri.encodeComponent(widget.supplierId)}/items', body: {'name': _m.name, ...body});
+    Object? asks;
+    await sending(() async {
+      try {
+        final tr = await widget.choices.made(_v);
+        final body = {...tr.fields(), if (many) 'track_many': true};
+        if (widget.link.isNotEmpty) {
+          await widget.auth.transport.send('PUT', '/v1/item-links/${Uri.encodeComponent(widget.link)}', body: {'seller_item_id': _m.sellerItemId, 'seller_item': _m.name, ...body});
+        } else {
+          await widget.auth.transport.send('PUT', '/v1/stock/suppliers/${Uri.encodeComponent(widget.supplierId)}/items', body: {'name': _m.name, ...body});
+        }
+        return '${_m.name}: changed for your next orders';
+      } on ApiError catch (e) {
+        if (treatCode(e) == null) rethrow;
+        asks = e;
+        throw FormProblem(treatRefusal(e));
       }
-      if (mounted) Navigator.of(context).pop('${_m.name}: changed for your next orders');
-    } on ApiError catch (e) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      if (treatCode(e) == 'track_ask') {
-        final yes = await askTrackMany(context, e);
-        if (yes == null || !mounted) return;
-        if (!yes) setState(() => _v = _v.copyWith(how: 'record'));
-        return _save(many: yes);
-      }
-      showTkToast(context, treatCode(e) == null ? e.message : treatRefusal(e), error: true);
-    } on Offline {
-      if (mounted) {
-        setState(() => _busy = false);
-        showTkToast(context, 'You’re offline. Try again when you’re back online.', error: true);
-      }
+    });
+    // Many to keep track of one by one: asked, then sent again.
+    if (asks case final ApiError e when mounted && treatCode(e) == 'track_ask') {
+      setState(() => error = null);
+      final yes = await askTrackMany(context, e);
+      if (yes == null || !mounted) return;
+      if (!yes) setState(() => _v = _v.copyWith(how: 'record'));
+      return _save(many: yes);
     }
   }
 
@@ -197,20 +195,14 @@ class _ItemSheetState extends State<_ItemSheet> {
       cancel: 'Keep it',
     );
     if (!yes || !mounted) return;
-    setState(() => _busy = true);
-    try {
+    await sending(() async {
       if (widget.link.isNotEmpty) {
         await widget.auth.api.deleteItemLink(link: widget.link, item: _m.sellerItemId ?? '');
       } else {
         await widget.auth.api.deleteSupplierItem(id: widget.supplierId, name: _m.name);
       }
-      if (mounted) Navigator.of(context).pop('${_m.name} forgotten');
-    } on Object catch (e) {
-      if (mounted) {
-        setState(() => _busy = false);
-        showTkToast(context, errorWords(e), error: true);
-      }
-    }
+      return '${_m.name} forgotten';
+    });
   }
 
   @override
@@ -219,16 +211,17 @@ class _ItemSheetState extends State<_ItemSheet> {
     crumb: widget.supplier,
     fit: true,
     secondUnder: true,
-    action: _busy ? 'Saving…' : 'Save',
-    onAction: _busy || !_v.ready || _v.same(Treat.ofMemory(_m)) ? null : _save,
+    action: busy ? 'Saving…' : 'Save',
+    onAction: busy || !_v.ready || _v.same(Treat.ofMemory(_m)) ? null : _save,
     second: 'Forget',
     secondDanger: true,
-    onSecond: _busy ? null : _forget,
+    onSecond: busy ? null : _forget,
+    wrong: error,
     children: [
       if (!widget.choices.ready)
         const TkLoading(rows: 2, label: 'Loading your stock items and labels…')
       else
-        TreatQuestion(named: false, item: _m.name, supplier: widget.supplier, value: _v, choices: widget.choices, onChanged: _busy ? null : (v) => setState(() => _v = v)),
+        TreatQuestion(named: false, item: _m.name, supplier: widget.supplier, value: _v, choices: widget.choices, onChanged: busy ? null : (v) => setState(() => _v = v)),
     ],
   );
 }

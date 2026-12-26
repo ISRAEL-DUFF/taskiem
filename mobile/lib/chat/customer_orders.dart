@@ -594,6 +594,23 @@ class _Work extends ChangeNotifier {
     _say();
   }
 
+  /// The address and fee as typed, saved.
+  Future<void> saveDetails() => change({'op': 'details', 'address': address.text, 'delivery_kobo': feeKobo});
+
+  /// Before the order goes to them: an address or fee typed and not saved is
+  /// saved first, so what is confirmed is what is on the slip. False: it
+  /// could not be, and says why.
+  Future<bool> _settled() async {
+    if (pickup || !dirty) return true;
+    if (feeKobo < 0) {
+      error = 'The delivery fee is an amount, like 1500.';
+      _say();
+      return false;
+    }
+    await saveDetails();
+    return error == null;
+  }
+
   void pickGetBy(String f) {
     if (busy || f == getBy) return;
     _getBy = f;
@@ -622,6 +639,8 @@ class _Work extends ChangeNotifier {
 
   /// Ask them, Confirm, Drop; [sent] once the server has it.
   Future<void> step(BuildContext context, String path, String done, {Map<String, Object?> extra = const {}, VoidCallback? sent}) async {
+    if (busy || over) return;
+    if (path != 'drop' && !await _settled()) return;
     if (busy || over) return;
     busy = true;
     error = null;
@@ -928,8 +947,11 @@ class _SettleState extends State<_Settle> {
               w.busy
                   ? null
                   : () async {
+                      // On the order as it was asked about: one that changed
+                      // since is refused, not put on another line.
+                      final version = w.d['version'];
                       final pick = await showTkPaperPick(context, title: 'Which item is it?', over: 'They wrote “$said”', choices: _itemChoices(w.items));
-                      if (pick != null) await w.change({'op': 'choose', 'line': i, 'item_id': pick});
+                      if (pick != null) await w.change({'op': 'choose', 'line': i, 'item_id': pick, 'version': version});
                     },
               said: 'The item for “$said”',
             ),
@@ -1169,7 +1191,7 @@ class _WholeOrderState extends State<_WholeOrder> {
               child: Align(
                 alignment: Alignment.centerRight,
                 child: TkBoxesWait(
-                  onTap: w.busy || w.feeKobo < 0 ? null : () => unawaited(w.change({'op': 'details', 'address': w.address.text, 'delivery_kobo': w.feeKobo})),
+                  onTap: w.busy || w.feeKobo < 0 ? null : () => unawaited(w.saveDetails()),
                   builder: (go) => TkSlipWord(slipAnswer('Save', go, said: 'Save the address and fee')),
                 ),
               ),

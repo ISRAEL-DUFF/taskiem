@@ -1093,7 +1093,7 @@ class _GroupFormState extends State<GroupForm> {
         for (final c in (_first.choices.isEmpty ? const ['Size'] : _first.choices)) _ctl(_first.values[it['id']]?[c] ?? ''),
       ],
   };
-  late final _key = formKey();
+  final _key = SaveKey();
 
   TextEditingController _ctl(String text) => TextEditingController(text: text)..addListener(() => setState(() {}));
 
@@ -1125,18 +1125,14 @@ class _GroupFormState extends State<GroupForm> {
         ? 'Two items have the same size and colour: change one.'
         : '';
     Future<String?> save() async {
-      await widget.auth.transport.send(
-        'POST',
-        '/v1/stock/group',
-        body: {
-          'name': _name.text.trim(),
-          'choices': named,
-          'items': [
-            for (var i = 0; i < widget.items.length; i++) {'item_id': widget.items[i]['id'], 'variant': filled[i]},
-          ],
-        },
-        headers: {'Idempotency-Key': _key, 'X-Taskiem-Diary': '1'},
-      );
+      final body = {
+        'name': _name.text.trim(),
+        'choices': named,
+        'items': [
+          for (var i = 0; i < widget.items.length; i++) {'item_id': widget.items[i]['id'], 'variant': filled[i]},
+        ],
+      };
+      await widget.auth.transport.send('POST', '/v1/stock/group', body: body, headers: {'Idempotency-Key': _key.of(body), 'X-Taskiem-Diary': '1'});
       return '${_name.text.trim()}: ${sizesWords(widget.items.length)}';
     }
 

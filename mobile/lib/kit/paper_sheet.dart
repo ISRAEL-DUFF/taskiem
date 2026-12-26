@@ -1,6 +1,7 @@
 // A slip of paper that comes up over the chat (docs/spec/mobile-app-look.md,
 // "Paper slips"): a tool's form, and what it asks before it runs. Its head
-// and its strips stay; what is between them scrolls. It rises as a sheet
+// and its strips stay; what is between them scrolls (all of it, where large
+// text and the keyboard leave too little between them). It rises as a sheet
 // does (showTkSheet) and is put away as one: ×, a press beside it, the
 // phone's back, or pulled down by its head.
 
@@ -65,7 +66,6 @@ class _TkPaperSheetState extends State<TkPaperSheet> with SingleTickerProviderSt
     final pad = MediaQuery.paddingOf(context);
     final still = tkStill(context);
     final slip = Padding(
-      key: ValueKey(widget.face),
       padding: EdgeInsets.fromLTRB(8, 0, 8, math.max(12, pad.bottom + 4)),
       child: TkOnPaper(
         child: TkSlip(
@@ -130,50 +130,62 @@ class _TkPaperSheetState extends State<TkPaperSheet> with SingleTickerProviderSt
       ),
     );
     return LayoutBuilder(
-      builder: (context, screen) => Stack(
-        children: [
-          Positioned.fill(
-            child: Backdrop(
-              behavior: HitTestBehavior.deferToChild,
-              onClose: _close,
-              child: Opacity(opacity: frame.dim, child: ColoredBox(color: t.tkVeil)),
+      builder: (context, screen) {
+        final room = math.max(160.0, screen.maxHeight - pad.top - 24);
+        // The head and the strips would leave nowhere to write.
+        final short = room < MediaQuery.textScalerOf(context).scale(230);
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: Backdrop(
+                behavior: HitTestBehavior.deferToChild,
+                onClose: _close,
+                child: Opacity(opacity: frame.dim, child: ColoredBox(color: t.tkVeil)),
+              ),
             ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Transform.translate(
-              // Up it only gives a little.
-              offset: Offset(0, (1 - frame.rise) * screen.maxHeight * 0.75 + (_drag >= 0 ? _drag : _drag / 8)),
-              child: Semantics(
-                scopesRoute: true,
-                namesRoute: true,
-                explicitChildNodes: true,
-                label: widget.title,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: math.max(160, screen.maxHeight - pad.top - 24)),
-                  child: AnimatedSwitcher(
-                    duration: still ? Duration.zero : const Duration(milliseconds: 340),
-                    reverseDuration: still ? Duration.zero : const Duration(milliseconds: 180),
-                    // Both stand on the same foot.
-                    layoutBuilder: (now, before) => Stack(alignment: Alignment.bottomCenter, children: [for (final b in before) IgnorePointer(child: ExcludeSemantics(child: b)), ?now]),
-                    transitionBuilder: (child, a) => FadeTransition(
-                      alwaysIncludeSemantics: true,
-                      opacity: CurvedAnimation(parent: a, curve: const Interval(0, 0.6)),
-                      child: SlideTransition(
-                        position: Tween(begin: const Offset(0, 0.09), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Tk.springSettle)),
-                        child: child,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Transform.translate(
+                // Up it only gives a little.
+                offset: Offset(0, (1 - frame.rise) * screen.maxHeight * 0.75 + (_drag >= 0 ? _drag : _drag / 8)),
+                child: Semantics(
+                  scopesRoute: true,
+                  namesRoute: true,
+                  explicitChildNodes: true,
+                  label: widget.title,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: room),
+                    child: AnimatedSwitcher(
+                      duration: still ? Duration.zero : const Duration(milliseconds: 340),
+                      reverseDuration: still ? Duration.zero : const Duration(milliseconds: 180),
+                      // Both stand on the same foot.
+                      layoutBuilder: (now, before) => Stack(alignment: Alignment.bottomCenter, children: [for (final b in before) IgnorePointer(child: ExcludeSemantics(child: b)), ?now]),
+                      transitionBuilder: (child, a) => FadeTransition(
+                        alwaysIncludeSemantics: true,
+                        opacity: CurvedAnimation(parent: a, curve: const Interval(0, 0.6)),
+                        child: SlideTransition(
+                          position: Tween(begin: const Offset(0, 0.09), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Tk.springSettle)),
+                          child: child,
+                        ),
+                      ),
+                      // The same parts either way: the box being written in stays
+                      // as it is when the keyboard comes up.
+                      child: SingleChildScrollView(
+                        key: ValueKey(widget.face),
+                        physics: short ? null : const NeverScrollableScrollPhysics(),
+                        clipBehavior: short ? Clip.hardEdge : Clip.none,
+                        child: ConstrainedBox(constraints: BoxConstraints(maxHeight: short ? double.infinity : room), child: slip),
                       ),
                     ),
-                    child: slip,
                   ),
                 ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 }
