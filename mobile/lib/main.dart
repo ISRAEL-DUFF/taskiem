@@ -74,6 +74,7 @@ import 'school/results_sheets.dart' show SharedSheetPage;
 import 'school/results_words.dart' show ResultsCan, isSheetName, maxSheetBytes;
 import 'app/shared_files.dart' show SharedFile, shareInboxOn, sharedFiles;
 import 'screens/home_tabs.dart';
+import 'screens/second_proof.dart' show openSecondProofLink;
 import 'screens/signed_in.dart';
 import 'screens/you_pin.dart' show PinStepScreen;
 import 'screens/forgot_password.dart';
@@ -615,7 +616,14 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       nav.push(TkRoute<void>(pageBuilder: (_, _, _) => ResetPasswordScreen(auth: widget.auth, token: reset, onDone: nav.pop)));
     }
     final page = widget.links?.take();
-    if (page != null) _openPath(page);
+    if (page == null) return;
+    // The email's link that confirms this phone opens no page: what is open
+    // stays.
+    if (page.startsWith('/second-proof')) {
+      unawaited(openSecondProofLink(context, widget.auth, page));
+      return;
+    }
+    _openPath(page);
   }
 
   /// A file shared to Taskiem: a results sheet opens its page, for whoever

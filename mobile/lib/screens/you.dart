@@ -65,6 +65,7 @@ import '../kit/sheet.dart' show TkKitField, TkCta;
 import 'sign_in.dart' show CodeBoxes;
 import '../theme/theme.dart';
 import 'chat_link.dart';
+import 'forgot_password.dart' show ResetPasswordScreen;
 import 'home_tabs.dart';
 import 'second_proof.dart';
 import 'sign_in_way.dart';
@@ -395,6 +396,13 @@ class _YouHomeState extends State<YouHome> with Polling {
   /// The email's link to confirm this phone (§5.4), or a business's chat
   /// link (§8.2), opened in the app.
   Future<void> _linked() async {
+    // A password reset's link: Choose a new password over the app (saving it
+    // signs every session out, this one too).
+    final reset = widget.links?.takeReset();
+    if (reset != null && mounted) {
+      final nav = Navigator.of(context);
+      unawaited(nav.push(TkRoute<void>(pageBuilder: (_, _, _) => ResetPasswordScreen(auth: widget.auth, token: reset, onDone: nav.pop))));
+    }
     final page = widget.links?.waiting == true ? widget.links!.take() : null;
     if (page == null || !mounted) return;
     // A person's link (people-chatting §5.2): who it is, then the chat.
@@ -441,15 +449,10 @@ class _YouHomeState extends State<YouHome> with Polling {
       await openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: _showTab, now: widget.now);
       return;
     }
-    final token = Uri.parse(page).queryParameters['token'];
-    if (!page.startsWith('/second-proof') || token == null) return;
-    try {
-      await widget.auth.api.secondProofEmailVerify(body: SecondProofEmailVerifyRequest(token: token));
-      await widget.auth.refreshMe();
-      if (mounted) showTkToast(context, 'Done: this device is yours now. Your businesses are open to you here.');
-    } on Object catch (e) {
-      if (mounted) showTkToast(context, _say(e), error: true);
-    }
+    if (await openSecondProofLink(context, widget.auth, page)) return;
+    // A business's page (an invoice, an order, Approvals): which one it is
+    // of is not known here, so it is said, never dropped.
+    if (mounted) showTkToast(context, 'That link is for a business. Switch to yours, then open it again.');
   }
 
   Future<void> _join(Invitation inv) async {

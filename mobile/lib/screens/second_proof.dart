@@ -14,7 +14,9 @@ import '../app/auth.dart';
 import '../app/passkey.dart';
 import '../app/phone.dart';
 import '../chat/approve.dart' show TkTextBox;
+import '../chat/my_chat.dart' show sayFailure;
 import '../kit/mobile.dart';
+import '../kit/modal.dart' show showTkToast;
 import '../kit/open_money.dart' show TkGoes, TkSheetWords, TkWrong, showTkOpenSheet;
 import '../kit/open_settings.dart' show TkAsks, TkMiddleWords;
 import '../kit/sheet.dart';
@@ -214,3 +216,20 @@ Future<void> showSecondProof(BuildContext context, Auth auth, {required ProofWay
         ),
       ),
     );
+
+/// The email's link that confirms this phone (§5.4), opened in the app over
+/// whatever is there: [page] as `appPageOf` gives it. False when it is not
+/// that link.
+Future<bool> openSecondProofLink(BuildContext context, Auth auth, String page) async {
+  if (!page.startsWith('/second-proof')) return false;
+  final token = Uri.parse(page).queryParameters['token'];
+  if (token == null) return true;
+  try {
+    await auth.api.secondProofEmailVerify(body: SecondProofEmailVerifyRequest(token: token));
+    await auth.refreshMe();
+    if (context.mounted) showTkToast(context, 'Done: this device is yours now. Your businesses are open to you here.');
+  } on Object catch (e) {
+    if (context.mounted) showTkToast(context, sayFailure(e), error: true);
+  }
+  return true;
+}
