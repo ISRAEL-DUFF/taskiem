@@ -518,7 +518,7 @@ void main() {
       await drain(t);
     });
 
-    testWidgets('words given back after a failed send are not typing; a suspended sender says no typing', (t) async {
+    testWidgets('a failed send, and trying it again, are not typing; a suspended sender says no typing', (t) async {
       phone(t);
       final api = typingChat();
       var standing = false;
@@ -532,13 +532,13 @@ void main() {
       await typeIn(t, box(), 'Hi');
       await settle(t);
       await press(t, find.bySemanticsLabel('Send'));
-      expect(find.text('Hi'), findsWidgets, reason: 'the words back in the box');
+      expect(find.text('Hi'), findsOneWidget, reason: 'still in the chat, not sent');
       expect(d.toStanding, isFalse);
-      expect(said(api), [true, false], reason: 'the words given back said nothing');
+      expect(said(api), [true, false]);
 
       standing = true;
       clock = clock.add(const Duration(seconds: 10));
-      await press(t, find.bySemanticsLabel('Send'));
+      await press(t, find.bySemanticsLabel('Retry'));
       expect(d.toStanding, isTrue);
       expect(said(api), [true, false]);
       clock = clock.add(const Duration(seconds: 10));

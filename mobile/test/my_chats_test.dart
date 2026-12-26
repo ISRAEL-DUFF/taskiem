@@ -9,7 +9,9 @@
 // out passing chat_code). Orders on You, Discover and saved addresses are
 // test/you_stage3_test.dart's.
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +27,7 @@ import 'package:taskiem/app/config.dart' show taskiemUrl;
 import 'package:taskiem/app/links.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/app/route.dart';
+import 'package:taskiem/chat/attachments.dart' show PickedFile;
 import 'package:taskiem/chat/book_sheet.dart' show forgetServices;
 import 'package:taskiem/chat/door.dart';
 import 'package:taskiem/chat/my_chat.dart';
@@ -344,7 +347,7 @@ void main() {
     await drain(t);
   });
 
-  testWidgets('writing: shown at once, sent with its client id; typing told; a refused message gives the words back', (t) async {
+  testWidgets('writing: shown at once, sent with its client id; typing told; a refused message stays, not sent', (t) async {
     phone(t);
     final api = conversation(c: chat(offers: 'no', ask: false));
     api.routes['POST /v1/me/chats/c1/typing'] = (_) => answer({}, 204);
@@ -370,7 +373,8 @@ void main() {
     await t.pump();
     await press(t, find.bySemanticsLabel('Send'));
     expect(find.text('You blocked this business. Unblock it to write to them.'), findsOneWidget);
-    expect((t.widget(find.byType(EditableText)) as EditableText).controller.text, 'And a drink');
+    expect(find.text('And a drink'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Not sent. You blocked this business.')), findsOneWidget);
     await drain(t);
   });
 
@@ -1135,9 +1139,13 @@ void main() {
     await t.enterText(find.byType(EditableText), 'Two packs please');
     await t.pump();
     await press(t, find.bySemanticsLabel('Send'));
-    expect((t.widget(find.byType(EditableText)) as EditableText).controller.text, 'Two packs please', reason: 'given back');
+    expect(find.text('Two packs please'), findsOneWidget, reason: 'still in the chat');
+    expect(find.bySemanticsLabel(RegExp('^Not sent. ')), findsOneWidget);
+    expect((t.widget(find.byType(EditableText)) as EditableText).controller.text, isEmpty);
     lost = false;
-    await press(t, find.bySemanticsLabel('Send'));
+    await press(t, find.bySemanticsLabel('Retry'));
+    expect(find.bySemanticsLabel(RegExp('^Not sent')), findsNothing);
+    expect(find.text('Two packs please'), findsOneWidget);
     final sent = api.sent('POST', '/v1/me/chats/c1/messages');
     expect(sent, hasLength(2));
     expect(api.body(sent[0])['client_id'], api.body(sent[1])['client_id']);
@@ -1146,6 +1154,66 @@ void main() {
     await t.pump();
     await press(t, find.bySemanticsLabel('Send'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/messages').last)['client_id'], isNot(api.body(sent[0])['client_id']));
+    await drain(t);
+  });
+
+  testWidgets('messages that could not go stay in the chat, all of them, and are there when it is opened again; Delete takes one away', (t) async {
+    phone(t);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    api.routes['POST /v1/me/chats/c1/messages'] = (_) => answer({'error': 'Bad gateway'}, 502);
+    api.routes['POST /v1/me/chats/c1/files'] = (_) => answer({'error': 'Bad gateway'}, 502);
+    final auth = api.auth();
+    Future<MyChatData> open() async {
+      final d = MyChatData(auth, 'c1', follow: false, now: () => at);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyChatScreen(key: UniqueKey(), data: d)));
+      await settle(t);
+      return d;
+    }
+
+    var d = await open();
+    for (final words in ['Two packs please', 'And a drink']) {
+      await t.enterText(find.byType(EditableText), words);
+      await t.pump();
+      await press(t, find.bySemanticsLabel('Send'));
+    }
+    await t.runAsync(() => d.send('', file: PickedFile(bytes: Uint8List.fromList(List.filled(64, 7)), name: 'list.pdf', type: 'application/pdf')));
+    await settle(t);
+    expect(d.messages!.where((x) => x.failed), hasLength(3));
+    // Read again: they are not lost.
+    await t.runAsync(d.refresh);
+    await settle(t);
+    expect(d.messages!.where((x) => x.failed), hasLength(3));
+
+    d = await open();
+    expect(d.messages!.where((x) => x.failed).map((x) => x.m.body), ['Two packs please', 'And a drink', '']);
+    expect(find.text('And a drink'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('Delete').first);
+    d = await open();
+    expect(d.messages!.where((x) => x.failed), hasLength(2));
+    await drain(t);
+  });
+
+  testWidgets('a message sent while the chat was being read again stays, and an edit is not undone', (t) async {
+    phone(t);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    api.routes['POST /v1/me/chats/c1/messages'] = (r) => answer({'id': 'm9', 'mine': true, 'kind': 'text', 'body': api.body(r)['text'], 'read_at': null, 'created_at': '2026-11-16T10:29:00Z'}, 201);
+    api.routes['PATCH /v1/me/chats/c1/messages/m1'] = (r) => {...messages.first, 'body': api.body(r)['text'], 'edits': 1, 'edited_at': '2026-11-16T10:29:00Z'};
+    final d = await openChat(t, api);
+    // The page is asked for first, and answers last, as it was then.
+    late final Completer<void> slow;
+    final page = api.routes['GET /v1/me/chats/c1/messages']!;
+    api.routes['GET /v1/me/chats/c1/messages'] = (r) => slow.future.then((_) => page(r));
+    await t.runAsync(() async {
+      slow = Completer<void>();
+      final read = d.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await d.send('Two packs please');
+      expect(await d.editMessage(d.messages!.firstWhere((x) => x.id == 'm1').m, 'Hello, any jollof left?'), isNull);
+      slow.complete();
+      await read;
+    });
+    expect(d.messages!.map((x) => x.id), contains('m9'));
+    expect(d.messages!.firstWhere((x) => x.id == 'm1').m.body, 'Hello, any jollof left?');
     await drain(t);
   });
 }

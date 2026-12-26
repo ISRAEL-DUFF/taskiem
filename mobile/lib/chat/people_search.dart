@@ -352,8 +352,10 @@ class _PeopleSearchScreenState extends State<PeopleSearchScreen> {
 
   void _typed() {
     final q = _q.text.trim();
-    if (q == _searched) return;
+    // Before the words are looked at: typed back to what was searched, the
+    // search for what came between is not wanted.
     _soon?.cancel();
+    if (q == _searched) return;
     if (!searchable(q)) {
       _searched = '';
       _list.clear();

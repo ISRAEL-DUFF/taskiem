@@ -454,6 +454,10 @@ void main() {
     expect(find.textContaining('was voided: the payment was undone.', findRichText: true), findsOneWidget);
     expect(find.text('Voided'), findsOneWidget);
     expect(_label('Pay from wallet'), findsOneWidget, reason: 'the bill is due again');
+    // Its page says so too: its own card was written before it was voided.
+    await _press(t, 'View receipt RCT-2026-0042');
+    expect(find.text('Voided: the payment was undone'), findsOneWidget);
+    expect(find.text('Paid in full'), findsNothing);
     await _drain(t);
   });
 

@@ -401,6 +401,83 @@ void main() {
       await drain(t);
     });
 
+    testWidgets('a mention that could not go is tried again whole, with who it mentions; what was half typed comes back after an edit', (t) async {
+      phone(t);
+      // Written just now: Edit is offered for its 30 minutes.
+      final api = groupApi(messages: [...groupThread(), gm('m20', mine: true, body: 'Bring a pen', at: DateTime.now().toUtc().subtract(const Duration(minutes: 2)).toIso8601String())]);
+      var lost = true;
+      api.routes['POST /v1/me/groups/g1/messages'] = (r) => lost ? answer({'error': 'Unavailable'}, 503) : answer(gm('s1', mine: true, body: api.body(r)['text'] as String), 201);
+      final d = await openGroup(t, api);
+      await typeIn(t, find.bySemanticsLabel('Message Book club'), 'Hi @Ad');
+      await settle(t);
+      await press(t, find.bySemanticsLabel(RegExp('^Mention Ada Obi')));
+      await press(t, find.bySemanticsLabel('Send').last);
+      expect(find.bySemanticsLabel(RegExp('^Not sent. ')), findsOneWidget);
+      lost = false;
+      await press(t, find.bySemanticsLabel('Retry'));
+      final sent = [for (final r in api.sent('POST', '/v1/me/groups/g1/messages')) api.body(r)];
+      expect(sent, hasLength(2));
+      expect(sent[1], sent[0]);
+      expect(sent[1]['mentions'], ['p1']);
+      expect(d.messages!.where((x) => x.local), isEmpty);
+
+      await typeIn(t, find.bySemanticsLabel('Message Book club'), 'See you at');
+      await t.longPress(find.text('Bring a pen'));
+      await settle(t);
+      await chooseHeld(t, 'Edit');
+      await settle(t);
+      String box() => t.widget<EditableText>(find.descendant(of: find.bySemanticsLabel('Message Book club'), matching: find.byType(EditableText))).controller.text;
+      expect(box(), 'Bring a pen');
+      await press(t, find.bySemanticsLabel('Cancel the edit'));
+      expect(box(), 'See you at');
+      await drain(t);
+    });
+
+    testWidgets('a message deleted, and one told live, while the group was being read again', (t) async {
+      phone(t);
+      final api = groupApi();
+      api.routes['DELETE /v1/me/groups/g1/messages/m3'] = (_) => answer({}, 204);
+      final auth = api.auth();
+      final live = PeopleLive(auth.transport);
+      final d = await openGroup(t, api, live: live);
+      late final Completer<void> slow;
+      final page = api.routes['GET /v1/me/groups/g1/messages']!;
+      api.routes['GET /v1/me/groups/g1/messages'] = (r) => slow.future.then((_) => page(r));
+      await t.runAsync(() async {
+        slow = Completer<void>();
+        final read = d.refresh();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await d.delete(d.messages!.firstWhere((x) => x.id == 'm3').m, everyone: false);
+        hearLive(live, 'group_message', {'group_id': 'g1', 'message': gm('m9', body: 'Running late', at: '2026-11-17T10:28:00Z')});
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        slow.complete();
+        await read;
+      });
+      final ids = d.messages!.map((x) => x.id);
+      expect(ids, isNot(contains('m3')));
+      expect(ids, contains('m9'));
+      await drain(t);
+    });
+
+    testWidgets('many matching a mention, on a small phone with the keyboard up: the rest scroll', (t) async {
+      phone(t);
+      t.view.physicalSize = const Size(360, 640);
+      t.view.devicePixelRatio = 1;
+      t.view.viewInsets = const FakeViewPadding(bottom: 260);
+      addTearDown(t.view.reset);
+      final api = groupApi(messages: []);
+      api.routes['GET /v1/me/groups/g1/members'] = (_) => {
+        'invited': <Object>[], 'waiting': <Object>[],
+        'members': [member('p0', 'You Yourself', you: true), for (var i = 1; i < 9; i++) member('p$i', 'Ada Number$i', role: 'admin')],
+      };
+      await openGroup(t, api);
+      await typeIn(t, find.bySemanticsLabel('Message Book club'), 'Hi @A');
+      await settle(t);
+      expect(t.takeException(), isNull);
+      expect(find.bySemanticsLabel(RegExp('^Mention Ada')), findsWidgets);
+      await drain(t);
+    });
+
     testWidgets('forward: people chats and groups in one picker, sent with /v1/me/forward', (t) async {
       phone(t);
       final api = groupApi();

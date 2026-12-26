@@ -231,6 +231,33 @@ void main() {
     store.close();
   });
 
+  test('a conversation whose first read failed opens as usual once it is read: the unread marked, older ones offered', () async {
+    final f = Fixture('chat-tunde');
+    var online = true;
+    final s = signedIn(f, () => online, also: (req) async {
+      if (req.method != 'GET' || req.url.path != '/v1/link-chats/$_link/messages') return null;
+      final page = f.json(req.url.path);
+      final list = (page['messages'] as List).cast<Map<String, dynamic>>();
+      list.last
+        ..['mine'] = false
+        ..['read_at'] = null;
+      return http.Response(jsonEncode(page), 200, headers: {'content-type': 'application/json'});
+    });
+    final chats = ChatsData(s.auth, now: () => f.at);
+    await chats.load();
+    final d = ConversationData(chats, chats.conversations.firstWhere((c) => c.link == _link), follow: false);
+    online = false;
+    await d.open();
+    expect(d.messages, isNull);
+    expect(d.error, isNotNull);
+    online = true;
+    await d.pull();
+    expect(d.messages, isNotEmpty);
+    expect(d.error, isNull);
+    expect(d.unread, isNotNull);
+    d.dispose();
+  });
+
   test('kept offline, an answer that cannot be read is not sent again and again (the "@Taskiem" loop of 21 November 2026)', () async {
     final f = Fixture('chat-tunde');
     final store = await LocalStore.open('t_u', keys);

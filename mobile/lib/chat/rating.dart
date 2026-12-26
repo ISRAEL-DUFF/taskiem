@@ -15,12 +15,12 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
-import '../kit/kit.dart';
 import '../kit/market.dart' show TkItemPhoto;
 import '../kit/mobile.dart';
 import '../kit/notice.dart';
 import '../kit/open_chats.dart' show TkMiddleSheet;
 import '../kit/open_money.dart' show TkQuiet, showTkOpenSheet;
+import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/sheet.dart';
 import '../kit/slip.dart';
 import '../kit/stars.dart';
@@ -163,6 +163,7 @@ class _RateSheetState extends State<RateSheet> {
       if (!mounted) return;
       setState(() {
         _r = r;
+        _error = null;
         final given = r.ratedAt != null;
         for (final it in r.items) {
           _items[it.itemId] = given ? (it.stars ?? 0) : widget.stars;
@@ -209,7 +210,7 @@ class _RateSheetState extends State<RateSheet> {
         crumb: widget.reference,
         fit: true,
         action: 'Send',
-        children: [if (_error != null) TkErrorBox(_error!) else const TkSkeleton(rows: 3, label: 'Loading…')],
+        children: [if (_error != null) TkNotLoaded('Couldn’t load your order', why: _error!, onTry: _load) else const TkSkeleton(rows: 3, label: 'Loading…')],
       );
     }
     final crumb = '${r.business} · ${widget.reference}';

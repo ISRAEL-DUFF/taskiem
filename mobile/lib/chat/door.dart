@@ -68,6 +68,10 @@ String cardStatus(CustomerCard c) => switch (c.type) {
   _ => yourOrderStatus(c.status ?? ''),
 };
 
+/// The states of an order that did not go ahead: its card to pay asks for
+/// nothing (orders.go PayableStatuses).
+const _payGone = {'declined', 'cancelled', 'expired', 'refund_due', 'refunded', 'no_show', 'void'};
+
 /// A state's pill tone, for either side.
 CardTone doorTone(String s) => switch (s) {
   'completed' || 'paid' || 'delivered' => CardTone.lime,
@@ -470,8 +474,11 @@ class DoorCard extends StatelessWidget {
     final c = card;
     final inv = c.type == 'pay' ? c.invoice : null;
     final pay = inv == null ? this.pay : null;
-    final settled = c.status == 'paid' || c.paidAt != null || ((c.paidKobo ?? 0) > 0 && (c.dueKobo ?? 1) <= 0);
-    final due = inv == null && !settled && c.status != 'void' && (c.type == 'pay' || (c.type == 'invoice' && (c.totalKobo ?? 0) > 0));
+    final gone = c.type == 'pay' && _payGone.contains(c.status);
+    final settled = !gone && (c.status == 'paid' || c.paidAt != null || ((c.paidKobo ?? 0) > 0 && (c.dueKobo ?? 1) <= 0));
+    // Nothing to pay on an order that is over, whatever was left.
+    final over = gone || c.status == 'void' || (c.type == 'pay' && c.status == 'completed' && !settled);
+    final due = inv == null && !settled && !over && (c.type == 'pay' || (c.type == 'invoice' && (c.totalKobo ?? 0) > 0));
     // What is due now, read live, on a card still due.
     final amount = due && (c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo;
     final paying = pay?.paying == true;
@@ -508,10 +515,10 @@ class DoorCard extends StatelessWidget {
       ],
       if (paying) Padding(padding: const EdgeInsets.only(top: 7), child: _Paying(pay!)),
     ];
-    final open = inv != null || (c.type == 'pay' && settled) ? null : _open;
+    final open = inv != null || (c.type == 'pay' && (settled || over)) ? null : _open;
     final ways = pay?.answers ??
         [
-          if (inv == null && !settled && onWallet != null) slipAnswer('Pay from my wallet', onWallet, said: 'Pay ${amount == null ? '' : '${naira(amount)} '}from my wallet'),
+          if (inv == null && !settled && !over && onWallet != null) slipAnswer('Pay from my wallet', onWallet, said: 'Pay ${amount == null ? '' : '${naira(amount)} '}from my wallet'),
           if (open != null && !open.quiet) open,
         ];
     final rest = [

@@ -15,6 +15,7 @@ import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkPanel;
 import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/open_pay.dart' show TkSheetName, TkTaskRing;
+import '../kit/open_settings.dart' show TkNotLoaded;
 import '../theme/look.dart' show TkLook;
 import 'approve.dart' show TkTextBox;
 import 'tools.dart' show availabilityWord;
@@ -134,7 +135,7 @@ class _AvailabilitySheetState extends State<AvailabilitySheet> {
         padding: EdgeInsets.fromLTRB(16, 0, 16, 22 + MediaQuery.paddingOf(context).bottom),
         children: [
           if (a == null)
-            _loadError != null ? TkErrorBox(_loadError!) : const TkLoading(rows: 2, label: 'Checking your availability…')
+            _loadError != null ? TkNotLoaded('Couldn’t load your availability', why: _loadError!, onTry: _load) : const TkLoading(rows: 2, label: 'Checking your availability…')
           else ...[
             // The state, large, and who sees it.
             Semantics(

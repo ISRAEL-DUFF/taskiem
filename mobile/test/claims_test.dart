@@ -138,6 +138,27 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('the confirm sheet: more counted than the money waiting is recorded apart, and it says so', (t) async {
+    final sent = await open(t, 'open');
+    final confirm = find.bySemanticsLabel('Confirm ₦8,000 received for INV-0001');
+    await seeInThread(t, confirm);
+    await t.tap(confirm);
+    await settle(t);
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Use this payment, chosen'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Change what was received'));
+    await t.pump();
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Received')), matching: find.byType(EditableText)), '9,000');
+    await t.pump();
+    expect(find.bySemanticsLabel('Record it apart, chosen'), findsOneWidget);
+    expect(find.textContaining('It is less than ₦9,000, so this is recorded apart.'), findsOneWidget);
+    await t.tap(find.text('Count ₦9,000 on INV-0001'));
+    await settle(t);
+    final body = jsonDecode(sent.singleWhere((s) => s.contains('/confirm')).split(' ').skip(2).join(' ')) as Map<String, dynamic>;
+    expect(body.containsKey('entry_id'), isFalse);
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('I didn’t get it: the words to send, changeable; nothing counted', (t) async {
     final sent = await open(t, 'open');
     final no = find.bySemanticsLabel('I didn’t get ₦8,000 for INV-0001');

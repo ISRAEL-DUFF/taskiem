@@ -21,6 +21,7 @@ import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
 import '../kit/open.dart';
 import '../kit/open_money.dart';
+import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/sheet.dart';
 import '../kit/slip.dart' show slipAnswer;
 import '../theme/theme.dart';
@@ -166,6 +167,7 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
       if (!mounted) return;
       setState(() {
         _c = r;
+        _error = null;
         _how = r['how'] as String? ?? 'transfer';
         _amount.text = nairaText((r['amount_kobo'] as num).toInt());
       });
@@ -175,6 +177,10 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
   }
 
   int? get _kobo => nairaKobo(_amount.text);
+
+  /// The money waiting is enough for [kobo]: less than it is not that
+  /// payment, and is recorded apart.
+  bool _covers(int kobo) => ((_waiting?['amount_kobo'] as num?)?.toInt() ?? 0) >= kobo;
 
   Map<String, dynamic>? get _waiting {
     final w = _c?['waiting'];
@@ -211,7 +217,7 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
     if (c == null) return;
     if (kobo == null || kobo <= 0) return setState(() => _error = 'Say how much came in.');
     final w = _waiting;
-    final use = w != null && _useWaiting && (w['amount_kobo'] as num).toInt() >= kobo;
+    final use = w != null && _useWaiting && _covers(kobo);
     setState(() => (_busy = true, _error = null));
     try {
       final on = _on;
@@ -242,7 +248,7 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
         title: 'Confirm payment',
         fit: true,
         action: 'Count it',
-        children: [if (_error != null) TkErrorBox(_error!) else const TkSkeleton(rows: 3, label: 'Loading…')],
+        children: [if (_error != null) TkNotLoaded('Couldn’t load the payment', why: _error!, onTry: _load) else const TkSkeleton(rows: 3, label: 'Loading…')],
       );
     }
     final number = c['invoice_number'] as String? ?? '';
@@ -305,7 +311,7 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
             line('b-calendar', 'On', _day(_on), change('the day', _pickDay)),
           ],
         ),
-        if (w != null) _WaitingNote(waiting: w, from: widget.from, use: _useWaiting, onPick: (v) => setState(() => _useWaiting = v), now: _now),
+        if (w != null) _WaitingNote(waiting: w, from: widget.from, use: _useWaiting && _covers(kobo), short: _covers(kobo) ? null : kobo, onPick: (v) => setState(() => _useWaiting = v), now: _now),
         if ((c['note'] as String? ?? '').isNotEmpty) TkQuiet('“${c['note']}”'),
         if (_error != null) TkErrorBox(_error!),
       ],
@@ -318,10 +324,14 @@ const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 /// Money already in To match that could be this payment: where and when
 /// it came, and the choice to use it or record this apart.
 class _WaitingNote extends StatelessWidget {
-  const _WaitingNote({required this.waiting, required this.from, required this.use, required this.onPick, required this.now});
+  const _WaitingNote({required this.waiting, required this.from, required this.use, this.short, required this.onPick, required this.now});
   final Map<String, dynamic> waiting;
   final String from;
   final bool use;
+
+  /// What is being counted, when the money waiting is less than it: it
+  /// cannot be used, and why is said.
+  final int? short;
   final ValueChanged<bool> onPick;
   final DateTime now;
 
@@ -340,7 +350,7 @@ class _WaitingNote extends StatelessWidget {
     // The one chosen filled, the other in words.
     Widget way(bool v, String words) => use == v
         ? TkSmallButton(label: words, primary: true, roomy: true, semantics: '$words, chosen', onPressed: () => onPick(v))
-        : TkInWords(label: words, size: 15, semantics: words, room: const EdgeInsets.symmetric(vertical: 10), onTap: () => onPick(v));
+        : TkInWords(label: words, size: 15, semantics: words, room: const EdgeInsets.symmetric(vertical: 10), onTap: v && short != null ? null : () => onPick(v));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -348,7 +358,7 @@ class _WaitingNote extends StatelessWidget {
         TkListRow(
           title: title,
           titleLines: 3,
-          sub: '$named Counting it is the same money, not twice.',
+          sub: short == null ? '$named Counting it is the same money, not twice.' : '$named It is less than ${naira(short!)}, so this is recorded apart. To use it, change what was received.',
           subLines: 6,
           icon: 'b-money-in',
           chevron: false,

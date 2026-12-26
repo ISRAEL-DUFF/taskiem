@@ -70,6 +70,7 @@ import 'groups.dart' show askSure, groupListLine;
 import 'people_cards.dart' show shareWithPeople;
 import 'people_live.dart';
 import 'thread.dart';
+import 'unsent.dart';
 import 'save_as.dart' show saveAsItems, saveNamed;
 import 'saved_card.dart' show askShare, saveSavedCard, sendSaved;
 import 'words.dart';
@@ -488,9 +489,9 @@ class _ArchivedChatsScreenState extends State<ArchivedChatsScreen> {
 // --- one conversation ---
 
 /// A message of the conversation; one of yours on its way is [local], with
-/// its file, and [failed] with why when it could not go.
+/// its file, and [failed] when it could not go ([unsent] says why).
 class MyLine {
-  MyLine(this.m, {this.local = false, this.file, this.run, this.voice});
+  MyLine(this.m, {this.local = false, this.file, this.run, this.voice, this.unsent});
   final PersonMessage m;
 
   /// A voice note's words and what came of it, or the business's answer
@@ -502,8 +503,8 @@ class MyLine {
   /// One of their tools' runs started here: its answer, in its place
   /// (my_chat_their_tools.dart).
   final MadeRun? run;
-  bool failed = false;
-  String? error;
+  final Unsent? unsent;
+  bool get failed => unsent?.failed == true;
   String get id => m.id;
 }
 
@@ -584,17 +585,52 @@ class MyChatData extends ChangeNotifier {
   bool _reading = false;
   DateTime _typedAt = DateTime(2000);
 
-  /// The words given back after a send that may have reached the server,
-  /// with the client id they went with: sent again, they go with it, so
-  /// the server keeps one.
-  ({String words, String client})? _unsure;
+  /// What was written here and has not gone, and what changed here while a
+  /// page was being read (unsent.dart).
+  late final UnsentList _unsent = UnsentList.of(auth, 'business:$id')..follow(_unsentTold);
+  final _since = SinceAsked<MyLine>();
+
+  /// [m] as it is now, in the thread.
+  void _put(PersonMessage m) {
+    final line = MyLine(m);
+    _since.put(m.id, line);
+    messages = _merge(messages ?? const [], [line]);
+  }
+
+  void _unsentTold(Object? sent) {
+    if (_disposed) return;
+    // Away from the newest, the latest page has it when it is read.
+    if (detached) return;
+    if (sent is PersonMessage) _put(sent);
+    messages = _withUnsent(messages ?? const []);
+    _changed();
+  }
+
+  /// [list] with the messages not sent yet, as they stand now.
+  List<MyLine> _withUnsent(List<MyLine> list) => detached
+      ? list
+      : _merge([for (final l in list) if (l.unsent == null) l], [
+          for (final u in _unsent.lines)
+            MyLine(
+              PersonMessage(
+                id: u.id,
+                mine: true,
+                kind: 'text',
+                body: u.words,
+                createdAt: u.at,
+                attachment: switch (u.file) {
+                  null => null,
+                  final f => ChatAttachment(kind: f.photo ? 'photo' : (f.type.startsWith('audio/') ? 'voice' : 'file'), name: f.name, size: f.bytes.length, type: f.type),
+                },
+              ),
+              local: true,
+              file: u.file,
+              unsent: u,
+            ),
+        ]);
 
   /// Your copy's files: photos, voice notes and PDFs, fetched as shown.
   late final ChatFiles files = ChatFiles(auth.transport, pathOf: (m) => '$base/files/${Uri.encodeComponent(m.id)}');
-
-  /// The words given back to the box when a message could not go.
-  final _back = StreamController<String>.broadcast();
-  Stream<String> get givenBack => _back.stream;
 
   String get name => chat?.name ?? 'Business';
 
@@ -630,9 +666,10 @@ class MyChatData extends ChangeNotifier {
     // One read at a time: a slow answer never lands over a newer one.
     if (_pulling && !first) return;
     _pulling = true;
+    final turn = _since.ask();
     try {
       final (out, parts) = await _page();
-      if (_disposed) return;
+      if (_disposed || _since.late(turn)) return;
       // Opened at an older message: the newest page waits for Back to it.
       if (detached && !first) return;
       final page = [for (final m in out.messages) MyLine(m, voice: parts[m.id])];
@@ -646,7 +683,7 @@ class MyChatData extends ChangeNotifier {
       final kept = (messages ?? const <MyLine>[]).where((m) => m.local || (out.more && from != null && m.m.createdAt.isBefore(from))).toList();
       if (!out.more) _olderLoaded = false;
       hasOlder = _olderLoaded ? _olderMore : out.more;
-      messages = _merge(kept, page);
+      messages = _withUnsent(_merge(kept, _since.over(page, turn, id: (l) => l.id, shown: messages ?? const [])));
       offline = false;
       error = null;
       _changed();
@@ -691,6 +728,8 @@ class MyChatData extends ChangeNotifier {
 
   void _fail(Object e) {
     if (_disposed) return;
+    // Opened with no connection: what could not go still shows.
+    if (e is Offline && messages == null && _unsent.lines.isNotEmpty) messages = _withUnsent(const []);
     if (e is Offline && messages != null) {
       offline = true;
     } else {
@@ -711,57 +750,48 @@ class MyChatData extends ChangeNotifier {
   }
 
   /// Words, or a file with its caption: shown at once with a clock, then
-  /// the server's copy; not sent, the words come back to the box.
+  /// the server's copy; one that could not go stays, to retry or delete.
   Future<void> send(String text, {PickedFile? file, Object? preview}) async {
     final words = text.trim();
     if (words.isEmpty && file == null) return;
     // Away from the newest, writing takes the thread back there first.
     if (detached) await toLatest();
-    // The same words again after an answer that never came: the same id.
-    final again = _unsure;
-    final client = file == null && again != null && again.words == words ? again.client : '${now().millisecondsSinceEpoch}-${++_localN}-${uuid4().substring(0, 8)}';
-    _unsure = null;
-    final mine = MyLine(
-      PersonMessage(
-        id: 'local-$client',
-        mine: true,
-        kind: 'text',
-        body: words,
-        createdAt: now(),
-        attachment: file == null ? null : ChatAttachment(kind: file.photo ? 'photo' : (file.type.startsWith('audio/') ? 'voice' : 'file'), name: file.name, size: file.bytes.length, type: file.type),
-      ),
-      local: true,
-      file: file,
-    );
-    messages = _merge(messages ?? const [], [mine]);
+    await _go(Unsent('${now().millisecondsSinceEpoch}-${++_localN}-${uuid4().substring(0, 8)}', words, now(), file: file, preview: preview));
+  }
+
+  /// One not sent, tried again: the same message to the server.
+  Future<void> retry(Unsent u) async {
+    if (u.failed) await _go(u);
+  }
+
+  void discard(Unsent u) => _unsent.drop(u);
+
+  Future<void> _go(Unsent u) async {
+    final file = u.file;
     error = null;
-    _changed();
+    _unsent.going(u);
     try {
       final PersonMessage sent;
       if (file != null) {
-        final j = await auth.transport.upload('$base/files', bytes: file.bytes, filename: file.name, type: file.type, fields: {'client_id': client, if (words.isNotEmpty) 'text': words});
+        final j = await auth.transport.upload('$base/files', bytes: file.bytes, filename: file.name, type: file.type, fields: {'client_id': u.client, if (u.words.isNotEmpty) 'text': u.words});
         sent = PersonMessage.fromJson((j as Map).cast<String, dynamic>());
         unawaited(files.keep(sent.id, Uint8List.fromList(file.bytes)));
       } else {
-        sent = await api.sendMyChatMessage(id: id, body: SendMyChatMessageRequest(text: words, clientId: client, preview: preview));
+        sent = await api.sendMyChatMessage(id: id, body: SendMyChatMessageRequest(text: u.words, clientId: u.client, preview: u.preview));
       }
-      if (_disposed) return;
-      messages = _merge((messages ?? const []).where((m) => m != mine).toList(), [MyLine(sent)]);
+      _unsent.went(u, sent);
     } on Object catch (e) {
-      if (_disposed) return;
-      messages = messages?.where((m) => m != mine).toList();
-      // Refused for sure (an answer came): a fresh id next time; else the
-      // server may have it, and the same words go with the same id.
-      if (e is! ApiError || e.status >= 500) _unsure = (words: words, client: client);
-      if (!_back.isClosed && words.isNotEmpty) _back.add(words);
-      if (e is ApiError && e.status == 409 && e.message.contains('erased')) {
-        closed = e.message;
-      } else {
-        error = e is ApiError && e.status == 429 ? 'You are sending too fast. Wait a moment and try again.' : sayFailure(e);
+      final why = e is ApiError && e.status == 429 ? tooFastToRetry : sayFailure(e);
+      if (!_disposed) {
+        if (e is ApiError && e.status == 409 && e.message.contains('erased')) {
+          closed = e.message;
+        } else {
+          error = why;
+        }
+        unawaited(_chat());
       }
-      unawaited(_chat());
+      _unsent.failed(u, why);
     }
-    _changed();
   }
 
   /// One of the person's own saved things shared with the business as a
@@ -778,7 +808,7 @@ class MyChatData extends ChangeNotifier {
         ask,
       );
       if (sent == null || _disposed) return;
-      messages = _merge(messages ?? const [], [MyLine(sent)]);
+      _put(sent);
       error = null;
     } on Object catch (e) {
       if (_disposed) return;
@@ -832,7 +862,7 @@ class MyChatData extends ChangeNotifier {
   /// saved.
   Future<Object?> editMessage(PersonMessage m, String text) async {
     void put(PersonMessage x) {
-      messages = _merge(messages ?? const [], [MyLine(x)]);
+      _put(x);
       _changed();
     }
 
@@ -853,7 +883,7 @@ class MyChatData extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _back.close();
+    _unsent.leave(_unsentTold);
     files.dispose();
     voices.dispose();
     theirRuns.dispose();
@@ -980,7 +1010,6 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     onAttach: (s) => unawaited(attachSavedFile(context, d.auth, s, (f) => _composer.currentState?.choose(f))),
   );
   final _composer = GlobalKey<ComposerState>();
-  StreamSubscription<String>? _back;
 
   MyChatData get d => widget.data;
 
@@ -1014,9 +1043,6 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
       if (_text.text.trim().isNotEmpty) d.typing();
       _saved.typed();
     });
-    _back = d.givenBack.listen((w) {
-      if (_text.text.isEmpty) _text.text = w;
-    });
     // The shop's Ask about this: its question begun in the box.
     d.onAsk = (words) {
       _text.text = words;
@@ -1030,7 +1056,6 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     _sel.dispose();
     widget.notify?.unshow(this);
     d.onAsk = null;
-    _back?.cancel();
     _saved.dispose();
     _text.dispose();
     _linkPreview.dispose();
@@ -1123,8 +1148,19 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   /// One of ours being edited (chat-previews-and-editing.md §3.2).
   EditDraft? _editing;
 
-  Future<void> _saveEdit(EditDraft e, String words) async {
+  /// What was half typed when the edit began: back in the box once it is
+  /// saved or cancelled.
+  String _half = '';
+
+  void _endEdit() {
+    final back = _half;
+    _half = '';
     setState(() => _editing = null);
+    _text.value = TextEditingValue(text: back, selection: TextSelection.collapsed(offset: back.length));
+  }
+
+  Future<void> _saveEdit(EditDraft e, String words) async {
+    _endEdit();
     if (words == e.text.trim()) return;
     final m = d.messages?.where((x) => x.m.id == e.id).firstOrNull?.m;
     if (m == null) return;
@@ -1153,6 +1189,8 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
 
   HeldActs? _actsOf(String id) {
     final x = d.messages?.where((x) => x.m.id == id).firstOrNull;
+    // Not sent (refused, say): its words can still be taken.
+    if (x != null && x.failed && x.m.body.isNotEmpty) return HeldActs(what: x.m.body, mine: true, words: x.m.body);
     if (x == null || x.local) return null;
     final m = x.m;
     final a = m.attachment;
@@ -1184,6 +1222,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
       words: words,
       edit: edit
           ? () {
+              if (_editing == null) _half = _text.text;
               setState(() => _editing = EditDraft(id: m.id, text: m.body, edits: m.edits ?? 0, caption: a != null));
               _text.text = m.body;
               _text.selection = TextSelection.collapsed(offset: m.body.length);
@@ -1520,7 +1559,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
       'View credit note',
       () => openCreditPage(context, d.auth, c.credit!, business: d.name, words: c.line ?? '', pdfPath: '${d.base}/credit-notes/${Uri.encodeComponent(c.credit!.id)}/pdf'),
     ),
-    'invoice' when (c.invoiceId ?? '').isNotEmpty && (c.totalKobo ?? 0) > 0 && c.status != 'paid' => (
+    'invoice' when (c.invoiceId ?? '').isNotEmpty && (c.totalKobo ?? 0) > 0 && c.status != 'paid' && c.status != 'void' => (
       'Pay',
       () => payMyInvoice(
         context,
@@ -1538,7 +1577,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
         onWallet: (s) => unawaited(_walletOnce(() => _wallet(WalletPays.invoice(chat: d.id, invoice: c.invoiceId!, what: c.title), s.leftKobo > 0 ? s.leftKobo : c.totalKobo))),
       ),
     ),
-    'invoice' when (c.url ?? '').isNotEmpty => ((c.totalKobo ?? 0) > 0 && c.status != 'paid' ? 'Pay' : 'View invoice', () => _openUrl(c.url!, 'The invoice didn’t open. Try again.')),
+    'invoice' when (c.url ?? '').isNotEmpty => ((c.totalKobo ?? 0) > 0 && c.status != 'paid' && c.status != 'void' ? 'Pay' : 'View invoice', () => _openUrl(c.url!, 'The invoice didn’t open. Try again.')),
     // One made already: the same service, another time.
     'booking' => ((c.reference ?? '').isEmpty ? 'Book' : 'Book again', () => showBookSheet(context, auth: d.auth, link: '', business: d.name, customer: d.base, service: c.serviceId, onBooked: (_) => d.refresh())),
     'product' => ('See in their shop', () => openShop(context, d, item: c.itemId)),
@@ -1607,6 +1646,10 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
       ],
     );
   }
+
+  /// One of yours that did not go, with Retry and Delete under it.
+  Widget _unsentUnder(MyLine x, Widget bubble) =>
+      x.failed ? NotSent(error: x.unsent!.error, onRetry: () => unawaited(d.retry(x.unsent!)), onDelete: () => d.discard(x.unsent!), child: bubble) : bubble;
 
   @override
   Widget build(BuildContext context) {
@@ -1753,9 +1796,9 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             : null;
                         final shownBubble = Padding(
                           padding: EdgeInsets.only(top: first ? 6 : 0),
-                          child: BubbleHold(
+                          child: _unsentUnder(x, BubbleHold(
                             label: m.mine ? 'Your message' : 'Message from ${d.name}',
-                            onHold: x.local ? null : (_) => _sel.hold(x.m.id),
+                            onHold: x.local && !x.failed ? null : (_) => _sel.hold(x.m.id),
                             child: DoorBubble(
                             id: m.id,
                             mine: m.mine,
@@ -1807,10 +1850,10 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                                 if (m.line == 'whatsapp') LineMark(line: m.line, color: meta),
                                 ...editedMark(m.editedAt, meta),
                                 Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
-                                if (m.mine) ...[const SizedBox(width: 4), DoorTicks(sending: x.local, read: m.readAt != null, meta: meta)],
+                                if (m.mine) ...[const SizedBox(width: 4), x.failed ? const NotSentMark() : DoorTicks(sending: x.local, read: m.readAt != null, meta: meta)],
                               ],
                             ),
-                          )),
+                          ))),
                         );
                         if (transfer == null && paidLine == null) return shownBubble;
                         return Column(
@@ -1855,10 +1898,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                       onTools: () => showMyChatTools(context, d),
                       editing: _editing,
                       onSaveEdit: _saveEdit,
-                      onCancelEdit: () {
-                        setState(() => _editing = null);
-                        _text.clear();
-                      },
+                      onCancelEdit: _endEdit,
                       linkPreview: _linkPreview,
                       onSend: (text, file) {
                         final preview = file == null ? _linkPreview.choice(text) : null;

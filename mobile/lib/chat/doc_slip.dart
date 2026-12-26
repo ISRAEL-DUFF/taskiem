@@ -74,7 +74,9 @@ class DocSlip extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       label: cardKicker(card),
-      child: card.deal != null || side != null
+      // A deal none of the three steps answer (their counter-offer, to
+      // accept) keeps the card's own answers at its foot.
+      child: side != null || (card.deal != null && answers.answers.isEmpty)
           ? DealSlip(card: card, side: dealing ? side : null, acts: acts, now: now, top: top, view: view)
           : TkSlipGrow(child: TkSlip(under: docFoot(context, answers, view), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: top))),
     );

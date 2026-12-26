@@ -18,6 +18,7 @@ import 'package:flutter/widgets.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../api/api.g.dart';
+import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/lock.dart' show stepOut;
 import '../app/session.dart' show uuid4;
@@ -30,6 +31,7 @@ import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/open.dart';
 import '../kit/open_money.dart';
+import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/round_actions.dart' show TkRoundAction;
 import 'groups.dart' show askSure;
@@ -68,6 +70,7 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
   Uint8List? _qr;
   CustomerChatSettings? _replies;
   String? _error;
+  String? _repliesError;
   bool _busy = false;
   final _words = TextEditingController();
 
@@ -98,23 +101,28 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
           if (mounted) setState(() => _error = sayFailure(e));
         }
       }(),
-      () async {
-        try {
-          final r = await _auth.api.getCustomerChatSettings();
-          if (!mounted) return;
-          setState(() => _replies = r);
-          _words.text = r.closedWords;
-        } on Object {
-          // Shown without them.
-        }
-      }(),
+      _loadReplies(),
     ]);
+  }
+
+  /// How customers are answered: not read, its place says so.
+  Future<void> _loadReplies() async {
+    try {
+      final r = await _auth.api.getCustomerChatSettings();
+      if (!mounted) return;
+      setState(() => (_replies = r, _repliesError = null));
+      _words.text = r.closedWords;
+    } on Object catch (e) {
+      // Not theirs to see: the page goes without them.
+      if (mounted && !(e is ApiError && (e.status == 403 || e.status == 404))) setState(() => _repliesError = sayFailure(e));
+    }
   }
 
   Future<void> _loadQr(ChatLink l) async {
     try {
       final b = await _auth.transport.bytes('${l.qr}${l.qr.contains('?') ? '&' : '?'}format=png');
-      if (mounted) setState(() => _qr = Uint8List.fromList(b));
+      // A new link made meanwhile has its own code.
+      if (mounted && _link?.qr == l.qr && _link?.code == l.code) setState(() => _qr = Uint8List.fromList(b));
     } on Object {
       // The link and its words still show.
     }
@@ -176,7 +184,7 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
       backLabel: 'Back to Settings',
       hero: l == null ? null : _Link(link: l, qr: _qr, faint: ordersOff, onNew: _manage ? (_busy ? () {} : _newLink) : null),
       children: [
-        if (_error != null) TkErrorBox(_error!),
+        if (_error != null) l == null ? TkNotLoaded('Couldn’t load your chat link', why: _error!, onTry: _load) : TkErrorBox(_error!),
         if (l == null && _error == null) const TkLoading(label: 'Loading your chat link…'),
         if (ordersOff)
           Semantics(
@@ -268,6 +276,7 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
               }),
             ],
           ),
+        if (r == null && l != null && _repliesError != null) TkNotLoaded('Couldn’t load how customers are answered', why: _repliesError!, onTry: _loadReplies),
         if (r != null)
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

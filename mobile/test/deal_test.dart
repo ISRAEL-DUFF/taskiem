@@ -249,5 +249,27 @@ void main() {
       expect(find.text('This offer lapsed: nothing to answer'), findsOneWidget);
       expect(find.bySemanticsLabel('Accept ₦740,000 O-77QK2D'), findsNothing);
     });
+
+    testWidgets('a counter at the full price, with nothing it was before, is still accepted from its card', (t) async {
+      final sent = await open(t, card: {
+        'doc': 'purchase', 'event': 'change', 'reference': 'P-9XTV54', 'id': _order, 'amount_kobo': 79000000,
+        'deal': {
+          'steps': [
+            {'by': 'buyer', 'total_kobo': 74000000, 'at': '2026-11-10T08:00:00Z'},
+            {'by': 'seller', 'total_kobo': 79000000, 'at': '2026-11-10T09:00:00Z'},
+          ],
+          'until': '2030-01-01T00:00:00Z',
+        },
+      });
+      await t.tap(find.bySemanticsLabel(RegExp('^Accept')).first);
+      await settle(t);
+      await t.pumpAndSettle();
+      if (sent.isEmpty) {
+        await t.tap(find.text('Accept').last);
+        await settle(t);
+      }
+      expect(sent.single.$2, '/v1/stock/purchases/$_order/accept-change');
+      await t.pump(const Duration(seconds: 5));
+    });
   });
 }

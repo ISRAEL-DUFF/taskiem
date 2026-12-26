@@ -135,6 +135,25 @@ void main() {
     expect(paid, 1);
   });
 
+  testWidgets('a card to pay on an order that did not go ahead says so and asks for nothing', (t) async {
+    const pay = {'type': 'pay', 'reference': 'MK-1042', 'title': 'Pay for MK-1042', 'total_kobo': 450000, 'due_kobo': 450000, 'url': 'https://pay.example/MK-1042'};
+    for (final (status, word) in [('cancelled', 'Cancelled'), ('expired', 'Expired'), ('declined', 'Declined'), ('refunded', 'Refunded'), ('refund_due', null), ('no_show', null)]) {
+      await t.pumpWidget(_slips([DoorCard(card: _card({...pay, 'status': status}), action: 'Pay', onAction: () {}, onWallet: () {})]));
+      await t.pumpAndSettle();
+      expect(find.text('Pay'), findsNothing, reason: status);
+      expect(find.text('Pay from my wallet'), findsNothing, reason: status);
+      expect(find.text('To pay'), findsNothing, reason: status);
+      expect(find.textContaining('₦4,500 due'), findsNothing, reason: status);
+      if (word != null) expect(find.text(word), findsOneWidget);
+    }
+    // One still to be paid asks as before.
+    await t.pumpWidget(_slips([DoorCard(card: _card({...pay, 'status': 'accepted'}), action: 'Pay', onAction: () {}, onWallet: () {})]));
+    await t.pumpAndSettle();
+    expect(find.text('Pay'), findsOneWidget);
+    expect(find.text('To pay'), findsOneWidget);
+    expect(find.text('Pay from my wallet'), findsOneWidget);
+  });
+
   testWidgets('one’s own hidden number: no Copy, no Save this', (t) async {
     const card = SavedCard(kind: 'bank_account', name: 'mum', title: 'Mum', sensitive: true, details: {}, lines: [SavedCardLinesItem(label: 'Bank', value: 'GTBank'), SavedCardLinesItem(label: 'Account number', value: '••••2222', sensitive: true)]);
     await t.pumpWidget(_slips([SavedCardView(card: card, mine: true, onSave: () {})]));

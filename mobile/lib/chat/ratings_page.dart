@@ -15,13 +15,12 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../kit/icon.dart' show TkIcon;
-import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart';
 import '../kit/notice.dart';
 import '../kit/open.dart';
 import '../kit/open_pay.dart' show TkPineSays;
-import '../kit/open_settings.dart' show showTkPick;
+import '../kit/open_settings.dart' show TkNotLoaded, showTkPick;
 import '../kit/page.dart';
 import '../kit/stars.dart';
 import '../theme/look.dart';
@@ -97,7 +96,7 @@ class _RatingsPageState extends State<RatingsPage> {
       hero: r == null ? null : (list.isEmpty ? const _None() : _Top(avg: r.ratingAvg, count: r.ratingCount)),
       children: [
         if (r == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading…'),
-        if (_error != null && r == null) TkEmpty(title: 'Ratings didn’t load', line: _error),
+        if (_error != null && r == null) TkNotLoaded('Ratings didn’t load', why: _error!, onTry: _load),
         if (r != null && list.isEmpty)
           const TkSection(
             title: 'How it works',

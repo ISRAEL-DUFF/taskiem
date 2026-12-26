@@ -953,6 +953,7 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
   @override
   void initState() {
     super.initState();
+    _number.addListener(() => setState(() {}));
     _load();
   }
 
@@ -1015,6 +1016,14 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
   }
 
   bool get _byBank => _banks != null && _banks!.isNotEmpty;
+
+  /// What is in the boxes is the saved account the bank named.
+  bool get _named {
+    final acc = _a?.account;
+    if (_a?.checked != true || acc is! Map || _name.text.isEmpty) return false;
+    final p = PayoutAccount.fromJson(acc.cast<String, dynamic>());
+    return p.bankCode == _bankCode && p.accountNumber == _number.text.replaceAll(RegExp(r'\s'), '');
+  }
 
   Future<void> _save() async {
     final number = _number.text.replaceAll(RegExp(r'\s'), '');
@@ -1114,8 +1123,9 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
               ),
             TkKitField(
               label: 'Account number',
-              // The bank's name for it, once it named it.
-              under: _byBank && a?.checked == true && _name.text.isNotEmpty ? TkCheckedName(_name.text) : null,
+              // The bank's name for it, once it named it: this account only,
+              // not another being written over it.
+              under: _byBank && _named ? TkCheckedName(_name.text) : null,
               child: TkTextBox(controller: _number, digits: 10, hint: '10 digits'),
             ),
             if (!_byBank) TkKitField(label: 'Name on the account', child: TkTextBox(controller: _name)),

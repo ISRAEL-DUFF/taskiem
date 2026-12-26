@@ -21,6 +21,7 @@
 import 'saved_picks.dart';
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -65,6 +66,7 @@ import 'people_standing.dart';
 import 'pick_problem.dart';
 import 'saved_card.dart';
 import 'thread.dart';
+import 'unsent.dart';
 import 'words.dart';
 import 'save_as.dart' show photoAccountItems, saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
@@ -77,10 +79,14 @@ const _poll = Duration(seconds: 4);
 /// A message of the group; one of yours on its way is [local], with its
 /// file.
 class GroupLine {
-  GroupLine(this.m, {this.local = false, this.file});
+  GroupLine(this.m, {this.local = false, this.file, this.unsent});
   final GroupMessage m;
   final bool local;
   final PickedFile? file;
+
+  /// One of yours not sent yet: [failed] when it could not go.
+  final Unsent? unsent;
+  bool get failed => unsent?.failed == true;
   String get id => m.id;
 }
 
@@ -210,8 +216,54 @@ class GroupChatData extends ChangeNotifier {
 
   late final ChatFiles files = ChatFiles(auth.transport, pathOf: (m) => '$base/files/${Uri.encodeComponent(m.id)}');
 
-  final _back = StreamController<String>.broadcast();
-  Stream<String> get givenBack => _back.stream;
+  /// What was written here and has not gone, and what changed here while a
+  /// page was being read (unsent.dart).
+  late final UnsentList _unsent = UnsentList.of(auth, 'group:$id')..follow(_unsentTold);
+  final _since = SinceAsked<GroupLine>();
+
+  /// [m] as it is now, in the thread; or out of it.
+  void _put(GroupMessage m) {
+    final line = GroupLine(m);
+    _since.put(m.id, line);
+    messages = _merge(messages ?? const [], [line]);
+  }
+
+  void _drop(String gone) {
+    _since.put(gone, null);
+    messages = messages?.where((m) => m.id != gone).toList();
+  }
+
+  void _unsentTold(Object? sent) {
+    if (_disposed) return;
+    if (sent is GroupMessage) _put(sent);
+    messages = _withUnsent(messages ?? const []);
+    _changed();
+  }
+
+  /// [list] with the messages not sent yet, as they stand now.
+  List<GroupLine> _withUnsent(List<GroupLine> list) => _merge([for (final l in list) if (l.unsent == null) l], [
+    for (final u in _unsent.lines)
+      GroupLine(
+        GroupMessage(
+          id: u.id,
+          groupId: id,
+          sender: 'You',
+          mine: true,
+          kind: u.file == null ? 'text' : 'media',
+          body: u.words,
+          createdAt: u.at,
+          replyTo: u.replyTo,
+          mentions: u.mentions.isEmpty ? null : u.mentions,
+          attachment: switch (u.file) {
+            null => null,
+            final f => ChatAttachment(kind: f.photo ? 'photo' : (f.type.startsWith('audio/') ? 'voice' : 'file'), name: f.name, size: f.bytes.length, type: f.type),
+          },
+        ),
+        local: true,
+        file: u.file,
+        unsent: u,
+      ),
+  ]);
 
   String get name => group?.name ?? 'Group';
   bool get isAdmin => group?.role == 'admin' && group?.left != true;
@@ -284,7 +336,7 @@ class GroupChatData extends ChangeNotifier {
           return;
         }
         if (!_fits(cur, message, hasOlder)) return;
-        messages = _merge(cur, [GroupLine(message)]);
+        _put(message);
         // An event changes who is in it, their roles or the info.
         if (message.kind == 'event') unawaited(readMembers());
         _changed();
@@ -306,6 +358,7 @@ class GroupChatData extends ChangeNotifier {
             missing = true;
           } else {
             messages = [...?messages?.where((l) => l.local)];
+            _since.drop();
             hasOlder = false;
             _olderLoaded = false;
           }
@@ -321,7 +374,9 @@ class GroupChatData extends ChangeNotifier {
       case GroupLiveReceipts(:final statuses):
         final cur = messages;
         if (cur == null) return;
-        messages = [for (final l in cur) statuses.containsKey(l.id) && l.m.mine ? GroupLine(withStatus(l.m, statuses[l.id]!), local: l.local, file: l.file) : l];
+        for (final l in cur) {
+          if (l.m.mine && !l.local) if (statuses[l.id] case final to?) _put(withStatus(l.m, to));
+        }
         _changed();
       case GroupLiveInvite():
         break;
@@ -334,7 +389,7 @@ class GroupChatData extends ChangeNotifier {
     if (e.id == null) {
       missing = true;
     } else {
-      messages = messages?.where((m) => m.id != e.id).toList();
+      _drop(e.id!);
     }
     _changed();
   }
@@ -426,16 +481,17 @@ class GroupChatData extends ChangeNotifier {
     if (missing) return;
     if (_pulling && !first) return;
     _pulling = true;
+    final turn = _since.ask();
     try {
       final out = await api.groupMessages(id: id);
-      if (_disposed) return;
+      if (_disposed || _since.late(turn)) return;
       final page = [for (final m in out.messages) GroupLine(m)];
       wallet.read([for (final m in out.messages) (m.id, m.card)]);
       final from = page.isEmpty ? null : page.first.m.createdAt;
       final kept = (messages ?? const <GroupLine>[]).where((m) => m.local || (out.more && from != null && m.m.createdAt.isBefore(from))).toList();
       if (!out.more) _olderLoaded = false;
       hasOlder = _olderLoaded ? _olderMore : out.more;
-      var all = _merge(kept, page);
+      var all = _withUnsent(_merge(kept, _since.over(page, turn, id: (l) => l.id, shown: messages ?? const [])));
       if (_early.isNotEmpty) {
         final early = [for (final m in _early) if (_fits(all, m, hasOlder)) GroupLine(m)];
         _early.clear();
@@ -484,6 +540,8 @@ class GroupChatData extends ChangeNotifier {
 
   void _fail(Object e) {
     if (_disposed) return;
+    // Opened with no connection: what could not go still shows.
+    if (e is Offline && messages == null && _unsent.lines.isNotEmpty) messages = _withUnsent(const []);
     if (e is Offline && messages != null) {
       offline = true;
     } else {
@@ -505,62 +563,52 @@ class GroupChatData extends ChangeNotifier {
 
   /// Words, or a file with its caption, answering [reply], mentioning
   /// [mentions] (member ids): shown at once with a clock, then the
-  /// server's copy; not sent, the words come back to the box.
-  Future<bool> send(String text, {PickedFile? file, GroupMessage? reply, List<String> mentions = const [], Object? preview}) async {
+  /// server's copy; one that could not go stays, to retry or delete.
+  Future<void> send(String text, {PickedFile? file, GroupMessage? reply, List<String> mentions = const [], Object? preview}) async {
     final words = text.trim();
-    if (words.isEmpty && file == null) return false;
+    if (words.isEmpty && file == null) return;
+    // A message ends typing on the server: the next key says it again.
     _typingAt = null;
-    final what = file == null ? 'text:$words' : 'file:${file.name}:${file.type}:${file.bytes.length}:$words';
-    final client = _clientFor(what);
-    final mine = GroupLine(
-      GroupMessage(
-        id: 'local-$client',
-        groupId: id,
-        mine: true,
-        sender: 'You',
-        kind: file == null ? 'text' : 'media',
-        body: words,
-        createdAt: now(),
-        replyTo: reply?.id,
-        mentions: mentions.isEmpty ? null : mentions,
-        attachment: file == null ? null : ChatAttachment(kind: file.photo ? 'photo' : (file.voice ? 'voice' : 'file'), name: file.name, size: file.bytes.length, type: file.type),
-      ),
-      local: true,
-      file: file,
-    );
-    messages = _merge(messages ?? const [], [mine]);
+    await _go(Unsent(newClientId(now(), ++_localN), words, now(), file: file, replyTo: reply?.id, mentions: mentions, preview: preview));
+  }
+
+  /// One not sent, tried again: the same message to the server.
+  Future<void> retry(Unsent u) async {
+    if (u.failed) await _go(u);
+  }
+
+  void discard(Unsent u) => _unsent.drop(u);
+
+  Future<void> _go(Unsent u) async {
+    final file = u.file;
     error = null;
-    _changed();
+    toStanding = false;
+    _unsent.going(u);
     try {
       final GroupMessage sent;
       if (file != null) {
         final j = await auth.transport.upload('$base/files', bytes: file.bytes, filename: file.name, type: file.type, fields: {
-          'client_id': client,
-          if (words.isNotEmpty) 'text': words,
-          if (reply != null) 'reply_to': reply.id,
-          if (mentions.isNotEmpty) 'mentions': mentions.join(','),
+          'client_id': u.client,
+          if (u.words.isNotEmpty) 'text': u.words,
+          'reply_to': ?u.replyTo,
+          if (u.mentions.isNotEmpty) 'mentions': u.mentions.join(','),
         });
         sent = GroupMessage.fromJson((j as Map).cast<String, dynamic>());
         unawaited(files.keep(sent.id, Uint8List.fromList(file.bytes)));
       } else {
-        sent = await api.sendGroupMessage(id: id, body: SendGroupMessageRequest(text: words, clientId: client, replyTo: reply?.id, mentions: mentions.isEmpty ? null : mentions, preview: preview));
+        sent = await api.sendGroupMessage(id: id, body: SendGroupMessageRequest(text: u.words, clientId: u.client, replyTo: u.replyTo, mentions: u.mentions.isEmpty ? null : u.mentions, preview: u.preview));
       }
-      if (_disposed) return true;
-      messages = _merge((messages ?? const []).where((m) => m != mine).toList(), [GroupLine(sent)]);
-      unawaited(_group());
+      _unsent.went(u, sent);
+      if (!_disposed) unawaited(_group());
     } on Object catch (e) {
-      if (_disposed) return false;
-      messages = messages?.where((m) => m != mine).toList();
-      _keepUnsure(e, what, client);
-      if (!_back.isClosed && words.isNotEmpty) _back.add(words);
-      error = sendFailure(e);
-      toStanding = pointsToStanding(e);
-      unawaited(_group());
-      _changed();
-      return false;
+      final why = e is ApiError && e.status == 429 && !e.body.containsKey('error') ? tooFastToRetry : sayFailure(e);
+      if (!_disposed) {
+        error = why;
+        toStanding = pointsToStanding(e);
+        unawaited(_group());
+      }
+      _unsent.failed(u, why);
     }
-    _changed();
-    return true;
   }
 
   Future<bool> _sendOne(String what, SendGroupMessageRequest Function(String client) body) async {
@@ -568,7 +616,7 @@ class GroupChatData extends ChangeNotifier {
     try {
       final sent = await api.sendGroupMessage(id: id, body: body(client));
       if (_disposed) return true;
-      messages = _merge(messages ?? const [], [GroupLine(sent)]);
+      _put(sent);
       error = null;
       _changed();
       unawaited(_group());
@@ -603,7 +651,7 @@ class GroupChatData extends ChangeNotifier {
         ask,
       );
       if (sent == null || _disposed) return true;
-      messages = _merge(messages ?? const [], [GroupLine(sent)]);
+      _put(sent);
       error = null;
       _changed();
       unawaited(_group());
@@ -633,7 +681,7 @@ class GroupChatData extends ChangeNotifier {
 
   void _replace(GroupMessage m) {
     if (_disposed) return;
-    messages = _merge(messages ?? const [], [GroupLine(m)]);
+    _put(m);
     _changed();
   }
 
@@ -667,7 +715,7 @@ class GroupChatData extends ChangeNotifier {
       if (everyone) {
         _replace(GroupMessage.fromJson({...m.toJson(), 'deleted': true, 'body': 'This message was deleted', 'reactions': null, 'my_reaction': null, 'mentions': null}));
       } else {
-        messages = messages?.where((x) => x.id != m.id).toList();
+        _drop(m.id);
         _changed();
       }
       unawaited(_group());
@@ -826,7 +874,7 @@ class GroupChatData extends ChangeNotifier {
     _groupEvents?.cancel();
     _events?.cancel();
     live?.removeListener(_changed);
-    _back.close();
+    _unsent.leave(_unsentTold);
     files.dispose();
     super.dispose();
   }
@@ -896,7 +944,6 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
     onAttach: (s) => unawaited(attachSavedFile(context, d.auth, s, (f) => _composer.currentState?.choose(f))),
   );
   final _composer = GlobalKey<ComposerState>();
-  StreamSubscription<String>? _back;
   GroupMessage? _reply;
   String? _paying;
 
@@ -920,11 +967,6 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
     if (d.messages == null) d.open();
     if (d.follow) startPolling(_poll, d.poll);
     widget.notify?.show(d.tag, this);
-    _back = d.givenBack.listen((w) {
-      if (_text.text.isNotEmpty) return;
-      _was = w;
-      _text.text = w;
-    });
     _text.addListener(_typed);
     _text.addListener(_saved.typed);
     _life = AppLifecycleListener(
@@ -964,7 +1006,6 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
   void dispose() {
     _sel.dispose();
     widget.notify?.unshow(this);
-    _back?.cancel();
     _life?.dispose();
     d.stopTyping();
     _saved.dispose();
@@ -1077,8 +1118,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
 
   Future<void> _send(String text, PickedFile? file) async {
     final reply = _reply;
-    final picked = List.of(_mentions);
-    final mentions = mentionedIn(text, picked);
+    final mentions = mentionedIn(text, _mentions);
     setState(() {
       _reply = null;
       _at = null;
@@ -1086,19 +1126,35 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
     _mentions.clear();
     final preview = file == null ? _linkPreview.choice(text) : null;
     _linkPreview.reset();
-    final sent = await d.send(text, file: file, reply: reply, mentions: mentions, preview: preview);
-    // Not sent: the words come back to the box, and their picks with them.
-    if (!sent && mounted) {
-      for (final p in picked) {
-        if (!_mentions.any((m) => m.id == p.id)) _mentions.add(p);
-      }
-    }
+    await d.send(text, file: file, reply: reply, mentions: mentions, preview: preview);
   }
 
   /// One of ours being edited (chat-previews-and-editing.md §3.2).
   EditDraft? _editing;
 
+  /// What was half typed when the edit began, and what it answered: back in
+  /// the box once the edit is saved or cancelled.
+  String _half = '';
+  GroupMessage? _halfReply;
+
+  void _endEdit() {
+    final back = _half;
+    _half = '';
+    // Put back, not typed.
+    _was = back;
+    setState(() {
+      _editing = null;
+      _reply ??= _halfReply;
+      _halfReply = null;
+    });
+    _text.value = TextEditingValue(text: back, selection: TextSelection.collapsed(offset: back.length));
+  }
+
   void _startEdit(GroupMessage m) {
+    if (_editing == null) {
+      _half = _text.text;
+      _halfReply = _reply;
+    }
     setState(() {
       _editing = EditDraft(id: m.id, text: m.body, edits: m.edits ?? 0, caption: m.attachment != null);
       _reply = null;
@@ -1108,7 +1164,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
   }
 
   Future<void> _saveEdit(EditDraft e, String words) async {
-    setState(() => _editing = null);
+    _endEdit();
     if (words == e.text.trim()) return;
     final m = d.messages?.where((x) => x.id == e.id).firstOrNull?.m;
     if (m == null) return;
@@ -1126,6 +1182,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
   /// What may be done with a message held.
   HeldActs? _actsOf(String id) {
     final x = d.messages?.where((x) => x.id == id).firstOrNull;
+    // Not sent (refused, say): its words can still be taken.
+    if (x != null && x.failed && x.m.body.isNotEmpty) return HeldActs(what: x.m.body, mine: true, words: x.m.body);
     if (x == null || x.local) return null;
     final m = x.m;
     if (m.id.startsWith('local-') || m.kind == 'event') return null;
@@ -1279,7 +1337,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
           )
         : null;
     final bubble = PeopleBubble(
-      line: PeopleLine(asPeopleMessage(m), local: x.local, file: x.file),
+      line: PeopleLine(asPeopleMessage(m), local: x.local, file: x.file, unsent: x.unsent),
       first: first,
       last: last,
       other: who,
@@ -1347,14 +1405,15 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
         ],
       );
     }
-    return Padding(
-      padding: EdgeInsets.only(top: first ? 6 : 0),
-      child: BubbleHold(
+    shown = BubbleHold(
         label: m.mine ? 'Your message' : 'Message from $who${m.mentionsMe == true ? ', mentioning you' : ''}',
-        onHold: x.local ? null : (_) => _sel.hold(m.id),
+        onHold: x.local && !x.failed ? null : (_) => _sel.hold(m.id),
         onReply: d.canSend && !x.local && m.deleted != true ? () => setState(() => _reply = m) : null,
         child: shown,
-      ),
+      );
+    return Padding(
+      padding: EdgeInsets.only(top: first ? 6 : 0),
+      child: x.failed ? NotSent(error: x.unsent!.error, onRetry: () => unawaited(d.retry(x.unsent!)), onDelete: () => d.discard(x.unsent!), child: shown) : shown,
     );
   }
 
@@ -1491,10 +1550,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
                       onCancelReply: () => setState(() => _reply = null),
                       editing: _editing,
                       onSaveEdit: _saveEdit,
-                      onCancelEdit: () {
-                        setState(() => _editing = null);
-                        _text.clear();
-                      },
+                      onCancelEdit: _endEdit,
                       onTools: _tools,
                       linkPreview: _linkPreview,
                       onSend: (t, f) => unawaited(_send(t, f)),
@@ -1545,12 +1601,18 @@ class _MentionPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final view = View.of(context);
+    final tall = MediaQuery.sizeOf(context).height - view.viewInsets.bottom / view.devicePixelRatio;
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      // No taller than the room over the keyboard has: the rest scroll.
+      constraints: BoxConstraints(maxHeight: math.max(64, tall * 0.45)),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(color: chatCardColor(context), borderRadius: BorderRadius.circular(18)),
       child: TkAppLook(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
           children: [
             for (final p in members)
               TkListRow(

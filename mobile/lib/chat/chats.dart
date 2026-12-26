@@ -23,7 +23,7 @@ import '../kit/modal.dart';
 import '../kit/motion.dart' show tkStill;
 import 'groups.dart' show askSure;
 import '../kit/open.dart' show TkInWords, TkOpen;
-import '../kit/open_money.dart' show TkCtaWords, TkQuiet, TkWrong, showTkOpenSheet;
+import '../kit/open_money.dart' show TkCtaWords, TkQuiet, TkSending, TkWrong, showTkOpenSheet;
 import '../kit/open_saved.dart' show showTkActs;
 import '../kit/open_settings.dart' show TkPickRow;
 import '../kit/sheet.dart' show TkCta, TkSheet;
@@ -363,39 +363,55 @@ class ChatsData extends ChangeNotifier {
   /// The last read found no connection: what shows is what was kept.
   bool offline = false;
 
+  int _loads = 0;
+
+  /// The newest load each part of the list was last told by.
+  final _told = <String, int>{};
+
   Future<void> load() async {
     if (disposed) return;
+    final turn = ++_loads;
     error = null;
     offline = false;
     await Future.wait([
-      _try(() async {
-        conversations = linksOn ? (await api.listLinkChats()).conversations : const [];
+      _try('conversations', turn, () async {
+        final r = linksOn ? (await api.listLinkChats()).conversations : const <LinkConversation>[];
+        return () => conversations = r;
       }),
-      _try(() async {
+      _try('links', turn, () async {
         final r = linksOn ? await api.listLinks() : null;
-        links = r?.links ?? const [];
-        sent = r?.sent ?? const [];
+        return () {
+          links = r?.links ?? const [];
+          sent = r?.sent ?? const [];
+        };
       }),
-      _try(() async {
-        chatTools = (await api.getChatTools()).chatTools;
-        final alerts = chatTools ? (await api.getChatAlerts()).alerts : const <ChatAlert>[];
-        waiting = alerts.length;
-        // ChatAlerts.tsx loadAlerts: a card new since the last read comes
-        // with the sound the owner can turn off; the first read is quiet.
-        final seen = _seenAlerts;
-        if (seen != null && soundOn && alerts.any((a) => alertNews.contains(a.kind) && !seen.contains(a.key))) unawaited(chime());
-        _seenAlerts = {for (final a in alerts) a.key};
+      _try('alerts', turn, () async {
+        final on = (await api.getChatTools()).chatTools;
+        final alerts = on ? (await api.getChatAlerts()).alerts : const <ChatAlert>[];
+        return () {
+          chatTools = on;
+          waiting = alerts.length;
+          // ChatAlerts.tsx loadAlerts: a card new since the last read comes
+          // with the sound the owner can turn off; the first read is quiet.
+          final seen = _seenAlerts;
+          if (seen != null && soundOn && alerts.any((a) => alertNews.contains(a.kind) && !seen.contains(a.key))) unawaited(chime());
+          _seenAlerts = {for (final a in alerts) a.key};
+        };
       }),
-      _try(() async {
+      _try('archived', turn, () async {
         final archived = customersOn ? (await api.listCustomerChats(archived: '1')).chats : const <CustomerChat>[];
-        archivedCustomers = archived.length;
-        archivedCustomerChats = archived;
+        return () {
+          archivedCustomers = archived.length;
+          archivedCustomerChats = archived;
+        };
       }),
-      _try(() async {
-        customers = customersOn ? (await api.listCustomerChats()).chats : const [];
+      _try('customers', turn, () async {
+        final r = customersOn ? (await api.listCustomerChats()).chats : const <CustomerChat>[];
+        return () => customers = r;
       }),
-      _try(() async {
-        linkSettings = manage ? await api.getLinkSettings() : null;
+      _try('settings', turn, () async {
+        final r = manage ? await api.getLinkSettings() : null;
+        return () => linkSettings = r;
       }),
     ]);
     if (disposed) return;
@@ -416,12 +432,20 @@ class ChatsData extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _try(Future<void> Function() f) async {
+  /// One part of the list read, then put in place; not when a load asked
+  /// after it has answered already (its answer is the older of the two).
+  Future<void> _try(String part, int turn, Future<void Function()> Function() read) async {
+    bool late() => (_told[part] ?? 0) > turn;
     try {
-      await f();
+      final put = await read();
+      if (late()) return;
+      _told[part] = turn;
+      put();
     } on ApiError catch (e) {
+      if (late()) return;
       error ??= e.message;
     } on Offline {
+      if (late()) return;
       offline = true;
       error ??= 'You’re offline. Your chats show when you’re back online.';
     }
@@ -607,10 +631,12 @@ class _ChatsScreenState extends State<_Chats> {
     _was = _q.text;
     setState(() {});
     _searchSoon?.cancel();
+    // What went wrong, and what was found, was for the words before.
+    _searchError = null;
+    _foundMessages = const [];
     final q = _query;
     if (q.length < 2) {
       _found = null;
-      _foundMessages = const [];
       _foundCustomers = null;
       return;
     }
@@ -2016,27 +2042,13 @@ class _RequestForm extends StatefulWidget {
   State<_RequestForm> createState() => _RequestFormState();
 }
 
-class _RequestFormState extends State<_RequestForm> {
+class _RequestFormState extends State<_RequestForm> with TkSending {
   String _role = 'supplier';
-  bool _busy = false;
-  String? _error;
-
-  Future<void> _send() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await widget.data.auth.transport.send('POST', '/v1/links', body: {...widget.to, 'role': _role});
-      if (mounted) Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      setState(() => _error = e.message);
-    } on Offline {
-      setState(() => _error = 'You’re offline. Try again when you’re back online.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  /// Put away while it is asked, whoever opened it still says what came of it.
+  Future<void> _send() => sending(() async {
+    await widget.data.auth.transport.send('POST', '/v1/links', body: {...widget.to, 'role': _role});
+    return true;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2049,11 +2061,11 @@ class _RequestFormState extends State<_RequestForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_error case final e?) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(e)),
+          if (error case final e?) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(e)),
           TkCtaWords(
-            cta: TkCta(label: _busy ? 'Sending…' : 'Send request', onTap: _busy ? null : _send),
+            cta: TkCta(label: busy ? 'Sending…' : 'Send request', onTap: busy ? null : _send),
             label: 'Not now',
-            onTap: _busy ? null : () => Navigator.of(context).pop(false),
+            onTap: busy ? null : () => Navigator.of(context).pop(false),
           ),
         ],
       ),

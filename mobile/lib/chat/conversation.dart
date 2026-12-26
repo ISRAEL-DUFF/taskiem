@@ -66,6 +66,7 @@ import 'trade_orders_page.dart' show openTradeOrder;
 import 'tools.dart';
 import 'tools_panel.dart';
 import 'thread.dart';
+import 'unsent.dart' show NotSent, NotSentMark;
 import 'live.dart';
 import 'menu.dart';
 import 'ref_card.dart';
@@ -547,7 +548,7 @@ class ConversationData extends ChangeNotifier {
       hasOlder = out.messages.length >= _page;
       final unseen = out.messages.where((m) => !m.mine && m.readAt == null).toList();
       unread = unseen.isEmpty ? null : (id: unseen.first.id, count: unseen.length);
-      messages = out.messages;
+      messages = out.messages.where((m) => !_gone.contains(m.id)).toList();
       offline = false;
       _moments();
       _keep();
@@ -607,6 +608,7 @@ class ConversationData extends ChangeNotifier {
         _readSoon = Timer(const Duration(milliseconds: 400), () => _markRead([m]));
       }
     } else if (e is LiveGone && e.link == conv.link) {
+      _gone.add(e.id);
       messages = messages?.where((x) => x.id != e.id).toList();
       chats.local?.dropMessage(conv.link, e.id);
       _changed();
@@ -625,6 +627,9 @@ class ConversationData extends ChangeNotifier {
   /// What is newer than the newest we have; read while seen.
   Future<void> pull() async {
     if (detached) return;
+    // The first read did not come: asked again, so the unread mark, what is
+    // older and the words waiting to go come with it.
+    if (messages == null) return openNewest();
     final last = messages?.isNotEmpty == true ? messages!.last.createdAt : null;
     final List<LinkMessage> got;
     final bool? typingNow;
@@ -692,9 +697,14 @@ class ConversationData extends ChangeNotifier {
     _changed();
   }
 
+  /// Deleted for us while the chat is open: a page asked for before that
+  /// does not bring them back.
+  final _gone = <String>{};
+
   void _merge(List<LinkMessage> add) {
     final byId = {for (final m in messages ?? const <LinkMessage>[]) m.id: m};
     for (final m in add) {
+      if (_gone.contains(m.id)) continue;
       byId[m.id] = m;
     }
     messages = byId.values.toList()..sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -936,6 +946,7 @@ class ConversationData extends ChangeNotifier {
   Future<bool> hide(LinkMessage m) async {
     try {
       await api.hideLinkMessage(link: conv.link, id: m.id);
+      _gone.add(m.id);
       messages = messages?.where((x) => x.id != m.id).toList();
       chats.local?.dropMessage(conv.link, m.id);
       _changed();
@@ -1295,8 +1306,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   /// A receipt's or a credit note's card (invoices-and-money-log.md §6.7):
   /// drawn whole, any of them, not only the newest; [voided] when its
-  /// newest card says so.
-  Widget? _docCard(LinkDocCard card, bool mine, Widget time, {bool voided = false}) {
+  /// newest card says so ([now] as that card tells it, why too).
+  Widget? _docCard(LinkDocCard card, bool mine, Widget time, {bool voided = false, ReceiptCard? now}) {
     final chats = widget.data.chats;
     final name = widget.data.conv.name;
     final r = card.receipt;
@@ -1312,7 +1323,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
         receipt: r,
         voided: voided ? true : null,
         who: mine ? '$name paid you · Taskiem sent this for you' : 'You paid $name',
-        onView: () => openReceiptPage(context, chats.auth, r, business: business, from: from, pdfPath: pdf),
+        onView: () => openReceiptPage(context, chats.auth, voided && !r.voided ? ReceiptCard.fromJson({...(now ?? r).toJson(), 'voided': true}) : r, business: business, from: from, pdfPath: pdf),
         onPdf: () => openDocPdf(context, chats.auth, pdf, r.number, from: business),
       );
     }
@@ -2103,7 +2114,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             time: clock(m.m.createdAt),
           );
         }
-        final doc = card == null ? null : (Widget time) => _docCard(card, m.m.mine, time, voided: current['${card.doc}:${card.reference}']?.event == 'voided');
+        final doc = card == null ? null : (Widget time) => _docCard(card, m.m.mine, time, voided: current['${card.doc}:${card.reference}']?.event == 'voided', now: current['${card.doc}:${card.reference}']?.receipt);
         final billId = card == null ? '' : card.id ?? card.reference;
         // A bill's own card reads its bill (its buttons, its state), even
         // while a transfer card is newer.
@@ -2386,13 +2397,7 @@ class _Bubble extends StatelessWidget {
         ],
         if (failed) ...[
           const SizedBox(width: 4),
-          Semantics(
-            label: 'Not sent',
-            child: Text(
-              '!',
-              style: tkText(size: 11, weight: 700, lineHeight: 16 / 11, color: t.danger),
-            ),
-          ),
+          const NotSentMark(),
         ],
         if (mine && msg.kind != 'card' && out == null) ...[
           const SizedBox(width: 4),
@@ -2653,48 +2658,7 @@ class _Bubble extends StatelessWidget {
         ],
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        placed,
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Semantics(
-            liveRegion: true,
-            label: 'Not sent. ${out?.error ?? ''}',
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Semantics(
-                  button: true,
-                  label: 'Retry',
-                  child: TkPress(
-                    onTap: onRetry,
-                    child: SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: Center(child: TkIcon('retry', size: 16, color: t.danger)),
-                    ),
-                  ),
-                ),
-                Semantics(
-                  button: true,
-                  label: 'Delete',
-                  child: TkPress(
-                    onTap: onDiscard,
-                    child: SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: Center(child: TkIcon('trash', size: 16, color: t.danger)),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
+    return NotSent(error: out?.error ?? '', onRetry: onRetry, onDelete: onDiscard, child: placed);
   }
 }
 

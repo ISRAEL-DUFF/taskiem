@@ -43,7 +43,7 @@ import 'package:taskiem/theme/theme.dart';
 import 'looks.dart';
 import 'passkey_test.dart' show FakePasskeys;
 import 'saved_stub.dart' show savedThing;
-import 'support.dart' show loadFonts, typePin;
+import 'support.dart' show heldActions, loadFonts, typePin;
 
 /// A stand-in server: answers by "METHOD /path", every request kept.
 class Api {
@@ -350,7 +350,7 @@ void main() {
     await drain(t);
   });
 
-  testWidgets('sending: a client id and the reply; held by the checks, the words come back and the server says why', (t) async {
+  testWidgets('sending: a client id and the reply; held by the checks, it stays not sent and the server says why', (t) async {
     phone(t);
     final api = adaChat();
     var hold = false;
@@ -373,7 +373,13 @@ void main() {
     await d.send('Send me your code');
     await settle(t);
     expect(find.text('This message was not sent: it looks like a scam.'), findsOneWidget);
-    expect((t.widget(find.byType(EditableText).last) as EditableText).controller.text, 'Send me your code', reason: 'the words come back to the box');
+    expect(find.text('Send me your code'), findsOneWidget, reason: 'the words stay in the chat');
+    expect(find.bySemanticsLabel(RegExp('^Not sent. This message was not sent: it looks like a scam.')), findsOneWidget);
+    // Its words can be taken, to put right.
+    await t.longPress(find.text('Send me your code'));
+    await settle(t);
+    expect(heldActions(t), contains('Copy'));
+    expect(heldActions(t), isNot(contains('Edit')));
     await drain(t);
   });
 
@@ -974,6 +980,23 @@ void main() {
     // No PIN to give: the server's own words.
     await press(t, find.text('Remove it'));
     expect(find.text('Set a PIN, or add a passkey under Account, first: the change to your bank account needs one.'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('another number written over the saved account: the bank’s name for the old one is not said of it', (t) async {
+    phone(t);
+    final api = adaChat();
+    api.routes['GET /v1/me/wallet/banks'] = (_) => {'banks': [{'code': '058', 'name': 'GTBank'}]};
+    api.routes['GET /v1/me/payout-account'] = (_) => {
+      'account': {'bank': 'GTBank', 'bank_code': '058', 'account_number': '0123456789', 'account_name': 'TOLU ADE'}, 'checked': true, 'words': 'The bank named this account.',
+    };
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayoutAccountPage(auth: api.auth())));
+    await settle(t);
+    expect(find.text('TOLU ADE'), findsOneWidget);
+    await typeIn(t, find.bySemanticsLabel('Account number'), '8031230000');
+    expect(find.text('TOLU ADE'), findsNothing);
+    await typeIn(t, find.bySemanticsLabel('Account number'), '0123456789');
+    expect(find.text('TOLU ADE'), findsOneWidget);
     await drain(t);
   });
 

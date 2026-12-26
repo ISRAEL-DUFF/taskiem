@@ -63,6 +63,7 @@ import 'people_search.dart';
 import 'people_standing.dart';
 import 'saved_card.dart';
 import 'thread.dart';
+import 'unsent.dart';
 import 'words.dart';
 import 'pick_problem.dart';
 import 'save_as.dart' show photoAccountItems, saveFromWords, saveNamed;
@@ -89,10 +90,14 @@ const deleteForEveryoneWithin = Duration(hours: 24);
 /// A message of the chat; one of yours on its way is [local], with its
 /// file.
 class PeopleLine {
-  PeopleLine(this.m, {this.local = false, this.file});
+  PeopleLine(this.m, {this.local = false, this.file, this.unsent});
   final PeopleMessage m;
   final bool local;
   final PickedFile? file;
+
+  /// One of yours not sent yet: [failed] when it could not go.
+  final Unsent? unsent;
+  bool get failed => unsent?.failed == true;
   String get id => m.id;
 }
 
@@ -205,8 +210,51 @@ class PeopleChatData extends ChangeNotifier {
 
   late final ChatFiles files = ChatFiles(auth.transport, pathOf: (m) => '$base/files/${Uri.encodeComponent(m.id)}');
 
-  final _back = StreamController<String>.broadcast();
-  Stream<String> get givenBack => _back.stream;
+  /// What was written here and has not gone, and what changed here while a
+  /// page was being read (unsent.dart).
+  late final UnsentList _unsent = UnsentList.of(auth, 'people:$id')..follow(_unsentTold);
+  final _since = SinceAsked<PeopleLine>();
+
+  /// [m] as it is now, in the thread; or out of it.
+  void _put(PeopleMessage m) {
+    final line = PeopleLine(m);
+    _since.put(m.id, line);
+    messages = _merge(messages ?? const [], [line]);
+  }
+
+  void _drop(String gone) {
+    _since.put(gone, null);
+    messages = messages?.where((m) => m.id != gone).toList();
+  }
+
+  void _unsentTold(Object? sent) {
+    if (_disposed) return;
+    if (sent is PeopleMessage) _put(sent);
+    messages = _withUnsent(messages ?? const []);
+    _changed();
+  }
+
+  /// [list] with the messages not sent yet, as they stand now.
+  List<PeopleLine> _withUnsent(List<PeopleLine> list) => _merge([for (final l in list) if (l.unsent == null) l], [
+    for (final u in _unsent.lines)
+      PeopleLine(
+        PeopleMessage(
+          id: u.id,
+          mine: true,
+          kind: u.file == null ? 'text' : 'media',
+          body: u.words,
+          createdAt: u.at,
+          replyTo: u.replyTo,
+          attachment: switch (u.file) {
+            null => null,
+            final f => ChatAttachment(kind: f.photo ? 'photo' : (f.type.startsWith('audio/') ? 'voice' : 'file'), name: f.name, size: f.bytes.length, type: f.type),
+          },
+        ),
+        local: true,
+        file: u.file,
+        unsent: u,
+      ),
+  ]);
 
   String get name => chat?.name ?? 'Chat';
 
@@ -287,7 +335,7 @@ class PeopleChatData extends ChangeNotifier {
           return;
         }
         if (!_fits(cur, message, hasOlder)) return;
-        messages = _merge(cur, [PeopleLine(message)]);
+        _put(message);
         _changed();
         // A share card the live connection told of carries no "Pay from
         // my wallet": the messages read again say.
@@ -309,7 +357,7 @@ class PeopleChatData extends ChangeNotifier {
         if (gone == null) {
           missing = true;
         } else {
-          messages = messages?.where((m) => m.id != gone).toList();
+          _drop(gone);
         }
         _changed();
     }
@@ -389,9 +437,10 @@ class PeopleChatData extends ChangeNotifier {
     if (missing) return;
     if (_pulling && !first) return;
     _pulling = true;
+    final turn = _since.ask();
     try {
       final out = await api.peopleMessages(id: id);
-      if (_disposed) return;
+      if (_disposed || _since.late(turn)) return;
       final page = [for (final m in out.messages) PeopleLine(m)];
       wallet.read([for (final m in out.messages) (m.id, m.card)]);
       // Older messages read before stay while the server has more before
@@ -400,7 +449,7 @@ class PeopleChatData extends ChangeNotifier {
       final kept = (messages ?? const <PeopleLine>[]).where((m) => m.local || (out.more && from != null && m.m.createdAt.isBefore(from))).toList();
       if (!out.more) _olderLoaded = false;
       hasOlder = _olderLoaded ? _olderMore : out.more;
-      var all = _merge(kept, page);
+      var all = _withUnsent(_merge(kept, _since.over(page, turn, id: (l) => l.id, shown: messages ?? const [])));
       if (_early.isNotEmpty) {
         final early = [for (final m in _early) if (_fits(all, m, hasOlder)) PeopleLine(m)];
         _early.clear();
@@ -451,6 +500,8 @@ class PeopleChatData extends ChangeNotifier {
 
   void _fail(Object e) {
     if (_disposed) return;
+    // Opened with no connection: what could not go still shows.
+    if (e is Offline && messages == null && _unsent.lines.isNotEmpty) messages = _withUnsent(const []);
     if (e is Offline && messages != null) {
       offline = true;
     } else {
@@ -460,57 +511,52 @@ class PeopleChatData extends ChangeNotifier {
   }
 
   /// Words, or a file with its caption, answering [reply] when given:
-  /// shown at once with a clock, then the server's copy; not sent, the
-  /// words come back to the box and the reason is said.
+  /// shown at once with a clock, then the server's copy; one that could
+  /// not go stays, to retry or delete, and the reason is said.
   Future<void> send(String text, {PickedFile? file, PeopleMessage? reply, Object? preview}) async {
     final words = text.trim();
     if (words.isEmpty && file == null) return;
     // A message ends typing on the server: the next key says it again.
     _typingAt = null;
-    final what = file == null ? 'text:$words' : 'file:${file.name}:${file.type}:${file.bytes.length}:${_sum(file.bytes)}:$words';
-    final client = _clientFor(what);
-    final mine = PeopleLine(
-      PeopleMessage(
-        id: 'local-$client',
-        mine: true,
-        kind: file == null ? 'text' : 'media',
-        body: words,
-        createdAt: now(),
-        replyTo: reply?.id,
-        attachment: file == null ? null : ChatAttachment(kind: file.photo ? 'photo' : (file.type.startsWith('audio/') ? 'voice' : 'file'), name: file.name, size: file.bytes.length, type: file.type),
-      ),
-      local: true,
-      file: file,
-    );
-    messages = _merge(messages ?? const [], [mine]);
+    await _go(Unsent(newClientId(now(), ++_localN), words, now(), file: file, replyTo: reply?.id, preview: preview));
+  }
+
+  /// One not sent, tried again: the same message to the server.
+  Future<void> retry(Unsent u) async {
+    if (u.failed) await _go(u);
+  }
+
+  void discard(Unsent u) => _unsent.drop(u);
+
+  Future<void> _go(Unsent u) async {
+    final file = u.file;
     error = null;
-    _changed();
+    toStanding = false;
+    _unsent.going(u);
     try {
       final PeopleMessage sent;
       if (file != null) {
         final j = await auth.transport.upload('$base/files', bytes: file.bytes, filename: file.name, type: file.type, fields: {
-          'client_id': client,
-          if (words.isNotEmpty) 'text': words,
-          if (reply != null) 'reply_to': reply.id,
+          'client_id': u.client,
+          if (u.words.isNotEmpty) 'text': u.words,
+          'reply_to': ?u.replyTo,
         });
         sent = PeopleMessage.fromJson((j as Map).cast<String, dynamic>());
         unawaited(files.keep(sent.id, Uint8List.fromList(file.bytes)));
       } else {
-        sent = await api.sendPeopleMessage(id: id, body: SendPeopleMessageRequest(text: words, clientId: client, replyTo: reply?.id, preview: preview));
+        sent = await api.sendPeopleMessage(id: id, body: SendPeopleMessageRequest(text: u.words, clientId: u.client, replyTo: u.replyTo, preview: u.preview));
       }
-      if (_disposed) return;
-      messages = _merge((messages ?? const []).where((m) => m != mine).toList(), [PeopleLine(sent)]);
-      unawaited(_chat());
+      _unsent.went(u, sent);
+      if (!_disposed) unawaited(_chat());
     } on Object catch (e) {
-      if (_disposed) return;
-      messages = messages?.where((m) => m != mine).toList();
-      _keepUnsure(e, what, client);
-      if (!_back.isClosed && words.isNotEmpty) _back.add(words);
-      error = sendFailure(e);
-      toStanding = pointsToStanding(e);
-      unawaited(_chat());
+      final why = e is ApiError && e.status == 429 && !e.body.containsKey('error') ? tooFastToRetry : sayFailure(e);
+      if (!_disposed) {
+        error = why;
+        toStanding = pointsToStanding(e);
+        unawaited(_chat());
+      }
+      _unsent.failed(u, why);
     }
-    _changed();
   }
 
   /// The client id for [what]: the one it went with when it was sent last
@@ -529,14 +575,6 @@ class PeopleChatData extends ChangeNotifier {
     if (e is! ApiError || e.status >= 500) _unsure = (what: what, client: client);
   }
 
-  static int _sum(List<int> bytes) {
-    var h = 17;
-    for (var i = 0; i < bytes.length; i += 1 + bytes.length ~/ 4096) {
-      h = (h * 31 + bytes[i]) & 0x3fffffff;
-    }
-    return h;
-  }
-
   /// A place (where the phone is, with a name if given).
   Future<bool> sendPlace(PeopleLocation place) async {
     final what = 'place:${place.lat},${place.lng}:${place.label ?? ''}';
@@ -544,7 +582,7 @@ class PeopleChatData extends ChangeNotifier {
     try {
       final sent = await api.sendPeopleMessage(id: id, body: SendPeopleMessageRequest(location: place, clientId: client));
       if (_disposed) return true;
-      messages = _merge(messages ?? const [], [PeopleLine(sent)]);
+      _put(sent);
       error = null;
       _changed();
       unawaited(_chat());
@@ -570,7 +608,7 @@ class PeopleChatData extends ChangeNotifier {
         ask,
       );
       if (sent == null || _disposed) return true;
-      messages = _merge(messages ?? const [], [PeopleLine(sent)]);
+      _put(sent);
       error = null;
       _changed();
       unawaited(_chat());
@@ -591,7 +629,7 @@ class PeopleChatData extends ChangeNotifier {
     try {
       final sent = await api.sendPeopleMessage(id: id, body: SendPeopleMessageRequest(card: card, clientId: client));
       if (_disposed) return true;
-      messages = _merge(messages ?? const [], [PeopleLine(sent)]);
+      _put(sent);
       error = null;
       _changed();
       unawaited(_chat());
@@ -621,7 +659,7 @@ class PeopleChatData extends ChangeNotifier {
 
   void _replace(PeopleMessage m) {
     if (_disposed) return;
-    messages = _merge(messages ?? const [], [PeopleLine(m)]);
+    _put(m);
     _changed();
   }
 
@@ -655,7 +693,7 @@ class PeopleChatData extends ChangeNotifier {
       if (everyone) {
         _replace(PeopleMessage(id: m.id, mine: m.mine, kind: m.kind, body: '', createdAt: m.createdAt, deleted: true, status: m.status, readAt: m.readAt));
       } else {
-        messages = messages?.where((x) => x.id != m.id).toList();
+        _drop(m.id);
         _changed();
       }
       unawaited(_chat());
@@ -770,7 +808,7 @@ class PeopleChatData extends ChangeNotifier {
     _readSoon?.cancel();
     _events?.cancel();
     live?.removeListener(_liveChanged);
-    _back.close();
+    _unsent.leave(_unsentTold);
     files.dispose();
     super.dispose();
   }
@@ -831,11 +869,14 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
     onAttach: (s) => unawaited(attachSavedFile(context, d.auth, s, (f) => _composer.currentState?.choose(f))),
   );
   final _composer = GlobalKey<ComposerState>();
-  StreamSubscription<String>? _back;
   PeopleMessage? _reply;
   String? _paying;
 
   PeopleChatData get d => widget.data;
+
+  /// One of yours that did not go, with Retry and Delete under it.
+  Widget _unsentUnder(PeopleLine x, Widget bubble) =>
+      x.failed ? NotSent(error: x.unsent!.error, onRetry: () => unawaited(d.retry(x.unsent!)), onDelete: () => d.discard(x.unsent!), child: bubble) : bubble;
 
   /// The app in front and this chat on top: only then is it read again,
   /// and only then are messages marked read.
@@ -848,12 +889,6 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
     if (d.messages == null) d.open();
     if (d.follow) startPolling(_poll, d.poll);
     widget.notify?.show(d.tag, this);
-    _back = d.givenBack.listen((w) {
-      if (_text.text.isNotEmpty) return;
-      // Words given back after a failed send are not typing.
-      _was = w;
-      _text.text = w;
-    });
     _text.addListener(_typed);
     _text.addListener(_saved.typed);
     // Put away with words in the box: they no longer see "typing…".
@@ -879,7 +914,6 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
   void dispose() {
     _sel.dispose();
     widget.notify?.unshow(this);
-    _back?.cancel();
     _life?.dispose();
     _saved.dispose();
     // Closed with words in the box: they no longer see "typing…".
@@ -1086,7 +1120,29 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
   /// One of ours being edited (chat-previews-and-editing.md §3.2).
   EditDraft? _editing;
 
+  /// What was half typed when the edit began, and what it answered: back in
+  /// the box once the edit is saved or cancelled.
+  String _half = '';
+  PeopleMessage? _halfReply;
+
+  void _endEdit() {
+    final back = _half;
+    _half = '';
+    // Put back, not typed.
+    _was = back;
+    setState(() {
+      _editing = null;
+      _reply ??= _halfReply;
+      _halfReply = null;
+    });
+    _text.value = TextEditingValue(text: back, selection: TextSelection.collapsed(offset: back.length));
+  }
+
   void _startEdit(PeopleMessage m) {
+    if (_editing == null) {
+      _half = _text.text;
+      _halfReply = _reply;
+    }
     setState(() {
       _editing = EditDraft(id: m.id, text: m.body, edits: m.edits ?? 0, caption: m.attachment != null);
       _reply = null;
@@ -1096,7 +1152,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
   }
 
   Future<void> _saveEdit(EditDraft e, String words) async {
-    setState(() => _editing = null);
+    _endEdit();
     if (words == e.text.trim()) return;
     final m = d.messages?.where((x) => x.id == e.id).firstOrNull?.m;
     if (m == null) return;
@@ -1114,6 +1170,8 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
   /// What may be done with a message held.
   HeldActs? _actsOf(String id) {
     final x = d.messages?.where((x) => x.id == id).firstOrNull;
+    // Not sent (refused, say): its words can still be taken.
+    if (x != null && x.failed && x.m.body.isNotEmpty) return HeldActs(what: x.m.body, mine: true, words: x.m.body);
     if (x == null || x.local || id.startsWith('local-')) return null;
     final m = x.m;
     final c = d.chat;
@@ -1284,9 +1342,9 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                               final quoted = m.replyTo == null ? null : byId[m.replyTo];
                               return Padding(
                                 padding: EdgeInsets.only(top: first ? 6 : 0),
-                                child: BubbleHold(
+                                child: _unsentUnder(x, BubbleHold(
                                   label: m.mine ? 'Your message' : 'Message from $name',
-                                  onHold: x.local ? null : (_) => _sel.hold(m.id),
+                                  onHold: x.local && !x.failed ? null : (_) => _sel.hold(m.id),
                                   onReply: canSend && !x.local && m.deleted != true ? () => setState(() => _reply = m) : null,
                                   child: PeopleBubble(
                                     line: x,
@@ -1310,7 +1368,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                                     onWallet: canSend && d.wallet.offered(m.id, m.card) ? () => _payShare(m) : null,
                                     onReact: canSend && m.deleted != true ? (e) => d.react(m, e) : null,
                                   ),
-                                ),
+                                )),
                               );
                             },
                           )),
@@ -1344,10 +1402,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                       onCancelReply: () => setState(() => _reply = null),
                       editing: _editing,
                       onSaveEdit: _saveEdit,
-                      onCancelEdit: () {
-                        setState(() => _editing = null);
-                        _text.clear();
-                      },
+                      onCancelEdit: _endEdit,
                       onTools: _tools,
                       linkPreview: _linkPreview,
                       onSend: (text, file) {
@@ -1462,7 +1517,7 @@ class PeopleBubble extends StatelessWidget {
         if (m.starred == true) ...[Semantics(label: 'Starred', child: TkIcon('star', size: 12, stroke: 2, color: meta)), const SizedBox(width: 3)],
         ...editedMark(deleted ? null : m.editedAt, meta),
         Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
-        if (mine) ...[const SizedBox(width: 4), PeopleTicks(sending: line.local, status: m.status, readTicks: readTicks, meta: meta)],
+        if (mine) ...[const SizedBox(width: 4), line.failed ? const NotSentMark() : PeopleTicks(sending: line.local, status: m.status, readTicks: readTicks, meta: meta)],
       ],
     );
     final forwarded = m.forwarded == true && !deleted
