@@ -21,7 +21,7 @@ type PickupPlace struct {
 }
 
 // PickupPlaces reads where a published storefront's orders are collected:
-// its pickup points, main first, or its main place (01830).
+// its pickup points, main first, or its main place (01840).
 type PickupPlaces func(ctx context.Context, storefront uuid.UUID) ([]PickupPlace, error)
 
 // DBPickupPlaces reads them with taskiem_public_pickup_places.

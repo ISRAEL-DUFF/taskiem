@@ -422,7 +422,7 @@ staff confirming, or making the order from the customer's words, choose
 the shop (`pickup_place_id`).
 
 **Pick up from** (24 December 2026, the founder's drawing; migration
-01830, `api/pickup_from.go`): a customer who chooses pickup always knows
+01840, `api/pickup_from.go`): a customer who chooses pickup always knows
 where to go. Orders are collected from the pickup places or, with none,
 the main place, which customers read by the business's name while it is
 the only one or still called Main; with no address (or hours) of its own,

@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
+import '../chat/attachments.dart' show handOffFile;
 import '../chat/groups.dart' show askSure, pickAction;
 import '../chat/sell_sheet.dart' show showHandoverSheet;
 import '../chat/taskiem.dart' show appPageOf, openAppPage;
@@ -144,6 +145,7 @@ class VoiceCommandPage extends StatefulWidget {
 class _VoiceCommandPageState extends State<VoiceCommandPage> {
   late VoiceCommand _c = widget.command;
   bool _busy = false;
+  bool _sharing = false;
 
   // The notes an answer came from, and what was made from a note
   // (docs/spec/voice.md §25.2).
@@ -418,6 +420,25 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
 
   Future<void> _about(VoiceLink l) => tkPush<void>(context, VoiceAboutPage(auth: widget.auth, link: l, onOpenPath: widget.onOpenPath, now: widget.now));
 
+  /// The phone's share sheet with the recording in it, to send or keep
+  /// (§14): for whoever may play it.
+  Future<void> _shareRecording() async {
+    if (_sharing) return;
+    _sharing = true;
+    // Where an iPad's share sheet points from.
+    final box = context.findRenderObject() as RenderBox?;
+    final from = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    try {
+      final bytes = Uint8List.fromList(await widget.auth.transport.bytes('$voiceApi/${_c.id}/recording'));
+      final type = voiceFileType(bytes);
+      await handOffFile(bytes, voiceFileName(_c.saidAt, type), type, from);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      _sharing = false;
+    }
+  }
+
   Future<void> _deleteRecording() async {
     if (!await askSure(context, title: 'Delete the recording?', body: 'Its words stay, and what it recorded.', ok: 'Delete', danger: true)) return;
     try {
@@ -644,7 +665,12 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       title: 'Reminder',
       backLabel: 'Back to voice',
       description: 'A reminder you said by voice, held for Send as every message is. Nothing goes until you send it.',
-      menu: [if (c.hasRecording) ('Delete the recording', () => unawaited(_deleteRecording()))],
+      menu: [
+        if (c.hasRecording) ...[
+          (_shareWords, () => unawaited(_shareRecording())),
+          ('Delete the recording', () => unawaited(_deleteRecording())),
+        ],
+      ],
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -908,15 +934,50 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                 ),
             ],
           ),
-        if (sorts && c.hasRecording)
+        if (c.hasRecording)
           TkSection(
             inset: 56,
-            children: [TkListRow(title: 'Delete the recording', sub: 'Its words stay', icon: 'b-trash', chevron: false, onTap: _deleteRecording)],
+            children: [
+              TkListRow(
+                title: _shareWords,
+                sub: c.parts > 1 ? 'All ${c.parts} things said in it' : 'Send it, or keep it on this phone',
+                icon: 'b-share',
+                chevron: false,
+                onTap: () => unawaited(_shareRecording()),
+              ),
+              if (sorts) TkListRow(title: 'Delete the recording', sub: 'Its words stay', icon: 'b-trash', chevron: false, onTap: _deleteRecording),
+            ],
           ),
       ],
     ),
     );
   }
+}
+
+const _shareWords = 'Save or share the recording';
+
+/// What a recording is, by its first bytes: a browser records webm (or
+/// ogg), the app m4a.
+String voiceFileType(List<int> b) {
+  bool at(int i, String s) => b.length >= i + s.length && String.fromCharCodes(b.sublist(i, i + s.length)) == s;
+  if (b.length >= 4 && b[0] == 0x1a && b[1] == 0x45 && b[2] == 0xdf && b[3] == 0xa3) return 'audio/webm';
+  if (at(0, 'OggS')) return 'audio/ogg';
+  if (at(0, 'RIFF')) return 'audio/wav';
+  if (at(0, 'ID3')) return 'audio/mpeg';
+  return 'audio/mp4';
+}
+
+/// Its file's name: when it was said, and the ending its type plays by.
+String voiceFileName(DateTime said, String type) {
+  String two(int n) => '$n'.padLeft(2, '0');
+  final end = switch (type) {
+    'audio/webm' => 'webm',
+    'audio/ogg' => 'ogg',
+    'audio/wav' => 'wav',
+    'audio/mpeg' => 'mp3',
+    _ => 'm4a',
+  };
+  return 'voice-${said.year}-${two(said.month)}-${two(said.day)}-${two(said.hour)}${two(said.minute)}.$end';
 }
 
 /// One of the things in a voice note, as its row: what it came to, or

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { addDays, dayLabel, lagosDay } from "../src/lib/bookings";
 import { axe, describe } from "./a11y";
-import { dayLabel } from "../src/lib/bookings";
 
 // axe is injected into the page, which the Content Security Policy would refuse.
 test.use({ bypassCSP: true });
@@ -258,12 +258,11 @@ test("an owner sets booking hours and the booking form", async ({ page }) => {
   await hours.getByLabel("Saturday bookings until").fill("08:00");
   await expect(page.getByText("Booking hours on Saturday must end after they start, the same day.")).toBeVisible();
   await hours.getByLabel("Saturday bookings until").fill("15:00");
-  // A day still to come, whenever this runs, as the page says it.
-  const off = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
-  const offWords = dayLabel(off);
+  // A day still to come, whenever this runs: a past one is folded away.
+  const off = addDays(lagosDay(Date.now()), 30);
   await hours.getByLabel("Add a day off").fill(off);
   await hours.getByRole("button", { name: "Add day off" }).click();
-  await expect(hours.getByText(offWords)).toBeVisible();
+  await expect(hours.getByText(dayLabel(off))).toBeVisible();
 
   const rules = page.getByRole("region", { name: "Booking rules" });
   await rules.getByLabel("How far ahead (days)").fill("60");
@@ -281,7 +280,7 @@ test("an owner sets booking hours and the booking form", async ({ page }) => {
   await expect(hours.getByRole("switch", { name: /Same as opening hours/ })).not.toBeChecked();
   await expect(hours.getByLabel("Monday bookings from (period 2)")).toHaveValue("14:00");
   await expect(hours.getByLabel("Saturday bookings until")).toHaveValue("15:00");
-  await expect(hours.getByText(offWords)).toBeVisible();
+  await expect(hours.getByText(dayLabel(off))).toBeVisible();
   await expect(rules.getByLabel("How far ahead (days)")).toHaveValue("60");
   await expect(rules.getByLabel("How soon, amount")).toHaveValue("1");
   await expect(rules.getByRole("switch", { name: /Confirm bookings automatically/ })).toBeChecked();
