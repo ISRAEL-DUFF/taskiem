@@ -366,8 +366,14 @@ class SomeonePaidSheet extends StatefulWidget {
 }
 
 /// One payment, one key, until it is recorded: a sheet put away as it was
-/// recording and opened again sends the same payment, never a second.
-final _paidKeys = <String, String>{};
+/// recording and opened again sends the same payment, never a second. After
+/// a quarter of an hour the same again is another payment.
+final _paidKeys = <String, ({String key, DateTime at})>{};
+
+String _paidKey(String sig) {
+  _paidKeys.removeWhere((_, k) => DateTime.now().difference(k.at) > const Duration(minutes: 15));
+  return (_paidKeys[sig] ??= (key: 'paid-${uuid4()}', at: DateTime.now())).key;
+}
 
 class _SomeonePaidSheetState extends State<SomeonePaidSheet> with TkSending {
   late Debtor? _who = widget.who;
@@ -479,7 +485,7 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> with TkSending {
     final kobo = _kobo;
     if (who == null || kobo <= 0) return;
     final sig = '${widget.auth.me?.tenantId}|${who.customerId}|$kobo|$_how|${_into ?? ''}|${_first.join(',')}|${widget.inChat}';
-    final key = _paidKeys[sig] ??= 'paid-${uuid4()}';
+    final key = _paidKey(sig);
     final body = DebtPaymentIn(
       customerId: who.customerId,
       amountKobo: kobo,
