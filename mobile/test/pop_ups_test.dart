@@ -71,7 +71,7 @@ void main() {
     final messages = f.json('/v1/link-chats/$_tunde/messages');
     for (final m in (messages['messages'] as List).cast<Map<String, dynamic>>()) {
       if (m['mine'] == true) {
-        m['read_at'] = '2026-11-11T11:20:00Z';
+        m['read_at'] = '2026-11-11T12:20:00Z';
         m['reactions'] = [
           {'emoji': '👍', 'count': 1, 'mine': false, 'by': ['Tunde']},
           {'emoji': '❤️', 'count': 2, 'mine': true, 'by': ['You', 'Sade']},
