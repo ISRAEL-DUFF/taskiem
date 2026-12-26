@@ -130,7 +130,7 @@ void main() {
       final api = Api();
       api.routes['POST /v1/me/presence'] = (_) => answer({}, 204);
       final live = PeopleLive(Transport(base: 'http://localhost', token: 't', client: s.client()), timing: const LiveTiming(retry: Duration(milliseconds: 10)));
-      final p = Presence(api.auth().api, live: live, beat: const Duration(milliseconds: 20));
+      final p = Presence(api.auth().api, live: live, beat: const Duration(milliseconds: 200));
       p.start();
       await pumpEventQueue();
       expect(api.sent('POST', '/v1/me/presence').map(api.body), [{'online': true}], reason: 'at once, before the connection is ready');
@@ -138,7 +138,7 @@ void main() {
       await pumpEventQueue();
       expect(api.body(api.sent('POST', '/v1/me/presence').last), {'online': true, 'connection': 'conn-7'});
       final before = api.sent('POST', '/v1/me/presence').length;
-      await Future<void>.delayed(const Duration(milliseconds: 70));
+      await Future<void>.delayed(const Duration(milliseconds: 700));
       expect(api.sent('POST', '/v1/me/presence').length, before, reason: 'no heartbeat while the connection is open');
 
       p.didChangeAppLifecycleState(AppLifecycleState.paused);
@@ -153,7 +153,7 @@ void main() {
       expect(s.opens, hasLength(2));
       // Not ready (yet): the heartbeat stands in.
       final n = api.sent('POST', '/v1/me/presence').length;
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
       expect(api.sent('POST', '/v1/me/presence').length, greaterThan(n));
       expect(api.body(api.sent('POST', '/v1/me/presence').last), {'online': true});
       p.stop();
