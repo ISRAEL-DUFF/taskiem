@@ -17,6 +17,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -49,14 +50,21 @@ const smartoSaid = 20
 
 var (
 	smartoSlash = regexp.MustCompile(`(?is)^\s*/smartos?(?:@\w+)?(?:\s+(.*?))?\s*$`)
-	smartoList  = regexp.MustCompile(`(?i)^\s*(?:(?:show|list|see|open|view)\s+(?:me\s+)?)?(?:all\s+)?(?:(?:my|our|the)\s+)?(?:smartos|smarto|smarto\s+list)\s*[?.!]?\s*$`)
+	smartoList  = regexp.MustCompile(`(?i)^\s*(?:(?:show|list(?:\s+out)?|see|open|view)\s+(?:me\s+)?)?(?:all\s+)?(?:(?:my|our|the)\s+)?(?:smartos|smarto|smarto\s+list)\s*[?.!]?\s*$`)
 	smartoNew   = regexp.MustCompile(`(?is)^\s*(?:new|make|create|add|start)\s+(?:(?:a|another)\s+)?(?:new\s+)?smarto(?:\s+(?:(?:for|called|named)\s+)?(.+?))?\s*$`)
-	smartoVerb  = regexp.MustCompile(`(?is)^\s*(show|open|see|view|edit|change|update|delete|remove)\s+(?:me\s+)?(?:(?:my|our|the)\s+)?smarto\s+(.+?)\s*$`)
+	smartoVerb  = regexp.MustCompile(`(?is)^\s*(show|open|see|view|edit|change|update|modify|rename|delete|remove)\s+(?:me\s+)?(?:(?:my|our|the)\s+)?smarto\s+(.+?)\s*$`)
 	smartoPlain = regexp.MustCompile(`(?is)^\s*smarto\s+(.+?)\s*$`)
 
-	smartoAddTo   = regexp.MustCompile(`(?is)^(.+?)\s+(?:to|in|into|under)\s+@?([a-z0-9][a-z0-9_-]{0,31})$`)
-	smartoAddName = regexp.MustCompile(`(?is)^(?:to\s+)?@?([a-z0-9][a-z0-9_-]{0,31})(?:'s)?(?:\s*[:,]\s*|\s+[-–]\s+|\s+)(.+)$`)
-	smartoOnlyAt  = regexp.MustCompile(`(?i)^@([a-z0-9][a-z0-9_-]{0,31})$`)
+	smartoOnlyAt = regexp.MustCompile(`(?i)^@([a-z0-9][a-z0-9_-]{0,31})$`)
+	// smartoObject: "smart object", as a Smarto is also called.
+	smartoObject = regexp.MustCompile(`(?i)\bsmart[\s-]?object(s?)\b`)
+	smartoToWord = regexp.MustCompile(`(?i)^(?:to|in|into|under)$`)
+	smartoWordAt = regexp.MustCompile(`\S+`)
+	// smartoFiller are words said with a detail, no part of a name:
+	// "tunde bello phone 0803…".
+	// smartoAbout are words that say which of someone's things is meant.
+	smartoAbout  = regexp.MustCompile(`(?i)^(?:please|home|house|office|shop|store|work|new|old|main|second|other|another|personal|business|name|title|as)$`)
+	smartoFiller = regexp.MustCompile(`(?i)^(?:phone|number|no\.?|tel|line|account|acct|acc|a/c|bank|email|e-mail|mail|address|is|his|her|their|mtn|glo|airtel|9mobile|etisalat|plot|block|flat|suite|:|-|–)$`)
 )
 
 // smartoVerbs are the words after /smarto that say what to do.
@@ -65,7 +73,7 @@ var smartoVerbs = map[string]string{
 	"show": "one", "open": "one", "see": "one", "view": "one",
 	"new": "new", "make": "new", "create": "new",
 	"add": "add", "put": "add",
-	"edit": "edit", "change": "edit", "update": "edit", "modify": "edit",
+	"edit": "edit", "change": "edit", "update": "edit", "modify": "edit", "rename": "edit",
 	"delete": "delete", "remove": "delete", "ungroup": "delete",
 	"help": "help", "?": "help",
 }
@@ -85,7 +93,10 @@ func readSmarto(text string) (smartoAsk, bool) {
 		if rest == "" {
 			return smartoAsk{Do: "list", Plain: plain}
 		}
-		word, more, _ := strings.Cut(rest, " ")
+		word, more := rest, ""
+		if i := strings.IndexFunc(rest, unicode.IsSpace); i > 0 {
+			word, more = rest[:i], rest[i:]
+		}
 		if do := smartoVerbs[strings.ToLower(word)]; do != "" {
 			more = strings.TrimSpace(more)
 			if do == "one" && more == "" {
@@ -98,6 +109,7 @@ func readSmarto(text string) (smartoAsk, bool) {
 	if m := smartoSlash.FindStringSubmatch(text); m != nil {
 		return after(m[1], false), true
 	}
+	text = smartoObject.ReplaceAllString(text, "smarto$1")
 	if smartoList.MatchString(text) {
 		return smartoAsk{Do: "list", Plain: true}, true
 	}
@@ -161,6 +173,40 @@ type smartoRow struct {
 	Count int       `json:"count"`
 }
 
+// smartoFacts are what a part shows on a card, masked: one thing, except a
+// saved person, who may have a phone, an email and an address at once: each
+// is on its own tile. An address in full, as the Saved page shows it.
+func smartoFacts(q partRow) []smartoPart {
+	e := q.enginePart()
+	one := smartoPart{ID: q.view.ID, Name: q.view.Name, Kind: q.view.Kind, Group: smartoGroup(e), Label: q.view.Label, Hint: q.chatHint(), Main: q.view.Main}
+	str := func(k string) string { v, _ := e.Details[k].(string); return v }
+	switch e.Kind {
+	case saved.KindPlace:
+		if line := str("line"); line != "" {
+			one.Hint = strings.Join(slices.DeleteFunc([]string{line, str("area")}, func(v string) bool { return v == "" }), ", ")
+		}
+	case saved.KindPerson:
+		var out []smartoPart
+		for _, f := range [][2]string{{"phone", ""}, {"email", saved.MaskEmail(str("email"))}, {"address", str("address")}} {
+			if str(f[0]) == "" {
+				continue
+			}
+			x := one
+			x.Group = f[0]
+			if f[0] == "phone" {
+				x.Hint = saved.MaskValue(str("phone"))
+			} else {
+				x.Hint = f[1]
+			}
+			out = append(out, x)
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return []smartoPart{one}
+}
+
 // smartoGroup is the tile a part goes on.
 func smartoGroup(p saved.Part) string {
 	switch {
@@ -168,13 +214,6 @@ func smartoGroup(p saved.Part) string {
 		return "account"
 	case p.Gives(saved.NeedPhone):
 		return "phone"
-	case p.Kind == saved.KindPerson:
-		if email, _ := p.Details["email"].(string); email != "" {
-			return "email"
-		}
-		if p.Gives(saved.NeedPlace) {
-			return "address"
-		}
 	case p.Kind == saved.KindPlace:
 		return "address"
 	}
@@ -293,7 +332,7 @@ func (s *Server) fillSmartos(ctx context.Context, p *Principal, msgs []TaskiemMe
 				for _, n := range []string{saved.NeedAccount, saved.NeedPhone, saved.NeedPlace, saved.NeedPerson} {
 					gives[n] = gives[n] || e.Gives(n)
 				}
-				card.Parts = append(card.Parts, smartoPart{ID: q.view.ID, Name: q.view.Name, Kind: q.view.Kind, Group: smartoGroup(e), Label: q.view.Label, Hint: q.chatHint(), Main: q.view.Main})
+				card.Parts = append(card.Parts, smartoFacts(q)...)
 			}
 			card.Can = nil
 			pays := you || p.Can(PermMoneyPay)
@@ -391,6 +430,17 @@ func (s *Server) waSmarto(ctx context.Context, c *chat, text string) (bool, erro
 	if err != nil {
 		return true, err
 	}
+	if len(found) == 0 && (!a.Plain || a.Do != "one") {
+		// "/smarto edit ade 0809…", "delete ade gtb": more than a name is
+		// said. His sheet is where a part is changed or taken out; nothing
+		// is removed from half-read words.
+		if found, _, err = s.smartoNamedIn(ctx, c, a.Rest, false); err != nil {
+			return true, err
+		}
+		if len(found) > 0 && a.Do == "delete" {
+			a.Do = "edit"
+		}
+	}
 	if len(found) == 0 {
 		// "smarto is great" is not a Smarto called is-great.
 		if a.Plain && len(strings.Fields(a.Rest)) > 2 {
@@ -418,8 +468,11 @@ func (s *Server) waSmarto(ctx context.Context, c *chat, text string) (bool, erro
 // their business's: by its name ("ade", "@bola-stores", "bola stores"),
 // else a Smarto by its title. A Smarto comes before a plain saved thing.
 func (s *Server) smartoFind(ctx context.Context, c *chat, words string) ([]savedFound, string, error) {
-	words = strings.TrimRight(strings.TrimSpace(words), ".!?")
-	name := savedNameOr(words)
+	words = strings.Trim(strings.TrimSpace(words), ".!?,:")
+	for _, end := range []string{"'s", "’s"} {
+		words = strings.TrimSuffix(words, end)
+	}
+	name := smartoNameOr(words)
 	if name != "" {
 		got, err := s.savedFind(ctx, c, name)
 		if err != nil {
@@ -454,6 +507,85 @@ func (s *Server) smartoFind(ctx context.Context, c *chat, words string) ([]saved
 	return got, name, nil
 }
 
+// smartoNamedIn finds whom the words name when more is said with it: "GTBank
+// 0123456789 to bola stores", "bola stores GTBank 0123456789". The longest
+// name that is one of the person's, and the rest of the words. After "to"
+// only when adding: "rename kemi to kenny" is about Kemi.
+func (s *Server) smartoNamedIn(ctx context.Context, c *chat, rest string, add bool) ([]savedFound, string, error) {
+	const most = 5 // words in a name
+	at := smartoWordAt.FindAllStringIndex(rest, -1)
+	for i := len(at) - 2; add && i >= 1 && len(at)-1-i <= most; i-- {
+		if !smartoToWord.MatchString(rest[at[i][0]:at[i][1]]) {
+			continue
+		}
+		found, _, err := s.smartoFind(ctx, c, rest[at[i+1][0]:])
+		if err != nil || len(found) > 0 {
+			return found, strings.TrimSpace(rest[:at[i][0]]), err
+		}
+	}
+	for n := min(len(at)-1, most); n >= 1; n-- {
+		found, _, err := s.smartoFind(ctx, c, rest[:at[n-1][1]])
+		if err != nil {
+			return nil, "", err
+		}
+		// "tunde okafor 0803…" with only a Tunde saved is somebody else.
+		more := rest[at[n][0]:]
+		if len(found) > 0 && (strings.ContainsAny(rest[at[n-1][1]-1:at[n-1][1]], ":,") || smartoGoesOn(more, found[0].row.parts)) {
+			return found, strings.TrimLeft(more, ":,-– "), nil
+		}
+	}
+	return nil, "", nil
+}
+
+// smartoGoesOn is whether what follows a Smarto's name is about it (a
+// number, an email, a bank, "phone", "home", one of its labels, "to …"),
+// not more of another's name.
+func smartoGoesOn(more string, parts []partRow) bool {
+	words := strings.Fields(more)
+	if len(words) == 0 {
+		return true
+	}
+	first := strings.TrimRight(words[0], ":,.")
+	if strings.ContainsAny(first, "0123456789@") || smartoFiller.MatchString(first) || smartoAbout.MatchString(first) || smartoToWord.MatchString(first) {
+		return true
+	}
+	for _, p := range parts {
+		if l := strings.Fields(p.view.Label); len(l) > 0 && strings.EqualFold(l[0], first) {
+			return true
+		}
+	}
+	for n := range min(len(words), 4) {
+		if saved.BankNamed(strings.Join(words[:n+1], " ")) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// smartoNameOr is the @name of what someone is called: as saved things
+// take it, else without its accents and signs ("Adébáyọ̀", "Bola & Sons").
+func smartoNameOr(typed string) string {
+	if n := savedNameOr(typed); n != "" || strings.TrimSpace(typed) == "" {
+		return n
+	}
+	var b strings.Builder
+	gap := false
+	for _, r := range lang.Fold(strings.TrimPrefix(strings.TrimSpace(typed), "@")) {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
+			if gap && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			gap = false
+			b.WriteRune(r)
+		case r != '\'' && r != '.':
+			gap = true
+		}
+	}
+	n := b.String()
+	return savedNameOr(strings.TrimRight(n[:min(len(n), 32)], "-"))
+}
+
 // smartoOwners are whose Smartos show in this chat.
 func (s *Server) smartoOwners(c *chat) []savedOwner {
 	var out []savedOwner
@@ -485,7 +617,7 @@ func (s *Server) smartoListed(ctx context.Context, c *chat) error {
 			if example == "" {
 				example = x.Name
 			}
-			lines = append(lines, "• "+whatsapp.SafeText(x.Title)+" (@"+x.Name+"): "+whatsapp.SafeText(x.Hint))
+			lines = append(lines, "• "+whatsapp.SafeText(x.Title)+" (@"+x.Name+"): "+whatsapp.SafeText(cutRunes(x.Hint, 60)))
 		}
 	}
 	if count == 0 {
@@ -571,26 +703,55 @@ func (s *Server) smartoNone(ctx context.Context, c *chat, words, name string) er
 	return c.say(ctx, s, said, whatsapp.Button{ID: "/smarto new " + name, Title: c.t("button.make_smarto")})
 }
 
-// smartoNameAnd parts "tunde: 08031234567", "tunde gtbank 0123456789" and
-// "Tunde Bello" into who it is for and what is known: after a colon, or
-// from the second word when a number or an email is said.
+// smartoNameAnd parts "tunde: 08031234567", "Tunde Bello GTBank 0123456789"
+// and "Tunde Bello" into who it is for and what is known: after a colon or
+// on the next line, else from where a number, an email, an address or a
+// bank starts.
 func smartoNameAnd(rest string) (name, details string) {
 	rest = strings.TrimSpace(rest)
-	if a, b, ok := strings.Cut(rest, ":"); ok && len([]rune(a)) <= saved.MaxTitle {
+	if a, b, ok := strings.Cut(rest, ":"); ok && len([]rune(a)) <= saved.MaxTitle && !strings.Contains(a, "\n") {
 		return strings.TrimSpace(a), strings.TrimSpace(b)
 	}
-	word, more, ok := strings.Cut(rest, " ")
-	if !ok {
-		return rest, ""
-	}
-	digits := 0
-	for _, r := range more {
-		if unicode.IsDigit(r) {
-			digits++
+	if a, b, ok := strings.Cut(rest, "\n"); ok {
+		if n, d := smartoNameAnd(a); d == "" {
+			return n, strings.TrimSpace(b)
 		}
 	}
-	if digits >= 3 || digits > 0 && strings.Contains(more, ",") || strings.Contains(strings.TrimPrefix(strings.TrimSpace(more), "@"), "@") {
-		return strings.TrimRight(word, ","), strings.TrimSpace(more)
+	at := smartoWordAt.FindAllStringIndex(rest, -1)
+	word := func(i int) string { return rest[at[i][0]:at[i][1]] }
+	digits := func(v string) (n int) {
+		for _, r := range v {
+			if unicode.IsDigit(r) {
+				n++
+			}
+		}
+		return n
+	}
+	for i := 1; i < len(at); i++ {
+		w, from := word(i), rest[at[i][0]:]
+		number := digits(w) > 0 && strings.IndexFunc(w, unicode.IsLetter) < 0 && digits(from) >= 7
+		email := strings.Contains(strings.TrimPrefix(w, "@"), "@")
+		// "12 Allen Avenue, Ikeja", and not "Mile 12 Market".
+		address := !number && !email && digits(w) > 0 && saved.Read(from).Kind == saved.KindPlace
+		if !number && !email && !address {
+			continue
+		}
+		// The words that go with it: "his phone", "First Bank".
+		k := i
+		for k > 1 && smartoFiller.MatchString(strings.TrimRight(word(k-1), ":,")) {
+			k--
+		}
+		if number {
+			for j := i - 1; j >= max(1, i-4); j-- {
+				if saved.BankNamed(rest[at[j][0]:at[i-1][1]]) != "" {
+					// The whole of its name: "Guaranty Trust Bank".
+					for k = min(k, j); k > 1 && saved.BankNamed(word(k-1)) != ""; k-- { //nolint:revive // counts down
+					}
+					break
+				}
+			}
+		}
+		return strings.TrimRight(rest[:at[k-1][1]], ",-– "), rest[at[k][0]:]
 	}
 	return rest, ""
 }
@@ -599,7 +760,7 @@ func smartoNameAnd(rest string) (name, details string) {
 // saving is; with a name alone, its sheet, or how to say it.
 func (s *Server) smartoMake(ctx context.Context, c *chat, rest string) error {
 	typed, details := smartoNameAnd(rest)
-	name := savedNameOr(typed)
+	name := smartoNameOr(typed)
 	if typed != "" && name == "" {
 		_, err := saved.Name(typed)
 		return c.say(ctx, s, saved.Plain(err))
@@ -613,7 +774,7 @@ func (s *Server) smartoMake(ctx context.Context, c *chat, rest string) error {
 		}
 		if i := slices.IndexFunc(found, func(f savedFound) bool { return f.mine == o.mine() }); i >= 0 {
 			if details != "" {
-				return s.smartoSave(ctx, c, name, details, !found[i].mine)
+				return s.smartoSave(ctx, c, name, "", details, !found[i].mine)
 			}
 			if found[i].row.Kind == saved.KindSmart {
 				if err := c.say(ctx, s, c.t("wa.smarto.already", "name", name)); err != nil {
@@ -624,7 +785,7 @@ func (s *Server) smartoMake(ctx context.Context, c *chat, rest string) error {
 		}
 	}
 	if details != "" {
-		return s.smartoSave(ctx, c, name, details, s.smartoToBusiness(c))
+		return s.smartoSave(ctx, c, name, smartoTitle(typed), details, s.smartoToBusiness(c))
 	}
 	if c.cards() {
 		return s.keepSmarto(ctx, c, smartoCard{View: "new", Open: "new", Name: name, Title: smartoTitle(typed)})
@@ -636,13 +797,18 @@ func (s *Server) smartoMake(ctx context.Context, c *chat, rest string) error {
 }
 
 // smartoTitle is a Smarto's title from the name typed: "tunde bello" is
-// Tunde bello; what is typed with capitals stays as it is.
+// Tunde Bello; what is typed with capitals stays as it is.
 func smartoTitle(typed string) string {
-	t := strings.TrimPrefix(strings.TrimSpace(typed), "@")
-	if t == strings.ToLower(t) {
-		return titleOf(t)
+	t := strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(typed), "@")), " ")
+	if t != strings.ToLower(t) {
+		return t
 	}
-	return t
+	words := strings.FieldsFunc(t, func(r rune) bool { return r == ' ' || r == '-' || r == '_' })
+	for i, w := range words {
+		r := []rune(w)
+		words[i] = string(unicode.ToUpper(r[0])) + string(r[1:])
+	}
+	return strings.Join(words, " ")
 }
 
 // smartoToBusiness: a new one goes in the business's saved things for
@@ -663,28 +829,28 @@ func (s *Server) smartoAdd(ctx context.Context, c *chat, rest string) error {
 	if len(found) > 0 {
 		return s.smartoAddTo(ctx, c, found[0], "")
 	}
-	who, what := "", ""
-	if m := smartoAddTo.FindStringSubmatch(rest); m != nil {
-		who, what = m[2], m[1]
-	}
-	if who != "" {
-		if found, _, err = s.smartoFind(ctx, c, who); err != nil {
-			return err
-		}
-	}
-	if len(found) == 0 {
-		if m := smartoAddName.FindStringSubmatch(rest); m != nil {
-			who, what = m[1], m[2]
-			if found, _, err = s.smartoFind(ctx, c, who); err != nil {
-				return err
-			}
-		}
+	found, what, err := s.smartoNamedIn(ctx, c, rest, true)
+	if err != nil {
+		return err
 	}
 	if len(found) > 0 {
 		return s.smartoAddTo(ctx, c, found[0], strings.TrimSpace(what))
 	}
-	// Nobody by that name yet: one made, when what is known came too.
-	if n, d := smartoNameAnd(rest); d != "" && savedNameOr(n) != "" {
+	// Nobody by that name yet: one made, when what is known came too, said
+	// before the name ("0803… to tunde") or after it.
+	at := smartoWordAt.FindAllStringIndex(rest, -1)
+	for i := len(at) - 2; i >= 1; i-- {
+		who, known := rest[at[i+1][0]:], strings.TrimSpace(rest[:at[i][0]])
+		if _, d := smartoNameAnd("x " + known); strings.EqualFold(rest[at[i][0]:at[i][1]], "to") && d != "" && smartoNameOr(who) != "" {
+			return s.smartoMake(ctx, c, who+": "+known)
+		}
+	}
+	n, d := smartoNameAnd(rest)
+	switch {
+	case d != "" && strings.IndexFunc(n, unicode.IsLetter) < 0, d == "" && strings.IndexFunc(rest, unicode.IsLetter) < 0:
+		// A number and nobody's name.
+		return s.smartoMake(ctx, c, "")
+	case d != "" && smartoNameOr(n) != "":
 		return s.smartoMake(ctx, c, rest)
 	}
 	return s.smartoNone(ctx, c, rest, name)
@@ -700,13 +866,14 @@ func (s *Server) smartoAddTo(ctx context.Context, c *chat, f savedFound, what st
 	if m := smartoOnlyAt.FindStringSubmatch(what); m != nil {
 		return s.smartChange(ctx, c, f.row.Name, savedNameOr(m[1]), "add", "")
 	}
-	return s.smartoSave(ctx, c, f.row.Name, what, !f.mine)
+	return s.smartoSave(ctx, c, f.row.Name, "", what, !f.mine)
 }
 
 // smartoSave asks to keep details under name, as "save name: details"
-// does; with nothing by that name, a Smarto holding them is made.
-func (s *Server) smartoSave(ctx context.Context, c *chat, name, details string, business bool) error {
-	return s.saveSaid(ctx, c, name, details, business, true)
+// does; with nothing by that name, a Smarto called title, holding them, is
+// made.
+func (s *Server) smartoSave(ctx context.Context, c *chat, name, title, details string, business bool) error {
+	return s.saveSaid(ctx, c, name, details, business, &title)
 }
 
 // chatSmartoGone is a Smarto to remove, waiting for Yes.

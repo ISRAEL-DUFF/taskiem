@@ -2,7 +2,7 @@
 // for several saved things of one owner. A Smarto holds no details, only
 // its parts, each with a label and, one per kind, the main one. Here: its
 // sheet on the Saved page (its parts, Make main, Rename label, Remove
-// from, Add a part, Ungroup), the offer to group when a name is taken
+// from, Add a part, Change the name, Ungroup), the offer to group when a name is taken
 // (409 group_offer, then POST …/saved/group with the same body), and the
 // offer of the name back when one part is left. And paying one (§6.2,
 // §6.3): which account, asked on a short sheet (a payment's Change, or a
@@ -23,7 +23,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'groups.dart' show askSure, pickAction, pickOneOf;
 import 'my_chat.dart' show sayFailure;
-import 'saved_accounts.dart' show SavedAccountSheet, SavedApi, SavedThingSheet, savedKinds;
+import 'saved_accounts.dart' show SavedAccountSheet, SavedApi, SavedThingSheet, cleanSavedName, savedKinds, savedNameProblem;
 import 'smarto_sheets.dart' show addToSmarto;
 
 /// What one is called in the product (§15.1).
@@ -373,6 +373,15 @@ class _SmartoSheetState extends State<SmartoSheet> {
     await _set([for (final q in _parts) _in(q), SavedPartIn(id: o.id)], 'Added ${o.title} to @${_x.name}');
   }
 
+  /// Its title, and the @name it is called up by.
+  Future<void> _rename() async {
+    final x = await showTkSheet<SavedObject>(context, (_) => _SmartoNameSheet(api: widget.api, smarto: _x));
+    if (x == null || !mounted) return;
+    _changed = true;
+    setState(() => _x = x);
+    showTkToast(context, 'It is @${x.name} now');
+  }
+
   Future<void> _ungroup() async {
     final yes = await askSure(
       context,
@@ -438,6 +447,7 @@ class _SmartoSheetState extends State<SmartoSheet> {
                 children: [
                   TkListRow(title: 'Add something new', sub: 'An account, phone, email or address', icon: 'b-plus', square: look.teal, onTap: _busy ? null : _addNew),
                   TkListRow(title: 'Add a part', sub: 'From what you saved already', icon: 'b-bookmark', square: look.teal, onTap: _busy ? null : _add),
+                  TkListRow(title: 'Change the name', sub: 'And what you call it up by', icon: 'b-note', square: look.teal, onTap: _busy ? null : _rename),
                   TkListRow(title: 'Ungroup', sub: 'Its parts stay saved', icon: 'b-x', square: look.red, danger: true, onTap: _busy ? null : _ungroup),
                 ],
               ),
@@ -449,6 +459,63 @@ class _SmartoSheetState extends State<SmartoSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// What a Smarto is called: pops it as it is after.
+class _SmartoNameSheet extends StatefulWidget {
+  const _SmartoNameSheet({required this.api, required this.smarto});
+  final SavedApi api;
+  final SavedObject smarto;
+
+  @override
+  State<_SmartoNameSheet> createState() => _SmartoNameSheetState();
+}
+
+class _SmartoNameSheetState extends State<_SmartoNameSheet> {
+  late final _title = TextEditingController(text: widget.smarto.title);
+  late final _name = TextEditingController(text: widget.smarto.name);
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final title = _title.text.trim();
+    final problem = (title.isEmpty ? 'Give it a title, like Mum or Bola Stores.' : null) ?? savedNameProblem(_name.text);
+    if (problem != null) return setState(() => _error = problem);
+    setState(() => (_busy = true, _error = null));
+    try {
+      final r = await widget.api.change(widget.smarto.id, SavedObjectIn(title: title, name: cleanSavedName(_name.text)));
+      if (mounted) Navigator.of(context).pop(r.saved);
+    } on Object catch (e) {
+      if (mounted) setState(() => (_busy = false, _error = e is ApiError && e.has('name_taken') ? 'That name is taken: choose another.' : sayFailure(e)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    return TkFormSheet(
+      title: 'Change the name',
+      crumb: '@${widget.smarto.name}',
+      action: _busy ? 'Saving…' : 'Save',
+      onAction: _busy ? null : _save,
+      children: [
+        TkFormGroup(
+          children: [
+            TkKitField(label: 'Title', hint: 'How it is shown', child: TkTextBox(controller: _title, max: 80)),
+            TkKitField(label: 'Name to call it up by', hint: 'What it holds keeps its own names', child: TkTextBox(controller: _name, plain: true, max: 33)),
+          ],
+        ),
+        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
+      ],
     );
   }
 }

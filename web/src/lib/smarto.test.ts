@@ -45,6 +45,9 @@ describe("Smarto in the chat", () => {
   });
   it("names one, and checks what is typed of them", () => {
     expect(smartoNameOf(" @Mama Tunde's Shop ")).toBe("mama-tundes-shop");
+    // As the server names one said in words (smartoNameOr).
+    expect(smartoNameOf("Adébáyọ̀ Olú")).toBe("adebayo-olu");
+    expect(smartoNameOf("Ɗan Lami & Sons")).toBe("dan-lami-sons");
     expect(smartoDetail("phone", "0803")).toMatch(/whole phone/);
     expect(smartoDetail("phone", "0803 123 4567")).toMatchObject({ shown: "••4567", body: { kind: "person" } });
     expect(smartoDetail("email", "tunde@")).toMatch(/whole email/);

@@ -711,6 +711,33 @@ func (s *Server) groupSaved(w http.ResponseWriter, r *http.Request, o savedOwner
 	writeJSON(w, http.StatusCreated, out)
 }
 
+// unsave takes back a thing saved just now for a Smarto that then could
+// not take it (five of its kind held, the limit reached): the person is
+// told it was not added, so it is not left behind under another name.
+func (s *Server) unsave(ctx context.Context, who savedWho, o savedOwner, x savedRow) error {
+	return s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		if o.mine() {
+			if err := lockAddressesTx(ctx, tx, o.person); err != nil {
+				return err
+			}
+		}
+		where, owner := ownerWhere(o)
+		var wasDefault bool
+		if err := tx.QueryRow(ctx, `SELECT default_place FROM saved_objects WHERE `+where+` AND id = $2 FOR UPDATE`, owner, x.ID).Scan(&wasDefault); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE saved_objects SET `+savedScrub+`, updated_by = $3 WHERE `+where+` AND id = $2`, owner, x.ID, o.by); err != nil {
+			return err
+		}
+		if wasDefault {
+			if err := newestPlaceDefaultTx(ctx, tx, o.person); err != nil {
+				return err
+			}
+		}
+		return savedEventBy(ctx, tx, who, o, x.ID, "removed", map[string]any{"name": x.Name})
+	})
+}
+
 // errNothingNamed: grouping under a name nothing has any more.
 var errNothingNamed = errors.New("saved: nothing has the name")
 
@@ -746,7 +773,10 @@ func (s *Server) groupUnder(ctx context.Context, who savedWho, o savedOwner, typ
 		v, err = s.groupWithTx(ctx, tx, who, o, name, offer, x)
 		return err
 	})
-	return v, x, problem, err
+	if err != nil {
+		return savedView{}, savedRow{}, problem, errors.Join(err, s.unsave(ctx, who, o, x))
+	}
+	return v, x, problem, nil
 }
 
 // errSmartoTaken: a new Smarto's name is another of the owner's things'.
@@ -808,7 +838,10 @@ func (s *Server) smartoOf(ctx context.Context, who savedWho, o savedOwner, typed
 	if errors.As(err, &pe) && pe.Code == "23505" {
 		err = errSmartoTaken
 	}
-	return v, x, problem, err
+	if err != nil {
+		return savedView{}, savedRow{}, problem, errors.Join(err, s.unsave(ctx, who, o, x))
+	}
+	return v, x, problem, nil
 }
 
 // groupWithTx groups x, saved just now as offer's new_name, with what has

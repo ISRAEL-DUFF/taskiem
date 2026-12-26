@@ -14,6 +14,7 @@ import 'package:taskiem/chat/smarto_card.dart';
 import 'package:taskiem/chat/smarto_sheets.dart';
 import 'package:taskiem/chat/tags.dart';
 import 'package:taskiem/chat/taskiem.dart';
+import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -53,7 +54,11 @@ class _World {
     'mum': (owner: 'mine', title: 'Mum', parts: [_part('m1', 'mum-access', 'account', 'Access', 'Access Bank ••7781')]),
     'nkechi-rice': (owner: 'business', title: 'Nkechi (rice)', parts: [_part('n1', 'nkechi-uba', 'account', 'UBA', 'UBA ••2210'), _part('n2', 'nkechi-mtn', 'phone', 'MTN', '••9034'), _part('n3', 'nkechi-mile-12', 'address', 'Mile 12', 'Mile 12 market')]),
   };
+  final renamed = <Map<String, dynamic>>[];
   int status = 200;
+
+  /// Saving stops working after this many.
+  int most = 99;
 
   String _hint(String n) => [for (final p in smartos[n]!.parts) p['label']].join(' · ');
 
@@ -110,6 +115,7 @@ class _World {
     if (path.endsWith('/saved/group')) {
       final b = jsonDecode(req.body) as Map<String, dynamic>;
       saves.add((path, b));
+      if (saves.length > most) return json({'error': 'That did not work.'}, 500);
       if (status != 200) return json({'error': 'You already have something called ${b['name']}.', 'name_taken': true}, status);
       final n = b['name'] as String, s = b['saved'] as Map<String, dynamic>, d = (s['details'] as Map?) ?? const {};
       final p = switch (s['kind']) {
@@ -136,6 +142,13 @@ class _World {
         'limit': 2000,
         'can_check': false,
       });
+    }
+    if (path.startsWith('/v1/saved/id-') && req.method == 'PUT' || path.startsWith('/v1/saved/id-') && req.method == 'PATCH') {
+      final was = path.split('/id-').last, b = jsonDecode(req.body) as Map<String, dynamic>;
+      renamed.add(b);
+      final x = smartos[was]!, n = b['name'] as String;
+      smartos[was] = (owner: x.owner, title: '${b['title']}', parts: x.parts);
+      return json({'saved': {...savedThing('id-$was', x.owner, 'smart', n, '${b['title']}', _hint(was), {}), 'parts': [for (final p in x.parts) {...p, 'title': b['title']}]}});
     }
     if (path.endsWith('/banks')) return json({'banks': [{'code': '044', 'name': 'Access Bank'}, {'code': '058', 'name': 'Guaranty Trust Bank'}], 'from': 'test'});
     return null;
@@ -299,6 +312,50 @@ void main() {
       expect(find.text(x), findsOneWidget, reason: x);
     }
     await looks(t, 'smarto-edit');
+    await t.tapAt(const Offset(195, 20));
+    await settle(t);
+    await press(t, find.text('Change the name'));
+    final boxes = find.descendant(of: find.byType(TkKitField), matching: find.byType(EditableText));
+    await t.enterText(boxes.at(0), 'Ade Bello');
+    await t.enterText(boxes.at(1), 'ade bello');
+    await press(t, find.text('Save'));
+    expect(w.renamed, [{'title': 'Ade Bello', 'name': 'ade-bello'}]);
+    expect(find.text('@ade-bello'), findsWidgets);
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('one removed in words: the cards already in the chat say so', (t) async {
+    final w = _World();
+    await w.open(t);
+    await _say(t, '/smarto mum');
+    expect(find.text('Access ••7781'), findsOneWidget);
+    w.smartos.remove('mum');
+    await _say(t, '/smarto');
+    expect(find.text('Access ••7781'), findsNothing);
+    expect(find.text('The Smarto @mum has been removed.'), findsOneWidget);
+    // Nor is it offered any more.
+    await _type(t, '/smarto m');
+    expect(find.text('Mum'), findsNothing);
+  });
+
+  testWidgets('New Smarto closed after only some was saved: the one made is shown', (t) async {
+    final w = _World()..most = 1;
+    await w.open(t);
+    await _type(t, '/smarto new');
+    await _say(t, '/smarto new');
+    await typeIn(t, find.byType(NewSmartoSheet), 'Tunde');
+    await press(t, find.byKey(const ValueKey('smarto-phone')));
+    await typeIn(t, find.byType(SmartoDetailSheet), '08021112290');
+    await press(t, find.text('Done'));
+    await press(t, find.byKey(const ValueKey('smarto-email')));
+    await typeIn(t, find.byType(SmartoDetailSheet), 'tunde@bello.example');
+    await press(t, find.text('Done'));
+    await press(t, find.text('Save Smarto'));
+    expect(find.textContaining('@tunde is made, but the email was not saved'), findsOneWidget);
+    Navigator.of(t.element(find.byType(NewSmartoSheet))).pop();
+    await settle(t);
+    expect(w.sent.last, '/smarto tunde');
+    expect(find.text('Airtel ••2290'), findsOneWidget);
   });
 
   testWidgets('adding asks which thing, and a card of one removed says so', (t) async {
@@ -325,6 +382,13 @@ void main() {
     final gone = SmartoCardData.parse('{"view":"one","name":"ade","title":"Ade","gone":true}')!;
     expect((gone.gone, gone.parts.length), (true, 0));
     expect(smartoNameOf(" Tunde O'Bello & Sons "), 'tunde-obello-sons');
+    expect(smartoNameOf('Adébáyọ̀ Olú'), 'adebayo-olu');
+    expect(smartoNameOf('Ɗan Lami'), 'dan-lami');
+    expect(saysSmarto(' /Smarto ade'), isTrue);
+    expect(saysSmarto('/smartphone'), isFalse);
+    // The one of that very name first.
+    TagSuggestion s(String n) => TagSuggestion(kind: 'saved', id: n, name: n, words: n, savedKind: 'smart');
+    expect([for (final x in smartoGroups('add ade', [s('adeyemi'), s('ade')]).single.items) x.words], ['/smarto add ade', '/smarto add adeyemi']);
     expect(smartoNameOf('Alhaji Musa Ibrahim Grains and Provisions'), 'alhaji-musa-ibrahim-grains-and-p');
     expect(tagQuery('/smarto ade', 11), isNull, reason: 'only in the Taskiem chat');
     expect(tagQuery('/smarto ade', 11, smarto: true)?.query, 'ade');

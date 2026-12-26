@@ -36,14 +36,29 @@ const smartoTiles = <({String group, String what, String icon, TkTileTone tone, 
 /// Something typed for a tile: what is sent, and how the tile shows it.
 typedef SmartoDetail = ({SavedObjectIn body, String shown});
 
-/// "Tunde Bello" is @tunde-bello.
+/// Letters without their accents, for a @name (the web's lib/smarto.ts
+/// takes any mark off): those of Nigeria's languages, and the usual others.
+const _plain = {
+  'a': 'àáâãäåāǎ', 'b': 'ɓ', 'c': 'çć', 'd': 'ɗ', 'e': 'èéêëēěẹ', 'i': 'ìíîïīǐị', 'k': 'ƙ', 'n': 'ñńǹṅŋ', 'o': 'òóôõöōǒọ', 's': 'ṣśš', 'u': 'ùúûüūǔụ', 'y': 'ýÿƴ', 'z': 'žź',
+};
+String _unaccented(String s) {
+  var out = s.replaceAll(RegExp('[\u0300-\u036f]'), '');
+  _plain.forEach((to, from) => out = out.replaceAll(RegExp('[$from]'), to));
+  return out;
+}
+
+/// "Tunde Bello" is @tunde-bello, "Adébáyọ̀" @adebayo.
 String smartoNameOf(String title) {
-  final n = title.trim().toLowerCase().replaceFirst(RegExp('^@'), '').replaceAll(RegExp(r"['’.]"), '').replaceAll(RegExp('[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
+  final n = _unaccented(title.trim().toLowerCase()).replaceFirst(RegExp('^@'), '').replaceAll(RegExp(r"['’.]"), '').replaceAll(RegExp('[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
   return n.length <= 32 ? n : n.substring(0, 32).replaceAll(RegExp(r'-+$'), '');
 }
 
-/// New Smarto: the name of the one made, or null.
-Future<String?> newSmarto(BuildContext context, Auth auth, {String title = ''}) => showTkSheet<String>(context, (_) => NewSmartoSheet(auth: auth, title: title));
+/// New Smarto: the name of the one made, or null. One closed after only
+/// some of it was saved is made too.
+Future<String?> newSmarto(BuildContext context, Auth auth, {String title = ''}) async {
+  String? made;
+  return await showTkSheet<String>(context, (_) => NewSmartoSheet(auth: auth, title: title, onMade: (n) => made = n)) ?? made;
+}
 
 /// One more thing in the Smarto [name] (or a saved thing by that name,
 /// which becomes one): asked which kind unless [group] says it. True when
@@ -119,9 +134,12 @@ class _WhichThing extends StatelessWidget {
 /// A name, and what is known of them. The first thing makes the Smarto,
 /// the rest go in it.
 class NewSmartoSheet extends StatefulWidget {
-  const NewSmartoSheet({super.key, required this.auth, this.title = ''});
+  const NewSmartoSheet({super.key, required this.auth, this.title = '', this.onMade});
   final Auth auth;
   final String title;
+
+  /// The first thing saved: there is a Smarto by this name.
+  final ValueChanged<String>? onMade;
 
   @override
   State<NewSmartoSheet> createState() => _NewSmartoSheetState();
@@ -179,6 +197,7 @@ class _NewSmartoSheetState extends State<NewSmartoSheet> {
         await api.group(name, _named(d.body, title), makeNew: _done.isEmpty);
         SavedPicks.saves++;
         _done.add(k.group);
+        widget.onMade?.call(name);
       }
       if (mounted) Navigator.of(context).pop(name);
     } on Object catch (e) {

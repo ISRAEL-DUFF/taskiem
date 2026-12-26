@@ -140,13 +140,14 @@ func (s *Server) waSaveWords(ctx context.Context, c *chat, text string) (bool, e
 	if name == "" {
 		return false, nil
 	}
-	return true, s.saveSaid(ctx, c, name, m[2], c.p.Can(PermSavedManage), false)
+	return true, s.saveSaid(ctx, c, name, m[2], c.p.Can(PermSavedManage), nil)
 }
 
 // saveSaid reads details said for name, shows what was understood and asks
 // for Save: in the business's saved things, or the person's own. smarto:
-// with nothing by that name yet, a Smarto holding it is made (/smarto new).
-func (s *Server) saveSaid(ctx context.Context, c *chat, name, words string, business, smarto bool) error {
+// with nothing by that name yet, a Smarto called that (its name's words
+// when empty) and holding it is made (/smarto new).
+func (s *Server) saveSaid(ctx context.Context, c *chat, name, words string, business bool, smarto *string) error {
 	read := saved.Read(words)
 	if read.Kind == saved.KindBankAccount && read.Details["bank_name"] == "" {
 		return c.say(ctx, s, c.t("wa.saved.need_bank", "number", read.Details["account_number"], "name", name))
@@ -174,11 +175,18 @@ func (s *Server) saveSaid(ctx context.Context, c *chat, name, words string, busi
 	if title == "" {
 		title = titleOf(name)
 	}
+	switch {
+	case smarto == nil:
+	case holder != nil && read.Title == "":
+		title = holder.Title
+	case holder == nil && *smarto != "":
+		title = cutRunes(*smarto, saved.MaxTitle)
+	}
 	sealed, err := s.sealChatSave(ctx, c, business, read.Details)
 	if err != nil {
 		return err
 	}
-	sv := &chatSave{Name: name, Title: title, Kind: read.Kind, Business: business, Sealed: sealed, Group: holder != nil, Smarto: smarto && groupable(read.Kind)}
+	sv := &chatSave{Name: name, Title: title, Kind: read.Kind, Business: business, Sealed: sealed, Group: holder != nil, Smarto: smarto != nil && groupable(read.Kind)}
 	if err := s.saveSession(ctx, c, stateConfirming, chatData{Save: sv}, waPendingTTL); err != nil {
 		return err
 	}

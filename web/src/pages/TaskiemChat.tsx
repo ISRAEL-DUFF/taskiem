@@ -9,7 +9,7 @@ import { SaleChatCard } from "./ChatSaleCard";
 import { parseSaleCard } from "../lib/salecard";
 import { useSavedPicks } from "./SavedPicks";
 import { SmartoChatCard, smartoSheetOf, SmartoSheets, type SmartoSheetOf } from "./SmartoCard";
-import { parseSmarto } from "../lib/smarto";
+import { parseSmarto, saysSmarto } from "../lib/smarto";
 import { Link, useSearchParams } from "react-router-dom";
 import { TOOLS, type ToolKey } from "../lib/tools";
 import { DiaryLine } from "../kit";
@@ -621,6 +621,13 @@ export function TaskiemPane({
           .map((m) => parseSmarto(m.text))
           .find((x) => x?.open);
         if (opens) setSmarto(smartoSheetOf(opens));
+        // A Smarto may have been changed in words (a Yes to removing one):
+        // the cards already here, and what "/smarto" offers, read again.
+        if (
+          (body.text && saysSmarto(body.text)) ||
+          messages?.some((m) => m.kind === "smarto" || saysSmarto(m.text))
+        )
+          refresh();
       }, false)
       .then((ok) => {
         // The page going away fails the request: that is not a message that

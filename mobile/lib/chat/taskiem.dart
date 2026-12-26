@@ -478,6 +478,12 @@ class TaskiemData extends ChangeNotifier {
       messages = mergeTaskiem((messages ?? const []).where((x) => x != mine).toList(), out.messages);
       final opens = out.messages.where((m) => m.kind == 'smarto' && !m.inbound).map((m) => SmartoCardData.parse(m.text)).where((c) => c?.open != null).firstOrNull;
       if (opens != null) onSmartoOpens?.call(opens);
+      // A Smarto may have been changed in words (a Yes to removing one): the
+      // cards already here, and what "/smarto" offers, read again.
+      if (messages?.any((x) => x.m.kind == 'smarto' || saysSmarto(x.m.text)) ?? false) {
+        SavedPicks.saves++;
+        unawaited(refresh());
+      }
     } on ApiError catch (e) {
       error = e.message;
       _unsent(mine, reply);
@@ -663,6 +669,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
 
   /// "/smarto new", "/smarto edit ade" and "/smarto add ade" answered: the
   /// sheet each opens, over its card.
+  void _smartoOpens(SmartoCardData c) => unawaited(_openSmarto(c));
   Future<void> _openSmarto(SmartoCardData c) async {
     final auth = widget.data.chats.auth;
     if (!mounted) return;
@@ -943,7 +950,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     // "/" and a word as the whole message: the panel, filtered by it.
     _text.addListener(() => _tools.typed(_tags.tagging ? '' : _text.text));
     if (widget.data.messages == null) widget.data.open();
-    widget.data.onSmartoOpens = (c) => unawaited(_openSmarto(c));
+    widget.data.onSmartoOpens = _smartoOpens;
     // The business's own tools, read now: the tools button shows for them
     // even with the built-in tools off.
     // The rest once it has slid in: the slide has the phone to itself.
@@ -978,7 +985,8 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   void dispose() {
     owingChanged.removeListener(_owing);
     _todayLive?.cancel();
-    widget.data.onSmartoOpens = null;
+    // Not another screen's of the same chat, opened since.
+    if (widget.data.onSmartoOpens == _smartoOpens) widget.data.onSmartoOpens = null;
     _today.dispose();
     _sel.dispose();
     _tools.dispose();
@@ -1108,7 +1116,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                       // Tags name things for Taskiem in the words alone.
                       _tags.take(words);
                       // "/smarto …" is Taskiem's own, whatever a tool is called.
-                      final smarto = RegExp(r'^\s*/smartos?(\s|$)', caseSensitive: false).hasMatch(words);
+                      final smarto = saysSmarto(words);
                       final made = file == null && !smarto ? madeByCommand(_tools.made, words) : null;
                       final page = file == null && made == null && !smarto ? _tools.pageCalled(words) : null;
                       if (file != null) {

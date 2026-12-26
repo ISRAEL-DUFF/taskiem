@@ -102,7 +102,17 @@ test("a Smarto seen, made, added to, used and removed in the chat, at 360 px", a
   await page.getByTestId("smarto-detail").fill("tunde@bello.test");
   await page.getByRole("button", { name: "Add to @tunde" }).click();
   await expect(smart.getByTestId("smart-part")).toHaveCount(3);
+  // Called something else: its cards, those said before too, say so.
+  await smart.getByTestId("smart-rename").click();
+  const named = page.getByTestId("smart-name");
+  await expect(named.getByLabel("Title")).toHaveValue("Tunde");
+  await both(page, "rename", width);
+  await named.getByLabel("Title").fill("Tunde Bello");
+  await named.getByLabel("Name to call it up by").fill("tunde-bello");
+  await named.getByRole("button", { name: "Save" }).click();
+  await expect(named).toHaveCount(0);
   await smart.getByRole("button", { name: "Close" }).click();
+  for (const x of await cards.filter({ hasText: "@tunde" }).all()) await expect(x).toContainText("@tunde-bello");
 
   // Listed, and opened from its row.
   await box.fill("/smarto");
@@ -113,9 +123,11 @@ test("a Smarto seen, made, added to, used and removed in the chat, at 360 px", a
   await expect(cards.last()).toHaveAttribute("data-view", "one");
 
   // Removed after a Yes; what it held stays saved.
-  await box.fill("/smarto delete tunde");
+  await box.fill("/smarto delete tunde bello");
   await box.press("Enter");
   await page.getByRole("button", { name: /^Yes/ }).last().click();
+  // The cards already in the chat say it is gone.
+  await expect(cards.last()).toContainText("The Smarto @tunde-bello has been removed.");
   await expect(async () => {
     const got = (await (await page.request.get("/v1/saved")).json()) as { saved: { kind: string }[] };
     expect(got.saved.filter((x) => x.kind === "smart")).toHaveLength(0);

@@ -50,13 +50,14 @@ export async function offerNameBack(confirm: (a: Ask) => Promise<boolean>, mine:
 const CHANGES: string[] = ["bank_account", "person", "place", "text", "provider_account"];
 
 /** A Smarto's sheet: its parts, and (to those who change it) Make main,
- * Change, Rename label, Remove from, Add something new, Add a part and
- * Ungroup. */
+ * Change, Rename label, Remove from, Add something new, Add a part,
+ * Change the name and Ungroup. */
 export function SmartSheet({ mine, smart, others: given, onClose, onChanged }: { mine: boolean; smart: SavedThing; others: SavedThing[]; onClose: () => void; onChanged: () => void }) {
   const base = savedBase(mine);
   const [cur, setCur] = useState(smart);
   const [labelling, setLabelling] = useState<SavedPart>();
   const [adding, setAdding] = useState(false);
+  const [naming, setNaming] = useState(false);
   const [addingNew, setAddingNew] = useState(false);
   const [changing, setChanging] = useState<{ thing: SavedThing; checks: boolean }>();
   const [others, setOthers] = useState(given);
@@ -172,6 +173,9 @@ export function SmartSheet({ mine, smart, others: given, onClose, onChanged }: {
               <button type="button" disabled={act.busy || free.length === 0} onClick={() => setAdding(true)} data-testid="smart-add-part">
                 Add a part
               </button>
+              <button type="button" disabled={act.busy} onClick={() => setNaming(true)} data-testid="smart-rename">
+                Change the name
+              </button>
               <button type="button" className="danger" disabled={act.busy} onClick={() => void ungroup()} data-testid="smart-ungroup">
                 Ungroup
               </button>
@@ -195,6 +199,18 @@ export function SmartSheet({ mine, smart, others: given, onClose, onChanged }: {
           onSave={(label) => {
             setLabelling(undefined);
             void setParts(partsLabelled(parts, labelling.id, label), `Label changed to ${label.trim()}`);
+          }}
+        />
+      )}
+      {naming && (
+        <NameSheet
+          smart={cur}
+          onClose={() => setNaming(false)}
+          save={async (body) => {
+            const r = await put<{ saved: SavedThing }>(`${base}/${encodeURIComponent(cur.id)}`, body);
+            setCur(r.saved);
+            setNaming(false);
+            onChanged();
           }}
         />
       )}
@@ -225,6 +241,48 @@ export function SmartSheet({ mine, smart, others: given, onClose, onChanged }: {
         </Modal>
       )}
       {sure.node}
+    </Modal>
+  );
+}
+
+/** What a Smarto is called: its title, and the @name it is called up by. */
+function NameSheet({ smart, onClose, save }: { smart: SavedThing; onClose: () => void; save: (body: { title: string; name: string }) => Promise<void> }) {
+  const [title, setTitle] = useState(smart.title);
+  const [name, setName] = useState(smart.name);
+  const act = useAction();
+  const [problem, setProblem] = useState<string>();
+  return (
+    <Modal title={`Change the name of @${smart.name}`} onClose={onClose}>
+      <form
+        data-testid="smart-name"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const p = (title.trim() ? null : "Give it a title, like Mum or Bola Stores.") ?? nameProblem(name);
+          setProblem(p ?? undefined);
+          if (!p) void act.run(() => save({ title: title.trim(), name: cleanName(name) }), `It is @${cleanName(name)} now`);
+        }}
+      >
+        <Field label="Title" hint="How it is shown, such as Adeyemi.">
+          <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} required />
+        </Field>
+        <Field label="Name to call it up by" hint="Such as @adeyemi. What it holds keeps its own names.">
+          <input value={name} maxLength={33} autoCapitalize="none" autoComplete="off" onChange={(e) => setName(e.target.value)} required />
+        </Field>
+        {problem && (
+          <p className="error" role="alert">
+            {problem}
+          </p>
+        )}
+        <ErrorBox error={act.error} />
+        <div className="row-actions">
+          <button type="submit" className="primary" disabled={act.busy}>
+            Save
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

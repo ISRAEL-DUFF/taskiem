@@ -99,11 +99,17 @@ export const SMARTO_ACTS: { act: string; label: string; icon: string; start: (na
 
 export const thingsWords = (n: number) => (n === 1 ? "1 thing" : `${n} things`);
 
-/** "Tunde Bello" is @tunde-bello. */
+/** The hooked letters, which have no plain form under their marks. */
+const HOOKED: Record<string, string> = { ɓ: "b", ɗ: "d", ƙ: "k", ƴ: "y", ŋ: "n" };
+
+/** "Tunde Bello" is @tunde-bello, "Adébáyọ̀" @adebayo. */
 export function smartoNameOf(title: string): string {
   const n = title
     .trim()
     .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[ɓɗƙƴŋ]/g, (c) => HOOKED[c] ?? c)
     .replace(/^@/, "")
     .replace(/['’.]/g, "")
     .replace(/[^a-z0-9]+/g, "-")

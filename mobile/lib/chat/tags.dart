@@ -178,8 +178,11 @@ List<TagSuggestion> suggest(List<TagSuggestion> list, String query, {int? limit 
   return limit == null ? all : all.take(limit).toList();
 }
 
+/// "/smarto …" as a whole message: Taskiem's own, whatever a tool is called.
+bool saysSmarto(String words) => RegExp(r'^\s*/smartos?(\s|$)', caseSensitive: false).hasMatch(words);
+
 /// What "/smarto" offers: all of them and New Smarto, then the Smartos by
-/// what was typed; after add, edit or delete, the Smartos to do it to. Each
+/// what was typed, the one by that very name first; after add, edit or delete, the Smartos to do it to. Each
 /// is said in the chat as its [TagSuggestion.words]. Nothing once a new
 /// one's details are being typed.
 List<TagGroup> smartoGroups(String typed, List<TagSuggestion> saved) {
@@ -188,8 +191,11 @@ List<TagGroup> smartoGroups(String typed, List<TagSuggestion> saved) {
   final verb = m?[1]?.toLowerCase() ?? '';
   if (verb == 'new') return const [];
   final rest = verb.isEmpty ? typed.trim() : (m?[2] ?? '').trim();
+  final said = rest.replaceFirst('@', '').toLowerCase();
+  final found = suggest(all, said, limit: null);
+  final first = [...found.where((s) => s.name == said), ...found.where((s) => s.name != said)].take(5);
   List<TagSuggestion> named(String verb) => [
-    for (final s in suggest(all, rest.replaceFirst('@', ''), limit: 5))
+    for (final s in first)
       TagSuggestion(kind: 'smarto', id: s.id, name: (s.words ?? '').isEmpty ? s.name : s.words!, sub: '@${s.name}${s.hintOnly.isEmpty ? '' : ' · ${s.hintOnly}'}', words: '/smarto ${verb.isEmpty ? '' : '$verb '}${s.name}'),
   ];
   if (verb.isNotEmpty) {

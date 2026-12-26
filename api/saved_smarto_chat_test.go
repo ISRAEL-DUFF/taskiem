@@ -169,6 +169,76 @@ func TestSmartoCommandInTheChat(t *testing.T) {
 	say("@ade-gtb", "••5432")
 }
 
+// Names of two words, a person with several details in one saved thing, and
+// what is refused leaving nothing behind.
+func TestSmartoCommandNames(t *testing.T) {
+	w := newWAWorld(t)
+	b := w.tenant(t, "Bisi Cleaning Services", "b@smartonames.test")
+	say := func(text string, want ...string) string {
+		t.Helper()
+		w.srv.ResetLimiters()
+		return saysAll(t, b, text, want...)
+	}
+	groups := func(card map[string]any) map[string]string {
+		out := map[string]string{}
+		for _, p := range card["parts"].([]any) {
+			m := p.(map[string]any)
+			out[m["group"].(string)] = m["hint"].(string)
+		}
+		return out
+	}
+	say("/smarto new Bola Stores 08021234567", "@bola-stores", "Bola Stores")
+	say("yes", "Made the Smarto @bola-stores")
+	// To her, not a new @bola, whichever way it is said.
+	for _, x := range []string{"/smarto add bola stores GTBank 0123455432", "/smarto add 12 Allen Avenue, Ikeja to Bola Stores"} {
+		say(x, "group them under @bola-stores", "Bola Stores")
+		say("yes", "Grouped under @bola-stores")
+	}
+	one := oneSmarto(t, b, "/smarto bola stores")
+	if g := groups(one); one["title"] != "Bola Stores" || g["account"] != "GTBank ••5432" || g["phone"] != "••4567" || g["address"] != "12 Allen Avenue, Ikeja" {
+		t.Fatalf("bola stores: %v", one)
+	}
+	// More said than her name: her sheet, and nothing removed.
+	for _, x := range []string{"/smarto edit bola stores 08099999999", "/smarto rename bola stores to Bola Foods", "/smarto delete bola stores account"} {
+		if c := oneSmarto(t, b, x); c["open"] != "edit" || c["id"] != one["id"] {
+			t.Fatalf("%q: %v", x, c)
+		}
+	}
+	// Another who shares her first word is somebody else.
+	say("/smarto add bola stores okafor 08021112222", "Save this as @bola-stores-okafor?")
+	say("no")
+	say("/smarto delete bola stores okafor", "There is no Smarto called bola stores okafor")
+	// Nobody by the name said: made by it.
+	say("/smarto add GTBank 0123455432 to mama nkechi", "Save this as @mama-nkechi?", "Mama Nkechi")
+	say("no")
+
+	// One saved person with a phone, an email and an address: a tile each.
+	id := b.must(201, "POST", "/v1/saved", map[string]any{"kind": "person", "name": "ngozi-all", "title": "Ngozi",
+		"details": map[string]any{"phone": "08035556666", "email": "ngozi@x.example", "address": "4 Broad Street"}})["saved"].(map[string]any)["id"]
+	b.must(201, "POST", "/v1/saved", map[string]any{"kind": "smart", "name": "ngozi", "title": "Ngozi", "parts": []any{map[string]any{"id": id}}})
+	if g := groups(oneSmarto(t, b, "/smarto ngozi")); g["phone"] != "••6666" || g["email"] != "n•••@x.example" || g["address"] != "4 Broad Street" {
+		t.Fatalf("ngozi: %v", g)
+	}
+
+	// "to ngozi" is where a thing is added, not whom a new name is for.
+	if c := oneSmarto(t, b, "/smarto rename bola stores to ngozi"); c["open"] != "edit" || c["id"] != one["id"] {
+		t.Fatalf("rename: %v", c)
+	}
+
+	// Five of a kind held: the sixth refused, and not kept under a name of
+	// its own.
+	count := func() int { return len(b.must(200, "GET", "/v1/saved", nil)["saved"].([]any)) }
+	add := map[string]any{"name": "ngozi", "saved": map[string]any{"kind": "person", "title": "Ngozi", "details": map[string]any{"phone": "08035550000"}}}
+	for range 4 {
+		b.must(201, "POST", "/v1/saved/group", add)
+	}
+	was := count()
+	b.must(400, "POST", "/v1/saved/group", add)
+	if n := count(); n != was {
+		t.Fatalf("%d saved after a refusal, not %d", n, was)
+	}
+}
+
 // On WhatsApp, with no cards: the same in words, with what to type next.
 func TestSmartoCommandOnWhatsApp(t *testing.T) {
 	w := newWAWorld(t)

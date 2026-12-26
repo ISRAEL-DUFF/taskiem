@@ -303,7 +303,7 @@ const askOf = (g: SmartoGroup) => SMARTO_TILES.find((k) => k.group === g)?.ask ?
 
 /** A name, and what is known of them. The first thing makes the Smarto,
  * the rest go in it. */
-function NewSmartoSheet({ title: given, onClose, onMade }: { title: string; onClose: () => void; onMade: (name: string) => void }) {
+function NewSmartoSheet({ title: given, onClose: close, onMade }: { title: string; onClose: () => void; onMade: (name: string) => void }) {
   const { me, can } = useAuth();
   const [title, setTitle] = useState(given);
   const [known, setKnown] = useState<Partial<Record<SmartoGroup, SmartoDetail>>>({});
@@ -315,6 +315,8 @@ function NewSmartoSheet({ title: given, onClose, onMade }: { title: string; onCl
   const choose = !!me?.tenant_id && !me.personal && can("saved.manage");
   const [mine, setMine] = useState(!choose);
   const name = smartoNameOf(title);
+  // Closed after some of it was saved: it is made, and its card is shown.
+  const onClose = () => (done.length > 0 ? onMade(name) : close());
   if (filling)
     return (
       <Sheet title={askOf(filling)} sub={title.trim() || "New Smarto"} onClose={onClose} onBack={() => setFilling(undefined)} testid="smarto-new">
