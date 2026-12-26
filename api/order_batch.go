@@ -683,22 +683,28 @@ func (s *Server) tellReady(ctx context.Context, tenant uuid.UUID, ref string) {
 }
 
 // readyWords is "your order is ready" to its customer, in the business's
-// language for them: a pickup from a business with several places names
-// where (phase 7), "Lekki shop, 4 Admiralty Way".
+// language for them: a pickup says where, "Lekki shop, 4 Admiralty Way"
+// (pickup_from.go). In the Taskiem app, in their chat with the business,
+// it does not begin with the business's name.
 func (s *Server) readyWords(ctx context.Context, tenant uuid.UUID, ref, name string) string {
-	var place string
-	_ = s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `SELECT concat_ws(', ', NULLIF(b.name, ''), NULLIF(b.address, '')) FROM storefront_orders o
-			JOIN business_places b ON b.tenant_id = o.tenant_id AND b.id = o.place_id
-			WHERE o.tenant_id = $1 AND o.reference = $2 AND o.fulfilment = 'pickup'
-			  AND (SELECT count(*) FROM business_places x WHERE x.tenant_id = $1 AND x.retired_at IS NULL) > 1`, tenant, ref).Scan(&place)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		return err
-	})
+	at, kind, err := s.collectedAt(ctx, tenant, ref)
+	if err != nil {
+		s.Logger.Warn("orders: where an order is collected", "tenant", tenant, "reference", ref, "err", err)
+	}
 	l := s.Orders.CustomerLanguage(ctx, tenant)
-	if place != "" {
+	place := at.placeTold()
+	if at.Address == "" && at.Name == name {
+		place = "" // no address said: only that it is ready
+	}
+	switch {
+	case kind == "app" && place != "":
+		return tr(l, "customer.order_ready_here_at", "reference", ref, "place", place)
+	case kind == "app":
+		return tr(l, "customer.order_ready_here", "reference", ref)
+	case place != "":
+		if at.Name == name {
+			place = at.Address // the message begins with the name
+		}
 		return tr(l, "customer.order_ready_at", "name", name, "reference", ref, "place", place)
 	}
 	return tr(l, "customer.order_ready", "name", name, "reference", ref)

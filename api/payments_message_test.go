@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -68,6 +69,20 @@ func TestPayFromAMessage(t *testing.T) {
 	photo := "GTBank\nO" + gtb[1:] + "\nCHIDI OKEKE"
 	if got := owner.must(200, "POST", "/v1/payments/read", map[string]any{"text": photo, "from": "photo"}); got["account_number"] != gtb || got["bank_code"] != "058" {
 		t.Fatalf("from a photo: %v", got)
+	}
+	// Written by hand, its digits apart: put together, and said to be
+	// unsure; the same words in a message are not an account.
+	hand := "Account Number\n" + strings.Join(strings.Split(gtb, ""), " ") + "\nGTBank"
+	got = owner.must(200, "POST", "/v1/payments/read", map[string]any{"text": hand, "from": "photo"})
+	if unsure, _ := got["unsure"].([]any); got["account_number"] != gtb || got["bank_code"] != "058" || !slices.Contains(unsure, any("account_number")) {
+		t.Fatalf("digits apart in a photo: %v", got)
+	}
+	got = owner.must(200, "POST", "/v1/payments/read", map[string]any{"text": "GTBank\n" + gtb, "from": "photo"})
+	if unsure, _ := got["unsure"].([]any); got["account_number"] != gtb || slices.Contains(unsure, any("account_number")) {
+		t.Fatalf("printed in a photo: %v", got)
+	}
+	if got := owner.must(200, "POST", "/v1/payment-batches/read", map[string]any{"text": "Bayo " + strings.Join(strings.Split(gtb, ""), " ") + " GTBank 45k", "from": "photo"}); got["lines"].([]any)[0].(map[string]any)["account_number"] != gtb {
+		t.Fatalf("digits apart in a photo of a list: %v", got)
 	}
 	if got := owner.must(200, "POST", "/v1/payments/read", map[string]any{"text": "See you at 5, order TK-12345"}); got["found"] != false {
 		t.Fatalf("no account: %v", got)

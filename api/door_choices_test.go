@@ -52,7 +52,7 @@ func TestDoorOrderWithChoices(t *testing.T) {
 		t.Fatal(err)
 	}
 	publishFlow(t, owner, string(def))
-	owner.must(200, "PUT", "/v1/storefront/actions/order", map[string]any{"enabled": true, "payment": "none", "options": map[string]any{"pickup": true}})
+	owner.must(200, "PUT", "/v1/storefront/actions/order", map[string]any{"enabled": true, "payment": "none", "pickup_address": "14 Allen Avenue, Ikeja", "options": map[string]any{"pickup": true}})
 	owner.must(200, "POST", "/v1/storefront/publish", nil)
 	owner.must(200, "POST", "/v1/storefront/catalogue/refresh", nil)
 	biz := tenantIDNamed(t, w.world, "Mama's Kitchen")

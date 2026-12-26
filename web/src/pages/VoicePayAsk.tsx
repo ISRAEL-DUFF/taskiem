@@ -90,7 +90,7 @@ export function VoicePayAsk({ c, ask, wallet, busy, error, onAnswer }: { c: Voic
           <Row icon="search" title="Another bank" disabled={busy} onClick={() => setOther(true)} />
           {sayRow("Say the bank")}
         </Items>
-        {choices.length > 0 && <p className="hint">These banks fit the number.</p>}
+        {choices.length > 0 && <p className="hint">The likeliest banks.</p>}
       </>
     );
   else if (ask.need === "amount" && !other)

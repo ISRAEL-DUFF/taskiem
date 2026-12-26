@@ -76,7 +76,7 @@ const _icons = {
   'sell': 'b-cart', 'stock': 'b-box', 'products': 'b-bag', 'services': 'b-clock', 'prices': 'b-fees', 'orders': 'b-receipt',
   'tables': 'b-table', 'purchases': 'b-truck', 'bills': 'b-receipt', 'invoices': 'b-receipt', 'money': 'b-money', 'rider': 'b-bike',
   'storefront': 'b-store', 'bookings': 'b-calendar', 'customers': 'b-hand', 'tasks': 'b-check', 'approvals': 'b-check-ring',
-  'workflows': 'b-flow', 'saved': 'b-pin', 'school': 'b-school', 'you': 'b-person', 'handover': 'b-cash', 'airtime': 'b-bolt',
+  'workflows': 'b-flow', 'saved': 'b-pin', 'smarto': 'b-group', 'school': 'b-school', 'you': 'b-person', 'handover': 'b-cash', 'airtime': 'b-bolt',
 };
 String menuIcon(String name) => _icons[name] ?? 'b-more';
 

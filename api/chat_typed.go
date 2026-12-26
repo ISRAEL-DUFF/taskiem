@@ -302,10 +302,11 @@ func typedValues(a chatAction, command string) map[string]string {
 // person's own words, so their pattern fits nearly any sentence after its
 // first word: an invoice, money spent or cashed, a sale, stock in or off,
 // goods received, a debt, a payment, a reminder, a
-// task, a row added, a reminder to a student's family.
+// task, a row added, a reminder to a student's family, a Smarto opened by
+// its name.
 var typedFreeWords = map[string]bool{"money.invoice": true, "money.spent": true, "money.cash": true, "sales.sell": true, "stock.add": true,
 	"stock.adjust": true, "buying.got": true, "owe.add": true, "owe.paid": true, "saved.remind": true, "staff.give": true,
-	"lists.add": true, "school.remind": true}
+	"lists.add": true, "school.remind": true, "smarto.open": true}
 
 // typedUse is the action a message the person typed is the command of,
 // when it is one they may use and nothing else has counted it: not a

@@ -211,6 +211,20 @@ const tkFaces = <List<Color>>[
 
 List<Color> tkFaceFor(String name) => tkFaces[name.codeUnits.fold<int>(0, (a, c) => (a * 31 + c) & 0x7fffffff) % tkFaces.length];
 
+/// The ground and ink of a Smarto's tiles (kit/tiles.dart, the founder's
+/// drawing, December 2026): what is known of someone, a colour a kind, the
+/// calm look's one exception beside the faces. The theme's `fact*` tokens,
+/// the web's `--fact-*`.
+(Color, Color) tkTile(TkTokens t, TkTileTone tone) => switch (tone) {
+  TkTileTone.account => (t.factAccountBg, t.factAccountInk),
+  TkTileTone.phone => (t.factPhoneBg, t.factPhoneInk),
+  TkTileTone.email => (t.factEmailBg, t.factEmailInk),
+  TkTileTone.address => (t.factAddressBg, t.factAddressInk),
+};
+
+/// What a tile holds, by which it is coloured.
+enum TkTileTone { account, phone, email, address }
+
 /// A face with no photo, as WhatsApp's (founder, 2 December 2026): a pale
 /// ground and a deep ink of one colour, the first three WhatsApp's own
 /// (teal, peach, tan), then blue, violet, green. In the dark a deep ground

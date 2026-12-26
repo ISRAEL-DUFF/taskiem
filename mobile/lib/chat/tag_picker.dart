@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
+import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -97,7 +98,7 @@ class TagPicker extends StatelessWidget {
                   margin: const EdgeInsets.fromLTRB(2, 0, 2, 4),
                   fill: t.panel2,
                 )
-              else
+              else if (groups.every((g) => g.label.isEmpty))
                 Padding(
                   padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
                   child: Text(query.isEmpty ? what : 'Matches for $query', style: tkText(size: 13, color: t.muted)),
@@ -189,6 +190,10 @@ class _Pick extends StatelessWidget {
       'purchase' => _icon(look.soft, round: true, child: TkIcon('orders', size: 20, color: look.icon)),
       'taskiem' => _icon(t.brand, round: true, child: TkIcon('sparkle', size: 20, color: t.brandDark)),
       'service' => _icon(t.tkBlueBg, child: TkIcon('clock', size: 20, color: t.tkBlueInk)),
+      // "/smarto" (saved-smart-objects.md §16).
+      'smarto-list' => _icon(look.soft, child: TkIcon('b-list', size: 20, color: look.icon)),
+      'smarto-new' => _icon(look.soft, child: TkIcon('b-plus', size: 20, color: look.icon)),
+      'smarto' => TkFace(initialsOf(s.name), size: 42),
       'save-new' => _icon(t.tkLimeSoft, child: TkIcon('plus', size: 20, color: softInk)),
       // A Smarto's part, under it: its own kind's mark.
       'saved' when s.partOf != null => _icon(t.tkLimeSoft, child: TkIcon(s.savedKind == 'bank_account' ? 'b-bank' : (s.savedKind == 'person' ? 'b-person' : 'box'), size: 20, color: softInk)),

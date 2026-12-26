@@ -21,6 +21,9 @@ type Checkout struct {
 	Delivery bool              `json:"delivery"`
 	Zones    []storefront.Zone `json:"zones"`
 	Places   []SellerPlace     `json:"places"`
+	// PickupFrom is where the seller's orders are collected, as its
+	// customers read it: its pickup places, or its main place.
+	PickupFrom []SellerPlace `json:"pickup_from,omitempty"`
 }
 
 // SellerPlace is one of a seller's live places: where it is, its opening
@@ -34,20 +37,16 @@ type SellerPlace struct {
 	Zones   []string       `json:"zones"`
 }
 
-// PickupPlaces are the seller's places an order is collected from, when
-// there are two or more to choose from; with one, it is where, and none is
-// asked.
-func (c Checkout) PickupPlaces() []SellerPlace {
-	var out []SellerPlace
-	for _, p := range c.Places {
-		if p.Pickup {
-			out = append(out, p)
-		}
+// words is the place as an order names it: "Lekki shop, 4 Admiralty Way".
+func (p SellerPlace) words() string {
+	w := p.Name
+	if p.Address != "" {
+		w += ", " + p.Address
 	}
-	if len(out) < 2 {
-		return nil
+	if r := []rune(w); len(r) > 200 {
+		w = strings.TrimSpace(string(r[:199])) + "…"
 	}
-	return out
+	return w
 }
 
 // Offered reports whether the seller offers any choice at all: a seller
@@ -135,17 +134,19 @@ func SetPurchaseFulfilmentTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID
 		if !c.Pickup {
 			return fmt.Errorf("%w: they do not take pickups; choose delivery", ErrInvalid)
 		}
-		if places := c.PickupPlaces(); places != nil {
+		if len(c.PickupFrom) == 1 && c.PickupFrom[0].Address != "" {
+			// The one place: nothing to choose, only where it is.
+			words := c.PickupFrom[0].words()
+			placeName = &words
+		}
+		if len(c.PickupFrom) > 1 {
 			if pickup == nil {
 				return fmt.Errorf("%w: choose where you pick it up", ErrInvalid)
 			}
-			for _, p := range places {
+			for _, p := range c.PickupFrom {
 				if p.ID == *pickup {
-					words := strings.TrimSpace(p.Name + ", " + p.Address)
+					words := p.words()
 					placeName = &words
-					if p.Address == "" {
-						placeName = &p.Name
-					}
 				}
 			}
 			if placeName == nil {

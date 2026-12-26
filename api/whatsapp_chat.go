@@ -370,6 +370,9 @@ type chatData struct {
 	// NameBack is a Smarto left with one part, waiting for whether the
 	// part takes its name (saved_smart_chat.go).
 	NameBack *chatNameBack `json:"name_back,omitempty"`
+	// SmartoGone is a Smarto to remove, waiting for Yes
+	// (saved_smarto_chat.go).
+	SmartoGone *chatSmartoGone `json:"smarto_gone,omitempty"`
 	// SmartPick is a command waiting for which part of a Smarto
 	// (saved_smart_chat.go).
 	SmartPick *chatSmartPick `json:"smart_pick,omitempty"`
@@ -1192,6 +1195,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if done, err := s.waPayForward(ctx, c); done || err != nil {
 		return err
 	}
+	// "/smarto", and the same in plain words (saved_smarto_chat.go).
+	if done, err := s.waSmarto(ctx, c, text); done || err != nil {
+		return err
+	}
 	if done, err := s.waMenuWords(ctx, c, text, cmd); done || err != nil {
 		return err
 	}
@@ -1373,6 +1380,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		}
 		if c.data.NameBack != nil {
 			return s.waNameBackReply(ctx, c, cmd)
+		}
+		if c.data.SmartoGone != nil {
+			return s.waSmartoGoneReply(ctx, c, cmd)
 		}
 		if c.data.Share != nil {
 			return s.waShareReply(ctx, c, cmd)

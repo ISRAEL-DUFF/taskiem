@@ -255,6 +255,77 @@ void main() {
     expect(find.text('Got it'), findsNothing, reason: 'put away');
   });
 
+  // The thread drops the cards once they are far out of sight and builds
+  // them afresh: what Got it put away stays so, from whichever place the
+  // chat opened or what came since.
+  for (final (how, fails) in [('a message since', false), ('opened at the unread', false), ('Got it that failed', true)]) {
+    testWidgets('the briefing after scrolling far away and back: $how', (t) async {
+      t.view.physicalSize = const Size(390, 844);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final f = Fixture('chat-taskiem');
+      final gate = Completer<void>();
+      final chats = ChatsData(
+        f.auth(also: (req) async {
+          if (req.url.path == '/v1/taskiem-chat') {
+            return http.Response(
+              jsonEncode({
+                'messages': req.method == 'POST'
+                    ? [_msg('mine', 'status', inbound: true, at: '2026-11-11T13:30:00Z'), _msg('ans', 'All good.', at: '2026-11-11T13:30:01Z')]
+                    : [for (var i = 0; i < 60; i++) _msg('m$i', 'Message number $i', at: DateTime.utc(2026, 11, 11, 8, i).toIso8601String())],
+              }),
+              200,
+            );
+          }
+          if (req.method == 'POST' && fails) {
+            await gate.future;
+            return http.Response('{"error":"no"}', 500);
+          }
+          return req.method == 'POST' ? http.Response('{}', 200) : null;
+        }),
+        now: () => f.at,
+      )..load();
+      if (how == 'opened at the unread') chats.taskiemSeen = DateTime.utc(2026, 11, 11, 8, 40);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TaskiemScreen(data: TaskiemData(chats, follow: false))));
+      await settle(t);
+      if (how != 'opened at the unread') {
+        await t.enterText(find.byType(EditableText), 'status');
+        await t.pump();
+        await t.tap(find.bySemanticsLabel('Send'));
+        await settle(t);
+      }
+      final view = find.byType(ThreadView<TaskiemLine>);
+      final gotIt = find.bySemanticsLabel('Got it: put the briefing away for today');
+      Future<void> drag(double dy, int n) async {
+        for (var i = 0; i < n; i++) {
+          await t.drag(view, Offset(0, dy));
+          await settle(t);
+        }
+      }
+
+      for (var i = 0; i < 12 && gotIt.evaluate().isEmpty; i++) {
+        await drag(-350, 1);
+      }
+      await t.ensureVisible(gotIt);
+      await t.pump();
+      await t.tap(gotIt);
+      await settle(t);
+      expect(gotIt, findsNothing);
+      for (var i = 0; i < 12 && find.byType(BriefingCard, skipOffstage: false).evaluate().isNotEmpty; i++) {
+        await drag(350, 1);
+      }
+      expect(find.byType(BriefingCard, skipOffstage: false), findsNothing, reason: 'dropped, far out of sight');
+      if (fails) {
+        gate.complete();
+        await settle(t);
+      }
+      await drag(-350, 12);
+      expect(find.byType(BriefingCard), findsOneWidget, reason: 'built afresh');
+      expect(gotIt, fails ? findsOneWidget : findsNothing);
+      expect(find.textContaining('Try Got it again'), fails ? findsOneWidget : findsNothing);
+    });
+  }
+
   testWidgets('an answer comes in view with the cards still below it', (t) async {
     await open(t, answer: [_msg('a1', 'All *good* today.', at: '2026-11-11T13:22:01Z')]);
     await t.enterText(find.byType(EditableText), 'status');

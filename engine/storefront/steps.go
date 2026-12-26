@@ -14,7 +14,8 @@ import (
 // The steps an order's customer hears of (a busy day of orders, phase 6:
 // what the customer sees). In the Taskiem app (an order placed in their
 // chat with the business) the order is one card that moves through the
-// business's stages, so no step is a message of its own there. Elsewhere
+// business's stages, so no step is a message of its own there but a
+// pickup's "ready", which says where to go. Elsewhere
 // (WhatsApp, SMS, email), where a message cannot change once sent, only
 // the steps that matter are: accepted, paid, ready (for pickup: an order
 // for delivery hears "on its way" next instead), on its way, delivered.
@@ -39,13 +40,15 @@ var StepOfSay = map[string]string{
 }
 
 // OnCard reports whether ord's customer follows it on its card in the
-// Taskiem app (an order they placed there), told of no step by message.
+// Taskiem app (an order they placed there), told by message of no step but
+// a pickup being ready.
 func OnCard(ord Order) bool { return ord.Kind == "app" }
 
 // StepTold reports whether ord's customer is told of step by a message.
 func StepTold(ord Order, step string) bool {
 	if OnCard(ord) {
-		return false
+		// Ready to collect is theirs to act on: told, with where to go.
+		return step == StepReady && ord.Fulfilment == "pickup"
 	}
 	switch step {
 	case StepArrived:

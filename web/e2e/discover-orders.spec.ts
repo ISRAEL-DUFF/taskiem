@@ -250,6 +250,8 @@ test("a person finds a business in Discover, orders with a saved address, and fi
     .poll(
       async () => {
         await page.reload();
+        // Read once the page has drawn its orders, not before.
+        await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => undefined);
         return order.count();
       },
       { timeout: 30_000, message: "the order on You" },

@@ -230,7 +230,7 @@ class _PayAskSheetState extends State<PayAskSheet> {
           for (final x in _choices) _row(x.label, 'b-bank', () => _give(value: x.value)),
           _row('Another bank', 'search', () => unawaited(_anotherBank())),
           _row('Say the bank', 'b-mic', () => _give(say: true)),
-          if (_choices.isNotEmpty) ...[const SizedBox(height: 10), Text('These banks fit the number.', style: tkHint(t))],
+          if (_choices.isNotEmpty) ...[const SizedBox(height: 10), Text('The likeliest banks.', style: tkHint(t))],
         ];
       default:
         final n = a.number.length;

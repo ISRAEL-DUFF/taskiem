@@ -242,10 +242,11 @@ func (s *Server) keepHistoryAbout(ctx context.Context, tenant, user uuid.UUID, c
 	// matched card (chat_money_in_card.go), whose amounts and times are digits,
 	// an account card (chat_account_card.go), its number sealed inside, and a
 	// page order card (chat_page_order.go), whose reference is, and a Who
-	// owes you card (chat_debtors.go), its amounts.
+	// owes you card (chat_debtors.go), its amounts; a Smarto's card is an
+	// id (saved_smarto_chat.go).
 	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" && kind != "sale" && !stockCardKind(kind) &&
 		kind != "expense" && kind != "spending" && kind != "account_read" && kind != "money_week" && kind != "leak" && !moneyCardKind(kind) &&
-		kind != "page_order" && kind != "order_day" && !debtCardKind(kind) {
+		kind != "page_order" && kind != "order_day" && !debtCardKind(kind) && kind != "smarto" {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {
@@ -1018,6 +1019,12 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 		return s.attachLiveButtons(r.Context(), tx, p, out.Messages)
 	})
 	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// A Smarto's card holds what it holds now (saved_smarto_chat.go): read
+	// apart, a person's own things being under their own scope.
+	if err := s.fillSmartos(r.Context(), p, out.Messages); err != nil {
 		s.fail(w, r, err)
 		return
 	}

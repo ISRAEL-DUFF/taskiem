@@ -332,7 +332,7 @@ test("how much airtime: another amount typed; which bank: the ones that fit", as
   await much.getByRole("button", { name: "Continue" }).click();
   const which = page.getByRole("dialog", { name: "Which bank?" });
   await expect(which).toContainText("₦3,000 to 0123 456 784");
-  await expect(which).toContainText("These banks fit the number.");
+  await expect(which).toContainText("The likeliest banks.");
   await look(page, "web-voice-pay-bank");
   await which.getByRole("button", { name: "UBA" }).click();
   await expect(page.getByRole("dialog", { name: "Send to Mum" })).toBeVisible();

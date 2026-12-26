@@ -7,7 +7,7 @@ import { KIND_WORDS, SAVED_KINDS, kindChoice, savedKindsBase, type FileMeta, typ
 import { PopItem } from "./BubbleShell";
 import { AccountSheet, ThingSheet } from "./Saved";
 import { CustomSheet, FileSheet, uploadSaved } from "./SavedKinds";
-import { AIReadOfferModal, chatPhoto, readingWords, usePhotoAI } from "./PhotoRead";
+import { chatPhoto, readPhoto } from "./PhotoRead";
 
 // Saving from a message, and from the picker (saved objects S1, part 4;
 // saved-objects §9): Save as… on a message reads its words (POST
@@ -73,21 +73,19 @@ export function useSaveAs({ business = false, onSaved }: { business?: boolean; o
    * photos, I2): the photo fetched as the chat shows it and read on this
    * device, its words read by Taskiem (from: "photo"), and the sheet for
    * an account opened with them. No account in it: said. */
-  // Nothing found on this device: "Read it with AI" where an owner turned
-  // it on (I3), its words read as the device's are.
-  const photoAI = usePhotoAI();
+  // Nothing found on this device: read by Taskiem's AI (I3), its words
+  // read as the device's are.
   const fromPhoto = (url: string) =>
     void (async () => {
       const photo = await chatPhoto(url);
       if (!photo) return;
-      toast(readingWords, "info");
       try {
-        await photoAI.read(photo, async (words) => {
+        await readPhoto(photo, async (words) => {
           const r = await post<SavedReading>("/v1/me/saved/read", { text: words, from: "photo" });
           if (r.kind !== "bank_account" || !String(r.details?.account_number ?? "")) return "No account number in that photo.";
           setStart(readingCard(r));
           return null;
-        });
+        }, true);
       } catch (e) {
         toast(e instanceof Error ? e.message : "That photo could not be read just now. Try again.", "error");
       }
@@ -110,7 +108,6 @@ export function useSaveAs({ business = false, onSaved }: { business?: boolean; o
 
   const node: ReactNode = (
     <>
-      <AIReadOfferModal offer={photoAI.offer} onClose={photoAI.clear} />
       {naming !== undefined && (
         <Modal title={`Save @${naming}`} onClose={() => setNaming(undefined)}>
           <Items label="What to save">

@@ -251,3 +251,8 @@ my order restores the choice once, Stop these messages stops them. */}}
      or ticks for a group of any, up to its most (shopping plan P7). */}}
 {{define "optfield"}}{{if .Any}}<fieldset class="opt opt-any" data-most="{{.Most}}"><legend>{{.Name}} <span class="hint">{{.Pick}}</span></legend>{{$in := .Input}}{{range .Choices}}<label class="opt-tick"><input class="opt" type="checkbox" name="{{$in}}" value="{{.Value}}" data-add="{{.PriceKobo}}"{{if .Selected}} checked{{end}}> <span>{{.Label}}</span></label>{{end}}</fieldset>{{else}}<select class="opt" name="{{.Input}}" aria-label="{{.Name}}">{{range .Choices}}<option value="{{.Value}}" data-add="{{.PriceKobo}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}{{end}}
 {{define "linenote"}}{{if .NoteOK}}<p class="line-note"><label for="n-{{.N}}">Note <span class="sr">for {{.Name}} </span><span class="hint">(optional)</span></label><input id="n-{{.N}}" type="text" name="n.{{.ID}}" value="{{.Note}}" maxlength="80" placeholder="No pepper" autocomplete="off"></p>{{end}}{{end}}
+
+{{/* Where a pickup is collected, with one place: nothing to choose
+     (busy day, phase 7). */}}
+{{define "sfpickup"}}{{if .Pickup}}{{with .PickupAt}}<p class="pickup-at" data-for="pickup">{{if .Address}}Pick up from <strong>{{.Name}}</strong>, {{.Address}}{{else}}{{$.Business}} will tell you where to collect it.{{end}}</p>
+{{end}}{{end}}{{end}}

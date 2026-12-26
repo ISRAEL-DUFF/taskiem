@@ -11,6 +11,7 @@ import { batchKey, type BatchResult } from "../lib/orderQueue";
 import {
   alsoWords,
   NEXT_WORDS,
+  noAddressWords,
   pageOrderState,
   pageOrderSteps,
   pageOrderWhat,
@@ -23,6 +24,7 @@ import {
 } from "../lib/pageorder";
 import { toast } from "../toast";
 import { ApproveSheet, RiderSheet } from "./ChatAlerts";
+import { PickupAddressSheet } from "./PickupAddress";
 
 // The order card of the Taskiem chat (api/chat_page_order.go,
 // api/order_finish.go): one card an order, changing in place, asking only
@@ -32,7 +34,7 @@ import { ApproveSheet, RiderSheet } from "./ChatAlerts";
 // They've collected it. With no riders, the business delivers it itself, or
 // adds one. While new, Decline and Accept decide its "Needs your OK".
 
-type Sheet = { kind: "approve"; decision: "approved" | "rejected"; from: DOMRect } | { kind: "rider"; from: DOMRect };
+type Sheet = { kind: "approve"; decision: "approved" | "rejected"; from: DOMRect } | { kind: "rider" | "address"; from: DOMRect };
 
 /** Its cancel is on the card only when nothing else is asked of it. */
 const CANCELS = new Set(["accepted", "awaiting_payment", "paid", "price_changed"]);
@@ -223,6 +225,17 @@ export function ChatPageOrderCard({ id, text }: { id: string; text: string }) {
           )}
         </span>
       )}
+      {c.address_missing && can("storefront.manage") && (
+        <span className="tk-card-line" data-testid="page-order-address">
+          <Icon name="store" />
+          <span className="tk-card-line-words">
+            <b>{noAddressWords(c)}</b>
+          </span>
+          <button type="button" className="tk-link" disabled={busy} onClick={() => setSheet({ kind: "address", from: from() })}>
+            Add address{named}
+          </button>
+        </span>
+      )}
       {may && c.approval && c.status === "received" && (
         <span className="tk-approve-acts">
           <button type="button" className="tk-alert-soft" onClick={() => setSheet({ kind: "approve", decision: "rejected", from: from() })}>
@@ -279,6 +292,8 @@ export function ChatPageOrderCard({ id, text }: { id: string; text: string }) {
           />,
           document.body,
         )}
+      {sheet?.kind === "address" &&
+        createPortal(<PickupAddressSheet place={c.address_missing} from={sheet.from} onClose={() => setSheet(undefined)} onDone={() => void again()} />, document.body)}
       {sheet?.kind === "rider" &&
         createPortal(
           <RiderSheet

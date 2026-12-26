@@ -26,6 +26,7 @@ import { BANK_SEARCH_FROM, filterBanks, groupOfferOf, type BankList, type GroupO
 import {
   answerWords,
   askToSave,
+  filledFromPhoto,
   nameWarning,
   noAccountInPhoto,
   photoFill,
@@ -35,7 +36,7 @@ import {
   type SaidIn,
 } from "../lib/paymessage";
 import { toast } from "../toast";
-import { AIReadOffer, PhotoReadButton, readingPhoto, usePhotoAI } from "./PhotoRead";
+import { PhotoReadButton, readingPhoto, readPhoto } from "./PhotoRead";
 import { whichChoices, whichTitle, type PayChoice } from "../lib/smartPay";
 import { SmartPartLine, useSmartChange, WhichAccountList } from "./SmartPay";
 import { AddToSavedRow, savedToast } from "./SavedSuggest";
@@ -1129,11 +1130,15 @@ export function PaySheet({
   // From a photo (reading account details from photos, I2): read on this
   // device, the words read by Taskiem (from: "photo"), and the form
   // filled in as the chip under a message fills it.
-  // Nothing found on this device: "Read it with AI" where an owner turned
-  // it on (I3), the words it gives used as the device's are.
-  const photoAI = usePhotoAI();
+  // Nothing found on this device: read by Taskiem's AI (I3), the words it
+  // gives used as the device's are.
   // What the fields hold when the words come back (the AI's come later).
   const valuesNow = useRef(values);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => void (closed.current = true);
+  }, []);
   valuesNow.current = values;
   const takeWords = async (words: string): Promise<string | null> => {
     const values = valuesNow.current;
@@ -1141,6 +1146,8 @@ export function PaySheet({
       text: words,
       from: "photo",
     });
+    // Closed while the photo was read: nothing to fill in, nothing said.
+    if (closed.current) return null;
     if (!r.found) return noAccountInPhoto;
     const fill = photoFill(fields, r);
     if (!fill) {
@@ -1156,15 +1163,14 @@ export function PaySheet({
     setExpectName(r.name?.trim() || undefined);
     setSaidIn("photo");
     setFilled((n) => n + 1);
-    toast("Filled in from the photo. Check it before you pay.", "success");
+    toast(filledFromPhoto(r), r.unsure?.includes("account_number") ? "info" : "success");
     return null;
   };
   const fromPhoto = async (photo: File) => {
     setPhotoBusy(true);
     setError(undefined);
-    photoAI.clear();
     try {
-      await photoAI.read(photo, takeWords);
+      await readPhoto(photo, takeWords);
     } catch (e) {
       setError(e);
     } finally {
@@ -1335,7 +1341,7 @@ export function PaySheet({
           {offerPhoto && (
             <PhotoReadButton
               label="From a photo"
-              describe="Fill this in from a photo of the account details. Read on this device, not sent."
+              describe="Fill this in from a photo of the account details."
               busy={photoBusy}
               disabled={preparing}
               onPhoto={(p) => {
@@ -1343,9 +1349,6 @@ export function PaySheet({
               }}
               testid="pay-photo"
             />
-          )}
-          {photoAI.offer && (
-            <AIReadOffer offer={photoAI.offer} onClose={photoAI.clear} />
           )}
           {fields.map((f) => (
             <PayFieldInput

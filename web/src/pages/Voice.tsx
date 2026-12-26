@@ -6,7 +6,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { del, get, post, put, upload } from "../api";
+import { del, get, getBlob, post, put, upload } from "../api";
 import { useAuth } from "../auth";
 import { naira } from "../lib/invoices";
 import {
@@ -17,6 +17,7 @@ import {
   reading,
   saidTwice,
   toSort,
+  voiceFileName,
   voiceAboutPath,
   voiceAboutWords,
   voiceClock,
@@ -66,6 +67,7 @@ import {
 } from "../ui";
 import { useVoice } from "../voice";
 import type { ChatRef } from "../lib/refs";
+import { saveFile } from "../lib/saveFile";
 import { toast } from "../toast";
 import { useConfirm } from "./ConfirmSheet";
 import { RecordingBar, useVoiceNote } from "./VoiceNote";
@@ -490,6 +492,14 @@ export function VoiceCommandPage() {
     const d = c?.delivery;
     if (!d || !(await confirm(wrongAsk(d)))) return;
     doIt("wrong");
+  };
+  // Saved to this computer or phone, by whoever may play it (§14).
+  const saveRecording = () => {
+    if (!c) return;
+    void act.run(async () => {
+      const blob = await getBlob(`${VOICE_API}/${c.id}/recording`);
+      saveFile(blob, voiceFileName(c.said_at, blob.type));
+    }, "Recording saved");
   };
   const deleteRecording = async () => {
     if (
@@ -1027,8 +1037,22 @@ export function VoiceCommandPage() {
           </Items>
         </section>
       )}
-      {sorts && c.has_recording && (
+      {c.has_recording && (
         <Items label="The recording">
+          <Row
+            icon="download"
+            title="Save the recording"
+            sub={
+              <span className="sub">
+                {several ? `A sound file of all ${c.parts} things said in it` : "A sound file, to keep or send"}
+              </span>
+            }
+          >
+            <button type="button" className="small" disabled={busy} onClick={saveRecording}>
+              Save<span className="sr-only"> the recording</span>
+            </button>
+          </Row>
+          {sorts && (
           <Row
             icon="trash"
             title="Delete the recording"
@@ -1043,6 +1067,7 @@ export function VoiceCommandPage() {
               Delete<span className="sr-only"> the recording</span>
             </button>
           </Row>
+          )}
         </Items>
       )}
       {(fromNotes.data ?? []).length > 0 && (

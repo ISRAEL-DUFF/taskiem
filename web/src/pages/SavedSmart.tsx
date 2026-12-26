@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { post, put } from "../api";
+import { get, post, put } from "../api";
 import { toast } from "../toast";
 import { ErrorBox, Field, Items, Modal, Row, useAction } from "../ui";
 import { useConfirm, type Ask } from "./ConfirmSheet";
+import { AccountSheet, ThingSheet } from "./Saved";
+import { AddToSmartoSheet } from "./SmartoCard";
 import {
   cleanName,
   groupOfferWords,
@@ -20,6 +22,7 @@ import {
   type GroupOffer,
   type NameBack,
   type SavedKind,
+  type SavedList,
   type SavedPart,
   type SavedPartIn,
   type SavedThing,
@@ -42,13 +45,22 @@ export async function offerNameBack(confirm: (a: Ask) => Promise<boolean>, mine:
   return true;
 }
 
+/** The kinds whose details are changed from a Smarto's sheet, on the Saved
+ * page's own forms. */
+const CHANGES: string[] = ["bank_account", "person", "place", "text", "provider_account"];
+
 /** A Smarto's sheet: its parts, and (to those who change it) Make main,
- * Rename label, Remove from, Add a part and Ungroup. */
-export function SmartSheet({ mine, smart, others, onClose, onChanged }: { mine: boolean; smart: SavedThing; others: SavedThing[]; onClose: () => void; onChanged: () => void }) {
+ * Change, Rename label, Remove from, Add something new, Add a part,
+ * Change the name and Ungroup. */
+export function SmartSheet({ mine, smart, others: given, onClose, onChanged }: { mine: boolean; smart: SavedThing; others: SavedThing[]; onClose: () => void; onChanged: () => void }) {
   const base = savedBase(mine);
   const [cur, setCur] = useState(smart);
   const [labelling, setLabelling] = useState<SavedPart>();
   const [adding, setAdding] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [addingNew, setAddingNew] = useState(false);
+  const [changing, setChanging] = useState<{ thing: SavedThing; checks: boolean }>();
+  const [others, setOthers] = useState(given);
   const act = useAction();
   const sure = useConfirm();
   const parts = cur.parts ?? [];
@@ -75,6 +87,26 @@ export function SmartSheet({ mine, smart, others, onClose, onChanged }: { mine: 
       }
     }, done);
 
+  /** The Smarto and the owner's saved things as they are now. */
+  const read = async () => {
+    onChanged();
+    const got = await get<SavedList>(base);
+    setCur((was) => got.saved.find((x) => x.id === was.id) ?? was);
+    setOthers(got.saved.filter((x) => x.id !== cur.id));
+  };
+  /** A part's own details (a new number, another bank), on the form the
+   * Saved page changes it with. */
+  const change = (p: SavedPart) =>
+    act.run(async () => {
+      const got = await get<SavedList>(base);
+      const thing = got.saved.find((x) => x.id === p.id);
+      if (thing) setChanging({ thing, checks: got.can_check === true });
+    }, false);
+  const changed = () => {
+    setChanging(undefined);
+    void act.run(read, false);
+  };
+
   const ungroup = async () => {
     const yes = await sure.confirm({ title: `Ungroup ${at}?`, body: `Its things stay saved under their own names. The name ${at} is free again.`, ok: "Ungroup", danger: true });
     if (!yes) return;
@@ -87,6 +119,9 @@ export function SmartSheet({ mine, smart, others, onClose, onChanged }: { mine: 
 
   const held = new Set(parts.map((p) => p.id));
   const free = others.filter((x) => x.kind !== "smart" && !held.has(x.id));
+  // In place of the Smarto's sheet, and back to it.
+  if (addingNew)
+    return <AddToSmartoSheet mine={mine} name={cur.name} title={cur.title} onClose={() => setAddingNew(false)} onAdded={() => (setAddingNew(false), void act.run(read, false))} />;
   return (
     <Modal title={at} onClose={onClose}>
       <div data-testid="smart-sheet">
@@ -111,6 +146,11 @@ export function SmartSheet({ mine, smart, others, onClose, onChanged }: { mine: 
                       Make main<span className="sr-only"> {p.label}</span>
                     </button>
                   )}
+                  {CHANGES.includes(p.kind) && (
+                    <button type="button" className="small" disabled={act.busy} onClick={() => void change(p)}>
+                      Change<span className="sr-only"> {p.label}</span>
+                    </button>
+                  )}
                   <button type="button" className="small" disabled={act.busy} onClick={() => setLabelling(p)}>
                     Rename label<span className="sr-only"> {p.label}</span>
                   </button>
@@ -127,8 +167,14 @@ export function SmartSheet({ mine, smart, others, onClose, onChanged }: { mine: 
         <div className="row-actions">
           {manage && (
             <>
+              <button type="button" className="primary" disabled={act.busy} onClick={() => setAddingNew(true)} data-testid="smart-add-new">
+                Add something new
+              </button>
               <button type="button" disabled={act.busy || free.length === 0} onClick={() => setAdding(true)} data-testid="smart-add-part">
                 Add a part
+              </button>
+              <button type="button" disabled={act.busy} onClick={() => setNaming(true)} data-testid="smart-rename">
+                Change the name
               </button>
               <button type="button" className="danger" disabled={act.busy} onClick={() => void ungroup()} data-testid="smart-ungroup">
                 Ungroup
@@ -140,6 +186,12 @@ export function SmartSheet({ mine, smart, others, onClose, onChanged }: { mine: 
           </button>
         </div>
       </div>
+      {changing &&
+        (changing.thing.kind === "bank_account" ? (
+          <AccountSheet mine={mine} checks={changing.checks} thing={changing.thing} onClose={() => setChanging(undefined)} onSaved={changed} />
+        ) : (
+          <ThingSheet mine={mine} kind={changing.thing.kind as Exclude<SavedKind, "bank_account">} thing={changing.thing} onClose={() => setChanging(undefined)} onSaved={changed} />
+        ))}
       {labelling && (
         <LabelSheet
           part={labelling}
@@ -147,6 +199,18 @@ export function SmartSheet({ mine, smart, others, onClose, onChanged }: { mine: 
           onSave={(label) => {
             setLabelling(undefined);
             void setParts(partsLabelled(parts, labelling.id, label), `Label changed to ${label.trim()}`);
+          }}
+        />
+      )}
+      {naming && (
+        <NameSheet
+          smart={cur}
+          onClose={() => setNaming(false)}
+          save={async (body) => {
+            const r = await put<{ saved: SavedThing }>(`${base}/${encodeURIComponent(cur.id)}`, body);
+            setCur(r.saved);
+            setNaming(false);
+            onChanged();
           }}
         />
       )}
@@ -177,6 +241,48 @@ export function SmartSheet({ mine, smart, others, onClose, onChanged }: { mine: 
         </Modal>
       )}
       {sure.node}
+    </Modal>
+  );
+}
+
+/** What a Smarto is called: its title, and the @name it is called up by. */
+function NameSheet({ smart, onClose, save }: { smart: SavedThing; onClose: () => void; save: (body: { title: string; name: string }) => Promise<void> }) {
+  const [title, setTitle] = useState(smart.title);
+  const [name, setName] = useState(smart.name);
+  const act = useAction();
+  const [problem, setProblem] = useState<string>();
+  return (
+    <Modal title={`Change the name of @${smart.name}`} onClose={onClose}>
+      <form
+        data-testid="smart-name"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const p = (title.trim() ? null : "Give it a title, like Mum or Bola Stores.") ?? nameProblem(name);
+          setProblem(p ?? undefined);
+          if (!p) void act.run(() => save({ title: title.trim(), name: cleanName(name) }), `It is @${cleanName(name)} now`);
+        }}
+      >
+        <Field label="Title" hint="How it is shown, such as Adeyemi.">
+          <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} required />
+        </Field>
+        <Field label="Name to call it up by" hint="Such as @adeyemi. What it holds keeps its own names.">
+          <input value={name} maxLength={33} autoCapitalize="none" autoComplete="off" onChange={(e) => setName(e.target.value)} required />
+        </Field>
+        {problem && (
+          <p className="error" role="alert">
+            {problem}
+          </p>
+        )}
+        <ErrorBox error={act.error} />
+        <div className="row-actions">
+          <button type="submit" className="primary" disabled={act.busy}>
+            Save
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

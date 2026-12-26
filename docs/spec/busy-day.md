@@ -375,7 +375,8 @@ its order as it is now (`order`, api/order_card.go, both sides of the chat):
   asked about again later.
 
 The customer hears of each step by message only where messages cannot
-change (`storefront.StepTold`): never in the app (the card shows it); on
+change (`storefront.StepTold`): in the app the card shows it, and only a
+pickup that is ready is also said, with where to collect it; on
 WhatsApp, SMS and email only the steps that matter, accepted, paid, ready
 (for pickup; an order for delivery hears "on its way" next instead), on its
 way (from a rider's tap, or the business's move when no rider has it), and
@@ -411,7 +412,7 @@ The customer chooses where to collect only when two or more places take
 pickups: in the app (`pickup_places` on their shop, `pickup_place_id` on
 the order) and on the shop's page (Pick up from, `taskiem_public_pickup_places`,
 read live, not from the published copy). With one, it is where they
-collect, as before. The ready message names the place when there are
+collect, said and not chosen (Pick up from, below). The ready message names the place when there are
 several: "Ada Stores: your order AD-K7Q2PM is ready at Lekki shop, 4
 Admiralty Way." (`customer.order_ready_at`). An order made from a chat
 (WhatsApp or the app) asks too: on Send to confirm the customer is asked
@@ -419,6 +420,31 @@ Admiralty Way." (`customer.order_ready_at`). An order made from a chat
 buttons), and their number, the shop's name or its button is their yes;
 staff confirming, or making the order from the customer's words, choose
 the shop (`pickup_place_id`).
+
+**Pick up from** (24 December 2026, the founder's drawing; migration
+01840, `api/pickup_from.go`): a customer who chooses pickup always knows
+where to go. Orders are collected from the pickup places or, with none,
+the main place, which customers read by the business's name while it is
+the only one or still called Main; with no address (or hours) of its own,
+the published shop page's are used (`taskiem_places_shown`). `pickup_places`
+therefore has one row for a business with one place (none only from an
+older server), its `address` left out when none is said.
+
+- Every checkout says the one place, or "<Business> will tell you here in
+  the chat where to collect it." and the order can still be placed.
+- The order's card gives the place (`order.pickup_from`) from accepted
+  until collected, with Directions on the person's side.
+- At ready the customer is told where, in the app too ("Your order
+  GI-8KD2PM is ready at Gina Peanut Plug, 14 Allen Avenue, Ikeja.").
+- A business offering pickup with no address its customers can read is
+  asked once in the Taskiem chat (`pickup_address`, closed for good), and
+  on the card of an accepted order whose customer does not know where
+  (`address_missing`, the place's id, for those who run the shop).
+- `GET`/`PUT /v1/order-pickup-address` starts from the shop page's address,
+  saves one, and tells the customers waiting to know (`where:<reference>`).
+- Turning pickup on in the order form with no address (`pickup_address` in
+  the same request, a place's, or the shop page's) is refused: "Add the
+  address customers collect from." Businesses already offering it keep it.
 
 Staff by place (`member_places`; `GET /v1/order-staff`, `PUT
 /v1/order-staff/{user} {place_ids}`, none: every place). Those who run

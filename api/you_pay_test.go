@@ -761,12 +761,12 @@ func TestYouTaskiemChat(t *testing.T) {
 		t.Fatalf("saved in the money space, not Mine: %d %v", business, err)
 	}
 
-	// The menus: paying and saved things only.
+	// The menus: paying, saved things and Smartos only.
 	topics := map[string]bool{}
 	for _, tp := range tolu.must(200, "GET", "/v1/me/chat/actions", nil)["topics"].([]any) {
 		topics[tp.(map[string]any)["id"].(string)] = true
 	}
-	if !topics["pay"] || !topics["saved"] || len(topics) != 2 {
+	if !topics["pay"] || !topics["saved"] || !topics["smarto"] || len(topics) != 3 {
 		t.Fatalf("the menus' topics: %v", topics)
 	}
 	if st, _ := tolu.do("POST", "/v1/me/chat/actions/sales.today/run", nil); st != 404 {

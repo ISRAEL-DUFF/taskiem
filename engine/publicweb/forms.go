@@ -136,7 +136,10 @@ type formData struct {
 	// PickupPlaces are the pickup points to choose from, when there are
 	// two or more (phase 7); PickupPlace the one chosen.
 	PickupPlaces []pickupItem
-	PickupPlace  string
+	// PickupAt is the one place, shown and not chosen; with no address
+	// when the business has said none.
+	PickupAt    *pickupItem
+	PickupPlace string
 	// Area (no areas set), Landmark and Pin say where a delivery goes;
 	// PayOnDelivery offers paying at the door, PayLater is it chosen
 	// (dispatch D2, D4).

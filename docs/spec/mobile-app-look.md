@@ -30,9 +30,11 @@ figure, Inter Tight, titles of 30), this section is what is built.
 One accent: the green (pine in the light, lime in the dark). Lime, teal,
 orange, blue and violet are for charts and a status word, not for icons,
 squares or cards. Red is only for danger (a leak, a failure, Delete). The
-two exceptions: the phone networks' marks (`NetworkMark`, "Buying airtime,
-data and bills") and Attach's sheet in a chat, its buttons each in its
-colour (11 December 2026, "Attach's and Send's arcs").
+three exceptions: the phone networks' marks (`NetworkMark`, "Buying airtime,
+data and bills"), Attach's sheet in a chat, its buttons each in its
+colour (11 December 2026, "Attach's and Send's arcs"), and a Smarto's tiles
+(26 December 2026, `TkFactTile`: account sand, phone green, email blue,
+address amber; [Smarto in the chat](saved-smart-objects.md) §16).
 
 **Type**: Inter only (Inter Tight is gone).
 
@@ -913,7 +915,9 @@ businesses with several"). `chat/order_places.dart`:
   to accept. Under All places an order's line starts with its place.
 - **Checkout**: with two or more pickup points and pickup chosen, "Pick up
   from" rows (name, address · whether open now) with a round tick; placing
-  without one says "Choose where you'll pick it up."
+  without one says "Choose where you'll pick it up." With one place the
+  row has no tick (`CheckoutPickupAt`); with no address, a soft box says
+  the business tells them in the chat.
 - **Every checkout's pickup or delivery** (18 December 2026, the founder's
   drawing; `chat/checkout_look.dart`): a business's order review, a
   person's Check your order and ordering together draw it the same.
@@ -1041,6 +1045,7 @@ businesses with several"). `chat/order_places.dart`:
 | `showTkToast`, `showTkTip` | The notice and the tip over a button (`lib/kit/notice.dart`): the dark pill above ("The notice and the tip") |
 | `showTkArcMenu` | A round button's menu as round buttons in an arc (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu") and the Orders tab's + ("New order") |
 | `showTkGridSheet` | A sheet of round buttons from the bottom, four to a row, no title, each in its colour (`TkGridItem`, `TkGridColour`; `lib/kit/grid_sheet.dart`): a chat's Attach ("Attach's and Send's arcs") |
+| `TkFactTile`, `TkTileGrid`, `TkDoRow` | What is known of someone, as coloured tiles two across, dashed with Add when not known, and up to four filled buttons with their words under them (`lib/kit/tiles.dart`): a Smarto's card and New Smarto only |
 
 ## Motion
 
@@ -1438,6 +1443,14 @@ person's side once theirs to rate a filled "Rate your order" (the rate
 sheet), then "You rated it" with the stars (`OrderLiveView`,
 `chat/door.dart`). The pay buttons, Invoiced as and View order stay as
 they were. The business's side shows the same card, never Rate.
+A pickup accepted and not collected yet says where, under a hairline
+(`CardLineRow`): the shop icon, "Pick up from Gina Peanut Plug", its
+address · open now, and on the person's side Directions in green (it
+replaces the line "Ready for pickup"). The business's card in the Taskiem
+chat has the same row for "Tolu doesn't know where to collect it", Add
+address; and "Where do customers collect?" is asked once as an alert card
+(Pickup, ✕, Add the address). Both open "Where customers collect"
+(`PickupAddressSheet`, `chat/pickup_address.dart`).
 ### Cards in the Taskiem chat (10 December 2026)
 
 From the website's chat demos, picked by the founder (eleven of them) and
@@ -1903,11 +1916,12 @@ Settings is one list on the ground (`lib/screens/signed_in.dart`):
   change this"), what it sends in the note under it.
 - Sign out of this phone.
 
-A photo the phone could not read (no account, no line of a list): where
-reading with AI is on, a violet `PhotoAICallout` under "From a photo"
-("No account number found", "Read it with AI", "Sends this photo to
-Taskiem's AI. It is not kept."); from a chat photo's menu, the same as a
-`pickAction` sheet.
+A photo the phone could not read (no account, no line of a list) is read
+by Taskiem's AI by itself, with nothing to tap: a grey `PhotoReadingLine`
+("Reading the photo…") at the top of the form meanwhile, or the same words
+in a notice for a chat's photo. The sheet that takes the photo says who may
+read it ("What this phone can't read, Taskiem's AI may. The photo is not
+kept.").
 
 Every row that has more opens its own page (`SettingsPage`, Back to
 Settings), with its groups as headings over cards (`SettingsCard`).

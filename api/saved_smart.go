@@ -570,29 +570,9 @@ func groupOfferTx(ctx context.Context, tx pgx.Tx, o savedOwner, name string, in 
 		if err != nil {
 			return err
 		}
-		// The names the parts take, none the owner uses (two GTB accounts:
-		// @adeyemi-gtb and @adeyemi-gtb-2).
-		rows, err := tx.Query(ctx, `SELECT name FROM saved_objects WHERE `+where+` AND name LIKE $2`, owner, name+"-%")
+		free, err := freeNamesTx(ctx, tx, o, name)
 		if err != nil {
 			return err
-		}
-		names, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			return err
-		}
-		used := map[string]bool{}
-		for _, n := range names {
-			used[n] = true
-		}
-		free := func(label string) string {
-			base := partName(name, label)
-			n := base
-			for i := 2; used[n] && i < 100; i++ {
-				suffix := "-" + strconv.Itoa(i)
-				n = strings.TrimRight(base[:min(len(base), 32-len(suffix))], "-") + suffix
-			}
-			used[n] = true
-			return n
 		}
 		offer = map[string]any{"name": name, "holder": holder.view(o, true)}
 		if holder.Kind == saved.KindSmart {
@@ -617,6 +597,34 @@ func groupOfferTx(ctx context.Context, tx pgx.Tx, o savedOwner, name string, in 
 		return nil, nil
 	}
 	return offer, err
+}
+
+// freeNamesTx gives the names a Smarto's parts take, none the owner uses
+// (two GTB accounts: @adeyemi-gtb and @adeyemi-gtb-2).
+func freeNamesTx(ctx context.Context, tx pgx.Tx, o savedOwner, name string) (func(label string) string, error) {
+	where, owner := ownerWhere(o)
+	rows, err := tx.Query(ctx, `SELECT name FROM saved_objects WHERE `+where+` AND name LIKE $2`, owner, name+"-%")
+	if err != nil {
+		return nil, err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	used := map[string]bool{}
+	for _, n := range names {
+		used[n] = true
+	}
+	return func(label string) string {
+		base := partName(name, label)
+		n := base
+		for i := 2; used[n] && i < 100; i++ {
+			suffix := "-" + strconv.Itoa(i)
+			n = strings.TrimRight(base[:min(len(base), 32-len(suffix))], "-") + suffix
+		}
+		used[n] = true
+		return n
+	}, nil
 }
 
 // newDetails are a thing's details as given, for its label.
@@ -662,6 +670,10 @@ func (s *Server) groupSaved(w http.ResponseWriter, r *http.Request, o savedOwner
 	var in struct {
 		Name  string  `json:"name"`
 		Saved savedIn `json:"saved"`
+		// New: nothing has the name, and a Smarto called Title is made,
+		// holding this one thing.
+		New   bool   `json:"new"`
+		Title string `json:"title"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -671,7 +683,19 @@ func (s *Server) groupSaved(w http.ResponseWriter, r *http.Request, o savedOwner
 		writeErr(w, http.StatusBadRequest, "Give the new thing a title.")
 		return
 	}
-	v, x, problem, err := s.groupUnder(r.Context(), savedWhoOf(r), o, in.Name, in.Saved)
+	var v savedView
+	var x savedRow
+	var problem savedProblem
+	var err error
+	if in.New {
+		v, x, problem, err = s.smartoOf(r.Context(), savedWhoOf(r), o, in.Name, in.Title, in.Saved)
+	} else {
+		v, x, problem, err = s.groupUnder(r.Context(), savedWhoOf(r), o, in.Name, in.Saved)
+	}
+	if errors.Is(err, errSmartoTaken) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "You already have something called " + in.Name + ". Open it to add to it, or choose another name.", "name_taken": true})
+		return
+	}
 	if errors.Is(err, errNothingNamed) {
 		writeErr(w, http.StatusNotFound, "Nothing has that name any more: save it under that name.")
 		return
@@ -685,6 +709,33 @@ func (s *Server) groupSaved(w http.ResponseWriter, r *http.Request, o savedOwner
 		out["check_problem"] = problem.Words
 	}
 	writeJSON(w, http.StatusCreated, out)
+}
+
+// unsave takes back a thing saved just now for a Smarto that then could
+// not take it (five of its kind held, the limit reached): the person is
+// told it was not added, so it is not left behind under another name.
+func (s *Server) unsave(ctx context.Context, who savedWho, o savedOwner, x savedRow) error {
+	return s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		if o.mine() {
+			if err := lockAddressesTx(ctx, tx, o.person); err != nil {
+				return err
+			}
+		}
+		where, owner := ownerWhere(o)
+		var wasDefault bool
+		if err := tx.QueryRow(ctx, `SELECT default_place FROM saved_objects WHERE `+where+` AND id = $2 FOR UPDATE`, owner, x.ID).Scan(&wasDefault); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE saved_objects SET `+savedScrub+`, updated_by = $3 WHERE `+where+` AND id = $2`, owner, x.ID, o.by); err != nil {
+			return err
+		}
+		if wasDefault {
+			if err := newestPlaceDefaultTx(ctx, tx, o.person); err != nil {
+				return err
+			}
+		}
+		return savedEventBy(ctx, tx, who, o, x.ID, "removed", map[string]any{"name": x.Name})
+	})
 }
 
 // errNothingNamed: grouping under a name nothing has any more.
@@ -722,7 +773,75 @@ func (s *Server) groupUnder(ctx context.Context, who savedWho, o savedOwner, typ
 		v, err = s.groupWithTx(ctx, tx, who, o, name, offer, x)
 		return err
 	})
-	return v, x, problem, err
+	if err != nil {
+		return savedView{}, savedRow{}, problem, errors.Join(err, s.unsave(ctx, who, o, x))
+	}
+	return v, x, problem, nil
+}
+
+// errSmartoTaken: a new Smarto's name is another of the owner's things'.
+var errSmartoTaken = errors.New("saved: the name is taken")
+
+// smartoOf makes a Smarto of one thing known: the thing saved under its
+// own name (name-label), and a Smarto called name holding it, so the next
+// thing said of them goes in it.
+func (s *Server) smartoOf(ctx context.Context, who savedWho, o savedOwner, typed, title string, in savedIn) (savedView, savedRow, savedProblem, error) {
+	none := func(err error) (savedView, savedRow, savedProblem, error) {
+		return savedView{}, savedRow{}, savedProblem{}, err
+	}
+	name, err := saved.Name(typed)
+	if err != nil {
+		return none(err)
+	}
+	if title, err = saved.Title(title); err != nil {
+		return none(err)
+	}
+	if in.Kind == "" {
+		in.Kind = saved.KindBankAccount
+	}
+	if !groupable(in.Kind) || in.Kind == saved.KindSmart {
+		return none(saved.Refuse("A Smarto cannot hold that."))
+	}
+	label := saved.LabelIn(name, in.Kind, deref(in.Title), newDetails(in))
+	var own string
+	if err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		if _, err := savedNamedTx(ctx, tx, o, name, "", ""); err == nil {
+			return errSmartoTaken
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		free, err := freeNamesTx(ctx, tx, o, name)
+		if err == nil {
+			own = free(label)
+		}
+		return err
+	}); err != nil {
+		return none(err)
+	}
+	in.Name = &own
+	x, problem, err := s.addSavedNew(ctx, who, o, in)
+	if err != nil {
+		return savedView{}, savedRow{}, problem, err
+	}
+	var v savedView
+	err = s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		sm, err := s.addSmartTx(ctx, tx, who, o, name, title, []savedPartIn{{ID: x.ID, Label: &label}})
+		if err != nil {
+			return err
+		}
+		vs := []savedView{sm.view(o, true)}
+		err = withParts(ctx, tx, vs)
+		v = vs[0]
+		return err
+	})
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23505" {
+		err = errSmartoTaken
+	}
+	if err != nil {
+		return savedView{}, savedRow{}, problem, errors.Join(err, s.unsave(ctx, who, o, x))
+	}
+	return v, x, problem, nil
 }
 
 // groupWithTx groups x, saved just now as offer's new_name, with what has

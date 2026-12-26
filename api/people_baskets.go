@@ -376,7 +376,8 @@ type basketShopOut struct {
 	Pickup   bool              `json:"pickup"`
 	Delivery bool              `json:"delivery"`
 	Zones    []storefront.Zone `json:"zones"`
-	// PickupPlaces: where it may be collected, when two or more (phase 7).
+	// PickupPlaces: where it is collected: the one place, or several to
+	// choose from (phase 7).
 	PickupPlaces []pickupPlace `json:"pickup_places,omitempty"`
 	Payment      string        `json:"payment"`
 	EachOffered  bool          `json:"each_offered"`

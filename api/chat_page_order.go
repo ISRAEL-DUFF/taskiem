@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -79,6 +80,10 @@ type pageOrderCard struct {
 	Also []string `json:"also,omitempty"`
 	// Self: the business is delivering it itself, no rider has it.
 	Self bool `json:"self,omitempty"`
+	// AddressMissing is the place a pickup is collected from when its
+	// customer has been given no address for it, to those who can add one
+	// (PUT /v1/order-pickup-address, pickup_from.go).
+	AddressMissing *uuid.UUID `json:"address_missing,omitempty"`
 }
 
 // pageOrderRider is the delivery on a page order card.
@@ -325,6 +330,7 @@ func (s *Server) attachPageOrderState(ctx context.Context, tx pgx.Tx, p *Princip
 		return err
 	}
 	manages := p.Can(PermStorefrontManage)
+	var shown []shownPlace // read when a pickup needs it
 	for i, o := range orders {
 		c := cardOfOrder(o, reveal)
 		if o.RunID != nil && o.Status == "received" {
@@ -357,6 +363,16 @@ func (s *Server) attachPageOrderState(ctx context.Context, tx pgx.Tx, p *Princip
 		c.Next, c.Also, c.Self = w.next, w.also, w.self
 		// None out: it can be given to a rider when it is ready to go.
 		c.Assign = c.Next == nextGiveRider
+		if manages && o.Fulfilment == "pickup" && slices.Contains([]string{orderqueue.Awaiting, orderqueue.Working, orderqueue.Working2, orderqueue.Ready}, o.Stage) {
+			if shown == nil {
+				if shown, err = placesShownTx(ctx, tx, p.TenantID); err != nil {
+					return err
+				}
+			}
+			if at, ok := shownAt(shown, o.PlaceID); ok && at.Address == "" {
+				c.AddressMissing = &at.ID
+			}
+		}
 		b, _ := json.Marshal(c)
 		msgs[i].Text = string(b)
 	}

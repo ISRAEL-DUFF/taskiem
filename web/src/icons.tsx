@@ -107,6 +107,7 @@ const paths: Record<string, string> = {
   // Delivery, beside Pickup's bag (the order review's switch).
   bike: "M2.5 16.5a3 3 0 106 0 3 3 0 10-6 0zM15.5 16.5a3 3 0 106 0 3 3 0 10-6 0zM5.5 16.5l4-7h5l4 7M9.5 9.5l-1-3h-2M14.5 9.5l1-3h2",
   share: "M12 15V4M8 8l4-4 4 4M5 13v6h14v-6",
+  download: "M12 4v11M7 10l5 5 5-5M5 15v4h14v-4",
   // Buying bills (docs/spec/bills-airtime.md): airtime, data, TV.
   phone: "M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2",
   data: "M3 9a13 13 0 0118 0M6 12.5a8.5 8.5 0 0112 0M9 16a4 4 0 016 0M12 19.5h.01",

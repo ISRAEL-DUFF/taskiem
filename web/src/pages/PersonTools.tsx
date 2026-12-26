@@ -28,9 +28,9 @@ import {
 } from "../lib/personchat";
 import { bagChangedWords, keepTo } from "../lib/shopkept";
 import { formatPrice } from "../lib/storefront";
-import { pickupChoices, pickupMissing, pickupPart } from "../lib/orderPlaces";
+import { onlyPickup, pickupChoices, pickupMissing, pickupPart } from "../lib/orderPlaces";
 import { zoneLabel } from "../lib/sellercheckout";
-import { AddressCard, OneWay, OrderSum, OrderTotal, placeRow, TickRows, WaySwitch } from "./CheckoutWays";
+import { AddressCard, OneWay, OrderSum, OrderTotal, PickupAt, placeRow, TickRows, WaySwitch } from "./CheckoutWays";
 import { addressLine, addressProblem, chosenAddress, keepProblem, MAX_ADDRESSES, SAVED_LINE_MAX, type SavedAddress } from "../lib/youorders";
 import { type PressedButton, type ToolStart } from "../lib/toolanswer";
 import type { KeptTheirRun } from "../lib/theirRuns";
@@ -388,6 +388,7 @@ export function ShopSheet({
   const keeping = keep && canKeep;
   const keepSaid = keeping ? keepProblem(address, addresses.length) : null;
   const pickups = pickupChoices(s?.pickup_places);
+  const only = onlyPickup(s?.pickup_places);
   const ready =
     lines.length > 0 &&
     !keepSaid &&
@@ -531,8 +532,10 @@ export function ShopSheet({
               {ways.length > 1 ? (
                 <WaySwitch ways={ways} way={how} onWay={(w) => (setFulfilment(w), (key.current = ""))} name="fulfilment" testid="shop-way" />
               ) : (
-                ways[0] && <OneWay way={ways[0]}>{ways[0] === "pickup" ? `You pick it up from ${business}.` : `${business} delivers it to you.`}</OneWay>
+                ways[0] &&
+                !(ways[0] === "pickup" && only) && <OneWay way={ways[0]}>{ways[0] === "pickup" ? `You pick it up from ${business}.` : `${business} delivers it to you.`}</OneWay>
               )}
+              {how === "pickup" && only && <PickupAt place={only} business={business} testid="shop-pickup-at" />}
               {how === "pickup" && pickups.length > 0 && (
                 <TickRows
                   legend="Pick up from"

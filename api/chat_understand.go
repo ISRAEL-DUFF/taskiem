@@ -451,7 +451,7 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 			// Taskiem itself, with the banks it can be at (pay_ask.go).
 			if p, ok := payAskFromAction(text, sureValues(er.Values, er.Unsure)); ok {
 				c.engine = nil
-				return true, s.askPay(ctx, c, p)
+				return true, s.payAskOrGo(ctx, c, p)
 			}
 		}
 		// The answer comes next, read with this message.
@@ -947,7 +947,7 @@ func (s *Server) modelPicked(ctx context.Context, c *chat, res understand.Result
 	// (pay_ask.go), its digits checked.
 	if a.ID == "pay.account" {
 		if p, ok := payAskFromAction(c.in.Text, values); ok {
-			return s.askPay(ctx, c, p)
+			return s.payAskOrGo(ctx, c, p)
 		}
 	}
 	// In the app and on the web: the action's row, picked and filled in,

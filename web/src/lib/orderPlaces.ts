@@ -329,6 +329,37 @@ export function weekLine(h: Hours | null | undefined): string {
   return "Hours differ by day";
 }
 
+/** Where the business's pickups are collected, for the one asked for it
+ * (GET /v1/order-pickup-address). */
+export interface PickupAddress {
+  address: string;
+  /** It is the shop page's: none is set for collecting. */
+  from_shop_page: boolean;
+  /** Customers with an order to collect who were given no address. */
+  waiting: number;
+  /** How many places orders are collected from. */
+  places: number;
+}
+
+export const PICKUP_ADDRESS_API = "/v1/order-pickup-address";
+
+const customers = (n: number) => `${n} ${n === 1 ? "customer" : "customers"}`;
+
+/** The button that saves the address: who is told by it. */
+export const pickupSaveWords = (waiting: number) => (waiting > 0 ? `Save and tell ${customers(waiting)}` : "Save");
+
+/** What is said once it is saved. */
+export const pickupSavedWords = (told: number) => (told > 0 ? `Address saved. ${customers(told)} told where to collect` : "Address saved");
+
+/** The way to an address in the maps app. */
+export const directionsTo = (address: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
+
+/** The one place orders are collected from, when there is nothing to
+ * choose; undefined with several, or from a server that does not say. */
+export function onlyPickup<T>(list: T[] | undefined): T | undefined {
+  return list?.length === 1 ? list[0] : undefined;
+}
+
 /** The pickup points to choose from: only with two or more. */
 export function pickupChoices(list: PickupPlace[] | undefined): PickupPlace[] {
   return list && list.length >= 2 ? list : [];

@@ -39,6 +39,8 @@ func (s *Server) orderPlaceRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Post("/order-places", s.addOrderPlace)           // order_places.go
 	r.With(manage, s.tenantWide).Delete("/order-places/{id}", s.retireOrderPlace) // order_places.go
 	r.With(manage, s.tenantWide).Put("/order-places", s.orderOrderPlaces)         // order_places.go
+	r.With(manage).Get("/order-pickup-address", s.getPickupAddress)               // pickup_from.go
+	r.With(manage, s.tenantWide).Put("/order-pickup-address", s.putPickupAddress) // pickup_from.go
 	r.With(manage).Get("/order-staff", s.orderStaff)                              // order_places.go
 	r.With(manage, s.tenantWide).Put("/order-staff/{user}", s.putOrderStaff)      // order_places.go
 }

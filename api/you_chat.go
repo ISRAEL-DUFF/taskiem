@@ -69,7 +69,7 @@ func youChatPrincipal(p *Principal) *Principal {
 
 // youActions are the menus' actions on You: paying and the person's own
 // saved things.
-var youActions = []string{"pay.person", "pay.account", "saved.add", "saved.ask", "saved.remind", "saved.reminders"}
+var youActions = []string{"pay.person", "pay.account", "smarto.list", "smarto.new", "smarto.open", "saved.add", "saved.ask", "saved.remind", "saved.reminders"}
 
 // converseYou handles a message in the person's Taskiem chat on You, in
 // their money space (p is its owner, asYou): the language, then what the
@@ -255,6 +255,10 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 		return err
 	}
 	// The menus: a row pressed, a number, a step's answer, help.
+	// "/smarto", and the same in plain words (saved_smarto_chat.go).
+	if done, err := s.waSmarto(ctx, c, text); done || err != nil {
+		return err
+	}
 	if done, err := s.waMenuWords(ctx, c, text, cmd); done || err != nil {
 		return err
 	}
@@ -280,6 +284,8 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 			return s.waSaveReply(ctx, c, cmd)
 		case c.data.NameBack != nil:
 			return s.waNameBackReply(ctx, c, cmd)
+		case c.data.SmartoGone != nil:
+			return s.waSmartoGoneReply(ctx, c, cmd)
 		}
 	}
 	// What a payment waits for (which bank, how much, whose account).

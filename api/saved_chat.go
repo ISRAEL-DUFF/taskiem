@@ -49,6 +49,10 @@ func (s *Server) waSavedName(ctx context.Context, c *chat, text string) (bool, e
 	if err != nil || len(got) == 0 {
 		return err != nil, err
 	}
+	if c.cards() && len(got) == 1 && got[0].row.Kind == saved.KindSmart {
+		// In the Taskiem chat, its card (saved_smarto_chat.go).
+		return true, s.smartoShow(ctx, c, got, "")
+	}
 	return true, s.sayFound(ctx, c, name, got, func(f savedFound) string { return s.savedLines(c, f.row) })
 }
 

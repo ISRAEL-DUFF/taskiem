@@ -85,8 +85,9 @@ type theirShop struct {
 	Pickup   bool              `json:"pickup"`
 	Delivery bool              `json:"delivery"`
 	Zones    []storefront.Zone `json:"zones"`
-	// PickupPlaces: where an order may be collected, when there are two
-	// or more to choose from (phase 7); an order names one.
+	// PickupPlaces: where an order is collected (phase 7): two or more to
+	// choose from (an order names one), or the one place, with no address
+	// when the business has said none.
 	PickupPlaces []pickupPlace `json:"pickup_places,omitempty"`
 	Payment      string        `json:"payment"`
 	action       *uuid.UUID
@@ -809,7 +810,9 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 				if !slices.ContainsFunc(shop.PickupPlaces, func(x pickupPlace) bool { return x.ID == *to.PickupPlace }) {
 					return customerSendErr{http.StatusBadRequest, "Choose one of the places they hand orders over."}
 				}
-				pickup = to.PickupPlace.String()
+				if len(shop.PickupPlaces) > 1 {
+					pickup = to.PickupPlace.String()
+				}
 			case len(shop.PickupPlaces) > 1:
 				// Two or more places to collect from: the customer says which.
 				return customerSendErr{http.StatusBadRequest, "Choose where you'll pick it up."}

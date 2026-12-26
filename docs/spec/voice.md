@@ -501,6 +501,11 @@ Rush hour in a market is often where the network is worst (D7):
 - **Deleting**: the speaker or the owner can delete a recording at any time
   (the record and its words stay). Undoing a record keeps its recording
   (it is why the record was undone).
+- **Saving or sharing**: whoever can play a recording can save it, from its
+  own page: the phone's share sheet, or a file in the browser
+  (`voice-2026-12-26-1405.m4a`: when it was said; webm from a browser). A
+  copy saved this way is theirs: deleting the recording in Taskiem does
+  not take it back.
 - **Stored** in the business's own storage (as photos and files are),
   sealed, never in a public place; played through a short-lived link only
   to someone allowed (§17).
@@ -522,7 +527,9 @@ Rush hour in a market is often where the network is worst (D7):
 - **Names**: Nigerian names are the hardest part to hear. The business's
   **products and its staff's and riders' first names** are passed to the
   speech service as a prompt where it takes one (D16); **customers' and
-  students' names never leave Taskiem**: the engine matches what was heard
+  students' names never leave Taskiem** (one who may pay also has the
+  banks most paid listened for: OPay, PalmPay, GTBank and the like, no
+  one's name): the engine matches what was heard
   to them on Taskiem's own servers, one letter off as it does for typing. A
   name never matched is not sure (§6).
 - **Numbers are never guessed.** An account number heard with nine or eleven
@@ -2930,3 +2937,37 @@ Reviewed and fixed 25 December 2026. About 75 faults were found and 23 were seri
 - "Remind parents owing on Friday morning by 8" is not understood. Reminders go when Send is tapped.
 
 **Not tried yet:** recordings of real people, the AI reader with a real model, and the apps on a real phone.
+
+## 53. Paying an account number: the bank as it was said
+
+Two recordings of 26 December 2026, both "send ₦2,000 to this account number … OPay". The sound was clear. "OPay" came back as "OP" and "OK", and the bank was asked for.
+
+People always say the bank, in any spelling, and a speech service writes it as whatever English it sounds like. The name is what decides the bank, never the number: one account number can be at several banks.
+
+**How a bank is read** (`understanding.BankMeant`, `engine/understanding/bankmeant.go`), typed or said. There is no list of misspellings. The words where the bank stands, after the account number or as the answer to "Which bank?", are compared with every name of every bank on the full list (690), two ways:
+
+- **by letters**: typing slips, letters lost, swapped or doubled;
+- **by sound**, as a Nigerian accent says it: "money point", "pam pay", "cooda", "you be a", "Senate Bank".
+
+Then:
+
+- One bank stands out: it is taken. Its full name, the account's name and the whole number are shown, and the PIN asked for, as before.
+- More than one could be meant ("uni bank"): asked, with the nearest names first.
+- Nothing like a bank ("OK", "thank you", "Ope Adebayo"): asked. The banks the number could be at are only offered, never taken.
+- A bank few people use is taken over a well-known one only when its own name is said clearly, or with "MFB".
+
+A bank said after a full stop ("… 5678. O pay.") belongs to the payment before it.
+
+**The speech service is told of the banks most paid** with each recording of someone who may pay (`voicePrompt`, `api/voice_v2.go`).
+
+**The score.** Names written by someone who had not seen the code, and not read while building it (`engine/understanding/testdata/banks_said_unseen.tsv`). They are written from knowledge of how people talk, not from real recordings:
+
+| | Names | Right before | Right now | Offered to tap | Wrong bank |
+|---|---|---|---|---|---|
+| Typed | 102 | 84 | 93 | 5 | 3 |
+| Misheard | 88 | 31 | 72 | 15 | 0 |
+| In a sentence | 65 | 60 | 62 | 3 | 0 |
+
+Of 45 that name no bank, 4 were taken for one (1 before). Of 15 that could be two banks, 6 were taken for one of them (2 before). The bank and the account's name on the payment are the check for these.
+
+**Not fixed by this:** a digit heard wrong. The number shown before paying is the check.

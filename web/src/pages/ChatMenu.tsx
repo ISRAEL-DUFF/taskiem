@@ -87,7 +87,7 @@ export const MENU_ROWS = 5;
 const ICON: Record<string, string> = {
   sell: "money", stock: "store", products: "box", services: "clock", prices: "tag", orders: "invoices", tables: "tables",
   purchases: "orders", bills: "money", invoices: "invoices", money: "money", rider: "send", storefront: "storefront",
-  bookings: "calendar", customers: "card", tasks: "check", approvals: "approvals", workflows: "workflows", saved: "star",
+  bookings: "calendar", customers: "card", tasks: "check", approvals: "approvals", workflows: "workflows", saved: "star", smarto: "members",
   school: "schools", you: "settings", handover: "clock",
 };
 export const menuIcon = (name: string) => ICON[name] ?? "more";

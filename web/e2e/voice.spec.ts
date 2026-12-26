@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
 
@@ -468,6 +469,20 @@ test("V2: several things in one, a question answered, the names", async ({ page 
   // All that was said, under the recording (A5).
   await expect(page.getByTestId("voice-all-words")).toHaveText(`“${all}”`);
   await axeBoth(page, "several things in one");
+  // Saved as a file, by whoever may play it.
+  let fails = true;
+  await page.route(`**/v1/voice/commands/${first}/recording`, (r) =>
+    fails ? r.fulfill({ status: 410, json: { error: "The recording is no longer kept." } }) : r.fulfill({ contentType: "audio/webm", body: "what was said" }),
+  );
+  await expect(page.getByRole("list", { name: "The recording" })).toContainText("A sound file of all 2 things said in it");
+  await page.getByRole("button", { name: "Save the recording" }).click();
+  await expect(page.getByText("The recording is no longer kept.")).toBeVisible();
+  fails = false;
+  const saving = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save the recording" }).click();
+  const saved = await saving;
+  expect(saved.suggestedFilename()).toMatch(/^voice-\d{4}-\d\d-\d\d-\d{4}\.webm$/);
+  expect(readFileSync(await saved.path(), "utf8")).toBe("what was said");
   // Deleting the recording of one of several: it goes for all of them.
   await page.getByRole("button", { name: "Delete the recording" }).click();
   await expect(page.getByRole("dialog")).toContainText("The recording goes for all 2 things said in it.");

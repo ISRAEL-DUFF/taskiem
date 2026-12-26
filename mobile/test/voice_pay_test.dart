@@ -383,7 +383,7 @@ void main() {
     await open(t, s.auth(), ask);
     expect(find.text('Which bank?'), findsOneWidget);
     expect(find.text('₦3,000 to 0123 456 784'), findsOneWidget);
-    expect(find.text('These banks fit the number.'), findsOneWidget);
+    expect(find.text('The likeliest banks.'), findsOneWidget);
     await expectPressable(t);
     await looks(t, 'voice-pay-bank');
     await t.tap(find.text('UBA'));

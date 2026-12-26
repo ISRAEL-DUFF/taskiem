@@ -177,7 +177,7 @@ func (s *Server) getChatAlerts(w http.ResponseWriter, r *http.Request) {
 	// Each kind on its own: one that cannot be read leaves the others.
 	for _, kind := range []func(context.Context, *Principal) ([]chatAlert, error){
 		s.lowStockAlerts, s.overdueAlerts, s.newOrderAlerts, s.riderAlerts, s.confirmAlerts, s.unmatchedAlerts, s.approvalAlerts, s.schoolApprovalAlerts, s.dealAlerts, s.orderDraftAlerts,
-		s.customerWaitingAlerts, s.pageAlerts, s.leftAlerts,
+		s.customerWaitingAlerts, s.pageAlerts, s.leftAlerts, s.pickupAddressAlerts,
 	} {
 		got, err := kind(ctx, p)
 		if err != nil {
@@ -250,6 +250,10 @@ func (s *Server) postChatAlertLater(w http.ResponseWriter, r *http.Request) {
 	until := time.Now().Add(laterFor)
 	if in.Hours > 0 {
 		until = time.Now().Add(time.Duration(in.Hours) * time.Hour)
+	}
+	if in.Key == pickupAddressKey {
+		// Asked once: closed, it does not come back.
+		until = time.Now().AddDate(100, 0, 0)
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		_, err := tx.Exec(r.Context(), `INSERT INTO chat_alerts_later (tenant_id, user_id, alert_key, until) VALUES ($1, $2, $3, $4)

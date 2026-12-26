@@ -60,10 +60,16 @@ export interface PageOrderCard {
   /** What else can be done: deliver_self, give_rider, give_other,
    * add_rider, delivered_for_rider, pay_fee. */
   also?: string[];
+  /** The place a pickup is collected from, while its customer has been
+   * given no address for it (for those who can add one). */
+  address_missing?: string;
   /** The business is delivering it itself. */
   self?: boolean;
   rider?: PageOrderRider;
 }
+
+/** "Tolu doesn't know where to collect it". */
+export const noAddressWords = (c: Pick<PageOrderCard, "customer">) => `${c.customer && !c.customer.includes("•") ? c.customer : "The customer"} doesn’t know where to collect it`;
 
 /** A page_order message's text, or null when it is not one. */
 export function parsePageOrder(text: string): PageOrderCard | null {

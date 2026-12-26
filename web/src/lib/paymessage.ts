@@ -53,6 +53,13 @@ export interface NameAnswer {
   problem?: string;
 }
 
+/** Said once the Pay sheet is filled in from a photo: that the number was
+ * hard to read, when it was put together from digits written apart. */
+export const filledFromPhoto = (r: PayReading) =>
+  r.unsure?.includes("account_number")
+    ? "The account number was hard to read. Check every digit against the photo."
+    : "Filled in from the photo. Check it before you pay.";
+
 /** Whether words may hold an account number: a run of exactly 10 digits
  * ("0123456789"), or 10 digits in groups ("012 345 6789"). A phone number
  * (11 digits) is not one. Only then is the message read by the server. */

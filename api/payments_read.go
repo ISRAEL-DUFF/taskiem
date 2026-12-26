@@ -88,6 +88,7 @@ func (s *Server) readPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Text = understanding.Cut(in.Text)
+	seen := in.Text
 	// After the limit and the cut: only what is read is put right.
 	if in.From == "photo" {
 		in.Text = saved.PhotoText(in.Text)
@@ -129,7 +130,8 @@ func (s *Server) readPayment(w http.ResponseWriter, r *http.Request) {
 		Purpose: rd.Get("purpose"), Confidence: rd.Confidence, Missing: rd.Missing, Unsure: rd.Unsure, ReadBy: rd.By}
 	// A wallet's account read from the phone written beside it ("Palmpay
 	// 08031234567"): likely, not sure, so the sheet asks to check it.
-	if rd.Values["account_number"].How == "wallet" && !slices.Contains(out.Unsure, "account_number") {
+	// So is a photo's whose digits were written apart, or read as letters.
+	if (rd.Values["account_number"].How == "wallet" || in.From == "photo" && saved.PhotoGuessed(seen, number)) && !slices.Contains(out.Unsure, "account_number") {
 		out.Unsure = append(slices.Clone(out.Unsure), "account_number")
 	}
 	// The Pay sheet's "What is it for?", when the words name one of its

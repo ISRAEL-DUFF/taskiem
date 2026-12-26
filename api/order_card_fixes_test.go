@@ -70,8 +70,8 @@ func TestOrderCardFixes(t *testing.T) {
 	// The main place hands nothing over: Lekki is the only pickup point,
 	// so a pickup goes there without asking.
 	w.owner.must(200, "PUT", "/v1/order-places/"+main, map[string]any{"pickup": false})
-	if pp, _ := tolu.must(200, "GET", "/v1/me/chats/"+chat+"/shop", nil)["pickup_places"].([]any); len(pp) != 0 {
-		t.Fatalf("one pickup point: no choice: %v", pp)
+	if pp, _ := tolu.must(200, "GET", "/v1/me/chats/"+chat+"/shop", nil)["pickup_places"].([]any); len(pp) != 1 || pp[0].(map[string]any)["id"] != lekki {
+		t.Fatalf("one pickup point, said: %v", pp)
 	}
 	only := w.order(t, tolu, chat, "f6", "Chapman")
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT place_id::text FROM storefront_orders WHERE reference = $1`, only).Scan(&got); err != nil {

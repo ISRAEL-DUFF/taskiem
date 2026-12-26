@@ -16,6 +16,7 @@ import type { LinkMessage } from "../lib/linkchat";
 import { refSuggestion, type ChatRef } from "../lib/refs";
 import { savedFileURL } from "../lib/saved";
 import type { Suggestion } from "../lib/mentions";
+import { saysSmarto } from "../lib/smarto";
 import { toast } from "../toast";
 import { insertAt } from "../lib/emoji";
 import { isHeic, preparePhoto } from "../lib/photo";
@@ -395,14 +396,16 @@ export function useComposer<R>(o: ComposerOptions<R>) {
     const f = held ?? file;
     const body = held ? "" : text.trim();
     if (!body && !f) return;
-    const page = !f ? pageCalled(pages, body) : undefined;
+    // "/smarto …" is Taskiem's own, whatever a page or a tool is called.
+    const smarto = !f && !!o.sources.onSmarto && saysSmarto(body);
+    const page = !f && !smarto ? pageCalled(pages, body) : undefined;
     if (page && !madeReach) {
       // "/" and a page's name: the page opens over the chat; nothing is sent.
       setText("");
       openPage(page.name);
       return;
     }
-    if (!f && madeReach?.by === "command") {
+    if (!f && !smarto && madeReach?.by === "command") {
       // Nothing starts from the words: its form opens, filled in.
       openMadeWords(madeReach);
       return;

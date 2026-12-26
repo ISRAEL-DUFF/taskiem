@@ -45,6 +45,9 @@ func (s *Server) putStorefrontAction(w http.ResponseWriter, r *http.Request) {
 		Label   string                   `json:"label"`
 		Payment string                   `json:"payment"`
 		Options storefront.ActionOptions `json:"options"`
+		// PickupAddress is where customers collect, asked for as pickup
+		// is turned on (pickup_from.go).
+		PickupAddress *string `json:"pickup_address"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -52,6 +55,7 @@ func (s *Server) putStorefrontAction(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	var a storefront.Action
+	var toTell []string
 	warning := ""
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
@@ -70,6 +74,14 @@ func (s *Server) putStorefrontAction(w http.ResponseWriter, r *http.Request) {
 		in := storefront.Action{Kind: chi.URLParam(r, "kind"), Enabled: req.Enabled, Label: req.Label, Payment: req.Payment, Options: req.Options}
 		if id, err := uuid.Parse(in.Kind); err == nil {
 			in.ID, in.Kind = &id, ""
+		}
+		if req.PickupAddress != nil && in.Options.Pickup {
+			if toTell, err = setPickupAddressTx(r, tx, p.TenantID, nil, *req.PickupAddress); err != nil {
+				return err
+			}
+		}
+		if err := pickupTurnedOnTx(r.Context(), tx, p.TenantID, in); err != nil {
+			return err
 		}
 		a, err = storefront.SaveAction(r.Context(), tx, p.TenantID, in)
 		if errors.Is(err, storefront.ErrNoWorkflow) {
@@ -124,6 +136,7 @@ func (s *Server) putStorefrontAction(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellWhere(r.Context(), p.TenantID, toTell)
 	writeJSON(w, http.StatusOK, struct {
 		storefront.Action
 		Warning string `json:"warning,omitempty"`

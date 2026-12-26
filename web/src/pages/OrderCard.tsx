@@ -29,6 +29,8 @@ import {
   type OrderCardLive,
   type PersonRating,
 } from "../lib/orderCard";
+import { directionsTo } from "../lib/orderPlaces";
+import { placeLine } from "../lib/sellercheckout";
 import { ErrorBox, fmtTime, Skeleton, useAction, useLoad } from "../ui";
 import { VoiceTextarea } from "../voiceType";
 import { toast } from "../toast";
@@ -44,6 +46,8 @@ export function OrderCardView({ card, order, actions, onRate }: { card: AppCard;
   const bar = stepBar(order);
   const usual = usualWords(order.usual_minutes);
   const call = riderCall(order);
+  const at = order.pickup_from;
+  const from = at?.address ? { name: at.name, address: at.address, hours: placeLine(at).hours } : undefined;
   const rate = !!onRate && !!order.can_rate;
   const stars = order.rated && order.stars ? order.stars : 0;
   const names = useRef<HTMLOListElement>(null);
@@ -85,9 +89,9 @@ export function OrderCardView({ card, order, actions, onRate }: { card: AppCard;
             </ol>
           </div>
         )}
-        {(!!order.line || !!call || !!order.removed?.length || !!usual || !!order.rated) && (
+        {((!!order.line && !from) || !!call || !!order.removed?.length || !!usual || !!order.rated) && (
           <ul className="oc-notes">
-            {order.line && (
+            {order.line && !from && (
               <li className="oc-where" data-testid="order-card-where">
                 {order.line}
               </li>
@@ -121,6 +125,20 @@ export function OrderCardView({ card, order, actions, onRate }: { card: AppCard;
               </li>
             )}
           </ul>
+        )}
+        {from?.address && (
+          <div className="tk-card-line" data-testid="order-card-pickup">
+            <Icon name="store" />
+            <span className="tk-card-line-words">
+              <b>Pick up from {from.name}</b>
+              <small>{[from.address, from.hours].filter(Boolean).join(" · ")}</small>
+            </span>
+            {onRate && (
+              <a className="tk-link" href={directionsTo(from.address)} target="_blank" rel="noreferrer">
+                Directions<span className="sr-only"> to {from.name}</span>
+              </a>
+            )}
+          </div>
         )}
       </div>
       {(actions || rate) && (

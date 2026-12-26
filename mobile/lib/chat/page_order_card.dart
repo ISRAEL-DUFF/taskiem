@@ -30,9 +30,10 @@ import '../theme/theme.dart';
 import 'alerts.dart' show alertCardLook;
 import 'approve.dart' show ApproveSheet;
 import 'book_sheet.dart' show lagosTime;
-import 'cards.dart' show CardButton, CardPill, CardProgress;
+import 'cards.dart' show CardButton, CardLineRow, CardPill, CardProgress;
 import 'groups.dart' show askSure, pickAction;
 import 'order_pickers.dart' show GiveRiderSheet;
+import 'pickup_address.dart' show askPickupAddress;
 import 'riders_page.dart' show openRiders;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, isMasked;
 import 'words.dart' show CardTone, naira;
@@ -89,6 +90,7 @@ class PageOrderCardData {
     this.self = false,
     this.stage = '',
     this.rider,
+    this.addressMissing = '',
     this.raw = '',
   });
 
@@ -122,6 +124,10 @@ class PageOrderCardData {
   /// Where it is in the business's day.
   final String stage;
   final PageOrderRider? rider;
+
+  /// The place a pickup is collected from, while its customer has been
+  /// given no address for it (for those who can add one).
+  final String addressMissing;
 
   /// The text it was read from: the same text is the same card.
   final String raw;
@@ -161,6 +167,7 @@ class PageOrderCardData {
         also: j['also'] is List ? [for (final x in j['also'] as List) if (x is String) x] : const [],
         self: j['self'] == true,
         stage: str('stage'),
+        addressMissing: str('address_missing'),
         rider: r is Map && r['name'] is String
             ? PageOrderRider(
                 name: r['name'] as String,
@@ -276,6 +283,9 @@ String pageOrderRiderLine(PageOrderRider r, DateTime now) {
   }
   return r.status;
 }
+
+/// "Tolu doesn’t know where to collect it".
+String pageOrderNoAddress(PageOrderCardData c) => '${c.customer.isNotEmpty && !c.customer.contains('•') ? c.customer : 'The customer'} doesn’t know where to collect it';
 
 /// The one thing asked, on the card's button.
 String pageOrderNext(PageOrderCardData c) => switch (c.next) {
@@ -475,6 +485,14 @@ class _PageOrderChatCardState extends State<PageOrderChatCard> {
     }
   }
 
+  /// Where it is collected, asked for; the customer is told.
+  Future<void> _address() async {
+    final said = await askPickupAddress(context, widget.auth, place: _now.addressMissing);
+    if (said == null || !mounted) return;
+    showTkToast(context, said);
+    await _again();
+  }
+
   /// The rider's fee: to their account, or said paid in cash.
   Future<void> _payFee() async {
     final r = _now.rider;
@@ -639,6 +657,8 @@ class _PageOrderChatCardState extends State<PageOrderChatCard> {
                     ),
                   ],
                 ],
+                if (c.addressMissing.isNotEmpty && widget.auth.can('storefront.manage'))
+                  CardLineRow(icon: 'b-store', title: pageOrderNoAddress(c), action: 'Add address', semantics: 'Add address: $kicker', onTap: _busy ? null : () => unawaited(_address())),
                 if (deciding) ...[
                   const SizedBox(height: 12),
                   Row(
