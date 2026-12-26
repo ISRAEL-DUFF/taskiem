@@ -213,18 +213,13 @@ List<Color> tkFaceFor(String name) => tkFaces[name.codeUnits.fold<int>(0, (a, c)
 
 /// The ground and ink of a Smarto's tiles (kit/tiles.dart, the founder's
 /// drawing, December 2026): what is known of someone, a colour a kind, the
-/// calm look's one exception beside the faces.
-const tkTilesLight = <TkTileTone, (Color, Color)>{
-  TkTileTone.account: (Color(0xFFF3E9DA), Color(0xFF453722)),
-  TkTileTone.phone: (Color(0xFFD3F2E0), Color(0xFF0E4A33)),
-  TkTileTone.email: (Color(0xFFDBE8FF), Color(0xFF1B3A72)),
-  TkTileTone.address: (Color(0xFFFFE6BC), Color(0xFF6A3F06)),
-};
-const tkTilesDark = <TkTileTone, (Color, Color)>{
-  TkTileTone.account: (Color(0xFF3B3225), Color(0xFFEBD8B8)),
-  TkTileTone.phone: (Color(0xFF123D2C), Color(0xFFA5E8C6)),
-  TkTileTone.email: (Color(0xFF1C3050), Color(0xFFB3CEFA)),
-  TkTileTone.address: (Color(0xFF47320F), Color(0xFFFFD48A)),
+/// calm look's one exception beside the faces. The theme's `fact*` tokens,
+/// the web's `--fact-*`.
+(Color, Color) tkTile(TkTokens t, TkTileTone tone) => switch (tone) {
+  TkTileTone.account => (t.factAccountBg, t.factAccountInk),
+  TkTileTone.phone => (t.factPhoneBg, t.factPhoneInk),
+  TkTileTone.email => (t.factEmailBg, t.factEmailInk),
+  TkTileTone.address => (t.factAddressBg, t.factAddressInk),
 };
 
 /// What a tile holds, by which it is coloured.

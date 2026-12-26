@@ -34,9 +34,8 @@ class TkFactTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     final add = title == null;
-    final (ground, ink) = add ? (null, t.muted) : (dark ? tkTilesDark : tkTilesLight)[tone]!;
+    final (ground, ink) = add ? (null, t.muted) : tkTile(t, tone);
     return Semantics(
       button: onTap != null,
       label: said ?? (add ? 'Add ${what.toLowerCase()}' : '$what: $title${count > 1 ? ', $count of them' : ''}'),
