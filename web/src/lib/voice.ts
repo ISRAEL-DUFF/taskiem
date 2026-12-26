@@ -868,3 +868,13 @@ export function withVoiceLines(
 export function heldWords(c: Pick<VoiceCommand, "action">): { go: string; stop: string } {
   return c.action === "auto.run" ? { go: "Run", stop: "Don't run" } : { go: "Send", stop: "Don't send" };
 }
+
+/** A recording's file name when it is saved: when it was said (here), and
+ * the ending its type is played by. A browser records webm, the app m4a. */
+export function voiceFileName(saidAt: string, type: string): string {
+  const d = new Date(saidAt);
+  const two = (n: number) => String(n).padStart(2, "0");
+  const ends: Record<string, string> = { "audio/webm": "webm", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/wav": "wav" };
+  const end = ends[type.replace(/;.*$/, "").trim().toLowerCase()] ?? "m4a";
+  return `voice-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.${end}`;
+}

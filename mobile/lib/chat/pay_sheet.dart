@@ -42,7 +42,7 @@ import 'pay_diary.dart' show bankNameCase;
 import 'pay_chip.dart' show askToSave, payFromReading;
 import 'pay_confirm.dart';
 import 'pin_pad.dart' show askPin, openPinSettings;
-import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAICut, readingPhoto;
+import 'photo_text.dart' show PhotoAI, PhotoReadingLine, filledFromPhoto, readPhotoFromPhone, readPhotoWithAICut, readingPhoto;
 import 'words.dart' show CardTone, naira;
 import 'saved_accounts.dart' show SavedApi;
 import 'saved_suggest.dart' show AddToSavedNote, addToOfferOf;
@@ -539,9 +539,9 @@ class _PaySheetState extends State<PaySheet> {
   late String _saidName = widget.said;
   late String _saidIn = widget.saidIn;
   bool _photoBusy = false;
-  // A photo the phone could not read, offered to be read with AI.
-  PhotoReading? _unreadPhoto;
+  // A photo the phone could not read, being read by Taskiem's AI.
   late final _ai = PhotoAI(widget.auth);
+  bool _aiReading = false;
   // What it is paid from, for the balance under How much? (null until
   // read, or where it could not be).
   GetPayBalanceResponse? _balance;
@@ -718,33 +718,23 @@ class _PaySheetState extends State<PaySheet> {
   /// From a photo: read on the phone, the words read by Taskiem (`from:
   /// "photo"`), and the form filled in as the chip under a message fills
   /// it: the number, bank and amount, or the saved account by its @name.
-  /// Nothing found: said, or, where the business allows it, "Read it with
-  /// AI" offered under the button (I3).
+  /// Nothing found on the phone: read by Taskiem's AI (I3), and its words
+  /// used the same way.
   Future<void> _fromPhoto() async {
-    setState(() => _unreadPhoto = null);
     final photo = await readPhotoFromPhone(context, title: 'Account details from a photo');
     if (photo == null || !mounted) return;
     if (await _fill(photo.words) || !mounted) return;
-    if (await _ai.offered()) {
-      if (mounted) setState(() => _unreadPhoto = photo);
+    if (!await _ai.on()) {
+      if (mounted) showTkToast(context, photo.words.isEmpty ? photo.noWords : noAccountInPhoto);
       return;
     }
-    final said = await _ai.offWords(photo.words.isEmpty ? noWordsInPhoto : noAccountInPhoto);
-    if (mounted && said != null) showTkToast(context, said);
-  }
-
-  /// The photo the phone could not read, sent to Taskiem's AI, and its
-  /// words read as the phone's are.
-  Future<void> _readWithAI() async {
-    final photo = _unreadPhoto;
-    if (photo == null || _busy || _photoBusy) return;
-    setState(() => _photoBusy = true);
-    final read = await readPhotoWithAICut(context, widget.auth, photo);
-    final words = read.words;
     if (!mounted) return;
-    setState(() => _photoBusy = false);
+    setState(() => (_photoBusy = true, _aiReading = true));
+    final read = await readPhotoWithAICut(context, widget.auth, photo);
+    if (!mounted) return;
+    setState(() => (_photoBusy = false, _aiReading = false));
+    final words = read.words;
     if (words == null) return;
-    setState(() => _unreadPhoto = null);
     if (!await _fill(words, cut: read.cut) && mounted) showTkToast(context, noAccountInPhoto);
   }
 
@@ -783,7 +773,7 @@ class _PaySheetState extends State<PaySheet> {
         final v = fill.initial[f.key];
         if (f.kind != 'bank' && v != null) _boxes[f.key]!.text = v;
       }
-      showTkToast(context, cut ? 'Filled in from the photo. The list was long: check the last lines before you pay.' : 'Filled in from the photo. Check it before you pay.');
+      showTkToast(context, filledFromPhoto(unsure: r.unsure?.contains('account_number') ?? false, cut: cut));
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
@@ -793,24 +783,15 @@ class _PaySheetState extends State<PaySheet> {
   }
 
   /// Fill from a photo: a grey camera in the page's head (the founder,
-  /// 8 December 2026); the sheet it opens says the photo is read on this
-  /// phone and not sent.
+  /// 8 December 2026); the sheet it opens says who may read the photo.
   Widget _photoButton() => TkHeadButton(
     icon: 'b-camera',
-    label: _photoBusy && _unreadPhoto == null ? 'Reading the photo…' : 'Fill from a photo',
+    label: _photoBusy ? 'Reading the photo…' : 'Fill from a photo',
     onTap: () {
       if (_photoBusy || _busy || readingPhoto) return;
       unawaited(_fromPhoto());
     },
   );
-
-  /// When the phone found nothing and the business allows it: "Read it
-  /// with AI", at the top of the form.
-  Widget? _photoAI() {
-    final photo = _unreadPhoto;
-    if (photo == null) return null;
-    return PhotoAICallout(title: photo.words.isEmpty ? 'No words found' : 'No account number found', busy: _photoBusy, onPressed: () => unawaited(_readWithAI()));
-  }
 
   /// The balance it is paid from, under How much? where it is known; in
   /// red, with the words, when the amount typed is more.
@@ -1065,7 +1046,7 @@ class _PaySheetState extends State<PaySheet> {
       action: _photoOffered ? _photoButton() : null,
       foot: TkCta(label: _busy ? 'Checking…' : 'Continue', onTap: _busy || problem != null ? null : _prepare),
       children: [
-        if (_photoOffered) ?_photoAI(),
+        if (_aiReading) const PhotoReadingLine(),
         TkFormGroup(children: _ordered()),
         if (problem != null && problem.isNotEmpty && _fields.every((f) => f.optional == true || f.kind == 'choice' || _value(f).isNotEmpty))
           TkCallout(

@@ -1,6 +1,7 @@
 package understanding
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -605,10 +606,28 @@ func NUBANFits(code, number string) (fits, known bool) {
 	return (10-sum%10)%10 == int(number[9]-'0'), true
 }
 
-// LikelyBanks are the banks of the directory a number's check digit fits.
+// phoneAccount is a Nigerian mobile number without its 0.
+var phoneAccount = regexp.MustCompile(`^(?:70|71|80|81|90|91)[0-9]{8}$`)
+
+// WalletBanks are the wallets a number shaped like a phone without its 0
+// is most often an account at, the most used first: their numbers have no
+// check digit to fit. nil for any other number.
+func WalletBanks(number string) []string {
+	if !phoneAccount.MatchString(number) {
+		return nil
+	}
+	return []string{"OPay Digital Services Limited", "PalmPay Limited"}
+}
+
+// LikelyBanks are the banks of the directory a number is likely at: the
+// wallets that number accounts by phone, for one shaped so, then those its
+// check digit fits.
 func LikelyBanks(number string) []string {
-	var out []string
+	out := WalletBanks(number)
 	for _, b := range Directory {
+		if slices.Contains(out, b.Name) {
+			continue
+		}
 		if fits, _ := NUBANFits(b.CBN, number); fits {
 			out = append(out, b.Name)
 		}

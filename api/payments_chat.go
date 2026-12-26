@@ -231,6 +231,9 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 			if !payOwner(c) && len(banks) == 0 {
 				return true, c.say(ctx, s, c.t("wa.pay.fwd.staff"))
 			}
+			if cmd.BankName == "" && len(banks) == 0 {
+				banks = understanding.BankMeant(cmd.BankWords).Near // the nearest to what was said
+			}
 			p, _ := payAskOf(payAsk{AmountKobo: cmd.AmountKobo, Number: cmd.AccountNumber + cmd.Digits, Bank: cmd.BankName, Banks: banks, For: cmd.For})
 			return true, s.askPay(ctx, c, p)
 		}

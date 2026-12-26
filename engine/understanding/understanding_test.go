@@ -173,6 +173,13 @@ func TestNUBAN(t *testing.T) {
 	if !slices.Contains(LikelyBanks("1234567896"), "Guaranty Trust Bank") {
 		t.Errorf("likely: %v", LikelyBanks("1234567896"))
 	}
+	// A phone without its 0 is most often a wallet's.
+	if got := LikelyBanks("8012345678"); len(got) < 2 || got[0] != "OPay Digital Services Limited" || got[1] != "PalmPay Limited" {
+		t.Errorf("a phone's number: %v", got)
+	}
+	if got := WalletBanks("0123456789"); got != nil {
+		t.Errorf("not a phone's: %v", got)
+	}
 }
 
 // Money as people write it.
