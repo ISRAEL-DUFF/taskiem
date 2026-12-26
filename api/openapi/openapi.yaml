@@ -56784,7 +56784,7 @@ paths:
                   description: Turn an area off although published workflows use it.
                 desk_manager_role:
                   type: boolean
-                  description: Turning E-commerce on, also add the Desk manager custom role (desk.manage, desk.work, order.handle) when the plan has custom roles and no role is named desk_manager.
+                  description: Also add the Desk manager role (desk.manage, desk.work, order.handle), with E-commerce being turned on or already on. It needs no plan with custom roles; nothing is added when a role is named desk_manager already.
       responses:
         '200':
           description: OK

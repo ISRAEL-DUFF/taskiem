@@ -187,6 +187,15 @@ const Gate = "gate"
 // them and nothing else (docs/spec/ecommerce.md §12.3).
 const Sales = "sales"
 
+// DeskManager is the role E-commerce offers to add: every order on the
+// desk, giving them out, and the orders themselves. It is stored as a
+// custom role but comes with the area, so it needs no plan with custom
+// roles and does not count as one while its permissions are these.
+const DeskManager = "desk_manager"
+
+// DeskManagerPermissions are what DeskManager holds as it is added.
+var DeskManagerPermissions = []string{DeskManage, DeskWork, OrderHandle}
+
 // Roles are the built-in roles and their permissions. The owner holds
 // every permission.
 var Roles = map[string][]string{
