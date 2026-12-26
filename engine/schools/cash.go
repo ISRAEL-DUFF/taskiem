@@ -467,6 +467,23 @@ func (s *Schools) RequestDiscountAmendment(ctx context.Context, tx pgx.Tx, tenan
 	if err != nil {
 		return err
 	}
+	key := ""
+	if in.Key != "" {
+		// Asked for already: that request is the answer, not a second one.
+		key = "amendment:" + invoicing.AmendmentKeyed(x.ID, in.Key).String()
+		var id uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT id FROM school_pending_postings WHERE tenant_id = $1 AND key = $2`, tenant, key).Scan(&id)
+		if err == nil {
+			p, err := s.Posting(ctx, tx, tenant, id)
+			if err != nil {
+				return err
+			}
+			return &ApprovalNeeded{Request: p}
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+	}
 	l, err := in.Plan(x)
 	if err != nil {
 		return err
@@ -489,7 +506,7 @@ func (s *Schools) RequestDiscountAmendment(ctx context.Context, tx pgx.Tx, tenan
 	raw, _ := json.Marshal(in)
 	var am map[string]any
 	_ = json.Unmarshal(raw, &am)
-	id, err := s.request(ctx, tx, tenant, KindDiscountAmendment, StatePending, student, &x.ID, nil, reduction, map[string]any{"amendment": am, "reason": in.Reason}, "", by)
+	id, err := s.request(ctx, tx, tenant, KindDiscountAmendment, StatePending, student, &x.ID, nil, reduction, map[string]any{"amendment": am, "reason": in.Reason}, key, by)
 	if err != nil {
 		return err
 	}

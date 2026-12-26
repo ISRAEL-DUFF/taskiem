@@ -2066,6 +2066,12 @@ paths:
           type: integer
           minimum: 1
           maximum: 200
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+        description: Where the page starts, as the last page's next_offset says
       responses:
         '200':
           description: The invoices
@@ -2079,6 +2085,18 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/CustomerInvoice'
+                  next_offset:
+                    type: integer
+                    description: Where the next page starts; absent on the last
+                  owed:
+                    type: object
+                    description: What customers still owe over every invoice, not this page's
+                    required: [invoices, due_kobo, overdue, overdue_kobo]
+                    properties:
+                      invoices: {type: integer}
+                      due_kobo: {type: integer}
+                      overdue: {type: integer}
+                      overdue_kobo: {type: integer}
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -2319,6 +2337,12 @@ paths:
         schema:
           type: string
         description: The invoice's id or number
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 255
+        description: 'Makes the request safe to retry: the same key amends the invoice, or asks for the second person, once'
       requestBody:
         required: true
         content:
@@ -11694,6 +11718,13 @@ paths:
         required: false
         schema:
           type: string
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+        description: Where the page starts, as the last page's next_offset says
       responses:
         '200':
           description: Payments
@@ -11707,6 +11738,9 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Payment'
+                  next_offset:
+                    type: integer
+                    description: Where the next page starts; absent on the last
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -26782,6 +26816,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+        description: Where the page starts, as the last page's next_offset says
       responses:
         '200':
           description: The orders
@@ -26795,6 +26835,21 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/PurchaseOrder'
+                  next_offset:
+                    type: integer
+                    description: Where the next page starts; absent on the last
+                  totals:
+                    type: object
+                    description: Where the orders stand over all of them, not this page's
+                    required: [open, on_order_kobo, owed_kobo, draft, sent, confirmed, coming]
+                    properties:
+                      open: {type: integer}
+                      on_order_kobo: {type: integer}
+                      owed_kobo: {type: integer}
+                      draft: {type: integer}
+                      sent: {type: integer}
+                      confirmed: {type: integer}
+                      coming: {type: integer}
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -71704,6 +71759,9 @@ components:
         paid_kobo: {type: integer}
         waiting: {type: integer}
         failed: {type: integer}
+        rejected:
+          type: integer
+          description: Rows refused as it was sent, or by an owner; count and total_kobo leave them out
         fees_kobo:
           type: integer
           description: The fees quoted for the rows (paid fees once paid)

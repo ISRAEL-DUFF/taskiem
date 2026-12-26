@@ -95,6 +95,7 @@ func (s *Server) listInvoices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 	status, kind := r.URL.Query().Get("status"), r.URL.Query().Get("kind")
 	switch status {
 	case "", "draft", "recorded", "sent", "part_paid", "paid", "overdue", "void":
@@ -106,19 +107,29 @@ func (s *Server) listInvoices(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: kind is invoice or credit", errBadRequest))
 		return
 	}
-	var list []invoicing.Invoice
+	out := struct {
+		Invoices []invoicing.Invoice `json:"invoices"`
+		// Where the next page starts; absent when this is the last.
+		NextOffset int `json:"next_offset,omitempty"`
+		// What is owed over every invoice, not this page's.
+		Owed invoicing.Owed `json:"owed"`
+	}{}
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		tenant := principalFrom(r.Context()).TenantID
 		var err error
-		list, err = s.Invoices.ListOf(r.Context(), tx, principalFrom(r.Context()).TenantID, status, kind, limit)
+		if out.Invoices, out.NextOffset, err = s.Invoices.ListFrom(r.Context(), tx, tenant, status, kind, limit, offset); err != nil {
+			return err
+		}
+		out.Owed, err = s.Invoices.Owed(r.Context(), tx, tenant)
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	for i := range list {
-		maskInvoice(&list[i])
+	for i := range out.Invoices {
+		maskInvoice(&out.Invoices[i])
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"invoices": list})
+	writeJSON(w, http.StatusOK, out)
 }
 
 // getCustomerInvoice is one invoice. The customer's details are masked

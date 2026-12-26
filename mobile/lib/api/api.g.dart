@@ -2020,8 +2020,8 @@ class TaskiemApi {
   }
 
   /// Payments to people, the newest first (`GET /v1/payments`)
-  Future<ListPaymentsResponse> listPayments({String? status}) async {
-    final j = await _t.send('GET', '/v1/payments', query: {'status': ?status});
+  Future<ListPaymentsResponse> listPayments({String? status, String? offset}) async {
+    final j = await _t.send('GET', '/v1/payments', query: {'status': ?status, 'offset': ?offset});
     return ListPaymentsResponse.fromJson(j as Map<String, dynamic>);
   }
 
@@ -20810,15 +20810,19 @@ class ListMyBanksResponseBanksItem {
 }
 
 class ListPaymentsResponse {
-  const ListPaymentsResponse({required this.payments});
+  const ListPaymentsResponse({this.nextOffset, required this.payments});
 
+  /// Where the next page starts; absent on the last
+  final int? nextOffset;
   final List<Payment> payments;
 
   factory ListPaymentsResponse.fromJson(Map<String, dynamic> j) => ListPaymentsResponse(
+        nextOffset: j['next_offset'] == null ? null : (j['next_offset'] as num).toInt(),
         payments: (j['payments'] as List).map((e) => Payment.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
   Map<String, dynamic> toJson() => {
+        'next_offset': ?nextOffset,
         'payments': payments.map((e) => e.toJson()).toList(),
       };
 }
@@ -22517,7 +22521,7 @@ class PayPayCollectionResponse {
 }
 
 class PaymentBatch {
-  const PaymentBatch({this.balanceKobo, this.confirmedAt, required this.count, required this.createdAt, required this.createdBy, required this.failed, this.feesKobo, this.feesUnknown, this.fit, this.held, required this.id, required this.kind, required this.paidKobo, required this.payments, this.results, this.shortKobo, required this.status, required this.title, required this.totalKobo, required this.waiting});
+  const PaymentBatch({this.balanceKobo, this.confirmedAt, required this.count, required this.createdAt, required this.createdBy, required this.failed, this.feesKobo, this.feesUnknown, this.fit, this.held, required this.id, required this.kind, required this.paidKobo, required this.payments, this.rejected, this.results, this.shortKobo, required this.status, required this.title, required this.totalKobo, required this.waiting});
 
   /// The balance, where the payments account says it
   final Object? balanceKobo;
@@ -22538,6 +22542,9 @@ class PaymentBatch {
   final String kind;
   final int paidKobo;
   final List<Payment> payments;
+  /// Rows refused as it was sent, or by an owner; count and total_kobo leave
+  /// them out
+  final int? rejected;
   /// What became of each row when it was sent or approved
   final List<PaymentBatchResultsItem>? results;
   /// How much the balance is short of the rows and their fees, while the batch
@@ -22563,6 +22570,7 @@ class PaymentBatch {
         kind: j['kind'] as String,
         paidKobo: (j['paid_kobo'] as num).toInt(),
         payments: (j['payments'] as List).map((e) => Payment.fromJson(e as Map<String, dynamic>)).toList(),
+        rejected: j['rejected'] == null ? null : (j['rejected'] as num).toInt(),
         results: j['results'] == null ? null : (j['results'] as List).map((e) => PaymentBatchResultsItem.fromJson(e as Map<String, dynamic>)).toList(),
         shortKobo: j['short_kobo'] == null ? null : (j['short_kobo'] as num).toInt(),
         status: j['status'] as String,
@@ -22586,6 +22594,7 @@ class PaymentBatch {
         'kind': kind,
         'paid_kobo': paidKobo,
         'payments': payments.map((e) => e.toJson()).toList(),
+        'rejected': ?rejected,
         'results': ?results?.map((e) => e.toJson()).toList(),
         'short_kobo': ?shortKobo,
         'status': status,

@@ -55,6 +55,25 @@ type Debtor struct {
 	From string `json:"from,omitempty"`
 }
 
+// Owed is what customers still owe over every open invoice, however many a
+// page of the list shows, and how much of it is overdue.
+type Owed struct {
+	Invoices    int   `json:"invoices"`
+	DueKobo     int64 `json:"due_kobo"`
+	Overdue     int   `json:"overdue"`
+	OverdueKobo int64 `json:"overdue_kobo"`
+}
+
+// Owed sums the open invoices.
+func (s *Invoices) Owed(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (Owed, error) {
+	var o Owed
+	err := tx.QueryRow(ctx, `SELECT count(*), COALESCE(sum(total_kobo - paid_kobo), 0)::bigint,
+		count(*) FILTER (WHERE status = 'overdue'), COALESCE(sum(total_kobo - paid_kobo) FILTER (WHERE status = 'overdue'), 0)::bigint
+		FROM customer_invoices WHERE tenant_id = $1 AND status IN `+openStatuses+` AND total_kobo > paid_kobo`, tenant).
+		Scan(&o.Invoices, &o.DueKobo, &o.Overdue, &o.OverdueKobo)
+	return o, err
+}
+
 // Debtors lists every customer who owes, late first (the latest first),
 // then the rest by what they owe, biggest first; and the total owed.
 func (s *Invoices) Debtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Debtor, int64, error) {
