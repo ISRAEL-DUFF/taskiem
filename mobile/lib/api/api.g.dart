@@ -7819,17 +7819,18 @@ class TaskiemMessage {
   /// it was asked, the list read live with GET /v1/debtors; debt_paid a payment
   /// recorded in the chat, its text JSON with `entry_id`, `customer_id`,
   /// `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`,
-  /// `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe) and
-  /// `credit_kobo` (what of this payment was kept as their credit); smarto what
-  /// `/smarto` shows, its text JSON as it stands when the chat is read: `view`
-  /// list (`count`, and `smartos`, each `id`, `owner` mine or business, `name`,
-  /// `title`, `hint`, `count`), one (`id`, `owner`, `name`, `title`,
-  /// `to_change`, `parts`, each `id`, `name`, `kind`, `group` account, phone,
-  /// email, address or other, `label`, `hint` masked and `main`; `can`, of pay,
-  /// airtime, deliver and invoice; `words`, the same in words; `gone` once
-  /// removed), new (make one, its `name` and `title` when said) or add (a saved
-  /// thing by `id` and `name`, a Smarto once something is added to it); `open`
-  /// is the sheet the answer opens, new, edit or add.
+  /// `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe),
+  /// `credit_kobo` (what of this payment was kept as their credit) and `undone`
+  /// (true once the payment was taken back, as it stands when the chat is
+  /// read); smarto what `/smarto` shows, its text JSON as it stands when the
+  /// chat is read: `view` list (`count`, and `smartos`, each `id`, `owner` mine
+  /// or business, `name`, `title`, `hint`, `count`), one (`id`, `owner`,
+  /// `name`, `title`, `to_change`, `parts`, each `id`, `name`, `kind`, `group`
+  /// account, phone, email, address or other, `label`, `hint` masked and
+  /// `main`; `can`, of pay, airtime, deliver and invoice; `words`, the same in
+  /// words; `gone` once removed), new (make one, its `name` and `title` when
+  /// said) or add (a saved thing by `id` and `name`, a Smarto once something is
+  /// added to it); `open` is the sheet the answer opens, new, edit or add.
   final String kind;
   /// On a diary line about an order's step, the order's reference, so one
   /// order's lines fold into one line that opens to show each step

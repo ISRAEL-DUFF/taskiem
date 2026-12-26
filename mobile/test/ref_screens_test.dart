@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
+import 'package:taskiem/api/transport.dart' show Offline;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/ref_card.dart';
@@ -351,5 +352,36 @@ void main() {
     await t.tapOnText(find.textRange.ofSubstring('#Bisi Okafor'));
     await t.pump();
     expect(opened, ['c1']);
+  });
+
+  testWidgets('a tagged thing not read offline shows once it can be', (t) async {
+    phone(t);
+    Object? wrong = Offline();
+    var reads = 0;
+    final auth = Fixture('chat-tunde').auth();
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: RefSlips(
+          auth: auth,
+          now: DateTime.utc(2026, 11, 30),
+          refs: const [(kind: 'invoice', id: 'inv-1', name: 'INV-0001')],
+          load: (_) async {
+            reads++;
+            if (wrong != null) throw wrong;
+            return ChatCard.fromJson(_invoiceCard);
+          },
+        ),
+      ),
+    );
+    await settle(t);
+    expect(find.text('INV-0001'), findsNothing);
+    wrong = null;
+    await t.pump(const Duration(seconds: 16));
+    await settle(t);
+    expect(find.text('INV-0001'), findsOneWidget);
+    expect(reads, 2);
+    await t.pump(const Duration(seconds: 16));
+    expect(reads, 2, reason: 'read: not asked again');
   });
 }

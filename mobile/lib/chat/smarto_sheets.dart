@@ -154,7 +154,7 @@ class NewSmartoSheet extends StatefulWidget {
   State<NewSmartoSheet> createState() => _NewSmartoSheetState();
 }
 
-class _NewSmartoSheetState extends State<NewSmartoSheet> {
+class _NewSmartoSheetState extends State<NewSmartoSheet> with TkSending {
   late final _title = TextEditingController(text: widget.title);
   final _known = <String, SmartoDetail>{};
 
@@ -200,7 +200,8 @@ class _NewSmartoSheetState extends State<NewSmartoSheet> {
     if (problem != null) return setState(() => _error = problem);
     setState(() => (_busy = true, _error = null));
     final api = SavedApi(widget.auth, _mine);
-    try {
+    final route = ModalRoute.of(context);
+    Future<String> all() async {
       for (final k in smartoTiles) {
         final d = _known[k.group];
         if (d == null || _done.contains(k.group)) continue;
@@ -209,7 +210,12 @@ class _NewSmartoSheetState extends State<NewSmartoSheet> {
         _done.add(k.group);
         widget.onMade?.call(name);
       }
-      if (mounted) Navigator.of(context).pop(name);
+      return name;
+    }
+
+    try {
+      await keeping(all());
+      if (mounted && (route?.isActive ?? true)) Navigator.of(context).pop(name);
     } on Object catch (e) {
       if (!mounted) return;
       final taken = e is ApiError && _done.isEmpty && e.has('name_taken');
@@ -283,7 +289,7 @@ class SmartoDetailSheet extends StatefulWidget {
   State<SmartoDetailSheet> createState() => _SmartoDetailSheetState();
 }
 
-class _SmartoDetailSheetState extends State<SmartoDetailSheet> {
+class _SmartoDetailSheetState extends State<SmartoDetailSheet> with TkSending {
   late final _k = smartoTiles.firstWhere((k) => k.group == widget.group);
   late final _one = TextEditingController(text: switch (widget.group) {
     'account' => widget.had?.body.accountNumber,
@@ -294,7 +300,6 @@ class _SmartoDetailSheetState extends State<SmartoDetailSheet> {
   late final _area = TextEditingController(text: widget.had?.body.details?['area'] as String? ?? '');
   SavedBanks? _banks;
   SavedBank? _bank;
-  bool _busy = false;
   String? _error;
 
   /// Why the banks did not load: a press on Bank asks again.
@@ -318,7 +323,7 @@ class _SmartoDetailSheetState extends State<SmartoDetailSheet> {
 
   /// Put right as they type: what was wrong is no longer said.
   void _touched() {
-    if (_error != null) setState(() => _error = null);
+    if (_error != null || error != null) setState(() => _error = error = null);
   }
 
   Future<void> _loadBanks() async {
@@ -377,13 +382,11 @@ class _SmartoDetailSheetState extends State<SmartoDetailSheet> {
     if (d == null) return setState(() => _error = problem);
     final save = widget.save;
     if (save == null) return Navigator.of(context).pop(d);
-    setState(() => (_busy = true, _error = null));
-    try {
+    _error = null;
+    await sending(() async {
       await save(d);
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
-    }
+      return true;
+    });
   }
 
   @override
@@ -392,9 +395,9 @@ class _SmartoDetailSheetState extends State<SmartoDetailSheet> {
       title: _k.ask,
       crumb: widget.crumb,
       fit: true,
-      wrong: _error ?? _bankError,
-      action: _busy ? 'Saving…' : widget.action,
-      onAction: _busy ? null : _go,
+      wrong: _error ?? error ?? _bankError,
+      action: busy ? 'Saving…' : widget.action,
+      onAction: busy ? null : _go,
       children: [
         TkFormGroup(
           children: switch (widget.group) {

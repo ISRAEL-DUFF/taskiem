@@ -1589,7 +1589,13 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     final paid = p.status == 'paid';
     final failed = p.status == 'failed' || p.status == 'reversed';
     _readAddTo(p, bill);
-    return TkPageScreen(
+    // The phone's own Back is Done too: who opened it is told how it stands.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _done();
+      },
+      child: TkPageScreen(
       title: _sent ? (bill && success ? 'Bought' : 'Sent') : (bill ? 'Purchase' : 'Payment'),
       backLabel: 'Done',
       onBack: _done,
@@ -1633,6 +1639,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
         if (_addTo != null && _addTo!.payment == p.id && p.status == 'paid') AddToSavedNote(key: ValueKey('add-to ${p.id}'), auth: _auth, offer: _addTo!, onGone: () => setState(() => _addTo = null)),
         ..._c.parts(context),
       ],
+    ),
     );
   }
 }

@@ -166,17 +166,43 @@ class _Ref {
 
   /// Not one this person may see, or gone: the words stay as they are.
   bool gone = false;
+
+  /// Not read yet for another reason (offline): nothing shows, and it is
+  /// asked again in a while.
+  bool late = false;
+  Timer? _again;
+  bool _over = false;
   bool busy = false;
   int _tick = 0;
   final _key = 'card-${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(1 << 30)}';
 
   Future<void> read() async {
+    _again?.cancel();
+    _again = null;
     try {
       card = await load();
+      late = false;
+    } on ApiError catch (e) {
+      if (e.status == 403 || e.status == 404) {
+        gone = true;
+      } else {
+        _later();
+      }
     } on Object {
-      gone = true;
+      _later();
     }
     changed();
+  }
+
+  /// One read before stays as it was, asked again too.
+  void _later() {
+    late = card == null;
+    if (!_over) _again = Timer(const Duration(seconds: 15), () => unawaited(read()));
+  }
+
+  void dispose() {
+    _over = true;
+    _again?.cancel();
   }
 
   /// Its one action: a customer's message, a bill's paying, an invoice sent
@@ -253,8 +279,14 @@ class _RefCardState extends State<RefCard> {
   }
 
   @override
+  void dispose() {
+    _r.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (_r.gone) return const SizedBox.shrink();
+    if (_r.gone || _r.late) return const SizedBox.shrink();
     final open = _r.open;
     void turn() => setState(() => _r.open = !_r.open);
     final t = TkTheme.tokens(context);
@@ -664,6 +696,14 @@ class _RefSlipsState extends State<RefSlips> {
     _follow();
   }
 
+  @override
+  void dispose() {
+    for (final r in _held.values) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+
   String _named(ChatCard c) => '${kindWord[c.kind] ?? c.kind} ${c.name}';
 
   static String _amountOf(ChatCard c) => c.kind == 'customer' ? '' : naira((c.dueKobo ?? 0) > 0 ? c.dueKobo! : (c.totalKobo ?? 0));
@@ -894,7 +934,7 @@ class _RefSlipsState extends State<RefSlips> {
     var folded = false;
     for (final r in widget.refs) {
       final x = _held[_idOf(r)]!;
-      if (x.gone) continue;
+      if (x.gone || x.late) continue;
       if (x.open || !folded) {
         runs.add([r]);
       } else {

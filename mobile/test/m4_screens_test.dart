@@ -2,11 +2,13 @@
 // the Passkeys card, the approve sheet with the phone's passkey, and each
 // new screen at twice the text on a small phone, nothing cut off.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
@@ -27,6 +29,7 @@ import 'passkey_test.dart' show FakePasskeys;
 import 'looks.dart';
 import 'package:taskiem/kit/kit.dart' show TkAppLook;
 import 'package:taskiem/kit/open.dart' show TkOpen;
+import 'package:taskiem/kit/open_money.dart' show showTkOpenSheet;
 import 'support.dart' show loadFonts;
 
 http.Response _json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json; charset=utf-8'});
@@ -144,6 +147,44 @@ void main() {
     expect(find.textContaining('Type a code from your authenticator app'), findsOneWidget);
     expect(find.text('Or a code from your authenticator app'), findsOneWidget, reason: 'no passkey here: the code is shown');
     expect(server.calls.where((c) => c.path == '/v1/approvals/r1/pay'), isEmpty);
+  });
+
+  testWidgets('put away while it approves: the card under it is told, once it is known', (t) async {
+    t.view.physicalSize = const Size(390, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final gate = Completer<void>();
+    final auth = Auth(
+      transport: Transport(
+        base: 'http://localhost',
+        token: 'tok',
+        client: MockClient((r) async {
+          await gate.future;
+          return _json({'status': 'approved'});
+        }),
+      ),
+      store: SessionStore(MemoryKeyStore(), describe: () async => (name: 'Ada’s Tecno', platform: 'android')),
+    );
+    late BuildContext page;
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: Builder(builder: (c) {
+      page = c;
+      return const SizedBox();
+    })));
+    final told = <bool?>[];
+    unawaited(showTkOpenSheet<bool>(page, (_) => ApproveSheet(a: _approval(), decision: 'approved', auth: auth)).then(told.add));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    await t.tap(find.text('Approve').last);
+    await t.pump(const Duration(milliseconds: 100));
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('Approve it?'), findsNothing);
+    expect(told, isEmpty);
+    gate.complete();
+    await settle(t);
+    expect(told, [true]);
+    await t.pump(const Duration(seconds: 2));
   });
 
   group('at twice the text on a small phone', () {

@@ -328,7 +328,7 @@ class _MenuCardState extends State<MenuCard> with AutomaticKeepAliveClientMixin 
       _asking = null;
     });
     updateKeepAlive();
-    // Nothing goes to Taskiem for a tool or a page: the server is told, so
+    // Nothing goes to Taskiem for a tool, a page or a payment: the server is told, so
     // the menu stays folded to what was chosen.
     final id = widget.id;
     if (tell && id != null) unawaited(widget.auth.api.closeChatMenu(id: id, body: CloseChatMenuRequest(chose: a.id)).then((_) {}, onError: (Object _) {}));
@@ -350,7 +350,7 @@ class _MenuCardState extends State<MenuCard> with AutomaticKeepAliveClientMixin 
     // Airtime, data and bills: its own page, nothing sent to Taskiem.
     if (a.id == billsActionId) {
       final bought = await buyBills(context, widget.auth, from: 'chat');
-      if (bought != null && mounted) _fold(a);
+      if (bought != null && mounted) _fold(a, tell: true);
       return;
     }
     final picked = a.id == widget.menu.pick && _topic == widget.menu.topic;
@@ -363,7 +363,7 @@ class _MenuCardState extends State<MenuCard> with AutomaticKeepAliveClientMixin 
     if (a.confirm == 'passkey' && fields.isNotEmpty) {
       final paid = await openPay<Payment>(context, (_) => PaySheet(auth: widget.auth, action: a, initial: picked ? widget.menu.values : const {}),
       );
-      if (paid != null && mounted) _fold(a);
+      if (paid != null && mounted) _fold(a, tell: true);
       return;
     }
     if (!carry && a.opens == 'form' && a.tool != null && widget.onTool(a.tool!, a.add == true)) return _fold(a, tell: true);
@@ -582,7 +582,7 @@ class _MenuCardState extends State<MenuCard> with AutomaticKeepAliveClientMixin 
   /// The topic shown (the chosen action's, when the menu was the topics),
   /// and the action chosen, here or kept by the server.
   (ChatTopic?, ChatAction?) _where(List<ChatTopic> topics) {
-    final chosen = widget.menu.chose == null ? null : topics.expand((x) => x.actions).where((a) => a.id == widget.menu.chose).firstOrNull;
+    final chosen = widget.menu.chose == null ? null : topics.expand((x) => x.actions).followedBy([_billsAction]).where((a) => a.id == widget.menu.chose).firstOrNull;
     final id = _topic ?? (chosen == null ? null : topics.where((x) => x.actions.contains(chosen)).firstOrNull?.id);
     return (id == null ? null : topics.where((x) => x.id == id).firstOrNull, chosen);
   }

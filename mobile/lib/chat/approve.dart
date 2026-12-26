@@ -24,7 +24,7 @@ import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet;
 import '../kit/open.dart' show TkOpen, TkOpenLine;
 import '../kit/open.dart' show TkInWords;
-import '../kit/open_money.dart' show TkQuiet, TkSheetWords, tkOnLine;
+import '../kit/open_money.dart' show TkQuiet, TkSending, TkSheetWords, tkOnLine;
 import '../kit/open_school.dart' show TkPageFigure;
 import '../kit/sheet.dart';
 import '../theme/look.dart' show TkLook;
@@ -69,7 +69,7 @@ class ApproveSheet extends StatefulWidget {
   State<ApproveSheet> createState() => _ApproveSheetState();
 }
 
-class _ApproveSheetState extends State<ApproveSheet> {
+class _ApproveSheetState extends State<ApproveSheet> with TkSending {
   final _comment = TextEditingController();
   final _code = TextEditingController();
   late String? _stepUp = widget.a.approval!.stepUp as String?;
@@ -98,6 +98,7 @@ class _ApproveSheetState extends State<ApproveSheet> {
 
   Future<void> _confirm() async {
     final ap = widget.a.approval!;
+    final route = ModalRoute.of(context);
     setState(() {
       _busy = true;
       _error = null;
@@ -108,6 +109,7 @@ class _ApproveSheetState extends State<ApproveSheet> {
       Map<String, dynamic>? passkey;
       if (_stepUp != null && _code.text.isEmpty) {
         if (!await passkeys.available()) {
+          if (!mounted) return;
           setState(() => (_useCode = true, _error = _stepUp == 'passkey'
               ? 'This needs your passkey, and this phone cannot use one. Decide it on the web, on a device with your passkey.'
               : 'This phone cannot use a passkey. Type a code from your authenticator app.'));
@@ -115,14 +117,18 @@ class _ApproveSheetState extends State<ApproveSheet> {
         }
         passkey = await approvalPasskey(widget.auth, ap, widget.decision);
       }
-      await decideApproval(widget.auth, ap, widget.decision, comment: _comment.text, code: _code.text, passkey: passkey);
+      if (!mounted) return;
+      // Put away as it goes, the card under it is still told it was decided.
+      await keeping(decideApproval(widget.auth, ap, widget.decision, comment: _comment.text, code: _code.text, passkey: passkey).then((_) => true));
+      if (!mounted) return;
       setState(() => _saved = true);
       // The tick draws, then the sheet goes and the card with it.
       await Future<void>.delayed(const Duration(milliseconds: 1200));
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted && (route?.isActive ?? true)) Navigator.of(context).pop(true);
     } on ApiError catch (e) {
       // What the server asks for now is what the sheet asks next.
       final up = e.body['step_up'];
+      if (!mounted) return;
       setState(() {
         if (up is String) (_stepUp = up, _useCode = true);
         _error = e.message;
@@ -130,7 +136,7 @@ class _ApproveSheetState extends State<ApproveSheet> {
     } on PasskeyCancelled {
       // Closed the phone's passkey sheet: the decision waits.
     } on Offline {
-      setState(() => _error = 'You’re offline. Try again when you’re back online.');
+      if (mounted) setState(() => _error = 'You’re offline. Try again when you’re back online.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

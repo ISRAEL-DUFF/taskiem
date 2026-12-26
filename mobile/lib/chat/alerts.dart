@@ -23,6 +23,7 @@ import '../kit/tap_area.dart';
 import '../theme/look.dart' show TkLook, TkPaperLook;
 import '../theme/theme.dart';
 import '../kit/forms.dart' show errorWords;
+import '../app/session.dart' show uuid4;
 import 'pickup_address.dart' show askPickupAddress;
 import 'chats.dart' show ChatsData;
 import 'stock_card.dart' show LowStockCard;
@@ -514,7 +515,8 @@ class _AlertCardsState extends State<AlertCards> {
   void _done(ChatAlert a) => _doneAll([a]);
 
   void _doneAll(List<ChatAlert> as) {
-    setState(() => _gone.addAll(as.map((a) => a.key)));
+    _gone.addAll(as.map((a) => a.key));
+    if (mounted) setState(() {});
     widget.onChanged?.call();
   }
 
@@ -711,6 +713,9 @@ class _AlertCard extends StatefulWidget {
 
 class _AlertCardState extends State<_AlertCard> {
   bool _busy = false;
+
+  /// One card, one reminder: tried again it goes once.
+  final _remindKey = 'alert-remind-${uuid4()}';
   String? _error;
 
   Future<void> _run(Future<void> Function() f) async {
@@ -774,8 +779,12 @@ class _AlertCardState extends State<_AlertCard> {
           words: 'Send reminder',
           short: null,
           go: () => _run(() async {
-            await _post('/v1/invoices/$id/send');
-            await _post('/v1/chat-alerts/later', {'key': a.key, 'hours': 24});
+            await widget.auth.transport.send('POST', '/v1/invoices/$id/send', body: const {}, headers: {'Idempotency-Key': _remindKey});
+            try {
+              await _post('/v1/chat-alerts/later', {'key': a.key, 'hours': 24});
+            } on Object {
+              // The reminder went: nothing to press again here.
+            }
           }),
         );
       case 'new_order':

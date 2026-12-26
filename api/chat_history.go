@@ -1001,6 +1001,9 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 		if err := attachLeakState(r.Context(), tx, p, out.Messages); err != nil { // chat_leaks.go
 			return err
 		}
+		if err := attachDebtUndone(r.Context(), tx, p, out.Messages); err != nil { // chat_debtors.go
+			return err
+		}
 		if err := attachOrderDayState(r.Context(), tx, p, out.Messages); err != nil { // order_days.go
 			return err
 		}
@@ -1084,6 +1087,9 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 		out = append(out, x.m)
 	}
 	if err := attachPaymentStatus(ctx, tx, out); err != nil {
+		return nil, err
+	}
+	if err := attachDebtUndone(ctx, tx, p, out); err != nil { // chat_debtors.go
 		return nil, err
 	}
 	if err := attachLeakState(ctx, tx, p, out); err != nil { // chat_leaks.go

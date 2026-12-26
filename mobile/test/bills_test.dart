@@ -339,6 +339,59 @@ void main() {
       expect(find.textContaining('Change'), findsNothing);
     });
 
+    testWidgets('cancelled on its page, or paid and left with the phone’s Back: the card says so', (t) async {
+      phone(t);
+      final api = _Api();
+      var status = 'prepared';
+      api.routes['GET /v1/payments/b1'] = (_) => {'payment': airtime('b1', status: status)};
+      api.routes['POST /v1/payments/b1/cancel'] = (_) {
+        status = 'cancelled';
+        return {'payment': airtime('b1', status: status)};
+      };
+      await card(t, api, 'b1');
+      await t.tap(find.text('Check and pay'));
+      await settle(t);
+      await t.tap(find.text('Cancel this purchase'));
+      await settle(t);
+      expect(find.text('Check and pay'), findsNothing);
+      expect(find.text('Cancelled'), findsWidgets);
+      await t.pump(const Duration(seconds: 5));
+
+      status = 'prepared';
+      await t.pumpWidget(const SizedBox());
+      await card(t, api, 'b1');
+      status = 'paid';
+      await t.tap(find.text('Check and pay'));
+      await settle(t);
+      await t.binding.handlePopRoute();
+      await settle(t);
+      expect(find.text('Check and pay'), findsNothing);
+      expect(find.text('Bought'), findsOneWidget);
+    });
+
+    testWidgets('on its way: said in words, and read again until it is paid', (t) async {
+      phone(t);
+      final api = _Api();
+      var status = 'waiting_ok';
+      api.routes['GET /v1/payments/b1'] = (_) => {'payment': airtime('b1', status: status)};
+      await card(t, api, 'b1', status: 'waiting_ok');
+      expect(find.textContaining('Waiting for the owner’s OK'), findsOneWidget);
+      expect(find.textContaining('waiting_ok'), findsNothing);
+      status = 'unknown';
+      await t.pump(const Duration(seconds: 16));
+      await settle(t);
+      expect(find.textContaining('Sent: waiting for the bank'), findsOneWidget);
+      status = 'rejected';
+      await t.pump(const Duration(seconds: 16));
+      await settle(t);
+      expect(find.textContaining('Refused: nothing was paid'), findsOneWidget);
+      // Ended: not asked again.
+      status = 'paid';
+      await t.pump(const Duration(seconds: 16));
+      await settle(t);
+      expect(find.textContaining('Refused: nothing was paid'), findsOneWidget);
+    });
+
     testWidgets('data: the plan', (t) async {
       phone(t);
       final api = _Api();

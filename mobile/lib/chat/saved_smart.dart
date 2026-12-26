@@ -13,12 +13,13 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
+import '../kit/forms.dart' show FormProblem;
 import '../kit/kit.dart' show TkAppLook;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
-import '../kit/open_money.dart' show showTkOpenSheet, TkQuiet;
+import '../kit/open_money.dart' show TkQuiet, TkSending, showTkOpenSheet;
 import '../kit/open_saved.dart' show showTkActs, TkSoftRound;
 import '../kit/open_settings.dart' show TkEndWords;
 import '../kit/sheet.dart';
@@ -118,21 +119,12 @@ class GroupOfferSheet extends StatefulWidget {
   State<GroupOfferSheet> createState() => _GroupOfferSheetState();
 }
 
-class _GroupOfferSheetState extends State<GroupOfferSheet> {
-  bool _busy = false;
-  String? _error;
-
-  Future<void> _group() async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      final r = await widget.api.group(widget.offer.name, widget.body);
-      if (!mounted) return;
-      // The new thing, as the forms take a save; its Smarto's parts named.
-      Navigator.of(context).pop(SavedObjectResult(saved: SavedObject.fromJson({...r.added.toJson(), 'parts': r.saved.toJson()['parts']}), checkProblem: r.checkProblem));
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
-    }
-  }
+class _GroupOfferSheetState extends State<GroupOfferSheet> with TkSending {
+  Future<void> _group() => sending(() async {
+    final r = await widget.api.group(widget.offer.name, widget.body);
+    // The new thing, as the forms take a save; its Smarto's parts named.
+    return SavedObjectResult(saved: SavedObject.fromJson({...r.added.toJson(), 'parts': r.saved.toJson()['parts']}), checkProblem: r.checkProblem);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -148,13 +140,13 @@ class _GroupOfferSheetState extends State<GroupOfferSheet> {
       sub: smart
           ? '@${o.name} is taken by ${h.title}, a $smartoOne of ${o.parts?.length ?? 0} things. Add this to it?'
           : '@${o.name} is taken by ${h.title}${h.hint.isEmpty ? '' : ' (${h.hint})'}. Group them under @${o.name}?',
-      action: _busy ? 'Grouping…' : 'Group them',
-      onAction: _busy ? null : _group,
+      action: busy ? 'Grouping…' : 'Group them',
+      onAction: busy ? null : _group,
       // One filled button; going back is words under it.
       second: 'Choose another name',
       secondUnder: true,
-      onSecond: _busy ? null : () => Navigator.of(context).pop(),
-      wrong: _error,
+      onSecond: busy ? null : () => Navigator.of(context).pop(),
+      wrong: error,
       children: [
         TkSection(
           title: 'Each keeps its own name',
@@ -458,11 +450,9 @@ class _SmartoNameSheet extends StatefulWidget {
   State<_SmartoNameSheet> createState() => _SmartoNameSheetState();
 }
 
-class _SmartoNameSheetState extends State<_SmartoNameSheet> {
+class _SmartoNameSheetState extends State<_SmartoNameSheet> with TkSending {
   late final _title = TextEditingController(text: widget.smarto.title);
   late final _name = TextEditingController(text: widget.smarto.name);
-  bool _busy = false;
-  String? _error;
 
   @override
   void dispose() {
@@ -474,14 +464,16 @@ class _SmartoNameSheetState extends State<_SmartoNameSheet> {
   Future<void> _save() async {
     final title = _title.text.trim();
     final problem = (title.isEmpty ? 'Give it a title, like Mum or Bola Stores.' : null) ?? savedNameProblem(_name.text);
-    if (problem != null) return setState(() => _error = problem);
-    setState(() => (_busy = true, _error = null));
-    try {
-      final r = await widget.api.change(widget.smarto.id, SavedObjectIn(title: title, name: cleanSavedName(_name.text)));
-      if (mounted) Navigator.of(context).pop(r.saved);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = e is ApiError && e.has('name_taken') ? 'That name is taken: choose another.' : sayFailure(e)));
-    }
+    if (problem != null) return setState(() => error = problem);
+    final body = SavedObjectIn(title: title, name: cleanSavedName(_name.text));
+    await sending(() async {
+      try {
+        return (await widget.api.change(widget.smarto.id, body)).saved;
+      } on ApiError catch (e) {
+        if (e.has('name_taken')) throw FormProblem('That name is taken: choose another.');
+        rethrow;
+      }
+    });
   }
 
   @override
@@ -490,9 +482,9 @@ class _SmartoNameSheetState extends State<_SmartoNameSheet> {
       title: 'Change the name',
       fit: true,
       crumb: '@${widget.smarto.name}',
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy ? null : _save,
-      wrong: _error,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy ? null : _save,
+      wrong: error,
       children: [
         TkFormGroup(
           children: [

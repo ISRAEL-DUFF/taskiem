@@ -6,16 +6,18 @@
 // card with Undo; with many, four rows and See all opening its own page
 // (search, chips, Show more), and the card closed to one line. Pictured.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:taskiem/api/api.g.dart' show ChatAction, ChatField, Debtor, Me;
+import 'package:taskiem/api/api.g.dart' show ChatAction, ChatAlert, ChatField, Debtor, Me;
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
+import 'package:taskiem/chat/alerts.dart' show AlertCards;
 import 'package:taskiem/chat/menu_card.dart' show ActionFormSheet;
 import 'package:taskiem/chat/owing.dart';
 import 'package:taskiem/kit/mobile.dart' show TkListRow;
@@ -34,6 +36,9 @@ class _Api {
   final calls = <http.Request>[];
   final routes = <String, Object? Function(http.Request r)>{};
 
+  /// What a payment recorded waits for.
+  Completer<void>? gate;
+
   List<http.Request> sent(String method, String path) => [for (final c in calls.where((c) => c.method == method && c.url.path == path)) c];
   Map<String, dynamic> body(http.Request r) => r.body.isEmpty ? <String, dynamic>{} : jsonDecode(r.body) as Map<String, dynamic>;
 
@@ -45,8 +50,10 @@ class _Api {
         client: MockClient((req) async {
           calls.add(req);
           final f = routes['${req.method} ${req.url.path}'];
+          if (gate != null && req.url.path == '/v1/debtors/payments') await gate!.future;
           if (f == null) return http.Response(jsonEncode({'error': 'not here'}), 404, headers: _json);
-          return http.Response(jsonEncode(f(req) ?? {}), 200, headers: _json);
+          final out = f(req) ?? {};
+          return out is http.Response ? out : http.Response(jsonEncode(out), 200, headers: _json);
         }),
       ),
       store: SessionStore(MemoryKeyStore(), describe: () async => (name: 'Test phone', platform: 'android')),
@@ -562,5 +569,104 @@ void main() {
     await t.tap(find.text('Record ₦17,000'));
     await settle(t);
     expect(api.body(api.sent('POST', '/v1/debtors/payments').single), {'customer_id': 'phone:x', 'amount_kobo': 1700000, 'how': 'transfer', 'channel': 'gtbank-shop'});
+  });
+
+  testWidgets('a payment undone stays undone: drawn again, read again, or undone on another phone', (t) async {
+    phone(t, 1300);
+    final api = _Api();
+    _routes(api);
+    final auth = api.auth();
+    Future<void> draw(Map<String, Object?> card) async {
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Taskiem', children: [DebtPaidChatCard(auth: auth, card: DebtPaidData.parse(jsonEncode(card))!)])));
+      await settle(t);
+    }
+
+    // As the server says it, once the chat is read again.
+    await draw({..._paid, 'entry_id': 'e-1', 'undone': true});
+    expect(find.text('Payment undone'), findsOneWidget);
+    expect(find.text('Undo'), findsNothing);
+
+    // Undone on another phone meanwhile: the refusal says so, and so does the card.
+    api.routes['POST /v1/debtors/payments/e-2/undo'] = (_) => http.Response(jsonEncode({'error': 'conflict: this payment was undone already'}), 409, headers: _json);
+    await draw({..._paid, 'entry_id': 'e-2'});
+    await t.tap(find.text('Undo'));
+    await settle(t);
+    await t.tap(find.text('Undo payment'));
+    await settle(t);
+    expect(find.text('ispend owes what it paid again.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+
+    // Scrolled away and back before the chat is read again.
+    await draw({..._paid, 'entry_id': 'e-2'});
+    expect(find.text('ispend owes what it paid again.'), findsOneWidget);
+    expect(find.text('Undo'), findsNothing);
+  });
+
+  testWidgets('Someone paid put away while it records: said on the page, and sent again it is one payment', (t) async {
+    phone(t);
+    final api = _Api();
+    _routes(api);
+    final auth = api.auth();
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: Builder(
+          builder: (context) => TkPageScreen(
+            title: 'Who owes you',
+            children: [GestureDetector(onTap: () => openSomeonePaid(context, auth, who: Debtor.fromJson(_debtors[2]), amount: '17000'), child: const Text('Open'))],
+          ),
+        ),
+      ),
+    );
+    Future<void> record() async {
+      await t.tap(find.text('Open'));
+      await settle(t);
+      await t.tap(find.text('Record ₦17,000'));
+      await settle(t);
+    }
+
+    api.gate = Completer<void>();
+    await record();
+    expect(find.text('Recording…'), findsOneWidget);
+    await t.tap(find.text('Cancel'), warnIfMissed: false);
+    await settle(t);
+    expect(find.text('Recording…'), findsOneWidget, reason: 'Cancel does not leave money half said');
+    await t.binding.handlePopRoute();
+    await settle(t);
+    expect(find.text('Recording…'), findsNothing);
+    // Opened again before it is known, the same payment.
+    await record();
+    api.gate!.complete();
+    await settle(t);
+    expect(find.text('Recorded ₦17,000 from Xenos cloud technologies'), findsWidgets);
+    final keys = [for (final r in api.sent('POST', '/v1/debtors/payments')) r.headers['Idempotency-Key']];
+    expect(keys, hasLength(2));
+    expect(keys.toSet(), hasLength(1));
+    // Another like it, once that one is recorded, is another payment.
+    api.gate = null;
+    await t.pump(const Duration(seconds: 5));
+    await record();
+    expect(api.sent('POST', '/v1/debtors/payments').last.headers['Idempotency-Key'], isNot(keys.first));
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('an overdue reminder that went is done, though putting its card off failed', (t) async {
+    phone(t);
+    final api = _Api();
+    var sends = 0;
+    api.routes['POST /v1/invoices/i1/send'] = (_) => ++sends == 1 ? http.Response('{"error":"busy"}', 500, headers: _json) : {};
+    final alert = ChatAlert.fromJson({'key': 'overdue:i1', 'kind': 'overdue', 'id': 'i1', 'title': 'INV-0001 is 5 days overdue', 'line': 'Emeka · ₦8,000', 'amount_kobo': 800000, 'at': '2026-12-12T10:00:00Z', 'reference': 'INV-0001'});
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Taskiem', children: [AlertCards(alerts: [alert], auth: api.auth(), now: _now)])));
+    await settle(t);
+    await t.tap(find.text('Send reminder'));
+    await settle(t);
+    await t.tap(find.text('Send reminder'));
+    await settle(t);
+    // /later is not answered here (404): the reminder went all the same.
+    expect(find.text('Send reminder'), findsNothing);
+    final keys = [for (final r in api.sent('POST', '/v1/invoices/i1/send')) r.headers['Idempotency-Key']];
+    expect(keys, hasLength(2));
+    expect(keys.toSet().single, isNotEmpty);
   });
 }

@@ -3,6 +3,7 @@
 // it offers, the list, one with its tiles and buttons, New Smarto made of
 // what is known, one added to, and changed, the card read again after.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -60,6 +61,9 @@ class _World {
   /// Saving stops working after this many.
   int most = 99;
 
+  /// What a save waits for.
+  Completer<void>? gate;
+
   String _hint(String n) => [for (final p in smartos[n]!.parts) p['label']].join(' · ');
 
   Map<String, dynamic> _filled(Map<String, dynamic> row) {
@@ -115,6 +119,7 @@ class _World {
     if (path.endsWith('/saved/group')) {
       final b = jsonDecode(req.body) as Map<String, dynamic>;
       saves.add((path, b));
+      if (gate != null) await gate!.future;
       if (saves.length > most) return json({'error': 'That did not work.'}, 500);
       if (status != 200) return json({'error': 'You already have something called ${b['name']}.', 'name_taken': true}, status);
       final n = b['name'] as String, s = b['saved'] as Map<String, dynamic>, d = (s['details'] as Map?) ?? const {};
@@ -342,6 +347,27 @@ void main() {
     await looks(t, 'smarto-account');
     await press(t, find.text('Add to @ade'));
     expect(find.text('Choose the bank.'), findsOneWidget);
+  });
+
+  testWidgets('"Add to @ade" put away while it saves: said, and its card read again', (t) async {
+    final w = _World();
+    w.smartos['tunde'] = (owner: 'business', title: 'Tunde', parts: [_part('t1', 'tunde-mtn', 'phone', 'MTN', '••1111')]);
+    await w.open(t);
+    await _say(t, '/smarto tunde');
+    await press(t, find.bySemanticsLabel('Add email'));
+    await typeIn(t, find.byType(SmartoDetailSheet), 'tunde@bello.example');
+    w.gate = Completer<void>();
+    await press(t, find.text('Add to @tunde'));
+    expect(find.text('Saving…'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await settle(t);
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.byType(SmartoDetailSheet), findsNothing);
+    w.gate!.complete();
+    await settle(t);
+    expect(find.text('Added to @tunde'), findsOneWidget);
+    expect(find.text('t•••@bello.example'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('one removed in words: the cards already in the chat say so', (t) async {

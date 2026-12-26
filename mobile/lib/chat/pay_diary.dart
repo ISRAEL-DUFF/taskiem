@@ -58,6 +58,9 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
   AddToSavedOffer? _offer;
   bool _offerRead = false;
 
+  /// Try again pressed: it prepares one payment, not one a press.
+  bool _trying = false;
+
   @override
   void initState() {
     super.initState();
@@ -132,15 +135,20 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
           ? TkSlipWord(
               slipAnswer(
                 'Try again',
-                () async {
-                  try {
-                    final again = (await widget.auth.api.payAgain(id: p!.id)).payment;
-                    if (!context.mounted) return;
-                    await openPay<Payment>(context, (_) => PaymentSheet(auth: widget.auth, payment: again, fresh: true));
-                  } on Object {
-                    if (context.mounted) unawaited(openPayment(context, widget.auth, p!.id));
-                  }
-                },
+                _trying
+                    ? null
+                    : () async {
+                        setState(() => _trying = true);
+                        try {
+                          final again = (await widget.auth.api.payAgain(id: p!.id)).payment;
+                          if (!context.mounted) return;
+                          await openPay<Payment>(context, (_) => PaymentSheet(auth: widget.auth, payment: again, fresh: true));
+                        } on Object {
+                          if (context.mounted) unawaited(openPayment(context, widget.auth, p!.id));
+                        } finally {
+                          if (mounted) setState(() => _trying = false);
+                        }
+                      },
               ),
               close: true,
             )
@@ -164,8 +172,11 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
 /// How a prepared payment's card says it stands, once it is not to pay.
 const _readyWords = {
   'sending': 'Sent: waiting for the bank',
+  'unknown': 'Sent: waiting for the bank',
+  'waiting_ok': 'Waiting for the owner’s OK',
   'paid': 'Paid',
   'failed': 'Did not go through',
+  'rejected': 'Refused: nothing was paid',
   'cancelled': 'Cancelled',
   'reversed': 'Came back',
 };
@@ -210,6 +221,13 @@ class _PayReadyCardState extends State<PayReadyCard> {
   /// Paid from this card just now: its stamp comes down.
   bool _paidNow = false;
 
+  /// Still on its way: asked again in a while.
+  Timer? _again;
+
+  /// The reads begun: one answered after a later one, or after it was paid
+  /// here, is old.
+  int _reads = 0;
+
   PartChange? get _change => widget.payment == null ? null : _moved.value[widget.payment];
   Payment? get _movedTo => _change?.payment;
   String? get _id => _movedTo?.id ?? widget.payment;
@@ -225,6 +243,7 @@ class _PayReadyCardState extends State<PayReadyCard> {
 
   @override
   void dispose() {
+    _again?.cancel();
     _moved.removeListener(_follow);
     super.dispose();
   }
@@ -247,12 +266,24 @@ class _PayReadyCardState extends State<PayReadyCard> {
   Future<void> _load() async {
     final id = _id;
     if (id == null) return;
+    final read = ++_reads;
     try {
       final p = (await widget.auth.api.getPayment(id: id)).payment;
-      if (mounted && _id == id) setState(() => _p = p);
+      if (!mounted || _id != id || read != _reads) return;
+      _stands(p);
     } on Object {
       // The card stands as it was written.
     }
+    if (mounted && read == _reads) _askAgain();
+  }
+
+  /// The payment as it stands now, on the card and on any other drawing of
+  /// one that was changed.
+  void _stands(Payment p) => _movedTo != null ? _took((payment: p, cardText: null)) : setState(() => _p = p);
+
+  void _askAgain() {
+    _again?.cancel();
+    if (const {'sending', 'unknown', 'waiting_ok'}.contains(_status)) _again = Timer(const Duration(seconds: 15), () => unawaited(_load()));
   }
 
   void _took(PartChange c) {
@@ -277,9 +308,18 @@ class _PayReadyCardState extends State<PayReadyCard> {
 
   Future<void> _pay() async {
     final paid = await openPayment(context, widget.auth, _id!, onChanged: _took);
-    if (paid == null) return;
+    if (paid == null) {
+      // Cancelled there, or let go: read again, as it may not be to pay now.
+      if (mounted) await _load();
+      if (mounted && !_open) widget.onDone?.call();
+      return;
+    }
+    _reads++;
     if (_movedTo != null) _took((payment: paid, cardText: null));
-    if (mounted) setState(() => (_p = paid, _paidNow = paid.status == 'paid'));
+    if (mounted) {
+      setState(() => (_p = paid, _paidNow = paid.status == 'paid'));
+      _askAgain();
+    }
     widget.onDone?.call();
   }
 
@@ -312,6 +352,7 @@ class _PayReadyCardState extends State<PayReadyCard> {
     'cancelled' => const TkStamp('Cancelled', tone: TkStampTone.warn),
     'reversed' => const TkStamp('Came back', tone: TkStampTone.bad),
     'failed' => const TkStamp('Not paid', tone: TkStampTone.bad),
+    'rejected' => const TkStamp('Refused', tone: TkStampTone.bad),
     _ => null,
   };
 

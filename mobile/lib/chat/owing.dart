@@ -11,6 +11,7 @@ import 'dart:convert' show jsonDecode;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
+import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show errorWords, groupNaira, nairaKobo;
@@ -364,7 +365,11 @@ class SomeonePaidSheet extends StatefulWidget {
   State<SomeonePaidSheet> createState() => _SomeonePaidSheetState();
 }
 
-class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
+/// One payment, one key, until it is recorded: a sheet put away as it was
+/// recording and opened again sends the same payment, never a second.
+final _paidKeys = <String, String>{};
+
+class _SomeonePaidSheetState extends State<SomeonePaidSheet> with TkSending {
   late Debtor? _who = widget.who;
   final _pickedId = TextEditingController();
   late final _amount = TextEditingController(text: groupNaira(widget.amount));
@@ -380,11 +385,7 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
   String? get _into => _another ? accountChannel(_accountName.text) : _channel;
   PlanDebtPaymentResponse? _plan;
   List<String> _first = const [];
-  bool _busy = false;
   Timer? _wait;
-
-  /// One payment, one key: tried again it is recorded once.
-  final _keys = <String, String>{};
 
   int get _kobo => nairaKobo(_amount.text) ?? 0;
 
@@ -477,32 +478,23 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
     final who = _who;
     final kobo = _kobo;
     if (who == null || kobo <= 0) return;
-    final sig = '${who.customerId}|$kobo|$_how|${_into ?? ''}|${_first.join(',')}';
-    final key = _keys[sig] ??= 'paid-${uuid4()}';
-    setState(() => _busy = true);
-    try {
-      final r = await widget.auth.api.recordDebtPayment(
-        body: DebtPaymentIn(
-          customerId: who.customerId,
-          amountKobo: kobo,
-          how: _how,
-          channel: _how == 'transfer' ? _into : null,
-          first: _first.isEmpty ? null : _first,
-          inChat: widget.inChat ? true : null,
-        ),
-        idempotencyKey: key,
-      );
+    final sig = '${widget.auth.me?.tenantId}|${who.customerId}|$kobo|$_how|${_into ?? ''}|${_first.join(',')}|${widget.inChat}';
+    final key = _paidKeys[sig] ??= 'paid-${uuid4()}';
+    final body = DebtPaymentIn(
+      customerId: who.customerId,
+      amountKobo: kobo,
+      how: _how,
+      channel: _how == 'transfer' ? _into : null,
+      first: _first.isEmpty ? null : _first,
+      inChat: widget.inChat ? true : null,
+    );
+    await sending(() async {
+      await widget.auth.api.recordDebtPayment(body: body, idempotencyKey: key);
+      _paidKeys.remove(sig);
       owingChanged.value++;
-      if (!mounted) return;
-      final nav = Navigator.of(context);
-      if (!widget.inChat) showTkToast(context, 'Recorded ${naira(r.amountKobo)} from ${r.name}');
-      unawaited(nav.maybePop());
-    } on Object catch (e) {
-      if (mounted) {
-        setState(() => _busy = false);
-        showTkToast(context, errorWords(e), error: true);
-      }
-    }
+      return true;
+      // In the chat its card says it.
+    }, done: widget.inChat ? null : 'Recorded ${naira(kobo)} from ${who.name}');
   }
 
   @override
@@ -516,14 +508,15 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
     final mine = (_accounts ?? const []).where((a) => a.reported != true).toList();
     final transferReady = _how != 'transfer' || (_into != null && _into!.isNotEmpty);
     final badName = _another && _accountName.text.trim().isNotEmpty && accountChannel(_accountName.text) == null;
-    final ready = who != null && kobo > 0 && transferReady && !_busy;
+    final ready = who != null && kobo > 0 && transferReady && !busy;
     return TkFormSheet(
       fit: true,
       title: 'Someone paid',
-      action: _busy ? 'Recording…' : (kobo > 0 ? 'Record ${naira(kobo)}' : 'Record payment'),
+      wrong: error,
+      action: busy ? 'Recording…' : (kobo > 0 ? 'Record ${naira(kobo)}' : 'Record payment'),
       onAction: ready ? _record : null,
       second: 'Cancel',
-      onSecond: () => Navigator.of(context).maybePop(),
+      onSecond: busy ? null : () => Navigator.of(context).maybePop(),
       secondUnder: true,
       children: [
         TkFormGroup(
@@ -1372,6 +1365,7 @@ class DebtPaidData {
     required this.parts,
     required this.owedKobo,
     required this.creditKobo,
+    this.undone = false,
   });
   final String entryId;
   final String customerId;
@@ -1381,6 +1375,9 @@ class DebtPaidData {
   final List<({String invoiceId, String number, int amountKobo, bool paid})> parts;
   final int owedKobo;
   final int creditKobo;
+
+  /// Taken back since, as the chat was read.
+  final bool undone;
 
   static DebtPaidData? parse(String text) {
     try {
@@ -1398,6 +1395,7 @@ class DebtPaidData {
         ],
         owedKobo: (j['owed_kobo'] as num?)?.toInt() ?? 0,
         creditKobo: (j['credit_kobo'] as num?)?.toInt() ?? 0,
+        undone: j['undone'] == true,
       );
     } on Object {
       return null;
@@ -1417,9 +1415,16 @@ class DebtPaidChatCard extends StatefulWidget {
   State<DebtPaidChatCard> createState() => _DebtPaidChatCardState();
 }
 
+/// Payments undone from a card here: one drawn again before the chat is
+/// read again still says so.
+final _undoneHere = <String>{};
+
 class _DebtPaidChatCardState extends State<DebtPaidChatCard> {
   bool _busy = false;
-  bool _undone = false;
+
+  /// Undone in front of the person: its stamp comes down.
+  bool _fresh = false;
+  bool get _undone => widget.card.undone || _undoneHere.contains(widget.card.entryId);
 
   Future<void> _undo() async {
     final c = widget.card;
@@ -1427,10 +1432,16 @@ class _DebtPaidChatCardState extends State<DebtPaidChatCard> {
     if (!sure || !mounted) return;
     setState(() => _busy = true);
     try {
-      await widget.auth.api.undoDebtPayment(entry: c.entryId);
+      try {
+        await widget.auth.api.undoDebtPayment(entry: c.entryId);
+      } on ApiError catch (e) {
+        // Undone already, here or on another phone: so it is.
+        if (e.status != 409 || !e.message.contains('undone already')) rethrow;
+      }
+      _undoneHere.add(c.entryId);
       owingChanged.value++;
       if (!mounted) return;
-      setState(() => _undone = true);
+      setState(() => _fresh = true);
       showTkToast(context, 'Payment undone');
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -1475,7 +1486,7 @@ class _DebtPaidChatCardState extends State<DebtPaidChatCard> {
                 figure: naira(c.amountKobo),
                 struck: _undone,
                 line: 'From ${c.name} · $how',
-                end: TkStamp(_undone ? 'Undone' : 'Paid', key: ValueKey(_undone), tone: _undone ? TkStampTone.bad : TkStampTone.good, lands: _undone),
+                end: TkStamp(_undone ? 'Undone' : 'Paid', key: ValueKey(_undone), tone: _undone ? TkStampTone.bad : TkStampTone.good, lands: _fresh),
               ),
               const TkSlipRule(),
               for (final p in c.parts) TkSlipLine(p.number, naira(p.amountKobo), count: p.paid ? 'Paid' : 'Part paid'),

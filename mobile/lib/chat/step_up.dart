@@ -12,7 +12,7 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/passkey.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/open_money.dart' show TkCtaWords, TkWrong, showTkOpenSheet;
+import '../kit/open_money.dart' show TkCtaWords, TkSending, TkWrong, showTkOpenSheet;
 import '../kit/sheet.dart' show TkCta, TkSheet;
 import '../screens/sign_in.dart' show CodeBoxes;
 import '../theme/theme.dart';
@@ -47,11 +47,14 @@ Future<T> withStepUp<T>(BuildContext context, String title, Future<T> Function(M
       });
     }
     if (!context.mounted) rethrow;
-    final out = await showTkOpenSheet<({T value})>(context, (_) => _StepUp<T>(what: title, send: send));
+    final out = await showTkOpenSheet<_Confirmed<T>>(context, (_) => _StepUp<T>(what: title, send: send));
     if (out == null) throw ApiError(400, {'error': 'Not confirmed: nothing was changed.'});
-    return out.value;
+    return out();
   }
 }
+
+/// What came of it: gives it, or throws what went wrong.
+typedef _Confirmed<T> = T Function();
 
 class _StepUp<T> extends StatefulWidget {
   const _StepUp({required this.what, required this.send});
@@ -64,7 +67,7 @@ class _StepUp<T> extends StatefulWidget {
   State<_StepUp<T>> createState() => _StepUpState<T>();
 }
 
-class _StepUpState<T> extends State<_StepUp<T>> {
+class _StepUpState<T> extends State<_StepUp<T>> with TkSending {
   final _code = TextEditingController();
   bool _busy = false;
   String? _error;
@@ -78,9 +81,23 @@ class _StepUpState<T> extends State<_StepUp<T>> {
   Future<void> _confirm() async {
     if (_busy || _code.text.length != 6) return;
     setState(() => (_busy = true, _error = null));
+    final route = ModalRoute.of(context);
+    bool here() => mounted && (route?.isActive ?? true);
+    // Put away as it goes, who asked is still told what came of it: never
+    // that nothing was changed.
+    Future<_Confirmed<T>> go() async {
+      try {
+        final v = await widget.send({'totp': _code.text});
+        return () => v;
+      } on Object catch (e) {
+        if (here()) rethrow;
+        return () => throw e;
+      }
+    }
+
     try {
-      final v = await widget.send({'totp': _code.text});
-      if (mounted) Navigator.of(context).pop((value: v));
+      final out = await keeping(go());
+      if (mounted && here()) Navigator.of(context).pop(out);
     } on Object catch (e) {
       if (mounted) setState(() => (_error = errorWords(e), _busy = false));
     }

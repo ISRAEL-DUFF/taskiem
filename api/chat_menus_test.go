@@ -507,6 +507,13 @@ func TestChatMenusRememberHowTheyEnded(t *testing.T) {
 	if ms = menus(); ms[3]["done"] != "chose" || ms[3]["chose"] != "sales.sell" {
 		t.Fatalf("chose with the close: %v", ms[3])
 	}
+	// The phone app's own row, Airtime, data and bills.
+	taskiemAll(t, owner, map[string]any{"text": "help sales"})
+	ms = menus()
+	owner.must(204, "POST", "/v1/taskiem-chat/menus/"+ms[4]["id"].(string)+"/close", map[string]any{"chose": "app.bills"})
+	if ms = menus(); ms[4]["done"] != "chose" || ms[4]["chose"] != "app.bills" {
+		t.Fatalf("chose the app's own row: %v", ms[4])
+	}
 	// Someone else's menu, or no menu: not found.
 	other := w.tenant(t, "Bola's Bakery", "bola@bakery.test")
 	other.must(404, "POST", "/v1/taskiem-chat/menus/"+ms[2]["id"].(string)+"/close", nil)

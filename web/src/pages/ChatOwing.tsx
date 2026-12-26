@@ -617,7 +617,8 @@ export function CustomerOwingSheet({
 /** Payment recorded: the amount, from whom and how, each invoice it paid,
  * what is kept as credit, what they still owe; Undo and the receipt. */
 export function DebtPaidChatCard({ card, may }: { card: DebtPaidCard; may: boolean }) {
-  const [undone, setUndone] = useState(false);
+  const [undoneHere, setUndone] = useState(false);
+  const undone = undoneHere || card.undone === true;
   const [error, setError] = useState<unknown>();
   const { confirm, node } = useConfirm();
   const undo = async () => {

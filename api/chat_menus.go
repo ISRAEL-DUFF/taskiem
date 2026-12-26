@@ -960,6 +960,10 @@ func (s *Server) settleMenus(ctx context.Context, p *Principal, msg whatsapp.Inb
 	}
 }
 
+// appBillsAction is the phone app's own row in a menu (Airtime, data and
+// bills), which opens its page and has no action here.
+const appBillsAction = "app.bills"
+
 // closeMenu is POST /v1/taskiem-chat/menus/{id}/close: the menu's ✕, it
 // folds to "closed, nothing done"; or, with {"chose": id}, a row that
 // opened a tool or a page in the app (nothing sent to Taskiem). A menu that
@@ -984,7 +988,7 @@ func (s *Server) closeMenu(w http.ResponseWriter, r *http.Request) {
 	}
 	done := "closed"
 	if in.Chose != "" {
-		if _, ok := chatActionByID(in.Chose); !ok || !menuDoneRe.MatchString("chose:"+in.Chose) {
+		if _, ok := chatActionByID(in.Chose); (!ok && in.Chose != appBillsAction) || !menuDoneRe.MatchString("chose:"+in.Chose) {
 			s.fail(w, r, fmt.Errorf("%w: no such action", errBadRequest))
 			return
 		}
