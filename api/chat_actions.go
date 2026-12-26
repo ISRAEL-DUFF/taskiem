@@ -17,9 +17,11 @@ import (
 	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -60,6 +62,14 @@ type chatField struct {
 	// Choices are the fixed choices of a "choice" field.
 	Choices  []string
 	Optional bool
+	// Said is a value taken when the person's words say it (when a debt is
+	// due), never asked for and never on a form.
+	Said bool
+	// Picker is how a form fills a text field from the business's records:
+	// customer, the customer picker (GET /v1/debtors/search), whose value is
+	// the customer's id (Invoice.CustomerID) or, for someone new, the name
+	// typed. Read as words like any other text (waFindDebtor).
+	Picker string
 }
 
 // chatAction is one thing a person can do (spec §3).
@@ -115,6 +125,7 @@ var chatTopics = []chatTopic{
 	{"staff", "Staff and tasks", "tasks", "blue", []string{"staff", "tasks", "team"}},
 	{"lists", "Your lists", "tables", "violet", []string{"lists", "tables"}},
 	{"auto", "Automations", "workflows", "teal", []string{"automations", "automation", "workflows"}},
+	{"smarto", "Smarto", "smarto", "lime", []string{"smarto", "smartos"}},
 	{"saved", "Saved things", "saved", "orange", []string{"saved"}},
 	{"school", "School", "school", "blue", []string{"school", "students", "fees"}},
 	{"account", "Your account", "you", "red", []string{"account", "settings"}},
@@ -163,7 +174,39 @@ var (
 )
 
 // payFor is what a payment is for, as its forms and questions offer it.
-var payFor = choice("for", "What is it for?", "a bill", "wages", "a delivery", "a refund", "stock bought", "other")
+// May be left out: a form shows it, a chat never asks it (stepsNext).
+var payFor = opt(choice("for", "What is it for?", "a bill", "wages", "a delivery", "a refund", "stock bought", "other"))
+
+// payNote is a few words more about a payment, for its card and the bank
+// statement.
+var payNote = opt(f("note", "A few words for their bank statement? Send skip for none.", "text"))
+
+// payForWords is what a payment's command says it is for: the choice and
+// its note after a colon ("a delivery: rice"); other with words of its own
+// is those words ("for Taskiem survey"), which the card shows, unless they
+// start as another choice does.
+func payForWords(v map[string]string) string {
+	what, note := strings.TrimSpace(v["for"]), strings.TrimSpace(v["note"])
+	switch {
+	case note == "":
+		return what
+	case what == "" || what == "other":
+		if p, _, _ := readPurpose(note); p == "other" && !strings.Contains(note, ":") {
+			return note
+		}
+		return "other: " + note
+	}
+	return what + ": " + note
+}
+
+// payForTail is what a payment is for at the end of its command, "" when
+// not said.
+func payForTail(v map[string]string) string {
+	if w := payForWords(v); w != "" {
+		return " for " + w
+	}
+	return ""
+}
 
 // fill puts values into a command: "{name}" by its value; "[ {areas}]"
 // only when the value inside is given.
@@ -200,6 +243,11 @@ func atNames(mk func(map[string]string) string, keys ...string) func(map[string]
 }
 
 func opt(fl chatField) chatField { fl.Optional = true; return fl }
+
+// customerPicked is a "who" field a form fills with the customer picker.
+func customerPicked(key, ask string) chatField {
+	return chatField{Key: key, Ask: ask, Kind: "text", Picker: "customer"}
+}
 
 func choice(key, ask string, choices ...string) chatField {
 	return chatField{Key: key, Ask: ask, Kind: "choice", Choices: choices}
@@ -289,6 +337,12 @@ var chatActions = []chatAction{
 		Shortcut: "order TK-A1B2C3 ready",
 		Fields:   []chatField{f("ref", "Which order?", "order"), choice("to", "Ready, or delivered?", "ready", "delivered")},
 		Make:     fill("order {ref} {to}"), may: both(permIn(PermOrders, areas.Storefront), ordersOn)},
+	// An order paid in cash, or by a transfer that came in (chat_order_paid.go):
+	// the command shows it and asks Yes itself.
+	{ID: "orders.paid", Topic: "orders", Title: "Mark an order paid", Line: "In cash, or a transfer that came in", Icon: "orders", Does: doesAsks,
+		Opens: opensQuestions, Shortcut: "order TK-A1B2C3 paid cash",
+		Fields: []chatField{f("ref", "Which order?", "order"), opt(choice("how", "Cash, or transfer?", "cash", "transfer"))},
+		Make:   fill("order {ref} paid[ {how}]"), may: both(permIn(PermOrders, areas.Storefront), ordersOn)},
 	{ID: "orders.refund", Topic: "orders", Title: "Refund an order", Line: "Money back to the customer", Icon: "orders", Does: doesChanges, Opens: opensQuestions,
 		Shortcut: "refund TK-A1B2C3", Fields: []chatField{f("ref", "Which order?", "order")},
 		Make: fill("refund {ref}"), may: both(perm(PermStorefrontManage), ordersOn)},
@@ -359,29 +413,36 @@ var chatActions = []chatAction{
 		Make:     fill("spent {amount} on {what}"), may: permIn(PermInvoiceManage, areas.Money)},
 	{ID: "money.invoice", Topic: "money", Title: "Send an invoice", Line: "To a customer, from the chat", Icon: "invoices", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "invoice Ada 25,000 for 5 bags of rice",
-		Fields:   []chatField{f("who", "Who is it for? A name, or a saved person like @acme.", "person"), f("amount", "How much?", "money"), f("for", "For what?", "text")},
-		Make:     fill("invoice {who} {amount} for {for}"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
+		Fields: []chatField{f("who", "Who is it for? A name, or a saved person like @acme.", "person"), f("amount", "How much?", "money"),
+			opt(f("for", "For what? Send skip if nothing.", "text")), {Key: "by", Ask: "When is it due?", Kind: "text", Optional: true, Said: true}},
+		Make: fill("invoice {who} {amount}[ for {for}][ by {by}]"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "money.cash", Topic: "money", Title: "Cash in or out", Line: "The till, the safe", Icon: "money", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "cash in 20,000 till",
 		Fields:   []chatField{choice("dir", "Cash in, or cash out?", "cash in", "cash out"), f("amount", "How much?", "money"), opt(f("what", "What for? Send skip if nothing.", "text"))},
 		Make:     fill("{dir} {amount}[ {what}]"), may: permIn(PermInvoiceManage, areas.Money)},
 	{ID: "money.week", Topic: "money", Title: "Your money", Line: "In, out, and what is left", Icon: "money", Does: doesShow, Opens: opensPage,
 		Shortcut: "/money", Tool: "money", Page: "/money", may: permIn(PermInvoiceRead, areas.Money)},
-	{ID: "money.invoices", Topic: "money", Title: "Your invoices", Line: "Sent, paid, and late", Icon: "invoices", Does: doesShow, Opens: opensPage,
-		Shortcut: "/invoices", Tool: "invoices", Page: "/invoices", may: permIn(PermInvoiceRead, areas.Money)},
+	// Shown in the chat, not unpaid first (chat_invoices_list.go); the page
+	// for all of them.
+	{ID: "money.invoices", Topic: "money", Title: "Your invoices", Line: "Not paid yet, the late first", Icon: "invoices", Does: doesShow, Opens: opensShow,
+		Shortcut: "/invoices", Tool: "invoices", Page: "/invoices", may: both(permIn(PermInvoiceRead, areas.Money), invoicesOn)},
 
 	// Pay (P1; docs/spec/chat-pay-people.md): nothing pays without the
 	// person's passkey. Staff pay the business's saved accounts only.
 	{ID: "pay.person", Topic: "pay", Title: "Pay someone", Line: "From your balance, checked with the bank", Icon: "money", Does: doesAsks, Opens: opensForm,
 		Shortcut: "send 45k to @chidi for a delivery", Tool: "pay", Confirm: "passkey",
 		Fields: []chatField{f("who", "Who are you paying? One of your saved accounts, like @chidi.", "payee"), f("amount", "How much?", "money"), payFor,
-			opt(f("note", "A few words for their bank statement? Send skip for none.", "text"))},
-		Make: atNames(fill("send {amount} to @{who} for {for}[: {note}]"), "who"), may: payMay},
+			payNote},
+		Make: atNames(func(v map[string]string) string {
+			return "send " + v["amount"] + " to @" + v["who"] + payForTail(v)
+		}, "who"), may: payMay},
 	{ID: "pay.account", Topic: "pay", Title: "Pay an account number", Line: "Any bank: its name is checked first", Icon: "money", Does: doesAsks, Opens: opensForm,
 		Shortcut: "send 45k to 0123456789 gtbank for stock bought", Tool: "pay", Add: true, Confirm: "passkey",
 		Fields: []chatField{f("number", "What is the account number? 10 digits.", "account"), f("bank", "Which bank is it with?", "bank"),
-			f("amount", "How much?", "money"), payFor},
-		Make: fill("send {amount} to {number} {bank} for {for}"), may: both(payMay, func(_ *Server, c *chat, _ areas.State) bool { return isOwner(c.p) })},
+			f("amount", "How much?", "money"), payFor, payNote},
+		Make: func(v map[string]string) string {
+			return "send " + v["amount"] + " to " + v["number"] + " " + v["bank"] + payForTail(v)
+		}, may: both(payMay, func(_ *Server, c *chat, _ areas.State) bool { return isOwner(c.p) })},
 	{ID: "pay.list", Topic: "pay", Title: "Your payments", Line: "Sent, waiting for an OK, and paid", Icon: "money", Does: doesShow, Opens: opensPage,
 		Page: "/payments", may: payMay},
 	{ID: "pay.payroll", Topic: "pay", Title: "Payroll", Line: "Payrolla's runs: who was paid, and who was not and why", Icon: "money", Does: doesShow, Opens: opensPage,
@@ -393,14 +454,15 @@ var chatActions = []chatAction{
 		Shortcut: "who owes me", may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "owe.add", Topic: "owe", Title: "Someone owes you", Line: "Write it in the book", Icon: "customers", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "Ada owes 5,000",
-		Fields:   []chatField{f("who", "Who owes you?", "text"), f("amount", "How much?", "money"), opt(f("for", "For what? Send skip if nothing.", "text"))},
-		Make:     fill("{who} owes {amount}[ for {for}]"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
+		Fields: []chatField{customerPicked("who", "Who owes you?"), f("amount", "How much?", "money"), opt(f("for", "For what? Send skip if nothing.", "text")),
+			{Key: "by", Ask: "When is it due?", Kind: "text", Optional: true, Said: true}},
+		Make: fill("{who} owes {amount}[ for {for}][ by {by}]"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "owe.paid", Topic: "owe", Title: "Someone paid", Line: "Counted against what they owe", Icon: "customers", Does: doesChanges, Opens: opensQuestions,
 		Shortcut: "Ada paid 2,000 cash",
-		Fields:   []chatField{f("who", "Who paid?", "text"), f("amount", "How much?", "money"), choice("how", "Cash, or transfer?", "cash", "transfer")},
+		Fields:   []chatField{customerPicked("who", "Who paid?"), f("amount", "How much?", "money"), choice("how", "Cash, or transfer?", "cash", "transfer")},
 		Make:     fill("{who} paid {amount} {how}"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "owe.send", Topic: "owe", Title: "Send a customer their balance", Line: "A friendly reminder", Icon: "customers", Does: doesAsks, Opens: opensQuestions,
-		Shortcut: "send Ada her balance", Fields: []chatField{f("who", "Which customer?", "text")},
+		Shortcut: "send Ada her balance", Fields: []chatField{customerPicked("who", "Which customer?")},
 		Make: fill("send {who} their balance"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 
 	// Staff and tasks
@@ -437,6 +499,15 @@ var chatActions = []chatAction{
 		Shortcut: "run Salary reminders", Fields: []chatField{f("name", "Which one? Its name.", "text")},
 		Make: fill("run {name}"), may: perm(PermRunStart)},
 
+	// Smartos (saved_smarto_chat.go)
+	{ID: "smarto.list", Topic: "smarto", Title: "Your Smartos", Line: "Everyone you keep under one name", Icon: "smarto", Does: doesShow, Opens: opensShow,
+		Shortcut: "my smartos", may: anyone},
+	{ID: "smarto.new", Topic: "smarto", Title: "New Smarto", Line: "One name for all you know of someone", Icon: "smarto", Does: doesAsks, Opens: opensShow,
+		Shortcut: "new smarto", may: anyone},
+	{ID: "smarto.open", Topic: "smarto", Title: "Open a Smarto", Line: "What it holds, to use or change", Icon: "smarto", Does: doesShow, Opens: opensQuestions,
+		Shortcut: "smarto ade", Fields: []chatField{f("name", "Which Smarto? Its name, like ade.", "saved")},
+		Make: fill("smarto {name}"), may: anyone},
+
 	// Saved things
 	{ID: "saved.all", Topic: "saved", Title: "Your saved things", Line: "Accounts, addresses, notes", Icon: "saved", Does: doesShow, Opens: opensPage,
 		Page: "/settings/saved", may: anyone},
@@ -470,6 +541,16 @@ var chatActions = []chatAction{
 		Page: "/schools", may: permIn(PermSchoolRead, areas.Schools)},
 	{ID: "school.debtors", Topic: "school", Title: "Who owes, by how late", Line: "With reminders to send", Icon: "school", Does: doesShow, Opens: opensPage,
 		Page: "/schools/debtors", may: permIn(PermSchoolRead, areas.Schools)},
+	{ID: "school.balance", Topic: "school", Title: "A student's balance", Line: "What they owe, their last payment", Icon: "school", Does: doesShow, Opens: opensQuestions,
+		Shortcut: "balance Ada Obi",
+		Fields:   []chatField{f("who", "Which student? Their name or admission number.", "text")},
+		Make:     fill("balance {who}"), may: permIn(PermSchoolRead, areas.Schools)},
+	{ID: "school.today", Topic: "school", Title: "Today's collections", Line: "School fees in today, by how paid", Icon: "school", Does: doesShow, Opens: opensShow,
+		Shortcut: "today's collections", may: permIn(PermSchoolRead, areas.Schools)},
+	{ID: "school.remind", Topic: "school", Title: "Remind about fees", Line: "A family, a student or a class", Icon: "school", Does: doesAsks, Opens: opensQuestions,
+		Shortcut: "remind the Okafors",
+		Fields:   []chatField{f("who", "Who should I remind? A family, a student or a class, like JSS 2A.", "text")},
+		Make:     fill("remind {who}"), may: permIn(PermSchoolManage, areas.Schools)},
 	{ID: "school.pay", Topic: "school", Title: "Record a payment", Line: "Cash or transfer at the desk", Icon: "school", Does: doesChanges, Opens: opensPage,
 		Page: "/schools/payments", may: permIn(PermSchoolManage, areas.Schools)},
 	{ID: "school.clear", Topic: "school", Title: "Clearance", Line: "Who may sit exams", Icon: "school", Does: doesShow, Opens: opensPage,
@@ -525,62 +606,71 @@ func chatTopicByID(id string) (chatTopic, bool) {
 	return chatTopic{}, false
 }
 
-// topicHints are words a message about a topic tends to have (§8.3),
-// English and Pidgin, matched as the start of a word ("rider" finds
-// "riders"); those with a space anywhere in the message. Used when no model
-// can read the message.
-var topicHints = map[string][]string{
-	"sales":    {"sale", "sold", "sell", "selling", "customer bought", "customer buy"},
-	"stock":    {"stock", "carton", "crate", "shelf", "finish", "remain", "spoil", "expire", "inventory", "count"},
-	"products": {"product", "price", "service", "item", "photo"},
-	"page":     {"page", "website", "qr", "opening", "close shop", "open shop", "hours"},
-	"orders":   {"order", "refund", "delivered"},
-	"riders":   {"rider", "dispatch", "delivery", "deliver", "okada", "bike", "keke", "motorcycle"},
-	"bookings": {"booking", "appointment", "slot", "day off"},
-	"buying":   {"supplier", "restock", "depot", "wholesale", "distributor", "purchase", "received"},
-	"money":    {"money", "spent", "spend", "expense", "cash", "transfer", "invoice", "diesel", "fuel", "rent"},
-	"pay":      {"pay", "payee", "transfer to", "send money"},
-	"owe":      {"owe", "owing", "debt", "debtor", "credit", "balance", "pay me", "dey owe"},
-	"staff":    {"staff", "task", "worker", "team", "approv", "employee"},
-	"lists":    {"list", "table", "record", "spreadsheet"},
-	"auto":     {"automat", "workflow", "remind", "every week", "every day", "every month", "every friday"},
-	"saved":    {"save", "saved", "remember"},
-	"school":   {"student", "school", "fees", "parent", "pupil", "term", "clearance"},
-	"account":  {"language", "password", "login", "sign in", "subscription", "my plan"},
-}
-
-var hintWordRe = regexp.MustCompile(`[\p{L}]+`)
+var hintWordRe = regexp.MustCompile(`[\p{L}']+`)
 
 // topicByWords is the one topic a message's words point to, among those
-// the person can use: the most hints, and no tie.
+// the person can use (§8.3); see topicFromWords.
 func (s *Server) topicByWords(ctx context.Context, c *chat, text string) (chatTopic, bool) {
-	low := strings.ToLower(text)
-	words := hintWordRe.FindAllString(low, -1)
-	best, score, tie := chatTopic{}, 0, false
-	for _, t := range s.topicsFor(ctx, c) {
-		n := 0
-		for _, h := range topicHints[t.ID] {
-			if strings.Contains(h, " ") {
-				if strings.Contains(low, h) {
+	return topicFromWords(text, c.lang.Match(), s.topicsFor(ctx, c))
+}
+
+// topicFromWords is the one topic of topics a message's words point to:
+// the topics' words in each language's word lists (engine/lang/intents,
+// "topics"). Each language's best topic is scored by how many of its words
+// the message has; the language with the highest wins, the person's
+// language (first in tags) on a tie, so a weak match in it never beats a
+// stronger one in English; in that language the best topic, and no tie.
+// Words are matched as the chat's other words are, without case, accents
+// or tone marks: a short word (four letters or fewer) as a whole word, or
+// with an ending (s, es, ed, ing, er, ers; "obi" is not "obinrin"); a
+// longer one as the start of a word ("rider" finds "riders"); one with a
+// space anywhere in the message, from a word's start.
+func topicFromWords(text string, tags []lang.Tag, topics []chatTopic) (chatTopic, bool) {
+	folded := lang.Fold(text)
+	words := hintWordRe.FindAllString(folded, -1)
+	var pick chatTopic
+	top, unique := 0, false
+	for _, tag := range tags {
+		hints := lang.TopicWords(tag)
+		best, score, tie := chatTopic{}, 0, false
+		for _, t := range topics {
+			n := 0
+			for _, h := range hints[t.ID] {
+				if hintIn(h, folded, words) {
 					n++
 				}
-				continue
 			}
-			for _, w := range words {
-				if strings.HasPrefix(w, h) {
-					n++
-					break
-				}
+			switch {
+			case n > score:
+				best, score, tie = t, n, false
+			case n == score && n > 0:
+				tie = true
 			}
 		}
-		switch {
-		case n > score:
-			best, score, tie = t, n, false
-		case n == score && n > 0:
-			tie = true
+		if score > top {
+			pick, top, unique = best, score, !tie
 		}
 	}
-	return best, score > 0 && !tie
+	return pick, top > 0 && unique
+}
+
+// shortHintEndings are the endings a short topic word may take.
+var shortHintEndings = []string{"", "s", "es", "ed", "ing", "er", "ers"}
+
+// hintIn reports whether a topic's word (folded) is in a message (folded,
+// and as its words).
+func hintIn(h, folded string, words []string) bool {
+	if strings.Contains(h, " ") {
+		return strings.Contains(" "+folded+" ", " "+h)
+	}
+	short := utf8.RuneCountInString(h) <= 4
+	for _, w := range words {
+		rest, ok := strings.CutPrefix(w, h)
+		if ok && (!short || slices.Contains(shortHintEndings, rest)) {
+			return true
+		}
+	}
+	return false
 }
 
 // chatTopicNamed finds a topic by one of its words ("riders", "help stock").
@@ -601,6 +691,14 @@ func chatTopicNamed(word string) (chatTopic, bool) {
 
 // mayAct reports whether the person may use an action here.
 func (s *Server) mayAct(c *chat, on areas.State, a chatAction) bool {
+	if c.p != nil && c.p.you {
+		// On You, paying and the person's own saved things only; with the
+		// wallet on hold or closed, the saved things only.
+		if c.p.youHeld != "" && strings.HasPrefix(a.ID, "pay.") {
+			return false
+		}
+		return slices.Contains(youActions, a.ID) && (a.may == nil || a.may(s, c, on))
+	}
 	return c.p != nil && (a.may == nil || a.may(s, c, on))
 }
 
@@ -760,6 +858,7 @@ type chatFieldOut struct {
 	Kind     string   `json:"kind"`
 	Choices  []string `json:"choices,omitempty"`
 	Optional bool     `json:"optional,omitempty"`
+	Picker   string   `json:"picker,omitempty"`
 }
 
 var (
@@ -834,8 +933,11 @@ func actionOut(l lang.Tag, a chatAction) chatActionOut {
 	out := chatActionOut{ID: a.ID, Title: word(l, titleWordID(a), a.Title), Line: word(l, lineWordID(a), a.Line), Icon: a.Icon, Does: a.Does, Opens: a.Opens,
 		Shortcut: a.Shortcut, Tool: a.Tool, Add: a.Add, Page: a.Page, Confirm: a.Confirm}
 	for _, f := range a.Fields {
+		if f.Said {
+			continue
+		}
 		label, hint := askLabel(l, a, f)
-		out.Fields = append(out.Fields, chatFieldOut{Key: f.Key, Label: label, Hint: hint, Kind: f.Kind, Choices: f.Choices, Optional: f.Optional})
+		out.Fields = append(out.Fields, chatFieldOut{Key: f.Key, Label: label, Hint: hint, Kind: f.Kind, Choices: f.Choices, Optional: f.Optional, Picker: f.Picker})
 	}
 	return out
 }
@@ -959,6 +1061,9 @@ func (s *Server) chatActionRun(w http.ResponseWriter, r *http.Request) {
 		var shown []string
 		for _, f := range a.Fields {
 			if v := strings.TrimSpace(in.Values[f.Key]); v != "" {
+				if f.Picker == "customer" && pickedCustomerRe.MatchString(v) {
+					v = s.pickedCustomerName(r.Context(), p.TenantID, v)
+				}
 				shown = append(shown, v)
 			}
 		}

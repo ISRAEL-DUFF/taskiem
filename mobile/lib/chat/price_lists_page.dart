@@ -5,6 +5,8 @@
 // linked buyers; one business's own prices; and how far staff may agree
 // to an offer.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../kit/polling.dart';
@@ -129,44 +131,71 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
     final look = TkLook.of(context);
     final n = _maps(l['items']).length;
     final links = ((l['links'] as List?) ?? const []).whereType<String>().toList();
-    return Container(
-      decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
-      padding: const EdgeInsets.fromLTRB(0, 2, 12, 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: TkListRow(
-              title: l['name'] as String? ?? '',
-              sub: '$n item${n == 1 ? '' : 's'} · ${links.isEmpty ? 'not shared' : 'shared with ${links.map(_nameOf).join(', ')}'}',
-              icon: 'tag',
-              square: look.blue,
-              semanticsLabel: 'Items of ${l['name']}',
-              onTap: () => _sheet((_) => _ListItems(auth: widget.auth, list: l)),
-            ),
+    // Calm: a row flat on the page, Share and More as plain grey icons.
+    return Row(
+      children: [
+        Expanded(
+          child: TkListRow(
+            title: l['name'] as String? ?? '',
+            sub: '$n item${n == 1 ? '' : 's'} · ${links.isEmpty ? 'not shared' : 'shared with ${links.map(_nameOf).join(', ')}'}',
+            icon: 'tag',
+            square: look.blue,
+            semanticsLabel: 'Items of ${l['name']}',
+            onTap: () => _sheet((_) => _ListItems(auth: widget.auth, list: l)),
           ),
-          TkHeadButton(icon: 'b-share', label: 'Share ${l['name']}', onCard: true, onTap: () => _sheet((_) => _Share(auth: widget.auth, list: l, links: _active))),
-          const SizedBox(width: 8),
-          TkHeadButton(
-            icon: 'b-more',
-            label: 'More for ${l['name']}',
-            onCard: true,
-            onTap: () async {
-              final pick = await showTkModalChoices(context, title: l['name'] as String? ?? 'This list', choices: const [('delete', 'Delete')]);
-              if (pick != 'delete' || !mounted) return;
-              final yes = await showTkConfirm(
-                context,
-                title: 'Delete ${l['name']}?',
-                body: 'The businesses it is shared with no longer see it. Open orders keep their prices.',
-                ok: 'Delete',
-                danger: true,
-              );
-              if (yes) await _run(() async => _t.send('DELETE', '/v1/price-lists/${l['id']}'), 'Deleted');
-            },
-          ),
-        ],
-      ),
+        ),
+        TkHeadButton(icon: 'b-share', label: 'Share ${l['name']}', onTap: () => _sheet((_) => _Share(auth: widget.auth, list: l, links: _active))),
+        TkHeadButton(
+          icon: 'b-more',
+          label: 'More for ${l['name']}',
+          onTap: () async {
+            final pick = await showTkModalChoices(context, title: l['name'] as String? ?? 'This list', choices: const [('delete', 'Delete')]);
+            if (pick != 'delete' || !mounted) return;
+            final yes = await showTkConfirm(
+              context,
+              title: 'Delete ${l['name']}?',
+              body: 'The businesses it is shared with no longer see it. Open orders keep their prices.',
+              ok: 'Delete',
+              danger: true,
+            );
+            if (yes) await _run(() async => _t.send('DELETE', '/v1/price-lists/${l['id']}'), 'Deleted');
+          },
+        ),
+      ],
     );
   }
+
+  /// The new list's name, in its sheet; Make sends it.
+  Future<void> _newList() => showTkSheet<void>(
+    context,
+    (sheet) => TkAppLook(
+      child: ListenableBuilder(
+        listenable: _name,
+        builder: (ctx, _) => TkFormSheet(
+          title: 'New price list',
+          action: 'Make',
+          onAction: _name.text.trim().isEmpty
+              ? null
+              : () {
+                  Navigator.of(sheet).pop();
+                  unawaited(_run(() async {
+                    await _t.send('POST', '/v1/price-lists', body: {'name': _name.text.trim()});
+                    _name.clear();
+                  }, 'Price list made'));
+                },
+          children: [
+            TkKitField(
+              label: 'Its name',
+              child: Semantics(
+                label: 'New price list’s name',
+                child: TkTextBox(controller: _name, hint: 'Like Trade or VIP', max: 80, voice: false, autofocus: true),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -193,32 +222,17 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
                 ],
               ),
             ),
-          TkSection(title: 'Your price lists', children: const []),
+          TkSection(title: 'Your price lists', inset: 56, children: [for (final l in lists) _listCard(t, l)]),
           if (lists.isEmpty)
-            Text('No price lists yet. Make one, add items from your stock, and share it with the businesses that buy from you.', style: tkHint(t))
-          else
-            for (final l in lists) _listCard(t, l),
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  label: 'New price list’s name',
-                  child: TkTextBox(controller: _name, hint: 'Name a new list', height: 44, size: 16, max: 80),
-                ),
-              ),
-              const SizedBox(width: 8),
-              TkSmallButton(
-                label: 'Make',
-                semantics: 'Make a price list',
-                primary: true,
-                onPressed: _busy || _name.text.trim().isEmpty
-                    ? null
-                    : () => _run(() async {
-                        await _t.send('POST', '/v1/price-lists', body: {'name': _name.text.trim()});
-                        _name.clear();
-                      }, 'Price list made'),
-              ),
-            ],
+            Text('No price lists yet. Make one, add items from your stock, and share it with the businesses that buy from you.', style: tkHint(t)),
+          // A new list: a green row, its name asked in a sheet (the
+          // review, 22 December 2026).
+          TkListRow(
+            title: 'New price list',
+            icon: 'b-plus',
+            accent: true,
+            chevron: false,
+            onTap: _busy ? null : () => unawaited(_newList()),
           ),
           if (lists.any((l) => ((l['links'] as List?) ?? const []).isNotEmpty))
             TkSection(
@@ -230,10 +244,11 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
                       title: _nameOf(id),
                       letters: _nameOf(id),
                       sub: l['name'] as String? ?? '',
-                      trailing: TkSmallButton(
+                      chevron: false,
+                      trailing: TkTextButton(
                         label: 'Their prices',
                         semantics: 'Their prices for ${_nameOf(id)}',
-                        onPressed: () => _modal('${_nameOf(id)}’s prices', (_) => _LinkPrices(auth: widget.auth, link: id, name: _nameOf(id))),
+                        onTap: () => _modal('${_nameOf(id)}’s prices', (_) => _LinkPrices(auth: widget.auth, link: id, name: _nameOf(id))),
                       ),
                     ),
               ],
@@ -760,62 +775,100 @@ class _OffersState extends State<_Offers> {
 
   @override
   void dispose() {
+    _tick.dispose();
     _pct.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final v = _pct.text.trim();
-    final n = v.isEmpty ? null : int.tryParse(v);
-    final bad = v.isNotEmpty && (n == null || n < 1 || n > 90);
     final floors = ((_view?['floors'] as Map?) ?? const {}).length;
-    return TkPageCard(
+    // A row that says the limit, and opens its sheet (the review, 22
+    // December 2026); what it means is said there.
+    final lowest = floors == 0 ? 'no lowest prices set yet' : '$floors lowest ${floors == 1 ? 'price' : 'prices'} set';
+    return TkSection(
       title: 'Offers from buyers',
+      inset: 56,
       children: [
-        Text(
-          'Buyers can offer their own price; you and your staff accept, counter or decline it in the chat. Staff agree down to each product’s lowest price '
-          '(${floors == 0 ? 'none set yet' : '$floors set'}, on the product) and this discount. Under them, the offer waits for your OK.',
-          style: tkHint(t),
+        if (_error != null) TkErrorBox(_error!),
+        TkListRow(
+          title: 'Largest discount staff can agree',
+          sub: '${_saved.isEmpty ? 'No limit' : '$_saved%'} · $lowest',
+          subLines: 2,
+          icon: 'b-cash',
+          onTap: _view == null ? null : () => unawaited(_edit(floors)),
         ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: TkErrorBox(_error!)),
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: TkKitField(
-                label: 'Largest discount staff can agree (%)',
-                child: TkTextBox(controller: _pct, digits: 2, hint: 'No limit', height: 44, size: 16),
-              ),
-            ),
-            const SizedBox(width: 8),
-            TkSmallButton(
-              label: 'Save',
-              primary: true,
-              onPressed: _busy || _view == null || bad || v == _saved
+      ],
+    );
+  }
+
+  /// The sheet draws again with the page, so Saving… and a failed save
+  /// show in it, not behind it.
+  final _tick = ValueNotifier(0);
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _tick.value++;
+  }
+
+  Future<void> _edit(int floors) {
+    _pct.text = _saved;
+    _error = null;
+    return showTkSheet<void>(
+      context,
+      (sheet) => TkAppLook(
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_pct, _tick]),
+          builder: (ctx, _) {
+            final t = TkTheme.tokens(ctx);
+            final v = _pct.text.trim();
+            final n = v.isEmpty ? null : int.tryParse(v);
+            final bad = v.isNotEmpty && (n == null || n < 1 || n > 90);
+            return TkFormSheet(
+              title: 'Largest discount staff can agree',
+              crumb: 'Offers from buyers',
+              action: _busy ? 'Saving…' : 'Save',
+              onAction: _busy || bad || v == _saved
                   ? null
                   : () async {
                       setState(() => (_busy = true, _error = null));
                       try {
                         await widget.auth.transport.send('PUT', '/v1/trade-floors', body: {'set_discount': true, 'max_discount_pct': n});
-                        if (mounted) showTkToast(this.context, n == null ? 'No discount limit' : 'Staff can agree up to $n% off');
+                        if (mounted) showTkToast(context, n == null ? 'No discount limit' : 'Staff can agree up to $n% off');
+                        if (sheet.mounted) Navigator.of(sheet).pop();
                         await _load();
                       } on Object catch (e) {
                         if (mounted) setState(() => _error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
                       }
                       if (mounted) setState(() => _busy = false);
                     },
-            ),
-          ],
+              children: [
+                Text(
+                  'Buyers can offer their own price; you and your staff accept, counter or decline it in the chat. Staff agree down to each product’s lowest price '
+                  '(${floors == 0 ? 'none set yet' : '$floors set'}, on the product) and this discount. Under them, the offer waits for your OK.',
+                  style: tkHint(t),
+                ),
+                const SizedBox(height: 12),
+                TkKitField(
+                  label: 'Largest discount (%)',
+                  child: TkTextBox(controller: _pct, digits: 2, hint: 'No limit', height: 44, size: 16),
+                ),
+                if (bad)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Semantics(liveRegion: true, child: Text('A whole number from 1 to 90.', style: tkHint(t))),
+                  ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Semantics(liveRegion: true, child: Text('Not saved: ${_error!}', style: tkText(size: 14, lineHeight: 1.35, color: t.danger))),
+                  ),
+              ],
+            );
+          },
         ),
-        if (bad)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Semantics(liveRegion: true, child: Text('A whole number from 1 to 90.', style: tkHint(t))),
-          ),
-      ],
+      ),
     );
   }
 }

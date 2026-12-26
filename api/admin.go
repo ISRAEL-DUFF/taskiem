@@ -30,6 +30,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/remote"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/tunnel"
 )
@@ -220,7 +221,7 @@ func (s *Server) createConnection(w http.ResponseWriter, r *http.Request) {
 	req.Name = name
 	out := map[string]any{"id": id, "environment": env, "connector": c.Manifest.ID, "name": req.Name}
 	// Saved, but a trigger it cannot receive is said now, not at the
-	// first silent day (decision 0074 C17, review gap 6).
+	// first silent day (decision 0078 C17, review gap 6).
 	// Fields Taskiem made (a webhook token) count as given.
 	given := maps.Clone(req.Credentials)
 	if given == nil {
@@ -739,7 +740,7 @@ func (s *Server) erase(w http.ResponseWriter, r *http.Request) {
 	// subject below works on the base, which reaches all its generations.
 	subject = pii.BaseSubject(subject)
 	// What they said to the business's assistant goes too, where they are
-	// named by their number or chat id (decision 0074 V5): a subject id
+	// named by their number or chat id (decision 0078 V5): a subject id
 	// alone cannot be matched to rows. Their rows go even when nothing of
 	// theirs was ever sealed (no key to erase).
 	rowsOut := map[string]any{}
@@ -780,6 +781,18 @@ func (s *Server) erase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scrubbed += watched
+	// A student's report cards keep their public check's view, which the
+	// code on the paper card opens, and a family copy: they go too.
+	var cards int
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		cards, err = schools.ForgetCards(r.Context(), tx, subjects)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	scrubbed += cards
 	if len(erased) == 0 && scrubbed == 0 && rowsGone == 0 {
 		s.fail(w, r, fmt.Errorf("%w: no such subject, or already erased", secrets.ErrNotFound))
 		return
@@ -807,7 +820,7 @@ func (s *Server) erase(w http.ResponseWriter, r *http.Request) {
 			reach = append(reach, b)
 		}
 	}
-	// Files a person sent go with them (decision 0074): their key is gone,
+	// Files a person sent go with them (decision 0078): their key is gone,
 	// and the files themselves are deleted now, not at their expiry.
 	if s.EraseFiles != nil {
 		total, pending := 0, false
@@ -828,7 +841,7 @@ func (s *Server) erase(w http.ResponseWriter, r *http.Request) {
 	// goes, and the messages from them buffered for runs not waiting yet
 	// (a chat message's correlation is its sender); what they said in the
 	// runs their messages started was sealed under them, and is erased
-	// with their key (decision 0074 P2).
+	// with their key (decision 0078 P2).
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		contacts, runs, turns := 0, 0, 0
 		for _, id := range reach {
@@ -1047,7 +1060,7 @@ func (s *Server) testCredentials(ctx context.Context, tenant uuid.UUID, c *conne
 // unsignedTriggers says, in plain words, which of a connector's triggers
 // this connection cannot receive: a trigger verified with a connection
 // field the connection does not have refuses every delivery, so a workflow
-// on it would stay silent (decision 0074 C17). Triggers Taskiem registers
+// on it would stay silent (decision 0078 C17). Triggers Taskiem registers
 // itself keep their own secret and are not listed.
 func unsignedTriggers(c *connector.Connector, creds map[string]string) []string {
 	var out []string

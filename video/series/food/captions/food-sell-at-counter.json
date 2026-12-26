@@ -1,0 +1,35 @@
+[
+  {
+    "t": 0.0,
+    "text": "A customer at the counter orders lunch. Tunde takes it.",
+    "who": "Tunde · Ada's Kitchen"
+  },
+  {
+    "t": 3.6,
+    "text": "Tunde opens Sell from the tools to ring up the order."
+  },
+  {
+    "t": 7.2,
+    "text": "Two jollof rice at ₦3,500 each: tap One more twice."
+  },
+  {
+    "t": 9.8,
+    "text": "One zobo at ₦1,500: tap One more once."
+  },
+  {
+    "t": 13.2,
+    "text": "The bar shows three things and ₦8,500. Tap Next."
+  },
+  {
+    "t": 16.4,
+    "text": "Tunde chooses how it was paid: Transfer, as the customer did."
+  },
+  {
+    "t": 19.4,
+    "text": "Tap Record the sale. The sale is saved."
+  },
+  {
+    "t": 22.8,
+    "text": "The sale is in. Tap Close to go back to the chat."
+  }
+]

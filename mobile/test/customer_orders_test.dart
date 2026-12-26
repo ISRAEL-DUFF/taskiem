@@ -56,17 +56,44 @@ void main() {
     expect(lineWords({'item_id': 'x', 'name': 'Jollof', 'quantity': 2}), '2 × Jollof');
     expect(lineWords({'said': 'small chops'}), '“small chops”');
     expect(lineKobo({'item_id': 'x', 'quantity': 2, 'price_kobo': 500}), 1000);
-    expect(lineNote({'said': 'x'}), 'Not in your catalogue. Pick the item, or remove it.');
+    expect(lineNote({'said': 'x'}), 'Not in your products yet: pick the item, add it, or say you don’t sell it.');
     expect(lineNote({'item_id': 'x', 'out': true, 'left': 2}), 'Only 2 left.');
     expect(workingOn([_draft(status: 'confirmed'), _draft(status: 'asked')])?['status'], 'asked');
+    expect(newProductName('3 crates of malt'), 'Malt');
+    expect(newProductName('a pack of puff puff'), 'Puff puff');
+    expect(newProductName('Malt'), 'Malt');
+    expect(newProductName(null), '');
+    // How many is said once: a number after it is the name's.
+    expect(newProductName('3 crates of 33 export'), '33 export');
+    // A price as the server reads money, or why not.
+    expect(priceKobo('1,500'), 150000);
+    expect(priceKobo('1.5k'), 150000);
+    expect(priceKobo('₦1,500.50'), 150050);
+    expect(priceKobo(''), null);
+    expect(priceKobo('abc'), -1);
+    expect(priceProblem('abc'), 'Type the price in naira, like 1500, 1,500 or 1.5k.');
+    expect(priceProblem('1,500'), '');
+    // A comma before one or two digits and k or m is a decimal point.
+    expect(priceKobo('1,5k'), 150000);
+    expect(priceKobo('1,50'), -1);
+    // More than the server takes is said here, not refused there.
+    expect(priceProblem('10m'), '');
+    expect(priceProblem('99999999999999m'), 'A price is at most ₦10,000,000.');
+    // What they asked for in their own unit.
+    expect(askedFor({'asked_for': '2 cartons'}), 'Asked for 2 cartons');
+    expect(askedFor({'said_unit': 'crates', 'said_quantity': 3}), 'Asked for 3 crates');
+    expect(askedFor({'quantity': 2}), '');
   });
 
   Future<List<String>> open(
     WidgetTester t,
     List<Map<String, dynamic>> orders, {
     bool canSend = true,
+    String? name,
     Map<String, Object?> confirm = const {},
     Future<http.Response?> Function(http.Request req, List<Map<String, dynamic>> orders)? also,
+    List<Map<String, dynamic>> shops = const [],
+    TkMode mode = TkMode.light,
   }) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 2400);
@@ -95,6 +122,7 @@ void main() {
               {'id': 'jr', 'name': 'Jollof rice', 'price_kobo': 500000},
               {'id': 'sc', 'name': 'Small chops', 'price_kobo': 300000},
             ],
+            if (shops.isNotEmpty) 'pickup_places': shops,
           });
         }
         if (req.method == 'GET') return null;
@@ -105,11 +133,11 @@ void main() {
     );
     await t.pumpWidget(
       TaskiemApp(
-        mode: TkMode.light,
+        mode: mode,
         home: ColoredBox(
-          color: const Color(0xFFFFFFFF),
+          color: mode == TkMode.dark ? const Color(0xFF0B0D0C) : const Color(0xFFFFFFFF),
           child: SafeArea(
-            child: SingleChildScrollView(child: CustomerOrders(auth: chats.auth, chatId: 'C1', canSend: canSend, follow: false)),
+            child: SingleChildScrollView(child: CustomerOrders(auth: chats.auth, chatId: 'C1', canSend: canSend, name: name, follow: false)),
           ),
         ),
       ),
@@ -120,10 +148,10 @@ void main() {
 
   testWidgets('the order read from their message: each answer sent on the version shown', (t) async {
     final sent = await open(t, [_draft()]);
-    expect(find.text('ORDER FROM THEIR MESSAGE'), findsOneWidget);
+    expect(find.text('Order from their message'), findsOneWidget);
     expect(find.text('4 items · ₦11,000'), findsOneWidget);
     expect(find.text('They wrote “jollof x2”'), findsOneWidget);
-    expect(find.text('Not in your catalogue. Pick the item, or remove it.'), findsOneWidget);
+    expect(find.text('Not in your products yet: pick the item, add it, or say you don’t sell it.'), findsOneWidget);
     expect(find.text('tomorrow'), findsOneWidget);
     // Answered: a choice, an item picked, how many, one more.
     await t.tap(find.bySemanticsLabel('Chapman · ₦1,500'));
@@ -164,6 +192,52 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('a line not in the catalogue: added as a product, or not sold here', (t) async {
+    final sent = await open(t, [
+      _draft(more: {'not_sold': ['2 bottles of zobo']}),
+    ]);
+    expect(find.text('Not sold here, they will be told: 2 bottles of zobo'), findsOneWidget);
+    await t.ensureVisible(find.bySemanticsLabel('Add “small chops” to your products'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Add “small chops” to your products'));
+    await t.pumpAndSettle();
+    // The name from their words; Add waits for a price.
+    expect(find.text('Small chops'), findsWidgets);
+    await t.enterText(find.descendant(of: find.bySemanticsLabel('Price for one, in naira'), matching: find.byType(EditableText)), '3000');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Add Small chops to your products'));
+    await settle(t);
+    expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"new_product","line":2,"name":"Small chops","price_kobo":300000}');
+    await t.ensureVisible(find.bySemanticsLabel('We don’t sell “small chops”: take it off and tell them'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('We don’t sell “small chops”: take it off and tell them'));
+    await settle(t);
+    expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"not_sold","line":2}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('sent to them to confirm: their yes confirms it; changed since, said with Send again', (t) async {
+    final asked = _draft(status: 'asked', questions: 0, ready: true, more: {'to_confirm': true, 'note': 'Ring at the gate'});
+    expect(sentState(asked, 'Bola'), (changed: false, words: 'Sent to Bola. Their yes confirms it'));
+    expect(sentState(_draft(status: 'asked'), 'Bola'), isNull, reason: 'questions asked, not the order');
+    expect(saidWords(asked), 'tomorrow · Note to them: Ring at the gate');
+    var sent = await open(t, [asked], name: 'Bola');
+    expect(find.text('Sent to Bola. Their yes confirms it'), findsOneWidget);
+    expect(find.text('Waiting for them'), findsOneWidget);
+    expect(find.text('tomorrow · Note to them: Ring at the gate'), findsOneWidget);
+    expect(find.bySemanticsLabel('Send again'), findsNothing);
+
+    final changed = {...asked, 'changed_since_sent': true};
+    expect(orderPill(changed), (word: 'Changed', tone: CardTone.warn));
+    sent = await open(t, [changed], name: 'Bola');
+    final words = find.text('Changed since you sent it');
+    expect(words, findsOneWidget);
+    expect(t.widget<Text>(words).style?.color, TkTheme.tokens(t.element(words)).tkWarnInk);
+    await t.tap(find.bySemanticsLabel('Send again'));
+    await settle(t);
+    expect(sent.last, 'POST /v1/order-drafts/OD1/ask {"version":3}');
+  });
+
   testWidgets('ready: confirmed; a send that failed said, and sent again', (t) async {
     final sent = await open(t, [_draft(questions: 0, ready: true)], confirm: {'told': false, 'told_error': 'Outside the 24 hours'});
     await t.tap(find.bySemanticsLabel('Confirm'));
@@ -172,9 +246,59 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  final shops = [
+    {'id': 'p1', 'name': 'Lekki shop', 'address': '4 Admiralty Way'},
+    {'id': 'p2', 'name': 'Ikeja branch', 'address': '12 Allen Avenue'},
+  ];
+
+  testWidgets('picked up, two pickup places: Pick up from saved on the order; Confirm asks for one first and sends it', (t) async {
+    final sent = await open(t, [_draft(questions: 0, ready: true, more: {'fulfilment': 'pickup'})], shops: shops);
+    expect(find.text('Pick up from'), findsOneWidget);
+    await t.ensureVisible(find.bySemanticsLabel('Pick up from: none picked'));
+    await t.tap(find.bySemanticsLabel('Pick up from: none picked'));
+    await settle(t);
+    await t.tap(find.text('Lekki shop · 4 Admiralty Way'));
+    await settle(t);
+    expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"details","pickup_place_id":"p1"}');
+    // None on the order (the stand-in kept none): Confirm asks which first.
+    await t.tap(find.bySemanticsLabel('Confirm'));
+    await settle(t);
+    expect(find.text('Where will they pick it up?'), findsOneWidget);
+    expect(sent.where((x) => x.contains('/confirm')), isEmpty);
+    await t.tap(find.text('Ikeja branch · 12 Allen Avenue'));
+    await settle(t);
+    expect(sent.last, 'POST /v1/order-drafts/OD1/confirm {"version":3,"pickup_place_id":"p2"}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('the pickup shop on the order card (${mode.name})', (t) async {
+      await open(t, [_draft(questions: 0, ready: true, more: {'fulfilment': 'pickup', 'pickup_place_id': 'p2', 'pickup_place': 'Ikeja branch'})], shops: shops, mode: mode);
+      await t.ensureVisible(find.text('Pick up from'));
+      await settle(t);
+      await snap(t, 'chat-order-pickup-${mode.name}');
+      expect(find.bySemanticsLabel('Pick up from: Ikeja branch'), findsOneWidget);
+    });
+  }
+
+  testWidgets('picked up, the shop on the order already: Confirm sends it without asking; one pickup place: nothing asked', (t) async {
+    final sent = await open(t, [_draft(questions: 0, ready: true, more: {'fulfilment': 'pickup', 'pickup_place_id': 'p2', 'pickup_place': 'Ikeja branch'})], shops: shops);
+    expect(find.text('Ikeja branch'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Confirm'));
+    await settle(t);
+    expect(sent.last, 'POST /v1/order-drafts/OD1/confirm {"version":3,"pickup_place_id":"p2"}');
+    await t.pump(const Duration(seconds: 5));
+    final one = await open(t, [_draft(questions: 0, ready: true, more: {'fulfilment': 'pickup'})], shops: shops.take(1).toList());
+    expect(find.text('Pick up from'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Confirm'));
+    await settle(t);
+    expect(one.last, 'POST /v1/order-drafts/OD1/confirm {"version":3}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('nothing being worked on: the last confirmed, and Start an order', (t) async {
     final sent = await open(t, [_draft(status: 'confirmed', more: {'reference': 'OR-1', 'order_status': 'paid'})]);
-    expect(find.text('ORDER OR-1'), findsOneWidget);
+    expect(find.text('Order OR-1'), findsOneWidget);
     expect(find.text('Paid'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Start an order'));
     await settle(t);

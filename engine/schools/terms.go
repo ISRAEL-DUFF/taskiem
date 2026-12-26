@@ -41,6 +41,12 @@ type Term struct {
 	State     string     `json:"state"`
 	StartedAt *time.Time `json:"started_at"`
 	Enrolled  int        `json:"enrolled"`
+	// EndsSession is whether the school marked the term as its session's
+	// last (null: not marked); LastOfSession whether it is, marked or by
+	// default (a session's third term, none other marked): its results
+	// show the session's figures.
+	EndsSession   *bool `json:"ends_session"`
+	LastOfSession bool  `json:"last_of_session"`
 }
 
 // TermIn is a term to add or change.
@@ -49,6 +55,9 @@ type TermIn struct {
 	StartsOn  string `json:"starts_on"`
 	EndsOn    string `json:"ends_on"`
 	FeesDueOn string `json:"fees_due_on"`
+	// EndsSession marks the term as its session's last, or not; left
+	// out, it is kept as it was (a new term: unmarked).
+	EndsSession *bool `json:"ends_session,omitempty"`
 }
 
 var sessionRe = regexp.MustCompile(`^([0-9]{4})/([0-9]{4})$`)
@@ -75,12 +84,17 @@ func (t *TermIn) check() error {
 }
 
 const termCols = `t.id, t.session_id, ss.label, t.name, to_char(t.starts_on, 'YYYY-MM-DD'), to_char(t.ends_on, 'YYYY-MM-DD'), to_char(t.fees_due_on, 'YYYY-MM-DD'),
-	t.started_at, t.current, (SELECT count(*) FROM school_enrollments e WHERE e.term_id = t.id)`
+	t.started_at, t.current, (SELECT count(*) FROM school_enrollments e WHERE e.term_id = t.id), t.ends_session, ` + lastOfSessionSQL
+
+// lastOfSessionSQL is whether term t ends its session: as marked, else
+// its session's third term, when no other term is marked as the last.
+const lastOfSessionSQL = `coalesce(t.ends_session, (SELECT count(*) FROM school_terms o WHERE o.session_id = t.session_id AND (o.starts_on, o.id) < (t.starts_on, t.id)) = 2
+	AND NOT EXISTS (SELECT 1 FROM school_terms o WHERE o.session_id = t.session_id AND o.id <> t.id AND o.ends_session))`
 
 func scanTerm(r pgx.Row) (Term, error) {
 	var t Term
 	var current bool
-	err := r.Scan(&t.ID, &t.SessionID, &t.Session, &t.Name, &t.StartsOn, &t.EndsOn, &t.FeesDueOn, &t.StartedAt, &current, &t.Enrolled)
+	err := r.Scan(&t.ID, &t.SessionID, &t.Session, &t.Name, &t.StartsOn, &t.EndsOn, &t.FeesDueOn, &t.StartedAt, &current, &t.Enrolled, &t.EndsSession, &t.LastOfSession)
 	switch {
 	case current:
 		t.State = TermCurrent
@@ -222,6 +236,9 @@ func (s *Schools) AddTerm(ctx context.Context, tx pgx.Tx, tenant, session uuid.U
 		id, tenant, session, in.Name, in.StartsOn, in.EndsOn, in.FeesDueOn, by); err != nil {
 		return Term{}, termTaken(err, in.Name)
 	}
+	if err := markEnds(ctx, tx, tenant, session, id, in.EndsSession); err != nil {
+		return Term{}, err
+	}
 	return term(ctx, tx, tenant, id)
 }
 
@@ -235,14 +252,40 @@ func (s *Schools) ChangeTerm(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 		return Term{}, Term{}, err
 	}
 	if before.State == TermPast {
-		return Term{}, Term{}, refused("%s %s is past and read-only", before.Name, before.Session)
+		// A past term is read-only, but for whether it ends its session.
+		if in.Name != before.Name || in.StartsOn != before.StartsOn || in.EndsOn != before.EndsOn || in.FeesDueOn != before.FeesDueOn || in.EndsSession == nil {
+			return Term{}, Term{}, refused("%s %s is past and read-only", before.Name, before.Session)
+		}
+		if err := markEnds(ctx, tx, tenant, before.SessionID, id, in.EndsSession); err != nil {
+			return Term{}, Term{}, err
+		}
+		after, err := term(ctx, tx, tenant, id)
+		return before, after, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE school_terms SET name = $3, starts_on = $4, ends_on = $5, fees_due_on = $6, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
 		tenant, id, in.Name, in.StartsOn, in.EndsOn, in.FeesDueOn); err != nil {
 		return Term{}, Term{}, termTaken(err, in.Name)
 	}
+	if err := markEnds(ctx, tx, tenant, before.SessionID, id, in.EndsSession); err != nil {
+		return Term{}, Term{}, err
+	}
 	after, err := term(ctx, tx, tenant, id)
 	return before, after, err
+}
+
+// markEnds marks a term as its session's last, or not (nil: left as it
+// is). A session has one last term: marking one unmarks any other.
+func markEnds(ctx context.Context, tx pgx.Tx, tenant, session, id uuid.UUID, ends *bool) error {
+	if ends == nil {
+		return nil
+	}
+	if *ends {
+		if _, err := tx.Exec(ctx, `UPDATE school_terms SET ends_session = NULL WHERE tenant_id = $1 AND session_id = $2 AND id <> $3 AND ends_session`, tenant, session, id); err != nil {
+			return checked(err)
+		}
+	}
+	_, err := tx.Exec(ctx, `UPDATE school_terms SET ends_session = $3 WHERE tenant_id = $1 AND id = $2`, tenant, id, *ends)
+	return checked(err)
 }
 
 // RemoveTerm removes a term that has not started.

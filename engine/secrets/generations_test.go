@@ -16,7 +16,7 @@ import (
 
 // A person erased is sealed afresh under a new generation (<subject>~1,
 // ~2...), which Erase, named by any generation, shreds with the rest
-// (decision 0074 P2).
+// (decision 0078 P2).
 func TestSubjectGenerations(t *testing.T) {
 	d := dbtest.New(t)
 	v := localVault(t, d)

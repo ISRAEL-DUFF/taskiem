@@ -41,9 +41,27 @@ export function showPhone(e164: string): string {
 /** Where the code went, in a sentence. */
 export function sentWords(via: string, phone: string): string {
   const to = showPhone(phone);
+  // Staging's test mode (docs/messages.md): the code is in the person's
+  // Taskiem chat, or the answer carries it (TestCode, WayIn.tsx).
+  if (via === "taskiem_chat") return "We sent your code to your Taskiem chat. Open it on a phone or computer where you’re signed in.";
+  if (via === "test") return `We didn’t text ${to}: this is a test server.`;
   return via === "sms"
     ? `We sent a 6-digit code by SMS to ${to}.`
     : `We sent a 6-digit code to WhatsApp on ${to}.`;
+}
+
+/** Whether a code went the test mode's ways, where asking for it by SMS
+ * would change nothing. */
+export function testModeVia(via: string | undefined): boolean {
+  return via === "test" || via === "taskiem_chat";
+}
+
+/** Where a code went, in short ("Sent to your Taskiem chat"), no full stop. */
+export function sentToWords(via: string | undefined, to: string): string {
+  if (via === "sms") return `Sent to ${to} by SMS`;
+  if (via === "taskiem_chat") return "Sent to your Taskiem chat";
+  if (via === "test") return `Test mode: nothing sent to ${to}`;
+  return `Sent to ${to} on WhatsApp`;
 }
 
 /** Words for a code that has run out (the server's ticket_expired). */

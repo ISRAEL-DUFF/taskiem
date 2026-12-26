@@ -1,0 +1,22 @@
+{{/* The family page's questions (familyvoice.go): Ask by voice, shown by
+its script where the school's voice is on and left, and a box to type the
+same question, which works with no script. */}}
+{{define "familyask"}}{{with .Ask}}<section class="panel fam-ask" aria-labelledby="fam-ask-h" data-ask>
+<h2 id="fam-ask-h">Ask a question</h2>
+<p class="hint">How much is owed, when the fees are due, or whether a result is out, for {{.Names}}.{{if .Voice}} Your voice is put in words and not kept.{{end}}</p>
+<div data-ask-answer role="status" aria-live="polite">{{with .Answer}}<div class="notice fam-answer"><p class="hint">You asked: “{{.Asked}}”</p>
+{{range .Lines}}<p>{{.}}</p>
+{{end}}{{with .Link}}<a class="btn btn-primary btn-block" href="{{.URL}}">{{.Label}}</a>{{end}}</div>{{end}}</div>
+{{with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+{{if .Voice}}<div class="fam-voice" hidden data-ask-voice="{{.Action}}/ask?voice=1">
+<button type="button" class="btn btn-primary btn-block" data-ask-record aria-pressed="false">Ask by voice</button>
+<p class="hint" data-ask-state>Tap, ask your question, and tap again. One minute at most.</p>
+</div>
+<script src="{{.Script}}" defer></script>
+{{end}}<form method="post" action="{{.Action}}/ask" class="fields">
+{{with $.Child}}<input type="hidden" name="child" value="{{.ID}}">{{end}}
+<div class="field"><label for="ask-q">Type a question</label><input id="ask-q" name="q" maxlength="200" autocomplete="off" placeholder="How much do I still owe?"></div>
+<button class="btn btn-block" type="submit">Ask</button>
+</form>
+</section>
+{{end}}{{end}}

@@ -22,7 +22,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/speech"
 )
 
-// The conversations page (decision 0074 V7, docs/conversations.md): the
+// The conversations page (decision 0078 V7, docs/conversations.md): the
 // business's assistants, their customers, what was said with each (words
 // shown with numbers and emails hidden, unless revealed by someone who may,
 // audited), answering a customer by hand through the same connection, and
@@ -145,7 +145,7 @@ func (s *Server) listConversations(w http.ResponseWriter, r *http.Request) {
 			  COALESCE(c.last_turn_at, c.last_inbound_at), COALESCE(c.last_role, 'customer')
 			FROM assistant_contacts c
 			WHERE c.tenant_id = $1 AND ($2::text[] IS NULL OR c.channel = ANY($2)) AND (c.channel NOT LIKE 'test/%' OR c.channel LIKE $3 || '%')
-			ORDER BY COALESCE(c.last_turn_at, c.last_inbound_at) DESC LIMIT 200`, p.TenantID, nilIfEmpty(channels), testChannelPrefix(p.Actor()))
+			ORDER BY COALESCE(c.last_turn_at, c.last_inbound_at) DESC LIMIT 200`, p.TenantID, nilIfNone(channels), testChannelPrefix(p.Actor()))
 		if err != nil {
 			return err
 		}
@@ -201,7 +201,7 @@ func othersTest(channel, actor string) bool {
 	return strings.HasPrefix(channel, "test/") && !strings.HasPrefix(channel, testChannelPrefix(actor))
 }
 
-func nilIfEmpty(list []string) []string {
+func nilIfNone(list []string) []string {
 	if len(list) == 0 {
 		return nil
 	}

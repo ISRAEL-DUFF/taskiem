@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 )
 
 // A customer pays an invoice by transfer from its card in their chat with
@@ -21,10 +23,16 @@ import (
 
 // customerTransfer is an invoice's account number as its customer sees it.
 type customerTransfer struct {
-	Invoice       string     `json:"invoice"`
-	Reference     string     `json:"reference"`
-	DueKobo       int64      `json:"due_kobo"`
-	State         string     `json:"state"` // open, paid, part, expired, none
+	Invoice string `json:"invoice,omitempty"`
+	// Order is the order's reference, for an order's number
+	// (customer_order_transfer.go).
+	Order     string `json:"order,omitempty"`
+	Reference string `json:"reference"`
+	DueKobo   int64  `json:"due_kobo"`
+	// State: open, paid, part, expired, none, or closed (paid another way
+	// while it was open: not to be paid into; ClosedBy wallet or paid).
+	State         string     `json:"state"`
+	ClosedBy      string     `json:"closed_by,omitempty"`
 	BankName      string     `json:"bank_name,omitempty"`
 	AccountNumber string     `json:"account_number,omitempty"`
 	AccountName   string     `json:"account_name,omitempty"`
@@ -34,6 +42,27 @@ type customerTransfer struct {
 	// Longer: the business's provider gives longer than the default ("I
 	// need longer" is offered).
 	Longer bool `json:"longer,omitempty"`
+	// PayFromWallet: something is due in naira, and the person's Taskiem
+	// wallet can pay it (opened, not on hold or closed; its limits are
+	// checked as it is prepared): POST /v1/me/payments {invoice: {chat_id,
+	// invoice_id}}.
+	PayFromWallet bool `json:"pay_from_wallet"`
+	// InvoicedAs, on an order's: the invoice the order is paid through
+	// now; no number is given for the order itself.
+	InvoicedAs *orderInvoice `json:"invoiced_as,omitempty"`
+}
+
+// closedBy says how a closed number was closed.
+func (t *customerTransfer) closedBy(a invoicing.Account) {
+	if t.State == "closed" {
+		t.ClosedBy = a.ClosedBy
+	}
+}
+
+// invoiceWalletPayable says whether an invoice may be paid from a wallet:
+// something due on it, in naira.
+func invoiceWalletPayable(x invoicing.Invoice) bool {
+	return x.Payable() && x.DueKobo > 0 && (x.Currency == "" || strings.EqualFold(x.Currency, moneylog.Naira))
 }
 
 // customerInvoiceTx is the person's own invoice from the business of chat
@@ -46,9 +75,10 @@ func (s *Server) customerInvoiceTx(ctx context.Context, tx pgx.Tx, c personChat,
 	if _, err := uuid.Parse(id); err != nil {
 		return invoicing.Invoice{}, errDoorNone
 	}
-	var subject string
-	if err := tx.QueryRow(ctx, `SELECT subject_id FROM customer_conversations WHERE tenant_id = $1 AND person_id = $2 AND line = 'app'`,
-		c.Business, person).Scan(&subject); err != nil {
+	// Theirs by their phone now, never the app thread's subject as made
+	// (a number they left may be another customer's now).
+	subject, err := s.appOwnSubjectTx(ctx, tx, c.Business, &person)
+	if err != nil {
 		return invoicing.Invoice{}, err
 	}
 	x, err := s.Invoices.Get(ctx, tx, c.Business, id)
@@ -74,16 +104,8 @@ func customerTransferOf(ctx context.Context, tx pgx.Tx, x invoicing.Invoice) (cu
 			continue
 		}
 		out.BankName, out.AccountNumber, out.AccountName, out.AmountKobo, out.ExpiresAt = a.BankName, a.AccountNumber, a.AccountName, a.AmountKobo, a.ExpiresAt
-		switch {
-		case x.Status == "paid" || a.Status == "paid" && x.DueKobo == 0:
-			out.State = "paid"
-		case a.Status == "paid":
-			out.State = "part"
-		case a.Open(time.Now()):
-			out.State = "open"
-		default:
-			out.State = "expired"
-		}
+		out.State = accountState(a, x.Status == "paid" || a.Status == "paid" && x.DueKobo == 0, time.Now())
+		out.closedBy(a)
 		return out, nil
 	}
 	if x.Status == "paid" {
@@ -101,6 +123,7 @@ func (s *Server) getCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out customerTransfer
+	key := ""
 	err = s.doorOnce(r.Context(), person, chi.URLParam(r, "id"), "customer.pay", map[string]any{"invoice": chi.URLParam(r, "invoice")}, func(tx pgx.Tx, c personChat) error {
 		x, err := s.customerInvoiceTx(r.Context(), tx, c, person, chi.URLParam(r, "invoice"))
 		if err != nil {
@@ -108,12 +131,16 @@ func (s *Server) getCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err = customerTransferOf(r.Context(), tx, x)
 		out.Longer = s.transferLonger(r.Context(), c.Business, x.Connection)
+		if invoiceWalletPayable(x) {
+			key = youInvoiceKey(c.Business, x.ID, x.DueKobo)
+		}
 		return err
 	})
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
+	out.PayFromWallet = s.youPaysOffer(r.Context(), person, []string{key})[0]
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -123,7 +150,7 @@ func (s *Server) transferLonger(ctx context.Context, tenant uuid.UUID, connectio
 	if s.Invoices == nil || s.Invoices.Rails == nil {
 		return false
 	}
-	rl, err := s.Invoices.Rails.Resolve(ctx, tenant, connection)
+	rl, err := invoicing.PayRail(ctx, s.Invoices.Rails, tenant, connection, "transfer")
 	return err == nil && rl.Transfer != nil && rl.Transfer.MaxMinutes > invoicing.AccountMinutes
 }
 
@@ -187,6 +214,7 @@ func (s *Server) askCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out customerTransfer
+	key := ""
 	err = s.doorOnce(ctx, person, chi.URLParam(r, "id"), "customer.pay", map[string]any{"invoice": x.ID.String()}, func(tx pgx.Tx, c personChat) error {
 		x, err := s.customerInvoiceTx(ctx, tx, c, person, x.ID.String())
 		if err != nil {
@@ -194,11 +222,15 @@ func (s *Server) askCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err = customerTransferOf(ctx, tx, x)
 		out.Longer = s.transferLonger(ctx, c.Business, x.Connection)
+		if invoiceWalletPayable(x) {
+			key = youInvoiceKey(c.Business, x.ID, x.DueKobo)
+		}
 		return err
 	})
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
+	out.PayFromWallet = s.youPaysOffer(ctx, person, []string{key})[0]
 	writeJSON(w, http.StatusOK, out)
 }

@@ -1,0 +1,163 @@
+{
+  "number": 0,
+  "slug": "a-week-of-money-and-stock",
+  "title": "A week of money and stock",
+  "headline": "Money and stock at *Ada's Kitchen*",
+  "sub": "Paying, getting paid, finding where it went, and counting the shelf, all beside her chats.",
+  "mood": "build",
+  "reel": [
+    {
+      "film": "money-send-to-bayo",
+      "from": 20.2,
+      "to": 29.2,
+      "tag": "Episode 1 · Pay the people you owe",
+      "caption": "Ada pays Bayo ₦65,000 and confirms with her PIN.",
+      "narration": {
+        "en": "Ada pays Bayo for two bags of rice, and confirms with her PIN.",
+        "pcm": "Ada pay Bayo for two bags of rice, and confirm am with her PIN."
+      }
+    },
+    {
+      "film": "money-pay-in-the-chat",
+      "from": 6.4,
+      "to": 15.3,
+      "tag": "Episode 1 · Pay the people you owe",
+      "caption": "One typed sentence becomes a payment card.",
+      "narration": {
+        "en": "She types send 8k to Emeka in her own words, and Taskiem prepares a card to pay.",
+        "pcm": "She type send 8k to Emeka in her own words, and Taskiem prepare card to pay."
+      }
+    },
+    {
+      "film": "money-pay-the-riders",
+      "from": 33.6,
+      "to": 43.0,
+      "tag": "Episode 2 · Pay many, pay bills",
+      "caption": "Two riders are paid together, with her passkey.",
+      "narration": {
+        "en": "Paying a list of riders needs her passkey. Both are paid together.",
+        "pcm": "To pay list of riders need her passkey. Both don collect together."
+      }
+    },
+    {
+      "film": "money-pay-a-supplier-bill",
+      "from": 9.8,
+      "to": 19.8,
+      "tag": "Episode 2 · Pay many, pay bills",
+      "caption": "Bayo's bill is paid from the wallet.",
+      "narration": {
+        "en": "Bayo's bill is paid from the wallet: ₦97,500, with her PIN.",
+        "pcm": "Dem pay Bayo bill from the wallet: ₦97,500, with her PIN."
+      }
+    },
+    {
+      "film": "money-match-in-chat",
+      "from": 5.0,
+      "to": 14.4,
+      "tag": "Episode 3 · Money in, money out",
+      "caption": "A customer's payment is matched to its invoice.",
+      "narration": {
+        "en": "When a customer pays, Taskiem asks which invoice it is for, and one tap matches it.",
+        "pcm": "When customer pay, Taskiem go ask which invoice e be for, and one tap go match am."
+      }
+    },
+    {
+      "film": "money-take-money-out",
+      "from": 19.4,
+      "to": 28.7,
+      "tag": "Episode 3 · Money in, money out",
+      "caption": "Taking ₦50,000 out to her own bank.",
+      "narration": {
+        "en": "Withdrawing ₦50,000 to her own bank takes her PIN, then waits for an owner's OK.",
+        "pcm": "To withdraw ₦50,000 to her own bank need her PIN, then e go wait for owner OK."
+      }
+    },
+    {
+      "film": "money-week-and-a-leak",
+      "from": 3.6,
+      "to": 13.0,
+      "tag": "Episode 4 · Where the money went",
+      "caption": "Monday's money card: in, out, and leaks found.",
+      "narration": {
+        "en": "On Monday, one card shows money in, money out and leaks found.",
+        "pcm": "For Monday, one card go show money wey enter, wey comot and leaks wey dem find."
+      }
+    },
+    {
+      "film": "money-spend-and-check",
+      "from": 21.9,
+      "to": 31.5,
+      "tag": "Episode 4 · Where the money went",
+      "caption": "Where the month's money went, by label.",
+      "narration": {
+        "en": "Ask what she spent this month, and bars show where it went.",
+        "pcm": "Ask wetin she spend this month, and bars go show where e go."
+      }
+    },
+    {
+      "film": "money-see-what-is-low",
+      "from": 11.8,
+      "to": 21.0,
+      "tag": "Episode 5 · Count your stock",
+      "caption": "What is low becomes orders to its suppliers.",
+      "narration": {
+        "en": "What is low turns into orders, one to each supplier.",
+        "pcm": "Wetin dey low go turn to orders, one to each supplier."
+      }
+    },
+    {
+      "film": "money-goods-came-in",
+      "from": 14.8,
+      "to": 24.0,
+      "tag": "Episode 5 · Count your stock",
+      "caption": "Only 18 bags came, and she records it.",
+      "narration": {
+        "en": "When only 18 bags come, she records what came, and Bayo is told.",
+        "pcm": "When only 18 bags come, she record wetin come, and Bayo go know."
+      }
+    },
+    {
+      "film": "money-count-your-stock",
+      "from": 24.2,
+      "to": 33.4,
+      "tag": "Episode 5 · Count your stock",
+      "caption": "Counting the shelf shows what is missing.",
+      "narration": {
+        "en": "She counts the shelf: rice should be four bags, and three are missing.",
+        "pcm": "She count the shelf: rice suppose be four bags, and three miss."
+      }
+    }
+  ],
+  "bridge": {
+    "en": "It starts with paying the people she owes.",
+    "pcm": "Everything start with how she go pay who she owe."
+  },
+  "next": {
+    "number": 1,
+    "title": "Pay the people you owe",
+    "headline": "Pay the people you *owe*"
+  },
+  "flow": [
+    {
+      "id": "E0-C1",
+      "who": "Ada Obi",
+      "purpose": "cold open: a busy kitchen",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Stirs a big pot, checks her phone and a shelf of rice bags, and smiles as she gets on with the day",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "slow push-in, medium shot, warm light"
+    },
+    {
+      "id": "E0-C2",
+      "who": "Ada Obi",
+      "purpose": "closing: the kitchen at dusk",
+      "seconds": 5,
+      "goes": "closing, after the footage",
+      "action": "Wipes down the steel counter at the end of the week, checks her phone and smiles with quiet pride",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "slow pull-back, medium shot, evening lamp light"
+    }
+  ],
+  "narration": {}
+}

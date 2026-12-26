@@ -65,6 +65,10 @@ type bookingData struct {
 
 type serviceView struct {
 	ID, Name, Length, Price, Href string
+	// Small is its photo (shopping plan F17); Picked a service ticked
+	// for the visit.
+	Small  string
+	Picked bool
 }
 
 type dayLink struct {
@@ -121,12 +125,8 @@ func findService(items []storefront.Item, id string) (storefront.Item, storefron
 	return storefront.Item{}, storefront.Service{}, false
 }
 
-// payWords says how a booking is paid for.
-func payWords(act storefront.PublicAction, it storefront.Item) string {
-	price := int64(0)
-	if it.PriceKobo != nil {
-		price = *it.PriceKobo
-	}
+// payWords says how a booking is paid for, at price.
+func payWords(act storefront.PublicAction, price int64) string {
 	switch {
 	case act.Payment == "at_order" && price >= 100:
 		dep := storefront.ActionOptions{DepositPercent: act.DepositPercent}.Deposit(price)
@@ -263,7 +263,7 @@ func (s *Server) serveBooking(w http.ResponseWriter, r *http.Request, site Site,
 	a := sp.Availability.Effective(c.Hours)
 
 	var v url.Values
-	id, day := r.URL.Query().Get("service"), r.URL.Query().Get("day")
+	ids, day := visitIDs(r.URL.Query()["service"]), r.URL.Query().Get("day")
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, maxFormBody)
 		if err := r.ParseForm(); err != nil {
@@ -272,23 +272,29 @@ func (s *Server) serveBooking(w http.ResponseWriter, r *http.Request, site Site,
 			return
 		}
 		v = r.PostForm
-		id = v.Get("service")
+		ids = visitIDs(v["service"])
 		d.Name, d.Phone, d.Email = v.Get("name"), v.Get("phone"), v.Get("email")
 		if t, err := strconv.ParseInt(v.Get("start"), 10, 64); err == nil {
 			day = time.Unix(t, 0).In(storefront.Lagos).Format(time.DateOnly)
 		}
 	}
-	if len(items) == 1 && id == "" {
-		id = items[0].ID
+	if len(items) == 1 && len(ids) == 0 {
+		ids = []string{items[0].ID}
 	}
-	it, svc, found := findService(items, id)
-	if !found {
+	vis, found := visitOf(items, ids)
+	if !found || r.URL.Query().Get("change") == "1" {
 		if r.Method == http.MethodPost {
 			d.Error = "Please choose a service."
 		}
+		picked := map[string]bool{}
+		for _, id := range ids {
+			picked[id] = true
+		}
+		// One or more, each with its photo; several are one visit, back
+		// to back (shopping plan F17).
 		for _, x := range items {
 			d.Services = append(d.Services, serviceView{ID: x.ID, Name: x.Name, Length: length(x.DurationMinutes), Price: servicePrice(x),
-				Href: prefix + "/a/booking?service=" + url.QueryEscape(x.ID)})
+				Href: visitHref(prefix, x.ID, ""), Small: x.Photo.Near(320), Picked: picked[x.ID]})
 		}
 		if len(d.Services) == 0 {
 			d.NoTimes = msgNoServices
@@ -296,14 +302,13 @@ func (s *Server) serveBooking(w http.ResponseWriter, r *http.Request, site Site,
 		s.showBooking(w, r, http.StatusOK, d, "")
 		return
 	}
-	d.Service = &serviceView{ID: it.ID, Name: it.Name, Length: length(it.DurationMinutes), Price: servicePrice(it)}
+	svc := vis.Svc
+	d.Service = vis.view()
 	if len(items) > 1 {
-		d.Others = prefix + "/a/booking"
+		d.Others = visitHref(prefix, vis.Key, "") + "&change=1"
 	}
-	d.Pay = payWords(act, it)
-	link := func(day string) string {
-		return prefix + "/a/booking?service=" + url.QueryEscape(it.ID) + "&day=" + day
-	}
+	d.Pay = payWords(act, vis.PriceKobo)
+	link := func(day string) string { return visitHref(prefix, vis.Key, day) }
 	if err := s.picker(r.Context(), site.ID, &d, a, svc, day, nil, link); err != nil {
 		if !errors.Is(err, context.Canceled) {
 			s.Logger.Error("public host: busy", "storefront", site.ID, "err", err)
@@ -315,7 +320,7 @@ func (s *Server) serveBooking(w http.ResponseWriter, r *http.Request, site Site,
 		s.showBooking(w, r, http.StatusOK, d, "")
 		return
 	}
-	s.submitBooking(w, r, site, p, act, d, v, it, svc, a, embed)
+	s.submitBooking(w, r, site, p, act, d, v, vis, a, embed)
 }
 
 func (s *Server) showBooking(w http.ResponseWriter, r *http.Request, status int, d bookingData, token string) {
@@ -333,7 +338,8 @@ func (s *Server) showBooking(w http.ResponseWriter, r *http.Request, status int,
 }
 
 func (s *Server) submitBooking(w http.ResponseWriter, r *http.Request, site Site, p StorefrontPage, act storefront.PublicAction, d bookingData, v url.Values,
-	it storefront.Item, svc storefront.Service, a storefront.Availability, embed bool) {
+	vis visit, a storefront.Availability, embed bool) {
+	svc := vis.Svc
 	ip := formguard.HashIP(s.ipHashKey(), s.ClientIP(r), s.now())
 	if !s.Submissions.Allow(hex.EncodeToString(ip[:])) {
 		w.Header().Set("Retry-After", "60")
@@ -382,10 +388,10 @@ func (s *Server) submitBooking(w http.ResponseWriter, r *http.Request, site Site
 		s.showBooking(w, r, http.StatusUnprocessableEntity, d, v.Get(tokenField))
 		return
 	}
-	sub.Booking = &storefront.Booked{ServiceID: it.ID, ServiceName: it.Name, Start: start.UTC(), End: start.Add(svc.Duration).UTC(),
-		Until: start.Add(svc.Duration + svc.Buffer).UTC(), Capacity: svc.Capacity}
-	if it.PriceKobo != nil && *it.PriceKobo > 0 {
-		sub.TotalKobo = *it.PriceKobo
+	sub.Booking = vis.booked(start)
+	sub.Basket = vis.lines()
+	if vis.PriceKobo > 0 {
+		sub.TotalKobo = vis.PriceKobo
 		if act.DepositPercent > 0 && act.Payment != "none" {
 			sub.DepositKobo = storefront.ActionOptions{DepositPercent: act.DepositPercent}.Deposit(sub.TotalKobo)
 		}
@@ -409,9 +415,7 @@ func (s *Server) submitBooking(w http.ResponseWriter, r *http.Request, site Site
 		if embed {
 			prefix = "/embed"
 		}
-		link := func(day string) string {
-			return prefix + "/a/booking?service=" + url.QueryEscape(it.ID) + "&day=" + day
-		}
+		link := func(day string) string { return visitHref(prefix, vis.Key, day) }
 		if err := s.picker(r.Context(), site.ID, &d, a, svc, start.In(storefront.Lagos).Format(time.DateOnly), nil, link); err != nil {
 			s.Logger.Error("public host: busy", "storefront", site.ID, "err", err)
 		}

@@ -10,8 +10,8 @@ import { ErrorBox, Field, PageHeader, useAction } from "../ui";
 
 /** What a business says it does, in its own words (lib/areas.ts has the
  * parts each switches on). Workflows is its own choice above. */
-type BusinessKind = "shop" | "service" | "delivery" | "school";
-const BUSINESS_KINDS: { id: BusinessKind; label: string }[] = [
+export type BusinessKind = "shop" | "service" | "delivery" | "school";
+export const BUSINESS_KINDS: { id: BusinessKind; label: string }[] = [
   { id: "shop", label: "I sell things" },
   { id: "service", label: "I bill customers for a service" },
   { id: "delivery", label: "I deliver for businesses" },

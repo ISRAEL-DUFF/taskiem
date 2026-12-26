@@ -30,6 +30,7 @@ type CustomerInvoice struct {
 	TotalKobo int64
 	PaidKobo  int64
 	DueOn     *time.Time
+	DueTime   string
 }
 
 // CustomerPage is what a customer's page shows.
@@ -48,7 +49,7 @@ type Customers func(ctx context.Context, tokenHash []byte) (p CustomerPage, ok b
 func DBCustomers(pool *pgxpool.Pool) Customers {
 	return func(ctx context.Context, tokenHash []byte) (CustomerPage, bool, error) {
 		var p CustomerPage
-		rows, err := pool.Query(ctx, `SELECT tenant_id, number, status, lines, total_kobo, paid_kobo, due_on, taskiem_public_brand(tenant_id)->>'name'
+		rows, err := pool.Query(ctx, `SELECT tenant_id, number, status, lines, total_kobo, paid_kobo, due_on, COALESCE(to_char(due_time, 'HH24:MI'), ''), taskiem_public_brand(tenant_id)->>'name'
 			FROM taskiem_public_customer_link($1)`, tokenHash)
 		if err != nil {
 			return CustomerPage{}, false, err
@@ -58,7 +59,7 @@ func DBCustomers(pool *pgxpool.Pool) Customers {
 			var x CustomerInvoice
 			var lines []byte
 			var business *string
-			if err := rows.Scan(&p.Tenant, &x.Number, &x.Status, &lines, &x.TotalKobo, &x.PaidKobo, &x.DueOn, &business); err != nil {
+			if err := rows.Scan(&p.Tenant, &x.Number, &x.Status, &lines, &x.TotalKobo, &x.PaidKobo, &x.DueOn, &x.DueTime, &business); err != nil {
 				return CustomerPage{}, false, err
 			}
 			if err := json.Unmarshal(lines, &x.Lines); err != nil {
@@ -160,7 +161,7 @@ func (s *Server) serveCustomer(w http.ResponseWriter, r *http.Request, token, su
 		}
 		l := invoiceLine{Description: what, Amount: invoicing.Naira(left)}
 		if x.DueOn != nil {
-			l.Each = "due " + x.DueOn.Format("2 Jan 2006")
+			l.Each = "due " + dueBy(*x.DueOn, x.DueTime)
 		}
 		if x.PaidKobo > 0 {
 			l.Note = invoicing.Naira(x.PaidKobo) + " of " + invoicing.Naira(x.TotalKobo) + " paid."

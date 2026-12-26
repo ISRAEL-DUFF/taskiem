@@ -431,7 +431,7 @@ func (s *Service) overageLines(ctx context.Context, tx pgx.Tx, sub *Subscription
 		}
 		for m := from; m.Before(thisMonth); m = m.AddDate(0, 1, 0) {
 			// Building, repair and chat routing against ai_monthly_tokens;
-			// AI steps against their own allowance (decision 0074 D7).
+			// AI steps against their own allowance (decision 0078 D7).
 			var building, steps int64
 			if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(total_tokens) FILTER (WHERE kind NOT IN (`+runtime.AIStepKinds+`)), 0)::bigint,
 				COALESCE(sum(total_tokens) FILTER (WHERE kind IN (`+runtime.AIStepKinds+`)), 0)::bigint

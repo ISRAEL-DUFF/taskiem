@@ -137,6 +137,9 @@ type Posting struct {
 	// Yours: the caller asked for it, so they cannot decide it (set by the
 	// API for the inbox).
 	Yours bool `json:"yours,omitempty"`
+	// Approver is the one person who can decide it, by name, when only one
+	// can (set by the API for the inbox); "" otherwise.
+	Approver string `json:"approver,omitempty"`
 	// Created is true when PostPayment made this posting in the call that
 	// returned it, false for the same key answered again.
 	Created bool `json:"-"`
@@ -274,30 +277,8 @@ func (s *Schools) PostPayment(ctx context.Context, tenant uuid.UUID, in PostingI
 		if err != nil {
 			return err
 		}
-		pending = threshold != nil && in.AmountKobo >= *threshold
-		if threshold != nil && !pending {
-			// With the money a person entered that is the student's without
-			// a second person, within the window: what counts towards
-			// their invoices and what is their credit, so postings split
-			// under the threshold add up whether or not an invoice is
-			// open (docs/schools.md#the-second-person). One at a time per
-			// student, so two postings at once are weighed together.
-			if err := matching.LockStudentCash(ctx, tx, tenant, st.ID); err != nil {
-				return err
-			}
-			open, err := s.Invoices.OpenInvoicesOf(ctx, tx, tenant, "key:"+StudentKey(st.ID))
-			if err != nil {
-				return err
-			}
-			ids := make([]uuid.UUID, 0, len(open))
-			for _, x := range open {
-				ids = append(ids, x.ID)
-			}
-			prior, err := matching.EnteredUnapproved(ctx, tx, tenant, &st.ID, ids)
-			if err != nil {
-				return err
-			}
-			pending = prior+in.AmountKobo >= *threshold
+		if pending, err = s.cashWaits(ctx, tx, tenant, st.ID, in.AmountKobo, threshold, true); err != nil {
+			return err
 		}
 		status := StatePosted
 		if pending {
@@ -924,4 +905,52 @@ func (s *Schools) DecidedAfter(ctx context.Context, tenant uuid.UUID, d Decision
 func str(m map[string]any, k string) string {
 	v, _ := m[k].(string)
 	return v
+}
+
+// CashWaits reports whether a payment of amount a person enters for the
+// student would wait for a second person, as PostPayment weighs it: at or
+// over the school's cash threshold alone, or with the money a person
+// entered that is the student's without a second person within the
+// window (matching.EnteredUnapproved). What the chat says before it posts.
+func (s *Schools) CashWaits(ctx context.Context, tx pgx.Tx, tenant, student uuid.UUID, amount int64) (bool, error) {
+	threshold, err := CashThreshold(ctx, tx, tenant)
+	if err != nil {
+		return false, err
+	}
+	return s.cashWaits(ctx, tx, tenant, student, amount, threshold, false)
+}
+
+// cashWaits is CashWaits against threshold (nil: none); lock weighs the
+// student's money one posting at a time, until tx ends.
+func (s *Schools) cashWaits(ctx context.Context, tx pgx.Tx, tenant, student uuid.UUID, amount int64, threshold *int64, lock bool) (bool, error) {
+	if threshold == nil {
+		return false, nil
+	}
+	if amount >= *threshold {
+		return true, nil
+	}
+	// With the money a person entered that is the student's without a
+	// second person, within the window: what counts towards their
+	// invoices and what is their credit, so postings split under the
+	// threshold add up whether or not an invoice is open
+	// (docs/schools.md#the-second-person). One at a time per student, so
+	// two postings at once are weighed together.
+	if lock {
+		if err := matching.LockStudentCash(ctx, tx, tenant, student); err != nil {
+			return false, err
+		}
+	}
+	open, err := s.Invoices.OpenInvoicesOf(ctx, tx, tenant, "key:"+StudentKey(student))
+	if err != nil {
+		return false, err
+	}
+	ids := make([]uuid.UUID, 0, len(open))
+	for _, x := range open {
+		ids = append(ids, x.ID)
+	}
+	prior, err := matching.EnteredUnapproved(ctx, tx, tenant, &student, ids)
+	if err != nil {
+		return false, err
+	}
+	return prior+amount >= *threshold, nil
 }

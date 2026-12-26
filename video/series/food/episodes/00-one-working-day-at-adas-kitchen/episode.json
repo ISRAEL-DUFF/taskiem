@@ -1,0 +1,152 @@
+{
+  "number": 0,
+  "slug": "one-working-day-at-adas-kitchen",
+  "title": "One working day at Ada's Kitchen",
+  "headline": "One working day at *Ada's Kitchen*",
+  "sub": "Orders, riders, stock, money and deals, all run alongside her chats.",
+  "mood": "build",
+  "reel": [
+    {
+      "film": "food-open-your-shop",
+      "from": 23.8,
+      "to": 34.3,
+      "tag": "Episode 1 · Open your shop",
+      "caption": "Ada starts her business: a name, then I sell things.",
+      "narration": {
+        "en": "Ada starts her business with a name and what she sells.",
+        "pcm": "Ada start her business with name and wetin she dey sell."
+      }
+    },
+    {
+      "film": "food-put-goods-in",
+      "from": 27.5,
+      "to": 37.9,
+      "tag": "Episode 2 · Put your goods in",
+      "caption": "A party pack in sizes of 5, 10 and 20 plates.",
+      "narration": {
+        "en": "One party pack in three sizes, each with its own count.",
+        "pcm": "One party pack for three sizes, each get im own count."
+      }
+    },
+    {
+      "film": "food-customer-order",
+      "from": 0.0,
+      "to": 11.3,
+      "tag": "Episode 3 · Take orders",
+      "caption": "A WhatsApp order becomes an order card.",
+      "narration": {
+        "en": "When a customer orders on WhatsApp, Taskiem reads it into an order.",
+        "pcm": "When customer order for WhatsApp, Taskiem go read am into order."
+      }
+    },
+    {
+      "film": "food-match-payment",
+      "from": 0.0,
+      "to": 11.8,
+      "tag": "Episode 4 · Get paid",
+      "caption": "Money arrives, naming no invoice, and she matches it.",
+      "narration": {
+        "en": "When money arrives with no invoice named, she matches it in one tap.",
+        "pcm": "When money enter without invoice name, she go match am with one tap."
+      }
+    },
+    {
+      "film": "food-deliver",
+      "from": 16.8,
+      "to": 27.6,
+      "tag": "Episode 5 · Deliver",
+      "caption": "A rider takes it, and she follows it to the door.",
+      "narration": {
+        "en": "A rider takes the order, and she follows it to the door.",
+        "pcm": "Rider go carry the order, and she go follow am reach door."
+      }
+    },
+    {
+      "film": "food-tasks-and-handover",
+      "from": 37.7,
+      "to": 47.8,
+      "tag": "Episode 6 · Your team",
+      "caption": "Tunde hands the shift over, cash counted.",
+      "narration": {
+        "en": "Tunde hands the shift over, and the cash is counted.",
+        "pcm": "Tunde go hand the shift over, and dem go count the cash."
+      }
+    },
+    {
+      "film": "food-reorder",
+      "from": 0.0,
+      "to": 10.2,
+      "tag": "Episode 7 · Your suppliers",
+      "caption": "Rice running low? Reorder in a few taps.",
+      "narration": {
+        "en": "When the rice runs low, she reorders from Bayo in a few taps.",
+        "pcm": "When rice dey finish, she go reorder from Bayo with few taps."
+      }
+    },
+    {
+      "film": "food-a-deal",
+      "from": 15.7,
+      "to": 27.1,
+      "tag": "Episode 8 · Sell to businesses",
+      "caption": "A deal under her lowest price waits for her OK.",
+      "narration": {
+        "en": "Tunde cannot go under her lowest price, so the deal waits for Ada's OK.",
+        "pcm": "Tunde no fit go under her lowest price, so the deal go wait for Ada OK."
+      }
+    },
+    {
+      "film": "food-know-your-numbers",
+      "from": 0.0,
+      "to": 11.0,
+      "tag": "Episode 9 · Know your numbers",
+      "caption": "Her morning, in one card.",
+      "narration": {
+        "en": "Every morning, her numbers are waiting in one card.",
+        "pcm": "Every morning, her numbers dey wait for one card."
+      }
+    },
+    {
+      "film": "food-approve-a-payment",
+      "from": 8.4,
+      "to": 19.7,
+      "tag": "Episode 10 · Keep it safe",
+      "caption": "Nothing goes out without her OK.",
+      "narration": {
+        "en": "And nothing goes out without her OK.",
+        "pcm": "And nothing go out without her OK."
+      }
+    }
+  ],
+  "bridge": {
+    "en": "It starts with opening her shop.",
+    "pcm": "Everything start with how she go open her shop."
+  },
+  "next": {
+    "number": 1,
+    "title": "Open your shop",
+    "headline": "Open your *shop*"
+  },
+  "flow": [
+    {
+      "id": "E0-C1",
+      "who": "Ada Obi",
+      "purpose": "cold open: a busy kitchen at 7am",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Stirs a large pot of jollof with one hand while her phone buzzes again on the counter; she glances at it, laughs softly and shakes her head",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "slow push-in, medium shot, warm morning light"
+    },
+    {
+      "id": "E0-C2",
+      "who": "Ada Obi",
+      "purpose": "closing: the kitchen at dusk",
+      "seconds": 5,
+      "goes": "closing, after the footage, before the call to action",
+      "action": "Wipes down the steel counter at the end of the day, checks her phone, smiles with quiet pride and turns off a light",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer, evening lamp light",
+      "camera": "slow pull-back, medium shot"
+    }
+  ],
+  "narration": {}
+}

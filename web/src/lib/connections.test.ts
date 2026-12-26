@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuthField, ConnectorInfo } from "../api";
-import { connectorOf, eventsInWords, fieldsToComplete, keyProblem, linkResult, modesOf, needsConnection, pollNote, splitFields, withMoneyLogWebhooks } from "./connections";
+import { completeLabel, connectorOf, eventsInWords, fieldsToComplete, keyProblem, linkResult, modesOf, needsConnection, pollNote, splitFields, withMoneyLogWebhooks } from "./connections";
 import { connectionLabel, connectorID, pickable } from "../forms/ConnectionPicker";
 import { sheetIdOf } from "../forms/SheetChooser";
 
@@ -44,7 +44,24 @@ describe("fieldsToComplete", () => {
   it("lists the optional fields the token does not fill", () => {
     expect(fieldsToComplete(xenibase)?.map((f) => f.key)).toEqual(["secret_key", "api_url"]);
   });
-  it("is empty for a connector without OAuth, or none", () => {
+  it("asks for the webhook secret a service gives only after it has the address", () => {
+    const pos: ConnectorInfo = {
+      ...plain,
+      id: "moniepoint_pos",
+      auth: {
+        type: "api_key",
+        fields: [
+          { key: "client_id", label: "API client ID" },
+          { key: "webhook_secret", label: "Webhook secret", secret: true, required: false },
+          { key: "environment", label: "Environment", required: false },
+        ],
+      },
+    };
+    expect(fieldsToComplete(pos)?.map((f) => f.key)).toEqual(["webhook_secret"]);
+    expect(completeLabel(pos)).toBe("Set webhook secret");
+    expect(completeLabel(xenibase)).toBe("Add fields");
+  });
+  it("is empty for a connector that wants nothing more, or none", () => {
     expect(fieldsToComplete(plain)).toEqual([]);
     expect(fieldsToComplete(undefined)).toEqual([]);
   });

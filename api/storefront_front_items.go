@@ -95,7 +95,8 @@ func (s *Server) listFrontItems(w http.ResponseWriter, r *http.Request) {
 		"table_id": t.ID,
 		"items":    items,
 		"takes": map[string]bool{"price": m.Price != "", "description": m.Description != "", "category": m.Category != "",
-			"available": m.Available != "", "photo": m.Photo != ""},
+			"available": m.Available != "", "photo": m.Photo != "", "comes_to_you": m.ComesToYou != "", "travels_to": m.TravelsTo != "",
+			"options": m.Options != ""},
 	})
 }
 
@@ -106,6 +107,13 @@ type frontItemReq struct {
 	Description *string  `json:"description"`
 	Category    *string  `json:"category"`
 	Available   *bool    `json:"available"`
+	// A service's: whether the business comes to the customer, and the
+	// areas it travels to (taskiem-for-everyone §10.1).
+	ComesToYou *bool     `json:"comes_to_you"`
+	TravelsTo  *[]string `json:"travels_to"`
+	// Options are its groups of choices (a size, extras that take several
+	// or none; shopping plan P7), each choice's price in kobo.
+	Options *[]storefront.ItemOption `json:"options"`
 }
 
 // row maps the request to the list's columns, checked by the table's own.
@@ -156,6 +164,38 @@ func (q frontItemReq) row(lc storefront.ListConfig, t datatables.Table, create b
 	} else if create && m.Available != "" {
 		row[m.Available] = true
 	}
+	if q.ComesToYou != nil {
+		if m.ComesToYou == "" {
+			return nil, fmt.Errorf("%w: this list has no comes to you", errBadRequest)
+		}
+		row[m.ComesToYou] = *q.ComesToYou
+	}
+	if q.TravelsTo != nil {
+		if m.TravelsTo == "" {
+			return nil, fmt.Errorf("%w: this list has no areas travelled to", errBadRequest)
+		}
+		if len(*q.TravelsTo) > storefront.MaxTravelAreas {
+			return nil, fmt.Errorf("%w: a service travels to up to %d areas", errBadRequest, storefront.MaxTravelAreas)
+		}
+		for _, a := range *q.TravelsTo {
+			if utf8.RuneCountInString(strings.TrimSpace(a)) > 80 || strings.ContainsAny(a, ",;\n") {
+				return nil, fmt.Errorf("%w: an area is up to 80 characters, with no commas", errBadRequest)
+			}
+		}
+		row[m.TravelsTo] = strings.Join(storefront.TravelAreas(strings.Join(*q.TravelsTo, "\n")), ", ")
+	}
+	if q.Options != nil {
+		if m.Options == "" {
+			return nil, fmt.Errorf("%w: this list has no options", errBadRequest)
+		}
+		cell, err := storefront.OptionsCell(*q.Options)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s", errBadRequest, strings.TrimPrefix(err.Error(), "storefront: invalid: "))
+		}
+		if row[m.Options], err = optionsValue(t, m.Options, cell); err != nil {
+			return nil, err
+		}
+	}
 	// A Hire item's count starts at one; the owner changes it in the list.
 	if create && m.Capacity != "" {
 		row[m.Capacity] = 1
@@ -165,6 +205,19 @@ func (q frontItemReq) row(lc storefront.ListConfig, t datatables.Table, create b
 		return nil, fmt.Errorf("%w: %s", errBadRequest, strings.TrimPrefix(err.Error(), "invalid: "))
 	}
 	return checked, nil
+}
+
+// optionsValue is an options cell as its column takes it: the groups as
+// they are for a json column, as JSON text for a text one (the shop reads
+// both, storefront.ParseOptions).
+func optionsValue(t datatables.Table, col string, cell []any) (any, error) {
+	for _, c := range t.Columns {
+		if c.Name == col && c.Type == "text" {
+			b, err := json.Marshal(cell)
+			return string(b), err
+		}
+	}
+	return cell, nil
 }
 
 // addFrontItem answers POST /v1/storefront/fronts/{id}/items.

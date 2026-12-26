@@ -116,13 +116,25 @@ test("an owner makes a workflow a tool, uses it from chat, and makes it ask firs
   const second = page.getByTestId("use-from-chat");
   await second.getByRole("switch", { name: "Use it from chat" }).check();
   await second.getByLabel("The word to call it by").fill("petty-cash-note");
+  // The version the refused publish saved is read back late, after the
+  // next words are typed: what was typed stays (it once put the saved
+  // draft back over them).
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(`**/v1/workflows/${other}/versions/2`, async (r) => {
+    await held;
+    await r.continue();
+  });
   await page.getByRole("button", { name: "Publish" }).click();
   // What it is for is needed: said by the field's name, not the shape's.
   await expect(second.getByTestId("tool-problems")).toContainText("Say in a line what it is for");
-  // The draft it saved is open again before it is changed.
+  // The draft it saved is open before it is changed.
   await expect(page.getByRole("combobox", { name: "Version" })).toHaveValue("2");
   await expect(second.getByLabel("What it is for")).toHaveValue("");
   await second.getByLabel("What it is for").fill("Another note");
+  release();
+  await page.waitForResponse(`**/v1/workflows/${other}/versions/2`);
+  await expect(second.getByLabel("What it is for")).toHaveValue("Another note");
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(second.getByTestId("tool-problems")).toContainText("/petty-cash-note is already used by “Petty cash note”. Choose another word.");
 });

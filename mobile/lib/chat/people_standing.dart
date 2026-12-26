@@ -159,7 +159,9 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
               children: [
                 TkEyebrow('How you message people', color: s.state == 'ok' ? look.limeInk : look.redInk),
                 const SizedBox(height: 6),
-                Semantics(header: true, child: Text(standingTitle(s.state), style: tkDisplay(size: 22, letterSpacing: -0.5, color: s.state == 'ok' ? t.text : look.redInk))),
+                // The headline in the page's colour; red only on the state over it
+                // (the review, 22 December 2026).
+                Semantics(header: true, child: Text(standingTitle(s.state), style: tkDisplay(size: 20, letterSpacing: -0.4, color: t.text))),
                 const SizedBox(height: 6),
                 Text(s.words, style: tkText(size: 14, lineHeight: 1.45, color: t.text)),
               ],
@@ -175,12 +177,15 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
                   key: ValueKey('standing ${a.id}'),
                   title: actionName(a.action),
                   sub: '${_when(a.at, now)} · ${a.reason}',
+                  subLines: 2,
                   icon: 'b-shield',
                   square: a.inForce ? look.red : look.teal,
                   status: a.inForce ? 'In force' : 'Lifted',
                   statusTone: a.inForce ? CardTone.danger : CardTone.plain,
                   semanticsLabel: '${actionName(a.action)}, ${_when(a.at, now)}, ${a.inForce ? 'in force' : 'lifted'}${a.canAppeal ? '. Open it to appeal' : ''}',
                   onTap: () => _decision(a),
+                  // Appeal where it can be, in words under its decision.
+                  foot: a.canAppeal ? TkTextButton(label: 'Appeal', semantics: 'Appeal the ${actionName(a.action).toLowerCase()}', onTap: () => unawaited(_appeal(a))) : null,
                 ),
             ],
           ),
@@ -192,7 +197,7 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
             children: [
               TkListRow(
                 title: 'Requests from the authorities',
-                sub: 'How many Taskiem received, published every half-year',
+                sub: 'Counts, published every half-year',
                 icon: 'info',
                 square: look.blue,
                 onTap: () => openTransparency(context),

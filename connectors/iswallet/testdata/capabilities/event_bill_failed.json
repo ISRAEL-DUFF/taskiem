@@ -1,0 +1,19 @@
+{
+  "trigger": "bill_payment_event",
+  "body": {
+    "id": "evt_bill_2",
+    "event_type": "wallet.bill.failed",
+    "wallet_id": "6f1e",
+    "data": {
+      "bill_payment_id": "bp_2",
+      "wallet_id": "6f1e",
+      "failure_type": "FULFILLMENT_TIMEOUT",
+      "reason": "pending for more than 30 minutes; refunded"
+    }
+  },
+  "event": "bill_payment.failed",
+  "expect": {
+    "payout_id": "bp_2",
+    "reason": "pending for more than 30 minutes; refunded"
+  }
+}

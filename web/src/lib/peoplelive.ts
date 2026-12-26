@@ -4,6 +4,7 @@
 // the person's own people chats, the starred list, and sending a place.
 // Pure helpers, tested on their own; the pages use them.
 
+import { keepWalletPay } from "./walletPay";
 import { mergePeople, type ChatListItem, type PeopleChat, type PeopleMessage } from "./people";
 import type { LiveGroup, LiveGroupInvite, LiveGroupMessage, LiveGroupReceipts } from "./groups";
 import type { LiveBasket } from "./baskets";
@@ -68,7 +69,8 @@ export function threadWithLive(cur: PeopleMessage[] | undefined, chat: string, e
     const twin = cur.find((x) => x.local && !x.attachment && x.body === m.body && m.kind === "text");
     if (twin) kept = cur.filter((x) => x !== twin);
   }
-  return mergePeople(kept, [m]);
+  // A share's Pay from my wallet is not said live: the last known is kept.
+  return mergePeople(kept, [keepWalletPay(cur.find((x) => x.id === m.id), m)]);
 }
 
 /** An open chat's messages after a `gone` event: the message deleted for

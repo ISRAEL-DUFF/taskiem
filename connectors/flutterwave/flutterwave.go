@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -61,6 +62,8 @@ func New(o Options) *connector.Connector {
 		"create_dynamic_account":    connector.ActionFunc(c.createDynamicAccount),
 		"create_static_account":     connector.ActionFunc(c.createStaticAccount),
 		"list_transactions":         connector.ActionFunc(c.listTransactions),
+		"list_settlements":          connector.ActionFunc(c.listSettlements),
+		"get_settlement":            connector.ActionFunc(c.getSettlement),
 	}}
 }
 
@@ -538,6 +541,110 @@ func (c *client) listTransactions(ctx context.Context, req connector.Request) (c
 		}
 	}
 	return connector.Response{Output: map[string]any{"transactions": list, "truncated": truncated}}, nil
+}
+
+// settlement is one payout as GET /settlements and /settlements/{id} give
+// it (Flutterwave's own flutterwave-node-v3 1.4.1, documentation/settlements.md).
+type settlement struct {
+	ID           json.RawMessage `json:"id"`
+	Status       string          `json:"status"`
+	Currency     string          `json:"currency"`
+	GrossAmount  any             `json:"gross_amount"`
+	AppFee       any             `json:"app_fee"`
+	NetAmount    any             `json:"net_amount"`
+	DueDate      string          `json:"due_date"`
+	Destination  string          `json:"destination"`
+	Count        int             `json:"transaction_count"`
+	Transactions []struct {
+		ID              json.RawMessage `json:"id"`
+		TxRef           string          `json:"tx_ref"`
+		ChargedAmount   any             `json:"charged_amount"`
+		AppFee          any             `json:"app_fee"`
+		Currency        string          `json:"currency"`
+		TransactionDate string          `json:"transaction_date"`
+	} `json:"transactions"`
+}
+
+// listSettlements lists what Flutterwave paid, or is about to pay, to the
+// business between two days, page by page until a page brings nothing new.
+func (c *client) listSettlements(ctx context.Context, req connector.Request) (connector.Response, error) {
+	q := url.Values{}
+	for _, k := range []string{"from", "to"} {
+		v := str(req.Input, k)
+		if v == "" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			return connector.Response{}, fmt.Errorf("flutterwave: %s must be a time (RFC 3339): %w", k, effects.ErrFatal)
+		}
+		q.Set(k, t.UTC().Format(time.DateOnly))
+	}
+	if q.Get("from") == "" {
+		return connector.Response{}, fmt.Errorf("flutterwave: list_settlements needs from: %w", effects.ErrFatal)
+	}
+	list, seen := []any{}, map[string]bool{}
+	for page := 1; page <= maxTransactionPages; page++ {
+		q.Set("page", strconv.Itoa(page))
+		var items []settlement
+		if err := c.do(ctx, req, http.MethodGet, "/settlements?"+q.Encode(), nil, &items); err != nil {
+			return connector.Response{}, err
+		}
+		added := false
+		for _, it := range items {
+			id := strings.Trim(string(it.ID), `"`)
+			if seen[id] {
+				continue
+			}
+			seen[id], added = true, true
+			cur := it.Currency
+			if cur == "" {
+				cur = "NGN"
+			}
+			var rd money.Reader
+			out := map[string]any{"id": id, "status": it.Status, "currency": cur, "destination": it.Destination, "due_date": it.DueDate,
+				"net_amount": rd.Floor(it.NetAmount, scaleOf(cur)), "gross_amount": rd.Floor(it.GrossAmount, scaleOf(cur)), "app_fee": rd.Ceil(it.AppFee, scaleOf(cur))}
+			if rd.Err != nil {
+				return connector.Response{}, fmt.Errorf("flutterwave: settlement %s: unreadable amount: %w", id, rd.Err)
+			}
+			list = append(list, out)
+		}
+		if !added {
+			return connector.Response{Output: map[string]any{"settlements": list, "truncated": false}}, nil
+		}
+	}
+	return connector.Response{Output: map[string]any{"settlements": list, "truncated": true}}, nil
+}
+
+// settlementID is a settlement's id: a number.
+var settlementID = regexp.MustCompile(`^[0-9]{1,20}$`)
+
+// getSettlement gives the payments one settlement is made of; truncated
+// says Flutterwave counts more than it listed.
+func (c *client) getSettlement(ctx context.Context, req connector.Request) (connector.Response, error) {
+	id := str(req.Input, "id")
+	if !settlementID.MatchString(id) {
+		return connector.Response{}, fmt.Errorf("flutterwave: a settlement's id is a number: %w", effects.ErrFatal)
+	}
+	var s settlement
+	if err := c.do(ctx, req, http.MethodGet, "/settlements/"+id, nil, &s); err != nil {
+		return connector.Response{}, err
+	}
+	list := []any{}
+	for _, t := range s.Transactions {
+		cur := t.Currency
+		if cur == "" {
+			cur = "NGN"
+		}
+		var rd money.Reader
+		out := map[string]any{"id": strings.Trim(string(t.ID), `"`), "tx_ref": t.TxRef, "currency": cur, "date": t.TransactionDate,
+			"charged_amount": rd.Floor(t.ChargedAmount, scaleOf(cur)), "app_fee": rd.Ceil(t.AppFee, scaleOf(cur))}
+		if rd.Err != nil {
+			return connector.Response{}, fmt.Errorf("flutterwave: settlement %s: unreadable amount: %w", id, rd.Err)
+		}
+		list = append(list, out)
+	}
+	return connector.Response{Output: map[string]any{"transactions": list, "truncated": s.Count > len(list)}}, nil
 }
 
 // A dynamic account takes payments for 60 seconds to about two months

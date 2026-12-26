@@ -290,7 +290,7 @@ const (
 	// DefaultReplyModel is offered to ai steps alongside the default
 	// when TASKIEM_AI_STEP_MODELS is unset and the provider is Anthropic:
 	// a small, fast model for a customer's reply, where the building
-	// model is slow and costly (decision 0074 V4, A6).
+	// model is slow and costly (decision 0078 V4, A6).
 	DefaultReplyModel = "claude-haiku-5-5"
 	DefaultEffort     = "high"
 	DefaultMaxTokens  = 32000

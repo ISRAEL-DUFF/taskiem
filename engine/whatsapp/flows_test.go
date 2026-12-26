@@ -12,6 +12,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -215,7 +216,7 @@ func TestFlowTokens(t *testing.T) {
 }
 
 func TestFlowJSONDocumented(t *testing.T) {
-	for name, gen := range map[string][]byte{FlowInputs: InputsFlowJSON(), FlowPin: PinFlowJSON(), FlowConnect: ConnectFlowJSON()} {
+	for name, gen := range map[string][]byte{FlowInputs: InputsFlowJSON(), FlowPin: PinFlowJSON(), FlowConnect: ConnectFlowJSON(), FlowPayrollAdd: PayrollAddFlowJSON()} {
 		var v struct {
 			Version string         `json:"version"`
 			Routing map[string]any `json:"routing_model"`
@@ -231,12 +232,20 @@ func TestFlowJSONDocumented(t *testing.T) {
 		if err := json.Unmarshal(gen, &v); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if v.Version != FlowJSONVersion || v.DataAPI != "3.0" || len(v.Screens) != 1 || !v.Screens[0].Terminal || len(v.Screens[0].Layout.Children) > 50 {
+		if v.Version != FlowJSONVersion || v.DataAPI != "3.0" || len(v.Screens) == 0 || !v.Screens[len(v.Screens)-1].Terminal || len(v.Routing) != len(v.Screens) {
 			t.Errorf("%s: %+v", name, v)
 		}
-		last := v.Screens[0].Layout.Children[len(v.Screens[0].Layout.Children)-1]
-		if last["type"] != "Footer" || last["on-click-action"].(map[string]any)["name"] != "data_exchange" {
-			t.Errorf("%s: footer %v", name, last)
+		for i, sc := range v.Screens {
+			if len(sc.Layout.Children) > 50 || sc.Terminal != (i == len(v.Screens)-1) {
+				t.Errorf("%s: screen %s", name, sc.ID)
+			}
+			if _, ok := v.Routing[sc.ID]; !ok {
+				t.Errorf("%s: %s not routed", name, sc.ID)
+			}
+			last := sc.Layout.Children[len(sc.Layout.Children)-1]
+			if last["type"] != "Footer" || last["on-click-action"].(map[string]any)["name"] != "data_exchange" {
+				t.Errorf("%s: footer %v", name, last)
+			}
 		}
 		path := filepath.Join("..", "..", "docs", "whatsapp-flows", name+".json")
 		if *update {
@@ -248,5 +257,35 @@ func TestFlowJSONDocumented(t *testing.T) {
 		if err != nil || !bytes.Equal(doc, gen) {
 			t.Errorf("%s differs from the generated Flow JSON: go test ./engine/whatsapp -run TestFlowJSONDocumented -update", path)
 		}
+	}
+}
+
+// The Add someone form's screens: filled in, read back, the banks capped
+// at what a list takes, a DatePicker's older answer read as a day.
+func TestPayrollAddForms(t *testing.T) {
+	d := AddPersonForm("Add Musa Bello to payroll", AddPerson{First: "Musa", Last: "Bello", Pensionable: true}, "")
+	if d["first"] != "Musa" || d["pensionable"] != true || d["has_error"] != false {
+		t.Fatalf("person: %v", d)
+	}
+	got := AddPersonValues(map[string]any{"first": " Musa ", "last": "Bello", "gross": 300000.0, "start": "1764547200000", "pensionable": false})
+	if got.First != "Musa" || got.Gross != "300000" || got.Start != "2025-12-01" || got.Pensionable {
+		t.Fatalf("read: %+v", got)
+	}
+	if AddPersonValues(map[string]any{"start": "2026-12-01"}).Start != "2026-12-01" {
+		t.Fatal("a date")
+	}
+	many := make([]FlowOption, 250)
+	for i := range many {
+		many[i] = FlowOption{ID: strconv.Itoa(i), Title: "Bank"}
+	}
+	b := AddBankForm("t", "who", many, "", "Choose the bank.")
+	if len(b["banks"].([]FlowOption)) != maxFlowOptions || b["bank"] != "0" || b["has_error"] != true {
+		t.Fatalf("bank: %v", b["bank"])
+	}
+	if code, acct := AddBankValues(map[string]any{"bank": "044", "account": 123.0}); code != "044" || acct != "123" {
+		t.Fatalf("bank values: %s %s", code, acct)
+	}
+	if c := AddConfirmForm("t", "MUSA BELLO", "line", ""); c["account_name"] != "MUSA BELLO" {
+		t.Fatalf("confirm: %v", c)
 	}
 }

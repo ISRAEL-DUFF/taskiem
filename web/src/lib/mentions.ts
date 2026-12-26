@@ -19,6 +19,11 @@ export interface Suggestion {
     | "purchase"
     | "customer"
     | "saved"
+    /** What "/smarto" offers (saved-smart-objects §16, lib/smarto.ts): a
+     * Smarto, all of them, New Smarto. Picked, its `body` is said. */
+    | "smarto"
+    | "smarto-list"
+    | "smarto-new"
     /** Save "mum"…: a name nothing has yet, to save as (saved objects S1). */
     | "save-new";
   /** The link (a business) or the seller's item id. */
@@ -46,6 +51,13 @@ export interface Suggestion {
   savedSensitive?: boolean;
   /** A saved file's name and type: picked, it is attached as itself. */
   savedFile?: { name: string; type: string };
+  /** A Smarto's parts (saved-smart-objects §12): each to pick directly,
+   * written as the Smarto's name and the part's label. */
+  parts?: Suggestion[];
+  /** What a pick writes after the "@" in place of its name: a part picked
+   * under its Smarto as "adeyemi opay", the Smarto's name with the part's
+   * label said after it, which the server reads as that part. */
+  said?: string;
 }
 
 /** A mention as a message stores it. */
@@ -92,6 +104,8 @@ export interface MentionQuery {
   /** "/": what is being picked; none for "/mum", which looks for a saved
    * thing by its name (saved objects §15 1). */
   kind?: RefKind;
+  /** "/smarto" and what follows it, as the whole message (Taskiem's chat). */
+  smarto?: boolean;
 }
 
 const REF_STATUS: Record<string, string> = {
@@ -152,6 +166,20 @@ export function mentionQuery(text: string, caret: number): MentionQuery | null {
   }
   return null;
 }
+
+/** The words after a name picked before ("@ade for groceries" once ade was
+ * picked): the message going on, not a search. The name itself changed
+ * ("@ad") is one again. */
+export function alreadyPicked(q: MentionQuery, names: Iterable<string>): boolean {
+  if (q.mark === "/") return false;
+  const said = q.query.toLowerCase();
+  return [...names].some((n) => said.startsWith(`${n.toLowerCase()} `));
+}
+
+/** Two words or more after "@" that nothing offered has (the Taskiem row,
+ * always offered, aside): the message ran on past a name typed by hand. */
+export const ranPast = (q: MentionQuery, groups: SuggestionGroup[]): boolean =>
+  q.mark === "@" && /\S\s+\S/.test(q.query) && groups.every((g) => g.items.every((s) => s.kind === "taskiem"));
 
 /** Whether a word of the text starts with q. */
 const wordStarts = (text: string, q: string) =>
@@ -258,14 +286,14 @@ export function insertWords(
 }
 
 /** The mentions still named in the text (a name typed over is gone). */
-export function stillNamed<T extends { kind: string; name: string }>(
+export function stillNamed<T extends { kind: string; name: string; said?: string }>(
   text: string,
   picked: T[],
 ): T[] {
   const lower = text.toLowerCase();
   const out: T[] = [];
   for (const p of picked) {
-    const name = p.name.toLowerCase();
+    const name = (p.said ?? p.name).toLowerCase();
     // An item may be written "#Rice" or, from the picker, "@Rice".
     const named =
       lower.includes("@" + name) ||

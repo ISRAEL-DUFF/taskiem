@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   chipOrder,
+  inChosen,
   forgetViewed,
   popularLine,
   recentlyViewed,
@@ -63,6 +64,14 @@ describe("explore", () => {
   it("puts the categories with businesses first, in the list's order", () => {
     const c = (key: string, n: number) => ({ key, name: key, n });
     expect(chipOrder([c("a", 0), c("b", 2), c("c", 0), c("d", 1)]).map((x) => x.key)).toEqual(["b", "d", "a", "c"]);
+  });
+
+  it("keeps a search's cards in any of the categories chosen, all of them with none chosen", () => {
+    const card = (business: string, categories?: string[]) => ({ business, name: business, logo: false, photos: 0, state: "none", v: "1", categories }) as ExploreCard;
+    const cards = [card("a", ["food"]), card("b", ["building", "farm"]), card("c")];
+    expect(inChosen(cards, []).map((c) => c.business)).toEqual(["a", "b", "c"]);
+    expect(inChosen(cards, ["farm", "food"]).map((c) => c.business)).toEqual(["a", "b"]);
+    expect(inChosen(cards, ["fashion"])).toEqual([]);
   });
 
   it("keeps the last ten viewed, newest first, for the business signed in only", () => {

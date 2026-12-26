@@ -119,6 +119,30 @@ func TestMentionsOrderFromTwo(t *testing.T) {
 		t.Fatalf("delivered to a saved place: %q", r)
 	}
 	w.say(t, buyerOn, "no")
+	// A person's address is where an order goes too
+	// (docs/spec/saved-smart-objects.md §6.1); a place saved under his
+	// name is offered to be grouped with him (a Smarto).
+	buyer.must(201, "POST", "/v1/saved", map[string]any{"name": "adeyemi", "title": "Adeyemi", "kind": "person",
+		"details": map[string]any{"phone": "08031234567", "address": "12 Allen Avenue, Ikeja"}})
+	if e := buyer.must(409, "POST", "/v1/saved", map[string]any{"kind": "place", "name": "adeyemi", "title": "Adeyemi's shop",
+		"details": map[string]any{"line": "3 Market Road", "area": "Oshodi"}}); e["group_offer"] == nil {
+		t.Fatalf("no offer: %v", e)
+	}
+	if r := w.say(t, buyerOn, "Buy 2 bags of cement from @Dangote Stores, deliver to @adeyemi"); !strings.Contains(r, "12 Allen Avenue, Ikeja") {
+		t.Fatalf("delivered to his own address: %q", r)
+	}
+	w.say(t, buyerOn, "no")
+	buyer.must(201, "POST", "/v1/saved/group", map[string]any{"name": "adeyemi", "saved": map[string]any{"kind": "place", "title": "Adeyemi's shop",
+		"details": map[string]any{"line": "3 Market Road", "area": "Oshodi"}}})
+	// Two addresses, none said: asked which (never the main one taken in
+	// silence, the founder, 21 December 2026); answered, his shop.
+	if r := w.say(t, buyerOn, "Buy 2 bags of cement from @Dangote Stores, deliver to @adeyemi"); !strings.Contains(r, "Which address for @adeyemi?") {
+		t.Fatalf("asked which: %q", r)
+	}
+	if r := w.say(t, buyerOn, "2"); !strings.Contains(r, "3 Market Road, Oshodi") {
+		t.Fatalf("delivered to his shop: %q", r)
+	}
+	w.say(t, buyerOn, "no")
 	if r := w.say(t, buyerOn, "Buy 10 bags of cement for @warehouse from @Dangote Stores"); !strings.Contains(r, "end the order with \"deliver to @warehouse\"") {
 		t.Errorf("in the middle: %q", r)
 	}

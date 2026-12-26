@@ -268,6 +268,20 @@ func TestStaffClock(t *testing.T) {
 	// Left open: in after the shift, closed by Taskiem after 16 hours.
 	clock(0, 17, 0)
 	w.say(t, cashNumber, "in")
+	// Past midnight the shift is still on: the new day's list has it, open,
+	// since it overlaps the day (once it listed only shifts begun that day,
+	// and someone in since the evening dropped out of "In now" at 00:00).
+	clock(1, 0, 30)
+	night := owner.must(200, "GET", "/v1/staff/clock", nil)
+	open := 0
+	for _, x := range night["shifts"].([]any) {
+		if x.(map[string]any)["out_at"] == nil {
+			open++
+		}
+	}
+	if open != 1 || len(night["in"].([]any)) != 1 {
+		t.Fatalf("an evening shift past midnight: %v", night)
+	}
 	clock(1, 8, 59)
 	if err := w.srv.StaffTick(ctx); err != nil {
 		t.Fatal(err)

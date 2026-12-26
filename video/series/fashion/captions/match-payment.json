@@ -1,0 +1,19 @@
+[
+ {
+  "t": 0.0,
+  "text": "Nneka's transfer arrives, naming no invoice. A card shows in the chat.",
+  "who": "Zainab · Zuri Atelier"
+ },
+ {
+  "t": 3.6,
+  "text": "The card lists likely invoices. Tap Match on Nneka's INV-0008."
+ },
+ {
+  "t": 8.4,
+  "text": "Matched. The chat says INV-0008 is now paid."
+ },
+ {
+  "t": 11.2,
+  "text": "Open the chat's tools, then Invoices: INV-0008 shows Paid."
+ }
+]

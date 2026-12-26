@@ -305,6 +305,62 @@ func keyboard(rows [][]InlineButton) (map[string]any, error) {
 	return map[string]any{"inline_keyboard": kb}, nil
 }
 
+// EditMessageText changes a sent message's words in place (editMessageText),
+// its *bold* as entities as in SendMessage, with rows as its inline keyboard
+// (none: the keyboard is taken away). Words already as given are fine.
+func (c *Client) EditMessageText(ctx context.Context, chatID, messageID int64, text string, rows [][]InlineButton) error {
+	if strings.TrimSpace(text) == "" {
+		return errors.New("telegram: editMessageText: empty text")
+	}
+	plain, ents := Bold(text)
+	body := map[string]any{"chat_id": chatID, "message_id": messageID, "text": clip(plain, 4096), "link_preview_options": map[string]any{"is_disabled": true}}
+	if ents = clipEntities(ents, 4095); len(ents) > 0 {
+		body["entities"] = ents
+	}
+	if err := withKeyboard(body, rows); err != nil {
+		return fmt.Errorf("telegram: editMessageText: %w", err)
+	}
+	return notModified(c.call(ctx, "editMessageText", body, nil))
+}
+
+// EditMessageCaption changes a sent photo's caption in place
+// (editMessageCaption), with rows as in EditMessageText.
+func (c *Client) EditMessageCaption(ctx context.Context, chatID, messageID int64, caption string, rows [][]InlineButton) error {
+	plain, ents := Bold(caption)
+	body := map[string]any{"chat_id": chatID, "message_id": messageID, "caption": clip(plain, 1024)}
+	if ents = clipEntities(ents, 1023); len(ents) > 0 {
+		body["caption_entities"] = ents
+	}
+	if err := withKeyboard(body, rows); err != nil {
+		return fmt.Errorf("telegram: editMessageCaption: %w", err)
+	}
+	return notModified(c.call(ctx, "editMessageCaption", body, nil))
+}
+
+// withKeyboard sets an edit's inline keyboard to rows, when there are any
+// (an edit without one takes the keyboard away).
+func withKeyboard(body map[string]any, rows [][]InlineButton) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	kb, err := keyboard(rows)
+	if err != nil {
+		return err
+	}
+	body["reply_markup"] = kb
+	return nil
+}
+
+// notModified is nil for Telegram's "message is not modified" (the words
+// were already so), else err.
+func notModified(err error) error {
+	var ae *APIError
+	if errors.As(err, &ae) && ae.Status == http.StatusBadRequest && strings.Contains(ae.Description, "message is not modified") {
+		return nil
+	}
+	return err
+}
+
 // RemoveKeyboard takes the inline keyboard off a sent message, so a
 // decision cannot be tapped twice. A message already without one is fine.
 func (c *Client) RemoveKeyboard(ctx context.Context, chatID, messageID int64) error {

@@ -9,6 +9,15 @@ import {
 import { ErrorBox, Items, PageHeader, Row, useAction, useLoad } from "../ui";
 import { onPrefs, readPrefs, writePrefs, playPing } from "../lib/chatNotify";
 import { ChatPush } from "./ChatPush";
+import { useAuth } from "../auth";
+import { areaOn } from "../lib/areas";
+import {
+  NOTICE_MODES,
+  noticeMode,
+  noticeTitle,
+  ORDER_NOTICES_PATH,
+  type NoticeMode,
+} from "../lib/orderDay";
 
 /**
  * How a person hears beyond the app (no-technical-steps N12). The bell
@@ -89,7 +98,85 @@ function ChatOnThisComputer() {
   );
 }
 
+/**
+ * Order notifications (busy-day phase 4): how this person hears of the
+ * business's orders on the chat apps and the phone. Just for them; what
+ * only they can answer goes at once whatever they choose.
+ */
+function OrderNotifications() {
+  const view = useLoad(
+    () =>
+      get<{ mode: string }>(ORDER_NOTICES_PATH).then((r) => noticeMode(r.mode)),
+    [],
+  );
+  const [mode, setMode] = useState<NoticeMode>();
+  useEffect(() => {
+    if (view.data) setMode(view.data);
+  }, [view.data]);
+  const act = useAction();
+  const choose = (next: NoticeMode) => {
+    const was = mode;
+    setMode(next);
+    void act
+      .run(
+        () => put(ORDER_NOTICES_PATH, { mode: next }),
+        `Order notifications: ${noticeTitle(next)}`,
+      )
+      .then((ok) => {
+        if (!ok) setMode(was);
+      });
+  };
+  return (
+    <section aria-labelledby="order-notices-h" data-testid="order-notices">
+      <h2 id="order-notices-h">Order notifications</h2>
+      <ErrorBox error={view.error ?? act.error} />
+      <Items label="Order notifications">
+        <Row
+          icon="orders"
+          title="Just for you"
+          sub={
+            <span className="sub">
+              How you hear of new orders on WhatsApp, Telegram and the
+              Taskiem app. What only you can answer comes at once, whatever
+              you choose.
+            </span>
+          }
+        >
+          <fieldset
+            className="sf-choices tk-notice-choices"
+            disabled={!mode || act.busy}
+          >
+            <legend className="sr-only">Order notifications</legend>
+            {NOTICE_MODES.map((m) => (
+              <label
+                key={m.mode}
+                className="row"
+                data-testid={`order-notice-${m.mode}`}
+              >
+                <input
+                  type="radio"
+                  name="order-notices"
+                  value={m.mode}
+                  checked={mode === m.mode}
+                  onChange={() => choose(m.mode)}
+                />
+                <span>
+                  <span className="tk-notice-title">{m.title}</span>
+                  <span className="tk-notice-sub">{m.sub}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </Row>
+      </Items>
+    </section>
+  );
+}
+
 export function NotificationSettings() {
+  const { can, me } = useAuth();
+  const worksOrders =
+    can("storefront.manage|order.handle") && areaOn(me?.areas, "orders");
   const view = useLoad(
     () =>
       get<{ settings: NotificationSetting[] }>("/v1/me/notification-settings"),
@@ -154,6 +241,7 @@ export function NotificationSettings() {
           workflow. Email is used for what did not go there.
         </p>
       </section>
+      {worksOrders && <OrderNotifications />}
       <ChatOnThisComputer />
       <ChatPush />
     </>

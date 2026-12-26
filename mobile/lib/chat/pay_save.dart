@@ -24,6 +24,7 @@ import 'my_chat.dart' show sayFailure;
 import 'pay_sheet.dart' show pickPayBank;
 import 'save_after.dart' show savedNameFor, savedNow;
 import 'saved_accounts.dart' show SavedApi, cleanSavedName, savedCheck, savedNameProblem;
+import 'saved_smart.dart' show saveOrGroup;
 
 /// Whether this person is offered Save as… on a reading: the account is
 /// not saved yet and they may manage the business's saved things.
@@ -119,7 +120,9 @@ class _PaySaveSheetState extends State<PaySaveSheet> {
     setState(() => (_busy = true, _error = null));
     final code = _code;
     try {
-      final r = await _api.add(
+      final r = await saveOrGroup(
+        context,
+        _api,
         SavedObjectIn(
           kind: 'bank_account',
           name: cleanSavedName(_name.text),

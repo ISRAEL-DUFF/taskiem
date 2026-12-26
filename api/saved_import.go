@@ -307,6 +307,9 @@ func matchBank(items []bankItem, typed string) (bankItem, bool) {
 		for _, w := range words(s) {
 			switch w {
 			case "bank", "plc", "limited", "ltd", "nigeria", "of", "the":
+			case "microfinance":
+				// "Moniepoint Microfinance Bank" is a list's "Moniepoint MFB".
+				out = append(out, "mfb")
 			default:
 				out = append(out, w)
 			}

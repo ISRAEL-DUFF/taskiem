@@ -4,24 +4,25 @@ import { Link, useNavigate } from "react-router-dom";
 import { get, post, put } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
+import { FilterBar, FilterSheet } from "../kit";
 import { photoSrc, type BusinessProfile } from "../lib/businessProfile";
+import { categoriesWords } from "../lib/discover";
 import { blindRowLine, type BusinessLink, type LinkSettings } from "../lib/links";
 import {
   CATEGORY_NAMES,
   cardLine,
   cardOffer,
-  chipOrder,
   popularLine,
   recentlyViewed,
   rememberViewed,
   replaceViewed,
   exploreLogo,
   explorePhoto,
+  inChosen,
   pendingTo,
   slideAt,
   slideNext,
   type ExploreCard,
-  type ExploreCategory,
   type ExploreResult,
 } from "../lib/explore";
 import type { Conversation } from "../lib/linkchat";
@@ -363,25 +364,27 @@ export function Explore({
   }, [owner]);
   const seen = (c: ExploreCard) =>
     setRecent((r) => (r[0]?.business === c.business ? r : rememberViewed(owner, c)));
-  // A category chosen from the chips: its businesses in the sections' place.
-  const [chosen, setChosen] = useState<string>();
+  // The categories chosen in Filters, in the list's order: their
+  // businesses in the sections' place (none: the sections).
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [filtering, setFiltering] = useState(false);
   const [inCat, setInCat] = useState<ExploreResult>();
-  // The category last asked for: an answer for another one comes too late.
-  const wanted = useRef<string | undefined>(undefined);
-  const pick = (key: string) => {
-    const next = key === chosen ? undefined : key;
+  // The categories last asked for: an answer for others comes too late.
+  const wanted = useRef<string>("");
+  const choose = (keys: string[]) => {
+    const next = keys.join(",");
     wanted.current = next;
-    setChosen(next);
+    setChosen(keys);
     setInCat(undefined);
     if (!next) return;
-    get<ExploreResult>(`/v1/explore?section=category&category=${encodeURIComponent(next)}`).then(
+    get<ExploreResult>(`/v1/explore?section=category&categories=${encodeURIComponent(next)}`).then(
       (r) => wanted.current === next && setInCat({ ...r, in_category: r.in_category ?? [] }),
       (e: unknown) => {
-        // Failed: said, and the chip let go, so a tap tries again.
+        // Failed: said, and the filters let go, so Filters tries again.
         if (wanted.current !== next) return;
         setError(e);
-        wanted.current = undefined;
-        setChosen(undefined);
+        wanted.current = "";
+        setChosen([]);
       },
     );
   };
@@ -410,6 +413,7 @@ export function Explore({
   };
   const nameOf = (key: string) =>
     start?.categories?.find((c) => c.key === key)?.name ?? CATEGORY_NAMES[key] ?? key;
+  const chosenWords = categoriesWords(chosen.map(nameOf));
   // Ours, for the way to "Your business in Explore".
   const [mine, setMine] = useState<BusinessProfile>();
   useEffect(() => {
@@ -524,11 +528,11 @@ export function Explore({
       setMore(true);
       try {
         const from = section === "category" ? inCat : start;
-        const forCategory = chosen;
+        const forCategory = chosen.join(",");
         const [list, flag] = MORE[section];
         const have = (from?.[list] as ExploreCard[] | undefined)?.length ?? 0;
         const r = await get<ExploreResult>(
-          `/v1/explore?section=${section}&offset=${have}${section === "category" && chosen ? `&category=${encodeURIComponent(chosen)}` : ""}`,
+          `/v1/explore?section=${section}&offset=${have}${section === "category" && forCategory ? `&categories=${encodeURIComponent(forCategory)}` : ""}`,
         );
         // Each business once: a list's order can change between pages.
         const grow = (s: ExploreResult | undefined) => {
@@ -642,7 +646,35 @@ export function Explore({
         </Link>
       </header>
       <div className="explore-body tk-x-body">
+        {start && (start.categories ?? []).length > 0 && (
+          <FilterBar
+            testid="explore-filters"
+            chosen={chosen.map((k) => ({ key: k, name: nameOf(k) }))}
+            onOpen={() => setFiltering(true)}
+            onRemove={(k) => choose(chosen.filter((x) => x !== k))}
+            onClear={
+              chosen.length > 0 || typed
+                ? () => {
+                    setQ("");
+                    choose([]);
+                  }
+                : undefined
+            }
+          />
+        )}
         {askCats && <AskCategories onClose={doneAsking} />}
+        {filtering && start && (
+          <FilterSheet
+            testid="explore-filters-sheet"
+            choices={(start.categories ?? []).map((c) => ({ key: c.key, name: c.name, n: c.n }))}
+            chosen={chosen}
+            onClose={() => setFiltering(false)}
+            onDone={(keys) => {
+              setFiltering(false);
+              choose(keys);
+            }}
+          />
+        )}
         <ErrorBox error={error ?? act.error} />
         {searching ? (
           !results ? (
@@ -678,42 +710,41 @@ export function Explore({
                 </div>
               </li>
             </ul>
-          ) : results.results.length === 0 ? (
+          ) : inChosen(results.results, chosen).length === 0 ? (
             <EmptyState icon="search">
-              No business found for “{typed}”. Only businesses that chose to be
-              found are listed.
+              {chosen.length === 0
+                ? `No business found for “${typed}”. Only businesses that chose to be found are listed.`
+                : `No business found for “${typed}” in ${categoriesWords(chosen.map(nameOf))}. Try other words or fewer filters. Only businesses that chose to be found are listed.`}
             </EmptyState>
           ) : (
             <ul className="explore-list" aria-label="Businesses found">
-              {results.results.map((c) => cardOf(c))}
+              {inChosen(results.results, chosen).map((c) => cardOf(c))}
             </ul>
           )
         ) : !start ? (
           <Skeleton rows={3} label="Loading businesses…" />
         ) : (
           <>
-            {(start.categories ?? []).length > 0 && (
-              <Chips cats={start.categories ?? []} chosen={chosen} onPick={pick} />
-            )}
-            {chosen ? (
+            {chosen.length > 0 ? (
               <section aria-labelledby="explore-category">
                 <SectionHead
                   id="explore-category"
-                  title={nameOf(chosen)}
+                  title={chosenWords}
                   more={!!inCat?.category_more}
                   busy={act.busy || more}
-                  moreWords={`businesses in ${nameOf(chosen)}`}
+                  moreWords={`businesses in ${chosenWords}`}
                   onMore={() => loadMore("category")}
                 />
                 {!inCat ? (
-                  <Skeleton rows={2} label={`Loading ${nameOf(chosen)}…`} />
+                  <Skeleton rows={2} label={`Loading ${chosenWords}…`} />
                 ) : (inCat.in_category ?? []).length === 0 ? (
                   <EmptyState icon="search">
-                    No business in {nameOf(chosen)} can be found yet. Businesses
-                    choose their categories in Your business in Explore.
+                    No business in {chosenWords} can be found yet. Businesses
+                    choose their categories in Your business in Explore. Try
+                    fewer filters.
                   </EmptyState>
                 ) : (
-                  <ul className="explore-list" aria-label={nameOf(chosen)}>
+                  <ul className="explore-list" aria-label={chosenWords}>
                     {(inCat.in_category ?? []).map((c) => cardOf(c))}
                   </ul>
                 )}
@@ -876,32 +907,6 @@ function SectionHead({
           <span className="sr-only"> {moreWords}</span>
         </button>
       )}
-    </div>
-  );
-}
-
-/** The categories in a row that scrolls, each with its count; the chosen one filled. */
-function Chips({ cats, chosen, onPick }: { cats: ExploreCategory[]; chosen?: string; onPick: (key: string) => void }) {
-  return (
-    <div className="tk-x-chips" role="group" aria-label="Categories" data-testid="explore-categories">
-      {chipOrder(cats).map((c) => (
-        <button
-          key={c.key}
-          type="button"
-          className="tk-x-chip"
-          aria-pressed={c.key === chosen}
-          aria-label={`${c.name} ${c.n} ${c.n === 1 ? "business" : "businesses"}`}
-          onClick={() => onPick(c.key)}
-        >
-          {c.name}
-          {c.n > 0 && " "}
-          {c.n > 0 && (
-            <span className="tk-x-chip-n">
-              {c.n}
-            </span>
-          )}
-        </button>
-      ))}
     </div>
   );
 }

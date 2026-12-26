@@ -3,11 +3,12 @@
 // their message, with its questions; staff answer them, change it, ask the
 // customer, and confirm it. Nothing goes to the customer until a person
 // taps Ask them or Confirm.
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, get, post, put } from "../api";
 import { Icon } from "../icons";
 import { naira } from "../lib/billing";
 import {
+  CONFIRMED_PAY_WORDS,
   lastConfirmed,
   lineKobo,
   lineNote,
@@ -20,16 +21,37 @@ import {
   workingOn,
   type OrderDraft,
   type OrderLine,
+  newProductName,
+  askedFor,
+  priceKobo,
+  priceProblem,
+  saidWords,
+  sentState,
   type OrdersOfChat,
+  confirmBody,
+  draftPickup,
   type PickItem,
 } from "../lib/customerorders";
 import { ErrorBox, useAction, useLoad } from "../ui";
+import type { ItemOption } from "../lib/fronts";
+import { firstPicks, pickLimit } from "../lib/personchat";
 
 export function CustomerOrders({
   chatId,
+  name,
   canSend,
+  reloadKey = 0,
+  voiceDrafts = [],
 }: {
   chatId: string;
+  /** The customer's name: "Sent to Bola. Their yes confirms it". */
+  name?: string;
+  /** Changed when the form was filled or opened from elsewhere (Change it
+   * on an order said by voice): read again, and opened. */
+  reloadKey?: number;
+  /** Orders read from a voice note: their card starts folded, so it does
+   * not cover the thread; the note's own card offers Make the order. */
+  voiceDrafts?: string[];
   /** The customer can be written to (not stopped, not erased). */
   canSend: boolean;
 }) {
@@ -44,7 +66,7 @@ export function CustomerOrders({
       get<OrdersOfChat>(
         `/v1/customer-chats/${encodeURIComponent(chatId)}/orders`,
       ),
-    [chatId, tick],
+    [chatId, tick, reloadKey],
   );
   const act = useAction();
   const [told, setTold] = useState<{ id: string; error: string }>();
@@ -61,7 +83,10 @@ export function CustomerOrders({
         <OrderCard
           key={working.id}
           d={working}
+          startFolded={voiceDrafts.includes(working.id)}
+          openKey={reloadKey}
           data={data}
+          name={name}
           canSend={canSend}
           onChanged={reload}
           onTold={(id, error) => setTold(error ? { id, error } : undefined)}
@@ -139,6 +164,7 @@ function ConfirmedCard({
         {d.lines.length} item{d.lines.length === 1 ? "" : "s"} ·{" "}
         {naira(d.total_kobo)}
       </span>
+      {d.pay && CONFIRMED_PAY_WORDS[d.pay] && <span className="tk-chatcard-sub">{CONFIRMED_PAY_WORDS[d.pay]}</span>}
       {told && (
         <>
           <p className="customer-note stop" role="alert">
@@ -163,18 +189,37 @@ function ConfirmedCard({
 function OrderCard({
   d,
   data,
+  name,
   canSend,
   onChanged,
   onTold,
+  startFolded = false,
+  openKey = 0,
 }: {
   d: OrderDraft;
+  startFolded?: boolean;
+  openKey?: number;
   data: OrdersOfChat;
+  name?: string;
   canSend: boolean;
   onChanged: () => void;
   onTold: (id: string, error?: string) => void;
 }) {
   const act = useAction();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(!startFolded);
+  // Folded once it is known to come from a voice note (the thread may load
+  // after the orders), unless someone opened it; Change it opens it.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (startFolded && !touched.current) setOpen(false);
+  }, [startFolded]);
+  const opened = useRef(openKey);
+  useEffect(() => {
+    if (openKey === opened.current) return;
+    opened.current = openKey;
+    touched.current = true;
+    setOpen(true);
+  }, [openKey]);
   const ids = useId();
   const pill = orderPill(d);
   const base = `/v1/order-drafts/${encodeURIComponent(d.id)}`;
@@ -198,7 +243,7 @@ function OrderCard({
         try {
           const out = await post<{ told?: boolean; told_error?: string }>(
             `${base}/${path}`,
-            { version: d.version },
+            path === "confirm" ? confirmBody(d, data) : { version: d.version },
           );
           if (path === "confirm")
             onTold(d.id, out?.told === false ? out.told_error : undefined);
@@ -212,7 +257,18 @@ function OrderCard({
   const saved = payNow(d, data.pay_page);
   const [pay, setPay] = useState(saved);
   useEffect(() => setPay(saved), [saved]);
-  const waitsWhy = d.ready ? "" : (d.waits ?? "");
+  // A pickup with two or more shops is confirmed only once one is chosen.
+  const pickup = draftPickup(d, data);
+  const waitsWhy = d.ready
+    ? pickup.missing
+      ? "Choose the shop they pick it up from."
+      : ""
+    : (d.waits ?? "");
+  // Sent to them to confirm: their yes confirms it; changed since, to be
+  // sent again as it is now.
+  const sent = sentState(d, name);
+  const changed = sent?.kind === "changed";
+  const said = saidWords(d);
 
   return (
     <article
@@ -230,7 +286,10 @@ function OrderCard({
           className="icon-button small customer-order-fold"
           aria-expanded={open}
           aria-controls={`${ids}-body`}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => {
+            touched.current = true;
+            setOpen((o) => !o);
+          }}
         >
           <Icon name="chevron" />
           <span className="sr-only">
@@ -257,6 +316,14 @@ function OrderCard({
               />
             ))}
           </ul>
+          {d.not_sold && d.not_sold.length > 0 && (
+            <p
+              className="customer-order-said"
+              data-testid="customer-order-not-sold"
+            >
+              Not sold here, they will be told: {d.not_sold.join(", ")}
+            </p>
+          )}
           <AddItem items={data.items} busy={act.busy} change={change} />
           <Details d={d} data={data} busy={act.busy} change={change} />
           <fieldset className="customer-order-pay">
@@ -277,11 +344,7 @@ function OrderCard({
               </label>
             ))}
           </fieldset>
-          {(d.when || d.note) && (
-            <p className="customer-order-said">
-              {[d.when, d.note].filter(Boolean).join(" · ")}
-            </p>
-          )}
+          {said && <p className="customer-order-said">{said}</p>}
           <dl className="customer-order-sums">
             <dt>Items</dt>
             <dd>{naira(d.items_kobo)}</dd>
@@ -309,10 +372,20 @@ function OrderCard({
             Ask them
           </button>
         )}
+        {changed && canSend && (
+          <button
+            type="button"
+            className="small primary"
+            disabled={act.busy || !d.ready}
+            onClick={() => step("ask", "Sent again")}
+          >
+            Send again
+          </button>
+        )}
         <button
           type="button"
-          className="small primary"
-          disabled={act.busy || !d.ready || !canSend}
+          className={changed ? "small" : "small primary"}
+          disabled={act.busy || !d.ready || pickup.missing || !canSend}
           aria-describedby={waitsWhy ? `${ids}-why` : undefined}
           onClick={() => step("confirm", "Order confirmed")}
         >
@@ -330,6 +403,14 @@ function OrderCard({
       {waitsWhy && (
         <span className="tk-chatcard-sub" id={`${ids}-why`}>
           {waitsWhy}
+        </span>
+      )}
+      {sent && (
+        <span
+          className={`tk-chatcard-sub${changed ? " customer-order-changed" : ""}`}
+          data-testid="customer-order-sent"
+        >
+          {sent.words}
         </span>
       )}
     </article>
@@ -354,6 +435,7 @@ function LineRow({
   const kobo = lineKobo(l);
   const note = lineNote(l);
   const what = l.name ?? l.said ?? "this line";
+  const item = l.item_id ? items.find((x) => x.id === l.item_id) : undefined;
   const [howMany, setHowMany] = useState("");
   const [price, setPrice] = useState("");
   const ids = useId();
@@ -366,6 +448,11 @@ function LineRow({
       {l.said && l.item_id && (
         <span className="customer-order-said">They wrote “{l.said}”</span>
       )}
+      {askedFor(l) && (
+        <span className="customer-order-said">{askedFor(l)}</span>
+      )}
+      {l.own && <span className="customer-order-said">On this order only</span>}
+      {item?.options?.length ? <LineChoices l={l} i={i} options={item.options} busy={busy} change={change} /> : null}
       {note && <span className="customer-order-warn">{note}</span>}
       {l.ask && (
         <span
@@ -418,7 +505,7 @@ function LineRow({
           )}
         </span>
       )}
-      {!l.item_id && !l.ask && (
+      {!l.item_id && !l.own && !l.ask && (
         <span className="customer-order-row">
           <label className="sr-only" htmlFor={`${ids}-pick`}>
             The item for “{l.said}”
@@ -441,24 +528,29 @@ function LineRow({
           </select>
         </span>
       )}
+      {!l.item_id && !l.own && !l.ask && (
+        <NotInCatalogue l={l} i={i} busy={busy} change={change} />
+      )}
       {l.item_id && l.no_price && (
         <span className="customer-order-row">
           <label htmlFor={`${ids}-price`}>Price, ₦</label>
           <input
             id={`${ids}-price`}
-            inputMode="decimal"
             value={price}
-            onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))}
+            aria-describedby={
+              priceProblem(price) ? `${ids}-price-why` : undefined
+            }
+            onChange={(e) => setPrice(e.target.value)}
           />
           <button
             type="button"
             className="small"
-            disabled={busy || !Number(price)}
+            disabled={busy || !!priceProblem(price) || !priceKobo(price)}
             onClick={() =>
               change({
                 op: "price",
                 line: i,
-                price_kobo: Math.round(Number(price) * 100),
+                price_kobo: priceKobo(price),
               })
             }
           >
@@ -466,8 +558,13 @@ function LineRow({
           </button>
         </span>
       )}
+      {l.item_id && l.no_price && priceProblem(price) && (
+        <span className="customer-order-warn" id={`${ids}-price-why`}>
+          {priceProblem(price)}
+        </span>
+      )}
       <span className="customer-order-row customer-order-tools">
-        {l.item_id && (l.quantity ?? 0) > 0 && (
+        {(l.item_id || l.own) && (l.quantity ?? 0) > 0 && (
           <>
             <button
               type="button"
@@ -512,6 +609,146 @@ function LineRow({
         </button>
       </span>
     </li>
+  );
+}
+
+/** A line that names nothing in the catalogue: add it as a new product,
+ *  or say it is not sold here (the customer is told with the order). */
+function NotInCatalogue({
+  l,
+  i,
+  busy,
+  change,
+}: {
+  l: OrderLine;
+  i: number;
+  busy: boolean;
+  change: Change;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState(() => newProductName(l.said));
+  const [price, setPrice] = useState("");
+  const ids = useId();
+  if (!adding) {
+    return (
+      <span
+        className="tk-chatcard-actions"
+        data-testid="customer-order-unlisted"
+      >
+        <button
+          type="button"
+          className="small"
+          disabled={busy}
+          onClick={() => setAdding(true)}
+        >
+          Add as a product
+        </button>
+        <button
+          type="button"
+          className="small"
+          disabled={busy}
+          onClick={() =>
+            change({ op: "not_sold", line: i }, "Taken off: they will be told")
+          }
+        >
+          We don’t sell it
+        </button>
+      </span>
+    );
+  }
+  return (
+    <form
+      className="customer-order-row customer-order-new"
+      onSubmit={(e) => {
+        e.preventDefault();
+        change(
+          {
+            op: "new_product",
+            line: i,
+            name: name.trim(),
+            price_kobo: priceKobo(price),
+          },
+          `${name.trim()} added to your products`,
+        );
+      }}
+    >
+      <label htmlFor={`${ids}-name`}>Product name</label>
+      <input
+        id={`${ids}-name`}
+        value={name}
+        maxLength={120}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <label htmlFor={`${ids}-price`}>Price for one, ₦</label>
+      <input
+        id={`${ids}-price`}
+        value={price}
+        aria-describedby={priceProblem(price) ? `${ids}-price-why` : undefined}
+        onChange={(e) => setPrice(e.target.value)}
+      />
+      {priceProblem(price) && (
+        <span className="customer-order-warn" id={`${ids}-price-why`}>
+          {priceProblem(price)}
+        </span>
+      )}
+      <span className="tk-chatcard-actions">
+        <button
+          type="submit"
+          className="small primary"
+          disabled={
+            busy || !name.trim() || !!priceProblem(price) || !priceKobo(price)
+          }
+        >
+          Add
+        </button>
+        <button
+          type="button"
+          className="small"
+          disabled={busy}
+          onClick={() => setAdding(false)}
+        >
+          Cancel
+        </button>
+      </span>
+    </form>
+  );
+}
+
+/** A line's choices (a dish's size, extras), each group's as buttons
+ * pressed for those picked: one in a group of one, extras up to their
+ * most; a press changes the line at once, priced with them. */
+function LineChoices({ l, i, options, busy, change }: { l: OrderLine; i: number; options: ItemOption[]; busy: boolean; change: Change }) {
+  const picks = options.map((g, gi) => l.picks?.[gi] ?? firstPicks([g])[0] ?? []);
+  const press = (gi: number, ci: number) => {
+    const g = options[gi];
+    if (!g) return;
+    const now = picks[gi] ?? [];
+    const next = !g.any ? [ci] : now.includes(ci) ? now.filter((x) => x !== ci) : [...now, ci].sort((a, b) => a - b);
+    if (g.any && next.length > pickLimit(g)) return;
+    change({ op: "options", line: i, options: picks.map((p, k) => (k === gi ? next : p)) });
+  };
+  return (
+    <>
+      {options.map((g, gi) => (
+        <span key={gi} className="customer-order-ask" role="group" aria-label={`${g.name} of ${l.name ?? "this line"}`}>
+          <span>
+            {g.name}
+            {g.any ? <span className="hint"> {pickLimit(g) < g.choices.length ? `Up to ${pickLimit(g)}` : "Any"}</span> : null}
+          </span>
+          <span className="tk-chatcard-actions">
+            {g.choices.map((c, ci) => {
+              const on = (picks[gi] ?? []).includes(ci);
+              const full = !!g.any && !on && (picks[gi]?.length ?? 0) >= pickLimit(g);
+              return (
+                <button key={ci} type="button" className="small" aria-pressed={on} disabled={busy || full || (on && !g.any)} onClick={() => press(gi, ci)}>
+                  {[c.name, c.price_kobo ? `+${naira(c.price_kobo)}` : ""].filter(Boolean).join(" · ")}
+                </button>
+              );
+            })}
+          </span>
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -565,6 +802,8 @@ function Details({
   change: Change;
 }) {
   const ids = useId();
+  // Pick up from: shown once the order is a pickup, with two or more shops.
+  const pickup = draftPickup({ ...d, fulfilment: "pickup" }, data);
   // The choice shows at once; the saved order follows.
   const [getBy, setGetBy] = useState(d.fulfilment);
   useEffect(() => setGetBy(d.fulfilment), [d.fulfilment]);
@@ -600,6 +839,29 @@ function Details({
           </label>
         ))}
       </fieldset>
+      {getBy === "pickup" && pickup.choices.length > 0 && (
+        <>
+          <label htmlFor={`${ids}-pickup`}>Pick up from</label>
+          <select
+            id={`${ids}-pickup`}
+            value={pickup.chosen?.id ?? ""}
+            disabled={busy}
+            required
+            aria-invalid={pickup.missing || undefined}
+            data-testid="customer-order-pickup"
+            onChange={(e) =>
+              change({ op: "details", pickup_place_id: e.target.value })
+            }
+          >
+            <option value="">Choose the shop…</option>
+            {pickup.choices.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.address ? `${p.name} · ${p.address}` : p.name}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
       {getBy === "delivery" && (
         <>
           <label htmlFor={`${ids}-address`}>Deliver to</label>

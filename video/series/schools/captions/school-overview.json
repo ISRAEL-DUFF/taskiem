@@ -1,0 +1,51 @@
+[
+ {
+  "t": 0.0,
+  "text": "Mr Ibe opens Taskiem on Bright Hill’s phone, the bursar’s.",
+  "who": "Mr Ibe · Bright Hill Academy"
+ },
+ {
+  "t": 3.0,
+  "text": "He taps School in the bottom bar. Fees collected so far, of what the term expects."
+ },
+ {
+  "t": 7.9,
+  "text": "Tiles show what is owed, who is cleared, and the day’s close."
+ },
+ {
+  "t": 11.3,
+  "text": "Further down, who owes, and how late they are."
+ },
+ {
+  "t": 15.4,
+  "text": "He scrolls back up and taps the day’s close."
+ },
+ {
+  "t": 17.9,
+  "text": "The close says the day does not reconcile."
+ },
+ {
+  "t": 20.9,
+  "text": "Each thing to fix is in words, with the amount."
+ },
+ {
+  "t": 25.2,
+  "text": "He taps Fix it beside the cash waiting for a second person."
+ },
+ {
+  "t": 27.2,
+  "text": "Payments and cash opens on Waiting: Amaka’s cash needs a second person."
+ },
+ {
+  "t": 30.6,
+  "text": "He goes back, and opens Chats, where Taskiem waits."
+ },
+ {
+  "t": 34.4,
+  "text": "Taskiem’s briefing: fees collected yesterday, and whether the close reconciles."
+ },
+ {
+  "t": 38.2,
+  "text": "Below it, the cash waiting for his Approve, as a chat card."
+ }
+]

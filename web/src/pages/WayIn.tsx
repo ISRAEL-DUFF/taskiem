@@ -1,9 +1,11 @@
+import { businessesOnly } from "../auth";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, get, post, type Business, type Me, type TermsAsked } from "../api";
-import { afterPhone, codeDigits, codeProblem, countdown, NOT_A_PHONE, plainly, sentWords, signedInTo, toE164 } from "../lib/phone";
+import { afterPhone, codeDigits, codeProblem, countdown, NOT_A_PHONE, plainly, sentWords, signedInTo, testModeVia, toE164 } from "../lib/phone";
 import { safeNext } from "../lib/safePath";
 import { ErrorBox, Field, useAction } from "../ui";
+import { EmailSignup } from "./EmailSignup";
 import { SwitchList, SwitchStep, useSwitch } from "./Switch";
 
 // The way in (docs/spec/taskiem-for-everyone.md §5.1): one screen for
@@ -30,6 +32,22 @@ export function useCountdown(): [number, (s: number) => void] {
   return [Math.max(0, (until - now) / 1000), (s) => (setNow(Date.now()), setUntil(Date.now() + s * 1000))];
 }
 
+/** Staging's test mode (docs/messages.md): the code the server answered
+ * (`test_code`), shown with Fill in. */
+export function TestCode({ code, which, onFill }: { code: string; which?: string; onFill: () => void }) {
+  const w = which ? ` ${which}` : "";
+  return (
+    <div className="notice test-code" role="note" data-testid="test-code">
+      <span>
+        Test mode: your code{w} is <strong>{code}</strong>
+      </span>
+      <button type="button" onClick={onFill} aria-label={`Fill in the code${w}`}>
+        Fill in
+      </button>
+    </div>
+  );
+}
+
 /** The code's field, its new-code timer and Send by SMS instead. */
 export function CodeField({
   code,
@@ -39,6 +57,7 @@ export function CodeField({
   onResend,
   label = "6-digit code",
   sms = true,
+  testCode,
 }: {
   code: string;
   setCode: (c: string) => void;
@@ -47,9 +66,12 @@ export function CodeField({
   onResend: (via: "whatsapp" | "sms") => void;
   label?: string;
   sms?: boolean;
+  /** Staging's test mode: the code itself. */
+  testCode?: string;
 }) {
   return (
     <>
+      {testCode && <TestCode code={testCode} onFill={() => setCode(testCode)} />}
       <Field label={label}>
         <input
           inputMode="numeric"
@@ -126,6 +148,7 @@ export function WayIn() {
   const [typed, setTyped] = useState("");
   const [phone, setPhone] = useState("");
   const [via, setVia] = useState("whatsapp");
+  const [testCode, setTestCode] = useState<string>();
   const [code, setCode] = useState("");
   const [ticket, setTicket] = useState("");
   const [name, setName] = useState("");
@@ -133,6 +156,11 @@ export function WayIn() {
   const [agree, setAgree] = useState(false);
   const [terms, setTerms] = useState<TermsAsked | undefined>();
   const [slack, setSlack] = useState<string | undefined>();
+  // Signing up with an email (EmailSignup): the phone is the way in, and
+  // "Sign up your business with email" beside "Sign in with email" (/signup?with=email)
+  // opens the email form when the server takes it. The app's way in has the
+  // same link.
+  const [emailSignup, setEmailSignup] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState<Me | null>(null);
   // Signed in: the button stays off until the page has moved on.
@@ -153,14 +181,17 @@ export function WayIn() {
     }, false);
   };
   useEffect(() => {
-    get<{ terms?: TermsAsked; slack?: string }>("/v1/signup").then(
+    get<{ terms?: TermsAsked; slack?: string; enabled?: boolean; phone_codes?: boolean }>("/v1/signup").then(
       (o) => {
         setTerms(o.terms);
         setSlack(o.slack);
+        setEmailSignup(o.enabled === true);
       },
       () => undefined,
     );
   }, []);
+  const loc = useLocation();
+  const navigate = useNavigate();
   const q = new URLSearchParams(window.location.search);
   const nextParam = q.get("next");
   const next = safeNext(nextParam, "");
@@ -180,12 +211,13 @@ export function WayIn() {
 
   const send = (number: string, how?: "whatsapp" | "sms") =>
     plainly(async () => {
-      const r = await post<{ sent_via: string }>("/v1/auth/phone/start", {
+      const r = await post<{ sent_via: string; test_code?: string }>("/v1/auth/phone/start", {
         phone: number,
         ...(how === "sms" ? { via: "sms" } : {}),
         ...(chatCode ? { chat_code: chatCode } : {}),
       });
       setVia(r.sent_via);
+      setTestCode(r.test_code);
       setCode("");
       wait(RESEND_AFTER);
     });
@@ -197,7 +229,7 @@ export function WayIn() {
     if (to !== null) return window.location.assign(to);
     let me: Me;
     try {
-      me = await get<Me>("/v1/me");
+      me = businessesOnly(await get<Me>("/v1/me"));
     } catch {
       // Signed in all the same: You, where everything else is reached.
       return window.location.assign("/you");
@@ -219,6 +251,11 @@ export function WayIn() {
     const [only, ...more] = signedIn.businesses ?? [];
     return only && !more.length ? <OpenIn me={signedIn} business={only} next={next} /> : <ChooseBusiness me={signedIn} next={next} />;
   }
+
+  // /signup?with=email: the email form (the link beside the phone, and an
+  // address to share), while the server takes email sign-ups.
+  if (step === "phone" && emailSignup && loc.pathname === "/signup" && new URLSearchParams(loc.search).get("with") === "email")
+    return <EmailSignup terms={terms} onPhone={() => (act.clear(), navigate("/signup"))} />;
 
   if (step === "phone")
     return (
@@ -273,6 +310,13 @@ export function WayIn() {
         <p className="hint way-in-other">
           <Link to={emailLink}>Sign in with email</Link>
         </p>
+        {emailSignup && (
+          <p className="hint way-in-other">
+            <Link to="/signup?with=email" onClick={() => act.clear()}>
+              Sign up your business with email
+            </Link>
+          </p>
+        )}
         {slack && (
           <p className="hint way-in-other" data-testid="signup-slack">
             Your team works in Slack? <a href={slack}>Start in Slack</a>: Taskiem joins your workspace and sets up workflows for your team.
@@ -310,7 +354,7 @@ export function WayIn() {
             });
           }}
         >
-          <CodeField code={code} setCode={setCode} left={left} busy={act.busy || done} onResend={(how) => void act.run(() => send(phone, how), false)} sms={via !== "sms"} />
+          <CodeField code={code} setCode={setCode} left={left} busy={act.busy || done} onResend={(how) => void act.run(() => send(phone, how), false)} sms={via !== "sms" && !testModeVia(via)} testCode={testCode} />
           <ErrorBox error={act.error} />
           <button className="primary" type="submit" disabled={act.busy || done || code.length !== 6}>
             {act.busy || done ? "Checking…" : "Continue"}

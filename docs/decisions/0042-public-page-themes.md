@@ -2,6 +2,8 @@
 
 Date: 2026-10-22 · Status: **Accepted** 2026-10-22 (built: N13, [storefronts](../storefronts.md#look))
 
+Amended 19 December 2026 by [0077](0077-shop-pages-as-a-real-shop.md): "Pages must work without JavaScript": the pages now use JavaScript and need it to shop.
+
 ## Context
 
 A business's public pages are its storefront, its order, booking and enquiry forms, the status pages a customer comes back to, hosted forms, and the small pages around them (closed, not found, report). They all ran on one stylesheet of about 116 lines, written to be "small, readable on a cheap phone, no web fonts". It managed that, and nothing more:

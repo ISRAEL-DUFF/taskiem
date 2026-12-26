@@ -102,6 +102,11 @@ type CustomerCounting struct {
 	// amount, is counted first (docs/spec/business-links.md §6.3).
 	Note       string
 	AmountKobo int64
+	// First are the invoices the person chose to pay first (the payment
+	// sheet's Choose; docs/spec/app-finishing-touches.md, item 3), in that
+	// order; the rest oldest first after them. invoicing.PlanPayment
+	// previews the same order.
+	First []uuid.UUID
 }
 
 // CountedPart is one part CountCustomer counted: the invoice as it is
@@ -153,6 +158,7 @@ func (m *Matcher) CountCustomer(ctx context.Context, tx pgx.Tx, tenant, entryID 
 	if err != nil {
 		return nil, err
 	}
+	list = invoicing.FirstInvoices(list, c.First)
 	// A linked business's money goes first to the invoice it names: in the
 	// note, or by its payout's pairing token when the rail dropped the
 	// note. Oldest-first then passes over invoices it queried.

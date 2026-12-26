@@ -443,6 +443,13 @@ func (s *Server) opsStorefrontReview(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		out["reports"] = nonNil(reports)
+		if rev.Kind == "ratings" {
+			list, err := reportedRatingsTx(ctx, tx, rev.TenantID, reviewRatingIDs(rev.Detail))
+			if err != nil {
+				return err
+			}
+			out["ratings"] = nonNil(list)
+		}
 		v, err := verificationOf(ctx, tx, rev.TenantID)
 		out["verification"] = v
 		return err
@@ -557,6 +564,11 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 			tell = [2]string{"Your business is verified", "Taskiem checked your business. Your page shows a verified badge, and you can take payment when customers order."}
 		case rev.Kind == "business":
 			tell = [2]string{"Your business could not be verified", req.Note}
+		case rev.Kind == "ratings":
+			// Reported ratings (ratings.go): kept, shown again; or removed.
+			if tell, err = decideRatingsTx(ctx, tx, rev.TenantID, rev.Detail, approve, req.Note); err != nil {
+				return err
+			}
 		case (rev.Kind == "edit" || rev.Kind == "catalogue") && !approve:
 			// What was flagged after going live breaks the rules: the page
 			// comes down until it is fixed and an appeal is accepted.

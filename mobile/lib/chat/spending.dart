@@ -51,10 +51,20 @@ Widget _labelRow(BuildContext context, MoneySpendingLabelsItem l) {
   final none = l.labelId == null;
   return TkListRow(
     title: none ? 'Not labelled' : l.name,
-    letters: none ? null : l.name,
-    icon: none ? 'b-hash' : null,
-    sub: spendingLine(l),
-    amount: naira(l.kobo),
+    // A label is a grey tag, never letters that look like a person (the
+    // review, 22 December 2026); Not labelled keeps its #.
+    icon: none ? 'b-hash' : 'b-tag',
+    // Premium: what of it was bought, under the name; how many entries
+    // under the amount (one fact a line).
+    sub: [
+      if (l.boughtToSellKobo > 0) '${naira(l.boughtToSellKobo)} to sell or make with',
+      if (l.boughtToKeepKobo > 0) '${naira(l.boughtToKeepKobo)} to keep',
+      if (l.runningCostsKobo > 0 && (l.boughtToSellKobo > 0 || l.boughtToKeepKobo > 0)) '${naira(l.runningCostsKobo)} running',
+    ].join(' · '),
+    subLines: 2,
+    amountKobo: l.kobo,
+    amountSub: l.entries == 1 ? '1 entry' : '${l.entries} entries',
+    summary: true,
     semanticsLabel: '${none ? 'Not labelled' : l.name}: ${naira(l.kobo)}, ${spendingLine(l)}',
   );
 }
@@ -121,8 +131,12 @@ class _SpendingCardState extends State<SpendingCard> {
 /// Spending by label, a month at a time: profit leaving out Bought to
 /// keep, the three kinds apart, then every label.
 class SpendingPage extends StatefulWidget {
-  const SpendingPage({super.key, required this.auth, this.now, this.backLabel = 'Back to Money'});
+  const SpendingPage({super.key, required this.auth, this.now, this.backLabel = 'Back to Money', this.month});
   final Auth auth;
+
+  /// The month it opens on (2026-12), when it is one of those offered;
+  /// this month otherwise.
+  final String? month;
   final DateTime Function()? now;
   final String backLabel;
 
@@ -141,7 +155,7 @@ class _SpendingPageState extends State<SpendingPage> {
         }(),
     ];
   }();
-  late String _month = _choices.first.$1;
+  late String _month = _choices.any((c) => c.$1 == widget.month) ? widget.month! : _choices.first.$1;
   MoneySpending? _s;
   String? _error;
   int _asked = 0;
@@ -195,7 +209,7 @@ class _SpendingPageState extends State<SpendingPage> {
               children: [
                 TkEyebrow('Profit', color: p.profitKobo < 0 ? look.redInk : look.limeInk, icon: 'b-bars', trailing: 'Bought to keep left out'),
                 const SizedBox(height: 6),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(p.profitKobo), maxLines: 1, style: tkFigure(context, size: 40))),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(p.profitKobo), maxLines: 1, style: tkFigure(context, size: 30))),
                 Text(
                   '${naira(p.inKobo)} in, less ${naira(p.costsKobo)} spent${p.feesKobo > 0 ? ' and ${naira(p.feesKobo)} in fees' : ''}',
                   style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
@@ -214,7 +228,7 @@ class _SpendingPageState extends State<SpendingPage> {
                 icon: 'b-hash',
                 color: look.violetInk,
                 value: naira(s.boughtToKeepKobo),
-                line: 'on Things we have, left out of profit',
+                line: 'on Things we have, not in profit',
               ),
             ],
           ),

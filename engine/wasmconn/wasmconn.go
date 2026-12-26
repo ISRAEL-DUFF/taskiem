@@ -291,13 +291,15 @@ func (r *Runtime) acquire(ctx context.Context, digest string, module []byte) (wa
 	r.mu.Unlock()
 	cm, err := r.compile(ctx, module)
 	r.mu.Lock()
+	// The module is cached before the calls waiting on it are woken, in
+	// one hold of the lock: one woken between the two would find neither
+	// and compile it again.
 	delete(r.compiling, digest)
 	close(done)
-	r.mu.Unlock()
 	if err != nil {
+		r.mu.Unlock()
 		return nil, nil, err
 	}
-	r.mu.Lock()
 	if e, ok := r.compiled[digest]; ok { // compiled meanwhile by another call
 		e.refs++
 		r.lru.MoveToFront(e.elem)

@@ -44,7 +44,14 @@ func (s *Server) sendMoneyDailyItem(ctx context.Context, it whatsapp.OutboxItem)
 	var sales stock.Day
 	var shrink stock.Shrink
 	var period time.Time
-	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
+	var money, quiet bool
+	var brief []string
+	ch, addr, err := s.chatAddrOf(ctx, it.Channel, it.Tenant, it.User)
+	if err != nil {
+		return err
+	}
+	l := s.chooseLang(ctx, it.Tenant, addr, "").Tag
+	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
 		var sentAt time.Time
 		if err := tx.QueryRow(ctx, `SELECT period, sent_at FROM money_digests WHERE id = $1 AND kind = 'daily'`, *it.Digest).Scan(&period, &sentAt); err != nil {
 			return err
@@ -52,12 +59,9 @@ func (s *Server) sendMoneyDailyItem(ctx context.Context, it whatsapp.OutboxItem)
 		if time.Since(sentAt) > moneyDailyStale {
 			return fmt.Errorf("%w: the summary waited more than a day", whatsapp.ErrNothingToSend)
 		}
-		ok, err := moneydigest.Gets(ctx, tx, it.Tenant, it.User, moneydigest.Daily)
-		if err != nil {
+		var err error
+		if money, err = moneydigest.Gets(ctx, tx, it.Tenant, it.User, moneydigest.Daily); err != nil {
 			return err
-		}
-		if !ok {
-			return fmt.Errorf("%w: the person turned the daily summary off, or may no longer read invoices", whatsapp.ErrNothingToSend)
 		}
 		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, it.Tenant).Scan(&business); err != nil {
 			return err
@@ -65,6 +69,29 @@ func (s *Server) sendMoneyDailyItem(ctx context.Context, it whatsapp.OutboxItem)
 		from, to := moneyreport.Day(time.Date(period.Year(), period.Month(), period.Day(), 12, 0, 0, 0, moneyreport.Lagos))
 		if sum, err = moneyreport.Summarise(ctx, tx, it.Tenant, from, to); err != nil {
 			return err
+		}
+		// The morning briefing of a business with E-commerce on (ecommerce
+		// §10.3), as this person may see it now. With it, a day the money
+		// was quiet (and no bill is due) leaves the money out: the summary
+		// went for the briefing.
+		if brief, err = s.deskBriefingLines(ctx, tx, l, it.Tenant, it.User, from, time.Now(), money); err != nil {
+			return err
+		}
+		if money && moneydigest.Quiet(sum) {
+			due, err := moneydigest.BillsDue(ctx, tx, it.Tenant)
+			if err != nil {
+				return err
+			}
+			quiet = !due
+		}
+		if quiet && len(brief) == 0 {
+			return fmt.Errorf("%w: a quiet day, with nothing in the briefing for the person", whatsapp.ErrNothingToSend)
+		}
+		if !money && len(brief) == 0 {
+			return fmt.Errorf("%w: the person turned the daily summary off, or may no longer read invoices, and has no briefing", whatsapp.ErrNothingToSend)
+		}
+		if !money || (quiet && len(brief) > 0) {
+			return nil
 		}
 		if school, err = moneydigest.SchoolSummarise(ctx, tx, s.schoolsSvc(), it.Tenant, from, to); err != nil {
 			return err
@@ -88,11 +115,30 @@ func (s *Server) sendMoneyDailyItem(ctx context.Context, it whatsapp.OutboxItem)
 	if err != nil {
 		return err
 	}
-	ch, addr, err := s.chatAddrOf(ctx, it.Channel, it.Tenant, it.User)
-	if err != nil {
-		return err
+	sent := func(err error) error {
+		switch {
+		case err == nil, errors.Is(err, whatsapp.ErrFellBack):
+			return err
+		case errors.Is(err, telegram.ErrBlocked):
+			return fmt.Errorf("%w: %w", whatsapp.ErrNothingToSend, err)
+		}
+		return fmt.Errorf("to %s: %w", whatsapp.MaskNumber(addr), err)
 	}
-	l := s.chooseLang(ctx, it.Tenant, addr, "").Tag
+	if !money || (quiet && len(brief) > 0) {
+		// The briefing alone: for one who does not get the money summary,
+		// and on a day the money was quiet. Outside WhatsApp's window the
+		// alert template carries its first line, with the desk's link.
+		text := ch.Prefix(business) + strings.Join(brief, "\n")
+		deskLink := "-"
+		if s.PublicURL != "" {
+			deskLink = s.PublicURL + "/desk"
+			text += "\n\n" + tr(l, "brief.link", "link", deskLink)
+		}
+		title := briefTitle(brief[0])
+		_, err := ch.Send(ctx, addr, whatsapp.Message{Text: text, Template: &whatsapp.TplAlert, Tenant: it.Tenant,
+			Vars: map[string]string{"tenant": business, "title": title, "link": deskLink}})
+		return sent(err)
+	}
 	link := ""
 	if s.PublicURL != "" {
 		link = s.PublicURL + "/money"
@@ -105,6 +151,10 @@ func (s *Server) sendMoneyDailyItem(ctx context.Context, it whatsapp.OutboxItem)
 	if bal, ok := s.receiveBalance(ctx, it.Tenant); ok {
 		full += " " + tr(l, "wa.receive.balance", "amount", invoicing.Naira(bal))
 	}
+	// The briefing's first line rides with the money outside the window.
+	if len(brief) > 0 {
+		full += " " + briefTitle(brief[0])
+	}
 	head := full
 	if r := []rune(head); len(r) > 200 {
 		head = string(r[:200]) + "…"
@@ -114,7 +164,32 @@ func (s *Server) sendMoneyDailyItem(ctx context.Context, it whatsapp.OutboxItem)
 		tplLink = "-"
 	}
 	day := time.Date(period.Year(), period.Month(), period.Day(), 12, 0, 0, 0, moneyreport.Lagos).Format("2 Jan 2006")
-	text := ch.Prefix(business) + moneydigest.DailyTextWith(l, sum, school, "")
+	text := ch.Prefix(business)
+	// The morning briefing first (e-commerce, ecommerce §10.3), in place
+	// of the desk's one line it replaced.
+	if len(brief) > 0 {
+		text += strings.Join(brief, "\n") + "\n\n"
+	}
+	text += moneydigest.DailyTextWith(l, sum, school, "")
+	// Money nobody said anything of, with To match's link, and, for an
+	// owner, what others said money was since the last summary (docs/spec/
+	// money-in-not-for-an-invoice.md §3.5, Q4).
+	var unexplained, said string
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
+		var err error
+		if unexplained, err = s.notExplainedDailyLine(ctx, tx, l, it.Tenant); err != nil {
+			return err
+		}
+		said, err = explainedDailyLines(ctx, tx, l, it.Tenant, it.User, *it.Digest)
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, line := range []string{unexplained, said} {
+		if line != "" {
+			text += "\n\n" + line
+		}
+	}
 	// The sales recorded that day (stock K2).
 	if line := salesDailyLine(l, sales); line != "" {
 		text += "\n\n" + line
@@ -148,15 +223,18 @@ func (s *Server) sendMoneyDailyItem(ctx context.Context, it whatsapp.OutboxItem)
 	}
 	// With the summary template not approved yet, the alert template
 	// carries the first line, as before it existed.
-	err = sendOwnTemplate(ctx, ch, addr, text, it.Tenant, whatsapp.TplDailySummary, map[string]string{"tenant": business, "day": day, "summary": strings.TrimPrefix(full, "Yesterday: ")},
-		map[string]string{"tenant": business, "title": head, "link": tplLink})
-	switch {
-	case err == nil, errors.Is(err, whatsapp.ErrFellBack):
-		return err
-	case errors.Is(err, telegram.ErrBlocked):
-		return fmt.Errorf("%w: %w", whatsapp.ErrNothingToSend, err)
+	return sent(sendOwnTemplate(ctx, ch, addr, text, it.Tenant, whatsapp.TplDailySummary, map[string]string{"tenant": business, "day": day, "summary": strings.TrimPrefix(full, "Yesterday: ")},
+		map[string]string{"tenant": business, "title": head, "link": tplLink}))
+}
+
+// briefTitle is a briefing line as a template's one line: without the
+// bold marks, at most 200 characters.
+func briefTitle(line string) string {
+	line = strings.ReplaceAll(line, "*", "")
+	if r := []rune(line); len(r) > 200 {
+		line = string(r[:200]) + "…"
 	}
-	return fmt.Errorf("to %s: %w", whatsapp.MaskNumber(addr), err)
+	return line
 }
 
 // todayDailyLine is the morning's today: deliveries and bookings, and,

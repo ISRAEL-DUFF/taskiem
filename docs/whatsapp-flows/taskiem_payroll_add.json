@@ -1,0 +1,365 @@
+{
+  "data_api_version": "3.0",
+  "routing_model": {
+    "BANK": [
+      "CONFIRM"
+    ],
+    "CONFIRM": [],
+    "PERSON": [
+      "BANK"
+    ]
+  },
+  "screens": [
+    {
+      "data": {
+        "basic": {
+          "__example__": "",
+          "type": "string"
+        },
+        "department": {
+          "__example__": "",
+          "type": "string"
+        },
+        "email": {
+          "__example__": "",
+          "type": "string"
+        },
+        "error": {
+          "__example__": "",
+          "type": "string"
+        },
+        "first": {
+          "__example__": "Musa",
+          "type": "string"
+        },
+        "gross": {
+          "__example__": "",
+          "type": "string"
+        },
+        "has_error": {
+          "__example__": false,
+          "type": "boolean"
+        },
+        "housing": {
+          "__example__": "",
+          "type": "string"
+        },
+        "last": {
+          "__example__": "Bello",
+          "type": "string"
+        },
+        "pensionable": {
+          "__example__": true,
+          "type": "boolean"
+        },
+        "phone": {
+          "__example__": "",
+          "type": "string"
+        },
+        "start": {
+          "__example__": "2026-12-01",
+          "type": "string"
+        },
+        "title": {
+          "__example__": "Add Musa Bello to payroll",
+          "type": "string"
+        },
+        "transport": {
+          "__example__": "",
+          "type": "string"
+        }
+      },
+      "id": "PERSON",
+      "layout": {
+        "children": [
+          {
+            "text": "${data.title}",
+            "type": "TextHeading"
+          },
+          {
+            "font-weight": "bold",
+            "text": "${data.error}",
+            "type": "TextBody",
+            "visible": "${data.has_error}"
+          },
+          {
+            "init-value": "${data.first}",
+            "input-type": "text",
+            "label": "First name",
+            "max-chars": "80",
+            "name": "first",
+            "required": true,
+            "type": "TextInput"
+          },
+          {
+            "init-value": "${data.last}",
+            "input-type": "text",
+            "label": "Last name",
+            "max-chars": "80",
+            "name": "last",
+            "required": true,
+            "type": "TextInput"
+          },
+          {
+            "helper-text": "A phone or an email is needed, for their payslip.",
+            "init-value": "${data.phone}",
+            "input-type": "phone",
+            "label": "Phone",
+            "name": "phone",
+            "required": false,
+            "type": "TextInput"
+          },
+          {
+            "init-value": "${data.email}",
+            "input-type": "email",
+            "label": "Email",
+            "name": "email",
+            "required": false,
+            "type": "TextInput"
+          },
+          {
+            "init-value": "${data.start}",
+            "label": "Start date",
+            "name": "start",
+            "required": true,
+            "type": "DatePicker"
+          },
+          {
+            "init-value": "${data.department}",
+            "input-type": "text",
+            "label": "Department",
+            "max-chars": "80",
+            "name": "department",
+            "required": false,
+            "type": "TextInput"
+          },
+          {
+            "init-value": "${data.gross}",
+            "input-type": "number",
+            "label": "Monthly pay (₦)",
+            "name": "gross",
+            "required": true,
+            "type": "TextInput"
+          },
+          {
+            "text": "Split the pay into basic, housing and transport if you like. Leave them empty otherwise.",
+            "type": "TextBody"
+          },
+          {
+            "init-value": "${data.basic}",
+            "input-type": "number",
+            "label": "Basic (₦)",
+            "name": "basic",
+            "required": false,
+            "type": "TextInput"
+          },
+          {
+            "init-value": "${data.housing}",
+            "input-type": "number",
+            "label": "Housing (₦)",
+            "name": "housing",
+            "required": false,
+            "type": "TextInput"
+          },
+          {
+            "init-value": "${data.transport}",
+            "input-type": "number",
+            "label": "Transport (₦)",
+            "name": "transport",
+            "required": false,
+            "type": "TextInput"
+          },
+          {
+            "init-value": "${data.pensionable}",
+            "label": "Pension is taken from this pay",
+            "name": "pensionable",
+            "type": "OptIn"
+          },
+          {
+            "label": "Continue",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "basic": "${form.basic}",
+                "department": "${form.department}",
+                "email": "${form.email}",
+                "first": "${form.first}",
+                "gross": "${form.gross}",
+                "housing": "${form.housing}",
+                "last": "${form.last}",
+                "pensionable": "${form.pensionable}",
+                "phone": "${form.phone}",
+                "start": "${form.start}",
+                "transport": "${form.transport}"
+              }
+            },
+            "type": "Footer"
+          }
+        ],
+        "type": "SingleColumnLayout"
+      },
+      "terminal": false,
+      "title": "Add to payroll"
+    },
+    {
+      "data": {
+        "bank": {
+          "__example__": "044",
+          "type": "string"
+        },
+        "banks": {
+          "__example__": [
+            {
+              "id": "044",
+              "title": "Access Bank"
+            }
+          ],
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "error": {
+          "__example__": "",
+          "type": "string"
+        },
+        "has_error": {
+          "__example__": false,
+          "type": "boolean"
+        },
+        "title": {
+          "__example__": "Add Musa Bello to payroll",
+          "type": "string"
+        },
+        "who": {
+          "__example__": "Musa Bello · ₦300,000 a month",
+          "type": "string"
+        }
+      },
+      "id": "BANK",
+      "layout": {
+        "children": [
+          {
+            "text": "${data.title}",
+            "type": "TextHeading"
+          },
+          {
+            "font-weight": "bold",
+            "text": "${data.error}",
+            "type": "TextBody",
+            "visible": "${data.has_error}"
+          },
+          {
+            "text": "${data.who}",
+            "type": "TextBody"
+          },
+          {
+            "data-source": "${data.banks}",
+            "init-value": "${data.bank}",
+            "label": "Bank",
+            "name": "bank",
+            "required": true,
+            "type": "Dropdown"
+          },
+          {
+            "helper-text": "10 digits. Typed only here, never in the chat.",
+            "input-type": "number",
+            "label": "Account number",
+            "max-chars": "10",
+            "min-chars": "10",
+            "name": "account",
+            "required": true,
+            "type": "TextInput"
+          },
+          {
+            "label": "Check the account",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "account": "${form.account}",
+                "bank": "${form.bank}"
+              }
+            },
+            "type": "Footer"
+          }
+        ],
+        "type": "SingleColumnLayout"
+      },
+      "terminal": false,
+      "title": "Salary account"
+    },
+    {
+      "data": {
+        "account_name": {
+          "__example__": "MUSA BELLO",
+          "type": "string"
+        },
+        "error": {
+          "__example__": "",
+          "type": "string"
+        },
+        "has_error": {
+          "__example__": false,
+          "type": "boolean"
+        },
+        "line": {
+          "__example__": "Access Bank ••2222 · ₦300,000 a month from 1 December 2026",
+          "type": "string"
+        },
+        "title": {
+          "__example__": "Add Musa Bello to payroll",
+          "type": "string"
+        }
+      },
+      "id": "CONFIRM",
+      "layout": {
+        "children": [
+          {
+            "text": "${data.title}",
+            "type": "TextHeading"
+          },
+          {
+            "font-weight": "bold",
+            "text": "${data.error}",
+            "type": "TextBody",
+            "visible": "${data.has_error}"
+          },
+          {
+            "text": "The bank's name for this account",
+            "type": "TextCaption"
+          },
+          {
+            "text": "${data.account_name}",
+            "type": "TextSubheading"
+          },
+          {
+            "text": "${data.line}",
+            "type": "TextBody"
+          },
+          {
+            "label": "Save",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "save": "yes"
+              }
+            },
+            "type": "Footer"
+          }
+        ],
+        "type": "SingleColumnLayout"
+      },
+      "terminal": true,
+      "title": "Check and save"
+    }
+  ],
+  "version": "7.3"
+}

@@ -1,6 +1,6 @@
 # Menus in the chat: showing people what they can do
 
-Status: **settled** (21 November 2026), written with the founder, who took every recommendation in §2. **M1 to M4 are built** (21 November 2026; see "What M1 built" to "What M4 built" at the end). It follows [the model's help with a message nothing recognised](../languages.md) (PR #217, built 20 November 2026), which it extends.
+Status: **settled** (21 November 2026), written with the founder, who took every recommendation in §2. **M1 to M4 are built** (21 November 2026; see "What M1 built" to "What M4 built" at the end); the rest of §6.1, §8.3 and §9 (a typed command counted, the topics' words in each language, Telegram's and Slack's layouts) was built in H4 (24 November 2026, "What H4 built"). It follows [the model's help with a message nothing recognised](../languages.md) (PR #217, built 20 November 2026), which it extends.
 
 Builds on: [chat tools](chat-tools.md) (the tools panel, the tool sheets, the forms), [business chat tools](business-chat-tools.md), [the phone app's look](mobile-app-look.md) (Direction B), [saved objects](saved-objects.md) (`@name`), [Schools in the chat](schools-in-the-chat.md), [languages](../languages.md) (the word lists, the model's routing).
 
@@ -124,7 +124,7 @@ The first catalogue, from what Taskiem does today. *Form* names the form the app
 | Action | Does | Opens | Shortcut |
 | --- | --- | --- | --- |
 | Record money spent | asks | questions | *spent 12,000 on diesel* |
-| Cash in or out | asks | questions | *cash in 20,000 till* |
+| Cash in or out | asks | questions | *cash in 20,000 till*, *cash in 50,000 loan from Ade* |
 | Money this week | show | page: Money | */money* |
 | Send an invoice | asks | questions | *invoice Ada 25,000 for 5 bags of rice* |
 | Your invoices | show | page: Invoices | */invoices* |
@@ -171,6 +171,13 @@ The first catalogue, from what Taskiem does today. *Form* names the form the app
 | Your reminders | show | show | *my reminders* |
 | Share a saved thing | asks | questions | *share @our-account with Ada's Kitchen* |
 | Import from a file | changes | page | none (the Saved page) |
+
+**Smarto** (26 December 2026, [Smarto in the chat](saved-smart-objects.md) §16)
+| Action | Does | Opens | Shortcut |
+| --- | --- | --- | --- |
+| Your Smartos | show | show | */smarto* |
+| New Smarto | asks | show | */smarto new* |
+| Open a Smarto | show | questions (which) | */smarto ade* |
 
 The saved things' rows came with saved objects S2 and S3 (built-plan stage 2); Suppliers has **Deliver to a saved place** (*deliver P-7QX4KD to @warehouse*) too. A field may take a saved thing (`saved`, any kind, by its name; `saved_place`, a place) or a person (`person`: a name typed, or a saved person): its chips are the person's own and the business's saved things of that kind, most recently changed first, as `@name`. "Send an invoice" takes its customer so. The model is told the person's saved things by `@name` and kind, never what they hold, so a message about one in any language picks these rows.
 
@@ -268,8 +275,10 @@ Instead of the help's lines, the model is given the catalogue, the person's own 
 | --- | --- | --- |
 | `action` | an action's id and the values it understood (`{"name": "Musa", "phone": "0803 123 4567"}`) | All needed values: done as now (decision 1). Some missing: the action's form opens filled in (app and web), or its questions start with those taken (§7) |
 | `topic` | a topic's id, and any values | The topic's menu, with what it understood on the rows it fits |
-| `ask` | one short question | As now: the answer is read with the message |
+| `ask` | one short question | As now: the answer is read with the message (but see below: a whole command is not an answer) |
 | `cannot` | one or two sentences | As now, then the topics menu |
+
+**After the model asks (built 6 December 2026, the founder's rule).** Taskiem's own reading looks at every message first, the one after the model's question too (`wholeCommand`, `api/chat_understand.go`). If by itself it is a whole command Taskiem would do with no model, it runs as a new message and the model's question is let go, with no model call: a payment typed whole or account details; airtime or a bill with how much; *balance* and *my account number*; a saved thing kept, grouped or reminded of; stock counted in (*add 10 bags of rice to stock*); an invoice with its amount (*invoice Ada 50k for rice*); money spent or cashed in with its amount; or what the understanding engine reads as one action with every value it needs, none in doubt (*record a sale of 2 bags of rice 30k*, *Ada owes 5k for rice*). Anything else is the answer, read by the model with the message it asked about: a word or a value alone (*stock*, *yes*, *other*, *for stock*, *22k*, *Ada*, *tomorrow*, a bank's name, a number, *the first one*), and a command missing what it needs (*add rice*, *invoice Ada*, *recharge airtime for @ada*), which the model has the context for. Yes, No and Cancel, and a button, keep their own handling. The same on WhatsApp, Telegram, Slack and the app's and web's Taskiem chat, which all read the reply there; the Taskiem chat on You asks no model, so it has no such question.
 
 Ids and values are checked: an id not in the person's own catalogue, or a value not of its field's kind, is refused, as today's answers are. The model still never confirms: an `action` that `changes` shows its Yes first, whatever the model says.
 
@@ -278,6 +287,8 @@ The other rules stay as built: the prompt redacted, the AI budget, 30 an hour a 
 ### 8.2 Values into a form
 
 An action's `fields` name the form's fields. The app and the web open the form with them (`initial` values, as `TaskForm` takes a person and a due time now). A value the form cannot take (a product that is not in the list) is left empty for the person, never guessed.
+
+An action's fields are also a frame of the understanding engine ([understanding](understanding.md), `actionFrame` in `api/chat_understanding.go`): by their kinds (account, bank, money, phone, a choice, the business's own payees, riders and products) the same readers that read a payment can fill them from a message, and will check what the model gives for them (that spec's phase 3).
 
 ### 8.3 A topic by its words, without the model
 
@@ -329,7 +340,7 @@ Each phase is its own pull request and leaves the chat working: M1 alone already
 
 ## What M1 built (21 November 2026)
 
-- **The catalogue** (`api/chat_actions.go`), as §4 less the rows with no command yet in a topic that has others; `GET /v1/chat/actions`; a test that holds it together (`api/chat_actions_internal_test.go`): ids, limits, what each opens, and that a question's answers make a whole command.
+- **The catalogue** (`api/chat_actions.go`), as §4 (the rows with no command yet are in it too, opening their page: checked 24 November 2026); `GET /v1/chat/actions`; a test that holds it together (`api/chat_actions_internal_test.go`): ids, limits, what each opens, and that a question's answers make a whole command.
 - **The menu card** in the Taskiem chat on the web (`web/src/pages/ChatMenu.tsx`) and in the app (`mobile/lib/chat/menu_card.dart`), kept in the history as a message of kind `menu` (migration 00498): the topics as tiles; a topic's five rows, "All N" in a sheet and "All topics"; folded once a row is pressed or a newer menu comes.
 - **When it shows**: *help* and *menu* on every channel (*help all* for every command in words); *help riders* (and any topic's word after *help*) everywhere; a topic's word alone when no command reads it ("sales", "staff"); in the Taskiem chat, a topic's word that is a command ("riders", "stock", "orders") answered as always with the topic's menu under it; and, in the Taskiem chat, with the short answer when nothing understood a message, or when the model says Taskiem cannot do it.
 - **Rows**: an answer, read as the command typed; a form (the app's and the web's tool sheets) or a page opened in place; questions in the chat (§7) with choices as buttons from the business's own records (its riders and their areas, its stock items, its open orders and the coming week's bookings, each as "TK-A1B2C3 · Ada"), answers checked, the command made and read as typed, a Yes first when it changes something.
@@ -340,8 +351,8 @@ Each phase is its own pull request and leaves the chat working: M1 alone already
 
 - **The model picks from the catalogue** (`engine/ai/understand`, `api/chat_understand.go`). It is told the person's own catalogue (each action's id, what it does, its values and an example) and the other commands, and answers an `action` with the values it understood, a `topic` with the action it leans to, a `command` outside the catalogue, a question, or what Taskiem cannot do. An action with every value it needs is done as the row would be (a Yes first when it changes something); with some, those are said back ("Add a rider: Musa.") and the rest asked; a value of the wrong shape, or a choice that is not one of the action's, is asked again. A topic shows its menu with the leaned-to action first and its command as the tip. An id the person may not use is refused and recorded as such.
 - The message reaches the model redacted, as before: a phone number or an account number in it is never a value the model can give, so it is asked.
-- **Topics by their words** when no model can read the message (§8.3): each topic has words, English and Pidgin, matched as the start of a word ("okada", "carton", "owe"); the one topic with the most, and no tie, shows its menu, on every channel. The words are in the catalogue (`topicHints`), not yet in each language's word lists.
-- **The most used first** (§6.1): a row pressed, or an action the model picked, is counted per person and business by day (`chat_action_uses`, migration 00499: the action's id and a count, nothing else; days past thirty deleted as the next use is counted). Each topic's actions, and the topics, come most used first in the last thirty days, in the menus, the catalogue and what the model is told. A command typed in full is not counted yet.
+- **Topics by their words** when no model can read the message (§8.3): each topic has words, English and Pidgin, matched as the start of a word ("okada", "carton", "owe"); the one topic with the most, and no tie, shows its menu, on every channel. The words were in the catalogue (`topicHints`) until H4 moved them to each language's word lists.
+- **The most used first** (§6.1): a row pressed, or an action the model picked, is counted per person and business by day (`chat_action_uses`, migration 00499: the action's id and a count, nothing else; days past thirty deleted as the next use is counted). Each topic's actions, and the topics, come most used first in the last thirty days, in the menus, the catalogue and what the model is told. A command typed in full is counted since H4.
 
 ## What M3 built (21 November 2026)
 
@@ -350,7 +361,7 @@ Each phase is its own pull request and leaves the chat working: M1 alone already
 - **Numbers** still work everywhere: a menu's row by its place, among the rows as sent.
 - The test WhatsApp server checks WhatsApp's own limits on a list (ten rows, a button of 20, titles of 24, lines of 72).
 
-Not done: two buttons to a row on Telegram for the topics (one to a row for now); Slack shows every row rather than five and "More…".
+Not done in M3, built in H4: two buttons to a row on Telegram for the topics; five rows and "More…" on Slack.
 
 ## What M4 built (21 November 2026)
 
@@ -366,3 +377,12 @@ Not done: two buttons to a row on Telegram for the topics (one to a row for now)
 ## What U2b added (22 November 2026)
 
 - **The question on what is bought** ([what a business buys](what-a-business-buys.md) §6, In chat): an order drafted in chat (`order 1 sewing machine from Singer Ltd`, `@`/`#` mentions, `order from …`) asks, before its Yes and one line at a time, about each line the business's memory does not know: **How should we treat it?** (Just record it, Add to stock, Keep track of it), for Add to stock **Which stock item?** (five items, materials included, and **A new one**, which asks Do you sell it?), then **Label** (three, **Another** to type one, **No label**). Buttons on Telegram, Slack and in the Taskiem chat; on WhatsApp reply buttons for three, a list beyond. A number, or the words typed or spoken, answer too (`keep track of it, machines`, `add to stock, lace`, `just record it`, in the person's language and English). It is not an action of the catalogue: the order's own command asks it.
+
+## What H4 built (24 November 2026)
+
+[Build plan, gaps](build-plan-gaps.md) §6.
+
+- **A typed command counts toward most used** (§6.1, `g-menu-used`; `api/chat_typed.go`): a catalogue command typed in full is a use of its action, in every chat (the Taskiem chat, WhatsApp, Telegram, Slack), counted as a row pressed is (`chat_action_uses`). Which action a message is comes from the catalogue itself: each action's command as its `Make` writes it, read back as a pattern ("invoice {who} {amount} for {for}" is "invoice … … for …", a choice as its choices), the surest pattern winning ("order … to …" over "order …"), and the shortcut of an action with no values; the other languages' commands by their word lists (`ìwé owó …` is Send an invoice). It counts only for a message that arrived with nothing waiting (or only a menu) and was read as that command: an answer to a question, a reply in the middle of something, a message to a linked business, the business's own tool or page, the wait for a step-up, and a message nothing read (the model's, a topic's menu, the short answer) count nothing; a press or the model's pick is counted where it always was, never twice. "@Tunde count the float by 7am", a command of values only, counts when the task is made, by someone who may give tasks (review fix, 24 November 2026). A test holds every action's command to its action. "invoice …" typed three times puts Send an invoice first in Money.
+- **The topics' words in each language** (§8.3, `g-menu-words`): out of Go (`topicHints`) into `engine/lang/intents/<language>.json` under `topics`, English reviewed, Pidgin, Yoruba, Igbo and Hausa drafts. With no model, each language's best topic is scored, the person's language winning a tie, so a weak match in it never beats a stronger English one; without case, accents or tone marks, a word of four letters or fewer as a whole word (with an English ending: "owes", "tasks"; "obi" is not "obinrin"), a longer one as a word's start: *owo* in Yoruba is the Money topic. A test holds each language's topics to the catalogue, with words for every one.
+- **Telegram** (§9, `g-menu-tg`): the topics menu's buttons two to a row (a message's `Columns`); a topic's first five rows one to a row, then **All N**, which shows every one.
+- **Slack** (§9, `g-menu-slack`): five buttons at most, then **More…** for the next five, for the topics and for a topic's rows (`topic:<topic>:more@<from>`, with `~<action>` when a row was picked first, so the next page neither skips a row nor repeats it). On both, More… and All N are chosen by their number too.

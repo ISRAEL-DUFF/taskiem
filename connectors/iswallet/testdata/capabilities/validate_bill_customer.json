@@ -1,0 +1,44 @@
+{
+  "capability": "validate_bill_customer",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "BIL119",
+    "customer": "45012345678",
+    "product_code": "UB157",
+    "meter_type": "prepaid"
+  },
+  "exchanges": [
+    {
+      "name": "validate_meter",
+      "request": {
+        "method": "POST",
+        "path": "/v1/bills/validate",
+        "headers": {
+          "Authorization": "Bearer isw_test_key"
+        },
+        "body": {
+          "biller_code": "BIL119",
+          "customer_ref": "45012345678",
+          "plan_code": "UB157"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "customer": {
+            "name": "ADEYEMI STORES",
+            "address": "12 Allen Avenue, Ikeja",
+            "meter_number": "45012345678"
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "valid": true,
+    "customer_name": "ADEYEMI STORES",
+    "address": "12 Allen Avenue, Ikeja"
+  }
+}

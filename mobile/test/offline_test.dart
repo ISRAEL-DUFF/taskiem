@@ -87,7 +87,11 @@ void main() {
       attachment: const LinkMessageAttachment(kind: 'pdf', size: 4, type: 'application/pdf'),
     );
     expect((await ChatFiles(transport).fetch(m))!.bytes, [1, 2, 3, 4]);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    // The phone's copy is written behind the answer (not awaited): wait
+    // until it is there, not a fixed time a slow machine can outrun.
+    for (var i = 0; i < 200 && await keptMedia(ChatFiles.path(m)) == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
     online = false;
     // The app opened again: nothing in memory, no connection.
     expect((await ChatFiles(transport).fetch(m))!.bytes, [1, 2, 3, 4]);

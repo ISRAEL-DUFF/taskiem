@@ -237,24 +237,24 @@ func TestWhatsAppPin(t *testing.T) {
 	const an = "+2348010000001"
 
 	// Setting a PIN needs a bound number and a passkey or authenticator.
-	alice.must(409, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "482915", "password": testPassword})
+	alice.must(409, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "4825", "password": testPassword})
 	w.bind(t, alice, an)
 	w.say(t, an, "hi")
-	alice.must(409, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "482915", "password": testPassword})
+	alice.must(409, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "4825", "password": testPassword})
 	secret := enrol(t, alice)
-	if st, body := alice.do("PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "482915"}); st != 403 || body["reauth"] == nil {
+	if st, body := alice.do("PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "4825"}); st != 403 || body["reauth"] == nil {
 		t.Errorf("without proof: %d %v", st, body)
 	}
-	alice.must(400, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "123456", "totp": codeAfter(secret, 1)})
 	alice.must(400, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "1234", "totp": codeAfter(secret, 1)})
-	if got := alice.must(200, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "482915", "totp": codeAfter(secret, 1)}); got["set"] != true {
+	alice.must(400, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "1234", "totp": codeAfter(secret, 1)})
+	if got := alice.must(200, "PUT", "/v1/me/whatsapp/pin", map[string]any{"pin": "4825", "totp": codeAfter(secret, 1)}); got["set"] != true {
 		t.Fatalf("set: %v", got)
 	}
 	if p := alice.must(200, "GET", "/v1/me/whatsapp", nil)["pin"].(map[string]any); p["set"] != true {
 		t.Errorf("binding view: %v", p)
 	}
 	var hash string
-	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT pin_hash FROM whatsapp_pins`).Scan(&hash); err != nil || !strings.HasPrefix(hash, "$argon2id$") || strings.Contains(hash, "482915") {
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT pin_hash FROM whatsapp_pins`).Scan(&hash); err != nil || !strings.HasPrefix(hash, "$argon2id$") || strings.Contains(hash, "4825") {
 		t.Errorf("stored: %v %q", err, hash)
 	}
 
@@ -285,15 +285,15 @@ func TestWhatsAppPin(t *testing.T) {
 	if f.Flow != whatsapp.FlowPin || f.FlowScreen != "PIN" || f.FlowData["title"] != "Approve ok" {
 		t.Fatalf("PIN form: %+v", f)
 	}
-	st, resp := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "000000"})
+	st, resp := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "0000"})
 	if st != 200 || !strings.Contains(fmt.Sprint(screenData(t, resp)["error"]), "4 tries left") {
 		t.Fatalf("wrong PIN: %d %v", st, resp)
 	}
-	st, resp = w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "482915"})
+	st, resp = w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "4825"})
 	if st != 200 || flowToken(t, resp) != f.FlowToken {
 		t.Fatalf("right PIN: %d %v", st, resp)
 	}
-	if st, _ := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "482915"}); st != 427 {
+	if st, _ := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "4825"}); st != 427 {
 		t.Errorf("replayed: %d", st)
 	}
 	if got := w.send(t, an, whatsapptest.FlowCompleted(f.FlowToken)); len(got) != 1 || !strings.Contains(got[0].Text, "Recorded with your PIN: you approved ok") {
@@ -327,7 +327,7 @@ func TestWhatsAppPin(t *testing.T) {
 	start(pinWF)
 	f = tapApprove()
 	for i := range 5 {
-		st, resp = w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": fmt.Sprintf("00000%d", i)})
+		st, resp = w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": fmt.Sprintf("000%d", i)})
 		if st != 200 {
 			t.Fatalf("wrong %d: %d", i, st)
 		}
@@ -335,7 +335,7 @@ func TestWhatsAppPin(t *testing.T) {
 	if e := fmt.Sprint(screenData(t, resp)["error"]); !strings.Contains(e, "locked") {
 		t.Errorf("locked: %v", resp)
 	}
-	if st, _ := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "482915"}); st != 427 {
+	if st, _ := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "4825"}); st != 427 {
 		t.Errorf("a locked form still works: %d", st)
 	}
 	if p := alice.must(200, "GET", "/v1/me/whatsapp", nil)["pin"].(map[string]any); p["locked_until"] == nil {
@@ -549,7 +549,13 @@ func TestWhatsAppTemplateCosts(t *testing.T) {
 	}
 }
 
-func TestWhatsAppPublicMenu(t *testing.T) {
+// The menu on a business's own number is its customers' tools (build plan
+// H6: the separate public menu retired). Publishing a tool for customers
+// is what offers it: no list, no switch. A workflow that is no customers'
+// tool is never on it; a business with none answers nothing to "menu"; the
+// shared number has no menu; and a flood from one number is mostly
+// dropped.
+func TestWhatsAppCustomerMenu(t *testing.T) {
 	w := newWAWorld(t)
 	w.flows()
 	w.graph.AddNumber(pnA, tokA, "+234 800 000 0001")
@@ -558,17 +564,12 @@ func TestWhatsAppPublicMenu(t *testing.T) {
 	beta := w.tenant(t, "Beta", "owner@beta.test")
 	pay := alpha.must(201, "POST", "/v1/workflows", map[string]any{"name": "Pay supplier", "definition": json.RawMessage(waPayFlow)})["id"].(string)
 	alpha.must(200, "POST", "/v1/workflows/"+pay+"/versions/1/publish", nil)
-	hidden := publishFlow(t, alpha, waLoanFlow)
-
-	// Only with the tenant's own number; workflow.publish.
-	menu := map[string]any{"enabled": true, "workflows": []any{map[string]any{"workflow_id": pay, "label": "Pay a supplier"}}}
-	alpha.must(409, "PUT", "/v1/whatsapp/public-menu", menu)
+	publishFlow(t, alpha, waLoanFlow)
+	publishFlow(t, alpha, custTrackDef)
 	alpha.must(200, "PUT", "/v1/whatsapp/number", map[string]any{"phone_number_id": pnA, "waba_id": "300000000000001", "access_token": tokA, "own_app": false})
 	beta.must(200, "PUT", "/v1/whatsapp/number", map[string]any{"phone_number_id": pnB, "waba_id": "300000000000002", "access_token": tokB, "own_app": false})
-	w.member(t, alpha, "viewer@alpha.test", "viewer").must(403, "PUT", "/v1/whatsapp/public-menu", menu)
-	if v := alpha.must(200, "PUT", "/v1/whatsapp/public-menu", menu); v["public_menu"] != true || len(v["public_workflows"].([]any)) != 1 {
-		t.Fatalf("menu: %v", v)
-	}
+	// The old menu's route is gone.
+	alpha.must(404, "PUT", "/v1/whatsapp/public-menu", map[string]any{"enabled": true})
 
 	const stranger = "+2348099990001"
 	say := func(pnid, from, text string) []whatsapptest.Sent {
@@ -580,7 +581,7 @@ func TestWhatsAppPublicMenu(t *testing.T) {
 		t.Fatalf("hello answered: %+v", got)
 	}
 	got := say(pnA, stranger, "menu")
-	if len(got) != 1 || got[0].From != pnA || !strings.Contains(got[0].Text, "1. Pay a supplier") || strings.Contains(got[0].Text, "loan") {
+	if len(got) != 1 || got[0].From != pnA || !strings.Contains(got[0].Text, "1. Track an order") || strings.Contains(got[0].Text, "Pay supplier") || strings.Contains(got[0].Text, "2.") {
 		t.Fatalf("menu: %+v", got)
 	}
 	got = say(pnA, stranger, "1")
@@ -589,16 +590,16 @@ func TestWhatsAppPublicMenu(t *testing.T) {
 	}
 	tok := got[0].FlowToken
 	// The form's answers through the endpoint of Taskiem's app.
-	st, resp := w.flowCall(t, "/channels/whatsapp/flows", waSecret, "data_exchange", "INPUTS", tok, map[string]any{"n1": "700", "t2": "0123456789", "c3": "1"})
+	st, resp := w.flowCall(t, "/channels/whatsapp/flows", waSecret, "data_exchange", "INPUTS", tok, map[string]any{"t1": "A-77"})
 	if st != 200 || flowToken(t, resp) != tok {
 		t.Fatalf("answers: %d %v", st, resp)
 	}
 	got = w.sendTo(t, "/channels/whatsapp", pnA, waSecret, stranger, whatsapptest.FlowCompleted(tok))
-	if len(got) != 1 || len(got[0].Buttons) != 2 || !strings.Contains(got[0].Text, "••••6789") {
+	if len(got) != 1 || len(got[0].Buttons) != 2 || !strings.Contains(got[0].Text, "A-77") {
 		t.Fatalf("confirmation: %+v", got)
 	}
 	got = say(pnA, stranger, "yes")
-	if len(got) != 1 || !strings.Contains(got[0].Text, "has started") {
+	if len(got) != 1 || !strings.Contains(got[0].Text, "The answer comes here") {
 		t.Fatalf("start: %+v", got)
 	}
 	runs := alpha.must(200, "GET", "/v1/runs", nil)["runs"].([]any)
@@ -606,18 +607,24 @@ func TestWhatsAppPublicMenu(t *testing.T) {
 		t.Fatalf("runs: %s", toJSON(runs))
 	}
 	if !strings.Contains(toJSON(alpha.must(200, "GET", "/v1/audit", nil)), `"whatsapp_public:+234•`) {
-		t.Error("the public start is not audited with the number masked")
+		t.Error("the customer's start is not audited with the number masked")
 	}
-	// Only the public workflows: "2" is not on the menu.
+	// Its answer comes back to the number.
+	w.env.Drain(t)
+	before := len(w.graph.Sent(stranger))
+	w.tick(t)
+	if got := w.graph.Sent(stranger)[before:]; len(got) != 1 || !strings.Contains(got[0].Text, "Tracking A-77") {
+		t.Fatalf("answer: %+v", got)
+	}
+	// Only the customers' tools: "2" is not on the menu.
 	say(pnA, stranger, "menu")
 	if got := say(pnA, stranger, "2"); len(got) != 1 || !strings.Contains(got[0].Text, "Reply with a number") {
 		t.Errorf("not on the menu: %+v", got)
 	}
-	_ = hidden
 
-	// Beta offers no menu: what the stranger writes is their
-	// conversation with Beta, unanswered until Beta's people answer.
-	if got := say(pnB, stranger, "hello"); len(got) != 0 {
+	// Beta offers its customers no tools: what the stranger writes is
+	// their conversation with Beta, "menu" too.
+	if got := say(pnB, stranger, "menu"); len(got) != 0 {
 		t.Errorf("beta: %+v", got)
 	}
 	// Alpha's form token is not Beta's. (Another customer: the menu
@@ -640,7 +647,7 @@ func TestWhatsAppPublicMenu(t *testing.T) {
 	const flooder = "+2348099990002"
 	n := 0
 	for range 12 {
-		n += len(say(pnA, flooder, "hi"))
+		n += len(say(pnA, flooder, "menu"))
 	}
 	if n > 6 {
 		t.Errorf("%d replies to 12 messages", n)

@@ -13,6 +13,7 @@
       "name": "Ada Obi"
     },
     "description": "Invoice INV-0042",
+    "account_name": "DANGOTE STORES",
     "expires_minutes": 120
   },
   "exchanges": [
@@ -25,7 +26,7 @@
           "type": "dynamic",
           "amount": 2500000,
           "reference": "tot_ab12cd34ef56gh78ij90kl12mn34op56",
-          "account_name": "Ada Obi"
+          "account_name": "DANGOTE STORES"
         }
       },
       "response": {
@@ -36,7 +37,7 @@
         "body": {
           "account_number": "9907654321",
           "bank_name": "Wema Bank",
-          "account_name": "Ada Obi",
+          "account_name": "DANGOTE STORES",
           "is_permanent": false,
           "reference": "tot_ab12cd34ef56gh78ij90kl12mn34op56",
           "amount": 2500000,

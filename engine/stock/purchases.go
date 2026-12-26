@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/alerts"
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/pii"
@@ -597,7 +598,15 @@ type Purchase struct {
 	// link, and the seller's side as mirrored (its status, a word, the
 	// lines it proposes instead, when it delivered); a cancel asked after
 	// acceptance, and Not all came, are ours.
-	LinkID        *uuid.UUID     `json:"link_id,omitempty"`
+	LinkID *uuid.UUID `json:"link_id,omitempty"`
+	// How it is had, as the buyer chose from what the seller offers
+	// (business-links.md, "Pickup or delivery"): pickup (at PickupPlace,
+	// its name and address, when the seller has several) or delivery to
+	// its area (Zone), whose fee DeliveryKobo is part of TotalKobo.
+	Fulfilment    *string        `json:"fulfilment,omitempty"`
+	Zone          *string        `json:"zone,omitempty"`
+	DeliveryKobo  int64          `json:"delivery_kobo,omitempty"`
+	PickupPlace   *string        `json:"pickup_place,omitempty"`
 	SellerStatus  *string        `json:"seller_status,omitempty"`
 	SellerNote    *string        `json:"seller_note,omitempty"`
 	Change        []PurchaseLine `json:"change,omitempty"`
@@ -639,7 +648,8 @@ func (x Purchase) Words() string {
 const purchaseCols = `o.id, o.reference, o.supplier_id, s.name, o.total_kobo, o.status, o.note, o.drafted_by, o.approved_by, o.sent_at,
 	o.confirmed_at, o.confirmed_how, o.counter, o.counter_at, o.received_at, o.cancelled_at, o.received_kobo, o.paid_kobo, o.created_at,
 	o.link_id, o.seller_status, o.seller_note, o.change, o.delivered_at, o.cancel_asked_at, o.short_at, o.short, o.invoiced_at,
-	o.offer, o.deal_history, o.deal_until`
+	o.offer, o.deal_history, o.deal_until,
+	o.fulfilment, o.zone, o.delivery_kobo, o.pickup_place`
 
 func scanPurchase(r pgx.Row) (Purchase, error) {
 	var x Purchase
@@ -647,7 +657,8 @@ func scanPurchase(r pgx.Row) (Purchase, error) {
 	err := r.Scan(&x.ID, &x.Reference, &x.SupplierID, &x.Supplier, &x.TotalKobo, &x.Status, &x.Note, &x.DraftedBy, &x.ApprovedBy, &x.SentAt,
 		&x.ConfirmedAt, &x.ConfirmedHow, &x.Counter, &x.CounterAt, &x.ReceivedAt, &x.CancelledAt, &x.ReceivedKobo, &x.PaidKobo, &x.CreatedAt,
 		&x.LinkID, &x.SellerStatus, &x.SellerNote, &change, &x.DeliveredAt, &x.CancelAskedAt, &x.ShortAt, &short, &x.InvoicedAt,
-		&x.Offer, &x.DealHistory, &x.DealUntil)
+		&x.Offer, &x.DealHistory, &x.DealUntil,
+		&x.Fulfilment, &x.Zone, &x.DeliveryKobo, &x.PickupPlace)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, ErrNoPurchase
 	}
@@ -1271,6 +1282,13 @@ func ReceiveTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, got map[str
 				ErrPurchase, left, l.Item, x.Reference, left)
 		}
 	}
+	// A business with Stock turned off keeps no counts here: what came is
+	// recorded on the order, and no stock item is raised (buying from a
+	// linked supplier needs no stock, docs/spec/business-areas.md).
+	counts, err := areas.Enabled(ctx, tx, tenant, areas.Stock)
+	if err != nil {
+		return x, nil, err
+	}
 	var moves []Movement
 	var value int64
 	some, all := false, true
@@ -1279,8 +1297,10 @@ func ReceiveTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, got map[str
 		n := came[i]
 		if n > 0 {
 			some = true
-			switch l.Treatment {
-			case AddToStock:
+			switch {
+			case l.Treatment == AddToStock && !counts:
+				// Recorded as received below, with no count raised.
+			case l.Treatment == AddToStock:
 				// The line's stock item, by the line's quantity times its
 				// uses, at the cost of one of it.
 				uses := max(l.Uses, 1)
@@ -1296,7 +1316,7 @@ func ReceiveTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, got map[str
 						return x, nil, err
 					}
 				}
-			case Track:
+			case l.Treatment == Track:
 				// One row per unit that came, numbered after those received
 				// before; a unit written already is not written again.
 				for u := l.Received + 1; u <= min(l.Received+n, l.Quantity, MaxTracked); u++ {
@@ -1380,6 +1400,11 @@ func AdjustShortTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, counts 
 	if done, err := receiptMadeTx(ctx, tx, tenant, id, "short_adjusted", key); err != nil || done {
 		return x, nil, err
 	}
+	// Stock off: no counts to bring down (as ReceiveTx raised none).
+	keeps, err := areas.Enabled(ctx, tx, tenant, areas.Stock)
+	if err != nil {
+		return x, nil, err
+	}
 	var moves []Movement
 	changed := false
 	var value int64
@@ -1388,8 +1413,10 @@ func AdjustShortTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, counts 
 		if over <= 0 {
 			continue
 		}
-		switch l.Treatment {
-		case AddToStock:
+		switch {
+		case l.Treatment == AddToStock && !keeps:
+			// No count was raised to bring down.
+		case l.Treatment == AddToStock:
 			delta := -over
 			uses := max(l.Uses, 1)
 			m, err := RecordTx(ctx, tx, tenant, Move{ItemID: l.StockItemID.String(), Item: l.Item, Reason: Adjustment, Delta: &delta, Uses: uses, Reference: x.Reference,
@@ -1398,7 +1425,7 @@ func AdjustShortTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, counts 
 				return x, nil, err
 			}
 			moves = append(moves, m)
-		case Track:
+		case l.Treatment == Track:
 			if _, err := tx.Exec(ctx, `UPDATE kept_things SET status = 'gone', note = left(COALESCE(note || ' · ', '') || 'Did not come (short delivery agreed)', 500)
 				WHERE tenant_id = $1 AND purchase_line_id = $2 AND unit_no > $3 AND status = 'have'`, tenant, l.ID, l.Received-over); err != nil {
 				return x, nil, err
@@ -1506,7 +1533,7 @@ func PayTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, amount int64, h
 }
 
 // OpenFromTx is a supplier's oldest order still to be received (sent,
-// confirmed or part received) with a line adding to the stock item an
+// confirmed or part received) with some still to come of a line adding to the stock item an
 // item is (a product's, or a material); ErrNoPurchase when none.
 func OpenFromTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, supplierName, itemID string) (Purchase, error) {
 	c, ok, err := productstock.ItemOfTx(ctx, tx, tenant, itemID)
@@ -1518,8 +1545,21 @@ func OpenFromTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, supplierName, 
 	}
 	return onePurchase(ctx, tx, tx.QueryRow(ctx, `SELECT `+purchaseCols+` FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id
 		WHERE o.tenant_id = $1 AND lower(s.name) = lower($2) AND o.status IN ('sent', 'confirmed', 'part_received')
-		  AND EXISTS (SELECT 1 FROM purchase_lines l WHERE l.tenant_id = o.tenant_id AND l.purchase_order_id = o.id AND l.stock_item_id = $3)
+		  AND EXISTS (SELECT 1 FROM purchase_lines l WHERE l.tenant_id = o.tenant_id AND l.purchase_order_id = o.id AND l.stock_item_id = $3 AND l.received < l.quantity)
 		ORDER BY o.created_at, o.id LIMIT 1`, tenant, strings.TrimSpace(supplierName), c.StockItemID))
+}
+
+// ToComeTx is an order's line of an item, and how many of it are still to
+// come; ErrNoPurchase when the order has none of it.
+func ToComeTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Purchase, itemID string) (PurchaseLine, int64, error) {
+	i, err := lineFor(ctx, tx, tenant, x.Lines, itemID)
+	if err != nil {
+		return PurchaseLine{}, 0, err
+	}
+	if i < 0 {
+		return PurchaseLine{}, 0, ErrNoPurchase
+	}
+	return x.Lines[i], max(0, x.Lines[i].Quantity-x.Lines[i].Received), nil
 }
 
 // UnpaidOfTx is a supplier's orders with something owed, the oldest

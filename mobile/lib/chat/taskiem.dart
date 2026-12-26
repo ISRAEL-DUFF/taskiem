@@ -10,6 +10,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -23,13 +24,17 @@ import '../kit/motion.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
+import '../kit/polling.dart' show Polling;
 import '../theme/theme.dart';
+import '../theme/look.dart' show TkLook;
 import 'alerts.dart';
 import 'attachments.dart';
 import 'cards.dart';
+import 'receipts.dart' show openReceiptByNumber, receiptLineOf;
 import 'chat_link_page.dart' show showCustomersSheet;
 import 'chats.dart';
 import 'composer.dart';
+import 'wallet_page.dart' show openWalletSend;
 import 'connect.dart';
 import 'live.dart';
 import 'made_tools.dart';
@@ -42,32 +47,60 @@ import 'tags.dart';
 import 'thread.dart';
 import 'tool_forms.dart' show toolDetail;
 import 'sell_sheet.dart' show showHandoverSheet, showSellSheet;
+import 'sale_card.dart' show SaleCardData, SaleChatCard;
 import 'availability_sheet.dart' show showAvailabilitySheet;
 import 'bookings_page.dart' show BookingsPage;
 import 'invoice_match.dart' show InvoiceMatchPage, showMatchSheet;
 import 'bills_page.dart' show BillsPage, openBill;
+import 'bills.dart' show buyBills;
 import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
+import 'money_in_card.dart' show MatchedData, MatchedMessage, MoneyInChatCard, MoneyInData;
+import 'owing.dart' show DebtPaidChatCard, DebtPaidData, DebtorsCardData, DebtorsChatCard, WhoOwesPage, owingChanged;
 import 'payments_page.dart' show SentPaymentsPage;
-import 'payroll_page.dart' show PayrollPage;
+import 'approval_card.dart' show ApprovalChatCard;
+import 'diary_fold.dart';
+import 'pay_diary.dart' show PayChatCard, PayDiaryLine, PayReadyCard;
+import 'payroll_links.dart' show payrollPageOf;
+import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
+import 'expense_card.dart' show ExpenseCardData, ExpenseChatCard, SpendingChartData, SpendingChatCard;
+import 'money_week_card.dart' show MoneyWeekChatCard, MoneyWeekData;
+import 'order_pickers.dart' show OrdersDo, OrdersPickPage;
+import 'page_order_card.dart' show PageOrderCardData, PageOrderChatCard;
+import 'order_day_card.dart' show OrderDayChatCard, OrderDayData, OrdersToday, OrdersTodayBar, ordersTodayEvery;
+import 'leak_card.dart' show LeakCardData, LeakChatCard;
+import 'account_card.dart' show AccountChatCard, accountCardOf;
+import 'voice_note_card.dart' show HeardNote, HeardQuote, TaskiemVoiceNote, VoiceNoteState, deleteTaskiemRecording, heardOf, heardWords, voiceNoteState;
+import 'payroll_team.dart' show PayrollAddChatCard, payrollAddCardOf;
+import 'payslip.dart' show PayslipChatCard, payslipCardOf;
 import 'pages_page.dart' show PagesPage, openPage;
+import 'recipes.dart' show openRecipes;
 import 'saved_accounts.dart' show SavedAccountsPage;
+import 'smarto_card.dart';
+import 'smarto_sheets.dart';
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
-import 'purchases_page.dart' show openPurchase;
+import 'price_lists_page.dart' show PriceListsPage;
+import 'purchases_page.dart' show SuppliersPage, openPurchase;
+import 'riders_page.dart' show RidersPage;
+import 'stock_page.dart' show StockPage;
+import 'table_tool.dart' show TablesPage;
 import 'order_sheet.dart' show OrderStart, showOrderSheet;
+import 'stock_card.dart' show LowStockCard, ReorderAnswer, lowStockOf, reorderOf;
 import 'team_pages.dart' show StaffPage, TasksPage, openTasks;
-import 'storefront_orders_page.dart' show DeliveriesPage, openStorefrontOrder, showRiderSheet;
+import 'storefront_orders_page.dart' show DeliveriesPage, StorefrontOrdersPage, openStorefrontOrder, showRiderSheet;
 import 'tool_sheet.dart';
 import 'tools.dart';
 import 'tools_panel.dart';
 import 'words.dart';
 import 'save_as.dart' show saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
-import '../kit/mobile.dart' show TkRoute;
+import '../kit/mobile.dart' show TkRoute, afterSlideIn;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../school/school_chasing.dart' show DebtorsPage;
 import '../school/school_clearance.dart' show ClearancePage;
 import '../school/school_money.dart' show PaymentsPage;
 import '../school/students_page.dart' show StudentsPage;
+import '../voice/voice_settings.dart' show VoiceSettingsPage;
 
 /// TaskiemChat.tsx EVERY_MS: what is newer, every 5 seconds (20 with the
 /// stream connected).
@@ -238,6 +271,9 @@ class TaskiemData extends ChangeNotifier {
   /// card put away with Got it comes back).
   int briefingShown = 0;
 
+  /// Its Got it: kept here, so scrolling away and back does not undo it.
+  BriefingAway briefingAway = BriefingAway();
+
   /// ChatStaff.tsx show: the briefing asked for by name, even put away
   /// for the day (GET /v1/chat-briefing?show=1). False when it did not come.
   Future<bool> showBriefing() async {
@@ -246,6 +282,7 @@ class TaskiemData extends ChangeNotifier {
       if (_disposed) return true;
       briefing = b;
       briefingShown++;
+      briefingAway = BriefingAway();
       _changed();
       return true;
     } on Object {
@@ -283,6 +320,9 @@ class TaskiemData extends ChangeNotifier {
       if (out.messages.isNotEmpty) messages = mergeTaskiem(messages ?? const [], out.messages);
       _changed();
     } on ApiError catch (e) {
+      // Refused: not asked again each time the top is in sight (a short
+      // thread, its diary lines folded, keeps the top in sight).
+      hasOlder = false;
       error = e.message;
       _changed();
     } on Offline {
@@ -330,7 +370,6 @@ class TaskiemData extends ChangeNotifier {
   Future<void> open() async {
     _restore();
     unawaited(loadCards());
-    unawaited(loadTags());
     try {
       final out = await api.taskiemHistory();
       hasOlder = out.messages.length >= _page;
@@ -393,6 +432,12 @@ class TaskiemData extends ChangeNotifier {
     _merge(out.messages);
   }
 
+  /// What a card's answer said (a matched message, the cards as they now
+  /// are), kept as the history keeps them.
+  void merge(List<TaskiemMessage> add) {
+    if (add.isNotEmpty) _merge(add);
+  }
+
   void _merge(List<TaskiemMessage> add) {
     if (_disposed) return;
     messages = mergeTaskiem(messages ?? const [], add);
@@ -411,6 +456,13 @@ class TaskiemData extends ChangeNotifier {
   /// Said: shown at once with a clock, then what the server says. A
   /// button's choice is its id, with its title as the words.
   Future<void> say({String? text, String? reply}) async {
+    // On You, a business's command is answered with a Start something
+    // button (personal-money.md, phase 2): it opens Start something here.
+    final start = onStartSomething;
+    if (reply == 'you:start' && start != null) {
+      start();
+      return;
+    }
     final words = text?.trim() ?? '';
     TaskiemLine? mine;
     if (words.isNotEmpty) {
@@ -428,6 +480,14 @@ class TaskiemData extends ChangeNotifier {
         body: TaskiemSayRequest(text: words.isEmpty ? null : words, reply: reply),
       );
       messages = mergeTaskiem((messages ?? const []).where((x) => x != mine).toList(), out.messages);
+      final opens = out.messages.where((m) => m.kind == 'smarto' && !m.inbound).map((m) => SmartoCardData.parse(m.text)).where((c) => c?.open != null).firstOrNull;
+      if (opens != null) onSmartoOpens?.call(opens);
+      // A Smarto may have been changed in words (a Yes to removing one): the
+      // cards already here, and what "/smarto" offers, read again.
+      if (messages?.any((x) => x.m.kind == 'smarto' || saysSmarto(x.m.text)) ?? false) {
+        SavedPicks.saves++;
+        unawaited(refresh());
+      }
     } on ApiError catch (e) {
       error = e.message;
       _unsent(mine, reply);
@@ -448,8 +508,31 @@ class TaskiemData extends ChangeNotifier {
     if (reply == null && !_giveBack.isClosed) _giveBack.add(mine.m.text);
   }
 
+  /// "/smarto new", "edit" and "add": the card says which sheet opens.
+  void Function(SmartoCardData)? onSmartoOpens;
+
+  /// The newest messages read again, for the cards whose words are filled
+  /// in as they are read (a Smarto changed from its sheet).
+  Future<void> refresh() async {
+    try {
+      final out = await api.taskiemHistory();
+      if (out.messages.isNotEmpty) _merge(out.messages);
+    } on Object {
+      // The cards keep what they showed.
+    }
+  }
+
+  /// On You: Start something opens (the chat's `you:start` button).
+  VoidCallback? onStartSomething;
+
   /// A voice note or a photo: read as one sent on WhatsApp.
   Future<void> sendFile(PickedFile f, String caption) async {
+    if (chats.auth.isYou && !f.voice) {
+      // On You a voice note is read (23 December 2026); a photo is not.
+      error = 'Photos are not read here. Write it instead.';
+      _changed();
+      return;
+    }
     busy = true;
     error = null;
     _changed();
@@ -493,7 +576,12 @@ typedef ToolToOpen = ({String command, Map<String, dynamic> initial});
 
 /// Taskiem's conversation.
 class TaskiemScreen extends StatefulWidget {
-  const TaskiemScreen({super.key, required this.data, this.onBack, this.pickers = const Pickers(), this.recorder, this.onOpenCustomer, this.onOpenLink, this.openTool});
+  const TaskiemScreen({super.key, required this.data, this.onBack, this.pickers = const Pickers(), this.recorder, this.onOpenCustomer, this.onOpenLink, this.openTool, this.onOpenOrders});
+
+  /// The Orders tab (the pinned bar's and the day card's Open orders);
+  /// the home's when not given (ChatsData.openOrders), else Orders over
+  /// this chat.
+  final VoidCallback? onOpenOrders;
 
   /// Opened at once, once the person's tools are read.
   final ToolToOpen? openTool;
@@ -515,9 +603,31 @@ class TaskiemScreen extends StatefulWidget {
   State<TaskiemScreen> createState() => _TaskiemScreenState();
 }
 
-class _TaskiemScreenState extends State<TaskiemScreen> {
+class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   final _text = TextEditingController();
   StreamSubscription<String>? _back;
+
+  // The day of orders (order_day_card.dart): the pinned bar's counts, read
+  // as the chat opens, every 15 seconds while it is seen (the app in
+  // front, no page over it) and when the stream tells of an order (at most
+  // once in 2 seconds; covered, once it is seen again); today's day card
+  // shows them live.
+  late final _today = OrdersToday(widget.data.chats.auth);
+  StreamSubscription<Object?>? _todayLive;
+
+  void _openOrders() {
+    final open = widget.onOpenOrders ?? widget.data.chats.openOrders;
+    if (open != null) {
+      open();
+      return;
+    }
+    unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => StorefrontOrdersPage(auth: widget.data.chats.auth))));
+  }
+
+  /// "1 needs a rider": the orders waiting for one, each given from here.
+  void _openNeedRider() => unawaited(
+    Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => OrdersPickPage(auth: widget.data.chats.auth, does: OrdersDo.give))).then((_) => _today.read()),
+  );
 
   // TaskiemChat.tsx: with chat tools "@" tags things and businesses in
   // groups and finds businesses not yet linked; Taskiem is who is being
@@ -548,10 +658,56 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
         if (mounted) setState(() {});
       },
     ),
+    // "/smarto": a row picked is said; New Smarto opens its sheet at once.
+    onSmarto: (words) => words == '/smarto new' ? unawaited(_newSmarto()) : unawaited(widget.data.say(text: words)),
     onSaveNamed: (name) => unawaited(saveNamed(context, widget.data.chats.auth, name, business: true)),
     onAttachSaved: (s) => unawaited(attachSavedFile(context, widget.data.chats.auth, s, (f) => _composer.currentState?.choose(f))),
   );
   final _composer = GlobalKey<ComposerState>();
+
+  /// New Smarto, and the one made shown.
+  Future<void> _newSmarto([String title = '']) async {
+    final made = await newSmarto(context, widget.data.chats.auth, title: title);
+    if (made != null && mounted) unawaited(widget.data.say(text: '/smarto $made'));
+  }
+
+  /// "/smarto new", "/smarto edit ade" and "/smarto add ade" answered: the
+  /// sheet each opens, over its card.
+  void _smartoOpens(SmartoCardData c) => unawaited(_openSmarto(c));
+  Future<void> _openSmarto(SmartoCardData c) async {
+    final auth = widget.data.chats.auth;
+    if (!mounted) return;
+    switch (c.open) {
+      case 'new':
+        return _newSmarto(c.title.isEmpty ? c.name : c.title);
+      case 'edit' when c.id != null && !c.gone && c.toChange:
+        if (await editSmarto(context, auth, owner: c.owner, id: c.id!)) unawaited(widget.data.refresh());
+      case 'add' when c.id != null && !c.gone:
+        if (await addToSmarto(context, auth, owner: c.owner, id: c.id!, name: c.name, title: c.title, smart: c.view == 'one')) unawaited(widget.data.refresh());
+    }
+  }
+
+  /// Attach's own here, after Photo and Camera (the founder's demo, 10
+  /// December 2026): Saved (an "@" in the box, on the saved things), Send
+  /// money (the ways the Wallet's Send offers, for who may pay people; the
+  /// person's own wallet on You) and Pay a bill (airtime, data, electricity
+  /// and TV, `buyBills`, for the same people).
+  List<TkGridItem> _attachMore() {
+    final auth = widget.data.chats.auth;
+    return [
+      TkGridItem(
+        label: 'Saved',
+        icon: 'b-bookmark',
+        colour: TkGridColour.saved,
+        onTap: () {
+          _tags.beginSaved();
+          _composer.currentState?.focusBox();
+        },
+      ),
+      if (auth.isYou || auth.can('money.pay')) TkGridItem(label: 'Send money', icon: 'b-send', colour: TkGridColour.send, onTap: () => unawaited(openWalletSend(context, auth))),
+      if (auth.isYou || auth.can('money.pay')) TkGridItem(label: 'Pay a bill', icon: 'b-bolt', colour: TkGridColour.bill, onTap: () => unawaited(buyBills(context, auth, from: 'chat'))),
+    ];
+  }
 
   // The tools panel (ChatTools.tsx): every tool the person may open.
   late final _tools = ToolsController(chats: widget.data.chats)..clearSlash = _text.clear;
@@ -659,25 +815,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
   }
 
   /// A menu row's page, where the app has it as a screen.
-  bool _openPage(String path) {
-    final auth = widget.data.chats.auth;
-    final Widget? page = switch (path) {
-      '/bills' => BillsPage(auth: auth),
-      '/invoices' => InvoicesPage(auth: auth),
-      '/money' => MoneyPage(auth: auth),
-      '/schools' || '/schools/payments' => StudentsPage(auth: auth),
-      '/schools/debtors' => DebtorsPage(auth: auth),
-      '/schools/clearance' => ClearancePage(auth: auth),
-      '/payments' => SentPaymentsPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/payroll' => PayrollPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/pages' => PagesPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),
-      _ => null,
-    };
-    if (page == null) return false;
-    unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page)));
-    return true;
-  }
+  bool _openPage(String path) => openAppPage(context, widget.data.chats.auth, path, backLabel: 'Back to Taskiem', live: widget.data.chats.live);
 
   void _openTool(Tool tool, {String? openId, bool add = false}) {
     _tools.close();
@@ -711,7 +849,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       return;
     }
     if (tool.key == 'sell') {
-      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed));
+      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed, inChat: true));
       return;
     }
     if (tool.key == 'handover') {
@@ -764,6 +902,9 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       if (d.briefs) (key: 'briefing', title: 'Briefing', icon: 'sparkle', line: "Today's numbers", onPick: () => pick(() => _showBriefing(d))),
       // Tasks, given and done: the Tasks screen.
       (key: 'tasks', title: 'Tasks', icon: 'check', line: 'To do, and given', onPick: () => pick(() => openTasks(context, d.chats.auth))),
+      // Ready-made tools (made tools §13): recipes to add, for builders.
+      if (can('workflow.edit'))
+        (key: 'recipes', title: 'Add a tool', icon: 'plus', line: 'Ready-made', onPick: () => pick(() => unawaited(openRecipes(context, d.chats.auth, backLabel: 'Back to Taskiem')))),
       // Clocking in and out, as "in" and "out" are said: for staff.
       if (!can('member.manage')) ...[
         (key: 'clock-in', title: 'Clock in', icon: 'clock', line: 'Start your shift', onPick: () => pick(() => d.say(text: 'in'))),
@@ -813,21 +954,45 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
     // "/" and a word as the whole message: the panel, filtered by it.
     _text.addListener(() => _tools.typed(_tags.tagging ? '' : _text.text));
     if (widget.data.messages == null) widget.data.open();
+    widget.data.onSmartoOpens = _smartoOpens;
     // The business's own tools, read now: the tools button shows for them
     // even with the built-in tools off.
-    unawaited(_tools.loadMade().then((_) => _openGiven()));
-    unawaited(_tools.loadPages());
+    // The rest once it has slid in: the slide has the phone to itself.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      afterSlideIn(context, () {
+        if (!mounted) return;
+        unawaited(widget.data.loadTags());
+        unawaited(_tools.loadMade().then((_) => _openGiven()));
+        unawaited(_tools.loadPages());
+      });
+    });
     _runs.addListener(_runsChanged);
+    if (_today.works) {
+      unawaited(_today.read());
+      startPolling(ordersTodayEvery, () => unawaited(_today.read()));
+      _todayLive = widget.data.chats.live?.events.where(OrdersToday.about).listen((_) => readWhenSeen(_today.changed));
+    }
     // The menus' catalogue, read now, so a menu is drawn whole at once.
     unawaited(catalogueOf(widget.data.chats.auth).then((_) {}, onError: (Object _) {}));
     widget.data.chats.viewingTaskiem = true;
+    // A payment recorded from its sheet: its card lands here.
+    owingChanged.addListener(_owing);
     _back = widget.data.givenBack.listen((words) {
       if (_text.text.isEmpty) _text.text = words;
     });
   }
 
+  void _owing() => unawaited(widget.data.pull().catchError((Object _) {}));
+
   @override
   void dispose() {
+    owingChanged.removeListener(_owing);
+    _todayLive?.cancel();
+    // Not another screen's of the same chat, opened since.
+    if (widget.data.onSmartoOpens == _smartoOpens) widget.data.onSmartoOpens = null;
+    _today.dispose();
+    _sel.dispose();
     _tools.dispose();
     _runs.dispose();
     widget.data.chats.viewingTaskiem = false;
@@ -861,21 +1026,17 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                   color: t.panel,
                   child: Padding(
                     padding: EdgeInsets.only(top: pad.top),
-                    child: ChatHeadBar(
+                    child: SelectionHead(selection: _sel, child: ChatHeadBar(
                       onBack: widget.onBack,
-                      avatar: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(color: t.brand, shape: BoxShape.circle),
-                        alignment: Alignment.center,
-                        child: TkTaskiemMark(size: 20, color: t.brandDark),
-                      ),
+                      // Taskiem's mark, the brand's own file, round.
+                      avatar: ClipOval(child: SvgPicture.asset('assets/brand/mark.svg', width: 42, height: 42)),
                       title: 'Taskiem',
                       subtitle: d.offline ? 'Waiting for network…' : (d.chats.auth.me?.tenantName ?? 'Your assistant'),
                       typing: d.busy,
-                    ),
+                    )),
                   ),
                 ),
+                OrdersTodayBar(today: _today, onOpen: _openOrders, onRider: _openNeedRider),
                 Expanded(child: _thread(context, d)),
                 _tags.plain(),
                 _tags.anchor(context),
@@ -943,6 +1104,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                   listenable: _tools,
                   builder: (context, _) => Composer(
                     key: _composer,
+                    attachMore: _attachMore,
                     tools: d.chats.chatTools || _tools.made.isNotEmpty || _tools.pages.isNotEmpty ? _tools : null,
                     text: _text,
                     // TaskiemChat.tsx: with chat tools "Ask Taskiem, or @ to
@@ -957,8 +1119,10 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                     onSend: (words, file) {
                       // Tags name things for Taskiem in the words alone.
                       _tags.take(words);
-                      final made = file == null ? madeByCommand(_tools.made, words) : null;
-                      final page = file == null && made == null ? _tools.pageCalled(words) : null;
+                      // "/smarto …" is Taskiem's own, whatever a tool is called.
+                      final smarto = saysSmarto(words);
+                      final made = file == null && !smarto ? madeByCommand(_tools.made, words) : null;
+                      final page = file == null && made == null && !smarto ? _tools.pageCalled(words) : null;
                       if (file != null) {
                         d.sendFile(file, words);
                       } else if (page != null) {
@@ -1005,6 +1169,54 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       final s = _threadKey.currentState?.scroll;
       if (s != null && s.hasClients) s.jumpTo(s.position.maxScrollExtent);
     });
+  }
+
+  /// A line's id in the thread.
+  static String _idOf(TaskiemLine x) => x.id == nilId ? '${x.id}-${x.m.createdAt}' : x.id;
+
+  /// The thread's lines as last drawn.
+  List<TaskiemLine>? _held;
+
+  /// The messages held (WhatsApp's selection, menu.dart).
+  late final _sel = MessageSelection(actsOf: _actsOf);
+
+  /// TaskiemChat.tsx: a message's menu holds Copy (not one still going),
+  /// and Save as….
+  HeldActs? _actsOf(String id) {
+    final x = _held?.where((x) => _idOf(x) == id).firstOrNull;
+    if (x == null || x.local || x.m.text.isEmpty) return null;
+    final m = x.m;
+    final auth = widget.data.chats.auth;
+    // The person's voice note (voice_note_card.dart): Delete the recording
+    // while it is kept; nothing to copy.
+    final note = voiceNoteState(m);
+    if (note == VoiceNoteState.gone) return null;
+    if (note == VoiceNoteState.play) {
+      return HeldActs(
+        what: 'Your voice note',
+        mine: true,
+        more: [
+          MenuItem('trash', 'Delete the recording', () {
+            unawaited(
+              deleteTaskiemRecording(context, auth, m).then((now) {
+                if (now != null) widget.data.merge([now]);
+              }),
+            );
+          }, danger: true),
+        ],
+      );
+    }
+    final said = heardWords(m);
+    final first = said.split('\n').first;
+    return HeldActs(
+      what: first.length > 60 ? first.substring(0, 60) : first,
+      mine: m.inbound,
+      words: said,
+      more: [
+        // Save as… (saved objects S1, part 4): in a business, its saved things for whoever may manage them.
+        MenuItem('note', 'Save as…', () => saveFromWords(context, auth, said, business: true)),
+      ],
+    );
   }
 
   Widget _thread(BuildContext context, TaskiemData d) {
@@ -1073,7 +1285,32 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
         break;
       }
     }
-    return NotificationListener<ScrollEndNotification>(
+    // One order's lines one line; changes close together one line
+    // (diary_fold.dart), as a business chat's.
+    final folds = foldDiary<TaskiemLine>(
+      l,
+      id: (x) => x.id,
+      at: (x) => x.m.createdAt,
+      diary: (x) => x.m.kind == 'diary',
+      order: (x) => x.m.orderRef,
+      now: d.chats.now(),
+    );
+    final byId = {for (final x in l) x.id: x};
+    // One card per approval: the server draws it on one message; a second
+    // that names it (sent on another chat app) stays its words.
+    final approvalAt = <String, String>{};
+    for (final x in l) {
+      final a = x.m.approval;
+      if (a != null) approvalAt.putIfAbsent('${a.runId}/${a.stepId}', () => x.id);
+    }
+    Widget diaryLine(TaskiemMessage m, {Widget? more}) {
+      // A payment's (or a batch's) line says how it stands now (H7).
+      if (m.payment != null || m.batch != null) {
+        return PayDiaryLine(auth: d.chats.auth, words: m.text, when: 'You, ${clock(m.createdAt)}', time: clock(m.createdAt), payment: m.payment, batch: m.batch, fold: more);
+      }
+      return DiaryLine(words: m.text, when: 'You, ${clock(m.createdAt)}', time: clock(m.createdAt), more: more);
+    }
+    return SelectionScope(selection: _sel, child: NotificationListener<ScrollEndNotification>(
       // Seen once the person is at the newest end.
       onNotification: (n) {
         if (n.metrics.maxScrollExtent - n.metrics.pixels <= 80) d.seen();
@@ -1081,15 +1318,18 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       },
       child: ThreadView<TaskiemLine>(
         key: _threadKey,
-        items: list,
-        of: (id: (x) => x.id == nilId ? '${x.id}-${x.m.createdAt}' : x.id, at: (x) => x.m.createdAt, mine: (x) => x.m.inbound),
+        selection: _sel,
+        // The lines folded into another are not the thread's items at all
+        // (a thread of empty rows would keep measuring itself).
+        items: _held = list == null ? null : [for (final x in list) if (!folds.hidden.contains(x.id)) x],
+        of: (id: _idOf, at: (x) => x.m.createdAt, mine: (x) => x.m.inbound),
         arrival: (x) => x.m.kind == 'diary'
             ? TkArrival.diary
-            : x.m.kind == 'chart' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
+            : x.m.kind == 'chart' || x.m.kind == 'low_stock' || x.m.kind == 'money_in' || x.m.kind == 'debtors' || x.m.kind == 'debt_paid' || x.m.kind == 'smarto' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
             ? TkArrival.card
             : TkArrival.bubble,
         now: d.chats.now(),
-        unread: d.unread,
+        unread: folds.unread(d.unread),
         hasOlder: d.hasOlder,
         onOlder: d.older,
         tail: d.briefing == null && d.alerts.isEmpty
@@ -1102,6 +1342,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                       key: ValueKey(d.briefingShown),
                       briefing: d.briefing!,
                       auth: d.chats.auth,
+                      away: d.briefingAway,
                       onAsk: (w) => d.say(text: w),
                       onTile: (key) {
                         final auth = d.chats.auth;
@@ -1116,6 +1357,10 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                             push(BookingsPage(auth: auth));
                           case 'owed':
                             push(InvoicesPage(auth: auth));
+                          case 'money_in':
+                            push(MoneyPage(auth: auth, backLabel: 'Back to Taskiem'));
+                          case 'to_match':
+                            push(InvoiceMatchPage(auth: auth));
                           case 'staff':
                             push(StaffPage(auth: auth));
                           case 'tasks':
@@ -1138,11 +1383,15 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                   AlertCards(
                     alerts: d.alerts,
                     auth: d.chats.auth,
+                    chats: d.chats,
                     now: d.chats.now(),
                     onChanged: () {
                       d.loadCards();
                       d.pull();
                     },
+                    onSaid: d.merge,
+                    // Not for an invoice: said as a reply button is.
+                    onReply: (reply, words) => unawaited(d.say(reply: reply, text: words)),
                     onOpen: (what, a) {
                       final tool = tools.where((x) => x.key == what).firstOrNull;
                       if (what == 'customer' && (a.id ?? '').isNotEmpty) {
@@ -1173,6 +1422,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                             entry: a.id!,
                             amount: a.amountKobo,
                             line: a.line,
+                            onMatched: (out) => d.merge(out.said),
                             onDone: () {
                               d.loadCards();
                               unawaited(d.pull().catchError((Object _) {}));
@@ -1257,11 +1507,183 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
               );
             }
           }
+          // This month's payroll (P4b-3): its card, drawn from Payrolla now.
+          if (m.kind == 'payroll_run') {
+            final card = payrollCardOf(m.text);
+            if (card != null) return PayrollChatCard(key: ValueKey('payroll-${x.id}'), auth: d.chats.auth, run: card.run, period: card.period, live: d.chats.live);
+          }
+          // "Add musa to payroll": the Add someone form opens from its card,
+          // over the chat; saved, the card says who was added.
+          if (m.kind == 'payroll_add') {
+            final card = payrollAddCardOf(m.text);
+            if (card != null) {
+              return PayrollAddChatCard(key: ValueKey('payroll-add-${x.id}'), auth: d.chats.auth, id: x.id, staff: card.staff, name: card.name, employee: card.employee);
+            }
+          }
+          // A payslip (P4b-4): the employee's own card, drawn from Payrolla now.
+          if (m.kind == 'payslip') {
+            final card = payslipCardOf(m.text);
+            if (card != null) return PayslipChatCard(key: ValueKey('payslip-${x.id}'), auth: d.chats.auth, payslip: card.payslip, period: card.period);
+          }
+          // A sale from the chat's Sell sheet: its card, with See the sale
+          // and Send receipt.
+          if (m.kind == 'sale') {
+            final card = SaleCardData.parse(m.text);
+            if (card != null) {
+              return SaleChatCard(key: ValueKey('sale-${x.id}'), auth: d.chats.auth, card: card, when: 'You, ${clock(m.createdAt)}', onDiary: d.pull);
+            }
+          }
+          // A spend said in words, checked and saved on its card; "what did
+          // I spend?" as bars by label (expense_card.dart).
+          if (m.kind == 'expense') {
+            final card = ExpenseCardData.parse(m.text);
+            if (card != null) {
+              return ExpenseChatCard(key: ValueKey('expense-${x.id}'), auth: d.chats.auth, id: x.id, card: card, onSaved: () => unawaited(d.pull().catchError((Object _) {})));
+            }
+          }
+          // Monday's card of last week's money (money_week_card.dart).
+          if (m.kind == 'money_week') {
+            final card = MoneyWeekData.parse(m.text);
+            if (card != null) {
+              return MoneyWeekChatCard(key: ValueKey('money-week-${x.id}'), auth: d.chats.auth, card: card, onSent: () => unawaited(d.pull().catchError((Object _) {})));
+            }
+          }
+          // An order from the business's page, followed to Delivered
+          // (page_order_card.dart).
+          if (m.kind == 'page_order') {
+            final card = PageOrderCardData.parse(m.text);
+            if (card != null) return PageOrderChatCard(key: ValueKey('page-order-${x.id}'), auth: d.chats.auth, id: x.id, card: card);
+          }
+          // The day of orders, one card a day: today's live from the pinned
+          // bar's counts; once the day has ended, its record
+          // (order_day_card.dart).
+          if (m.kind == 'order_day') {
+            final card = OrderDayData.parse(m.text);
+            if (card != null) return OrderDayChatCard(key: ValueKey('order-day-${x.id}'), card: card, today: _today, onOpen: _openOrders);
+          }
+          // A leak Taskiem found: closed from its card, Undo for 24 hours
+          // (leak_card.dart).
+          if (m.kind == 'leak') {
+            final card = LeakCardData.parse(m.text);
+            if (card != null) return LeakChatCard(key: ValueKey('leak-${x.id}'), auth: d.chats.auth, card: card);
+          }
+          // Account details sent alone: Pay and Save as on their card
+          // (account_card.dart).
+          if (m.kind == 'account_read') {
+            final card = accountCardOf(m.text);
+            if (card != null) return AccountChatCard(key: ValueKey('account-${x.id}'), auth: d.chats.auth, id: x.id, card: card);
+          }
+          // Money that came in, and a match made from its card with Undo
+          // (money_in_card.dart).
+          if (m.kind == 'money_in') {
+            final card = MoneyInData.parse(m.text);
+            if (card != null) {
+              return MoneyInChatCard(key: ValueKey('money-in-${x.id}'), auth: d.chats.auth, id: x.id, card: card, now: d.chats.now, onSaid: d.merge);
+            }
+          }
+          if (m.kind == 'matched') {
+            final card = MatchedData.parse(m.text);
+            if (card != null) {
+              return MatchedMessage(key: ValueKey('matched-${x.id}'), auth: d.chats.auth, m: m, card: card, first: prev == null || prev.m.inbound, onSaid: d.merge);
+            }
+          }
+          // Who owes you, and a payment recorded (owing.dart).
+          if (m.kind == 'debtors') {
+            final card = DebtorsCardData.parse(m.text);
+            if (card != null) return DebtorsChatCard(key: ValueKey('debtors-${x.id}'), auth: d.chats.auth, id: x.id, card: card, now: d.chats.now);
+          }
+          // "/smarto": all of them, one, or New Smarto (smarto_card.dart).
+          if (m.kind == 'smarto') {
+            final card = SmartoCardData.parse(m.text);
+            if (card != null) {
+              return SmartoChatCard(
+                key: ValueKey('smarto-${x.id}'),
+                auth: d.chats.auth,
+                card: card,
+                onSay: (words) => unawaited(d.say(text: words)),
+                onStart: (before, after, name) {
+                  _tags.start(before, after, name);
+                  _composer.currentState?.focusBox();
+                },
+                onChanged: () => unawaited(d.refresh()),
+              );
+            }
+          }
+          if (m.kind == 'debt_paid') {
+            final card = DebtPaidData.parse(m.text);
+            if (card != null) return DebtPaidChatCard(key: ValueKey('debt-paid-${x.id}'), auth: d.chats.auth, card: card);
+          }
+          if (m.kind == 'spending') {
+            final chart = SpendingChartData.parse(m.text);
+            if (chart != null) return SpendingChatCard(auth: d.chats.auth, chart: chart);
+          }
           if (m.kind == 'chart') {
             final chart = ChartData.parse(m.text);
             if (chart != null) return ChartCard(chart: chart);
           }
-          if (m.kind == 'diary') return DiaryLine(words: m.text, when: 'You, ${clock(m.createdAt)}');
+          // "stock" answered: the low items as one card; "how many" of a
+          // low item a supplier sells: Reorder under the words
+          // (stock_card.dart).
+          if (m.kind == 'low_stock') {
+            final items = lowStockOf(m.text);
+            if (items != null) {
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: LowStockCard(
+                    key: ValueKey('low-stock-${x.id}'),
+                    items: items,
+                    auth: d.chats.auth,
+                    chats: d.chats,
+                    onStock: (a) {
+                      final tool = tools.where((t) => t.key == 'stock').firstOrNull;
+                      if (tool != null) _openTool(tool, openId: a.id);
+                    },
+                  ),
+                ),
+              );
+            }
+          }
+          if (m.kind == 'reorder') {
+            final r = reorderOf(m.text);
+            if (r != null) return ReorderAnswer(key: ValueKey('reorder-${x.id}'), name: r.name, reorder: r.reorder, chats: d.chats);
+          }
+          // An approval request sent on a chat app: its card, the approval
+          // as it stands (approval_card.dart).
+          if (m.approval case final a? when approvalAt['${a.runId}/${a.stepId}'] == x.id) return ApprovalChatCard(key: ValueKey('approval-${x.id}'), auth: d.chats.auth, m: m, now: d.chats.now());
+          if (m.kind == 'diary') {
+            final ids = folds.at[x.id] ?? [x.id];
+            return DiaryFold(
+              key: ValueKey('diary-${x.id}'),
+              order: folds.orders.contains(x.id),
+              entries: [
+                for (final id in ids)
+                  if (byId[id] case final e?)
+                    DiaryEntry(words: e.m.text, at: e.m.createdAt, step: e.m.orderStep, line: ({Widget? more}) => diaryLine(e.m, more: more)),
+              ],
+            );
+          }
+          if (m.kind == 'pay_ready') {
+            return PayReadyCard(auth: d.chats.auth, text: m.text, payment: m.payment, status: m.paymentStatus, kind: m.paymentKind, onDone: d.pull);
+          }
+          // A customer's payment and its receipt (invoices-and-money-log.md
+          // §6.7): "Received ₦1,400 from Vedhub · RCT-2026-0042", a line
+          // that opens the receipt.
+          if (m.kind == 'customer_receipt') {
+            final words = m.text;
+            final opens = receiptLineOf(words) != null;
+            return DiaryLine(
+              key: ValueKey('receipt-${x.id}'),
+              words: words,
+              when: clock(m.createdAt),
+              time: clock(m.createdAt),
+              semantics: opens ? true : null,
+              onTap: opens ? () => unawaited(openReceiptByNumber(context, d.chats.auth, words)) : null,
+            );
+          }
+          if (m.kind == 'receipt' || m.kind == 'paid_you') return PayChatCard(auth: d.chats.auth, kind: m.kind, text: m.text, payment: m.payment, status: m.paymentStatus);
           // startsRun: a run is one side's.
           final first = prev == null || prev.m.inbound != m.inbound;
           return Padding(
@@ -1274,16 +1696,17 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
               choice: pressed[x.id],
               pressable: x.id == pressable && !d.busy,
               onPress: (b) => d.say(reply: b.id, text: b.title),
-              onLink: (u) => openTaskiemLink(context, d.chats.auth, u, onDone: d.pull),
+              onLink: (u) => openTaskiemLink(context, d.chats.auth, u, onDone: d.pull, live: d.chats.live),
               known: known,
               auth: d.chats.auth,
               now: d.chats.now(),
               onCustomer: widget.onOpenCustomer,
+              onHold: () => _sel.hold(_idOf(x)),
             ),
           );
         },
       ),
-    );
+    ));
   }
 }
 
@@ -1350,7 +1773,11 @@ class _TaskiemBubble extends StatefulWidget {
     this.auth,
     this.now,
     this.onCustomer,
+    this.onHold,
   });
+
+  /// Held: selected (the screen's selection, menu.dart).
+  final VoidCallback? onHold;
 
   /// Every web address in its words opens (signing up: the terms), not
   /// only a connect link or a canvas.
@@ -1386,9 +1813,13 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
     final m = widget.x.m;
     final mine = m.inbound;
     final buttons = m.buttons ?? const <TaskiemMessageButtonsItem>[];
+    // A voice note of the person's, with its bars and length; a reply to
+    // one, with what was heard (voice_note_card.dart).
+    final note = voiceNoteState(m, local: widget.x.local);
+    final heard = heardOf(m);
     // The time sits in the corner of the last line when there are no
-    // buttons and it came from here.
-    final inline = m.channel == 'web' && buttons.isEmpty;
+    // buttons and it came from here (under a note's bars, or the beta line).
+    final inline = m.channel == 'web' && buttons.isEmpty && note == VoiceNoteState.words && (heard?.note?.trim() ?? '').isEmpty;
     final meta = mine ? t.chatOutMeta : t.muted;
     final fold = reveal(m.text, _taps);
     final stamp = Row(
@@ -1507,23 +1938,12 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
         style: tkText(size: 15, lineHeight: 1.38, color: t.text),
       ),
     );
-    // TaskiemChat.tsx: a message's menu holds Copy (not one still going).
-    final copyable = !widget.x.local && m.text.isNotEmpty;
+    // TaskiemChat.tsx: a message's menu holds Copy (not one still going);
+    // a voice note's, Delete the recording while it is kept.
+    final copyable = !widget.x.local && m.text.isNotEmpty && widget.onHold != null && note != VoiceNoteState.gone;
     return BubbleHold(
-      label: mine ? 'Your message' : 'Message from Taskiem',
-      onHold: copyable
-          ? (at) => showMessageMenu(
-              context,
-              bubble: at,
-              mine: mine,
-              what: m.text.split('\n').first.length > 60 ? m.text.split('\n').first.substring(0, 60) : m.text.split('\n').first,
-              items: [
-                MenuItem('copy', 'Copy', () => Clipboard.setData(ClipboardData(text: m.text)), done: 'Copied'),
-                // Save as… (saved objects S1, part 4): in a business, its saved things for whoever may manage them.
-                if (widget.auth != null) MenuItem('note', 'Save as…', () => saveFromWords(context, widget.auth!, m.text, business: true)),
-              ],
-            )
-          : null,
+      label: note != VoiceNoteState.words ? 'Your voice note' : (mine ? 'Your message' : 'Message from Taskiem'),
+      onHold: copyable ? (_) => widget.onHold!() : null,
       child: BubbleFrame(
         mine: mine,
         first: widget.first,
@@ -1532,7 +1952,10 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
         children: [
           // As drawn: no name over Taskiem's words; this is its own
           // conversation (a screen reader hears "Message from Taskiem").
-          if (fold.folded)
+          if (heard != null) HeardQuote(heard: heard),
+          if (note != VoiceNoteState.words)
+            TaskiemVoiceNote(auth: widget.auth, id: m.id, voice: m.voice!)
+          else if (fold.folded)
             Semantics(
               button: true,
               label: 'Read more',
@@ -1540,6 +1963,7 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
             )
           else
             words,
+          if (heard != null) HeardNote(heard: heard),
           // The documents it names, each as its card, read now.
           for (final r in cardRefs(m.text, widget.known))
             RefCard(
@@ -1691,7 +2115,7 @@ class ChartCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(chart.title.toUpperCase(), style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.muted)),
+              Text(chart.title, style: tkText(size: 13, weight: 600, color: t.muted)),
               const SizedBox(height: 4),
               Text(naira(chart.totalKobo), style: tkText(size: 28, weight: 800, letterSpacing: -0.56, color: t.text)),
               if (change != null) ...[const SizedBox(height: 4), Text(change, style: tkText(size: 14, weight: 700, color: down ? t.danger : t.ok))],
@@ -1717,8 +2141,9 @@ class ChartCard extends StatelessWidget {
                                 height: ((heights[i] * 100).round() / 100 * 120).clamp(0.0, 102.0),
                                 decoration: BoxDecoration(
                                   color: i == chart.highlight || chart.highlight < 0
-                                      ? (dark ? t.text : t.brand)
-                                      : cssMix(dark ? t.text : t.brand, const Color(0x00000000), 0.25),
+                                      // The accent: lime in the dark, not white.
+                                      ? (dark ? TkLook.of(context).lime : t.brand)
+                                      : cssMix(dark ? TkLook.of(context).lime : t.brand, const Color(0x00000000), 0.25),
                                   borderRadius: const BorderRadius.vertical(top: Radius.circular(6), bottom: Radius.circular(3)),
                                 ),
                               ),
@@ -1805,4 +2230,41 @@ class RenderBleed extends RenderProxyBox {
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.translateByDouble(-side, top, 0, 1);
+}
+
+/// A menu row's page (chat_actions.go `Page`), where the app has it as a
+/// screen; null where it has none.
+Widget? appPageOf(Auth auth, String path, {String backLabel = 'Back', ChatLive? live}) => switch (path) {
+  '/bills' => BillsPage(auth: auth),
+  '/invoices' => InvoicesPage(auth: auth),
+  '/money' => MoneyPage(auth: auth, backLabel: backLabel),
+  '/schools' || '/schools/payments' => StudentsPage(auth: auth),
+  '/schools/debtors' => DebtorsPage(auth: auth),
+  '/schools/clearance' => ClearancePage(auth: auth),
+  '/payments' => SentPaymentsPage(auth: auth, backLabel: backLabel),
+  '/pages' => PagesPage(auth: auth, backLabel: backLabel),
+  '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),
+  '/tasks' => TasksPage(auth: auth, backLabel: backLabel),
+  '/staff' => StaffPage(auth: auth),
+  '/tables' => TablesPage(auth: auth),
+  '/money/owed' => WhoOwesPage(auth: auth),
+  '/storefront/stock' => StockPage(auth: auth, backLabel: backLabel),
+  '/storefront/suppliers' => SuppliersPage(auth: auth),
+  '/storefront/price-lists' => PriceListsPage(auth: auth),
+  '/storefront/orders' => StorefrontOrdersPage(auth: auth),
+  '/storefront/bookings' => BookingsPage(auth: auth),
+  '/storefront/riders' => RidersPage(auth: auth),
+  '/storefront/deliveries' => DeliveriesPage(auth: auth),
+  '/settings/voice' => VoiceSettingsPage(auth: auth),
+  // Payroll's pages (Payroll, Team, Account changes, a run, My pay…).
+  _ => payrollPageOf(auth, path, backLabel: backLabel, live: live),
+};
+
+/// A menu row's page opened over [context] (Today, search, the Taskiem
+/// chat), never its web link said in words; false where the app has none.
+bool openAppPage(BuildContext context, Auth auth, String path, {String backLabel = 'Back', ChatLive? live}) {
+  final page = appPageOf(auth, path, backLabel: backLabel, live: live);
+  if (page == null) return false;
+  unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page)));
+  return true;
 }

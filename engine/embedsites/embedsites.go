@@ -102,7 +102,14 @@ func (s Site) Instructions() map[string]string {
 // https://www.adakitchen.ng/shop) into an origin: https, a host name and
 // no path or port. Hosts the platform owns are refused, as are addresses,
 // punycode names and protected names (publicnames.CheckDomain).
-func NormaliseOrigin(raw string, platformHosts []string) (string, error) {
+//
+// own lists Taskiem's own websites by exact host (TASKIEM_OWN_SITES:
+// taskiem.ng, www.taskiem.ng), which carry Taskiem's protected name: only
+// those exact hosts are let through that one rule, so the platform's own
+// business can frame its forms there. Every other rule still applies, and
+// the site still has to be proven, which only whoever controls that host
+// can do; taskiem-pay.ng and shop.taskiem.ng stay refused.
+func NormaliseOrigin(raw string, platformHosts []string, own ...string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if !strings.Contains(raw, "://") {
 		raw = "https://" + raw
@@ -118,6 +125,9 @@ func NormaliseOrigin(raw string, platformHosts []string) (string, error) {
 		return "", fmt.Errorf("%w: a site on port %s cannot embed pages", ErrInvalid, u.Port())
 	}
 	host, err := publicnames.CheckDomain(u.Hostname())
+	if err != nil && errors.Is(err, publicnames.ErrProtected) && ownSite(u.Hostname(), own) {
+		host, err = strings.TrimSuffix(strings.ToLower(u.Hostname()), "."), nil
+	}
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
@@ -128,6 +138,17 @@ func NormaliseOrigin(raw string, platformHosts []string) (string, error) {
 		}
 	}
 	return "https://" + host, nil
+}
+
+// ownSite reports whether host is exactly one of Taskiem's own websites.
+func ownSite(host string, own []string) bool {
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	for _, o := range own {
+		if o = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(o)), "."); o != "" && o == host {
+			return true
+		}
+	}
+	return false
 }
 
 // Prover checks a site's proof.

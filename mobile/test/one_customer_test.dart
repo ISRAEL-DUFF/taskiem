@@ -90,8 +90,8 @@ void main() {
     await settle(t);
     await looks(t, 'customer-chats');
     expect(find.text('Tolu Ade'), findsOneWidget, reason: 'one row for the customer on both lines');
-    expect(find.text('WhatsApp'), findsOneWidget);
-    expect(find.text('App'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('WhatsApp')), findsWidgets, reason: 'the line a small icon, said in words');
+    expect(find.bySemanticsLabel(RegExp(r'\bApp\b')), findsWidgets);
     expect(find.bySemanticsLabel(RegExp('WhatsApp, stopped')), findsOneWidget, reason: 'STOP on WhatsApp marks its line');
     expect(find.text('Ada Obi'), findsOneWidget);
     await drain(t);

@@ -41,6 +41,7 @@ type customerLine struct {
 	Status  string    `json:"status"`
 	DueKobo int64     `json:"due_kobo"`
 	DueOn   string    `json:"due_on,omitempty"`
+	DueTime string    `json:"due_time,omitempty"`
 }
 
 // maskPayer leaves a payer's first letter, or an account's last four
@@ -80,7 +81,7 @@ func (s *Server) getInvoiceCustomer(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Open = make([]customerLine, 0, len(open))
 		for _, o := range open {
-			out.Open = append(out.Open, customerLine{ID: o.ID, Number: o.Number, Kind: o.Kind, Status: o.Status, DueKobo: o.DueKobo, DueOn: o.DueOn})
+			out.Open = append(out.Open, customerLine{ID: o.ID, Number: o.Number, Kind: o.Kind, Status: o.Status, DueKobo: o.DueKobo, DueOn: o.DueOn, DueTime: o.DueTime})
 			out.OwedKobo += o.DueKobo
 		}
 		if out.Accounts, err = s.Invoices.AccountsOf(r.Context(), tx, tenant, x.CustomerID()); err != nil {

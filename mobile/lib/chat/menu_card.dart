@@ -21,10 +21,16 @@ import '../kit/modal.dart' show showTkToast;
 import '../kit/mobile.dart';
 import '../kit/sheet.dart';
 import 'approve.dart' show TkTextBox;
-import 'pay_sheet.dart' show PaySheet;
+import 'bills.dart' show buyBills;
+import 'groups.dart' show pickOneOf;
+import 'pay_sheet.dart' show openPay, PaySheet;
+import 'products_page.dart' show openActionInApp;
 import '../kit/icon.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'owing.dart' show CustomerPickField, shownValue;
+import '../kit/look.dart' show TkFace;
+import 'words.dart' show initialsOf;
 
 /// At most this many of a topic's rows show in the chat (§6.1).
 const menuRows = 5;
@@ -70,7 +76,7 @@ const _icons = {
   'sell': 'b-cart', 'stock': 'b-box', 'products': 'b-bag', 'services': 'b-clock', 'prices': 'b-fees', 'orders': 'b-receipt',
   'tables': 'b-table', 'purchases': 'b-truck', 'bills': 'b-receipt', 'invoices': 'b-receipt', 'money': 'b-money', 'rider': 'b-bike',
   'storefront': 'b-store', 'bookings': 'b-calendar', 'customers': 'b-hand', 'tasks': 'b-check', 'approvals': 'b-check-ring',
-  'workflows': 'b-flow', 'saved': 'b-pin', 'school': 'b-school', 'you': 'b-person', 'handover': 'b-cash',
+  'workflows': 'b-flow', 'saved': 'b-pin', 'smarto': 'b-group', 'school': 'b-school', 'you': 'b-person', 'handover': 'b-cash', 'airtime': 'b-bolt',
 };
 String menuIcon(String name) => _icons[name] ?? 'b-more';
 
@@ -105,11 +111,33 @@ Future<List<ChatTopic>> catalogueOf(Auth auth) {
   return f;
 }
 
+/// Airtime, data and bills in a topic that pays people, after its pay
+/// forms: the app's own row (the founder, 8 December 2026), opening the
+/// bills page as the Pay page's row did before it moved to the Wallet.
+const billsActionId = 'app.bills';
+final _billsAction = ChatAction(
+  id: billsActionId,
+  title: 'Airtime, data and bills',
+  line: 'Airtime, data, electricity and TV',
+  icon: 'airtime',
+  does: 'shows',
+  opens: 'page',
+);
+
+/// A topic's actions with the bills row after its pay forms (where it has
+/// any; a person who may pay).
+List<ChatAction> withBills(ChatTopic t) {
+  final last = t.actions.lastIndexWhere((a) => a.confirm == 'passkey' && (a.fields ?? const []).isNotEmpty);
+  if (last < 0 || t.actions.any((a) => a.id == billsActionId)) return t.actions;
+  return [...t.actions.take(last + 1), _billsAction, ...t.actions.skip(last + 1)];
+}
+
 /// A topic's actions, the picked one first.
 List<ChatAction> orderedActions(ChatTopic t, String? pick) {
-  final i = t.actions.indexWhere((a) => a.id == pick);
-  if (i <= 0) return t.actions;
-  return [t.actions[i], ...t.actions.take(i), ...t.actions.skip(i + 1)];
+  final actions = withBills(t);
+  final i = actions.indexWhere((a) => a.id == pick);
+  if (i <= 0) return actions;
+  return [actions[i], ...actions.take(i), ...actions.skip(i + 1)];
 }
 
 class MenuCard extends StatefulWidget {
@@ -127,7 +155,13 @@ class MenuCard extends StatefulWidget {
     this.head = true,
     this.tiles,
     this.onTopic,
+    this.shortcuts = false,
   });
+
+  /// Today's shortcuts (calm, docs/spec/mobile-app-look.md): five across,
+  /// no card, each a grey square with the icon in the accent and its word
+  /// under it, the last "More" for the rest.
+  final bool shortcuts;
 
   /// At most this many topics' tiles, then "All topics" for the rest
   /// (Today's panel, menus-everywhere.md §5); every one when null.
@@ -231,6 +265,12 @@ class _MenuCardState extends State<MenuCard> {
 
   Future<void> _press(ChatAction a) async {
     final fields = a.fields ?? const [];
+    // Airtime, data and bills: its own page, nothing sent to Taskiem.
+    if (a.id == billsActionId) {
+      final bought = await buyBills(context, widget.auth, from: 'chat');
+      if (bought != null && mounted) _fold(a);
+      return;
+    }
     final picked = a.id == widget.menu.pick && _topic == widget.menu.topic;
     // The row Taskiem picked with values it took from the message: the form
     // with them in it, even for an action with a tool of its own, whose
@@ -239,15 +279,18 @@ class _MenuCardState extends State<MenuCard> {
     // A payment (confirm: passkey): the Pay sheet prepares it and pays it
     // with a passkey; nothing is sent to Taskiem as words.
     if (a.confirm == 'passkey' && fields.isNotEmpty) {
-      final paid = await showTkSheet<Payment>(
-        context,
-        (_) => PaySheet(auth: widget.auth, action: a, initial: picked ? widget.menu.values : const {}),
+      final paid = await openPay<Payment>(context, (_) => PaySheet(auth: widget.auth, action: a, initial: picked ? widget.menu.values : const {}),
       );
       if (paid != null && mounted) _fold(a);
       return;
     }
     if (!carry && a.opens == 'form' && a.tool != null && widget.onTool(a.tool!, a.add == true)) return _fold(a, tell: true);
     if (a.opens == 'page' && a.page != null && widget.onPage(a.page!)) return _fold(a, tell: true);
+    // What the app has a screen of its own for (Products, Change a price,
+    // Hide or show, Price lists, Record a sale, the handover), where the
+    // menu has no tool for it: that screen, never a form of questions or a
+    // link in words. Values taken from the words go with it.
+    if (openActionInApp(context, widget.auth, a, values: picked ? widget.menu.values : const {}, inChat: widget.id != null)) return _fold(a, tell: true);
     // An action that takes values: its form here (M4), filled with what
     // Taskiem took from the message.
     if (fields.isNotEmpty) {
@@ -257,7 +300,7 @@ class _MenuCardState extends State<MenuCard> {
       );
       if (values == null || !mounted) return;
       _fold(a);
-      final shown = [for (final f in fields) values[f.key] ?? ''].where((v) => v.isNotEmpty).toList();
+      final shown = [for (final f in fields) shownValue(f, values[f.key] ?? '')].where((v) => v.isNotEmpty).toList();
       widget.onForm('form:${a.id}:${jsonEncode(values)}', shown.isEmpty ? a.title : '${a.title}: ${shown.join(', ')}');
       return;
     }
@@ -310,7 +353,7 @@ class _MenuCardState extends State<MenuCard> {
       border: dark ? Border.all(color: t.border) : null,
       boxShadow: dark ? null : [BoxShadow(color: cssMix(t.brand, const Color(0x00000000), 0.35), offset: const Offset(0, 8), blurRadius: 24, spreadRadius: -16)],
     );
-    Widget card(Widget child) => Align(
+    Widget card(Widget child) => widget.shortcuts ? child : Align(
       alignment: Alignment.centerLeft,
       child: Container(
         constraints: const BoxConstraints(maxWidth: 400),
@@ -350,13 +393,24 @@ class _MenuCardState extends State<MenuCard> {
     final chosenAction = widget.menu.chose == null ? null : topics.expand((x) => x.actions).where((a) => a.id == widget.menu.chose).firstOrNull;
     final topicId = _topic ?? (chosenAction == null ? null : topics.where((x) => x.actions.contains(chosenAction)).firstOrNull?.id);
     final topic = topicId == null ? null : topics.where((x) => x.id == topicId).firstOrNull;
-    Widget square(String icon, Color color, {double size = 36}) => Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(size * 0.3)),
-      alignment: Alignment.center,
-      child: TkIcon(icon, size: size * 0.48, stroke: 2.2, color: const Color(0xFFFFFFFF)),
-    );
+    Widget square(String icon, Color color, {double size = 36}) => widget.shortcuts
+        ? Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
+            alignment: Alignment.center,
+            child: TkIcon(icon, size: 23, stroke: 1.9, color: dark ? t.brandDark : t.text),
+          )
+        // Calm (as Today's shortcuts): a soft grey round, the icon in the
+        // text's colour, never a coloured square.
+        : Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(size * 0.3)),
+            alignment: Alignment.center,
+            child: TkIcon(icon, size: size * 0.5, stroke: 1.9, color: dark ? t.brandDark : t.text),
+          );
+    final tileWords = widget.shortcuts ? tkText(size: 13, weight: 500, color: t.text, lineHeight: 1.2) : tkText(size: 11.5, weight: 500, color: t.text, lineHeight: 1.2);
     Widget head(String title, String? line, Widget lead) => Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 4, 8),
       child: Row(
@@ -443,12 +497,12 @@ class _MenuCardState extends State<MenuCard> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.head) head('What would you like to do?', widget.menu.line, square('b-tools', look.lime)) else const SizedBox(height: 10),
+            if (widget.head) head('What would you like to do?', widget.menu.line, square('b-tools', look.lime)) else if (!widget.shortcuts) const SizedBox(height: 10),
             Padding(
-              padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+              padding: widget.shortcuts ? EdgeInsets.zero : const EdgeInsets.fromLTRB(6, 0, 6, 8),
               child: LayoutBuilder(
                 builder: (context, c) {
-                  final w = c.maxWidth / 4;
+                  final w = c.maxWidth / (widget.shortcuts ? 5 : 4);
                   return Wrap(
                     children: [
                       for (final x in _allTiles || widget.tiles == null ? topics : topics.take(widget.tiles!))
@@ -469,7 +523,7 @@ class _MenuCardState extends State<MenuCard> {
                                     x.name,
                                     textAlign: TextAlign.center,
                                     maxLines: 2,
-                                    style: tkText(size: 11.5, weight: 500, color: t.text, lineHeight: 1.2),
+                                    style: tileWords,
                                   ),
                                 ],
                               ),
@@ -486,9 +540,15 @@ class _MenuCardState extends State<MenuCard> {
                               padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
                               child: Column(
                                 children: [
-                                  square('b-tools', look.lime, size: 38),
+                                  square(widget.shortcuts ? 'b-more' : 'b-tools', look.lime, size: 38),
                                   const SizedBox(height: 6),
-                                  Text('All topics', textAlign: TextAlign.center, maxLines: 2, style: tkText(size: 11.5, weight: 500, color: t.text, lineHeight: 1.2)),
+                                  Text(
+                                    widget.shortcuts ? 'More' : 'All topics',
+                                    semanticsLabel: 'All topics',
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    style: tileWords,
+                                  ),
                                 ],
                               ),
                             ),
@@ -604,12 +664,32 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
     onPick: (v) => _boxes[f.key]!.text = v,
   );
 
+  Future<void> _pickSaved(ChatField f) async {
+    final all = _choices[f.key] ?? const <String>[];
+    final v = await pickOneOf(
+      context,
+      title: f.label,
+      choices: [for (final c in all) (c, c, '')],
+      value: _boxes[f.key]!.text,
+      searchHint: all.length > 8 ? 'Search your saved things' : null,
+    );
+    if (v != null && mounted) _boxes[f.key]!.text = v;
+  }
+
   bool get _ready => _fields.every((f) => f.optional == true || _boxes[f.key]!.text.trim().isNotEmpty);
+
+  /// What the button says it does (docs/spec/app-finishing-touches.md, 2g):
+  /// Save debt, Send; else the action's title.
+  String get _doWords => switch (widget.action.id) {
+    'owe.add' => 'Save debt',
+    'owe.send' => 'Send',
+    _ => widget.action.title,
+  };
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
     title: widget.action.title,
-    action: widget.action.title,
+    action: _doWords,
     onAction: _ready ? () => Navigator.of(context).pop({for (final f in _fields) f.key: _boxes[f.key]!.text.trim()}) : null,
     second: 'Cancel',
     onSecond: () => Navigator.of(context).pop(),
@@ -619,6 +699,32 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
           for (final f in _fields) ...[
             if (f.kind == 'choice')
               TkKitField(label: f.label, hint: f.hint, field: false, child: _chips(f))
+            // A customer: picked as typed, what each owes, "Did you mean"
+            // before someone new (owing.dart).
+            else if (f.picker == 'customer')
+              TkKitField(
+                label: f.label,
+                field: false,
+                child: CustomerPickField(
+                  auth: widget.auth,
+                  controller: _boxes[f.key]!,
+                  allowNew: widget.action.id == 'owe.add',
+                  initial: widget.initial[f.key] ?? '',
+                ),
+              )
+            // A saved thing: picked from the list of them, as a bank is
+            // (never a row of chips to scroll through).
+            else if (f.kind == 'saved' && (_choices[f.key] ?? const []).isNotEmpty)
+              TkKitField(
+                label: f.label,
+                hint: f.hint,
+                field: false,
+                child: TkPickBox(
+                  label: f.label,
+                  shown: _boxes[f.key]!.text.isEmpty ? 'Choose…' : _boxes[f.key]!.text,
+                  onTap: () => unawaited(_pickSaved(f)),
+                ),
+              )
             else
               TkKitField(
                 label: f.optional == true ? '${f.label} (optional)' : f.label,
@@ -629,12 +735,13 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
                   height: 46,
                   max: 150,
                   money: f.kind == 'money',
+                  prefix: f.kind == 'money' ? '₦' : null,
                   signed: f.kind == 'signed',
                   digits: f.kind == 'number' ? 6 : null,
                 ),
               ),
             // The business's own: its riders, their areas, its items.
-            if (f.kind != 'choice' && (_choices[f.key] ?? const []).isNotEmpty) _chips(f),
+            if (f.kind != 'choice' && f.kind != 'saved' && (_choices[f.key] ?? const []).isNotEmpty) _chips(f),
           ],
         ],
       ),
@@ -642,6 +749,24 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
   );
 }
 
+
+/// "2 customer(s)" said as it reads: "2 customers", "1 customer".
+String plainPlurals(String words) => words.replaceAllMapped(RegExp(r'\b(\d[\d,]*) ([A-Za-z]+)\(s\)'), (m) => '${m[1]} ${m[2]}${m[1] == '1' ? '' : 's'}');
+
+/// An answer that is a line and then a numbered list of names with their
+/// amounts ("1. Tola: ₦55,000"): the line without its colon, and the
+/// names and amounts; null for any other answer, shown as it is.
+({String head, List<(String, String)> items})? answerList(String words) {
+  final lines = words.trim().split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+  if (lines.length < 2 || !lines.first.endsWith(':')) return null;
+  final items = <(String, String)>[];
+  for (final l in lines.skip(1)) {
+    final m = RegExp(r'^\d+\.\s+(.+?):\s+(-?₦[\d,]+(?:\.\d+)?)$').firstMatch(l);
+    if (m == null) return null;
+    items.add((m[1]!, m[2]!));
+  }
+  return (head: lines.first.substring(0, lines.first.length - 1), items: items);
+}
 
 /// What Taskiem said to a row pressed outside the Taskiem chat
 /// (menus-everywhere.md §3), in a sheet: its words, a question's buttons
@@ -707,11 +832,22 @@ class _ActionAnswerState extends State<_ActionAnswer> {
       children: [
         TkFormGroup(
           children: [
-            Text(
-              words.isEmpty ? 'Done. It is in your Taskiem chat.' : words.join('\n\n'),
-              key: const ValueKey('action-answer'),
-              style: tkText(size: 15, lineHeight: 1.45, color: t.text),
-            ),
+            ...() {
+              final said = plainPlurals(words.isEmpty ? 'Done. It is in your Taskiem chat.' : words.join('\n\n'));
+              final list = answerList(said);
+              if (list == null) return [Text(said, key: const ValueKey('action-answer'), style: tkText(size: 15, lineHeight: 1.45, color: t.text))];
+              // A numbered list of names and amounts as rows, the line over
+              // them (the review, 22 December 2026).
+              return [
+                Text(list.head, key: const ValueKey('action-answer'), style: tkText(size: 15, lineHeight: 1.45, color: t.text)),
+                TkSection(
+                  inset: 56,
+                  children: [
+                    for (final (name, amount) in list.items) TkListRow(face: TkFace(initialsOf(name), size: 40), title: name, amount: amount, titleLines: 2, chevron: false, semanticsLabel: '$name, $amount'),
+                  ],
+                ),
+              ];
+            }(),
             if (buttons.isNotEmpty)
               Wrap(
                 spacing: 8,

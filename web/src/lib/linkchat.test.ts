@@ -88,3 +88,31 @@ describe("narrowing the chat list as the person types", () => {
     expect(matchChats(list, "   ")).toEqual([]);
   });
 });
+
+describe("a receipt's line and how it was paid (§6.7)", () => {
+  it("takes the server's note; says a voiding; words the method", async () => {
+    const { cardLine, receiptMethod } = await import("./linkchat");
+    expect(cardLine({ doc: "receipt", event: "issued", reference: "RCT-2026-0042", note: "Vedhub paid ₦1,400 by transfer" }, true, "Vedhub")).toBe("Vedhub paid ₦1,400 by transfer");
+    expect(cardLine({ doc: "receipt", event: "voided", reference: "RCT-2026-0042" }, false, "Kola")).toBe("Receipt RCT-2026-0042 was voided");
+    expect(cardLine({ doc: "credit", event: "issued", reference: "CRN-2026-0003", note: "Kept as credit.\nCredit note CRN-2026-0003" }, false, "Kola")).toBe("Kept as credit.");
+    expect(receiptMethod({ method: "transfer", method_detail: "Wema Bank" })).toBe("Bank transfer, Wema Bank");
+    expect(receiptMethod({ method: "wallet", method_detail: "x" })).toBe("Taskiem wallet");
+  });
+  it("says Paid in full when nothing is left, else what is still to pay", async () => {
+    const { receiptFacts } = await import("./linkchat");
+    const r = { invoice_number: "INV-0008", order_reference: "P-F8N6E3", method: "transfer", method_detail: "Wema Bank", left_kobo: 0 };
+    expect(receiptFacts(r)).toBe("INV-0008 · order P-F8N6E3 · Paid by Bank transfer, Wema Bank · Paid in full");
+    expect(receiptFacts({ ...r, order_reference: undefined, left_kobo: 60000 })).toBe("INV-0008 · Paid by Bank transfer, Wema Bank · ₦600 still to pay");
+  });
+  it("gives the PDF to both sides: the seller's own, the buyer's through the link", async () => {
+    const { paperPDF } = await import("./linkchat");
+    const receipt = { receipt: { id: "r 1" } as never };
+    const credit = { credit: { id: "c1" } as never };
+    expect(paperPDF(receipt, true, "L1")).toBe("/v1/receipts/r%201/pdf");
+    expect(paperPDF(credit, true, "L1")).toBe("/v1/credit-notes/c1/pdf");
+    expect(paperPDF(receipt, false, "L 1")).toBe("/v1/link-chats/L%201/receipts/r%201/pdf");
+    expect(paperPDF(credit, false, "L1")).toBe("/v1/link-chats/L1/credit-notes/c1/pdf");
+    expect(paperPDF({}, false, "L1")).toBe("");
+    expect(paperPDF(receipt, false, "")).toBe("");
+  });
+});

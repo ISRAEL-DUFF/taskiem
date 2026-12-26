@@ -114,7 +114,7 @@ void main() {
   testWidgets('an invoice: a payment recorded and matched to it, once', (t) async {
     final r = await open(t, (c, saved) => InvoiceView(auth: c.auth, invoice: _invoice, onSaved: saved));
     expect(find.text('₦35,000'), findsOneWidget);
-    expect(find.text('TO PAY · DUE 20 NOV 2026'), findsOneWidget);
+    expect(find.text('To pay · due 20 Nov 2026'), findsOneWidget);
     expect(find.textContaining('₦10,000 of ₦45,000 paid'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Record a payment'));
     await t.pump();

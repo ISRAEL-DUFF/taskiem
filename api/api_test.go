@@ -423,7 +423,7 @@ func TestAdminAndErasure(t *testing.T) {
 	}
 	secret := enrol(t, owner)
 	// By value, in another format: the same person (canonical subject ids).
-	// Files about the person are deleted with them (decision 0074).
+	// Files about the person are deleted with them (decision 0078).
 	var erasedFiles string
 	w.srv.EraseFiles = func(_ context.Context, _ uuid.UUID, subject string) (int, error) {
 		erasedFiles = subject

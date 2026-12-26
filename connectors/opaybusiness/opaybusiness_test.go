@@ -540,3 +540,49 @@ func TestRoundTripsOPaysOwnExamples(t *testing.T) {
 func TestCapabilities(t *testing.T) {
 	fixture.Capabilities(t, func(base string) *connector.Connector { return New(Options{BaseURL: base}) })
 }
+
+// A terminal's sales are asked for by Nigerian days.
+func TestSalesReadBack(t *testing.T) {
+	srv := fakeOPay(t, exchange{path: "/openApi/tn/queryBySn", code: "00000", data: map[string]any{"sn": "S1", "tn": "6119787331"}},
+		exchange{path: "/openApi/tn/queryTransactionRecords", want: map[string]any{"headMerchantId": "256622040884147", "merchantId": "256622040884148", "tn": "6119787331", "sn": "S1",
+			"startTime": "20261221", "endTime": "20261224", "status": "SUCCESS", "pageNum": 1, "pageSize": 100}, code: "00000", data: map[string]any{"records": []any{}, "total": 0}})
+	got, err := connector.CallCapability(context.Background(), New(Options{BaseURL: srv.URL}), "list_sales", map[string]any{"terminal": "S1", "since": "2026-12-20T23:30:00Z", "until": "2026-12-24T09:00:00Z"},
+		connector.Request{Credentials: creds(t), HTTP: srv.Client(), Attempt: 1}, func(string) (string, error) { return ref, nil })
+	if err != nil || got["truncated"] != false || len(got["sales"].([]any)) != 0 {
+		t.Errorf("%v %v", got, err)
+	}
+}
+
+// A sale is asked about by its reference as OPay's order number. An answer
+// that does not say it was paid or taken back leaves it as pending, and one
+// OPay does not know is refused, not taken for a reversal.
+func TestSaleAskedAbout(t *testing.T) {
+	ask := func(ex exchange) (map[string]any, error) {
+		srv := fakeOPay(t, ex)
+		out, err := connector.CallCapability(context.Background(), New(Options{BaseURL: srv.URL}), "get_sale", map[string]any{"reference": "p1"},
+			connector.Request{Credentials: creds(t), HTTP: srv.Client(), Attempt: 1}, func(string) (string, error) { return ref, nil })
+		if err != nil {
+			return nil, err
+		}
+		return out["sale"].(map[string]any), nil
+	}
+	for status, want := range map[string]string{"SUCCESS": "approved", "FAIL": "declined", "REVERSAL": "reversed", "Not sufficient funds": "pending"} {
+		got, err := ask(exchange{path: "/openApi/order/queryDetail", want: map[string]any{"headMerchantId": "256622040884147", "merchantId": "256622040884148", "orderType": "PAY", "orderNo": "p1"},
+			code: "00000", data: map[string]any{"orderNo": "o1", "payNo": "p1", "status": status, "amount": "300.00"}})
+		if err != nil || got["status"] != want || got["reference"] != "p1" || got["amount_kobo"] != int64(30000) {
+			t.Errorf("%s: %v %v", status, got, err)
+		}
+	}
+	if _, err := ask(exchange{path: "/openApi/order/queryDetail", code: "00006", message: "order does not exist"}); !errors.Is(err, effects.ErrFatal) {
+		t.Errorf("an order OPay does not know: %v", err)
+	}
+}
+
+// A terminal's records carry their times as Nigerian text.
+func TestTimes(t *testing.T) {
+	for in, want := range map[string]string{"Sep 02,2026 14:31:00": "2026-09-02T13:31:00Z", "1693645200000": "2023-09-02T09:00:00Z", "soon": "soon", "": ""} {
+		if got := rfc3339(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

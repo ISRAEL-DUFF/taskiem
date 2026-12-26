@@ -97,6 +97,32 @@ func TestSoleOwnerAcceptsOrders(t *testing.T) {
 	if !strings.Contains(req.Text, "Approval needed: Orders · Accept or decline the order") || !strings.Contains(req.Text, "You are the only person who can approve this.") {
 		t.Fatalf("the request: %q", req.Text)
 	}
+	if strings.Contains(req.Text, "UTC") {
+		t.Errorf("the request's expiry in UTC: %q", req.Text)
+	}
+	// The Taskiem chat keeps it as the approval's card: the order's lines,
+	// its total, not paid, only the owner can approve, when it expires.
+	card := func(run string) map[string]any {
+		t.Helper()
+		for _, x := range owner.must(200, "GET", "/v1/taskiem-chat", nil)["messages"].([]any) {
+			if a, _ := x.(map[string]any)["approval"].(map[string]any); a != nil && a["run_id"] == run {
+				return a
+			}
+		}
+		return nil
+	}
+	var run1 string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT run_id::text FROM storefront_orders WHERE reference = $1`, ref1).Scan(&run1); err != nil {
+		t.Fatal(err)
+	}
+	c := card(run1)
+	if c == nil || c["state"] != "open" || c["sole_approver"] != true || c["step_id"] != "decide" || c["expires_at"] == nil {
+		t.Fatalf("the approval's card: %v", c)
+	}
+	if o, _ := c["order"].(map[string]any); o == nil || o["reference"] != ref1 || o["customer"] != "Bola" || o["paid"] != false || o["total_kobo"] != float64(150000) ||
+		len(o["lines"].([]any)) != 1 || o["lines"].([]any)[0].(map[string]any)["name"] != "Jollof rice" || o["lines"].([]any)[0].(map[string]any)["line_kobo"] != float64(150000) {
+		t.Fatalf("the card's order: %v", c["order"])
+	}
 	got := w.send(t, on, whatsapptest.QuickReply(req.Payloads[0], "Approve")) // the window is closed: the template
 	if len(got) != 1 || !strings.Contains(got[0].Text, "Recorded: you approved Accept or decline the order") || !strings.Contains(got[0].Text, "request is approved") {
 		t.Fatalf("approve in chat: %+v", got)
@@ -107,6 +133,10 @@ func TestSoleOwnerAcceptsOrders(t *testing.T) {
 	}
 	if told() <= sent {
 		t.Error("the customer was not told")
+	}
+	// Decided: the card says so in place.
+	if c := card(run1); c == nil || c["state"] != "approved" || c["expires_at"] != nil {
+		t.Fatalf("the decided card: %v", c)
 	}
 
 	// In the web app: the inbox says so, and the decision is self-approved

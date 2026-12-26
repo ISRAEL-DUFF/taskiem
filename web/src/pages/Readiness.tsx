@@ -2,16 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { get, post, put, type ConnectorInfo } from "../api";
 import { useAdvanced, useAuth } from "../auth";
-import {
-  fixFor,
-  needsToShow,
-  stepsText,
-  variableValue,
-  words,
-  type ReadyNeed,
-  type TableSpec,
-} from "../lib/readiness";
-import { ErrorBox, useAction, useLoad } from "../ui";
+import { fixFor, needsToShow, stepsText, variableValue, words, type ReadyNeed, type TableSpec } from "../lib/readiness";
+import { ErrorBox, useAction, useLoad, PasswordInput } from "../ui";
 import { NewConnection, startLink } from "./Connections";
 
 /**
@@ -328,20 +320,12 @@ function ValueFix({
         );
       }}
     >
-      <input
-        aria-label={label}
-        placeholder={label}
-        type={secret ? "password" : "text"}
-        autoComplete="off"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        required
-      />
-      <button
-        type="submit"
-        className="small"
-        disabled={act.busy || !value.trim()}
-      >
+      {secret ? (
+        <PasswordInput what="key" aria-label={label} placeholder={label} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} required />
+      ) : (
+        <input aria-label={label} placeholder={label} type="text" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} required />
+      )}
+      <button type="submit" className="small" disabled={act.busy || !value.trim()}>
         Save
       </button>
       <ErrorBox error={act.error} />

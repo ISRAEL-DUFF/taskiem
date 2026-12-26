@@ -37,20 +37,6 @@ class TkIcon extends StatelessWidget {
   }
 }
 
-/// Taskiem's mark in the chat: filled sparks, in the colour around them.
-class TkTaskiemMark extends StatelessWidget {
-  const TkTaskiemMark({super.key, this.size = 20, required this.color});
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final paths = tkTaskiemMarkPaths.map((d) => '<path d="$d"/>').join();
-    return SvgPicture.string(
-      '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="#000">$paths</svg>',
-      width: size,
-      height: size,
-      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-    );
-  }
-}
+// Taskiem's mark is the brand's own file (assets/brand/mark.svg, beside
+// wordmark.svg and wordmark-reversed.svg), drawn with SvgPicture.asset:
+// never a mark drawn here (docs/brand/README.md).

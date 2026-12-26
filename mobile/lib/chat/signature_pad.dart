@@ -204,7 +204,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
       titleSize: 22,
       backLabel: widget.backLabel,
       children: [
-        if (widget.why != null && widget.why!.isNotEmpty) Text('Why: ${widget.why}', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
+        if (widget.why != null && widget.why!.isNotEmpty) Text('${widget.why![0].toUpperCase()}${widget.why!.substring(1)}', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
         TkFormGroup(
           children: [
             TkKitField(
@@ -214,7 +214,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
               child: SignaturePad(key: _pad, strokes: _strokes),
             ),
             if (!_strokes.isEmpty)
-              Align(alignment: Alignment.centerRight, child: TkSmallButton(label: 'Clear', semantics: 'Clear the signature', onPressed: _strokes.clear)),
+              Align(alignment: Alignment.centerRight, child: TkTextButton(label: 'Clear', semantics: 'Clear the signature', onTap: _strokes.clear)),
           ],
         ),
         if (widget.askName)

@@ -161,9 +161,13 @@ type signupReq struct {
 	Kinds *[]string `json:"kinds,omitempty"`
 }
 
-// signupOptions tells the web app whether to offer signup.
+// signupOptions tells the web app whether to offer signup: enabled is the
+// email form (POST /v1/signup), phone_codes whether this server can get a
+// code to a phone at all. Without phone codes the way in offers the email
+// form first, so a person can still make an account while WhatsApp's and
+// the SMS sender's approvals are pending (docs/onboarding.md).
 func (s *Server) signupOptions(w http.ResponseWriter, _ *http.Request) {
-	out := map[string]any{"enabled": s.AllowSignup}
+	out := map[string]any{"enabled": s.AllowSignup, "phone_codes": s.canSendPhoneCodes()}
 	if s.Terms.On() {
 		out["terms"] = s.termsOut()
 	}

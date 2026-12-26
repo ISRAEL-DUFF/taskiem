@@ -293,6 +293,39 @@ func TestOrderLines(t *testing.T) {
 	}
 }
 
+// An item taken off an accepted order (We're out for today) puts back
+// what the order took of it, once: the order ending later puts back
+// nothing of it twice; a product the order never took moves nothing.
+func TestReturnProduct(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t, map[string]int64{"1": 5, "2": 5})
+	order := uuid.New()
+	lines := []storefront.Line{{ID: "1", Name: "Jollof rice", Quantity: 2}, {ID: "2", Name: "Chapman", Quantity: 1}}
+	if _, err := w.s.OrderLines(ctx, w.env.Tenant, order, "AK-1", lines); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		w.in(func(tx pgx.Tx) error { return w.s.ReturnProductTx(ctx, tx, w.env.Tenant, order, "1", "AK-1") })
+	}
+	w.in(func(tx pgx.Tx) error { return w.s.ReturnProductTx(ctx, tx, w.env.Tenant, uuid.New(), "1", "AK-2") })
+	if w.tb.count("1") != 5 || w.tb.count("2") != 4 {
+		t.Fatalf("put back once: %d %d", w.tb.count("1"), w.tb.count("2"))
+	}
+	// Kept under the key the order ending puts its rows back under
+	// (ReturnOrderTx), which records each key once: never put back twice.
+	var keys []string
+	rows, err := w.env.DB.Admin.Query(ctx, `SELECT key FROM stock_movements WHERE tenant_id = $1 AND key LIKE 'order-back:%' ORDER BY key`, w.env.Tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		t.Fatal(err)
+	}
+	if len(keys) != 1 || keys[0] != "order-back:"+order.String()+":1" {
+		t.Fatalf("its key: %v", keys)
+	}
+}
+
 // A material (a stock item no product is counted by) is listed with the
 // products, and is on the low list at its low level (spec §12).
 func TestMaterialOnTheLowList(t *testing.T) {

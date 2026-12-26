@@ -31,8 +31,8 @@ import 'menu_card.dart' show catalogueOf;
 import 'my_chat.dart' show sayFailure;
 import 'pay_collect.dart' show MessageFrom, addReadingToList;
 import 'pay_save.dart' show PaySaveSheet, PaySaved, maySaveFromMessages;
-import 'pay_sheet.dart' show PaySheet, noAccountInPhoto;
-import 'photo_text.dart' show PhotoAI, noWordsInPhoto, readChatPhoto;
+import 'pay_sheet.dart' show openPay, PaySheet, noAccountInPhoto;
+import 'photo_text.dart' show PhotoAI, readChatPhoto, filledFromPhoto;
 import 'words.dart' show naira;
 
 /// Ten digits together (a space or a dash between them allowed), not
@@ -99,9 +99,18 @@ const askToSave = 'Ask an owner to save this account: then you can pay it.';
 ({ChatAction action, Map<String, String> initial})? payFromReading(PayForms forms, ReadPaymentResponse r, {bool byName = false}) {
   final amount = (r.amountKobo ?? 0) >= 100 ? _nairaTyped(r.amountKobo!) : '';
   final payee = (r.payee ?? '').trim();
+  // What it is for, when the message names one of the choices ("for
+  // stock" is stock bought).
+  final payFor = (r.payFor ?? '').trim();
+  bool isFor(ChatField f) => f.kind == 'choice' && payFor.isNotEmpty && (f.choices ?? const <String>[]).contains(payFor);
   Map<String, String> byPayee(ChatAction action) => {
     for (final f in action.fields ?? const <ChatField>[])
-      if (f.kind == 'payee') f.key: '@$payee' else if (f.kind == 'money' && amount.isNotEmpty) f.key: amount,
+      if (f.kind == 'payee')
+        f.key: '@$payee'
+      else if (f.kind == 'money' && amount.isNotEmpty)
+        f.key: amount
+      else if (isFor(f))
+        f.key: payFor,
   };
   if (byName && forms.person != null && payee.isNotEmpty) return (action: forms.person!, initial: byPayee(forms.person!));
   if (forms.account case final a?) {
@@ -114,7 +123,9 @@ const askToSave = 'Ask an owner to save this account: then you can pay it.';
           else if (f.kind == 'bank' && (r.bankName ?? '').isNotEmpty)
             f.key: r.bankName!
           else if (f.kind == 'money' && amount.isNotEmpty)
-            f.key: amount,
+            f.key: amount
+          else if (isFor(f))
+            f.key: payFor,
       },
     );
   }
@@ -125,17 +136,16 @@ const askToSave = 'Ask an owner to save this account: then you can pay it.';
 /// "Pay this account" on a photo in a chat ([path], where the chat
 /// fetches it): read on the phone, the words read by Taskiem (`from:
 /// "photo"`), and the Pay sheet opened filled in, as the chip under a
-/// message opens it. Nothing found: said, or, where the business allows
-/// it, "Read it with AI" offered, and its words read the same way.
+/// message opens it. Nothing found: read by Taskiem's AI unless an owner
+/// turned that off, and its words read the same way.
 Future<void> payFromChatPhoto(BuildContext context, Auth auth, String path) => _fromChatPhoto(context, auth, path, (r, forms) async {
   final fill = payFromReading(forms, r);
   if (fill == null) {
     showTkToast(context, askToSave);
     return;
   }
-  await showTkSheet<Payment>(
-    context,
-    (_) => PaySheet(auth: auth, action: fill.action, initial: fill.initial, from: 'message', said: r.name ?? '', saidIn: 'photo'),
+  if (r.unsure?.contains('account_number') ?? false) showTkToast(context, filledFromPhoto(unsure: true));
+  await openPay<Payment>(context, (_) => PaySheet(auth: auth, action: fill.action, initial: fill.initial, from: 'message', said: r.name ?? '', saidIn: 'photo'),
   );
 });
 
@@ -157,12 +167,7 @@ Future<void> _fromChatPhoto(BuildContext context, Auth auth, String path, Future
   final photo = await readChatPhoto(context, auth, path);
   if (photo == null || !context.mounted) return;
   if (await _payFromPhotoWords(context, auth, photo.words, use) || !context.mounted) return;
-  final words = await PhotoAI(auth).offer(
-    context,
-    photo,
-    title: photo.words.isEmpty ? 'This phone read no words in it' : 'This phone found no account number',
-    said: photo.words.isEmpty ? noWordsInPhoto : noAccountInPhoto,
-  );
+  final words = await PhotoAI(auth).read(context, photo, said: photo.words.isEmpty ? photo.noWords : noAccountInPhoto);
   if (words == null || !context.mounted) return;
   if (!await _payFromPhotoWords(context, auth, words, use) && context.mounted) showTkToast(context, noAccountInPhoto);
 }
@@ -261,7 +266,9 @@ class _PayChipState extends State<PayChip> {
     }
     final (:action, :initial) = fill;
     _opening = true;
-    final paid = await showTkSheet<Payment>(context, (_) => PaySheet(auth: widget.auth, action: action, initial: initial, from: 'message', said: r.name ?? ''));
+    // From a linked business's chat: its diary line goes there (H7).
+    final where = widget.from?.kind == 'link' ? widget.from!.chat : null;
+    final paid = await openPay<Payment>(context, (_) => PaySheet(auth: widget.auth, action: action, initial: initial, from: 'message', said: r.name ?? '', where: where));
     _opening = false;
     if (paid == null || !mounted) return;
     // Read again: the chip says it was paid.

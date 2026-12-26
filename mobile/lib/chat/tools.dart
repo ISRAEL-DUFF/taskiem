@@ -3,6 +3,7 @@
 // its list from the server as the web's does (the JSON, by its url), and
 // makes its rows, its tile's line and badge, and its chips from it.
 
+import 'due_when.dart' show atClock;
 import 'words.dart';
 
 typedef ToolKey = String;
@@ -261,7 +262,7 @@ String _invoiceSub(Map<String, dynamic> x) {
   final total = _int(x['total_kobo']) ?? 0, due = _int(x['due_kobo']) ?? 0;
   final dueOn = x['due_on'] as String?;
   final parts = [_str((x['customer'] as Map?)?['name']), naira(total)];
-  if (_owing(x)) parts.add(due < total ? '${naira(due)} to pay' : (dueOn != null ? 'due ${toolDay(dueOn)}' : 'to pay'));
+  if (_owing(x)) parts.add(due < total ? '${naira(due)} to pay' : (dueOn != null ? 'due ${toolDay(dueOn)}${atClock(x['due_time'])}' : 'to pay'));
   return parts.where((p) => p.isNotEmpty).join(' · ');
 }
 
@@ -271,6 +272,7 @@ const _kindWords = {
   'payout': 'Paid out',
   'refund': 'Refund',
   'pos_sale': 'Card sale',
+  'pos_withdrawal': 'Cash withdrawn at a terminal',
   'fee': 'Fee',
   'statement': 'From a statement',
   'cash': 'Cash',
@@ -531,7 +533,7 @@ final List<Tool> tools = [
             id: _str(b['id']),
             name: _str(b['reference']),
             sub:
-                '${_str(b['supplier_name'])} · ${due > 0 ? '${naira(due)} to pay${dueOn != null ? ' · due ${toolDay(dueOn)}' : ''}' : naira(_int(b['amount_kobo']) ?? 0)}',
+                '${_str(b['supplier_name'])} · ${due > 0 ? '${naira(due)} to pay${dueOn != null ? ' · due ${toolDay(dueOn)}${atClock(b['due_time'])}' : ''}' : naira(_int(b['amount_kobo']) ?? 0)}',
             pill: status == 'paid'
                 ? (text: 'Paid', tone: CardTone.lime)
                 : b['disputed'] == true

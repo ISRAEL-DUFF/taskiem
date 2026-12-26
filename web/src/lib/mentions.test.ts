@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  alreadyPicked,
   groupSuggestions,
   unlinkedSuggestion,
   insertMention,
   insertWords,
   mentionParts,
   mentionQuery,
+  ranPast,
   stillNamed,
   suggest,
   type Suggestion,
@@ -38,6 +40,30 @@ describe("mentions in the composer", () => {
     expect(suggest(list, "").map((s) => s.id)).toEqual(["l1", "l2", "l3"]);
     expect(suggest(list, "te").map((s) => s.id)).toEqual(["l1"]);
   });
+  it("does not take words after a tag already picked as a search for it", () => {
+    const names = ["ade", "Rice, 50kg bag"];
+    const at = (text: string) => mentionQuery(text, text.length) as NonNullable<ReturnType<typeof mentionQuery>>;
+    expect(alreadyPicked(at("send 20k to @ade "), names)).toBe(true);
+    expect(alreadyPicked(at("send 20k to @Ade for groceries"), names)).toBe(true);
+    expect(alreadyPicked(at("#Rice, 50kg bag and"), names)).toBe(true);
+    // Changed, or another name that only begins so: looked for.
+    expect(alreadyPicked(at("send 20k to @ade"), names)).toBe(false);
+    expect(alreadyPicked(at("send 20k to @adeyemi"), names)).toBe(false);
+    expect(alreadyPicked(at("send 20k to @ade and @b"), names)).toBe(false);
+    expect(alreadyPicked(at("/invoice ade for"), names)).toBe(false);
+  });
+
+  it("knows words that ran past a name typed by hand", () => {
+    const at = (text: string) => mentionQuery(text, text.length) as NonNullable<ReturnType<typeof mentionQuery>>;
+    const taskiem = [{ label: "", items: [{ kind: "taskiem", id: "taskiem", name: "Taskiem", sub: "" } as Suggestion] }];
+    const mama = [{ label: "Businesses", items: [{ kind: "business", id: "l1", name: "Mama Nkechi Foods", sub: "" } as Suggestion] }];
+    expect(ranPast(at("@ade for"), [])).toBe(true);
+    expect(ranPast(at("@ade for"), taskiem)).toBe(true);
+    expect(ranPast(at("@mama nk"), mama)).toBe(false);
+    expect(ranPast(at("@zz"), [])).toBe(false);
+    expect(ranPast(at("@zz "), [])).toBe(false);
+  });
+
   it("puts the pick in the text", () => {
     const q = { mark: "@" as const, query: "Dan", start: 11 };
     expect(

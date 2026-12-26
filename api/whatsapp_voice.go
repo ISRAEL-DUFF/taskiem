@@ -27,7 +27,9 @@ import (
 // person's language as a hint, and then read exactly as if it had been
 // typed, with the reply saying it is a beta and what was heard. Only new
 // requests are taken by voice: an answer, a confirmation or a "yes" must
-// be typed or tapped. The audio is held in memory only; the transcript is
+// be typed or tapped. On WhatsApp and Telegram the audio is held in memory
+// only; in the Taskiem chat on the web and in the app it is kept on the
+// note, as a voice command keeps its own (chat_voice_note.go). The transcript is
 // stored sealed for the retention period (voice_transcripts) and never
 // logged. Anything that goes wrong asks for text instead.
 
@@ -87,6 +89,22 @@ func (s *Server) waVoice(ctx context.Context, c *chat) error {
 	case err != nil:
 		return refuse("refused", "unsupported", c.t("voice.unsupported"), dur, len(data))
 	}
+	// D14, as a voice command's recording (VF2 vf-chat-voice): within the
+	// person's day and the business's month; counted at once, in the
+	// allowance's hold, taken back when the speech service gives no
+	// answer. (Settings › Voice off turns off voice commands only: a voice
+	// note is then read as typed, as before; the Languages switch turns
+	// voice notes off.)
+	heard, why, key, err := s.chatVoiceHold(ctx, c, dur)
+	if err != nil {
+		return err
+	}
+	if why != "" {
+		return refuse("refused", why, c.t(key), dur, len(data))
+	}
+	// In the Taskiem chat on the web and in the app, the recording is kept
+	// on the note, to play back (chat_voice_note.go).
+	s.keepChatVoice(ctx, c, audio.Data, dur)
 	tctx, cancel := context.WithTimeout(ctx, voiceTranscribeTimeout)
 	got, err := s.Voice.Provider.Transcribe(tctx, audio)
 	cancel()
@@ -96,6 +114,7 @@ func (s *Server) waVoice(ctx context.Context, c *chat) error {
 		return refuse("refused", "empty", c.t("voice.empty"), dur, len(audio.Data))
 	case err != nil:
 		s.Logger.Warn("whatsapp: transcribing a voice note", "provider", s.Voice.Provider.Name(), "err", err)
+		s.chatVoiceGiveBack(ctx, c, heard)
 		return refuse("failed", "provider_error", c.t("voice.failed"), dur, len(audio.Data))
 	}
 	text := got.Text
@@ -111,9 +130,26 @@ func (s *Server) waVoice(ctx context.Context, c *chat) error {
 	if utf8.RuneCountInString(echo) > voiceEcho {
 		echo = string([]rune(echo)[:voiceEcho]) + "…"
 	}
-	c.note = c.t("voice.heard", "transcript", whatsapp.SafeText(pii.Redact(echo)))
+	detected := ""
 	if c.lang.Detected {
-		c.note += "\n" + c.t("lang.detected", "language", langName(c.lang.Tag))
+		detected = c.t("lang.detected", "language", langName(c.lang.Tag))
+	}
+	if note, ok := s.hearOnWeb(c, echo, detected); ok {
+		// The Taskiem chat: what was heard is the reply's quote, the beta
+		// line under its answer (chat_voice_note.go).
+		c.note = note
+	} else {
+		c.note = c.t("voice.heard", "transcript", whatsapp.SafeText(pii.Redact(echo)))
+		if detected != "" {
+			c.note += "\n" + detected
+		}
+	}
+	text, say := s.chatHeard(ctx, c, text, got.Unsure())
+	if say != "" {
+		c.note += "\n" + say
+	}
+	if text == "" {
+		return s.waSay(ctx, c.ch, c.addr, c.tenant.Name, c.note)
 	}
 	c.in.Text, c.in.Type, c.in.Media, c.in.Reply = text, "text", nil, ""
 	if err := s.waCommand(ctx, c); err != nil {
@@ -220,4 +256,64 @@ func (s *Server) recordVoice(ctx context.Context, c *chat, status, reason string
 func (s *Server) purgeTranscripts(ctx context.Context) error {
 	_, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_voice_transcripts_purge()`)
 	return err
+}
+
+// chatVoiceHold counts a voice note to Taskiem in the business's voice
+// allowance, as a voice command's recording is (D14): its row of
+// voice_answers_heard, made in the allowance's hold. why (a reason kept
+// with the note) and key (the chat's words) say why it is not put in
+// words: over the person's day, over the business's month. Nothing is
+// counted with no business.
+func (s *Server) chatVoiceHold(ctx context.Context, c *chat, dur time.Duration) (uuid.UUID, string, string, error) {
+	if c.tenant.ID == uuid.Nil || s.Store == nil {
+		return uuid.Nil, "", "", nil
+	}
+	seconds := min(600, max(1, int((dur+time.Second-1)/time.Second)))
+	limit, err := s.voiceMonthLimit(ctx, c.tenant.ID)
+	if err != nil {
+		return uuid.Nil, "", "", err
+	}
+	var user *uuid.UUID
+	if c.p != nil && c.p.UserID != uuid.Nil {
+		user = &c.p.UserID
+	}
+	var heard uuid.UUID
+	why, key := "", ""
+	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+		who := uuid.Nil
+		if user != nil {
+			who = *user
+		}
+		_, over, _, err := voiceAllowanceTx(ctx, tx, c.tenant.ID, who, seconds, limit)
+		switch {
+		case err != nil:
+			return err
+		case over == voiceOverDay:
+			why, key = "over_day", "voice.over_day"
+			return nil
+		case over != "":
+			why, key = "over_month", "voice.over_month"
+			return nil
+		}
+		return tx.QueryRow(ctx, `INSERT INTO voice_answers_heard (tenant_id, user_id, command_id, seconds) VALUES ($1, $2, NULL, $3) RETURNING id`,
+			c.tenant.ID, user, seconds).Scan(&heard)
+	})
+	return heard, why, key, err
+}
+
+// chatVoiceGiveBack takes back what chatVoiceHold counted, when the speech
+// service gave no answer: not heard, its seconds do not count.
+func (s *Server) chatVoiceGiveBack(ctx context.Context, c *chat, heard uuid.UUID) {
+	if heard == uuid.Nil || s.Store == nil {
+		return
+	}
+	// Given back even when what failed was the request's own time running
+	// out: never with the cancelled context.
+	ctx = context.WithoutCancel(ctx)
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `DELETE FROM voice_answers_heard WHERE tenant_id = $1 AND id = $2`, c.tenant.ID, heard)
+		return err
+	}); err != nil {
+		s.Logger.Warn("chat: a voice note, taking back its count", "err", err)
+	}
 }

@@ -22,7 +22,9 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
 import '../kit/forms.dart' show errorWords, nairaText;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
+import '../kit/tap_area.dart' show TapArea;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
@@ -33,8 +35,9 @@ import 'approve.dart' show TkTextBox;
 import 'deal.dart' show dealKobo;
 import 'groups.dart' show pickOneOf;
 import 'pay_collect.dart' show PayList, collectedRow, toPayWords;
+import 'pay_confirm.dart' show confirmPaymentInApp, severalNeedPasskey;
 import 'pay_sheet.dart';
-import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReadButton, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
+import 'photo_text.dart' show PhotoAI, PhotoReadingLine, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
 import 'saved_fill.dart' show readSaved;
 import 'words.dart' show CardTone, naira;
 
@@ -221,7 +224,6 @@ class _PayManySheetState extends State<PayManySheet> {
   // The box holds words read from a photo: sent with `from: "photo"`.
   bool _fromPhoto = false;
   // A photo the phone read no line of, offered to be read with AI.
-  PhotoReading? _unreadPhoto;
   bool _aiBusy = false;
   late final _ai = PhotoAI(widget.auth);
   bool _picking = false;
@@ -532,24 +534,26 @@ class _PayManySheetState extends State<PayManySheet> {
   }
 
   /// From a photo of a list: read on the phone, put in the box, and read
-  /// as a pasted list is. No line read: where the business allows it,
-  /// "Read it with AI" offered under the button (I3).
+  /// as a pasted list is. No line read: read by Taskiem's AI (I3), and its
+  /// words read the same way.
   Future<void> _photo() async {
-    setState(() => _unreadPhoto = null);
     final photo = await readPhotoFromPhone(context, title: 'A photo of a list');
     if (photo == null || !mounted) return;
     if (photo.words.isNotEmpty) {
       final n = await _readPhotoWords(photo.words);
       if (n == null || n > 0 || !mounted) return;
     }
-    if (await _ai.offered()) {
-      if (mounted) setState(() => _unreadPhoto = photo);
+    if (!await _ai.on()) {
+      // The lines not read are shown to fix; no words at all is said.
+      if (mounted && photo.words.isEmpty) showTkToast(context, photo.noWords);
       return;
     }
-    // Off: as before (a photo with no words said), and for an owner that
-    // it can be turned on.
-    final said = await _ai.offWords(photo.words.isEmpty ? noWordsInPhoto : null);
-    if (mounted && said != null) showTkToast(context, said);
+    if (!mounted) return;
+    setState(() => _aiBusy = true);
+    final words = await readPhotoWithAI(context, _auth, photo);
+    if (!mounted) return;
+    setState(() => _aiBusy = false);
+    if (words != null) await _readPhotoWords(words);
   }
 
   /// A photo's words put in the box and read as a pasted list is.
@@ -558,20 +562,6 @@ class _PayManySheetState extends State<PayManySheet> {
     _paste.text = words;
     _fromPhoto = true;
     return _read();
-  }
-
-  /// The photo the phone could not read, sent to Taskiem's AI, and its
-  /// words read as the phone's are.
-  Future<void> _readWithAI() async {
-    final photo = _unreadPhoto;
-    if (photo == null || _aiBusy || _busy) return;
-    setState(() => _aiBusy = true);
-    final words = await readPhotoWithAI(context, _auth, photo);
-    if (!mounted) return;
-    setState(() => _aiBusy = false);
-    if (words == null) return;
-    setState(() => _unreadPhoto = null);
-    await _readPhotoWords(words);
   }
 
   Future<void> _pickFor(PayRow r) async {
@@ -662,64 +652,88 @@ class _PayManySheetState extends State<PayManySheet> {
     unawaited(_list.refresh());
   }
 
+  // As drawn (21 December 2026): a person a row, as the app's lists: their
+  // face, name and account, the amount at the end, and what it is for (and
+  // the bank, when it is to choose) in small green words under the name;
+  // Remove a grey ✕. Never a form of boxes repeated for each person.
   Widget _rowCard(PayRow r) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    return TkFormGroup(
+    final what = r.purpose.isEmpty ? 'Say what for' : _capital(purposeSaid(r.purpose).isEmpty ? r.purpose : purposeSaid(r.purpose));
+    Widget pick(String words, String said, VoidCallback onTap) => Semantics(
+      button: true,
+      label: said,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text('$words ›', style: tkText(size: 13.5, weight: 600, color: look.accent)),
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    r.who,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: tkText(size: 16, weight: 600, lineHeight: 1.3, color: t.text),
-                  ),
-                  if (r.sub.isNotEmpty)
-                    Text(
-                      r.sub,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted),
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: look.line))),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(padding: const EdgeInsets.only(top: 2), child: TkFace(tkInitials(r.who.replaceAll('@', '')), size: 40)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(r.who, maxLines: 3, style: tkText(size: 16, lineHeight: 1.3, color: t.text)),
+                    if (r.sub.isNotEmpty) Text(r.sub, maxLines: 4, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                    Wrap(
+                      spacing: 14,
+                      children: [
+                        pick(what, 'What ${r.who} is paid for', () => unawaited(_pickFor(r))),
+                        if (r.number.isNotEmpty) pick(r.bank.isEmpty ? 'Choose the bank' : r.bank, 'Bank for ${r.who}', () => unawaited(_pickBank(r))),
+                      ],
                     ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            TkSmallButton(label: 'Remove', semantics: 'Remove ${r.who}', onPressed: _busy ? null : () => _remove(r)),
-          ],
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 108,
+                child: Semantics(
+                  label: 'How much for ${r.who}',
+                  child: TkTextBox(controller: r.amount, money: true, prefix: '₦', size: 15, height: 44),
+                ),
+              ),
+              TapArea(
+                child: Semantics(
+                  button: true,
+                  label: 'Remove ${r.who}',
+                  onTap: _busy ? null : () => _remove(r),
+                  excludeSemantics: true,
+                  child: TkPress(
+                    onTap: _busy ? null : () => _remove(r),
+                    child: SizedBox(width: 36, height: 44, child: Center(child: TkIcon('b-x', size: 18, color: look.icon))),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         if (r.held != null)
-          TkCallout(
-            leading: TkSquare('b-alert', color: look.orange),
-            title: 'Held out',
-            sub: r.held,
-            subLines: 4,
-            color: look.orange,
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: TkCallout(
+              leading: TkSquare('b-alert', color: look.orange),
+              title: 'Held out',
+              sub: r.held,
+              subLines: 4,
+              color: look.orange,
+            ),
           ),
-        if (r.number.isNotEmpty)
-          TkKitField(
-            label: 'Bank',
-            field: false,
-            child: TkPickBox(label: 'Bank for ${r.who}', shown: r.bank.isEmpty ? 'Choose the bank' : r.bank, onTap: () => unawaited(_pickBank(r))),
-          ),
-        TkKitField(
-          label: 'How much?',
-          child: TkTextBox(controller: r.amount, money: true, prefix: '₦', size: 15, height: 46),
-        ),
-        TkKitField(
-          label: 'What for?',
-          field: false,
-          child: TkPickBox(
-            label: 'What ${r.who} is paid for',
-            shown: r.purpose.isEmpty ? 'Choose' : _capital(purposeSaid(r.purpose).isEmpty ? r.purpose : purposeSaid(r.purpose)),
-            onTap: () => unawaited(_pickFor(r)),
-          ),
-        ),
       ],
     );
   }
@@ -748,6 +762,60 @@ class _PayManySheetState extends State<PayManySheet> {
     final look = TkLook.of(context);
     final problem = _problem;
     final purposes = {for (final r in _rows) r.purpose};
+    // Where people come from: over an empty list, under the people once
+    // there are some.
+    final sources =
+TkSection(
+            title: _rows.isEmpty ? 'Add the people to pay' : 'Add more',
+            children: [
+              for (final (icon, title, sub, said, go) in <(String, String, String, String, VoidCallback?)>[
+                ('b-bank', 'Saved accounts', '', 'Add saved accounts', _picking || _busy ? null : () => unawaited(_pickSaved())),
+                ('b-bike', 'Riders', 'With what each is due', 'Add riders, with what each is due', _picking || _busy ? null : () => unawaited(_pickRiders())),
+                ('b-people', 'Staff', 'To the account linked to each', 'Add staff, to the account linked to each', _picking || _busy ? null : () => unawaited(_pickStaff())),
+                ('b-note', 'Paste a list', 'One person a line', 'Paste a list', _busy ? null : () => setState(() => _pasting = !_pasting)),
+                ('b-camera', 'From a photo of a list', 'Printed or handwritten', 'Add people from a photo of a list', _busy || _reading || _aiBusy || readingPhoto ? null : () => unawaited(_photo())),
+              ])
+                Semantics(
+                  button: true,
+                  label: said,
+                  enabled: go != null,
+                  onTap: go,
+                  excludeSemantics: true,
+                  child: TkListRow(title: title, sub: sub, icon: icon, chevron: false, onTap: go),
+                ),
+            ],
+          );
+    final moreAt = <Widget>[
+      if (!_collected) sources,
+      if (_collected) ...[] else if (_aiBusy) const PhotoReadingLine(),
+      if (_pasting && !_collected) ...[
+        TkFormGroup(
+        children: [
+          TkKitField(
+            label: 'One person a line',
+            hint: 'Like: Chidi 0123456789 GTBank 45k',
+            child: TkTextBox(controller: _paste, lines: 5, size: 15, height: 46, plain: true),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TkSmallButton(
+              label: _reading ? 'Reading…' : 'Read the list',
+              primary: true,
+              onPressed: _reading || _paste.text.trim().isEmpty ? null : () => unawaited(_read()),
+            ),
+          ),
+        ],
+      ),
+      for (final l in _unread)
+        TkCallout(
+          leading: TkSquare('b-alert', color: look.orange),
+          title: 'Line ${l.line}: ${l.text}',
+          sub: '${l.problem} Fix it in the box and read it again.',
+          subLines: 3,
+          color: look.orange,
+        ),
+    ],
+    ];
     return TkFormSheet(
       title: 'Pay several people',
       crumb: _collected ? 'Your list from messages' : 'Each checked with the bank before you pay',
@@ -762,13 +830,6 @@ class _PayManySheetState extends State<PayManySheet> {
             leading: TkSquare('b-chat', color: look.teal),
             title: 'Your list is empty',
             sub: 'Add someone with Add to the list under a message.',
-            color: look.teal,
-          )
-        else if (_rows.isEmpty && !_pasting)
-          TkCallout(
-            leading: TkSquare('b-people', color: look.teal),
-            title: 'Add the people to pay',
-            sub: 'Pick saved accounts, riders or staff, or paste a list or read one from a photo: one person a line.',
             color: look.teal,
           ),
         if (widget.note != null)
@@ -785,70 +846,16 @@ class _PayManySheetState extends State<PayManySheet> {
             semantics: 'From your list: ${toPayWords(_list.count)}, collected from messages',
             onPressed: _picking || _busy ? null : () => unawaited(_fromList()),
           ),
-        if (!_collected) ...[
-          TkButtonRow([
-            TkSmallButton(label: 'Saved', icon: 'b-bank', semantics: 'Add saved accounts', onPressed: _picking || _busy ? null : () => unawaited(_pickSaved())),
-            TkSmallButton(
-              label: 'Riders',
-              icon: 'b-bike',
-              semantics: 'Add riders, with what each is due',
-              onPressed: _picking || _busy ? null : () => unawaited(_pickRiders()),
-            ),
-          ]),
-          // Four side by side do not fit a phone: two rows of two.
-          TkButtonRow([
-            TkSmallButton(
-              label: 'Staff',
-              icon: 'b-people',
-              semantics: 'Add staff, to the account linked to each',
-              onPressed: _picking || _busy ? null : () => unawaited(_pickStaff()),
-            ),
-            TkSmallButton(label: 'Paste', icon: 'b-note', semantics: 'Paste a list', onPressed: _busy ? null : () => setState(() => _pasting = !_pasting)),
-          ]),
-          PhotoReadButton(
-            label: 'From a photo of a list',
-            semantics: 'Add people from a photo of a list. Read on this phone, not sent',
-            onPressed: _busy || _reading || _aiBusy || readingPhoto ? null : () => unawaited(_photo()),
-          ),
-          if (_unreadPhoto case final photo?)
-            PhotoAICallout(
-              title: photo.words.isEmpty ? 'No words found' : 'No line of the list read',
-              busy: _aiBusy || _reading,
-              onPressed: () => unawaited(_readWithAI()),
-            ),
-        ],
-        if (_pasting && !_collected) ...[
-          TkFormGroup(
-            children: [
-              TkKitField(
-                label: 'One person a line',
-                hint: 'Like: Chidi 0123456789 GTBank 45k',
-                child: TkTextBox(controller: _paste, lines: 5, size: 15, height: 46, plain: true),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TkSmallButton(
-                  label: _reading ? 'Reading…' : 'Read the list',
-                  primary: true,
-                  onPressed: _reading || _paste.text.trim().isEmpty ? null : () => unawaited(_read()),
-                ),
-              ),
-            ],
-          ),
-          for (final l in _unread)
-            TkCallout(
-              leading: TkSquare('b-alert', color: look.orange),
-              title: 'Line ${l.line}: ${l.text}',
-              sub: '${l.problem} Fix it in the box and read it again.',
-              subLines: 3,
-              color: look.orange,
-            ),
-        ],
+        // Where people come from, and what it opens (the paste box, the
+        // lines it could not read, a photo being read by AI): over an empty list,
+        // under the people once there are some, so what a row opens shows
+        // where it was tapped.
+        if (_rows.isEmpty) ...moreAt,
         if (_rows.length > 1)
           TkFormGroup(
             children: [
               TkKitField(
-                label: 'What is it for? (for all)',
+                label: 'What it is for, for everyone',
                 field: false,
                 child: TkChips<String>(
                   label: 'What it is for, for all',
@@ -861,6 +868,7 @@ class _PayManySheetState extends State<PayManySheet> {
             ],
           ),
         for (final r in _rows) KeyedSubtree(key: ObjectKey(r), child: _rowCard(r)),
+        if (_rows.isNotEmpty) ...moreAt,
         if (problem != null && problem.isNotEmpty && (_collected || _rows.every((r) => r.amount.text.trim().isNotEmpty)))
           TkCallout(
             leading: TkSquare('b-alert', color: look.orange),
@@ -878,6 +886,37 @@ class _PayManySheetState extends State<PayManySheet> {
       ],
     );
   }
+}
+
+/// A batch's fees and its balance after, as lines (web lib/batches.ts
+/// batchMoney): the fees quoted, those that show after paying.
+List<(String, String)> batchMoneyLines(PaymentBatch b) {
+  final rows = b.payments.where((p) => p.status == 'prepared');
+  final total = rows.fold(0, (n, p) => n + p.amountKobo);
+  final fees = b.feesKobo ?? 0;
+  final unknown = b.feesUnknown ?? 0;
+  final feeWords = unknown > 0 && fees == 0
+      ? 'The fees show after paying'
+      : unknown > 0
+      ? '${naira(fees)}, and the rest show after paying'
+      : naira(fees);
+  final balance = b.balanceKobo is num ? (b.balanceKobo as num).toInt() : null;
+  return [
+    ('Fees', feeWords),
+    if (balance != null && (b.shortKobo ?? 0) <= 0) ('Balance after', naira(balance - total - fees)),
+  ];
+}
+
+/// By how much the balance is short of a batch and how many rows fit, or
+/// null when it is not (never one lump "failed").
+String? batchShort(PaymentBatch b) {
+  final short = b.shortKobo ?? 0;
+  final balance = b.balanceKobo is num ? (b.balanceKobo as num).toInt() : null;
+  if (short <= 0 || balance == null) return null;
+  final rows = b.payments.where((p) => p.status == 'prepared').length;
+  final fit = (b.fit ?? const []).length;
+  return '${naira(balance)}: ${naira(short)} short for all ${peopleWords(rows)}. '
+      '${fit == 0 ? 'None fit: add money first.' : 'The first ${fit == 1 ? 'one fits' : '$fit fit'}: take some out, or add money first.'}';
 }
 
 /// A batch in words, and its tone: from the list's counts (its payments
@@ -989,10 +1028,18 @@ class _BatchSheetState extends State<BatchSheet> {
 
   bool get _owner => (_auth.me?.roles as List?)?.contains('owner') ?? false;
 
+  // Whether this phone can use a passkey: a list takes nothing else.
+  bool _passkeyHere = true;
+
   @override
   void initState() {
     super.initState();
     _follow();
+    unawaited(
+      passkeys.available().then((v) {
+        if (mounted) setState(() => _passkeyHere = v);
+      }, onError: (Object _) {}),
+    );
   }
 
   @override
@@ -1036,7 +1083,7 @@ class _BatchSheetState extends State<BatchSheet> {
     setState(() => (_busy = true, _error = null));
     try {
       if (!await passkeys.available()) {
-        setState(() => _error = 'Paying several people takes a passkey: add one on this phone in Settings.');
+        setState(() => (_passkeyHere = false, _error = null));
         return;
       }
       _tried = true;
@@ -1095,7 +1142,7 @@ class _BatchSheetState extends State<BatchSheet> {
     });
     try {
       if (!await passkeys.available()) {
-        setState(() => _error = 'Your OK takes a passkey: add one on this phone in Settings.');
+        setState(() => _error = 'Your OK for a list needs your passkey, and this phone can’t use one. Give it from the web with your passkey.');
         return;
       }
       final b = await approveBatchWithProof(_auth, _b.id, payments: [for (final p in _toApprove) p.id]);
@@ -1163,11 +1210,13 @@ class _BatchSheetState extends State<BatchSheet> {
     }
   }
 
-  /// A row whose own OK did not reach it, confirmed again with a passkey.
+  /// A row whose own OK did not reach it, confirmed again in the app's
+  /// order (pay_confirm.dart): for a row of a list, the passkey, said why.
   Future<void> _confirmAgain(Payment p) async {
     setState(() => (_busy = true, _error = null));
     try {
-      await confirmPaymentWithProof(_auth, p);
+      final done = await confirmPaymentInApp(context, _auth, p);
+      if (done == null) return;
       if (mounted) showTkToast(context, 'Confirmed: ${paymentName(p)} is being paid.');
       await _reload();
     } on Object catch (e) {
@@ -1193,12 +1242,12 @@ class _BatchSheetState extends State<BatchSheet> {
       sub: sub,
       subLines: 2,
       titleLines: 1,
-      amount: naira(p.amountKobo),
+      amountKobo: p.amountKobo,
       status: s.words,
       statusTone: s.tone,
       waiting: p.status == 'waiting_ok',
       semanticsLabel: '${paymentName(p)}, ${naira(p.amountKobo)}, ${s.words}. $sub.',
-      onTap: p.status == 'prepared' ? null : () => unawaited(showTkSheet<Payment>(context, (_) => PaymentSheet(auth: _auth, payment: p))),
+      onTap: p.status == 'prepared' ? null : () => unawaited(openPay<Payment>(context, (_) => PaymentSheet(auth: _auth, payment: p))),
     );
     // Its run waits for this person's own OK, which did not reach it:
     // confirming it again (a passkey) gives it.
@@ -1272,12 +1321,12 @@ class _BatchSheetState extends State<BatchSheet> {
             trailing: b.title.isEmpty || !(open || preparing) ? null : b.title,
           ),
           const SizedBox(height: 8),
-          Text(peopleWords(b.count), style: tkDisplay(size: 28, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
+          Text(peopleWords(b.count), style: tkDisplay(size: 22, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
           const SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(naira(b.totalKobo), style: tkFigure(context, size: 34)),
+            child: Text(naira(b.totalKobo), style: tkFigure(context, size: 30)),
           ),
           if (facts.isNotEmpty) ...[const SizedBox(height: 4), Text(facts.join(' · '), style: tkText(size: 14, lineHeight: 1.35, color: t.muted))],
         ],
@@ -1312,7 +1361,30 @@ class _BatchSheetState extends State<BatchSheet> {
           title: 'Checking each one with the bank…',
           color: look.teal,
         ),
+      // The foot's money (H7): the fees, the balance after, and when the
+      // balance is short, by how much and how many fit.
+      if (open && prepared.isNotEmpty && b.feesKobo != null) TkFormGroup(children: [TkLines(batchMoneyLines(b))]),
+      if (open && batchShort(b) != null)
+        TkCallout(
+          leading: TkSquare('b-alert', color: look.orange),
+          title: 'Your balance is short',
+          sub: batchShort(b),
+          subLines: 4,
+          color: look.orange,
+        ),
       TkSection(title: 'Each person', count: open && prepared.isNotEmpty ? prepared.length : null, children: [for (final p in rows) _row(p)]),
+      // A list takes the passkey (payment_batches.go): said before it is
+      // asked for, and what to do when this phone cannot use one.
+      if (open && prepared.isNotEmpty)
+        _passkeyHere
+            ? TkCallout(leading: TkSquare('b-key', color: look.violet), title: 'Needs your passkey', sub: severalNeedPasskey, color: look.violet)
+            : TkCallout(
+                leading: TkSquare('b-key', color: look.orange),
+                title: 'Pay this list from the web',
+                sub: '$severalNeedPasskey This phone can’t use one: pay the list from the web, or pay each person on their own with your fingerprint or PIN.',
+                subLines: 4,
+                color: look.orange,
+              ),
       if (_error != null)
         TkCallout(
           leading: TkSquare('b-x', color: look.red),
@@ -1337,7 +1409,7 @@ class _BatchSheetState extends State<BatchSheet> {
         ].join(' · '),
         action: _busy ? 'Paying…' : 'Pay ${peopleWords(prepared.length)}',
         actionIcon: 'fingerprint',
-        onAction: _busy || preparing || prepared.isEmpty ? null : _pay,
+        onAction: _busy || preparing || prepared.isEmpty || !_passkeyHere ? null : _pay,
         second: widget.onBack != null && !_tried ? 'Back' : (partly ? 'Let the rest go' : 'Cancel it'),
         secondDanger: widget.onBack == null || _tried,
         onSecond: _busy ? null : (widget.onBack != null && !_tried ? widget.onBack : _cancel),

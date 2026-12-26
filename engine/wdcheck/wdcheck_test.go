@@ -98,7 +98,7 @@ func TestConnectorInputChecks(t *testing.T) {
 }
 
 // Only an action that allows it is sent again when its answer is lost
-// (decision 0074 D11).
+// (decision 0078 D11).
 func TestResendIfLostOnlyWhereAllowed(t *testing.T) {
 	reg := registry(t)
 	step := func(conn, action string) []byte {

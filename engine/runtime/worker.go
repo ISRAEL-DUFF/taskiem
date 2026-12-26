@@ -891,7 +891,7 @@ func (w *Worker) prepare(ctx context.Context, c claim) (*plan, error) {
 				lost = true
 			}
 			// A chat reply whose one send was lost is sent once more
-			// (decision 0074 D11); a second loss parks as before.
+			// (decision 0078 D11); a second loss parks as before.
 			if next == effects.Park && lost && n == 1 && resendIfLost(p) {
 				next = effects.Retry
 			}
@@ -1293,10 +1293,15 @@ func (w *Worker) record(ctx context.Context, p *plan, outcome *history.Event) er
 		}
 		proj := result.Type == history.StepCompleted && projected(p)
 		*result = project(p, *result)
+		// The payout told first: a payment it pays then knows its payout,
+		// so the money log's entry for it says what it was for.
+		if err := w.tellPayoutSent(ctx, tx, p, *result); err != nil {
+			return err
+		}
 		if err := w.recordPayout(ctx, tx, p, *result); err != nil {
 			return err
 		}
-		if err := w.tellPayoutSent(ctx, tx, p, *result); err != nil {
+		if err := w.keepWalletTransfer(ctx, tx, p, *result); err != nil {
 			return err
 		}
 		if err := w.rememberPaidAccounts(ctx, tx, p, *result); err != nil {
@@ -1312,23 +1317,21 @@ func (w *Worker) record(ctx context.Context, p *plan, outcome *history.Event) er
 				return err
 			}
 			redactText(v, p.taint)
+			cipher, err := w.Store.runCipher(ctx, tx, p.c.run)
+			if err != nil {
+				return err
+			}
 			var paths []pii.Path
 			switch {
 			case result.Type == history.StepCompleted && proj:
 				paths = capabilityOutputPaths(p)
 			case result.Type == history.StepCompleted:
 				paths = outputPIIPaths(p.conn, p.action) // what the manifest declares personal
-				if p.conn != nil {
-					tp, err := tablePIIPaths(ctx, tx, p.c.tenant, p.conn.Manifest.ID, p.action, p.sched.Input, true)
-					if err != nil {
-						return err
-					}
-					paths = append(paths, tp...)
+				// A data table's rows: only its personal columns
+				// (datatables.StepRows), by its definition now.
+				if v, paths, err = sealTableRows(ctx, cipher, tx, p.c.tenant, v, tableRows(p.sched, p.env, true), paths, p.taint); err != nil {
+					return err
 				}
-			}
-			cipher, err := w.Store.runCipher(ctx, tx, p.c.run)
-			if err != nil {
-				return err
 			}
 			if result.Type == history.StepCompleted && p.stepType == "ai" && pii.CustomerOf(cipher) != "" {
 				// What a model answered in a customer's run is made from
@@ -1724,7 +1727,7 @@ func (w *Worker) classify(p *plan, err error) history.Event {
 	if after == effects.Park && kind == effects.KindUnknownOutcome && p.sentBefore == 0 && resendIfLost(p) {
 		// The first send of a chat reply whose answer was lost: send it
 		// once more rather than leave the customer waiting on a person
-		// (decision 0074 D11). It stays marked as maybe applied, so a
+		// (decision 0078 D11). It stays marked as maybe applied, so a
 		// later failure still parks.
 		after = effects.Retry
 	}
@@ -1936,7 +1939,7 @@ func (w *Worker) dialer(ctx context.Context, p *plan, creds map[string]string) (
 }
 
 // resendIfLost reports whether the step asked for a lost send to be sent
-// once more and its action allows it (decision 0074 D11): both must say
+// once more and its action allows it (decision 0078 D11): both must say
 // so, and only an unsafe write qualifies.
 func resendIfLost(p *plan) bool {
 	if p.conn == nil || p.class != effects.UnsafeWrite || p.step == nil || p.step.Effect == nil || !p.step.Effect.ResendIfLost {

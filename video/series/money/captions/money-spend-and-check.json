@@ -1,0 +1,47 @@
+[
+  {
+    "t": 0.0,
+    "text": "Type what you spent, in your own words.",
+    "who": "Ada · Ada's Kitchen"
+  },
+  {
+    "t": 3.367,
+    "text": "Ada types: spent 12,000 on diesel at Bright Fuel."
+  },
+  {
+    "t": 7.467,
+    "text": "Tap send. Taskiem turns the sentence into an expense card."
+  },
+  {
+    "t": 9.866,
+    "text": "The expense card shows the label, paid from and when."
+  },
+  {
+    "t": 13.266,
+    "text": "Ada taps Change, to pick the right label for diesel."
+  },
+  {
+    "t": 15.566,
+    "text": "She chooses the label Fuel, then taps Done."
+  },
+  {
+    "t": 18.466,
+    "text": "Tap Save. It is recorded once, with no retyping."
+  },
+  {
+    "t": 22.533,
+    "text": "Then ask: what did I spend this month?"
+  },
+  {
+    "t": 27.567,
+    "text": "Bars by label show where the month went."
+  },
+  {
+    "t": 30.967,
+    "text": "Tap See it on Money for the full month."
+  },
+  {
+    "t": 33.967,
+    "text": "Profit and every label for the month, all on one page."
+  }
+]

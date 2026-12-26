@@ -264,13 +264,13 @@ func (p *Platform) SendAlertItem(ctx context.Context, it OutboxItem) error {
 		return fmt.Errorf("%w: no alert", ErrNothingToSend)
 	}
 	var name, kind, title, body string
-	var link *string
+	var link, dedup *string
 	var raw []byte
 	err := db.InTenantTx(ctx, p.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, it.Tenant).Scan(&name); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT kind, title, body, link, detail FROM alerts WHERE id = $1`, *it.Alert).Scan(&kind, &title, &body, &link, &raw)
+		return tx.QueryRow(ctx, `SELECT kind, title, body, link, detail, dedup_key FROM alerts WHERE id = $1`, *it.Alert).Scan(&kind, &title, &body, &link, &raw, &dedup)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("%w: the alert is gone", ErrNothingToSend)
@@ -294,6 +294,13 @@ func (p *Platform) SendAlertItem(ctx context.Context, it OutboxItem) error {
 	}
 	m := AlertMessage(name, kind, title, body, l, detail)
 	m.Tenant = it.Tenant
+	if p.AlertButtons != nil {
+		d := ""
+		if dedup != nil {
+			d = *dedup
+		}
+		m.Buttons = p.AlertButtons(ctx, it, number, kind, d, detail)
+	}
 	if q.Own() {
 		m.Text = strings.TrimPrefix(m.Text, "["+name+"] ")
 	}

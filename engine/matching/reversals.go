@@ -31,7 +31,9 @@ import (
 // it, if any, is matched again by the permanent-account rule when it was
 // paid into a customer's account, else waits in To match with the reason.
 // The owners are told, and the people who match money. Parts counted
-// towards storefront orders are left: an order has its own refunds.
+// towards storefront orders are left: an order has its own refunds. What
+// a person said of it (money not for an invoice, explain.go) is undone
+// too, newest first.
 //
 // A reversal whose payment the log does not have (heard before the
 // payment, or of a payment made before the connection) is recorded as
@@ -262,6 +264,11 @@ func (m *Matcher) reverse(ctx context.Context, tenant uuid.UUID, r reversal) err
 				return fmt.Errorf("undoing %s: %w", p.number, err)
 			}
 			undone = append(undone, undoneInvoice{number: p.number, part: p.id})
+		}
+		// What was said of it (not for an invoice) is undone with its
+		// matches, newest first: the money is never offered again as it was.
+		if _, err := undoExplanationsOf(ctx, tx, tenant, *orig, "system:reversal", now); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE money_reversals SET undone = $2 WHERE by_entry = $1`, r.id, len(undone)); err != nil {
 			return err

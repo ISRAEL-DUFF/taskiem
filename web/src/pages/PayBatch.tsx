@@ -34,8 +34,8 @@ import {
 } from "../ui";
 import { naira } from "../lib/invoices";
 import { useCollectionCount } from "./PayCollect";
-import { AIReadOffer, PhotoReadButton, readingPhoto, usePhotoAI } from "./PhotoRead";
-import { aiOffered, aiPhotoSetting, noLineRead } from "../lib/photoAI";
+import { PhotoReadButton, readingPhoto, readPhoto, readWithAI } from "./PhotoRead";
+import { aiOn, aiPhotoSetting, noLineRead } from "../lib/photoAI";
 import type { PayLine } from "../lib/dispatch";
 import type { SavedList, SavedThing } from "../lib/saved";
 import {
@@ -59,6 +59,7 @@ import {
   batchTag,
   confirmWords,
   draftTotal,
+  batchMoney,
   footWords,
   heldOnto,
   listTag,
@@ -131,11 +132,10 @@ export function PayListPage() {
   // paste box and read as a pasted list is (from: "photo").
   const [photoWords, setPhotoWords] = useState<string>();
   const [photoBusy, setPhotoBusy] = useState(false);
-  // Nothing read in it on this device, or not one line of it: "Read it
-  // with AI" where an owner turned it on (I3), its words then read as the
-  // device's are. The photo is kept here only until the list is read.
-  const photoAI = usePhotoAI();
-  const [photo, setPhoto] = useState<{ file: Blob; byAI: boolean }>();
+  // Nothing read in it on this device, or not one line of it: read by
+  // Taskiem's AI (I3), its words then read as the device's are. The photo
+  // is kept here only until the list is read or put away.
+  const photo = useRef<{ file: Blob; byAI: boolean }>(undefined);
   const takeWords = (words: string) => {
     setPhotoWords(words);
     setAdding("paste");
@@ -144,28 +144,29 @@ export function PayListPage() {
   const fromPhoto = async (file: File) => {
     if (readingPhoto()) return;
     setPhotoBusy(true);
-    photoAI.clear();
     try {
-      await photoAI.read(file, async (words, byAI) => {
-        setPhoto({ file, byAI });
+      await readPhoto(file, async (words, byAI) => {
+        photo.current = { file, byAI };
         return takeWords(words);
       });
     } finally {
       setPhotoBusy(false);
     }
   };
-  // The list read, and not one line of it could be: offered with AI
-  // (true) where it is on; off, its lines go in the list to fix, as today.
+  // The list read, and not one line of it could be: read by the AI (true
+  // when its words took the place of these); off, or nothing came of it,
+  // the lines go in the list to fix.
   const noLines = async () => {
-    if (!photo || photo.byAI || !aiOffered(await aiPhotoSetting())) return false;
-    const file = photo.file;
-    setAdding(undefined);
-    setPhotoWords(undefined);
-    await photoAI.nothing(file, "Not one line of that photo could be read.", async (words) => {
-      setPhoto({ file, byAI: true });
+    const was = photo.current;
+    if (!was || was.byAI || !aiOn(await aiPhotoSetting())) return false;
+    const used = await readWithAI(was.file, async (words) => {
+      // Put away while it was read: nothing opens again.
+      if (photo.current !== was) return null;
+      if (words === photoWords) return "Not one line of that photo could be read.";
+      photo.current = { file: was.file, byAI: true };
       return takeWords(words);
     });
-    return true;
+    return used || photo.current !== was;
   };
   const batch = useMakeBatch();
   const { can } = useAuth();
@@ -279,14 +280,11 @@ export function PayListPage() {
         </div>
         <PhotoReadButton
           label="From a photo of a list"
-          describe="Add people from a photo of a list. Read on this device, not sent."
+          describe="Add people from a photo of a list."
           busy={photoBusy}
           onPhoto={(p) => void fromPhoto(p)}
           testid="add-photo"
         />
-        {photoAI.offer && (
-          <AIReadOffer offer={photoAI.offer} onClose={photoAI.clear} />
-        )}
         {news && (
           <div className="notice" role="status">
             {news}
@@ -372,13 +370,13 @@ export function PayListPage() {
           photoWords={photoWords}
           noLines={noLines}
           onClose={() => {
+            photo.current = undefined;
             setAdding(undefined);
             setPhotoWords(undefined);
-            setPhoto(undefined);
           }}
           onAdd={(r) => {
+            photo.current = undefined;
             setPhotoWords(undefined);
-            setPhoto(undefined);
             add(r);
           }}
         />
@@ -687,7 +685,7 @@ function PasteList({
   onClose: () => void;
   onAdd: (rows: DraftRow[]) => void;
   /** A photo's list read and not one line could be: true when that is
-   * taken from here ("Read it with AI" offered). */
+   * read by the AI instead. */
   noLines?: () => Promise<boolean>;
   /** The words of a photo of a list, read on this device: put in the box
    * and read at once, with from: "photo" while the box holds them. */
@@ -909,6 +907,7 @@ export function BatchPage() {
   );
   const pct =
     b.total_kobo > 0 ? Math.round((b.paid_kobo / b.total_kobo) * 100) : 0;
+  const money = batchMoney(b);
   const changeList = () =>
     void act.run(async () => {
       await post(`/v1/payment-batches/${encodeURIComponent(b.id)}/cancel`);
@@ -964,8 +963,29 @@ export function BatchPage() {
               {progressWords(b)}
             </dd>
           </div>
+          {prepared && (
+            <div>
+              <dt>Fees</dt>
+              <dd className="hero-foot-words" data-testid="batch-fees">
+                {money.fees}
+              </dd>
+            </div>
+          )}
+          {prepared && money.after && (
+            <div>
+              <dt>Balance after</dt>
+              <dd className="hero-foot-words" data-testid="batch-balance-after">
+                {money.after}
+              </dd>
+            </div>
+          )}
         </dl>
       </section>
+      {prepared && money.short && (
+        <div className="pay-warn warn batch-short" role="alert" data-testid="batch-short">
+          {money.short}
+        </div>
+      )}
 
       {prepared && (
         <div className="toolbar">

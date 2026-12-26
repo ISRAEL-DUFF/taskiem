@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 )
 
@@ -222,7 +223,7 @@ func (o *Orders) CountShare(ctx context.Context, tenant, link, entry uuid.UUID, 
 // the money waits in the money log.
 func (o *Orders) countShare(ctx context.Context, tenant uuid.UUID, d shareDue, paid int64, entry *uuid.UUID, onCounted func(tx pgx.Tx) error) (bool, error) {
 	var c Counted
-	counted, already := false, false
+	counted, already, late := false, false, false
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var paidAt, refundAt *time.Time
 		if err := tx.QueryRow(ctx, `SELECT paid_at, refund_due_at FROM storefront_order_share_links WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
@@ -285,6 +286,7 @@ func (o *Orders) countShare(ctx context.Context, tenant uuid.UUID, d shareDue, p
 				WHERE tenant_id = $1 AND reference = $2`, tenant, d.reference, note); err != nil {
 				return err
 			}
+			late = true
 			return audit(ctx, tx, tenant, "storefront.share_refund_due", d.reference, map[string]any{"amount_kobo": paid})
 		}
 		if err != nil {
@@ -302,10 +304,59 @@ func (o *Orders) countShare(ctx context.Context, tenant uuid.UUID, d shareDue, p
 		}
 		return nil
 	})
+	if err == nil && late {
+		o.lateShare(ctx, tenant, d.reference, paid)
+	}
 	if err != nil || !counted {
 		return counted || already, err
 	}
 	return true, o.Paid(ctx, tenant, c)
+}
+
+// lapsedRefund tells of an order that closed by itself owing money back
+// (refund_due when its time ran out): the customer, when tell, that what
+// they paid comes back, and the business at once (RefundDue). It answers
+// the customer's words, "" when the order could not be read.
+func (o *Orders) lapsedRefund(ctx context.Context, tenant uuid.UUID, reference string, tell bool) string {
+	var ord Order
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var err error
+		ord, err = o.GetOrder(ctx, tx, tenant, reference)
+		return err
+	}); err != nil {
+		o.log().Warn("storefront: reading an order that closed owing money back", "reference", reference, "err", err)
+		return ""
+	}
+	text := lang.Default().Text(o.CustomerLanguage(ctx, tenant), "customer.order_lapsed_refund",
+		"reference", reference, "paid", FormatNaira(ord.RefundKobo()))
+	if tell {
+		if _, err := o.NotifyCustomer(ctx, tenant, reference, text, "", "refund_due:"+reference); err != nil {
+			o.log().Warn("storefront: telling a customer their payment comes back", "reference", reference, "err", err)
+		}
+	}
+	if o.RefundDue != nil {
+		o.RefundDue(ctx, tenant, ord, 0)
+	}
+	return text
+}
+
+// lateShare tells the business at once of a share of kobo paid after its
+// order could no longer take it (RefundDue): the money waits to be sent
+// back to whoever paid it.
+func (o *Orders) lateShare(ctx context.Context, tenant uuid.UUID, reference string, kobo int64) {
+	if o.RefundDue == nil {
+		return
+	}
+	var ord Order
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var err error
+		ord, err = o.GetOrder(ctx, tx, tenant, reference)
+		return err
+	}); err != nil {
+		o.log().Warn("storefront: reading an order a late share was paid to", "reference", reference, "err", err)
+		return
+	}
+	o.RefundDue(ctx, tenant, ord, kobo)
 }
 
 // refundDueTx tells the business, on an order moved to refund_due with

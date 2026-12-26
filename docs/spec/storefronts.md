@@ -151,6 +151,17 @@ A catalogue is a data table the storefront marks as its catalogue. It can be mad
 - **What is public:** the page reads only the catalogue's public columns. Columns marked personal can never be catalogue columns.
 - **When changes appear:** catalogue edits are shown within seconds. Pages read a copy of the catalogue's public columns kept in Taskiem, refreshed when Xenibase reports a row change ([8.1](#81-data-model-new-tenant-data-under-forced-row-level-security)), never Xenibase itself.
 
+#### Prices at once (16 December 2026)
+
+A price change reaches the shop and the order at once:
+
+- **The copy, last.** Every price write on the shop (the Products page's `PATCH /v1/stock/items/{id}`, the chat's "price jollof 2500", a product's sizes and colours) refreshes the shop's copy as its last step, after a product's sizes have taken its new price (`sizesFollow`, `markOwnPrice`). A price list's own prices reach the linked buyers it is shared with at once, as before (`mirrorPrices`).
+- **Prices before moderation.** A refresh writes the catalogue's prices into the copy item by item at once (`storefront.SetCopyPrices`), before the moderation a new name or photo waits on (up to two minutes); words and photos are still checked as before. Linked buyers who see the shop get the new prices at once (`links.StorefrontPricesChangedTx`, their mirror written then, not after the 30-second settle).
+- **Told when it did not reach the shop.** When the prices could not reach the copy (the table not read), the owner's answer says so: `shop_note` on the PATCH answer, "Saved, but your shop still shows the old price. It will update within 15 minutes.", shown as the app's and the web's toast; the chat command says it too. The 15-minute background refresh brings it.
+- **Orders priced from the products now.** An order placed in the app (`POST /v1/me/chats/{id}/orders`) brings the copy up to the table first when the table changed after it was copied, and prices its lines from the table itself where the orders read it (`storefront.Orders.Live`), else from the copy.
+- **The price they were shown** (the founder's decision). The app and the web send with each line the price they showed for one (`seen_price_kobo`). Every price an item (a product, or each of its sizes) has had is kept with its time (`product_price_history`, migration 01507, written whenever the copy learns a price). The seen price is charged when it was that item's price at some time within the last two hours (`storefront.PriceWas`, `SeenPriceKept`), and the line keeps it through the price check (`Line.Kept`); otherwise the price now is charged and the order says so (`price_notes` on the answer, "Jollof rice is now ₦2,500", and in the order's note for the business). A lower price now always wins. Orders to a linked supplier from its prices (`POST /v1/supplier-prices/{link}/order`) work the same way, from the buyer's mirror and a history of it kept in the buyer's business (`link:<link>:<item>`).
+- **The web's bag.** The bag kept while the page is open is priced again against the shop read fresh when the shop or its checkout opens, and says which prices changed ("Prices changed: Zobo is now ₦900."; `keepTo`, `bagChangedWords` in `web/src/lib/shopkept.ts`).
+
 ### 6.3 Actions and hosted forms
 
 Each action has a kind, a label, the workflow it starts, and its form. A form's fields are the **required and optional inputs of the workflow's input schema**, rendered by the same field logic the web app and WhatsApp already use (`whatsapp.Field`, schema-checked):

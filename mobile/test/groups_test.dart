@@ -40,7 +40,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
 import 'people_test.dart';
-import 'support.dart' show loadFonts;
+import 'support.dart' show loadFonts, chooseHeld;
 
 /// A group as the server always sends it.
 Map<String, dynamic> grp({
@@ -157,9 +157,9 @@ Api groupApi({Map<String, dynamic>? g, List<Map<String, dynamic>>? messages}) {
   return api;
 }
 
-Future<GroupChatData> openGroup(WidgetTester t, Api api, {PeopleLive? live}) async {
+Future<GroupChatData> openGroup(WidgetTester t, Api api, {PeopleLive? live, TkMode mode = TkMode.light}) async {
   final d = GroupChatData(api.auth(), 'g1', follow: false, now: () => at, live: live);
-  await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupChatScreen(data: d)));
+  await t.pumpWidget(TaskiemApp(mode: mode, home: GroupChatScreen(data: d)));
   await settle(t);
   return d;
 }
@@ -273,7 +273,7 @@ void main() {
       ));
       await settle(t);
       expect(find.text('Book club'), findsOneWidget);
-      expect(find.text('Group'), findsOneWidget);
+      expect(find.text('Group'), findsNothing, reason: 'two lines a row: the group is said, not marked');
       expect(find.textContaining('Ada Obi: See you Friday'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('A group, you were mentioned')), findsOneWidget);
       hearLive(live, 'ready', {'connection': 'c1'});
@@ -374,7 +374,8 @@ void main() {
       await openGroup(t, api);
       await t.longPress(find.text('Bring the book'));
       await settle(t);
-      await press(t, find.text('Info'));
+      await chooseHeld(t, 'Info');
+      await settle(t);
       expect(find.text('Read by'), findsOneWidget);
       expect(find.text('Delivered to'), findsOneWidget);
       expect(find.text('Bola Ige'), findsWidgets);
@@ -389,7 +390,8 @@ void main() {
       await openGroup(t, api);
       await t.longPress(find.text('Bring the book'));
       await settle(t);
-      await press(t, find.text('Delete'));
+      await chooseHeld(t, 'Delete');
+      await settle(t);
       expect(find.text('Delete for everyone'), findsOneWidget);
       await press(t, find.text('Delete for everyone'));
       expect(api.sent('DELETE', '/v1/me/groups/g1/messages/m3').single.url.queryParameters['for'], 'everyone');
@@ -414,11 +416,12 @@ void main() {
       await openGroup(t, api);
       await t.longPress(find.text('Hello all'));
       await settle(t);
-      await press(t, find.text('Forward'));
+      await chooseHeld(t, 'Forward');
+      await settle(t);
       expect(find.text('Old group'), findsNothing, reason: 'not a group you left');
       await press(t, find.text('Ada Obi').last);
       await press(t, find.text('Choir'));
-      await press(t, find.text('Send'));
+      await press(t, find.bySemanticsLabel('Send').last);
       expect(api.body(api.sent('POST', '/v1/me/forward').single), {'group_id': 'g1', 'message_id': 'm1', 'to_chats': ['pc1'], 'to_groups': ['g2']});
       expect(find.text('Forwarded to 2 chats'), findsOneWidget);
       await drain(t);
@@ -529,6 +532,7 @@ void main() {
       expect(find.text('Videos, voice notes and files'), findsOneWidget);
       expect(find.text('Video'), findsOneWidget);
       expect(find.text('Voice note'), findsOneWidget);
+      await looks(t, 'group-media');
       await press(t, find.text('Show older'));
       expect(pages, [null, 'm1']);
       expect(find.text('old.pdf'), findsOneWidget);
@@ -739,7 +743,7 @@ void main() {
     testWidgets('notifications: the Groups switch', (t) async {
       phone(t, 2400);
       final api = Api();
-      final n = {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true};
+      final n = {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true};
       api.routes['GET /v1/me/notifications'] = (_) => n;
       api.routes['PUT /v1/me/notifications'] = (r) => {...n, ...api.body(r)};
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouNotificationsPage(auth: api.auth())));

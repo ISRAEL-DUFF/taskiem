@@ -70,7 +70,6 @@ button.fx-under { background: none; border: 0; border-bottom: 1.5px solid var(--
 .sf-foot-meta, .sf-foot .safety { font-size: .8125rem; opacity: .75; }
 @media (min-width: 900px) {
   .fx-hero { grid-template-columns: 1.1fr .9fr; align-items: end; gap: 3rem; }
-  .fx-grid { grid-template-columns: repeat(6, 1fr); }
 }
 .sf-foot { max-width: none; margin-left: 0; margin-right: 0; text-align: left; } .sf-foot > * { text-align: left; }
 

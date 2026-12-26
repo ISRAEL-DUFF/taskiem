@@ -56,7 +56,7 @@ func (s *Server) listSchoolDebtors(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	f := schools.DebtorFilter{Bucket: r.URL.Query().Get("bucket"), Has: r.URL.Query().Get("has")}
+	f := schools.DebtorFilter{Bucket: r.URL.Query().Get("bucket"), Has: r.URL.Query().Get("has"), Level: strings.TrimSpace(r.URL.Query().Get("level"))}
 	var err error
 	if f.ClassID, err = optionalID(r, "class"); err != nil {
 		s.fail(w, r, err)

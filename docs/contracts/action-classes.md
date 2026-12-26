@@ -30,7 +30,7 @@ A write's provider call must start before `EffectIntent.recorded_at + call_timeo
 
 ## Sending a lost chat reply once more
 
-The Phase 1 open question (notifications are `unsafe_write`, yet a duplicate is harmless and a missing message is not) is answered for chat replies by [decision 0074](../decisions/0074-customer-assistant.md) D11, with two opt-ins that must both hold:
+The Phase 1 open question (notifications are `unsafe_write`, yet a duplicate is harmless and a missing message is not) is answered for chat replies by [decision 0078](../decisions/0078-customer-assistant.md) D11, with two opt-ins that must both hold:
 
 - **The action** declares `resend_if_lost: true` in its manifest: only an `unsafe_write` may, and only one whose duplicate is a duplicate chat message (`whatsapp@1` `send_text`, `send_media`, `send_interactive`; `telegram@1` `send_message`, `send_photo`, `send_document`, `send_voice`, `send_audio`). Never a template (billed per message, sent outside the chat window) or anything that moves money.
 - **The step** asks for it: `"effect": {"resend_if_lost": true}`. Publishing refuses it on any other action and on every capability step. The resend spends one of the step's retries, so publishing also refuses it on a step with `"retry": {"max": 0}`: "a reply that is sent again needs at least one retry; remove retry max 0 or resend_if_lost".

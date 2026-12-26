@@ -4,6 +4,7 @@
 // then confirmed with a passkey (POST /v1/payments/{id}/confirm).
 
 import { naira } from "./invoices";
+import type { PaymentBill } from "./billbuy";
 
 export type PaymentStatus =
   | "prepared"
@@ -13,7 +14,8 @@ export type PaymentStatus =
   | "failed"
   | "rejected"
   | "unknown"
-  | "cancelled";
+  | "cancelled"
+  | "reversed";
 
 export type PaymentPurpose =
   | "bill"
@@ -21,6 +23,9 @@ export type PaymentPurpose =
   | "delivery"
   | "refund"
   | "stock"
+  | "airtime"
+  | "utilities"
+  | "subscriptions"
   | "other";
 
 /** A payment as the API shows it: the account masked ("••6789"). */
@@ -56,6 +61,127 @@ export interface Payment {
   /** Confirmed by you, and its run still waits for your own OK, which did
    * not reach it: confirming it again gives it. */
   awaits_your_ok?: boolean;
+  /** The fee quoted before paying; null when the fee shows after. */
+  fee_quote_kobo?: number | null;
+  /** "wallet": Taskiem wallet to Taskiem wallet, at once, no fee. */
+  route?: "bank" | "wallet";
+  /** Tell the person paid in their chat; a receipt to send them. */
+  tell_payee?: boolean;
+  send_receipt?: boolean;
+  /** They can be told in a chat of theirs (a rider, a staff member). */
+  may_tell?: boolean;
+  /** The balance when it was prepared, where the account says it. */
+  balance_kobo?: number | null;
+  rider_id?: string | null;
+  /** The Smarto its account was taken from, and that part's label
+   * ("@adeyemi · GTB"); Change offers its other accounts. */
+  smart?: { id: string; name: string; label: string };
+  /** "bill": a purchase of airtime, data, electricity or TV, whose bill
+   * says what; the biller stands where the bank does. */
+  kind?: "transfer" | "bill";
+  bill?: PaymentBill;
+  /** On You, what it pays from the wallet (personal-money.md phase 5): an
+   * order, an invoice or a friend's share card, in a few words. */
+  pays?: PaymentPays;
+  /** Said by voice (docs/spec/voice.md §38): until when it can be
+   * confirmed (an hour), whether that has passed, and what was heard. */
+  expires_at?: string;
+  ran_out?: boolean;
+  voice?: { command: string; heard: string; said_at: string; /** The amount is far over the usual, in words. */ check?: string; /** The account number in full, for one said (not a saved account). */ account?: string; /** The name offered to keep it by, once paid. */ save_as?: string };
+}
+
+/** What a payment from a person's wallet pays: an order ("Order MA-7KQ2
+ * from Mama's Kitchen"), an invoice, or a share card ("Your share: The cake");
+ * settled once its order or invoice counted it, or its card is marked. */
+export interface PaymentPays {
+  kind: "order" | "invoice" | "share";
+  title: string;
+  business_id?: string;
+  /** The order's reference, the invoice's id, the share card's message. */
+  reference: string;
+  chat_id?: string;
+  group_id?: string;
+  settled: boolean;
+  /** An invoice paid by bank transfer into the business's own bank
+   * account (it has no Taskiem wallet nor payments connection): counted
+   * once the transfer goes through (invoice-bank-account.md). */
+  own_bank?: boolean;
+}
+
+/** What people are paid from: GET /v1/payments/balance. */
+export interface PayBalance {
+  from: string;
+  available_kobo: number | null;
+  wallet: boolean;
+  quotes_fee: boolean;
+  add_money: {
+    bank_name: string;
+    account_number: string;
+    account_name: string;
+  } | null;
+}
+
+/** A paid payment's receipt: GET /v1/payments/{id}/receipt. */
+export interface PayReceipt {
+  business: string;
+  payee: string;
+  bank_name: string;
+  account: string;
+  amount_kobo: number;
+  for: string;
+  paid_at: string;
+  reference: string;
+  route: string;
+}
+
+/** The fee before paying, in words (Settled 4 and 7): "₦45,000 + ₦25
+ * fee", or that the fee shows after paying, or the wallet's route. */
+export function feeWords(
+  x: Pick<Payment, "amount_kobo" | "fee_quote_kobo" | "route">,
+): string {
+  if (x.route === "wallet") return "Taskiem wallet · arrives at once, no fee";
+  if (x.fee_quote_kobo == null) return "The fee shows after paying";
+  return `${naira(x.amount_kobo)} + ${naira(x.fee_quote_kobo)} fee`;
+}
+
+/** The balance once it and its fee are paid; null when not known. */
+export function balanceAfter(
+  x: Pick<Payment, "amount_kobo" | "fee_quote_kobo" | "balance_kobo">,
+): number | null {
+  if (x.balance_kobo == null) return null;
+  return x.balance_kobo - x.amount_kobo - (x.fee_quote_kobo ?? 0);
+}
+
+/** A payment's diary line's state: "Received by the bank", "Failed:
+ * refunded to your balance" (with Try again), or on its way. */
+export function diaryState(x: Pick<Payment, "status">): {
+  words: string;
+  tone: "ok" | "danger" | "info" | "muted";
+  again: boolean;
+} {
+  switch (x.status) {
+    case "paid":
+      return { words: "Received by the bank", tone: "ok", again: false };
+    case "failed":
+      return { words: "Failed: refunded to your balance", tone: "danger", again: true };
+    case "reversed":
+      return { words: "Came back: refunded to your balance", tone: "danger", again: true };
+    case "waiting_ok":
+      return { words: "Waiting for the owner's OK", tone: "info", again: false };
+    case "rejected":
+      return { words: "Refused: nothing was paid", tone: "muted", again: false };
+    case "cancelled":
+      return { words: "Cancelled: nothing was paid", tone: "muted", again: false };
+    default:
+      return { words: "Sent, waiting for the bank", tone: "info", again: false };
+  }
+}
+
+/** A beneficiary's name from the bank's name for the account: its first
+ * word, lowered ("CHIDI OKEKE" is chidi). */
+export function beneficiaryName(accountName: string | null | undefined): string {
+  const w = (accountName ?? "").trim().split(/\s+/)[0] ?? "";
+  return w.toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, "").slice(0, 32);
 }
 
 /** A role's limit: one payment, and a day's total. */
@@ -74,6 +200,7 @@ const STATUS: Record<PaymentStatus, { label: string; tone: Tone }> = {
   unknown: { label: "Sent, waiting for the bank", tone: "info" },
   paid: { label: "Paid", tone: "ok" },
   failed: { label: "Not paid", tone: "danger" },
+  reversed: { label: "Came back", tone: "danger" },
   rejected: { label: "Refused", tone: "danger" },
   cancelled: { label: "Cancelled", tone: "muted" },
 };
@@ -81,6 +208,11 @@ const STATUS: Record<PaymentStatus, { label: string; tone: Tone }> = {
 /** A payment's status in words, with its tone. */
 export const paymentStatus = (s: string): { label: string; tone: Tone } =>
   STATUS[s as PaymentStatus] ?? { label: s, tone: "muted" };
+
+/** A payment's status as its page and the list say it: one said by voice
+ * and not confirmed within its hour ran out. */
+export const paymentState = (x: Pick<Payment, "status" | "ran_out">): { label: string; tone: Tone } =>
+  x.ran_out && x.status === "prepared" ? { label: "Ran out", tone: "muted" } : paymentStatus(x.status);
 
 /** The statuses the list can be narrowed to, in the order people look. */
 export const STATUS_FILTERS: { value: string; label: string }[] = [
@@ -97,13 +229,20 @@ const PURPOSE: Record<PaymentPurpose, string> = {
   delivery: "A delivery",
   refund: "A refund",
   stock: "Stock bought",
+  airtime: "Airtime and data",
+  utilities: "Electricity",
+  subscriptions: "TV",
   other: "Other",
 };
 
-/** What a payment is for, in words: "A delivery", "Other: generator fuel". */
+/** What a payment is for, in words: "A delivery", "Other: generator fuel";
+ * a payment from the wallet of an order, an invoice or a share card says
+ * what it pays ("Order MA-7KQ2 from Mama's Kitchen", "Your share: the
+ * cake"), never "Other". */
 export function purposeWords(
-  p: Pick<Payment, "purpose" | "purpose_note">,
+  p: Pick<Payment, "purpose" | "purpose_note"> & { pays?: Pick<PaymentPays, "title"> | null },
 ): string {
+  if (p.pays?.title) return p.pays.title;
   const w = PURPOSE[p.purpose] ?? "Other";
   return p.purpose_note ? `${w}: ${p.purpose_note}` : w;
 }
@@ -117,6 +256,8 @@ export function purposeOf(typed: string): PaymentPurpose | undefined {
     .replace(/^(a|an)\s+/, "");
   if (!t) return undefined;
   for (const [k, w] of Object.entries(PURPOSE) as [PaymentPurpose, string][]) {
+    // A purchase's own: not what a transfer is for.
+    if (k === "airtime" || k === "utilities" || k === "subscriptions") continue;
     if (t === k || t === w.toLowerCase().replace(/^(a|an)\s+/, "")) return k;
   }
   if (t === "stock") return "stock";
@@ -177,8 +318,11 @@ export function payFieldProblem(kind: string, value: string): string | null {
 export function payBody(
   values: Record<string, string>,
   from: string,
+  where?: string,
 ): Record<string, unknown> {
   const body: Record<string, unknown> = { from };
+  // The chat its diary line goes to: the Taskiem chat, or a business's.
+  if (where) body.where = where;
   const number = accountDigits(values.number ?? "");
   // A staff member: paid to the saved account linked to them.
   if (values.staff) body.staff_id = values.staff;
@@ -188,7 +332,12 @@ export function payBody(
     body.account_number = number;
     body.bank_name = (values.bank ?? "").trim();
   } else {
-    body.payee = (values.who ?? "").trim();
+    // "@adeyemi opay": the name, and the words saying which of a
+    // Smarto's accounts (the server reads them).
+    const who = (values.who ?? "").trim();
+    const m = /^(@[\p{L}\p{N}][\p{L}\p{N}_-]*)\s+\S/u.exec(who);
+    body.payee = m ? m[1] : who;
+    if (m) body.payee_words = who;
   }
   const kobo = payAmountKobo(values.amount ?? "");
   if (kobo !== undefined && !Number.isNaN(kobo)) body.amount_kobo = kobo;
@@ -224,13 +373,15 @@ export function payWarnings(x: Payment): PayWarning[] {
       tone: "warn",
       words: `You paid ${x.payee} ${naira(x.amount_kobo)} in the last day. Pay again only if you mean to.`,
     });
-  if (x.first_payment)
+  const bill = x.kind === "bill" || !!x.bill;
+  // A purchase goes to a phone or a meter, not to a bank account.
+  if (x.first_payment && !bill)
     out.push({
       key: "first",
       tone: "warn",
-      words: "First payment to this account.",
+      words: x.voice?.account ? "First payment to this account. Check the name and number." : "First payment to this account.",
     });
-  if (!x.account_name)
+  if (!x.account_name && !bill)
     out.push({
       key: "unchecked",
       tone: "warn",
@@ -262,6 +413,7 @@ export function needsOkWords(needs: string): string {
 export function outcomeWords(x: Payment): string {
   switch (x.status) {
     case "prepared":
+      if (x.ran_out) return "A payment you say waits 1 hour. Nothing was sent.";
       return "Check the name the bank gave, then confirm with your passkey.";
     case "waiting_ok":
       return needsOkWords(x.needs_ok);
@@ -283,6 +435,10 @@ export function outcomeWords(x: Payment): string {
         : "The owner refused it. Nothing was paid.";
     case "cancelled":
       return "Cancelled before it was sent. Nothing was paid.";
+    case "reversed":
+      return x.reason
+        ? `The bank sent it back: ${x.reason}. It is in your balance again.`
+        : "The bank sent it back. It is in your balance again.";
     default:
       return "";
   }
@@ -332,6 +488,7 @@ const FOR: PayField = {
   key: "for",
   label: "What is it for?",
   kind: "choice",
+  optional: true,
   choices: [
     "a bill",
     "wages",
@@ -378,4 +535,12 @@ export const PAY_FIELDS: Record<"person" | "account", PayField[]> = {
 export function payButtonWords(values: Record<string, string>): string {
   const k = payAmountKobo(values.amount ?? "");
   return k && !Number.isNaN(k) ? `Check and pay ${naira(k)}` : "Check and pay";
+}
+
+/** Kobo as naira to type in a form, exactly: "6500", or "6500.50" with
+ * its kobo (never rounded away). */
+export function nairaTyped(kobo: number): string {
+  const n = Math.trunc(kobo / 100);
+  const k = Math.abs(kobo % 100);
+  return k === 0 ? String(n) : `${n}.${String(k).padStart(2, "0")}`;
 }

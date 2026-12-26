@@ -108,7 +108,7 @@ void main() {
     final o = await open(t);
     expect(find.text('Delivered'), findsWidgets);
     expect(find.textContaining('Ada Stores'), findsWidgets);
-    expect(find.textContaining('Why: so the delivery is recorded'), findsOneWidget);
+    expect(find.textContaining('So the delivery is recorded'), findsOneWidget);
     // Nothing is asked of the phone before the person taps.
     expect(places.asked, 0);
     expect(photos, 0);
@@ -183,6 +183,12 @@ void main() {
     up = false; // a dead spot
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
+    // Keeping the photo is real file work (encrypted on the phone), which a
+    // slow machine takes longer than settle's moment over: wait for it.
+    for (var i = 0; i < 100 && find.text('Kept on your phone').evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump();
+    }
     expect(find.text('Kept on your phone'), findsOneWidget);
     expect(o.sent, isEmpty);
     expect(store.read(keptFormAnswersKey), isA<List<Object?>>());

@@ -1,7 +1,7 @@
-{{template "fhead" .}}{{template "fbody" .}}
+{{template "fhead" .}}{{if .Days}}<script src="{{asset "booking.js"}}" defer></script>{{end}}{{template "fbody" .}}
 {{template "kicker" .Label}}
 {{with .Service}}<h1>{{.Name}}</h1>
-<p class="row-sub">{{.Length}} · {{.Price}}{{with $.Others}} · <a href="{{.}}">Choose another</a>{{end}}</p>
+<p class="row-sub">{{.Length}} · {{.Price}}{{with $.Others}} · <a href="{{.}}">Change services</a>{{end}}</p>
 {{with $.Current}}<p>Booked for {{.}}</p>{{end}}
 {{else}}<h1>{{.Label}}</h1>{{end}}
 {{with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
@@ -37,11 +37,7 @@
 </form>
 {{end}}
 {{else}}
-{{with .Services}}<p>Choose a service.</p>
-<div class="list">
-{{range .}}<article class="row"><div class="row-text"><h3><a href="{{.Href}}">{{.Name}}</a></h3><p class="row-sub">{{.Length}} · {{.Price}}</p></div></article>
-{{end}}</div>
-{{else}}<p class="notice" role="status">{{$.NoTimes}}</p>{{end}}
+{{template "svcpick" .}}
 {{end}}
 {{with .Back}}<p><a href="{{.}}">Keep my booking as it is</a></p>{{end}}
 {{template "ffoot" .}}

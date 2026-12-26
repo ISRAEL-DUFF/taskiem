@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post, put } from "../api";
 import { useAuth } from "../auth";
 import { ErrorBox, Field, Skeleton, useAction, useLoad } from "../ui";
 import { tidy } from "../lib/storefront";
+import { PICKUP_ADDRESS_API, type PickupAddress } from "../lib/orderPlaces";
 import { refusalOf } from "../lib/trust";
 import { RefusalBox } from "./StorefrontTrust";
 import {
@@ -32,6 +33,7 @@ import {
   paystackLine,
 } from "../lib/orders";
 import type { ConnectorInfo } from "../api";
+import { ActionEmbedCode } from "./SellForm";
 
 /** The storefront's forms (order, question, call-back, booking): each needs
  * a workflow in prod before it can be switched on; a booking also needs the
@@ -106,11 +108,42 @@ export function FormCard({
   const [noWorkflow, setNoWorkflow] = useState(false);
   const act = useAction();
   const setup = useAction();
-  const dirty =
+  const changed =
     JSON.stringify(actionRequest(kind, form)) !==
     JSON.stringify(actionRequest(kind, actionForm(saved)));
-  const problem = actionProblem(kind, form);
+  // Pickup needs somewhere to collect from: asked for here, saved with it.
+  const asksWhere = kind === "order" && form.pickup;
+  const [where, setWhere] = useState<PickupAddress>();
+  const [collect, setCollect] = useState("");
+  useEffect(() => {
+    if (!asksWhere || where) return;
+    let live = true;
+    get<PickupAddress>(PICKUP_ADDRESS_API).then(
+      (r) => {
+        if (!live) return;
+        setWhere(r);
+        setCollect((a) => a || r.address);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [asksWhere, where]);
+  const oneplace = asksWhere && (where?.places ?? 1) < 2;
+  const moved = oneplace && collect.trim() !== (where?.address ?? "");
+  const dirty = changed || (moved && !!collect.trim());
+  const problem =
+    actionProblem(kind, form) ??
+    (oneplace && where && !collect.trim() && form.enabled && (where.address || !(saved.enabled && saved.options.pickup))
+      ? "Add the address customers collect from."
+      : null);
   const id = `sf-form-${ref}`;
+  // Opened from a link to this form (the Deliveries page's "Open your order
+  // form"): brought into view once it is drawn.
+  useEffect(() => {
+    if (window.location.hash === `#${id}`) document.getElementById(id)?.closest("article")?.scrollIntoView({ block: "start" });
+  }, [id]);
   const canSetup = can("workflow.edit") && can("workflow.publish");
   const set = (patch: Partial<ActionForm>) => {
     setNotice("");
@@ -124,17 +157,16 @@ export function FormCard({
         const out = await tidy(
           put<StorefrontAction>(
             `/v1/storefront/actions/${copy ? action.id : kind}`,
-            actionRequest(kind, form),
+            { ...actionRequest(kind, form), ...(moved && collect.trim() ? { pickup_address: collect.trim() } : {}) },
           ),
         );
         setSaved(out);
+        if (moved) setWhere((w) => ({ from_shop_page: false, waiting: 0, places: w?.places ?? 1, address: collect.trim() }));
         setForm(actionForm(out));
         setNoWorkflow(false);
-        setNotice(
-          published
-            ? "Saved; your page is updated."
-            : "Saved. It shows on your page once you publish it.",
-        );
+        const saved = published ? "Saved; your page is updated." : "Saved. It shows on your page once you publish it.";
+        // Paid online with no way to take the money yet: said with it.
+        setNotice(out.warning ? `${saved} ${out.warning}` : saved);
       } catch (e) {
         // A 409 is no workflow in prod, unless it says verification is needed
         // (payment when ordering) or the page is suspended.
@@ -216,6 +248,17 @@ export function FormCard({
           {notice}
         </div>
       )}
+      {published && saved.enabled && action.id && (
+        <div className="sell-embed-row">
+          <ActionEmbedCode actionId={action.id} label={info.title.toLowerCase()} />
+        </div>
+      )}
+      {kind === "order" && action.id && (
+        // Forms left half-filled (forms that sell §6.6): its follow-ups and who left it.
+        <p className="hint">
+          <Link to={`/storefront/left/${action.id}`}>Left without ordering</Link>: follow up people who type their phone and leave.
+        </p>
+      )}
       {showSetup && (
         <div className="sf-setup">
           <p style={{ margin: "0 0 8px" }}>
@@ -278,7 +321,14 @@ export function FormCard({
           {(kind === "order" || kind === "booking") && (
             <PaymentOptions kind={kind} form={form} set={set} />
           )}
-          {kind === "order" && <OrderOptions form={form} set={set} />}
+          {kind === "order" && (
+            <OrderOptions
+              form={form}
+              set={set}
+              collect={asksWhere && where ? { places: where.places, address: collect, set: (a) => (setNotice(""), setCollect(a)) } : undefined}
+            />
+          )}
+          {kind === "hire" && <OrderOptions form={form} set={set} hire />}
           {kind === "booking" && (
             <p className="hint sf-links">
               Bookings need your services table and booking hours, set under{" "}
@@ -391,14 +441,21 @@ function PaymentOptions({
 function OrderOptions({
   form,
   set,
+  hire = false,
+  collect,
 }: {
   form: ActionForm;
   set: (p: Partial<ActionForm>) => void;
+  /** A hire's: how the items get to the customer, with no paying at the
+   * door and no line above the button. */
+  hire?: boolean;
+  /** Where a pickup is collected, once Pickup is ticked. */
+  collect?: { places: number; address: string; set: (a: string) => void };
 }) {
   return (
     <>
       <fieldset className="sf-choices">
-        <legend>How customers get their order</legend>
+        <legend>{hire ? "How customers get what they hire" : "How customers get their order"}</legend>
         <label className="sf-radio">
           <input
             type="checkbox"
@@ -416,6 +473,23 @@ function OrderOptions({
           Delivery
         </label>
       </fieldset>
+      {collect &&
+        (collect.places > 1 ? (
+          <p className="hint">
+            Customers choose one of your {collect.places} places. <Link to="/orders/settings">See your places</Link>
+          </p>
+        ) : (
+          <Field
+            label="Where do they collect?"
+            hint={
+              <>
+                Customers see this before they order. <Link to="/orders/settings">More than one place?</Link>
+              </>
+            }
+          >
+            <input value={collect.address} maxLength={300} autoComplete="street-address" onChange={(e) => collect.set(e.target.value)} data-testid="sf-pickup-address" />
+          </Field>
+        ))}
       {form.delivery && (
         <Field
           label="Delivery note"
@@ -443,7 +517,7 @@ function OrderOptions({
         </Field>
       )}
       {form.delivery && <DeliveryAreas form={form} set={set} />}
-      {form.delivery && (
+      {form.delivery && !hire && (
         <label className="sf-radio">
           <input
             type="checkbox"
@@ -453,6 +527,14 @@ function OrderOptions({
           Customers may pay at the door: by bank transfer to an account
           number the rider gets for the order, or in cash
         </label>
+      )}
+      {!hire && (
+      <Field
+        label="Line above the button"
+        hint={`A warning customers read before they order, such as “Do not order if you are not ready to receive it in 2 to 4 days.” A form selling one product shows “Please order only when you are ready to receive it.” until you write your own; type - for none. ${form.notice.length}/160`}
+      >
+        <input value={form.notice} maxLength={160} onChange={(e) => set({ notice: e.target.value })} />
+      </Field>
       )}
     </>
   );

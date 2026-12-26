@@ -2,6 +2,7 @@
 // panel and what each one's sheet lists. Phase 1 shows each tool's list in
 // the sheet frame, with "Open full page"; phase 2 makes them work in place.
 
+import { atClock } from "./due";
 import { shortWhen } from "./time";
 import { categoriesOf } from "./mentions";
 import { hasSizes, sizesLine, sizesWords } from "./variants";
@@ -483,7 +484,7 @@ TOOLS.push(
         name: b.reference,
         sub: `${b.supplier_name} · ${
           b.due_kobo > 0
-            ? `${formatPrice(b.due_kobo)} to pay${b.due_on ? ` · due ${day(b.due_on)}` : ""}`
+            ? `${formatPrice(b.due_kobo)} to pay${b.due_on ? ` · due ${day(b.due_on)}${atClock(b.due_time)}` : ""}`
             : formatPrice(b.amount_kobo)
         }`,
         pill:

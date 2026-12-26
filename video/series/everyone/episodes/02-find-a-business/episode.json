@@ -1,0 +1,72 @@
+{
+  "number": 2,
+  "slug": "find-a-business",
+  "title": "Find a business",
+  "headline": "Find a *business*",
+  "sub": "Discover lists businesses that chose to be found.",
+  "mood": "sparse",
+  "films": [
+    "you-find"
+  ],
+  "recap": {
+    "en": "You have an account.",
+    "pcm": "You don get account."
+  },
+  "bridge": {
+    "en": "You found Ada's Kitchen. Now say hello.",
+    "pcm": "You don find Ada's Kitchen. Now go talk to am."
+  },
+  "next": {
+    "number": 3,
+    "title": "Chat with a business",
+    "headline": "Chat with *a business*"
+  },
+  "flow": [
+    {
+      "id": "E2-C1",
+      "who": "Tobi Adewale",
+      "purpose": "lunch break, looking for somewhere to eat",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Sits on a bench in the shade with his phone, scrolls with one thumb, then looks up at the street thoughtfully",
+      "setting": "a busy Yaba street in Lagos: yellow danfo buses, okada bikes, painted walls",
+      "camera": "medium shot, eye-level, shallow focus"
+    },
+    {
+      "id": "E2-C2",
+      "who": "Ada Obi",
+      "purpose": "a business that chose to be found",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Stirs a big pot, glances at the phone propped on the counter and smiles",
+      "setting": "Ada's Kitchen in Yaba, Lagos: white tiles, steel counters, big steaming pots, a bright window on a yellow-painted wall",
+      "camera": "medium close-up, warm light"
+    }
+  ],
+  "narration": {
+    "you-find": {
+      "en": [
+        "Signed in. Tap Discover to find a business.",
+        "Discover lists businesses that chose to be found.",
+        "Tap a category chip, Food and drinks.",
+        "Tap Area and type Yaba in the box.",
+        "Tap Show businesses. Only Yaba is left.",
+        "Ada's Kitchen is left. Tap its card.",
+        "Its page shows type, area, hours and Chat.",
+        "Chat starts a conversation. Their shop shows prices.",
+        "Scroll for hours, the address and a map link."
+      ],
+      "pcm": [
+        "You don sign in. Tap Discover to find business.",
+        "Discover show businesses wey choose to dey found.",
+        "Tap category chip, Food and drinks.",
+        "Tap Area and type Yaba for the box.",
+        "Tap Show businesses. Only Yaba remain.",
+        "Ada's Kitchen remain. Tap im card.",
+        "Im page show type, area, hours and Chat.",
+        "Chat start conversation. Their shop show prices.",
+        "Scroll for hours, address and map link."
+      ]
+    }
+  }
+}

@@ -317,8 +317,10 @@ card cannot pass one on a tap. Decline is confirmed the same way, with the same
 confirmation, and the sheet asks for whatever the server says it needs. The card
 and sheet say a first payment, the level of several and the approvals counted.
 
-Each action is a diary line, wherever it is taken: "Approved Pay Bayo Rice
-Mills (Pay supplier bills)", "Declined …", "Sent invoice INV-0042", "Sent a
+Each action is a diary line, wherever it is taken: "You approved Pay Bayo
+Rice Mills", "You rejected …" (the shop's own order workflow: "You accepted
+order P-F8N6E3", "You declined order P-F8N6E3"; 11 December 2026,
+docs/spec/mobile-app-look.md "Notices"), "Sent invoice INV-0042", "Sent a
 reminder for invoice INV-0042", "Matched a payment to invoice INV-0009",
 "Offered order ADA-1234 to Musa Bello".
 

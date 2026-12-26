@@ -3,6 +3,8 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,7 +49,7 @@ func TestStorefrontBookings(t *testing.T) {
 		owner.must(400, "PUT", "/v1/storefront/bookings", bad)
 	}
 	sf := owner.must(200, "PUT", "/v1/storefront/bookings", map[string]any{"services_table": table, "services_columns": cols,
-		"availability": map[string]any{"days": every, "off": []any{"2026-12-25", "2026-12-25"}, "cutoff_minutes": 60}})
+		"availability": map[string]any{"days": every, "off": []any{"2020-12-25", "2020-12-25"}, "cutoff_minutes": 60}})
 	if sf["services_table"] != table || sf["availability"].(map[string]any)["cutoff_minutes"] != float64(60) || len(sf["availability"].(map[string]any)["off"].([]any)) != 1 {
 		t.Fatalf("%v", sf)
 	}
@@ -68,7 +70,15 @@ func TestStorefrontBookings(t *testing.T) {
 	}
 	publishFlow(t, owner, string(def))
 	owner.must(400, "PUT", "/v1/storefront/actions/booking", map[string]any{"enabled": true, "payment": "at_order", "options": map[string]any{"deposit_percent": 150}})
+	// A deposit taken online needs a way to take it.
+	if a := owner.must(200, "PUT", "/v1/storefront/actions/booking", map[string]any{"enabled": true, "payment": "at_order", "options": map[string]any{"deposit_percent": 50}}); !strings.Contains(fmt.Sprint(a["warning"]), "Connect Paystack") {
+		t.Errorf("online payment with no way to take it, said: %v", a)
+	}
+	paystackConnected(t, w.world, owner)
 	a := owner.must(200, "PUT", "/v1/storefront/actions/booking", map[string]any{"enabled": true, "payment": "at_order", "options": map[string]any{"deposit_percent": 50}})
+	if a["warning"] != nil {
+		t.Errorf("Paystack connected, still warned: %v", a["warning"])
+	}
 	if a["payment"] != "at_order" || a["options"].(map[string]any)["deposit_percent"] != float64(50) || a["label"] != "Book" {
 		t.Fatalf("%v", a)
 	}
@@ -93,6 +103,10 @@ func TestStorefrontBookings(t *testing.T) {
 	}
 	now := time.Now().In(storefront.Lagos)
 	day := time.Date(now.Year(), now.Month(), now.Day()+3, 0, 0, 0, 0, storefront.Lagos)
+	if day.Format(time.DateOnly) == "2026-12-25" {
+		// The day off set above: the next day (the test ran on 22 December).
+		day = day.AddDate(0, 0, 1)
+	}
 	first, second := book(day.Add(10*time.Hour)), book(day.Add(11*time.Hour))
 	if err := w.srv.Orders.Drain(ctx); err != nil {
 		t.Fatal(err)
@@ -134,7 +148,8 @@ func TestStorefrontBookings(t *testing.T) {
 	if moved["version"] != float64(1) {
 		t.Fatalf("moved: %v", moved)
 	}
-	owner.must(200, "POST", "/v1/storefront/bookings/"+second+"/cancel", nil)
+	owner.must(400, "POST", "/v1/storefront/bookings/"+second+"/cancel", map[string]any{"reason": strings.Repeat("x", 201)})
+	owner.must(200, "POST", "/v1/storefront/bookings/"+second+"/cancel", map[string]any{"reason": "We are closed"})
 	owner.must(409, "POST", "/v1/storefront/bookings/"+second+"/cancel", nil)
 	owner.must(404, "POST", "/v1/storefront/bookings/AD-NOPE00/cancel", nil)
 	if err := w.srv.Orders.ProcessChanges(ctx); err != nil {

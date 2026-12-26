@@ -170,7 +170,9 @@ func TestInvoicesInChat(t *testing.T) {
 	}
 	w.tick(t)
 	call := w.bot.Last(t, bola)
-	if !strings.Contains(call.Text, "Invoice INV-0002 from Ada Stores: ₦10,000") || len(call.Keyboard) != 2 || call.Keyboard[0][0].Text != "Pay by transfer" {
+	// Its buttons, and the customer's own orders link (orders_link.go).
+	if !strings.Contains(call.Text, "Invoice INV-0002 from Ada Stores: ₦10,000") || len(call.Keyboard) != 3 || call.Keyboard[0][0].Text != "Pay by transfer" ||
+		call.Keyboard[2][0].Text != "Your orders with Ada Stores" {
 		t.Fatalf("the invoice on Telegram: %+v", call)
 	}
 	data := call.Keyboard[0][0].Data

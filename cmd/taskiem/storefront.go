@@ -31,6 +31,7 @@ func storefrontOrders(cfg config, e *engine, log *slog.Logger) (*storefront.Orde
 	// Accepting an order lowers the stock as movements (docs/spec/stock.md).
 	o.Moves = e.stock
 	o.Cancel = e.store.CancelRun
+	o.TakesMoney = storefront.TakesMoneyTx
 	// A checkout payment the payment check finds is recorded in the money
 	// log and matched to its order, as the provider's event would be.
 	o.MoneyLog = e.moneyLog()

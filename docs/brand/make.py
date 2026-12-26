@@ -1,9 +1,13 @@
 # Makes Taskiem's brand files (decision 0043), for each brand direction
-# kept to experiment with: the wordmark outlined from Plus Jakarta Sans
-# ExtraBold (SIL OFL), and the mark, as SVG, in docs/brand/<brand>/.
-# Needs fonttools and brotli (pip install fonttools brotli):
+# kept to experiment with: the wordmark outlined from Inter Tight ExtraBold
+# (SIL OFL; the app's Inter, drawn tighter for titles), and the mark, as
+# SVG, in docs/brand/<brand>/. Until 11 December 2026 the wordmark was Plus
+# Jakarta Sans ExtraBold.
+# Needs fonttools and brotli (pip install fonttools brotli), and Inter
+# Tight's variable font from npm (not kept in the repository):
 #
-#   python3 docs/brand/make.py tools/docsite/assets/fonts/plus-jakarta-sans.woff2 docs/brand
+#   npm pack @fontsource-variable/inter-tight@5.3.1 && tar xzf fontsource-variable-inter-tight-5.3.1.tgz
+#   python3 docs/brand/make.py package/files/inter-tight-latin-wght-normal.woff2 docs/brand
 import sys, os
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
@@ -71,9 +75,9 @@ def relay():
               '<path d="M43 25V57Q43 71 57 71H62" stroke="{t}" stroke-width="10" stroke-linecap="round" fill="none"/>'
               '<circle cx="74" cy="71" r="6" fill="{d}"/>')
     return {
-        "wordmark.svg": wordmark("taskıem", -0.035, pine, round_dot=True),
-        "wordmark-reversed.svg": wordmark("taskıem", -0.035, WHITE, lime, round_dot=True),
-        "wordmark-mono.svg": wordmark("taskıem", -0.035, BLACK, round_dot=True),
+        "wordmark.svg": wordmark("taskıem", -0.015, pine, round_dot=True),
+        "wordmark-reversed.svg": wordmark("taskıem", -0.015, WHITE, lime, round_dot=True),
+        "wordmark-mono.svg": wordmark("taskıem", -0.015, BLACK, round_dot=True),
         "mark.svg": svg(f'<rect width="100" height="100" rx="26" fill="{pine}"/>' + t.format(t=lime, d=WHITE)),
         "mark-reversed.svg": svg(f'<rect width="100" height="100" rx="26" fill="{lime}"/>' + t.format(t=pine, d=pine)),
         "mark-mono.svg": svg(f'<rect width="100" height="100" rx="26" fill="{BLACK}"/>' + t.format(t=WHITE, d=WHITE)),
@@ -89,9 +93,9 @@ def seal():
     ring = '<circle cx="50" cy="50" r="40.5" fill="none" stroke="{t}" stroke-width="2.6"/>'
     small = '<g transform="rotate(-8 50 50)"><path d="M26 28H74V44H58V76H42V44H26Z" fill="{t}"/></g>'
     return {
-        "wordmark.svg": wordmark("Taskiem", -0.03, ink),
-        "wordmark-reversed.svg": wordmark("Taskiem", -0.03, WHITE),
-        "wordmark-mono.svg": wordmark("Taskiem", -0.03, BLACK),
+        "wordmark.svg": wordmark("Taskiem", -0.01, ink),
+        "wordmark-reversed.svg": wordmark("Taskiem", -0.01, WHITE),
+        "wordmark-mono.svg": wordmark("Taskiem", -0.01, BLACK),
         "mark.svg": svg(f'<circle cx="50" cy="50" r="48" fill="{red}"/>' + ring.format(t=WHITE) + t.format(t=WHITE)),
         "mark-reversed.svg": svg(f'<circle cx="50" cy="50" r="48" fill="{WHITE}"/>' + ring.format(t=red) + t.format(t=red)),
         "mark-mono.svg": svg(f'<circle cx="50" cy="50" r="48" fill="{BLACK}"/>' + ring.format(t=WHITE) + t.format(t=WHITE)),
@@ -109,9 +113,9 @@ def signal():
     small = ('<path d="M18 44H62M38 16V64Q38 82 58 82H64" stroke="{t}" stroke-width="17" fill="none"/>'
              '<rect x="66" y="14" width="20" height="20" fill="{q}"/>')
     return {
-        "wordmark.svg": wordmark("taskıem", -0.04, ink, saffron),
-        "wordmark-reversed.svg": wordmark("taskıem", -0.04, WHITE, saffron),
-        "wordmark-mono.svg": wordmark("taskıem", -0.04, BLACK),
+        "wordmark.svg": wordmark("taskıem", -0.02, ink, saffron),
+        "wordmark-reversed.svg": wordmark("taskıem", -0.02, WHITE, saffron),
+        "wordmark-mono.svg": wordmark("taskıem", -0.02, BLACK),
         "mark.svg": svg(f'<rect width="100" height="100" rx="24" fill="{ink}"/>' + t.format(t=WHITE, q=saffron)),
         "mark-reversed.svg": svg(f'<rect width="100" height="100" rx="24" fill="{saffron}"/>' + t.format(t=ink, q=ink)),
         "mark-mono.svg": svg(f'<rect width="100" height="100" rx="24" fill="{BLACK}"/>' + t.format(t=WHITE, q=WHITE)),

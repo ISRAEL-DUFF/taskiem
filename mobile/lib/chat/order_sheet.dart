@@ -13,14 +13,15 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../api/api.g.dart' show ItemMemory, PutItemLinkRequest;
+import '../api/api.g.dart' show ItemMemory, PutItemLinkRequest, SellerCheckout, SellerCheckoutZonesItem;
 import '../api/transport.dart';
 import '../kit/motion.dart';
 import '../kit/api_image.dart';
+import '../kit/forms.dart' show TkSwitchRow;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
-import '../kit/mobile.dart' show tkInitials;
+import '../kit/mobile.dart' show TkFormSheet, TkPanel, tkInitials;
 import '../kit/modal.dart';
 import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
@@ -29,7 +30,10 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'buyer.dart';
 import 'chats.dart';
+import 'checkout_look.dart';
 import 'deal.dart' show dealKobo, offWords;
+import 'groups.dart' show pickOneOf;
+import 'shop.dart' show AreaOffNote, areaOffWords;
 import 'tools.dart' show categoryTag;
 import 'treat_line.dart';
 import 'words.dart' show naira;
@@ -37,7 +41,7 @@ import 'words.dart' show naira;
 /// Where the sheet starts: an item in the bag, a past order's lines, a
 /// category picked in "@", or Make an offer from its tile.
 class OrderStart {
-  const OrderStart({this.itemId, this.last, this.category, this.offer = false, this.qty});
+  const OrderStart({this.itemId, this.last, this.category, this.offer = false, this.qty, this.review = false});
   final String? itemId;
 
   /// What goes in the bag at first (an alert's Reorder: the low item, or
@@ -48,6 +52,10 @@ class OrderStart {
   final Map<String, dynamic>? last;
   final String? category;
   final bool offer;
+
+  /// Straight to the review, with [qty] (the shop's bag checked out): back
+  /// closes the sheet, to the bag.
+  final bool review;
 }
 
 /// Opens the order sheet; the future ends with what was sent, said.
@@ -59,13 +67,14 @@ Future<String?> showOrderSheet(
   OrderStart? start,
   bool browse = false,
   void Function(String words)? onSent,
+  ValueChanged<Map<String, int>>? onQty,
 }) => showTkSheet<String>(
   context,
-  (_) => OrderSheet(chats: chats, link: link, business: business, start: start, browse: browse, onSent: onSent),
+  (_) => OrderSheet(chats: chats, link: link, business: business, start: start, browse: browse, onSent: onSent, onQty: onQty),
 );
 
 class OrderSheet extends StatefulWidget {
-  const OrderSheet({super.key, required this.chats, required this.link, required this.business, this.start, this.browse = false, this.onSent});
+  const OrderSheet({super.key, required this.chats, required this.link, required this.business, this.start, this.browse = false, this.onSent, this.onQty});
   final ChatsData chats;
   final String link;
   final String business;
@@ -78,6 +87,9 @@ class OrderSheet extends StatefulWidget {
   /// Sent (an order, an offer, a quote asked), with its words: told even
   /// when the sheet was closed while it was sending.
   final void Function(String words)? onSent;
+
+  /// The bag changed (opened from the shop, whose bag it is too).
+  final ValueChanged<Map<String, int>>? onQty;
 
   @override
   State<OrderSheet> createState() => _OrderSheetState();
@@ -94,6 +106,10 @@ class _OrderSheetState extends State<OrderSheet> {
 
   // What the sheet reads.
   _Load<Map<String, dynamic>?> _prices = (data: null, error: null);
+
+  /// Their prices were refused as a part of Taskiem turned off: said as a
+  /// note, not a failure.
+  bool _off = false;
   bool _pricesRead = false;
   List<Map<String, dynamic>>? _links;
   List<Map<String, dynamic>>? _suppliers;
@@ -102,9 +118,15 @@ class _OrderSheetState extends State<OrderSheet> {
   bool _stockOff = false;
 
   // What the person does.
-  late Map<String, int> _qty = {...?widget.start?.qty};
+  late Map<String, int> _bag = {...?widget.start?.qty};
+  Map<String, int> get _qty => _bag;
+  set _qty(Map<String, int> q) {
+    _bag = q;
+    widget.onQty?.call(q);
+  }
+
   bool _seeded = false;
-  bool _review = false;
+  late bool _review = widget.start?.review ?? false;
   final _search = TextEditingController();
   String? _chip;
   final _note = TextEditingController();
@@ -118,6 +140,18 @@ class _OrderSheetState extends State<OrderSheet> {
   final Set<String> _many = {};
   late final TreatChoices _choices = TreatChoices(widget.chats.auth);
   String? _grid;
+
+  // How it is had (business-links.md, "Pickup or delivery"): what the
+  // seller offers, read once; none read, or none offered, places it as
+  // before. The way chosen, the pickup place (of two or more), the area,
+  // and an address typed for this order (null: the one saved).
+  SellerCheckout? _checkout;
+  bool _checkoutRead = false;
+  String? _way;
+  String? _placeId;
+  String? _zone;
+  ({String address, String phone})? _typed;
+  bool _saveTyped = true;
   bool _busy = false;
   bool _starting = false;
   String? _stockError;
@@ -193,6 +227,93 @@ class _OrderSheetState extends State<OrderSheet> {
       _seed();
     }());
     unawaited(_loadStock());
+    unawaited(_loadCheckout());
+  }
+
+  Future<void> _loadCheckout() async {
+    SellerCheckout? c;
+    try {
+      c = await widget.chats.auth.api.sellerCheckout(link: widget.link);
+    } on Object {
+      // Not said: the order is placed as before, as they agree it.
+      c = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _checkoutRead = true;
+      if (c == null || !(c.pickup || c.delivery)) return;
+      _checkout = c;
+      _way = c.pickup ? 'pickup' : 'delivery';
+      _zone = c.zones.length == 1 ? c.zones.single.name : _zoneOf(c.deliverTo.address);
+    });
+  }
+
+  /// The seller's area the address names, if one.
+  String? _zoneOf(String address) {
+    final words = address.toLowerCase();
+    for (final z in _checkout?.zones ?? const []) {
+      if (z.name.trim().isNotEmpty && RegExp('\\b${RegExp.escape(z.name.trim().toLowerCase())}\\b').hasMatch(words)) return z.name;
+    }
+    return null;
+  }
+
+  /// Where it is delivered: as typed for this order, else as saved.
+  String get _address => _typed?.address ?? _checkout?.deliverTo.address ?? '';
+  String get _phone => _typed?.phone ?? _checkout?.deliverTo.phone ?? '';
+
+  bool get _delivering => _checkout != null && _way == 'delivery';
+
+  /// The area's fee, on a delivery to one.
+  int get _fee => !_delivering ? 0 : (_checkout!.zones.where((z) => z.name == _zone).firstOrNull?.feeKobo ?? 0);
+
+  /// Whether how it is had is said as far as the seller needs it.
+  bool get _howReady {
+    final c = _checkout;
+    if (c == null) return true;
+    if (_way == 'pickup') return c.pickupPlaces.length < 2 || _placeId != null;
+    return _address.trim().isNotEmpty && (c.zones.isEmpty || _zone != null);
+  }
+
+  /// What the order says of how it is had: nothing when the seller offers
+  /// no choice.
+  Map<String, Object?> get _howFields {
+    final c = _checkout;
+    if (c == null || _way == null) return const {};
+    return {
+      'fulfilment': _way,
+      if (_way == 'pickup' && c.pickupPlaces.length >= 2) 'pickup_place_id': _placeId,
+      if (_way == 'delivery' && c.zones.isNotEmpty) 'zone': _zone,
+      if (_way == 'delivery' && _typed != null) ...{
+        'deliver_to': {'address': _typed!.address, 'phone': _typed!.phone},
+        'save_deliver_to': _saveTyped,
+      },
+    };
+  }
+
+  Future<void> _pickZone() async {
+    final c = _checkout;
+    if (c == null) return;
+    final v = await pickOneOf(
+      context,
+      title: 'Where should $_biz deliver?',
+      value: _zone,
+      choices: [for (final z in c.zones) (z.name, z.name, (z.from ?? '').isEmpty ? '' : 'From ${z.from}')],
+      status: {for (final z in c.zones) z.name: checkoutFee(z.feeKobo)},
+    );
+    if (v != null && mounted) setState(() => _zone = v);
+  }
+
+  Future<void> _editAddress() async {
+    final r = await showTkSheet<({String address, String phone, bool save})>(
+      context,
+      (_) => DeliverToSheet(address: _address, phone: _phone, save: _typed == null || _saveTyped),
+    );
+    if (r == null || !mounted) return;
+    setState(() {
+      _typed = (address: r.address, phone: r.phone);
+      _saveTyped = r.save;
+      _zone ??= _zoneOf(r.address);
+    });
   }
 
   Future<void> _loadPrices() async {
@@ -200,8 +321,10 @@ class _OrderSheetState extends State<OrderSheet> {
       final r = await _t.send('GET', '/v1/supplier-prices', query: {'link': widget.link}) as Map<String, dynamic>;
       _prices = (data: _maps(r['suppliers']).firstOrNull, error: null);
       _pricesRead = true;
+      _off = false;
     } on ApiError catch (e) {
       _prices = (data: null, error: e.message);
+      _off = areaOffWords(e) != null;
     } on Offline {
       _prices = (data: null, error: 'You’re offline. Try again when you’re back online.');
     }
@@ -246,7 +369,7 @@ class _OrderSheetState extends State<OrderSheet> {
   /// Taskiem guesses.
   Treat _treatOf(PriceItem it) {
     final m = _memory(it.id);
-    return _treat[it.id] ?? (m != null ? Treat.ofMemory(m) : _choices.suggest(it.name));
+    return _treat[it.id] ?? (m != null ? Treat.ofMemory(m) : _choices.suggest(it.name, unit: it.unit));
   }
 
   /// Whether the line is sent with its treatment: not remembered, or
@@ -300,7 +423,7 @@ class _OrderSheetState extends State<OrderSheet> {
       final lines = <Map<String, Object?>>[];
       for (final l in bag.lines) {
         // A label typed as new is made first.
-        final tr = _treat[l.item.id] = await _choices.made(_treatOf(l.item));
+        final tr = _treat[l.item.id] = await _choices.madeOrNone(_treatOf(l.item));
         if (_remember.contains(l.item.id) && _memory(l.item.id) != null) {
           // Changed and remembered: from now on, for this order too.
           await widget.chats.auth.api.putItemLink(
@@ -323,10 +446,11 @@ class _OrderSheetState extends State<OrderSheet> {
         });
       }
       final deal = _offering ? {'offer': true, 'total_kobo': offerKobo} : <String, Object?>{};
-      final what = '$lines|${_note.text.trim()}|$deal';
+      final how = _howFields;
+      final what = '$lines|${_note.text.trim()}|$deal|$how';
       var order = _madeOrders[what];
       if (order == null) {
-        final out = await _postOnce('/v1/supplier-prices/$_enc/order', 'order-$what', {'lines': lines, 'note': _note.text.trim(), ...deal}) as Map<String, dynamic>;
+        final out = await _postOnce('/v1/supplier-prices/$_enc/order', 'order-$what', {'lines': lines, 'note': _note.text.trim(), ...deal, ...how}) as Map<String, dynamic>;
         order = _madeOrders[what] = (out['purchase'] as Map).cast<String, dynamic>();
       }
       try {
@@ -339,7 +463,7 @@ class _OrderSheetState extends State<OrderSheet> {
         }
         rethrow;
       }
-      _finish(_offering ? 'Offer sent to $_biz: ${naira(offerKobo!)}' : 'Order sent to $_biz: ${naira(bag.total)}');
+      _finish(_offering ? 'Offer sent to $_biz: ${naira(offerKobo!)}' : 'Order sent to $_biz: ${naira(bag.total + _fee)}');
     } on ApiError catch (e) {
       final code = treatCode(e);
       final at = _int(e.body['line']);
@@ -420,7 +544,7 @@ class _OrderSheetState extends State<OrderSheet> {
     final now = DateTime.now();
     final updated = updatedAt != null && updatedAt.year == now.year && updatedAt.month == now.month && updatedAt.day == now.day ? 'updated today' : 'as they share them';
     final storefront = list?['name'] == storefrontPrices;
-    final loaded = _suppliers != null && _own != null && _links != null && _choices.ready;
+    final loaded = _suppliers != null && _own != null && _links != null && _choices.ready && _checkoutRead;
     final toStock = bag.lines.any((l) => _treatOf(l.item).how == 'stock');
     final stops = !loaded
         ? null
@@ -430,14 +554,15 @@ class _OrderSheetState extends State<OrderSheet> {
         ? 'Choose the stock item of each line added to stock.'
         : null;
     final canTrade = widget.chats.auth.can('chat.trade');
-    final stopped = _busy || !loaded || stops != null || offerProblem.isNotEmpty;
+    final stopped = _busy || !loaded || stops != null || offerProblem.isNotEmpty || !_howReady;
+    final fee = _fee;
     final place = TkCta(label: _busy ? 'Sending…' : (_offering ? 'Send offer' : 'Place order'), onTap: stopped ? null : () => _place(bag, offerKobo));
 
     return TkSheet(
       title: _review ? 'Review your order' : (widget.browse ? '$_biz\'s shop' : 'Order from $_biz'),
       lead: _review ? null : ChatAvatar(name: _biz, size: 48, letterSize: 16),
       sub: _review ? null : (storefront ? 'Their storefront prices · $updated' : 'Your prices · $updated'),
-      onBack: _review ? () => setState(() => _review = false) : null,
+      onBack: !_review ? null : (widget.start?.review ?? false) ? () => Navigator.of(context).maybePop() : () => setState(() => _review = false),
       bareFooter: !_review,
       footer: widget.browse
           ? null
@@ -451,20 +576,26 @@ class _OrderSheetState extends State<OrderSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // The delivery's fee on top of the items, as drawn.
+                if (fee > 0) ...[
+                  CheckoutFootLine('Items', naira(bag.total)),
+                  CheckoutFootLine('Delivery · $_zone', naira(fee)),
+                  const SizedBox(height: 4),
+                ],
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
                   children: [
                     Expanded(child: Text(_offering ? 'Your offer' : 'Total', style: tkText(size: 15, color: t.text))),
                     if (_offering && offerKobo != null && offerKobo > 0 && offerProblem.isEmpty) ...[
-                      Text(naira(offerKobo), style: tkText(size: 22, weight: 800, color: t.text)),
+                      Text(naira(offerKobo), style: tkText(size: 22, weight: 700, color: t.text)),
                       const SizedBox(width: 6),
                       Text(
                         naira(bag.total),
                         style: tkText(size: 15, color: t.muted).copyWith(decoration: TextDecoration.lineThrough),
                       ),
                     ] else
-                      Text(naira(bag.total), style: tkText(size: 22, weight: 800, color: t.text)),
+                      Text(naira(bag.total + fee), style: tkText(size: 22, weight: 700, color: t.text)),
                   ],
                 ),
                 if (stops != null) ...[const SizedBox(height: 12), Text(stops, style: tkText(size: 14, color: t.muted))],
@@ -485,6 +616,56 @@ class _OrderSheetState extends State<OrderSheet> {
       body: _body(t, list, items, bag, offerKobo, offerProblem, storefront),
     );
   }
+
+  /// Pickup or delivery, from what the seller offers (the founder's
+  /// drawing of 18 December 2026; its parts in checkout_look.dart): the
+  /// switch when both; the pickup places to choose from (two or more);
+  /// where it is delivered (the address saved, with Change) and the area
+  /// with its fee.
+  Widget _how(TkTokens t) {
+    final c = _checkout!;
+    final zone = c.zones.where((z) => z.name == _zone).firstOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (c.pickup && c.delivery) CheckoutWays(on: _way!, onPick: _busy ? (_) {} : (v) => setState(() => _way = v)),
+        if (_way == 'pickup' && c.pickupPlaces.length == 1) ...[
+          const CheckoutLabel('Pick up from'),
+          CheckoutPickupAt(place: (id: c.pickupPlaces.single.id, name: c.pickupPlaces.single.name, address: c.pickupPlaces.single.address, hours: c.pickupPlaces.single.hours), business: widget.business),
+        ],
+        if (_way == 'pickup' && c.pickupPlaces.length >= 2) ...[
+          const CheckoutLabel('Pick up from'),
+          CheckoutPlaces(
+            places: [for (final p in c.pickupPlaces) (id: p.id, name: p.name, address: p.address, hours: p.hours)],
+            on: _placeId,
+            onPick: _busy ? null : (id) => setState(() => _placeId = id),
+          ),
+        ],
+        if (_way == 'delivery') ...[
+          const CheckoutLabel('Deliver to'),
+          if (_address.trim().isEmpty)
+            TkPanel(
+              children: [
+                CheckoutAddAddress(sub: 'Kept for your next orders', onTap: _busy ? null : _editAddress),
+                if (c.zones.isNotEmpty) _zoneRow(c, zone),
+              ],
+            )
+          else ...[
+            CheckoutAddressCard(title: _address, sub: _phone, onChange: _busy ? null : _editAddress),
+            if (c.zones.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: TkPanel(children: [_zoneRow(c, zone)])),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _zoneRow(SellerCheckout c, SellerCheckoutZonesItem? zone) => CheckoutAreaRow(
+    business: _biz,
+    areas: c.zones.length,
+    name: zone?.name,
+    feeKobo: zone?.feeKobo,
+    onTap: _busy ? null : _pickZone,
+  );
 
   Widget _body(TkTokens t, Map<String, dynamic>? list, List<PriceItem> items, Bag bag, int? offerKobo, String offerProblem, bool storefront) {
     final dark = TkTheme.of(context).mode == TkMode.dark;
@@ -513,7 +694,10 @@ class _OrderSheetState extends State<OrderSheet> {
       return ListView(
         children: [
           if (_prices.error != null)
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TkErrorBox(_prices.error.toString()))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: _off ? AreaOffNote(_prices.error.toString()) : TkErrorBox(_prices.error.toString()),
+            )
           else if (!_pricesRead)
             const TkLoading(label: 'Loading their prices…')
           else
@@ -561,7 +745,7 @@ class _OrderSheetState extends State<OrderSheet> {
                   header: true,
                   label: sec.label,
                   excludeSemantics: true,
-                  child: Text(sec.label.toUpperCase(), style: tkText(size: 13, weight: 700, letterSpacing: 0.78, color: t.muted)),
+                  child: Text(sec.label, style: tkText(size: 13, weight: 500, color: t.muted)),
                 ),
               ),
             // ChatBuyer.tsx `.tk-order-list.tk-stagger`: rows follow the sheet up.
@@ -634,6 +818,7 @@ class _OrderSheetState extends State<OrderSheet> {
               ),
           ],
         ),
+        if (_checkout != null) _how(t),
         // The question on each line (§6): asked of what is not remembered;
         // a remembered one in a few words, changed for this order or
         // remembered for the next.
@@ -644,6 +829,7 @@ class _OrderSheetState extends State<OrderSheet> {
               item: l.item.name,
               supplier: _biz,
               quantity: l.quantity,
+              unit: l.item.unit,
               value: _treatOf(l.item),
               choices: _choices,
               asked: _memory(l.item.id) == null,
@@ -679,7 +865,10 @@ class _OrderSheetState extends State<OrderSheet> {
           ],
         ),
         TkKitField(label: 'A note for them (optional)', child: TkTextBox(controller: _note, hint: 'Deliver before Friday')),
-        Text('Delivery and payment as you agree in the chat. The invoice arrives here.', style: tkText(size: 14, color: t.muted)),
+        Text(
+          _checkout != null ? 'Payment as you agree in the chat. The invoice arrives here.' : 'Delivery and payment as you agree in the chat. The invoice arrives here.',
+          style: tkText(size: 14, color: t.muted),
+        ),
         if (_error != null) TkErrorBox(_error!),
       ],
     );
@@ -745,34 +934,49 @@ class _OrderSheetState extends State<OrderSheet> {
     );
   }
 
-  Widget _sizesGrid(TkTokens t, PriceItem product) {
-    final taken = product.sizes.fold<int>(0, (a, z) => a + (_qty[z.id] ?? 0));
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('${product.min > 1 ? 'At least ${product.min} in all. ' : ''}${taken > 0 ? '$taken so far.' : ''}', style: tkText(size: 14, color: t.muted)),
-          const SizedBox(height: 6),
-          LayoutBuilder(
-            builder: (context, box) {
-              final cols = math.max(1, ((box.maxWidth + 8) / (84 + 8)).floor());
-              final w = (box.maxWidth - 8 * (cols - 1)) / cols;
-              return Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final z in product.sizes)
-                    SizedBox(
-                      width: w,
-                      child: _SizeCell(size: z, qty: _qty[z.id] ?? 0, onQty: (n) => setState(() => _qty = {..._qty, z.id: n})),
-                    ),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
+  Widget _sizesGrid(TkTokens t, PriceItem product) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: SizesGrid(product: product, qty: _qty, onQty: (id, n) => setState(() => _qty = {..._qty, id: n})),
+  );
+}
+
+/// `.tk-order-sizes`: a product's sizes and colours to order by, a box each
+/// (how many), those off sale greyed; its minimum and how many so far
+/// above. The order sheet's, and the shop's item screen for a supplier's
+/// product (shop.dart).
+class SizesGrid extends StatelessWidget {
+  const SizesGrid({super.key, required this.product, required this.qty, required this.onQty});
+  final PriceItem product;
+  final Map<String, int> qty;
+  final void Function(String size, int n) onQty;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final taken = product.sizes.fold<int>(0, (a, z) => a + (qty[z.id] ?? 0));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('${product.min > 1 ? 'At least ${product.min} in all. ' : ''}${taken > 0 ? '$taken so far.' : ''}', style: tkText(size: 14, color: t.muted)),
+        const SizedBox(height: 6),
+        LayoutBuilder(
+          builder: (context, box) {
+            final cols = math.max(1, ((box.maxWidth + 8) / (84 + 8)).floor());
+            final w = (box.maxWidth - 8 * (cols - 1)) / cols;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final z in product.sizes)
+                  SizedBox(
+                    width: w,
+                    child: _SizeCell(size: z, qty: qty[z.id] ?? 0, onQty: (n) => onQty(z.id, n)),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }
@@ -800,7 +1004,7 @@ class BagBar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Opacity(opacity: 0.8, child: Text(count, style: tkText(size: 13, color: t.tkOnPine))),
-          Text(total, style: tkText(size: 20, weight: 800, letterSpacing: -0.2, color: t.tkOnPine)),
+          Text(total, style: tkText(size: 20, weight: 700, letterSpacing: -0.2, color: t.tkOnPine)),
         ],
       ),
     );
@@ -823,7 +1027,7 @@ class BagBar extends StatelessWidget {
                 mainAxisSize: stack ? MainAxisSize.max : MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Flexible(child: Text(go, style: tkText(size: 15, weight: 800, color: t.brand))),
+                  Flexible(child: Text(go, style: tkText(size: 15, weight: 700, color: t.brand))),
                   const SizedBox(width: 6),
                   TkIcon(goIcon, size: 18, color: t.brand),
                 ],
@@ -866,7 +1070,7 @@ class QtyStepper extends StatelessWidget {
     // A soft track, − and + on round card buttons, the number lime-inked
     // and the track lime-tinted once something is picked
     // (docs/spec/mobile-app-look.md, "The chat").
-    final bg = on ? look.lime.withValues(alpha: 0.22) : look.ground;
+    final bg = on ? look.lime.withValues(alpha: 0.22) : look.soft;
     final ink = on ? look.limeInk : t.text;
     Widget step(String sign, String label, VoidCallback? onTap) => TapArea(child: Semantics(
       button: true,
@@ -907,7 +1111,7 @@ class QtyStepper extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 28),
               child: Semantics(
                 liveRegion: true,
-                child: Text('$n', textAlign: TextAlign.center, style: tkText(size: 15, weight: 800, color: ink)),
+                child: Text('$n', textAlign: TextAlign.center, style: tkText(size: 15, weight: 700, color: ink)),
               ),
             ),
             step('+', 'One more $name', onMore),
@@ -1089,7 +1293,7 @@ class _Select extends StatelessWidget {
           child: Container(
             height: 54,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(14)),
+            decoration: tkFieldBox(context),
             child: Row(
               children: [
                 Expanded(child: Text(now, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 17, weight: 600, color: t.text))),
@@ -1124,4 +1328,50 @@ class NameTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Where a business's order is delivered, typed for this order: the
+/// address, the phone at the door, and whether it is kept as the
+/// business's delivery address for its next orders.
+class DeliverToSheet extends StatefulWidget {
+  const DeliverToSheet({super.key, this.address = '', this.phone = '', this.save = true});
+  final String address;
+  final String phone;
+  final bool save;
+
+  @override
+  State<DeliverToSheet> createState() => _DeliverToSheetState();
+}
+
+class _DeliverToSheetState extends State<DeliverToSheet> {
+  late final _address = TextEditingController(text: widget.address);
+  late final _phone = TextEditingController(text: widget.phone);
+  late bool _save = widget.save;
+
+  @override
+  void initState() {
+    super.initState();
+    _address.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _address.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TkFormSheet(
+    title: 'Deliver to',
+    action: 'Use this address',
+    onAction: _address.text.trim().isEmpty
+        ? null
+        : () => Navigator.of(context).pop((address: _address.text.trim(), phone: _phone.text.trim(), save: _save)),
+    children: [
+      TkKitField(label: 'Address', child: TkTextBox(controller: _address, lines: 2, max: 300, hint: '14 Herbert Macaulay Way, Yaba')),
+      TkKitField(label: 'Phone at the door', child: TkTextBox(controller: _phone, phone: true, hint: '0803 123 4567')),
+      TkSwitchRow(label: 'Save as our delivery address', on: _save, onChanged: (v) => setState(() => _save = v)),
+    ],
+  );
 }

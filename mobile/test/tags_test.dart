@@ -53,6 +53,29 @@ void main() {
       expect(suggest(list, 'te').map((s) => s.id), ['l1']);
     });
 
+    test('words after a tag already picked are not a search for it', () {
+      final names = ['ade', 'Rice, 50kg bag'];
+      TagQuery at(String text) => tagQuery(text, text.length)!;
+      expect(alreadyPicked(at('send 20k to @ade '), names), isTrue);
+      expect(alreadyPicked(at('send 20k to @Ade for groceries'), names), isTrue);
+      expect(alreadyPicked(at('#Rice, 50kg bag and'), names), isTrue);
+      // Changed, or another name that only begins so: looked for.
+      expect(alreadyPicked(at('send 20k to @ade'), names), isFalse);
+      expect(alreadyPicked(at('send 20k to @adeyemi'), names), isFalse);
+      expect(alreadyPicked(at('send 20k to @ade and @b'), names), isFalse);
+      expect(alreadyPicked(at('/invoice ade for'), names), isFalse);
+    });
+
+    test('words that ran past a name typed by hand', () {
+      TagQuery at(String text) => tagQuery(text, text.length)!;
+      final only = <TagGroup>[(label: '', items: const [taskiemTag])];
+      expect(ranPast(at('@ade for'), const []), isTrue);
+      expect(ranPast(at('@ade for'), only), isTrue, reason: 'Taskiem is always offered');
+      expect(ranPast(at('@mama nk'), [(label: 'Businesses', items: [_b('l1', 'Mama Nkechi Foods')])]), isFalse);
+      expect(ranPast(at('@zz'), const []), isFalse, reason: 'one word: said that nothing was found');
+      expect(ranPast(at('@zz '), const []), isFalse);
+    });
+
     test('puts the pick in the words', () {
       const q = (mark: '@', query: 'Dan', start: 11, kind: null);
       expect(insertTag('Buy 4 from @Dan please', q, 15, 'Dangote Stores'), (text: 'Buy 4 from @Dangote Stores  please', caret: 27));
@@ -164,6 +187,40 @@ void main() {
       expect((sent.single as Map)['mentions'], [
         {'item_id': '1', 'kind': 'item'},
       ]);
+    });
+
+    testWidgets('typing on after a pick keeps the picker shut; a new "@", or the name changed, opens it', (t) async {
+      await open(t);
+      final picker = find.bySemanticsLabel('Search what to tag');
+      await t.enterText(_box, 'Send 2 @ric');
+      await t.pump();
+      await t.tap(find.bySemanticsLabel(RegExp('^Rice, 50kg bag, ')));
+      await t.pump();
+      for (final more in ['f', 'for', 'for the shop']) {
+        await t.enterText(_box, 'Send 2 @Rice, 50kg bag $more');
+        await t.pump();
+        expect(picker, findsNothing, reason: more);
+      }
+      await t.enterText(_box, 'Send 2 @Rice, 50kg bag for @');
+      await t.pump();
+      expect(picker, findsOneWidget, reason: 'a new tag');
+      await t.enterText(_box, 'Send 2 @Rice, 50k');
+      await t.pump();
+      expect(picker, findsOneWidget, reason: 'the name changed');
+      // Typed by hand: a name with a space is found; words that ran past
+      // every name are not a search.
+      await t.enterText(_box, 'Ask @mama tun');
+      await t.pump();
+      expect(find.bySemanticsLabel(RegExp("^Mama Tunde's Market, Linked")), findsOneWidget);
+      await t.enterText(_box, 'Send 20k to @ade for groceries');
+      await t.pump();
+      expect(picker, findsNothing);
+      // Typed in the picker's own search box, it stays, and says so.
+      await t.enterText(_box, 'Send @');
+      await t.pump();
+      await t.enterText(find.descendant(of: picker, matching: find.byType(EditableText)), 'zz top');
+      await t.pump();
+      expect(picker, findsOneWidget);
     });
 
     testWidgets('"#": the price list, above the box', (t) async {

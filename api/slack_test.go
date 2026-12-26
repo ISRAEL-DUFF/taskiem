@@ -32,6 +32,8 @@ type slackFake struct {
 	mu    sync.Mutex
 	users map[string]string // email -> user id
 	posts []map[string]any
+	// updates are the messages changed in place (chat.update).
+	updates []map[string]any
 	// install is oauth.v2.access's answer to the code "good-code"
 	// (slack_install_test.go); revoked the tokens given back; people the
 	// users users.info knows (real_name, email).
@@ -95,6 +97,14 @@ func newSlackFake(t *testing.T) *slackFake {
 			_ = json.Unmarshal(raw, &m)
 			f.posts = append(f.posts, m)
 			_, _ = w.Write([]byte(`{"ok":true,"channel":"D` + m["channel"].(string)[1:] + `","ts":"1700000000.` + strconv.Itoa(len(f.posts)) + `"}`))
+		case "/conversations.open":
+			form, _ := url.ParseQuery(string(raw))
+			_, _ = w.Write([]byte(`{"ok":true,"channel":{"id":"D` + strings.TrimPrefix(form.Get("users"), "U") + `"}}`))
+		case "/chat.update":
+			var m map[string]any
+			_ = json.Unmarshal(raw, &m)
+			f.updates = append(f.updates, m)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "channel": m["channel"], "ts": m["ts"], "text": m["text"]})
 		default:
 			_, _ = w.Write([]byte(`{"ok":false,"error":"unknown_method"}`))
 		}
@@ -114,6 +124,13 @@ func (f *slackFake) to(user string) []map[string]any {
 		}
 	}
 	return out
+}
+
+// changed are the messages changed in place.
+func (f *slackFake) changed() []map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]map[string]any(nil), f.updates...)
 }
 
 // buttons are a message's button values.

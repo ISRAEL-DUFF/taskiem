@@ -1,0 +1,91 @@
+{
+  "capability": "settlement_payments",
+  "credentials": {
+    "api_key": "MK_TEST_TASKIEM01",
+    "secret_key": "TSKSECRET0000000000000000000001",
+    "contract_code": "8389328412",
+    "wallet_account_number": "8016472829"
+  },
+  "input": {
+    "settlement_id": "LB8HG1PNZT4ATJGZXQBY"
+  },
+  "exchanges": [
+    "login",
+    {
+      "name": "transactions",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/transactions/find-by-settlement-reference",
+        "query": {
+          "reference": "LB8HG1PNZT4ATJGZXQBY",
+          "page": "0",
+          "size": "100"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "requestSuccessful": true,
+          "responseMessage": "success",
+          "responseCode": "0",
+          "responseBody": {
+            "content": [
+              {
+                "transactionReference": "MNFY|1",
+                "paymentReference": "tsk_1",
+                "amountPaid": "9000.00",
+                "totalPayable": "9000.00",
+                "paidOn": "06/10/2026 09:38:13 AM",
+                "paymentStatus": "PAID",
+                "currency": "NGN",
+                "paymentMethod": "ACCOUNT_TRANSFER",
+                "product": {
+                  "type": "WEB_SDK",
+                  "reference": "r"
+                },
+                "settlementAmount": "8865.00"
+              },
+              {
+                "transactionReference": "MNFY|2",
+                "paymentReference": "MNFY|2",
+                "amountPaid": 25000,
+                "totalPayable": 25000,
+                "paidOn": "06/10/2026 09:38:13 AM",
+                "paymentStatus": "PAID",
+                "currency": "NGN",
+                "paymentMethod": "ACCOUNT_TRANSFER",
+                "product": {
+                  "type": "RESERVED_ACCOUNT",
+                  "reference": "r"
+                }
+              }
+            ],
+            "last": true,
+            "totalPages": 1,
+            "totalElements": 2,
+            "size": 100,
+            "number": 0
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "truncated": false,
+    "payments": [
+      {
+        "reference": "tsk_1",
+        "amount_kobo": 900000,
+        "fee_kobo": 13500,
+        "currency": "NGN",
+        "occurred_at": "2026-10-06T09:38:13+01:00"
+      },
+      {
+        "reference": "MNFY|2",
+        "amount_kobo": 2500000,
+        "currency": "NGN",
+        "occurred_at": "2026-10-06T09:38:13+01:00"
+      }
+    ]
+  }
+}

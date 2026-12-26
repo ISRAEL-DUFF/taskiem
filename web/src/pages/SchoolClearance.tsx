@@ -45,7 +45,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 /** The form that clears a student by hand: a reason, and the last day it counts. */
-function OverrideForm({ student, term, onDone, onCancel }: { student: string; term?: string; onDone: (o: ClearanceOverride) => void; onCancel: () => void }) {
+export function OverrideForm({ student, term, onDone, onCancel }: { student: string; term?: string; onDone: (o: ClearanceOverride) => void; onCancel: () => void }) {
   const [reason, setReason] = useState("");
   const [endsOn, setEndsOn] = useState("");
   const act = useAction();

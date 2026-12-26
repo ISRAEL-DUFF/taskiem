@@ -3,7 +3,10 @@
 // a locked one with what it needs. Choosing one moves this phone's session
 // there (POST /v1/me/switch), asking first for what the business's rules
 // want: a passkey, or a second proof on a new phone (a passkey, a link to
-// the person's email, or their chat PIN). Single sign-on is the web's.
+// the person's email, or their password; never the PIN, which pays and
+// approves only). Single sign-on is the web's.
+
+import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
@@ -17,6 +20,7 @@ import '../kit/mobile.dart';
 import '../theme/look.dart';
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
+import '../voice/voice_sign_out.dart' show switchAsking;
 import 'second_proof.dart';
 
 /// What a lock asks, in a few words under the business's name.
@@ -26,6 +30,11 @@ String lockWords(Object? lock) => switch (lock) {
       'second_proof_required' => 'New device: prove it\'s you to open it',
       _ => '',
     };
+
+/// The businesses a person is shown: never their own money space (a
+/// tenant of kind `personal`, personal-money.md §4), which the server does
+/// not list either.
+List<BusinessEntry> businessesOnly(List<BusinessEntry>? all) => [for (final b in all ?? const <BusinessEntry>[]) if (b.kind != 'personal') b];
 
 /// The line under a business in the switcher.
 String businessLine(BusinessEntry b) {
@@ -64,7 +73,7 @@ class SwitcherSheet extends StatefulWidget {
 }
 
 class _SwitcherSheetState extends State<SwitcherSheet> {
-  late List<BusinessEntry>? _list = widget.businesses ?? widget.auth.me?.businesses;
+  late List<BusinessEntry>? _list = (widget.businesses ?? widget.auth.me?.businesses) == null ? null : businessesOnly(widget.businesses ?? widget.auth.me?.businesses);
   bool _busy = false;
   String? _error;
 
@@ -84,7 +93,7 @@ class _SwitcherSheetState extends State<SwitcherSheet> {
   Future<void> _load() async {
     try {
       final r = await widget.auth.api.listBusinesses();
-      if (mounted) setState(() => _list = r.businesses);
+      if (mounted) setState(() => _list = businessesOnly(r.businesses));
     } on Object {
       // What /v1/me said stands.
     }
@@ -127,15 +136,22 @@ class _SwitcherSheetState extends State<SwitcherSheet> {
     final auth = widget.auth;
     if (b == null) {
       if (auth.personal) return Navigator.of(context).pop();
-      _run(auth.switchToYou);
+      unawaited(() async {
+        if (!await switchAsking(context, auth) || !mounted) return;
+        _run(auth.switchToYou);
+      }());
       return;
     }
     if (b.current == true) return Navigator.of(context).pop();
-    setState(() {
-      _to = b;
-      _need = null;
-    });
-    _run(() => auth.switchTo(b.id));
+    unawaited(() async {
+      // Recordings of this business waiting on the phone: asked first.
+      if (!await switchAsking(context, auth) || !mounted) return;
+      setState(() {
+        _to = b;
+        _need = null;
+      });
+      _run(() => auth.switchTo(b.id));
+    }());
   }
 
   /// A business that opens only with a passkey: signing in with the one

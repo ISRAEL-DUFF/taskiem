@@ -12,6 +12,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import 'session.dart';
 import 'store.dart';
+import 'you_money.dart';
 
 enum AuthState { checking, signedOut, signedIn, outdated }
 
@@ -55,6 +56,15 @@ class Auth extends ChangeNotifier {
   /// Who is signed in, once they are.
   Me? me;
 
+  /// The person's own money (docs/spec/personal-money.md): the same person,
+  /// as the owner of their own wallet; the business's money screens given
+  /// it work on the person's money, at its /v1/me/ addresses
+  /// (lib/app/you_money.dart).
+  late final Auth you = YouMoney(this);
+
+  /// Whether this is the person's own money ([you]), not a business's.
+  bool get isYou => false;
+
   /// auth.tsx can: any of the permissions, "a|b".
   bool can(String perm) => perm.split('|').any((p) => me?.permissions.contains(p) ?? false);
 
@@ -80,6 +90,43 @@ class Auth extends ChangeNotifier {
   }
 
   LocalStore? _local;
+
+  /// Voice recordings kept where the phone has no store (a test, a
+  /// personal session): each with the business it was made in, so a
+  /// switch keeps them for it (docs/spec/voice.md §13). Forgotten on
+  /// signing out, as the stores are.
+  final voiceKept = <KeptVoice>[];
+
+  /// How many voice recordings this business has not sent yet: asked
+  /// before signing out, which loses them.
+  int get voiceUnsent {
+    final tenant = me?.tenantId?.toString();
+    return (local?.voiceCount() ?? 0) + voiceKept.where((v) => v.json['tenant'] == null || v.json['tenant'] == tenant).length;
+  }
+
+  /// Every recording on the phone not sent yet, of every business: signing
+  /// out wipes them all, so all are counted when it asks.
+  Future<int> voiceUnsentAll() async {
+    var others = 0;
+    try {
+      others = await LocalStore.voiceWaitingElsewhere(store.keys, except: local);
+    } on Object {
+      // The others could not be counted: this business's are.
+    }
+    return (local?.voiceCount() ?? 0) + voiceKept.length + others;
+  }
+
+  /// Told just before this session's token goes (another business, signed
+  /// out): what sends for the session stops first, so nothing of one
+  /// business goes with another's token.
+  final _leaving = <void Function()>{};
+  void onLeaving(void Function() f) => _leaving.add(f);
+  void offLeaving(void Function() f) => _leaving.remove(f);
+  void _leave() {
+    for (final f in [..._leaving]) {
+      f();
+    }
+  }
 
   /// Who is signed in, kept on the phone: the store's name, and their
   /// permissions read offline.
@@ -268,11 +315,10 @@ class Auth extends ChangeNotifier {
 
   /// The phone way in (§5.1): a 6-digit code to [phone], by WhatsApp where
   /// the number is on it, else by SMS; [sms] asks for SMS. Answers how it
-  /// went (`whatsapp` or `sms`).
-  Future<String> sendPhoneCode(String phone, {bool sms = false, String? chatCode}) async {
-    final r = await api.phoneStart(body: PhoneStartRequest(phone: phone, via: sms ? 'sms' : null, chatCode: chatCode));
-    return r.sentVia;
-  }
+  /// went (`whatsapp` or `sms`; staging's test mode: `taskiem_chat`, or
+  /// `test` with the code itself).
+  Future<PhoneStartResponse> sendPhoneCode(String phone, {bool sms = false, String? chatCode}) =>
+      api.phoneStart(body: PhoneStartRequest(phone: phone, via: sms ? 'sms' : null, chatCode: chatCode));
 
   /// Checks the code: a number with an account signs in to it (null comes
   /// back); a new number answers the ticket that makes its account.
@@ -374,6 +420,7 @@ class Auth extends ChangeNotifier {
   /// cannot be read just now (offline): You opens, not a business.
   Future<void> _signedIn(String? token, {bool personal = false}) async {
     if (token == null) throw ApiError(500, {'error': 'Signed in, but no session came back. Try again.'});
+    _leave();
     transport.token = token;
     await store.keep(token);
     _keptPersonal = personal;
@@ -399,6 +446,8 @@ class Auth extends ChangeNotifier {
 
   Future<void> _forget() async {
     offerPin = false;
+    _leave();
+    voiceKept.clear();
     transport.token = null;
     me = null;
     _keptPersonal = false;

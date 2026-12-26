@@ -3,6 +3,7 @@ package invoicing_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,7 +68,7 @@ func TestDebtorBook(t *testing.T) {
 	// The owner's terms date the next line; no address is not a failure.
 	w.in(func(tx pgx.Tx) error {
 		days := 14
-		return invoicing.SetCreditTerms(ctx, tx, tenant, &days, "user:owner")
+		return invoicing.SetCreditTerms(ctx, tx, tenant, &days, "", "user:owner")
 	})
 	second := record("chat:2", ada, 300000, "")
 	lagos, _ := time.LoadLocation("Africa/Lagos")
@@ -127,7 +128,7 @@ func TestDebtorBook(t *testing.T) {
 	// recorded; no fixed time takes the dates away.
 	w.in(func(tx pgx.Tx) error {
 		days := 7
-		if err := invoicing.SetCreditTerms(ctx, tx, tenant, &days, "user:owner"); err != nil {
+		if err := invoicing.SetCreditTerms(ctx, tx, tenant, &days, "", "user:owner"); err != nil {
 			return err
 		}
 		n, err := invoicing.ApplyCreditTerms(ctx, tx, tenant, "user:owner")
@@ -138,7 +139,7 @@ func TestDebtorBook(t *testing.T) {
 		if want := time.Now().In(lagos).AddDate(0, 0, 7).Format(time.DateOnly); err != nil || x.DueOn != want {
 			t.Errorf("first re-dated: %q %v", x.DueOn, err)
 		}
-		if err := invoicing.SetCreditTerms(ctx, tx, tenant, nil, "user:owner"); err != nil {
+		if err := invoicing.SetCreditTerms(ctx, tx, tenant, nil, "", "user:owner"); err != nil {
 			return err
 		}
 		if _, err := invoicing.ApplyCreditTerms(ctx, tx, tenant, "user:owner"); err != nil {
@@ -149,11 +150,78 @@ func TestDebtorBook(t *testing.T) {
 			t.Errorf("no fixed time: %q %q %v", x.DueOn, x.Status, err)
 		}
 		days = 400
-		if err := invoicing.SetCreditTerms(ctx, tx, tenant, &days, "user:owner"); !errors.Is(err, invoicing.ErrInvalid) {
+		if err := invoicing.SetCreditTerms(ctx, tx, tenant, &days, "", "user:owner"); !errors.Is(err, invoicing.ErrInvalid) {
 			t.Errorf("400 days: %v", err)
 		}
 		return nil
 	})
+
+	// A time of the day: overdue from it, on its own day, and not before;
+	// never in the workflows' day lists until the day after.
+	w.in(func(tx pgx.Tx) error {
+		now := time.Now().In(lagos)
+		if now.Hour() == 23 && now.Minute() > 57 || now.Hour() == 0 && now.Minute() < 2 {
+			t.Skip("too near midnight")
+		}
+		record := func(key string, at time.Time) invoicing.Invoice {
+			x, err := w.inv.RecordCredit(ctx, tx, tenant, key, ada2, invoicing.CreditDraft{AmountKobo: 5000, DueOn: at.Format(time.DateOnly), DueTime: at.Format("15:04")}, "user:owner")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return x
+		}
+		past, soon := record("chat:past", now.Add(-time.Minute)), record("chat:soon", now.Add(time.Minute))
+		if past.Status != "overdue" || past.DueTime != now.Add(-time.Minute).Format("15:04") || soon.Status != "recorded" {
+			t.Errorf("by the time: %q at %q, %q", past.Status, past.DueTime, soon.Status)
+		}
+		owing, _, err := w.inv.Debtors(ctx, tx, tenant)
+		if err != nil {
+			return err
+		}
+		seen := false
+		for _, d := range owing {
+			if d.CustomerID == past.CustomerID() {
+				seen = true
+				if !d.Late || d.DaysLate != 0 || d.DueSoon || d.OldestTime != past.DueTime {
+					t.Errorf("late today: %+v", d)
+				}
+			}
+		}
+		if !seen {
+			t.Error("not among the debtors")
+		}
+		// The terms' time dates new debts; same day, after its time, is the
+		// next day's.
+		days := 0
+		at := now.Add(-time.Minute).Format("15:04")
+		if err := invoicing.SetCreditTerms(ctx, tx, tenant, &days, at, "user:owner"); err != nil {
+			return err
+		}
+		x, err := w.inv.RecordCredit(ctx, tx, tenant, "chat:same", ada2, invoicing.CreditDraft{AmountKobo: 5000}, "user:owner")
+		if want := now.AddDate(0, 0, 1).Format(time.DateOnly); err != nil || x.DueOn != want || x.DueTime != at || x.Status != "recorded" {
+			t.Errorf("same day: %q %q %q %v", x.DueOn, x.DueTime, x.Status, err)
+		}
+		if err := invoicing.SetCreditTerms(ctx, tx, tenant, nil, "17:00", "user:owner"); !errors.Is(err, invoicing.ErrInvalid) {
+			t.Errorf("a time with no days: %v", err)
+		}
+		for _, d := range []invoicing.CreditDraft{{AmountKobo: 1, DueTime: "17:00"}, {AmountKobo: 1, DueOn: "2099-01-01", DueTime: "5pm"}} {
+			if _, err := w.inv.RecordCredit(ctx, tx, tenant, "", ada2, d, "user:owner"); !errors.Is(err, invoicing.ErrInvalid) {
+				t.Errorf("%+v: %v", d, err)
+			}
+		}
+		return nil
+	})
+	for _, x := range func() []invoicing.Listed {
+		l, err := invoicing.Service{Invoices: w.inv}.ListFor(ctx, tenant, "overdue", 0, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}() {
+		if x.DaysOverdue < 1 {
+			t.Errorf("listed the day it is due: %+v", x)
+		}
+	}
 
 	// An ordinary invoice still needs somewhere to send it.
 	w.in(func(tx pgx.Tx) error {
@@ -209,17 +277,23 @@ func TestBookCustomerOfSentInvoice(t *testing.T) {
 		return got
 	}
 	sent := send(invoicing.Customer{Name: "Chidi  Eze", Phone: "+2348035550001"}, 400000, "s1")
-	// A draft is not offered, nor a customer with only an email.
+	// A draft is not offered; a customer with only an email is, as their
+	// email's (docs/spec/app-finishing-touches.md, item 3: the tester's
+	// ispend was not found).
 	w.create(invoicing.Draft{Customer: invoicing.Customer{Name: "Chidinma Draft", Phone: "+2348035550009"}, AmountKobo: 1000})
 	send(invoicing.Customer{Name: "Chidiebere Mail", Email: "chidiebere@example.com"}, 1000, "s2")
 
 	var offered invoicing.BookCustomer
 	w.in(func(tx pgx.Tx) error {
 		got, err := w.inv.FindBookCustomers(ctx, tx, tenant, "chidi")
-		if err != nil || len(got) != 1 {
+		if err != nil || len(got) != 2 {
 			t.Fatalf("find: %+v %v", got, err)
 		}
-		offered = got[0]
+		// The most recently sent first.
+		if mail := got[0]; mail.Name != "Chidiebere Mail" || mail.Email != "chidiebere@example.com" || !strings.HasPrefix(mail.CustomerID, "email:") {
+			t.Errorf("an email's: %+v", mail)
+		}
+		offered = got[1]
 		if offered.Key != "" || offered.Name != "Chidi Eze" || offered.Phone != "+2348035550001" || offered.CustomerID != sent.CustomerID() ||
 			offered.Ref() != invoicing.SentRefPrefix+sent.CustomerID() {
 			t.Errorf("offered: %+v", offered)
@@ -268,9 +342,10 @@ func TestBookCustomerOfSentInvoice(t *testing.T) {
 		if err != nil || len(open) != 2 {
 			t.Errorf("one balance: %d %v", len(open), err)
 		}
-		// Now the book's own: found once, as the record.
+		// Now the book's own: found once, as the record, before the
+		// email's.
 		got, err := w.inv.FindBookCustomers(ctx, tx, tenant, "chidi")
-		if err != nil || len(got) != 1 || got[0].ID != chidi.ID {
+		if err != nil || len(got) != 2 || got[0].ID != chidi.ID || got[1].Name != "Chidiebere Mail" {
 			t.Errorf("found after: %+v %v", got, err)
 		}
 		return nil

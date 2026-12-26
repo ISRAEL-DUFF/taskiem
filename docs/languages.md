@@ -18,7 +18,7 @@ Taskiem can talk to people on [WhatsApp](whatsapp.md), [USSD](ussd.md) and SMS i
 
 ## How it works
 
-**Catalogues.** Everything Taskiem says is a message id in `engine/lang/messages/<language>.json`. English (`en.json`) is the source: each entry has a `context` saying where it is sent. A message is filled with named placeholders such as `{workflow}`, which every translation must keep. A message missing from a catalogue is sent in English and logged once (`language catalogue: message missing`). A test fails the build when an English id is missing from any catalogue, when placeholders differ, or when a catalogue has an id English does not.
+**Catalogues.** Everything Taskiem says is a message id in `engine/lang/messages/<language>.json`. English (`en.json`) is the source: each entry has a `context` saying where it is sent. A message is filled with named placeholders such as `{workflow}`, which every translation must keep. A message missing from a catalogue is sent in English and logged once (`language catalogue: message missing`). A test fails the build when an English id is missing from any catalogue, when placeholders differ, or when a catalogue has an id English does not. It also fails when a translation is still the English words, unless the entry says `"same": true` (the English is right as it stands: a brand, a bare placeholder, a Pidgin word English shares); so a new message cannot ship untranslated (build-plan-gaps H8).
 
 **Words for commands.** `engine/lang/intents/<language>.json` lists, per language:
 
@@ -26,7 +26,8 @@ Taskiem can talk to people on [WhatsApp](whatsapp.md), [USSD](ussd.md) and SMS i
 - *prefixes*: words that start one, followed by what it is about (`abeg run payroll`, `bẹ̀rẹ̀ payroll`);
 - *fillers*: polite words a command may start with (`abeg`, `biko`, `don allah`);
 - *markers*: words typical of the language, used to recognise it;
-- *for_words*: the word for "for" in an invoice or an expense (`fún`, `don`, `maka`), besides English's `for` ([invoices and money](whatsapp.md#invoices-and-money-in-other-languages)).
+- *for_words*: the word for "for" in an invoice or an expense (`fún`, `don`, `maka`), besides English's `for` ([invoices and money](whatsapp.md#invoices-and-money-in-other-languages));
+- *topics*: the words a message about each of the [chat menus'](spec/chat-menus.md) topics tends to have, by the topic's id (`"money": ["owó", "ìnáwó"]`). With no model to read a message nothing recognised, the topic whose words it has, and no other as many, shows its menu: each language's best is scored, the person's language winning a tie (a weak match in it never beats a stronger English one), without accents or tone marks, a word of four letters or fewer whole (with an English ending such as *s*, *ed*, *ing*), a longer one as a word's start, so *owo* in Yoruba is the Money topic and *obi* does not find *obinrin*. A test holds every language to the catalogue's topics, with words for each.
 
 Messages are compared without case, accents or tone marks, so `bẹ́ẹ̀ni` and `beeni` match. English commands always work, whatever the language. Yes, no and cancel come only from these lists.
 
@@ -58,7 +59,7 @@ The default language must be English or a language that is on. Turning a languag
 
 ## Voice notes
 
-A beta. A voice note (or audio message) from a person whose number is linked, in a tenant that turned voice notes on, on a deployment with a transcription provider, is (a voice note recorded in the web app's Taskiem conversation comes with its message instead of being downloaded, and is otherwise the same):
+A beta. A voice note (or audio message) from a person whose number is linked, in a tenant with voice on (Settings › Voice, the one switch for voice: on unless the business turns it off), on a deployment with a transcription provider, is (a voice note recorded in the web app's or the phone's Taskiem conversation, a business's or the person's own on You, comes with its message instead of being downloaded, and is otherwise the same; on WhatsApp and Telegram a linked person's voice note is kept as a voice command instead):
 
 1. looked up and downloaded from Meta (only from Meta's media host, refused above the size cap without downloading when Meta reports the size, checked against Meta's digest);
 2. checked: an audio type, within the size cap, and for Ogg (WhatsApp's voice notes) within the duration cap, read from the stream itself (the largest granule position of any page);
@@ -71,15 +72,15 @@ The audio is held in memory only and wiped after the call. The transcript is per
 
 | Variable | |
 | --- | --- |
-| `TASKIEM_TRANSCRIBE_PROVIDER` | `openai`: the OpenAI-compatible transcription API. Unset: voice notes are off |
+| `TASKIEM_TRANSCRIBE_PROVIDER` | `openai`: the OpenAI-compatible transcription API; `elevenlabs`; `intron` (Sahara, made for African speech). Unset: voice notes are off |
 | `TASKIEM_TRANSCRIBE_API_KEY` | The provider's key, from the deployment's Secret |
-| `TASKIEM_TRANSCRIBE_BASE_URL` | `https://api.openai.com` by default; any https server speaking the same API, such as a self-hosted speech server |
-| `TASKIEM_TRANSCRIBE_MODEL` | `whisper-1` by default |
+| `TASKIEM_TRANSCRIBE_BASE_URL` | The service's own by default. For `openai`, `https://api.openai.com`, or any https server speaking the same API, such as a self-hosted speech server |
+| `TASKIEM_TRANSCRIBE_MODEL` | `openai`: `whisper-1` by default. **OpenAI turns `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` off on 26 February 2027**: with OpenAI itself, set `gpt-transcribe` before then (the server warns in its log). `elevenlabs`: `scribe_v2` by default. `intron`: none to set |
 | `TASKIEM_TRANSCRIBE_MAX_SECONDS` | Longest voice note taken, default 60, at most 300 |
 | `TASKIEM_TRANSCRIBE_MAX_BYTES` | Largest file taken, default 1 MiB, at most 16 MiB |
 | `TASKIEM_TRANSCRIBE_RETENTION` | How long sealed transcripts are kept, default `168h`, between `1h` and `2160h` |
 
-Then turn voice notes on for each tenant with `PUT /v1/languages` and `"voice_notes": true` (409 when no provider is configured).
+Voice notes follow each business's Settings › Voice (`PUT /v1/voice/settings`, `on`), on by default; there is no switch of their own (the old `voice_notes` of `PUT /v1/languages` is taken and ignored, since 23 December 2026). A person's own Taskiem chat on You takes voice notes too (`POST /v1/me/taskiem-chat/files`).
 
 Workflows that hear customers' voice notes and answer by voice use the same transcription service, with their own switch, limits and allowance: see [Speech in workflows](speech.md).
 
@@ -87,13 +88,23 @@ The provider is reached through the egress guard, to the configured host only. B
 
 The client was built from OpenAI's public speech-to-text guide and API reference (developers.openai.com: "Speech to text" and "Create transcription", read 8 October 2026), and the WhatsApp side from Meta's public Cloud API media documentation ("Retrieve media URL", "Download media"), under the [clean-room policy](clean-room-policy.md).
 
+## Checking what voice knows
+
+What voice reads in Yoruba, Hausa and Igbo ([voice §51](spec/voice.md#51-yoruba-hausa-and-igbo-as-built-vt12)) comes from word lists of its own, `engine/understanding/tongues/words/<language>.json`. They are drafts too. To have a native speaker check them, make them a sheet that opens in Excel or Google Sheets:
+
+```sh
+go run ./tools/voicesheet yo > yo.csv   # or ha, ig
+```
+
+It has the sentences voice is tested on, the numbers, every word and what Taskiem takes it to mean, and what Taskiem says back. They answer yes or no and write how people really say it. Ask them to start with the sentences, then the words for who owes whom. When their corrections are in, put their name and the date in the file's `"reviewers"`, set `"reviewed": true` and say so in `"status"`. A test refuses a reviewed list with no reviewer.
+
 ## Reviewing a language
 
 A native speaker of the language, ideally two who check each other, reviews it.
 
 1. Open `engine/lang/messages/<language>.json` beside `en.json`. For each entry, read the English `context` (where it is sent) and the draft. Fix the text. Keep every `{placeholder}` and every `*command*` word exactly as in English: commands are matched in English as well. Keep it short: buttons hold 20 characters, and USSD and SMS texts are folded to ASCII and must fit 160 characters (the tests check both).
 2. Set `"reviewed": true` on each entry you checked.
-3. Do the same for `engine/lang/intents/<language>.json`: the phrases and prefixes people would really type, and fillers and markers that are common in the language but not in English or the other three, the invoice, expense and cash words (`invoice`, `expense`, `cash_in`, `cash_out`) and `for_words`. A word must not mean a different command in English (a test checks).
+3. Do the same for `engine/lang/intents/<language>.json`: the phrases and prefixes people would really type, and fillers and markers that are common in the language but not in English or the other three, the invoice, expense and cash words (`invoice`, `expense`, `cash_in`, `cash_out`), `for_words`, and each topic's words (`topics`). A word must not mean a different command in English (a test checks).
 4. Add yourself to `"reviewers"` with the date (`"Ada Obi, 2026-11-02"`). When every entry is reviewed, set the file's `"reviewed": true` and change `"status"` from DRAFT to a line saying who reviewed it and when. A test refuses entries marked reviewed with no reviewer named.
 5. Run `go test ./engine/lang/` and open a pull request. The tester then uses the language on a test number, including voice notes, and records what failed.
 

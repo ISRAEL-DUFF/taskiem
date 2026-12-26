@@ -3,6 +3,7 @@
 // new one made; the money log's entries, matched to an invoice, and cash
 // or an expense added. Each change is told as a diary line by the server.
 
+import { atClock } from "../lib/due";
 import { useMemo, useRef, useState } from "react";
 import { get, post, postOnce } from "../api";
 import { KitField, Pill, useSheetStep } from "../kit";
@@ -37,6 +38,7 @@ import {
 import { useAuth } from "../auth";
 import { personFill } from "../lib/saved";
 import { SavedFill } from "./SavedFill";
+import { VoiceTextarea } from "../voiceType";
 
 const newKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -114,7 +116,7 @@ export function InvoiceView({
         <div className="tk-bill-hero" data-testid="invoice-hero">
           <span className="tk-kicker">
             {owing(x) ? "To pay" : "Total"}
-            {x.due_on && owing(x) ? ` · due ${dateLabel(x.due_on)}` : ""}
+            {x.due_on && owing(x) ? ` · due ${dateLabel(x.due_on)}${atClock(x.due_time)}` : ""}
           </span>
           <b>{naira(owing(x) ? x.due_kobo : x.total_kobo)}</b>
           <span className="tk-row-sub">{x.customer.name}</span>
@@ -177,8 +179,9 @@ export function InvoiceView({
             label={`Why cancel ${x.number}?`}
             hint="Kept with the invoice. The customer can no longer pay it."
           >
-            <textarea
+            <VoiceTextarea
               rows={2}
+              maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Made by mistake"
@@ -234,7 +237,7 @@ export function InvoiceView({
             <button
               type="button"
               className="tk-cta"
-              disabled={busy || reason.trim() === ""}
+              disabled={busy || reason.trim() === "" || reason.length > 500}
               onClick={() => void cancel()}
             >
               Cancel {x.number}

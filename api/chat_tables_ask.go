@@ -214,7 +214,12 @@ func (s *Server) waAsk(ctx context.Context, c *chat, question string) error {
 // a question the model says the tables cannot answer is not answered
 // here (false).
 func (s *Server) waAskFrom(ctx context.Context, c *chat, question string, fallback bool) (bool, error) {
-	say := func(id string, kv ...string) (bool, error) { return true, c.say(ctx, s, c.t(id, kv...)) }
+	say := func(id string, kv ...string) (bool, error) {
+		if fallback && c.said {
+			return false, nil // said, and not answered here: voice asks what was meant
+		}
+		return true, c.say(ctx, s, c.t(id, kv...))
+	}
 	if !c.p.Can(PermTableRead) {
 		return say("wa.table.denied_read", "org", c.tenant.Name)
 	}

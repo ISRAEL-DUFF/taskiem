@@ -70,15 +70,27 @@ String? contactE164(String saved) {
 }
 
 /// A number to read back: Nigerian numbers grouped as +234 803 123 4567.
+/// A sentence with its phone numbers kept on one line each: the spaces
+/// inside a number made non-breaking ("+234 803 999 0000").
+String keepPhonesWhole(String words) =>
+    words.replaceAllMapped(RegExp(r'\+\d{1,3}(?: \d{2,4})+'), (m) => m[0]!.replaceAll(' ', '\u00A0'));
+
 String showPhone(String e164) {
   final m = RegExp(r'^\+234(\d{3})(\d{3})(\d{4})$').firstMatch(e164);
   return m == null ? e164 : '+234 ${m[1]} ${m[2]} ${m[3]}';
 }
 
-/// Where the code went, in a sentence.
+/// Where the code went, in a sentence. Staging's test mode
+/// (docs/messages.md) puts it in the person's Taskiem chat
+/// (`taskiem_chat`), or answers it (`test`, shown by TestCodeCallout).
 String sentWords(String via, String phone) {
   final to = showPhone(phone);
-  return via == 'sms' ? 'We sent a 6-digit code by SMS to $to.' : 'We sent a 6-digit code to WhatsApp on $to.';
+  return switch (via) {
+    'sms' => 'We sent a 6-digit code by SMS to $to.',
+    'taskiem_chat' => 'We sent your code to your Taskiem chat. Open it on a phone or computer where you’re signed in.',
+    'test' => 'We didn’t text $to: this is a test server.',
+    _ => 'We sent a 6-digit code to WhatsApp on $to.',
+  };
 }
 
 /// Seconds as "0:45", for when a new code can be asked for.

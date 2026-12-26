@@ -104,7 +104,7 @@ func (f *fakeSubscriptions) list() map[string]map[string]any {
 	return out
 }
 
-// Connecting iswallet subscribes the connection to its three triggers
+// Connecting iswallet subscribes the connection to its four triggers (bill payments since the bills work)
 // with no pasting (docs/spec/iswallet-account-numbers.md I7); a signed
 // credit to the registered URL reaches the money log; the connection page
 // shows a failing delivery in iswallet's words; removing the connection
@@ -123,7 +123,7 @@ func TestISWalletConnectionSubscribesItself(t *testing.T) {
 		"credentials": map[string]string{"api_key": "isw_good"}})
 
 	subs := f.list()
-	if len(subs) != 3 {
+	if len(subs) != 4 {
 		t.Fatalf("subscriptions %v", subs)
 	}
 	var creditURL string
@@ -151,7 +151,7 @@ func TestISWalletConnectionSubscribesItself(t *testing.T) {
 		}
 		return nil
 	}
-	if r := summary(); r == nil || r["health"] != "ok" || r["subscriptions"].(float64) != 3 {
+	if r := summary(); r == nil || r["health"] != "ok" || r["subscriptions"].(float64) != 4 {
 		t.Fatalf("connection %v", r)
 	}
 
@@ -223,7 +223,7 @@ func TestISWalletConnectionSubscribesItself(t *testing.T) {
 	// subscriptions.
 	dev := keyFor(t, owner, "dev", "connection.manage")
 	dev.must(403, "DELETE", "/v1/connections/"+conn["id"].(string)+"?force=true", nil)
-	if left := f.list(); len(left) != 3 {
+	if left := f.list(); len(left) != 4 {
 		t.Errorf("a refused delete released the subscriptions: %v", left)
 	}
 

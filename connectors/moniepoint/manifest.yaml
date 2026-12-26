@@ -266,13 +266,39 @@ actions:
         customer_email:        { type: string }
     pii:
       - { field: output.customer_email, category: email }
+  list_settlement_transactions:
+    title: List the payments in a payout
+    description: The payments one settlement is made of (GET /api/v1/transactions/find-by-settlement-reference), every page up to 2,000; truncated beyond.
+    class: read
+    input:
+      type: object
+      required: [settlement_reference]
+      properties: { settlement_reference: { type: string, description: The SETTLEMENT event's settlementReference } }
+    output:
+      type: object
+      properties:
+        transactions:
+          type: array
+          items:
+            type: object
+            properties:
+              payment_reference:     { type: string }
+              transaction_reference: { type: string }
+              product_type:          { type: string }
+              amount_paid:           { type: integer, description: Kobo }
+              settlement_amount:     { type: integer, description: "Kobo, when Monnify gives it" }
+              currency:              { type: string }
+              paid_on:               { type: string, description: "RFC 3339; empty when Monnify's time could not be read" }
+        truncated: { type: boolean }
+    pii:
+      - { field: output.transactions, category: other }
 triggers:
   # Monnify posts transaction, disbursement, refund and settlement events to
   # the URLs set under Developer → Webhook URLs; all can point here.
   event:
     type: webhook
     title: Payments, transfers and account credits
-    where: "Monnify dashboard → Developer → Webhook URLs: paste it as the Transaction Completion and Disbursement URLs"
+    where: "Monnify dashboard → Developer → Webhook URLs: paste it as the Transaction Completion, Disbursement and Settlement URLs"
     verify: { scheme: hmac_sha512, header: monnify-signature, secret_field: secret_key }
     events: [SUCCESSFUL_TRANSACTION, REJECTED_PAYMENT, SUCCESSFUL_DISBURSEMENT, FAILED_DISBURSEMENT, REVERSED_DISBURSEMENT, SUCCESSFUL_REFUND, FAILED_REFUND, SETTLEMENT, MANDATE_UPDATE]
     event_type: =body.eventType
@@ -374,7 +400,26 @@ capabilities:
     requires: [customer.email]
     # One contract per connection: the number pays into the contract's wallet.
     ignores: [customer.phone, account]
+  settlement_payments:
+    # Monnify documents no list of settlements that could be read, so each
+    # is known from its SETTLEMENT event (settlement.paid). A payment into
+    # a customer's reserved account is known by its transaction reference,
+    # as virtual_account.credited has it.
+    action: list_settlement_transactions
+    input: { settlement_reference: "=input.settlement_id" }
+    output:
+      payments: >-
+        =output.transactions.map(t, {'reference': t.product_type == 'RESERVED_ACCOUNT' ? t.transaction_reference : t.payment_reference,
+        'amount_kobo': t.amount_paid,
+        ?'fee_kobo': has(t.settlement_amount) && t.settlement_amount <= t.amount_paid ? optional.of(t.amount_paid - t.settlement_amount) : optional.none(),
+        ?'currency': t.currency != '' ? optional.of(t.currency) : optional.none(),
+        ?'occurred_at': t.paid_on != '' ? optional.of(t.paid_on) : optional.none()})
+      truncated: "=output.?truncated"
 events:
+  settlement.paid:
+    trigger: event
+    when: "=body.eventType == 'SETTLEMENT'"
+    fields: { settlement_id: "=body.eventData.settlementReference", net_kobo: "=int(math.round(double(body.eventData.amount) * 100.0))" }
   payout.settled:
     trigger: event
     when: "=body.eventType == 'SUCCESSFUL_DISBURSEMENT'"

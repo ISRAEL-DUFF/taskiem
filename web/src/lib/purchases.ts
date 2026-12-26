@@ -55,6 +55,9 @@ export interface PurchaseLine {
   stock_item_id?: string;
   uses?: number;
   label_id?: string;
+  /** The label kept's name, from the server (a merged label followed to
+   * the one kept); none when not labelled. */
+  label?: string;
   seller_item_id?: string;
   /** Taskiem's suggestion, not yet confirmed. */
   unconfirmed?: boolean;
@@ -118,6 +121,13 @@ export interface Purchase {
   short?: number[];
   /** When the supplier raised the order's invoice (mirrored). */
   invoiced_at?: string;
+  /** How it is had, as chosen from what the seller offers: pickup (at
+   * pickup_place, its name and address, when the seller has several) or
+   * delivery to its area (zone), whose fee is part of total_kobo. */
+  fulfilment?: "pickup" | "delivery";
+  zone?: string;
+  delivery_kobo?: number;
+  pickup_place?: string;
 }
 
 /** An order's status in a word or two, and its badge. */

@@ -178,7 +178,7 @@ func (s *Invoices) IssueForCustomer(ctx context.Context, tenant, link uuid.UUID,
 		if hour >= MaxPerHour || len(list) >= MaxPerInvoice {
 			return ErrLimit
 		}
-		if rail, err = s.Rails.Resolve(ctx, tenant, oldest.Connection); err != nil {
+		if rail, err = PayRail(ctx, s.Rails, tenant, oldest.Connection, kind); err != nil {
 			return err
 		}
 		if kind == "transfer" && rail.Transfer == nil || kind == "link" && !rail.Link {

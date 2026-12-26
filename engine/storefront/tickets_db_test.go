@@ -229,3 +229,94 @@ func TestClassesInstalmentsAndWaitingList(t *testing.T) {
 		t.Fatalf("its payment link: %v %v", link, err)
 	}
 }
+
+// Several events in one ticket order (shopping plan P6b): claimed
+// together through taskiem_public_claim_lines, all or none; the order is
+// named by both, starts with the first, tells the run each line, and each
+// seat's ticket is for its own line's event, counted as such at the door.
+func TestTicketsForTwoEvents(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	first := time.Now().Add(72 * time.Hour).UTC().Truncate(time.Second)
+	second := first.Add(24 * time.Hour)
+	concert := storefront.Item{ID: "1", Name: "Concert", PriceKobo: kobo(500000), Available: true, Capacity: 3, Starts: &second}
+	play := storefront.Item{ID: "2", Name: "Play", PriceKobo: kobo(300000), Available: true, Capacity: 2, Starts: &first}
+	action := w.countFront("tickets", "tickets", "events", "storefront-tickets", `{"max_per_order": 10}`, concert)
+	raw, _ := json.Marshal(play)
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO storefront_catalogue (storefront_id, table_name, row_id, tenant_id, position, item) VALUES ($1, 'events', '2', $2, 1, $3)`,
+		w.sf.ID, w.env.Tenant, raw); err != nil {
+		t.Fatal(err)
+	}
+	pool := w.env.DB.PublicPool(t, 1)
+	send := func(concerts, plays int) (string, error) {
+		t.Helper()
+		ref := storefront.NewReference("ada-kitchen")
+		key, hash := storefront.NewStatusKey()
+		w.keys[ref] = key
+		h := storefront.Hired{ItemID: "1", Item: "Concert", Qty: concerts, From: first,
+			Lines: []storefront.HiredLine{{ItemID: "1", Item: "Concert", Qty: concerts}, {ItemID: "2", Item: "Play", Qty: plays}}}
+		sub := storefront.Submission{Kind: "tickets", Customer: storefront.Customer{Name: "Bola", Phone: "+2348031234567"}, Hire: &h,
+			Basket: []storefront.Line{{ID: "1", Name: "Concert", Quantity: concerts, PriceKobo: 500000, LineKobo: 500000 * int64(concerts), Starts: &second},
+				{ID: "2", Name: "Play", Quantity: plays, PriceKobo: 300000, LineKobo: 300000 * int64(plays), Starts: &first}},
+			TotalKobo: 500000*int64(concerts) + 300000*int64(plays), Payment: "at_order", Channel: "direct", Submitted: time.Now(), StatusKey: key}
+		ct, err := storefront.SealSubmission(w.key, w.sf.ID, ref, sub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		idem := make([]byte, 32)
+		copy(idem, ref)
+		if _, err := pool.Exec(ctx, `SELECT taskiem_public_claim_lines($1, $2, $3, $4, $5, $6, $7, $8, $9)`, action, ref, idem, hash, ct,
+			[]string{"1", "2"}, []int{concerts, plays}, first, time.Time{}); err != nil {
+			return "", err
+		}
+		return ref, w.orders.Drain(ctx)
+	}
+	ref, err := send(1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := w.order(ref)
+	if o.Status != "awaiting_payment" || o.ServiceName != "Concert, Play" || o.ServiceID != "1" || o.StartsAt == nil || !o.StartsAt.Equal(first) || o.TotalKobo != 1100000 {
+		t.Fatalf("recorded: %+v", o)
+	}
+	// The play is sold out: an order wanting one more of it is refused
+	// whole, its concert ticket not taken.
+	if _, err := send(1, 1); err == nil {
+		t.Fatal("a sold-out line went through")
+	}
+	var claimed int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT COALESCE(sum(qty), 0) FROM storefront_claims WHERE item_id = '1'`).Scan(&claimed); err != nil || claimed != 1 {
+		t.Fatalf("the refused order took a concert ticket: %d %v", claimed, err)
+	}
+
+	w.pay.pay(storefront.PaymentKey(o.ID))
+	if err := w.orders.CheckPayments(ctx); err != nil {
+		t.Fatal(err)
+	}
+	list, _, err := w.orders.IssueTickets(ctx, w.env.Tenant, ref)
+	if err != nil || len(list) != 3 || list[0].Event != "Concert" || !list[0].Starts.Equal(second) || list[1].Event != "Play" || list[2].Event != "Play" || !list[2].Starts.Equal(first) {
+		t.Fatalf("issued: %+v %v", list, err)
+	}
+	if tk, _, err := w.orders.CheckIn(ctx, w.env.Tenant, ref+"-3", "user:ada"); err != nil || tk.Event != "Play" {
+		t.Fatalf("checked in: %+v %v", tk, err)
+	}
+	var left []storefront.EventCount
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		left, err = storefront.TicketsLeft(ctx, tx, w.env.Tenant, "tickets")
+		return err
+	})
+	byName := map[string]storefront.EventCount{}
+	for _, e := range left {
+		byName[e.Event] = e
+	}
+	if byName["Play"].Taken != 2 || byName["Play"].CheckedIn != 1 || byName["Concert"].Taken != 1 || byName["Concert"].CheckedIn != 0 {
+		t.Fatalf("left: %+v", left)
+	}
+	// The run is told each line.
+	var summary string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT payload->'trigger'->'body'->>'summary' FROM run_events WHERE run_id = $1 AND type = 'RunStarted'`, *w.order(ref).RunID).Scan(&summary); err != nil ||
+		summary != "1 × Concert, 2 × Play, "+storefront.When(first) {
+		t.Fatalf("the run's summary: %q %v", summary, err)
+	}
+}

@@ -203,9 +203,16 @@ test("a business with no payments account receives money with Taskiem and withdr
   await expect(wd.getByRole("button", { name: "Withdraw" })).toBeDisabled();
   await wd.getByLabel("Amount to withdraw (₦)").fill("15000");
   await wd.getByRole("button", { name: "Withdraw" }).click();
-  await expect(wd.getByTestId("withdraw-started")).toContainText(
-    "Nothing is paid until it is approved",
-  );
+  // A person confirms a withdrawal (the PIN on the phone, a passkey or an
+  // authenticator code here): someone with none is told to add one, and
+  // nothing is asked for. Once confirmed it waits for approval (the API's
+  // tests: receive_money_test.go).
+  const confirm = page.getByRole("dialog", { name: "Confirm: withdraw" });
+  await expect(confirm).toContainText("withdrawing needs one");
+  await expect(confirm.getByRole("link", { name: "Go to Account" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  await expect(wd.getByTestId("withdraw-started")).toHaveCount(0);
 
   // Sending money to the bank automatically: weekly, no approval, only to
   // the saved account; then off again.
@@ -421,4 +428,29 @@ test("an owner makes a Car kind from its starter and saves the van as one", asyn
   await expect(page.getByText("1 saved thing is of this kind")).toBeVisible();
   await axeBoth(page, "/settings/saved (a made-up kind)");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+// When this Taskiem has no iswallet key of its own, receiving money with
+// Taskiem is not offered: every place that offers it points to a payments
+// account the business already has (Connections) instead of a dead end.
+// The server's answer is faked here; the e2e server always has a test key.
+test("without Taskiem's wallet, Get started and Payments point to Connections", async ({ page }) => {
+  await signUp(page);
+  await page.route("**/v1/settings/receive-money", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { available: false, plan: true, on: false, default_owner_type: "client_end_business" } })
+      : route.continue(),
+  );
+
+  await page.goto("/start");
+  const offer = page.getByTestId("receive-offer");
+  await expect(offer).toContainText("Connect a payments account");
+  await expect(offer.getByRole("link", { name: "Turn it on" })).toHaveCount(0);
+  await expect(offer.getByTestId("receive-offer-connect")).toHaveAttribute("href", "/connections");
+
+  await page.goto("/settings/payments");
+  const blocked = page.getByTestId("receive-money-blocked");
+  await expect(blocked).toContainText("not available on this Taskiem yet");
+  await expect(blocked.getByTestId("receive-money-connect")).toHaveAttribute("href", "/connections");
+  await axeBoth(page, "/settings/payments (not available)");
 });

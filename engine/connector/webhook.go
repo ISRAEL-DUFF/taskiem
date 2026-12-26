@@ -82,7 +82,7 @@ type TriggerSpec struct {
 	Example *TriggerExample `json:"example,omitempty"`
 	// Conversation, on a chat channel's trigger, says how to read an event
 	// as a customer's message, for a workflow's customer guard (decision
-	// 0074 V6; rule 23).
+	// 0078 V6; rule 23).
 	Conversation *ConversationSpec `json:"conversation,omitempty"`
 }
 

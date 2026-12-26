@@ -24,6 +24,8 @@ import 'groups.dart' show pickAction;
 import 'my_chat.dart' show sayFailure;
 import 'saved_accounts.dart' show SavedApi, cleanSavedName, savedNameProblem;
 import 'tags.dart' show TagSuggestion;
+import 'saved_runs.dart' show SavedRunsSection;
+import 'saved_smart.dart' show saveOrGroup;
 
 /// A saved file as lists name it: its upload's id, name, type and size.
 typedef SavedFileMeta = ({String id, String name, String type, int size});
@@ -139,7 +141,7 @@ class _SavedFileSheetState extends State<SavedFileSheet> {
       final details = <String, String?>{'note': _note.text.trim(), if (file != null && (x == null || file.id != _had?.id)) 'file': file.id};
       final body = SavedObjectIn(name: cleanSavedName(_name.text), title: _title.text.trim(), kind: x == null ? 'file' : null, details: details);
       if (x == null) {
-        await widget.api.add(body);
+        await saveOrGroup(context, widget.api, body);
       } else {
         await widget.api.change(x.id, body);
       }
@@ -183,6 +185,7 @@ class _SavedFileSheetState extends State<SavedFileSheet> {
             TkKitField(label: 'Note', hint: 'Optional, for your own reference', child: TkTextBox(controller: _note, max: 200)),
           ],
         ),
+        if (_x != null && !widget.api.mine) SavedRunsSection(auth: widget.api.auth, id: _x.id),
         if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
       ],
     );

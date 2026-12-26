@@ -29,6 +29,9 @@ Future<bool> Function(Uri url) openOutside = (url) async {
   }
 };
 
+/// The way to [address] in the phone's maps.
+Uri directionsTo(String address) => Uri.https('www.google.com', '/maps/dir/', {'api': '1', 'destination': address});
+
 /// Rings [phone] from the phone's dialler (`tel:`); false when nothing
 /// could. A test stands in for it.
 Future<bool> Function(String phone) callPhone = (phone) async {

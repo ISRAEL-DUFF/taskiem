@@ -377,7 +377,7 @@ func AnswerTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, answer string, by Ac
 // OtherOffError is a document that cannot cross a link because the other
 // business has turned off the part of Taskiem it belongs to
 // (docs/spec/business-areas.md): an invoice needs Money on the other side, a
-// purchase order Orders, a price list Stock, a message Linked businesses.
+// purchase order Orders, a price list or a message Linked businesses.
 type OtherOffError struct{ Area areas.Area }
 
 func (e *OtherOffError) Error() string {
@@ -393,7 +393,9 @@ func (e *OtherOffError) Error() string {
 func actionArea(action string) (areas.Area, bool) {
 	switch {
 	case action == "link.prices":
-		return areas.Stock, true
+		// A supplier's prices are what the other side buys from: Linked
+		// businesses', not its stock's (it may keep no stock here).
+		return areas.Links, true
 	case strings.HasPrefix(action, "link.order"):
 		return areas.Orders, true
 	case strings.HasPrefix(action, "link.delivery"):

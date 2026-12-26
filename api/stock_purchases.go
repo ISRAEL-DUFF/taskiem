@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/stock"
 )
@@ -109,6 +111,10 @@ func (s *Server) listSuppliers(w http.ResponseWriter, r *http.Request) {
 		s.purchaseFail(w, r, err)
 		return
 	}
+	if linkedBuyingOnly(r.Context()) {
+		// Stock off: the linked suppliers alone (areas.go).
+		out.Suppliers = slices.DeleteFunc(out.Suppliers, func(x stock.Supplier) bool { return x.LinkID == nil })
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -128,6 +134,11 @@ func (s *Server) addSupplier(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if in.LinkID == nil && linkedBuyingOnly(r.Context()) {
+		// Stock off: a supplier from a link only (areas.go).
+		writeAreaOff(w, areas.Stock)
 		return
 	}
 	p := principalFrom(r.Context())
@@ -320,13 +331,28 @@ func (s *Server) listPurchases(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	var list []stock.Purchase
+	linkedSuppliers := map[uuid.UUID]bool{}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		list, err = stock.PurchasesTx(r.Context(), tx, p.TenantID, f)
+		if list, err = stock.PurchasesTx(r.Context(), tx, p.TenantID, f); err != nil || !linkedBuyingOnly(r.Context()) {
+			return err
+		}
+		rows, err := tx.Query(r.Context(), `SELECT id FROM suppliers WHERE tenant_id = $1 AND link_id IS NOT NULL`, p.TenantID)
+		if err != nil {
+			return err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		for _, id := range ids {
+			linkedSuppliers[id] = true
+		}
 		return err
 	}); err != nil {
 		s.purchaseFail(w, r, err)
 		return
+	}
+	if linkedBuyingOnly(r.Context()) {
+		// Stock off: the orders to linked suppliers alone (areas.go).
+		list = slices.DeleteFunc(list, func(x stock.Purchase) bool { return x.LinkID == nil && !linkedSuppliers[x.SupplierID] })
 	}
 	if list == nil {
 		list = []stock.Purchase{}
@@ -402,6 +428,20 @@ func (s *Server) draftPurchase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	if linkedBuyingOnly(r.Context()) {
+		// Stock off: an order to a linked supplier only (areas.go).
+		var linked bool
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			return tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM suppliers WHERE tenant_id = $1 AND id = $2 AND link_id IS NOT NULL)`, p.TenantID, in.SupplierID).Scan(&linked)
+		}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if !linked {
+			writeAreaOff(w, areas.Stock)
+			return
+		}
+	}
 	byID := map[string]stock.Item{}
 	for _, l := range in.Lines {
 		if l.ItemID != "" {

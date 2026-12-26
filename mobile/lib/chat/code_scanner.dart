@@ -277,14 +277,23 @@ class _CodeScanScreenState extends State<CodeScanScreen> {
           borderRadius: BorderRadius.circular(20),
           child: AspectRatio(
             aspectRatio: widget.many ? 4 / 3 : 1,
-            child: Semantics(label: 'The camera, reading codes', child: camera(context, _formats, _seen)),
+            // White corners over the camera show where the code goes (the
+            // review, 22 December 2026).
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Semantics(label: 'The camera, reading codes', child: camera(context, _formats, _seen)),
+                IgnorePointer(child: ExcludeSemantics(child: CustomPaint(painter: _ScanCorners(t.toastText)))),
+              ],
+            ),
           ),
         ),
         Text(
           [
-            if (widget.why != null && widget.why!.isNotEmpty) 'Why: ${widget.why}${RegExp(r'[.!?]$').hasMatch(widget.why!) ? '' : '.'}',
             widget.many ? 'Point the camera at each code in turn. A code is counted each time you scan it.' : 'Point the camera at the code.',
-          ].join('\n'),
+            // What it is for, said plainly, never "Why: …".
+            if (widget.why != null && widget.why!.isNotEmpty) '${widget.why![0].toUpperCase()}${widget.why!.substring(1)}${RegExp(r'[.!?]$').hasMatch(widget.why!) ? '' : '.'}',
+          ].join(' '),
           textAlign: TextAlign.center,
           style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
         ),
@@ -318,9 +327,9 @@ class _CodeScanScreenState extends State<CodeScanScreen> {
                 hint: 'The numbers under the barcode, or the words of the code.',
                 child: Row(
                   children: [
-                    Expanded(child: TkTextBox(controller: _typed, size: 15, height: 46, max: 2000)),
+                    Expanded(child: TkTextBox(controller: _typed, size: 15, height: 46, max: 2000, voice: false)),
                     const SizedBox(width: 8),
-                    TkSmallButton(label: widget.many ? 'Add' : 'Use it', primary: true, semantics: 'Use the code typed', onPressed: _useTyped),
+                    TkTextButton(label: widget.many ? 'Add' : 'Use it', semantics: 'Use the code typed', onTap: _useTyped),
                   ],
                 ),
               ),
@@ -331,4 +340,32 @@ class _CodeScanScreenState extends State<CodeScanScreen> {
       ],
     );
   }
+}
+
+
+/// Four white corners round the middle of the camera, where a code goes.
+class _ScanCorners extends CustomPainter {
+  const _ScanCorners(this.ink);
+
+  /// Light over the camera's dark, in either theme.
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final side = size.shortestSide * 0.56;
+    final r = Rect.fromCenter(center: size.center(Offset.zero), width: size.width < size.height ? side : side * 1.25, height: side * 0.8);
+    const arm = 26.0;
+    final p = Paint()
+      ..color = ink
+      ..strokeWidth = 3
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    for (final (o, dx, dy) in [(r.topLeft, 1.0, 1.0), (r.topRight, -1.0, 1.0), (r.bottomLeft, 1.0, -1.0), (r.bottomRight, -1.0, -1.0)]) {
+      canvas.drawLine(o, o + Offset(arm * dx, 0), p);
+      canvas.drawLine(o, o + Offset(0, arm * dy), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ScanCorners old) => old.ink != ink;
 }

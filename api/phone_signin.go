@@ -89,8 +89,9 @@ func phoneCodeSegments() int { return sender.Segments(phoneCodeText("000000")) }
 // issuePhoneCode issues and sends one code, answering the request itself
 // when it cannot: 429 for the hour's limit or a locked number, 503 when no
 // way of sending is set up, 502 when sending failed. It reports how the
-// code went, "" when it answered.
-func (s *Server) issuePhoneCode(w http.ResponseWriter, r *http.Request, number, purpose string, user *uuid.UUID, via string) string {
+// code went, not ok() when it answered. In staging's test mode the code
+// goes to the Taskiem chat or back in the answer (phone_codes_to_chat.go).
+func (s *Server) issuePhoneCode(w http.ResponseWriter, r *http.Request, number, purpose string, user *uuid.UUID, via string) phoneSent {
 	return s.issuePhoneCodeFor(w, r, number, purpose, user, via, uuid.Nil)
 }
 
@@ -99,18 +100,19 @@ func (s *Server) issuePhoneCode(w http.ResponseWriter, r *http.Request, number, 
 // (phone_codes.came_from, sent_via), so that a new account made with it
 // charges the business when it starts a chat with it (§15). A sign-in code
 // asked for with no link records none.
-func (s *Server) issuePhoneCodeFor(w http.ResponseWriter, r *http.Request, number, purpose string, user *uuid.UUID, via string, business uuid.UUID) string {
+func (s *Server) issuePhoneCodeFor(w http.ResponseWriter, r *http.Request, number, purpose string, user *uuid.UUID, via string, business uuid.UUID) phoneSent {
 	ctx := r.Context()
-	if via == "sms" && s.CodeSMS == nil {
+	if via == "sms" && s.CodeSMS == nil && !s.PhoneCodesToChat {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": errSMSUnavailable.Error(), "sms_unavailable": true})
-		return ""
+		return phoneSent{}
 	}
-	if s.WhatsApp == nil && s.CodeSMS == nil {
+	if !s.canSendPhoneCodes() {
 		writeErr(w, http.StatusServiceUnavailable, "this server cannot send codes to phones")
-		return ""
+		return phoneSent{}
 	}
 	planned := "whatsapp"
-	if via == "sms" || s.WhatsApp == nil {
+	if via == "sms" || s.WhatsApp == nil || s.PhoneCodesToChat {
+		// The test mode stands in for the SMS (phone_codes_to_chat.go).
 		planned = "sms"
 	}
 	code := otpCode()
@@ -118,30 +120,40 @@ func (s *Server) issuePhoneCodeFor(w http.ResponseWriter, r *http.Request, numbe
 	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_phone_code_issue($1, $2, $3, $4, $5, $6::interval, $7)`,
 		number, purpose, user, code, planned, phoneCodeTTL.String(), phoneCodeMaxSends).Scan(&outcome); err != nil {
 		s.fail(w, r, err)
-		return ""
+		return phoneSent{}
 	}
 	switch outcome {
 	case "too_many":
 		writeErr(w, http.StatusTooManyRequests, "We have sent this number several codes. Wait an hour, then ask again.")
-		return ""
+		return phoneSent{}
 	case "locked":
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "Too many wrong codes: this number is locked for an hour.", "locked": true})
-		return ""
+		return phoneSent{}
 	case "busy":
 		// Another person's change code for this number is pending: it is
 		// theirs, and not replaced.
 		writeErr(w, http.StatusTooManyRequests, "A code was sent to this number a moment ago. Try again in 10 minutes.")
-		return ""
+		return phoneSent{}
 	}
-	sent, err := s.sendPhoneCode(ctx, number, via, code)
+	var sent phoneSent
+	var err error
+	if s.PhoneCodesToChat {
+		sent, err = s.phoneCodeToChat(ctx, number, purpose, user, code)
+		if err != nil {
+			s.fail(w, r, err)
+			return phoneSent{}
+		}
+	} else {
+		sent.Via, err = s.sendPhoneCode(ctx, number, via, code)
+	}
 	if errors.Is(err, errSMSUnavailable) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "sms_unavailable": true})
-		return ""
+		return phoneSent{}
 	}
 	if err != nil {
 		s.Logger.Warn("phone code not sent", "err", err, "number", whatsapp.MaskNumber(number))
 		writeErr(w, http.StatusBadGateway, "The code could not be sent just now. Try again in a moment, or ask for it by SMS.")
-		return ""
+		return phoneSent{}
 	}
 	if purpose == "sign_in" {
 		var came *uuid.UUID
@@ -149,7 +161,7 @@ func (s *Server) issuePhoneCodeFor(w http.ResponseWriter, r *http.Request, numbe
 			came = &business
 		}
 		var ok bool
-		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_phone_code_source($1, $2, $3, $4)`, number, purpose, came, sent).Scan(&ok); err != nil {
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_phone_code_source($1, $2, $3, $4)`, number, purpose, came, sent.Via).Scan(&ok); err != nil {
 			s.Logger.Warn("phone code: where it came from was not kept", "err", err)
 		}
 	}
@@ -204,10 +216,12 @@ func (s *Server) phoneStart(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sent := s.issuePhoneCodeFor(w, r, number, "sign_in", nil, req.Via, business)
-	if sent == "" {
+	if !sent.ok() {
 		return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"sent_via": sent, "expires_in": int(phoneCodeTTL.Seconds())})
+	out := map[string]any{"expires_in": int(phoneCodeTTL.Seconds())}
+	sent.put(out, "")
+	writeJSON(w, http.StatusAccepted, out)
 }
 
 // checkPhoneCode checks a code, answering 401 or 429 itself when it is not
@@ -500,16 +514,17 @@ func (s *Server) phoneChangeStart(w http.ResponseWriter, r *http.Request) {
 	// code is entered, so no one learns whose a number is by asking.
 	user := p.UserID
 	sent := s.issuePhoneCode(w, r, number, "change_new", &user, req.Via)
-	if sent == "" {
+	if !sent.ok() {
 		return
 	}
-	out := map[string]any{"sent_via": sent, "expires_in": int(phoneCodeTTL.Seconds()), "needs_old_code": needsOld}
+	out := map[string]any{"expires_in": int(phoneCodeTTL.Seconds()), "needs_old_code": needsOld}
+	sent.put(out, "")
 	if req.ConfirmOld && old != "" {
 		oldSent := s.issuePhoneCode(w, r, old, "change_old", &user, req.Via)
-		if oldSent == "" {
+		if !oldSent.ok() {
 			return
 		}
-		out["old_sent_via"] = oldSent
+		oldSent.put(out, "old_")
 	}
 	writeJSON(w, http.StatusAccepted, out)
 }

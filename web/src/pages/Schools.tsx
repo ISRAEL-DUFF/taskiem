@@ -54,6 +54,7 @@ import {
   type SchoolTerm,
   type StudentForm,
   type TermForm,
+  endsSessionWords,
 } from "../lib/schools";
 
 // The Schools area (decision 0046, B2; docs/schools.md): students, their
@@ -91,6 +92,7 @@ export function SchoolTabs() {
       <NavLink to="/schools/receipts">Receipts</NavLink>
       <NavLink to="/schools/debtors">Debtors</NavLink>
       <NavLink to="/schools/clearance">Clearance</NavLink>
+      <NavLink to="/schools/results">Results</NavLink>
       {me?.roles.includes("owner") && <NavLink to="/settings/schools">Settings</NavLink>}
       <AreaPageTabs areas={["schools"]} />
     </nav>
@@ -98,7 +100,7 @@ export function SchoolTabs() {
 }
 
 /** What a Schools page shows while the area is off. */
-function AreaOff({ title }: { title: string }) {
+export function AreaOff({ title }: { title: string }) {
   const { me } = useAuth();
   return (
     <>
@@ -824,6 +826,7 @@ function SessionBlock({ session, manage, onChange, onStarted }: { session: Schoo
               sub={
                 <span className="sub">
                   {dateLabel(t.starts_on)} to {dateLabel(t.ends_on)} · fees due {dateLabel(t.fees_due_on)} · {t.enrolled === 1 ? "1 enrolled" : `${t.enrolled} enrolled`}
+                  {t.last_of_session && <span data-testid="term-ends-session"> · {endsSessionWords(t).line}</span>}
                 </span>
               }
             >
@@ -834,6 +837,24 @@ function SessionBlock({ session, manage, onChange, onStarted }: { session: Schoo
                 <Link className="button" to={`/schools/terms/${t.id}/invoices`} aria-label={`Invoices for ${t.name} ${session.label}`}>
                   Invoices
                 </Link>
+              )}
+              {manage && (
+                <button
+                  type="button"
+                  disabled={act.busy}
+                  data-testid="term-ends-toggle"
+                  onClick={() =>
+                    void act.run(async () => {
+                      await plainly(
+                        put(`/v1/schools/terms/${t.id}`, { name: t.name, starts_on: t.starts_on, ends_on: t.ends_on, fees_due_on: t.fees_due_on, ends_session: !t.last_of_session }),
+                      );
+                      setSaid(t.last_of_session ? `${t.name} no longer ends ${session.label}.` : `${t.name} now ends ${session.label}: its results show the session's.`);
+                      onChange();
+                    }, false)
+                  }
+                >
+                  {endsSessionWords(t).button}
+                </button>
               )}
               {manage &&
                 t.state === "planned" &&

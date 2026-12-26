@@ -12,6 +12,8 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/receipts"
+	"github.com/israel-duff/taskiem/engine/secrets"
 )
 
 // Payments counted towards orders (spec invoices-and-money-log 8.1 to 8.3;
@@ -52,6 +54,9 @@ type Counted struct {
 	PaymentID uuid.UUID
 	// Became is true when this payment moved the order to paid.
 	Became bool
+	// Committed is true when this payment reached the order's commitment
+	// (ecommerce §9.3): the order goes ahead, still to be paid at the door.
+	Committed bool
 	// Step is true when this payment completed a later step (a balance, an
 	// instalment) on an order paid before (fronts F5): its run is told,
 	// with the step's number in the signal's key.
@@ -162,8 +167,68 @@ func (o *Orders) CountPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		return c, o.open(ctx, tx, tenant, &c.Order)
 	}
 	c.PaymentID = k.ID
-	c.Order, err = o.GetOrder(ctx, tx, tenant, c.Order.Reference)
-	return c, err
+	if c.Order, err = o.GetOrder(ctx, tx, tenant, c.Order.Reference); err != nil {
+		return c, err
+	}
+	return c, o.issueReceipt(ctx, tx, tenant, c, p)
+}
+
+// issueReceipt is the receipt of a payment counted towards an order
+// (engine/receipts): one per part, or, for an order its own payment check
+// found paid with no money log entry, one for the order. Paid in full, an
+// account number still open for it is closed.
+func (o *Orders) issueReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c Counted, p PaymentIn) error {
+	if o.Vault == nil {
+		return nil
+	}
+	key := ""
+	var part *uuid.UUID
+	switch {
+	case c.PaymentID != uuid.Nil:
+		id := c.PaymentID
+		key, part = receipts.OrderPartKey(id), &id
+	case c.Became && p.EntryID == nil:
+		key = receipts.OrderPaidKey(c.Order.ID)
+	default:
+		return nil
+	}
+	method, detail, when, err := receipts.EntryMethod(ctx, tx, tenant, p.EntryID, "", p.By)
+	if err != nil {
+		return err
+	}
+	if p.Account != nil {
+		method = receipts.Transfer
+		var bank *string
+		if err := tx.QueryRow(ctx, `SELECT bank_name FROM customer_invoice_accounts WHERE tenant_id = $1 AND id = $2`, tenant, *p.Account).Scan(&bank); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if bank != nil && *bank != "" {
+			detail = *bank
+		}
+	}
+	at := time.Now()
+	if when != nil {
+		at = *when
+	}
+	order := c.Order.ID
+	if _, _, err := receipts.Issue(ctx, tx, o.Vault, tenant, receipts.In{Order: &order, Key: key, Part: part, AmountKobo: p.AmountKobo,
+		TotalKobo: c.Order.DueKobo(), LeftKobo: c.Order.BalanceKobo(), Method: method, Detail: detail, PaidAt: at, By: p.By, Subject: c.Order.subject}); err != nil {
+		return err
+	}
+	if c.Order.BalanceKobo() > 0 {
+		return nil
+	}
+	by := "paid"
+	if method == receipts.Wallet {
+		by = "wallet"
+	}
+	account := uuid.Nil // the number that paid it is paid, not closed
+	if p.Account != nil {
+		account = *p.Account
+	}
+	_, err = tx.Exec(ctx, `UPDATE customer_invoice_accounts SET closed_at = now(), closed_by = $3, updated_at = now()
+		WHERE tenant_id = $1 AND order_id = $2 AND kind = 'transfer' AND status IN ('requested', 'open') AND closed_at IS NULL AND id <> $4`, tenant, order, by, account)
+	return err
 }
 
 // payOrder applies an order's own rules to a payment the entry has room
@@ -206,6 +271,20 @@ func (o *Orders) payOrder(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c *C
 	// is the payer's, to be sent back.
 	if ord.PaidInShares && ord.PaidKobo+p.AmountKobo > ord.Payable() {
 		return nil, fmt.Errorf("%w: %s has %s left to pay", ErrDecision, ord.Reference, FormatNaira(max(ord.Payable()-ord.PaidKobo, 0)))
+	}
+	// A commitment (ecommerce §9.3): reaching it, an order paid at the door
+	// goes ahead still unpaid, and the rest is taken at the door. Paid in
+	// full here instead, it is paid as any order is, below.
+	if ord.Committing() && ord.PaidKobo+p.AmountKobo >= *ord.CommitmentKobo && ord.PaidKobo+p.AmountKobo < ord.Payable() {
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'received', expires_at = NULL, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
+			tenant, ord.ID); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE storefront_claims SET expires_at = NULL WHERE reference = $1`, ord.Reference); err != nil {
+			return nil, err
+		}
+		c.Committed, c.wake, c.start = true, true, true
+		return nil, audit(ctx, tx, tenant, "storefront.order_committed", ord.Reference, map[string]any{"commitment_kobo": *ord.CommitmentKobo, "how": p.How, "by": p.By})
 	}
 	// Less than the deposit or the total: a part, counted; the order waits
 	// for the rest.
@@ -272,7 +351,7 @@ func (o *Orders) Paid(ctx context.Context, tenant uuid.UUID, c Counted) error {
 		}
 		return nil
 	}
-	if !c.Became && !c.Step || !c.wake {
+	if !c.Became && !c.Step && !c.Committed || !c.wake {
 		return nil
 	}
 	if c.start {
@@ -322,6 +401,27 @@ func checkoutChannel(connection string) string {
 		connection = "main"
 	}
 	return "paystack/" + connection
+}
+
+// ErrNoWayToPay is a form paid online (at ordering or after acceptance)
+// whose business cannot take money online: no Paystack connection of its
+// name, and not a Taskiem wallet that receives money.
+var ErrNoWayToPay = fmt.Errorf("%w: customers can't pay online yet: connect Paystack, or set up your Taskiem wallet to receive money (Money), or take payment on delivery", ErrDecision)
+
+// TakesMoneyTx reports whether a form's connection can take a customer's
+// money online now, in the business's scope: its Paystack connection (by
+// name, main when none), or its Taskiem wallet set up to receive money,
+// or another rail's connection, active in prod.
+func TakesMoneyTx(ctx context.Context, tx pgx.Tx, connection string) (bool, error) {
+	c, name, _ := strings.Cut(checkoutChannel(connection), "/")
+	var ok bool
+	var err error
+	if c == "iswallet" && name == secrets.PlatformName {
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM receive_money WHERE environment = 'prod' AND account_number IS NOT NULL AND account_number <> '')`).Scan(&ok)
+	} else {
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE environment = 'prod' AND connector = $1 AND name = $2 AND status = 'active')`, c, name).Scan(&ok)
+	}
+	return ok, err
 }
 
 // paystackConnection is the Paystack connection a form's card payments
@@ -448,10 +548,23 @@ func (o *Orders) UndoPayment(ctx context.Context, tx pgx.Tx, tenant, payment uui
 		return ord, entry, err
 	}
 	if undone {
+		// Its receipt no longer stands; the chats are told.
+		if _, err := receipts.VoidParts(ctx, tx, tenant, []uuid.UUID{payment}, "the payment was undone"); err != nil {
+			return ord, entry, err
+		}
 		if err := audit(ctx, tx, tenant, "storefront.order_payment_undone", ord.Reference, map[string]any{"amount_kobo": part.AmountKobo, "by": by, "reopened": from != nil}); err != nil {
 			return ord, entry, err
 		}
 	}
 	ord, err = o.GetOrder(ctx, tx, tenant, ord.Reference)
+	if err != nil || !undone || ord.BalanceKobo() <= 0 {
+		return ord, entry, err
+	}
+	// Due again: an account number closed as the order was paid takes
+	// money again while it has not expired (invoicing.ReopenAccounts). One
+	// closed because the order was invoiced stays closed.
+	_, err = tx.Exec(ctx, `UPDATE customer_invoice_accounts SET closed_at = NULL, closed_by = NULL, updated_at = now()
+		WHERE tenant_id = $1 AND order_id = $2 AND kind = 'transfer' AND status IN ('requested', 'open') AND closed_at IS NOT NULL
+		  AND closed_by IN ('paid', 'wallet') AND (expires_at IS NULL OR expires_at > now())`, tenant, ord.ID)
 	return ord, entry, err
 }

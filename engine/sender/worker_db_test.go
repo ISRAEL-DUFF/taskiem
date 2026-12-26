@@ -348,3 +348,95 @@ func TestSMSAllowance(t *testing.T) {
 		t.Fatalf("no limit: %v %v", ok, err)
 	}
 }
+
+// Email first, SMS only if the email fails: an SMS standing in for an
+// email is held; it is dropped, costing nothing, when the email goes, and
+// sent at once when the email's attempt fails, retried or not.
+func TestStandInSMS(t *testing.T) {
+	e := setup(t)
+	e.q.Allowance = func(context.Context, uuid.UUID) (int64, error) { return 1, nil }
+	mail := func(key, to string) Message {
+		return Message{Channel: Email, Purpose: PurposeConfirmation, To: to, SenderName: "Ada's Kitchen", Subject: "Pay for AK-1", Text: "Pay here.", Key: key}
+	}
+	standIn := func(key, to, email string) Message {
+		m := sms(key, to)
+		m.FallbackFor = email
+		return m
+	}
+	// The email goes: the SMS is dropped, never sent.
+	if _, err := e.enqueue(t, e.t1, mail("m1", "ada@example.com")); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.enqueue(t, e.t1, standIn("s1", "08031234561", "m1")); err != nil || !ok {
+		t.Fatalf("held: %v %v", ok, err)
+	}
+	if r := e.row(t, e.t1, "s1"); r.status != "held" || !r.sealed {
+		t.Fatalf("before: %+v", r)
+	}
+	e.tick(t)
+	if r := e.row(t, e.t1, "s1"); r.status != "dropped" || r.sealed || r.attempts != 0 {
+		t.Fatalf("after the email went: %+v", r)
+	}
+	if len(e.a.sent)+len(e.b.sent) != 0 || len(e.mail.msgs) != 1 {
+		t.Fatalf("sent %v %v, mails %d", e.a.sent, e.b.sent, len(e.mail.msgs))
+	}
+	// A dropped stand-in costs none of the allowance (1): the next SMS is
+	// within it.
+	// The email's attempt fails (no mail server answering): the SMS is
+	// released and sent in the same sweep's next tick, while the email
+	// waits for its retry.
+	e.mail.err = errors.New("connection refused")
+	if _, err := e.enqueue(t, e.t1, mail("m2", "bola@example.com")); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.enqueue(t, e.t1, standIn("s2", "08031234562", "m2")); err != nil || !ok {
+		t.Fatalf("within the allowance after a dropped stand-in: %v %v", ok, err)
+	}
+	e.tick(t)
+	if r := e.row(t, e.t1, "m2"); r.status != "pending" || r.attempts != 1 {
+		t.Fatalf("the email waits for its retry: %+v", r)
+	}
+	if r := e.row(t, e.t1, "s2"); r.status != "pending" {
+		t.Fatalf("released: %+v", r)
+	}
+	e.tick(t)
+	if r := e.row(t, e.t1, "s2"); r.status != "sent" || len(e.a.sent) != 1 {
+		t.Fatalf("the SMS went: %+v %v", r, e.a.sent)
+	}
+	// An email refused for good: the SMS goes too.
+	e.mail.err = &textproto.Error{Code: 550, Msg: "no such user"}
+	e.q.Allowance = nil
+	if _, err := e.enqueue(t, e.t1, mail("m3", "nobody@example.com")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.enqueue(t, e.t1, standIn("s3", "08031234563", "m3")); err != nil {
+		t.Fatal(err)
+	}
+	e.tick(t)
+	e.tick(t)
+	if m, s := e.row(t, e.t1, "m3"), e.row(t, e.t1, "s3"); m.status != "dead" || s.status != "sent" {
+		t.Fatalf("refused email: %+v, SMS %+v", m, s)
+	}
+	// Standing in for an email already sent: not queued; for one already
+	// failed, or none: queued as any message.
+	e.mail.err = nil
+	if _, err := e.enqueue(t, e.t1, mail("m4", "chi@example.com")); err != nil {
+		t.Fatal(err)
+	}
+	e.tick(t)
+	if ok, err := e.enqueue(t, e.t1, standIn("s4", "08031234564", "m4")); err != nil || ok {
+		t.Fatalf("for a sent email: %v %v", ok, err)
+	}
+	if ok, err := e.enqueue(t, e.t1, standIn("s5", "08031234565", "m3")); err != nil || !ok {
+		t.Fatalf("for a dead email: %v %v", ok, err)
+	}
+	if r := e.row(t, e.t1, "s5"); r.status != "pending" {
+		t.Fatalf("for a dead email: %+v", r)
+	}
+	if ok, err := e.enqueue(t, e.t1, standIn("s6", "08031234566", "none")); err != nil || !ok {
+		t.Fatalf("for no email: %v %v", ok, err)
+	}
+	if r := e.row(t, e.t1, "s6"); r.status != "pending" {
+		t.Fatalf("for no email: %+v", r)
+	}
+}

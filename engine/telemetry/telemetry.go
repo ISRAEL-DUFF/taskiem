@@ -58,7 +58,7 @@ var (
 		Name: "taskiem_chat_stream_polls_total", Help: "Looks the open chat streams made at what changed (about one a second each).",
 	})
 	// FileScanSeconds is how long the malware check of a file a person
-	// sent takes (run files, decision 0074): it is part of every voice
+	// sent takes (run files, decision 0078): it is part of every voice
 	// reply's wait.
 	FileScanSeconds = promauto.NewHistogram(prometheus.HistogramOpts{
 		Name: "taskiem_file_scan_seconds", Help: "Time to scan a file a person sent before a run keeps it.",

@@ -11,6 +11,8 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -92,30 +94,11 @@ func (p *Platform) send(ctx context.Context, addr string, m whatsapp.Message) (s
 	if !ok {
 		return "", errors.New("telegram: not a Telegram address")
 	}
-	var rows [][]InlineButton
-	for _, b := range m.Buttons {
-		if b.ID == "" || len(b.ID) > 1024 {
-			return "", errors.New("telegram: a button's payload must be 1-1024 bytes")
-		}
-		id, err := newCallbackID()
-		if err != nil {
-			return "", err
-		}
-		if _, err := p.Pool.Exec(ctx, `SELECT taskiem_tg_callback_put($1, $2, $3, make_interval(secs => $4))`,
-			id, chat, b.ID, CallbackTTL.Seconds()); err != nil {
-			return "", fmt.Errorf("telegram: storing a button: %w", err)
-		}
-		title := b.Title
-		if title == "" {
-			title = b.ID
-		}
-		rows = append(rows, []InlineButton{{Text: title, Data: "c:" + id}})
-	}
-	if l := m.Link; l != nil {
-		rows = append(rows, []InlineButton{{Text: l.Title, URL: l.URL, WebApp: l.WebApp}})
+	rows, err := p.rows(ctx, chat, m)
+	if err != nil {
+		return "", err
 	}
 	var id int64
-	var err error
 	if m.Image != "" {
 		id, err = p.Client.SendPhoto(ctx, chat, m.Image, m.Text, rows)
 	} else {
@@ -125,6 +108,70 @@ func (p *Platform) send(ctx context.Context, addr string, m whatsapp.Message) (s
 		return "", err
 	}
 	return formatID(id), nil
+}
+
+// rows are m's buttons as an inline keyboard (each stored as a callback
+// usable only from this chat), with its link last.
+func (p *Platform) rows(ctx context.Context, chat int64, m whatsapp.Message) ([][]InlineButton, error) {
+	var rows [][]InlineButton
+	for _, b := range m.Buttons {
+		if b.ID == "" || len(b.ID) > 1024 {
+			return nil, errors.New("telegram: a button's payload must be 1-1024 bytes")
+		}
+		id, err := newCallbackID()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := p.Pool.Exec(ctx, `SELECT taskiem_tg_callback_put($1, $2, $3, make_interval(secs => $4))`,
+			id, chat, b.ID, CallbackTTL.Seconds()); err != nil {
+			return nil, fmt.Errorf("telegram: storing a button: %w", err)
+		}
+		title := b.Title
+		if title == "" {
+			title = b.ID
+		}
+		btn := InlineButton{Text: title, Data: "c:" + id}
+		// Two (or more) to a row where the message asks (the topics menu).
+		if n := len(rows); m.Columns > 1 && n > 0 && len(rows[n-1]) < m.Columns {
+			rows[n-1] = append(rows[n-1], btn)
+			continue
+		}
+		rows = append(rows, []InlineButton{btn})
+	}
+	if l := m.Link; l != nil {
+		rows = append(rows, []InlineButton{{Text: l.Title, URL: l.URL, WebApp: l.WebApp}})
+	}
+	for _, l := range m.MoreLinks {
+		rows = append(rows, []InlineButton{{Text: l.Title, URL: l.URL, WebApp: l.WebApp}})
+	}
+	return rows, nil
+}
+
+// Edit changes a message sent to a tg: address (its id, as Send answered
+// it) to m.Text in place: its words, or a photo's caption when it has none
+// (docs/spec/chat-previews-and-editing.md §3.3). Its buttons are replaced
+// by m's (and its link): none takes them away.
+func (p *Platform) Edit(ctx context.Context, addr, id string, m whatsapp.Message) error {
+	chat, ok := ParseAddress(addr)
+	if !ok {
+		return errors.New("telegram: not a Telegram address")
+	}
+	msg, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || msg <= 0 {
+		return errors.New("telegram: not a Telegram message id")
+	}
+	rows, err := p.rows(ctx, chat, m)
+	if err != nil {
+		return err
+	}
+	if err := p.Client.EditMessageText(ctx, chat, msg, m.Text, rows); err != nil {
+		var ae *APIError
+		if errors.As(err, &ae) && strings.Contains(ae.Description, "no text in the message") {
+			return p.Client.EditMessageCaption(ctx, chat, msg, m.Text, rows)
+		}
+		return err
+	}
+	return nil
 }
 
 var callbackIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{22}$`)

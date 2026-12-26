@@ -53,6 +53,10 @@ func (s *Server) matcher() *matching.Matcher {
 	if m.Suggested == nil {
 		m.Suggested = s.MatchSuggested
 	}
+	// The Taskiem chat's money-in card (chat_money_in_card.go).
+	if m.Considered == nil {
+		m.Considered = s.MoneyInConsidered
+	}
 	// Money that went back voids the receipts of the parts it undoes
 	// (schools_cash.go).
 	return s.schoolMatcher(&m)
@@ -147,6 +151,41 @@ type matchBody struct {
 	Parts      []matching.Part `json:"parts"`
 	CreditRest bool            `json:"credit_rest"`
 	Split      bool            `json:"split"`
+	// Rest is what the rest is, not for an invoice (money_explain.go):
+	// said under the payment's lock with the parts.
+	Rest *explainBody `json:"rest"`
+}
+
+// restOf checks a match's rest: never with credit_rest or split, and
+// always is an owner's (explainAlways). ok is false when answered.
+func restOf(w http.ResponseWriter, r *http.Request, req matchBody) bool {
+	if req.Rest == nil {
+		return true
+	}
+	if req.CreditRest || req.Split {
+		writeErr(w, http.StatusBadRequest, "the rest is either the customer's credit or not for an invoice, not both")
+		return false
+	}
+	return explainAlways(w, r, req.Rest.Always)
+}
+
+// writeRest answers a match with a rest: as a split, with what the rest
+// was said to be, audited (money.explain).
+func (s *Server) writeRest(w http.ResponseWriter, r *http.Request, sp matching.Split, err error) {
+	if s.matchHeld(w, r, err) || explainRefused(w, err) {
+		return
+	}
+	if err != nil {
+		s.fail(w, r, invoiceErr(err))
+		return
+	}
+	if sp.Rest != nil {
+		if err := s.tx(r, func(tx pgx.Tx) error { return auditExplained(r, tx, *sp.Rest) }); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	s.writeSplit(w, r, sp)
 }
 
 func (s *Server) confirmSuggestion(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +196,23 @@ func (s *Server) confirmSuggestion(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Invoice != "" || req.Order != "" {
 		s.fail(w, r, fmt.Errorf("%w: a suggestion names its invoice or order; give parts to split it", errBadRequest))
+		return
+	}
+	if !restOf(w, r, req) {
+		return
+	}
+	if req.Rest != nil {
+		if !s.invoicesOn(w, r) {
+			return
+		}
+		id, err := uuid.Parse(chi.URLParam(r, "id"))
+		if err != nil {
+			s.fail(w, r, pgx.ErrNoRows)
+			return
+		}
+		p := principalFrom(r.Context())
+		sp, err := s.matcher().ConfirmWithRest(r.Context(), p.TenantID, id, req.Parts, req.Rest.Explain, p.Actor())
+		s.writeRest(w, r, sp, err)
 		return
 	}
 	if len(req.Parts) > 0 || req.Split {
@@ -206,7 +262,11 @@ func (s *Server) writeSplit(w http.ResponseWriter, r *http.Request, sp matching.
 				"paid_at": x.Order.PaidAt, "due_kobo": x.Order.AskedKobo(), "paid_kobo": x.Order.PaidKobo, "total_kobo": x.Order.TotalKobo, "customer": maskName(x.Order.Customer.Name)}})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"parts": parts, "left_kobo": sp.LeftKobo, "credit_kobo": sp.CreditKobo})
+	out := map[string]any{"parts": parts, "left_kobo": sp.LeftKobo, "credit_kobo": sp.CreditKobo}
+	if sp.Rest != nil {
+		out["rest"] = sp.Rest
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) rejectSuggestion(w http.ResponseWriter, r *http.Request) {
@@ -284,6 +344,18 @@ func (s *Server) matchEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	if !restOf(w, r, req) {
+		return
+	}
+	if req.Rest != nil {
+		if len(req.Parts) == 0 || req.Invoice != "" || req.Order != "" {
+			s.fail(w, r, fmt.Errorf("%w: with a rest, give parts", errBadRequest))
+			return
+		}
+		sp, err := s.matcher().MatchWithRest(r.Context(), p.TenantID, id, req.Parts, req.Rest.Explain, p.Actor())
+		s.writeRest(w, r, sp, err)
+		return
+	}
 	if len(req.Parts) > 0 {
 		if req.Invoice != "" || req.Order != "" || req.Split {
 			s.fail(w, r, fmt.Errorf("%w: give parts, or one invoice or order", errBadRequest))
@@ -329,6 +401,11 @@ func (s *Server) matchEntry(w http.ResponseWriter, r *http.Request) {
 // needs_approval with the request, as a cash posting at the desk does.
 // ok is false for other errors.
 func (s *Server) matchHeld(w http.ResponseWriter, r *http.Request, err error) bool {
+	return s.matchHeldWith(w, r, err, nil)
+}
+
+// matchHeldWith is matchHeld with more in the answer (the chat's cards).
+func (s *Server) matchHeldWith(w http.ResponseWriter, r *http.Request, err error, extra map[string]any) bool {
 	var held *matching.Held
 	if !errors.As(err, &held) {
 		return false
@@ -344,7 +421,17 @@ func (s *Server) matchHeld(w http.ResponseWriter, r *http.Request, err error) bo
 		s.fail(w, r, err)
 		return true
 	}
-	approvalNeeded(w, &schools.ApprovalNeeded{Request: req})
+	if extra == nil {
+		approvalNeeded(w, &schools.ApprovalNeeded{Request: req})
+		return true
+	}
+	an := &schools.ApprovalNeeded{Request: req}
+	maskPosting(&an.Request)
+	body := map[string]any{"error": schools.Plain(an), "code": "needs_approval", "request": an.Request}
+	for k, v := range extra {
+		body[k] = v
+	}
+	writeJSON(w, http.StatusAccepted, body)
 	return true
 }
 

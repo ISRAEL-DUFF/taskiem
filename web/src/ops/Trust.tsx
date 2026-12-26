@@ -354,6 +354,35 @@ export function StorefrontReview() {
         )}
       </div>
 
+      {data.ratings && (
+        <div className="card">
+          <h2>Ratings reported</h2>
+          <p className="hint">Hidden while you look. Approve keeps them and shows them again; reject removes them.</p>
+          <table aria-label="Ratings reported">
+            <thead>
+              <tr>
+                <th>Reported</th>
+                <th>Why</th>
+                <th>Stars</th>
+                <th>Words</th>
+                <th>State</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.ratings.map((x) => (
+                <tr key={x.id}>
+                  <td>{fmtTime(x.reported_at)}</td>
+                  <td>{x.reason}</td>
+                  <td>{x.business_stars ?? "—"}</td>
+                  <td>{x.words || "—"}</td>
+                  <td>{x.review}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       <div className="card">
         <h2>Reports</h2>
         {data.reports.length === 0 ? (

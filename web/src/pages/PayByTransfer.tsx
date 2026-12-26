@@ -28,6 +28,14 @@ import {
 import { fmtTime } from "../ui";
 import { AppCardView } from "./AppCards";
 import type { AppCard } from "../lib/personchat";
+import { WalletPay } from "./WalletPay";
+import { showWalletPay } from "../lib/walletPay";
+import { walletWay } from "../lib/billPayNow";
+import {
+  bankDescriptionLine,
+  cardBank,
+  type CardBankAccount,
+} from "../lib/invoicebank";
 
 // Paying by transfer (the payments flow, part 1;
 // docs/spec/chat-payments-flow.md): Pay opens the ways to pay, transfer
@@ -397,11 +405,13 @@ export function useBillPay(
   onTaskiem: () => void,
   onSettled?: () => void,
 ) {
-  // From Taskiem pays to the account the seller gave this business (canPay).
+  // From Taskiem pays to the account the seller gave this business
+  // (canPay); where the server offers paying from the wallet, its own
+  // button does it (BillPayNow.tsx), not this way.
   const ways = useMemo(
     () =>
       orderWays(waysOf(bill), lastWay(bill.supplier)).filter(
-        (w) => w !== "taskiem" || canPay(bill),
+        (w) => w !== "taskiem" || (canPay(bill) && !walletWay(bill)),
       ),
     [bill],
   );
@@ -519,6 +529,81 @@ export function BillTransferLive({
   );
 }
 
+/** The business's own bank account, for an invoice no payments connection
+ * takes (invoice-bank-account.md): the bank, the name and the number to
+ * copy, how much, and the invoice's number to put in the description. The
+ * business marks it paid once the money is seen. */
+export function OwnBankCard({
+  account,
+  amountKobo,
+  reference,
+  others,
+}: {
+  account: CardBankAccount;
+  amountKobo: number;
+  reference?: string;
+  /** Pay from wallet, beside it. */
+  others?: ReactNode;
+}) {
+  const [copied, setCopied] = useState("");
+  useEffect(() => {
+    if (!copied) return;
+    const x = window.setTimeout(() => setCopied(""), 2500);
+    return () => window.clearTimeout(x);
+  }, [copied]);
+  return (
+    <section
+      className="xfer xfer-open"
+      aria-label="Pay by transfer"
+      data-testid="own-bank-card"
+    >
+      <div className="xfer-top">
+        <span className="tk-kicker">Pay by transfer</span>
+      </div>
+      <p className="xfer-head" data-testid="own-bank-head">
+        Send {naira(amountKobo)} to their bank account
+      </p>
+      <dl className="xfer-account">
+        <CopyLine
+          label="Bank"
+          shown={account.bank_name}
+          value={account.bank_name}
+          onCopied={setCopied}
+        />
+        <CopyLine
+          label="Account name"
+          shown={account.account_name}
+          value={account.account_name}
+          onCopied={setCopied}
+        />
+        <CopyLine
+          label="Account number"
+          shown={spacedNumber(account.account_number)}
+          value={bareNumber(account.account_number)}
+          onCopied={setCopied}
+        />
+        <CopyLine
+          label="Amount"
+          shown={naira(amountKobo)}
+          value={String(amountKobo / 100)}
+          onCopied={setCopied}
+        />
+      </dl>
+      <p className="xfer-next" data-testid="own-bank-description">
+        {bankDescriptionLine(reference)}
+      </p>
+      <p className="xfer-next">
+        It's marked paid once they see the money. Paying from your Taskiem
+        wallet marks it paid at once.
+      </p>
+      <span className="sr-only" role="status">
+        {copied ? `Copied the ${copied}` : ""}
+      </span>
+      {others && <div className="xfer-acts">{others}</div>}
+    </section>
+  );
+}
+
 const customerPath = (chat: string, invoice: string) =>
   `/v1/me/chats/${encodeURIComponent(chat)}/invoices/${encodeURIComponent(invoice)}/transfer`;
 
@@ -536,6 +621,9 @@ export function CustomerInvoiceCard({
   mine: boolean;
 }) {
   const invoice = card.invoice_id ?? "";
+  // No one-time number for this business's invoices: its own bank account.
+  const own = cardBank(card);
+  const [showBank, setShowBank] = useState(false);
   const [c, setC] = useState<CustomerTransfer>();
   const [failed, setFailed] = useState<BillTransfer>();
   const [busy, setBusy] = useState(false);
@@ -608,6 +696,38 @@ export function CustomerInvoiceCard({
   };
   const t = failed ?? (c ? fromCustomer(c) : null);
   const due = c ? c.due_kobo > 0 && c.state !== "paid" : card.status !== "paid";
+  // Paid from the wallet and still on its way (by bank): "Paying ₦X…", no
+  // Pay, read again until it lands; over once it is paid, or the wallet
+  // may pay it again (the payment failed).
+  // The server says so too, when the chat is opened again while it is on
+  // its way (wallet_paying_kobo).
+  const [paying, setPaying] = useState<number | undefined>(
+    card.wallet_paying_kobo && card.wallet_paying_kobo > 0 ? card.wallet_paying_kobo : undefined,
+  );
+  const underWay = paying !== undefined && due;
+  useEffect(() => {
+    if (paying === undefined) return;
+    if (!underWay) {
+      setPaying(undefined);
+      return;
+    }
+    let live = true;
+    const x = window.setTimeout(() => {
+      get<CustomerTransfer>(customerPath(chat, invoice)).then(
+        (n) => {
+          if (!live) return;
+          setC(n);
+          // The wallet may pay it again: that payment failed.
+          if (n.pay_from_wallet === true) setPaying(undefined);
+        },
+        () => live && setC((o) => (o ? { ...o } : o)),
+      );
+    }, 4000);
+    return () => {
+      live = false;
+      window.clearTimeout(x);
+    };
+  }, [paying, underWay, chat, invoice, c]);
   const checkout = card.url ? (
     <a
       className="tk-btn soft"
@@ -621,25 +741,73 @@ export function CustomerInvoiceCard({
   ) : undefined;
   // A number open or coming: the card is the way to pay.
   const showPay =
-    invoice && due && !(t && (t.state === "open" || t.state === "asking"));
+    invoice &&
+    due &&
+    !underWay &&
+    !(t && (t.state === "open" || t.state === "asking"));
+  // Paid from the person's wallet, where the server says it can (what is
+  // due, in naira); then the invoice's transfer is read again.
+  const reread = () =>
+    void get<CustomerTransfer>(customerPath(chat, invoice)).then(
+      (n) => {
+        if (n.state === "paid") setPaidAt(new Date(serverNow()).toISOString());
+        setC(n);
+      },
+      () => undefined,
+    );
+  const fromWallet =
+    invoice && due && !underWay && showWalletPay(c ?? card) ? (
+      <WalletPay
+        pays={{ invoice: { chat_id: chat, invoice_id: invoice } }}
+        ownBank={own}
+        amountKobo={c?.due_kobo}
+        what={card.title}
+        onPaid={() => {
+          setPaying(c?.due_kobo ?? card.total_kobo ?? 0);
+          reread();
+        }}
+        onChanged={reread}
+      />
+    ) : undefined;
   return (
     <>
       <AppCardView
         card={card}
         mine={mine}
         actions={
-          showPay ? (
-            <button
-              type="button"
-              className="tk-btn primary"
-              disabled={busy}
-              onClick={() =>
-                ways.length === 1 ? void ask() : setChoosing(true)
-              }
-            >
-              Pay{c && c.due_kobo > 0 ? ` ${naira(c.due_kobo)}` : ""}
-              <span className="sr-only"> {card.title}</span>
-            </button>
+          showPay && own ? (
+            <>
+              <button
+                type="button"
+                className="tk-btn primary"
+                aria-expanded={showBank}
+                onClick={() => setShowBank(!showBank)}
+                data-testid="pay-own-bank"
+              >
+                Pay by transfer
+                <span className="sr-only"> {card.title}</span>
+              </button>
+              {fromWallet}
+            </>
+          ) : showPay ? (
+            <>
+              <button
+                type="button"
+                className="tk-btn primary"
+                disabled={busy}
+                onClick={() =>
+                  ways.length === 1 ? void ask() : setChoosing(true)
+                }
+              >
+                Pay{c && c.due_kobo > 0 ? ` ${naira(c.due_kobo)}` : ""}
+                <span className="sr-only"> {card.title}</span>
+              </button>
+              {fromWallet}
+            </>
+          ) : underWay ? (
+            <span className="tk-row-sub" role="status" data-testid="invoice-paying">
+              {paying ? `Paying ${naira(paying)}…` : "Paying…"}
+            </span>
           ) : !invoice && card.url ? (
             <a
               className="tk-btn primary"
@@ -652,6 +820,13 @@ export function CustomerInvoiceCard({
           ) : undefined
         }
       />
+      {own && showBank && showPay && (
+        <OwnBankCard
+          account={own}
+          amountKobo={c?.due_kobo ?? card.due_kobo ?? card.total_kobo ?? 0}
+          reference={card.reference}
+        />
+      )}
       {t && (
         <TransferCard
           t={t}
@@ -661,7 +836,16 @@ export function CustomerInvoiceCard({
           onLonger={
             longer ? undefined : () => (setLonger(true), void ask(true))
           }
-          others={checkout}
+          others={
+            fromWallet && !showPay && t.state !== "paid" ? (
+              <>
+                {checkout}
+                {fromWallet}
+              </>
+            ) : (
+              checkout
+            )
+          }
           testid="customer-transfer-card"
         />
       )}

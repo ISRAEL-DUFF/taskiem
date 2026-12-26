@@ -53,6 +53,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/desk"
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/embed"
@@ -81,6 +82,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
+	"github.com/israel-duff/taskiem/engine/settlements"
 	"github.com/israel-duff/taskiem/engine/speech"
 	"github.com/israel-duff/taskiem/engine/status"
 	"github.com/israel-duff/taskiem/engine/stock"
@@ -533,8 +535,10 @@ func loadConfig() (config, error) {
 			PayrollaURL: os.Getenv("TASKIEM_PAYROLLA_URL"),
 			// The test modes' addresses (connector/v1 rule 17): each
 			// provider's sandbox by default.
-			IswalletTestURL: os.Getenv("TASKIEM_ISWALLET_TEST_URL"),
-			PayrollaTestURL: os.Getenv("TASKIEM_PAYROLLA_TEST_URL"),
+			IswalletTestURL:    os.Getenv("TASKIEM_ISWALLET_TEST_URL"),
+			PayrollaTestURL:    os.Getenv("TASKIEM_PAYROLLA_TEST_URL"),
+			PayrollaAppURL:     os.Getenv("TASKIEM_PAYROLLA_APP_URL"),
+			PayrollaTestAppURL: os.Getenv("TASKIEM_PAYROLLA_TEST_APP_URL"),
 			// QuickBooks' production and sandbox hosts and Intuit's token
 			// endpoint (tests, a proxy).
 			QuickBooksURL:      os.Getenv("TASKIEM_QUICKBOOKS_URL"),
@@ -791,6 +795,8 @@ type engine struct {
 	// schoolInboxKey opens what school families send from their pages
 	// (B6); nil without the public key.
 	schoolInboxKey []byte
+	// schoolCardKey keys report card codes' hashes (schools.CardKey).
+	schoolCardKey []byte
 	// email is inbound email's api side (N10); nil without the public key.
 	email *inmail.Service
 	// runFiles keeps the files runs fetch or make (docs/files.md).
@@ -833,6 +839,13 @@ type engine struct {
 // have tables. The platform token stays in this process.
 // smsAllowance is a tenant's monthly SMS allowance (the plan's
 // sms_monthly; 0: no limit), for the message queues.
+// formFollowups is the plan's follow-ups of forms left half-filled a
+// month (forms-that-sell §6.5).
+func (e *engine) formFollowups(ctx context.Context, tenant uuid.UUID) (int64, error) {
+	l, err := e.store.LimitsFor(ctx, tenant)
+	return l.FormFollowups, err
+}
+
 func (e *engine) smsAllowance(ctx context.Context, tenant uuid.UUID) (int64, error) {
 	l, err := e.store.LimitsFor(ctx, tenant)
 	return l.SMSMonthly, err
@@ -876,6 +889,8 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	copts.Schools = schoolOps
 	copts.Storefront = orders
 	copts.Riders = riderOps
+	// The order desk (E-commerce): who holds an order, kept in the database.
+	copts.Desk = &desk.Desk{Pool: pool}
 	bills := &links.Payments{Pool: pool}
 	copts.Bills = bills
 	copts.Payments = payOps
@@ -933,6 +948,11 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	}
 	if e.forms != nil {
 		formOps.Set(e.forms)
+		if e.orders != nil {
+			// An order sent forgets, or marks came back, a form its buyer
+			// left half-filled (forms-that-sell §6.1).
+			e.orders.FormSent = e.forms.OrderSent
+		}
 	}
 	if e.email, err = emailService(cfg, e, log); err != nil {
 		pool.Close()
@@ -965,11 +985,19 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 			return l.WhatsAppTemplatesMonthly, err
 		}}
 	}
+	if e.forms != nil && e.wa != nil {
+		// Follow-ups of forms left half-filled go by text, email or
+		// WhatsApp: on WhatsApp by the built-in template from a business's
+		// own number, where its account holds it approved and the owner
+		// lets them (forms-that-sell L4); nothing here switches it.
+		e.forms.FollowupChat = api.WAFollowups(e.wa)
+	}
 	if cfg.Telegram != nil {
 		e.tg = telegram.New(pool, *cfg.Telegram, &egress.Guard{Logger: log}, log)
 	}
 	// Tell me: on the chat channels this deployment runs, else by email.
-	n := &notify.Notifier{Pool: pool}
+	// Saved files a message sends get a short link, made when it sends.
+	n := &notify.Notifier{Pool: pool, Files: api.SavedFileLinks{Pool: pool, BaseURL: cfg.PublicURL}}
 	if e.wa != nil {
 		n.Chat = append(n.Chat, "whatsapp")
 	}
@@ -1029,13 +1057,16 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	invoiceOps.Set(invoicing.Service{Invoices: e.invoices})
 	// Payments' own records, for the pay-person workflow and a workflow's
 	// payments@1 prepare (P1), with the accounts people are paid from.
-	payOps.Set(api.PaymentsOps(e.store, e.invoices, reg, vault))
+	payOps.Set(api.PaymentsOps(e.store, e.invoices, reg, vault, e.orders))
 	wireOrderTransfers(e.invoices, e.orders)
 	// The Schools area's record (decision 0046), read by schools@1. Every
 	// payment part counted towards a school's invoice gets a receipt, and
 	// one undone has it voided (B5).
 	if len(cfg.Public.Key) > 0 {
 		if e.schoolInboxKey, err = storefront.InboxKey(cfg.Public.Key); err != nil {
+			return nil, err
+		}
+		if e.schoolCardKey, err = schools.CardKey(cfg.Public.Key); err != nil {
 			return nil, err
 		}
 	}
@@ -1046,7 +1077,15 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 
 // schools is the Schools area's record (decision 0046).
 func (e *engine) schools() *schools.Schools {
-	s := &schools.Schools{Pool: e.pool, Vault: e.vault, Invoices: e.invoices, InboxKey: e.schoolInboxKey, Logger: e.log.With("component", "schools")}
+	s := &schools.Schools{Pool: e.pool, Vault: e.vault, Invoices: e.invoices, InboxKey: e.schoolInboxKey, CardKey: e.schoolCardKey, Logger: e.log.With("component", "schools")}
+	if e.store != nil {
+		// The school's voice minutes go on each family link, for the
+		// page's Ask by voice (docs/spec/voice.md §36).
+		s.VoiceMinutes = func(ctx context.Context, tenant uuid.UUID) (int, error) {
+			l, err := e.store.LimitsFor(ctx, tenant)
+			return l.VoiceMinutesMonthly, err
+		}
+	}
 	if e.invoices != nil {
 		// Students' account numbers are issued on the same rails as
 		// invoices' payments (the vault's credentials, the egress guard).
@@ -1111,7 +1150,11 @@ func (e *engine) hooks() *ingest.Handler {
 	return &ingest.Handler{Store: e.store, Secrets: e.vault, Connections: e.vault, Registry: e.registry, Logger: e.log, MoneyLog: e.moneyLog(),
 		Egress: &egress.Guard{Logger: e.log}, Apps: platformApps(e.registry),
 		Platform: map[string]ingest.Platform{"iswallet": {WebhookSecrets: e.cfg.ISWallet.WebhookSecrets}},
-		Guard:    &assistant.Guard{Mode: e.cfg.Assistants}, Vault: e.vault, RunFiles: e.runFiles}
+		Guard:    &assistant.Guard{Mode: e.cfg.Assistants}, Vault: e.vault, RunFiles: e.runFiles,
+		// company.disconnected ends a Payrolla connection made in one step
+		// (P4b-1); employee events tell the right people (P4b-2).
+		Heard: api.HeardAll(api.PayrollaHeard(e.pool, e.vault, e.log),
+			api.PayrollaTeamHeard(e.pool, e.vault, e.registry, &egress.Guard{Logger: e.log}, e.log).Heard)}
 }
 
 // platformClient is Taskiem's own client at a provider (decision 0052),
@@ -1315,6 +1358,9 @@ func serve(ctx context.Context, args []string) error {
 		srv := &api.Server{Store: e.store, Vault: e.vault, Registry: e.registry, Connectors: e.connectors, Logger: log,
 			AllowSignup: cfg.Signup, AppMinVersion: cfg.AppMinVersion, SupportEmail: cfg.SupportEmail, SecureCookies: cfg.SecureCookies, TrustProxy: cfg.TrustProxy,
 			Egress: &egress.Guard{Logger: log, Loopback: connectorLoopback(e.registry, log)}, ReceivePayoutFeeKobo: cfg.ISWallet.PayoutFeeKobo}
+		if srv.Payouts, err = settlements.ParseCalendar(env("TASKIEM_PUBLIC_HOLIDAYS", "")); err != nil {
+			return fmt.Errorf("TASKIEM_PUBLIC_HOLIDAYS: %w", err)
+		}
 		if signer, _ := cfg.anchorSigner(); signer != nil {
 			srv.AnchorKey = signer.PublicKey()
 		}
@@ -1351,7 +1397,7 @@ func serve(ctx context.Context, args []string) error {
 			// Self-repair works its queue where a model is configured (docs/ai.md).
 			tasks = append(tasks, func(ctx context.Context) error { srv.RunRepairs(ctx, 5*time.Second); return nil })
 		}
-		// Tables that keep rows for a time (decision 0074 V5) lose their
+		// Tables that keep rows for a time (decision 0078 V5) lose their
 		// older rows every hour.
 		tasks = append(tasks, func(ctx context.Context) error { srv.RunRowExpiry(ctx); return nil })
 		// What the assistant knows is read daily, or when asked (V5b).
@@ -1396,6 +1442,7 @@ func serve(ctx context.Context, args []string) error {
 		srv.Billing = bill
 		srv.Tables = e.tables()
 		srv.PublicHosts = cfg.Public.Domains
+		srv.OwnSites = cfg.Public.OwnSites
 		srv.DomainTarget = storefront.DomainTarget{CNAME: cfg.Public.CNAME, Addresses: cfg.Public.Addresses}
 		// Storefront photos in tenants' Xenibase storage (docs/media.md).
 		srv.Orders = e.orders
@@ -1406,6 +1453,9 @@ func serve(ctx context.Context, args []string) error {
 			// An order confirmed from a customer's message tells them in
 			// their WhatsApp thread (chat-five-more-flows.md, phase 2).
 			e.orders.ChatNotify = srv.ChatNotify
+			// An order that closed owing money back tells the business at
+			// once (busy-day.md).
+			e.orders.RefundDue = srv.OrderRefundDue
 		}
 		if e.invoices != nil {
 			// A linked business's terms set its invoices' due dates, and a
@@ -1621,7 +1671,7 @@ func serve(ctx context.Context, args []string) error {
 				// AI steps (decision 0050): the deployment's model, the
 				// models steps may name, and the plan's AI overage. The
 				// plan's allowance for AI steps (ai_step_monthly_tokens,
-				// decision 0074 D7) decides whether it has them, not the
+				// decision 0078 D7) decides whether it has them, not the
 				// ai feature, which is AI building's.
 				w.AI = &runtime.AISteps{Config: cfg.AI}
 				if cfg.Billing.On {
@@ -1931,7 +1981,17 @@ func (e *engine) chat(srv *api.Server) {
 	if sms := e.cfg.Messages.smsProviders(e.log); len(sms) > 0 {
 		srv.CodeSMS = &sender.CodeSender{Providers: sms, Countries: e.cfg.Messages.Countries}
 	}
+	if e.cfg.Messages.PhoneCodesToChat {
+		// Staging's test mode (docs/messages.md): said loudly at every start.
+		srv.PhoneCodesToChat = true
+		e.log.Warn("PHONE CODES TEST MODE IS ON (TASKIEM_PHONE_CODES_TO_CHAT=staging): no code goes by WhatsApp or SMS; codes go to the person's Taskiem chat, " +
+			"or back in the answer for a number with no account. Testing only, never production: anyone who can open the app sees codes for new numbers.")
+	}
 	srv.Riders, srv.Dispatch = e.riders, e.dispatch
+	if e.dispatch != nil {
+		// A delivery that could not be made goes back to its sales person (the order desk).
+		e.dispatch.CouldNot = srv.DeskCouldNot
+	}
 	srv.Stock = e.stock
 	if e.purchases != nil {
 		srv.Purchases = e.purchases

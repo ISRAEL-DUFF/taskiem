@@ -166,6 +166,80 @@ func TestMirrorCopiesEachEntryOnce(t *testing.T) {
 		t.Fatalf("money_matches rows: %v", list)
 	}
 
+	// What money in was said to be (not for an invoice) is copied as
+	// reason:<reason>, its undoing as its own row, and money to send back,
+	// sent back, as a row of its own (docs/spec/
+	// money-in-not-for-an-invoice.md 6.13).
+	explained, undone, recognised := uuid.New(), uuid.New(), uuid.New()
+	for _, q := range []string{
+		`INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, words, amount_kobo, note, how, by)
+			SELECT '` + explained.String() + `', $1, id, 'other', 'POS settlement', 100000, 'Monday', 'person', 'user:ada' FROM money_entries WHERE tenant_id = $1 AND reference = 'P-1'`,
+		`INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, words, amount_kobo, how, by, undoes)
+			SELECT '` + undone.String() + `', $1, entry_id, reason, words, amount_kobo, how, 'user:bisi', id FROM money_entry_reasons WHERE id = '` + explained.String() + `'`,
+		`INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, amount_kobo, how, by)
+			SELECT gen_random_uuid(), $1, id, 'not_ours', 150000, 'person', 'user:ada' FROM money_entries WHERE tenant_id = $1 AND reference = 'P-1'`,
+		// What Taskiem recognised on its own carries why (phase 4).
+		`INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, amount_kobo, how, by, why)
+			SELECT '` + recognised.String() + `', $1, id, 'owner_money', 50000, 'recognised', 'system:recognised', 'From the owner''s own wallet on You'
+			FROM money_entries WHERE tenant_id = $1 AND reference = 'P-1'`,
+	} {
+		if _, err := e.DB.Admin.Exec(ctx, q, e.Tenant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if err := m.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.DB.Admin.Exec(ctx, `UPDATE money_entry_reasons SET sent_back_note = 'sent from my bank', sent_back_by = 'user:ada', sent_back_at = now() WHERE reason = 'not_ours' AND tenant_id = $1`, e.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	// Once sent back, it is never changed again.
+	if _, err := e.DB.Admin.Exec(ctx, `UPDATE money_entry_reasons SET sent_back_note = 'changed' WHERE reason = 'not_ours' AND tenant_id = $1`, e.Tenant); err == nil {
+		t.Error("a sent-back explanation was changed")
+	}
+	for range 2 {
+		if err := m.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err = rows.Rows.Call(ctx, e.Tenant, "read_rows", map[string]any{"table": moneylog.MatchesTable, "limit": 20}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ = got["rows"].([]any)
+	targets := map[string]map[string]any{}
+	for _, r := range list {
+		row := r.(map[string]any)
+		targets[row["match_id"].(string)] = row
+	}
+	if r := targets[explained.String()]; r == nil || r["target"] != "reason:other" || r["reasons"] != "POS settlement; Monday" {
+		t.Errorf("explanation row: %v", r)
+	}
+	if r := targets[undone.String()]; r == nil || r["undoes"] != explained.String() || r["by"] != "user:bisi" {
+		t.Errorf("undoing row: %v", r)
+	}
+	if r := targets[recognised.String()]; r == nil || r["target"] != "reason:owner_money" || r["how"] != "recognised" || r["reasons"] != "From the owner's own wallet on You" {
+		t.Errorf("recognised row: %v", r)
+	}
+	var back int
+	for _, r := range targets {
+		if r["target"] == "sent_back:by hand" && r["reasons"] == "sent from my bank" {
+			back++
+		}
+	}
+	if len(list) != 8 || back != 1 {
+		t.Errorf("money_matches rows: %d, sent back %d: %v", len(list), back, list)
+	}
+	var waitingReasons int
+	_ = db.InTenantTx(ctx, e.DB.App, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT count(*) FROM money_entry_reasons WHERE mirrored_at IS NULL OR sent_back_at IS NOT NULL AND sent_back_mirrored_at IS NULL`).Scan(&waitingReasons)
+	})
+	if waitingReasons != 0 {
+		t.Errorf("%d explanations not copied", waitingReasons)
+	}
+
 	// The kept table refuses everyone else's writes.
 	if kept, err := datatables.IsKept(ctx, e.DB.App, e.Tenant, moneylog.Table); err != nil || kept != moneylog.Table {
 		t.Errorf("kept %q %v", kept, err)

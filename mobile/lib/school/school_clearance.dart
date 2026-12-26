@@ -20,6 +20,8 @@ import '../kit/list.dart' show TkLoading, TkSearchBox;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/page.dart';
+import '../kit/market.dart' show TkPickChip;
+import '../chat/groups.dart' show pickOneOf;
 import '../kit/sheet.dart' show TkKitField, TkCta;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -29,13 +31,16 @@ import '../theme/theme.dart';
 import 'school_chasing.dart' show shareCsv;
 import 'school_tab.dart' show pushSchool, said;
 import 'school_words.dart';
-import 'students_page.dart' show SchoolPills, StudentPage, loadClasses;
+import 'students_page.dart' show StudentPage, loadClasses;
 
 // --- Clearance ---
 
 class ClearancePage extends StatefulWidget {
-  const ClearancePage({super.key, required this.auth});
+  const ClearancePage({super.key, required this.auth, this.classId = ''});
   final Auth auth;
+
+  /// The class it opens on; '' for every class.
+  final String classId;
 
   @override
   State<ClearancePage> createState() => _ClearancePageState();
@@ -43,7 +48,7 @@ class ClearancePage extends StatefulWidget {
 
 class _ClearancePageState extends State<ClearancePage> {
   String _show = 'not';
-  String _class = '';
+  late String _class = widget.classId;
   List<Map<String, dynamic>> _classes = const [];
   Map<String, dynamic>? _r;
   String? _error;
@@ -121,15 +126,21 @@ class _ClearancePageState extends State<ClearancePage> {
               ],
             ),
           ),
+        // The class: one pick over the chips (the review, 22 December 2026).
         if (_classes.isNotEmpty)
-          SchoolPills<String>(
-            label: 'Class',
-            choices: [('', 'All classes'), for (final c in _classes) (str(c['id']), str(c['label']))],
-            on: _class,
-            onPick: (v) {
-              setState(() => _class = v);
-              _load();
-            },
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TkPickChip(
+              padding: const EdgeInsets.only(top: 8),
+              words: _class.isEmpty ? 'All classes' : str(_classes.firstWhere((c) => str(c['id']) == _class, orElse: () => const {})['label']),
+              said: 'Class: ${_class.isEmpty ? 'all classes' : str(_classes.firstWhere((c) => str(c['id']) == _class, orElse: () => const {})['label'])}. Change the class',
+              onTap: () async {
+                final v = await pickOneOf(context, title: 'Class', value: _class, choices: [('', 'All classes', ''), for (final c in _classes) (str(c['id']), str(c['label']), '')]);
+                if (v == null || !mounted) return;
+                setState(() => _class = v);
+                _load();
+              },
+            ),
           ),
         TkChips<String>(label: 'Show', padding: EdgeInsets.zero, chips: const [('not', 'Not cleared'), ('yes', 'Cleared'), ('all', 'Everyone')], on: _show, onPick: (v) => setState(() => _show = v)),
         if (r != null)
@@ -150,15 +161,21 @@ class _ClearancePageState extends State<ClearancePage> {
     final sub = [
       str(s['class']),
       if (kobo(s['balance_kobo']) > 0 && st != 'cleared') '${naira(kobo(s['balance_kobo']))} left',
-      if (st == 'cleared' && reason != 'paid') (clearanceReasons[reason] ?? reason).toLowerCase(),
+      // An override says so itself, with its reason and its end.
+      if (st == 'cleared' && reason != 'paid' && o == null) (clearanceReasons[reason] ?? reason).toLowerCase(),
+      if (o != null) 'override: ${str(o['reason'])} · until ${dayWords(str(o['ends_on']), weekday: false)}',
       if (str(s['student_status']).isNotEmpty && str(s['student_status']) != 'active') str(s['student_status']),
     ].join(' · ');
     return TkListRow(
       title: nameOr(s),
-      sub: o == null ? sub : '$sub\nOverride: ${str(o['reason'])} · until ${dayWords(str(o['ends_on']))}',
+      sub: sub,
+      subLines: 3,
       status: clearanceWords[st] ?? st,
       statusTone: st == 'cleared' ? CardTone.lime : (st == 'partly_paid' ? CardTone.warn : CardTone.danger),
-      trailing: o != null && o['in_force'] == true && _auth.schoolApprove ? TkSmallButton(label: 'Withdraw', semantics: 'Withdraw the override', onPressed: () => _withdraw(o)) : null,
+      // Withdraw in red words under the row, never in the middle of it.
+      foot: o != null && o['in_force'] == true && _auth.schoolApprove
+          ? TkTextButton(danger: true, label: 'Withdraw the clearance', semantics: 'Withdraw the override', onTap: () => _withdraw(o))
+          : null,
       onTap: () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(s['student_id']))).then((_) => _load()),
     );
   }
@@ -167,9 +184,12 @@ class _ClearancePageState extends State<ClearancePage> {
 // --- Clear by override ---
 
 class OverrideSheet extends StatefulWidget {
-  const OverrideSheet({super.key, required this.auth, required this.student, this.now});
+  const OverrideSheet({super.key, required this.auth, required this.student, this.term = '', this.now});
   final Auth auth;
   final Map<String, dynamic> student;
+
+  /// The term the override clears (a published term's results); '' is the current one.
+  final String term;
   final DateTime Function()? now;
 
   @override
@@ -200,6 +220,7 @@ class _OverrideSheetState extends State<OverrideSheet> {
       await widget.auth.transport.send('POST', '$schoolApi/students/${str(widget.student['id'])}/clearance-override', body: {
         'reason': _reason.text.trim(),
         if (_until != null) 'ends_on': dayKey(_until!),
+        if (widget.term.isNotEmpty) 'term_id': widget.term,
       });
       if (!mounted) return;
       said(context, '${nameOr(widget.student)} is cleared');
@@ -243,7 +264,7 @@ class _OverrideSheetState extends State<OverrideSheet> {
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 46),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(14)),
+                    decoration: tkFieldBox(context),
                     child: Row(
                       children: [
                         Expanded(child: Text(_until == null ? 'The end of the term' : dayWords(dayKey(_until!)), style: tkText(size: 15, color: t.text))),
@@ -412,7 +433,7 @@ class _GateScreenState extends State<GateScreen> {
         ),
       if (_checked.isNotEmpty) ...[
         const SizedBox(height: 14),
-        Text('JUST CHECKED', style: tkText(size: 11.5, weight: 700, letterSpacing: 0.6, color: t.muted)),
+        Text('Just checked', style: tkText(size: 13, weight: 600, color: t.muted)),
         const SizedBox(height: 8),
         TkSection(
           children: [
@@ -454,7 +475,7 @@ class _GateScreenState extends State<GateScreen> {
                   child: TkIcon(ok ? 'b-check' : 'b-warn', size: 36, stroke: 2.4, color: const Color(0xFFFFFFFF)),
                 ),
                 const SizedBox(height: 12),
-                Text(ok ? 'CLEARED' : 'SEE THE BURSAR', textAlign: TextAlign.center, style: tkDisplay(size: 30, letterSpacing: -0.5, color: const Color(0xFFFFFFFF))),
+                Text(ok ? 'CLEARED' : 'SEE THE BURSAR', textAlign: TextAlign.center, style: tkDisplay(size: 22, letterSpacing: -0.5, color: const Color(0xFFFFFFFF))),
                 const SizedBox(height: 4),
                 Text(ok ? 'Come in.' : 'Please see the bursar before class.', textAlign: TextAlign.center, style: tkText(size: 16, color: const Color(0xFFFFFFFF))),
                 const SizedBox(height: 8),

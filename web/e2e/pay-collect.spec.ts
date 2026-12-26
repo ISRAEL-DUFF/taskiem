@@ -294,8 +294,11 @@ for (const width of [390, 360])
     await expect(cbar.getByTestId("pay-list-count")).toHaveText("3 to pay · ₦95,000");
     await expect(cbar.getByTestId("pay-list-needs")).toHaveText("1 needs an amount");
     expect(api.s.calls.filter((c) => c.method === "POST" && c.path === "/v1/pay-collection").pop()?.body.source).toMatchObject({ kind: "customer", chat: CUSTOMER, message: "cm0" });
-    // (The toasts dismissed, so the foot is seen.)
-    for (const x of await page.locator(".toast-close").all()) await x.click();
+    // (The notice dismissed, so the foot is seen: one at a time, with no ×,
+    // its Dismiss is for the keyboard and screen readers; it may have gone
+    // by itself already.)
+    const dismiss = page.locator(".toasts").getByRole("button", { name: "Dismiss" });
+    if (await dismiss.count()) await dismiss.click({ timeout: 2000 }).catch(() => {});
     await expect(page.locator(".toast")).toHaveCount(0);
     await noAxe(page, "the list at the foot of a chat", width === 390 ? "collect-foot-bar" : undefined);
     await fits(page, width);

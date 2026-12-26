@@ -20,6 +20,7 @@ import 'package:taskiem/app/route.dart';
 import 'package:taskiem/app/links.dart' show openOutside;
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/payments_page.dart';
+import 'package:taskiem/chat/payroll_links.dart';
 import 'package:taskiem/chat/payroll_page.dart';
 import 'package:taskiem/chat/team_pages.dart';
 import 'package:taskiem/main.dart';
@@ -221,7 +222,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollPage(auth: api.auth())));
     await settle(t);
     expect(find.text('Payroll'), findsWidgets);
-    expect(find.text('LATEST RUN'), findsOneWidget);
+    expect(find.text('Latest run'), findsOneWidget);
     expect(find.text('₦4,825,000'), findsWidgets);
     expect(find.text('Nov 2026'), findsOneWidget);
     expect(find.text('Oct 2026'), findsOneWidget);
@@ -350,6 +351,9 @@ void main() {
     await t.tap(find.text('Confirm'));
     await settle(t);
     expect(api.sent('PUT', '/v1/staff/U2/payrolla').single, {'employee_id': 'e-1'});
+    // The toast gone first: the sheet is as tall as its rows, at the foot
+    // where the toast stands.
+    await t.pump(const Duration(seconds: 5));
 
     await t.tap(find.text('Choose'));
     await settle(t);
@@ -424,7 +428,7 @@ void main() {
     expect(find.text('Payroll'), findsOneWidget);
     await t.tap(find.text('Payroll'));
     await settle(t);
-    expect(find.text('LATEST RUN'), findsOneWidget);
+    expect(find.text('Latest run'), findsOneWidget);
     expect(find.bySemanticsLabel('Back to Payments'), findsOneWidget);
 
     await t.pumpWidget(TaskiemApp(key: UniqueKey(), mode: TkMode.light, home: SentPaymentsPage(auth: api.auth(payroll: false), follow: false)));
@@ -450,5 +454,20 @@ void main() {
     expect((one.tab, one.screen, one.id), (tabMoney, RouteScreen.payroll, '11111111-1111-4111-8111-111111111111'));
     expect((routeOf('/payroll').screen, routeOf('/payroll').id), (RouteScreen.payroll, ''));
     expect(routeOf('/payroll/staff').screen, RouteScreen.payroll);
+  });
+
+  test('a link to Account changes, Team, settings, My pay or a payslip opens its screen over Money', () {
+    for (final p in ['/payroll/account-changes', '/payroll/team', '/payroll/settings', '/payroll/schedules', '/payroll/me', '/payroll/me/payslips/p1']) {
+      expect(appPageOf(Uri.parse('$taskiemUrl$p')), p, reason: p);
+      final r = routeOf(p);
+      expect((r.tab, r.screen, r.id), (tabMoney, RouteScreen.payrollPage, p), reason: p);
+    }
+    expect(routeOf('/payroll/team?employee=e1').screen, RouteScreen.payrollPage);
+    expect(payrollRouteOf('/payroll/account-changes'), (screen: PayrollScreen.changes, id: ''));
+    expect(payrollRouteOf('/payroll/runs/r%201'), (screen: PayrollScreen.run, id: 'r 1'));
+    expect(payrollRouteOf('/payroll/me/payslips/p1'), (screen: PayrollScreen.myPayslip, id: 'p1'));
+    expect(payrollRouteOf('/payroll/team?add=new'), (screen: PayrollScreen.team, id: ''));
+    expect(payrollRouteOf('/payroll/nowhere'), isNull);
+    expect(payrollRouteOf('/payrolls'), isNull);
   });
 }

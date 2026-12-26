@@ -16,13 +16,13 @@ void main() {
     expect(names, isNotEmpty);
     final kept = Directory('test/looks').listSync().whereType<File>().map((f) => f.uri.pathSegments.last).toSet();
     for (final k in kept) {
-      final m = RegExp(r'^(.+)-(light|dark)\.png$').firstMatch(k);
-      expect(m, isNotNull, reason: '$k: a picture is NAME-light.png or NAME-dark.png');
+      final m = RegExp(r'^(.+)-(light|dark)\.webp$').firstMatch(k);
+      expect(m, isNotNull, reason: '$k: a picture is NAME-light.webp or NAME-dark.webp');
       expect(names, contains(m!.group(1)), reason: '$k: no test takes it any more; delete it');
     }
     for (final n in names) {
       for (final mode in ['light', 'dark']) {
-        expect(kept, contains('$n-$mode.png'), reason: 'no picture $n-$mode.png: write it with `flutter test --update-goldens <its test>`, and look at it');
+        expect(kept, contains('$n-$mode.webp'), reason: 'no picture $n-$mode.webp: write it with `flutter test --update-goldens <its test>`, and look at it');
       }
     }
   });

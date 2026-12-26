@@ -14,16 +14,25 @@ export function linkResult(search: string): { linked?: string; error?: string } 
   return {};
 }
 
-/** The connector's auth fields a linked connection may still want: the
- * optional ones the token does not fill (Xenibase: the secret key and
- * data API URL). Empty for a connector without OAuth. */
+/** The connector's auth fields a saved connection may still want: for one
+ * linked by OAuth, the optional ones the token does not fill (Xenibase:
+ * the secret key and data API URL); for any other, the optional secret
+ * its webhook is checked with, which the service gives only once it has
+ * the connection's address (Moniepoint POS). */
 export function fieldsToComplete(c: ConnectorInfo | undefined): ConnectorInfo["auth"]["fields"] {
-  if (!c?.auth.oauth2 || !c.auth.fields) return [];
+  if (!c?.auth.fields) return [];
+  if (!c.auth.oauth2) return c.auth.fields.filter((f) => f.required === false && f.secret && !f.generate && f.key.startsWith("webhook_"));
   // A grant with a refresh token (Google) is complete as it is.
   if (Object.values(c.auth.oauth2.fields_from_token ?? {}).includes("refresh_token")) return [];
   const filled = new Set([...Object.keys(c.auth.oauth2.fields_from_token ?? {}), ...Object.keys(c.auth.oauth2.platform_client_fields ?? {})]);
   return c.auth.fields.filter((f) => f.required === false && !filled.has(f.key) && f.generate !== "webhook_token");
 }
+
+/** The button that opens them: "Set webhook secret", or "Add fields". */
+export const completeLabel = (c: ConnectorInfo | undefined) => {
+  const [f, ...more] = fieldsToComplete(c) ?? [];
+  return !f || more.length > 0 || c?.auth.oauth2 ? "Add fields" : `Set ${f.label.charAt(0).toLowerCase()}${f.label.slice(1)}`;
+};
 
 /** Whether a step using the connector needs a connection: not for one
  * without auth, like Taskiem's own notify ("Tell me"). As readiness
@@ -85,8 +94,17 @@ export function keyProblem(f: AuthField, value: string, mode = ""): string {
  * field the server makes (generate: webhook_token) is never shown: nobody
  * types it, and the server refuses one that is given. */
 export function splitFields(c: ConnectorInfo | undefined): { main: AuthField[]; more: AuthField[] } {
-  const fields = (c?.auth.fields ?? []).filter((f) => f.generate !== "webhook_token");
-  return { main: fields.filter((f) => f.required !== false), more: fields.filter((f) => f.required === false) };
+  // An optional field that connecting in one step fills (Payrolla's
+  // tokens, Taskiem's app, the company) is nobody's to type.
+  const o = c?.auth.oauth2;
+  const filled = new Set([...Object.keys(o?.fields_from_token ?? {}), ...Object.keys(o?.platform_client_fields ?? {}), ...(o?.linked_fields ?? [])]);
+  const fields = (c?.auth.fields ?? []).filter((f) => f.generate !== "webhook_token" && !(f.required === false && filled.has(f.key)));
+  let main = fields.filter((f) => f.required !== false);
+  let more = fields.filter((f) => f.required === false);
+  // A connector whose key is optional only because it can be connected in
+  // one step instead (Payrolla) still shows the key first.
+  if (main.length === 0 && more.length > 0 && o) [main, more] = [more.slice(0, 1), more.slice(1)];
+  return { main, more };
 }
 
 /** A webhook address carrying the token Taskiem made for a connection just
@@ -145,8 +163,10 @@ const EVENT_WORDS: Record<string, string> = {
   "payout.settled": "transfers that went through",
   "payout.failed": "transfers that failed",
   "payout.reversed": "transfers reversed",
+  "settlement.paid": "payouts to your bank",
   "virtual_account.credited": "money into account numbers",
   "pos.sale": "POS sales",
+  "pos.withdrawal": "Cash withdrawals at a terminal",
   "refund.pending": "refunds started",
   "refund.processed": "refunds paid out",
   "refund.failed": "refunds that failed",

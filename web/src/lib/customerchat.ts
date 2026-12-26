@@ -1,3 +1,5 @@
+import type { LinkPreview } from "./linkchat";
+import type { VoiceParts } from "./customervoice";
 // Customers' conversations (docs/spec/chat-five-more-flows.md, phase 1):
 // a customer who writes to the business's own WhatsApp number is a thread
 // in the chat; staff who handle orders answer there, and the answer goes
@@ -46,12 +48,14 @@ export interface CustomerChat {
   reply_line?: "whatsapp" | "app";
 }
 
-export interface CustomerMessage {
+export interface CustomerMessage extends VoiceParts {
   id: string;
   /** From the business. */
   mine: boolean;
-  kind: "text" | "media" | "card";
+  kind: "text" | "media" | "card" | "notice";
   body: string;
+  /** The first link's card; its picture at the chat's previews route. */
+  preview?: LinkPreview;
   /** In the app: a card, a photo, voice note or file, an offer. */
   card?: AppCard;
   attachment?: AppAttachment;
@@ -59,6 +63,8 @@ export interface CustomerMessage {
   /** A photo being sent: this device's own copy. */
   localPreview?: string;
   sender_name?: string;
+  /** Who of the business sent a reply: Edit is theirs alone. */
+  sender?: string;
   sent_as?: "text" | "template";
   /** A reply's way to the customer, as WhatsApp reports it. */
   delivery?: "sending" | "sent" | "delivered" | "read" | "failed";
@@ -66,10 +72,26 @@ export interface CustomerMessage {
   failure?: string;
   read_at: string | null;
   created_at: string;
+  /** When its sender last changed its words ("Edited"), and how many times
+   * (chat-previews-and-editing.md §3). */
+  edited_at?: string | null;
+  edits?: number;
   /** Shown before the server answers. */
   local?: boolean;
   /** Where it went: on WhatsApp or in the app (§11). */
   line?: "whatsapp" | "app";
+}
+
+/** The time and ticks sit in the corner of a text bubble's last line
+ * (the words leave a gap the stamp's size, so a one-line reply's time
+ * never covers its last word); under anything else, on a line of their
+ * own: a card, a file or voice note, the answer or order said under a
+ * customer's words, "Not delivered", or "as a message to answer". */
+export function stampInline(m: Pick<CustomerMessage, "mine" | "card" | "attachment" | "voice" | "answered" | "suggested_order" | "suggested_plan" | "sent_as" | "delivery">): boolean {
+  if (m.card || m.attachment || m.voice) return false;
+  if (m.sent_as === "template") return false;
+  if (m.mine) return m.delivery !== "failed";
+  return !m.answered && !m.suggested_order && !m.suggested_plan;
 }
 
 /** The list's and the URL's key for a thread: "c-" and its id. */

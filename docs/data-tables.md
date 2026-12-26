@@ -97,7 +97,7 @@ A workflow can start when a row of a table is added, changed or deleted: the `xe
 
 ### A conversation's memory
 
-The known table **`conversations`** is where an assistant answering customers keeps what was said ([decision 0074](decisions/0074-customer-assistant.md) V5). It has one row per message:
+The known table **`conversations`** is where an assistant answering customers keeps what was said ([decision 0078](decisions/0078-customer-assistant.md) V5). It has one row per message:
 
 | Column | Holds | Personal |
 | --- | --- | --- |
@@ -144,7 +144,7 @@ A person whose number is linked can send `tables` for the list, `add to <table>`
 
 ## Personal data
 
-Columns of type `phone` and `email`, and any column flagged `personal`, are personal data. The table page and the rows API return them as they are to people with `table.read` (the page is the record). In a run, a step that writes or reads a data table (`xenibase@1`'s row actions) has those columns sealed cell by cell in the run's history ([decision 0074](decisions/0074-customer-assistant.md) V5): in rows written and read, a row's `set`, and every filter value on such a table. Read back, they are known as personal for the rest of the run and masked before an AI model sees them. The connector also declares whole rows personal, so they are masked in run outputs, in chat and in logs; they never appear in audit details, and the AI builder sees names and types, never rows. Keep the `table.read` permission to the people who should see the records.
+Columns of type `phone` and `email`, and any column flagged `personal`, are personal data. The table page and the rows API return them as they are to people with `table.read` (the page is the record). A workflow run seals a table's personal columns, and only those, by the table's definition when the row is read or written: they are masked in run outputs, tool answers, chat and logs, while its other columns show as they are ([privacy: data tables in a run](privacy.md#data-tables-in-a-run); a [kept table](#kept-tables)'s rows are still sealed whole). Every filter value on a table with a personal column is sealed too, and what a run reads from one is known as personal for the rest of the run and masked before an AI model sees it; in a run started by a customer's message to the business's assistant, personal cells are sealed under that customer ([decision 0078](decisions/0078-customer-assistant.md) V5). Personal values never appear in audit details, and the AI builder sees names and types, never rows. Keep the `table.read` permission to the people who should see the records, and remember that whoever may open a run (`run.read`) sees the ordinary columns its steps read.
 
 ## Limits
 

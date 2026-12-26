@@ -18,6 +18,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -213,6 +214,9 @@ func (s *Server) waFlowRequest(ctx context.Context, wa *whatsapp.Platform, req w
 	if row.kind == "pay_pin" {
 		return s.waFlowPayPin(ctx, row, req), http.StatusOK
 	}
+	if row.kind == "payroll_add" {
+		return s.waFlowPayrollAdd(ctx, row, req), http.StatusOK
+	}
 	resp, err := s.waFlowInputs(ctx, row, req)
 	if err != nil {
 		s.Logger.Error("whatsapp: a Flow request", "err", err)
@@ -399,7 +403,7 @@ func (s *Server) waFlowCompleted(ctx context.Context, c *chat) error {
 			return s.waSay(ctx, c.ch, c.addr, c.tenants[i].Name, out)
 		}
 		return nil
-	case "pin", "pin_set", "pin_wake", "pay_pin":
+	case "pin", "pin_set", "pin_wake", "pay_pin", "payroll_add":
 		say := func(text string) error { return s.waSay(ctx, c.ch, c.addr, c.tenants[i].Name, text) }
 		if out, _ := row.data["outcome"].(string); out != "" && (row.status == "done" || row.status == "refused") {
 			return say(out)
@@ -557,6 +561,23 @@ func (s *Server) waFlowPin(ctx context.Context, row flowRow, req whatsapp.FlowRe
 	if status != "open" || level != *row.level {
 		m := "That request has moved on (it is " + status + " or at another level). Send *approvals* for what is waiting for you."
 		return finish("refused", m, m)
+	}
+	// One limited to places decides their places' orders only (phase 7).
+	if err := s.runInMyPlaces(ctx, row.tenant, p, *row.run); err != nil {
+		if errors.Is(err, errNotYourPlace) {
+			m := "That order is another place's: those who work there decide it."
+			return finish("refused", m, m)
+		}
+		s.Logger.Error("whatsapp: reading an order's place", "err", err)
+		return screen("Something went wrong; try again.")
+	}
+	if err := s.mayFinish(ctx, row.tenant, *row.run, *row.step, *row.decision); err != nil {
+		var no *storefront.NotOutError
+		if errors.As(err, &no) {
+			return finish("refused", no.Error(), no.Error())
+		}
+		s.Logger.Error("whatsapp: reading an order to finish", "err", err)
+		return screen("Something went wrong; try again.")
 	}
 	res, err := s.Store.VoteApproval(ctx, runtime.RunRef{ID: *row.run, TenantID: row.tenant}, *row.step,
 		runtime.Vote{UserID: user, Roles: s.orderVoteRoles(ctx, p, *row.run, *row.step), Decision: *row.decision, Channel: "whatsapp", StepUp: runtime.StepUpWhatsAppPIN,

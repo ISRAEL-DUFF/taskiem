@@ -16,7 +16,7 @@ import { useAdvanced, useAuth } from "../auth";
 import {
   connectorOf,
   eventsInWords,
-  fieldsToComplete,
+  completeLabel, fieldsToComplete,
   keyProblem,
   linkResult,
   modesOf,
@@ -29,18 +29,7 @@ import {
 } from "../lib/connections";
 import { Help } from "../onboarding";
 import { toast } from "../toast";
-import {
-  Badge,
-  EmptyState,
-  ErrorBox,
-  Field,
-  Modal,
-  PageHeader,
-  Skeleton,
-  fmtTime,
-  useAction,
-  useLoad,
-} from "../ui";
+import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 import { Icon } from "../icons";
 import { Copy } from "./Forms";
 import { MadeWebhooks } from "./MadeWebhooks";
@@ -242,9 +231,7 @@ export function Connections() {
         <ul className="items" aria-label="Connections">
           {list.data.connections.map((c) => {
             const info = connectorOf(connectors.data?.connectors, c.connector);
-            const fields =
-              c.status !== "expired" &&
-              (fieldsToComplete(info)?.length ?? 0) > 0;
+            const fields = c.status !== "expired" && !c.platform && (fieldsToComplete(info)?.length ?? 0) > 0;
             return (
               <li
                 key={c.id}
@@ -301,11 +288,7 @@ export function Connections() {
                   ))}
                   {!c.provisioned_by && (
                     <span className="conn-actions">
-                      {fields && (
-                        <button onClick={() => setCompleting(c)}>
-                          Add fields
-                        </button>
-                      )}
+                      {fields && <button onClick={() => setCompleting(c)}>{completeLabel(info)}</button>}
                       {c.status === "active" && <CheckConnection id={c.id} />}
                       <button onClick={() => setRemoving(c)}>Disconnect</button>
                     </span>
@@ -422,19 +405,9 @@ export async function startLink(
   window.location.assign(out.url);
 }
 
-/** Adds the fields a linked connection still wants (Xenibase: the secret
- * key and data API URL), keeping the token. */
-function CompleteConnection({
-  conn,
-  fields,
-  onClose,
-  onDone,
-}: {
-  conn: Conn;
-  fields: NonNullable<ConnectorInfo["auth"]["fields"]>;
-  onClose: () => void;
-  onDone: () => void;
-}) {
+/** Adds the fields a saved connection still wants (Xenibase: the secret
+ * key and data API URL; Moniepoint POS: the webhook secret), keeping the rest. */
+function CompleteConnection({ conn, fields, onClose, onDone }: { conn: Conn; fields: NonNullable<ConnectorInfo["auth"]["fields"]>; onClose: () => void; onDone: () => void }) {
   const [creds, setCreds] = useState<Record<string, string>>({});
   const act = useAction();
   const given = Object.fromEntries(
@@ -460,13 +433,27 @@ function CompleteConnection({
       >
         <p className="hint">The fields you leave empty are not changed.</p>
         {fields.map((f) => (
-          <Field key={f.key} label={f.label}>
-            <input
-              type={f.secret ? "password" : "text"}
-              autoComplete="off"
-              value={creds[f.key] ?? ""}
-              onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })}
-            />
+          <Field
+            key={f.key}
+            label={f.label}
+            hint={
+              f.help || f.where ? (
+                <>
+                  {f.help}
+                  {f.where && (
+                    <>
+                      {f.help ? " " : ""}Find it in <strong>{f.where}</strong>.
+                    </>
+                  )}
+                </>
+              ) : undefined
+            }
+          >
+            {f.secret ? (
+              <PasswordInput what={/password/i.test(f.label) ? "password" : "key"} autoComplete="off" value={creds[f.key] ?? ""} onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })} />
+            ) : (
+              <input type="text" autoComplete="off" value={creds[f.key] ?? ""} onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })} />
+            )}
           </Field>
         ))}
         <ErrorBox error={act.error} />
@@ -1021,17 +1008,26 @@ export function NewConnection({
           }
         />
       ) : (
-        <input
-          type={f.secret ? "password" : "text"}
-          autoComplete="off"
-          spellCheck={false}
-          value={creds[f.key] ?? ""}
-          required={f.required !== false}
-          aria-invalid={!!problems[f.key]}
-          onChange={(e) =>
-            setCreds({ ...creds, [f.key]: e.target.value.trim() })
-          }
-        />
+        f.secret ? (
+          <PasswordInput
+            what={/password/i.test(f.label) ? "password" : "key"}
+            autoComplete="off"
+            value={creds[f.key] ?? ""}
+            required={f.required !== false}
+            aria-invalid={!!problems[f.key]}
+            onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value.trim() })}
+          />
+        ) : (
+          <input
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            value={creds[f.key] ?? ""}
+            required={f.required !== false}
+            aria-invalid={!!problems[f.key]}
+            onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value.trim() })}
+          />
+        )
       )}
       {f.generate === "rsa_key_pair" && !generated[f.key] && (
         <p className="hint">

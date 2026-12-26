@@ -35,6 +35,7 @@ var covered = []string{
 	"github.com/israel-duff/taskiem/engine/ai/intent",
 	"github.com/israel-duff/taskiem/engine/ai/repair",
 	"github.com/israel-duff/taskiem/engine/ai/tablequery",
+	"github.com/israel-duff/taskiem/engine/ai/voiceread",
 }
 
 func TestImportGraphExcludesPrivilegedCode(t *testing.T) {

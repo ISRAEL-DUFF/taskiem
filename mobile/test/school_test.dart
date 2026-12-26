@@ -64,7 +64,7 @@ void main() {
   testWidgets('the School tab: the term, what came in, what is owed, where to go', (t) async {
     await open(t, (c) => SchoolTab(auth: c.auth));
     await looks(t, 'school');
-    expect(find.text('FIRST TERM · 2026/2027'), findsOneWidget);
+    expect(find.text('First term · 2026/2027'), findsOneWidget);
     expect(find.text('₦18,420,000'), findsOneWidget);
     expect(find.text('Tolu Adeyemi'), findsOneWidget, reason: 'owing the most');
     expect(find.text('Debtors and reminders'), findsOneWidget);
@@ -147,7 +147,7 @@ void main() {
 
   testWidgets('the day’s close: each thing to fix in words, with Fix it', (t) async {
     await open(t, (c) => CloseDayPage(auth: c.auth, day: '2026-11-16'));
-    expect(find.text('DOES NOT RECONCILE'), findsOneWidget);
+    expect(find.text('Does not reconcile'), findsWidgets, reason: 'the label over the figure, and the line');
     expect(find.text('Transfer from ADEBAYO O.'), findsOneWidget);
     expect(find.text('No student’s account; ref 118204'), findsOneWidget);
     expect(find.text('Fix it'), findsWidgets);

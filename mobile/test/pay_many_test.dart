@@ -225,7 +225,8 @@ void main() {
 
     await t.tap(find.bySemanticsLabel('Paste a list'));
     await settle(t);
-    final box = find.descendant(of: find.byType(PayManySheet), matching: find.byType(EditableText));
+    // The paste box: under the people once there are some (the review).
+    final box = find.descendant(of: find.byType(PayManySheet), matching: find.byWidgetPredicate((w) => w is EditableText && w.maxLines == null));
     await t.enterText(box.first, 'Bayo 0123456789 45k\nChidi 0001112223 GTBank 20k\nNgozi 12k');
     await settle(t);
     await t.tap(find.text('Read the list'));
@@ -234,6 +235,7 @@ void main() {
     // Two rows; the line not read is kept in the box, with why.
     expect(find.text('@bayo'), findsOneWidget);
     expect(find.text('Chidi Okeke'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Line 3: Ngozi 12k'), 200, scrollable: find.descendant(of: find.byType(PayManySheet), matching: find.byType(Scrollable)).first);
     expect(find.text('Line 3: Ngozi 12k'), findsOneWidget);
     expect((t.widget<EditableText>(box.first)).controller.text, 'Ngozi 12k');
     // Fixed in the box: read again.
@@ -460,11 +462,51 @@ void main() {
     await t.pump(const Duration(seconds: 4));
   });
 
-  testWidgets('a batch row whose own OK did not reach it: Confirm again with a passkey', (t) async {
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('a list takes the passkey: said before Pay; a phone with none is told to pay it from the web (${mode.name})', (t) async {
+      phone(t, 1000);
+      final was = passkeys;
+      passkeys = _NoPasskeyHere();
+      addTearDown(() => passkeys = was);
+      final api = _Api();
+      await t.pumpWidget(
+        TaskiemApp(
+          mode: mode,
+          home: _Host((c) => showTkSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B9', [bayo, chidi])), follow: false))),
+        ),
+      );
+      await settle(t);
+      await t.scrollUntilVisible(find.text('Pay this list from the web'), 200, scrollable: find.byType(Scrollable).last);
+      expect(find.textContaining('Paying several people at once needs your passkey. This phone can’t use one'), findsOneWidget);
+      await snap(t, 'pay-batch-web-${mode.name}');
+      // Pay waits: nothing is sent.
+      await t.tap(find.text('Pay 2 people'));
+      await settle(t);
+      expect(api.sent('POST', '/v1/payment-batches/B9/confirm'), isEmpty);
+    });
+  }
+
+  testWidgets('a list on a phone with a passkey: why it is the passkey, said before Pay', (t) async {
     phone(t, 1000);
     final keys = fakeKeys();
     final api = _Api();
-    final stuck = {...bayo, 'status': 'sending', 'confirmed_by': 'u1', 'run_id': 'r1', 'awaits_your_ok': true};
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: _Host((c) => showTkSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B10', [bayo, chidi])), follow: false))),
+      ),
+    );
+    await settle(t);
+    await t.scrollUntilVisible(find.text('Needs your passkey'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Paying several people at once needs your passkey.'), findsOneWidget);
+    expect(keys.asked, isEmpty);
+  });
+
+  testWidgets('a batch row whose own OK did not reach it: Confirm again with a passkey, said why', (t) async {
+    phone(t, 1000);
+    final keys = fakeKeys();
+    final api = _Api();
+    final stuck = {...bayo, 'status': 'sending', 'confirmed_by': 'u1', 'run_id': 'r1', 'awaits_your_ok': true, 'batch_id': 'B7'};
     api.routes['POST /v1/me/step-up/options'] = (_) => {
       'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.test'},
     };
@@ -487,6 +529,14 @@ void main() {
     expect(find.text('Not paid yet'), findsOneWidget);
     await snap(t, 'pay-batch-confirm-again');
     await t.tap(find.text('Confirm again'));
+    await settle(t);
+    // The app's chooser: a row of a list takes the passkey, said first.
+    expect(find.text('Confirm it again'), findsOneWidget);
+    expect(find.text('It was sent with others at once, so confirming it again needs your passkey.'), findsOneWidget);
+    expect(keys.asked, isEmpty);
+    await t.tap(find.text('Confirm ₦45,000'));
+    await settle(t);
+    await t.pump(const Duration(seconds: 2));
     await settle(t);
     expect(api.sent('POST', '/v1/me/step-up/options').single, {'operation': 'money.pay', 'target': 'payment:p1'});
     expect(keys.asked, hasLength(1));
@@ -834,4 +884,9 @@ void main() {
       drive: settle,
     );
   });
+}
+
+class _NoPasskeyHere extends FakePasskeys {
+  @override
+  Future<bool> available() async => false;
 }

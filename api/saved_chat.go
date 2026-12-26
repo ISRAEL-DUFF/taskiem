@@ -49,6 +49,10 @@ func (s *Server) waSavedName(ctx context.Context, c *chat, text string) (bool, e
 	if err != nil || len(got) == 0 {
 		return err != nil, err
 	}
+	if c.cards() && len(got) == 1 && got[0].row.Kind == saved.KindSmart {
+		// In the Taskiem chat, its card (saved_smarto_chat.go).
+		return true, s.smartoShow(ctx, c, got, "")
+	}
 	return true, s.sayFound(ctx, c, name, got, func(f savedFound) string { return s.savedLines(c, f.row) })
 }
 
@@ -70,10 +74,18 @@ func (s *Server) savedFind(ctx context.Context, c *chat, name string) ([]savedFo
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
 			}
-			if err == nil {
-				got = append(got, savedFound{x, o.mine()})
+			if err != nil {
+				return err
 			}
-			return err
+			if x.Kind == saved.KindSmart {
+				ps, err := partsOfTx(ctx, tx, []uuid.UUID{x.ID})
+				if err != nil {
+					return err
+				}
+				x.parts = ps[x.ID]
+			}
+			got = append(got, savedFound{x, o.mine()})
+			return nil
 		})
 	}
 	if !ownAppChat(c) {
@@ -124,6 +136,18 @@ func (s *Server) savedLines(c *chat, x savedRow) string {
 			add(c.t("wa.saved.bank_name", "name", *x.CheckedName))
 		} else {
 			add(c.t("wa.saved.not_checked"))
+		}
+	case saved.KindSmart:
+		// Its parts, each by its label, masked as a list shows them.
+		for _, p := range x.parts {
+			main := ""
+			if p.view.Main {
+				main = " " + c.t("wa.smart.main")
+			}
+			lines = append(lines, p.chatLine()+" (@"+p.view.Name+")"+main)
+		}
+		if len(lines) == 0 {
+			add(c.t("wa.smart.empty"))
 		}
 	case saved.KindText:
 		// The words in full, to copy or forward; as they were saved.

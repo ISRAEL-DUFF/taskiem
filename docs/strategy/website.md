@@ -8,7 +8,7 @@ Where a sentence depends on something that is not true yet (a live WhatsApp numb
 
 ## How the site is built
 
-- **The deck's look, hand-written.** Since 26 October 2026 the site uses the look of the investor deck in the relay brand ([decision 0043](../decisions/0043-taskiem-brand.md), [brand](../brand/README.md)): pine bands, mist and white sections, Plus Jakarta Sans with JetBrains Mono labels, and lime only on pine. It replaces the designer's Tailwind pages of 21 October. Every page is a Go template in `tools/docsite/assets/www/`; `layout.html` is the shared header and footer, and `parts.html` holds the brand mark, the line icons, the two closing buttons (`cta`) and the closing band. The stylesheet is one hand-written file, `tools/docsite/assets/www.css`, with no build step. It has a dark theme that follows [the web app's](../brand/screens.md): the app's grounds, lime main buttons with pine text and lime links, and pine bands and cards kept pine.
+- **The deck's look, hand-written.** Since 26 October 2026 the site uses the look of the investor deck in the relay brand ([decision 0043](../decisions/0043-taskiem-brand.md), [brand](../brand/README.md)): pine bands, mist and white sections, Plus Jakarta Sans with JetBrains Mono labels, and lime only on pine. (The live site, `website/site`, moved to Inter Tight and Inter on 11 December 2026: decision 0043's amendment.) It replaces the designer's Tailwind pages of 21 October. Every page is a Go template in `tools/docsite/assets/www/`; `layout.html` is the shared header and footer, and `parts.html` holds the brand mark, the line icons, the two closing buttons (`cta`) and the closing band. The stylesheet is one hand-written file, `tools/docsite/assets/www.css`, with no build step. It has a dark theme that follows [the web app's](../brand/screens.md): the app's grounds, lime main buttons with pine text and lime links, and pine bands and cards kept pine.
 - **Built from the repository.** The template cards (`templates/library`), the connector lists and count (`connectors/`), and the prices, plan contents and comparison table (`deploy/plans.yaml`) are read at build time. The WhatsApp link, the app's sign-up and the contact email appear only when given (`-whatsapp`, `-app`, `-email`).
 - **Everything is self-hosted.** Plus Jakarta Sans and JetBrains Mono (SIL OFL) are in `assets/fonts/` with their licences, each with a per-package exception in `tools/licencecheck/policy.json` on the same basis as the console's Inter. The mark, both wordmarks and the share picture are copies of `docs/brand/relay` in `assets/www/img/`: refresh them when the brand files change. The header and footer use the wordmark files, never type set in the font, so the i keeps its round dot. Icons are inline SVG. No request leaves the site's host. The one script is the pricing page's monthly and yearly toggle, inline.
 - **Only what is true.** The new pages leave out every claim the register below lists as not yet true that the designer's pages carried: the "NDPR & Bank-Grade Certified" badge, 99.99% uptime and the Lagos node, the generated customer story, "1,400+ merchants", certifications, the money-back guarantee and price locks.
@@ -299,7 +299,7 @@ Each claim the copy makes that is not true today, and what makes it true. The si
 | "A page for your business" | Storefronts are off by default; turn on for launch | S2, S5 |
 | Terms, Privacy, Acceptable use | Legal review | P4-B4 |
 | About page names and photos | The founder | — |
-| Analytics without cookies | Choose a provider | new |
+| Analytics without cookies | Vercel Web Analytics, chosen 21 December 2026: enable it on the Vercel project | done in the build |
 | "Trusted by 1,400+ Nigerian merchants…" (home) | Real customer numbers | new |
 | "NDPR & Bank-Grade Certified" (header), NDPR Certified, SOC 2 readout, ISO 27001 ready, AES-256, HSM (security, pricing, integrations) | The audits and the controls; the founder's decision of 21 October 2026 is that the system will meet them | new |
 | "99.99% uptime", "Multi-region redundancy" (integrations, pricing) | A measured SLO and the deployment ([reliability](../reliability.md)) | new |
@@ -311,7 +311,7 @@ Each claim the copy makes that is not true today, and what makes it true. The si
 
 1. **Domain**, and moving the app to `app.<domain>` so the website can have the apex: a second site block in `deploy/vm/Caddyfile` serving `site/` with `try_files`, and `TASKIEM_DOCS_URL` set to `https://<domain>/docs`.
 2. **Legal pages** (terms, privacy, acceptable use): written by a lawyer (P4-B4), then added as pages and to the footer. The footer has no legal links until they exist, rather than dead ones.
-3. **Analytics**: none (today), a cookieless provider, or self-hosted.
+3. ~~**Analytics**~~: decided 21 December 2026, Vercel Web Analytics (cookieless); set up in `website/site/README.md` ("Visitors").
 4. **Real screenshots** to replace the drawn screens once the WhatsApp number is live: the Tables page with a debtors table, a storefront page on a phone, and a WhatsApp and a Telegram conversation. Until then the drawn screens stand in.
 5. **Pidgin version of the home page**: a language switch on the site itself, once L1 is reviewed.
 6. **Whether `/partners` deserves a second page** for the regulated audience, or the docs are enough.

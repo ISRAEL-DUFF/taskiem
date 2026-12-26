@@ -152,7 +152,20 @@ Every match, and every undoing of one, is copied to a [kept table](data-tables.m
 | `undoes` | For an undoing, the match it undoes |
 | `matched_at` | When |
 
+What money in was said to be when it was not for an invoice ([the spec](spec/money-in-not-for-an-invoice.md)) is a row too, its target `reason:<reason>` (`owner_money`, `loan`, `own_transfer`, `settlement`, `sale`, `not_ours`, `other`; Other's words and the note in `reasons`), its undoing a row naming it, and money to send back, sent back, a row of its own (`sent_back:<the payout's entry>`, or `sent_back:by hand`).
+
 An invoice's paid amount is the sum of its matches that are not undone; an order is paid by one match that is not undone (or by its own payment check, when the money log does not have the payment).
+
+## Money that is not for an invoice
+
+**A payout of our sales** (`settlement`, December 2026) is money a POS or payment company sent for sales already counted when customers paid. It is never income.
+
+- It is offered, and taken, only when there are sales it could be of: settled payments on other connections up to the next day, less the payouts already said. With none the answer is 409 `no_sales`; more than there are, 409 `more_than_sales`. So a shop whose terminal is not connected keeps its payouts as money in.
+- *POS settlement* typed as Other, on the page or in chat, is taken as this reason when there are such sales, with the words kept as the note.
+- A statement line that names Paystack, Flutterwave or Monnify with a payout word is recognised as one. One that names OPay or Moniepoint is only suggested: people also send ordinary transfers from those.
+- Money said to be Other before this existed, in words that read as a payout, is listed once on To match as **counted twice?** (`counted_twice` in `GET /v1/money/unmatched`). Nothing changes until someone answers (`POST /v1/money/settlements/review`, audited).
+
+Money in that was not for an invoice, an order or a sale can be said to be the owner's money, a loan, from our own account, a sale with no invoice, not ours (to send back), or Other in the business's own words, for all that is left of it or a part, by anyone who may match money (`POST /v1/money/entries/{id}/explain`). It counts like a match: it leaves To match, closes its suggestions, is never a leak, and can be undone (the money comes back as it was). A split may end with **the rest is not for an invoice** (`rest` on match and confirm), under the same lock: matches and explanations never add up to more than the payment. Money that went back undoes explanations with matches. To match says of each payment whether it **could be owed** and why, and lists money **to send back** until it is sent back. See [the spec](spec/money-in-not-for-an-invoice.md#as-built-phase-1).
 
 ## Not yet
 

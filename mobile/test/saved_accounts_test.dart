@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/app/passkey.dart';
 import 'package:taskiem/chat/groups.dart' show choiceMatches;
 import 'package:taskiem/chat/saved_accounts.dart';
+import 'package:taskiem/kit/page.dart' show TkPageScreen;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -77,6 +78,9 @@ Api business({Map<String, dynamic> provider = _wallet}) {
 }
 
 Finder field(String label) => find.ancestor(of: find.text(label), matching: find.byType(TkKitField));
+
+/// A page's note, in its About (the review, 22 December 2026).
+Finder inAbout(String words) => find.byWidgetPredicate((w) => w is TkPageScreen && (w.description ?? '').contains(words));
 
 void main() {
   setUpAll(loadFonts);
@@ -166,7 +170,8 @@ void main() {
     expect(find.text('Bayo (rice)'), findsOneWidget);
     expect(find.text('Checked'), findsOneWidget);
     expect(find.text('Not checked'), findsOneWidget);
-    expect(find.text('Names are checked with the bank through your Taskiem wallet.'), findsOneWidget);
+    expect(find.text('Names are checked with the bank through your Taskiem wallet.'), findsNothing, reason: 'in About');
+    expect(inAbout('Names are checked with the bank through your Taskiem wallet.'), findsOneWidget);
     expect(find.text('Check names with the bank'), findsNothing);
     // Why the landlord's name is not checked, on its actions.
     await press(t, find.text('Landlord'));
@@ -277,7 +282,8 @@ void main() {
     await settle(t);
     expect(find.text('Check names with the bank'), findsNothing);
     expect(find.text('Save something'), findsNothing);
-    expect(find.text('The business’s owners and admins add and change them.'), findsOneWidget);
+    expect(find.text('The business’s owners and admins add and change them.'), findsNothing, reason: 'in About');
+    expect(inAbout('The business’s owners and admins add and change them.'), findsOneWidget);
     await drain(t);
   });
 
@@ -293,7 +299,8 @@ void main() {
     api.routes['POST /v1/me/saved/m1/reveal'] = (_) => {'account_number': '0123452222'};
     await t.pumpWidget(TaskiemApp(mode: TkMode.dark, home: SavedAccountsPage(auth: api.auth(), mine: true)));
     await settle(t);
-    expect(find.text('Only you see these. No business you work in sees this list.'), findsOneWidget);
+    expect(find.text('Only you see these. No business you work in sees this list.'), findsNothing, reason: 'in About');
+    expect(inAbout('Only you see these. No business you work in sees this list.'), findsOneWidget);
     expect(api.sent('GET', '/v1/saved/provider'), isEmpty);
     await press(t, find.text('Mum'));
     await press(t, find.text('Show the number'));
@@ -388,7 +395,7 @@ void main() {
     await press(t, find.text('Save something'));
     await press(t, find.text('A car'));
     await typeIn(t, field('Name to call it up by'), 'truck');
-    await typeIn(t, field('Title'), 'The truck');
+    await typeIn(t, field('Title (how it is shown)'), 'The truck');
     await press(t, find.text('Save'));
     expect(find.text('Plate number is needed.'), findsOneWidget);
     await looks(t, 'saved-custom-sheet');
@@ -446,7 +453,9 @@ void main() {
     await press(t, find.text('A bank account').last);
     await press(t, find.text('A photo or document'));
     expect(find.text('An account is always sealed'), findsNothing);
-    expect(find.text('Sensitive'), findsNWidgets(2), reason: 'the two text fields only');
+    expect(find.text('Sensitive'), findsNothing, reason: 'a file is never sealed');
+    await press(t, find.text('Done'));
+    expect(find.text('A photo or document'), findsOneWidget, reason: 'its row says what it is');
     await looks(t, 'saved-kind-change');
     await press(t, find.text('Save'));
     expect(puts, 2, reason: 'asked again with the passkey');

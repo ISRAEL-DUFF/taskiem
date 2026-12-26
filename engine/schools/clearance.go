@@ -400,6 +400,10 @@ func (s *Schools) AddOverride(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		}
 		return ClearanceOverride{}, err
 	}
+	// A result held for the student's fees goes now (R7).
+	if err := s.releaseAfter(ctx, tx, tenant, st.ID, by); err != nil {
+		return ClearanceOverride{}, err
+	}
 	return s.Override(ctx, tx, tenant, id)
 }
 

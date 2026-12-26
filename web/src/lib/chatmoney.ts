@@ -2,6 +2,7 @@
 // phase 2 additions): what a business is owed and the money it has, worked
 // on in the chat as orders and stock are. Pure helpers, tested on their own.
 
+import { atClock } from "./due";
 import { invoiceStatus, naira, otherMoney, type CustomerInvoice } from "./invoices";
 import type { PillTone } from "./tools";
 
@@ -47,14 +48,14 @@ export function invoicePill(x: Pick<CustomerInvoice, "status">): { text: string;
 }
 
 /** An invoice's line under its number: "A••• · ₦45,000 · ₦20,000 to pay". */
-export function invoiceSub(x: Pick<CustomerInvoice, "customer" | "total_kobo" | "due_kobo" | "status" | "due_on">): string {
+export function invoiceSub(x: Pick<CustomerInvoice, "customer" | "total_kobo" | "due_kobo" | "status" | "due_on" | "due_time">): string {
   const parts = [x.customer.name, naira(x.total_kobo)];
   if (owing(x))
     parts.push(
       x.due_kobo < x.total_kobo
         ? `${naira(x.due_kobo)} to pay`
         : x.due_on
-          ? `due ${short(x.due_on)}`
+          ? `due ${short(x.due_on)}${atClock(x.due_time)}`
           : "to pay",
     );
   return parts.filter(Boolean).join(" · ");
@@ -76,6 +77,7 @@ const KIND_WORDS: Record<string, string> = {
   payout: "Paid out",
   refund: "Refund",
   pos_sale: "Card sale",
+  pos_withdrawal: "Cash withdrawn at a terminal",
   fee: "Fee",
   statement: "From a statement",
   cash: "Cash",

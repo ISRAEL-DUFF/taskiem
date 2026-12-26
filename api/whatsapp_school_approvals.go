@@ -187,7 +187,7 @@ func (s *Server) sendSchoolApprovalItem(ctx context.Context, it whatsapp.OutboxI
 	title := whatsapp.SafeText(tr(l, "wa.school.kind."+req.Kind) + " · " + invoicing.Naira(req.AmountKobo))
 	summary := whatsapp.SafeText(schoolRequestLine(l, req))
 	text := wa.Prefix(name) + tr(l, "wa.approval.needed", "title", title, "where", "Schools") + "\n\n" + summary +
-		"\n\n" + tr(l, "wa.approval.expires", "time", exp.UTC().Format("2 Jan 15:04"))
+		"\n\n" + tr(l, "wa.approval.expires", "time", exp.In(lagos()).Format("2 Jan 15:04"))
 	tpl := whatsapp.TplApprovalRequest
 	msg := whatsapp.Message{Text: text, Buttons: []whatsapp.Button{{ID: tokens["approved"], Title: tr(l, "button.approve")}, {ID: tokens["rejected"], Title: tr(l, "button.reject")}},
 		Template: &tpl, Vars: map[string]string{"tenant": name, "title": title, "summary": summary, "environment": "Schools"},

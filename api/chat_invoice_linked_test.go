@@ -67,6 +67,22 @@ func TestChatInvoiceToALinkedBusiness(t *testing.T) {
 	}
 	w.say(t, on, "no")
 
+	// When it is due, said with it: read back, and kept on the invoice.
+	w.say(t, on, "cancel")
+	for said, want := range map[string]string{"invoice Ada's Kitchen 7,000 for eggs by 5pm tomorrow": "₦7,000: eggs?", "invoice Ada's Kitchen 7,000 due tomorrow 5pm": "₦7,000: "} {
+		if r = w.say(t, on, said); !strings.Contains(r, want) || !strings.Contains(r, "Due tomorrow, 5:00 pm.") {
+			t.Fatalf("%q: %q", said, r)
+		}
+		if r = w.say(t, on, "yes"); !strings.Contains(r, "Sent INV-") {
+			t.Fatalf("%q sent: %q", said, r)
+		}
+	}
+	var timed int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM customer_invoices WHERE total_kobo = 700000 AND due_time = '17:00'
+		AND due_on = (now() AT TIME ZONE 'Africa/Lagos')::date + 1`).Scan(&timed); err != nil || timed != 2 {
+		t.Fatalf("due as said: %d %v", timed, err)
+	}
+
 	// Nobody linked by that name: the phone number, as before.
 	r = w.say(t, on, "invoice Chidi 3,000 for eggs")
 	if !strings.Contains(r, "phone number or email") {

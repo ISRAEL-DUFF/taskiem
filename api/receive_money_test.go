@@ -37,13 +37,25 @@ type fakeWallets struct {
 	wallets  map[string]string // Idempotency-Key -> wallet id
 	accounts map[string]map[string]any
 	kyc      bool // answer KYC_REQUIRED to issuing
-	bodies   []string
-	keys     []string
-	srv      *httptest.Server
+	kycOnce  bool // answer KYC_REQUIRED to the next issuing only
+	// available and total are every wallet's balance (₦70,000 and
+	// ₦75,000 unless set); noBalance fails the balance.
+	available, total int64
+	noBalance        bool
+	// names are the bank's names for account numbers (ADA OBI STORES for
+	// any other).
+	names map[string]string
+	// payout is the code a payout is refused with ("" pays it at once).
+	payout  string
+	pending bool // payouts answer processing (pending), not confirmed
+	payouts []map[string]any
+	bodies  []string
+	keys    []string
+	srv     *httptest.Server
 }
 
 func newFakeWallets(t *testing.T) *fakeWallets {
-	f := &fakeWallets{wallets: map[string]string{}, accounts: map[string]map[string]any{}}
+	f := &fakeWallets{wallets: map[string]string{}, accounts: map[string]map[string]any{}, available: 7000000, total: 7500000, names: map[string]string{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -65,6 +77,8 @@ func (f *fakeWallets) serve(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	_ = json.Unmarshal(raw.Bytes(), &body)
 	switch {
+	case r.URL.Path == "/v1/wallets" && r.Method == "POST" && body["bvn"] == "22200000001":
+		reply(422, map[string]any{"error": map[string]any{"code": "BVN_MISMATCH", "message": "internal: bvn record 9f3a name ADEBAYO mismatch"}})
 	case r.URL.Path == "/v1/wallets" && r.Method == "POST":
 		key := r.Header.Get("Idempotency-Key")
 		id, ok := f.wallets[key]
@@ -74,7 +88,8 @@ func (f *fakeWallets) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(201, map[string]any{"wallet_id": id, "internal_reference": "9000000001", "account_number": "9000000001", "tier": 3, "owner_type": body["owner_type"]})
 	case strings.HasSuffix(r.URL.Path, "/virtual-account"):
-		if f.kyc {
+		if f.kyc || f.kycOnce {
+			f.kycOnce = false
 			reply(422, map[string]any{"error": map[string]any{"code": "KYC_REQUIRED", "message": "bvn is required for business wallets", "field": "bvn"}})
 			return
 		}
@@ -87,7 +102,23 @@ func (f *fakeWallets) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(201, a)
 	case strings.HasSuffix(r.URL.Path, "/balance"):
-		reply(200, map[string]any{"wallet_id": strings.Split(r.URL.Path, "/")[3], "balances": []any{map[string]any{"currency": "NGN", "total": 7500000, "available": 7000000, "pending": 500000}}})
+		if f.noBalance {
+			reply(503, map[string]any{"error": map[string]any{"code": "UNAVAILABLE", "message": "down"}})
+			return
+		}
+		reply(200, map[string]any{"wallet_id": strings.Split(r.URL.Path, "/")[3], "balances": []any{map[string]any{"currency": "NGN", "total": f.total, "available": f.available,
+			"pending": f.total - f.available}}})
+	case r.URL.Path == "/v1/outflows" && r.Method == "POST":
+		if f.payout != "" {
+			reply(422, map[string]any{"error": map[string]any{"code": f.payout, "message": "refused"}})
+			return
+		}
+		f.payouts = append(f.payouts, body)
+		status := "confirmed"
+		if f.pending {
+			status = "processing"
+		}
+		reply(201, map[string]any{"outflow_id": fmt.Sprintf("out_%d", len(f.payouts)), "status": status, "amount": body["amount"], "fee": 1075})
 	case r.URL.Path == "/v1/banks":
 		reply(200, map[string]any{"banks": []any{map[string]any{"code": "058", "name": "GTBank"}}})
 	case r.URL.Path == "/v1/name-enquiry":
@@ -95,7 +126,15 @@ func (f *fakeWallets) serve(w http.ResponseWriter, r *http.Request) {
 			reply(404, map[string]any{"error": map[string]any{"code": "ACCOUNT_NOT_FOUND", "message": "no such account"}})
 			return
 		}
-		reply(200, map[string]any{"account_name": "ADA OBI STORES", "account_number": body["account_number"], "bank_code": body["bank_code"]})
+		name := "ADA OBI STORES"
+		if n, ok := f.names[fmt.Sprint(body["account_number"])]; ok {
+			name = n
+		}
+		if name == "" {
+			reply(422, map[string]any{"error": map[string]any{"code": "PROVIDER_REJECTED", "message": "the bank partner refused"}})
+			return
+		}
+		reply(200, map[string]any{"account_name": name, "account_number": body["account_number"], "bank_code": body["bank_code"]})
 	default:
 		reply(404, map[string]any{"error": map[string]any{"code": "NOT_FOUND", "message": r.URL.Path}})
 	}
@@ -305,8 +344,26 @@ func TestReceiveMoneyWithdraws(t *testing.T) {
 	if st2["withdraw_workflow_id"] != wf || !strings.Contains(deployed(), `"0123456780"`) {
 		t.Errorf("a new account: %v", st2)
 	}
-	run := owner.must(201, "POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000}, "Idempotency-Key", "wd-1")
-	same := owner.must(200, "POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000}, "Idempotency-Key", "wd-1")
+	// A person confirms a withdrawal (the founder, 2 December 2026): with
+	// no proof the answer names the ways; a wrong PIN is counted; the PIN
+	// starts it.
+	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000}); st != 403 || e["step_up"] != "required" || e["operation"] != "receive_money.withdraw" {
+		t.Fatalf("a withdrawal with no proof: %d %v", st, e)
+	}
+	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000, "pin": "4829"}); st != 403 || e["code"] != "no_pin" {
+		t.Fatalf("a PIN with none set: %d %v", st, e)
+	}
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `SELECT taskiem_wa_pin_set($1, $2)`, userID(t, owner), pinHash("4829")); err != nil {
+		t.Fatal(err)
+	}
+	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000}); st != 403 || fmt.Sprint(e["methods"]) != "[pin]" {
+		t.Fatalf("the ways with a PIN set: %d %v", st, e)
+	}
+	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000, "pin": "1111"}, "Idempotency-Key", "wd-1"); st != 403 || e["code"] != "pin_wrong" || !strings.Contains(fmt.Sprint(e["error"]), "4 tries left") {
+		t.Fatalf("a wrong PIN: %d %v", st, e)
+	}
+	run := owner.must(201, "POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000, "pin": "4829"}, "Idempotency-Key", "wd-1")
+	same := owner.must(200, "POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000, "pin": "4829"}, "Idempotency-Key", "wd-1")
 	if run["run_id"] != same["run_id"] || run["workflow_id"] != wf {
 		t.Errorf("withdrawals: %v %v", run, same)
 	}

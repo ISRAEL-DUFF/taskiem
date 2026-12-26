@@ -536,7 +536,7 @@ test("Explore with no one to show says why, and offers to be found", async ({ br
   await axeBoth(page, "Explore with no one to show");
 });
 
-test("Explore's start page: the categories with their counts, one chosen and back; Featured, Popular with its count, Recently viewed; picking categories in Your business in Explore", async ({
+test("Explore's start page: the categories with their counts in Filters, chosen and cleared; Featured, Popular with its count, Recently viewed; picking categories in Your business in Explore", async ({
   browser,
 }) => {
   test.setTimeout(120_000);
@@ -570,9 +570,9 @@ test("Explore's start page: the categories with their counts, one chosen and bac
   await buyer.goto("/chat");
   await buyer.getByTestId("new-chat").click();
   const ex = buyer.getByTestId("explore");
-  const chips = ex.getByTestId("explore-categories");
-  await expect(chips.getByRole("button", { name: /Building materials [1-9]\d* business/ })).toBeVisible();
-  await expect(chips.getByRole("button")).toHaveCount(13);
+  // The categories behind Filters: every one in the sheet with its count.
+  await expect(ex.getByTestId("explore-filters-open")).toHaveAccessibleName("Filters all categories");
+  await expect(ex.getByTestId("explore-categories")).toHaveCount(0);
   await expect(ex.getByTestId("explore-featured").getByText(name, { exact: true })).toBeVisible();
   // The Featured card: a cover, then who it is; no swipe of photos.
   await expect(ex.getByTestId("explore-featured").locator(".tk-x-cover")).toHaveCount(1);
@@ -583,9 +583,17 @@ test("Explore's start page: the categories with their counts, one chosen and bac
   await expect(ex.getByTestId("explore-recent")).toHaveCount(0);
   await axeBoth(buyer, "Explore's start page");
 
-  // A category: its businesses in the sections' place; pressed again, back.
-  await chips.getByRole("button", { name: /Building materials/ }).click();
-  await expect(chips.getByRole("button", { name: /Building materials/ })).toHaveAttribute("aria-pressed", "true");
+  // Filters: a category's businesses in the sections' place; Clear, back.
+  await ex.getByTestId("explore-filters-open").click();
+  const sheet = buyer.getByTestId("explore-filters-sheet");
+  await expect(sheet.locator(".tk-filter-row")).toHaveCount(13);
+  await expect(sheet.getByTestId("explore-filters-sheet-building")).toContainText(/Building materials[1-9]\d* business/);
+  await sheet.getByTestId("explore-filters-sheet-building").click();
+  await axeBoth(buyer, "Explore's filters");
+  await sheet.getByTestId("explore-filters-sheet-done").click();
+  await expect(sheet).toHaveCount(0);
+  await expect(ex.getByTestId("explore-filters-open")).toHaveAccessibleName("Filters 1 on");
+  await expect(ex.getByRole("button", { name: "Remove Building materials" })).toBeVisible();
   await expect(ex.getByRole("heading", { name: "Building materials" })).toBeVisible();
   // Every card listed is in it (other tests' businesses may be too).
   const inCat = ex.getByRole("list", { name: "Building materials" }).getByTestId("explore-card");
@@ -593,7 +601,7 @@ test("Explore's start page: the categories with their counts, one chosen and bac
   expect(await inCat.count()).toBeGreaterThan(0);
   for (const t of await inCat.allInnerTexts()) expect(t).toContain("Building materials");
   await expect(ex.getByTestId("explore-featured")).toHaveCount(0);
-  await chips.getByRole("button", { name: /Building materials/ }).click();
+  await ex.getByTestId("explore-filters-clear").click();
   await expect(ex.getByTestId("explore-featured")).toBeVisible();
 
   // Acted on: first in Recently viewed, and still there when Explore opens again.

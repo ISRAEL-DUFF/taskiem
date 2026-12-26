@@ -28,6 +28,8 @@ actions:
     idempotency: { field: "header:Idempotency-Key", encoding: base32_lower, length: 32 }
     compensate: null
     input: { type: object, properties: { table: { type: string }, rows: { type: array } } }
+    pii:
+      - { field: input.rows, category: other }
   read_rows:
     title: Read rows
     class: read
@@ -37,7 +39,7 @@ actions:
       - { field: output.rows, category: other }
 `
 
-// A conversation kept in a data table (decision 0074 V5, A5): what the
+// A conversation kept in a data table (decision 0078 V5, A5): what the
 // table marks personal is sealed cell by cell in the run's history, both
 // written and read; the turns read back reach the model with their words
 // (the step lets history through, D6) but not the customer's number; and
@@ -56,6 +58,15 @@ func TestConversationTableIsSealedAndHeard(t *testing.T) {
 			e.Tenant, table, c.name, c.typ, c.personal, i); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// The business's own tables are reached through its data_tables
+	// connection, whose rows are sealed column by column.
+	conID, err := e.Vault.CreateConnection(ctx, e.Tenant, "prod", "xenibase", "data_tables", "none", map[string]string{}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.DB.Admin.Exec(ctx, `INSERT INTO data_table_projects (tenant_id, status, project_name, connection_id) VALUES ($1, 'ready', 'test', $2)`, e.Tenant, conID); err != nil {
+		t.Fatal(err)
 	}
 	older := []any{
 		map[string]any{"id": int64(2), "role": "assistant", "text": "Good morning! We have rice and beans.", "sender": "2348031234567"},
@@ -76,9 +87,9 @@ func TestConversationTableIsSealedAndHeard(t *testing.T) {
 	e.AI = fake
 	wf := e.Publish(t, `{"schema":"wd/v1","id":"wf_mem","version":1,"name":"memory","trigger":{"type":"manual"},
 	  "steps":[
-	    {"id":"save","type":"connector","connector":"xenibase@1","action":"insert_rows",
+	    {"id":"save","type":"connector","connector":"xenibase@1","connection":"data_tables","action":"insert_rows",
 	     "input":{"table":"conversations","rows":[{"conversation":"='whatsapp:' + trigger.body.from","sender":"=trigger.body.from","role":"user","text":"=trigger.body.text"}]}},
-	    {"id":"read","type":"connector","connector":"xenibase@1","action":"read_rows","needs":["save"],
+	    {"id":"read","type":"connector","connector":"xenibase@1","connection":"data_tables","action":"read_rows","needs":["save"],
 	     "input":{"table":"conversations","filters":[{"column":"sender","op":"eq","value":"=trigger.body.from"},{"column":"conversation","op":"in","values":["='whatsapp:' + trigger.body.from"]}],"order":[{"column":"created_at","desc":true}],"limit":20}},
 	    {"id":"reply","type":"ai","needs":["read"],
 	     "config":{"prompt":"Answer the customer's last message.","output_schema":{"type":"object","required":["reply"],"properties":{"reply":{"type":"string"}}},
@@ -91,6 +102,9 @@ func TestConversationTableIsSealedAndHeard(t *testing.T) {
 	}
 	for _, ev := range events(t, e, ref) {
 		raw := string(ev.Payload)
+		if ev.StepID == "read" && ev.Type == history.StepCompleted && !strings.Contains(strings.ReplaceAll(raw, " ", ""), `"role":"assistant"`) {
+			t.Errorf("a column that is not personal is sealed: %s", raw)
+		}
 		if (ev.StepID == "save" || ev.StepID == "read") && (ev.Type == history.StepScheduled || ev.Type == history.StepCompleted) {
 			for _, clear := range []string{"Una get rice today?", "Good morning! We have rice", "Morning o", "2348031234567", "whatsapp:2348"} {
 				if strings.Contains(raw, clear) {

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart' show InputDecoration, Material, MaterialT
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 
+import '../kit/kit.dart' show tkFieldBox, tkFieldHint;
 import '../kit/tap_area.dart';
 import '../theme/theme.dart';
 import 'emoji.dart';
@@ -194,7 +195,7 @@ class _Search extends StatelessWidget {
       height: 36,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       alignment: Alignment.centerLeft,
-      decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(Tk.radiusSm)),
+      decoration: tkFieldBox(context, radius: Tk.radiusSm),
       child: Material(
         type: MaterialType.transparency,
         child: TextField(
@@ -204,7 +205,7 @@ class _Search extends StatelessWidget {
           style: tkText(size: 14, color: t.text),
           decoration: InputDecoration.collapsed(
             hintText: 'Search emoji',
-            hintStyle: tkText(size: 14, color: t.muted.withValues(alpha: t.muted.a * 0.72)),
+            hintStyle: tkFieldHint(context, tkText(size: 14)),
           ),
         ),
       ),

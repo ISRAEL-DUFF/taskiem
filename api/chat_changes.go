@@ -75,6 +75,17 @@ func (s *Server) queueDiaryTell(tenant, user uuid.UUID, text string) {
 // has chat tools on: a diary line in their Taskiem conversation, and on
 // their chat apps (grouped). Nothing for an API key or a run.
 func (s *Server) diaryChange(ctx context.Context, p *Principal, texts ...string) {
+	s.diaryAbout(ctx, p, historyAbout{}, texts...)
+}
+
+// diaryOrder is diaryChange for a step of an order (its reference and the
+// step: accept, decline, ready, dispatched, delivered, cancel, offered):
+// the line names the order, so the chat folds one order's steps into one.
+func (s *Server) diaryOrder(ctx context.Context, p *Principal, reference, step, text string) {
+	s.diaryAbout(ctx, p, historyAbout{OrderRef: strings.TrimSpace(reference), OrderStep: step}, text)
+}
+
+func (s *Server) diaryAbout(ctx context.Context, p *Principal, about historyAbout, texts ...string) {
 	if p == nil || p.UserID == uuid.Nil || p.TenantID == uuid.Nil {
 		return
 	}
@@ -93,7 +104,7 @@ func (s *Server) diaryChange(ctx context.Context, p *Principal, texts ...string)
 		if len([]rune(t)) > 300 {
 			t = string([]rune(t)[:299]) + "…"
 		}
-		s.keepHistory(ctx, p.TenantID, p.UserID, "web", false, "diary", t, nil)
+		s.keepHistoryAbout(ctx, p.TenantID, p.UserID, "web", false, "diary", t, nil, about)
 		s.queueDiaryTell(p.TenantID, p.UserID, t)
 	}
 }
@@ -127,23 +138,29 @@ func priceChangeWords(name string, from *int64, to int64) string {
 	return fmt.Sprintf("Price of %s: %s → %s", name, naira(*from), naira(to))
 }
 
-// orderStepWords is an order's step in a line: "Accepted order AD-1 from Rivers Foods".
+// orderStepWords is an order's step in a line, the order by its
+// reference and the buyer named once, on accepting: "You accepted order
+// AD-1 from Rivers Foods", "Order AD-1 is on its way". One order's lines
+// fold into one in the chat (diaryOrder).
 func orderStepWords(step, reference, buyer string) string {
 	switch step {
 	case "accept":
-		return fmt.Sprintf("Accepted order %s from %s", reference, buyer)
+		if strings.TrimSpace(buyer) == "" {
+			return fmt.Sprintf("You accepted order %s", reference)
+		}
+		return fmt.Sprintf("You accepted order %s from %s", reference, buyer)
 	case "decline":
-		return fmt.Sprintf("Declined order %s from %s", reference, buyer)
+		return fmt.Sprintf("You declined order %s", reference)
 	case "ready":
-		return fmt.Sprintf("Order %s from %s is ready", reference, buyer)
+		return fmt.Sprintf("Order %s is ready", reference)
 	case "dispatched":
-		return fmt.Sprintf("Order %s from %s is on its way", reference, buyer)
+		return fmt.Sprintf("Order %s is on its way", reference)
 	case "delivered":
-		return fmt.Sprintf("Delivered order %s to %s", reference, buyer)
+		return fmt.Sprintf("You delivered order %s", reference)
 	case "cancel":
-		return fmt.Sprintf("Cancelled order %s from %s", reference, buyer)
+		return fmt.Sprintf("You cancelled order %s", reference)
 	}
-	return fmt.Sprintf("Order %s from %s: %s", reference, buyer, strings.ReplaceAll(step, "_", " "))
+	return fmt.Sprintf("Order %s: %s", reference, strings.ReplaceAll(step, "_", " "))
 }
 
 // buyerStepWords is a diary line for a buyer's own step with a supplier:

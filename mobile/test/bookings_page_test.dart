@@ -9,12 +9,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/bookings_page.dart';
 import 'package:taskiem/chat/chats.dart';
-import 'package:taskiem/kit/forms.dart';
 import 'package:taskiem/kit/modal.dart' show TkModal;
 import 'package:taskiem/chat/words.dart' show Tone;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'saved_stub.dart';
 import 'support.dart';
 
@@ -47,7 +47,7 @@ void main() {
     expect(Notice.of(120).hours, isTrue);
   });
 
-  Future<List<String>> open(WidgetTester t, {SavedStub? stub}) async {
+  Future<List<String>> open(WidgetTester t, {SavedStub? stub, List<Map<String, dynamic>>? more}) async {
     t.view.physicalSize = const Size(390, 5000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -110,6 +110,7 @@ void main() {
                   'ends_at': '2099-11-13T10:30:00Z',
                   'customer': {'name': 'Ngozi', 'phone': '0803'},
                 },
+                ...?more,
               ],
             });
           }
@@ -130,7 +131,7 @@ void main() {
       }),
       now: () => f.at,
     );
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BookingsPage(auth: chats.auth)));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BookingsPage(auth: chats.auth, now: () => f.at)));
     for (var i = 0; i < 8; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
       await t.pump();
@@ -149,9 +150,10 @@ void main() {
 
   testWidgets('a booking moved and cancelled; the services listed', (t) async {
     final sent = await open(t);
-    expect(find.text('10:00–11:30'), findsOneWidget);
-    expect(find.text('Ngozi · BK-1'), findsOneWidget);
-    expect(find.text('1 hour 30 min · ₦15,000'), findsOneWidget);
+    await looks(t, 'bookings');
+    expect(find.textContaining('10:00–11:30', findRichText: true), findsOneWidget);
+    expect(find.text('Ngozi · Braids'), findsOneWidget);
+    expect(find.text('Braids · 1 hour 30 min · ₦15,000'), findsOneWidget);
     // The booking opens its sheet: a free time picked by day and time.
     await t.tap(find.bySemanticsLabel(RegExp('^Move or cancel Braids BK-1')));
     await settle(t);
@@ -175,6 +177,29 @@ void main() {
     await t.tap(find.bySemanticsLabel('Cancel the booking'));
     await settle(t);
     expect(sent.single, 'POST /v1/storefront/bookings/BK-1/cancel {}');
+  });
+
+  testWidgets('a busy few days of bookings', (t) async {
+    Map<String, dynamic> b(String id, String status, String service, String starts, String ends, String name, String phone) => {
+      'id': id,
+      'kind': 'booking',
+      'reference': 'BK-$id',
+      'status': status,
+      'service_name': service,
+      'starts_at': starts,
+      'ends_at': ends,
+      'customer': {'name': name, 'phone': phone},
+    };
+    await open(
+      t,
+      more: [
+        b('2', 'received', 'Wash and set', '2099-11-13T13:00:00Z', '2099-11-13T14:00:00Z', 'Halima Bello', '08031234567'),
+        b('3', 'paid', 'Braids, long', '2099-11-14T08:00:00Z', '2099-11-14T11:00:00Z', 'Amaka Obi', '•••0912'),
+        b('4', 'cancelled', 'Braids', '2099-11-14T12:00:00Z', '2099-11-14T13:30:00Z', 'Tunde Bakare', '08035550000'),
+      ],
+    );
+    expect(find.text('Halima Bello · Wash and set'), findsOneWidget);
+    await looks(t, 'bookings-days');
   });
 
   testWidgets('free times not read: the day and time typed instead', (t) async {
@@ -233,21 +258,23 @@ void main() {
     expect(sent.single, 'POST /v1/storefront/bookings/BK-1/move {"starts_at":"2099-11-14T11:00:00+01:00"}');
   });
 
-  testWidgets('the hours: Monday 09:00 to 17:00 kept, Tuesday opened, auto-confirm; past days off removed; saved as the API takes them', (t) async {
+  testWidgets('the set-up, a sheet each: Tuesday opened, past days off removed, auto-confirm; saved as the API takes them', (t) async {
     final sent = await open(t);
-    expect(find.text('Saving…'), findsNothing);
+    Map<String, dynamic> last() => (jsonDecode(sent.last.substring(sent.last.indexOf('{'))) as Map<String, dynamic>)['availability'] as Map<String, dynamic>;
+    expect(find.text('Monday 09:00 to 17:00'), findsOneWidget, reason: 'the hours in a line');
+    expect(find.text('None coming up'), findsOneWidget);
+    expect(find.text('30 days'), findsOneWidget);
+
+    // Booking hours: Tuesday opened, at Monday's times.
+    await t.tap(find.text('Booking hours'));
+    await settle(t);
     await t.tap(find.text('Tuesday'));
     await t.pump();
-    await t.tap(find.text('Remove past days off'));
-    await t.pump();
-    await t.tap(find.byType(TkSwitch).last);
-    await t.pump();
-    expect(find.text('Unsaved changes'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Save booking settings'));
+    await looks(t, 'bookings-hours');
+    await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
-    final body = jsonDecode(sent.single.substring(sent.single.indexOf('{'))) as Map<String, dynamic>;
-    final av = body['availability'] as Map<String, dynamic>;
-    expect(av['days'], [
+    expect(sent, hasLength(1));
+    expect(last()['days'], [
       [
         {'open': '09:00', 'close': '17:00'},
       ],
@@ -260,9 +287,24 @@ void main() {
       [],
       [],
     ]);
-    expect(av.containsKey('off'), isFalse);
-    expect(av['auto_confirm'], true);
-    expect(body['services_table'], 'T1');
     expect(find.text('Saved; your page is updated.'), findsOneWidget);
+
+    // Days off: the past ones removed.
+    await t.tap(find.text('Days off'));
+    await settle(t);
+    await looks(t, 'bookings-days-off');
+    await t.tap(find.text('Remove past days off'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    expect(sent, hasLength(2));
+    expect(last().containsKey('off'), isFalse);
+
+    // Confirm by themselves: saved at once.
+    await t.tap(find.bySemanticsLabel('Confirm bookings automatically'));
+    await settle(t);
+    expect(sent, hasLength(3));
+    expect(last()['auto_confirm'], true);
+    expect(jsonDecode(sent.last.substring(sent.last.indexOf('{')))['services_table'], 'T1');
   });
 }

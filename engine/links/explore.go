@@ -73,14 +73,49 @@ type ExploreCard struct {
 	Links int `json:"links,omitempty"`
 }
 
+// Where is the area Explore's Near you and Delivery look in (migration
+// 01491): an area by name (matched as our own is, in any case), Anywhere
+// (no area: Near you lists every findable business), or, with neither,
+// our own area.
+type Where struct {
+	Area     string
+	Anywhere bool
+}
+
+// MaxAreas is how many areas ExploreAreasTx lists at most.
+const MaxAreas = 50
+
+// AreaCount is an area findable businesses are listed in, and how many.
+type AreaCount struct {
+	Area string `json:"area"`
+	N    int    `json:"n"`
+}
+
+// ExploreAreasTx lists the areas the businesses Explore may show us are
+// in, the busiest first, at most MaxAreas.
+func ExploreAreasTx(ctx context.Context, tx pgx.Tx) ([]AreaCount, error) {
+	rows, err := tx.Query(ctx, `SELECT area, n FROM taskiem_link_explore_areas($1)`, MaxAreas)
+	if err != nil {
+		return nil, pgErr(err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (AreaCount, error) {
+		var a AreaCount
+		return a, r.Scan(&a.Area, &a.N)
+	})
+	if out == nil {
+		out = []AreaCount{}
+	}
+	return out, pgErr(err)
+}
+
 // ExploreTx lists businesses for a section: what a search for q finds
-// (SectionSearch, at most 20), the findable businesses in our own area
-// (SectionNear), the newest (SectionNew) or those that deliver for others
-// (SectionDelivery); the last three page by offset and leave out the
-// businesses already linked with.
-func ExploreTx(ctx context.Context, tx pgx.Tx, section, q string, limit, offset int) ([]ExploreCard, error) {
+// (SectionSearch, at most 20), the findable businesses in the area where
+// says (SectionNear), the newest (SectionNew) or those that deliver for
+// others, those covering that area first (SectionDelivery); the last three
+// page by offset and leave out the businesses already linked with.
+func ExploreTx(ctx context.Context, tx pgx.Tx, section, q string, where Where, limit, offset int) ([]ExploreCard, error) {
 	rows, err := tx.Query(ctx, `SELECT business, name, COALESCE(slug, ''), COALESCE(area, ''), COALESCE(tagline, ''), COALESCE(about, ''), has_logo, photos, state, ver,
-		delivers, COALESCE(vehicle, ''), delivery_areas FROM taskiem_link_explore($1, $2, $3, $4)`, section, q, limit, offset)
+		delivers, COALESCE(vehicle, ''), delivery_areas FROM taskiem_link_explore($1, $2, $3, $4, $5, $6)`, section, q, limit, offset, where.Area, where.Anywhere)
 	if err != nil {
 		return nil, pgErr(err)
 	}
@@ -104,11 +139,12 @@ func ExploreTx(ctx context.Context, tx pgx.Tx, section, q string, limit, offset 
 }
 
 // ExploreMoreTx lists businesses for the sections of migration 00427:
-// SectionTrusted, SectionPopular, SectionFeatured (category is ignored) or
-// SectionCategory (the businesses in category, by name).
-func ExploreMoreTx(ctx context.Context, tx pgx.Tx, section, category string, limit, offset int) ([]ExploreCard, error) {
+// SectionTrusted, SectionPopular, SectionFeatured (categories are
+// ignored) or SectionCategory (the businesses in any of categories, by
+// name).
+func ExploreMoreTx(ctx context.Context, tx pgx.Tx, section string, categories []string, limit, offset int) ([]ExploreCard, error) {
 	rows, err := tx.Query(ctx, `SELECT business, name, COALESCE(slug, ''), COALESCE(area, ''), COALESCE(tagline, ''), COALESCE(about, ''), has_logo, photos, state, ver,
-		delivers, COALESCE(vehicle, ''), delivery_areas, categories, links FROM taskiem_link_explore_more($1, $2, $3, $4)`, section, category, limit, offset)
+		delivers, COALESCE(vehicle, ''), delivery_areas, categories, links FROM taskiem_link_explore_more($1, $2, $3, $4)`, section, categories, limit, offset)
 	if err != nil {
 		return nil, pgErr(err)
 	}

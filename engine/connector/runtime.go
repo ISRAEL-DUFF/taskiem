@@ -473,7 +473,7 @@ func (r *Registry) Pins() map[string]string {
 // CodedError gives an action's error a code a workflow can branch on in
 // on_error (steps.<id>.error.code), besides its kind: window_closed when
 // WhatsApp refuses a message outside the customer's 24-hour window
-// (decision 0074 C13).
+// (decision 0078 C13).
 type CodedError struct {
 	Code string
 	Err  error

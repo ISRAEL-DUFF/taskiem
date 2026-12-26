@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { addDays, dayLabel, lagosDay } from "../src/lib/bookings";
 import { axe, describe } from "./a11y";
 
 // axe is injected into the page, which the Content Security Policy would refuse.
@@ -107,7 +108,10 @@ test("an owner sets up the question form and finds the orders", async ({ page })
   await expect(questions.getByLabel("Button label")).toHaveValue("Ask us anything");
   await expect(questions.getByRole("switch", { name: "Show this form on your page" })).toBeChecked();
 
+  // Orders opens the queue (busy day, phase 2); every customer order is a link on it.
   await page.getByRole("navigation", { name: "Storefront" }).getByRole("link", { name: "Orders" }).click();
+  await expect(page).toHaveURL(/\/orders/);
+  await page.getByRole("link", { name: "All customer orders" }).click();
   await expect(page.getByRole("heading", { name: "Orders", exact: true })).toBeVisible();
   await expect(page.getByText("No orders yet.")).toBeVisible();
   await page.getByLabel("Show").selectOption("All");
@@ -254,9 +258,11 @@ test("an owner sets booking hours and the booking form", async ({ page }) => {
   await hours.getByLabel("Saturday bookings until").fill("08:00");
   await expect(page.getByText("Booking hours on Saturday must end after they start, the same day.")).toBeVisible();
   await hours.getByLabel("Saturday bookings until").fill("15:00");
-  await hours.getByLabel("Add a day off").fill("2026-12-25");
+  // A day still to come, whenever this runs: a past one is folded away.
+  const off = addDays(lagosDay(Date.now()), 30);
+  await hours.getByLabel("Add a day off").fill(off);
   await hours.getByRole("button", { name: "Add day off" }).click();
-  await expect(hours.getByText("Fri 25 Dec")).toBeVisible();
+  await expect(hours.getByText(dayLabel(off))).toBeVisible();
 
   const rules = page.getByRole("region", { name: "Booking rules" });
   await rules.getByLabel("How far ahead (days)").fill("60");
@@ -274,7 +280,7 @@ test("an owner sets booking hours and the booking form", async ({ page }) => {
   await expect(hours.getByRole("switch", { name: /Same as opening hours/ })).not.toBeChecked();
   await expect(hours.getByLabel("Monday bookings from (period 2)")).toHaveValue("14:00");
   await expect(hours.getByLabel("Saturday bookings until")).toHaveValue("15:00");
-  await expect(hours.getByText("Fri 25 Dec")).toBeVisible();
+  await expect(hours.getByText(dayLabel(off))).toBeVisible();
   await expect(rules.getByLabel("How far ahead (days)")).toHaveValue("60");
   await expect(rules.getByLabel("How soon, amount")).toHaveValue("1");
   await expect(rules.getByRole("switch", { name: /Confirm bookings automatically/ })).toBeChecked();

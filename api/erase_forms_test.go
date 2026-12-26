@@ -14,7 +14,7 @@ import (
 // Erasing a person by their number erases every way it was sealed: as
 // WhatsApp gives it, with + or a leading 0; and a number given as a number
 // reaches it sealed as a string (a Telegram chat id, category chat_id). A subject named by its generation erases
-// the person; nothing found at all is 404 (decision 0074 P2).
+// the person; nothing found at all is 404 (decision 0078 P2).
 func TestEraseForms(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)

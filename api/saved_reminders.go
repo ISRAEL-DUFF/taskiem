@@ -188,6 +188,17 @@ func (s *Server) waRemindSet(ctx context.Context, c *chat, text, typed string) (
 		// No saved thing by the name: the words go on (a workflow, maybe).
 		return err != nil, err
 	}
+	// A Smarto's date is its person's (a birthday, §6.1): the person part,
+	// or asked which.
+	for i, g := range got {
+		if g.row.Kind == saved.KindSmart {
+			one, ok, err := s.smartFor(ctx, c, g, saved.NeedPerson, text, chatSavedPick{Kind: "remind", Text: text, Name: name})
+			if !ok || err != nil {
+				return true, err
+			}
+			got[i] = one
+		}
+	}
 	// The things of the name the words can be about: those holding a date
 	// they name, or any date when they say "due".
 	asked := withoutName(text, name)
@@ -344,16 +355,24 @@ func (s *Server) waRemindersList(ctx context.Context, c *chat) error {
 	if err != nil {
 		return err
 	}
-	if len(list) == 0 {
+	own, err := s.selfReminders(ctx, c)
+	if err != nil {
+		return err
+	}
+	if len(list)+len(own) == 0 {
 		return c.say(ctx, s, c.t("wa.remind.none"))
 	}
-	lines := make([]string, len(list))
+	lines := make([]string, len(list), len(list)+len(own))
 	for i, r := range list {
 		every := ""
 		if r.yearly {
 			every = c.t("wa.remind.every_year")
 		}
 		lines[i] = fmt.Sprintf("• @%s: %s, %s%s", r.name, whatsapp.SafeText(r.label), sayDay(r.on), every)
+	}
+	now := s.staffNow()
+	for _, o := range own {
+		lines = append(lines, "• "+whatsapp.SafeText(o.What)+", "+o.when(now))
 	}
 	return c.say(ctx, s, c.t("wa.remind.list", "list", strings.Join(lines, "\n")))
 }

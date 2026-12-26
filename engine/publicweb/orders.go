@@ -2,12 +2,16 @@ package publicweb
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 // ErrReferenceTaken: the reference chosen for a new submission is already
@@ -65,6 +69,75 @@ type OrderState struct {
 // OrderStatus reads a submission's state by its reference and the hash of
 // its status key; ok is false when either is wrong.
 type OrderStatus func(ctx context.Context, reference string, statusHash []byte) (state OrderState, ok bool, err error)
+
+// OrderReceipt is what an order's status page shows of it (shopping plan
+// P5): its lines, how it is had and the front it came from; nothing of the
+// customer.
+type OrderReceipt struct {
+	Basket     []storefront.Line
+	Fulfilment string
+	Zone       string
+	// DeliveryKobo is the area's fee; nil when none was set (the business
+	// confirms it).
+	DeliveryKobo *int64
+	// PlaceName and PlaceAddress are where a pickup is collected from.
+	PlaceName, PlaceAddress string
+	// FrontSlug is the front it was ordered from, "" for the home page.
+	FrontSlug string
+	// Starts and Ends are what it holds (shopping plan P6d): a hire's
+	// first day and the midnight after its last, a space's hours, an
+	// event's or a class's start; Tickets a paid ticket order's codes.
+	Starts, Ends *time.Time
+	Tickets      []ReceiptTicket
+}
+
+// ReceiptTicket is one seat's code, the item of its line, and whether it
+// has been let in.
+type ReceiptTicket struct {
+	Code   string `json:"code"`
+	Seat   int    `json:"seat"`
+	ItemID string `json:"item_id"`
+	In     bool   `json:"in"`
+}
+
+// ReadReceipt reads an order's receipt by its reference and the hash of
+// its status key; ok is false while it is not an order yet (in the inbox).
+type ReadReceipt func(ctx context.Context, reference string, statusHash []byte) (OrderReceipt, bool, error)
+
+// DBOrderReceipt reads it with taskiem_public_order_receipt.
+func DBOrderReceipt(pool *pgxpool.Pool) ReadReceipt {
+	return func(ctx context.Context, reference string, statusHash []byte) (OrderReceipt, bool, error) {
+		var r OrderReceipt
+		var basket, tickets []byte
+		var fulfilment, zone, place, address, front *string
+		err := pool.QueryRow(ctx, `SELECT basket, fulfilment, zone, delivery_kobo, place_name, place_address, front_slug, starts_at, ends_at, tickets
+			FROM taskiem_public_order_receipt($1, $2)`, reference, statusHash).
+			Scan(&basket, &fulfilment, &zone, &r.DeliveryKobo, &place, &address, &front, &r.Starts, &r.Ends, &tickets)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return OrderReceipt{}, false, nil
+		}
+		if err != nil {
+			return OrderReceipt{}, false, err
+		}
+		if err := json.Unmarshal(basket, &r.Basket); err != nil {
+			return OrderReceipt{}, false, err
+		}
+		if tickets != nil {
+			if err := json.Unmarshal(tickets, &r.Tickets); err != nil {
+				return OrderReceipt{}, false, err
+			}
+		}
+		for _, x := range []struct {
+			to   *string
+			from *string
+		}{{&r.Fulfilment, fulfilment}, {&r.Zone, zone}, {&r.PlaceName, place}, {&r.PlaceAddress, address}, {&r.FrontSlug, front}} {
+			if x.from != nil {
+				*x.to = *x.from
+			}
+		}
+		return r, true, nil
+	}
+}
 
 // DBOrderStatus reads it with taskiem_public_order_status.
 func DBOrderStatus(pool *pgxpool.Pool) OrderStatus {

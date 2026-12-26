@@ -28,6 +28,10 @@ export interface SchoolTerm {
   state: TermState;
   started_at: string | null;
   enrolled: number;
+  /** Marked by the school as its session's last (null: not marked). */
+  ends_session: boolean | null;
+  /** Ends its session, marked or by default (the third term): its results show the session's figures. */
+  last_of_session: boolean;
 }
 
 export interface SchoolSession {
@@ -428,4 +432,11 @@ export function currentTerm(sessions: SchoolSession[] | undefined): SchoolTerm |
     if (t) return t;
   }
   return undefined;
+}
+
+/** What a term's row says of ending its session, and the button's words. */
+export function endsSessionWords(t: Pick<SchoolTerm, "last_of_session" | "ends_session" | "name">): { line: string; button: string } {
+  return t.last_of_session
+    ? { line: "ends the session", button: `${t.name} doesn't end the session` }
+    : { line: "", button: `${t.name} ends the session` };
 }

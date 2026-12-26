@@ -49,6 +49,11 @@ func chatPayResultTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) error
 	if from != "chat" || perr != nil || !slices.Contains(payEnded, status) {
 		return nil //nolint:nilerr // prepared by no person: nobody to tell
 	}
+	// On You the chat it was prepared from is the person's Taskiem chat
+	// there, whose diary line shows how it ended: no chat app is told.
+	if space, err := isMoneySpaceTx(ctx, tx, tenant); err != nil || space {
+		return err
+	}
 	it := whatsapp.OutboxItem{Tenant: tenant, Kind: outboxPayment, User: user, Payment: &id}
 	key := "payment:" + id.String()
 	if batch != nil {
@@ -129,6 +134,9 @@ func payeeWords(x payment) string {
 
 // payEndWords say how one payment ended.
 func payEndWords(l lang.Tag, x payment) string {
+	if x.Kind == "bill" {
+		return billEndWords(l, x)
+	}
 	reason := ""
 	if x.Reason != nil {
 		reason = strings.TrimSpace(*x.Reason)
@@ -142,6 +150,8 @@ func payEndWords(l lang.Tag, x payment) string {
 		return tr(l, "wa.pay.result.paid", "to", to, "amount", amount)
 	case "rejected":
 		return tr(l, "wa.pay.result.rejected", "to", to, "amount", amount)
+	case "reversed":
+		return tr(l, "wa.pay.result.reversed", "to", to, "amount", amount)
 	}
 	return tr(l, "wa.pay.result.failed", "to", to, "amount", amount, "reason", reason)
 }
@@ -205,6 +215,10 @@ func (s *Server) sendPayResultItem(ctx context.Context, it whatsapp.OutboxItem) 
 		case it.Payment != nil:
 			var err error
 			one, err = scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1`, *it.Payment))
+			if err == nil {
+				// A purchase's token, to the person who bought it.
+				err = s.billOpenTx(ctx, tx, it.Tenant, &one)
+			}
 			return err
 		}
 		return fmt.Errorf("%w: no payment", whatsapp.ErrNothingToSend)
@@ -240,14 +254,37 @@ func (s *Server) sendPayResultItem(ctx context.Context, it whatsapp.OutboxItem) 
 		if base != "" {
 			link = base + "/payments/" + one.ID.String()
 		}
+		// A receipt to send them, when the payer asked for one (Settled 6).
+		if one.Status == "paid" && one.SendReceipt {
+			if u := s.receiptURL(it.Tenant, one.ID); u != "" {
+				body = tr(l, "wa.pay.result.receipt", "link", u)
+			}
+		}
+	}
+	// A new account whose name is a saved person's: "Add this account to
+	// @adeyemi?" with Yes and No (payments_add_to.go).
+	var buttons []whatsapp.Button
+	if it.Kind == outboxPayment && one.Status == "paid" {
+		if offer := s.addToForChat(ctx, it.Tenant, it.User, one.ID); offer != nil {
+			ask := tr(l, "wa.pay.result.add_to", "name", offer.Into.Name, "new_name", offer.NewName)
+			body = strings.TrimSpace(body + "\n\n" + ask)
+			buttons = addToButtons(l, one.ID)
+		}
 	}
 	// Outside WhatsApp's window the alert template carries the first line
 	// and the link.
 	m := whatsapp.AlertMessage(business, "payment", title, body, link, nil)
 	m.Text = strings.TrimRight(m.Text, "\n")
+	m.Buttons = buttons
 	m.Tenant = it.Tenant
 	if ch.OwnTenant() != uuid.Nil {
 		m.Text = strings.TrimPrefix(m.Text, "["+business+"] ")
+	}
+	if it.Kind == outboxPayment && one.diaryWhere != nil && *one.diaryWhere == "taskiem" {
+		// Its diary line in the person's Taskiem chat already shows how it
+		// ended: the chat app's copy is not kept there too, where it came
+		// out as "[Business] Paid …" and a link under a gap.
+		ctx = unkept(ctx)
 	}
 	if _, err := ch.Send(ctx, addr, m); err != nil {
 		return fmt.Errorf("to %s: %w", whatsapp.MaskNumber(addr), err)

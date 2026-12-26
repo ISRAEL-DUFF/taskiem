@@ -5,13 +5,15 @@ import (
 	"strings"
 
 	phonenum "github.com/israel-duff/taskiem/engine/phone"
+	"github.com/israel-duff/taskiem/engine/understanding"
 )
 
 // Reading a message's words for what can be saved (saved-objects §9): "Save
-// as…" on a message, and "save mum: GTBank 0123456789" to Taskiem. It finds
-// an account number and its bank, a phone, an email, an address (its
-// street, area and landmark), and a name written as one ("Account name:
-// Ada Obi"), and says which kind they make: a bank account when there is an
+// as…" on a message, and "save mum: GTBank 0123456789" to Taskiem. A bank
+// account is read by the understanding engine (engine/understanding: its
+// number, bank and the name it gives, by label, layout or what is left of
+// the line); a phone, an email and an address (its street, area and
+// landmark) here. The kind they make: a bank account when there is an
 // account number, a place when there is an address, a person when there is
 // a phone or an email, else a text of the words. Nothing here goes to the
 // AI, and nothing is kept: the person sees it filled in and saves it.
@@ -29,18 +31,12 @@ type Reading struct {
 
 var (
 	readEmail = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
-	// A phone: +234 or 0, then 7, 8 or 9 and 9 more digits, spaced or not.
-	readPhone = regexp.MustCompile(`(?:\+\s?234|\b0)[\s-]?[789](?:[\s-]?\d){9}\b`)
-	// A run of digits, maybe spaced or dashed: an account number is 10.
-	readDigits = regexp.MustCompile(`\d(?:[\s-]?\d){5,15}`)
-	// "Account name: Ada Obi", "Name - Ada Obi", "acct name Ada Obi"; a
-	// bare "name" only with its colon or dash ("name your price" is not one).
+	// A phone: +234 or 0, then 7, 8 or 9 and 9 more digits, spaced or not;
+	// or 234 with no plus, its 13 digits together ("2348031234567").
+	readPhone = regexp.MustCompile(`(?:\+\s?234|\b0)[\s-]?[789](?:[\s-]?\d){9}\b|\b234[789][01]\d{8}\b`)
+	// "Account name: Ada Obi", "Name - Ada Obi": taken out of a person's
+	// note.
 	readNamed = regexp.MustCompile(`(?im)^\s*(?:acc(?:oun)?t\.?\s*name\s*[:\-–]?|name\s*[:\-–])\s*([A-Za-z][A-Za-z .'\-]{1,80})$`)
-	// Words that say an account is meant: a number with none of them and
-	// no bank is an order or a reference, read as text.
-	readAccountWords = regexp.MustCompile(`(?i)\b(acc(?:oun)?t|acct|a/c|acc|nuban|bank|transfer|pay(?:ment)?|send)\b`)
-	// "…, Account name: Ada Obi" within a line, up to a comma or its end.
-	readNamedIn = regexp.MustCompile(`(?i)acc(?:oun)?t\.?\s*name\s*[:\-–]\s*([A-Za-z][A-Za-z .'\-]{1,80}?)\s*(?:[,;\n]|$)`)
 	// "Address: …", a line given as one.
 	readAddress = regexp.MustCompile(`(?im)^\s*(?:address|addr|location)\s*[:\-–]\s*(.+)$`)
 	// A street: a word that names one.
@@ -48,33 +44,7 @@ var (
 	// A landmark: "opposite the filling station", "beside GTBank".
 	readLandmark = regexp.MustCompile(`(?i)^(opposite|opp\.?|beside|near|behind|close to|next to|after|before|by|off|in front of|adjacent to)\b`)
 	readNotWord  = regexp.MustCompile(`[^a-zA-Z0-9]+`)
-	// A line that is only a name: two to four words of letters.
-	readOnlyName = regexp.MustCompile(`^[A-Za-z][A-Za-z'.\-]*(?:\s+[A-Za-z][A-Za-z'.\-]*){1,3}$`)
-	// Words no one's name is made of: a greeting, thanks, a request.
-	readNotName = regexp.MustCompile(`(?i)\b(thanks?|thank|please|pls|plz|good|morning|afternoon|evening|night|regards|kind|hello|hi|hey|dear|sir|ma|madam|pay|send|transfer|bank|account|acct|number|cheers|welcome|bless|sorry|okay|ok|your|my|our|the|you|me|us|name|price|call)\b`)
-	// A run of digits split where it was spaced or dashed.
-	readGroups = regexp.MustCompile(`\d+`)
 )
-
-// accountIn is an account number in a run of digits: the run itself when
-// it is 10, else 10 made of whole groups as they were spaced ("0123 456
-// 789" in "0123 456 789 0803…", "0123456789" before another number).
-func accountIn(run string) string {
-	groups := readGroups.FindAllString(run, -1)
-	for i := range groups {
-		d := ""
-		for _, g := range groups[i:] {
-			d += g
-			if len(d) >= 10 {
-				break
-			}
-		}
-		if len(d) == 10 {
-			return d
-		}
-	}
-	return ""
-}
 
 // readNote is what is left of the words once what was read is taken out:
 // kept as the note ("call after 6"), its spaces folded, up to MaxNote.
@@ -88,90 +58,34 @@ func readNote(text string, taken ...string) string {
 	return clip(text, MaxNote)
 }
 
-// bankWords are the words that name each bank, as people write them,
-// longest first where one holds another.
-var bankWords = []struct{ words, bank string }{
-	{"guaranty trust", "Guaranty Trust Bank"}, {"gtbank", "Guaranty Trust Bank"}, {"gt bank", "Guaranty Trust Bank"}, {"gtb", "Guaranty Trust Bank"}, {"gtco", "Guaranty Trust Bank"},
-	{"united bank for africa", "United Bank for Africa"}, {"uba", "United Bank for Africa"},
-	{"first city monument", "First City Monument Bank"}, {"fcmb", "First City Monument Bank"},
-	{"first bank", "First Bank of Nigeria"}, {"firstbank", "First Bank of Nigeria"},
-	{"stanbic", "Stanbic IBTC Bank"}, {"standard chartered", "Standard Chartered Bank"},
-	{"moniepoint", "Moniepoint Microfinance Bank"}, {"kuda", "Kuda Microfinance Bank"},
-	{"opay", "OPay Digital Services Limited"}, {"palmpay", "PalmPay Limited"}, {"palm pay", "PalmPay Limited"},
-	{"union bank", "Union Bank of Nigeria"}, {"ecobank", "Ecobank Nigeria"}, {"citibank", "Citibank Nigeria"},
-	{"premiumtrust", "PremiumTrust Bank"}, {"premium trust", "PremiumTrust Bank"}, {"taj bank", "Taj Bank"}, {"jaiz", "Jaiz Bank"},
-	{"wema", "Wema Bank"}, {"alat", "Wema Bank"}, {"zenith", "Zenith Bank"}, {"access", "Access Bank"},
-	{"fidelity", "Fidelity Bank"}, {"sterling", "Sterling Bank"}, {"polaris", "Polaris Bank"}, {"keystone", "Keystone Bank"},
-	{"unity bank", "Unity Bank"}, {"providus", "Providus Bank"}, {"globus", "Globus Bank"}, {"titan trust", "Titan Trust Bank"},
-	{"lotus bank", "Lotus Bank"}, {"parallex", "Parallex Bank"}, {"suntrust", "SunTrust Bank"}, {"optimus", "Optimus Bank"},
-	{"signature bank", "Signature Bank"},
-}
-
-// readBank is the bank the words name, by its full name, or "".
-func readBank(text string) string {
-	lower := " " + strings.ToLower(readNotWord.ReplaceAllString(text, " ")) + " "
-	for _, b := range bankWords {
-		if strings.Contains(lower, " "+b.words+" ") {
-			return b.bank
-		}
-	}
-	return ""
-}
-
 // Read reads the words for what can be saved.
 func Read(text string) Reading {
 	text = strings.TrimSpace(text)
 	r := Reading{Details: map[string]string{}}
+	// A bank account: the engine's reading. A bank it is not sure of (a
+	// misspelling as close to two) is left for the person to pick.
+	if pay := understanding.ReadPayment(text, understanding.Options{}); pay.Found {
+		r.Kind = KindBankAccount
+		r.Details["account_number"] = pay.Get("account_number")
+		if b := pay.Get("bank"); b != "" {
+			r.Details["bank_name"] = b
+		}
+		r.Title = pay.Get("name")
+		return r
+	}
 	rest := text
 	if m := readEmail.FindString(rest); m != "" {
 		r.Details["email"] = m
 		rest = strings.Replace(rest, m, " ", 1)
 	}
 	if m := readPhone.FindString(rest); m != "" {
-		if p, err := phonenum.Normalise(m); err == nil {
+		n := m
+		if strings.HasPrefix(n, "234") {
+			n = "+" + n
+		}
+		if p, err := phonenum.Normalise(n); err == nil {
 			r.Details["phone"], r.Details["phone_written"] = p, m
-			rest = strings.Replace(rest, m, " ", 1)
 		}
-	}
-	var number string
-	for _, m := range readDigits.FindAllString(rest, -1) {
-		if d := accountIn(m); d != "" {
-			number, r.Details["account_number"] = m, d
-			rest = strings.Replace(rest, m, " ", 1)
-			break
-		}
-	}
-	if m := readNamed.FindStringSubmatch(text); m != nil {
-		r.Title = strings.TrimSpace(m[1])
-	} else if m := readNamedIn.FindStringSubmatch(text); m != nil {
-		r.Title = strings.TrimSpace(m[1])
-	}
-	bank := readBank(rest)
-	// A number with other words, no bank and no word of an account is not
-	// one ("Order ref 1234567890"): the words are read without it. A number
-	// alone is asked about (which bank?).
-	if number != "" && bank == "" && !readAccountWords.MatchString(text) && strings.TrimSpace(readNotWord.ReplaceAllString(rest, " ")) != "" {
-		delete(r.Details, "account_number")
-	}
-	if _, ok := r.Details["account_number"]; ok {
-		r.Kind = KindBankAccount
-		if bank != "" {
-			r.Details["bank_name"] = bank
-		}
-		if r.Title == "" {
-			// A line that is only a name, beside the number: "ADA OBI".
-			for _, l := range strings.Split(text, "\n") {
-				l = strings.TrimSpace(l)
-				if readOnlyName.MatchString(l) && readBank(l) == "" && !readNotName.MatchString(l) {
-					r.Title = l
-					break
-				}
-			}
-		}
-		delete(r.Details, "email")
-		delete(r.Details, "phone")
-		delete(r.Details, "phone_written")
-		return r
 	}
 	if line, area, landmark, found := readPlace(text); line != "" {
 		r.Kind = KindPlace
@@ -224,6 +138,17 @@ func readPlace(text string) (line, area, landmark, whole string) {
 				break
 			}
 		}
+		// A line the understanding engine reads as a street in a place,
+		// with no street's word ("Plot 1234 Cadastral Zone B06, Mabushi,
+		// Abuja").
+		for _, l := range strings.Split(text, "\n") {
+			if found != "" {
+				break
+			}
+			if ad, ok := understanding.ReadAddress(l); ok && ad.Street != "" && (ad.Area != "" || ad.State != "") {
+				found, whole = l, l
+			}
+		}
 	}
 	if found == "" {
 		return "", "", "", ""
@@ -242,6 +167,21 @@ func readPlace(text string) (line, area, landmark, whole string) {
 			line = part
 		case area == "":
 			area = part
+		}
+	}
+	// The understanding engine's reading (Nigeria's places): the area by
+	// its own name ("Surelere" is Surulere, "V.I." Victoria Island), and,
+	// written without commas, the street, area and landmark apart ("12
+	// Herbert Macaulay Way Yaba opposite the filling station").
+	if ad, ok := understanding.ReadAddress(found); ok {
+		if !strings.Contains(found, ",") && ad.Street != "" {
+			line = ad.Street
+			if ad.Landmark != "" {
+				landmark = ad.Landmark
+			}
+		}
+		if ad.Area != "" {
+			area = ad.Area
 		}
 	}
 	return line, area, landmark, whole
@@ -266,6 +206,6 @@ func streetLine(l string) bool {
 	return false
 }
 
-// BankNamed is the bank the words name ("gtb", "first bank"), by its full
-// name, or "".
-func BankNamed(text string) string { return readBank(text) }
+// BankNamed is the bank the words name ("gtb", "first bank", "Acess"), by
+// its full name, or "" (the understanding engine's banks).
+func BankNamed(text string) string { return understanding.BankIn(text) }

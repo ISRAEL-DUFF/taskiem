@@ -84,7 +84,7 @@ func HappyPathWith(def *wd.Definition, reg connector.Lookup, find expansion.Temp
 			"auth": map[string]any{"spf": "pass", "dkim": []any{"example.com"}, "dmarc": "", "aligned": true}}
 	}
 	if g, ok := def.Trigger.Config["guard"]; ok && def.Trigger.Type == "connector_event" && g != false && g != nil {
-		// A customer's message the guard lets through (decision 0074 V6):
+		// A customer's message the guard lets through (decision 0078 V6):
 		// trigger.guard as a guarded run gets it.
 		conn, _ := def.Trigger.Config["connector"].(string)
 		name, _ := def.Trigger.Config["connection"].(string)
@@ -228,6 +228,10 @@ func HappyPathWith(def *wd.Definition, reg connector.Lookup, find expansion.Temp
 					// What a storefront payment says: paid, and what is left
 					// (fronts F5).
 					payload = map[string]any{"reference": "AK-SAMPLE1", "status": "paid", "amount_kobo": 500000, "balance_kobo": 0}
+				}
+				if st.Signal != nil && st.Signal.Event == "desk.answered" {
+					// What a sales person's answer says (ecommerce §5).
+					payload = map[string]any{"reference": "AK-SAMPLE1", "status": "confirmed", "reason": "", "by": "Bisi"}
 				}
 				c.Signals[st.ID] = wdtest.SignalMock{Payload: payload}
 			case "callback":

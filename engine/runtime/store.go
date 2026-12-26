@@ -154,7 +154,7 @@ type StartRequest struct {
 	// declared pii: a message's sender and text), sealed with the rest.
 	TriggerPII []pii.Path
 	// Customer is the person whose message started the run (a customer
-	// guard's sender, decision 0074 P2): the run's free text and names are
+	// guard's sender, decision 0078 P2): the run's free text and names are
 	// sealed under their subject, so erasing them erases the run's record
 	// of what they said. A child or fork run inherits its parent's.
 	Customer *Customer
@@ -165,14 +165,20 @@ type StartRequest struct {
 	// sealed under each person's current key and an erased person's value
 	// is refused (pii.Current).
 	Received bool
-	// Sandbox makes a test conversation's run (decision 0074 V7, Talk to it
+	// Sandbox makes a test conversation's run (decision 0078 V7, Talk to it
 	// here): what its steps would change is simulated, never sent
 	// (sandbox.go). A child or fork run of a sandbox run is one too.
 	Sandbox bool
-	// Conversation is the customer's message the run answers (decision 0074
+	// Conversation is the customer's message the run answers (decision 0078
 	// V7): it is tied to the run in the run's own transaction, so a run that
 	// answers at once finds its conversation.
 	Conversation *ConversationRef
+	// DevicesRead: the caller read the trigger body's device inputs (a
+	// location, a photo, a signature) as a form step's answers are read,
+	// their source from the channel and a photo the file the person sent
+	// with it (api: a tool's start, the Run). Otherwise any such input is
+	// kept unavailable: nothing but those readers may say a device answered.
+	DevicesRead bool
 }
 
 // ConversationRef names a customer's message by its channel and the
@@ -277,7 +283,10 @@ func (s *Store) startIn(ctx context.Context, tx pgx.Tx, req StartRequest, ref *R
 			}
 		}
 		if fork == nil {
-			req.Trigger = withScanRead(def, req.Trigger)
+			// A member's start is their user id; anything else (an API key,
+			// a run, a schedule) is no person's device.
+			_, perr := uuid.Parse(req.StartedBy)
+			req.Trigger = withScanRead(def, req.Trigger, req.DevicesRead, perr == nil)
 		}
 		// Capability steps run as the rails the environment's connections
 		// are, pinned now so the run never changes rail; a fork keeps the
@@ -388,12 +397,19 @@ func (s *Store) startIn(ctx context.Context, tx pgx.Tx, req StartRequest, ref *R
 			Trigger: req.Trigger, Env: req.Env, Connectors: pins, Policies: policies,
 		}
 		paths := triggerPaths(def)
+		if who, err := uuid.Parse(req.StartedBy); err == nil && fork == nil {
+			// A tool's location input is the member who started it, and
+			// sealed under them (device fields §5): its own device inputs
+			// only, never another location the trigger carries (a
+			// customer's address stays the customer's).
+			paths = deviceLocationsOwned(def, paths, &pii.Owner{Category: "member", Value: who.String()})
+		}
 		var saved map[string]any
 		var savedPaths []pii.Path
 		if fork != nil && fork.saved != nil {
 			saved, savedPaths, err = s.forkSaved(ctx, tx, req.TenantID, def, fork.saved)
 		} else {
-			saved, savedPaths, err = s.savedInputs(ctx, tx, req.TenantID, def)
+			saved, savedPaths, err = s.savedInputs(ctx, tx, req.TenantID, def, SavedRead{Run: ref.ID, Workflow: req.WorkflowID, Version: req.Version})
 		}
 		if err != nil {
 			return err
@@ -441,7 +457,7 @@ func (s *Store) startIn(ctx context.Context, tx pgx.Tx, req StartRequest, ref *R
 				}
 			}
 		}
-		sealed, err := s.sealPayload(ctx, tx, cipher, req.TenantID, payload, paths, taint)
+		sealed, err := s.sealPayload(ctx, tx, cipher, req.TenantID, payload, paths, taint, nil)
 		if err != nil {
 			return err
 		}
@@ -700,18 +716,20 @@ func (s *Store) decideInline(ctx context.Context, tx pgx.Tx, ref RunRef) error {
 				scheduled++
 			}
 			var paths []pii.Path
+			var rows *tableStep
 			if p, ok := ev.Payload.(history.ScheduledPayload); ok {
 				if paths, err = s.connectorPIIPaths(ctx, ref.TenantID, p); err != nil {
 					return err
 				}
-				tp, err := tablePIIPaths(ctx, tx, ref.TenantID, p.Connector, p.Action, p.Input, false)
+				fp, err := tableFilterPaths(ctx, tx, ref.TenantID, p)
 				if err != nil {
 					return err
 				}
-				paths = append(paths, tp...)
+				paths = append(paths, fp...)
 				paths = append(paths, aiTextPaths(p, taint)...)
+				rows = tableRows(p, run.env, false) // a data table's rows, column by column
 			}
-			sealed, err := s.sealPayload(ctx, tx, cipher, ref.TenantID, ev.Payload, paths, taint)
+			sealed, err := s.sealPayload(ctx, tx, cipher, ref.TenantID, ev.Payload, paths, taint, rows)
 			if err != nil {
 				return err
 			}
@@ -1099,7 +1117,7 @@ func (s *Store) Retention(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, def 
 	}
 	if def != nil {
 		if def.Settings.Retention == wd.RetentionConversations {
-			// As long as the business keeps its conversations (decision 0074
+			// As long as the business keeps its conversations (decision 0078
 			// V5): the run goes with the conversation's rows.
 			days := 30
 			if err := tx.QueryRow(ctx, `SELECT conversation_days FROM tenant_channel_settings WHERE tenant_id = $1`, tenant).Scan(&days); err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -1142,7 +1160,7 @@ func (s *Store) endRun(ctx context.Context, tx pgx.Tx, r runRow, def *wd.Definit
 		return err
 	}
 	// The run's files go no later than the run itself; a conversation's
-	// files go with it exactly (decision 0074 V5).
+	// files go with it exactly (decision 0078 V5).
 	fileExpiry := `least(expires_at, now() + $2::interval)`
 	if def != nil && def.Settings.Retention == wd.RetentionConversations {
 		fileExpiry = `now() + $2::interval`
@@ -1742,7 +1760,7 @@ func setSandbox(ctx context.Context, tx pgx.Tx, req StartRequest, run uuid.UUID)
 // keeps it (device fields §7, D2): {state, source, text, format}, its
 // source set here from whether the phone gave a format, never from the
 // body. The caller's maps are left as they were.
-func withScanRead(def *wd.Definition, raw any) any {
+func withScanRead(def *wd.Definition, raw any, devicesRead, person bool) any {
 	trigger, ok := raw.(map[string]any)
 	if !ok {
 		return raw
@@ -1758,7 +1776,16 @@ func withScanRead(def *wd.Definition, raw any) any {
 	for k, v := range body {
 		b[k] = v
 	}
-	if !def.ReadScanInput(b) {
+	changed := def.ReadScanInputBy(b, person)
+	if !devicesRead {
+		for name, kind := range wd.DeviceInputs(def) {
+			if _, ok := b[name]; ok && kind != wd.DeviceScan {
+				b[name] = map[string]any{"state": "unavailable", "reason": "it was not answered on a device"}
+				changed = true
+			}
+		}
+	}
+	if !changed {
 		return trigger
 	}
 	out := make(map[string]any, len(trigger))

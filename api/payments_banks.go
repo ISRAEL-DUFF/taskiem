@@ -13,6 +13,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/understanding"
 )
 
 // Choosing the bank for an account number (paying people, phase 2): the
@@ -30,13 +31,19 @@ func (s *Server) payBanks(ctx context.Context, tenant uuid.UUID, rl invoicing.Ra
 	if err != nil {
 		return nil, err
 	}
+	return s.rankBanks(ctx, tenant, banks, number)
+}
+
+// rankBanks is a payments account's list of banks (as savedBanks gives
+// it) with, for number, the likely ones first, as payBanks.
+func (s *Server) rankBanks(ctx context.Context, tenant uuid.UUID, banks []map[string]any, number string) ([]bankItem, error) {
 	items := bankItems(banks)
 	if len(items) == 0 {
 		return builtInBanks(), nil
 	}
 	most := map[string]int{}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT bank_code, count(*) FROM payments WHERE tenant_id = $1 AND status IN ('paid', 'sending', 'unknown')
+		rows, err := tx.Query(ctx, `SELECT bank_code, count(*) FROM payments WHERE tenant_id = $1 AND kind = 'transfer' AND status IN ('paid', 'sending', 'unknown')
 			GROUP BY bank_code ORDER BY count(*) DESC LIMIT 10`, tenant)
 		if err != nil {
 			return err
@@ -54,9 +61,19 @@ func (s *Server) payBanks(ctx context.Context, tenant uuid.UUID, rl invoicing.Ra
 	}); err != nil {
 		return nil, err
 	}
+	wallet := map[string]int{}
 	if number, err := saved.AccountNumber(number); err == nil {
+		wallets := understanding.WalletBanks(number)
 		for i := range items {
 			fits, _ := saved.NUBANFits(saved.CBNCode(items[i].Code, items[i].Name), number)
+			if len(wallets) > 0 {
+				// A phone without its 0: OPay's or PalmPay's, most often.
+				if b, ok := understanding.DirectoryBank(items[i].Name); ok {
+					if at := slices.Index(wallets, b.Name); at >= 0 {
+						fits, wallet[items[i].Code] = true, len(wallets)-at
+					}
+				}
+			}
 			items[i].Likely = fits
 		}
 	} else {
@@ -71,7 +88,10 @@ func (s *Server) payBanks(ctx context.Context, tenant uuid.UUID, rl invoicing.Ra
 			}
 			return 1
 		}
-		return most[b.Code] - most[a.Code]
+		if d := most[b.Code] - most[a.Code]; d != 0 {
+			return d
+		}
+		return wallet[b.Code] - wallet[a.Code]
 	})
 	return items, nil
 }

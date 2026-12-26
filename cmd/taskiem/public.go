@@ -19,6 +19,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/publicweb"
+	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -41,6 +42,11 @@ type publicConfig struct {
 	// the form host (TASKIEM_PUBLIC_DOMAINS, comma-separated). They can
 	// never be added as an embed site.
 	Domains []string
+	// OwnSites are Taskiem's own websites, by exact host
+	// (TASKIEM_OWN_SITES, comma-separated: taskiem.ng,www.taskiem.ng). The
+	// platform's own business may add them as an embed site although they
+	// carry Taskiem's protected name; they still need their proof.
+	OwnSites []string
 	// PoolSize caps its connections (TASKIEM_PUBLIC_DATABASE_POOL, 5), so
 	// a flood of page views cannot exhaust Postgres for everything else.
 	PoolSize int32
@@ -64,6 +70,17 @@ type publicConfig struct {
 	// registrable domains, which cannot be a CNAME. Unset, owners are told
 	// to use their DNS provider's ALIAS or CNAME flattening.
 	Addresses []string
+	// WALanguage is the language WhatsApp templates are in
+	// (TASKIEM_WHATSAPP_TEMPLATE_LANGUAGE, "en"): an order form names
+	// WhatsApp where the business's own number's account holds the
+	// follow-up's template approved in it (forms-that-sell L4). The public
+	// host reads nothing else of WhatsApp: none of the platform number's
+	// settings or secrets.
+	WALanguage string
+	// VisitFlush is how often visits to order forms counted in memory are
+	// written (TASKIEM_PUBLIC_VISIT_FLUSH, 10s; 1s to 5m): only totals,
+	// docs/spec/ecommerce.md §10.5.
+	VisitFlush time.Duration
 }
 
 func publicConfigFromEnv() (publicConfig, error) {
@@ -72,15 +89,31 @@ func publicConfigFromEnv() (publicConfig, error) {
 		return publicConfig{}, err
 	}
 	c := publicConfig{
-		Enabled:  enabled,
-		Listen:   env("TASKIEM_PUBLIC_LISTEN", ":8082"),
-		DSN:      os.Getenv("TASKIEM_PUBLIC_DATABASE_URL"),
-		Role:     env("TASKIEM_PUBLIC_DATABASE_ROLE", "taskiem_public"),
-		PoolSize: 5,
+		Enabled:    enabled,
+		Listen:     env("TASKIEM_PUBLIC_LISTEN", ":8082"),
+		DSN:        os.Getenv("TASKIEM_PUBLIC_DATABASE_URL"),
+		Role:       env("TASKIEM_PUBLIC_DATABASE_ROLE", "taskiem_public"),
+		PoolSize:   5,
+		VisitFlush: publicweb.VisitFlushEvery,
+	}
+	if v := strings.TrimSpace(os.Getenv("TASKIEM_PUBLIC_VISIT_FLUSH")); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < time.Second || d > 5*time.Minute {
+			return c, fmt.Errorf("TASKIEM_PUBLIC_VISIT_FLUSH: %q is not a time from 1s to 5m", v)
+		}
+		c.VisitFlush = d
+	}
+	if c.WALanguage = strings.TrimSpace(os.Getenv("TASKIEM_WHATSAPP_TEMPLATE_LANGUAGE")); c.WALanguage == "" {
+		c.WALanguage = "en" // as whatsapp.New
 	}
 	for _, d := range strings.Split(os.Getenv("TASKIEM_PUBLIC_DOMAINS"), ",") {
 		if d = strings.ToLower(strings.TrimSpace(d)); d != "" {
 			c.Domains = append(c.Domains, d)
+		}
+	}
+	for _, d := range strings.Split(os.Getenv("TASKIEM_OWN_SITES"), ",") {
+		if d = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d)), "."); d != "" {
+			c.OwnSites = append(c.OwnSites, d)
 		}
 	}
 	if v := strings.TrimSpace(os.Getenv("TASKIEM_PUBLIC_KEY")); v != "" {
@@ -145,6 +178,11 @@ func loadPublicConfig() (config, error) {
 	if c.Mail, err = mailConfigFromEnv(); err != nil {
 		return c, err
 	}
+	// The speech service, for the family page's Ask by voice: the public
+	// host's one key beyond its own (docs/spec/voice.md §36).
+	if c.Languages, err = languagesConfig(); err != nil {
+		return c, err
+	}
 	if c.Public.DSN == "" {
 		return c, errors.New("TASKIEM_PUBLIC_DATABASE_URL (or TASKIEM_DATABASE_URL) is required")
 	}
@@ -186,14 +224,30 @@ func publicTask(ctx context.Context, cfg config, log *slog.Logger) (*publicweb.S
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	srv := &publicweb.Server{Lookup: publicweb.DBLookup(pool), Origins: publicweb.DBOrigins(pool), Storefronts: publicweb.DBStorefronts(pool), Reports: publicweb.DBReports(pool), Brands: publicweb.DBBrands(pool),
-		Submit: publicweb.DBSubmit(pool), OrderStatus: publicweb.DBOrderStatus(pool),
-		Services: publicweb.DBServices(pool), Busy: publicweb.DBBusy(pool), Book: publicweb.DBBook(pool), Claim: publicweb.DBClaim(pool), Booking: publicweb.DBBookingStatus(pool),
-		Change: publicweb.DBChange(pool), PriceChange: publicweb.DBPriceChange(pool),
-		Forms: publicweb.DBForms(pool), Invoices: publicweb.DBInvoices(pool), InvoicePay: publicweb.DBInvoicePay{Pool: pool}, Customers: publicweb.DBCustomers(pool), CustomerPay: publicweb.DBCustomerPay{Pool: pool}, OrderPay: publicweb.DBOrderPay{Pool: pool}, OrderRate: publicweb.DBOrderRate{Pool: pool}, Receipts: publicweb.DBReceipts(pool), Families: publicweb.DBFamilies{Pool: pool}, Reach: publicweb.DBReach(pool), FormHost: cfg.Public.FormHost, AppURL: cfg.Public.AppURL,
+	srv := &publicweb.Server{Lookup: publicweb.DBLookup(pool), Origins: publicweb.DBOrigins(pool), Storefronts: publicweb.DBStorefronts(pool, cfg.Public.WALanguage), Reports: publicweb.DBReports(pool), Brands: publicweb.DBBrands(pool), Pickups: publicweb.DBPickupPlaces(pool),
+		Submit: publicweb.DBSubmit(pool), OrderStatus: publicweb.DBOrderStatus(pool), Receipt: publicweb.DBOrderReceipt(pool),
+		Services: publicweb.DBServices(pool), Busy: publicweb.DBBusy(pool), Book: publicweb.DBBook(pool), Claim: publicweb.DBClaim(pool), Taken: publicweb.DBTaken(pool), Booking: publicweb.DBBookingStatus(pool),
+		Change: publicweb.DBChange(pool), ChangeHeld: publicweb.DBChangeHeld(pool), PriceChange: publicweb.DBPriceChange(pool), Discount: publicweb.DBDiscount(pool),
+		Forms: publicweb.DBForms(pool), Invoices: publicweb.DBInvoices(pool), InvoicePay: publicweb.DBInvoicePay{Pool: pool}, Customers: publicweb.DBCustomers(pool), CustomerPay: publicweb.DBCustomerPay{Pool: pool}, OrderPay: publicweb.DBOrderPay{Pool: pool}, OrderRate: publicweb.DBOrderRate{Pool: pool}, Receipts: publicweb.DBReceipts(pool), ReportCards: publicweb.DBReportCards(pool), Families: publicweb.DBFamilies{Pool: pool}, OrdersLinks: publicweb.DBOrdersLinks{Pool: pool}, Reach: publicweb.DBReach(pool), Keeps: publicweb.DBKeeps(pool), FormHost: cfg.Public.FormHost, AppURL: cfg.Public.AppURL,
 		Logger: log.With("server", "public"), TrustProxy: cfg.TrustProxy}
 	if len(cfg.Public.Domains) > 0 {
 		srv.PreviewDomain = cfg.Public.Domains[0]
+	}
+	// A family page's questions are checked and counted by one function
+	// of the public role; one asked by voice is put in words here, by the
+	// same speech service as the API's, and not kept (docs/spec/voice.md
+	// §36). With no service, the page offers only the typed box.
+	srv.FamilyVoice = publicweb.DBFamilyVoices{Pool: pool}
+	// Visits to order forms, counted in memory and written as totals now
+	// and then, and once more as the server stops (ecommerce §10.5).
+	srv.Visits = publicweb.NewVisits(publicweb.DBWriteVisits(pool), log.With("server", "public"))
+	if v := cfg.Languages.Voice; v.Provider != "" {
+		speech, err := speechProvider(v, log)
+		if err != nil {
+			pool.Close()
+			return nil, nil, nil, err
+		}
+		srv.Speech = speech
 	}
 	if k := cfg.Public.Key; k != nil {
 		if srv.FormKey, err = storefront.FormKey(k); err != nil {
@@ -201,6 +255,10 @@ func publicTask(ctx context.Context, cfg config, log *slog.Logger) (*publicweb.S
 			return nil, nil, nil, fmt.Errorf("TASKIEM_PUBLIC_KEY: %w", err)
 		}
 		if srv.InboxKey, err = storefront.InboxKey(k); err != nil {
+			pool.Close()
+			return nil, nil, nil, fmt.Errorf("TASKIEM_PUBLIC_KEY: %w", err)
+		}
+		if srv.CardKey, err = schools.CardKey(k); err != nil {
 			pool.Close()
 			return nil, nil, nil, fmt.Errorf("TASKIEM_PUBLIC_KEY: %w", err)
 		}
@@ -216,7 +274,23 @@ func publicTask(ctx context.Context, cfg config, log *slog.Logger) (*publicweb.S
 	if srv.FormHost == "" {
 		log.Warn("no form host: set TASKIEM_PUBLIC_DOMAINS or TASKIEM_PUBLIC_FORM_HOST to serve hosted forms (docs/public-host.md)")
 	}
-	return srv, httpTask("public", cfg.Public.Listen, srv.Handler(), log), pool, nil
+	return srv, withVisits(httpTask("public", cfg.Public.Listen, srv.Handler(), log), srv.Visits, cfg.Public.VisitFlush), pool, nil
+}
+
+// withVisits runs task with the writer of the visits counted beside it,
+// and writes what is left once the task has stopped serving.
+func withVisits(task func(context.Context) error, v *publicweb.Visits, every time.Duration) func(context.Context) error {
+	if v == nil {
+		return task
+	}
+	return func(ctx context.Context) error {
+		stop, done := make(chan struct{}), make(chan struct{})
+		go func() { v.Run(stop, every); close(done) }()
+		err := task(ctx)
+		close(stop)
+		<-done
+		return err
+	}
 }
 
 // servePublic runs `--role public`: the public host and an internal

@@ -393,12 +393,12 @@ void main() {
     expect(find.text('Pay an account number'), findsWidgets);
     expect(find.text('Guaranty Trust Bank'), findsOneWidget);
     expect(checks.single, {'account_number': '0123456789', 'bank_codes': ['058']});
-    expect(find.text('The bank says CHIDI OKEKE'), findsOneWidget);
-    expect(find.text('The message says Chidi Okafor; the bank says CHIDI OKEKE.'), findsOneWidget);
+    expect(find.bySemanticsLabel('The bank says CHIDI OKEKE'), findsOneWidget);
+    // The message's other name: said on Confirm, under the bank only its own.
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
     expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45000');
-    await t.tap(find.text('Cancel'));
+    await t.tap(find.bySemanticsLabel('Back').last);
     await settle(t);
     expect(paidWords(ReadPaymentResponsePaid(amountKobo: 4500000, status: 'sending', at: DateTime.utc(2026, 11, 3, 23, 30))), 'Sent ₦45,000 on 4 Nov');
     expect(mayHoldAccount('Order ref 0803 123 4567'), isFalse, reason: 'eleven digits: a phone');
@@ -455,7 +455,7 @@ void main() {
     expect(find.text('Pay someone'), findsWidgets);
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '@chidi');
-    await t.tap(find.text('Cancel'));
+    await t.tap(find.bySemanticsLabel('Back').last);
     await settle(t);
     await t.pump(const Duration(seconds: 1));
 
@@ -558,10 +558,10 @@ void main() {
       expect(adds, isEmpty);
       await t.tap(find.text('Choose the bank'));
       await settle(t);
-      // The Pay sheet's picker: the likely bank first.
-      expect(find.text('The banks this number can be at come first.'), findsOneWidget);
-      expect(t.getTopLeft(find.text('Guaranty Trust Bank')).dy, lessThan(t.getTopLeft(find.text('Access Bank')).dy));
-      await t.tap(find.text('Guaranty Trust Bank'));
+      // The bank page: the likely bank first.
+      expect(find.textContaining('Likely for'), findsWidgets);
+      expect(t.getTopLeft(find.text('Guaranty Trust Bank').first).dy, lessThan(t.getTopLeft(find.text('Access Bank').first).dy));
+      await t.tap(find.text('Guaranty Trust Bank').first);
       await settle(t);
       await t.tap(find.text('Save account'));
       await settle(t);
@@ -590,7 +590,7 @@ void main() {
       expect(find.text('Pay someone'), findsWidgets);
       final pay = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
       expect(t.widget<EditableText>(pay.at(0)).controller.text, '@chidi-rider');
-      await t.tap(find.text('Cancel'));
+      await t.tap(find.bySemanticsLabel('Back').last);
       await settle(t);
       await t.pump(const Duration(seconds: 5));
     });

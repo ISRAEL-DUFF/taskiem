@@ -2,9 +2,11 @@
 // phones (§5.2). Until the chat comes (M3) this is the screen the app opens
 // on; then it moves behind the chat's menu.
 
+import '../chat/ratings_page.dart' show RatingsPage;
 import '../chat/chat_link_page.dart' show ChatLinkPage;
 import '../chat/discover_settings.dart' show DiscoverSettingsPage;
 import '../chat/saved_accounts.dart' show SavedAccountsPage;
+import '../chat/order_notices.dart' show OrderNoticesSection, readOrderNotices;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -13,6 +15,7 @@ import '../app/auth.dart';
 import '../app/lock.dart';
 import '../app/notify.dart';
 import '../app/passkey.dart';
+import '../app/phone.dart' show showPhone;
 import '../app/prefs.dart';
 import '../kit/forms.dart' show TkSwitchRow;
 import '../kit/page.dart' show TkPageScreen;
@@ -24,8 +27,12 @@ import '../kit/mobile.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'settings_more.dart';
+import 'sign_in_way.dart' show SignInWayCallout, needsSignInWay;
 import 'switcher.dart' show lockWords, showSwitcher;
+import 'you_fingerprint.dart' show FingerprintScreen;
+import 'you.dart' show ChangeNumberScreen;
 import 'you_pin.dart' show PinScreen;
+import '../voice/voice_sign_out.dart' show signOutAsking;
 
 class SignedInScreen extends StatefulWidget {
   const SignedInScreen({super.key, required this.auth, this.prefs, this.unlocker, this.notify});
@@ -52,6 +59,9 @@ class _SignedInScreenState extends State<SignedInScreen> {
   SlackLink? _slack;
   List<Map<String, dynamic>>? _keys;
   AIPhotoReading? _aiPhoto;
+
+  /// How the person hears of orders; null for those who do not work them.
+  String? _orderNotices;
 
   @override
   void initState() {
@@ -86,6 +96,10 @@ class _SignedInScreenState extends State<SignedInScreen> {
       _quiet(() async {
         final r = (await widget.auth.transport.send('GET', '/v1/me/passkeys') as Map)['passkeys'] as List;
         if (mounted) setState(() => _keys = [for (final k in r) (k as Map).cast<String, dynamic>()]);
+      }),
+      _quiet(() async {
+        final m = await readOrderNotices(widget.auth);
+        if (mounted) setState(() => _orderNotices = m);
       }),
       if (!widget.auth.personal)
         _quiet(() async {
@@ -161,8 +175,11 @@ class _SignedInScreenState extends State<SignedInScreen> {
       title: 'Settings',
       titleSize: 30,
       backLabel: 'Back to Chats',
+      // What chat tools do, where a member manager sees them.
+      description: widget.auth.can('member.manage') ? chatToolsWords : null,
       children: [
         YouCard(auth: widget.auth),
+        if (needsSignInWay(widget.auth)) SignInWayCallout(auth: widget.auth, backLabel: 'Back to Settings'),
         if (_error != null) TkErrorBox(_error!),
         // Every business and workflows workspace, a locked one with what it
         // needs; then You or any of them through the switcher.
@@ -202,17 +219,32 @@ class _SignedInScreenState extends State<SignedInScreen> {
                   icon: 'b-lock',
                   square: look.blue,
                   trailing: TkSwitch(label: 'App lock', on: prefs.lock, onChanged: (on) => _lock(prefs, on)),
-                  onTap: () => _open(SettingsPage(title: 'App lock', children: [LockCard(prefs: prefs, unlocker: widget.unlocker)])),
+                  onTap: () => _open(SettingsPage(title: 'App lock', description: appLockWords, children: [LockCard(prefs: prefs, unlocker: widget.unlocker)])),
                 ),
               ),
           ],
         ),
+        // How the person hears of orders (busy-day.md, phase 4): their own
+        // choice, for those who work the orders.
+        if (_orderNotices case final mode?) OrderNoticesSection(auth: widget.auth, mode: mode),
         if (prefs != null) _Appearance(prefs: prefs),
-        if (keys != null || phones != null)
+        // Always shown: the phone, the PIN and the fingerprint need no list loaded.
           TkSection(
             title: 'Signing in',
             inset: 56,
             children: [
+              // The account's phone (§5.5): codes to sign in, and to set the
+              // PIN or turn on the fingerprint; as You's Settings has it.
+              Builder(builder: (context) {
+                final phone = widget.auth.me?.user?.phone as String?;
+                return TkListRow(
+                  title: phone == null ? 'Add a phone' : 'Change number',
+                  sub: phone == null ? 'To sign in and set your PIN with a code' : showPhone(phone),
+                  icon: 'b-phone',
+                  square: look.teal,
+                  onTap: () => _open(ChangeNumberScreen(auth: widget.auth)),
+                );
+              }),
               if (keys != null)
                 TkListRow(
                   title: 'Passkeys',
@@ -225,10 +257,18 @@ class _SignedInScreenState extends State<SignedInScreen> {
               // The person's one PIN: approves on WhatsApp, pays small amounts.
               TkListRow(
                 title: 'PIN',
-                sub: 'Approves on WhatsApp and pays small amounts',
+                sub: 'WhatsApp approvals, small payments',
                 icon: 'b-lock',
                 square: look.violet,
                 onTap: () => _open(PinScreen(auth: widget.auth)),
+              ),
+              // Paying with this phone's fingerprint (you_fingerprint.dart).
+              TkListRow(
+                title: 'Fingerprint',
+                sub: 'Pays with this phone’s fingerprint or face',
+                icon: 'fingerprint',
+                square: look.lime,
+                onTap: () => _open(FingerprintScreen(auth: widget.auth, backLabel: 'Back to Settings')),
               ),
               if (phones != null)
                 TkListRow(
@@ -300,7 +340,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
             children: [
               TkListRow(
                 title: 'Customer chats',
-                sub: 'Your chat link, its QR code and how you answer',
+                sub: 'Chat link, QR code, how you answer',
                 icon: 'b-chat',
                 square: look.teal,
                 onTap: () => _open(ChatLinkPage(auth: widget.auth)),
@@ -315,6 +355,14 @@ class _SignedInScreenState extends State<SignedInScreen> {
                   square: look.blue,
                   onTap: () => _open(DiscoverSettingsPage(auth: widget.auth)),
                 ),
+              // Ratings (§10.1): what people who ordered said, and Report.
+              TkListRow(
+                title: 'Ratings',
+                sub: 'Stars and words from people who ordered',
+                icon: 'b-star',
+                square: look.orange,
+                onTap: () => _open(RatingsPage(auth: widget.auth)),
+              ),
             ],
           ),
         // Owners and admins turn chat tools on for everyone.
@@ -324,7 +372,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
         TkSection(
           inset: 56,
           children: [
-            TkListRow(title: 'Sign out of this phone', icon: 'b-out', square: look.red, onTap: widget.auth.signOut),
+            TkListRow(title: 'Sign out of this phone', icon: 'b-out', square: look.red, onTap: () => signOutAsking(context, widget.auth)),
           ],
         ),
       ],

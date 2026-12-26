@@ -42,6 +42,8 @@ type saleAsk struct {
 	Customer    string         `json:"customer,omitempty"`
 	CustomerKey string         `json:"customer_key,omitempty"`
 	CustomerID  string         `json:"customer_id,omitempty"`
+	PaidKobo    int64          `json:"paid_kobo,omitempty"`
+	PaidNow     string         `json:"paid_now,omitempty"`
 	Chosen      map[int]string `json:"chosen,omitempty"`
 	At          int            `json:"at"`
 }

@@ -1,0 +1,15 @@
+{
+  "capability": "validate_bill_customer",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "BIL108",
+    "customer": "08031234567",
+    "requires_validation": false
+  },
+  "exchanges": [],
+  "expect": {
+    "valid": true
+  }
+}

@@ -231,7 +231,7 @@ Metrics: `taskiem_chat_streams_open` (gauge), `taskiem_chat_stream_polls_total`,
 
 The cost is one transaction per stream per second, linear in the streams and independent of the messages; the 95th percentile is the polling interval. At the plan's two seconds for the median this has a wide margin. What to watch on the target hardware: the transactions per second from open streams against the runs' own, and the number of streams (tabs left open on a business's side); if either grows, the interval can lengthen for streams that have been idle, or one poller per business can serve all of its streams (each stream then only filters), neither of which changes the page. A longer-term option is a table of changes written with each message, read by sequence.
 
-## Replies to customers (decision 0074 A10)
+## Replies to customers (decision 0078 A10)
 
 How long a customer waits between sending a message and getting the reply, by text and by voice, and how that holds with many conversations at once. **Not measured yet:** it needs staging with real providers (the model, speech, and Meta's Graph API to a test number: people item VP5). This section says how, and the results go here.
 

@@ -24,7 +24,7 @@ typedef TagSources = ({
 });
 
 class TagBox {
-  TagBox({required this.text, required this.sources, required this.grouped, required this.taskiem, required this.onChange, this.explore, this.onExplore, this.saved, this.onShareSaved, this.savedAsTags = false, this.onSaveNamed, this.onAttachSaved, this.searchRefs});
+  TagBox({required this.text, required this.sources, required this.grouped, required this.taskiem, required this.onChange, this.explore, this.onExplore, this.saved, this.onShareSaved, this.savedAsTags = false, this.onSaveNamed, this.onAttachSaved, this.searchRefs, this.onSmarto});
 
   final TextEditingController text;
   final TagSources Function() sources;
@@ -62,6 +62,10 @@ class TagBox {
   /// typed for it taken out of the box.
   final void Function(TagSuggestion)? onAttachSaved;
 
+  /// "/smarto" offered (Taskiem's own chat, saved-smart-objects.md §16): a
+  /// row picked, its words to be said.
+  final ValueChanged<String>? onSmarto;
+
   /// Invoices, orders and customers searched on the server, every record
   /// and not only the newest (menus-everywhere.md §7): the words, the
   /// kinds ("invoice,bill"), where the last page ended; the next page and
@@ -93,6 +97,14 @@ class TagBox {
   /// The words changed by a pick, not by typing: the picker stays shut
   /// until the next keystroke (the web reads the tag on input only).
   bool _picking = false;
+
+  /// The names picked into these words: typing on after one is the message
+  /// going on, not a search. Forgotten when the box is emptied.
+  final _named = <String>{};
+
+  /// The tag's words were last typed in the picker's own search box, not in
+  /// the message: the picker stays, whatever it finds.
+  bool _bySearch = false;
   ({String q, List<TagSuggestion> list})? _found;
   Timer? _soon;
 
@@ -109,26 +121,43 @@ class TagBox {
   }
 
   /// Floating over the thread (the tools' picker), not the plain list.
-  bool get floats => query != null && grouped() && (query!.mark == '@' || query!.mark == '/');
+  bool get floats => query != null && (smarto || (grouped() && (query!.mark == '@' || query!.mark == '/')));
+
+  /// "/smarto" is being typed.
+  bool get smarto => query?.kind == 'smarto';
 
   String get _words => query != null && grouped() && query!.mark == '@' ? query!.query.trim() : '';
 
+  /// The message ran on past a name typed by hand, and nothing has those
+  /// words: the floating picker is not drawn (it comes back should Explore
+  /// find a business by them).
+  bool hidden(List<TagGroup> groups) {
+    final q = query;
+    return q != null && !_bySearch && (_chip == null || _chip == 'saved') && ranPast(q, groups);
+  }
+
   /// The text or the caret moved.
-  void typed() {
+  void typed() => _read();
+
+  void _read({bool bySearch = false}) {
     if (_picking) return;
     final v = text.value;
+    if (v.text.isEmpty) _named.clear();
     final caret = v.selection.baseOffset < 0 ? v.text.length : v.selection.baseOffset;
-    final q = tagQuery(v.text, caret);
+    var q = tagQuery(v.text, caret, smarto: onSmarto != null);
+    if (q != null && !bySearch && alreadyPicked(q, _named)) q = null;
     if (q == query) return;
+    _bySearch = bySearch;
     // Another tag begun: the picker starts again on its own chip.
     if (q == null || query == null || q.start != query!.start || q.mark != query!.mark || q.kind != query!.kind) {
       _chip = null;
       _more = 0;
+      opened = null;
     }
     query = q;
     if (q != null && search.text != q.query) search.text = q.query;
     _askRefs();
-    if (q?.mark == '@' || (q?.mark == '/' && q?.kind == null)) saved?.want();
+    if (q?.mark == '@' || (q?.mark == '/' && (q?.kind == null || q?.kind == 'smarto'))) saved?.want();
     _ask();
     onChange();
     if (floats) {
@@ -155,10 +184,33 @@ class TagBox {
     });
   }
 
-  /// The picker's groups now.
-  List<TagGroup> groups() {
+  /// The Smarto whose parts are open under it ("›"), by its id.
+  String? opened;
+
+  /// "›" on a Smarto: its parts opened under it, or put away.
+  void openParts(TagSuggestion s) {
+    opened = opened == s.id ? null : s.id;
+    onChange();
+  }
+
+  /// The picker's groups now: an open Smarto's parts under it.
+  List<TagGroup> groups() => [
+    for (final g in _groups())
+      (
+        label: g.label,
+        items: [
+          for (final s in g.items) ...[
+            s,
+            if (s.id == opened && s.parts != null) for (final p in s.parts!) partTag(s, p),
+          ],
+        ],
+      ),
+  ];
+
+  List<TagGroup> _groups() {
     final q = query;
     if (q == null) return const [];
+    if (smarto) return smartoGroups(q.query, saved?.list ?? const []);
     final src = sources();
     if (q.mark == '/' && q.kind == null) {
       // "/mum": the saved things by that name, if any.
@@ -193,13 +245,13 @@ class TagBox {
   }
 
   /// The chip the picker shows: the one pressed, else the tag's own.
-  String get chip => _chip ?? (query?.mark == '@' ? 'all' : tagChipOf(query?.kind));
+  String get chip => smarto ? 'all' : _chip ?? (query?.mark == '@' ? 'all' : tagChipOf(query?.kind));
 
   /// The picker's chips here: the tag's own, and every kind with something
   /// to offer (menus-everywhere.md §7). None for "/mum".
   List<String> chips() {
     final q = query;
-    if (q == null || !floats || (q.mark == '/' && q.kind == null)) return const [];
+    if (q == null || !floats || smarto || (q.mark == '/' && q.kind == null)) return const [];
     final src = sources();
     return [
       for (final k in tagChipLabels.keys)
@@ -211,6 +263,19 @@ class TagBox {
             })
           k,
     ];
+  }
+
+  /// Attach's Saved (10 December 2026): an "@" put in the box at the
+  /// caret, as typing it would, on its own word, so the picker opens on
+  /// the saved things (its Saved chip, where the picker floats with chips).
+  void beginSaved() {
+    final v = text.value;
+    final caret = v.selection.baseOffset < 0 ? v.text.length : v.selection.baseOffset.clamp(0, v.text.length);
+    final before = v.text.substring(0, caret);
+    final mark = before.isEmpty || RegExp(r'[\s(]$').hasMatch(before) ? '@' : ' @';
+    text.value = TextEditingValue(text: before + mark + v.text.substring(caret), selection: TextSelection.collapsed(offset: caret + mark.length));
+    typed();
+    if (floats && saved != null) pickChip('saved');
   }
 
   /// A chip pressed: its list, from its first six.
@@ -227,7 +292,7 @@ class TagBox {
   String? get _narrow => _chip == null && (query?.kind == 'bill' || query?.kind == 'purchase') ? query!.kind : null;
 
   /// The kinds the chip searches on the server.
-  String? get _kinds => _narrow ?? tagChipKinds[chip];
+  String? get _kinds => smarto ? null : _narrow ?? tagChipKinds[chip];
 
   /// What a chip offers from what is on the phone.
   List<TagSuggestion> _local(String k, TagSources src) => switch (k) {
@@ -317,7 +382,12 @@ class TagBox {
     final from = q.start + 1 + head;
     final end = (from + q.query.length).clamp(0, v.text.length);
     final next = v.text.substring(0, from) + words + v.text.substring(end);
+    // The box's listeners read the tag as typed in the message: read here
+    // first, as the search it is.
+    _picking = true;
     text.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: from + words.length));
+    _picking = false;
+    _read(bySearch: true);
   }
 
   /// Save "@mum"… under Saved, once the saved things are read and none
@@ -352,6 +422,17 @@ class TagBox {
       _hideFloating();
       onChange();
       onExplore?.call(explored);
+      return;
+    }
+    final say = onSmarto;
+    if (smarto && say != null) {
+      _picking = true;
+      text.clear();
+      _picking = false;
+      query = null;
+      _hideFloating();
+      onChange();
+      say(s.words ?? '/smarto');
       return;
     }
     final v = text.value;
@@ -398,10 +479,23 @@ class TagBox {
       share(s);
       return;
     }
-    final next = s.kind == 'saved' && body != null ? insertWords(v.text, q, caret < end ? end : caret, body) : insertTag(v.text, q, caret < end ? end : caret, s.name, kind: s.kind);
+    final next = s.kind == 'saved' && body != null ? insertWords(v.text, q, caret < end ? end : caret, body) : insertTag(v.text, q, caret < end ? end : caret, s.tagName, kind: s.kind);
+    if (s.kind != 'saved' || body == null) _named.add(s.tagName);
     if (s.kind != 'taskiem' && (s.kind != 'saved' || (savedAsTags && body == null))) picked.add(s);
     _picking = true;
     text.value = TextEditingValue(text: next.text, selection: TextSelection.collapsed(offset: next.caret));
+    _picking = false;
+    query = null;
+    _hideFloating();
+    onChange();
+  }
+
+  /// A sentence started in the box by a card's button ("Send ₦| to @ade"),
+  /// the caret between: [name] is one it names, not a search.
+  void start(String before, String after, String name) {
+    _named.add(name);
+    _picking = true;
+    text.value = TextEditingValue(text: before + after, selection: TextSelection.collapsed(offset: before.length));
     _picking = false;
     query = null;
     _hideFloating();
@@ -443,7 +537,7 @@ class TagBox {
     if (shown.isEmpty) return const SizedBox.shrink();
     // Only saved things to offer (a chat with no one else to name).
     final onlySaved = shown.every((s) => s.kind == 'saved' || s.kind == 'save-new');
-    return TagList(mark: q.mark, items: shown, onPick: pick, label: onlySaved ? 'Saved things' : null);
+    return TagList(mark: q.mark, items: shown, onPick: pick, label: onlySaved ? 'Saved things' : null, onParts: openParts, opened: opened);
   }
 
   /// The floating picker's place: put just above the box; it hangs 8 px
@@ -475,6 +569,7 @@ class _Floating extends StatelessWidget {
     final q = box.query;
     if (q == null || !box.floats) return const SizedBox.shrink();
     final groups = box.groups();
+    if (box.hidden(groups)) return const SizedBox.shrink();
     // Empty under the tag's own words with no chips to try: nothing shown.
     if (groups.every((g) => g.items.isEmpty) && box.chips().length < 2) return const SizedBox.shrink();
     return TagPicker(
@@ -482,7 +577,9 @@ class _Floating extends StatelessWidget {
       groups: groups,
       first: box.first(groups),
       onPick: box.pick,
-      search: box.search,
+      onParts: box.openParts,
+      opened: box.opened,
+      search: box.smarto ? null : box.search,
       onSearch: box.searchFor,
       chips: box.chips(),
       chip: box.chip,

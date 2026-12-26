@@ -18,9 +18,11 @@ import '../kit/mobile.dart' show TkFormGroup;
 import '../kit/modal.dart' show openOrSay, showComingSoon, showTkModalChoices;
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
+import 'due_when.dart' show atClock;
 import 'approve.dart' show TkTextBox;
 import 'product_form.dart' show SaveKey, formKey;
 import 'words.dart' show CardTone, naira;
+import '../kit/boxes.dart' show TkBoxesWait;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -81,15 +83,26 @@ String invoicePath(String id, [String rest = '']) => '/v1/invoices/${Uri.encodeC
   'paying' => (label: 'Being paid', tone: CardTone.plain),
   'disputed' => (label: 'Queried', tone: CardTone.warn),
   'void' => (label: 'Cancelled', tone: CardTone.plain),
+  'sent' => (label: 'Paid, not confirmed', tone: CardTone.plain),
   _ => (label: 'To pay', tone: CardTone.warn),
 };
+
+/// bills.ts billState: the bill's own state, or 'sent' when all that is
+/// left was paid from Taskiem and the supplier has not counted it yet
+/// (nothing is due, yet their invoice is still open).
+String billState(Map<String, dynamic> b) {
+  final s = _str(b['status']);
+  if (s != 'paid' && s != 'void' && _int(b['due_kobo']) <= 0 && _int(b['uncounted_kobo']) > 0) return 'sent';
+  return s;
+}
 
 /// bills.ts billHero: the figure that matters, what it is, how much paid.
 ({String label, int kobo, String sub, double paid}) billHero(Map<String, dynamic> b) {
   final amount = _int(b['amount_kobo']);
   final paidKobo = _int(b['paid_kobo']);
   final paid = amount > 0 ? (paidKobo / amount).clamp(0.0, 1.0) : 0.0;
-  return switch (b['status']) {
+  return switch (billState(b)) {
+    'sent' => (label: 'Paid', kobo: amount, sub: 'Waiting for ${_str(b['supplier_name'])} to confirm it', paid: 1.0),
     'void' => (label: 'Cancelled', kobo: amount, sub: '${_str(b['supplier_name'])} cancelled this invoice', paid: paid),
     'paid' => (label: 'Paid in full', kobo: amount, sub: 'Nothing left to pay', paid: 1.0),
     _ => (label: 'To pay', kobo: _int(b['due_kobo']), sub: 'of ${naira(amount)} · ${naira(paidKobo)} paid', paid: paid),
@@ -115,6 +128,7 @@ const _kindWords = {
   'payout': 'Paid out',
   'refund': 'Refund',
   'pos_sale': 'Card sale',
+  'pos_withdrawal': 'Cash withdrawn at a terminal',
   'fee': 'Fee',
   'statement': 'From a statement',
   'cash': 'Cash',
@@ -203,12 +217,12 @@ class BillHero extends StatelessWidget {
           children: [
             Row(
               children: [
-                Expanded(child: Text(kicker.toUpperCase(), style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.brandDark))),
+                Expanded(child: Text(kicker, style: tkText(size: 13, weight: 500, color: t.brandDark))),
                 if (pill != null) ...[const SizedBox(width: 8), _PinePill(pill!.text, tone: pill!.tone)],
               ],
             ),
             const SizedBox(height: 4),
-            Text(amount, style: tkText(size: 32, weight: 800, letterSpacing: -0.64, color: t.tkOnPine)),
+            Text(amount, style: tkText(size: 30, weight: 700, letterSpacing: -0.64, color: t.tkOnPine)),
             const SizedBox(height: 4),
             Text(sub, style: tkText(size: 13, color: t.tkOnPine.withValues(alpha: 0.82))),
           ],
@@ -394,7 +408,7 @@ class _InvoiceViewState extends State<InvoiceView> {
           child: TkFormBody(
             children: [
               BillHero(
-                kicker: '${owed ? 'To pay' : 'Total'}${_str(x['due_on']).isNotEmpty && owed ? ' · due ${dateLabel(_str(x['due_on']))}' : ''}',
+                kicker: '${owed ? 'To pay' : 'Total'}${_str(x['due_on']).isNotEmpty && owed ? ' · due ${dateLabel(_str(x['due_on']))}${atClock(x['due_time'])}' : ''}',
                 amount: naira(owed ? _int(x['due_kobo']) : _int(x['total_kobo'])),
                 // As drawn: who, and what is paid, under the amount.
                 sub: [
@@ -536,7 +550,7 @@ class _InvoiceAddState extends State<InvoiceAdd> {
         ),
         sheetFoot(context, [
           if (widget.onCancel != null) TkGhostButton(label: 'Cancel', onTap: _busy ? null : widget.onCancel),
-          TkGhostButton(label: 'Keep as draft', onTap: _busy || !ready ? null : () => _save(false)),
+          TkBoxesWait(onTap: _busy || !ready ? null : () => _save(false), builder: (go) => TkGhostButton(label: 'Keep as draft', onTap: go)),
           TkCta(label: 'Send it', onTap: _busy || !ready ? null : () => _save(true)),
         ]),
       ],
@@ -609,10 +623,10 @@ class _BillViewState extends State<BillView> {
     final t = TkTheme.tokens(context);
     final b = _b;
     final hero = billHero(b);
-    final st = billStatus(_str(b['status']));
+    final st = billStatus(billState(b));
     final due = _int(b['due_kobo']);
     final dueOn = DateTime.tryParse(_str(b['due_on']));
-    final dueWords = dueOn == null ? '' : '${_weekdays[dueOn.weekday - 1]} ${dueOn.day} ${_months[dueOn.month - 1]}';
+    final dueWords = dueOn == null ? '' : '${_weekdays[dueOn.weekday - 1]} ${dueOn.day} ${_months[dueOn.month - 1]}${atClock(b['due_time'])}';
     final fromTaskiem = widget.canEdit && canPay(b) && _str(_settings?['workflow_id']).isNotEmpty;
     final kobo = nairaKobo(_amount.text);
     final link = _str(b['pay_link']);

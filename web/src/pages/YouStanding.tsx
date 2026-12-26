@@ -8,6 +8,7 @@ import { Link, useLocation } from "react-router-dom";
 import { get, post } from "../api";
 import { actionName, appealWords, STANDING_SEEN, standingNoticeShows, standingTitle, type Standing, type StandingAction } from "../lib/peoplesafety";
 import { ErrorBox, Field, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { VoiceTextarea } from "../voiceType";
 
 /** /you/settings/standing. */
 export function YouStandingPage() {
@@ -79,7 +80,7 @@ function StandingCard({ a, onDone }: { a: StandingAction; onDone: () => void }) 
             }}
           >
             <Field label="Why you think this decision is wrong">
-              <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} rows={4} required />
+              <VoiceTextarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} rows={4} required />
             </Field>
             <ErrorBox error={act.error} />
             <button className="primary" type="submit" disabled={act.busy || !text.trim()}>

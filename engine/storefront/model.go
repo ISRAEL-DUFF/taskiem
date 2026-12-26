@@ -69,6 +69,25 @@ type Hours struct {
 	Note string    `json:"note,omitempty"`
 }
 
+// Check reports what is wrong with opening hours: at most three openings
+// a day, each like 08:00 to 18:30, and a note of at most 120 letters.
+func (h Hours) Check() error {
+	if len([]rune(h.Note)) > 120 {
+		return fmt.Errorf("%w: hours note is at most 120 characters", ErrInvalid)
+	}
+	for d, spans := range h.Days {
+		if len(spans) > 3 {
+			return fmt.Errorf("%w: at most three openings a day", ErrInvalid)
+		}
+		for _, sp := range spans {
+			if !hhmm.MatchString(sp.Open) || !hhmm.MatchString(sp.Close) || sp.Open == sp.Close {
+				return fmt.Errorf("%w: opening hours on %s must be like 08:00 to 18:30", ErrInvalid, dayNames[d])
+			}
+		}
+	}
+	return nil
+}
+
 // Span is one opening, "08:00" to "18:30". Close before Open runs past
 // midnight.
 type Span struct {
@@ -112,6 +131,11 @@ type Columns struct {
 	// An event's or a class's (fronts F6): when it starts, and where.
 	Starts string `json:"starts,omitempty"`
 	Venue  string `json:"venue,omitempty"`
+	// A service's (the market, taskiem-for-everyone §10.1): whether the
+	// business comes to the customer (boolean), and the areas it travels
+	// to (text: areas separated by commas or new lines).
+	ComesToYou string `json:"comes_to_you,omitempty"`
+	TravelsTo  string `json:"travels_to,omitempty"`
 }
 
 var hhmm = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
@@ -158,15 +182,8 @@ func (c *Card) Check() error {
 		}
 		*p = n
 	}
-	for d, spans := range c.Hours.Days {
-		if len(spans) > 3 {
-			return fmt.Errorf("%w: at most three openings a day", ErrInvalid)
-		}
-		for _, sp := range spans {
-			if !hhmm.MatchString(sp.Open) || !hhmm.MatchString(sp.Close) || sp.Open == sp.Close {
-				return fmt.Errorf("%w: opening hours on %s must be like 08:00 to 18:30", ErrInvalid, dayNames[d])
-			}
-		}
+	if err := c.Hours.Check(); err != nil {
+		return err
 	}
 	if c.Template == "" {
 		c.Template = Templates[0]
@@ -203,6 +220,7 @@ func (m *Columns) Check(known func(string) (typ string, ok bool)) error {
 		m.Duration: {"integer", "number"}, m.Capacity: {"integer", "number"}, m.Buffer: {"integer", "number"},
 		m.Starts: {"datetime", "date"}, m.Venue: {"text"},
 		m.VariantOf: {"text"}, m.Variant: {"text"}, m.Choices: {"text"},
+		m.ComesToYou: {"boolean"}, m.TravelsTo: {"text"},
 	}
 	for col, types := range want {
 		if col == "" {
@@ -251,6 +269,11 @@ func (h Hours) OpenNow(t time.Time) (open, known bool) {
 	mins := t.Hour()*60 + t.Minute()
 	within := func(sp Span, m int) bool {
 		o, c := minutes(sp.Open), minutes(sp.Close)
+		if c == lastMinute && o < c {
+			// "Until 23:59" is until the day ends: the last minute open
+			// too (a shop open 00:00–23:59 is open all day).
+			c = 24 * 60
+		}
 		if c > o {
 			return m >= o && m < c
 		}
@@ -269,6 +292,45 @@ func (h Hours) OpenNow(t time.Time) (open, known bool) {
 	}
 	return false, true
 }
+
+// NextOpen is when the hours next open after t, within a week; ok is false
+// when they never do (none set, or every day closed).
+func (h Hours) NextOpen(t time.Time) (time.Time, bool) {
+	t = t.In(Lagos)
+	start := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, Lagos)
+	for n := 0; n <= 7; n++ {
+		day := start.AddDate(0, 0, n)
+		var best time.Time
+		for _, sp := range h.Days[(int(day.Weekday())+6)%7] {
+			m := minutes(sp.Open)
+			at := day.Add(time.Duration(m) * time.Minute)
+			if at.After(t) && (best.IsZero() || at.Before(best)) {
+				best = at
+			}
+		}
+		if !best.IsZero() {
+			return best, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// OpensWords says when that is: "today at 11:00", "tomorrow at 11:00",
+// "on Monday at 11:00".
+func OpensWords(at, now time.Time) string {
+	at, now = at.In(Lagos), now.In(Lagos)
+	clock := at.Format("15:04")
+	switch {
+	case at.Year() == now.Year() && at.YearDay() == now.YearDay():
+		return "today at " + clock
+	case at.Year() == now.AddDate(0, 0, 1).Year() && at.YearDay() == now.AddDate(0, 0, 1).YearDay():
+		return "tomorrow at " + clock
+	}
+	return "on " + at.Weekday().String() + " at " + clock
+}
+
+// lastMinute is 23:59, a day's last minute, in minutes.
+const lastMinute = 23*60 + 59
 
 func minutes(s string) int {
 	if len(s) != 5 {

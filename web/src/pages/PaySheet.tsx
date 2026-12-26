@@ -3,11 +3,15 @@
 // and shown with the bank's name for the account large and what to know
 // (a changed account, a first payment, the same payment again); then
 // confirmed with a passkey for that payment alone (operation money.pay,
-// target payment:<id>). Nothing is paid by the form's words: the chat's
+// target payment:<id>), or, when the server offers it (within the PIN's
+// limits, docs/spec/transaction-pin.md), the person's 4-digit PIN typed
+// here. Nothing is paid by the form's words: the chat's
 // pay.person and pay.account open this sheet instead of sending their
 // command, and the payment's own page (/payments/<id>, the link the chat
 // sends) confirms with the same parts.
 
+import { apiHref, pageLink, refusalTitle, youMoneyOn } from "../lib/youMoney";
+import { walletPayTitle } from "../lib/walletPay";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post } from "../api";
@@ -15,11 +19,14 @@ import { useAuth } from "../auth";
 import { KitField, Sheet } from "../kit";
 import { passkeysSupported, stepUpAssert } from "../passkeys";
 import { ErrorBox } from "../ui";
+import { NoVoice } from "../voice";
+import { PIN_DIGITS } from "../lib/pin";
 import { naira } from "../lib/invoices";
-import { BANK_SEARCH_FROM, filterBanks, type BankList } from "../lib/saved";
+import { BANK_SEARCH_FROM, filterBanks, groupOfferOf, type BankList, type GroupOffer } from "../lib/saved";
 import {
   answerWords,
   askToSave,
+  filledFromPhoto,
   nameWarning,
   noAccountInPhoto,
   photoFill,
@@ -29,9 +36,18 @@ import {
   type SaidIn,
 } from "../lib/paymessage";
 import { toast } from "../toast";
-import { AIReadOffer, PhotoReadButton, readingPhoto, usePhotoAI } from "./PhotoRead";
+import { PhotoReadButton, readingPhoto, readPhoto } from "./PhotoRead";
+import { whichChoices, whichTitle, type PayChoice } from "../lib/smartPay";
+import { SmartPartLine, useSmartChange, WhichAccountList } from "./SmartPay";
+import { AddToSavedRow, savedToast } from "./SavedSuggest";
+import { GroupOfferSheet } from "./SavedSmart";
+import { BillCheck, BillToken } from "./BillCard";
+import { billOutcome, isBill } from "../lib/billbuy";
 import {
   accountDigits,
+  balanceAfter,
+  beneficiaryName,
+  feeWords,
   outcomeWords,
   payAmountKobo,
   payBody,
@@ -41,6 +57,7 @@ import {
   paymentStatus,
   purposeOf,
   purposeWords,
+  type PayBalance,
   type PayField,
   type Payment,
 } from "../lib/payments";
@@ -48,7 +65,9 @@ import {
 /** The prepared payment as the person confirming sees it: the bank's name
  * for the account large, then who, where, how much and what for, and
  * what they must know first. */
-export function PayCheck({ x }: { x: Payment }) {
+export function PayCheck({ x, part }: { x: Payment; part?: ReactNode }) {
+  // A purchase: what is bought and the name the biller found.
+  if (isBill(x)) return <BillCheck x={x} />;
   const warnings = payWarnings(x);
   return (
     <div className="pay-check" data-testid="pay-check">
@@ -62,6 +81,8 @@ export function PayCheck({ x }: { x: Payment }) {
         {x.account_name && x.payee !== x.account_name && !x.payee.includes(x.account) ? `${x.payee} · ` : ""}
         {x.bank_name} · {x.account}
       </span>
+      {/* From a Smarto: which of its accounts, with Change. */}
+      {part}
       <dl className="pay-check-facts">
         <div>
           <dt>Amount</dt>
@@ -71,6 +92,24 @@ export function PayCheck({ x }: { x: Payment }) {
           <dt>What for</dt>
           <dd>{purposeWords(x)}</dd>
         </div>
+        {x.status === "prepared" && (
+          <div>
+            <dt>{x.route === "wallet" ? "How" : "Fee"}</dt>
+            <dd data-testid="pay-fee">{feeWords(x)}</dd>
+          </div>
+        )}
+        {x.status === "prepared" && balanceAfter(x) !== null && (
+          <div>
+            <dt>Balance after</dt>
+            <dd data-testid="pay-balance-after">{naira(balanceAfter(x) ?? 0)}</dd>
+          </div>
+        )}
+        {x.status !== "prepared" && x.route === "wallet" && (
+          <div>
+            <dt>How</dt>
+            <dd>Taskiem wallet</dd>
+          </div>
+        )}
         {x.note && (
           <div>
             <dt>On their statement</dt>
@@ -98,24 +137,31 @@ export function PayCheck({ x }: { x: Payment }) {
 interface Ask {
   methods: string[];
   message: string;
+  /** What the PIN may still pay in one payment now, when it is offered. */
+  pinLimit?: number;
 }
 
 /**
  * Confirming a prepared payment: POST /v1/payments/{id}/confirm, first
  * without a proof so the server can say "pay again?" (409 pay_again) or
  * which proof it wants (403 step_up), then with a passkey asked for this
- * payment alone, or an authenticator code typed here. Shown inside a
+ * payment alone, an authenticator code typed here, or the person's PIN
+ * when the server offers it ("pin" among the methods: the passkey first
+ * where this browser has one, the PIN when it is put away). Shown inside a
  * sheet or on a page, so it opens no dialog of its own.
  */
 export function usePayConfirm(
   x: Payment | undefined,
   onConfirmed: (p: Payment) => void,
+  /** What else goes with the confirmation: the sheet's ticks. */
+  extra?: () => Record<string, unknown>,
 ) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [again, setAgain] = useState<string>();
   const [ask, setAsk] = useState<Ask>();
   const [code, setCode] = useState("");
+  const [pin, setPin] = useState("");
   const yes = useRef(false);
   // A yes to paying again is for that payment only.
   useEffect(() => {
@@ -125,7 +171,7 @@ export function usePayConfirm(
   const send = (proof: Record<string, unknown>) =>
     post<{ payment: Payment }>(
       `/v1/payments/${encodeURIComponent(x?.id ?? "")}/confirm`,
-      { ...proof, again: yes.current },
+      { ...(extra?.() ?? {}), ...proof, again: yes.current },
     );
 
   const run = async (fn: () => Promise<void>) => {
@@ -160,13 +206,24 @@ export function usePayConfirm(
           typeof e.body.operation === "string" ? e.body.operation : "money.pay";
         const target =
           typeof e.body.target === "string" ? e.body.target : `payment:${x.id}`;
+        const pinLimit =
+          typeof e.body.pin_limit_kobo === "number"
+            ? e.body.pin_limit_kobo
+            : undefined;
         if (methods.includes("passkey") && passkeysSupported()) {
-          onConfirmed(
-            (await send({ passkey: await stepUpAssert(op, target) })).payment,
-          );
+          let passkey: unknown;
+          try {
+            passkey = await stepUpAssert(op, target);
+          } catch (pe) {
+            // Put away: the PIN, when it may pay this one.
+            if (!methods.includes("pin")) throw pe;
+            setAsk({ methods, message: e.message, pinLimit });
+            return;
+          }
+          onConfirmed((await send({ passkey })).payment);
           return;
         }
-        setAsk({ methods, message: e.message });
+        setAsk({ methods, message: e.message, pinLimit });
       }
     });
 
@@ -175,6 +232,23 @@ export function usePayConfirm(
       onConfirmed((await send({ totp: code })).payment);
       setAsk(undefined);
       setCode("");
+    });
+
+  const withPin = () =>
+    run(async () => {
+      try {
+        onConfirmed((await send({ pin })).payment);
+        setAsk(undefined);
+      } catch (e) {
+        // A wrong PIN: typed again. Anything else the PIN cannot pay
+        // (locked, over its limit, a changed account): said, and the pad
+        // goes; paying again asks for the passkey.
+        if (!(e instanceof ApiError) || e.body.code !== "pin_wrong")
+          setAsk(undefined);
+        throw e;
+      } finally {
+        setPin("");
+      }
     });
 
   /** What confirming needs said on the screen: "pay again?", a code to
@@ -186,7 +260,45 @@ export function usePayConfirm(
           {again}
         </div>
       )}
-      {ask && ask.methods.includes("totp") && (
+      {ask && ask.methods.includes("pin") && (
+        <form
+          className="pay-code"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void withPin();
+          }}
+        >
+          {/* No microphone while the PIN is asked. */}
+          <NoVoice />
+          <KitField
+            label="Your PIN"
+            hint={
+              (ask.pinLimit !== undefined
+                ? `Pays up to ${naira(ask.pinLimit)} now. `
+                : "") + "Taskiem never asks for your PIN in a message."
+            }
+          >
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={PIN_DIGITS}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+              data-testid="pay-pin"
+            />
+          </KitField>
+          <button
+            type="submit"
+            className="tk-btn primary"
+            disabled={busy || pin.length !== PIN_DIGITS}
+            data-testid="pay-pin-confirm"
+          >
+            Pay with my PIN
+          </button>
+        </form>
+      )}
+      {ask && !ask.methods.includes("pin") && ask.methods.includes("totp") && (
         <form
           className="pay-code"
           onSubmit={(e) => {
@@ -216,7 +328,7 @@ export function usePayConfirm(
           </button>
         </form>
       )}
-      {ask && !ask.methods.includes("totp") && (
+      {ask && !ask.methods.includes("totp") && !ask.methods.includes("pin") && (
         <div
           className="pay-warn warn"
           role="alert"
@@ -225,13 +337,37 @@ export function usePayConfirm(
           {ask.methods.length === 0
             ? "Paying needs a passkey: add one under Account first."
             : "This browser cannot use your passkey here."}{" "}
-          <Link to="/account">Go to Account</Link>
+          <Link to={pageLink("/account")}>Go to Account</Link>
         </div>
       )}
-      <ErrorBox error={error} />
+      <PayRefusal error={error} />
     </>
   );
-  return { busy, again: !!again, confirm, view };
+  /** A PIN or a code is typed here now, with its own button. */
+  const asking = !!ask && (ask.methods.includes("pin") || ask.methods.includes("totp"));
+  return { busy, again: !!again, asking, confirm, view, error };
+}
+
+/** A refusal of confirming: on You, titled by its code (over a limit, the
+ * PIN, an order or share that changed), with the server's own sentence
+ * under it; otherwise as any error. */
+export function PayRefusal({ error, action }: { error: unknown; action?: ReactNode }) {
+  if (!error) return null;
+  const code = error instanceof ApiError ? error.body.code : undefined;
+  const title = error instanceof ApiError && youMoneyOn() ? (refusalTitle(code) ?? walletPayTitle(code)) : undefined;
+  if (!title)
+    return (
+      <>
+        <ErrorBox error={error} />
+        {action && <div className="toolbar refusal-acts">{action}</div>}
+      </>
+    );
+  return (
+    <div className="error" role="alert" data-testid="refusal" data-code={String(code)}>
+      <strong className="refusal-title">{title}</strong> {(error as ApiError).message}
+      {action && <div className="toolbar refusal-acts">{action}</div>}
+    </div>
+  );
 }
 
 /** The confirming foot's words: "Pay ₦45,000", "Pay again". */
@@ -239,15 +375,167 @@ export const payWords = (x: Payment, again: boolean) =>
   again ? `Pay ${naira(x.amount_kobo)} again` : `Pay ${naira(x.amount_kobo)}`;
 
 /** Where it went, in a few words, after it was confirmed. */
-function Sent({ x }: { x: Payment }) {
+export function Sent({ x: first, where, onStatus }: { x: Payment; where?: string; /** Told how it stands each time it is read. */ onStatus?: (status: string) => void }) {
+  // Followed while it is on its way, so it turns to "Received by the
+  // bank" here, with its receipt.
+  const [x, setX] = useState(first);
+  useEffect(() => setX(first), [first]);
+  useEffect(() => onStatus?.(x.status), [x.status, onStatus]);
+  useEffect(() => {
+    if (!["sending", "unknown"].includes(x.status)) return;
+    const t = window.setTimeout(() => {
+      get<{ payment: Payment }>(`/v1/payments/${encodeURIComponent(x.id)}`)
+        .then((r) => setX(r.payment))
+        .catch(() => undefined);
+    }, 3000);
+    return () => window.clearTimeout(t);
+  }, [x]);
   const st = paymentStatus(x.status);
+  const bill = isBill(x);
   return (
     <div className="pay-sent" role="status" data-testid="pay-sent">
       <span className={`badge sf-status ${st.tone}`}>
-        {x.status === "waiting_ok" ? "Sent for the owner's OK" : st.label}
+        {x.status === "waiting_ok" ? "Sent for the owner's OK" : x.status === "paid" ? (bill ? "Bought" : "Received by the bank") : st.label}
       </span>
-      <p>{outcomeWords(x)}</p>
-      <Link to={`/payments/${encodeURIComponent(x.id)}`}>See the payment</Link>
+      <p>{bill ? billOutcome(x) : outcomeWords(x)}</p>
+      {bill && x.bill && <BillToken bill={x.bill} />}
+      {x.status !== "paid" && x.route !== "wallet" && x.fee_quote_kobo == null && (
+        <p className="pay-foot-hint">The fee shows after paying.</p>
+      )}
+      {x.status === "paid" && <ReceiptActions x={x} where={where} pdfOnly={bill} />}
+      <Link to={pageLink(`/payments/${encodeURIComponent(x.id)}`)}>See the payment</Link>
+    </div>
+  );
+}
+
+/** A paid payment's receipt: its PDF to keep or send, and sent back into
+ * the chat it was paid from (the person who sent the account details
+ * sees it was paid). */
+export function ReceiptActions({ x, where, pdfOnly }: { x: Pick<Payment, "id">; where?: string; /** A purchase: its receipt to keep, with nobody to send it to. */ pdfOnly?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [sent, setSent] = useState(false);
+  const pdf = apiHref(`/v1/payments/${encodeURIComponent(x.id)}/receipt/pdf`);
+  const share = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      // The receipt's own link, for a chat outside Taskiem (WhatsApp).
+      const r = await get<{ url: string }>(`/v1/payments/${encodeURIComponent(x.id)}/receipt`);
+      const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+      if (r.url && nav.share) await nav.share({ title: "Receipt", url: r.url });
+      else if (r.url && navigator.clipboard) {
+        await navigator.clipboard.writeText(r.url);
+        toast("The receipt's link is copied: paste it in their chat.", "success");
+      }
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const toChat = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await post(`/v1/payments/${encodeURIComponent(x.id)}/share`, { where: where ?? "taskiem" });
+      setSent(true);
+      toast("The receipt is in the chat.", "success");
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="pay-receipt" data-testid="pay-receipt">
+      <span className="pay-receipt-acts">
+        <a className="tk-btn soft" href={pdf} target="_blank" rel="noreferrer" data-testid="pay-receipt-pdf">
+          Receipt (PDF)
+        </a>
+        {!pdfOnly && (
+          <button type="button" className="tk-btn soft" onClick={() => void share()} disabled={busy} data-testid="pay-receipt-send">
+            Send them the receipt
+          </button>
+        )}
+        {!sent && !pdfOnly && (
+          <button type="button" className="tk-btn soft" onClick={() => void toChat()} disabled={busy} data-testid="pay-receipt-chat">
+            Put it in the chat
+          </button>
+        )}
+      </span>
+      <ErrorBox error={error} />
+    </div>
+  );
+}
+
+/** What people are paid from, at the top of the Pay sheet (Settled 2):
+ * the balance, and Add money: the Taskiem wallet's own account number. */
+export function PayBalanceLine() {
+  const [b, setB] = useState<PayBalance | null>();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    get<PayBalance>("/v1/payments/balance").then(
+      (r) => live && setB(r),
+      () => live && setB(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!b || !b.from) return null;
+  return (
+    <div className="pay-balance" data-testid="pay-balance">
+      <span className="pay-balance-line">
+        <span>
+          {b.available_kobo != null ? (
+            <>
+              Balance <strong data-testid="pay-balance-amount">{naira(b.available_kobo)}</strong>
+            </>
+          ) : (
+            "Paid from"
+          )}{" "}
+          <span className="pay-balance-from">· {b.from}</span>
+        </span>
+        {b.add_money && (
+          <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="pay-add-money">
+            Add money
+          </button>
+        )}
+      </span>
+      {open && b.add_money && (
+        <div className="pay-add" data-testid="pay-add-details">
+          <p>Send money from your bank to your Taskiem wallet:</p>
+          <dl className="pay-check-facts">
+            <div>
+              <dt>Bank</dt>
+              <dd>{b.add_money.bank_name}</dd>
+            </div>
+            <div>
+              <dt>Account number</dt>
+              <dd>
+                <strong>{b.add_money.account_number}</strong>{" "}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() =>
+                    void navigator.clipboard
+                      ?.writeText(b.add_money?.account_number ?? "")
+                      .then(() => toast("Account number copied.", "success"))
+                  }
+                >
+                  Copy
+                </button>
+              </dd>
+            </div>
+            <div>
+              <dt>Name</dt>
+              <dd>{b.add_money.account_name}</dd>
+            </div>
+          </dl>
+        </div>
+      )}
     </div>
   );
 }
@@ -533,9 +821,12 @@ export function PayFieldInput({
     </span>
   );
   // Chips are not inside a <label>: a label names the first control in it,
-  // which would be the first chip rather than the box.
+  // which would be the first chip rather than the box. Who is paid is drawn
+  // this way before its chips have come too: drawn another way it would be
+  // a new box once they do, and what is being typed would be lost.
   if (
     f.kind === "choice" ||
+    f.kind === "payee" ||
     (chips && f.kind !== "bank" && f.kind !== "money" && f.kind !== "account")
   )
     return (
@@ -613,19 +904,6 @@ export function PayFieldInput({
           />
         </KitField>
       );
-    case "payee":
-      return (
-        <KitField label={label} hint={f.hint} error={problem}>
-          <input
-            value={value}
-            autoCapitalize="none"
-            autoComplete="off"
-            placeholder="@name"
-            onChange={(e) => set(e.target.value)}
-            data-testid="pay-field-who"
-          />
-        </KitField>
-      );
     default:
       return (
         <KitField label={label} hint={f.hint}>
@@ -670,6 +948,8 @@ export function PaySheet({
   lead,
   expectName: said,
   saidIn: saidWhere = "message",
+  where,
+  orderReference,
 }: {
   title: string;
   actionId: string;
@@ -687,8 +967,33 @@ export function PaySheet({
   expectName?: string;
   /** Where that name was read: a message, or a photo. */
   saidIn?: SaidIn;
+  /** The chat its diary line goes to: a linked business's (its link);
+   * the person's Taskiem chat when none is given. */
+  where?: string;
+  /** An order whose refund this pays back (Pay it back): the server caps
+   * it at what is owed and marks the order refunded once paid. */
+  orderReference?: string;
 }) {
   const [start, setStart] = useState<Record<string, string>>(initial);
+  const { can } = useAuth();
+  // The sheet's ticks (Settled 6), and Save as a beneficiary for an
+  // account typed or read (on by default, with a name to call them by).
+  const [tell, setTell] = useState(true);
+  const [receipt, setReceipt] = useState(false);
+  const [saveAs, setSaveAs] = useState(true);
+  const [saveName, setSaveName] = useState("");
+  // Sent to a new account and not saved as a beneficiary: the offer to add
+  // it to a saved person may show.
+  const [offerAdd, setOfferAdd] = useState(false);
+  // Save as a beneficiary under a name already taken: the offer to group
+  // them under it (§5.1), as the app's saveOrGroup does; never a silent
+  // no-save.
+  const [groupAsk, setGroupAsk] = useState<{ offer: GroupOffer; body: Record<string, unknown>; name: string }>();
+  // How the payment sent stands now, as Sent follows it: the offer to add
+  // the account to a saved person only once it is paid.
+  const [sentStatus, setSentStatus] = useState("");
+  const tickRef = useRef({ tell, receipt });
+  tickRef.current = { tell, receipt };
   const [values, setValues] = useState<Record<string, string>>(initial);
   // The name read for the account, and where: a photo read here replaces
   // the message's.
@@ -704,6 +1009,7 @@ export function PaySheet({
   const [error, setError] = useState<unknown>();
   const [prepared, setPrepared] = useState<Payment>();
   const [sent, setSent] = useState<Payment>();
+  const [which, setWhich] = useState<{ name: string; choices: PayChoice[] }>();
   useEffect(() => {
     if (!fields.some((f) => f.kind === "payee")) return;
     let live = true;
@@ -722,13 +1028,56 @@ export function PaySheet({
   const other =
     fields.some((f) => f.key === "for") &&
     purposeOf(values.for ?? "") === "other";
-  const pay = usePayConfirm(prepared, (x) => {
-    setSent(x);
-    setPrepared(undefined);
-    onPaid?.(x);
-  });
+  const newAccount =
+    !!prepared &&
+    !prepared.saved_id &&
+    !prepared.rider_id &&
+    !prepared.staff_id &&
+    !prepared.personal &&
+    /^\d{10}$/.test(accountDigits(values.number ?? "")) &&
+    can("saved.manage");
+  // From a Smarto: Change prepares it again to another of its accounts.
+  const smartCh = useSmartChange(prepared, (p) => setPrepared(p));
+  const pay = usePayConfirm(
+    prepared,
+    (x) => {
+      setSent(x);
+      setPrepared(undefined);
+      onPaid?.(x);
+      // Saved as a beneficiary: the bank, the number and the checked name,
+      // so next time it is one tap.
+      // A name taken by a saved person: "Add this account to @adeyemi?"
+      // is offered instead (Smartos phase 4), once it has settled.
+      if (newAccount && saveAs && saveName.trim()) {
+        const name = saveName.trim().replace(/^@/, "");
+        const body = {
+          kind: "bank_account",
+          name,
+          title: x.account_name || x.payee,
+          bank_name: (values.bank ?? "").trim() || x.bank_name,
+          account_number: accountDigits(values.number ?? ""),
+        };
+        void post<{ check_problem?: string }>("/v1/saved", body).then(
+          (out) => toast(savedToast(name, out?.check_problem), out?.check_problem ? "info" : "success"),
+          (e: unknown) => {
+            const offer = groupOfferOf(e);
+            if (offer) setGroupAsk({ offer, body, name });
+            else toast(e instanceof Error ? `Not saved: ${e.message}` : "Not saved.", "error");
+          },
+        );
+      }
+      else setOfferAdd(true);
+    },
+    // Only a tick changed from how it was prepared goes with it.
+    () => {
+      const out: Record<string, unknown> = {};
+      if (prepared?.may_tell && tickRef.current.tell !== (prepared.tell_payee ?? true)) out.tell_payee = tickRef.current.tell;
+      if (!prepared?.may_tell && tickRef.current.receipt !== (prepared?.send_receipt ?? false)) out.send_receipt = tickRef.current.receipt;
+      return out;
+    },
+  );
 
-  const prepare = async () => {
+  const prepare = async (vals = values) => {
     setTried(true);
     if (!ready || preparing) return;
     setPreparing(true);
@@ -736,11 +1085,25 @@ export function PaySheet({
     try {
       const r = await post<{ payment: Payment }>(
         "/v1/payments",
-        payBody(values, from),
+        {
+          ...payBody(vals, from, where),
+          // Paying back an order's refund: the server holds it to the order.
+          ...(orderReference ? { order_reference: orderReference } : {}),
+        },
       );
+      setWhich(undefined);
       setPrepared(r.payment);
+      setTell(r.payment.tell_payee ?? true);
+      setReceipt(r.payment.send_receipt ?? false);
+      setSaveName((cur) => cur || beneficiaryName(r.payment.account_name));
     } catch (e) {
-      setError(e);
+      // A Smarto with several accounts said and none settled: which one,
+      // in a sheet; the one picked is paid by its own @name.
+      const choices = whichChoices(e);
+      if (choices && choices.length > 0) {
+        const said = String(payBody(vals, from).payee ?? "").replace(/^@/, "");
+        setWhich({ name: said, choices });
+      } else setError(e);
     } finally {
       setPreparing(false);
     }
@@ -767,11 +1130,15 @@ export function PaySheet({
   // From a photo (reading account details from photos, I2): read on this
   // device, the words read by Taskiem (from: "photo"), and the form
   // filled in as the chip under a message fills it.
-  // Nothing found on this device: "Read it with AI" where an owner turned
-  // it on (I3), the words it gives used as the device's are.
-  const photoAI = usePhotoAI();
+  // Nothing found on this device: read by Taskiem's AI (I3), the words it
+  // gives used as the device's are.
   // What the fields hold when the words come back (the AI's come later).
   const valuesNow = useRef(values);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => void (closed.current = true);
+  }, []);
   valuesNow.current = values;
   const takeWords = async (words: string): Promise<string | null> => {
     const values = valuesNow.current;
@@ -779,6 +1146,8 @@ export function PaySheet({
       text: words,
       from: "photo",
     });
+    // Closed while the photo was read: nothing to fill in, nothing said.
+    if (closed.current) return null;
     if (!r.found) return noAccountInPhoto;
     const fill = photoFill(fields, r);
     if (!fill) {
@@ -794,27 +1163,71 @@ export function PaySheet({
     setExpectName(r.name?.trim() || undefined);
     setSaidIn("photo");
     setFilled((n) => n + 1);
-    toast("Filled in from the photo. Check it before you pay.", "success");
+    toast(filledFromPhoto(r), r.unsure?.includes("account_number") ? "info" : "success");
     return null;
   };
   const fromPhoto = async (photo: File) => {
     setPhotoBusy(true);
     setError(undefined);
-    photoAI.clear();
     try {
-      await photoAI.read(photo, takeWords);
+      await readPhoto(photo, takeWords);
     } catch (e) {
       setError(e);
     } finally {
       setPhotoBusy(false);
     }
   };
+  // Which of a Smarto's accounts: asked before it is prepared, or on
+  // Change once it is.
+  if (which && !prepared)
+    return (
+      <Sheet title={whichTitle(which.name)} from={rect} onClose={onClose} onBack={() => setWhich(undefined)} testid="pay-sheet">
+        <div className="tk-form-body">
+          <WhichAccountList
+            choices={which.choices}
+            busy={preparing}
+            error={error}
+            onPick={(p) => {
+              const next = { ...values, who: `@${p.name}` };
+              setValues(next);
+              void prepare(next);
+            }}
+          />
+        </div>
+      </Sheet>
+    );
+  if (prepared?.smart && smartCh.choices)
+    return (
+      <Sheet title={whichTitle(prepared.smart.name)} from={rect} onClose={close} onBack={smartCh.close} testid="pay-sheet">
+        <div className="tk-form-body">
+          <WhichAccountList choices={smartCh.choices} busy={smartCh.busy} error={smartCh.error} onPick={(p) => void smartCh.pick(p)} />
+        </div>
+      </Sheet>
+    );
+  if (sent && groupAsk)
+    return (
+      <GroupOfferSheet
+        mine={false}
+        offer={groupAsk.offer}
+        body={groupAsk.body}
+        title={String(groupAsk.body.title ?? "")}
+        onBack={() => {
+          setGroupAsk(undefined);
+          toast(`Not saved: @${groupAsk.name} is taken.`, "error");
+        }}
+        onGrouped={(out) => {
+          setGroupAsk(undefined);
+          if (out.check_problem) toast(`Name not checked yet: ${out.check_problem}`, "info");
+        }}
+      />
+    );
   if (sent)
     return (
       <Sheet title={title} from={rect} onClose={onClose} testid="pay-sheet">
         <div className="tk-form-body">
           <PayCheck x={sent} />
-          <Sent x={sent} />
+          <Sent x={sent} where={where} onStatus={setSentStatus} />
+          {offerAdd && <AddToSavedRow payment={sent.id} wanted={(sentStatus || sent.status) === "paid"} />}
         </div>
         <div className="tk-sheet-foot">
           <button type="button" className="tk-cta" onClick={onClose}>
@@ -834,7 +1247,8 @@ export function PaySheet({
         testid="pay-sheet"
       >
         <div className="tk-form-body">
-          <PayCheck x={prepared} />
+          <PayCheck x={prepared} part={<SmartPartLine x={prepared} busy={smartCh.busy} onChange={() => void smartCh.open()} />} />
+          {!smartCh.choices && <ErrorBox error={smartCh.error} />}
           {nameWarning(expectName, prepared.account_name, saidIn) && (
             <div
               className="pay-warn warn"
@@ -844,6 +1258,44 @@ export function PaySheet({
               {nameWarning(expectName, prepared.account_name, saidIn)}
             </div>
           )}
+          <fieldset className="pay-ticks">
+            <legend className="sr-only">After paying</legend>
+            {prepared.may_tell ? (
+              <label className="tk-check">
+                <input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} data-testid="pay-tell" />
+                <span>
+                  Tell them in the chat
+                  <span className="tk-field-hint">Once the bank has it: the amount, what for and the day. Never your balance or the fee.</span>
+                </span>
+              </label>
+            ) : (
+              <label className="tk-check">
+                <input type="checkbox" checked={receipt} onChange={(e) => setReceipt(e.target.checked)} data-testid="pay-send-receipt" />
+                <span>
+                  Send them a receipt
+                  <span className="tk-field-hint">For someone not on Taskiem: a receipt to send them once it is paid.</span>
+                </span>
+              </label>
+            )}
+            {newAccount && (
+              <label className="tk-check">
+                <input type="checkbox" checked={saveAs} onChange={(e) => setSaveAs(e.target.checked)} data-testid="pay-save-as" />
+                <span>Save as a beneficiary</span>
+              </label>
+            )}
+            {newAccount && saveAs && (
+              <KitField label="Call them" hint="Such as chidi or rider-chidi: next time, pay @chidi in one tap.">
+                <input
+                  value={saveName}
+                  maxLength={32}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  onChange={(e) => setSaveName(e.target.value)}
+                  data-testid="pay-save-name"
+                />
+              </KitField>
+            )}
+          </fieldset>
           {pay.view}
         </div>
         <div className="tk-sheet-foot">
@@ -867,7 +1319,8 @@ export function PaySheet({
             </button>
           </div>
           <p className="pay-foot-hint">
-            You confirm with your passkey. Nothing is paid before.
+            You confirm with your passkey, or your PIN for small amounts.
+            Nothing is paid before.
           </p>
         </div>
       </Sheet>
@@ -883,11 +1336,12 @@ export function PaySheet({
         }}
       >
         <fieldset className="tk-sheet-list tk-form-body">
+          <PayBalanceLine />
           {lead}
           {offerPhoto && (
             <PhotoReadButton
               label="From a photo"
-              describe="Fill this in from a photo of the account details. Read on this device, not sent."
+              describe="Fill this in from a photo of the account details."
               busy={photoBusy}
               disabled={preparing}
               onPhoto={(p) => {
@@ -895,9 +1349,6 @@ export function PaySheet({
               }}
               testid="pay-photo"
             />
-          )}
-          {photoAI.offer && (
-            <AIReadOffer offer={photoAI.offer} onClose={photoAI.clear} />
           )}
           {fields.map((f) => (
             <PayFieldInput

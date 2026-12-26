@@ -183,6 +183,33 @@ void main() {
     });
   });
 
+  // The founder's staging (taskiem-for-everyone, "As built: Discover lists
+  // findable businesses"): a business that only turns on being findable
+  // in Explore (no storefront, photo, category, area or hours) is in
+  // Discover with the server's next sweep (every minute), as its name;
+  // turning Discover off takes it out at once.
+  group('Discover lists a business findable in Explore', skip: skip, () {
+    test('found by name with what it has, until it turns Discover off', () async {
+      final shop = await _signUp('Kemi Blocks');
+      final looker = await _signUp('Tunde Looks');
+      await shop.auth.transport.send('PUT', '/v1/link-settings', body: {'findable': true});
+      // Asked every 5 seconds, under the search's limit, for up to 150.
+      DiscoverResult? found;
+      for (var i = 0; i < 30 && found == null; i++) {
+        if (i > 0) await Future<void>.delayed(const Duration(seconds: 5));
+        final r = await looker.auth.api.discoverSearch(body: DiscoverSearchRequest(q: 'kemi blocks $_stamp'));
+        found = r.results.where((x) => x.name == 'Kemi Blocks $_stamp').firstOrNull;
+      }
+      expect(found, isNotNull, reason: 'the findable business in Discover within the sweep');
+      expect(found!.photo, isEmpty, reason: 'no photo: the app draws its initials');
+      expect(found.line, '', reason: 'no hours: no open-now line');
+      expect(found.categoryName, '');
+      await shop.auth.transport.send('PUT', '/v1/settings/discover', body: {'listed': false});
+      final after = await looker.auth.api.discoverSearch(body: DiscoverSearchRequest(q: 'kemi blocks $_stamp'));
+      expect(after.results, isEmpty, reason: 'turned off');
+    }, timeout: const Timeout(Duration(minutes: 4)));
+  });
+
   group('an owner talks to Taskiem in the app', skip: skip, () {
     late _Phone owner;
     late TaskiemData taskiem;

@@ -21,7 +21,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading, TkRow;
 import '../kit/modal.dart';
 import '../kit/page.dart';
 import '../kit/polling.dart';
-import '../kit/sheet.dart' show TkKitField, TkLines;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkLines;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'bills_page.dart' show openBills;
@@ -29,7 +29,8 @@ import 'book_sheet.dart' show whenLabel;
 import 'doc_thread.dart' show DocThread;
 import 'product_form.dart' show formKey;
 import 'saved_fill.dart' show SavedButton, pickSavedPhone, pickSavedPlace;
-import 'save_after.dart' show placeTitleFor, saveOrAskName, savePlace, savedNameFor, savedNow;
+import 'saved_accounts.dart' show SavedApi;
+import 'save_after.dart' show placeBody, placeTitleFor, saveOrAskName, savePlace, savedNameFor, savedNow;
 import 'purchase_view.dart' show answersDelivery, buyerSteps;
 import 'statement_page.dart' show openStatement;
 import 'stock_page.dart' show feeInput, feeKobo;
@@ -159,7 +160,7 @@ String reachedLine(Map<String, dynamic> s) => switch (s['reached']) {
   'whatsapp' => 'Gets orders on WhatsApp',
   'telegram' => 'Gets orders on Telegram',
   'link' => 'Linked on Taskiem: orders go straight to their business',
-  _ => 'Gets orders by text message until they tap the link',
+  _ => 'Orders by text till they link',
 };
 
 /// purchases.ts supplierSub.
@@ -469,7 +470,7 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
                     if (_int(l['received']) > 0) 'received ${_int(l['received'])} of ${_int(l['quantity'])}',
                     if (delivered && _int(l['delivered']) != _int(l['quantity'])) 'they delivered ${_int(l['delivered'])}',
                   ].join(' · '),
-                  under: _choices.ready ? LineMark(how: _str(l['treatment']), label: _choices.labelName(l['label_id'] as String?)) : null,
+                  under: _choices.ready ? LineMark(how: _str(l['treatment']), label: lineLabel(l, _choices)) : null,
                   amount: naira(_int(l['quantity']) * _int(l['cost_kobo'])),
                 ),
             ],
@@ -518,18 +519,16 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
                   item: _str(lines[i]['item']),
                   supplier: supplier,
                   quantity: _int(lines[i]['quantity']),
+                  unit: _str(lines[i]['unit']),
                   value: _chosen[i] ?? Treat.ofLine(lines[i], _choices),
                   choices: _choices,
                   asked: lines[i]['unconfirmed'] == true,
                   onChanged: _busy ? null : (v) => setState(() => _chosen[i] = v),
                 ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TkSmallButton(
-                  label: 'Confirm the order',
-                  primary: true,
-                  onPressed: _busy || [for (var i = 0; i < lines.length; i++) _chosen[i] ?? Treat.ofLine(lines[i], _choices)].any((x) => !x.ready) ? null : () => _confirm(lines),
-                ),
+              // The page's one filled button, the whole width (as drawn).
+              TkCta(
+                label: 'Confirm the order',
+                onTap: _busy || [for (var i = 0; i < lines.length; i++) _chosen[i] ?? Treat.ofLine(lines[i], _choices)].any((x) => !x.ready) ? null : () => _confirm(lines),
               ),
             ],
           ],
@@ -548,8 +547,9 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
             TkListRow(
               title: 'Cancel the order',
               sub: asking ? '$supplier has it: you ask them to cancel it' : '$supplier is told',
-              icon: 'b-query',
-              square: TkLook.of(context).red,
+              icon: 'b-x',
+              danger: true,
+              chevron: false,
               onTap: _busy
                   ? null
                   : () async {
@@ -672,7 +672,7 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: TkCountUp(_int(p['total_kobo']), style: tkFigure(context, size: 40)),
+            child: TkCountUp(_int(p['total_kobo']), style: tkFigure(context, size: 30)),
           ),
           Text('To $supplier · received ${naira(_int(p['received_kobo']))} · owed ${naira(_int(p['owed_kobo']))}', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
           if (status != 'cancelled') ...[
@@ -912,7 +912,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: TkCountUp(onOrder, style: tkFigure(context, size: 40)),
+                child: TkCountUp(onOrder, style: tkFigure(context, size: 30)),
               ),
               Text(owed > 0 ? '${naira(owed)} still owed on what came' : 'Nothing owed on what came', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
               const SizedBox(height: 14),
@@ -992,7 +992,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
           title: supplier,
           letters: supplier,
           sub: '$ref · ${purchaseSub(p, parents)}',
-          amount: naira(_int(p['total_kobo'])),
+          amountKobo: _int(p['total_kobo']),
           status: st.label,
           statusAccent: _accent(look, p),
           waiting: purchaseWaiting(p),
@@ -1286,6 +1286,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
         context,
         name: o.name,
         save: (n) => savePlace(_auth, name: n ?? o.name, title: o.title, address: o.address, phone: o.phone),
+        group: (api: SavedApi(_auth, false), body: (n) => placeBody(name: n, title: o.title, address: o.address, phone: o.phone)),
       );
       if (x != null && mounted) {
         savedNow();
@@ -1370,7 +1371,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: TkCountUp(owedBills + owedOrders, style: tkFigure(context, size: 40)),
+                    child: TkCountUp(owedBills + owedOrders, style: tkFigure(context, size: 30)),
                   ),
                   const SizedBox(height: 12),
                   TkSplitBar(

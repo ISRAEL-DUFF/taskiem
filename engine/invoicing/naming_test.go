@@ -52,3 +52,17 @@ func TestAccountName(t *testing.T) {
 		}
 	}
 }
+
+func TestSellerAccountName(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"Dangote Stores", "DANGOTE STORES"},
+		{"  mama  nkechi's   kitchen ", "MAMA NKECHI'S KITCHEN"},
+		{"Greenfield Court Academy Of Science And Arts", "GREENFIELD COURT ACADEMY OF"},
+		{"Supercalifragilisticexpialidocious Foods", "SUPERCALIFRAGILISTICEXPIALIDOCI"},
+		{"", ""},
+	} {
+		if got := SellerAccountName(c.in); got != c.want {
+			t.Errorf("SellerAccountName(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

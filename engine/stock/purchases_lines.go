@@ -77,6 +77,10 @@ type PurchaseLine struct {
 	StockItemID *uuid.UUID `json:"stock_item_id,omitempty"`
 	Uses        int64      `json:"uses,omitempty"`
 	LabelID     *uuid.UUID `json:"label_id,omitempty"`
+	// Label is the name of the label kept for LabelID (a merged label's,
+	// followed through merged_into), read with the line, so the screens
+	// never resolve it themselves; "" for none.
+	Label string `json:"label,omitempty"`
 	// SellerItemID is the linked supplier's own item, on an order to one.
 	SellerItemID string `json:"seller_item_id,omitempty"`
 	// Unconfirmed: the business has not said how to treat this item from
@@ -187,6 +191,8 @@ func checkChoiceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c *LineChoi
 // name.
 var lineCols = `l.id, l.purchase_order_id, l.position, l.name, l.unit, l.quantity, l.cost_kobo, l.received, l.delivered, l.treatment, l.stock_item_id, l.uses,
 	l.label_id, l.seller_item_id, l.to_confirm,
+	COALESCE((SELECT COALESCE(k.name, b.name) FROM spend_labels b LEFT JOIN spend_labels k ON k.tenant_id = b.tenant_id AND k.id = b.merged_into
+	  WHERE b.tenant_id = l.tenant_id AND b.id = l.label_id), ''),
 	CASE WHEN l.seller_item_id IS NOT NULL AND COALESCE(o.link_id, s.link_id) IS NOT NULL
 	  THEN EXISTS (SELECT 1 FROM item_links m WHERE m.tenant_id = l.tenant_id AND m.link_id = COALESCE(o.link_id, s.link_id) AND m.seller_item_id = l.seller_item_id)
 	  ELSE EXISTS (SELECT 1 FROM supplier_items m WHERE m.tenant_id = l.tenant_id AND m.supplier_id = o.supplier_id AND m.name_key = l.name_key) END`
@@ -199,7 +205,7 @@ func scanLine(r pgx.CollectableRow) (PurchaseLine, error) {
 	var seller *string
 	var known bool
 	if err := r.Scan(&l.ID, &l.order, &l.Position, &l.Item, &l.Unit, &l.Quantity, &l.CostKobo, &l.Received, &l.Delivered, &l.Treatment, &l.StockItemID, &l.Uses,
-		&l.LabelID, &seller, &l.toConfirm, &known); err != nil {
+		&l.LabelID, &seller, &l.toConfirm, &l.Label, &known); err != nil {
 		return l, err
 	}
 	if seller != nil {
@@ -730,4 +736,35 @@ func OnOrderTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (map[string]boo
 // order: its stock item is (OnOrderTx).
 func (it Item) OnOrder(on map[string]bool) bool {
 	return it.StockItemID != "" && on[it.StockItemID] || on[it.ID]
+}
+
+// OnOrderRefsTx is OnOrderTx with each stock item's open order: the
+// reference of the newest open order it is on (P-7QX4KD).
+func OnOrderRefsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (map[string]string, error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (l.stock_item_id) l.stock_item_id::text, o.reference FROM purchase_lines l
+		JOIN purchase_orders o ON o.tenant_id = l.tenant_id AND o.id = l.purchase_order_id
+		WHERE l.tenant_id = $1 AND l.stock_item_id IS NOT NULL AND o.status IN ('drafted', 'sent', 'confirmed', 'part_received')
+		ORDER BY l.stock_item_id, o.created_at DESC`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for rows.Next() {
+		var id, ref string
+		if err := rows.Scan(&id, &ref); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out[id] = ref
+	}
+	return out, rows.Err()
+}
+
+// OnOrderRef is the reference of the open order an item is on (its stock
+// item's, OnOrderRefsTx), "" when none.
+func (it Item) OnOrderRef(on map[string]string) string {
+	if it.StockItemID != "" && on[it.StockItemID] != "" {
+		return on[it.StockItemID]
+	}
+	return on[it.ID]
 }

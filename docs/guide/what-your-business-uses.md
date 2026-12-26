@@ -10,6 +10,7 @@ Taskiem is for every kind of business, so you turn on only the parts you use. Wo
 | Money and invoices | Invoices, money received, bills you owe and your money reports |
 | Linked businesses | Finding and linking with other businesses on Taskiem, and chatting with them |
 | Schools | Students, families, classes, terms and school fees |
+| E-commerce | An order desk for your sales people, your delivery agents, and what each product made ([more](../ecommerce.md)) |
 
 ## When you sign up
 
@@ -19,7 +20,7 @@ Taskiem asks what your business does: it sells things, bills customers for a ser
 
 An owner opens **More, What your business uses**, and turns a part on or off. Anyone in the business can see the list.
 
-- **Turning a part on** turns on what it needs: the shop needs Orders, and Schools need Money.
+- **Turning a part on** turns on what it needs: the shop needs Orders, Schools need Money, and E-commerce needs the shop, Orders, Stock and Money.
 - **Turning a part off** hides it. **Nothing is deleted**: turn it on again and it is all back.
 - A part another one needs is locked while that one is on. Turn the one that needs it off first.
 - If workflows of yours use the part, Taskiem lists them first. If you turn it off anyway, those workflows stop at that step, with a plain message, and work again when you turn it back on.

@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show Me;
+import 'package:taskiem/chat/attachments.dart' show handOffFile;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/invoices_page.dart';
 import 'package:taskiem/kit/forms.dart' show TkSwitch;
@@ -26,7 +27,7 @@ Map<String, dynamic> _invoice({String status = 'sent', bool disputed = false, St
   'status': status,
   'kind': 'invoice',
   'disputed': disputed,
-  'customer': {'name': 'Bisi Ade', 'phone': '+234*******567', 'email': '', 'key': key},
+  'customer': {'name': 'Bisi Ade', 'phone': '+234*******567', 'email': '', 'address': '••• Yaba', 'key': key},
   'lines': [
     {'description': 'Jollof rice tray', 'quantity': 2, 'unit_kobo': 1500000},
     {'description': 'Delivery', 'quantity': 1, 'unit_kobo': 200000},
@@ -102,6 +103,12 @@ void main() {
     expect(rows.single.undoneBy?['id'], 'P2');
     expect(numberPreview('INV-', 7), 'INV-0007');
     expect(creditTermsWords({'credit_terms_at': '2026-01-01', 'credit_days': 14}), '14 days from the day a debt is recorded.');
+    expect(creditTermsWords({'credit_terms_at': '2026-01-01', 'credit_days': 1, 'credit_time': '17:00'}), '1 day from the day a debt is recorded, by 5:00 pm.');
+    expect(creditTermsWords({'credit_terms_at': '2026-01-01', 'credit_days': 0}), 'The day a debt is recorded.');
+    expect(creditDueLine(0, ''), 'Due the day it is recorded, by the end of the day.');
+    expect(creditDueLine(1, '17:00'), 'Due the day after it is recorded, at 5:00 pm.');
+    expect(creditDueLine(7, '09:30'), 'Due 7 days after it is recorded, at 9:30 am.');
+    expect(creditDueLine(null, '17:00'), '');
     expect(fmtTime('2026-11-12T13:05:00Z'), '12 Nov 2026, 14:05');
   });
 
@@ -114,6 +121,7 @@ void main() {
     bool schools = false,
     Map<String, List<Map<String, dynamic>>> saved = const {},
     SavedStub? stub,
+    List<Map<String, dynamic>> claims = const [],
   }) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = Size(390, height);
@@ -145,13 +153,18 @@ void main() {
                 'invoices': [x],
               });
             }
+            if (p.endsWith('/claims')) return ok({'claims': claims});
+            if (p.endsWith('/pdf')) {
+              sent.add('PDF ${req.url.path}?${req.url.query}');
+              return http.Response('%PDF-1.4', 200, headers: {'content-type': 'application/pdf'});
+            }
             if (p.startsWith('/v1/invoices/')) {
               if (req.url.queryParameters['reveal'] == 'true') {
                 sent.add('REVEAL');
                 return ok({
                   'invoice': {
                     ...x,
-                    'customer': {...x['customer'] as Map, 'phone': '+2348031234567', 'email': 'bisi@example.com'},
+                    'customer': {...x['customer'] as Map, 'phone': '+2348031234567', 'email': 'bisi@example.com', 'address': '4 Allen Avenue, Yaba'},
                   },
                 });
               }
@@ -226,6 +239,57 @@ void main() {
     expect(find.text('INV-0007'), findsOneWidget, reason: 'its number, the title');
   });
 
+  // Confirming a payment made outside Taskiem (the founder's drawing, 7):
+  // what they say they paid at the top, with Confirm received and I
+  // didn't get it; the payments say how and who paid, who confirmed it by
+  // name and the receipt's number, never a raw reference or a member's id.
+  testWidgets('they say they paid; the payments readable', (t) async {
+    final x = {
+      ..._invoice(status: 'part_paid'),
+      'payments': [
+        {
+          'id': 'P1', 'payment_id': 'biz_5c96a1f0', 'amount_kobo': 800000, 'how': 'manual', 'by': '01a1c3fe-6b7d-7c1e-9b1a-3f2d1c0b9a87',
+          'by_name': 'Ada Obi', 'method': 'transfer', 'claimed': true, 'payer': 'XENOS CLOUD', 'receipt_number': 'RCT-2026-0005',
+          'reasons': ['paid outside Taskiem'], 'created_at': '2026-12-15T13:52:00Z',
+        },
+        {
+          'id': 'P2', 'payment_id': 'entered:9f1', 'amount_kobo': 200000, 'how': 'manual', 'by': '01a1c3fe-6b7d-7c1e-9b1a-3f2d1c0b9a87',
+          'by_name': 'Ada Obi', 'method': 'cash', 'reasons': <String>[], 'created_at': '2026-12-15T14:10:00Z',
+        },
+      ],
+    };
+    final sent = await open(
+      t,
+      (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false),
+      invoice: x,
+      claims: [
+        {
+          'id': 'CL1', 'invoice_id': 'I1', 'invoice_number': 'INV-0007', 'source': 'link', 'from': 'Xenos cloud', 'amount_kobo': 1700000, 'how': 'cash',
+          'status': 'open', 'created_at': '2026-12-14T16:55:00Z', 'left_kobo': 2200000,
+        },
+        {
+          'id': 'CL0', 'invoice_id': 'I1', 'invoice_number': 'INV-0007', 'source': 'link', 'from': 'Xenos cloud', 'amount_kobo': 800000, 'how': 'transfer',
+          'status': 'confirmed', 'created_at': '2026-12-14T10:00:00Z', 'left_kobo': 2200000,
+        },
+      ],
+    );
+    expect(find.text('They say they paid'), findsOneWidget);
+    expect(find.text('₦17,000 in cash'), findsOneWidget);
+    expect(find.text('₦8,000 by transfer'), findsNothing, reason: 'a claim confirmed is a payment now');
+    expect(find.bySemanticsLabel('Confirm ₦17,000 received from Xenos cloud'), findsOneWidget);
+    expect(find.bySemanticsLabel('I didn’t get ₦17,000 from Xenos cloud'), findsOneWidget);
+    expect(find.text('Transfer from XENOS CLOUD'), findsOneWidget);
+    expect(find.text('Cash'), findsOneWidget);
+    expect(find.textContaining('Confirmed by Ada Obi'), findsOneWidget);
+    expect(find.textContaining('RCT-2026-0005'), findsOneWidget);
+    expect(find.textContaining('Matched by Ada Obi'), findsOneWidget);
+    expect(find.textContaining('biz_5c96'), findsNothing);
+    expect(find.textContaining('01a1c3fe'), findsNothing);
+    expect(find.textContaining('Matched by hand'), findsNothing);
+    await looks(t, 'invoice-claims');
+    expect(sent.where((s) => s.contains('/claims/')), isEmpty);
+  });
+
   testWidgets('an invoice sent again: what was sent, its page to share', (t) async {
     final sent = await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false));
     expect(find.bySemanticsLabel('Still due'), findsOneWidget);
@@ -257,15 +321,31 @@ void main() {
     await settle(t);
     expect(sent.last, 'POST /v1/invoices/I1/void {"reason":"Wrong customer"}');
 
-    await t.tap(find.bySemanticsLabel('Undo the payment PSK-991'));
+    await t.tap(find.bySemanticsLabel('Undo the payment of ₦10,000'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Undo payment'));
     await settle(t);
     expect(sent.last, 'POST /v1/invoices/I1/payments/P1/undo {}');
 
-    await t.tap(find.bySemanticsLabel('Show customer details'));
+    // The invoice's PDF (build plan H6): masked until the details are shown.
+    final handed = <String>[];
+    final was = handOffFile;
+    handOffFile = (bytes, name, type, from) async => handed.add('$name $type ${String.fromCharCodes(bytes)}');
+    addTearDown(() => handOffFile = was);
+    await t.tap(find.bySemanticsLabel('Open the PDF'));
+    await settle(t);
+    expect(sent.last, 'PDF /v1/invoices/I1/pdf?');
+    expect(handed, ['INV-0007.pdf application/pdf %PDF-1.4']);
+    // The customer's address (build plan H6): masked, then shown.
+    expect(t.widget<Text>(find.byKey(const Key('invoice-customer-address'))).data, '••• Yaba');
+    await t.tap(find.bySemanticsLabel(RegExp('^Show customer details')));
     await settle(t);
     expect(sent.last, 'REVEAL');
+    expect(t.widget<Text>(find.byKey(const Key('invoice-customer-address'))).data, '4 Allen Avenue, Yaba');
+    await snap(t, 'invoice-address');
+    await t.tap(find.bySemanticsLabel('Open the PDF'));
+    await settle(t);
+    expect(sent.last, 'PDF /v1/invoices/I1/pdf?reveal=true');
     expect(find.bySemanticsLabel('Call +2348031234567'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
   });
@@ -443,7 +523,7 @@ void main() {
     expect(find.textContaining('@mum · Birthday'), findsOneWidget);
     await t.tap(find.text('@car · Insurance due · 3 Mar 2027'));
     await t.pumpAndSettle();
-    expect(find.text('2027-03-03'), findsOneWidget);
+    expect(find.text('Wed 3 March 2027'), findsOneWidget);
   });
 
   testWidgets('a new invoice: nothing saved of the kind is said', (t) async {
@@ -489,6 +569,67 @@ void main() {
     expect(sent.last, 'PUT /v1/invoice-settings/credit-terms {"credit_days":30,"apply_open":true}');
     expect(find.text('3 open debts now follow these terms.'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('credit terms: the same day, or your own days, by a time', (t) async {
+    final sent = await open(t, (c) => InvoiceSettingsPage(auth: c.auth), height: 1500);
+    Future<void> tap(Finder f) async {
+      await t.ensureVisible(f);
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.text('Same day'));
+    expect(find.text('Due the day it is recorded, by the end of the day.'), findsOneWidget);
+    await tap(find.text('No fixed time'));
+    expect(find.text('Due by'), findsNothing, reason: 'no day, no time of it');
+    await tap(find.text('Other'));
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Days')), matching: find.byType(EditableText)), '1');
+    await t.pump();
+    await tap(find.text('A time'));
+    expect(find.text('5:00 pm'), findsOneWidget);
+    expect(find.text('Due the day after it is recorded, at 5:00 pm.'), findsOneWidget);
+    await looks(t, 'credit-terms');
+    await tap(find.bySemanticsLabel('Change the time'));
+    t.semantics.increase(find.semantics.byLabel('Hour'));
+    await t.pumpAndSettle();
+    await tap(find.bySemanticsLabel('Set'));
+    expect(find.text('6:00 pm'), findsOneWidget);
+    await tap(find.bySemanticsLabel('Save credit terms'));
+    await settle(t);
+    expect(sent.last, 'PUT /v1/invoice-settings/credit-terms {"credit_days":1,"credit_time":"18:00","apply_open":false}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a draft’s due day, by a time picked on the sheet, then taken off', (t) async {
+    final x = {..._invoice(status: 'draft'), 'due_on': '2026-12-25', 'due_time': '17:00'};
+    final sent = await open(t, (c) => InvoiceEditorPage(auth: c.auth, existing: x), invoice: x);
+    final box = find.bySemanticsLabel('When is it due?');
+    expect(find.text('Fri 25 December 2026, 5:00 pm'), findsOneWidget);
+    await t.ensureVisible(box.last);
+    await t.tap(find.text('Fri 25 December 2026, 5:00 pm'));
+    await t.pumpAndSettle();
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, 'due-sheet');
+    t.semantics.increase(find.semantics.byLabel('Minutes'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Set'));
+    await t.pumpAndSettle();
+    expect(find.text('Fri 25 December 2026, 5:15 pm'), findsOneWidget);
+    t.view.physicalSize = const Size(390, 2400);
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Save draft'));
+    await settle(t);
+    expect(sent.last, contains('"due_on":"2026-12-25","due_time":"17:15"'));
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('an invoice says the time it was due', (t) async {
+    await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false), invoice: {..._invoice(status: 'overdue'), 'due_time': '17:00'});
+    expect(find.textContaining('was due 20 Nov'), findsOneWidget);
+    expect(find.text('Fri 20 November 2026, 5:00 pm'), findsOneWidget);
+    await looks(t, 'invoice-overdue');
   });
 
   testWidgets('M8 fixes 6, 23, 29: a line added after sending says so; the query asks its question; the payments say where matching is', (t) async {

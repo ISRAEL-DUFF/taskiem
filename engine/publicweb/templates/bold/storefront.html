@@ -3,6 +3,7 @@
 <head>
 {{template "meta" .}}{{template "og" .}}</head>
 <body class="sf{{if .Ordering}} has-sticky{{end}}">
+{{template "sfcart" .}}
 <header class="hero hero-shop">
   {{with .Brand.Cover}}<img class="hero-cover" src="{{.}}" srcset="{{.}} 800w, {{$.Brand.CoverLarge}} 2000w" sizes="100vw" alt="">{{end}}
   <div class="hero-top">
@@ -13,13 +14,13 @@
   {{with .M.Card.Tagline}}<p class="lede">{{.}}</p>{{end}}
   {{if or .Verified .M.Card.Area}}<p class="facts">{{if .Verified}}{{template "i-check"}}Verified business{{end}}{{if and .Verified .M.Card.Area}} · {{end}}{{.M.Card.Area}}</p>{{end}}
   <div class="hero-actions">
-    {{range .Forms}}{{if or (eq .Ref "order") (and (eq .Kind "booking") (not $.Ordering))}}<a class="btn btn-light" href="{{$.Base}}/a/{{.Ref}}">{{.Label}}</a>{{end}}{{end}}
+    {{range .Forms}}{{if or (eq .Ref "order") (and (eq .Kind "booking") (not $.Ordering)) (and $.Buy (eq (printf "%s/a/%s" $.Base .Ref) $.Buy.Href))}}<a class="btn btn-light" href="{{$.Base}}/a/{{.Ref}}">{{.Label}}</a>{{end}}{{end}}
     {{with .M.WhatsLink}}<a class="round{{if not $.Forms}} round-wide{{end}}" href="{{.}}" rel="noopener" aria-label="Chat on WhatsApp">{{template "i-whatsapp"}}{{if not $.Forms}}<span>Chat on WhatsApp</span>{{end}}</a>{{end}}
     {{with .M.ChatLink}}<a class="round{{if not $.Forms}} round-wide{{end}}" href="{{.}}" rel="noopener" aria-label="Chat with us">{{template "i-chat"}}{{if not $.Forms}}<span>Chat with us</span>{{end}}</a>{{end}}
     {{with .Phone}}<a class="round" href="tel:{{.}}" aria-label="Call">{{template "i-call"}}</a>{{end}}
     {{with .M.MapLink}}<a class="round" href="{{.}}" rel="noopener" aria-label="Directions">{{template "i-map"}}</a>{{end}}
   </div>
-  {{if .Forms}}<nav class="more" aria-label="Order and contact forms">{{range .Forms}}{{if not (or (eq .Ref "order") (and (eq .Kind "booking") (not $.Ordering)))}}<a href="{{$.Base}}/a/{{.Ref}}">{{.Label}}</a>{{end}}{{end}}</nav>{{end}}
+  {{if .Forms}}<nav class="more" aria-label="Order and contact forms">{{range .Forms}}{{if not (or (eq .Ref "order") (and (eq .Kind "booking") (not $.Ordering)) (and $.Buy (eq (printf "%s/a/%s" $.Base .Ref) $.Buy.Href)))}}<a href="{{$.Base}}/a/{{.Ref}}">{{.Label}}</a>{{end}}{{end}}</nav>{{end}}
 </header>
 <main class="page">
 {{with .Front}}<section class="panel front" aria-labelledby="front-h"><h2 id="front-h">{{.Name}}</h2>{{with .Tagline}}<p>{{.}}</p>{{end}}<p><a href="{{$.Home}}">All of {{$.M.Card.Name}}</a></p></section>
@@ -52,10 +53,10 @@
       {{range .Items}}
       <article class="tile{{if or (not .Available) .SoldOut}} is-unavailable{{end}}">
         <div class="tile-img">{{if .Small}}<img src="{{.Small}}" srcset="{{.Small}} 320w, {{.Large}} 800w" sizes="(min-width: 40rem) 13rem, 45vw" alt="{{.Name}}" loading="lazy" decoding="async">{{end}}
-        {{if not .Available}}<span class="badge">Unavailable</span>{{else if .SoldOut}}<span class="badge">Sold out</span>{{end}}</div>
+        {{if not .Available}}<span class="badge">Unavailable</span>{{else if .SoldOut}}<span class="badge">{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}</span>{{end}}</div>
         <h3>{{if .ID}}<a class="item-open" href="{{$.Base}}/i/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3>
         {{with .Description}}<p class="tile-sub">{{.}}</p>{{end}}{{if .ReadyIn}}<p class="tile-sub">Ready in {{.ReadyIn}} min</p>{{end}}
-        <p class="tile-row"><span class="price">{{.Price}}</span>{{if and $.Ordering .Orderable}}{{if or .Options .Sizes}}<a class="add" href="{{$.Base}}/i/{{.ID}}" aria-label="Choose {{.Name}}">{{template "i-plus"}}</a>{{else}}<a class="add" href="{{$.Base}}/a/order?item={{.ID}}" aria-label="Add {{.Name}}">{{template "i-plus"}}</a>{{end}}{{end}}</p>
+        <div class="tile-row"><span class="price">{{.Price}}{{with .Unit}}<small class="unit"> {{.}}</small>{{end}}</span>{{with .When}}<span class="when">{{.}}</span>{{end}}{{if and $.Ordering .Orderable}}{{if or .Options .Sizes}}<a class="add add-choose" href="{{$.Base}}/i/{{.ID}}">Choose<span class="sr"> {{.Name}}</span></a>{{else}}<form class="buy" method="get" action="{{$.OrderHref}}" data-cart data-name="{{.Name}}" data-price="{{.PriceKobo}}" data-max="{{.Max}}" data-img="{{.Small}}"><input type="hidden" name="step" value="bag"><input type="hidden" name="q.{{.Key}}" value="1"><button class="add" type="submit" aria-label="Add {{.Name}}">{{template "i-plus"}}</button></form>{{end}}{{else if and $.Buy .Available}}<a class="add add-choose" href="{{$.Buy.Href}}?item={{.ID}}">{{$.Buy.Card}}<span class="sr"> {{.Name}}</span></a>{{end}}</div>
       </article>
       {{end}}
     </div>
@@ -86,6 +87,6 @@
 <p>Powered by Taskiem · <a href="/report">Report this page</a></p>
 <p class="safety">Taskiem never asks for card details, PINs or OTPs. {{template "safety"}}</p>
 </footer>
-{{if .Ordering}}<a class="sticky" href="{{.Base}}/a/order"><span>Ready to order?</span><span class="sticky-go">Order now{{template "i-next"}}</span></a>{{end}}
+{{if .Ordering}}<nav class="sticky-nav" aria-label="{{.Brand.Words.Your}}" data-bag-show hidden><a class="sticky" href="{{.OrderHref}}" data-bag-link><span data-bag-hide>Ready to order?</span><span class="sticky-sum" data-bag-show hidden><small><b data-bag-n></b> <span data-bag-items>items</span></small> <b data-bag-t></b></span><span class="sticky-go"><span data-bag-hide>Order now</span><span data-bag-show hidden>View {{.Brand.Words.Bag}}&nbsp;</span>{{template "i-next"}}</span></a></nav>{{end}}
 </body>
 </html>

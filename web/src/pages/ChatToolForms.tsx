@@ -1,3 +1,6 @@
+import { Link } from "react-router-dom";
+import { areaOn } from "../lib/areas";
+import { itemPage } from "../lib/madeDaily";
 import { useState } from "react";
 import {
   del,
@@ -11,6 +14,8 @@ import {
 } from "../api";
 import { FormFrame, formKey as key, type Saver } from "./FormFrame";
 import { GridStockIn, SizesEditor } from "./SizesForms";
+import { OptionsEditor } from "./OptionsEditor";
+import { optionForms, optionsProblem, optionsRequest } from "../lib/fronts";
 import { hasSizes, sizesLine, sizesWords } from "../lib/variants";
 import {
   PendingPhotos,
@@ -64,6 +69,8 @@ import {
 } from "../lib/toolforms";
 import { ErrorBox, useLoad } from "../ui";
 import { TableViewer } from "./TableViewer";
+import { NotHome, RiderSaid, useVoicePlace } from "./RiderDeliveries";
+import { deliveryPlace, withSaid, type SaidLine } from "../lib/ridervoice";
 import type { Prefill } from "../lib/intents";
 
 // The chat tools' forms (docs/spec/chat-tools.md §4): each does the common
@@ -260,7 +267,7 @@ export function ProductForm({
   const [name, setName] = useState(item.name);
   // Its price on a price list, and who the list is shared with (the
   // DeskSeller board): for those who keep the storefront's prices.
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   // A product sold in sizes and colours is listed once: its trade price is
   // each size's (unless one has its own), its lowest price too.
   const trade = can("storefront.manage");
@@ -319,18 +326,32 @@ export function ProductForm({
   const [count, setCount] = useState<number | null>(item.stock);
   const [shown, setShown] = useState(item.available);
   const [category, setCategory] = useState(item.category ?? "");
+  // Its groups of choices (a size, extras; shopping plan P7), sent only
+  // when changed.
+  const [options, setOptions] = useState(() => optionForms(item.options));
+  const optionsChanged =
+    JSON.stringify(optionsRequest(options)) !==
+    JSON.stringify(optionsRequest(optionForms(item.options)));
+  const optionsWrong = optionsChanged ? optionsProblem(options) : "";
   const kobo = nairaKobo(price);
   const save: Saver = async () => {
     const said: string[] = [];
     const change: Record<string, unknown> = {};
+    if (optionsChanged) change.options = optionsRequest(options);
     if (!Number.isNaN(kobo) && kobo !== item.price_kobo)
       change.price_kobo = kobo;
     if (name.trim() && name.trim() !== item.name) change.name = name.trim();
     if (shown !== item.available) change.available = shown;
     if (category.trim() !== (item.category ?? ""))
       change.category = category.trim();
+    let shopNote = "";
     if (Object.keys(change).length) {
-      await patch(`/v1/stock/items/${encodeURIComponent(item.id)}`, change);
+      const r = await patch<{ shop_note?: string }>(
+        `/v1/stock/items/${encodeURIComponent(item.id)}`,
+        change,
+      );
+      // A price saved that the shop does not show yet: said so.
+      shopNote = r?.shop_note ?? "";
       said.push("Saved");
     }
     if (
@@ -374,6 +395,7 @@ export function ProductForm({
       });
       said.push("Counted");
     }
+    if (shopNote) return shopNote;
     return said.length ? `${name.trim() || item.name}: saved` : null;
   };
   if (sizesOpen)
@@ -400,6 +422,7 @@ export function ProductForm({
       onCancel={onCancel}
       ready={
         name.trim() !== "" &&
+        optionsWrong === "" &&
         (price.trim() === "" || !Number.isNaN(kobo)) &&
         (tradeShown.trim() === "" || !Number.isNaN(tradeKobo)) &&
         !Number.isNaN(floorKobo)
@@ -530,12 +553,29 @@ export function ProductForm({
         canEdit={canEdit}
         onOpen={() => setSizesOpen(true)}
       />
+      {can("storefront.manage|order.handle") && areaOn(me?.areas, "orders") && (
+        <div className="tk-form-row">
+          <span>
+            <span className="tk-form-row-title">How it is sold</span>
+            <span className="tk-form-row-sub">
+              Counted, made daily or made to order; out for today
+            </span>
+          </span>
+          <Link className="tk-btn soft" to={itemPage(item.id, item.name)}>
+            Open<span className="sr-only"> how {item.name} is sold</span>
+          </Link>
+        </div>
+      )}
       <Switch
         label="Show on your storefront"
         hint="And on price lists you share"
         on={shown}
         onChange={setShown}
       />
+      {/* Its choices to pick when ordering (shopping plan P7), after what it
+          costs and whether it shows, as the app has them. */}
+      <OptionsEditor kit value={options} onChange={setOptions} />
+      {optionsWrong && <p className="error-text">{optionsWrong}</p>}
       {chosen && (
         <p className="tk-share-note">
           <b>Saving posts a line in this chat</b> and updates the price for
@@ -1198,6 +1238,8 @@ function deliveryLine(
       return `Picked up ${reference} from ${business}`;
     case "arrived":
       return `At the door with ${reference}`;
+    case "not_home":
+      return `${reference}: the customer was told you’re at the door · ${business} told`;
     default:
       return `Delivered ${reference} for ${business}`;
   }
@@ -1222,9 +1264,29 @@ export function DeliveryView({
   const d = order.delivery;
   const step = DELIVERY_STEP[order.status];
   const c = d?.customer;
+  useVoicePlace(deliveryPlace(order.order_reference));
+  // What was said on it, and the cash, are on the delivery's own read.
+  const full = useLoad(
+    () =>
+      get<{ order: TradeOrder; said?: SaidLine[] }>(
+        `/v1/trade-orders/${encodeURIComponent(order.id)}`,
+      )
+        .then(withSaid)
+        .catch(() => undefined),
+    [order.id],
+  ).data;
   const act = async (
-    s: "accept" | "cant" | "picked_up" | "arrived" | "delivered",
+    s: "accept" | "cant" | "picked_up" | "arrived" | "delivered" | "not_home",
   ) => {
+    if (
+      s === "not_home" &&
+      !(await confirm({
+        title: "Customer not home?",
+        body: `${c?.name || "The customer"} is sent: “Your rider is at your door and could not reach you”, with your number, and ${order.buyer_name} is told. The delivery stays at the door.`,
+        ok: "Tell them",
+      }))
+    )
+      return;
     if (
       s === "cant" &&
       !(await confirm({
@@ -1368,6 +1430,12 @@ export function DeliveryView({
             <b>{formatPrice(order.total_kobo)}</b>
           </li>
         </ul>
+        <NotHome o={full ?? order} />
+        <RiderSaid
+          said={full?.said}
+          business={order.buyer_name}
+          reference={order.order_reference}
+        />
         {d?.proof_required && order.status === "arrived" && (
           <KitField
             label="Photo of the delivery"
@@ -1393,6 +1461,15 @@ export function DeliveryView({
               onClick={() => void act("cant")}
             >
               Can&apos;t
+            </button>
+          ) : order.status === "arrived" ? (
+            <button
+              type="button"
+              className="tk-btn ghost"
+              disabled={busy}
+              onClick={() => void act("not_home")}
+            >
+              Customer not home
             </button>
           ) : (
             <span />

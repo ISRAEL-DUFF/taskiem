@@ -32,6 +32,9 @@ type Ops interface {
 	Decide(ctx context.Context, tenant uuid.UUID, reference, decision, note, actor string) (map[string]any, error)
 	PaymentLink(ctx context.Context, tenant uuid.UUID, reference string, amountKobo int64) (map[string]any, error)
 	NotifyCustomer(ctx context.Context, tenant uuid.UUID, reference, text, subject, key string) (map[string]any, error)
+	// NotifyStep tells the customer of a step of their order, where they
+	// hear of it by message (storefront.StepTold).
+	NotifyStep(ctx context.Context, tenant uuid.UUID, reference, step, text, subject, key string) (map[string]any, error)
 	GetBooking(ctx context.Context, tenant uuid.UUID, reference string) (map[string]any, error)
 	// RecentCustomers are those who ordered in the last days, each once.
 	RecentCustomers(ctx context.Context, tenant uuid.UUID, days int) ([]map[string]any, bool, error)
@@ -139,6 +142,14 @@ func (a *actions) notify(ctx context.Context, req connector.Request) (connector.
 	key := req.IdempotencyKey
 	if key == "" {
 		key = c.Run.String() + ":" + c.Step
+	}
+	if say, _ := req.Input["say"].(string); say != "" {
+		if step, ok := sf.StepOfSay[say]; ok {
+			// A step of the order: shown on its card in the app; elsewhere
+			// told only where it matters.
+			out, err := a.ops.NotifyStep(ctx, c.Tenant, ref, step, text, subject, key)
+			return connector.Response{Output: out}, classify(err)
+		}
 	}
 	out, err := a.ops.NotifyCustomer(ctx, c.Tenant, ref, text, subject, key)
 	return connector.Response{Output: out}, classify(err)
@@ -318,6 +329,14 @@ func (l *Late) NotifyCustomer(ctx context.Context, tenant uuid.UUID, reference, 
 		return nil, err
 	}
 	return ops.NotifyCustomer(ctx, tenant, reference, text, subject, key)
+}
+
+func (l *Late) NotifyStep(ctx context.Context, tenant uuid.UUID, reference, step, text, subject, key string) (map[string]any, error) {
+	ops, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	return ops.NotifyStep(ctx, tenant, reference, step, text, subject, key)
 }
 
 func (l *Late) CustomerLanguage(ctx context.Context, tenant uuid.UUID) lang.Tag {

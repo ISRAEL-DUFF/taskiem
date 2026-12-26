@@ -71,3 +71,23 @@ func TestEmbedSites(t *testing.T) {
 		}
 	}
 }
+
+// Taskiem's own business adds its own website, which carries Taskiem's
+// protected name, once the operator lists it (TASKIEM_OWN_SITES); it still
+// starts unverified, waiting for its proof.
+func TestEmbedSitesOwnSite(t *testing.T) {
+	w := newWorld(t)
+	w.srv.PublicURL = "https://app.taskiem.test"
+	w.srv.PublicHosts = []string{"shops.taskiem.test"}
+	owner := w.tenant(t, "Taskiem", "founder@taskiem.test")
+
+	owner.must(400, "POST", "/v1/embed-sites", map[string]any{"origin": "www.taskiem.ng", "method": "file"})
+	w.srv.OwnSites = []string{"taskiem.ng", "www.taskiem.ng"}
+	site := owner.must(201, "POST", "/v1/embed-sites", map[string]any{"origin": "https://www.taskiem.ng/contact", "method": "file"})
+	if site["origin"] != "https://www.taskiem.ng" || site["verified_at"] != nil {
+		t.Fatalf("%v", site)
+	}
+	for _, bad := range []string{"taskiem-pay.ng", "shop.taskiem.ng", "https://ada.shops.taskiem.test"} {
+		owner.must(400, "POST", "/v1/embed-sites", map[string]any{"origin": bad})
+	}
+}

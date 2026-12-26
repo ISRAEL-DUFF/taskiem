@@ -26,6 +26,7 @@ export interface ChatRef {
 /** A thing's card, read now (GET /v1/chat-card, /link-chats/{link}/card). */
 export interface ChatCard extends ChatRef {
   due_on?: string;
+  due_time?: string;
   paid_kobo?: number;
   due_kobo?: number;
   lines?: { name: string; quantity: number; total_kobo: number }[];

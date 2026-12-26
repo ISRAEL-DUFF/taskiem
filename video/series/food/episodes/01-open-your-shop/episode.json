@@ -1,0 +1,87 @@
+{
+  "number": 1,
+  "slug": "open-your-shop",
+  "title": "Open your shop",
+  "headline": "Open your *shop*",
+  "sub": "Sign up, tell Taskiem about your business, and be found.",
+  "mood": "sparse",
+  "films": [
+    "food-open-your-shop",
+    "food-be-found"
+  ],
+  "bridge": {
+    "en": "Ada's Kitchen is on Taskiem. Now, what goes on the menu?",
+    "pcm": "Ada's Kitchen don dey Taskiem. Now, wetin go dey the menu?"
+  },
+  "next": {
+    "number": 2,
+    "title": "Put your goods in",
+    "headline": "Put your *goods* in"
+  },
+  "flow": [
+    {
+      "id": "E1-C1",
+      "who": "Ada Obi",
+      "purpose": "cold open: Ada with a buzzing phone",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Stirs a pot of jollof while her phone buzzes; she glances at it, laughs and shakes her head",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "slow push-in, medium shot"
+    },
+    {
+      "id": "E1-C2",
+      "who": "Ada Obi",
+      "purpose": "bridge: the menu board",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Looks at an empty chalkboard menu on the wall, then at a pot of jollof, and nods with her hands on her hips",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium shot, a gentle pan to the pot"
+    }
+  ],
+  "narration": {
+    "food-open-your-shop": {
+      "en": [
+        "Ada opens Taskiem for her kitchen.",
+        "She types her phone number and taps Continue.",
+        "Taskiem sends a code to her WhatsApp. She types it in.",
+        "She types her name and ticks 18 or over.",
+        "She agrees to the terms and taps Create.",
+        "Now her business. She taps Start something.",
+        "She picks A business and types the business name.",
+        "She chooses I sell things, then taps Start the business."
+      ],
+      "pcm": [
+        "Ada open Taskiem for her kitchen.",
+        "She type her phone number and tap Continue.",
+        "Taskiem send code to her WhatsApp. She type am in.",
+        "She type her name and tick 18 or over.",
+        "She agree to the terms and tap Create.",
+        "Now her business. She tap Start something.",
+        "She pick A business and type the business name.",
+        "She choose I sell things, then tap Start the business."
+      ]
+    },
+    "food-be-found": {
+      "en": [
+        "Ada wants buyers to find her kitchen.",
+        "She taps Your business in Explore, then turns on Be found.",
+        "She types her area: Yaba, Lagos.",
+        "She picks Food and drinks under What you sell, then taps Save.",
+        "Her card shows what buyers will see.",
+        "Later, Chioma taps the green plus.",
+        "Ada's Kitchen shows in Find a business, with Connect."
+      ],
+      "pcm": [
+        "Ada want make buyers find her kitchen.",
+        "She tap Your business in Explore, then turn on Be found.",
+        "She type her area: Yaba, Lagos.",
+        "She pick Food and drinks under What you sell, then tap Save.",
+        "Her card show wetin buyers go see.",
+        "Later, Chioma tap the green plus.",
+        "Ada's Kitchen show for Find a business, with Connect."
+      ]
+    }
+  }
+}

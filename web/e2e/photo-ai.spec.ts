@@ -6,13 +6,12 @@ import { ocrBase } from "../scripts/ocr-version.mjs";
 test.use({ bypassCSP: true });
 
 // Reading a photo with AI (I3): when this browser could not find what it
-// looked for in a photo (handwriting, mostly) and an owner turned "Read
-// handwriting with AI" on in Settings, "Read it with AI" is offered; only
-// on that tap is the photo sent (POST /v1/photo-text, multipart), and the
-// words that come back go on as the browser's would (from: "photo"). Off,
-// an owner is told where to turn it on. Here: the switch (an owner turns
-// it on, an admin cannot), the Pay sheet, Pay several from a photo of a
-// list, a refusal, and in a chat with a linked business a photo's Pay
+// looked for in a photo (handwriting, mostly), the photo is sent by itself
+// (POST /v1/photo-text, multipart), and the words that come back go on as
+// the browser's would (from: "photo"); unless an owner turned "Read
+// handwriting with AI" off in Settings. Here: the switch (an owner turns
+// it off and on, an admin cannot), the Pay sheet, Pay several from a photo
+// of a list, a refusal, and in a chat with a linked business a photo's Pay
 // this account and Save the account.
 //
 // The browser's reader is stood in for as photo-read.spec.ts does: the
@@ -190,9 +189,13 @@ test("Settings: an owner turns reading handwriting with AI on and off; an admin 
   await page.reload();
   const card = page.getByTestId("settings-ai-photo-reading");
   const box = card.getByLabel("Read handwriting with AI");
+  // On for every business until an owner turns it off.
+  await expect(box).toBeChecked();
+  await turn(page, false);
+  await page.reload();
   await expect(box).not.toBeChecked();
   await expect(box).toBeEnabled();
-  await expect(card).toContainText("may be sent to Taskiem's AI to read. The photo is not kept, and its words go back only to whoever asked.");
+  await expect(card).toContainText("is sent to Taskiem's AI to read, unless this is off. The photo is not kept, and its words go back only to whoever asked.");
   await expect(card).toContainText("this month's AI allowance");
   // Beside Chat tools, in the same look.
   const order = await page.locator(".card h2").allTextContents();
@@ -234,7 +237,7 @@ test("Settings: an owner turns reading handwriting with AI on and off; an admin 
   await expect.poll(async () => (await (await page.request.get("/v1/settings/ai-photo-reading", { headers: H })).json()).ai_photo_reading).toBe(false);
 });
 
-test("the Pay sheet: off, an owner is told where to turn it on; on, Read it with AI fills it in from the photo", async ({ page, context }) => {
+test("the Pay sheet: what the browser cannot read is read by the AI by itself, and fills it in", async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await followTheme(page);
@@ -242,86 +245,96 @@ test("the Pay sheet: off, an owner is told where to turn it on; on, Read it with
   await standIn(context);
   await available(page);
   const pay = await payApi(page);
-  const sent = await photoText(page, (r) => json(r, 200, { text: `  ${WORDS.replace(/\n/g, "\n\n")}  ` }));
-
-  // Off: as before, and the owner is pointed at Settings. Nothing sent.
+  let answer = () => {};
+  const held = new Promise<void>((ok) => (answer = ok));
+  const sent = await photoText(page, async (r) => {
+    await held;
+    return json(r, 200, { text: `  ${WORDS.replace(/\n/g, "\n\n")}  ` });
+  });
   await page.goto("/payments");
   await page.getByTestId("pay-account").click();
   const sheet = page.getByTestId("pay-sheet");
-  await sheet.getByTestId("pay-photo-file").setInputFiles(file(SCRAWL));
-  const told = page.locator(".toast").filter({ hasText: "No account number in that photo. Type it in." });
-  await expect(told).toBeVisible();
-  await expect(told.getByRole("link", { name: "Turn on reading with AI" })).toHaveAttribute("href", "/settings#ai-photo-reading");
-  await expect(sheet.getByTestId("photo-ai")).toHaveCount(0);
-  expect(sent).toHaveLength(0);
-
-  // On (read once a page view: a new one here).
-  await turn(page, true);
-  await page.reload();
-  await page.getByTestId("pay-account").click();
-  // Found on this device: nothing offered, nothing sent.
+  // Found on this device: nothing sent.
   await sheet.getByTestId("pay-photo-file").setInputFiles(file(WORDS, "printed.png"));
   await expect(sheet.getByTestId("pay-field-number")).toHaveValue("0123456789");
-  await expect(sheet.getByTestId("photo-ai")).toHaveCount(0);
   expect(sent).toHaveLength(0);
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toBeHidden();
 
-  // Handwriting: the browser finds no account; Read it with AI is offered.
+  // Handwriting: sent by itself, with nothing to tap or agree to.
   await page.getByTestId("pay-account").click();
   await sheet.getByTestId("pay-photo-file").setInputFiles(file(SCRAWL));
-  const offer = sheet.getByTestId("photo-ai");
-  await expect(offer).toBeVisible();
-  await expect(offer).toContainText("No account number in that photo.");
-  await expect(offer.getByRole("button", { name: "Read it with AI" })).toBeVisible();
-  await expect(offer).toContainText("Sends this photo to Taskiem's AI. It is not kept.");
-  expect(sent).toHaveLength(0);
-  expect(pay.reads()).toEqual([
-    { text: SCRAWL, from: "photo" },
-    { text: WORDS, from: "photo" },
-    { text: SCRAWL, from: "photo" },
-  ]);
-  await noAxe(page, "the Pay sheet offering Read it with AI", "pay-sheet-ai-offer");
-  await offer.getByTestId("photo-ai-go").click();
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(sheet.getByTestId("pay-photo")).toContainText("Reading the photo…");
+  await noAxe(page, "the Pay sheet while the AI reads", "pay-sheet-ai-reading");
+  answer();
   await expect(sheet.getByTestId("pay-field-number")).toHaveValue("0123456789");
   await expect(sheet.getByLabel("How much? in naira")).toHaveValue("45,000");
-  await expect(offer).toHaveCount(0);
   await expect(page.getByText("Filled in from the photo. Check it before you pay.")).toBeVisible();
-  expect(sent).toHaveLength(1);
   carriesPhoto(sent[0], SCRAWL);
   // The AI's words read as the browser's are: from a photo.
-  expect(pay.reads().at(-1)).toEqual({ text: WORDS, from: "photo" });
+  expect(pay.reads()).toEqual([
+    { text: WORDS, from: "photo" },
+    { text: SCRAWL, from: "photo" },
+    { text: WORDS, from: "photo" },
+  ]);
   await sheet.getByRole("group", { name: "What is it for?" }).getByRole("button", { name: "stock" }).click();
   await sheet.getByTestId("pay-prepare").click();
   await expect(sheet.getByTestId("pay-name-differs")).toHaveText("The photo says Chidi Okafor; the bank says CHIDI OKEKE.");
 });
 
-test("a refusal is said in Taskiem's words; Type it in puts the offer away", async ({ page, context }) => {
+test("turned off by an owner, nothing is sent; closed while it is read, nothing is said", async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await followTheme(page);
   await signUp(page);
   await standIn(context);
   await available(page);
+  await turn(page, false);
+  const pay = await payApi(page);
+  let answer = () => {};
+  const held = new Promise<void>((ok) => (answer = ok));
+  const sent = await photoText(page, async (r) => {
+    await held;
+    return json(r, 200, { text: WORDS });
+  });
+  await page.goto("/payments");
+  await page.getByTestId("pay-account").click();
+  const sheet = page.getByTestId("pay-sheet");
+  await sheet.getByTestId("pay-photo-file").setInputFiles(file(SCRAWL));
+  await expect(page.getByText("No account number in that photo. Type it in.")).toBeVisible();
+  expect(sent).toHaveLength(0);
+
   await turn(page, true);
+  await page.reload();
+  await page.getByTestId("pay-account").click();
+  await sheet.getByTestId("pay-photo-file").setInputFiles(file(SCRAWL));
+  await expect.poll(() => sent.length).toBe(1);
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toBeHidden();
+  answer();
+  await expect.poll(() => pay.reads().length).toBe(3);
+  await page.waitForTimeout(300);
+  await expect(page.getByText("Filled in from the photo.")).toHaveCount(0);
+});
+
+test("a refusal is said in Taskiem's words, and the form stays to type in", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signUp(page);
+  await standIn(context);
+  await available(page);
   await payApi(page);
   const sent = await photoText(page, (r) => json(r, 409, { error: "This month's AI budget is used up: type the details in.", code: "budget" }));
   await page.goto("/payments");
   await page.getByTestId("pay-account").click();
   const sheet = page.getByTestId("pay-sheet");
-  // No words at all on this device: offered too.
+  // No words at all on this device: sent too.
   await sheet.getByTestId("pay-photo-file").setInputFiles(file(" \n "));
-  const offer = sheet.getByTestId("photo-ai");
-  await expect(offer).toContainText("No words in that photo.");
-  await offer.getByTestId("photo-ai-go").click();
-  await expect(offer.getByTestId("photo-ai-error")).toHaveText("This month's AI budget is used up: type the details in.");
+  await expect(page.locator(".toast").filter({ hasText: "This month's AI budget is used up: type the details in." })).toBeVisible();
   expect(sent).toHaveLength(1);
-  await noAxe(page, "the Pay sheet with a refusal", "pay-sheet-ai-refused");
-  await offer.getByTestId("photo-ai-no").click();
-  await expect(offer).toHaveCount(0);
   await expect(sheet.getByTestId("pay-field-number")).toHaveValue("");
+  await expect(sheet.getByTestId("pay-photo")).toContainText("From a photo");
 });
 
-test("Pay several: not one line of the photo read, Read it with AI reads the list", async ({ page, context }) => {
+test("Pay several: not one line of the photo read, so the AI reads the list", async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await followTheme(page);
@@ -354,13 +367,6 @@ test("Pay several: not one line of the photo read, Read it with AI reads the lis
   );
   await page.goto("/payments/several");
   await page.getByTestId("add-photo-file").setInputFiles(file(SCRAWL, "list.jpg"));
-  const offer = page.getByTestId("photo-ai");
-  await expect(offer).toContainText("Not one line of that photo could be read.");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByTestId("list-row")).toHaveCount(0);
-  expect(reads).toEqual([{ text: SCRAWL, from: "photo" }]);
-  await noAxe(page, "Pay several offering Read it with AI", "pay-several-ai-offer");
-  await offer.getByTestId("photo-ai-go").click();
   const rows = page.getByTestId("list-row");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1).getByTestId("list-number")).toHaveValue("0222222222");
@@ -368,19 +374,26 @@ test("Pay several: not one line of the photo read, Read it with AI reads the lis
   carriesPhoto(sent[0], SCRAWL);
 });
 
-test("Pay several, off: the lines go in the list to fix, as before", async ({ page, context }) => {
+test("Pay several, off or nothing read by the AI: the lines go in the list to fix", async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signUp(page);
   await standIn(context);
   await available(page);
   await payApi(page);
-  const sent = await photoText(page, (r) => json(r, 500, {}));
+  await turn(page, false);
+  const sent = await photoText(page, (r) => json(r, 502, { error: "The photo could not be read just now: try again, or type the details in.", code: "ai_down" }));
   await page.route("**/v1/payment-batches/read", (r) => json(r, 200, { lines: [{ line: 1, text: "Chd1", problem: "No account number of 10 digits on this line." }] }));
   await page.goto("/payments/several");
   await page.getByTestId("add-photo-file").setInputFiles(file("Chd1", "list.jpg"));
   await expect(page.getByTestId("list-row")).toHaveCount(1);
-  await expect(page.getByTestId("photo-ai")).toHaveCount(0);
   expect(sent).toHaveLength(0);
+
+  await turn(page, true);
+  await page.reload();
+  await page.getByTestId("add-photo-file").setInputFiles(file("Chd1", "list.jpg"));
+  await expect(page.getByTestId("list-row")).toHaveCount(1);
+  await expect(page.getByText("The photo could not be read just now: try again, or type the details in.")).toBeVisible();
+  expect(sent).toHaveLength(1);
 });
 
 /** A buyer linked to a supplier, with the supplier's words in their chat. */
@@ -401,7 +414,7 @@ async function linked(browser: Browser) {
   return { buyer, ctx, link };
 }
 
-test("a chat with a linked business: a photo's Pay this account and Save the account, and Read it with AI", async ({ browser }) => {
+test("a chat with a linked business: a photo's Pay this account and Save the account, read by the AI when the browser cannot", async ({ browser }) => {
   const { buyer: page, ctx, link } = await linked(browser);
   await followTheme(page);
   await standIn(ctx);
@@ -489,23 +502,16 @@ test("a chat with a linked business: a photo's Pay this account and Save the acc
   await expect(form).toBeHidden();
   expect(sent).toHaveLength(0);
 
-  // Handwriting, with reading with AI on: offered in a dialog of its own.
+  // Handwriting: read by the AI by itself.
   words = SCRAWL;
-  await turn(page, true);
   await page.reload();
   await expect(photoOf(false)).toBeVisible();
   more = await menu(false);
   await more.getByRole("button", { name: "Save the account", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Read the photo with AI?" });
-  await expect(dialog.getByTestId("photo-ai")).toContainText("No account number in that photo.");
-  await expect(dialog).toContainText("Sends this photo to Taskiem's AI. It is not kept.");
-  // "Reading the photo…" is taken away: it would cover the offer.
-  await expect(page.locator(".toast").filter({ hasText: "Reading the photo…" })).toHaveCount(0);
-  await noAxe(page, "a link chat photo offering Read it with AI", "link-chat-ai-offer");
-  await dialog.getByTestId("photo-ai-go").click();
-  await expect(dialog).toBeHidden();
   await expect(form.getByTestId("saved-number-input")).toHaveValue("0123456789");
   expect(savedReads.slice(-2)).toEqual([{ text: SCRAWL, from: "photo" }, { text: WORDS, from: "photo" }]);
+  // "Reading the photo…" is taken away once it is.
+  await expect(page.locator(".toast").filter({ hasText: "Reading the photo…" })).toHaveCount(0);
   carriesPhoto(sent[0], SCRAWL);
   await ctx.close();
 });

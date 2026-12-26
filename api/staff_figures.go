@@ -163,7 +163,7 @@ func staffFiguresTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, peri
 
 	// Sales they recorded, by how they were paid.
 	rows, err = tx.Query(ctx, `SELECT paid_how, count(*), COALESCE(sum(amount_kobo), 0) FROM stock_sales
-		WHERE tenant_id = $1 AND actor = $2 AND sold_at >= $3 AND sold_at < $4 GROUP BY paid_how`, tenant, user.String(), from, end)
+		WHERE tenant_id = $1 AND actor = $2 AND sold_at >= $3 AND sold_at < $4 AND undone_at IS NULL GROUP BY paid_how`, tenant, user.String(), from, end)
 	if err != nil {
 		return f, err
 	}
@@ -216,7 +216,7 @@ func staffFiguresTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, peri
 		count(*) FILTER (WHERE state = 'cant' AND COALESCE(taken_by, to_user) = $2 AND updated_at >= $3 AND updated_at < $4),
 		count(*) FILTER (WHERE state = 'open' AND COALESCE(taken_by, to_user) = $2),
 		count(*) FILTER (WHERE state = 'open' AND COALESCE(taken_by, to_user) = $2 AND due_at < $5)
-		FROM staff_tasks WHERE tenant_id = $1`, tenant, user, from, end, now).Scan(&f.Tasks.Done, &f.Tasks.DoneLate, &f.Tasks.Cant, &f.Tasks.Open, &f.Tasks.Late)
+		FROM staff_tasks WHERE tenant_id = $1 AND (to_user IS DISTINCT FROM given_by OR taken_by IS NOT NULL)`, tenant, user, from, end, now).Scan(&f.Tasks.Done, &f.Tasks.DoneLate, &f.Tasks.Cant, &f.Tasks.Open, &f.Tasks.Late)
 	return f, err
 }
 

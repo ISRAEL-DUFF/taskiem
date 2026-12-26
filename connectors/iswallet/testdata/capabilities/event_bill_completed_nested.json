@@ -1,0 +1,23 @@
+{
+  "trigger": "bill_payment_event",
+  "body": {
+    "id": "evt_bill_4",
+    "event_type": "wallet.bill.completed",
+    "wallet_id": "6f1e",
+    "data": {
+      "payment": {
+        "bill_payment_id": "bp_5",
+        "wallet_id": "6f1e",
+        "amount": 500000,
+        "fulfillment_status": "delivered",
+        "fulfillment_token": "9999-8888-7777-6666-5555"
+      }
+    }
+  },
+  "event": "bill_payment.completed",
+  "expect": {
+    "payout_id": "bp_5",
+    "amount_kobo": 500000,
+    "token": "9999-8888-7777-6666-5555"
+  }
+}

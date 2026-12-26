@@ -230,7 +230,7 @@ func (s *Server) readinessWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 			}
 		}
 	})
-	// The trigger's own connection (decision 0074 C9): a workflow that
+	// The trigger's own connection (decision 0078 C9): a workflow that
 	// starts on a provider's events needs that provider connected, as a
 	// step that calls it does.
 	if d.Trigger.Type == "connector_event" {
@@ -313,7 +313,7 @@ func (s *Server) readinessWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 			}
 		}
 		// Files customers send are scanned before a run keeps them; with no
-		// scanner on this Taskiem every one is refused (decision 0074 gap 7).
+		// scanner on this Taskiem every one is refused (decision 0078 gap 7).
 		if s.Media == nil || s.Media.Scanner == nil {
 			for _, c := range conns {
 				if c.step != nil && personFileAction[c.connector+"/"+c.step.Action] {
@@ -336,7 +336,7 @@ func (s *Server) readinessWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		}
 		if d.Trigger.Type == "connector_event" {
 			// Meta sends WhatsApp messages only to a callback URL set by
-			// hand in its App Dashboard (decision 0074 C8): say exactly
+			// hand in its App Dashboard (decision 0078 C8): say exactly
 			// what to set. Not blocking: Taskiem cannot see Meta's side.
 			if ref, _ := d.Trigger.Config["connector"].(string); ref == "whatsapp@1" {
 				name, _ := d.Trigger.Config["connection"].(string)
@@ -957,7 +957,7 @@ func (s *Server) speechNeeds(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, e
 }
 
 // allowanceNeeds: this month's allowance for AI answers or for voice used
-// up (decision 0074 D7, L10). Not blocking: an ai step answers with its
+// up (decision 0078 D7, L10). Not blocking: an ai step answers with its
 // fallback and a voice note with the fixed answers until the month turns
 // (AI answers beyond it are billed on a plan with overage, and no need is
 // shown then).
@@ -1067,7 +1067,7 @@ func deliveryNeeds(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, env string,
 }
 
 // areaNeeds: a step (or the trigger) of a part of Taskiem the business
-// has turned off (invoices are Money, stock@1 Stock: decision 0074 I4).
+// has turned off (invoices are Money, stock@1 Stock: decision 0078 I4).
 // Such a step fails at once, so publishing waits for it to be turned on.
 func areaNeeds(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, env string, l lang.Tag, d *wd.Definition, steps map[areas.Area][]*wd.Step,
 	add func(readyKey, readyNeed, *wd.Step)) error {

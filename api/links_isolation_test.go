@@ -429,6 +429,29 @@ func TestLinkIsolationBills(t *testing.T) {
 	if _, err := w.srv.LinkReconcile(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// The buyer's copy of the receipt card: its PDF, through the door.
+	var rid string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT id::text FROM customer_receipts WHERE tenant_id = $1 AND invoice_id = $2`, sellerID, x["id"]).Scan(&rid); err != nil {
+		t.Fatalf("the receipt: %v", err)
+	}
+	linkID := buyer.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)["id"].(string)
+	if st, _, body := buyer.rawGet(t, "/v1/link-chats/"+linkID+"/receipts/"+rid+"/pdf"); st != 200 || !strings.HasPrefix(body, "%PDF") {
+		t.Fatalf("the buyer's receipt PDF: %d %.200s", st, body)
+	}
+	// Sales between them (§6.8), both sides: each reads its own rows; the
+	// buyer's Download all reads the seller's papers through the door.
+	sales := buyer.must(200, "GET", "/v1/link-chats/"+linkID+"/sales", nil)
+	if len(sales["sales"].([]any)) != 1 {
+		t.Fatalf("the buyer's sales: %v", sales)
+	}
+	sale := sales["sales"].([]any)[0].(map[string]any)["id"].(string)
+	buyer.must(200, "GET", "/v1/link-chats/"+linkID+"/sales/"+sale, nil)
+	if st, _, body := buyer.rawGet(t, "/v1/link-chats/"+linkID+"/sales/"+sale+"/pdf"); st != 200 || !strings.HasPrefix(body, "%PDF") {
+		t.Fatalf("the buyer's sale PDF: %d %.200s", st, body)
+	}
+	sellerLinkID := seller.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)["id"].(string)
+	ss := seller.must(200, "GET", "/v1/link-chats/"+sellerLinkID+"/sales", nil)["sales"].([]any)
+	seller.must(200, "GET", "/v1/link-chats/"+sellerLinkID+"/sales/"+ss[0].(map[string]any)["id"].(string), nil)
 	w.srv.WaitBackground()
 
 	seen := log.take()

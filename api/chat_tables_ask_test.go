@@ -148,9 +148,9 @@ func TestChatTablesRoutedByModel(t *testing.T) {
 		owner.must(201, "POST", "/v1/tables/"+id+"/rows", map[string]any{"row": r})
 	}
 	routes := map[string]string{
-		"cire na biyu":        `{"intent":"delete_row","argument":"2"}`,
-		"Musa yana bina dubu": `{"intent":"owes","argument":"Musa owes 1000 for shoes"}`,
-		"mutane nawa a Kano":  `{"intent":"ask","argument":"how many customers in Kano"}`,
+		"cire na biyu":       `{"intent":"delete_row","argument":"2"}`,
+		"ina bin Musa dubu":  `{"intent":"owes","argument":"Musa owes 1000 for shoes"}`,
+		"mutane nawa a Kano": `{"intent":"ask","argument":"how many customers in Kano"}`,
 	}
 	w.srv.Languages = &api.LanguageSettings{Enabled: []lang.Tag{lang.EN, lang.YO, lang.HA}, Model: &ai.Fake{Respond: func(req ai.Request) (*ai.Response, error) {
 		p := ai.PromptText(req)
@@ -184,7 +184,7 @@ func TestChatTablesRoutedByModel(t *testing.T) {
 	}
 	w.say(t, hn, "cancel")
 	// A debt, routed as the English words: the phone asked, nothing recorded yet.
-	if r := w.say(t, hn, "Musa yana bina dubu"); !strings.Contains(r, "Musa") {
+	if r := w.say(t, hn, "ina bin Musa dubu"); !strings.Contains(r, "Musa") {
 		t.Fatalf("ha owes routed: %q", r)
 	}
 	w.say(t, hn, "cancel")

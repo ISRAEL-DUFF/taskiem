@@ -25,6 +25,19 @@ export default defineConfig({
     // for the server would be skipped now and then. Blocked here; the specs
     // about the worker itself allow it (chat-push, offline).
     serviceWorkers: "block",
+    // Build starts folded in the side menu (lib/navGroups.ts). Most specs
+    // reach their page through a link under it, so every browser starts with
+    // Build unfolded, as a person who opened it once would. menu.spec.ts
+    // starts empty and checks the folding itself.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: "http://127.0.0.1:18080",
+          localStorage: [{ name: "taskiem-nav-folded", value: JSON.stringify({ build: false }) }],
+        },
+      ],
+    },
     launchOptions: executablePath ? { executablePath } : {},
   },
   webServer: {

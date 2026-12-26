@@ -150,7 +150,7 @@ func TestKnownTables(t *testing.T) {
 		t.Error("a customer's name is personal")
 	}
 	// The conversations table keeps its rows as long as the business keeps
-	// conversations, and its words are personal (decision 0074 V5).
+	// conversations, and its words are personal (decision 0078 V5).
 	conv, _ := templates.KnownTable("conversations")
 	if !conv.KeepWithConversations || conv.KeepDays != nil {
 		t.Errorf("conversations keeps rows with conversations: %+v", conv)

@@ -136,8 +136,15 @@ func TestChatTrade(t *testing.T) {
 		t.Fatalf("step 3, the Orders tool: %v", mine)
 	}
 	seller.must(200, "POST", "/v1/trade-orders/"+ref+"/accept", nil)
-	if d := diary(seller); !has(d, "Accepted order "+ref+" from Ada's Kitchen") {
+	if d := diary(seller); !has(d, "You accepted order "+ref+" from Ada's Kitchen") {
 		t.Fatalf("step 3, the seller's diary: %q", d)
+	}
+	// The line names its order and step, so the chat folds the order's
+	// lines into one (chat_changes.go diaryOrder).
+	for _, x := range seller.must(200, "GET", "/v1/taskiem-chat", nil)["messages"].([]any) {
+		if m := x.(map[string]any); m["kind"] == "diary" && strings.HasPrefix(m["text"].(string), "You accepted order ") && (m["order_ref"] != ref || m["order_step"] != "accept") {
+			t.Fatalf("step 3, the line's order: %v", m)
+		}
 	}
 	drainLinked(t, w.world)
 

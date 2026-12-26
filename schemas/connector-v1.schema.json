@@ -526,6 +526,11 @@
               "client": {
                 "$ref": "#/$defs/name",
                 "description": "The platform app connections in this mode are linked with by OAuth (rule 20), where it is not auth.oauth2.client: Intuit's development keys reach only sandbox companies."
+              },
+              "authorize_url": {
+                "type": "string",
+                "pattern": "^https://",
+                "description": "The mode's consent page, where it is not auth.oauth2.authorize_url: a provider whose sign-in app is on another host per deployment (Payrolla). While any mode names one, a mode without one is not linked by OAuth until the deployment sets it."
               }
             }
           }
@@ -809,7 +814,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 300,
-          "description": "Read actions only: seconds one call may take when the worker's usual bound (30 s) is too short, such as hearing a long voice note (decision 0074)."
+          "description": "Read actions only: seconds one call may take when the worker's usual bound (30 s) is too short, such as hearing a long voice note (decision 0078)."
         },
         "turn": {
           "type": "object",
@@ -826,7 +831,7 @@
         },
         "resend_if_lost": {
           "type": "boolean",
-          "description": "An unsafe write whose duplicate is only a duplicate chat message: a step may ask for it to be sent once more when its answer is lost (decision 0074 D11)."
+          "description": "An unsafe write whose duplicate is only a duplicate chat message: a step may ask for it to be sent once more when its answer is lost (decision 0078 D11)."
         },
         "compensate": {
           "oneOf": [

@@ -27,6 +27,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -228,16 +229,10 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 	// "…, deliver to @warehouse": a saved place, where what it buys is
 	// delivered (saved objects S2); read off the order's words.
 	body := text
-	if m := deliverTail.FindStringSubmatch(text); m != nil && c.p != nil {
-		if n, err := saved.Name(m[1]); err == nil {
-			got, err := s.savedFind(ctx, c, n)
-			if err != nil {
-				return true, err
-			}
-			if len(got) > 0 {
-				body = deliverTail.ReplaceAllString(text, "")
-			}
-		}
+	if at, _, _, some, err := s.orderTail(ctx, c, text); err != nil {
+		return true, err
+	} else if some {
+		body = text[:at]
 	}
 	var linked []links.Link
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
@@ -249,6 +244,12 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 	}
 	mo := parseMentions(body, linked)
 	if len(mo.Parts) == 0 && len(mo.Unknown) == 0 {
+		return false, nil
+	}
+	if len(mo.Parts) == 0 && s.saysOtherThanBuying(ctx, c, text) {
+		// "@" naming no linked business, in words of another action ("an
+		// invoice of 1500 naira to @iSpend"): not an order; the words go on
+		// to what they say (chat-understanding-plan.md, the tester's).
 		return false, nil
 	}
 	if len(mo.Unknown) > 0 {
@@ -327,7 +328,7 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 			for k, h := range which[0] {
 				list[k] = h.Name
 			}
-			return true, c.say(ctx, s, c.t("wa.order.which", "name", whatsapp.SafeText(part.Text), "list", whatsapp.SafeText(strings.Join(list, ", "))))
+			return true, c.say(ctx, s, c.t("wa.prices.which", "name", whatsapp.SafeText(l.Name), "list", whatsapp.SafeText(strings.Join(list, ", "))))
 		case len(bad) > 0:
 			return true, c.say(ctx, s, c.t("wa.prices.no_item", "name", whatsapp.SafeText(l.Name), "item", whatsapp.SafeText(bad[0])))
 		case len(got) == 0:
@@ -364,7 +365,7 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 				// a material) is suggested: added to its stock item.
 				in = append(in, orderLineIn{SellerItemID: l.Item.ItemID, Quantity: l.Quantity, suggest: sameNamed(items, l.Item.Name)})
 			}
-			x, err := s.draftFromPricesTx(ctx, tx, c.p, d.link.ID, in, own, "", "wa-"+uuid.NewString())
+			x, err := s.draftSaidTx(ctx, tx, c, d.link.ID, in, own, stock.FitKey(c.draftKey()+d.link.ID.String()))
 			if errAs(err, &unlinked) {
 				unlinkedFrom = d.link.Name
 			}
@@ -383,6 +384,9 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 	deliver := ""
 	if to != nil {
 		deliver = "\n" + c.t("wa.deliver.to", "name", place, "address", whatsapp.SafeText(address))
+		if c.riderPhone != "" {
+			deliver += "\n" + c.t("wa.deliver.rider", "phone", c.riderPhone)
+		}
 	}
 	switch {
 	case errors.Is(err, errNoRiderPhone):
@@ -665,3 +669,22 @@ func (s *Server) linkChatPhoto(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	_, _ = w.Write(data) //nolint:gosec // a JPEG or PNG by its bytes (FetchPublic), sent as that type with nosniff
 }
+
+// saysOtherThanBuying reports whether a message's words say an invoice
+// or a debt (money owed, paid back, a balance sent), the actions an "@"
+// name may be a customer in: "an invoice of 1500 naira to @iSpend". Any
+// other words beside an order ("we pay on delivery") leave it an order.
+func (s *Server) saysOtherThanBuying(ctx context.Context, c *chat, text string) bool {
+	if c.p == nil {
+		return false
+	}
+	for _, a := range engineSaid(understanding.Read(text, understanding.Options{}), s.chatActionsFor(ctx, c)) {
+		if mentionGivesWayTo[a.ID] {
+			return true
+		}
+	}
+	return false
+}
+
+// mentionGivesWayTo are the actions an "@" order gives way to.
+var mentionGivesWayTo = map[string]bool{"money.invoice": true, "owe.add": true, "owe.paid": true, "owe.send": true}

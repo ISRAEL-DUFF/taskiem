@@ -197,12 +197,12 @@ const inUse = `EXISTS (SELECT 1 FROM triggers t WHERE t.type = 'connector_event'
 	AND t.connector = remote_subscriptions.connector AND t.trigger_name = remote_subscriptions.trigger_name
 	AND (t.connection IS NULL OR t.connection = remote_subscriptions.connection))`
 
-// RepairConnection marks the live subscriptions a connection holds to a
+// RepairConnectionTrigger marks the live subscriptions a connection holds to a
 // connection_when_used trigger in env to be applied again, when checking
 // or saving it: it never declares one, since only a deployment does. A
 // subscription declared naming no connection is tried again too: this may
 // be the connection it waited for. It reports whether there was one.
-func RepairConnection(ctx context.Context, tx pgx.Tx, env, connector, trigger, connection string) (bool, error) {
+func RepairConnectionTrigger(ctx context.Context, tx pgx.Tx, env, connector, trigger, connection string) (bool, error) {
 	tag, err := tx.Exec(ctx, `UPDATE remote_subscriptions SET applied_hash = NULL, next_attempt_at = now(), attempts = 0, updated_at = now()
 		WHERE workflow_id IS NULL AND desired = 'present' AND environment = $1 AND connector = $2 AND trigger_name = $3
 		  AND (connection = $4 OR connection IS NULL)`, env, connector, trigger, connection)
@@ -224,6 +224,17 @@ func ReleaseUnnamed(ctx context.Context, tx pgx.Tx, env, ref, trigger, connectio
 // connection, that its subscriptions should be deleted at the provider.
 func ReleaseConnection(ctx context.Context, tx pgx.Tx, env, connector, connection string) error {
 	return release(ctx, tx, `workflow_id IS NULL AND environment = $1 AND connector = $2 AND COALESCE(connection, '') = $3`, env, connector, connection)
+}
+
+// RepairConnection marks every live subscription made through a
+// connection (its own, and the workflows' that name it or name none) to be
+// applied again: the connection now holds other credentials (Payrolla,
+// reconnected from a key to OAuth tokens: subscriptions belong to the key
+// that made them, so they are made again with the new tokens).
+func RepairConnection(ctx context.Context, tx pgx.Tx, env, connector, connection string) error {
+	_, err := tx.Exec(ctx, `UPDATE remote_subscriptions SET applied_hash = NULL, next_attempt_at = now(), attempts = 0, updated_at = now()
+		WHERE environment = $1 AND connector = $2 AND (connection IS NULL OR connection = $3) AND desired = 'present'`, env, connector, connection)
+	return err
 }
 
 // Retry makes a connector's failed subscriptions in env due now (a

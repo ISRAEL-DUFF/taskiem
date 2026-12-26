@@ -117,6 +117,10 @@ export function Editor() {
   // were made on, which a save names so the server merges.
   const [offer, setOffer] = useState<KeptDraft<WorkflowDefinition>>();
   const base = useRef<{ version: number; digest?: string }>(undefined);
+  // The version this page just saved: when it loads, the definition in
+  // hand already is it (and holds whatever was typed since the save), so
+  // it is not put back over those edits.
+  const savedAs = useRef<number>(undefined);
   // ?tab=settings opens on when it runs (a new form opens on its questions).
   const [tab, setTab] = useState<"build" | "runs" | "settings" | "code" | "json">(() => (params.get("tab") === "settings" ? "settings" : "build"));
   const [notice, setNotice] = useState("");
@@ -136,6 +140,11 @@ export function Editor() {
 
   useEffect(() => {
     if (!doc.data) return;
+    if (savedAs.current === doc.data.version.version) {
+      savedAs.current = undefined;
+      base.current = { version: doc.data.version.version, digest: doc.data.version.digest };
+      return;
+    }
     // A draft saved without a trigger (drafts may be incomplete) opens as
     // a manual one rather than leaving the builder nothing to draw.
     const loaded = doc.data.definition;
@@ -266,6 +275,9 @@ export function Editor() {
     if (r.merged) setNotice(`Saved as version ${r.version}, merged with changes saved since you started.`);
     setProblems(r.problems);
     setDirty(false);
+    // A save merged with changes saved meanwhile is not what is in hand:
+    // that one loads as usual.
+    savedAs.current = r.merged ? undefined : r.version;
     setParams({ v: String(r.version) }, { replace: true });
     wf.reload();
     return r.version;
@@ -456,6 +468,18 @@ export function Editor() {
 
       <div className="builder-notes">
         <ErrorBox error={act.error ?? testing.error} />
+        {current?.changes && current.changes.length > 0 && !dirty && (
+          <details className="notice version-changes" data-testid="version-changes">
+            <summary>
+              What changed in version {current.version} ({current.changes.length})
+            </summary>
+            <ul className="plain-list">
+              {current.changes.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </details>
+        )}
         {offer && !dirty && !readOnly && (
           <div className="notice" role="status" data-testid="kept-draft">
             <p>

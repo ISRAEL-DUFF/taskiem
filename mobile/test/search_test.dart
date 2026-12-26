@@ -87,7 +87,7 @@ void main() {
     await _settle(t);
     expect(asked, ['q=tomato']);
     expect(find.text('Funke'), findsOneWidget);
-    expect(find.text('4 November 2026'), findsOneWidget);
+    expect(find.text('11/4/26'), findsOneWidget);
     await t.tap(find.text('Funke'));
     await _settle(t);
     expect(find.text('Search messages'), findsNothing, reason: 'closed to show it');
@@ -101,7 +101,7 @@ void main() {
     await t.enterText(find.byType(EditableText).last, 'tomato');
     await t.pump(const Duration(milliseconds: 300));
     await _settle(t);
-    await t.tap(find.text('4 November 2026'));
+    await t.tap(find.text('11/4/26'));
     await _settle(t);
     expect(asked.last, 'around=$_older&limit=50');
     expect(data.messages!.single.id, _older);

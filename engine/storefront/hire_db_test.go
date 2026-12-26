@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/israel-duff/taskiem/engine/publicweb"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/templates"
 )
@@ -187,5 +188,140 @@ func TestSpaceRecorded(t *testing.T) {
 	var claims int
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM storefront_claims WHERE reference = $1`, ref).Scan(&claims); err != nil || claims != 0 {
 		t.Fatalf("claims after declining: %d %v", claims, err)
+	}
+}
+
+// The customer changes a hire from its status link (shopping plan P6d):
+// moved, while the business has not answered it, to days where every line
+// is free, keeping its length; not to days that are taken or of another
+// length; once accepted, not moved but cancelled, its claims freed.
+func TestHireChangedByTheCustomer(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	w.orders.Cancel = w.env.Store.CancelRun
+	tpl, _ := templates.Default().Get("storefront-hire")
+	def, err := tpl.Instantiate(map[string]any{}, "Hire")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := w.env.Publish(t, string(def))
+	front, block, action := uuid.New(), uuid.New(), uuid.New()
+	canopy, _ := json.Marshal(storefront.Item{ID: "1", Name: "Canopy", PriceKobo: kobo(500000), Available: true, Capacity: 3})
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO storefront_fronts (id, tenant_id, storefront_id, slug, kind, name, enabled) VALUES ($1, $2, $3, 'tools', 'hire', 'Tools', true)`, []any{front, w.env.Tenant, w.sf.ID}},
+		{`INSERT INTO storefront_blocks (id, tenant_id, front_id, kind, config) VALUES ($1, $2, $3, 'list', '{"table_name": "hire_items"}')`, []any{block, w.env.Tenant, front}},
+		{`INSERT INTO storefront_actions (id, storefront_id, kind, tenant_id, enabled, label, payment, front_id, slug, builtin, options)
+			VALUES ($1, $2, 'hire', $3, true, 'Hire now', 'after_accept', $4, 'hire', false, '{}')`, []any{action, w.sf.ID, w.env.Tenant, front}},
+		{`INSERT INTO storefront_catalogue (storefront_id, table_name, row_id, tenant_id, position, item) VALUES ($1, 'hire_items', '1', $2, 0, $3)`, []any{w.sf.ID, w.env.Tenant, canopy}},
+		{`INSERT INTO triggers (id, tenant_id, workflow_id, version, environment, type, storefront_action, storefront_action_id) VALUES ($1, $2, $3, 1, 'prod', 'storefront', 'hire', $4)`,
+			[]any{uuid.New(), w.env.Tenant, wf, action}},
+	} {
+		if _, err := w.env.DB.Admin.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pool := w.env.DB.PublicPool(t, 1)
+	today := time.Now().In(storefront.Lagos)
+	day := func(n int) time.Time {
+		return time.Date(today.Year(), today.Month(), today.Day()+n, 0, 0, 0, 0, storefront.Lagos)
+	}
+	hire := func(from, qty int) (string, []byte) {
+		t.Helper()
+		h := storefront.Hired{ItemID: "1", Item: "Canopy", Qty: qty, From: day(from), To: day(from + 1), Until: day(from + 2), Days: 2}
+		ref := storefront.NewReference("ada-kitchen")
+		key, hash := storefront.NewStatusKey()
+		sub := storefront.Submission{Kind: "hire", Customer: storefront.Customer{Name: "Bola", Phone: "+2348031234567"}, Hire: &h,
+			Basket: []storefront.Line{{ID: "1", Name: "Canopy", Quantity: qty * 2, PriceKobo: 500000, LineKobo: int64(qty) * 1000000}}, TotalKobo: int64(qty) * 1000000,
+			Fulfilment: "pickup", Payment: "after_accept", Channel: "direct", Submitted: time.Now(), StatusKey: key}
+		ct, err := storefront.SealSubmission(w.key, w.sf.ID, ref, sub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		idem := make([]byte, 32)
+		copy(idem, ref)
+		if _, err := pool.Exec(ctx, `SELECT taskiem_public_claim_lines($1, $2, $3, $4, $5, $6, $7, $8, $9)`, action, ref, idem, hash, ct, []string{"1"}, []int{qty}, h.From, h.Until); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.orders.Drain(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return ref, hash
+	}
+	ref, hash := hire(3, 2)
+	hire(10, 2) // two of three canopies taken on days 10 and 11
+	change := publicweb.DBChangeHeld(pool)
+	move := func(from, days int) string {
+		t.Helper()
+		a, b := day(from), day(from+days)
+		got, err := change(ctx, ref, hash, "move", &a, &b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := move(10, 2); got != "taken" {
+		t.Fatalf("to days that are taken: %s", got)
+	}
+	if got := move(6, 3); got != "taken" {
+		t.Fatalf("to another length: %s", got)
+	}
+	if o := w.order(ref); !o.StartsAt.Equal(day(3)) {
+		t.Fatalf("a refused move changed it: %+v", o)
+	}
+	run := w.order(ref).RunID
+	if got := move(6, 2); got != "ok" {
+		t.Fatalf("to free days: %s", got)
+	}
+	var starts, until time.Time
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT starts_at, until_at FROM storefront_claims WHERE reference = $1`, ref).Scan(&starts, &until); err != nil ||
+		!starts.Equal(day(6)) || !until.Equal(day(8)) {
+		t.Fatalf("the claim: %v %v %v", starts, until, err)
+	}
+	if err := w.orders.ProcessChanges(ctx); err != nil {
+		t.Fatal(err)
+	}
+	o := w.order(ref)
+	if !o.StartsAt.Equal(day(6)) || !o.EndsAt.Equal(day(8)) || o.Version != 1 || o.RunID == nil || *o.RunID == *run {
+		t.Fatalf("moved: %+v", o)
+	}
+	var title string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT title FROM alerts WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 1`, w.env.Tenant).Scan(&title); err != nil ||
+		title != "Hire "+ref+" moved by the customer" {
+		t.Fatalf("the owner told: %q %v", title, err)
+	}
+
+	// Accepted: no longer moved, but cancelled, its canopies freed.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET status = 'accepted' WHERE reference = $1`, ref); err != nil {
+		t.Fatal(err)
+	}
+	if got := move(14, 2); got != "not_allowed" {
+		t.Fatalf("an accepted hire moved: %s", got)
+	}
+	if got, err := change(ctx, ref, hash, "cancel", nil, nil); err != nil || got != "ok" {
+		t.Fatalf("cancel: %s %v", got, err)
+	}
+	var claims int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM storefront_claims WHERE reference = $1`, ref).Scan(&claims); err != nil || claims != 0 || w.order(ref).Status != "cancelled" {
+		t.Fatalf("cancelled: %d %s %v", claims, w.order(ref).Status, err)
+	}
+	if err := w.orders.ProcessChanges(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := change(ctx, ref, hash, "cancel", nil, nil); got != "not_allowed" {
+		t.Fatalf("cancelled twice: %s", got)
+	}
+
+	// Part paid (a short transfer: paid_kobo, no paid_at), then cancelled
+	// by the customer: owed back, as the owner's cancel has it (review
+	// fix; it was cancelled with the money forgotten).
+	part, partHash := hire(20, 2)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET status = 'accepted', paid_kobo = 300000 WHERE reference = $1`, part); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := change(ctx, part, partHash, "cancel", nil, nil); err != nil || got != "ok" || w.order(part).Status != "refund_due" {
+		t.Fatalf("part paid, cancelled: %s %s %v", got, w.order(part).Status, err)
 	}
 }

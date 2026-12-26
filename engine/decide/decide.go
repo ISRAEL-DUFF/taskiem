@@ -1482,7 +1482,7 @@ func (d *decider) taskPayload(s *wd.Step, inst string, act map[string]any) (hist
 		}
 		q := map[string]any{"prompt": prompt, "input": in}
 		secretPaths := append(under("/input", keptIn), under("/prompt", keptPrompt)...)
-		// The conversation parts (decision 0074 V4), only when the step
+		// The conversation parts (decision 0078 V4), only when the step
 		// has them, so a step without them schedules as it always did.
 		if err == nil && s.AI != nil {
 			if s.AI.System != "" {

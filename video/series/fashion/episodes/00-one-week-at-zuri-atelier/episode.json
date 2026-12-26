@@ -1,0 +1,151 @@
+{
+  "number": 0,
+  "slug": "one-week-at-zuri-atelier",
+  "title": "One week at Zuri Atelier",
+  "headline": "One week at *Zuri Atelier*",
+  "sub": "Orders, fittings, money, staff and suppliers, all run alongside her chats.",
+  "mood": "build",
+  "reel": [
+    {
+      "film": "open-your-shop",
+      "from": 21.2,
+      "to": 30.8,
+      "tag": "Episode 1 · Open your shop",
+      "caption": "Zainab starts her business: a name, then I sell things.",
+      "narration": {
+        "en": "Zainab joins Taskiem, then starts her business with a name and what she sells.",
+        "pcm": "Zainab join Taskiem, then start her business with name and wetin she dey sell."
+      }
+    },
+    {
+      "film": "put-goods-in",
+      "from": 27.9,
+      "to": 37.5,
+      "tag": "Episode 2 · Put your goods in",
+      "caption": "One dress, every size and colour, each with a count.",
+      "narration": {
+        "en": "One dress, every size and colour, each with its own count.",
+        "pcm": "One dress, every size and colour, each get im own count."
+      }
+    },
+    {
+      "film": "customer-order",
+      "from": 0.0,
+      "to": 9.6,
+      "tag": "Episode 3 · Take orders",
+      "caption": "A WhatsApp order becomes an order card.",
+      "narration": {
+        "en": "When a customer orders on WhatsApp, Taskiem turns it into an order.",
+        "pcm": "When customer order for WhatsApp, Taskiem go turn am to order."
+      }
+    },
+    {
+      "film": "match-payment",
+      "from": 1.0,
+      "to": 10.6,
+      "tag": "Episode 4 · Get paid",
+      "caption": "Money arrives, and one tap matches it to its invoice.",
+      "narration": {
+        "en": "When the money arrives, she matches it to the invoice in one tap.",
+        "pcm": "When the money enter, she go match am to the invoice with one tap."
+      }
+    },
+    {
+      "film": "deliver",
+      "from": 5.4,
+      "to": 15.0,
+      "tag": "Episode 5 · Deliver",
+      "caption": "A rider takes the order, and she follows it.",
+      "narration": {
+        "en": "She assigns a rider, and follows the order from the Orders tab.",
+        "pcm": "She assign rider, and she go follow the order from the Orders tab."
+      }
+    },
+    {
+      "film": "tasks-and-handover",
+      "from": 20.3,
+      "to": 29.9,
+      "tag": "Episode 6 · Your team",
+      "caption": "A task for Dami, done on her own phone.",
+      "narration": {
+        "en": "Zainab gives Dami a task, and Dami marks it done on her own phone.",
+        "pcm": "Zainab give Dami task, and Dami go mark am done for her own phone."
+      }
+    },
+    {
+      "film": "reorder",
+      "from": 3.0,
+      "to": 12.6,
+      "tag": "Episode 7 · Your suppliers",
+      "caption": "Low on fabric? Reorder in a few taps.",
+      "narration": {
+        "en": "When fabric runs low, she reorders from her supplier in a few taps.",
+        "pcm": "When fabric dey finish, she go reorder from her supplier with few taps."
+      }
+    },
+    {
+      "film": "a-deal",
+      "from": 17.7,
+      "to": 27.3,
+      "tag": "Episode 8 · Sell to businesses",
+      "caption": "A deal, within the limits she sets.",
+      "narration": {
+        "en": "Staff cannot go under her lowest price. It waits for her OK, and she agrees.",
+        "pcm": "Staff no fit go under her lowest price. E dey wait for her OK, and she go agree."
+      }
+    },
+    {
+      "film": "know-your-numbers",
+      "from": 0.0,
+      "to": 9.6,
+      "tag": "Episode 9 · Know your numbers",
+      "caption": "Her morning, at a glance.",
+      "narration": {
+        "en": "Every morning, her briefing is waiting: sales, what is owed, and what is low.",
+        "pcm": "Every morning, her briefing dey wait: sales, wetin dem owe, and wetin low."
+      }
+    },
+    {
+      "film": "approve-a-payment",
+      "from": 7.6,
+      "to": 16.9,
+      "tag": "Episode 10 · Keep it safe",
+      "caption": "Nothing goes out without her OK.",
+      "narration": {
+        "en": "And nothing goes out without her OK.",
+        "pcm": "And nothing go out without her OK."
+      }
+    }
+  ],
+  "bridge": {
+    "en": "It all starts with opening her shop.",
+    "pcm": "Everything start with how she go open her shop."
+  },
+  "next": {
+    "number": 1,
+    "title": "Open your shop",
+    "headline": "Open your *shop*"
+  },
+  "flow": [
+    {
+      "id": "E0-C1",
+      "who": "Zainab Yusuf",
+      "purpose": "cold open: Monday morning, a full week ahead",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Turns the pages of a paper diary full of handwritten orders, lets out a small sigh, then picks up her phone with a determined smile",
+      "setting": "Zuri Atelier workroom, Surulere: a bright room, a cutting table with bolts of Ankara in indigo, gold and green, two sewing machines, a rack of finished outfits in plastic covers, a mirror with a fitting platform, a window on a yellow-painted wall",
+      "camera": "slow push-in, medium close-up, warm morning light"
+    },
+    {
+      "id": "E0-C2",
+      "who": "Zainab Yusuf",
+      "purpose": "closing: the week done, the doorway at dusk",
+      "seconds": 5,
+      "goes": "closing, after the footage, before the call to action",
+      "action": "Stands in the workroom doorway at dusk, phone in hand, looks back at the busy room with quiet pride, then smiles and switches off the light",
+      "setting": "Zuri Atelier workroom at dusk, warm lamp light, the rack full of finished outfits",
+      "camera": "wide-to-medium slow pull-back"
+    }
+  ]
+}

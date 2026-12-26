@@ -3,11 +3,16 @@
 // Taskiem app, kept apart from Explore (businesses finding businesses).
 //
 // A business is listed when its switch, "Found by the public in the
-// Taskiem app", is on: on by default for a business with a published
-// storefront, off for every other, never for a workflows workspace. Its
-// listing (a name, a category, an area, a photo and hours, mostly from its
-// published storefront and its profile) is shown only when it has all of
-// these; its settings say what is missing.
+// Taskiem app", is on. Left to the default, it is on for a business that
+// is findable in Explore (taskiem_link_findable: its own "findable"
+// choice, else a published storefront) or has a published storefront,
+// and off for every other; a business that turned it off is never listed,
+// nor is a workflows workspace (migration 00810, the founder's rule of
+// November 2026). Its listing (a name, and a category, an area, a photo
+// and hours where it has them, mostly from its profile and its published
+// storefront) is shown with what it has: a listing without a photo shows
+// the business's initials, one without hours no open-now line. Its
+// settings suggest what to add (Missing).
 //
 // The listing is written to a search index (discover_index) from the
 // business's own transaction (RefreshTx), whenever its settings change and,
@@ -22,7 +27,8 @@
 // taskiem_discover_search and taskiem_discover_profile, which return
 // listing columns alone and only for listings that may be shown. A
 // person's place, given for one search, is an argument and nothing more:
-// searches are not kept.
+// searches are not kept. Each listing's products and services are written
+// with it to the market (market.go, migration 01492).
 package discover
 
 import (
@@ -53,8 +59,8 @@ var ErrInvalid = errors.New("discover: invalid")
 // are listed.
 var ErrWorkspace = errors.New("discover: a workflows workspace is never listed in Discover")
 
-// What a listing can be missing (Settings.Missing), in the order they are
-// asked for.
+// What a listing can still add (Settings.Missing), in the order they are
+// suggested. None of them keeps a listing out of Discover (00810).
 const (
 	MissingCategory = "category"
 	MissingArea     = "area"
@@ -62,7 +68,7 @@ const (
 	MissingHours    = "hours"
 )
 
-// Why a listing is not shown although it is on and complete.
+// Why a listing is not shown although it is on.
 const (
 	// HiddenRemoved: Taskiem's moderators took it out of Discover.
 	HiddenRemoved = "removed"
@@ -119,8 +125,16 @@ type Listing struct {
 	CanChat bool `json:"can_chat"`
 	HasShop bool `json:"has_shop"`
 	HasBook bool `json:"has_book"`
+	// Checked: the business proved who it is beyond a phone (its
+	// business, or an agent's visit: tenant_verifications); the apps
+	// draw a shield (01492). Every published page has a verified phone,
+	// so a phone alone does not count.
+	Checked bool `json:"checked"`
 	// words is what the search reads.
 	words string
+	// categories are all it is found under: Category first, then the
+	// profile's other one (00800).
+	categories []string
 }
 
 // Settings are a business's Discover settings, and what follows from them.
@@ -130,8 +144,8 @@ type Settings struct {
 	Listed bool `json:"listed"`
 	// Chosen is the business's own choice; nil leaves it to the default.
 	Chosen *bool `json:"chosen"`
-	// Default is what applies with no choice: on with a published
-	// storefront.
+	// Default is what applies with no choice: on while the business is
+	// findable in Explore or its storefront is published.
 	Default bool `json:"default"`
 	// Workspace: a workflows workspace, never listed.
 	Workspace bool `json:"workspace,omitempty"`
@@ -141,13 +155,14 @@ type Settings struct {
 	Area     string            `json:"area,omitempty"`
 	Hours    *storefront.Hours `json:"hours,omitempty"`
 	Location *Location         `json:"location,omitempty"`
-	// Missing is what the listing lacks to be shown (category, area,
-	// photo, hours); MissingLine says it in words.
+	// Missing is what the listing could still add (category, area,
+	// photo, hours) so customers see more; MissingLine suggests it in
+	// words. A listing is shown without them.
 	Missing     []string `json:"missing"`
 	MissingLine string   `json:"missing_line,omitempty"`
-	// Shown: listed, complete and not hidden, so the public find it.
+	// Shown: listed and not hidden, so the public find it.
 	Shown bool `json:"shown"`
-	// Hidden says why a listing that is on and complete is not shown.
+	// Hidden says why a listing that is on is not shown.
 	Hidden string `json:"hidden,omitempty"`
 	// RemovedNote is the moderators' reason, when they took it out.
 	RemovedNote string `json:"removed_note,omitempty"`
@@ -158,6 +173,9 @@ type Settings struct {
 	Listing Listing `json:"listing"`
 	// WasRemoved: RemoveTx found it taken out by the moderators already.
 	WasRemoved bool `json:"-"`
+	// The storefront, and whether it is published, for the market.
+	sf        storefront.Storefront
+	published bool
 }
 
 // stored is the business's row of discover_settings.
@@ -169,6 +187,15 @@ type stored struct {
 	loc         *Location
 	removedAt   *time.Time
 	removedNote string
+}
+
+// OwnPlaceTx is the place the business gave its listing (Discover's
+// settings), nil when it gave none: where Find a business's market
+// reckons how far and the nearest from, as the business's own place, in
+// its own scope.
+func OwnPlaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (*Location, error) {
+	st, err := storedTx(ctx, tx, tenant)
+	return st.loc, err
 }
 
 func storedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (stored, error) {
@@ -239,13 +266,22 @@ func SettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain 
 	}
 	published := err == nil && sf.Status == "published" && sf.PublishedVersion > 0
 	suspended := err == nil && sf.Status == "suspended"
+	out.sf, out.published = sf, published
 	var model storefront.Model
 	if published {
 		if model, err = storefront.PublishedModel(ctx, tx, tenant); err != nil {
 			return out, err
 		}
 	}
-	out.Default = published
+	// The default (00810): on while findable in Explore (the business's
+	// own "findable" choice, else a published storefront, as
+	// taskiem_link_findable says, through taskiem_discover_findable) or with
+	// a published storefront.
+	var findable bool
+	if err := tx.QueryRow(ctx, `SELECT taskiem_discover_findable($1)`, tenant).Scan(&findable); err != nil {
+		return out, err
+	}
+	out.Default = published || findable
 	out.Listed = out.Default
 	if st.listed != nil {
 		out.Listed = *st.listed
@@ -267,6 +303,17 @@ func SettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain 
 	l.Category = st.category
 	if l.Category == "" && len(p.Categories) > 0 {
 		l.Category = p.Categories[0]
+	}
+	// Found under its own choice alone, else under each the profile
+	// picked (one or two).
+	if st.category != "" {
+		l.categories = []string{st.category}
+	} else {
+		for _, c := range p.Categories {
+			if links.IsCategory(c) && !slices.Contains(l.categories, c) {
+				l.categories = append(l.categories, c)
+			}
+		}
 	}
 	l.Address = card.Address
 	if published {
@@ -329,6 +376,10 @@ func SettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain 
 	ordersOn := !cs.OrdersOff
 	l.HasShop = published && model.HasCatalog && shopOn && ordersOn
 	l.HasBook = published && model.HasServices && shopOn && ordersOn
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tenant_verifications WHERE tenant_id = $1 AND level IN ('business', 'agent_onboarded'))`,
+		tenant).Scan(&l.Checked); err != nil {
+		return out, err
+	}
 
 	if l.Category == "" || !links.IsCategory(l.Category) {
 		out.Missing = append(out.Missing, MissingCategory)
@@ -350,7 +401,7 @@ func SettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain 
 	case suspended:
 		out.Hidden = HiddenSuspended
 	}
-	if out.Listed && len(out.Missing) == 0 && out.Hidden == "" {
+	if out.Listed && out.Hidden == "" {
 		l.words, err = wordsTx(ctx, tx, tenant, l, sf, published)
 		if err != nil {
 			return out, err
@@ -359,15 +410,17 @@ func SettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain 
 	return out, nil
 }
 
-// complete says the listing can go into the index.
-func (s Settings) complete() bool { return s.Listed && len(s.Missing) == 0 && s.Hidden == "" }
+// indexed says the listing goes into the index: listed and not hidden,
+// whatever it is missing (00810).
+func (s Settings) indexed() bool { return s.Listed && s.Hidden == "" }
 
-// MissingWords says what a listing lacks, in plain words ("" for nothing).
+// MissingWords suggests what a listing could add, in plain words ("" for
+// nothing): "Add a photo and your hours so customers can see more."
 func MissingWords(missing []string) string {
 	if len(missing) == 0 {
 		return ""
 	}
-	words := map[string]string{MissingCategory: "a category", MissingArea: "an area", MissingPhoto: "a photo", MissingHours: "opening hours"}
+	words := map[string]string{MissingCategory: "your category", MissingArea: "your area", MissingPhoto: "a photo", MissingHours: "your hours"}
 	parts := []string{}
 	for _, m := range missing {
 		parts = append(parts, words[m])
@@ -376,7 +429,7 @@ func MissingWords(missing []string) string {
 	if len(parts) > 1 {
 		list = strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 	}
-	return "Customers can't find you in Discover until you add " + list + "."
+	return "Add " + list + " so customers can see more."
 }
 
 func firstOf(s ...string) string {
@@ -392,6 +445,9 @@ func firstOf(s ...string) string {
 // category, area and the names and categories of what its page offers.
 func wordsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, l *Listing, sf storefront.Storefront, published bool) (string, error) {
 	parts := []string{l.Name, l.Tagline, l.Category, CategoryName(l.Category), l.Area}
+	for _, c := range l.categoryKeys() {
+		parts = append(parts, c, CategoryName(c), strings.Join(categoryWords[c], " "))
+	}
 	if published {
 		rows, err := tx.Query(ctx, `SELECT COALESCE(item->>'name', ''), COALESCE(item->>'category', '') FROM storefront_catalogue
 			WHERE tenant_id = $1 AND storefront_id = $2 AND COALESCE((item->>'available')::boolean, true) ORDER BY position LIMIT $3`, tenant, sf.ID, maxItems)
@@ -431,6 +487,41 @@ func wordsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, l *Listing, sf st
 }
 
 func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// categoryKeys are the categories a listing is found under: its
+// Category first, then any other its profile picked.
+func (l *Listing) categoryKeys() []string {
+	out := []string{}
+	if l.Category != "" {
+		out = append(out, l.Category)
+	}
+	for _, c := range l.categories {
+		if !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// categoryWords are the everyday words people type for each category,
+// beside its name, so "restaurant" finds Food and drinks and "salon"
+// Beauty. A word of the search matches the start of these, as of any
+// word of the listing.
+var categoryWords = map[string][]string{
+	"food":       {"restaurant", "eatery", "buka", "canteen", "kitchen", "chops", "snacks", "catering", "caterer", "bakery", "grill", "suya", "drink", "meals"},
+	"building":   {"cement", "blocks", "tiles", "roofing", "plumbing", "hardware", "construction", "paint", "iron", "rods"},
+	"fashion":    {"clothes", "clothing", "boutique", "tailor", "fabrics", "ankara", "lace", "shoes", "bags", "wears", "wear"},
+	"phones":     {"phone", "gadget", "laptops", "computers", "accessories", "repairs"},
+	"electrical": {"electronics", "appliances", "solar", "inverter", "generator", "cables", "electrician"},
+	"beauty":     {"salon", "hair", "barber", "makeup", "spa", "nails", "cosmetics", "skincare", "perfume", "wigs"},
+	"farm":       {"farm", "produce", "vegetables", "fruits", "poultry", "fish", "livestock", "grains", "foodstuff"},
+	"health":     {"pharmacy", "chemist", "drugs", "medicine", "clinic", "hospital", "lab", "laboratory"},
+	"home":       {"furniture", "decor", "interior", "kitchenware", "mattress", "household"},
+	"auto":       {"car", "cars", "mechanic", "spare", "parts", "tyres", "tires", "vehicle", "motor"},
+	"logistics":  {"delivery", "dispatch", "courier", "rider", "haulage", "moving", "shipping"},
+	"wholesale":  {"distributor", "distribution", "bulk", "supplier", "supplies"},
+	"services":   {"cleaning", "laundry", "printing", "events", "photography", "repairs", "service"},
+}
 
 // CategoryName is a category's name, as people read it ("" for none).
 func CategoryName(key string) string {
@@ -480,9 +571,10 @@ func tryLockTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, error) {
 // listing's sources and writing the index.
 var afterRead func(tenant uuid.UUID) error
 
-// RefreshTx writes the business's listing to the index, or takes it out
-// when it is not listed, not complete or hidden, in its own scope (tx),
-// holding its Discover lock. It answers the settings as they stand.
+// RefreshTx writes the business's listing to the index, with its market
+// (marketTx), or takes both out when it is not listed or hidden, in its
+// own scope (tx), holding its Discover lock. It answers the settings as
+// they stand.
 func RefreshTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain string) (Settings, error) {
 	if err := lockTx(ctx, tx, tenant); err != nil {
 		return Settings{}, err
@@ -496,12 +588,16 @@ func RefreshTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain s
 			return st, err
 		}
 	}
-	if !st.complete() {
+	if !st.indexed() {
 		_, err = tx.Exec(ctx, `DELETE FROM discover_index WHERE tenant_id = $1`, tenant)
 		return st, err
 	}
 	l := st.Listing
-	photo, _ := json.Marshal(l.Photo.URLs)
+	// No photo is an empty one: the apps draw the business's initials.
+	photo := []byte(`{}`)
+	if l.Photo != nil && len(l.Photo.URLs) > 0 {
+		photo, _ = json.Marshal(l.Photo.URLs)
+	}
 	photos, _ := json.Marshal(l.Photos)
 	hours, _ := json.Marshal(l.Hours)
 	var lat, lng *float64
@@ -509,15 +605,21 @@ func RefreshTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain s
 		lat, lng = &l.Location.Lat, &l.Location.Lng
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO discover_index (tenant_id, name, tagline, category, area, address, map_link, photo, photos, hours, lat, lng, words, shop,
-		can_chat, has_shop, has_book, refreshed_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, now())
+		can_chat, has_shop, has_book, categories, checked, refreshed_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, now())
 		ON CONFLICT (tenant_id) DO UPDATE SET name = EXCLUDED.name, tagline = EXCLUDED.tagline, category = EXCLUDED.category, area = EXCLUDED.area,
 		  address = EXCLUDED.address, map_link = EXCLUDED.map_link, photo = EXCLUDED.photo, photos = EXCLUDED.photos, hours = EXCLUDED.hours,
 		  lat = EXCLUDED.lat, lng = EXCLUDED.lng, words = EXCLUDED.words, shop = EXCLUDED.shop, can_chat = EXCLUDED.can_chat,
-		  has_shop = EXCLUDED.has_shop, has_book = EXCLUDED.has_book, refreshed_at = now()`,
+		  has_shop = EXCLUDED.has_shop, has_book = EXCLUDED.has_book, categories = EXCLUDED.categories, checked = EXCLUDED.checked, refreshed_at = now()`,
 		tenant, l.Name, l.Tagline, l.Category, l.Area, l.Address, l.MapLink, photo, photos, hours, lat, lng, l.words, l.Shop,
-		l.CanChat, l.HasShop, l.HasBook)
+		l.CanChat, l.HasShop, l.HasBook, l.categoryKeys(), l.Checked)
 	if err != nil {
+		return st, err
+	}
+	if err := marketTx(ctx, tx, tenant, st, time.Now()); err != nil {
+		return st, err
+	}
+	if err := ratingsTx(ctx, tx, tenant); err != nil {
 		return st, err
 	}
 	// Indexed, but perhaps hidden: the database keeps why in the row
@@ -702,20 +804,44 @@ type Result struct {
 	OpenNow bool   `json:"open_now"`
 	Line    string `json:"line"`
 	CanChat bool   `json:"can_chat"`
+	// Checked: the business proved who it is (Listing.Checked).
+	Checked bool `json:"checked"`
 	// Km is how far it is, when the person gave their place and the
 	// business its own.
 	Km *float64 `json:"km,omitempty"`
+	// RatingAvg and RatingCount: its average stars and how many rated it,
+	// from MinRatings shown ratings (none before).
+	RatingAvg   *float64 `json:"rating_avg,omitempty"`
+	RatingCount *int     `json:"rating_count,omitempty"`
 	// hours, for the line.
 	hours storefront.Hours
 }
 
 // Query is one search.
 type Query struct {
-	Words    string    `json:"q"`
-	Area     string    `json:"area"`
-	Category string    `json:"category"`
-	Near     *Location `json:"near"`
-	Offset   int       `json:"offset"`
+	Words string `json:"q"`
+	Area  string `json:"area"`
+	// Category is one category (the apps before Filters); Categories any
+	// of several. Neither is every category.
+	Category   string    `json:"category"`
+	Categories []string  `json:"categories"`
+	Near       *Location `json:"near"`
+	Offset     int       `json:"offset"`
+}
+
+// MaxCategories is how many categories one search may name.
+const MaxCategories = 13
+
+// Wanted is the search's categories, Category and Categories together,
+// trimmed and each once (nil for every category).
+func (in Query) Wanted() []string {
+	var out []string
+	for _, c := range append([]string{in.Category}, in.Categories...) {
+		if c = strings.TrimSpace(c); c != "" && !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // PageSize is how many results a search answers at once, and MaxOffset
@@ -738,22 +864,18 @@ func Search(ctx context.Context, q Querier, in Query, now time.Time) ([]Result, 
 	if in.Near != nil && !math.IsNaN(in.Near.Lat) && !math.IsNaN(in.Near.Lng) {
 		lat, lng = &in.Near.Lat, &in.Near.Lng
 	}
-	rows, err := q.Query(ctx, `SELECT business, name, category, area, photo, hours, can_chat, km FROM taskiem_discover_search($1, $2, $3, $4, $5, $6, $7)`,
-		in.Words, in.Area, in.Category, lat, lng, PageSize+1, in.Offset)
+	rows, err := q.Query(ctx, `SELECT business, name, category, area, photo, hours, can_chat, checked, km FROM taskiem_discover_search($1, $2, $3, $4, $5, $6, $7)`,
+		in.Words, in.Area, in.Wanted(), lat, lng, PageSize+1, in.Offset)
 	if err != nil {
 		return nil, false, err
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Result, error) {
 		var x Result
 		var photo, hours []byte
-		if err := r.Scan(&x.Business, &x.Name, &x.Category, &x.Area, &photo, &hours, &x.CanChat, &x.Km); err != nil {
+		if err := r.Scan(&x.Business, &x.Name, &x.Category, &x.Area, &photo, &hours, &x.CanChat, &x.Checked, &x.Km); err != nil {
 			return x, err
 		}
-		_ = json.Unmarshal(photo, &x.Photo)
-		_ = json.Unmarshal(hours, &x.hours)
-		x.CategoryName = CategoryName(x.Category)
-		x.OpenNow, x.Line = HoursLine(x.hours, now)
-		return x, nil
+		return x.finish(photo, hours, now), nil
 	})
 	if err != nil {
 		return nil, false, err
@@ -766,7 +888,19 @@ func Search(ctx context.Context, q Querier, in Query, now time.Time) ([]Result, 
 	if out == nil {
 		out = []Result{}
 	}
-	return out, more, nil
+	return out, more, fillResults(ctx, q, out)
+}
+
+// finish reads a result's photo and hours, and says what follows.
+func (x Result) finish(photo, hours []byte, now time.Time) Result {
+	_ = json.Unmarshal(photo, &x.Photo)
+	if x.Photo == nil {
+		x.Photo = map[string]string{} // none: the initials
+	}
+	_ = json.Unmarshal(hours, &x.hours)
+	x.CategoryName = CategoryName(x.Category)
+	x.OpenNow, x.Line = HoursLine(x.hours, now)
+	return x
 }
 
 // Profile is one business's profile in Discover.
@@ -775,6 +909,10 @@ type Profile struct {
 	CategoryName string `json:"category_name"`
 	OpenNow      bool   `json:"open_now"`
 	Line         string `json:"line"`
+	// RatingAvg and RatingCount: the business's average stars and how
+	// many rated it, from MinRatings shown ratings (none before).
+	RatingAvg   *float64 `json:"rating_avg,omitempty"`
+	RatingCount *int     `json:"rating_count,omitempty"`
 }
 
 // ErrNotFound: no listing that may be shown.
@@ -784,23 +922,30 @@ var ErrNotFound = errors.New("discover: no such listing")
 func ProfileOf(ctx context.Context, q Querier, business uuid.UUID, now time.Time) (Profile, error) {
 	var p Profile
 	var photo, photos, hours []byte
-	err := q.QueryRow(ctx, `SELECT business, name, tagline, category, area, address, map_link, photo, photos, hours, shop, can_chat, has_shop, has_book
+	err := q.QueryRow(ctx, `SELECT business, name, tagline, category, area, address, map_link, photo, photos, hours, shop, can_chat, has_shop, has_book, checked
 		FROM taskiem_discover_profile($1)`, business).Scan(&p.Business, &p.Name, &p.Tagline, &p.Category, &p.Area, &p.Address, &p.MapLink,
-		&photo, &photos, &hours, &p.Shop, &p.CanChat, &p.HasShop, &p.HasBook)
+		&photo, &photos, &hours, &p.Shop, &p.CanChat, &p.HasShop, &p.HasBook, &p.Checked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
 	if err != nil {
 		return p, err
 	}
-	p.Photo = &Photo{}
-	_ = json.Unmarshal(photo, &p.Photo.URLs)
+	var urls map[string]string
+	if _ = json.Unmarshal(photo, &urls); len(urls) > 0 {
+		p.Photo = &Photo{URLs: urls}
+	}
+
 	p.Photos = []Photo{}
 	_ = json.Unmarshal(photos, &p.Photos)
 	_ = json.Unmarshal(hours, &p.Hours)
 	p.CategoryName = CategoryName(p.Category)
 	p.OpenNow, p.Line = HoursLine(p.Hours, now)
-	return p, nil
+	s, ok, err := BusinessStars(ctx, q, business)
+	if ok {
+		s.Set(&p.RatingAvg, &p.RatingCount)
+	}
+	return p, err
 }
 
 // HoursLine is whether hours have the business open at now, and the line

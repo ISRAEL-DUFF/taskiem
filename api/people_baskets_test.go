@@ -24,6 +24,7 @@ type basketPay struct {
 	mu      sync.Mutex
 	created map[string]storefront.PaymentRequest
 	paid    map[string]bool
+	parts   map[string][]int64
 }
 
 func newBasketPay() *basketPay {
@@ -47,6 +48,16 @@ func (p *basketPay) Verify(_ context.Context, _ uuid.UUID, _ string, ref string)
 }
 
 func (p *basketPay) Refund(context.Context, uuid.UUID, string, string, string) (string, error) {
+	return "pending", nil
+}
+
+func (p *basketPay) RefundPart(_ context.Context, _ uuid.UUID, _, ref string, kobo int64, _ string) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.parts == nil {
+		p.parts = map[string][]int64{}
+	}
+	p.parts[ref] = append(p.parts[ref], kobo)
 	return "pending", nil
 }
 

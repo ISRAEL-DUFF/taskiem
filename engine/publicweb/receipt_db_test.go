@@ -3,6 +3,7 @@ package publicweb
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/formguard"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/receipts"
 	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/sender"
@@ -132,5 +134,75 @@ func TestReceiptVerificationPage(t *testing.T) {
 	body := check("/r/"+token, 200, "Voided", "Greenfield Court Academy", "₦25,000.50")
 	if strings.Contains(body, ">Valid<") {
 		t.Errorf("voided receipt still valid: %s", body)
+	}
+}
+
+// Any business's receipt (docs/spec/invoices-and-money-log.md §6.7) is
+// checked on the same page: Valid, its number, the business, the amount,
+// what it was for and the date; Voided once its payment is undone; a guess
+// finds nothing.
+func TestBusinessReceiptCheckPage(t *testing.T) {
+	env := rt.New(t)
+	ctx := context.Background()
+	if _, err := env.DB.Admin.Exec(ctx, `UPDATE tenants SET name = 'Kola Supplies' WHERE id = $1`, env.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	inv := &invoicing.Invoices{Pool: env.DB.App, Vault: env.Vault, PageBase: "https://" + formHost,
+		Messages: &sender.Queue{Vault: env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: env.Store.DeliverSignalOnce}
+	in := func(fn func(pgx.Tx) error) {
+		t.Helper()
+		if err := db.InTenantTx(ctx, env.DB.App, []uuid.UUID{env.Tenant}, fn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var x invoicing.Invoice
+	in(func(tx pgx.Tx) error {
+		var err error
+		x, err = inv.Create(ctx, tx, env.Tenant, invoicing.Draft{Customer: invoicing.Customer{Name: "Vedhub", Phone: "+2348031234567"}, AmountKobo: 140000}, "user:ada")
+		return err
+	})
+	if _, err := inv.Send(ctx, env.Tenant, x.Number, "user:ada", "k1"); err != nil {
+		t.Fatal(err)
+	}
+	var part uuid.UUID
+	in(func(tx pgx.Tx) error {
+		k, err := inv.CountPayment(ctx, tx, env.Tenant, x.Number, invoicing.PaymentIn{AmountKobo: 140000, PaymentID: "cash-1", How: "manual", By: "user:ada"})
+		part = k.PaymentID
+		return err
+	})
+	var link, number string
+	in(func(tx pgx.Tx) error {
+		rs, err := receipts.OfInvoice(ctx, tx, env.Tenant, x.ID)
+		if err != nil || len(rs) != 1 {
+			return fmt.Errorf("receipts %v: %w", rs, err)
+		}
+		number = rs[0].Number
+		err = rs[0].WithLink(ctx, tx, env.Vault, env.Tenant, inv.PageBase)
+		link = rs[0].Link
+		return err
+	})
+	token := strings.TrimPrefix(link, "https://"+formHost+"/r/")
+	pool := env.DB.PublicPool(t, 2)
+	srv := &Server{Lookup: DBLookup(pool), Brands: DBBrands(pool), Invoices: DBInvoices(pool), Receipts: DBReceipts(pool), FormHost: formHost,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Views: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour)}
+	res := get(srv.Handler(), "GET", formHost, "/r/"+token)
+	body := res.Body.String()
+	for _, want := range []string{"Valid", number, "Kola Supplies", "₦1,400", x.Number, "Paid in full"} {
+		if res.Code != 200 || !strings.Contains(body, want) {
+			t.Errorf("no %q (%d): %s", want, res.Code, body)
+		}
+	}
+	if strings.Contains(body, "Vedhub") || strings.Contains(body, "8031234567") {
+		t.Errorf("the page shows the customer: %s", body)
+	}
+	if res := get(srv.Handler(), "GET", formHost, "/r/"+strings.Repeat("B", 32)); res.Code == 200 {
+		t.Errorf("a guess found a receipt: %s", res.Body.String())
+	}
+	in(func(tx pgx.Tx) error {
+		_, err := inv.UndoPayment(ctx, tx, env.Tenant, x.Number, part, "user:ada")
+		return err
+	})
+	if res := get(srv.Handler(), "GET", formHost, "/r/"+token); !strings.Contains(res.Body.String(), "Voided") {
+		t.Errorf("not voided: %s", res.Body.String())
 	}
 }

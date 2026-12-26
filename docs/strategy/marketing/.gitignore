@@ -1,0 +1,6 @@
+# The images the scripts draw are not kept in the repo (they are large and
+# made again in seconds): run make-images.mjs, make-intro.mjs or
+# make-guides.mjs to get them.
+social/images/*.png
+social/intro/*.png
+guides/*.png

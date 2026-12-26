@@ -8,6 +8,7 @@ import { requestDetails, requestTitle, type Posting } from "../lib/schoolPayment
 import { subjectWords } from "../lib/approvals";
 import { shortWhen } from "../lib/time";
 import { Icon } from "../icons";
+import { VoiceTextarea } from "../voiceType";
 
 export function Approvals() {
   const { can, me } = useAuth();
@@ -183,7 +184,7 @@ function SchoolRequests() {
             Decline <strong>{requestTitle(declining)}</strong>? Nothing reaches the fees; the person who asked is told why.
           </p>
           <Field label="Why (required, audited)">
-            <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <VoiceTextarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
           </Field>
           <ErrorBox error={act.error} />
           <div className="toolbar">
@@ -231,11 +232,11 @@ export function Decide({ a, decision, onClose, onDone, showSubject }: { a: Appro
         </div>
       )}
       <Field label="Comment (optional, audited)">
-        <textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
+        <VoiceTextarea rows={2} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />
       </Field>
       {needsCode && passkeysSupported() && (
         <p>
-          <button className="primary" disabled={act.busy} onClick={() => void withPasskey()}>
+          <button className="primary" disabled={act.busy || comment.length > 500} onClick={() => void withPasskey()}>
             Confirm with your passkey
           </button>{" "}
           <span className="hint">
@@ -250,7 +251,7 @@ export function Decide({ a, decision, onClose, onDone, showSubject }: { a: Appro
       )}
       <ErrorBox error={act.error} />
       <div className="decide-actions">
-        <button className={decision === "approved" ? "primary" : "danger"} disabled={act.busy || (needsCode && (passkeyOnly || code.length !== 6))} onClick={() => void submit()}>
+        <button className={decision === "approved" ? "primary" : "danger"} disabled={act.busy || comment.length > 500 || (needsCode && (passkeyOnly || code.length !== 6))} onClick={() => void submit()}>
           Confirm
         </button>
         <button className="quiet" onClick={onClose}>
@@ -303,6 +304,13 @@ function PublishReviews() {
                 <Link to={`/workflows/${r.workflow_id}?v=${r.version}`}>
                   {r.workflow} v{r.version}
                 </Link>
+                {r.changes && r.changes.length > 0 && (
+                  <ul className="plain-list hint" aria-label={`What publishing ${r.workflow} changes`} data-testid="publish-changes">
+                    {r.changes.map((c) => (
+                      <li key={c}>{c}</li>
+                    ))}
+                  </ul>
+                )}
               </td>
               <td className="hint">asked {fmtTime(r.requested_at)}</td>
               <td style={{ textAlign: "right" }}>
@@ -327,7 +335,7 @@ function Delegations() {
   const { data, error, reload } = useLoad(() => get<{ delegations: Delegation[] }>("/v1/delegations"), []);
   const [form, setForm] = useState({ to: "", roles: "", ends: "", reason: "" });
   const act = useAction();
-  const approvalRoles = (me?.roles ?? []).filter((r) => !["owner", "admin", "builder", "operator", "auditor", "viewer", "approver", "gate", "cashier", "shift_manager"].includes(r));
+  const approvalRoles = (me?.roles ?? []).filter((r) => !["owner", "admin", "builder", "operator", "auditor", "viewer", "approver", "gate", "sales", "cashier", "shift_manager"].includes(r));
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Delegations</h2>

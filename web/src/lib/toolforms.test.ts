@@ -10,7 +10,8 @@ describe("what the tools say as diary lines", () => {
     expect(productLine("Garri", 3_200_000, "bag")).toBe("New product: Garri, ₦32,000 a bag");
     expect(serviceLine("Rice milling", 30, 250_000)).toBe("New service: Rice milling, 30 min, ₦2,500");
     expect(serviceLine("Braids", 120, null)).toBe("New service: Braids, 120 min, price on the day");
-    expect(orderLine("accept", "AD-1", "Rivers Foods")).toBe("Accepted order AD-1 from Rivers Foods");
+    expect(orderLine("accept", "AD-1", "Rivers Foods")).toBe("You accepted order AD-1 from Rivers Foods");
+    expect(orderLine("decline", "AD-1", "Rivers Foods")).toBe("You declined order AD-1");
     expect(rowLine("Customers")).toBe("Added a row to Customers");
   });
   it("says a price list's first change and how many more", () => {

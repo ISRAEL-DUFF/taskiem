@@ -77,7 +77,7 @@ func (a *AISteps) provider(model string) (ai.Provider, string, error) {
 }
 
 // aiEvent runs an ai step's attempt. When the model cannot answer and
-// the step has a fallback (decision 0074 V4, A12), the fallback is its
+// the step has a fallback (decision 0078 V4, A12), the fallback is its
 // output instead: at once for a failure retrying cannot mend, and on the
 // last attempt for one it might.
 func (w *Worker) aiEvent(ctx context.Context, p *plan, in any) history.Event {
@@ -207,9 +207,9 @@ func (w *Worker) aiAttempt(ctx context.Context, p *plan, in any) history.Event {
 	}
 	question, logged := aiQuestion(prompt, maskedIn), aiQuestion(prompt, logIn)
 	// The conversation so far and the business's instruction, masked
-	// with the same placeholders (decision 0074 V4).
+	// with the same placeholders (decision 0078 V4).
 	// With "history" in personal_data the turns' words reach the model,
-	// their identifiers still masked (decision 0074 D6); without it each
+	// their identifiers still masked (decision 0078 D6); without it each
 	// personal value in them, a whole sealed message among them, is a
 	// placeholder. The record of the call keeps the words redacted either
 	// way, as it does fields let through.
@@ -500,7 +500,7 @@ func ReserveAI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, ten
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('taskiem ai budget ' || $1::text, 0))`, tenant); err != nil {
 			return err
 		}
-		// AI steps in runs have their own monthly allowance (decision 0074
+		// AI steps in runs have their own monthly allowance (decision 0078
 		// D7); builds, repairs and chats share the owner's AI budget.
 		step := who.Purpose == "step"
 		count := AITokensThisMonth
@@ -687,7 +687,7 @@ func (w *Worker) sealAIRecord(ctx context.Context, tx pgx.Tx, p *plan, msgs []by
 }
 
 // allowanceAlert tells the owners at 80 % and 100 % of this month's AI
-// step allowance (decision 0074 L10), after the call is recorded, in a
+// step allowance (decision 0078 L10), after the call is recorded, in a
 // transaction of its own: an alert that fails is logged, and never loses
 // the record of a call that was paid for.
 func (w *Worker) allowanceAlert(ctx context.Context, tenant uuid.UUID) {

@@ -75,7 +75,7 @@ type Effect struct {
 	IdempotencySeed string `json:"idempotency_seed,omitempty"`
 	// ResendIfLost sends the step once more when its answer was lost,
 	// for an action whose manifest allows it (a chat reply), instead of
-	// parking it for a person (decision 0074 D11). A rare duplicate
+	// parking it for a person (decision 0078 D11). A rare duplicate
 	// message is the price; a second loss parks as before.
 	ResendIfLost bool `json:"resend_if_lost,omitempty"`
 }
@@ -171,7 +171,7 @@ type AIConfig struct {
 	PersonalData []string        `json:"personal_data,omitempty"`
 	// System is the business's standing instruction for the step (who
 	// it is, how it speaks), text or an expression; it goes after
-	// Taskiem's own rules, which it cannot change (decision 0074 V4).
+	// Taskiem's own rules, which it cannot change (decision 0078 V4).
 	System string `json:"system,omitempty"`
 	// History is the conversation so far, a list of {role, text} turns
 	// (role user or assistant), or an expression giving one; the last
@@ -673,10 +673,11 @@ func (d *Definition) ValidateInputs(body []byte) []string {
 		if len(d.RawTypes) > 0 {
 			root["types"] = d.RawTypes
 		}
-		if name, _, ok := ScanInput(d); ok {
-			// A scan input takes the code typed, or as the phone read it.
-			if props, ok := root["properties"].(map[string]any); ok {
-				props[name] = scanInputSchema()
+		if props, ok := root["properties"].(map[string]any); ok {
+			for name, kind := range DeviceInputs(d) {
+				// A scan input takes the code typed, or as the phone read
+				// it; a location, a photo and a signature their answers.
+				props[name] = deviceInputSchema(kind)
 			}
 		}
 		raw, _ := json.Marshal(root)

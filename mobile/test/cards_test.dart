@@ -75,6 +75,7 @@ void main() {
       final accept = find.bySemanticsLabel('Accept ORD-7');
       final decline = find.bySemanticsLabel('Decline ORD-7');
       final view = find.bySemanticsLabel('View order ORD-7');
+      await seeInThread(t, view);
       await t.ensureVisible(view);
       await t.pumpAndSettle();
       final a = t.getRect(accept), d = t.getRect(decline), v = t.getRect(view);
@@ -115,6 +116,7 @@ void main() {
     expect(posts, ['/v1/trade-orders/o7/decline']);
     expect(find.text('ORD-7 declined'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
+    await t.pump(const Duration(milliseconds: 300));
     expect(find.text('ORD-7 declined'), findsNothing);
   });
 

@@ -56,9 +56,14 @@ type personOrder struct {
 	TotalKobo int64  `json:"total_kobo"`
 	DueKobo   int64  `json:"due_kobo"`
 	// Pay: something is due now and can be paid in the app;
-	// GET /v1/me/orders/{business_id}/{reference}/pay is its link.
-	Pay    bool      `json:"pay"`
-	MadeAt time.Time `json:"made_at"`
+	// GET /v1/me/orders/{business_id}/{reference}/pay is its link. False
+	// for an invoiced order (Invoice).
+	Pay bool `json:"pay"`
+	// PayFromWallet: Pay, and the person's Taskiem wallet can pay it
+	// (opened, not on hold or closed; its limits are checked as it is
+	// prepared): POST /v1/me/payments {order: {business_id, reference}}.
+	PayFromWallet bool      `json:"pay_from_wallet"`
+	MadeAt        time.Time `json:"made_at"`
 	// Earlier: a storefront order found through the person's phone, made
 	// before the phone was verified on this account (founder's decision
 	// A): shown short only (business, reference, state, total, date),
@@ -70,6 +75,11 @@ type personOrder struct {
 	// one ("Chat about this"); else POST /v1/me/chats {business_id,
 	// from: "order"} starts it.
 	ChatID *uuid.UUID `json:"chat_id"`
+	// Invoice: the order was invoiced (a live, sent invoice made from it
+	// or its linked order, as orderInvoiceTx finds it); it is paid
+	// through its invoice, so Pay and PayFromWallet are false ("Invoiced
+	// as INV-0007"). Never on an earlier order's row.
+	Invoice *orderInvoice `json:"invoice,omitempty"`
 }
 
 // personOrderLine is a line of one order, as its customer sees it.
@@ -134,7 +144,8 @@ func readOrderCursor(c string) (*time.Time, *string, error) {
 // personOrdersTx reads the person's orders (one business's, one order,
 // after a cursor) through taskiem_person_orders.
 func (s *Server) personOrdersTx(ctx context.Context, tx pgx.Tx, person uuid.UUID, business *uuid.UUID, ref *string, beforeAt *time.Time, beforeRef *string, limit int) ([]personOrder, error) {
-	rows, err := tx.Query(ctx, `SELECT business_id, business, photo, reference, kind, booking_type, state, summary, total_kobo, due_kobo, pay, made_at, earlier
+	rows, err := tx.Query(ctx, `SELECT business_id, business, photo, reference, kind, booking_type, state, summary, total_kobo, due_kobo, pay, made_at, earlier,
+		invoice_id, invoice_number, invoice_status
 		FROM taskiem_person_orders($1, $2, $3, $4, $5, $6, $7)`, person, s.PhoneIndex.IndexKey(), business, ref, beforeAt, beforeRef, limit)
 	if err != nil {
 		return nil, err
@@ -142,8 +153,15 @@ func (s *Server) personOrdersTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (personOrder, error) {
 		var o personOrder
 		var photo map[string]string
-		var bt *string
-		err := r.Scan(&o.BusinessID, &o.Business, &photo, &o.Reference, &o.Kind, &bt, &o.State, &o.Summary, &o.TotalKobo, &o.DueKobo, &o.Pay, &o.MadeAt, &o.Earlier)
+		var bt, invNumber, invStatus *string
+		var invID *uuid.UUID
+		err := r.Scan(&o.BusinessID, &o.Business, &photo, &o.Reference, &o.Kind, &bt, &o.State, &o.Summary, &o.TotalKobo, &o.DueKobo, &o.Pay, &o.MadeAt, &o.Earlier,
+			&invID, &invNumber, &invStatus)
+		if invID != nil && invNumber != nil && invStatus != nil {
+			// Paid through its invoice (the function says pay false too).
+			o.Invoice = &orderInvoice{ID: invID.String(), Number: *invNumber, Status: *invStatus}
+			o.Pay = false
+		}
 		if bt != nil {
 			o.BookingType = *bt
 		}
@@ -236,6 +254,15 @@ func (s *Server) myOrders(w http.ResponseWriter, r *http.Request) {
 	}
 	if list == nil {
 		list = []personOrder{}
+	}
+	keys := make([]string, len(list))
+	for i, o := range list {
+		if o.Pay {
+			keys[i] = youOrderKey(o.BusinessID, o.Reference, o.DueKobo)
+		}
+	}
+	for i, offer := range s.youPaysOffer(r.Context(), person, keys) {
+		list[i].PayFromWallet = offer
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"orders": list, "next": next, "waiting_count": waiting})
 }
@@ -330,7 +357,7 @@ func (s *Server) myOrder(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		for _, l := range o.Basket {
-			out.Lines = append(out.Lines, personOrderLine{Name: l.LineName(), Quantity: l.Quantity, PriceKobo: l.PriceKobo, LineKobo: l.LineKobo})
+			out.Lines = append(out.Lines, personOrderLine{Name: l.LineWords(), Quantity: l.Quantity, PriceKobo: l.PriceKobo, LineKobo: l.LineKobo})
 		}
 		out.Fulfilment, out.Zone, out.DeliveryKobo, out.PaidKobo = o.Fulfilment, o.Zone, o.DeliveryKobo, o.PaidKobo
 		out.ServiceName, out.StartsAt, out.EndsAt = o.ServiceName, o.StartsAt, o.EndsAt
@@ -342,12 +369,20 @@ func (s *Server) myOrder(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		// Invoiced: paid through its invoice, never on its own.
+		if out.Invoice, err = orderInvoiceTx(ctx, tx, business, o.ID); err != nil {
+			return err
+		}
+		if out.Invoice != nil {
+			out.Pay = false
+		}
 		return nil
 	})
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
+	out.PayFromWallet = s.youOrderOffer(ctx, person, business, ref, out.Pay, out.DueKobo)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -371,6 +406,7 @@ func (s *Server) myOrderPay(w http.ResponseWriter, r *http.Request) {
 	}
 	var link string
 	var due int64
+	var row personOrder
 	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		// An earlier order on the number is not paid here (decision A):
 		// the door refuses it too (hint earlier).
@@ -378,6 +414,8 @@ func (s *Server) myOrderPay(w http.ResponseWriter, r *http.Request) {
 			return err
 		} else if len(list) == 1 && list[0].Earlier {
 			return errOrderEarlier
+		} else if len(list) == 1 {
+			row = list[0]
 		}
 		if err := s.enterOrderTx(ctx, tx, person, business, ref, "customer.pay"); err != nil {
 			return err
@@ -390,5 +428,6 @@ func (s *Server) myOrderPay(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "url": link, "due_kobo": due})
+	offer, busy := s.youOrderLinkOffer(ctx, person, business, ref, row.Pay, row.DueKobo)
+	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "url": link, "due_kobo": due, "pay_from_wallet": offer, "wallet_paying": busy})
 }

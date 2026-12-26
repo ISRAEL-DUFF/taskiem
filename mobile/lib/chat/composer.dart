@@ -1,6 +1,7 @@
 // The box to write in, as the web's (web/src/pages/ChatComposer.tsx
 // ComposerView, AttachMenu.tsx, PendingFile.tsx, VoiceNote.tsx): the tools,
-// the round box with the clip (Photo, Document, Camera) and the camera, and
+// the round box with the clip (its sheet: Photo, Camera, Document, then
+// what the chat adds: `attachMore`) and the camera, and
 // the microphone, which becomes Send once there are words or a file. A file
 // chosen waits above the box for its caption; a voice note records while
 // the microphone is held (released, it goes; slid left, it is thrown away)
@@ -19,6 +20,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import '../app/lock.dart' show stepOut;
+import '../kit/grid_sheet.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart' show showComingSoon;
@@ -26,6 +28,8 @@ import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart';
+import 'file_card.dart' show FileTypeTile, documentTypeGroups, documentTypeOf, fileFamily, fileLine;
+import 'link_preview.dart' show ComposerLinkCard, ComposerPreview;
 import 'tools_panel.dart';
 import 'pick_problem.dart';
 
@@ -66,15 +70,14 @@ class Pickers {
     return PickedFile(bytes: bytes, name: name, type: name.endsWith('.png') ? 'image/png' : 'image/jpeg');
   }
 
-  /// A PDF from the phone's files.
+  /// A PDF or a Word, Excel, PowerPoint, OpenDocument, CSV or text
+  /// document from the phone's files (docs/spec/chat-previews-and-editing.md
+  /// §1.1); its type by its name, the server reading the real one.
   Future<PickedFile?> document() async {
-    final x = await stepOut(() => openFile(
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'PDF', extensions: ['pdf'], mimeTypes: ['application/pdf'], uniformTypeIdentifiers: ['com.adobe.pdf']),
-      ],
-    ));
+    final x = await stepOut(() => openFile(acceptedTypeGroups: documentTypeGroups));
     if (x == null) return null;
-    return PickedFile(bytes: await x.readAsBytes(), name: x.name, type: 'application/pdf');
+    final type = documentTypeOf(x.name);
+    return PickedFile(bytes: await x.readAsBytes(), name: x.name, type: type.isNotEmpty ? type : (x.mimeType ?? 'application/octet-stream'));
   }
 }
 
@@ -169,8 +172,22 @@ const _slideCancel = 80.0;
 const _lift = [BoxShadow(color: Color(0x140E1A14), offset: Offset(0, 1), blurRadius: 2)];
 
 /// The box to write in.
+/// A message of ours being edited (chat-previews-and-editing.md §3.2): its
+/// id, its words, the count of edits it had, and whether its words are a
+/// file's caption (which may be emptied).
+class EditDraft {
+  const EditDraft({required this.id, required this.text, required this.edits, this.caption = false});
+  final String id;
+  final String text;
+  final int edits;
+  final bool caption;
+}
+
 class Composer extends StatefulWidget {
   const Composer({
+    this.editing,
+    this.onSaveEdit,
+    this.onCancelEdit,
     super.key,
     required this.text,
     required this.onSend,
@@ -185,9 +202,21 @@ class Composer extends StatefulWidget {
     this.onCancelReply,
     this.tools,
     this.onTools,
+    this.linkPreview,
+    this.attachMore,
   });
 
   final TextEditingController text;
+
+  /// A link typed: its card above the box (chat-previews-and-editing.md
+  /// §2.1); none without it.
+  final ComposerPreview? linkPreview;
+
+  /// A message of ours being edited: its words are in the box, the strip
+  /// "Editing message" above it, and Send is a tick that saves.
+  final EditDraft? editing;
+  final void Function(EditDraft d, String text)? onSaveEdit;
+  final VoidCallback? onCancelEdit;
 
   /// The message being answered, in a line (ChatComposer's replyLine).
   final String? replying;
@@ -219,6 +248,11 @@ class Composer extends StatefulWidget {
   /// Sending: Send waits.
   final bool busy;
 
+  /// What Attach's sheet holds after Photo, Camera and Document: the
+  /// chat's own (Order, Invoice them, Send money, Saved…), each with its
+  /// colour, asked each time it opens, as the person may use them now.
+  final List<TkGridItem> Function()? attachMore;
+
   @override
   State<Composer> createState() => ComposerState();
 }
@@ -226,8 +260,12 @@ class Composer extends StatefulWidget {
 class ComposerState extends State<Composer> {
   PickedFile? _file;
   String? _error;
-  final _menu = OverlayPortalController();
-  final _clip = LayerLink();
+
+  /// The box's focus: [focusBox] puts the caret in it (Saved's "@").
+  final _box = FocusNode(debugLabel: 'The message box');
+
+  /// Attach's sheet is open.
+  bool _attaching = false;
   late final Recorder _recorder = widget.recorder ?? Recorder();
 
   /// Recording: the seconds so far (null when not), and whether it is held.
@@ -250,12 +288,16 @@ class ComposerState extends State<Composer> {
   @override
   void dispose() {
     widget.text.removeListener(_typed);
+    _box.dispose();
     _tick?.cancel();
     if (widget.recorder == null) _recorder.dispose();
     super.dispose();
   }
 
-  void _typed() => setState(() {});
+  void _typed() {
+    widget.linkPreview?.typed(widget.text.text);
+    setState(() {});
+  }
 
   /// A message not sent after all (its sender said no): its file back
   /// above the box, unless another was chosen since.
@@ -263,6 +305,10 @@ class ComposerState extends State<Composer> {
     if (f == null || _file != null) return;
     setState(() => _file = f);
   }
+
+  /// The caret in the box, the keyboard up (an Attach item that starts
+  /// something typed there: Saved's "@").
+  void focusBox() => _box.requestFocus();
 
   /// A file chosen: it waits above the box for its caption.
   void choose(PickedFile? f) {
@@ -274,8 +320,34 @@ class ComposerState extends State<Composer> {
     });
   }
 
+  /// Attach (the founder, 11 December 2026: "implement WhatsApp style for
+  /// the attach on chat"): a sheet from the bottom over the dimmed chat,
+  /// its round buttons four to a row, each in its colour: Photo, Camera,
+  /// Document (where the chat takes documents) and the chat's own
+  /// ([Composer.attachMore]). The keyboard goes first, as WhatsApp's attach
+  /// does, and does not come back after; a button tapped closes the sheet,
+  /// then does what it does.
+  Future<void> _openAttach() async {
+    if (_attaching) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _attaching = true);
+    try {
+      await showTkGridSheet(
+        context,
+        label: 'Attach',
+        items: [
+          TkGridItem(label: 'Photo', icon: 'b-image', colour: TkGridColour.photo, onTap: () => unawaited(_attach('photo'))),
+          TkGridItem(label: 'Camera', icon: 'b-camera', colour: TkGridColour.camera, onTap: () => unawaited(_attach('camera'))),
+          if (widget.rules.documents) TkGridItem(label: 'Document', icon: 'b-file', colour: TkGridColour.document, onTap: () => unawaited(_attach('document'))),
+          ...?widget.attachMore?.call(),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _attaching = false);
+    }
+  }
+
   Future<void> _attach(String what) async {
-    _menu.hide();
     setState(() => _error = null);
     try {
       choose(await switch (what) {
@@ -297,6 +369,14 @@ class ComposerState extends State<Composer> {
   }
 
   void _send([PickedFile? held]) {
+    final edit = widget.editing;
+    if (edit != null && held == null) {
+      final words = widget.text.text.trim();
+      if (words.isEmpty && !edit.caption) return;
+      widget.text.clear();
+      widget.onSaveEdit?.call(edit, words);
+      return;
+    }
     final f = held ?? _file;
     final words = held != null ? '' : widget.text.text.trim();
     if (words.isEmpty && f == null) return;
@@ -392,7 +472,9 @@ class ComposerState extends State<Composer> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_error != null) Container(color: t.panel, padding: const EdgeInsets.symmetric(horizontal: 12), child: TkErrorBox(_error!)),
-        if (widget.replying != null && !recording) _Replying(line: widget.replying!, onCancel: widget.onCancelReply),
+        if (widget.editing != null && !recording) EditingStrip(was: widget.editing!.text, onCancel: widget.onCancelEdit)
+        else if (widget.replying != null && !recording) _Replying(line: widget.replying!, onCancel: widget.onCancelReply),
+        if (file == null && !recording && widget.linkPreview != null) ComposerLinkCard(preview: widget.linkPreview!),
         if (file != null && !recording) _Pending(file: file, onRemove: () => setState(() => _file = null)),
         Container(
           // On the chat's wallpaper, as WhatsApp's (`.chat-pane .composer` on a
@@ -406,9 +488,10 @@ class ComposerState extends State<Composer> {
   }
 
   Widget _row(TkTokens t, bool dark, PickedFile? file, bool words) {
-    Widget small(String icon, String label, VoidCallback onTap) => TapArea(
+    Widget small(String icon, String label, VoidCallback onTap, {bool? expanded}) => TapArea(
       child: Semantics(
         button: true,
+        expanded: expanded,
         label: label,
         child: TkPress(
           onTap: onTap,
@@ -420,7 +503,8 @@ class ComposerState extends State<Composer> {
         ),
       ),
     );
-    final sendable = words || file != null;
+    final editing = widget.editing;
+    final sendable = words || file != null || editing != null;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -462,11 +546,15 @@ class ComposerState extends State<Composer> {
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                     child: Material(
                       type: MaterialType.transparency,
+                      // Its own box, not the kit's TkTextBox: a chat keeps its
+                      // microphone for voice notes and never types by voice
+                      // (docs/spec/voice.md §31.7).
                       child: Semantics(
                         label: widget.label,
                         textField: true,
                         child: TextField(
                           controller: widget.text,
+                          focusNode: _box,
                           minLines: 1,
                           maxLines: 6,
                           maxLength: 4000,
@@ -485,21 +573,24 @@ class ComposerState extends State<Composer> {
                     ),
                   )),
                 ),
-                OverlayPortal(
-                  controller: _menu,
-                  overlayChildBuilder: (context) => _AttachMenu(link: _clip, onChoose: _attach, onClose: _menu.hide, documents: widget.rules.documents),
-                  child: CompositedTransformTarget(
-                    link: _clip,
-                    child: Semantics(expanded: _menu.isShowing, child: small('attach', 'Attach', () => setState(_menu.toggle))),
-                  ),
-                ),
-                if (file == null) small('camera', 'Take a photo', () => _attach('camera')),
+                small('attach', 'Attach', () => unawaited(_openAttach()), expanded: _attaching),
+                // As WhatsApp's: the camera folds away while there are words,
+                // Attach sliding into its place and the box taking the room;
+                // it comes back when the box is empty. Gone while a file waits.
+                if (file == null)
+                  ComposerFold(shown: !words, child: small('camera', 'Take a photo', () => _attach('camera'))),
               ],
             ),
           ),
         ),
         const SizedBox(width: 8),
-        if (sendable)
+        if (editing != null)
+          TapArea(child: Semantics(
+            button: true,
+            label: 'Save the edit',
+            child: TkPress(onTap: widget.busy || (!words && !editing.caption) ? null : _send, child: _round(t, dark, 'check')),
+          ))
+        else if (sendable)
           TapArea(child: Semantics(
             button: true,
             label: 'Send',
@@ -669,7 +760,7 @@ class _Pending extends StatelessWidget {
             ? 'Voice note'
             : file.photo
             ? 'Photo: ${file.name}'
-            : file.name} · ${fileSize(file.bytes.length)}';
+            : file.name} · ${file.voice || file.photo ? fileSize(file.bytes.length) : fileLine(file.attachment)}';
     return Container(
       decoration: BoxDecoration(
         color: t.panel,
@@ -691,14 +782,18 @@ class _Pending extends StatelessWidget {
           ],
           Row(
             children: [
-              if (!file.photo) ...[
+              if (file.voice) ...[
                 Container(
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(color: t.tint, borderRadius: BorderRadius.circular(8)),
                   alignment: Alignment.center,
-                  child: TkIcon(file.voice ? 'mic' : 'file', size: 20, color: t.tintText),
+                  child: TkIcon('mic', size: 20, color: t.tintText),
                 ),
+                const SizedBox(width: 10),
+              ] else if (!file.photo) ...[
+                // The card the chat will show: the type's icon and line.
+                FileTypeTile(fileFamily(type: file.type, name: file.name)),
                 const SizedBox(width: 10),
               ],
               Expanded(
@@ -758,79 +853,61 @@ class _PendingPhotoState extends State<_PendingPhoto> {
   }
 }
 
-/// AttachMenu.tsx `.attach-menu`: above the clip, its left edge at the
-/// clip's: Photo, Document, Camera.
-class _AttachMenu extends StatelessWidget {
-  const _AttachMenu({required this.link, required this.onChoose, required this.onClose, this.documents = true});
-  final LayerLink link;
-
-  /// Document is offered (a business's conversation, not Taskiem's).
-  final bool documents;
-  final void Function(String what) onChoose;
-  final VoidCallback onClose;
+/// `.composer-editing`: "Editing message" with the old words, and ✕.
+class EditingStrip extends StatelessWidget {
+  const EditingStrip({super.key, required this.was, this.onCancel});
+  final String was;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    Widget item(String what, String icon, String label) => Semantics(
-      button: true,
-      label: label,
-      onTap: () => onChoose(what),
-      excludeSemantics: true,
-      child: TkPress(
-        onTap: () => onChoose(what),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(6),
-            boxShadow: outsideOnly(const [BoxShadow(color: Color(0x0A0E0F0C), offset: Offset(0, 1), blurRadius: 2)]),
-          ),
-          child: Row(
-            children: [
-              TkIcon(icon, size: 18, color: t.text),
-              const SizedBox(width: 10),
-              Flexible(child: Text(label, style: tkText(size: 13.5, weight: 500, lineHeight: 1.2, color: t.text))),
-            ],
-          ),
-        ),
-      ),
-    );
-    return Stack(
-      children: [
-        // A tap elsewhere closes it.
-        Positioned.fill(
-          child: Backdrop(behavior: HitTestBehavior.translucent, onClose: onClose),
-        ),
-        CompositedTransformFollower(
-          link: link,
-          targetAnchor: Alignment.topLeft,
-          followerAnchor: Alignment.bottomLeft,
-          offset: const Offset(0, -6),
-          child: Align(
-            alignment: Alignment.bottomLeft,
-            child: Semantics(
-              container: true,
-              label: 'Attach',
+    final look = TkLook.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+        decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(16)),
+        child: Row(
+          children: [
+            TkIcon('pencil', size: 18, color: t.muted),
+            const SizedBox(width: 8),
+            Expanded(
               child: Container(
-                width: 170,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: t.panel,
-                  border: Border.all(color: t.border),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: t.shadowMd,
-                ),
+                padding: const EdgeInsets.only(left: 9),
+                decoration: BoxDecoration(border: Border(left: BorderSide(color: look.lime, width: 3))),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [item('photo', 'image', 'Photo'), if (documents) item('document', 'file', 'Document'), item('camera', 'camera', 'Camera')],
+                  children: [
+                    Text('Editing message', style: tkText(size: 13, weight: 600, color: t.text)),
+                    if (was.isNotEmpty) Text(was, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+                  ],
                 ),
               ),
             ),
-          ),
+            const SizedBox(width: 8),
+            TapArea(
+              child: Semantics(
+                button: true,
+                label: 'Cancel the edit',
+                onTap: onCancel,
+                excludeSemantics: true,
+                child: TkPress(
+                  onTap: onCancel,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: look.soft, shape: BoxShape.circle),
+                    child: TkIcon('b-x', size: 16, stroke: 2.2, color: t.text),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -850,7 +927,7 @@ class _Replying extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-        decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(16)),
         child: Row(
         children: [
           Expanded(
@@ -873,7 +950,7 @@ class _Replying extends StatelessWidget {
                   width: 32,
                   height: 32,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: look.ground, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: look.soft, shape: BoxShape.circle),
                   child: TkIcon('b-x', size: 16, stroke: 2.2, color: t.text),
                 ),
               ),
@@ -892,4 +969,45 @@ class _Still extends Listenable {
   void addListener(VoidCallback listener) {}
   @override
   void removeListener(VoidCallback listener) {}
+}
+
+
+/// What folds away in the composer's box while there are words (the
+/// camera, as WhatsApp's): its width closes and it fades, so what is
+/// beside it slides over and the box gets the room. Folded, it can be
+/// neither pressed nor heard. With less motion (the phone's setting), at
+/// once.
+class ComposerFold extends StatelessWidget {
+  const ComposerFold({super.key, required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  /// How long the fold takes.
+  static const duration = Duration(milliseconds: 180);
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: shown ? 1 : 0),
+      duration: still ? Duration.zero : duration,
+      curve: Curves.easeOutCubic,
+      child: child,
+      // Folded all the way: gone, not just hidden.
+      builder: (context, v, child) => !shown && v == 0 ? const SizedBox.shrink() : IgnorePointer(
+        ignoring: !shown,
+        child: ExcludeSemantics(
+          excluding: !shown,
+          // No clip: the button's 48 px touch area (TapArea) reaches past
+          // its 40 px; the fade hides what spills while it folds.
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: v,
+            child: Opacity(opacity: v, child: child),
+          ),
+        ),
+      ),
+    );
+  }
 }

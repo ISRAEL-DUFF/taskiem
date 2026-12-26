@@ -2,6 +2,7 @@
 // people-chatting-5b.md C with the founder's C1, C2, C3): the shapes of
 // GET /v1/me/baskets/{id} and the words the basket's screens say.
 
+import { pickupChoices, type PickupPlace } from "./orderPlaces";
 import type { DeliveryProgress } from "./personchat";
 
 export interface BasketLineOut {
@@ -50,6 +51,8 @@ export interface BasketShop {
   pickup: boolean;
   delivery: boolean;
   zones: { name: string; fee_kobo: number }[];
+  /** Where it may be collected, when the business has two or more. */
+  pickup_places?: PickupPlace[];
   payment: string;
   each_offered: boolean;
 }
@@ -88,6 +91,8 @@ export interface Basket {
   holder_gone: boolean;
   fulfilment?: "pickup" | "delivery";
   zone?: string;
+  /** For pickup, where it is collected (one of shop.pickup_places). */
+  pickup_place_id?: string;
   payment?: "all" | "each";
   shop?: BasketShop;
   people: BasketPerson[];
@@ -187,4 +192,12 @@ export function myLines(b: Pick<Basket, "people">): { item_id: string; name: str
 /** The basket after a live event, if it is this one. */
 export function basketWithLive(cur: Basket | undefined, e: LiveBasket): Basket | undefined {
   return cur && cur.id === e.basket.id ? e.basket : cur;
+}
+
+/** "Pick up from" on a basket: the shops to choose from (only with two or
+ * more, and only for a pickup), and the one chosen while it is still
+ * one of them. */
+export function basketPickup(b: Pick<Basket, "fulfilment" | "pickup_place_id" | "shop">): { choices: PickupPlace[]; chosen?: PickupPlace } {
+  const choices = b.fulfilment === "pickup" ? pickupChoices(b.shop?.pickup_places) : [];
+  return { choices, chosen: choices.find((p) => p.id === b.pickup_place_id) };
 }

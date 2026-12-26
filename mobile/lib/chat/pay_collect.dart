@@ -301,7 +301,7 @@ class _PayListBarState extends State<PayListBar> {
             margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
             padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
             decoration: BoxDecoration(
-              color: look.card,
+              color: t.panel,
               borderRadius: BorderRadius.circular(18),
               boxShadow: const [BoxShadow(color: Color(0x140E1A14), offset: Offset(0, 1), blurRadius: 2)],
             ),

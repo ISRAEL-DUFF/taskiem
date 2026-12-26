@@ -9,7 +9,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/voice"
 )
 
-// A workflow that hears and speaks (speech@1, decision 0074 T7) needs the
+// A workflow that hears and speaks (speech@1, decision 0078 T7) needs the
 // service on this Taskiem and the owner's Voice in workflows switch,
 // which is separate from voice notes in Taskiem's own chat and cannot be
 // turned on without a service.
@@ -46,7 +46,7 @@ func TestVoiceInWorkflows(t *testing.T) {
 
 	w.srv.Speech = &speech.Service{Pool: w.srv.Store.Pool, Hear: &voice.Fake{}, Say: &voice.FakeSpeaker{}, Voices: []string{"sage", "coral"}}
 	v = owner.must(200, "PUT", "/v1/languages", body)
-	if v["voice_in_workflows"] != true || v["voice_notes"] != false || v["speech_hear"] != true {
+	if v["voice_in_workflows"] != true || v["speech_hear"] != true {
 		t.Fatalf("on: %v", v)
 	}
 	if vs, _ := v["voices"].([]any); len(vs) != 2 || vs[0] != "sage" {

@@ -39,13 +39,15 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: home(() => 7)));
     await t.pumpAndSettle();
+    // The bar's tabs (the Chats page also says "Chats" as its heading, fixed above the list).
+    Finder tab(String l) => find.byWidgetPredicate((w) => w is Semantics && w.properties.label == l && w.properties.selected != null);
     for (final l in ['Chats', 'Updates', 'Money', 'Orders']) {
-      expect(find.bySemanticsLabel(l), findsOneWidget, reason: l);
+      expect(tab(l), findsOneWidget, reason: l);
     }
     expect(find.text('7'), findsOneWidget, reason: 'the count on Chats');
     expect(find.text('Bayo Rice Mills', findRichText: true), findsOneWidget, reason: 'the chats open first');
     // The bar sits above the gesture bar; the button to find a business above the bar.
-    final bar = t.getRect(find.bySemanticsLabel('Chats'));
+    final bar = t.getRect(tab('Chats'));
     expect(bar.bottom, lessThanOrEqualTo(844 - 24));
     expect(t.getRect(find.bySemanticsLabel('Find a business to link with')).bottom, lessThan(bar.top));
 
@@ -53,7 +55,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('This is coming to the app soon.'), findsOneWidget);
     expect(find.text('Bayo Rice Mills', findRichText: true), findsNothing);
-    await t.tap(find.bySemanticsLabel('Chats'));
+    await t.tap(tab('Chats'));
     await t.pumpAndSettle();
     expect(find.text('Bayo Rice Mills', findRichText: true), findsOneWidget, reason: 'the chats kept as they were');
   });

@@ -377,7 +377,7 @@ func TestDeliveryTaps(t *testing.T) {
 	}
 	sms := func() int {
 		var n int
-		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM platform_messages WHERE tenant_id = $1 AND dedup_key LIKE 'delivery:%'`, w.env.Tenant).Scan(&n); err != nil {
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM platform_messages WHERE tenant_id = $1 AND (dedup_key LIKE 'delivery:%' OR dedup_key LIKE 'step:%')`, w.env.Tenant).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -386,12 +386,14 @@ func TestDeliveryTaps(t *testing.T) {
 	if o := w.get(ref); o.Status != "on_the_way" || sms() != 1 {
 		t.Fatalf("picked up: %s, %d texts", o.Status, sms())
 	}
+	// At the door, paid: not a step told by message (busy day phase 6:
+	// on its way and delivered are; paying at the door would be).
 	w.must(x, dispatch.Arrived)
-	if o := w.get(ref); o.Status != "arrived" || sms() != 2 {
+	if o := w.get(ref); o.Status != "arrived" || sms() != 1 {
 		t.Fatalf("arrived: %s, %d texts", o.Status, sms())
 	}
 	tap := w.must(x, dispatch.Delivered)
-	if tap.Delivery.Status != "delivered" || w.get(ref).Status != "completed" || sms() != 3 || len(w.delivered) != 1 {
+	if tap.Delivery.Status != "delivered" || w.get(ref).Status != "completed" || sms() != 2 || len(w.delivered) != 1 {
 		t.Fatalf("delivered: %+v %s %d %v", tap.Delivery, w.get(ref).Status, sms(), w.delivered)
 	}
 	if again := w.must(x, dispatch.Delivered); again.Moved || len(w.delivered) != 1 {
@@ -630,5 +632,51 @@ func TestRemittanceUsesItsEntry(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "23514") {
 		t.Errorf("the rider's transfer counted towards an order too: %v", err)
+	}
+}
+
+// A rider who took a delivery and can't after all gives it back before the
+// pickup: released, the business told, and offered on by rotation; once
+// picked up, Can't is refused with what to do.
+func TestRiderGivesBackBeforePickup(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	musa := w.rider("Musa", "+2348031110001", "Lekki")
+	tunde := w.rider("Tunde", "+2348031110002", "Lekki")
+	ref := w.order("Lekki", "none")
+	out, err := w.d.Offer(ctx, w.env.Tenant, ref, dispatch.OfferIn{Ask: true})
+	if err != nil || out.Delivery == nil || out.Delivery.RiderID != musa.ID {
+		t.Fatalf("offered %+v %v", out, err)
+	}
+	first := *out.Delivery
+	w.must(first, dispatch.Accept)
+	tap := w.must(first, dispatch.Cant)
+	if !tap.Moved || tap.Delivery.Status != "released" {
+		t.Fatalf("given back %+v", tap)
+	}
+	if got := w.stages(first.ID); got[len(got)-1] != dispatch.StageCant {
+		t.Errorf("Musa was not told: %v", got)
+	}
+	if w.alerts(dispatch.AlertRiderReleased) != 1 {
+		t.Error("the business was not told")
+	}
+	if w.alerts(dispatch.AlertNoRider) != 0 {
+		t.Error("told twice")
+	}
+	second := w.held(ref)
+	if second.RiderID != tunde.ID || second.Status != "offered" {
+		t.Fatalf("not offered on: %+v", second)
+	}
+	if again := w.must(first, dispatch.Cant); again.Moved {
+		t.Error("a second Can't moved it again")
+	}
+	// Tunde takes it and picks it up: Can't is refused now.
+	w.must(second, dispatch.Accept)
+	w.must(second, dispatch.PickedUp)
+	if _, err := w.press(second, dispatch.Cant); !errors.Is(err, dispatch.ErrMove) || !strings.Contains(err.Error(), "call them") {
+		t.Errorf("Can't after the pickup: %v", err)
+	}
+	if o := w.get(ref); o.Status != "on_the_way" {
+		t.Errorf("order %s", o.Status)
 	}
 }

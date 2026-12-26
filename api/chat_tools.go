@@ -149,6 +149,12 @@ func (s *Server) toolsDirect(ctx context.Context, c *chat) (bool, error) {
 		return false, nil
 	}
 	text := strings.TrimSpace(c.in.Text)
+	// Words of an invoice or a debt about a linked business ("@Ismarty
+	// owes me 100 for a refund") are a request to Taskiem, never a message
+	// sent to that business: the owner's private note must not reach it.
+	if s.saysOtherThanBuying(ctx, c, text) {
+		return false, nil
+	}
 	to, parts, which, err := s.mentionedLinks(ctx, c, text)
 	if err != nil {
 		return true, err

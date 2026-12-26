@@ -414,7 +414,7 @@ function world() {
     if (path.startsWith("/v1/me/chats/c1/files/")) return route.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.4" });
     return route.fallback();
   };
-  return { calls, chat, handle };
+  return { calls, chat, handle, shop };
 }
 
 for (const width of [390, 360])
@@ -495,22 +495,30 @@ for (const width of [390, 360])
     await expect(page.getByTestId("person-head-line")).toHaveText("Open now, closes at 18:00");
     await expect(page.getByTestId("offers-question")).toHaveCount(0);
 
-    // Their shop: few left, sizes and colours, delivery, and the order once.
+    // Their shop, to browse (Shop.tsx): few left, an item's sizes and
+    // colours, the bag; then delivery, and the order once.
     await page.getByTestId("person-tools-button").click();
     await page.getByTestId("person-tool-shop").click();
-    const shop = page.getByTestId("shop-sheet");
-    await expect(shop.getByText("Only 3 left")).toBeVisible();
+    const browse = page.getByTestId("shop");
+    await expect(browse.getByText("Only 3 left", { exact: true })).toBeVisible();
     await check(page, "their shop", width);
     await page.screenshot({ path: `test-results/person-shop-${width}.png` });
-    await shop.getByRole("button", { name: "One more Jollof rice" }).click();
-    await shop.getByRole("button", { name: "One more Jollof rice" }).click();
-    await shop.getByLabel("Size and colour of Ankara shirt").selectOption("i2a");
-    await expect(shop.getByText("Only 2 left")).toBeVisible();
-    await shop.getByRole("button", { name: "One more Ankara shirt (Blue, M)" }).click();
-    await shop.getByTestId("shop-check").click();
-    await shop.getByLabel("Deliver it to me").check();
-    await shop.getByLabel("Where to").selectOption("Ikeja");
-    await shop.getByLabel("Your address").fill("12 Allen Avenue");
+    await browse.getByRole("button", { name: "Add Jollof rice to the bag" }).click();
+    await browse.getByRole("button", { name: "One more Jollof rice" }).click();
+    await browse.getByRole("button", { name: /^Ankara shirt/ }).click();
+    await browse.getByRole("button", { name: "Blue, M · ₦8,000" }).click();
+    await expect(browse.getByText("Only 2 left")).toBeVisible();
+    await check(page, "an item of their shop", width);
+    await page.screenshot({ path: `test-results/person-shop-item-${width}.png` });
+    await browse.getByTestId("shop-add").click();
+    await browse.getByTestId("shop-bag-button").click();
+    await expect(browse.getByRole("heading", { name: "Your bag" })).toBeVisible();
+    await check(page, "your bag", width);
+    await browse.getByTestId("shop-checkout").click();
+    const shop = page.getByTestId("shop-sheet");
+    await shop.getByTestId("shop-way").getByRole("radio", { name: "Delivery" }).check();
+    await shop.getByRole("combobox", { name: /^Delivery area/ }).selectOption("Ikeja");
+    await shop.getByRole("textbox", { name: /^Address/ }).fill("12 Allen Avenue");
     await expect(shop.getByTestId("shop-place")).toHaveText("Place order · ₦14,000");
     await check(page, "checking an order", width);
     await page.screenshot({ path: `test-results/person-order-${width}.png` });
@@ -518,17 +526,19 @@ for (const width of [390, 360])
     await expect(shop.getByTestId("shop-done")).toContainText("MK-9");
     const placed = w.calls.find((c) => c.path.endsWith("/orders") && c.method === "POST");
     expect(placed?.key).toMatch(/^order-/);
-    expect(placed?.body).toEqual({ lines: [{ item_id: "i1", quantity: 2 }, { item_id: "i2a", quantity: 1 }], fulfilment: "delivery", zone: "Ikeja", address: "12 Allen Avenue", note: "" });
+    expect(placed?.body).toEqual({ lines: [{ item_id: "i1", quantity: 2, seen_price_kobo: 250000 }, { item_id: "i2a", quantity: 1, seen_price_kobo: 800000 }], fulfilment: "delivery", zone: "Ikeja", address: "12 Allen Avenue", note: "" });
     await shop.getByTestId("pay-button").click();
     await expect(shop.getByTestId("pay-open")).toHaveAttribute("href", "https://pay.example.test/MK-9");
     await shop.getByRole("button", { name: "Back to the chat" }).click();
     await expect(shop).toHaveCount(0);
+    await expect(browse).toHaveCount(0);
 
-    // A product card's Order opens their shop with it in the basket.
+    // A product card's Order opens their shop at it.
     await page.getByTestId("app-card").filter({ hasText: "Jollof rice" }).getByRole("button", { name: /^Order/ }).click();
-    await expect(page.getByTestId("shop-check")).toContainText("1 item");
+    await expect(page.getByTestId("shop").getByRole("heading", { name: "Jollof rice" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("shop-sheet")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("shop")).toHaveCount(0);
 
     // A booking offer's Book: a free time, then the booking once.
     await page.getByTestId("app-card").filter({ hasText: "Catering tasting" }).getByRole("button", { name: /^Book/ }).click();
@@ -555,8 +565,69 @@ for (const width of [390, 360])
     await page.keyboard.press("Escape");
 
     // A file from the business is its own copy.
-    await expect(page.getByRole("link", { name: /Menu\.pdf/ })).toHaveAttribute("href", "/v1/me/chats/c1/files/m7");
+    // A PDF opens in Taskiem's viewer (chat-previews §1.1), from the person's own copy.
+    await expect(page.getByRole("button", { name: /Menu\.pdf/ })).toBeVisible();
   });
+
+test("a person's shop: a dish's choices picked on its page, each set its own line, sent with the order (PR 307)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const w = world();
+  w.shop.items.push({
+    id: "i3",
+    name: "Party jollof",
+    price_kobo: 450_000,
+    available: true,
+    // @ts-expect-error the world's items have no options of their own
+    options: [
+      { name: "Size", choices: [{ name: "Regular" }, { name: "Large", price_kobo: 100_000 }] },
+      { name: "Extras", any: true, most: 2, choices: [{ name: "Plantain", price_kobo: 30_000 }, { name: "Egg", price_kobo: 20_000 }, { name: "Chicken", price_kobo: 80_000 }] },
+    ],
+  });
+  await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+  await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+  await page.route(/\/v1\/me\/orders(\?|$)/, (r) => r.fulfill(json({ orders: [], next: null, waiting_count: 0 })));
+  await page.route("**/v1/me/addresses", (r) => r.fulfill(json({ addresses: [] })));
+  await page.route("**/v1/me/push/key", (r) => r.fulfill(json({ public_key: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" })));
+  await page.route(/\/v1\/me\/(chats|conversations)(\/|$|\?)/, w.handle);
+  await page.goto("/you");
+  await page.getByTestId("person-chat").click();
+  await expect(page.getByTestId("person-head-line")).toHaveText("Open now, closes at 18:00");
+  await expect(page.getByTestId("app-card")).toHaveCount(6);
+  await page.getByTestId("person-tools-button").click();
+  await page.getByTestId("person-tool-shop").click();
+  const browse = page.getByTestId("shop");
+  await expect(browse.getByRole("button", { name: "Add Party jollof to the bag" })).toHaveCount(0);
+  await browse.getByRole("button", { name: "Choose for Party jollof" }).click();
+  await expect(browse.getByTestId("shop-add")).toHaveText("Add to bag · ₦4,500");
+  await browse.getByRole("button", { name: "Large · +₦1,000" }).click();
+  await browse.getByRole("button", { name: "Plantain · +₦300" }).click();
+  await browse.getByRole("button", { name: "Egg · +₦200" }).click();
+  await expect(browse.getByRole("button", { name: "Chicken · +₦800" })).toBeDisabled();
+  await expect(browse.getByTestId("shop-add")).toHaveText("Add to bag · ₦6,000");
+  await check(page, "a dish's choices", 390);
+  await page.screenshot({ path: "test-results/person-shop-choices-390.png" });
+  await browse.getByTestId("shop-add").click();
+  await browse.getByRole("button", { name: "Regular" }).click();
+  await browse.getByRole("button", { name: "Plantain · +₦300" }).click();
+  await browse.getByRole("button", { name: "Egg · +₦200" }).click();
+  await browse.getByTestId("shop-add").click();
+  await browse.getByTestId("shop-bag-button").first().click();
+  await expect(browse.getByText("Large, Plantain, Egg · ₦6,000 each")).toBeVisible();
+  await expect(browse.getByText("Regular · ₦4,500 each")).toBeVisible();
+  await expect(browse.getByRole("button", { name: "One more Party jollof (Large, Plantain, Egg)" })).toBeVisible();
+  await check(page, "a bag with choices", 390);
+  await browse.getByTestId("shop-checkout").click();
+  const sheet = page.getByTestId("shop-sheet");
+  await sheet.getByTestId("shop-way").getByRole("radio", { name: "Pickup" }).check();
+  await expect(sheet.getByTestId("shop-place")).toHaveText("Place order · ₦10,500");
+  await sheet.getByTestId("shop-place").click();
+  await expect(sheet.getByTestId("shop-done")).toBeVisible();
+  const placed = w.calls.find((c) => c.path.endsWith("/orders") && c.method === "POST");
+  expect((placed?.body as { lines: unknown }).lines).toEqual([
+    { item_id: "i3", quantity: 1, seen_price_kobo: 600_000, options: [[1], [0, 1]] },
+    { item_id: "i3", quantity: 1, seen_price_kobo: 450_000, options: [[0], []] },
+  ]);
+});
 
 test("a link that no longer works, and a business not taking chats, pass axe in both themes", async ({ page }) => {
   for (const width of [390, 360]) {
@@ -585,6 +656,70 @@ test("a link that no longer works, and a business not taking chats, pass axe in 
     await expect(page.getByText("Ikeja · Closed now")).toBeVisible();
     await check(page, "not taking chats", width);
   }
+});
+
+// An order the business sent to confirm (the founder's New order demo;
+// api/order_buttons.go): Confirm and Confirm and pay under that message
+// only, none under any other; Confirm and pay posts its signed button to
+// the chat's orders/confirm and offers the pay page; gone once confirmed.
+test("a person's chat: Confirm and Confirm and pay under an order sent to confirm, in both themes", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 800 });
+  const w = world();
+  const at = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+  let confirmed = false;
+  const asked = {
+    id: "m20",
+    mine: false,
+    kind: "text",
+    body: "Here is your order:\n2 × Chapman  ₦3,000\nDelivery to Shop 14, Bodija market  ₦2,500\nTotal  ₦5,500\n\nReply YES to confirm it, or tell us what to change.",
+    sender_name: "Ngozi",
+    read_at: null,
+    created_at: at(2),
+  };
+  const others = [{ id: "m19", mine: false, kind: "text", body: "We have chapman", sender_name: "Ngozi", read_at: null, created_at: at(3) }];
+  const confirm = { draft_id: "d1", button: "oc1.yes.sig", pay_button: "oc1.pay.sig" };
+  await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+  await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+  await page.route("**/v1/me/push/key", (r) => r.fulfill(json({ public_key: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" })));
+  await page.route(/\/v1\/me\/(chats|conversations)(\/|$|\?)/, w.handle);
+  await page.route("**/v1/me/chats/c1/messages", (r) =>
+    r.request().method() === "GET"
+      ? r.fulfill(json({ messages: [...others, confirmed ? asked : { ...asked, confirm }], more: false }))
+      : r.fallback(),
+  );
+  const pressed: unknown[] = [];
+  await page.route("**/v1/me/chats/c1/orders/confirm", (r) => {
+    pressed.push(r.request().postDataJSON());
+    confirmed = true;
+    return r.fulfill(
+      json({
+        status: "confirmed",
+        reference: "MK-12",
+        url: "https://pay.example.test/MK-12",
+        message: { id: "m21", mine: true, kind: "text", body: "Confirm and pay", read_at: null, created_at: new Date().toISOString() },
+      }),
+    );
+  });
+
+  await page.goto("/you");
+  await page.getByTestId("person-chat").click();
+  const buttons = page.getByTestId("order-confirm");
+  await expect(buttons).toHaveCount(1);
+  await expect(page.getByTestId("person-message").filter({ hasText: "Here is your order" }).getByTestId("order-confirm")).toBeVisible();
+  await expect(buttons.getByRole("button", { name: "Confirm", exact: true })).toBeVisible();
+  await check(page, "an order to confirm", 390);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.evaluate((s) => (s === "dark" ? (document.documentElement.dataset.theme = "dark") : delete document.documentElement.dataset.theme), scheme);
+    await page.waitForTimeout(150);
+    if (scheme === "dark") expect((await axe(page)).map((v) => v.id)).toEqual([]);
+    await page.getByTestId("person-message").filter({ hasText: "Here is your order" }).screenshot({ path: `test-results/order-confirm-${scheme}.png` });
+  }
+  await page.evaluate(() => delete document.documentElement.dataset.theme);
+  await buttons.getByRole("button", { name: "Confirm and pay" }).click();
+  await expect.poll(() => pressed).toEqual([{ button: "oc1.pay.sig", client_id: "confirm:d1:pay" }]);
+  await expect(page.getByRole("link", { name: "Pay now" })).toHaveAttribute("href", "https://pay.example.test/MK-12");
+  await expect(page.getByTestId("order-confirm")).toHaveCount(0);
 });
 
 // Saved things in a person's chat with a business (saved objects S1): Save

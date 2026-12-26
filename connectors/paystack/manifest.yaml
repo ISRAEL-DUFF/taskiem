@@ -251,7 +251,7 @@ actions:
         status:    { type: string }
   refund_transaction:
     title: Refund a payment
-    description: Refunds a customer's payment in full, from the business's Paystack balance. Paystack refuses a second refund of the same payment, so a retry reports the first. The money reaches the customer in about 5 to 10 working days.
+    description: Refunds a customer's payment in full, or, given amount, that much of it, from the business's Paystack balance. Paystack refuses a second full refund of the same payment, so a retry of a full refund reports the first; a part refund refused (another refund of the payment still pending, or nothing left to refund) fails, since no money moved for it. The money reaches the customer in about 5 to 10 working days.
     class: reconcilable_write
     reconcile: refund_status
     compensate: null
@@ -260,6 +260,7 @@ actions:
       required: [reference]
       properties:
         reference:     { type: string, description: The payment's reference }
+        amount:        { type: integer, minimum: 1, description: "A part refund: how much of the payment, in kobo (leave out for all of it)" }
         customer_note: { type: string }
         merchant_note: { type: string }
     output:
@@ -325,6 +326,36 @@ actions:
       type: object
       properties:
         data:      { type: array, items: { type: object }, description: "Paystack transaction objects, as its charge.success webhook carries them" }
+        truncated: { type: boolean }
+    pii:
+      - { field: output.data, category: other }
+  list_settlements:
+    title: List payouts to your bank
+    description: What Paystack paid, or is about to pay, to the business's own bank account between two times (GET /settlement), subaccounts' left out, every page up to 2,000; truncated beyond.
+    class: read
+    input:
+      type: object
+      required: [from]
+      properties:
+        from: { type: string, format: date-time }
+        to:   { type: string, format: date-time }
+    output:
+      type: object
+      properties:
+        data:      { type: array, items: { type: object }, description: Paystack settlement objects }
+        truncated: { type: boolean }
+  list_settlement_transactions:
+    title: List the payments in a payout
+    description: The payments one settlement is made of (GET /settlement/:id/transactions), every page up to 2,000; truncated beyond.
+    class: read
+    input:
+      type: object
+      required: [id]
+      properties: { id: { type: string, description: The settlement's id } }
+    output:
+      type: object
+      properties:
+        data:      { type: array, items: { type: object }, description: Paystack transaction objects }
         truncated: { type: boolean }
     pii:
       - { field: output.data, category: other }
@@ -446,7 +477,7 @@ capabilities:
       amount_kobo: =output.amount
       expires_at: =output.expires_at
     requires: [customer.email]
-    ignores: [customer.name, customer.phone, customer.bvn, customer.nin]
+    ignores: [customer.name, customer.phone, customer.bvn, customer.nin, account_name]
     fixed: { currency: NGN }
     transfer: { on_late: returned, on_wrong_amount: returned, min_minutes: 15, max_minutes: 480, default_minutes: 480 }
     notes: >-
@@ -517,6 +548,36 @@ capabilities:
         ?'occurred_at': has(t.paid_at) && t.paid_at != null ? optional.of(t.paid_at) : optional.none()})
       truncated: =output.?truncated
     unsupported: [account]
+  list_settlements:
+    # Payouts to the business's bank. To confirm on a live account
+    # (docs/spec/reconciliation-plan.md, R1): the words status takes (one
+    # not named here is unknown, never paid), and that effective_amount is
+    # what reaches the bank. A test key has no settlements.
+    action: list_settlements
+    input: { from: "=input.since", to: "=input.?until" }
+    output:
+      settlements: >-
+        =output.data.filter(s, has(s.id) && ((has(s.effective_amount) && s.effective_amount != null) || (has(s.total_amount) && s.total_amount != null)))
+        .map(s, {'settlement_id': string(int(s.id)),
+        'status': !has(s.status) || s.status == null ? 'unknown' : s.status in ['success', 'processed'] ? 'paid'
+        : s.status in ['pending', 'processing'] ? 'pending' : s.status == 'failed' ? 'failed' : 'unknown',
+        'net_kobo': has(s.effective_amount) && s.effective_amount != null ? int(s.effective_amount) : int(s.total_amount),
+        ?'gross_kobo': has(s.total_processed) && s.total_processed != null ? optional.of(int(s.total_processed)) : optional.none(),
+        ?'fee_kobo': has(s.total_fees) && s.total_fees != null ? optional.of(int(s.total_fees)) : optional.none(),
+        ?'currency': has(s.currency) && s.currency != null ? optional.of(s.currency) : optional.none(),
+        ?'settled_at': has(s.settlement_date) && s.settlement_date != null ? optional.of(s.settlement_date) : optional.none()})
+      truncated: =output.?truncated
+  settlement_payments:
+    action: list_settlement_transactions
+    input: { id: "=input.settlement_id" }
+    output:
+      payments: >-
+        =output.data.filter(t, has(t.reference) && t.reference != null && has(t.amount) && t.amount != null)
+        .map(t, {'reference': t.reference, 'amount_kobo': int(t.amount),
+        ?'fee_kobo': has(t.fees) && t.fees != null ? optional.of(int(t.fees)) : optional.none(),
+        ?'currency': has(t.currency) && t.currency != null ? optional.of(t.currency) : optional.none(),
+        ?'occurred_at': has(t.paid_at) && t.paid_at != null ? optional.of(t.paid_at) : optional.none()})
+      truncated: =output.?truncated
 events:
   payout.settled:
     trigger: transfer_event

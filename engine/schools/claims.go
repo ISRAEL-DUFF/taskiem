@@ -45,6 +45,25 @@ type Claim struct {
 	ResolvedAt      *time.Time `json:"resolved_at,omitempty"`
 	ResolvedBy      string     `json:"resolved_by,omitempty"`
 	Reason          string     `json:"resolution_reason,omitempty"`
+	// Explained is, for an open claim, money someone said was not for an
+	// invoice that could be what the family paid (matching.ExplainedNear),
+	// for the bursar to undo and match; empty otherwise.
+	Explained []matching.ExplainedMoney `json:"explained"`
+}
+
+// WithExplained fills in each open claim's Explained.
+func WithExplained(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, list []Claim) error {
+	for i := range list {
+		list[i].Explained = []matching.ExplainedMoney{}
+		if list[i].Status != "open" {
+			continue
+		}
+		var err error
+		if list[i].Explained, err = matching.ExplainedNear(ctx, tx, tenant, list[i].AmountKobo, list[i].PaidOn); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ClaimIn is what a parent says on the family page.
@@ -530,6 +549,13 @@ func (s *Schools) DecidePlan(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 	}
 	if tag.RowsAffected() == 0 {
 		return PlanRequest{}, refused("the plan request was decided already")
+	}
+	// An approved plan may clear the student: a result held for their
+	// fees goes now (R7).
+	if status == "approved" {
+		if err := s.releaseAfter(ctx, tx, tenant, p.StudentID, by); err != nil {
+			return PlanRequest{}, err
+		}
 	}
 	return s.Plan(ctx, tx, tenant, id)
 }

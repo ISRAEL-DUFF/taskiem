@@ -669,7 +669,7 @@ function RowForm({ table, row, onClose, onDone }: { table: Table; row: Row | nul
 }
 
 /** How a workflow reaches the table. */
-/** How long the table keeps its rows (decision 0074 V5): until deleted, so many days, or with the business's conversations. */
+/** How long the table keeps its rows (decision 0078 V5): until deleted, so many days, or with the business's conversations. */
 function KeepRows({ table, edit, onChanged }: { table: Table; edit: boolean; onChanged: () => void }) {
   const act = useAction();
   const mode = table.keep_with_conversations ? "conversations" : table.keep_days ? "days" : "forever";

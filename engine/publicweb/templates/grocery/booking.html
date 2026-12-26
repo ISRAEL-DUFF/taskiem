@@ -1,11 +1,11 @@
-{{template "fhead" .}}{{template "fbody" .}}
+{{template "fhead" .}}{{if .Days}}<script src="{{asset "booking.js"}}" defer></script>{{end}}{{template "fbody" .}}
 <h1>{{.Label}}</h1>
 {{with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
 {{with .Service}}
 <div class="panel service">
-<span class="thumb thumb-icon">{{template "i-clock"}}</span>
+{{if .Small}}<img class="thumb" src="{{.Small}}" alt="" width="56" height="56" decoding="async">{{else}}<span class="thumb thumb-icon">{{template "i-clock"}}</span>{{end}}
 <div class="item-text"><h2 class="service-name">{{.Name}}</h2><p class="item-sub">{{.Length}} · {{.Price}}</p></div>
-{{with $.Others}}<a class="service-change" href="{{.}}">Choose another</a>{{end}}
+{{with $.Others}}<a class="service-change" href="{{.}}">Change services</a>{{end}}
 </div>
 {{with $.Current}}<p class="hint">Booked for {{.}}</p>{{end}}
 {{if $.Days}}<h2>Pick a day</h2>
@@ -41,11 +41,7 @@
 </form>
 {{end}}
 {{else}}
-{{with .Services}}<p>Choose a service.</p>
-<ul class="items">
-{{range .}}<li class="item"><span class="thumb thumb-icon">{{template "i-clock"}}</span><div class="item-text"><h3><a href="{{.Href}}">{{.Name}}</a></h3><p class="item-sub">{{.Length}} · {{.Price}}</p></div></li>
-{{end}}</ul>
-{{else}}<p class="notice" role="status">{{$.NoTimes}}</p>{{end}}
+{{template "svcpick" .}}
 {{end}}
 {{with .Back}}<p><a href="{{.}}">Keep my booking as it is</a></p>{{end}}
 {{template "ffoot" .}}

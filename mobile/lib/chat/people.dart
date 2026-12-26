@@ -13,13 +13,45 @@ import '../api/transport.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/api_image.dart';
 import '../kit/icon.dart';
-import '../kit/mobile.dart' show TkFormGroup, TkFormSheet;
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection;
+import '../kit/kit.dart' show TkAppLook;
+import '../kit/sheet.dart' show TkKitField, TkSheet, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'chats.dart' show ChatAvatar;
 import 'words.dart';
+
+/// How chats are kept, as a row on a chat's info (the review, 22 December
+/// 2026): the short line on the row, the whole words a tap away.
+class ChatsKeptRow extends StatelessWidget {
+  const ChatsKeptRow({super.key, required this.title, required this.words});
+  final String title;
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => TkSection(
+        inset: 56,
+        children: [
+          TkListRow(
+            title: title,
+            sub: 'Sealed on Taskiem’s servers, not end-to-end encrypted',
+            subLines: 2,
+            icon: 'b-lock',
+            onTap: () => showTkSheet<void>(
+              context,
+              (context) => TkAppLook(
+                child: TkSheet(
+                  title: title,
+                  fit: true,
+                  body: Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), child: Text(words, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text))),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+}
 
 /// Where people chats are kept and who reads them (§6.2, §6.3), as a
 /// people chat's info and Privacy say it. Wording for legal review (§17

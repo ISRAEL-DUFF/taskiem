@@ -157,7 +157,7 @@ func (s *Server) waOrderItem(ctx context.Context, c *chat, m []string) error {
 		own[x.ID] = x
 	}
 	line := orderLineIn{SellerItemID: it.ItemID, Quantity: qty}
-	key := "wa-" + uuid.NewString()
+	key := c.draftKey()
 	// A size: the buyer's own size of the same values, added to their
 	// product when it lacks it, as the order sheet does (trade_sizes.go).
 	if it.VariantOf != "" {
@@ -207,7 +207,7 @@ func (s *Server) waOrderItem(ctx context.Context, c *chat, m []string) error {
 			line.suggest = sameNamed(items, it.Name)
 		}
 		var err error
-		x, err = s.draftFromPricesTx(ctx, tx, c.p, p.LinkID, []orderLineIn{line}, own, "", key)
+		x, err = s.draftSaidTx(ctx, tx, c, p.LinkID, []orderLineIn{line}, own, key)
 		return err
 	})
 	var unlinked errUnlinkedItem

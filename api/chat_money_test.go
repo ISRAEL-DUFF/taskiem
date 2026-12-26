@@ -2,8 +2,10 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The chat's Invoices and Money tools (docs/spec/chat-five-more-flows.md,
@@ -140,8 +142,23 @@ func TestLinkChatRefs(t *testing.T) {
 		t.Fatalf("the invoice named: %v", m)
 	}
 	w.srv.WaitBackground()
-	got := buyer.must(200, "GET", "/v1/link-chats/"+bl+"/messages", nil)["messages"].([]any)
-	if m := got[len(got)-1].(map[string]any)["mentions"].([]any)[0].(map[string]any); m["kind"] != "invoice" || m["name"] != num || m["ref"] != nil {
+	// Their copy is written after ours: wait for it, with its mention,
+	// rather than take whatever is last at this instant.
+	var theirCopy map[string]any
+	for range 50 {
+		for _, raw := range buyer.must(200, "GET", "/v1/link-chats/"+bl+"/messages", nil)["messages"].([]any) {
+			if m := raw.(map[string]any); strings.Contains(fmt.Sprint(m["body"]), "is due on Friday") {
+				if named, _ := m["mentions"].([]any); len(named) == 1 {
+					theirCopy = named[0].(map[string]any)
+				}
+			}
+		}
+		if theirCopy != nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if m := theirCopy; m == nil || m["kind"] != "invoice" || m["name"] != num || m["ref"] != nil {
 		t.Fatalf("their copy: %v", m)
 	}
 	// Each side's card of it, read now: ours an invoice with a reminder to

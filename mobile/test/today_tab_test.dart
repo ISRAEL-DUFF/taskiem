@@ -12,10 +12,13 @@ import 'package:taskiem/app/links.dart';
 import 'package:taskiem/chat/approve.dart' show ApproveSheet;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/invoice_match.dart' show InvoiceMatchPage;
+import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/today_tab.dart';
+import 'package:taskiem/screens/sign_in_way.dart' show SignInWayScreen;
 import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
+import 'package:taskiem/voice/voice_list.dart' show VoiceTab;
 
 import 'looks.dart';
 import 'guidelines.dart';
@@ -75,7 +78,7 @@ void main() {
     expect(moneyToday(orders, _now), (kobo: 500000, count: 1));
     expect(ordersToday(orders, _now), (count: 1, waiting: 1));
     expect(runWords('needs_reconciliation'), 'needs checking');
-    expect(scheduleWords('0 9 * * 1-5'), 'Every weekday (Monday to Friday) at 09:00');
+    expect(scheduleWords('0 9 * * 1-5'), 'Every weekday at 09:00');
     expect(scheduleWords('30 10 * * 5'), 'Every Friday at 10:30');
     expect(scheduleWords('0 * * * *'), 'Every hour, on the hour');
     expect(
@@ -117,7 +120,7 @@ void main() {
     ], _now)[11], 500000);
   });
 
-  Future<List<String>> open(WidgetTester t) async {
+  Future<List<String>> open(WidgetTester t, {bool needsWay = false, TkMode mode = TkMode.light, VoidCallback? onWallet, void Function(VoiceTab)? onVoice}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 3000);
     t.view.devicePixelRatio = 1;
@@ -202,6 +205,35 @@ void main() {
                 },
               ],
             }),
+            '/v1/voice/commands' => ok({
+              'commands': [],
+              'to_sort': 4,
+              'to_sort_by': {'unsorted': 2, 'held': 1, 'ready_to_pay': 1},
+              'sales_by_voice_today': 9,
+            }),
+            // A note back on its day, and last week's notes in a line
+            // (voice.md §25.2; the server sends that one on Mondays).
+            '/v1/voice/today' => ok({
+              'back': [
+                {
+                  'id': '66666666-6666-4666-8666-666666666666',
+                  'said_at': '2026-11-10T11:57:00Z',
+                  'state': 'note',
+                  'words': 'Ada said she will pay today',
+                  'line': 'Kept as a note',
+                  'links': [
+                    {'kind': 'customer', 'id': 'key:book:1', 'name': 'Ada Obi'},
+                  ],
+                  'about_on': '2026-11-12',
+                  'seconds': 4,
+                  'has_recording': true,
+                },
+              ],
+              'last_week': {
+                'notes': 6,
+                'about': {'customer': 3, 'product': 2},
+              },
+            }),
             '/v1/onboarding' => ok({
               'items': [
                 {'id': 'chat', 'done': true},
@@ -219,15 +251,45 @@ void main() {
       ),
       now: () => f.at,
     );
+    if (needsWay) {
+      // No way to sign in on a new phone (screens/sign_in_way.dart).
+      final me = jsonDecode(jsonEncode(chats.auth.me!.toJson())) as Map<String, dynamic>;
+      chats.auth.me = Me.fromJson({...me, 'user': {...(me['user'] as Map<String, dynamic>? ?? const {}), 'needs_sign_in_way': true}});
+    }
     await t.pumpWidget(
       TaskiemApp(
-        mode: TkMode.light,
-        home: TodayTab(auth: chats.auth, now: () => _now),
+        mode: mode,
+        home: TodayTab(auth: chats.auth, now: () => _now, onWallet: onWallet, onVoice: onVoice),
       ),
     );
     await settle(t);
     return asked;
   }
+
+  for (final mode in TkMode.values) {
+    testWidgets('no way to sign in on a new phone: Today says so first, and its button opens the page to add one, ${mode.name}', (t) async {
+      await open(t, needsWay: true, mode: mode);
+      expect(find.text('Add a way to sign in on a new phone.'), findsOneWidget);
+      expect(find.text('A code to your number isn’t enough on its own if someone gets your SIM.'), findsOneWidget);
+      await snap(t, 'today-sign-in-way-${mode.name}');
+      await t.tap(find.bySemanticsLabel('Add a way to sign in'));
+      await settle(t);
+      expect(find.byType(SignInWayScreen), findsOneWidget);
+      expect(find.text('Add an email'), findsOneWidget);
+      await snap(t, 'sign-in-way-page-${mode.name}');
+    });
+  }
+
+  testWidgets('the Wallet button brings the Wallet tab to the front', (t) async {
+    var shown = 0;
+    await open(t, onWallet: () => shown++);
+    await t.ensureVisible(find.bySemanticsLabel(RegExp('^Open the wallet')));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel(RegExp('^Open the wallet')));
+    await settle(t);
+    expect(shown, 1);
+    expect(find.byType(TodayTab), findsOneWidget, reason: 'nothing pushed over Today');
+  });
 
   testWidgets('the day: money, orders, what needs you, activity, set-up, workflows', (t) async {
     final opened = <String>[];
@@ -239,6 +301,8 @@ void main() {
     addTearDown(() => openInBrowser = was);
     final asked = await open(t);
     await looks(t, 'today');
+    expect(find.bySemanticsLabel(RegExp('^Open the wallet')), findsOneWidget, reason: 'the wallet one press from Today');
+    expect(find.bySemanticsLabel(RegExp('^Open transactions')), findsOneWidget);
     expect(asked, contains('GET /v1/money/summary?from=2026-11-12&to=2026-11-12'));
     for (final d in ['2026-11-05', '2026-10-29', '2026-10-22', '2026-10-15']) {
       expect(asked, contains('GET /v1/money/summary?from=$d&to=$d'), reason: 'a usual Thursday: the last four');
@@ -247,23 +311,28 @@ void main() {
     expect(find.text('A usual Thursday, last 4 weeks'), findsOneWidget);
     expect(find.textContaining('Good afternoon'), findsOneWidget);
     expect(find.text('₦45,000'), findsNWidgets(2), reason: 'money in today, and its best hour: all of it came in one');
-    expect(find.text('best hour, 9 am'), findsOneWidget);
-    expect(find.text('3 payments'), findsOneWidget, reason: 'on the sales-by-hour tile');
+    expect(find.text('Best hour, 9 am'), findsOneWidget);
+    expect(find.text('3 payments today'), findsOneWidget, reason: 'on the best hour\'s row');
     expect(find.bySemanticsLabel(RegExp('^Orders today: 1, 1 waiting for you')), findsOneWidget);
     expect(find.text('1 waiting for you'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Jobs done this week: 12')), findsOneWidget);
     expect(find.text('1 needs a look'), findsOneWidget);
-    expect(find.text('Pay Bayo Rice Mills ₦156,000'), findsOneWidget);
+    expect(find.text('Pay Bayo Rice Mills'), findsOneWidget);
+    expect(find.text('₦156,000 · asked 11:30'), findsOneWidget, reason: 'the amount on its line, the title whole');
     expect(find.text('3'), findsOneWidget, reason: 'needs you: an approval, a payment to match, an order');
     expect(find.text('Match ₦7,000'), findsOneWidget);
     expect(find.text('Order from Tunde'), findsOneWidget);
-    expect(find.text('Chase overdue invoices failed'), findsOneWidget);
-    expect(find.text('Invite a teammate'), findsOneWidget);
-    expect(find.text('Link WhatsApp or Telegram'), findsNothing, reason: 'done');
-    expect(find.textContaining('Every weekday (Monday to Friday) at 09:00 · ran 2 times in 2 weeks'), findsOneWidget);
+    expect(find.text('1 failed'), findsOneWidget, reason: 'activity as a tile');
+    expect(find.text('Chase overdue invoices'), findsOneWidget);
+    expect(find.text('Next: invite a teammate'), findsOneWidget, reason: 'set-up as one row, its next step');
+    expect(find.textContaining('WhatsApp or Telegram'), findsNothing, reason: 'done');
+    expect(find.text('Morning reminder\nEvery weekday at 09:00'), findsOneWidget);
+    expect(find.text('ran 2 times'), findsOneWidget);
     expect(find.bySemanticsLabel('Back'), findsNothing, reason: 'a tab of its own');
 
-    await t.tap(find.text('Chase overdue invoices failed'));
+    await t.ensureVisible(find.text('Chase overdue invoices'));
+    await t.pump();
+    await t.tap(find.text('Chase overdue invoices'));
     await t.pump();
     expect(opened.last, '/runs/RN1');
     await t.tap(find.bySemanticsLabel('Approve Pay Bayo Rice Mills'));
@@ -276,14 +345,40 @@ void main() {
     expect(find.byType(InvoiceMatchPage), findsOneWidget);
   });
 
-  testWidgets("Today's menu: the topics used most, All topics; a tile's rows in a sheet; a row's answer in a sheet", (t) async {
+  testWidgets('Taskiem\'s questions, in Needs you; the sales by voice, in Today (docs/spec/voice.md §7)', (t) async {
+    final opened = <VoiceTab>[];
+    final asked = await open(t, onVoice: opened.add);
+    expect(asked, contains('GET /v1/voice/commands?tab=to_sort&limit=1'));
+    expect(find.text('Taskiem has 4 questions'), findsOneWidget);
+    expect(find.text('2 to answer · 1 message · 1 to pay'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget, reason: 'needs you: an approval, a payment to match, an order, the questions, a note back on its day');
+    expect(find.text('Sales by voice'), findsOneWidget);
+    // A note back on its day, and last week's notes (voice.md §25.2).
+    expect(asked, contains('GET /v1/voice/today?day=2026-11-12'));
+    expect(find.text('“Ada said she will pay today”'), findsOneWidget);
+    expect(find.text('Your note on Tuesday · Ada Obi'), findsOneWidget);
+    expect(find.text('6 notes last week'), findsOneWidget);
+    expect(find.text('3 about customers · 2 about products'), findsOneWidget);
+    await looks(t, 'today-voice');
+    await t.tap(find.text('Taskiem has 4 questions'));
+    await t.ensureVisible(find.text('Sales by voice'));
+    await t.tap(find.text('Sales by voice'));
+    await t.ensureVisible(find.text('6 notes last week'));
+    await t.tap(find.text('6 notes last week'));
+    expect(opened, [VoiceTab.toSort, VoiceTab.all, VoiceTab.notes]);
+  });
+
+  testWidgets("Today's shortcuts: the four topics used most, More for the rest; a tile's rows in a sheet; a row's answer in a sheet", (t) async {
     final asked = await open(t);
     final menu = find.byKey(const ValueKey('today-menu'));
-    expect(find.text('What would you like to do?'), findsOneWidget);
-    for (final name in ['Sales', 'Stock', 'Who owes you', 'All topics']) {
+    for (final name in ['Sales', 'Stock', 'More']) {
       expect(find.descendant(of: menu, matching: find.text(name)), findsOneWidget, reason: name);
     }
-    expect(find.descendant(of: menu, matching: find.text('Your account')), findsNothing, reason: 'the ninth, behind All topics');
+    expect(find.descendant(of: menu, matching: find.text('Who owes you')), findsNothing, reason: 'behind More: four shortcuts (calm)');
+    await t.ensureVisible(find.descendant(of: menu, matching: find.text('More')));
+    await t.tap(find.descendant(of: menu, matching: find.text('More')));
+    await t.pump();
+    expect(find.descendant(of: menu, matching: find.text('Who owes you')), findsOneWidget, reason: 'More shows the rest');
     await t.ensureVisible(find.descendant(of: menu, matching: find.text('Sales')));
     await t.pump();
     await t.tap(find.descendant(of: menu, matching: find.text('Sales')));

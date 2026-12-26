@@ -62,6 +62,9 @@ func TestProofPhotoGoesToTheRightOrder(t *testing.T) {
 	refA, refB := w.order(t, "none"), w.order(t, "none")
 	a := take(refA, dispatch.Accept, dispatch.PickedUp, dispatch.Arrived, dispatch.Delivered)
 	b := take(refB, dispatch.Accept, dispatch.PickedUp)
+	if rs := ada.must(200, "GET", "/v1/riders", nil)["riders"].([]any); rs[0].(map[string]any)["today"] != float64(2) {
+		t.Fatalf("deliveries today: %v", rs)
+	}
 	w.tick(t)
 	if got := photo(); len(got) != 1 || !strings.Contains(got[0].Text, refA) || len(got[0].Buttons) != 0 {
 		t.Fatalf("the photo's answer: %+v", got)

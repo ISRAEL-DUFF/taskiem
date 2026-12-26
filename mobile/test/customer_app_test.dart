@@ -15,7 +15,9 @@ import 'package:taskiem/chat/attachments.dart';
 import 'package:taskiem/chat/chat_link_page.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/composer.dart';
+import 'package:taskiem/api/api.g.dart' show ReplyCustomerRequestCard;
 import 'package:taskiem/chat/customer.dart';
+import 'package:taskiem/chat/invoices_page.dart' show InvoicePage;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/chat/tools.dart' show toolsFor;
 import 'package:taskiem/kit/kit.dart' show TkButton;
@@ -111,7 +113,7 @@ void main() {
     expect(find.text('Do you deliver to Yaba?'), findsOneWidget);
     expect(find.text('transfer-receipt.pdf'), findsOneWidget);
     expect(find.text('File'), findsNothing, reason: 'the file says what it is');
-    expect(find.text('PRODUCT'), findsOneWidget);
+    expect(find.text('Product'), findsOneWidget);
     expect(find.text('Ankara shirt'), findsOneWidget);
     expect(find.text('₦15,000'), findsOneWidget);
     expect(find.text('Offer'), findsOneWidget);
@@ -350,7 +352,92 @@ void main() {
     expect(sent, hasLength(2));
     expect(sent[1]['client_id'], sent[0]['client_id'], reason: 'it may have arrived: the same id');
     expect(find.text('₦12,500 due'), findsOneWidget);
-    expect(find.text('INVOICE'), findsOneWidget);
+    expect(find.text('Invoice'), findsOneWidget);
+    await drain(t);
+    d.dispose();
+  });
+
+  testWidgets('an invoiced order\'s card: Invoiced as INV-0032 with its state, no Pay; a tap opens the invoice', (t) async {
+    phone(t);
+    final api = business();
+    api.routes['GET /v1/customer-chats/cc1/messages'] = (_) => {
+      'messages': [
+        ...threadMessages,
+        {
+          'id': 'x5',
+          'mine': true,
+          'kind': 'card',
+          'body': 'Order P-H2K9W1',
+          'card': {
+            'type': 'pay',
+            'reference': 'P-H2K9W1',
+            'title': 'Order P-H2K9W1',
+            'status': 'accepted',
+            'total_kobo': 2400000,
+            'due_kobo': 2400000,
+            'url': 'https://pay.taskiem.test/o/P-H2K9W1',
+            'invoice': {'id': 'i32', 'number': 'INV-0032', 'status': 'sent'},
+          },
+          'read_at': null,
+          'created_at': '2026-11-16T09:10:00Z',
+        },
+      ],
+      'more': false,
+    };
+    api.routes['GET /v1/invoices/i32'] = (_) => answer({'error': 'not here'}, 404);
+    final chats = ChatsData(api.auth(permissions: const ['storefront.manage', 'order.handle', 'invoice.read'], personal: false), now: () => at);
+    final d = CustomerData(chats, 'cc1', follow: false);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: CustomerScreen(data: d, pickers: const _Pick())));
+    await settle(t);
+    expect(find.text('Invoiced as INV-0032'), findsOneWidget);
+    expect(find.text('To pay'), findsOneWidget, reason: 'the invoice\'s state');
+    expect(find.text('₦24,000'), findsOneWidget, reason: 'its amount, not "due": paid through the invoice');
+    expect(find.text('Pay'), findsNothing);
+    expect(find.textContaining(' due'), findsNothing);
+    await expectPressable(t);
+    await press(t, find.bySemanticsLabel('Invoiced as INV-0032, To pay'));
+    await t.pumpAndSettle();
+    expect(find.byType(InvoicePage), findsOneWidget);
+    expect(api.sent('GET', '/v1/invoices/i32'), isNotEmpty);
+    await drain(t);
+    d.dispose();
+  });
+
+  testWidgets('away from the newest, a card or a file sent takes the thread back there first', (t) async {
+    phone(t);
+    final api = business();
+    api.routes['POST /v1/customer-chats/cc1/messages'] = (r) => answer({
+      'id': 'r1',
+      'mine': true,
+      'kind': 'card',
+      'body': 'Ankara shirt',
+      'card': {'type': 'product', 'item_id': 'i2', 'title': 'Ankara shirt', 'total_kobo': 1500000},
+      'read_at': null,
+      'created_at': '2026-11-16T10:29:00Z',
+    }, 201);
+    api.routes['POST /v1/customer-chats/cc1/files'] = (r) => answer({
+      'id': 'r2',
+      'mine': true,
+      'kind': 'text',
+      'body': 'Photo',
+      'attachment': {'kind': 'photo', 'name': 'cake.jpg', 'size': 64, 'type': 'image/jpeg'},
+      'read_at': null,
+      'created_at': '2026-11-16T10:30:00Z',
+    }, 201);
+    final d = await openThread(t, api);
+    final reads = api.sent('GET', '/v1/customer-chats/cc1/messages').length;
+    d.detached = true;
+    await t.runAsync(() => d.sendCard(const ReplyCustomerRequestCard(type: 'product', itemId: 'i2')));
+    await settle(t);
+    expect(d.detached, isFalse);
+    expect(api.sent('GET', '/v1/customer-chats/cc1/messages').length, greaterThan(reads), reason: 'the newest page read first');
+    expect(api.sent('POST', '/v1/customer-chats/cc1/messages'), hasLength(1));
+    final again = api.sent('GET', '/v1/customer-chats/cc1/messages').length;
+    d.detached = true;
+    await t.runAsync(() => d.sendFile(PickedFile(bytes: Uint8List(64), name: 'cake.jpg', type: 'image/jpeg')));
+    await settle(t);
+    expect(d.detached, isFalse);
+    expect(api.sent('GET', '/v1/customer-chats/cc1/messages').length, greaterThan(again));
     await drain(t);
     d.dispose();
   });

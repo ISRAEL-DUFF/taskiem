@@ -210,6 +210,15 @@ func TestLinkCredit(t *testing.T) {
 	if line := w.srv.BillsDueLine(ctx, uuid.MustParse(buyerID)); line != "Bills due: 1, ₦10,000, 1 overdue. Send *bills due* to see them." {
 		t.Errorf("bills due: %q", line)
 	}
+	// Due today: overdue from its time, not by the day alone.
+	for at, want := range map[string]string{"NULL": "Bills due: 1, ₦10,000. Send *bills due* to see them.", "'00:00'": "Bills due: 1, ₦10,000, 1 overdue. Send *bills due* to see them."} {
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE bills SET due_on = (now() AT TIME ZONE 'Africa/Lagos')::date, due_time = `+at+` WHERE tenant_id = $1`, buyerID); err != nil {
+			t.Fatal(err)
+		}
+		if line := w.srv.BillsDueLine(ctx, uuid.MustParse(buyerID)); line != want {
+			t.Errorf("due today by %s: %q", at, line)
+		}
+	}
 
 	// A reminder: a notice on the bill, in the buyer's own business.
 	out, err := w.srv.Invoices.NotifyCustomer(ctx, uuid.MustParse(sellerID), x["number"].(string),

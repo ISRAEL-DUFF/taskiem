@@ -12,7 +12,7 @@ import (
 
 // Erasing a customer erases what they said in the runs their messages
 // started (their words are sealed under them), and a customer erased who
-// writes again is answered afresh (decision 0074 P2).
+// writes again is answered afresh (decision 0078 P2).
 func TestCustomerGuardErasure(t *testing.T) {
 	g := newGuardWorld(t, `true`, "")
 	const ada = "2348031234567"

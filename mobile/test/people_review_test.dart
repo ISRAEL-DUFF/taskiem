@@ -31,6 +31,7 @@ import 'package:taskiem/screens/you.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'my_chats_test.dart' as mc;
+import 'looks.dart';
 import 'people_test.dart';
 import 'support.dart' show loadFonts;
 
@@ -311,6 +312,7 @@ void main() {
       await press(t, find.text('Open'));
       await press(t, find.bySemanticsLabel(RegExp('^About Ada Obi')));
       expect(find.byType(PersonInfoScreen), findsOneWidget);
+      await looks(t, 'person-info');
       await press(t, find.text('Block Ada Obi'));
       await press(t, find.text('Block'));
       expect(api.sent('POST', '/v1/me/people/pc1/block'), hasLength(1));
@@ -386,7 +388,7 @@ void main() {
       for (var i = 0; i < 2; i++) {
         await press(t, find.text('Share'));
         await press(t, find.text('Friend 1'));
-        await press(t, find.text('Send'));
+        await press(t, find.bySemanticsLabel('Send').last);
         await t.pump(const Duration(seconds: 5));
       }
       final ids = [for (final r in api.sent('POST', '/v1/me/people/f1/messages')) api.body(r)['client_id']];

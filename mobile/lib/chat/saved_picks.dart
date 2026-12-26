@@ -103,9 +103,27 @@ List<TagSuggestion> savedTags(List<SavedObject> mine, List<SavedObject> business
         fileName: x.kind == 'file' ? (x.details.fileName ?? x.title) : null,
         fileType: x.kind == 'file' ? (x.details.fileType ?? '') : null,
         body: x.kind == 'text' ? (x.details.body ?? '') : null,
+        parts: x.kind == 'smart' && (x.parts ?? const []).isNotEmpty ? x.parts : null,
       ),
   ];
 }
+
+/// A Smarto's part as the picker offers it, opened under the Smarto: its
+/// label and masked hint, Main on the main one; picked, the Smarto's
+/// @name and its label ("@adeyemi opay"), which the server reads as that
+/// part.
+TagSuggestion partTag(TagSuggestion smart, SavedPart p) => TagSuggestion(
+  kind: 'saved',
+  id: p.id,
+  name: p.name,
+  sub: [p.label, p.hint, if (p.main) 'Main'].where((w) => w.isNotEmpty).join(' · '),
+  words: p.title,
+  savedKind: p.kind,
+  savedOwner: smart.savedOwner,
+  savedSensitive: p.kind == 'bank_account',
+  partOf: smart.name,
+  partLabel: p.label,
+);
 
 /// saved.MakeCard's rule (an account's number, a person's phone or email,
 /// a place's phone), for a server that does not say share_sensitive.

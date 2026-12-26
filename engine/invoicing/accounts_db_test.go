@@ -3,6 +3,7 @@ package invoicing_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -112,6 +113,14 @@ func TestAccountsIssuedAndPaid(t *testing.T) {
 	if in["amount_kobo"] != int64(2500000) || in["expires_minutes"] != 60 || in["description"] != "Invoice "+x.Number ||
 		cust["email"] != "invoices+inv0001@forms.test" {
 		t.Errorf("rail was asked %+v", in)
+	}
+	// The number is named after the business alone, never the payer.
+	var business string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, w.env.Tenant).Scan(&business); err != nil {
+		t.Fatal(err)
+	}
+	if want := invoicing.SellerAccountName(business); want == "" || in["account_name"] != want || strings.Contains(fmt.Sprint(in["account_name"]), "ADA") {
+		t.Errorf("the account's name: %v, want %q", in["account_name"], want)
 	}
 
 	// Asking again gives the same open account.

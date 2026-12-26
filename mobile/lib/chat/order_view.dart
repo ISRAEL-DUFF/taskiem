@@ -57,8 +57,10 @@ const deliveryWords = {
   'cancelled': 'Taken back',
 };
 
-/// toolforms.ts orderLine: "Accepted order AD-7Q4K2P from Rivers Foods".
-String orderLine(String step, String reference, String buyer) => '${step == 'accept' ? 'Accepted' : 'Declined'} order $reference from $buyer';
+/// toolforms.ts orderLine, as the server words it (orderStepWords): "You
+/// accepted order AD-7Q4K2P from Rivers Foods", "You declined order AD-7Q4K2P".
+String orderLine(String step, String reference, String buyer) =>
+    step == 'accept' ? 'You accepted order $reference${buyer.isEmpty ? '' : ' from $buyer'}' : 'You declined order $reference';
 
 /// ChatToolForms.tsx deliveryLine: the rider's diary line for a step.
 String deliveryLine(String step, String reference, String business) => switch (step) {
@@ -68,6 +70,18 @@ String deliveryLine(String step, String reference, String business) => switch (s
   'arrived' => 'At the door with $reference',
   _ => 'Delivered $reference for $business',
 };
+
+/// Sends a rider's step on a delivery (POST /v1/trade-orders/{id}/{step}):
+/// Delivered with the door's photo as a form when there is one, as the
+/// Orders sheet and the Deliveries tab both do.
+Future<void> sendDeliveryStep(Auth auth, Map<String, dynamic> order, String step, {PickedFile? photo}) async {
+  final path = '/v1/trade-orders/${Uri.encodeComponent(_str(order['id']))}/$step';
+  if (step == 'delivered' && photo != null) {
+    await auth.transport.upload(path, bytes: photo.bytes, filename: photo.name.isEmpty ? 'door.jpg' : photo.name, type: photo.type, field: 'photo');
+  } else {
+    await auth.transport.send('POST', path, body: const {});
+  }
+}
 
 /// An order from a linked business, or a delivery for one.
 class OrderView extends StatelessWidget {
@@ -184,7 +198,7 @@ class _TradeOrderViewState extends State<_TradeOrderView> {
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 36)),
+                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 30)),
                       ),
                       Text('From ${_str(_o['buyer_name'])}', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
                       if (step != null) ...[
@@ -256,14 +270,8 @@ class _DeliveryViewState extends State<DeliveryView> {
     }
     if (!mounted) return;
     setState(() => (_busy = true, _error = null));
-    final path = '/v1/trade-orders/${Uri.encodeComponent(_str(_o['id']))}/$step';
     try {
-      final photo = _photo;
-      if (step == 'delivered' && photo != null) {
-        await widget.auth.transport.upload(path, bytes: photo.bytes, filename: photo.name.isEmpty ? 'door.jpg' : photo.name, type: photo.type, field: 'photo');
-      } else {
-        await widget.auth.transport.send('POST', path, body: const {});
-      }
+      await sendDeliveryStep(widget.auth, _o, step, photo: _photo);
       widget.onSaved(deliveryLine(step, _ref, _str(_o['buyer_name'])));
     } on Object catch (e) {
       if (mounted) setState(() => (_error = errorWords(e), _busy = false));
@@ -328,9 +336,8 @@ class _DeliveryViewState extends State<DeliveryView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  label.toUpperCase(),
-                  semanticsLabel: label,
-                  style: tkText(size: 11, weight: 700, letterSpacing: 0.6, color: t.muted),
+                  label,
+                  style: tkText(size: 13, weight: 500, color: t.muted),
                 ),
                 Text(where, style: tkText(size: 14.5, weight: 600, lineHeight: 1.35, color: t.text)),
                 if (under != null && under.isNotEmpty) Text(under, style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),
@@ -366,7 +373,7 @@ class _DeliveryViewState extends State<DeliveryView> {
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 36)),
+                        child: Text(naira(_int(_o['total_kobo'])), style: tkFigure(context, size: 30)),
                       ),
                       Text(
                         d['door_payment'] == true ? 'Your fee · they pay at the door' : 'Your fee',

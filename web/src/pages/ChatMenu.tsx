@@ -8,6 +8,7 @@
 // card folds to one line saying what happened (no "Show again": 21
 // November 2026).
 
+import { pageLink } from "../lib/youMoney";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -17,6 +18,8 @@ import { FormFrame } from "./FormFrame";
 import { Icon } from "../icons";
 import type { ToolKey } from "../lib/tools";
 import { PaySheet } from "./PaySheet";
+import { CustomerPick, SomeonePaidSheet } from "./ChatOwing";
+import { shownValue } from "../lib/owing";
 
 export interface ChatField {
   key: string;
@@ -25,6 +28,8 @@ export interface ChatField {
   kind: string;
   choices?: string[];
   optional?: boolean;
+  /** customer: the customer picker fills it (its value the customer's id). */
+  picker?: string;
 }
 
 export interface ChatAction {
@@ -82,7 +87,7 @@ export const MENU_ROWS = 5;
 const ICON: Record<string, string> = {
   sell: "money", stock: "store", products: "box", services: "clock", prices: "tag", orders: "invoices", tables: "tables",
   purchases: "orders", bills: "money", invoices: "invoices", money: "money", rider: "send", storefront: "storefront",
-  bookings: "calendar", customers: "card", tasks: "check", approvals: "approvals", workflows: "workflows", saved: "star",
+  bookings: "calendar", customers: "card", tasks: "check", approvals: "approvals", workflows: "workflows", saved: "star", smarto: "members",
   school: "schools", you: "settings", handover: "clock",
 };
 export const menuIcon = (name: string) => ICON[name] ?? "more";
@@ -223,7 +228,7 @@ export function MenuCard({
     }
     if (a.opens === "page" && a.page) {
       choose(a, true);
-      return navigate(a.page);
+      return navigate(pageLink(a.page));
     }
     // An action that takes values: its form here (M4), filled with what
     // Taskiem took from the message.
@@ -236,7 +241,7 @@ export function MenuCard({
   const sent = (a: ChatAction, values: Record<string, string>) => {
     setForm(undefined);
     choose(a);
-    const shown = (a.fields ?? []).map((f) => values[f.key]?.trim()).filter(Boolean);
+    const shown = (a.fields ?? []).map((f) => shownValue(f, values[f.key]?.trim() ?? "")).filter(Boolean);
     onReply(`form:${a.id}:${JSON.stringify(values)}`, shown.length ? `${a.title}: ${shown.join(", ")}` : a.title);
   };
   // Its form's submit and keys stay its own: drawn inside a composer (the
@@ -404,6 +409,9 @@ export function ActionForm({
   /** A payment confirmed in the Pay sheet. */
   onPaid?: () => void;
 }) {
+  // Someone paid: what it pays shown before it is recorded (ChatOwing.tsx).
+  if (action.id === "owe.paid")
+    return <SomeonePaidSheet name={initial.who ?? ""} amount={initial.amount ?? ""} inChat onClose={onClose} onDone={onPaid} />;
   if (action.confirm === "passkey")
     return <PaySheet title={action.title} actionId={action.id} fields={action.fields ?? []} initial={initial} from="chat" onClose={onClose} onPaid={onPaid} />;
   return <CommandForm action={action} initial={initial} onClose={onClose} onSend={onSend} />;
@@ -445,7 +453,7 @@ function CommandForm({
         }}
         onSaved={() => undefined}
         ready={ready}
-        saveWords={action.title}
+        saveWords={action.id === "owe.add" ? "Save debt" : action.id === "owe.send" ? "Send" : action.title}
       >
         {fields.map((f) => {
           const offered = f.choices ?? choices[f.key] ?? [];
@@ -460,7 +468,10 @@ function CommandForm({
                   ))}
                 </span>
               )}
-              {f.kind !== "choice" && (
+              {f.picker === "customer" && (
+                <CustomerPick value={values[f.key] ?? ""} onChange={(v) => set(f.key, v)} allowNew={action.id === "owe.add"} initial={initial[f.key] ?? ""} />
+              )}
+              {f.kind !== "choice" && f.picker !== "customer" && (
                 <input
                   value={values[f.key] ?? ""}
                   onChange={(e) => set(f.key, e.target.value)}
@@ -520,7 +531,7 @@ export function ActionAnswer({
       testid="action-answer"
       footer={
         <>
-          <button type="button" className="secondary" onClick={() => (onClose(), navigate("/chat?with=taskiem"))}>
+          <button type="button" className="secondary" onClick={() => (onClose(), navigate(pageLink("/chat?with=taskiem")))}>
             Taskiem chat
           </button>
           <button type="button" onClick={onClose}>

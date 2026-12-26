@@ -146,6 +146,20 @@ func TestRefundRefusedAsPendingIsPending(t *testing.T) {
 	}
 }
 
+// A part refund sends its amount; refused (an earlier refund of the
+// payment still pending), it fails: no money moved for it, so it is never
+// taken for one made.
+func TestRefundPart(t *testing.T) {
+	r, err := call(t, "refund_transaction", map[string]any{"reference": ref, "amount": int64(150000)}, "refund_part_created")
+	if err != nil || r.Output.(map[string]any)["status"] != "pending" {
+		t.Errorf("part refund: %v %v", r.Output, err)
+	}
+	_, err = call(t, "refund_transaction", map[string]any{"reference": ref, "amount": float64(150000)}, "refund_part_pending")
+	if effects.Classify(err) != effects.KindFatal || !strings.Contains(err.Error(), "pending refund") {
+		t.Errorf("part refund refused: %v", err)
+	}
+}
+
 func TestVerifyCharge(t *testing.T) {
 	r, err := call(t, "verify_charge", map[string]any{"reference": "T685312322670591"}, "verify_charge")
 	if err != nil || r.Output.(map[string]any)["amount"] != float64(20000) {

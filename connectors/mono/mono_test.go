@@ -451,7 +451,7 @@ func TestTriggerExpressions(t *testing.T) {
 }
 
 // customer_balance and customer_transactions on a customer's own bank
-// account linked through Mono (decision 0074 V9).
+// account linked through Mono (decision 0078 V9).
 func TestCapabilities(t *testing.T) {
 	fixture.Capabilities(t, func(base string) *connector.Connector { return New(Options{BaseURL: base}) })
 }

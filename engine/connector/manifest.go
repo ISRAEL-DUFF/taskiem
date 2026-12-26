@@ -305,6 +305,41 @@ type HostMode struct {
 	// Client is the platform app connections in this mode are linked with
 	// by OAuth, where it is not the connector's (rule 20).
 	Client string `json:"client,omitempty"`
+	// AuthorizeURL is the mode's consent page, where it is not
+	// auth.oauth2.authorize_url (Payrolla's sign-in app is its own host
+	// per deployment). While any mode names one, a mode without one is not
+	// linked by OAuth: see ModeAuthorizeURL.
+	AuthorizeURL string `json:"authorize_url,omitempty"`
+}
+
+// ModeAuthorizeURL is the consent page for connections linked in mode:
+// the mode's own, else auth.oauth2.authorize_url. ok is false for a mode
+// without one while another mode names its own: that provider's sign-in
+// page differs per deployment and this one's is not known here.
+func (m *Manifest) ModeAuthorizeURL(mode string) (string, bool) {
+	perMode := false
+	for _, h := range m.Auth.HostModes {
+		if h.AuthorizeURL != "" {
+			perMode = true
+		}
+		if h.Mode == mode && h.AuthorizeURL != "" {
+			return h.AuthorizeURL, true
+		}
+	}
+	if perMode || m.Auth.OAuth2 == nil {
+		return "", false
+	}
+	return m.Auth.OAuth2.AuthorizeURL, true
+}
+
+// SetModeAuthorizeURL points a mode's consent page at another address (a
+// deployment's own, TASKIEM_PAYROLLA_APP_URL); empty leaves it.
+func (m *Manifest) SetModeAuthorizeURL(mode, u string) {
+	for i := range m.Auth.HostModes {
+		if m.Auth.HostModes[i].Mode == mode && u != "" {
+			m.Auth.HostModes[i].AuthorizeURL = u
+		}
+	}
 }
 
 // ModeKey is where a connection's mode reaches its connector: the vault
@@ -454,17 +489,17 @@ type ActionSpec struct {
 	Compensate  *string       `json:"compensate"`
 	// ResendIfLost says a duplicate of this unsafe write is a duplicate
 	// chat message and nothing worse, so a step may ask for it to be sent
-	// once more when its answer is lost (decision 0074 D11). Never for an
+	// once more when its answer is lost (decision 0078 D11). Never for an
 	// action that moves money or costs per message.
 	ResendIfLost bool `json:"resend_if_lost,omitempty"`
 	// CallTimeout is how long one call to a read action may take, in
 	// seconds, when the worker's usual bound (30 s) is too short: hearing
-	// a five-minute voice note or speaking a long reply (decision 0074).
+	// a five-minute voice note or speaking a long reply (decision 0078).
 	// Reads only: a write's deadline also decides when reconciling may
 	// conclude it was never sent. At most MaxCallTimeout.
 	CallTimeout int `json:"call_timeout,omitempty"`
 	// Turn says the action speaks to (or hears) a customer, for the
-	// conversation's record (decision 0074 V7; rule 24).
+	// conversation's record (decision 0078 V7; rule 24).
 	Turn   *TurnSpec       `json:"turn,omitempty"`
 	Input  json.RawMessage `json:"input"`
 	Output json.RawMessage `json:"output"`

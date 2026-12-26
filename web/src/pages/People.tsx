@@ -45,6 +45,7 @@ import { Copy } from "./Forms";
 import { MoreRows } from "./MoreRows";
 import { AccountFields } from "./PeopleChat";
 import { SavedFill } from "./SavedFill";
+import { Refusal, useYouProof } from "./Wallet";
 import { useSwitch } from "./Switch";
 import { GroupInvites } from "./Groups";
 import { canShareInto, GROUPS_ADD_CHOICES, GROUPS_ADD_HINT, groupPath, membersWords, type Group } from "../lib/groups";
@@ -587,16 +588,34 @@ export function PeoplePrivacyPage() {
   );
 }
 
-/** /you/settings/payout: the bank account share cards ask to be paid into. */
+/** /you/settings/payout: Your bank account (personal-money.md §10.2):
+ * where Withdraw sends money, and what share cards ask to be paid into.
+ * The bank is chosen from the wallet's list (GET /v1/me/wallet/banks) and
+ * the bank names the account; where Taskiem has no banks it is typed, for
+ * share cards only. Changing or removing one the bank named needs the PIN
+ * or a passkey, as the server asks (403 step_up). */
 export function PayoutPage() {
-  const view = useLoad(() => get<{ account: PayoutAccount | null; words: string }>("/v1/me/payout-account"), []);
+  const view = useLoad(() => get<{ account: (PayoutAccount & { bank_code?: string }) | null; checked?: boolean; words: string }>("/v1/me/payout-account"), []);
+  const banks = useLoad(
+    () => get<{ banks: { code: string; name: string }[] }>("/v1/me/wallet/banks").then((r) => r.banks ?? [], () => [] as { code: string; name: string }[]),
+    [],
+  );
   const [acct, setAcct] = useState<PayoutAccount>({ bank: "", account_number: "", account_name: "" });
+  const [code, setCode] = useState("");
   const [fillProblem, setFillProblem] = useState("");
   const act = useAction();
   const sure = useConfirm();
+  const proof = useYouProof();
   useEffect(() => {
-    if (view.data?.account) setAcct(view.data.account);
+    if (view.data?.account) {
+      setAcct(view.data.account);
+      setCode(view.data.account.bank_code ?? "");
+    }
   }, [view.data?.account]);
+  const list = banks.data ?? [];
+  // The bank names the account: chosen from the list, not typed.
+  const byBank = list.length > 0;
+  const saved = view.data?.account;
   return (
     <>
       <p className="crumbs">
@@ -604,22 +623,43 @@ export function PayoutPage() {
           Settings
         </Link>
       </p>
-      <PageHeader title="Your bank account" description="Shown on the 'Your share' cards you send, so friends can pay you back." />
+      <PageHeader title="Your bank account" description="Where Withdraw sends money from your Taskiem wallet, and the account on the 'Your share' cards you send." />
+      {proof.modal}
       <section className="card" aria-label="Your bank account" data-testid="people-payout">
-        {!view.data && !view.error && <Skeleton rows={2} label="Loading…" />}
-        <ErrorBox error={view.error ?? act.error} />
-        {view.data && (
+        {(!view.data || !banks.data) && !view.error && <Skeleton rows={2} label="Loading…" />}
+        <ErrorBox error={view.error} />
+        {saved && (
+          <Items label="Saved">
+            <Row
+              icon="money"
+              title={saved.account_name}
+              sub={
+                <span className="sub">
+                  {saved.bank} · {saved.account_number}
+                  <span className="block" data-testid="payout-checked">
+                    {view.data?.checked ? "Named by the bank: withdrawals can go here." : "Not checked by the bank: for share cards only."}
+                  </span>
+                </span>
+              }
+              testid="payout-saved"
+            />
+          </Items>
+        )}
+        {view.data && banks.data && (
           <form
             className="pc-check"
             onSubmit={(e) => {
               e.preventDefault();
+              const number = acct.account_number.replace(/[\s-]/g, "");
+              const bank = list.find((x) => x.code === code);
+              const body = byBank ? { bank_code: code, bank: bank?.name ?? "", account_number: number, account_name: "" } : { ...acct, account_number: number };
               void act.run(async () => {
-                await put("/v1/me/payout-account", { ...acct, account_number: acct.account_number.replace(/[\s-]/g, "") });
+                await proof.request("Your bank account", (p) => put("/v1/me/payout-account", { ...body, ...p }));
                 view.reload();
               }, "Saved");
             }}
           >
-            <p className="hint">{view.data.words || "Taskiem does not check this account and moves no money."}</p>
+            <p className="hint">{byBank ? "Choose your bank and type your account number: the bank says whose it is. Withdrawals go only to an account in your name." : view.data.words || "Taskiem does not check this account and moves no money."}</p>
             <div className="saved-fill-line">
               <SavedFill
                 kind="bank_account"
@@ -628,6 +668,8 @@ export function PayoutPage() {
                   // The whole account is replaced: its bank, its number
                   // once a passkey showed it, and the bank's name for it.
                   setAcct({ bank: x.details.bank_name ?? "", account_number: number, account_name: x.check.account_name ?? "" });
+                  const named = list.find((b) => b.name.toLowerCase() === (x.details.bank_name ?? "").toLowerCase());
+                  if (named) setCode(named.code);
                   setFillProblem(problem ?? "");
                 }}
               />
@@ -637,23 +679,43 @@ export function PayoutPage() {
                 {fillProblem}
               </p>
             )}
-            <AccountFields value={acct} onChange={setAcct} />
+            {byBank ? (
+              <>
+                <KitField label="Bank">
+                  <select value={code} onChange={(e) => setCode(e.target.value)} data-testid="payout-bank">
+                    <option value="">Choose your bank</option>
+                    {list.map((b) => (
+                      <option key={b.code} value={b.code}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </KitField>
+                <KitField label="Account number" hint="Ten digits">
+                  <input inputMode="numeric" value={acct.account_number} maxLength={13} onChange={(e) => setAcct({ ...acct, account_number: e.target.value })} data-testid="account-number" />
+                </KitField>
+              </>
+            ) : (
+              <AccountFields value={acct} onChange={setAcct} />
+            )}
+            <Refusal error={act.error} />
             <div className="row-actions">
-              <button type="submit" className="primary" disabled={act.busy} data-testid="payout-save">
-                Save
+              <button type="submit" className="primary" disabled={act.busy || (byBank && (!code || acct.account_number.replace(/\D/g, "").length !== 10))} data-testid="payout-save">
+                {byBank ? "Check with the bank and save" : "Save"}
               </button>
-              {view.data.account && (
+              {saved && (
                 <button
                   type="button"
                   className="danger"
                   disabled={act.busy}
                   onClick={() =>
-                    void sure.confirm({ title: "Remove your bank account?", body: "Cards you already sent keep the account they show.", ok: "Remove", danger: true }).then(
+                    void sure.confirm({ title: "Remove your bank account?", body: "Withdrawals need one. Cards you already sent keep the account they show.", ok: "Remove", danger: true }).then(
                       (yes) =>
                         yes &&
                         act.run(async () => {
-                          await del("/v1/me/payout-account");
+                          await proof.request("Remove your bank account", (p) => del("/v1/me/payout-account", p));
                           setAcct({ bank: "", account_number: "", account_name: "" });
+                          setCode("");
                           view.reload();
                         }, "Removed"),
                     )
@@ -678,8 +740,7 @@ export function YouPeopleSettings() {
     { to: "/you/settings/people", title: "Privacy with people", sub: "Who can find you, message you, and see when you were last here.", testid: "you-people-privacy" },
     { to: "/you/people/contacts", title: "Your contacts", sub: "People you added.", testid: "you-people-contacts" },
     { to: "/you/settings/blocked", title: "Blocked people", sub: "People who can't message you.", testid: "you-people-blocked" },
-    { to: "/you/settings/payout", title: "Your bank account", sub: "For 'Your share' cards. Taskiem moves no money.", testid: "you-people-payout" },
-    { to: "/you/people/starred", title: "Starred messages", sub: "Messages you starred in your chats with people and groups.", testid: "you-people-starred" },
+        { to: "/you/people/starred", title: "Starred messages", sub: "Messages you starred in your chats with people and groups.", testid: "you-people-starred" },
     { to: "/you/settings/standing", title: "Your standing", sub: "What Taskiem's moderators decided, and appeals.", testid: "you-people-standing" },
   ];
   return (

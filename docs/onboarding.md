@@ -32,7 +32,9 @@ Signup is off by default. Before turning it on for the public:
 
 ## Signup
 
-The sign-in page offers "Create an account" when signup is on. Someone who already has an account cannot sign up again. They make another business from chat with `new business` ([below](#signing-up-from-chat)); doing it on the web, and switching between businesses there, is planned in [a second business](spec/new-business.md). The form asks for the organisation's name, the person's name, an email and a password. The person is signed in at once and lands on **Get started**.
+The web's way in (`/signup`, `/login`) is the phone: a number and a code sent to it ([taskiem-for-everyone §5.1](spec/taskiem-for-everyone.md)). With signup on, **Sign up your business with email** beside **Sign in with email** opens the email form (`/signup?with=email`, an address to share too; `web/src/pages/EmailSignup.tsx`), and the app's way in has the same link (`mobile/lib/screens/welcome.dart`, opening `sign_up.dart`). It is how a person makes an account while codes cannot reach phones (WhatsApp's `taskiem_otp` template and the SMS sender ID waiting for approval, [messages](messages.md#phone-codes-test-mode-staging-only)), and for any business that would rather use an email. It always makes a business: a personal account (only buying from or chatting with businesses) is made by phone alone ([decision 0068](decisions/0068-taskiem-for-everyone.md)), and the form says so. `GET /v1/signup` says `enabled` (the email form) and `phone_codes` (whether this server can get a code to a phone). A business's chat link (`?chat=`) asks for the phone as ever.
+
+Someone who already has an account cannot sign up again. They make another business from chat with `new business` ([below](#signing-up-from-chat)), or on the web with **Start something**. The form asks for the business's name, the person's name, an email, a password and what the business does (the same choices as Start something). The person is signed in at once and lands on **Get started**.
 
 What signup refuses, all without a third-party service:
 
@@ -74,7 +76,7 @@ Beside the web form, a person can sign up from Taskiem's shared WhatsApp number 
 
 **The holds.** A web signup is held back until its email is confirmed ([below](#confirming-the-email)). A chat-born owner proved their channel instead, which counts for API keys; what sends email for the business (inviting by email, email alert channels) waits for a confirmed email of their own.
 
-**The chat PIN and dormant chats.** Until an email is added, the chat is the account's only credential: a chat-born person sets a six-digit PIN from the chat with `pin`, in the PIN form ([WhatsApp](whatsapp.md#the-chat-pin-and-dormant-chats)). Every chat binding silent for `TASKIEM_BINDING_DORMANT_DAYS` (90) is dormant until it is proven again. A resting number proves nothing (a Telegram sign-up sharing it is not joined to its account), and when the sweep removes a binding, an account made in chat loses the sign-in name derived from that number, so the number's next holder signs up as a new person.
+**The chat PIN and dormant chats.** Until an email is added, the chat is the account's only credential: a chat-born person sets a four-digit PIN from the chat with `pin`, in the PIN form ([WhatsApp](whatsapp.md#the-chat-pin-and-dormant-chats)). Every chat binding silent for `TASKIEM_BINDING_DORMANT_DAYS` (90) is dormant until it is proven again. A resting number proves nothing (a Telegram sign-up sharing it is not joined to its account), and when the sweep removes a binding, an account made in chat loses the sign-in name derived from that number, so the number's next holder signs up as a new person.
 
 ## One person, many doors
 

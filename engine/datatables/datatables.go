@@ -487,7 +487,7 @@ type Table struct {
 	// sweep deletes them; nil keeps them until deleted.
 	KeepDays *int `json:"keep_days,omitempty"`
 	// KeepWithConversations keeps rows as long as the business keeps its
-	// conversations with customers (conversation_days, decision 0074 V5):
+	// conversations with customers (conversation_days, decision 0078 V5):
 	// the conversations table's memory goes with its runs and files.
 	KeepWithConversations bool `json:"keep_with_conversations,omitempty"`
 }

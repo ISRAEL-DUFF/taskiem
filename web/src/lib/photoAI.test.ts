@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aiHinted, aiOffered, aiPhotoSetting, forgetAIPhotoSetting, noLineRead, offerSaid, readPhotoAI, setAIPhotoSetting, shrinkPhoto } from "./photoAI";
+import { aiOn, aiPhotoSetting, forgetAIPhotoSetting, noLineRead, readPhotoAI, setAIPhotoSetting, shrinkPhoto } from "./photoAI";
 import { tidyLines } from "./photoText";
 
 const on = { ai_photo_reading: true, available: true };
@@ -12,23 +12,10 @@ describe("reading a photo with AI", () => {
     forgetAIPhotoSetting();
   });
 
-  it("is offered only where it is on and this Taskiem can do it", () => {
-    expect(aiOffered(on)).toBe(true);
-    expect(aiOffered(off)).toBe(false);
-    expect(aiOffered(none)).toBe(false);
-  });
-
-  it("tells only an owner, where it is off but could be on", () => {
-    expect(aiHinted(off, true)).toBe(true);
-    expect(aiHinted(off, false)).toBe(false);
-    expect(aiHinted(on, true)).toBe(false);
-    expect(aiHinted({ ai_photo_reading: false, available: false }, true)).toBe(false);
-  });
-
-  it("says what the device found without its 'Type it in' (a button there)", () => {
-    expect(offerSaid("No account number in that photo. Type it in.")).toBe("No account number in that photo.");
-    expect(offerSaid("Not one line of that photo could be read.")).toBe("Not one line of that photo could be read.");
-    expect(offerSaid("Type it in.")).toBe("This device could not read that photo.");
+  it("is done only where it is on and this Taskiem can do it", () => {
+    expect(aiOn(on)).toBe(true);
+    expect(aiOn(off)).toBe(false);
+    expect(aiOn(none)).toBe(false);
   });
 
   it("finds no line read when every line has a problem, or there are none", () => {

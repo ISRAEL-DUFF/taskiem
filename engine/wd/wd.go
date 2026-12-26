@@ -290,7 +290,7 @@ func findCycle(steps []any, graph map[string][]string) []string {
 const MinRetention = 24 * time.Hour
 
 // RetentionConversations keeps a run as long as the business keeps its
-// conversations with customers (decision 0074 V5).
+// conversations with customers (decision 0078 V5).
 const RetentionConversations = "conversations"
 
 func checkSettings(d *Definition) []Problem {

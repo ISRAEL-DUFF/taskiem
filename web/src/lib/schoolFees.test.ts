@@ -70,7 +70,7 @@ describe("discounts", () => {
 });
 
 const plan: TermPlan = {
-  term: { id: "t", session_id: "s", session: "2026/2027", name: "First term", starts_on: "", ends_on: "", fees_due_on: "", state: "current", started_at: null, enrolled: 3 },
+  term: { id: "t", session_id: "s", session: "2026/2027", name: "First term", starts_on: "", ends_on: "", fees_due_on: "", state: "current", started_at: null, enrolled: 3, ends_session: null, last_of_session: false },
   enrolled: 3,
   to_invoice: 2,
   total_kobo: 25_000_000,

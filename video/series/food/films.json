@@ -1,0 +1,54 @@
+{
+ "_note": "Phone clock for each film when composing (default 13:00, light); end trims a film (seconds). No film needs a trim after the re-render on the current app (main 5436991b); the earlier 22.2 s trim of food-price-list is gone (the stuck 'Saving...' no longer occurs).",
+ "food-open-your-shop": {
+  "time": "13:00"
+ },
+ "food-be-found": {
+  "time": "13:00"
+ },
+ "food-put-goods-in": {
+  "time": "13:00"
+ },
+ "food-sell-at-counter": {
+  "time": "13:30"
+ },
+ "food-customer-order": {
+  "time": "13:30"
+ },
+ "food-send-invoice": {
+  "time": "13:30"
+ },
+ "food-match-payment": {
+  "time": "13:30"
+ },
+ "food-deliver": {
+  "time": "13:30"
+ },
+ "food-add-staff": {
+  "time": "13:30"
+ },
+ "food-tasks-and-handover": {
+  "time": "14:00"
+ },
+ "food-find-a-supplier": {
+  "time": "21:00"
+ },
+ "food-reorder": {
+  "time": "09:00"
+ },
+ "food-price-list": {
+  "time": "13:00"
+ },
+ "food-a-deal": {
+  "time": "13:00"
+ },
+ "food-know-your-numbers": {
+  "time": "11:00"
+ },
+ "food-approve-a-payment": {
+  "time": "13:00"
+ },
+ "food-app-lock": {
+  "time": "13:00"
+ }
+}

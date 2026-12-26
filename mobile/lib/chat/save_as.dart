@@ -19,11 +19,13 @@ import 'menu.dart' show MenuItem;
 import 'my_chat.dart' show sayFailure;
 import 'pay_chip.dart' show collectFromChatPhoto, mayPayFromMessages, payFromChatPhoto;
 import 'pay_collect.dart' show MessageFrom;
-import 'photo_text.dart' show PhotoAI, noWordsInPhoto, readChatPhoto;
+import 'photo_text.dart' show PhotoAI, readChatPhoto;
 import 'saved_files.dart' show SavedFileSheet, uploadSavedFile;
 import 'saved_accounts.dart';
 import 'saved_kinds.dart' show SavedCustomSheet;
 import 'saved_picks.dart' show SavedPicks;
+import '../school/results_sheets.dart' show uploadChatSheet;
+import '../school/results_words.dart' show ResultsCan, isSheetName;
 
 /// Something was saved: the chats' pickers read their lists again.
 void _saved(BuildContext context, String words) {
@@ -123,19 +125,13 @@ Future<void> saveFromChatFile(BuildContext context, Auth auth, String path, Stri
 /// Save the account on a photo in a chat (reading account details from
 /// photos, I1): the photo read on the phone, its words read by Taskiem
 /// (POST /v1/me/saved/read, `from: "photo"`), and Save as…'s sheet for an
-/// account opened with them. No account in it: said, or, where the
-/// business allows it, "Read it with AI" offered (I3), and its words read
-/// the same way.
+/// account opened with them. No account in it: read by Taskiem's AI (I3),
+/// and its words read the same way.
 Future<void> saveAccountFromChatPhoto(BuildContext context, Auth auth, String path, {bool business = false}) async {
   final photo = await readChatPhoto(context, auth, path);
   if (photo == null || !context.mounted) return;
   if (await _saveFromPhotoWords(context, auth, photo.words, business) || !context.mounted) return;
-  final words = await PhotoAI(auth).offer(
-    context,
-    photo,
-    title: photo.words.isEmpty ? 'This phone read no words in it' : 'This phone found no account number',
-    said: photo.words.isEmpty ? noWordsInPhoto : 'No account number in that photo.',
-  );
+  final words = await PhotoAI(auth).read(context, photo, said: photo.words.isEmpty ? photo.noWords : 'No account number in that photo.');
   if (words == null || !context.mounted) return;
   if (!await _saveFromPhotoWords(context, auth, words, business) && context.mounted) showTkToast(context, 'No account number in that photo.');
 }
@@ -192,5 +188,9 @@ List<MenuItem> saveAsItems(
     if (filePath.isNotEmpty)
       MenuItem('note', both ? 'Save the file as…' : 'Save as…', () => saveFromChatFile(context, auth, filePath, fileName, fileType, business: business)),
     if (photo) ...photoAccountItems(context, auth, filePath, business: business, from: from),
+    // A results sheet (docs/spec/school-results.md, R9): checked and saved
+    // for a class, for the school's results staff and teachers.
+    if (business && filePath.isNotEmpty && isSheetName(fileName) && auth.mayUploadSheets)
+      MenuItem('schools', 'Upload as a results sheet', () => uploadChatSheet(context, auth, filePath, fileName)),
   ];
 }

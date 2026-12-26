@@ -43,7 +43,7 @@ func fakeInvoice(p InvoicePage) Invoices {
 // keys: the form host serves invoices even when forms are not open.
 func TestInvoicePage(t *testing.T) {
 	due := time.Date(2099, 1, 31, 0, 0, 0, 0, time.UTC)
-	p := InvoicePage{Tenant: uuid.New(), Business: "Ada Kitchen", Number: "INV-0007", Status: "part_paid", DueOn: &due, Note: "Thanks",
+	p := InvoicePage{Tenant: uuid.New(), Business: "Ada Kitchen", Number: "INV-0007", Status: "part_paid", DueOn: &due, DueTime: "17:00", Note: "Thanks",
 		Lines: []invoicing.Line{{Description: "Jollof <rice>", Quantity: 3, UnitKobo: 250000}}, TotalKobo: 750000, PaidKobo: 250050}
 	for _, theme := range brand.Themes {
 		s := invoiceServer(fakeInvoice(p), nil)
@@ -54,7 +54,7 @@ func TestInvoicePage(t *testing.T) {
 			t.Fatalf("%s: %d %s", theme, res.Code, body)
 		}
 		for _, want := range []string{"theme-" + theme + ".", "Ada Kitchen", "Invoice INV-0007", "Part-paid", "Jollof &lt;rice&gt;", "3 × ₦2,500", "₦7,500",
-			"₦2,500.50", "₦4,999.50", "Due 31 Jan 2099", "Thanks", "Ask Ada Kitchen how to pay."} {
+			"₦2,500.50", "₦4,999.50", "Due 31 Jan 2099, by 5:00 pm", "Thanks", "Ask Ada Kitchen how to pay."} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: no %q in %s", theme, want, body)
 			}

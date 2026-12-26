@@ -59,15 +59,16 @@ func newConnector(o Options, now func() time.Time) *connector.Connector {
 		m.OverrideBaseURL(o.BaseURL)
 	}
 	return &connector.Connector{Manifest: m, Actions: map[string]connector.Action{
-		"get_balance":             connector.ActionFunc(c.getBalance),
-		"list_banks":              connector.ActionFunc(c.listBanks),
-		"resolve_account":         connector.ActionFunc(c.resolveAccount),
-		"transfer":                connector.ActionFunc(c.transfer),
-		"get_transfer":            connector.ActionFunc(c.getTransfer),
-		"create_reserved_account": connector.ActionFunc(c.createReservedAccount),
-		"get_reserved_account":    connector.ActionFunc(c.getReservedAccount),
-		"init_transaction":        connector.ActionFunc(c.initTransaction),
-		"get_transaction":         connector.ActionFunc(c.getTransaction),
+		"get_balance":                  connector.ActionFunc(c.getBalance),
+		"list_banks":                   connector.ActionFunc(c.listBanks),
+		"resolve_account":              connector.ActionFunc(c.resolveAccount),
+		"transfer":                     connector.ActionFunc(c.transfer),
+		"get_transfer":                 connector.ActionFunc(c.getTransfer),
+		"create_reserved_account":      connector.ActionFunc(c.createReservedAccount),
+		"get_reserved_account":         connector.ActionFunc(c.getReservedAccount),
+		"init_transaction":             connector.ActionFunc(c.initTransaction),
+		"get_transaction":              connector.ActionFunc(c.getTransaction),
+		"list_settlement_transactions": connector.ActionFunc(c.listSettlementTransactions),
 	}}
 }
 
@@ -656,6 +657,62 @@ func (c *client) getTransaction(ctx context.Context, req connector.Request) (con
 		return connector.Response{}, err
 	}
 	return connector.Response{Output: out}, nil
+}
+
+// settlementPages and settlementPageSize bound one settlement's listing.
+const (
+	settlementPages    = 20
+	settlementPageSize = 100
+)
+
+// listSettlementTransactions lists the payments in one settlement
+// (GET /api/v1/transactions/find-by-settlement-reference), every page.
+func (c *client) listSettlementTransactions(ctx context.Context, req connector.Request) (connector.Response, error) {
+	ref := str(req.Input, "settlement_reference")
+	if ref == "" {
+		return connector.Response{}, fmt.Errorf("monnify: list_settlement_transactions needs settlement_reference: %w", effects.ErrFatal)
+	}
+	list := []any{}
+	for page := range settlementPages {
+		var body struct {
+			Content []payment `json:"content"`
+			Last    bool      `json:"last"`
+		}
+		q := url.Values{"reference": {ref}, "page": {fmt.Sprint(page)}, "size": {fmt.Sprint(settlementPageSize)}}
+		if err := c.do(ctx, req, http.MethodGet, "/api/v1/transactions/find-by-settlement-reference?"+q.Encode(), nil, &body); err != nil {
+			return connector.Response{}, err
+		}
+		for _, p := range body.Content {
+			var rd money.Reader
+			out := map[string]any{"payment_reference": p.PaymentReference, "transaction_reference": p.TransactionReference, "product_type": p.Product.Type,
+				"amount_paid": rd.Minor(p.AmountPaid, 2), "currency": p.Currency, "paid_on": rfc3339(p.PaidOn)}
+			if p.SettlementAmount != nil && p.SettlementAmount != "" {
+				out["settlement_amount"] = rd.Floor(p.SettlementAmount, 2)
+			}
+			if rd.Err != nil {
+				return connector.Response{}, unreadable(rd.Err)
+			}
+			list = append(list, out)
+		}
+		if body.Last || len(body.Content) == 0 {
+			return connector.Response{Output: map[string]any{"transactions": list, "truncated": false}}, nil
+		}
+	}
+	return connector.Response{Output: map[string]any{"transactions": list, "truncated": true}}, nil
+}
+
+// lagos is the clock Monnify's times without a zone are in.
+var lagos = time.FixedZone("WAT", 3600)
+
+// rfc3339 is one of Monnify's times ("2026-10-22 09:14:02.0", "22/10/2026
+// 9:14:02 AM") as RFC 3339; empty when it reads as neither.
+func rfc3339(s string) string {
+	for _, f := range []string{"2006-01-02 15:04:05.999", "02/01/2006 3:04:05 PM", "2006-01-02T15:04:05.999", time.RFC3339} {
+		if t, err := time.ParseInLocation(f, s, lagos); err == nil {
+			return t.Format(time.RFC3339)
+		}
+	}
+	return ""
 }
 
 // started reports a checkout already started under ref; its checkout URL is

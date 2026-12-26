@@ -56,6 +56,20 @@
 }
 .tk-pick.first, .tk-pick:hover:not(:disabled), .tk-pick:focus-visible { background: var(--tk-soft); }
 .tk-pick:focus-visible { box-shadow: var(--ring); }
+/* A Smarto: its row with "›" to its parts, each picked by its own name. */
+.tk-pick-row { display: flex; align-items: center; gap: 4px; }
+.tk-pick-row > .tk-pick { flex: 1; min-width: 0; }
+.tk-pick-parts {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px;
+  background: none; border: 0; box-shadow: none; color: var(--muted); padding: 0;
+}
+.tk-pick-parts:hover, .tk-pick-parts:focus-visible { background: var(--tk-soft); color: var(--text); }
+.tk-pick-parts:focus-visible { box-shadow: var(--ring); }
+.tk-pick-parts svg { width: 20px; height: 20px; transition: transform var(--t-picker, 0.15s) ease; }
+.tk-pick-parts[aria-expanded="true"] svg { transform: rotate(90deg); }
+.tk-pick-part-list { margin-left: 26px; padding-left: 8px; border-left: 2px solid var(--border); }
+.tk-pick-part { min-height: 50px; }
+.tk-pick-part .pick-icon { width: 34px; height: 34px; border-radius: 10px; }
 .pick-icon { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 14px; }
 .pick-icon svg { width: 20px; height: 20px; }
 .pick-icon.soft { background: var(--tk-lime-soft); color: var(--brand); }
@@ -165,7 +179,7 @@
 }
 
 /* A run of diary lines folded into one. */
-.tk-diary-more { background: none; border: 0; box-shadow: none; padding: 0 0 0 6px; min-height: 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--tint-text); cursor: pointer; text-decoration: underline; }
+.tk-diary-more { background: none; border: 0; box-shadow: none; padding: 2px 0 0; min-height: 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--tint-text); cursor: pointer; }
 .tk-diary-more:hover:not(:disabled) { background: none; }
 
 /* The same with the theme following the system, when it is dark. */
@@ -482,6 +496,7 @@ img.tk-live-tile { object-fit: cover; }
 .customer-order-row input, .customer-order-row select { flex: 1; min-width: 0; }
 .customer-order-said { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .customer-order-warn { font-size: 13px; color: var(--tk-warn-ink); }
+.customer-order-changed { color: var(--tk-warn-ink); }
 .customer-order-ask { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--tk-warn-bg); color: var(--tk-warn-ink); }
 .customer-order-ask .tk-chatcard-actions button.small { white-space: normal; text-align: left; }
 .customer-order-tools { justify-content: flex-end; }
@@ -596,11 +611,64 @@ button.tk-ref-top:active, .tk-ref-row:active { transform: none; }
 .app-card-steps { display: flex; gap: 4px; margin: 10px 0 0; }
 .app-card-steps span { flex: 1; height: 4px; border-radius: 999px; background: var(--border-strong); }
 .app-card-steps span.done { background: var(--accent); }
+/* An order's card as it is now (busy-day.md phase 6): the kicker and the
+   state's pill, the figure, what is in it, the steps as a bar in parts with
+   their names under them (the one it is at in bold), then where it is, what
+   was taken off, the usual time and the rating. */
+.oc-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 12px 12px 0; min-width: 0; }
+/* The reference is kept whole; a long pill goes under it instead. */
+.oc-kicker { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.oc-pill { flex: none; max-width: 100%; }
+.oc-pill .tk-pill { white-space: normal; line-height: 1.25; }
+.oc-body { display: flex; flex-direction: column; gap: 2px; padding: 6px 12px 12px; min-width: 0; }
+.oc-figure { font-size: 22px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.oc-line { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+.oc-steps { margin-top: 10px; }
+.oc-bar { display: flex; gap: 4px; }
+.oc-bar span { flex: 1; height: 6px; border-radius: 999px; background: var(--border-strong); }
+.oc-bar span.done { background: var(--ok); }
+.oc-names { display: grid; gap: 4px; list-style: none; margin: 6px 0 0; padding: 0; font-size: 11.5px; line-height: 1.3; }
+.oc-names li { min-width: 0; color: var(--muted); overflow-wrap: break-word; }
+/* Names too long for their parts: one line under the bar, a dot between. */
+.oc-names.inline { display: block; font-size: 12px; }
+.oc-names.inline li { display: inline; }
+.oc-names.inline li + li::before { content: "·" / ""; margin: 0 6px; color: var(--muted); font-weight: 400; }
+.oc-names li.done { color: var(--text); }
+.oc-names li.now { font-weight: 700; color: var(--text); }
+.oc-notes { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--text); }
+.oc-notes li { overflow-wrap: anywhere; }
+.oc-where { font-weight: 600; }
+.oc-removed { color: var(--tk-warn-ink); }
+.oc-usual { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.oc-usual svg { flex: none; width: 15px; height: 15px; }
+.oc-rated { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); }
+.oc-stars { display: inline-flex; gap: 2px; }
+.oc-stars svg { width: 15px; height: 15px; color: var(--muted); }
+.oc-stars .on svg, .oc-pick .on svg { color: var(--star); fill: var(--star); }
+/* Rate your order: a row per item and the business, five star buttons each. */
+.oc-rate-list { padding: 0 20px 12px; }
+.oc-rate { display: flex; flex-direction: column; gap: 14px; }
+.oc-rate-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.oc-rate-row { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.oc-rate-name { font-size: 15px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.oc-rate-sub { font-size: 13px; color: var(--muted); }
+.oc-pick { display: flex; gap: 0; margin: 2px 0 0 -10px; }
+.oc-pick button { width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 999px; background: none; box-shadow: none; display: grid; place-items: center; color: var(--muted); cursor: pointer; }
+.oc-pick button svg { width: 28px; height: 28px; }
+.oc-pick button:hover:not(:disabled) { background: var(--panel-2); }
+.oc-pick button:active { transform: none; }
+.oc-rate-hint { margin: 0; font-size: 13px; color: var(--muted); }
+.oc-rate-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.oc-rate-foot .tk-btn { min-height: 44px; padding: 0 20px; }
 .pc-order-delivery { display: flex; flex-direction: column; gap: 2px; }
 .pc-order-delivery .app-card-steps { margin-top: 4px; }
 /* Under a business's message asking for a transfer to an account. */
 .pc-transfer-warn { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--tint-warn); color: var(--tint-warn-text); font-size: 13px; font-weight: 600; line-height: 1.4; }
 .pc-transfer-warn svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+/* Confirm and Confirm and pay under an order sent to confirm (api/order_buttons.go): as WhatsApp's reply buttons. */
+.pc-confirm { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 20px; }
+.pc-confirm .tk-btn { flex: 1 1 auto; min-height: 40px; white-space: nowrap; }
+.pc-confirm .tk-btn:not(.primary) { background: var(--tk-tile); }
 /* The header's line of what the business has proved. */
 .pc-trust { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc-push-line { margin: 0; padding: 4px 12px 6px; font-size: 13px; color: var(--muted); text-align: center; }
@@ -853,3 +921,155 @@ button.tk-ref-top:active, .tk-ref-row:active { transform: none; }
 .search-group .item { width: 100%; text-align: left; }
 .search-more { display: flex; justify-content: center; padding: 8px 0 0; }
 .search-hint { margin: 8px 4px; }
+
+/* The shop (pages/Shop.tsx; docs/spec/mobile-app-look.md, "The shop"): a
+   business's items to browse, over the person's chat. Under the sheets
+   (the checkout, sharing: .tk-veil at 60), over the tab bar. */
+.shop { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+.shop:focus { outline: none; }
+.shop-bag-note { position: fixed; left: 12px; right: 12px; top: calc(70px + env(safe-area-inset-top)); z-index: 57; max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+.shop .chat-head { padding-top: calc(8px + env(safe-area-inset-top)); }
+.shop-head .chat-head-main h2 { font-weight: 700; }
+.shop-head-heart.on svg { color: var(--danger); fill: currentColor; }
+.shop-bag-button { position: relative; }
+.shop-bag-count { position: absolute; top: 0; right: -2px; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: var(--brand); color: #ffffff; font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center; }
+.shop-bag-who { margin-left: auto; padding-right: 8px; }
+.shop-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 96px; width: 100%; max-width: 960px; margin: 0 auto; }
+.shop-search { position: relative; display: block; color: var(--muted); }
+.shop .shop-search input { min-height: 44px; border-radius: 14px; padding: 0 12px 0 40px; font-size: 15px; }
+.shop-search svg { position: absolute; left: 13px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); pointer-events: none; }
+.tk-chips.shop-chips { padding: 12px 0 4px; }
+.shop-closed { margin: 8px 2px 0; }
+.shop-h { margin: 14px 2px 8px; font-size: 16px; font-weight: 700; }
+.shop-strip { list-style: none; margin: 0; padding: 0 0 4px; display: flex; gap: 10px; overflow-x: auto; }
+.shop-strip li { flex: none; width: 64px; }
+.shop-strip.big li { width: 110px; }
+.shop-strip button { display: block; align-items: stretch; width: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; text-align: left; color: var(--text); cursor: pointer; }
+.shop-strip-name { display: block; margin-top: 4px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-photo { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--tint); }
+.shop-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shop-photo.tone-2 { background: color-mix(in srgb, var(--info) 22%, var(--panel)); }
+.shop-photo.tone-3 { background: color-mix(in srgb, var(--warn) 22%, var(--panel)); }
+.shop-photo.tone-4 { background: color-mix(in srgb, var(--ok) 22%, var(--panel)); }
+.shop-photo.tone-5 { background: color-mix(in srgb, var(--danger) 16%, var(--panel)); }
+.shop-letter::before { content: attr(data-letter); font-weight: 700; color: color-mix(in srgb, var(--text) 55%, transparent); font-size: clamp(18px, 9vw, 52px); }
+.shop-grid { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 10px; }
+.shop-card { position: relative; display: flex; flex-direction: column; padding: 6px; border-radius: 18px; background: var(--panel); }
+/* Sold out: the photo faded; the words muted, still readable. */
+.shop-card.sold .shop-photo { opacity: 0.55; }
+.shop-card.sold .shop-card-name, .shop-card.sold .shop-price { color: var(--muted); }
+.shop-card-open { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0; border: 0; background: transparent; box-shadow: none; text-align: left; color: var(--text); cursor: pointer; }
+.shop-card-name { display: block; text-align: left; margin: 8px 6px 0; font-size: 14px; font-weight: 600; line-height: 1.3; height: 2.6em; overflow: hidden; overflow-wrap: anywhere; }
+.shop-mark { position: absolute; left: 14px; top: 14px; pointer-events: none; padding: 3px 8px; border-radius: 999px; background: var(--on-photo); color: var(--on-photo-warn); font-size: 11px; font-weight: 700; }
+.shop-mark.danger { color: var(--on-photo-danger); }
+.shop-heart { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; min-height: 0; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; box-shadow: none; background: color-mix(in srgb, var(--on-photo) 92%, transparent); color: #0e1a14; cursor: pointer; }
+.shop-heart svg, .shop-over svg { width: 17px; height: 17px; }
+.shop-heart.on svg, .shop-heart-big.on svg { color: var(--danger); fill: currentColor; }
+.shop-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 40px; padding: 6px 2px 2px 6px; }
+.shop-price { font-weight: 700; font-size: 15.5px; font-variant-numeric: tabular-nums; }
+.shop-add { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 34px; height: 34px; min-height: 34px; padding: 0 10px; border: 0; border-radius: 17px; box-shadow: none; background: var(--brand); color: #ffffff; font-weight: 700; cursor: pointer; }
+.shop-add svg, .shop-stepper svg { width: 16px; height: 16px; }
+.shop-stepper { display: inline-flex; align-items: center; gap: 6px; padding: 4px; border-radius: 999px; background: var(--tk-soft); }
+.shop-stepper > span { min-width: 22px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.shop-stepper button { width: 30px; height: 30px; min-height: 0; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; box-shadow: none; background: var(--panel); color: var(--text); cursor: pointer; }
+.shop-stepper button:disabled { opacity: 0.4; cursor: not-allowed; }
+.shop-stepper.on { background: var(--brand); color: #ffffff; }
+.shop-stepper.on button { width: 26px; height: 26px; background: rgba(255, 255, 255, 0.16); color: #ffffff; }
+.shop-bag-bar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 56; max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--brand); color: #ffffff; box-shadow: var(--shadow-lg); font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.shop-bag-bar svg { width: 20px; height: 20px; flex: none; }
+.shop-bag-bar strong { font-weight: 700; }
+.shop-item { padding: 0 0 24px; }
+.shop-hero { position: relative; max-width: 560px; margin: 0 auto; }
+.shop-photo.big { border-radius: 0; }
+.shop-photo.big .shop-letter::before { font-size: clamp(64px, 30vw, 180px); }
+.shop-hero-buttons .grow { flex: 1; }
+.shop-hero-buttons { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 10px; align-items: center; }
+.shop-over { width: 40px; height: 40px; min-height: 0; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; box-shadow: none; background: color-mix(in srgb, var(--on-photo) 92%, transparent); color: #0e1a14; cursor: pointer; }
+.shop-hero-buttons .shop-bag-button { width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--on-photo) 92%, transparent); color: #0e1a14; }
+.shop-item-sheet { position: relative; max-width: 560px; margin: -22px auto 0; padding: 18px 16px 0; border-radius: 24px 24px 0 0; background: var(--bg); }
+.shop-eyebrow { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: var(--muted); }
+.shop-item-name { margin: 4px 0 0; font-size: 24px; line-height: 1.2; letter-spacing: -0.4px; }
+.shop-item-price { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 0; }
+.shop-item-price strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.shop-pill.warn { background: var(--tint-warn); color: var(--tint-warn-text); }
+.shop-pill.danger { color: var(--danger); }
+.shop-item-about { margin: 10px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+.tk-chips.shop-sizes { padding: 16px 0 0; flex-wrap: wrap; }
+.tk-chips.shop-sizes button:disabled { opacity: 0.45; text-decoration: line-through; cursor: not-allowed; }
+.shop-item-actions { display: flex; gap: 10px; margin-top: 14px; }
+.shop-card-button { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 14px; box-shadow: none; background: var(--panel); color: var(--text); font-weight: 600; font-size: 14px; text-align: left; cursor: pointer; }
+.shop-card-button svg { width: 19px; height: 19px; flex: none; }
+.shop-body > .shop-card-button { margin-top: 14px; width: 100%; }
+.toast.shop-toast { position: absolute; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 2; width: max-content; max-width: calc(100% - 28px); margin: 0; transform: translateX(-50%); animation: none; }
+/* A business's shop (BusinessShop.tsx): the unit after the price, the
+   quantity prices as rows (the one reached marked), what stops the bag. */
+.shop-unit { font-size: 15px; font-weight: 500; color: var(--muted); }
+.shop-qty-prices { margin-top: 6px; }
+.shop-qty-prices > .hint { margin: 2px 2px 8px; font-size: 13.5px; }
+.shop-qty-rows { list-style: none; margin: 0; padding: 0 14px; border-radius: 16px; background: var(--panel); }
+.shop-qty-rows li { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14.5px; }
+.shop-qty-rows li:last-child { border-bottom: 0; }
+.shop-qty-rows li.on .grow { font-weight: 700; }
+.shop-qty-rows .grow { flex: 1; }
+.shop-qty-rows strong { font-variant-numeric: tabular-nums; }
+.shop-item .tk-order-sizes { display: grid; gap: 6px; }
+.shop-bag-stops { margin: 10px 4px 0; font-size: 13px; color: var(--text); }
+.shop-foot { display: flex; align-items: center; gap: 12px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--panel); }
+.shop-foot .shop-stepper button { width: 34px; height: 34px; }
+.shop-foot .tk-cta { flex: 1; min-height: 50px; font-size: 15px; }
+.shop-foot > .hint { margin: 0; }
+.shop-bag-lines { list-style: none; margin: 0; padding: 0 10px; border-radius: 18px; background: var(--panel); }
+.shop-bag-lines li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.shop-bag-lines li:last-child { border-bottom: 0; }
+.shop-bag-lines .shop-photo { width: 60px; flex: none; border-radius: 12px; }
+.shop-bag-lines .shop-letter::before { font-size: 22px; }
+.shop-bag-lines .grow { display: flex; flex-direction: column; min-width: 0; }
+.shop-bag-lines .hint { font-size: 12.5px; }
+.shop-bag-total { display: flex; align-items: center; margin: 12px 0 0; padding: 14px 16px; border-radius: 18px; background: var(--panel); font-weight: 700; }
+.shop-bag-total .grow { flex: 1; }
+.shop-bag-total strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+/* Lime only on pine: in the dark, pine's places take lime. */
+:root[data-theme="dark"] .shop-add, :root[data-theme="dark"] .shop-stepper.on, :root[data-theme="dark"] .shop-bag-bar, :root[data-theme="dark"] .shop-bag-count { background: var(--brand-dark); color: var(--brand-dark-text); }
+:root[data-theme="dark"] .shop-stepper.on button { background: rgba(14, 26, 20, 0.14); color: var(--brand-dark-text); }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .shop-add, :root[data-theme="system"] .shop-stepper.on, :root[data-theme="system"] .shop-bag-bar, :root[data-theme="system"] .shop-bag-count { background: var(--brand-dark); color: var(--brand-dark-text); }
+  :root[data-theme="system"] .shop-stepper.on button { background: rgba(14, 26, 20, 0.14); color: var(--brand-dark-text); }
+}
+/* You's own Taskiem chat (personal-money.md §7) fills the window, as a person's chat does. */
+.you-chat .chat-pane { flex: 1; min-height: 0; height: 100%; border: 0; border-radius: 0; }
+.you-chat .chat-pane .chat-stream { max-height: none; min-height: 0; }
+
+/* ---------- The approval card (drawn 11 December 2026) ---------- */
+.tk-approval { align-self: flex-start; width: 300px; max-width: 88%; margin: 4px 0; background: var(--panel); border-radius: 4px 12px 12px 12px; box-shadow: 0 1px 1px var(--chat-shadow); padding: 10px 12px 7px; }
+.tk-approval-k { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.tk-approval h4 { margin: 2px 0 0; font-size: 15.5px; line-height: 1.3; }
+.tk-approval-from { font-size: 13px; color: var(--muted); }
+.tk-approval-lines, .tk-approval-rows { margin: 8px 0 0; padding: 6px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 14px; }
+.tk-approval-lines > div { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; font-variant-numeric: tabular-nums; }
+.tk-approval-lines .tot { font-weight: 700; padding-top: 4px; }
+.tk-approval-rows > div { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 2px 0; font-size: 13.5px; }
+.tk-approval-rows dt { color: var(--muted); }
+.tk-approval-rows dd { margin: 0; }
+.tk-approval-facts { display: flex; flex-wrap: wrap; gap: 4px 10px; padding-top: 8px; font-size: 13px; color: var(--muted); }
+.tk-approval-facts:empty { display: none; }
+.tk-approval-facts .warn { color: var(--warn); font-weight: 600; }
+.tk-approval-acts { display: flex; gap: 8px; padding-top: 10px; }
+.tk-approval-acts button { flex: 1; min-height: 40px; border-radius: 999px; border: 0; font: inherit; font-weight: 600; font-size: 14.5px; cursor: pointer; }
+.tk-approval-acts .y { background: var(--primary); color: var(--primary-text); }
+.tk-approval-acts .n { background: var(--panel-2); color: var(--text); }
+.tk-approval-said { display: flex; gap: 6px; align-items: center; padding-top: 8px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.tk-approval-said.ok { color: var(--ok); }
+.tk-approval-said svg { width: 16px; height: 16px; }
+.tk-approval-ft { font-size: 11px; color: var(--muted); text-align: right; padding-top: 4px; }
+/* The rider's number on the customer's order card (phase 7). */
+.oc-rider { display: flex; align-items: center; gap: 6px; }
+.oc-rider svg { flex: none; width: 15px; height: 15px; color: var(--muted); }
+/* Make the order on a pickup with two or more shops: which shop first. */
+.cv-card-shop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 100%; }
+.cv-card-shop label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.cv-card-shop select { min-width: 0; max-width: 100%; }
+/* A shop's button under an order sent to confirm: its name, its address. */
+.pc-confirm-places { flex-wrap: wrap; }
+.pc-confirm-places .tk-btn { flex-direction: column; align-items: flex-start; gap: 0; height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px; border-radius: 14px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.pc-confirm-place-name { font-weight: 600; }
+.pc-confirm-place-line { font-size: 13px; font-weight: 400; }

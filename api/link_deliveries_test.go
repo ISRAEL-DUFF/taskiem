@@ -309,7 +309,13 @@ func TestRiderAvailability(t *testing.T) {
 	} else if until, _ := time.Parse(time.RFC3339, got["until"].(string)); time.Until(until) < 59*time.Minute {
 		t.Fatalf("plain busy ends too soon: %v", got["until"])
 	}
-	if got := musaBiz.must(200, "PUT", "/v1/availability", map[string]any{"state": "busy", "until": "11:59pm"}); got["state"] != "busy" || got["until"] == nil {
+	// Busy till a time later today: 11:59pm, unless that minute has come
+	// (then it has passed and is refused, rightly), when plain Busy stands.
+	till := map[string]any{"state": "busy", "until": "11:59pm"}
+	if lagos, _ := time.LoadLocation("Africa/Lagos"); time.Now().In(lagos).Add(2*time.Minute).Day() != time.Now().In(lagos).Day() {
+		till = map[string]any{"state": "busy"}
+	}
+	if got := musaBiz.must(200, "PUT", "/v1/availability", till); got["state"] != "busy" || got["until"] == nil {
 		t.Fatalf("busy: %v", got)
 	}
 	if p := rider(); p["state"] != "busy" {

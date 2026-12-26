@@ -139,7 +139,7 @@ func service(id string) string {
 
 var serviceNames = map[string]string{"paystack": "Paystack", "googlesheets": "Google Sheets", "gmail": "Gmail", "termii": "Termii", "flutterwave": "Flutterwave", "opay": "OPay",
 	"xenibase": "your tables", "moniepoint": "Moniepoint", "mono": "Mono", "dojah": "Dojah", "slack": "Slack", "telegram": "Telegram", "whatsapp": "WhatsApp",
-	"africastalking": "Africa's Talking", "notify": "Tell me", "storefront": "your storefront"}
+	"africastalking": "Africa's Talking", "notify": "Tell me", "storefront": "your storefront", "desk": "your order desk"}
 
 var rules = []rule{
 	{re: regexp.MustCompile(`connector "?([a-z0-9_@]+)"? is not available`), say: func(m []string, step string) string {

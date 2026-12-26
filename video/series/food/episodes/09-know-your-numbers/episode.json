@@ -1,0 +1,72 @@
+{
+  "number": 9,
+  "slug": "know-your-numbers",
+  "title": "Know your numbers",
+  "headline": "Know your *numbers*",
+  "sub": "Your business in one card, every morning.",
+  "mood": "sparse",
+  "films": [
+    "food-know-your-numbers"
+  ],
+  "recap": {
+    "en": "It is morning. Ada opens Taskiem.",
+    "pcm": "Na morning. Ada open Taskiem."
+  },
+  "bridge": {
+    "en": "The day is moving, and so is the money. How does Ada keep it safe?",
+    "pcm": "The day dey move, money dey move too. How Ada go keep am safe?"
+  },
+  "next": {
+    "number": 10,
+    "title": "Keep it safe",
+    "headline": "Keep it *safe*"
+  },
+  "flow": [
+    {
+      "id": "E9-C1",
+      "who": "Ada Obi",
+      "purpose": "the morning card",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Sips a cup of tea in her kitchen before the pots start, reads her phone, and her brows lift as the numbers appear",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium close-up, warm morning light"
+    },
+    {
+      "id": "E9-C2",
+      "who": "Ada Obi",
+      "purpose": "she is pleased",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Looks up from her phone with a quiet proud smile and nods once",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "close-up, eye-level"
+    }
+  ],
+  "narration": {
+    "food-know-your-numbers": {
+      "en": [
+        "Every morning, the briefing is waiting for Ada.",
+        "Yesterday's sales, the week's bars, and what is owed.",
+        "Tiles show what is low and today's deliveries.",
+        "For the money itself, she taps Wallet.",
+        "She taps the Money button.",
+        "Today's money in and out, against a usual day.",
+        "She scrolls to the hours, fees and latest payments.",
+        "She taps This week.",
+        "The week's money in, money out and net."
+      ],
+      "pcm": [
+        "Every morning, the briefing dey wait for Ada.",
+        "Yesterday sales, week bars, and wetin dem owe.",
+        "Tiles show wetin low and today deliveries.",
+        "For the money itself, she tap Wallet.",
+        "She tap the Money button.",
+        "Today money in and out, against usual day.",
+        "She scroll to the hours, fees and latest payments.",
+        "She tap This week.",
+        "The week money in, money out and net."
+      ]
+    }
+  }
+}

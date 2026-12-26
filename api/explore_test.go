@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -349,5 +350,107 @@ func TestExploreDelivery(t *testing.T) {
 	musa.must(200, "POST", "/v1/links/"+l["id"].(string)+"/accept", nil)
 	if got := names(ada.must(200, "GET", "/v1/explore", nil)["delivery"]); strings.Join(got, ",") != "Tunde Express" {
 		t.Errorf("after linking: %v", got)
+	}
+}
+
+// TestExploreWhere (migration 01491): Find a business looks in the area
+// asked for (area=, any case) or anywhere (anywhere=true) in place of our
+// own; with neither, our own as before. GET /v1/explore/areas lists the
+// areas to look in, the busiest first, without a suspended page.
+func TestExploreWhere(t *testing.T) {
+	ctx := context.Background()
+	w := newWAWorld(t)
+	w.srv.LoginBurst = 1000
+	w.srv.SignupPerAddress = -1
+	ada := w.tenant(t, "Ada's Kitchen", "ada@kitchen.test")
+	ada.must(200, "PUT", "/v1/business-profile", map[string]any{"name": "", "tagline": "", "area": "Yaba", "about": ""})
+	shop := func(name, area string, more map[string]any) *client {
+		c := w.tenant(t, name, strings.ToLower(strings.ReplaceAll(name, " ", ""))+"@where.test")
+		c.must(200, "PUT", "/v1/link-settings", map[string]any{"findable": true})
+		body := map[string]any{"name": name, "area": area}
+		for k, v := range more {
+			body[k] = v
+		}
+		c.must(200, "PUT", "/v1/business-profile", body)
+		return c
+	}
+	shop("Yaba Foods", "Yaba", nil)
+	shop("Bayo Rice Mills", "Ikorodu", nil)
+	shop("Ikorodu Fish", "ikorodu", nil)
+	shop("Lekki Blocks", "Lekki", nil)
+	shop("Swift Riders", "Ikeja", map[string]any{"delivers": true, "vehicle": "bike", "delivery_areas": []string{"Ikorodu"}})
+	shop("Mainland Dispatch", "Ebute Metta", map[string]any{"delivers": true, "vehicle": "van"})
+	gone := shop("Closed Ikorodu Market", "Ikorodu", nil)
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO storefronts (id, tenant_id, slug, status, suspended_at, status_before_suspension, created_by) VALUES ($1, $2, 'closed-ikorodu', 'suspended', now(), 'published', 'test')`, uuid.New(), tenantOf(t, gone)); err != nil {
+		t.Fatal(err)
+	}
+
+	names := func(cards any) string {
+		var out []string
+		for _, c := range cards.([]any) {
+			out = append(out, c.(map[string]any)["name"].(string))
+		}
+		return strings.Join(out, ",")
+	}
+	// Neither: our own area, as before.
+	page := ada.must(200, "GET", "/v1/explore", nil)
+	if names(page["near"]) != "Yaba Foods" || page["area"] != "Yaba" || page["own_area"] != "Yaba" || page["anywhere"] != nil {
+		t.Fatalf("our own area: %v %v %v %v", names(page["near"]), page["area"], page["own_area"], page["anywhere"])
+	}
+	if got := names(page["delivery"]); got != "Mainland Dispatch,Swift Riders" {
+		t.Errorf("delivery in our own area: %v", got)
+	}
+	// An area asked for, in any case: its businesses (the suspended page
+	// keeps Near's rules, as our own area's does), the riders covering it
+	// first; our own area still said.
+	page = ada.must(200, "GET", "/v1/explore?area=IKORODU", nil)
+	if got := names(page["near"]); got != "Bayo Rice Mills,Closed Ikorodu Market,Ikorodu Fish" || page["area"] != "IKORODU" || page["own_area"] != "Yaba" {
+		t.Fatalf("Ikorodu: %v %v %v", got, page["area"], page["own_area"])
+	}
+	if got := names(page["delivery"]); got != "Swift Riders,Mainland Dispatch" {
+		t.Errorf("delivery covering Ikorodu first: %v", got)
+	}
+	if len(page["across"].([]any)) != 0 {
+		t.Errorf("Across stands in for our own area only: %v", names(page["across"]))
+	}
+	// Paged by itself, in the area asked for.
+	if got := names(ada.must(200, "GET", "/v1/explore?section=near&area=Ikorodu&offset=2", nil)["near"]); got != "Ikorodu Fish" {
+		t.Errorf("Ikorodu's second page: %v", got)
+	}
+	// An area with none: an empty Near you, nothing in its place.
+	page = ada.must(200, "GET", "/v1/explore?area=Epe", nil)
+	if len(page["near"].([]any)) != 0 || len(page["across"].([]any)) != 0 || page["area"] != "Epe" {
+		t.Errorf("Epe: %v %v", names(page["near"]), names(page["across"]))
+	}
+	// Anywhere: every findable business, by name; no area said.
+	page = ada.must(200, "GET", "/v1/explore?anywhere=true", nil)
+	if got := names(page["near"]); got != "Bayo Rice Mills,Closed Ikorodu Market,Ikorodu Fish,Lekki Blocks,Mainland Dispatch,Swift Riders,Yaba Foods" ||
+		page["anywhere"] != true || page["area"] != nil {
+		t.Fatalf("anywhere: %v %v %v", got, page["anywhere"], page["area"])
+	}
+	if got := names(ada.must(200, "GET", "/v1/explore?section=near&anywhere=true&offset=6", nil)["near"]); got != "Yaba Foods" {
+		t.Errorf("anywhere's second page: %v", got)
+	}
+	// A search puts the area asked for first, else in its own order.
+	shop("Lekki Rice", "Lekki", nil)
+	if got := names(ada.must(200, "GET", "/v1/explore?q=rice", nil)["results"]); got != "Bayo Rice Mills,Lekki Rice" {
+		t.Errorf("a search: %v", got)
+	}
+	if got := names(ada.must(200, "GET", "/v1/explore?q=rice&area=lekki", nil)["results"]); got != "Lekki Rice,Bayo Rice Mills" {
+		t.Errorf("a search in Lekki: %v", got)
+	}
+	ada.must(400, "GET", "/v1/explore?area="+strings.Repeat("x", 81), nil)
+
+	// The areas: busiest first, each as its businesses write it, counted
+	// once in any case; never the suspended page, ourselves, or one we
+	// are linked with.
+	areas := ada.must(200, "GET", "/v1/explore/areas", nil)["areas"].([]any)
+	var got []string
+	for _, a := range areas {
+		m := a.(map[string]any)
+		got = append(got, m["area"].(string)+"="+strconv.Itoa(int(m["n"].(float64))))
+	}
+	if strings.Join(got, ",") != "Ikorodu=2,Lekki=2,Ebute Metta=1,Ikeja=1,Yaba=1" {
+		t.Fatalf("areas: %v", got)
 	}
 }

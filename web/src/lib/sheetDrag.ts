@@ -21,6 +21,8 @@ export function useSheetDrag(
   onClose: () => void,
   full = false,
   setFull?: (full: boolean) => void,
+  /** False while something inside holds it open: it springs back. */
+  canClose: () => boolean = () => true,
 ) {
   const start = useRef<{ y: number; t: number } | null>(null);
   const move = useCallback(
@@ -49,12 +51,12 @@ export function useSheetDrag(
       } else if (setFull && full && dy > RESIZE_PX && !throwsClosed(dy, performance.now() - s.t, el.offsetHeight * 1.6)) {
         el.style.transform = "";
         setFull(false);
-      } else if (throwsClosed(dy, performance.now() - s.t, el.offsetHeight)) {
+      } else if (canClose() && throwsClosed(dy, performance.now() - s.t, el.offsetHeight)) {
         el.style.transform = "translateY(100%)";
         window.setTimeout(onClose, 200);
       } else el.style.transform = "";
     },
-    [sheet, onClose, full, setFull],
+    [sheet, onClose, full, setFull, canClose],
   );
   return {
     onPointerDown: (e: PointerEvent) => {

@@ -110,7 +110,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Accept'));
     await settle(t);
     expect(r.sent.single, 'POST /v1/trade-orders/o1/accept {}');
-    expect(r.lines.single, 'Accepted order AD-7Q4K2P from Rivers Foods');
+    expect(r.lines.single, 'You accepted order AD-7Q4K2P from Rivers Foods');
   });
 
   testWidgets('an order declined after yes; kept on Keep it', (t) async {
@@ -125,7 +125,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Decline').last);
     await settle(t);
     expect(r.sent.single, 'POST /v1/trade-orders/o1/decline {}');
-    expect(r.lines.single, 'Declined order AD-7Q4K2P from Rivers Foods');
+    expect(r.lines.single, 'You declined order AD-7Q4K2P');
   });
 
   testWidgets('an accepted order has no buttons', (t) async {
@@ -194,7 +194,7 @@ void main() {
 
   testWidgets('an order at the door: its word and step', (t) async {
     await open(t, {...order, 'status': 'arrived'});
-    expect(find.text('AT THE DOOR'), findsOneWidget);
+    expect(find.text('At the door'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('On the way, done; Delivered, not yet')), findsOneWidget);
   });
 

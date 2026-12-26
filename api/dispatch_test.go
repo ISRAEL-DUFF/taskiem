@@ -40,6 +40,14 @@ type dispatchWorld struct {
 	key    []byte
 	proofs [][]byte
 	n      int
+	// source is the source word of the orders submit sends, when set.
+	source string
+	// code and off are a discount code an order uses and what it takes off.
+	code string
+	off  int64
+	// phone is the buyer's number of the orders submit sends, when set
+	// (a new one each time otherwise).
+	phone string
 }
 
 func newDispatchWorld(t *testing.T, owner string) (*dispatchWorld, *client) {
@@ -105,9 +113,18 @@ func (w *dispatchWorld) submit(t *testing.T, payment string) string {
 	w.n++
 	ref := storefront.NewReference("ada-stores")
 	key, hash := storefront.NewStatusKey()
-	sub := storefront.Submission{Kind: "order", Customer: storefront.Customer{Name: "Bola Ade", Phone: fmt.Sprintf("+2348039%06d", time.Now().UnixNano()%1000000), Address: "12 Admiralty Way"},
+	phone := w.phone
+	if phone == "" {
+		phone = fmt.Sprintf("+2348039%06d", time.Now().UnixNano()%1000000)
+	}
+	sub := storefront.Submission{Kind: "order", Customer: storefront.Customer{Name: "Bola Ade", Phone: phone, Address: "12 Admiralty Way"},
 		Basket: []storefront.Line{{ID: "1", Name: "Jollof rice", Quantity: 2, PriceKobo: 250000, LineKobo: 500000}}, TotalKobo: 650000, Zone: "Lekki", DeliveryKobo: 150000,
-		Fulfilment: "delivery", Payment: payment, Channel: "direct", Submitted: time.Now(), StatusKey: key}
+		Fulfilment: "delivery", Payment: payment, Channel: "direct", Source: w.source, Submitted: time.Now(), StatusKey: key}
+	// A discount code the page took (desk tests).
+	if w.code != "" {
+		sub.DiscountCode, sub.DiscountKobo = w.code, w.off
+		sub.TotalKobo -= w.off
+	}
 	ct, err := storefront.SealSubmission(w.key, w.sf.ID, ref, sub)
 	if err != nil {
 		t.Fatal(err)
@@ -122,6 +139,51 @@ func (w *dispatchWorld) submit(t *testing.T, payment string) string {
 		t.Fatal(err)
 	}
 	return ref
+}
+
+// TestRiderForAnAppOrder: an order a person made from their own Taskiem
+// (kind app), accepted and then paid, needs a rider, may be given to one,
+// and is completed by the rider's Delivered, as one from the page is.
+func TestRiderForAnAppOrder(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	ctx := context.Background()
+	bayo := ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Bayo", "phone": "08031234567", "zones": []string{"Lekki"}})
+	id, _ := bayo["id"].(string)
+	if id == "" {
+		id = bayo["rider"].(map[string]any)["id"].(string)
+	}
+	ref := w.order(t, "after_accept")
+	// Stored as the inbox stores one made in the app; its payment link sent.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET kind = 'app', status = 'awaiting_payment' WHERE reference = $1`, ref); err != nil {
+		t.Fatal(err)
+	}
+	path := "/v1/storefront/orders/" + ref
+	if got := ada.must(200, "GET", path+"/deliveries", nil); got["not_ready"] == "" {
+		t.Fatalf("not paid yet: %v", got)
+	}
+	var c storefront.Counted
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) (err error) {
+		c, err = w.orders.CountPayment(ctx, tx, w.biz, ref, storefront.PaymentIn{AmountKobo: 650000, How: "exact", By: "check"})
+		return err
+	}); err != nil || !c.Became {
+		t.Fatalf("paid: %+v %v", c, err)
+	}
+	o := ada.must(200, "GET", path, nil)["order"].(map[string]any)
+	if o["kind"] != "app" || o["status"] != "paid" || o["fulfilment"] != "delivery" {
+		t.Fatalf("the order: %v", o)
+	}
+	if got := ada.must(200, "GET", "/v1/orders/today", nil); got["need_rider"] != float64(1) {
+		t.Fatalf("needs a rider: %v", got)
+	}
+	if got := ada.must(200, "GET", path+"/deliveries", nil); got["not_ready"] != "" {
+		t.Fatalf("ready for a rider: %v", got)
+	}
+	if got := ada.must(200, "POST", path+"/offer", map[string]any{"rider_id": id}); got["status"] != "offered" || got["rider"] != "Bayo" {
+		t.Fatalf("offered: %v", got)
+	}
+	if got := ada.must(200, "GET", "/v1/orders/today", nil); got["need_rider"] != float64(0) {
+		t.Fatalf("offered, it needs none: %v", got)
+	}
 }
 
 // TestDispatchInChat (dispatch D2, D3): an order offered to a rider in
@@ -238,6 +300,31 @@ func TestDispatchInChat(t *testing.T) {
 	}
 	if got := w.whatsapp(t, adaWA, "release "+ref2); len(got) != 1 || !strings.Contains(got[0].Text, ref2+" is taken back from Musa Bello") {
 		t.Fatalf("release: %+v", got)
+	}
+	// In Ada's own words, read with no model: the rider by name, asked
+	// first, then done (the rest of phase 3).
+	// The same words forwarded (someone else's): never read as Ada's.
+	fwdMsg := whatsapptest.Text("pls give " + ref2 + " to Musa")
+	fwdMsg["context"] = map[string]any{"forwarded": true}
+	fwdBody := whatsapptest.Delivery(waPNID, adaWA, "wamid.fwd-give", fwdMsg)
+	sentBefore := len(w.graph.Sent(adaWA))
+	w.post(t, w.wa, fwdBody, "X-Hub-Signature-256", whatsapp.Sign(waSecret, fwdBody))
+	for _, m := range w.graph.Sent(adaWA)[sentBefore:] {
+		if strings.Contains(m.Text, "*order "+ref2) || strings.Contains(m.Text, "offered") {
+			t.Fatalf("a forwarded message acted on: %+v", m)
+		}
+	}
+	if got := w.whatsapp(t, adaWA, "pls give "+ref2+" to Musa"); len(got) != 1 || !strings.Contains(got[0].Text, "Give an order to a rider: "+ref2+", Musa Bello.") {
+		t.Fatalf("give in words: %+v", got)
+	}
+	if got := w.whatsapp(t, adaWA, "yes"); len(got) != 1 || !strings.Contains(got[0].Text, ref2+" is offered to Musa Bello") {
+		t.Fatalf("given: %+v", got)
+	}
+	if got := w.whatsapp(t, adaWA, "take "+ref2+" back from Musa"); len(got) != 1 || !strings.Contains(got[0].Text, "Take an order back: "+ref2+".") {
+		t.Fatalf("back in words: %+v", got)
+	}
+	if got := w.whatsapp(t, adaWA, "yes"); len(got) != 1 || !strings.Contains(got[0].Text, ref2+" is taken back from Musa Bello") {
+		t.Fatalf("taken back: %+v", got)
 	}
 	// Musa's words for it now do nothing.
 	if got := w.whatsapp(t, musa, "accept"); len(got) != 1 || !strings.Contains(got[0].Text, "no delivery that fits") {

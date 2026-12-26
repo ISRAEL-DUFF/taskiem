@@ -83,6 +83,74 @@ type ActionOptions struct {
 	// QuoteDays is how long a quote stands for the customer to accept
 	// (fronts F7): 1 to 60, 7 by default.
 	QuoteDays int `json:"quote_days,omitempty"`
+	// Notice is the order form's warning line above its button ("Do not
+	// order if you are not ready to receive it in 2 to 4 days"), drawn in
+	// the storefront's warning tone (forms-that-sell §5.2): unset is
+	// DefaultNotice on a form that sells one product, "-" none.
+	Notice string `json:"notice,omitempty"`
+	// More on an order form (docs/spec/ecommerce.md §9). Extra is one more
+	// product offered as a tick box under the form's packages, at a price
+	// of its own. Codes lets a buyer give a discount code of the
+	// business's. CommitmentKobo is what a buyer who pays on delivery pays
+	// when ordering, the rest at the door; 0 for none.
+	Extra          *ExtraOffer `json:"extra,omitempty"`
+	Codes          bool        `json:"codes,omitempty"`
+	CommitmentKobo int64       `json:"commitment_kobo,omitempty"`
+}
+
+// ExtraOffer is the one extra an order form offers: an item of the form's
+// list, what it costs with the order, and the words for it (drawn from
+// the item's name and the price when there are none).
+type ExtraOffer struct {
+	Item      string `json:"item"`
+	PriceKobo int64  `json:"price_kobo"`
+	Label     string `json:"label,omitempty"`
+}
+
+// checkExtra refuses an extra that cannot be offered.
+func checkExtra(x *ExtraOffer) error {
+	if x == nil {
+		return nil
+	}
+	x.Item, x.Label = strings.TrimSpace(x.Item), strings.TrimSpace(x.Label)
+	switch {
+	case x.Item == "" || !validReference(x.Item):
+		return fmt.Errorf("%w: choose the product the extra is", ErrInvalid)
+	case x.PriceKobo < MinPackageKobo || x.PriceKobo > MaxPackageKobo:
+		return fmt.Errorf("%w: an extra costs from ₦1 to ₦100,000,000", ErrInvalid)
+	case len([]rune(x.Label)) > MaxPackageLabel || hasLink(x.Label):
+		return fmt.Errorf("%w: an extra's words are up to %d letters, with no link", ErrInvalid, MaxPackageLabel)
+	}
+	return nil
+}
+
+// DefaultNotice is the warning line of an order form that sells one
+// product, until the owner changes or clears it.
+const DefaultNotice = "Please order only when you are ready to receive it."
+
+// MaxNotice is how long a notice may be.
+const MaxNotice = 160
+
+// CheckNotice refuses a notice that is not one line of words.
+func CheckNotice(n string) error {
+	if n != strings.TrimSpace(n) || len([]rune(n)) > MaxNotice || hasLink(n) || strings.ContainsAny(n, "\n\r") {
+		return fmt.Errorf("%w: the notice above the button is up to %d characters on one line, with no links", ErrInvalid, MaxNotice)
+	}
+	return nil
+}
+
+// NoticeFor is the notice an order form shows ("" for none): its own, or
+// the default on a form that sells one product.
+func NoticeFor(o ActionOptions, oneItem bool) string {
+	switch {
+	case o.Notice == "-":
+		return ""
+	case o.Notice != "":
+		return o.Notice
+	case oneItem:
+		return DefaultNotice
+	}
+	return ""
 }
 
 // Zone is an area a business delivers to and what delivery there costs.
@@ -205,6 +273,16 @@ type PublicAction struct {
 	MaxPerOrder int  `json:"max_per_order,omitempty"`
 	Instalments int  `json:"instalments,omitempty"`
 	WaitingList bool `json:"waiting_list,omitempty"`
+	// Notice is an order form's warning line (forms-that-sell §5.2);
+	// Checkout that it is paid through the payment page, which the page
+	// marks Secure checkout.
+	Notice   string `json:"notice,omitempty"`
+	Checkout bool   `json:"checkout,omitempty"`
+	// More on an order form (ActionOptions): the extra, whether it takes
+	// codes, and what paying on delivery pays when ordering.
+	Extra          *ExtraOffer `json:"extra,omitempty"`
+	Codes          bool        `json:"codes,omitempty"`
+	CommitmentKobo int64       `json:"commitment_kobo,omitempty"`
 }
 
 var defaultLabels = map[string]string{"order": "Order now", "enquiry": "Ask a question", "callback": "Request a call back", "booking": "Book", "hire": "Hire now",
@@ -353,6 +431,20 @@ func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Act
 		if !a.Options.Delivery || a.Payment == "none" {
 			a.Options.PayOnDelivery = false
 		}
+		if err := CheckNotice(a.Options.Notice); err != nil {
+			return Action{}, err
+		}
+		if err := checkExtra(a.Options.Extra); err != nil {
+			return Action{}, err
+		}
+		// A commitment is part of what is paid at the door, taken when
+		// ordering: without paying on delivery there is nothing for it.
+		if !a.Options.PayOnDelivery {
+			a.Options.CommitmentKobo = 0
+		}
+		if c := a.Options.CommitmentKobo; c != 0 && (c < MinDepositKobo || c > MaxPackageKobo) {
+			return Action{}, fmt.Errorf("%w: a commitment fee is from ₦1", ErrInvalid)
+		}
 	case "booking":
 		if a.Options.DepositPercent < 0 || a.Options.DepositPercent > 100 {
 			return Action{}, fmt.Errorf("%w: a deposit is 0 (none) to 100 (the full price) per cent of the price", ErrInvalid)
@@ -371,10 +463,19 @@ func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Act
 		if !a.Options.Pickup && !a.Options.Delivery {
 			a.Options.Pickup = true
 		}
+		// Delivered to the business's areas, each with its fee, as an
+		// order is (shopping plan F6).
+		zones, err := CleanZones(a.Options.Zones)
+		if err != nil {
+			return Action{}, err
+		}
+		if !a.Options.Delivery {
+			zones = nil
+		}
 		// A hire takes its deposit once accepted, and the rest later.
 		a.Payment = "after_accept"
 		a.Options = ActionOptions{Connection: a.Options.Connection, DepositPercent: a.Options.DepositPercent, LateFeeKobo: a.Options.LateFeeKobo,
-			Pickup: a.Options.Pickup, Delivery: a.Options.Delivery, DeliveryNote: a.Options.DeliveryNote}
+			Pickup: a.Options.Pickup, Delivery: a.Options.Delivery, DeliveryNote: a.Options.DeliveryNote, Zones: zones}
 	case "space":
 		if a.Options.DepositPercent < 0 || a.Options.DepositPercent > 100 {
 			return Action{}, fmt.Errorf("%w: a deposit is 0 (none) to 100 (the full price) per cent of the price", ErrInvalid)
@@ -474,6 +575,17 @@ func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Act
 	if err != nil {
 		return Action{}, err
 	}
+	if a.Kind == "order" {
+		// The places serving the shop's delivery areas keep up with them
+		// (busy day, phase 7).
+		was, err := Zones(ctx, tx, tenant)
+		if err != nil {
+			return Action{}, err
+		}
+		if err := followZonesTx(ctx, tx, tenant, was, a.Options.Zones); err != nil {
+			return Action{}, err
+		}
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO storefront_actions (storefront_id, kind, tenant_id, enabled, label, payment, options, id, front_id, slug, position, builtin)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $2, $10, true)
 		ON CONFLICT (storefront_id, kind) WHERE builtin DO UPDATE SET enabled = EXCLUDED.enabled, label = EXCLUDED.label, payment = EXCLUDED.payment,
@@ -493,11 +605,36 @@ func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Act
 	return a, nil
 }
 
-// publicAction is an action as a snapshot holds it.
-func publicAction(a Action) PublicAction {
+// publicAction is an action as a snapshot holds it, Secure checkout
+// marked only where an order is paid through the payment page on a
+// payments account that is connected (forms-that-sell §5.3).
+func publicAction(ctx context.Context, tx pgx.Tx, a Action) (PublicAction, error) {
+	checkout, err := paysThroughCheckout(ctx, tx, a)
+	if err != nil {
+		return PublicAction{}, err
+	}
 	return PublicAction{Kind: a.Kind, Label: a.Label, Payment: a.Payment, Pickup: a.Options.Pickup, Delivery: a.Options.Delivery, DeliveryNote: a.Options.DeliveryNote,
 		Zones: a.Options.Zones, PayOnDelivery: a.Options.PayOnDelivery, DepositPercent: a.Options.DepositPercent,
-		MaxPerOrder: a.Options.MaxPerOrder, Instalments: a.Options.Instalments, WaitingList: a.Options.WaitingList}
+		MaxPerOrder: a.Options.MaxPerOrder, Instalments: a.Options.Instalments, WaitingList: a.Options.WaitingList,
+		Notice: a.Options.Notice, Checkout: checkout,
+		Extra: a.Options.Extra, Codes: a.Options.Codes, CommitmentKobo: a.Options.CommitmentKobo}, nil
+}
+
+// paysThroughCheckout reports whether an order form is paid through the
+// payment page: it takes payment, by card on a Paystack connection (not
+// another rail's bank transfer), and that connection is connected in prod.
+func paysThroughCheckout(ctx context.Context, tx pgx.Tx, a Action) (bool, error) {
+	if a.Kind != "order" || a.Payment == "none" {
+		return false, nil
+	}
+	name, card := paystackConnection(a.Options.Connection)
+	if !card {
+		return false, nil
+	}
+	var ok bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE environment = 'prod' AND connector = 'paystack' AND name = $1 AND status = 'active')`,
+		name).Scan(&ok)
+	return ok, err
 }
 
 // Ref is how a page addresses the action, /a/<ref>: its slug, or for one
@@ -573,8 +710,61 @@ func publicActions(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]PublicAc
 	var out []PublicAction
 	for _, a := range list {
 		if a.Enabled && a.Builtin {
-			out = append(out, publicAction(a))
+			pa, err := publicAction(ctx, tx, a)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, pa)
 		}
 	}
 	return out, nil
+}
+
+// followZonesTx keeps the delivery areas the business's places serve in
+// step with the shop's: an area renamed where it stands (the list as long
+// as before, the name at its place changed) is renamed for every place
+// serving it; an area no longer offered is taken off them.
+func followZonesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, was, now []Zone) error {
+	if len(was) == 0 {
+		return nil
+	}
+	renamed := map[string]string{}
+	if len(was) == len(now) {
+		for i := range was {
+			if was[i].Name != now[i].Name {
+				renamed[was[i].Name] = now[i].Name
+			}
+		}
+	}
+	keep := map[string]bool{}
+	for _, z := range now {
+		keep[z.Name] = true
+	}
+	if len(renamed) > 0 {
+		var from, to []string
+		for f, t := range renamed {
+			from, to = append(from, f), append(to, t)
+		}
+		// All at once, so two areas swapping names swap on the places too.
+		if _, err := tx.Exec(ctx, `UPDATE business_places SET zones = ARRAY(
+			  SELECT q.x FROM (SELECT COALESCE(m.to_name, u.z) AS x, min(u.o) AS o
+			                     FROM unnest(zones) WITH ORDINALITY u(z, o)
+			                     LEFT JOIN unnest($2::text[], $3::text[]) m(from_name, to_name) ON m.from_name = u.z
+			                    GROUP BY 1) q ORDER BY q.o)
+			WHERE tenant_id = $1 AND zones && $2::text[]`, tenant, from, to); err != nil {
+			return err
+		}
+	}
+	var gone []string
+	for _, z := range was {
+		if _, ok := renamed[z.Name]; !ok && !keep[z.Name] {
+			gone = append(gone, z.Name)
+		}
+	}
+	if len(gone) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE business_places SET zones = ARRAY(SELECT z FROM unnest(zones) z WHERE NOT z = ANY ($2))
+		WHERE tenant_id = $1 AND zones && $2`, tenant, gone)
+	return err
 }

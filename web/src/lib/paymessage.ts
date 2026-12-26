@@ -26,6 +26,17 @@ export interface PayReading {
   amount_kobo?: number;
   /** The name the message gives. */
   name?: string;
+  /** What the message says it is for ("rent"), and the Pay sheet's
+   * "What is it for?" choice that names, when one does. */
+  purpose?: string;
+  pay_for?: string;
+  /** How sure the reading is (0 to 1); the needed values it lacks; those
+   * read with doubt (a misspelt bank as close to two); and whether the
+   * model helped ("rules+model", its answer checked by the rules). */
+  confidence?: number;
+  missing?: string[];
+  unsure?: string[];
+  read_by?: "rules" | "rules+model";
   /** With no bank read: the banks the number could be with. */
   likely?: PayBank[];
   /** The business's saved account with this number, by its @name. */
@@ -41,6 +52,13 @@ export interface NameAnswer {
   account_name?: string;
   problem?: string;
 }
+
+/** Said once the Pay sheet is filled in from a photo: that the number was
+ * hard to read, when it was put together from digits written apart. */
+export const filledFromPhoto = (r: PayReading) =>
+  r.unsure?.includes("account_number")
+    ? "The account number was hard to read. Check every digit against the photo."
+    : "Filled in from the photo. Check it before you pay.";
 
 /** Whether words may hold an account number: a run of exactly 10 digits
  * ("0123456789"), or 10 digits in groups ("012 345 6789"). A phone number
@@ -117,13 +135,19 @@ export function messageFill(r: PayReading): {
   const initial: Record<string, string> = {};
   if (amount) initial.amount = amount;
   const expectName = r.name?.trim() || undefined;
+  // What it is for, when the message names one of the sheet's choices.
+  const withFor = (fields: PayField[]) => {
+    const f = fields.find((x) => x.key === "for");
+    if (r.pay_for && f?.choices?.includes(r.pay_for)) initial.for = r.pay_for;
+    return fields;
+  };
   if (r.payee) {
     initial.who = `@${r.payee.replace(/^@/, "")}`;
-    return { way: "person", fields: PAY_FIELDS.person, initial, expectName };
+    return { way: "person", fields: withFor(PAY_FIELDS.person), initial, expectName };
   }
   initial.number = r.account_number ?? "";
   if (r.bank_name) initial.bank = r.bank_name;
-  return { way: "account", fields: PAY_FIELDS.account, initial, expectName };
+  return { way: "account", fields: withFor(PAY_FIELDS.account), initial, expectName };
 }
 
 const nameWords = (s: string) =>

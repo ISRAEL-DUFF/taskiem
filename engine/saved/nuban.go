@@ -1,6 +1,10 @@
 package saved
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/israel-duff/taskiem/engine/understanding"
+)
 
 // The check digit of a Nigerian account number (NUBAN, CBN's standard):
 // its last digit is set by the bank's code and the other nine, so only
@@ -8,32 +12,12 @@ import "strings"
 // first when the bank is not known; a bank it does not fit is not ruled
 // out (some providers' numbers are not NUBANs), only put later.
 
-var nubanWeights = []int{3, 7, 3}
-
 // NUBANFits reports whether number (10 digits) can be an account at the
 // bank with CBN's code: 3 digits (deposit money banks) or 5 (other
 // institutions, worked as "9" and the five). known is false for any other
 // code: a provider's own (CBNCode finds a bank's CBN code by its name).
 func NUBANFits(code, number string) (fits, known bool) {
-	if !tenDigits.MatchString(number) || !digitsOnly(code) {
-		return false, false
-	}
-	switch len(code) {
-	case 3:
-	case 5:
-		// CBN's code for other institutions, worked as "9" and the five.
-		code = "9" + code
-	default:
-		// A provider's own code (NIP's six digits): see CBNCode.
-		return false, false
-	}
-	s := code + number[:9]
-	sum := 0
-	for i, r := range s {
-		sum += int(r-'0') * nubanWeights[i%3]
-	}
-	check := (10 - sum%10) % 10
-	return check == int(number[9]-'0'), true
+	return understanding.NUBANFits(code, number)
 }
 
 func digitsOnly(s string) bool {

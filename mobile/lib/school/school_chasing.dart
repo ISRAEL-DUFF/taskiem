@@ -18,6 +18,8 @@ import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
 import '../kit/mobile.dart';
 import '../kit/page.dart';
+import '../kit/market.dart' show TkPickChip;
+import '../chat/groups.dart' show pickOneOf;
 import '../kit/sheet.dart' show TkKitField, TkLines, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -38,9 +40,16 @@ Future<void> shareCsv(BuildContext context, Auth auth, String path, String name)
 // --- Debtors ---
 
 class DebtorsPage extends StatefulWidget {
-  const DebtorsPage({super.key, required this.auth, this.bucket});
+  const DebtorsPage({super.key, required this.auth, this.bucket, this.klass = '', this.level = ''});
   final Auth auth;
   final String? bucket;
+
+  /// Opened on one class (a voice answer's `class=` id).
+  final String klass;
+
+  /// Opened on a level, every arm of it ("JSS 2": JSS 2A, 2B…; a voice
+  /// answer's `level=`), sent as `level=` (docs/spec/voice.md §29).
+  final String level;
 
   @override
   State<DebtorsPage> createState() => _DebtorsPageState();
@@ -49,7 +58,8 @@ class DebtorsPage extends StatefulWidget {
 class _DebtorsPageState extends State<DebtorsPage> {
   late String? _bucket = widget.bucket;
   String _has = '';
-  String _class = '';
+  late String _class = widget.klass;
+  late String _level = widget.klass.isEmpty ? widget.level : '';
   List<Map<String, dynamic>> _classes = const [];
   Map<String, dynamic>? _r;
   final _chosen = <String>{};
@@ -69,6 +79,7 @@ class _DebtorsPageState extends State<DebtorsPage> {
 
   Map<String, String> get _query => {
     if (_class.isNotEmpty) 'class': _class,
+    if (_class.isEmpty && _level.isNotEmpty) 'level': _level,
     'bucket': ?_bucket,
     if (_has.isNotEmpty) 'has': _has,
   };
@@ -125,6 +136,32 @@ class _DebtorsPageState extends State<DebtorsPage> {
           });
           _load();
         }),
+        // The class: one pick over the chips (the review, 22 December
+        // 2026), a level opened by voice shown as it.
+        if (_classes.isNotEmpty || _level.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TkPickChip(
+              padding: const EdgeInsets.only(bottom: 4),
+              words: _class.isNotEmpty ? str(_classes.firstWhere((c) => str(c['id']) == _class, orElse: () => const {})['label']) : (_level.isNotEmpty ? _level : 'All classes'),
+              said: 'Class: ${_class.isNotEmpty ? str(_classes.firstWhere((c) => str(c['id']) == _class, orElse: () => const {})['label']) : (_level.isNotEmpty ? _level : 'all classes')}. Change the class',
+              onTap: () async {
+                final v = await pickOneOf(
+                  context,
+                  title: 'Class',
+                  value: _class,
+                  choices: [('', 'All classes', ''), for (final c in _classes) (str(c['id']), str(c['label']), '')],
+                );
+                if (v == null || !mounted) return;
+                setState(() {
+                  _class = v;
+                  _level = '';
+                  _chosen.clear();
+                });
+                _load();
+              },
+            ),
+          ),
         SchoolPills<String>(
           label: 'Show',
           choices: const [('', 'Everyone'), ('promise', 'With a promise'), ('missed', 'Missed a promise'), ('plan', 'On a plan'), ('arrears', 'Behind on a plan'), ('none', 'Nothing yet')],
@@ -137,19 +174,6 @@ class _DebtorsPageState extends State<DebtorsPage> {
             _load();
           },
         ),
-        if (_classes.isNotEmpty)
-          SchoolPills<String>(
-            label: 'Class',
-            choices: [('', 'All classes'), for (final c in _classes) (str(c['id']), str(c['label']))],
-            on: _class,
-            onPick: (v) {
-              setState(() {
-              _class = v;
-              _chosen.clear();
-            });
-              _load();
-            },
-          ),
         if (_error != null) TkErrorBox(_error!),
         if (r == null && _error == null) const TkLoading(rows: 4, label: 'Loading who owes…'),
         if (r != null) Text('${kobo(r['students'])} owe ${naira(kobo(r['balance_kobo']))}${_auth.mayReveal ? '' : ' · names hidden'}', style: tkText(size: 13, color: t.muted)),
@@ -165,11 +189,12 @@ class _DebtorsPageState extends State<DebtorsPage> {
                     '${str(d['class'])} · ${lateWords(kobo(d['days_past_due']), dueOn: str(d['due_on']))}',
                     _chaseLine(d),
                   ].where((x) => x.isNotEmpty).join('\n'),
-                  amount: naira(kobo(d['balance_kobo'])),
+                  amountKobo: kobo(d['balance_kobo']),
                   semanticsLabel: '${nameOr(d)}, ${naira(kobo(d['balance_kobo']))}${_chosen.contains(str(d['student_id'])) ? ', chosen' : ''}',
-                  icon: manage ? null : 'b-person',
+                  letters: nameOr(d),
                   subLines: 3,
-                  leading: manage
+                  merge: !manage,
+                  trailing: manage
                       ? _Tick(
                           on: _chosen.contains(str(d['student_id'])),
                           label: 'Choose ${nameOr(d)}',
@@ -230,7 +255,8 @@ class _Tick extends StatelessWidget {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Padding(padding: const EdgeInsets.fromLTRB(0, 8, 4, 8), child: TkAppLook(child: TkCheckbox(checked: on))),
+      // A round tick at the row's end, as WhatsApp's (never a box).
+      child: SizedBox(width: 48, height: 48, child: Center(child: TkRoundTick(on))),
     ),
   );
 }
@@ -404,7 +430,7 @@ class _PromiseSheetState extends State<PromiseSheet> {
       onSecond: () => Navigator.of(context).pop(),
       children: [
         Text('${naira(widget.balance)} is owed. If it is not paid by the day, the promise is marked missed and reminders carry on.', style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)),
-        Text('PROMISED TO PAY BY', style: tkText(size: 11.5, weight: 700, letterSpacing: 0.6, color: t.muted)),
+        Text('Promised to pay by', style: tkText(size: 13, weight: 600, color: t.muted)),
         Wrap(
           spacing: 8,
           runSpacing: 8,

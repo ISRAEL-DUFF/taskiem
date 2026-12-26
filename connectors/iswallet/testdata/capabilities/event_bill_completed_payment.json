@@ -1,0 +1,28 @@
+{
+  "trigger": "bill_payment_event",
+  "body": {
+    "id": "evt_bill_3",
+    "event_type": "wallet.bill.completed",
+    "wallet_id": "6f1e",
+    "occurred_at": "2026-12-05T10:00:00Z",
+    "data": {
+      "bill_payment_id": "bp_2",
+      "wallet_id": "6f1e",
+      "biller_code": "BIL119",
+      "amount": 1000000,
+      "payment_status": "success",
+      "fulfillment_status": "delivered",
+      "fulfillment_token": "1234-5678-9012-3456-7890",
+      "fee_kobo": 10000,
+      "completed_at": "2026-12-05T09:59:58Z"
+    }
+  },
+  "event": "bill_payment.completed",
+  "expect": {
+    "payout_id": "bp_2",
+    "amount_kobo": 1000000,
+    "fee_kobo": 10000,
+    "token": "1234-5678-9012-3456-7890",
+    "settled_at": "2026-12-05T09:59:58Z"
+  }
+}

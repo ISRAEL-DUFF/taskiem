@@ -50,6 +50,23 @@ func AccountName(business, customer string, limit int) (name string, shortened, 
 	return cutRunes(words[0], room) + sep + who, true, false
 }
 
+// SellerAccountName is the name a one-time account carries: the business's
+// alone, in capitals, its words dropped from the end (then its one word
+// cut) to fit DefaultNameLimit. The money is the business's, so a payer's
+// bank shows whom they pay, not their own name.
+func SellerAccountName(business string) string {
+	words := strings.Fields(strings.ToUpper(business))
+	for k := len(words); k >= 1; k-- {
+		if s := strings.Join(words[:k], " "); utf8.RuneCountInString(s) <= DefaultNameLimit {
+			return s
+		}
+	}
+	if len(words) == 0 {
+		return ""
+	}
+	return cutRunes(words[0], DefaultNameLimit)
+}
+
 // cutRunes keeps the first n runes of s, without a space at its end.
 func cutRunes(s string, n int) string {
 	r := []rune(s)

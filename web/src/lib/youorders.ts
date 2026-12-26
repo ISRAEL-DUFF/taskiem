@@ -26,6 +26,8 @@ export interface PersonOrder {
   total_kobo: number;
   due_kobo: number;
   pay: boolean;
+  /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
+  pay_from_wallet?: boolean;
   made_at: string;
   chat_id: string | null;
   /** Made with the number before it was verified on this account (it may

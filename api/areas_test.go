@@ -75,6 +75,15 @@ func TestBusinessAreas(t *testing.T) {
 	if st, out := owner.do("GET", "/v1/storefront/orders", nil); st != 404 || out["area_off"] != "orders" {
 		t.Errorf("orders off: %d %v", st, out)
 	}
+	// The day's orders too: the queue, a batch, the settings (busy day).
+	for _, c := range []struct{ method, path string }{{"GET", "/v1/orders/queue"}, {"GET", "/v1/orders/today"}, {"GET", "/v1/order-settings"}, {"GET", "/v1/order-items/x/kind"}} {
+		if st, out := owner.do(c.method, c.path, nil); st != 404 || out["area_off"] != "orders" {
+			t.Errorf("orders off, %s: %d %v", c.path, st, out)
+		}
+	}
+	if st, out := owner.do("POST", "/v1/orders/batch", map[string]any{"action": "accept", "references": []string{"P-1"}, "key": "areas-off-1"}); st != 404 || out["area_off"] != "orders" {
+		t.Errorf("orders off, a batch: %d %v", st, out)
+	}
 	if st, out := owner.do("GET", "/v1/storefront", nil); st != 404 || out["area_off"] != "storefront" {
 		t.Errorf("storefront off: %d %v", st, out)
 	}

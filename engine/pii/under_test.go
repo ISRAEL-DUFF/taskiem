@@ -128,7 +128,7 @@ func TestUnderSealsTwice(t *testing.T) {
 		t.Fatalf("inner envelope %v", inner)
 	}
 	out, taint := open(t, c, words)
-	if out != "Call Bola on 0803" || taint["s:Call Bola on 0803"] != "other" {
+	if out != "Call Bola on 0803" || taint.Category("s:Call Bola on 0803") != "other" {
 		t.Fatalf("opened %v, taint %v", out, taint)
 	}
 
@@ -262,5 +262,26 @@ func TestBaseSubject(t *testing.T) {
 		if got := pii.BaseSubject(in); got != want {
 			t.Errorf("BaseSubject(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A data table's personal cells, in a customer's run, are sealed under the
+// customer too: erasing them erases the rows a run wrote or read.
+func TestSealFieldsUnderTheCustomer(t *testing.T) {
+	f := newFakeVault()
+	const customer = "phone:2348031234567"
+	f.keys[customer] = false
+	c := pii.Under(f, customer)
+	v := map[string]any{"output": map[string]any{"rows": []any{map[string]any{"role": "user", "text": "Una get rice today?"}}}}
+	sealed, ok, err := pii.SealFields(bg, c, nil, uuid.Nil, v, []string{"output", "rows"}, func(f string) bool { return f == "text" }, "other", pii.Taint{})
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if out, _ := open(t, c, sealed); fmt.Sprint(out) != fmt.Sprint(v) {
+		t.Fatalf("opened: %v", out)
+	}
+	f.erase(customer)
+	if out, _ := open(t, c, sealed); fmt.Sprint(out) != "map[output:map[rows:[map[role:user text:[erased]]]]]" {
+		t.Fatalf("after erasing the customer: %v", out)
 	}
 }

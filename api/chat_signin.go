@@ -686,6 +686,12 @@ func (s *Server) waSignOutEverywhere(ctx context.Context, c *chat) error {
 			return err
 		}
 		n = tag.RowsAffected()
+		// Every conversation's window, in every business (chat_window.go).
+		for _, t := range tenants {
+			if err := clearWindowsTx(ctx, tx, t, c.p.UserID); err != nil {
+				return err
+			}
+		}
 		// Their own side's sessions too, which no business scope reaches
 		// (not counted: the count is of their businesses' sessions).
 		if _, err := tx.Exec(ctx, `SELECT taskiem_auth_revoke_sessions($1, NULL)`, c.p.UserID); err != nil {

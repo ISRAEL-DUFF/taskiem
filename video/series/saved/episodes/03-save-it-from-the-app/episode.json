@@ -1,0 +1,115 @@
+{
+  "number": 3,
+  "slug": "save-it-from-the-app",
+  "title": "Save it from the app",
+  "headline": "Save it *from the app*",
+  "sub": "The Saved page: save an account and a place, change one, remove one.",
+  "mood": "sparse",
+  "films": [
+    "saved-save-from-app",
+    "saved-six-kinds"
+  ],
+  "recap": {
+    "en": "The app has a page for everything she saves.",
+    "pcm": "The app get one page for everything wey she save."
+  },
+  "bridge": {
+    "en": "Next, saving without typing at all.",
+    "pcm": "Next, to save without typing at all."
+  },
+  "next": {
+    "number": 4,
+    "title": "Save without typing",
+    "headline": "Save *without typing*"
+  },
+  "flow": [
+    {
+      "id": "E3-C1",
+      "who": "Bisi Oladipo",
+      "purpose": "she opens her list on a quiet afternoon",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Sits at the flour-dusted table with a cup of tea, scrolls her phone with one thumb, smiles at what she finds",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "over-the-shoulder, then close-up"
+    },
+    {
+      "id": "E3-C2",
+      "who": "Dami Eze",
+      "purpose": "Dami asks how Bisi keeps it all",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Wipes a rack, glances at Bisi's phone and asks something with raised eyebrows; Bisi laughs and shows her without the screen being seen",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "two-shot, medium"
+    }
+  ],
+  "narration": {
+    "saved-save-from-app": {
+      "en": [
+        "Bisi saves her sister's account.",
+        "On Chats, tap More, then Settings.",
+        "Scroll down to Saved things, and tap it.",
+        "Hers only: account, place, note, meter.",
+        "Tap Save something.",
+        "Choose a kind: a bank account.",
+        "Short name: sister.",
+        "Add a title: Sister, Kemi.",
+        "Tap Bank, and choose hers.",
+        "Type the ten account digits.",
+        "Tap Save account. It is kept as at-sister.",
+        "Places can be saved too. Tap Save something.",
+        "Name it home, title it Home, and type the street, then the area.",
+        "Tap Save. Now at-home is kept beside the account.",
+        "To change one, tap it, then tap Change.",
+        "Fix the title, and tap Save changes.",
+        "To remove one, tap it, then tap Remove, and confirm.",
+        "Its name is free to use again."
+      ],
+      "pcm": [
+        "Bisi dey save her sister account.",
+        "For Chats, tap More, then Settings.",
+        "Scroll go Saved things, and tap am.",
+        "Hers only: account, place, note, meter.",
+        "Tap Save something.",
+        "Choose kind: bank account.",
+        "Short name: sister.",
+        "Add title: Sister, Kemi.",
+        "Tap Bank, and choose hers.",
+        "Type the ten account digits.",
+        "Tap Save account. E don keep as at-sister.",
+        "Place fit save too. Tap Save something.",
+        "Name am home, title am Home, and type the street, then the area.",
+        "Tap Save. Now at-home dey beside the account.",
+        "To change one, tap am, then tap Change.",
+        "Fix the title, then tap Save changes.",
+        "To remove one, tap am, then tap Remove, and confirm.",
+        "The name don free to use again."
+      ]
+    },
+    "saved-six-kinds": {
+      "en": [
+        "More than accounts: people, words, photos.",
+        "Tap More, Settings, Saved things, then Save something at the end.",
+        "Tap Save something.",
+        "A person is a name with a phone, email or address. Tap A person, fill it in, then tap Save.",
+        "Words you repeat, like a gate code, are a text. Tap A text, write it once, and tap Save.",
+        "A meter or a smartcard is an account with a provider. Tap An account with a provider, choose what it is, such as electricity or TV, then the provider's name, and your number with them. Name it, and tap Save.",
+        "A photo or a document is kept too. Tap A photo or document, and choose it from your gallery.",
+        "Name it price-board, give it a title, and tap Save.",
+        "All of them sit in one list. Use the chips at the top to filter by kind."
+      ],
+      "pcm": [
+        "More than accounts: people, words, photos.",
+        "Tap More, Settings, Saved things, then Save something for the end.",
+        "Tap Save something.",
+        "Person na name with phone, email or address. Tap A person, fill am, then tap Save.",
+        "Words wey you dey repeat, like gate code, na text. Tap A text, write am once, tap Save.",
+        "Meter or smartcard na account with provider. Tap An account with a provider, choose wetin e be, like light or TV, then the provider name, and your number with dem. Name am, and tap Save.",
+        "Photo or document fit keep too. Tap A photo or document, and choose am from your gallery.",
+        "Name am price-board, give am title, and tap Save.",
+        "All of dem dey one list. Use the chips for top to filter by kind."
+      ]
+    }
+  }
+}

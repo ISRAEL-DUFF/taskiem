@@ -28,7 +28,7 @@ import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show dayLabel;
 import 'give_task.dart' show GiveTask, roleWords, weekdays, whoChoices;
 import 'groups.dart' show askSure, pickOneOf;
-import 'pay_sheet.dart' show PaySheet, paymentSentWords, staffPayAction;
+import 'pay_sheet.dart' show openPay, PaySheet, paymentSentWords, staffPayAction;
 import 'payroll_page.dart' show PayrollStaffPage, maySeePayroll;
 import 'money_sheets.dart' show dateLabel;
 import 'words.dart' show CardTone, naira;
@@ -374,7 +374,7 @@ class _StaffPageState extends State<StaffPage> with Polling {
       title: 'Team',
       titleSize: 30,
       onRefresh: _load,
-      action: TkHeadButton(icon: 'b-plus', label: 'Add staff', primary: true, onTap: _add),
+      action: TkHeadButton(icon: 'b-plus', label: 'Add staff', onTap: _add),
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (_actError != null) TkErrorBox(_actError!),
@@ -390,7 +390,7 @@ class _StaffPageState extends State<StaffPage> with Polling {
                 Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(text: '$came', style: tkFigure(context, size: 40)),
+                      TextSpan(text: '$came', style: tkFigure(context, size: 30)),
                       TextSpan(text: ' of ${people.length}', style: tkDisplay(size: 22, color: t.muted)),
                     ],
                   ),
@@ -492,7 +492,7 @@ class _StaffPageState extends State<StaffPage> with Polling {
                       ),
                       Padding(
                         padding: const EdgeInsets.only(right: 12),
-                        child: TkSmallButton(label: 'Send again', semantics: 'Send again to $who', onPressed: _busy ? null : () => _sendAgain(x, who)),
+                        child: TkTextButton(label: 'Send again', semantics: 'Send again to $who', onTap: _busy ? null : () => _sendAgain(x, who)),
                       ),
                     ],
                   );
@@ -831,9 +831,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
   /// Pay on a staff member: the Pay sheet, to the account linked to them,
   /// for wages unless changed.
   Future<void> _pay(String name) async {
-    final paid = await showTkSheet<Payment>(
-      context,
-      (_) => PaySheet(auth: widget.auth, action: staffPayAction(name), staffId: widget.user, initial: const {'for': 'wages'}, from: 'tools'),
+    final paid = await openPay<Payment>(context, (_) => PaySheet(auth: widget.auth, action: staffPayAction(name), staffId: widget.user, from: 'tools'),
     );
     if (paid != null && mounted) showTkToast(context, '${paymentSentWords(paid)}: ${naira(paid.amountKobo)} to $name');
   }
@@ -858,7 +856,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
         else
           TkListRow(
             title: 'No account linked',
-            sub: owner ? 'Link one of the business’s saved accounts' : 'An owner links one of the business’s saved accounts',
+            sub: owner ? 'Link a saved account' : 'An owner links a saved account',
             icon: 'b-bank',
             square: look.violet,
             chevron: false,
@@ -978,7 +976,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
                 square: look.teal,
                 onTap: () => _change(name, pr),
               ),
-              TkListRow(title: 'Hours', sub: rotaWords(_maps(pr['rota'])), icon: 'b-clock', square: look.blue, onTap: () => _change(name, pr)),
+              TkListRow(title: 'Hours', sub: rotaWords(_maps(pr['rota'])), subLines: 2, icon: 'b-clock', square: look.blue, onTap: () => _change(name, pr)),
               TkListRow(
                 title: 'Pay',
                 sub: payWords(pr).isNotEmpty ? '${payWords(pr)} · for your records' : 'Not set · for your records',
@@ -1031,7 +1029,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(shifts == 0 ? 'None' : '${minutes ~/ 60}h ${(minutes % 60).toString().padLeft(2, '0')}m', style: tkFigure(context, size: 40)),
+              child: Text(shifts == 0 ? 'None' : '${minutes ~/ 60}h ${(minutes % 60).toString().padLeft(2, '0')}m', style: tkFigure(context, size: 30)),
             ),
             Text(shifts == 0 ? 'No shifts clocked' : keeping, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
             if (_period == 'week') ...[
@@ -1616,7 +1614,7 @@ class _TasksPageState extends State<TasksPage> with Polling {
                   Text.rich(
                     TextSpan(
                       children: [
-                        TextSpan(text: '${done.length}', style: tkFigure(context, size: 40)),
+                        TextSpan(text: '${done.length}', style: tkFigure(context, size: 30)),
                         TextSpan(text: ' of $counted done', style: tkDisplay(size: 22, color: t.muted)),
                       ],
                     ),

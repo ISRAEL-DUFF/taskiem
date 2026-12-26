@@ -129,6 +129,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
             AuthCard(
               children: [
                 const AuthTitle('Start with Taskiem'),
+                // Email signs up a business; a personal account is the phone's
+                // (decision 0068), as the web's form says.
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Text('For a business, with an email and a password. Only buying from or chatting with businesses? Use your phone number.', style: hint),
+                ),
                 TkField(label: 'Business or organisation name', controller: _tenant, autofocus: true, autofill: const [AutofillHints.organizationName], minHeight: 44),
                 const SizedBox(height: 16),
                 Semantics(

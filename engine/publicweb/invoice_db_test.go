@@ -293,3 +293,89 @@ func TestInvoiceLinkCodeThroughTheDatabase(t *testing.T) {
 		t.Errorf("the code: %q %v", p.LinkCode, err)
 	}
 }
+
+// TestInvoiceBankAccountThroughTheDatabase: a business with its own bank
+// account and no payments connection to take its invoice shows the
+// account on the invoice's page, with the invoice's number to put in the
+// transfer's description (docs/spec/invoice-bank-account.md); while a
+// connection takes it, or before the business has an account, the page
+// keeps to its own ways.
+func TestInvoiceBankAccountThroughTheDatabase(t *testing.T) {
+	env := rt.New(t)
+	ctx := context.Background()
+	w := &invoiceWorld{t: t, env: env, tokens: map[string]string{}, inv: &invoicing.Invoices{Pool: env.DB.App, Vault: env.Vault, PageBase: "https://" + formHost,
+		Messages: &sender.Queue{Vault: env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: env.Store.DeliverSignalOnce}}
+	if _, err := env.DB.Admin.Exec(ctx, `UPDATE tenants SET name = 'Ada Kitchen' WHERE id = $1`, env.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	number := w.make("sent", invoicing.Draft{AmountKobo: 1500000}, true)
+	tok := w.tokens["sent"]
+	pool := env.DB.PublicPool(t, 2)
+	pay := DBInvoicePay{Pool: pool}
+	h := (&Server{Lookup: DBLookup(pool), Brands: DBBrands(pool), Invoices: DBInvoices(pool), InvoicePay: pay, FormHost: formHost,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Views: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour)}).Handler()
+	block := []string{"Pay by bank transfer</h3>", "GTBank", "Ada Kitchen Ltd", `<span data-copy>0123456789</span>`, "<dt>Amount</dt><dd>₦15,000</dd>",
+		"Put " + number + " in the transfer's description, so Ada Kitchen knows it is for this invoice.",
+		"Paying from a Taskiem wallet? Open the invoice in your chat with Ada Kitchen: it is marked paid at once.", "/_static/copy."}
+	shows := func(what string, want bool) string {
+		t.Helper()
+		body := get(h, "GET", formHost, "/i/"+tok).Body.String()
+		for _, s := range block {
+			if strings.Contains(body, s) != want {
+				t.Errorf("%s: %q shown %v, want %v: %s", what, s, !want, want, body)
+			}
+		}
+		for _, re := range policyBreaks {
+			if re.MatchString(body) {
+				t.Errorf("%s: %s breaks the public CSP", what, re)
+			}
+		}
+		return body
+	}
+
+	// No account yet: nothing to read.
+	if b, n, a, err := pay.BankAccount(ctx, invoicing.TokenHash(tok)); err != nil || b != "" || n != "" || a != "" {
+		t.Fatalf("before an account: %q %q %q %v", b, n, a, err)
+	}
+	if _, err := env.DB.Admin.Exec(ctx, `INSERT INTO business_bank_accounts (tenant_id, bank_name, account_number, account_name, set_by)
+		VALUES ($1, 'GTBank', '0123456789', 'Ada Kitchen Ltd', 'user:ada')`, env.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	// Not in use (a payments connection takes the invoices): not shown.
+	if _, n, _, err := pay.BankAccount(ctx, invoicing.TokenHash(tok)); err != nil || n != "" {
+		t.Fatalf("not in use: %q %v", n, err)
+	}
+	if _, err := env.DB.Admin.Exec(ctx, `UPDATE business_bank_accounts SET in_use = true WHERE tenant_id = $1`, env.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	if b, n, a, err := pay.BankAccount(ctx, invoicing.TokenHash(tok)); err != nil || b != "GTBank" || n != "0123456789" || a != "Ada Kitchen Ltd" {
+		t.Fatalf("the account: %q %q %q %v", b, n, a, err)
+	}
+	// Not by an unknown token.
+	if _, n, _, err := pay.BankAccount(ctx, invoicing.TokenHash(strings.Repeat("A", 32))); err != nil || n != "" {
+		t.Errorf("an unknown token: %q %v", n, err)
+	}
+	// In use (nothing else takes the invoice): shown at once, in the place
+	// of buttons that would only say online payment is not set up.
+	if body := shows("in use", true); strings.Contains(body, `value="transfer"`) || strings.Contains(body, "Online payment is not set up") {
+		t.Errorf("buttons beside the account: %s", body)
+	}
+	var inv uuid.UUID
+	if err := env.DB.Admin.QueryRow(ctx, `SELECT id FROM customer_invoices WHERE page_token_hash = $1`, invoicing.TokenHash(tok)).Scan(&inv); err != nil {
+		t.Fatal(err)
+	}
+
+	// A connection made since opens an account number: the page shows it,
+	// not the business's own.
+	until := time.Now().Add(20 * time.Minute)
+	w.in(func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO customer_invoice_accounts (id, tenant_id, invoice_id, seq, kind, connector, connection, payment_id, amount_kobo, status,
+			account_number, bank_name, account_name, expires_at, on_late, on_wrong_amount)
+			VALUES (gen_random_uuid(), $1, $2, 1, 'transfer', 'paystack', 'main', 'tsk_1', 1500000, 'open', '9900112233', 'Wema Bank', 'Paystack-Ada', $3, 'returned', 'returned')`,
+			env.Tenant, inv, until)
+		return err
+	})
+	if body := shows("an open account number", false); !strings.Contains(body, "9900112233") || strings.Contains(body, "0123456789") {
+		t.Errorf("open account: %s", body)
+	}
+}

@@ -184,6 +184,8 @@ void main() {
       await t.tap(find.text('Open settings'));
       await t.pump();
       expect(spy.opened, 1);
+      // The notice fades as it goes.
+      await t.pump(const Duration(milliseconds: 300));
       expect(find.text(cameraRefused), findsNothing);
 
       await press(t, find.bySemanticsLabel('Chat tools'));

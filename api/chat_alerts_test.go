@@ -99,6 +99,12 @@ func TestChatAlerts(t *testing.T) {
 	buyer.must(200, "POST", "/v1/stock/purchases/"+po["id"].(string)+"/send", nil)
 	drainLinked(t, w.world)
 	ref := po["reference"].(string)
+	// A busy day of orders (phase 4): an order to accept is worked in the
+	// Orders tab, not one alert each in the Taskiem chat.
+	if find(alerts(seller), "new_order", ref) != nil {
+		t.Fatal("an order to accept, an alert of its own")
+	}
+	w.srv.PageOrderCards = true // as before the busy day, for what follows
 	order := find(alerts(seller), "new_order", ref)
 	if order == nil || order["title"] != "New order "+ref+" from Ada's Kitchen" || order["amount_kobo"] != float64(15600000) {
 		t.Fatalf("new order: %v", order)
@@ -205,7 +211,7 @@ func TestChatAlerts(t *testing.T) {
 	if find(alerts(buyer), "approval", "") != nil {
 		t.Fatal("approved, still a card")
 	}
-	if d := diaryOf(t, buyer); !hasLine(d, "Approved "+ar["step_name"].(string)+" ("+ar["workflow"].(string)+")") {
+	if d := diaryOf(t, buyer); !hasLine(d, "You approved "+ar["step_name"].(string)) {
 		t.Fatalf("the decision's diary: %q", d)
 	}
 	_ = buyerID
@@ -235,6 +241,9 @@ func hasLine(lines []string, want string) bool {
 // Assign rider; offered, it is gone.
 func TestChatAlertRider(t *testing.T) {
 	w, ada := newDispatchWorld(t, "Ada Stores")
+	// The alert as before the busy day of orders (phase 4 leaves it to the
+	// Orders tab; TestOrderDayChat).
+	w.srv.PageOrderCards = true
 	ada.must(200, "PUT", "/v1/settings/chat-tools", map[string]any{"chat_tools": true})
 	riderAlert := func(ref string) map[string]any {
 		t.Helper()

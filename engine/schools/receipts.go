@@ -72,8 +72,11 @@ type Receipt struct {
 // WireReceipts makes inv issue a receipt for every part counted towards
 // one of the school's invoices and void it when the part is undone.
 func WireReceipts(inv *invoicing.Invoices, s *Schools) {
-	inv.Counted = s.IssueReceipt
-	inv.Undone = s.VoidReceipt
+	// Chained, never replacing a hook set before: every business's own
+	// receipts are the invoices' (invoicing/receipts.go), which pass a
+	// school's term invoice by.
+	inv.Counted = invoicing.ChainCounted(inv.Counted, s.IssueReceipt)
+	inv.Undone = invoicing.ChainUndone(inv.Undone, s.VoidReceipt)
 	// A school's invoices carry the family page's link (B6): in the
 	// message an invoice is sent with, and in the payment event's body.
 	inv.FamilyLink = s.FamilyLinkForInvoice
@@ -148,7 +151,11 @@ func (s *Schools) IssueReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	}
 	// A payment counted for the student answers an "I have paid" claim of
 	// theirs (claims.go).
-	return s.claimsCounted(ctx, tx, tenant, student, k.PaymentID, p.AmountKobo, p.By)
+	if err := s.claimsCounted(ctx, tx, tenant, student, k.PaymentID, p.AmountKobo, p.By); err != nil {
+		return err
+	}
+	// And may clear them: a result held for their fees goes now (R7).
+	return s.releaseAfter(ctx, tx, tenant, student, "system:results")
 }
 
 // VoidReceipt is the Invoices.Undone hook: the part's receipt, if any,

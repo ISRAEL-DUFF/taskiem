@@ -1,0 +1,84 @@
+{
+  "number": 8,
+  "slug": "resumption-day-at-the-gate",
+  "title": "Resumption day at the gate",
+  "headline": "Resumption day at the *gate*",
+  "sub": "Clearance worked out for every child; one phone at the gate.",
+  "mood": "sparse",
+  "films": [
+    "school-gate"
+  ],
+  "recap": {
+    "en": "It is resumption morning.",
+    "pcm": "Na resumption morning."
+  },
+  "bridge": {
+    "en": "At night, the day's money has to add up. Does it?",
+    "pcm": "For night, the day money must add up. E dey add?"
+  },
+  "next": {
+    "number": 9,
+    "title": "Know your school",
+    "headline": "Know your *school*"
+  },
+  "flow": [
+    {
+      "id": "E8-C1",
+      "who": "Mallam Audu",
+      "purpose": "he waits at the gate",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Stands at the green gate holding a phone in both hands at chest height, then lifts one hand to wave a child in",
+      "setting": "the green iron gate of Bright Hill Academy in Ikorodu: a cream two-storey classroom block with a pine-green stripe, a red-earth yard, a flame tree, a gatehouse with a folding stool",
+      "camera": "medium shot, eye-level, morning light"
+    },
+    {
+      "id": "E8-C2",
+      "who": "Mr Chukwudi Ibe",
+      "purpose": "he watches the gate",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Stands in the office doorway with his phone, watches the yard, and gives a slow reassured nod",
+      "setting": "the bursar's office at Bright Hill Academy in Ikorodu: a wooden desk under a ceiling fan, grey filing cabinets, green fee ledgers stacked, a window onto the yard",
+      "camera": "medium shot, eye-level"
+    }
+  ],
+  "narration": {
+    "school-gate": {
+      "en": [
+        "Resumption day. Mr Ibe opens School, and taps Cleared.",
+        "Clearance is worked out, never set by hand.",
+        "He opens one class, JSS 1A.",
+        "Amaka owes; her family met the principal.",
+        "Under Clearance, he taps Clear.",
+        "He types the reason. It is kept with his name.",
+        "No day: it lasts all term.",
+        "He taps Clear them.",
+        "Amaka is cleared, reason on record.",
+        "In Clearance she now sits under Cleared.",
+        "Mallam Audu's phone shows only the gate.",
+        "A child arrives. He types a name and taps it.",
+        "Cleared: come in. No amount is shown.",
+        "He taps Check another child, and types the next name.",
+        "See the bursar: sent to the office. No amount."
+      ],
+      "pcm": [
+        "Resumption day. Mr Ibe open School, and tap Cleared.",
+        "Clearance dem work out, no be by hand.",
+        "E open one class, JSS 1A.",
+        "Amaka owe; family meet the principal.",
+        "Under Clearance, e tap Clear.",
+        "E type the reason. Dem keep am with im name.",
+        "No day: last all term.",
+        "E tap Clear them.",
+        "Amaka don clear, reason dey for record.",
+        "For Clearance she don sit under Cleared.",
+        "Mallam Audu phone show only the gate.",
+        "Pikin reach. E type name and tap am.",
+        "Cleared: come in. Dem no show amount.",
+        "E tap Check another child, and type the next name.",
+        "See the bursar: dem send am go office. No amount."
+      ]
+    }
+  }
+}
