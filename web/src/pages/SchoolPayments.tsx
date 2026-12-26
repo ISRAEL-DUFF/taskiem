@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, get, postOnce } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, PageHeader, Skeleton, fmtTime, useAction, useLoad, Row } from "../ui";
 import { naira, newRequestKey } from "../lib/invoices";
 import { plainMessage, schoolAccess } from "../lib/schools";
+import { keyFor } from "../lib/things";
 import {
   HOWS,
   decisionLine,
@@ -129,7 +130,8 @@ export function SchoolPaymentsPage() {
 /** The form: a student, an amount, how it was paid, the date and a note. */
 function PostPayment({ student, onPosted }: { student: string; onPosted: () => void }) {
   const [f, setF] = useState<PaymentForm>(() => emptyPayment(student));
-  const [key, setKey] = useState(newRequestKey);
+  // The same payment tried again keeps its key; one corrected is another.
+  const key = useRef<{ body: string; key: string }>(undefined);
   const [tried, setTried] = useState(false);
   const [said, setSaid] = useState<{ text: string; pending?: Posting }>();
   const act = useAction();
@@ -152,7 +154,9 @@ function PostPayment({ student, onPosted }: { student: string; onPosted: () => v
           void act.run(async () => {
             let out: unknown;
             try {
-              out = await postOnce<unknown>("/v1/schools/payments", key, paymentRequest(f));
+              const body = paymentRequest(f);
+              key.current = keyFor(key.current, body, newRequestKey);
+              out = await postOnce<unknown>("/v1/schools/payments", key.current.key, body);
             } catch (err) {
               if (err instanceof ApiError && (err.status === 400 || err.status === 409 || err.status === 404)) err.message = plainMessage(err.message);
               throw err;
@@ -164,7 +168,7 @@ function PostPayment({ student, onPosted }: { student: string; onPosted: () => v
               setSaid({ text: postedLine(p) });
             }
             setF(emptyPayment());
-            setKey(newRequestKey());
+            key.current = undefined;
             setTried(false);
             onPosted();
           }, false);

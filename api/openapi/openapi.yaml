@@ -8475,7 +8475,7 @@ paths:
       tags:
       - Schools
       summary: Post money a family paid at the desk
-      description: 'Cash, a transfer to the school''s own account, a POS payment or another way, for a student (by id or admission number): a money log entry that is the student''s money, counted towards their open term invoices oldest first (then their siblings'' where the school shares family credit), with a receipt per part; what is left is the family''s credit. At or above the school''s cash threshold the posting is recorded as pending instead (202, code needs_approval, with the request): nothing reaches the fees until someone with school.approve who is not the requester approves it. An Idempotency-Key header makes a retry the same posting. Audited.'
+      description: 'Cash, a transfer to the school''s own account, a POS payment or another way, for a student (by id or admission number): a money log entry that is the student''s money, counted towards their open term invoices oldest first (then their siblings'' where the school shares family credit), with a receipt per part; what is left is the family''s credit. At or above the school''s cash threshold the posting is recorded as pending instead (202, code needs_approval, with the request): nothing reaches the fees until someone with school.approve who is not the requester approves it. An Idempotency-Key header makes a retry the same posting; the same key with another amount or student is refused (409). Audited.'
       security:
       - sessionCookie: []
         csrfHeader: []
