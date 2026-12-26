@@ -16,7 +16,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/mobile.dart';
 import 'groups.dart' show askSure;
 import '../kit/open.dart' show TkOpen;
-import '../kit/open_money.dart' show showTkOpenSheet, TkQuiet, TkWrong;
+import '../kit/open_money.dart' show showTkOpenSheet, TkQuiet, TkSending, TkWrong;
 import '../kit/open_saved.dart' show TkSoftRound;
 import '../kit/open_stock.dart' show TkFieldNote, TkTwoFields;
 import '../kit/page.dart' show TkPageScreen;
@@ -123,7 +123,7 @@ class AddressSheet extends StatefulWidget {
   State<AddressSheet> createState() => _AddressSheetState();
 }
 
-class _AddressSheetState extends State<AddressSheet> {
+class _AddressSheetState extends State<AddressSheet> with TkSending {
   late final SavedAddress? _a = widget.address;
   late final _label = TextEditingController(text: _a?.label ?? '')..addListener(_touched);
   late final _line = TextEditingController(text: _a?.line ?? '')..addListener(_touched);
@@ -131,13 +131,13 @@ class _AddressSheetState extends State<AddressSheet> {
   late final _landmark = TextEditingController(text: _a?.landmark ?? '');
   late final _phone = TextEditingController(text: _a?.phone is String ? _a!.phone as String : '')..addListener(_touched);
   late bool _default = _a?.default_ ?? false;
-  bool _busy = false;
-  String? _error;
-  String? _phoneError;
+
+  /// What is wrong is the phone: said at it.
+  bool _phoneWrong = false;
 
   /// Put right as they type: what was wrong is no longer said.
   void _touched() {
-    if (_error != null || _phoneError != null) setState(() => (_error = null, _phoneError = null));
+    if (error != null) setState(() => (error = null, _phoneWrong = false));
   }
 
   @override
@@ -150,9 +150,8 @@ class _AddressSheetState extends State<AddressSheet> {
 
   Future<void> _save() async {
     if (_label.text.trim().isEmpty || _line.text.trim().isEmpty) {
-      return setState(() => _error = 'Give the address a name (Home, Work) and its street and number.');
+      return setState(() => (_phoneWrong = false, error = 'Give the address a name (Home, Work) and its street and number.'));
     }
-    setState(() => (_busy = true, _error = null, _phoneError = null));
     final a = _a;
     final body = SavedAddressIn(
       label: _label.text.trim(),
@@ -163,39 +162,30 @@ class _AddressSheetState extends State<AddressSheet> {
       phone: _phone.text.trim().isEmpty ? (a == null ? null : '') : _phone.text.trim(),
       default_: _default && !(a?.default_ ?? false) ? true : null,
     );
-    try {
-      if (a == null) {
-        await widget.auth.api.addMyAddress(body: body);
-      } else {
-        await widget.auth.api.editMyAddress(id: a.id, body: body);
-      }
-      if (mounted) Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        if (e.has('phone_invalid')) {
-          _phoneError = e.message;
+    await sending(() async {
+      try {
+        if (a == null) {
+          await widget.auth.api.addMyAddress(body: body);
         } else {
-          _error = e.message;
+          await widget.auth.api.editMyAddress(id: a.id, body: body);
         }
-      });
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
-    }
+      } on Object catch (e) {
+        _phoneWrong = e is ApiError && e.has('phone_invalid');
+        rethrow;
+      }
+      return true;
+    });
   }
 
   Future<void> _delete() async {
     final a = _a!;
     final yes = await askSure(context, title: 'Delete ${a.label}?', body: addressLine(a), ok: 'Delete address', danger: true, icon: 'b-pin', cancel: 'Keep it');
     if (!yes || !mounted) return;
-    setState(() => (_busy = true, _error = null));
-    try {
+    _phoneWrong = false;
+    await sending(() async {
       await widget.auth.api.deleteMyAddress(id: a.id);
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
-    }
+      return true;
+    });
   }
 
   @override
@@ -205,13 +195,13 @@ class _AddressSheetState extends State<AddressSheet> {
       title: a == null ? 'Add an address' : 'Change ${a.label}',
       crumb: 'Saved addresses',
       fit: true,
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy ? null : _save,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy ? null : _save,
       second: a == null ? null : 'Delete',
       secondDanger: true,
       secondUnder: true,
-      onSecond: a == null || _busy ? null : _delete,
-      wrong: _error,
+      onSecond: a == null || busy ? null : _delete,
+      wrong: _phoneWrong ? null : error,
       children: [
         TkFormGroup(
           children: [
@@ -221,7 +211,7 @@ class _AddressSheetState extends State<AddressSheet> {
               TkKitField(label: 'Area (optional)', child: TkTextBox(controller: _area, max: 80, hint: 'Such as Yaba')),
               TkKitField(label: 'Phone for delivery', child: TkTextBox(controller: _phone, phone: true, hint: 'Optional')),
             ),
-            if (_phoneError != null) TkWrong(_phoneError!) else const TkFieldNote('A phone when the rider should call another number.'),
+            if (_phoneWrong && error != null) TkWrong(error!) else const TkFieldNote('A phone when the rider should call another number.'),
             TkKitField(label: 'Landmark (optional)', child: TkTextBox(controller: _landmark, max: 200, hint: 'What the rider looks for')),
           ],
         ),

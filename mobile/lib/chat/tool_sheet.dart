@@ -172,7 +172,8 @@ class _ToolSheetState extends State<ToolSheet> {
     // FormFrame's SavedTick: "Saved", whatever was saved.
     setState(() => _saved = true);
     Future<void>.delayed(const Duration(milliseconds: 1300), () {
-      if (mounted) Navigator.of(context).pop();
+      // Put away meanwhile: what is under it stays open.
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) Navigator.of(context).pop();
     });
   }
 
@@ -468,10 +469,12 @@ class _ToolSheetState extends State<ToolSheet> {
   Widget _pickRow(BuildContext context, ToolRow r) {
     final ok = _plain(r);
     final on = _picked.contains(r.id);
+    final pick = !ok ? null : () => setState(() => on ? _picked.remove(r.id) : _picked.add(r.id));
     return Semantics(
       checked: on,
       enabled: ok,
       label: r.name,
+      onTap: pick,
       excludeSemantics: true,
       child: TkListRow(
         title: r.name,
@@ -482,7 +485,7 @@ class _ToolSheetState extends State<ToolSheet> {
         leading: _art(r),
         chevron: false,
         trailing: ok ? TkTaskRing(done: on) : const SizedBox(width: 27),
-        onTap: !ok ? null : () => setState(() => on ? _picked.remove(r.id) : _picked.add(r.id)),
+        onTap: pick,
       ),
     );
   }

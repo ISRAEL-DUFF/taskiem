@@ -18,14 +18,15 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart' show openInBrowser;
-import '../app/passkey.dart' show PasskeyCancelled, passkeys;
+import '../app/passkey.dart' show passkeys;
 import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/forms.dart' show FormProblem;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/open.dart';
-import '../kit/open_money.dart' show TkGoes, TkQuiet, TkWordsFoot, showTkOpenSheet;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, TkSending, TkWordsFoot, showTkOpenSheet;
 import '../kit/open_saved.dart' show showTkAbout;
 import '../kit/open_settings.dart' show TkEndWords;
 import '../kit/open_stock.dart' show TkTwoFields;
@@ -58,6 +59,16 @@ String? savedNameProblem(String typed) {
 
 /// An account number as typed, without spaces, dots or dashes.
 String cleanAccountNumber(String typed) => typed.replaceAll(RegExp(r'[\s.-]'), '');
+
+/// What a form saves, a name already used said as the form says it ([taken]).
+Future<T> savedNamed<T>(Future<T> Function() save, {String taken = 'That name is taken: choose another.'}) async {
+  try {
+    return await save();
+  } on ApiError catch (e) {
+    if (e.has('name_taken')) throw FormProblem(taken);
+    rethrow;
+  }
+}
 
 /// Whether a saved account's name was checked with the bank, and the words.
 ({bool checked, String words}) savedCheck(SavedObject x) {
@@ -323,7 +334,14 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
   Future<void> _load() async {
     try {
       final l = await _api.list();
-      final p = widget.mine ? null : await widget.auth.api.savedProvider();
+      var p = _provider;
+      if (!widget.mine) {
+        try {
+          p = await widget.auth.api.savedProvider();
+        } on Object {
+          // Who checks the names, missing: the saved things are still shown.
+        }
+      }
       SavedKindList? kinds;
       try {
         kinds = await _api.kinds();
@@ -345,7 +363,14 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
       // as soon as one is.
       if (l.canCheck && !_checked) {
         _checked = true;
-        final r = await widget.auth.api.checkAllSaved();
+        final CheckAllSavedResponse r;
+        try {
+          r = await widget.auth.api.checkAllSaved();
+        } on Object {
+          // The list came: only the names are not checked yet, asked again
+          // when the page is next opened.
+          return;
+        }
         if (!mounted) return;
         if (r.checked > 0) showTkToast(context, r.checked == 1 ? 'An account’s name was checked with the bank' : '${r.checked} accounts’ names were checked with the bank');
         await _load();
@@ -688,7 +713,7 @@ class SavedAccountSheet extends StatefulWidget {
   State<SavedAccountSheet> createState() => _SavedAccountSheetState();
 }
 
-class _SavedAccountSheetState extends State<SavedAccountSheet> {
+class _SavedAccountSheetState extends State<SavedAccountSheet> with TkSending {
   late final SavedObject? _x = widget.thing;
   late final SavedObjectDetails? _from = widget.start == null ? null : SavedObjectDetails.fromJson(widget.start!.details);
   late final _name = SavedNameBox(_x?.name ?? widget.start?.name ?? widget.startName)..addListener(_touched);
@@ -700,8 +725,6 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
   SavedBank? _wasBank;
   String? _bankName;
   String _asked = '';
-  bool _busy = false;
-  String? _error;
 
   /// Why the banks did not load: said until they do (a press on Bank asks
   /// again), whatever is typed meanwhile.
@@ -724,7 +747,7 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
 
   /// Put right as they type: what was wrong is no longer said.
   void _touched() {
-    if (_error != null) setState(() => _error = null);
+    if (error != null) setState(() => error = null);
   }
 
   Future<void> _loadBanks() async {
@@ -809,31 +832,27 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
         (_title.text.trim().isEmpty ? 'Give it a title, like Mum or Bola Stores.' : null) ??
         (x == null && _bank == null ? 'Choose the bank.' : null) ??
         ((x == null || number.isNotEmpty) && !RegExp(r'^\d{10}$').hasMatch(number) ? 'An account number is 10 digits.' : null);
-    if (problem != null) return setState(() => _error = problem);
-    setState(() => (_busy = true, _error = null));
-    try {
-      final account = _accountChanges ? _bankFields(number: number.isEmpty ? null : number) : const SavedObjectIn();
-      final body = SavedObjectIn(
-        name: cleanSavedName(_name.text),
-        title: _title.text.trim(),
-        note: _note.text.trim(),
-        kind: x == null ? 'bank_account' : null,
-        bankName: account.bankName,
-        bankCode: account.bankCode,
-        codeFrom: account.codeFrom,
-        accountNumber: account.accountNumber,
-        passkey: x != null && _accountChanges ? await widget.api.proof('saved.change', x.id) : null,
-      );
-      if (!mounted) return;
-      final r = x == null ? await saveOrGroup(context, widget.api, body) : await widget.api.change(x.id, body);
-      if (mounted) Navigator.of(context).pop(r.checkProblem ?? '');
-    } on PasskeyCancelled {
-      if (mounted) setState(() => _busy = false);
-    } on ApiError catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = e.has('name_taken') ? 'That name is taken: choose another.' : e.message));
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
-    }
+    if (problem != null) return setState(() => error = problem);
+    await sending(
+      () => savedNamed(() async {
+        // One name taken offers a group over this sheet; a change asks no such thing.
+        final add = x == null ? (SavedObjectIn b) => saveOrGroup(context, widget.api, b) : (SavedObjectIn b) => widget.api.change(x.id, b);
+        final account = _accountChanges ? _bankFields(number: number.isEmpty ? null : number) : const SavedObjectIn();
+        final body = SavedObjectIn(
+          name: cleanSavedName(_name.text),
+          title: _title.text.trim(),
+          note: _note.text.trim(),
+          kind: x == null ? 'bank_account' : null,
+          bankName: account.bankName,
+          bankCode: account.bankCode,
+          codeFrom: account.codeFrom,
+          accountNumber: account.accountNumber,
+          passkey: x != null && _accountChanges ? await widget.api.proof('saved.change', x.id) : null,
+        );
+        final r = await add(body);
+        return r.checkProblem ?? '';
+      }),
+    );
   }
 
   @override
@@ -845,9 +864,9 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
       title: x == null ? 'Save an account' : 'Change @${x.name}',
       crumb: 'Saved',
       fit: true,
-      action: _busy ? 'Saving…' : (x == null ? 'Save account' : 'Save changes'),
-      onAction: _busy ? null : _save,
-      wrong: _error ?? _bankError,
+      action: busy ? 'Saving…' : (x == null ? 'Save account' : 'Save changes'),
+      onAction: busy ? null : _save,
+      wrong: error ?? _bankError,
       children: [
         TkFormGroup(
           children: [
@@ -983,7 +1002,7 @@ class SavedThingSheet extends StatefulWidget {
   State<SavedThingSheet> createState() => _SavedThingSheetState();
 }
 
-class _SavedThingSheetState extends State<SavedThingSheet> {
+class _SavedThingSheetState extends State<SavedThingSheet> with TkSending {
   late final SavedObject? _x = widget.thing;
   late final SavedObjectDetails? _from = widget.start == null ? null : SavedObjectDetails.fromJson(widget.start!.details);
   late final _name = SavedNameBox(_x?.name ?? widget.start?.name ?? widget.startName);
@@ -994,8 +1013,6 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
       f.key: TextEditingController(text: _x != null ? (savedField(_x.details, f.key) ?? '') : (_from == null ? '' : (savedField(_from, f.key) ?? ''))),
   };
   late String _type = _x?.details.type ?? _from?.type ?? '';
-  bool _busy = false;
-  String? _error;
 
   @override
   void initState() {
@@ -1009,7 +1026,7 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
 
   /// Put right as they type: what was wrong is no longer said.
   void _touched() {
-    if (_error != null) setState(() => _error = null);
+    if (error != null) setState(() => error = null);
   }
 
   @override
@@ -1035,7 +1052,7 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
       if (problem == null && f.need != null && _fields[f.key]!.text.trim().isEmpty) problem = f.need;
     }
     if (problem == null && widget.kind == 'provider_account' && _type.isEmpty) problem = 'Choose what the provider is.';
-    if (problem != null) return setState(() => _error = problem);
+    if (problem != null) return setState(() => error = problem);
     // Each field: its words, or (changing one) null to remove it.
     final details = <String, dynamic>{};
     void put(String key, String v) {
@@ -1051,20 +1068,17 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
     }
     put('note', _note.text);
     if (widget.kind == 'provider_account') put('type', _type);
-    setState(() => (_busy = true, _error = null));
-    try {
-      final body = SavedObjectIn(name: cleanSavedName(_name.text), title: _title.text.trim(), kind: x == null ? widget.kind : null, details: details);
-      if (x == null) {
-        await saveOrGroup(context, widget.api, body);
-      } else {
-        await widget.api.change(x.id, body);
-      }
-      if (mounted) Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = e.has('name_taken') ? 'That name is taken: choose another.' : e.message));
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
-    }
+    await sending(
+      () => savedNamed(() async {
+        final body = SavedObjectIn(name: cleanSavedName(_name.text), title: _title.text.trim(), kind: x == null ? widget.kind : null, details: details);
+        if (x == null) {
+          await saveOrGroup(context, widget.api, body);
+        } else {
+          await widget.api.change(x.id, body);
+        }
+        return true;
+      }),
+    );
   }
 
   /// One of the kind's own fields.
@@ -1098,9 +1112,9 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
       title: x == null ? 'Save ${kind.one.toLowerCase()}' : 'Change @${x.name}',
       fit: true,
       crumb: 'Saved',
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy ? null : _save,
-      wrong: _error,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy ? null : _save,
+      wrong: error,
       children: [
         TkFormGroup(
           children: [
@@ -1117,7 +1131,7 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
               TkKitField(
                 label: 'What the provider is',
                 field: false,
-                child: TkChoiceChips<String>(label: 'What the provider is', chips: providerTypes, on: _type, onPick: (v) => setState(() => (_type = v, _error = null))),
+                child: TkChoiceChips<String>(label: 'What the provider is', chips: providerTypes, on: _type, onPick: (v) => setState(() => (_type = v, error = null))),
               ),
             if (widget.kind == 'place') ...[
               _field('line'),

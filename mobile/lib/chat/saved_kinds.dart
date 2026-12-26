@@ -10,12 +10,11 @@ import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
-import '../api/transport.dart';
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show TkSwitchRow;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/open.dart';
-import '../kit/open_money.dart' show showTkOpenSheet, TkGoes, TkQuiet;
+import '../kit/open_money.dart' show showTkOpenSheet, TkGoes, TkQuiet, TkSending;
 import '../kit/mobile.dart';
 import '../kit/look.dart';
 import '../kit/sheet.dart';
@@ -26,7 +25,7 @@ import 'groups.dart' show pickOneOf;
 import 'my_chat.dart' show sayFailure;
 import 'attachments.dart' show fileSize;
 import 'composer.dart' show Pickers;
-import 'saved_accounts.dart' show SavedApi, cleanSavedName, savedNameProblem;
+import 'saved_accounts.dart' show SavedApi, cleanSavedName, savedNameProblem, savedNamed;
 import 'saved_files.dart';
 import 'saved_one.dart';
 import 'saved_smart.dart' show saveOrGroup;
@@ -125,11 +124,9 @@ class SavedKindSheet extends StatefulWidget {
   State<SavedKindSheet> createState() => _SavedKindSheetState();
 }
 
-class _SavedKindSheetState extends State<SavedKindSheet> {
+class _SavedKindSheetState extends State<SavedKindSheet> with TkSending {
   late final _name = TextEditingController(text: widget.kind?.name ?? '');
   late List<_FieldDraft> _fields = [for (final f in widget.kind?.fields ?? const [SavedKindField(label: '', type: 'text')]) _FieldDraft(f)];
-  bool _busy = false;
-  String? _error;
 
   /// The starter it was filled from.
   String _from = '';
@@ -138,7 +135,7 @@ class _SavedKindSheetState extends State<SavedKindSheet> {
   void initState() {
     super.initState();
     _name.addListener(() {
-      if (_error != null) setState(() => _error = null);
+      if (error != null) setState(() => error = null);
     });
   }
 
@@ -263,17 +260,13 @@ class _SavedKindSheetState extends State<SavedKindSheet> {
   Future<void> _save() async {
     final fields = [for (final f in _fields) f.field];
     final problem = savedKindProblem(_name.text, fields);
-    if (problem != null) return setState(() => _error = problem);
-    setState(() => (_busy = true, _error = null));
-    try {
-      final body = SavedKindIn(name: _name.text.trim(), fields: fields);
-      final k = widget.kind == null ? await widget.api.addKind(body) : await widget.api.changeKind(widget.kind!.id, body);
-      if (mounted) Navigator.of(context).pop(k);
-    } on ApiError catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = e.has('name_taken') ? 'You have a kind by that name: choose another.' : e.message));
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
-    }
+    if (problem != null) return setState(() => error = problem);
+    await sending(
+      () => savedNamed(() async {
+        final body = SavedKindIn(name: _name.text.trim(), fields: fields);
+        return widget.kind == null ? await widget.api.addKind(body) : await widget.api.changeKind(widget.kind!.id, body);
+      }, taken: 'You have a kind by that name: choose another.'),
+    );
   }
 
   @override
@@ -283,9 +276,9 @@ class _SavedKindSheetState extends State<SavedKindSheet> {
       title: widget.kind == null ? 'Make a kind' : 'Change ${widget.kind!.name}',
       fit: true,
       crumb: 'Saved',
-      action: _busy ? 'Saving…' : (widget.kind == null ? 'Make it' : 'Save'),
-      onAction: _busy ? null : _save,
-      wrong: _error,
+      action: busy ? 'Saving…' : (widget.kind == null ? 'Make it' : 'Save'),
+      onAction: busy ? null : _save,
+      wrong: error,
       children: [
         TkFormGroup(children: [
         if (widget.kind == null && widget.starters.isNotEmpty)
@@ -366,7 +359,7 @@ class SavedCustomSheet extends StatefulWidget {
   State<SavedCustomSheet> createState() => _SavedCustomSheetState();
 }
 
-class _SavedCustomSheetState extends State<SavedCustomSheet> {
+class _SavedCustomSheetState extends State<SavedCustomSheet> with TkSending {
   late final SavedObject? _x = widget.thing;
   late final Map<String, String> _had = {for (final e in (_x?.values ?? const {}).entries) e.key: '${e.value}'};
   late final _name = SavedNameBox(_x?.name ?? widget.startName ?? '');
@@ -381,17 +374,15 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
   late final Map<String, SavedFileMeta> _files = {
     for (final e in (widget.thing?.files ?? const <String, dynamic>{}).entries) e.key: savedFileMetaOf((e.value as Map).cast<String, dynamic>()),
   };
-  bool _busy = false;
   // A file field's photo or document being checked: Save waits.
   int _uploading = 0;
-  String? _error;
 
   @override
   void initState() {
     super.initState();
     for (final c in [_name, _title, ..._v.values]) {
       c.addListener(() {
-        if (_error != null) setState(() => _error = null);
+        if (error != null) setState(() => error = null);
       });
     }
   }
@@ -403,7 +394,7 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
       final v = await pickOneOf(context, title: '${f.label}: the bank', value: _bank[f.key ?? ''], searchHint: 'Find the bank', choices: [for (final x in b.banks) (x.name, x.name, '')]);
       if (v != null && mounted) setState(() => _bank[f.key ?? ''] = v);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = sayFailure(e));
+      if (mounted) setState(() => error = sayFailure(e));
     }
   }
 
@@ -413,7 +404,7 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
       final m = await pickSavedFile(context, widget.api.auth, widget.api.mine, widget.pickers);
       if (m != null && mounted) setState(() => (_files[f.key ?? ''] = m, _v[f.key ?? '']!.text = m.id));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = sayFailure(e));
+      if (mounted) setState(() => error = sayFailure(e));
     } finally {
       if (mounted) setState(() => _uploading--);
     }
@@ -463,7 +454,7 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
         problem = '${f.label}: choose the bank and type its 10-digit account number.';
       }
     }
-    if (problem != null) return setState(() => _error = problem);
+    if (problem != null) return setState(() => error = problem);
     final values = <String, dynamic>{};
     for (final f in widget.kind.fields) {
       final key = f.key ?? '';
@@ -474,28 +465,25 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
         values[key] = null;
       }
     }
-    setState(() => (_busy = true, _error = null));
-    try {
-      final body = SavedObjectIn(
-        name: cleanSavedName(_name.text),
-        title: _title.text.trim(),
-        kind: x == null ? 'custom' : null,
-        kindId: x == null ? widget.kind.id : null,
-        values: values,
-        note: _note.text.trim(),
-      );
-      if (x == null) {
-        await saveOrGroup(context, widget.api, body);
-      } else {
-        // Changing an account in it asks for a passkey (saved.change).
-        await widget.api.withPasskey((p) => widget.api.change(x.id, p == null ? body : SavedObjectIn(name: body.name, title: body.title, values: body.values, note: body.note, passkey: p)));
-      }
-      if (mounted) Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = e.has('name_taken') ? 'That name is taken: choose another.' : e.message));
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
-    }
+    await sending(
+      () => savedNamed(() async {
+        final body = SavedObjectIn(
+          name: cleanSavedName(_name.text),
+          title: _title.text.trim(),
+          kind: x == null ? 'custom' : null,
+          kindId: x == null ? widget.kind.id : null,
+          values: values,
+          note: _note.text.trim(),
+        );
+        if (x == null) {
+          await saveOrGroup(context, widget.api, body);
+        } else {
+          // Changing an account in it asks for a passkey (saved.change).
+          await widget.api.withPasskey((p) => widget.api.change(x.id, p == null ? body : SavedObjectIn(name: body.name, title: body.title, values: body.values, note: body.note, passkey: p)));
+        }
+        return true;
+      }),
+    );
   }
 
   /// One of the kind's own fields. What is left out may be: "(optional)";
@@ -546,9 +534,9 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
       title: x == null ? 'Save a ${widget.kind.name.toLowerCase()}' : 'Change @${x.name}',
       fit: true,
       crumb: 'Saved',
-      action: _busy ? 'Saving…' : (_uploading > 0 ? 'Checking…' : 'Save'),
-      onAction: _busy || _uploading > 0 ? null : _save,
-      wrong: _error,
+      action: busy ? 'Saving…' : (_uploading > 0 ? 'Checking…' : 'Save'),
+      onAction: busy || _uploading > 0 ? null : _save,
+      wrong: error,
       children: [
         TkFormGroup(
           children: [

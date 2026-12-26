@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart' show EditableText;
 // Saved accounts (saved objects S0; lib/chat/saved_accounts.dart): a
 // business's list, saving one with the bank's name shown first, changing
@@ -290,6 +292,56 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('a form put away while it saves: the list reads again, or says what went wrong', (t) async {
+    phone(t);
+    final api = conversation(c: chat());
+    final list = <Map<String, dynamic>>[saved('s1', 'bayo', 'Bayo (rice)', 'GTBank ••6789')];
+    api.routes['GET /v1/me/saved'] = (_) => {'saved': list, 'limit': 500};
+    late Completer<Object> gate;
+    api.routes['POST /v1/me/saved'] = (_) => gate.future;
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(), mine: true)));
+    await settle(t);
+    Future<void> saveAndLeave(String name) async {
+      gate = Completer<Object>();
+      await press(t, find.text('Save something'));
+      await press(t, find.text('A text'));
+      await typeIn(t, field('Name to call it up by'), name);
+      await typeIn(t, field('Title'), 'Our $name');
+      await typeIn(t, field('The text'), 'Open 9 to 5');
+      await press(t, find.text('Save'));
+      await t.tapAt(const Offset(5, 5));
+      await settle(t);
+      expect(find.text('The text'), findsNothing);
+    }
+
+    await saveAndLeave('hours');
+    final x = {...saved('t1', 'hours', 'Our hours', '1 line of text', owner: 'mine'), 'kind': 'text', 'details': {'body': 'Open 9 to 5'}};
+    list.add(x);
+    gate.complete(answer({'saved': x}, 201));
+    await settle(t);
+    expect(find.text('Our hours'), findsOneWidget);
+
+    await saveAndLeave('menu');
+    gate.complete(answer({'error': 'taken', 'name_taken': true}, 409));
+    await settle(t);
+    expect(find.text('That name is taken: choose another.'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('the list came: what is asked after it may fail without saying the list did not load', (t) async {
+    phone(t);
+    final api = business();
+    final list = api.routes['GET /v1/saved']!;
+    api.routes['GET /v1/saved'] = (r) => {...list(r)! as Map<String, dynamic>, 'can_check': true};
+    api.routes['GET /v1/saved/provider'] = (_) => answer({'error': 'Not now'}, 503);
+    api.routes['POST /v1/saved/check'] = (_) => answer({'error': 'Not now'}, 503);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(permissions: ['saved.manage'], personal: false), mine: false)));
+    await settle(t);
+    expect(find.text('Bayo (rice)'), findsOneWidget);
+    expect(find.text('Not now'), findsNothing);
+    await drain(t);
+  });
+
   testWidgets('a person’s own: private, and the number shown in full with a passkey', (t) async {
     phone(t);
     final was = passkeys;
@@ -462,6 +514,13 @@ void main() {
     await press(t, find.text('Done'));
     expect(find.text('A photo or document'), findsOneWidget, reason: 'its row says what it is');
     await looks(t, 'saved-kind-change');
+    // The phone's passkey sheet closed: nothing is said, Save is there again.
+    (passkeys as FakePasskeys).cancel = true;
+    await press(t, find.text('Save'));
+    expect(find.text('Save'), findsOneWidget);
+    expect(find.textContaining('Try again'), findsNothing);
+    (passkeys as FakePasskeys).cancel = false;
+    puts = 0;
     await press(t, find.text('Save'));
     expect(puts, 2, reason: 'asked again with the passkey');
     final body = api.body(api.sent('PUT', '/v1/me/saved-kinds/k1').last);

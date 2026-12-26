@@ -10,17 +10,16 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
-import '../api/transport.dart';
 import '../app/auth.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
-import '../kit/open_money.dart' show TkQuiet;
+import '../kit/open_money.dart' show TkQuiet, TkSending;
 import '../kit/open_saved.dart' show showTkGoRows, TkFileRow;
 import '../kit/open_stock.dart' show TkDashedBox;
 import 'attachments.dart' show PickedFile, fileSize, handOffFile, showPhoto;
 import 'composer.dart' show Pickers;
 import 'my_chat.dart' show sayFailure;
-import 'saved_accounts.dart' show SavedApi, cleanSavedName, savedNameProblem;
+import 'saved_accounts.dart' show SavedApi, cleanSavedName, savedNameProblem, savedNamed;
 import 'saved_one.dart' show SavedNameBox, savedNameField, savedNoteField, savedTitleField;
 import 'tags.dart' show TagSuggestion;
 import 'saved_smart.dart' show saveOrGroup;
@@ -103,23 +102,21 @@ class SavedFileSheet extends StatefulWidget {
   State<SavedFileSheet> createState() => _SavedFileSheetState();
 }
 
-class _SavedFileSheetState extends State<SavedFileSheet> {
+class _SavedFileSheetState extends State<SavedFileSheet> with TkSending {
   late final SavedObject? _x = widget.thing;
   late final _name = SavedNameBox(_x?.name ?? widget.startName ?? '');
   late final _title = TextEditingController(text: _x?.title ?? (widget.start?.name.replaceFirst(RegExp(r'\.[a-zA-Z0-9]{1,5}$'), '') ?? ''));
   late final _note = TextEditingController(text: _x?.details.note ?? '');
   late SavedFileMeta? _file = widget.start;
   late final SavedFileMeta? _had = _x == null ? widget.start : savedFileOfThing(_x);
-  bool _busy = false;
   bool _uploading = false;
-  String? _error;
 
   @override
   void initState() {
     super.initState();
     for (final c in [_name, _title]) {
       c.addListener(() {
-        if (_error != null) setState(() => _error = null);
+        if (error != null) setState(() => error = null);
       });
     }
   }
@@ -133,12 +130,12 @@ class _SavedFileSheetState extends State<SavedFileSheet> {
   }
 
   Future<void> _pick() async {
-    setState(() => (_uploading = true, _error = null));
+    setState(() => (_uploading = true, error = null));
     try {
       final f = await pickSavedFile(context, widget.auth, widget.api.mine, widget.pickers);
       if (mounted) setState(() => (_uploading = false, _file = f ?? _file));
     } on Object catch (e) {
-      if (mounted) setState(() => (_uploading = false, _error = sayFailure(e)));
+      if (mounted) setState(() => (_uploading = false, error = sayFailure(e)));
     }
   }
 
@@ -146,23 +143,20 @@ class _SavedFileSheetState extends State<SavedFileSheet> {
     final x = _x;
     final file = _file;
     final problem = savedNameProblem(_name.text) ?? (_title.text.trim().isEmpty ? 'Give it a title, like Our menu.' : null) ?? (file == null && _had == null ? 'Choose the photo or document.' : null);
-    if (problem != null) return setState(() => _error = problem);
-    setState(() => (_busy = true, _error = null));
-    try {
-      // A new thing names its file; a change only a file chosen anew.
-      final details = <String, String?>{'note': _note.text.trim(), if (file != null && (x == null || file.id != _had?.id)) 'file': file.id};
-      final body = SavedObjectIn(name: cleanSavedName(_name.text), title: _title.text.trim(), kind: x == null ? 'file' : null, details: details);
-      if (x == null) {
-        await saveOrGroup(context, widget.api, body);
-      } else {
-        await widget.api.change(x.id, body);
-      }
-      if (mounted) Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = e.has('name_taken') ? 'That name is taken: choose another.' : e.message));
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
-    }
+    if (problem != null) return setState(() => error = problem);
+    await sending(
+      () => savedNamed(() async {
+        // A new thing names its file; a change only a file chosen anew.
+        final details = <String, String?>{'note': _note.text.trim(), if (file != null && (x == null || file.id != _had?.id)) 'file': file.id};
+        final body = SavedObjectIn(name: cleanSavedName(_name.text), title: _title.text.trim(), kind: x == null ? 'file' : null, details: details);
+        if (x == null) {
+          await saveOrGroup(context, widget.api, body);
+        } else {
+          await widget.api.change(x.id, body);
+        }
+        return true;
+      }),
+    );
   }
 
   @override
@@ -173,9 +167,9 @@ class _SavedFileSheetState extends State<SavedFileSheet> {
       title: x == null ? 'Save a photo or document' : 'Change @${x.name}',
       fit: true,
       crumb: 'Saved',
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy || _uploading || shown == null ? null : _save,
-      wrong: _error,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy || _uploading || shown == null ? null : _save,
+      wrong: error,
       children: [
         if (shown == null) ...[
           TkDashedBox(label: _uploading ? 'Checking the file…' : 'Choose a photo or PDF', onTap: _uploading ? null : _pick),

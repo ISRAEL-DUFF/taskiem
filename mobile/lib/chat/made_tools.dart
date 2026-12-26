@@ -21,7 +21,7 @@ import '../kit/forms.dart' show TkSwitch, errorWords, groupNaira, nairaKobo;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/list.dart' show TkEmpty;
 import '../kit/open.dart';
-import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_money.dart' show TkSending, showTkOpenSheet;
 import '../kit/open_pages.dart';
 import '../kit/open_saved.dart' show showTkActs;
 import '../kit/page.dart' show TkPageScreen;
@@ -851,10 +851,9 @@ class MadeToolSheet extends StatefulWidget {
   State<MadeToolSheet> createState() => _MadeToolSheetState();
 }
 
-class _MadeToolSheetState extends State<MadeToolSheet> {
+class _MadeToolSheetState extends State<MadeToolSheet> with TkSending {
   late final _values = _FormValues(schemaFields(widget.tool.inputs), widget.initial);
   late bool _alwaysAsk = widget.tool.alwaysAsk;
-  bool _busy = false;
   bool _saving = false;
 
   /// The values that do not fit (422), as the server said them.
@@ -863,9 +862,6 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
   /// Waiting for Yes: the start's answer, and the input it was for.
   ToolStart? _confirm;
   Map<String, dynamic>? _sent;
-
-  /// Why Yes did not go (the passkey, an expired confirm).
-  String? _error;
 
   /// One key for the start, so a start sent twice runs once.
   final _key = 'app-tool-${DateTime.now().microsecondsSinceEpoch}';
@@ -1010,9 +1006,12 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
 
   bool get _asks => _alwaysAsk || widget.tool.care.level != 'answers';
 
-  void _done(String run, List<ToolStartValuesItem> values) {
-    if (!mounted) return;
-    Navigator.of(context).pop<MadeStarted>((run: run, values: [for (final v in values) (v.label, v.value)]));
+  /// Started: the sheet shuts, unless it was put away meanwhile (who opened
+  /// it is told all the same: [keeping]).
+  MadeStarted _done(String run, List<ToolStartValuesItem> values) {
+    final started = (run: run, values: [for (final v in values) (v.label, v.value)]);
+    if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) Navigator.of(context).pop<MadeStarted>(started);
+    return started;
   }
 
   /// Said in plain words, as a toast; a values problem stays on the form.
@@ -1034,21 +1033,23 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
   }
 
   Future<void> _start() async {
-    setState(() => (_busy = true, _problems = null, _error = null));
+    setState(() => (busy = true, _problems = null, error = null));
     final input = _values.input();
     try {
-      await _sendFiles(input);
-      final s = await widget.auth.api.startTool(
-        command: widget.tool.command,
-        body: StartToolRequest(input: input, button: widget.button),
-        idempotencyKey: _key,
-      );
-      if (s.runId != null && s.confirm == null) return _done(s.runId!, s.values);
-      if (mounted) setState(() => (_confirm = s, _sent = input));
+      final s = await keeping<Object>(() async {
+        await _sendFiles(input);
+        final s = await widget.auth.api.startTool(
+          command: widget.tool.command,
+          body: StartToolRequest(input: input, button: widget.button),
+          idempotencyKey: _key,
+        );
+        return s.runId != null && s.confirm == null ? _done(s.runId!, s.values) : s;
+      }());
+      if (mounted && s is ToolStart) setState(() => (_confirm = s, _sent = input));
     } on Object catch (e) {
       _refused(e);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -1056,40 +1057,46 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
   /// passkey for this tool alone (tool.start on tool:`<command>`).
   Future<void> _yes() async {
     final c = _confirm!;
-    setState(() => (_busy = true, _error = null));
+    setState(() => (busy = true, error = null));
     try {
       Map<String, dynamic>? passkey;
       if (c.care == 'step_up') {
-        if (!await passkeys.available()) {
+        final can = await passkeys.available();
+        if (!mounted) return;
+        if (!can) {
           setState(
-            () => _error =
+            () => error =
                 'This tool moves money, so it takes your passkey, and this phone cannot use one. Run it from a phone or computer that has your passkey.',
           );
           return;
         }
         passkey = await passkeyProof(widget.auth, 'tool.start', 'tool:${widget.tool.command}');
+        // Put away while the passkey was asked for: not run.
+        if (!mounted) return;
       }
-      final r = await widget.auth.api.confirmTool(
-        command: widget.tool.command,
-        body: ConfirmToolRequest(confirm: c.confirm!, input: _sent, passkey: passkey),
-      );
-      _done(r.runId, c.values);
+      await keeping(() async {
+        final r = await widget.auth.api.confirmTool(
+          command: widget.tool.command,
+          body: ConfirmToolRequest(confirm: c.confirm!, input: _sent, passkey: passkey),
+        );
+        return _done(r.runId, c.values);
+      }());
     } on PasskeyCancelled {
       // Closed the phone's passkey sheet: it waits for Yes.
     } on ApiError catch (e) {
       if (e.status == 409 || (e.status == 404 && e.message.contains('confirmation'))) {
         // Gone or changed: back to the form, to start again.
-        setState(() => _confirm = null);
+        if (mounted) setState(() => _confirm = null);
         _refused(e);
       } else if (e.status == 403 && e.body['step_up'] != null) {
-        setState(() => _error = _sentence(e.message));
+        if (mounted) setState(() => error = _sentence(e.message));
       } else {
         _refused(e);
       }
     } on Object catch (e) {
       _refused(e);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -1131,7 +1138,7 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
         if (always != null && !short) TkPaperStrip(child: always),
         TkPaperStrip(
           answers: true,
-          child: TkBoxesWait(onTap: _busy || !_values.ready ? null : _start, builder: (go) => TkSlipAnswers([slipAnswer(_busy ? 'Starting…' : (_asks ? 'Next' : 'Run it'), go)], size: 16.5)),
+          child: TkBoxesWait(onTap: busy || !_values.ready ? null : _start, builder: (go) => TkSlipAnswers([slipAnswer(busy ? 'Starting…' : (_asks ? 'Next' : 'Run it'), go)], size: 16.5)),
         ),
       ],
       children: [
@@ -1156,7 +1163,7 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
           ),
         ],
         if (shown.isNotEmpty)
-          _SchemaForm(values: _values, onChanged: () => setState(() {}), onSaved: _fromSaved, onScan: _scanInto, onDevice: _askDevice, picking: _picking, busy: _busy, filled: _filled)
+          _SchemaForm(values: _values, onChanged: () => setState(() {}), onSaved: _fromSaved, onScan: _scanInto, onDevice: _askDevice, picking: _picking, busy: busy, filled: _filled)
         else
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -1261,13 +1268,13 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TkSlipGrow(
-                child: _error == null
+                child: error == null
                     ? const SizedBox(width: double.infinity)
-                    : Padding(padding: const EdgeInsets.fromLTRB(0, 8, 0, 4), child: TkSlipSays('b-alert', 'Not started. ${_error!}', ink: TkPaperLook.of(context).bad, live: true)),
+                    : Padding(padding: const EdgeInsets.fromLTRB(0, 8, 0, 4), child: TkSlipSays('b-alert', 'Not started. ${error!}', ink: TkPaperLook.of(context).bad, live: true)),
               ),
               TkSlipAnswers([
-                slipAnswer('Change', _busy ? null : () => setState(() => _confirm = null), quiet: true),
-                slipAnswer(_busy ? 'Starting…' : (money ? 'Yes, with passkey' : 'Yes, run it'), _busy ? null : _yes, icon: money && !_busy ? 'b-key' : null),
+                slipAnswer('Change', busy ? null : () => setState(() => _confirm = null), quiet: true),
+                slipAnswer(busy ? 'Starting…' : (money ? 'Yes, with passkey' : 'Yes, run it'), busy ? null : _yes, icon: money && !busy ? 'b-key' : null),
               ], size: 16.5),
             ],
           ),

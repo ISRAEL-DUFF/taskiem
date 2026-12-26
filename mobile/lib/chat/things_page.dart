@@ -796,7 +796,7 @@ class AddThingSheet extends StatefulWidget {
   State<AddThingSheet> createState() => _AddThingSheetState();
 }
 
-class _AddThingSheetState extends State<AddThingSheet> {
+class _AddThingSheetState extends State<AddThingSheet> with TkSending {
   final _name = TextEditingController();
   final _cost = TextEditingController();
   final _serial = TextEditingController();
@@ -807,8 +807,6 @@ class _AddThingSheetState extends State<AddThingSheet> {
   List<Map<String, dynamic>>? _suppliers;
   DateTime? _came;
   DateTime? _warranty;
-  bool _busy = false;
-  String? _error;
 
   List<TextEditingController> get _all => [_name, _cost, _serial, _note];
 
@@ -902,8 +900,7 @@ class _AddThingSheetState extends State<AddThingSheet> {
   }
 
   Future<void> _save() async {
-    setState(() => (_busy = true, _error = null));
-    try {
+    await sending(() async {
       // A suggested label not yet a label is made now.
       final l = _labelNow;
       final labelId = l == null ? null : (await _choices.madeOrNone(Treat(labelId: l.id, label: l.name))).labelId;
@@ -919,10 +916,8 @@ class _AddThingSheetState extends State<AddThingSheet> {
           note: _note.text.trim().isEmpty ? null : _note.text.trim(),
         ),
       );
-      if (mounted) Navigator.of(context).pop(r.thing);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = _why(e), _busy = false));
-    }
+      return r.thing;
+    });
   }
 
   @override
@@ -931,8 +926,8 @@ class _AddThingSheetState extends State<AddThingSheet> {
     return TkFormSheet(
       title: 'Add something we have',
       crumb: 'Things we have',
-      action: _busy ? 'Adding…' : 'Add it',
-      onAction: _busy || problem != null ? null : _save,
+      action: busy ? 'Adding…' : 'Add it',
+      onAction: busy || problem != null ? null : _save,
       second: 'Cancel',
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
@@ -996,7 +991,7 @@ class _AddThingSheetState extends State<AddThingSheet> {
             TkKitField(label: 'Note', child: TkTextBox(controller: _note, max: 500, lines: 3, hint: 'Anything to remember')),
           ],
         ),
-        if (_error != null || (problem != null && _cost.text.trim().isNotEmpty)) TkWrong(_error ?? problem!),
+        if (error != null || (problem != null && _cost.text.trim().isNotEmpty)) TkWrong(error ?? problem!),
       ],
     );
   }

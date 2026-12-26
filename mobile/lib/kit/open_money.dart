@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../app/passkey.dart' show PasskeyCancelled;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'forms.dart' show errorWords;
@@ -624,6 +625,8 @@ Future<T?> showTkOpenSheet<T>(BuildContext context, WidgetBuilder builder) async
   try {
     final late = await going;
     return late is T ? late : null;
+  } on PasskeyCancelled {
+    return null;
   } on Object catch (e) {
     if (context.mounted) showTkToast(context, errorWords(e), error: true);
     return null;
@@ -691,6 +694,12 @@ mixin TkSending<T extends StatefulWidget> on State<T> {
         Navigator.of(context).removeRoute(route, out);
       }
       // Put away while it was sent: nothing under it is shut in its place.
+    } on PasskeyCancelled {
+      // The phone's own passkey sheet was closed: nothing went, nothing said.
+      if (mounted && (route?.isActive ?? true)) {
+        away?.going = null;
+        setState(() => busy = false);
+      }
     } on Object catch (e) {
       // Said in the sheet while it is there; else by who opened it.
       if (mounted && (route?.isActive ?? true)) {

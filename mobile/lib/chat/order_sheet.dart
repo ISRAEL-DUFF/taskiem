@@ -408,7 +408,8 @@ class _OrderSheetState extends State<OrderSheet> {
     if (!mounted) return;
     setState(() => _done = words);
     Timer(const Duration(milliseconds: 1300), () {
-      if (mounted) Navigator.of(context).pop(words);
+      // Put away meanwhile: what is under it stays open.
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) Navigator.of(context).pop(words);
     });
   }
 

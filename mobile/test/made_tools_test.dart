@@ -5,6 +5,7 @@
 // conversation (a text, a card, a list and every row, a failure); refusals
 // in plain words; an owner's "Always ask before it runs".
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -164,6 +165,24 @@ void main() {
     expect(find.textContaining('Musa has 12 days of leave left', findRichText: true), findsOneWidget);
     expect(find.textContaining('Working on it…', findRichText: true), findsNothing);
     await snap(t, 'made-text');
+  });
+
+  testWidgets('its sheet put away while it starts: the run is still in the chat, with its answer', (t) async {
+    final server = await taskiem(t);
+    await open(t, 'Leave left');
+    await type(t, 'Name', 'Musa');
+    final gate = server.hold = Completer<void>();
+    await t.tap(find.bySemanticsLabel('Run it'));
+    await t.pump(const Duration(milliseconds: 100));
+    Navigator.of(t.element(find.text('/leave'))).pop();
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    expect(find.text('/leave'), findsNothing);
+    gate.complete();
+    await settle(t);
+    await later(t);
+    expect(find.textContaining('Musa has 12 days of leave left', findRichText: true), findsOneWidget);
   });
 
   testWidgets('a tool that asks Yes: what will run, then Yes sends the same values; its card, and its button fills the form again', (t) async {

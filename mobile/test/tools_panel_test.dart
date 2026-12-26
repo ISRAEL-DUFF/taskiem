@@ -5,6 +5,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -271,6 +272,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Make one product with sizes and colours'));
     await t.pump();
     expect(find.bySemanticsLabel('Choose at least two'), findsOneWidget);
+    expect(t.getSemantics(find.bySemanticsLabel('Asun')).getSemanticsData().hasAction(SemanticsAction.tap), isTrue, reason: 'chosen with a screen reader too');
     await t.tap(find.bySemanticsLabel('Asun'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Afang soup and fufu'));
