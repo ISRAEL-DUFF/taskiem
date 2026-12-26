@@ -283,11 +283,13 @@ void main() {
     addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
     final f = Fixture('chats');
     var asked = false;
+    var noLonger = false;
     final auth = f.auth(
       also: (req) async {
         if (req.url.path != '/v1/bills/B1/transfer') return null;
         sent.add('${req.method} ${req.body}');
         if (req.method == 'POST') {
+          if (noLonger) return _ok({'error': 'No more time can be given now.'}, 409);
           asked = true;
           return _ok(_bill(transfer: {'state': 'asking'}), 202);
         }
@@ -335,6 +337,13 @@ void main() {
     now = _at.add(const Duration(minutes: 55, seconds: 55));
     await t.pump(const Duration(seconds: 1));
     expect(find.text('Expires in 4:05'), findsOneWidget);
+    // More time not given: said, and the number still good to pay to.
+    noLonger = true;
+    await t.tap(find.bySemanticsLabel('I need longer'));
+    await _settle(t);
+    expect(find.text('No more time can be given now.'), findsOneWidget);
+    expect(find.text('0123 456 789'), findsOneWidget);
+    noLonger = false;
     // I need longer: asked again, for the longest.
     await t.tap(find.bySemanticsLabel('I need longer'));
     await _settle(t);

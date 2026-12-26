@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
+import '../app/pages.dart';
 import '../app/openers.dart';
 import '../kit/forms.dart' show TkStepper, errorWords;
 import '../kit/icon.dart' show TkIcon;
@@ -23,6 +24,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/modal.dart';
 import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine, TkPine, TkWordsLine, tkOpenFigure, tkStandOut;
 import '../kit/open_money.dart';
+import '../kit/open_pages.dart' show TkShowMore;
 import '../kit/page.dart';
 import '../kit/polling.dart';
 import '../kit/sheet.dart' show TkCta, TkGhostButton, TkKitField, TkSheet;
@@ -33,7 +35,7 @@ import 'approve.dart' show TkTextBox;
 import 'bills_page.dart' show openBills;
 import 'book_sheet.dart' show whenLabel;
 import 'doc_thread.dart' show DocThread;
-import 'product_form.dart' show formKey;
+import 'product_form.dart' show SaveKey, formKey;
 import 'saved_fill.dart' show SavedButton, pickSavedPhone, pickSavedPlace;
 import 'saved_accounts.dart' show SavedApi;
 import 'save_after.dart' show placeBody, placeTitleFor, saveOrAskName, savePlace, savedNameFor, savedNow;
@@ -179,6 +181,14 @@ String supplierSub(Map<String, dynamic> s, int owed) => [
 
 /// A line's picture: its drawing, or its letters on a pale square.
 Widget _art(String name) => TkGoodsArt(name, letters: tileLetters(name), side: 46);
+
+/// The delivery's line among the goods: the bike an order's delivery has.
+class _DeliveryArt extends StatelessWidget {
+  const _DeliveryArt();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(width: 46, height: 46, child: Center(child: TkIcon('b-bike', size: 26, color: TkLook.of(context).icon)));
+}
 
 /// What is counted, for a figure over it ("bags came", "bag came").
 String _unitWords(int n, Object? unit) => n == 1 ? singularUnit(_str(unit).trim()) : _str(unit).trim();
@@ -340,6 +350,15 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
     );
   }
 
+  /// The delivery's fee, part of the order's total; none for an order picked
+  /// up.
+  static TkBillLine? _delivery(Map<String, dynamic> p) {
+    final fee = _int(p['delivery_kobo']);
+    if (fee <= 0) return null;
+    final zone = _str(p['zone']);
+    return (name: 'Delivery${zone.isEmpty ? '' : ' to $zone'}', sub: '', under: null, amount: naira(fee));
+  }
+
   Treat _treat(List<Map<String, dynamic>> lines, int i) => _chosen[i] ?? Treat.ofLine(lines[i], _choices);
 
   List<Widget> _parts(Map<String, dynamic> p, ({bool confirmProposed, bool acceptChange, bool cancel}) steps) {
@@ -387,9 +406,9 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
           title: 'They can supply it like this',
           children: [
             TkBill(
-              art: (i) => _art(_str(change[i]['item'])),
+              art: (i) => i < change.length ? _art(_str(change[i]['item'])) : const _DeliveryArt(),
               totalLabel: 'New total',
-              total: naira(change.fold(0, (n, l) => n + _int(l['quantity']) * _int(l['cost_kobo']))),
+              total: naira(change.fold(0, (n, l) => n + _int(l['quantity']) * _int(l['cost_kobo'])) + _int(p['delivery_kobo'])),
               lines: [
                 for (final (i, l) in change.indexed)
                   () {
@@ -417,6 +436,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
                       amount: naira(n * _int(l['cost_kobo'])),
                     );
                   }(),
+                ?_delivery(p),
               ],
             ),
           ],
@@ -427,7 +447,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
         title: 'What you ordered',
         children: [
           TkBill(
-            art: (i) => _art(_str(lines[i]['item'])),
+            art: (i) => i < lines.length ? _art(_str(lines[i]['item'])) : const _DeliveryArt(),
             lines: [
               for (final l in lines)
                 (
@@ -453,6 +473,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
                   }(),
                   amount: naira(_int(l['quantity']) * _int(l['cost_kobo'])),
                 ),
+              ?_delivery(p),
             ],
             total: naira(_int(p['total_kobo'])),
           ),
@@ -694,7 +715,7 @@ class _CameSheetState extends State<_CameSheet> with TkSending {
   late final List<int> _n = [
     for (final l in _lines) widget.short ? _int(l['delivered'] ?? l['quantity']) : (_int(l['quantity']) - _int(l['received'])).clamp(0, 1 << 31),
   ];
-  final _key = formKey();
+  final _key = SaveKey();
 
   /// Lines whose box was emptied: nothing came of them on goods in; a count
   /// told to the supplier waits for a number.
@@ -710,17 +731,13 @@ class _CameSheetState extends State<_CameSheet> with TkSending {
     if (widget.short) {
       await widget.auth.transport.send('POST', path, body: {'counts': _n});
     } else {
-      await widget.auth.transport.send(
-        'POST',
-        path,
-        headers: {'Idempotency-Key': _key},
-        body: {
-          'lines': [
-            for (final (i, l) in _lines.indexed)
-              if (_n[i] > 0) {'item_id': _str(l['item_id']), 'quantity': _n[i]},
-          ],
-        },
-      );
+      final body = {
+        'lines': [
+          for (final (i, l) in _lines.indexed)
+            if (_n[i] > 0) {'item_id': _str(l['item_id']), 'quantity': _n[i]},
+        ],
+      };
+      await widget.auth.transport.send('POST', path, headers: {'Idempotency-Key': _key.of(body)}, body: body);
     }
     return true;
   });
@@ -807,7 +824,7 @@ class _PaySheet extends StatefulWidget {
 class _PaySheetState extends State<_PaySheet> with TkSending {
   late final _amount = TextEditingController(text: feeTyped(_int(widget.purchase['owed_kobo'])))..addListener(() => setState(() {}));
   String _how = 'transfer';
-  final _key = formKey();
+  final _key = SaveKey();
 
   @override
   void dispose() {
@@ -826,7 +843,8 @@ class _PaySheetState extends State<_PaySheet> with TkSending {
       onAction: busy || problem != null
           ? null
           : () => sending(() async {
-              await widget.auth.transport.send('POST', _purchasePath(_str(p['id']), '/pay'), headers: {'Idempotency-Key': _key}, body: {'amount_kobo': feeKobo(_amount.text), 'paid_how': _how});
+              final body = {'amount_kobo': feeKobo(_amount.text), 'paid_how': _how};
+              await widget.auth.transport.send('POST', _purchasePath(_str(p['id']), '/pay'), headers: {'Idempotency-Key': _key.of(body)}, body: body);
               return true;
             }),
       second: 'Cancel',
@@ -877,6 +895,9 @@ bool _isOpen(Map<String, dynamic> p) => const {'drafted', 'sent', 'confirmed', '
 
 class _PurchasesCardState extends State<PurchasesCard> {
   List<Map<String, dynamic>>? _list;
+
+  /// Over every open order, not the newest page's alone.
+  Map<String, dynamic>? _totals;
   String? _error;
   bool _off = false;
 
@@ -894,8 +915,8 @@ class _PurchasesCardState extends State<PurchasesCard> {
 
   Future<void> _load() async {
     try {
-      final r = (await widget.auth.transport.send('GET', '/v1/stock/purchases') as Map).cast<String, dynamic>();
-      if (mounted) setState(() => (_list = _maps(r['purchases']), _error = null));
+      final r = (await widget.auth.transport.send('GET', '/v1/stock/purchases', query: {'open': 'true'}) as Map).cast<String, dynamic>();
+      if (mounted) setState(() => (_list = _maps(r['purchases']), _totals = (r['totals'] as Map?)?.cast<String, dynamic>(), _error = null));
     } on Object catch (e) {
       // No suppliers on this Taskiem (no text messages): no card.
       if (mounted) setState(() => (_off = e is ApiError && e.status == 503, _error = errorWords(e)));
@@ -913,19 +934,20 @@ class _PurchasesCardState extends State<PurchasesCard> {
     if (_off) return const SizedBox.shrink();
     final opened = (_list ?? const <Map<String, dynamic>>[]).where(_isOpen).toList();
     final waiting = opened.where(purchaseWaiting).length;
-    final kobo = opened.fold(0, (n, p) => n + _int(p['total_kobo']));
+    final kobo = _totals == null ? opened.fold(0, (n, p) => n + _int(p['total_kobo'])) : _int(_totals!['on_order_kobo']);
+    final count = _totals == null ? opened.length : _int(_totals!['open']);
     return TkSection(
       title: 'Orders to suppliers',
       inset: 56,
       trailing: TkInWords(label: 'Supplies', size: 15, semantics: 'Open Supplies', onTap: _go),
       children: [
         TkListRow(
-          title: _list == null ? (_error ?? 'Loading…') : (opened.isEmpty ? 'None open' : '${opened.length} open'),
+          title: _list == null ? (_error ?? 'Loading…') : (count == 0 ? 'None open' : '$count open'),
           titleLines: 2,
           sub: _list == null
               ? ''
               : [
-                  if (opened.isNotEmpty) '${naira(kobo)} on order',
+                  if (count > 0) '${naira(kobo)} on order',
                   if (waiting == 0) 'nothing needs you' else waiting == 1 ? '1 needs you' : '$waiting need you',
                 ].join(' · ').replaceFirstMapped(RegExp('^n'), (m) => 'N'),
           icon: 'b-truck',
@@ -973,6 +995,13 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
   String? _error;
   bool _off = false;
   bool _busy = false;
+
+  /// Over every order; and Show more: how many are wanted, whether there
+  /// are more.
+  Map<String, dynamic>? _totals;
+  int _want = 1;
+  bool _more = false;
+  bool _paging = false;
   List<String> _skipped = const [];
   String _lowKey = formKey();
 
@@ -994,8 +1023,8 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
 
   Future<void> _load() async {
     try {
-      final r = (await _auth.transport.send('GET', '/v1/stock/purchases') as Map).cast<String, dynamic>();
-      if (mounted) setState(() => (_list = _maps(r['purchases']), _error = null, _off = false));
+      final r = await readPages(_auth.transport, '/v1/stock/purchases', 'purchases', want: _want);
+      if (mounted) setState(() => (_list = r.rows, _more = r.next != null, _totals = (r.first['totals'] as Map?)?.cast<String, dynamic>(), _error = null, _off = false));
     } on Object catch (e) {
       // No suppliers on this Taskiem: no text messages.
       if (mounted) setState(() => (_off = e is ApiError && e.status == 503, _error = errorWords(e)));
@@ -1003,6 +1032,13 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
   }
 
   Future<void> _reload() => Future.wait([_load(), _loadItems()]);
+
+  Future<void> _showMore() async {
+    if (_paging) return;
+    setState(() => (_paging = true, _want = (_list?.length ?? 0) + 1));
+    await _load();
+    if (mounted) setState(() => _paging = false);
+  }
 
   Future<void> _run(Future<void> Function() f, String done) async {
     setState(() => _busy = true);
@@ -1043,12 +1079,17 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
   Widget _hero() {
     final list = _list;
     final opened = (list ?? const <Map<String, dynamic>>[]).where(_isOpen).toList();
-    final onOrder = opened.fold(0, (n, p) => n + _int(p['total_kobo']));
-    final owed = (list ?? const <Map<String, dynamic>>[]).where((p) => p['status'] != 'cancelled').fold(0, (n, p) => n + _int(p['owed_kobo']));
-    int at(String s) => opened.where((p) => stage(p) == s).length;
+    // Over every order, as the server says; the page holds the newest.
+    final all = _totals;
+    final count = all == null ? opened.length : _int(all['open']);
+    final onOrder = all == null ? opened.fold(0, (n, p) => n + _int(p['total_kobo'])) : _int(all['on_order_kobo']);
+    final owed = all == null
+        ? (list ?? const <Map<String, dynamic>>[]).where((p) => p['status'] != 'cancelled').fold(0, (n, p) => n + _int(p['owed_kobo']))
+        : _int(all['owed_kobo']);
+    int at(String s) => all == null ? opened.where((p) => stage(p) == s).length : _int(all[s]);
     return TkMoneyTop(
       label: 'On order',
-      end: list == null ? '' : (opened.length == 1 ? '1 order' : '${opened.length} orders'),
+      end: list == null ? '' : (count == 1 ? '1 order' : '$count orders'),
       kobo: list == null ? null : onOrder,
       lateFirst: true,
       subLate: owed > 0 ? '${naira(owed)} still owed' : '',
@@ -1117,12 +1158,13 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
                   ),
               ],
             ),
-          if (_list != null && shown.isEmpty) TkQuiet(_show == 'open' ? 'No open orders. Order what is low, and the drafts show here.' : 'None yet.'),
+          if (_list != null && shown.isEmpty && !_more) TkQuiet(_show == 'open' ? 'No open orders. Order what is low, and the drafts show here.' : 'None yet.'),
           if (_show == 'open') ...[
             if (waiting.isNotEmpty) TkSection(title: 'Needs you', count: waiting.length, children: [for (final p in waiting) _row(p, parents)]),
             if (opened.length > waiting.length) TkSection(title: 'On the way', children: [for (final p in opened.where((p) => !purchaseWaiting(p))) _row(p, parents)]),
           ] else if (shown.isNotEmpty)
-            TkSection(children: [for (final p in shown.take(50)) _row(p, parents)]),
+            TkSection(children: [for (final p in shown) _row(p, parents)]),
+          if (_list != null && _more) TkShowMore(label: _paging ? 'Loading…' : 'Show more', semantics: 'Show more orders', onTap: _paging ? null : _showMore),
         ],
       ],
     );

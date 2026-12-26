@@ -317,9 +317,11 @@ class _SalesListPageState extends State<_SalesListPageOpen> {
   void _pickSide(String side) {
     if (side == _side) return;
     final kept = _filter == 'all' && _q.text.trim().isEmpty ? _firsts[side] : null;
+    // The other side's page still on its way is not shown on this one.
+    _asked++;
     setState(() {
       _side = side;
-      if (kept != null) (_head = kept, _sales = kept.sales, _next = kept.next, _more = kept.more, _error = null);
+      if (kept != null) (_loading = false, _head = kept, _sales = kept.sales, _next = kept.next, _more = kept.more, _error = null);
     });
     if (kept == null) _load();
   }
@@ -355,8 +357,7 @@ class _SalesListPageState extends State<_SalesListPageOpen> {
     setState(() => _paging = true);
     try {
       final r = await _rel.list(filter: _filter, q: _q.text, cursor: _next);
-      if (!mounted || asked != _asked) return;
-      setState(() => (_sales = [..._sales, ...r.sales], _next = r.next, _more = r.more));
+      if (asked == _asked && mounted) setState(() => (_sales = [..._sales, ...r.sales], _next = r.next, _more = r.more));
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     }

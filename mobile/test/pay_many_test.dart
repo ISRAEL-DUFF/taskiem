@@ -5,6 +5,7 @@
 // per row, the owner's OK for all, the failed ones again, the same as last
 // time from Payments, and Pay all riders. Pictured light and dark.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -53,7 +54,7 @@ class _Api {
           calls.add(req);
           final f = routes['${req.method} ${req.url.path}'];
           if (f == null) return http.Response(jsonEncode({'error': 'not here'}), 404, headers: _json);
-          final out = f(req);
+          final out = await (f(req) as dynamic);
           if (out is http.Response) return out;
           return http.Response(jsonEncode(out ?? {}), 200, headers: _json);
         }),
@@ -894,6 +895,56 @@ void main() {
       ),
       drive: settle,
     );
+  });
+
+  testWidgets('a list none of whose payments could go: not paid, each with why, and never "Sent"', (t) async {
+    phone(t, 1000);
+    fakeKeys();
+    final api = _Api();
+    final p1 = payment('w1', payee: 'Ngozi', name: 'Ngozi Eze', kobo: 18000000);
+    api.routes['POST /v1/me/step-up/options'] = (_) => {'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.test'}};
+    api.routes['POST /v1/payment-batches/B3/confirm'] = (r) => (jsonDecode(r.body) as Map).containsKey('passkey')
+        ? {'batch': batch('B3', [{...p1, 'status': 'cancelled'}], status: 'sent', results: [{'payment': 'w1', 'code': 'account_changed', 'problem': 'The account changed since.'}])}
+        : _stepUp();
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => showTkOpenSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B3', [p1])), fresh: true, follow: false)))));
+    await settle(t);
+    await t.tap(find.text('Pay 1 person'));
+    await settle(t);
+    await t.pump(const Duration(seconds: 4));
+    await settle(t);
+    expect(find.text('Sent'), findsNothing);
+    expect(find.text('None of them were paid: see each one.'), findsOneWidget);
+    expect(find.textContaining('Ngozi Eze'), findsWidgets);
+    expect(find.textContaining('The account changed since.'), findsOneWidget);
+  });
+
+  test('a list in a word: refused ones are not paid', () {
+    PaymentBatch of(List<String> statuses) => PaymentBatch.fromJson(batch('B', [for (final (i, s) in statuses.indexed) {...bayo, 'id': 'p$i', 'status': s}], status: 'sent'));
+    expect(batchStatus(of(['rejected'])).words, 'Not paid');
+    expect(batchStatus(of(['paid', 'rejected'])).words, '1 not paid');
+    expect(batchStatus(of(['paid', 'paid'])).words, 'Paid');
+  });
+
+  testWidgets('a list put away while it is sent: its end is still said', (t) async {
+    phone(t, 1000);
+    fakeKeys();
+    final api = _Api();
+    final hold = Completer<Object>();
+    api.routes['POST /v1/me/step-up/options'] = (_) => {'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.test'}};
+    api.routes['POST /v1/payment-batches/B3/confirm'] = (r) => (jsonDecode(r.body) as Map).containsKey('passkey') ? hold.future : _stepUp();
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => showTkOpenSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B3', [bayo])), fresh: true, follow: false)))));
+    await settle(t);
+    await t.tap(find.text('Pay 1 person'));
+    await settle(t);
+    await t.binding.handlePopRoute();
+    await settle(t);
+    hold.completeError(http.ClientException('connection reset'));
+    await settle(t);
+    expect(t.takeException(), isNull);
+    expect(find.textContaining('they may have gone'), findsOneWidget);
+    expect(api.sent('POST', '/v1/payment-batches/B3/confirm').where((b) => b.containsKey('passkey')).length, 1);
+    await t.pump(const Duration(seconds: 6));
+    await t.pumpWidget(const SizedBox());
   });
 }
 

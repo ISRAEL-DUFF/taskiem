@@ -808,12 +808,14 @@ class _TransferLiveState extends State<TransferLive> {
       final s = await widget.source.ask(longer: longer);
       if (!mounted) return;
       _take(s);
-    } on ApiError catch (e) {
-      if (!mounted) return;
-      _s = TransferNow(state: 'failed', problem: e.message, leftKobo: _s.leftKobo, wallet: _s.wallet);
     } on Object catch (e) {
       if (!mounted) return;
-      _s = TransferNow(state: 'failed', problem: errorWords(e), leftKobo: _s.leftKobo, wallet: _s.wallet);
+      if (longer && _s.at(widget.now()) == 'open') {
+        // More time was not given: the number shown is still good.
+        showTkToast(context, errorWords(e), error: true);
+      } else {
+        _s = TransferNow(state: 'failed', problem: errorWords(e), leftKobo: _s.leftKobo, wallet: _s.wallet);
+      }
     }
     setState(() => _busy = false);
     _schedule();

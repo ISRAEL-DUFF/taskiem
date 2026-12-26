@@ -165,8 +165,14 @@ _Shown? _tip;
 /// reader hears it at once and has "Dismiss". [action] and [onAction]: bold
 /// lime words at its end (Undo, View) that do it and put the notice away.
 /// A new notice takes the place of the one showing.
-void showTkToast(BuildContext context, String text, {bool error = false, String? action, VoidCallback? onAction}) {
-  final overlay = Overlay.of(context, rootOverlay: true);
+void showTkToast(BuildContext context, String text, {bool error = false, String? action, VoidCallback? onAction}) =>
+    showTkToastOn(Overlay.of(context, rootOverlay: true), text, error: error, action: action, onAction: onAction);
+
+/// [showTkToast] on an overlay kept from before (`Overlay.of(context,
+/// rootOverlay: true)`), for what must be said even when the page that asked
+/// was left meanwhile: what came of a payment.
+void showTkToastOn(OverlayState overlay, String text, {bool error = false, String? action, VoidCallback? onAction}) {
+  if (!overlay.mounted) return;
   _notice?.remove();
   late final _Shown shown;
   shown = _Shown(

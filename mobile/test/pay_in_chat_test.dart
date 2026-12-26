@@ -212,6 +212,12 @@ void main() {
       await _drain(t);
     });
 
+    testWidgets('no answer: not known yet, never "not paid"', (t) async {
+      await pay(t, (_) => throw http.ClientException('connection reset'));
+      expect(find.text(billNotKnown), findsOneWidget);
+      await _drain(t);
+    });
+
     testWidgets('failed: the wallet\'s words', (t) async {
       await pay(t, (_) => payNowAnswer('failed', reason: 'Your wallet can’t send this much at once; pay by transfer instead.'));
       expect(find.text('Your wallet can’t send this much at once; pay by transfer instead.'), findsOneWidget);

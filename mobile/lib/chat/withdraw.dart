@@ -27,6 +27,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
+import '../app/you_money.dart' show RequestKey;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show errorWords, groupNaira;
 import '../kit/look.dart';
@@ -116,6 +117,9 @@ class _WithdrawPageState extends State<_WithdrawPage> {
   late ReceiveMoney? _r = _page.setting;
   late YouWithdrawTo? _you = _page.you?.to;
   final _amount = TextEditingController();
+  // One key per withdrawal, held here and tied to the amount and the
+  // account: back from Confirm and asked again, it is asked for once.
+  final _key = RequestKey(prefix: 'wd');
   // On You, a changed bank account waits its 24 hours: drawn again then.
   Timer? _wait;
 
@@ -175,7 +179,7 @@ class _WithdrawPageState extends State<_WithdrawPage> {
 
   Future<void> _continue() async {
     final you = _page.you;
-    final done = await openPay<bool>(context, (_) => you != null ? you.confirm(_you!, _kobo!) : WithdrawConfirmPage(auth: _page.auth, setting: _r!, amountKobo: _kobo!));
+    final done = await openPay<bool>(context, (_) => you != null ? you.confirm(_you!, _kobo!) : WithdrawConfirmPage(auth: _page.auth, setting: _r!, amountKobo: _kobo!, requestKey: _key));
     if (done == true && mounted) Navigator.of(context).pop(true);
   }
 
@@ -300,10 +304,13 @@ class _WithdrawPageState extends State<_WithdrawPage> {
 /// Confirm a withdrawal: the amount large, to whom, who approves it;
 /// Withdraw brings the PIN's sheet; then what became of it.
 class WithdrawConfirmPage extends StatelessWidget {
-  const WithdrawConfirmPage({super.key, required this.auth, required this.setting, required this.amountKobo});
+  const WithdrawConfirmPage({super.key, required this.auth, required this.setting, required this.amountKobo, this.requestKey});
   final Auth auth;
   final ReceiveMoney setting;
   final int amountKobo;
+
+  /// The withdrawal's key, held by the page before; its own when not given.
+  final RequestKey? requestKey;
 
   @override
   Widget build(BuildContext context) => TkOpen(child: _WithdrawConfirmPage(this));
@@ -321,15 +328,26 @@ class _WithdrawConfirmPageState extends State<_WithdrawConfirmPage> {
   WithdrawConfirmPage get _page => widget.page;
 
   // One key for this withdrawal: asked again, never twice.
-  final _key = 'wd-${DateTime.now().microsecondsSinceEpoch}';
+  late final RequestKey _keys = _page.requestKey ?? RequestKey(prefix: 'wd');
   bool _busy = false;
   bool _asked = false;
   String? _error;
 
   Auth get _auth => _page.auth;
 
-  Future<Withdrawal> _send({String? pin, Map<String, dynamic>? passkey}) =>
-      _auth.api.withdrawToBank(body: WithdrawToBankRequest(amountKobo: _page.amountKobo, pin: pin, passkey: passkey), idempotencyKey: _key);
+  Future<Withdrawal> _send({String? pin, Map<String, dynamic>? passkey}) async {
+    final to = _page.setting.withdrawTo!;
+    final made = await _auth.api.withdrawToBank(
+      body: WithdrawToBankRequest(amountKobo: _page.amountKobo, pin: pin, passkey: passkey),
+      idempotencyKey: _keys.of({'amount_kobo': _page.amountKobo, 'bank': to.bankCode, 'to': to.accountNumber}),
+    );
+    _keys.done();
+    return made;
+  }
+
+  /// No answer, or the server failed: it may have been asked for.
+  static String _wrong(Object e) =>
+      e is Offline || (e is ApiError && e.status >= 500) ? 'Not known yet: it may have reached Taskiem. Tap Withdraw again; it is never asked for twice.' : errorWords(e);
 
   /// Withdraw: the PIN on its own sheet (the passkey instead, from it).
   Future<void> _withdraw() async {
@@ -348,10 +366,10 @@ class _WithdrawConfirmPageState extends State<_WithdrawConfirmPage> {
               return const PinOk();
             } on ApiError catch (e) {
               if (e.body['code'] == 'pin_wrong') return PinWrong(e.message);
-              refused = e.message;
+              refused = _wrong(e);
               return const PinStop();
             } on Object catch (e) {
-              refused = errorWords(e);
+              refused = _wrong(e);
               return const PinStop();
             }
           },
@@ -375,7 +393,7 @@ class _WithdrawConfirmPageState extends State<_WithdrawConfirmPage> {
     } on PasskeyCancelled {
       // Closed the phone's passkey sheet: nothing asked for.
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted) setState(() => _error = _wrong(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -420,30 +438,34 @@ class _WithdrawConfirmPageState extends State<_WithdrawConfirmPage> {
         ],
       );
     }
-    return TkPageScreen(
-      title: 'Confirm',
-      backLabel: 'Back',
-      description: 'The withdrawal goes to the account as soon as it is approved: by an owner, or by two owners over the business’s limit.',
-      foot: TkCta(label: _busy ? 'Withdrawing…' : 'Withdraw $amount', onTap: _busy ? null : _withdraw),
-      children: [
-        Semantics(
-          container: true,
-          label: 'You are withdrawing $amount to ${to.accountName}, ${to.bankName ?? ''} ${to.accountNumber}.',
-          excludeSemantics: true,
-          child: TkReceiptTop(
-            mark: TkMark('b-bank', duo: true, ink: look.icon, ground: look.chipOn),
-            words: 'You are withdrawing',
-            amount: amount,
-            children: [TkReceiptWho(name: to.accountName, where: '${to.bankName ?? 'Your bank'} · ${to.accountNumber}')],
+    // Not left while it is asked for: its answer would not be seen.
+    return PopScope(
+      canPop: !_busy,
+      child: TkPageScreen(
+        title: 'Confirm',
+        backLabel: 'Back',
+        description: 'The withdrawal goes to the account as soon as it is approved: by an owner, or by two owners over the business’s limit.',
+        foot: TkCta(label: _busy ? 'Withdrawing…' : 'Withdraw $amount', onTap: _busy ? null : _withdraw),
+        children: [
+          Semantics(
+            container: true,
+            label: 'You are withdrawing $amount to ${to.accountName}, ${to.bankName ?? ''} ${to.accountNumber}.',
+            excludeSemantics: true,
+            child: TkReceiptTop(
+              mark: TkMark('b-bank', duo: true, ink: look.icon, ground: look.chipOn),
+              words: 'You are withdrawing',
+              amount: amount,
+              children: [TkReceiptWho(name: to.accountName, where: '${to.bankName ?? 'Your bank'} · ${to.accountNumber}')],
+            ),
           ),
-        ),
-        TkReceiptLines([
-          ('Arrives', 'In minutes, once approved'),
-          ('Approved by', two ? 'Two owners, over ${naira(r.twoApproversAboveKobo)}' : 'An owner'),
-        ]),
-        if (_error != null)
-          Semantics(liveRegion: true, child: _said(_error!, look.redInk)),
-      ],
+          TkReceiptLines([
+            ('Arrives', 'In minutes, once approved'),
+            ('Approved by', two ? 'Two owners, over ${naira(r.twoApproversAboveKobo)}' : 'An owner'),
+          ]),
+          if (_error != null)
+            Semantics(liveRegion: true, child: _said(_error!, look.redInk)),
+        ],
+      ),
     );
   }
 }
@@ -477,6 +499,7 @@ class _WithdrawalAccountPageState extends State<_WithdrawalAccountPage> {
   late String? _bankName = _page.setting.withdrawTo?.bankName;
   List<ListPayBanksResponseBanksItem>? _banks;
   ReceiveMoney? _saved;
+  late String _twoWas = _two.text;
   bool _busy = false;
   String? _error;
 
@@ -484,7 +507,12 @@ class _WithdrawalAccountPageState extends State<_WithdrawalAccountPage> {
   void initState() {
     super.initState();
     _number.addListener(() => setState(() => _saved = null));
-    _two.addListener(() => setState(() {}));
+    // As the number: what was saved is not what is typed now.
+    _two.addListener(() {
+      if (_two.text == _twoWas) return;
+      _twoWas = _two.text;
+      setState(() => _saved = null);
+    });
   }
 
   @override

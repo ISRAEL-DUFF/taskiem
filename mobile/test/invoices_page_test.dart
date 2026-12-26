@@ -124,6 +124,8 @@ void main() {
     List<Map<String, dynamic>> claims = const [],
     List<Map<String, dynamic>>? list,
     int suggestions = 0,
+    Map<String, dynamic> Function(Map<String, String> query)? page,
+    http.Response? Function(http.Request req)? answer,
   }) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = Size(390, height);
@@ -151,6 +153,7 @@ void main() {
             }
             if (p == '/v1/invoices') {
               sent.add('LIST ${req.url.query}');
+              if (page != null) return ok(page(req.url.queryParameters));
               return ok({
                 'invoices': list ?? [x],
               });
@@ -196,6 +199,7 @@ void main() {
             }
             return null;
           }
+          if (answer?.call(req) case final r?) return r;
           sent.add('${req.method} $p ${req.body}${key != null ? ' key' : ''}');
           if (voidFails && p.endsWith('/void')) {
             return http.Response(jsonEncode({'error': 'It cannot be voided now.'}), 409, headers: {'content-type': 'application/json'});
@@ -366,7 +370,7 @@ void main() {
     await t.pump();
     await t.tap(find.bySemanticsLabel('Amend the invoice').last);
     await settle(t);
-    expect(sent.last, 'POST /v1/invoices/I1/amendments {"kind":"discount","amount_kobo":200000,"reason":"Loyal customer"}');
+    expect(sent.last, 'POST /v1/invoices/I1/amendments {"kind":"discount","amount_kobo":200000,"reason":"Loyal customer"} key');
     expect(find.text('Invoice amended.'), findsOneWidget);
   });
 
@@ -830,6 +834,63 @@ void main() {
       ),
       drive: settle,
     );
+  });
+
+  testWidgets('more invoices than a page: the figures are of all of them, the older ones by Show more', (t) async {
+    final first = _invoice();
+    final older = {..._invoice(status: 'overdue'), 'id': 'I0', 'number': 'INV-0001', 'customer': {'name': 'Old Debtor'}};
+    final sent = await open(
+      t,
+      (c) => InvoicesPage(auth: c.auth),
+      page: (q) => q['offset'] == '1'
+          ? {'invoices': [first, older]}
+          : {
+              'invoices': [first],
+              'next_offset': 1,
+              'owed': {'invoices': 240, 'due_kobo': 990000000, 'overdue': 31, 'overdue_kobo': 100000000},
+            },
+    );
+    expect(find.bySemanticsLabel(RegExp('^Still due: ₦9,900,000')), findsOneWidget);
+    expect(find.text('240 invoices'), findsOneWidget);
+    expect(find.text('Old Debtor'), findsNothing);
+    await t.tap(find.text('Show more'));
+    await settle(t);
+    expect(find.text('Old Debtor'), findsOneWidget);
+    expect(find.text('Bisi Ade'), findsOneWidget, reason: 'one that moved to the next page is there once');
+    expect(find.text('Show more'), findsNothing);
+    expect(sent.last, 'LIST offset=1');
+  });
+
+  testWidgets('amended after a dropped answer: the same key; another amount, another key', (t) async {
+    final keys = <String?>[];
+    await open(
+      t,
+      (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false),
+      height: 3000,
+      answer: (req) {
+        if (!req.url.path.endsWith('/amendments')) return null;
+        keys.add(req.headers['idempotency-key'] ?? req.headers['Idempotency-Key']);
+        throw http.ClientException('connection reset');
+      },
+    );
+    await t.tap(find.bySemanticsLabel('Amend the invoice'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Give a discount'));
+    await t.pumpAndSettle();
+    final amount = find.descendant(of: find.bySemanticsLabel(RegExp('^How much')), matching: find.byType(EditableText));
+    await t.enterText(amount, '2000');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Reason')), matching: find.byType(EditableText)), 'Loyal customer');
+    await t.pump();
+    for (final a in ['2000', '2000', '3000']) {
+      await t.enterText(amount, a);
+      await t.pump();
+      await t.tap(find.bySemanticsLabel('Amend the invoice').last);
+      await settle(t);
+    }
+    expect(keys.length, 3);
+    expect(keys[0], isNotEmpty);
+    expect(keys[1], keys[0]);
+    expect(keys[2], isNot(keys[0]));
   });
 }
 

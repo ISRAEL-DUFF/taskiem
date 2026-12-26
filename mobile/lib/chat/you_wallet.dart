@@ -155,7 +155,7 @@ Future<T?> youProved<T>(BuildContext context, Auth auth, String operation, Strin
       rethrow;
     }
     T? got;
-    ApiError? refused;
+    Object? refused;
     final outcome = await askPin(
       context,
       PinAsk(
@@ -167,6 +167,10 @@ Future<T?> youProved<T>(BuildContext context, Auth auth, String operation, Strin
             return const PinOk();
           } on ApiError catch (e) {
             if (e.body['code'] == 'pin_wrong') return PinWrong(e.message);
+            refused = e;
+            return const PinStop();
+          } on Object catch (e) {
+            // No answer: said where it was asked for, the pad not left checking.
             refused = e;
             return const PinStop();
           }

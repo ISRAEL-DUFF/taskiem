@@ -29,7 +29,7 @@ import '../kit/kit.dart';
 import '../kit/open.dart';
 import '../kit/look.dart' show tkFigure;
 import '../kit/mobile.dart' show TkFormSheet, tkPush;
-import '../kit/modal.dart' show showTkToast;
+import '../kit/modal.dart' show showTkToast, showTkToastOn;
 import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/open_settings.dart' show TkAsks;
 import '../kit/sheet.dart';
@@ -207,21 +207,24 @@ Future<void> _payIt(BuildContext context, Auth auth, String id, void Function(St
       p = next;
       continue;
     }
-    final (:paid, :ranOut) = await _sheet(context, auth, p, balance);
+    // The page may be left while the PIN is checked: what came of it is
+    // said all the same.
+    final over = Overlay.of(context, rootOverlay: true);
+    final (:paid, :ranOut) = await _sheet(context, auth, p, balance, over);
     if (ranOut != null) {
       p = ranOut;
       continue;
     }
-    if (paid != null && context.mounted) {
+    if (paid != null) {
       final account = p.voice?.account ?? '', name = p.voice?.saveAs ?? '';
-      if (account.isNotEmpty && name.isNotEmpty && !const {'waiting_ok', 'failed', 'rejected', 'reversed', 'cancelled'}.contains(paid.status)) {
+      if (context.mounted && account.isNotEmpty && name.isNotEmpty && !const {'waiting_ok', 'failed', 'rejected', 'reversed', 'cancelled'}.contains(paid.status)) {
         final sent = '${naira(paid.amountKobo)} sent to ${nameWritten(paid.payee)}';
         final kept = await showTkOpenSheet<String>(context, (_) => SaveAccountSheet(auth: auth, payment: p, account: account, name: name, sent: sent));
         if (kept != null && context.mounted) showTkToast(context, 'Saved as @$kept');
         return;
       }
       final what = p.bill == null ? '${naira(paid.amountKobo)} to ${nameWritten(paid.payee)}' : '${naira(paid.amountKobo)} ${billWhatShort(paid)}';
-      showTkToast(context, '$what. ${paymentSentWords(paid)}', action: onOpenPath == null ? null : 'See', onAction: onOpenPath == null ? null : () => onOpenPath('/payments/${paid.id}'));
+      showTkToastOn(over, '$what. ${paymentSentWords(paid)}', action: onOpenPath == null ? null : 'See', onAction: onOpenPath == null ? null : () => onOpenPath('/payments/${paid.id}'));
     }
     return;
   }
@@ -229,7 +232,7 @@ Future<void> _payIt(BuildContext context, Auth auth, String id, void Function(St
 
 /// The sheet, again after a way that could not pay it (its words shown),
 /// until it is paid or put away. [ranOut] when its hour ended meanwhile.
-Future<({Payment? paid, Payment? ranOut})> _sheet(BuildContext context, Auth auth, Payment p, GetPayBalanceResponse? balance) async {
+Future<({Payment? paid, Payment? ranOut})> _sheet(BuildContext context, Auth auth, Payment p, GetPayBalanceResponse? balance, OverlayState over) async {
   const nothing = (paid: null, ranOut: null);
   final c = PayConfirm(auth, p);
   try {
@@ -309,9 +312,19 @@ Future<({Payment? paid, Payment? ranOut})> _sheet(BuildContext context, Auth aut
           paid = null;
         }
       }
+      // Found failed (its answer had been lost): its own page says so.
+      if (paid != null && const {'failed', 'rejected', 'reversed'}.contains(paid.status)) return (paid: null, ranOut: paid);
       if (paid != null) return (paid: paid, ranOut: null);
-      if (!context.mounted) return nothing;
-      if (change) {
+      if (!context.mounted) {
+        if (c.error != null) showTkToastOn(over, '${c.errorTitle}: ${c.error}', error: true);
+        return nothing;
+      }
+      if (change && c.unknown && !stopped) {
+        // It may have gone: the form would pay it a second time.
+        showTkToast(context, payNotKnown, error: true);
+        return nothing;
+      }
+      if (change && !c.unknown) {
         await _change(context, auth, c.payment);
         return nothing;
       }

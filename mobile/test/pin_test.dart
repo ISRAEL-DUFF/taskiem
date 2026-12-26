@@ -6,12 +6,14 @@
 // with when it was set and whether it is locked; with no phone and no
 // passkey, what to add.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/app/passkey.dart';
+import 'package:taskiem/chat/pin_pad.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you.dart' show YouHome, YouSettingsScreen;
 import 'package:taskiem/screens/you_pin.dart';
@@ -21,7 +23,7 @@ import 'guidelines.dart';
 import 'looks.dart';
 import 'my_chats_test.dart' show Api, answer, at, drain, phone, press, settle, typeIn;
 import 'passkey_test.dart' show FakePasskeys;
-import 'support.dart' show loadFonts, snap;
+import 'support.dart' show loadFonts, snap, typePin;
 import 'you_stage3_test.dart' show you;
 
 Map<String, dynamic> _me({bool passkey = false}) => {
@@ -321,5 +323,92 @@ void main() {
       await press(t, find.text('Change PIN'));
     });
     await drain(t);
+  });
+
+  // The sheet a payment is sent with, however it is shut while the PIN is
+  // on its way: the money may be going, so what asked hears what came of it.
+  group('the PIN sheet', () {
+    Future<List<PinOutcome>> ask(WidgetTester t, Future<PinAnswer> Function(String digits) submit) async {
+      final out = <PinOutcome>[];
+      await t.pumpWidget(TaskiemApp(
+        mode: TkMode.light,
+        home: Builder(
+          builder: (c) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () async => out.add(await askPin(c, PinAsk(line: 'Pay ₦45,000 to Adebayo Musa', note: 'Your PIN pays up to ₦100,000 now.', passkey: true, submit: submit))),
+            child: const Center(child: Text('Ask')),
+          ),
+        ),
+      ));
+      await t.pump();
+      await t.tap(find.text('Ask'));
+      await t.pumpAndSettle();
+      return out;
+    }
+
+    for (final (how, shut) in <(String, Future<void> Function(WidgetTester t))>[
+      ('back', (t) => t.binding.handlePopRoute()),
+      ('the ×', (t) => t.tap(find.bySemanticsLabel('Close').last)),
+      ('the veil', (t) => t.tapAt(const Offset(180, 20))),
+    ]) {
+      testWidgets('shut by $how while the PIN is checked: paid is said as paid', (t) async {
+        phone(t);
+        final hold = Completer<PinAnswer>();
+        final out = await ask(t, (_) => hold.future);
+        await typePin(t, '4829');
+        await shut(t);
+        await t.pump();
+        await t.pump(const Duration(seconds: 1));
+        expect(find.byType(PinPadSheet), findsNothing);
+        expect(out, isEmpty, reason: 'not known yet');
+        hold.complete(const PinOk());
+        await t.pump();
+        await t.pump();
+        expect(out, [PinOutcome.done]);
+      });
+    }
+
+    testWidgets('shut while a wrong PIN is checked: its words are said where the person is', (t) async {
+      phone(t);
+      final hold = Completer<PinAnswer>();
+      final out = await ask(t, (_) => hold.future);
+      await typePin(t, '1111');
+      await t.binding.handlePopRoute();
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      hold.complete(const PinWrong('That PIN is not right. 4 tries left.'));
+      await t.pump(const Duration(milliseconds: 400));
+      expect(out, [PinOutcome.cancelled]);
+      expect(find.text('That PIN is not right. 4 tries left.'), findsOneWidget);
+      await t.pump(const Duration(seconds: 6));
+    });
+
+    for (final (size, text) in const [(Size(360, 640), 1.0), (Size(360, 640), 1.3), (Size(320, 568), 2.0), (Size(640, 360), 1.3)]) {
+      testWidgets('every key reached at ${size.width.round()} × ${size.height.round()}, text $text', (t) async {
+        t.view.physicalSize = size;
+        t.view.devicePixelRatio = 1;
+        t.platformDispatcher.textScaleFactorTestValue = text;
+        addTearDown(t.view.reset);
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        final typed = <String>[];
+        await ask(t, (d) async {
+          typed.add(d);
+          return const PinWrong('That PIN is not right.');
+        });
+        for (final pin in ['1234', '5678', '9000']) {
+          for (final d in pin.split('')) {
+            final key = find.descendant(of: find.byType(PinPadSheet), matching: find.bySemanticsLabel(d)).first;
+            await t.ensureVisible(key);
+            await t.pump();
+            expect(key.hitTestable(), findsOneWidget, reason: d);
+            await t.tap(key);
+            await t.pump();
+          }
+          await t.pump(const Duration(seconds: 1));
+        }
+        expect(typed, ['1234', '5678', '9000']);
+        expect(t.takeException(), isNull);
+      });
+    }
   });
 }

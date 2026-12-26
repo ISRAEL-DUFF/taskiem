@@ -309,7 +309,7 @@ class _InvoiceViewState extends State<InvoiceView> {
   bool _busy = false;
   String? _error;
   // One payment per form, one send: a retry is the same, not a second.
-  final _payKey = formKey();
+  final _payKey = SaveKey();
   final _sendKey = formKey();
 
   Map<String, dynamic> get _x => widget.invoice;
@@ -357,18 +357,14 @@ class _InvoiceViewState extends State<InvoiceView> {
           onTap: _busy || kobo == null || kobo <= 0
               ? null
               : () => _run(() async {
-                  final r = (await widget.auth.transport.send(
-                    'POST',
-                    '/v1/money/entries',
-                    body: {
-                      'kind': 'cash',
-                      'direction': 'in',
-                      'amount_kobo': kobo,
-                      'description': 'Payment for $_number',
-                      'channel': _how == 'cash' ? 'cash' : 'transfer',
-                    },
-                    headers: {'Idempotency-Key': _payKey},
-                  ) as Map).cast<String, dynamic>();
+                  final body = {
+                    'kind': 'cash',
+                    'direction': 'in',
+                    'amount_kobo': kobo,
+                    'description': 'Payment for $_number',
+                    'channel': _how == 'cash' ? 'cash' : 'transfer',
+                  };
+                  final r = (await widget.auth.transport.send('POST', '/v1/money/entries', body: body, headers: {'Idempotency-Key': _payKey.of(body)}) as Map).cast<String, dynamic>();
                   await widget.auth.transport.send('POST', '/v1/money/entries/${Uri.encodeComponent(_str(r['entry_id']))}/match', body: {'invoice': _number});
                 }, 'Recorded ${naira(kobo)} paid on $_number'),
         )

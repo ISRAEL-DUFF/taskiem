@@ -5,6 +5,7 @@
 // invoice settings and credit terms. Each invoice is marked paid only by
 // the payments counted towards it.
 
+import 'dart:math' show max;
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -12,10 +13,12 @@ import 'package:share_plus/share_plus.dart';
 
 import '../app/lock.dart' show stepOut;
 import '../app/auth.dart';
+import '../app/pages.dart';
 import '../app/links.dart';
 import '../kit/forms.dart' show TkSwitch, TkSwitchRow, errorWords, groupNaira, nairaKobo;
 import '../kit/open.dart';
 import '../kit/open_money.dart';
+import '../kit/open_pages.dart' show TkShowMore;
 import '../kit/round_actions.dart';
 import '../kit/boxes.dart' show TkBoxesWait;
 import '../kit/kit.dart';
@@ -266,8 +269,18 @@ class _InvoicesPageState extends State<_InvoicesPageOpen> with Polling {
   int _asked = 0;
   int _waiting = 0;
 
-  /// Every invoice, whatever the filter: the green's figures.
+  /// Every invoice, whatever the filter: the green's figures, from a server
+  /// that does not say them.
   List<Map<String, dynamic>>? _all;
+
+  /// What is owed over every invoice, as the server says it: a page holds
+  /// the newest alone.
+  Map<String, dynamic>? _owed;
+
+  /// Show more: how many rows are wanted, and whether there are more.
+  int _want = 1;
+  bool _more = false;
+  bool _paging = false;
 
   @override
   void initState() {
@@ -281,7 +294,7 @@ class _InvoicesPageState extends State<_InvoicesPageOpen> with Polling {
   Future<void> _load({bool figures = true}) async {
     final asked = ++_asked;
     // None read yet (a filter picked before the first answer): read them.
-    if (_status.isNotEmpty && (figures || _all == null)) {
+    if (_owed == null && _status.isNotEmpty && (figures || _all == null)) {
       try {
         final r = (await _page.auth.transport.send('GET', '/v1/invoices') as Map).cast<String, dynamic>();
         if (mounted && asked == _asked) setState(() => _all = _maps(r['invoices']));
@@ -291,8 +304,16 @@ class _InvoicesPageState extends State<_InvoicesPageOpen> with Polling {
       if (!mounted || asked != _asked) return;
     }
     try {
-      final r = (await _page.auth.transport.send('GET', '/v1/invoices', query: invoicesQuery(_status)) as Map).cast<String, dynamic>();
-      if (mounted && asked == _asked) setState(() => (_list = _maps(r['invoices']), _all = _status.isEmpty ? _maps(r['invoices']) : _all, _error = null));
+      final r = await readPages(_page.auth.transport, '/v1/invoices', 'invoices', query: invoicesQuery(_status), want: _want);
+      if (mounted && asked == _asked) {
+        setState(() {
+          _list = r.rows;
+          _more = r.next != null;
+          _all = _status.isEmpty ? r.rows : _all;
+          _owed = (r.first['owed'] as Map?)?.cast<String, dynamic>() ?? _owed;
+          _error = null;
+        });
+      }
     } on Object catch (e) {
       if (mounted && asked == _asked) setState(() => _error = errorWords(e));
     }
@@ -305,15 +326,35 @@ class _InvoicesPageState extends State<_InvoicesPageOpen> with Polling {
     }
   }
 
+  Future<void> _showMore() async {
+    if (_paging) return;
+    setState(() => (_paging = true, _want = (_list?.length ?? 0) + 1));
+    await _load(figures: false);
+    if (mounted) setState(() => _paging = false);
+  }
+
+  /// What customers still owe, across every invoice, and what of it is
+  /// overdue; null until it is read.
+  ({int count, int due, int late, int overdue})? get _figures {
+    final said = _owed;
+    if (said != null) return (count: _int(said['invoices']), due: _int(said['due_kobo']), late: _int(said['overdue']), overdue: _int(said['overdue_kobo']));
+    final all = _all;
+    if (all == null) return null;
+    final owed = all.where(owing).toList();
+    final late = owed.where((x) => x['status'] == 'overdue').toList();
+    int sum(List<Map<String, dynamic>> xs) => xs.fold(0, (n, x) => n + _int(x['due_kobo']));
+    return (count: owed.length, due: sum(owed), late: late.length, overdue: sum(late));
+  }
+
   /// On the page's green: what customers still owe, and how much of it is
   /// past its day.
-  Widget _hero(List<Map<String, dynamic>> owed) {
-    final read = _all != null;
-    final overdue = owed.where((x) => x['status'] == 'overdue').fold(0, (n, x) => n + _int(x['due_kobo']));
-    final due = owed.fold(0, (n, x) => n + _int(x['due_kobo']));
+  Widget _hero() {
+    final f = _figures;
+    final read = f != null;
+    final (due, overdue) = (f?.due ?? 0, f?.overdue ?? 0);
     return TkMoneyTop(
       label: 'Still due',
-      end: read ? '${owed.length} ${owed.length == 1 ? 'invoice' : 'invoices'}' : '',
+      end: read ? '${f.count} ${f.count == 1 ? 'invoice' : 'invoices'}' : '',
       kobo: read ? due : null,
       semanticsLabel: read ? 'Still due: ${naira(due)}' : 'Still due',
       children: [
@@ -336,8 +377,7 @@ class _InvoicesPageState extends State<_InvoicesPageOpen> with Polling {
     final list = _list;
     final manage = _page.auth.can('invoice.manage');
     final all = _status.isEmpty;
-    // What customers still owe, across every invoice, overdue or not yet due.
-    final owed = _all == null ? const <Map<String, dynamic>>[] : _all!.where(owing).toList();
+    final figures = _figures;
     Widget row(Map<String, dynamic> x) {
       final c = _map(x['customer']);
       final name = _str(c['name']).isNotEmpty ? _str(c['name']) : (_str(c['phone']).isNotEmpty ? _str(c['phone']) : _str(c['email']));
@@ -381,7 +421,7 @@ class _InvoicesPageState extends State<_InvoicesPageOpen> with Polling {
       backLabel: _page.backLabel,
       description: 'What you ask your customers to pay, newest first. Each one is marked paid only by the payments counted towards it.',
       onRefresh: _load,
-      hero: _all != null && owed.isEmpty ? null : _hero(owed),
+      hero: figures != null && figures.count == 0 ? null : _hero(),
       action: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -415,7 +455,7 @@ class _InvoicesPageState extends State<_InvoicesPageOpen> with Polling {
             on: _status,
             onPick: (pick) async {
               if (pick == _status) return;
-              setState(() => (_status = pick, _list = null));
+              setState(() => (_status = pick, _list = null, _want = 1, _more = false));
               await _load(figures: false);
             },
           ),
@@ -433,9 +473,11 @@ class _InvoicesPageState extends State<_InvoicesPageOpen> with Polling {
           if (rows.isNotEmpty)
             TkSection(
               title: title.isEmpty ? null : title,
-              count: title == 'Overdue' ? rows.length : null,
+              // Those further down the list too.
+              count: title == 'Overdue' ? max(rows.length, figures?.late ?? 0) : null,
               children: [for (final x in rows) row(x)],
             ),
+        if (list != null && _more) TkShowMore(label: _paging ? 'Loading…' : 'Show more', semantics: 'Show more invoices', onTap: _paging ? null : _showMore),
       ],
     );
   }
@@ -1169,6 +1211,8 @@ class _AmendSheetState extends State<_AmendSheet> with TkSending {
   final _amount = TextEditingController();
   final _for = TextEditingController();
   final _reason = TextEditingController();
+  // Sent again after a dropped answer, the invoice is amended once.
+  final _key = SaveKey();
   bool _tried = false;
 
   List<TextEditingController> get _boxes => [_description, _amount, _for, _reason];
@@ -1204,7 +1248,7 @@ class _AmendSheetState extends State<_AmendSheet> with TkSending {
             if (_kind == 'add' && _for.text.trim().isNotEmpty) 'pass_through_for': _for.text.trim(),
           };
     sending(() async {
-      final out = (await widget.auth.transport.send('POST', invoicePath(_str(widget.invoice['id']), '/amendments'), body: body) as Map?)?.cast<String, dynamic>() ?? const {};
+      final out = (await widget.auth.transport.send('POST', invoicePath(_str(widget.invoice['id']), '/amendments'), body: body, headers: {'Idempotency-Key': _key.of(body)}) as Map?)?.cast<String, dynamic>() ?? const {};
       // A school's discount over its threshold waits for a second person.
       return out['code'] == 'needs_approval'
           ? '${_kind == 'remove' ? 'Taking this line out' : 'This discount'} lowers the invoice by as much as the school’s threshold or more, with what it was lowered by before: it is recorded and waits for a second person to approve it before it changes the invoice.'
@@ -1644,8 +1688,9 @@ class _InvoiceEditorPageState extends State<_InvoiceEditorPageOpen> {
   void _pickBuyer(String pick) {
     final b = _buyers.where((x) => x['business'] == pick).firstOrNull;
     setState(() {
-      _linked = b == null ? null : pick;
+      // Someone else after a business: its name goes; a name typed stays.
       _name.text = b == null ? (_linked == null ? _name.text : '') : _str(b['name']);
+      _linked = b == null ? null : pick;
       if (b != null) {
         _phone.clear();
         _email.clear();

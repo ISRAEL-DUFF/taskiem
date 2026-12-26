@@ -21,7 +21,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
-import '../kit/forms.dart' show errorWords, nairaText;
+import '../kit/forms.dart' show FormProblem, errorWords, nairaText;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
 import '../kit/tap_area.dart' show TapArea;
@@ -797,7 +797,14 @@ class _PayManySheetState extends State<PayManySheet> {
   /// read with why, to fix there and read again.
   Widget _pasteSheet(BuildContext context) {
     final look = TkLook.of(context);
-    return TkFormSheet(
+    void back() => setState(() => (_pasting = false, _error = null));
+    // The phone's back is back to the list, not out with everyone on it.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (did, _) {
+        if (!did) back();
+      },
+      child: TkFormSheet(
       fit: true,
       secondUnder: true,
       title: 'Paste a list',
@@ -807,7 +814,7 @@ class _PayManySheetState extends State<PayManySheet> {
       action: _reading ? 'Reading…' : 'Read the list',
       onAction: _reading || _paste.text.trim().isEmpty ? null : () => unawaited(_read()),
       second: 'Back',
-      onSecond: () => setState(() => (_pasting = false, _error = null)),
+      onSecond: back,
       children: [
         tkOnLine(TkKitField(
           label: 'One person a line',
@@ -824,6 +831,7 @@ class _PayManySheetState extends State<PayManySheet> {
           ),
         ?_withAI,
       ],
+      ),
     );
   }
 
@@ -976,15 +984,21 @@ String? batchShort(PaymentBatch b) {
       '${fit == 0 ? 'None fit: add money first.' : 'The first ${fit == 1 ? 'one fits' : '$fit fit'}: take some out, or add money first.'}';
 }
 
+/// How many of a batch were refused (as it was sent, or by an owner): its
+/// count and total leave them out.
+int batchRefused(PaymentBatch b) => b.rejected ?? b.payments.where((p) => p.status == 'rejected').length;
+
 /// A batch in words, and its tone: from the list's counts (its payments
 /// are read when it is opened).
 ({String words, CardTone tone}) batchStatus(PaymentBatch b) {
+  final refused = batchRefused(b);
   final live = b.payments.any((p) => p.status == 'sending' || p.status == 'unknown');
   return switch (b.status) {
     'cancelled' => (words: 'Cancelled', tone: CardTone.plain),
     'preparing' => (words: 'Being checked', tone: CardTone.plain),
     'prepared' => (words: 'Not sent yet', tone: CardTone.warn),
-    _ when b.failed > 0 => (words: '${b.failed} not paid', tone: CardTone.danger),
+    _ when b.count == 0 => (words: 'Not paid', tone: CardTone.danger),
+    _ when b.failed + refused > 0 => (words: '${b.failed + refused} not paid', tone: CardTone.danger),
     _ when b.waiting > 0 => (words: '${b.waiting} waiting for an OK', tone: CardTone.warn),
     _ when live || b.paidKobo < b.totalKobo => (words: 'Sending', tone: CardTone.plain),
     _ => (words: 'Paid', tone: CardTone.lime),
@@ -1066,7 +1080,7 @@ class BatchSheet extends StatefulWidget {
   State<BatchSheet> createState() => _BatchSheetState();
 }
 
-class _BatchSheetState extends State<BatchSheet> {
+class _BatchSheetState extends State<BatchSheet> with TkSending {
   late PaymentBatch _b = widget.batch;
   late List<({String who, String problem})> _held = [...widget.held];
   late String? _freshId = widget.fresh ? widget.batch.id : null;
@@ -1078,6 +1092,8 @@ class _BatchSheetState extends State<BatchSheet> {
   bool _busy = false;
   bool _tried = false;
   bool _sent = false;
+  // The answer to Pay was lost: they may have gone, read again until known.
+  bool _maybe = false;
   String? _error;
   Timer? _timer;
 
@@ -1108,23 +1124,26 @@ class _BatchSheetState extends State<BatchSheet> {
     super.dispose();
   }
 
-  List<Payment> get _rows => _b.payments.where((p) => p.status != 'cancelled').toList();
+  /// Back to the list it was prepared from; not from a batch made here since
+  /// (the failed ones again): that list has the people already paid.
+  VoidCallback? get _back => _b.id == widget.batch.id ? widget.onBack : null;
+
+  /// Everyone on it, one let go as it was sent (its account changed since)
+  /// too, with why: never dropped without a word.
+  List<Payment> get _rows => _b.payments.where((p) => p.status != 'cancelled' || _dropped(p)).toList();
+
+  bool _dropped(Payment p) => p.status == 'cancelled' && (_results[p.id]?.problem ?? '').isNotEmpty;
 
   List<Payment> get _prepared => _b.payments.where((p) => p.status == 'prepared').toList();
 
-  bool get _live => _b.status == 'preparing' || _b.payments.any((p) => p.status == 'sending' || p.status == 'unknown' || p.status == 'waiting_ok');
+  bool get _live => _maybe || _b.status == 'preparing' || _b.payments.any((p) => p.status == 'sending' || p.status == 'unknown' || p.status == 'waiting_ok');
 
   /// Read again in a while, while anything is on its way.
   void _follow() {
     _timer?.cancel();
     if (!widget.follow || !_live) return;
-    _timer = Timer(Duration(seconds: _b.payments.any((p) => p.status == 'sending' || p.status == 'unknown') || _b.status == 'preparing' ? 3 : 15), () async {
-      try {
-        final b = (await _auth.api.getPaymentBatch(id: _b.id)).batch;
-        if (mounted) setState(() => _b = b);
-      } on Object {
-        // Read again next time.
-      }
+    _timer = Timer(Duration(seconds: _maybe || _b.payments.any((p) => p.status == 'sending' || p.status == 'unknown') || _b.status == 'preparing' ? 3 : 15), () async {
+      await _reload();
       if (mounted) _follow();
     });
   }
@@ -1140,19 +1159,24 @@ class _BatchSheetState extends State<BatchSheet> {
     setState(() => (_busy = true, _error = null));
     try {
       if (!await passkeys.available()) {
-        setState(() => (_passkeyHere = false, _error = null));
+        if (mounted) setState(() => (_passkeyHere = false, _error = null));
         return;
       }
+      if (!mounted) return;
       _tried = true;
       final ids = [for (final p in _prepared) p.id];
-      final b = await confirmBatchWithProof(
-        _auth,
-        _b.id,
-        payments: ids,
-        again: [
-          for (final id in ids)
-            if (_again.contains(id)) id,
-        ],
+      final b = await keeping(
+        _known(
+          confirmBatchWithProof(
+            _auth,
+            _b.id,
+            payments: ids,
+            again: [
+              for (final id in ids)
+                if (_again.contains(id)) id,
+            ],
+          ),
+        ),
       );
       if (!mounted) return;
       setState(() {
@@ -1161,27 +1185,66 @@ class _BatchSheetState extends State<BatchSheet> {
         }
         _took(b);
         _again.removeAll(ids);
-        _sent = true;
+        _maybe = false;
+        // Said only when something went: every row may have been refused.
+        _sent = b.payments.any((p) => ids.contains(p.id) && p.awaitsYourOk != true && !const {'prepared', 'rejected', 'cancelled', 'failed'}.contains(p.status));
+        if (!_sent) _error = 'None of them were paid: see each one.';
       });
       _follow();
+      if (!_sent) return;
       await Future<void>.delayed(const Duration(milliseconds: 1200));
       if (mounted) setState(() => _sent = false);
     } on ApiError catch (e) {
+      if (!mounted) return;
       setState(() => _error = e.message);
       if (e.body['code'] == 'changed' || e.body['code'] == 'not_prepared') unawaited(_reload());
     } on PasskeyCancelled {
       // The passkey sheet put away: the batch waits.
+    } on FormProblem {
+      _lost();
     } on Object catch (e) {
-      setState(() => _error = errorWords(e));
+      if (mounted) setState(() => _error = errorWords(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _reload() async {
+  /// [f]'s answer; one that never came may have been acted on all the same,
+  /// and is said so wherever it is said (the sheet may be gone by then).
+  static Future<PaymentBatch> _known(Future<PaymentBatch> f) async {
     try {
-      final b = (await _auth.api.getPaymentBatch(id: _b.id)).batch;
-      if (mounted) setState(() => _b = b);
+      return await f;
+    } on Offline {
+      throw FormProblem(_notKnown);
+    } on ApiError catch (e) {
+      if (e.status >= 500) throw FormProblem(_notKnown);
+      rethrow;
+    }
+  }
+
+  /// No answer to Pay: never "not paid". The batch is read until what
+  /// became of it is known; paid again, it is this same batch, which the
+  /// server sends once.
+  void _lost() {
+    if (!mounted) return;
+    setState(() => (_maybe = true, _error = _notKnown));
+    unawaited(_reload().then((_) => _follow()));
+  }
+
+  static const _notKnown = 'Not known yet: they may have gone. Taskiem is asked again; nobody is paid twice.';
+
+  Future<void> _reload() async {
+    final id = _b.id;
+    try {
+      final b = (await _auth.api.getPaymentBatch(id: id)).batch;
+      if (!mounted || _b.id != id) return;
+      setState(() {
+        _b = b;
+        if (_maybe && b.status != 'prepared') {
+          _maybe = false;
+          if (_error == _notKnown) _error = null;
+        }
+      });
     } on Object {
       // Shown as it was.
     }
@@ -1199,10 +1262,11 @@ class _BatchSheetState extends State<BatchSheet> {
     });
     try {
       if (!await passkeys.available()) {
-        setState(() => _error = 'Your OK for a list needs your passkey, and this phone can’t use one. Give it from the web with your passkey.');
+        if (mounted) setState(() => _error = 'Your OK for a list needs your passkey, and this phone can’t use one. Give it from the web with your passkey.');
         return;
       }
-      final b = await approveBatchWithProof(_auth, _b.id, payments: [for (final p in _toApprove) p.id]);
+      if (!mounted) return;
+      final b = await keeping(_known(approveBatchWithProof(_auth, _b.id, payments: [for (final p in _toApprove) p.id])));
       if (!mounted) return;
       final results = b.results ?? const <PaymentBatchResultsItem>[];
       final own = results.where((r) => r.code == 'own').length;
@@ -1216,12 +1280,12 @@ class _BatchSheetState extends State<BatchSheet> {
       });
       showTkToast(context, 'Given the OK: on their way');
       _follow();
-    } on ApiError catch (e) {
-      setState(() => _error = e.message);
     } on PasskeyCancelled {
       // Put away: they still wait.
+    } on FormProblem {
+      _lost();
     } on Object catch (e) {
-      setState(() => _error = errorWords(e));
+      if (mounted) setState(() => _error = errorWords(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1238,6 +1302,7 @@ class _BatchSheetState extends State<BatchSheet> {
         _b = b;
         _freshId = b.id;
         _tried = false;
+        _maybe = false;
         _results.clear();
         _again.clear();
         _notes.clear();
@@ -1288,7 +1353,7 @@ class _BatchSheetState extends State<BatchSheet> {
     final res = _results[p.id];
     final problem = (res?.problem ?? '').isNotEmpty && p.status == 'prepared' ? res!.problem! : '';
     final s = problem.isNotEmpty ? (words: 'Not sent', tone: CardTone.warn) : paymentStatus(p.status);
-    final reason = p.status == 'failed' && p.reason is String ? p.reason as String : '';
+    final reason = _dropped(p) ? res!.problem! : (p.status == 'failed' || p.status == 'rejected') && p.reason is String ? p.reason as String : '';
     final sub = [purposeWords(p), if (p.bankName.isNotEmpty) p.bankName, p.account].join(' · ');
     final again = res?.code == 'pay_again' && p.status == 'prepared';
     final on = _again.contains(p.id);
@@ -1354,6 +1419,11 @@ class _BatchSheetState extends State<BatchSheet> {
     final open = b.status == 'prepared';
     final preparing = b.status == 'preparing';
     final status = batchStatus(b);
+    // Those refused are people on the list too, though its count and total
+    // leave them out.
+    final refused = batchRefused(b) + b.payments.where(_dropped).length;
+    final everyone = b.count + refused;
+    final notPaid = b.failed + refused;
     int sum(Iterable<Payment> ps) => ps.fold(0, (n, p) => n + p.amountKobo);
     final waiting = b.payments.where((p) => p.status == 'waiting_ok').toList();
     final paid = b.payments.where((p) => p.status == 'paid').length;
@@ -1363,27 +1433,30 @@ class _BatchSheetState extends State<BatchSheet> {
     final facts = [
       if (b.paidKobo > 0) '${naira(b.paidKobo)} paid',
       if (b.waiting > 0) '${b.waiting} waiting for an OK',
-      if (b.failed > 0) '${b.failed} not paid',
+      if (notPaid > 0) '$notPaid not paid',
     ];
-    final all = 'Of ${naira(b.totalKobo)} for ${peopleWords(b.count)}';
+    final whole = b.totalKobo + sum(b.payments.where((p) => p.status == 'rejected' || _dropped(p)));
+    final all = 'Of ${naira(whole)} for ${peopleWords(everyone)}';
     final (String label, int figure, List<String> under) = preparing
         ? ('Paying ${peopleWords(b.count)}', b.totalKobo, facts)
         : open
-        ? ('Paying ${peopleWords(prepared.length)}', sum(prepared), prepared.length == b.count ? facts : [all, ...facts])
+        ? ('Paying ${peopleWords(prepared.length)}', sum(prepared), prepared.length == everyone ? facts : [all, ...facts])
         : waiting.isNotEmpty
         ? ('${waiting.length} ${waiting.length == 1 ? 'waits' : 'wait'} for an OK', sum(waiting), [
-            if (waiting.length != b.count) all,
+            if (waiting.length != everyone) all,
             if (b.paidKobo > 0) '${naira(b.paidKobo)} paid',
-            if (b.failed > 0) '${b.failed} not paid',
+            if (notPaid > 0) '$notPaid not paid',
           ])
-        : !_live && b.failed > 0 && paid > 0
-        ? ('$paid of ${b.count} paid', b.paidKobo, [all, '${b.failed} not paid'])
+        : !_live && notPaid > 0 && paid > 0
+        ? ('$paid of $everyone paid', b.paidKobo, [all, '$notPaid not paid'])
+        : b.count == 0 && refused > 0
+        ? ('Not paid: ${peopleWords(refused)}', whole, const <String>[])
         : ('${status.words}: ${peopleWords(b.count)}', b.totalKobo, b.paidKobo == b.totalKobo ? const <String>[] : facts);
     final needsPasskey = (open && prepared.isNotEmpty) || ok;
     final children = <Widget>[
       Semantics(
         container: true,
-        label: '${peopleWords(b.count)}, ${naira(b.totalKobo)}. ${open ? 'Not sent yet' : status.words}.',
+        label: '${peopleWords(everyone)}, ${naira(whole)}. ${open ? 'Not sent yet' : status.words}.',
         child: TkPageFigure(label: label, figure: naira(figure), line: under.join(' · ')),
       ),
       const TkOpenLine(dashed: true),
@@ -1459,9 +1532,9 @@ class _BatchSheetState extends State<BatchSheet> {
         action: _busy ? 'Paying…' : 'Pay ${peopleWords(prepared.length)}',
         actionIcon: 'fingerprint',
         onAction: _busy || preparing || prepared.isEmpty || !_passkeyHere ? null : _pay,
-        second: widget.onBack != null && !_tried ? 'Back' : (partly ? 'Let the rest go' : 'Cancel it'),
-        secondDanger: widget.onBack == null || _tried,
-        onSecond: _busy ? null : (widget.onBack != null && !_tried ? widget.onBack : _cancel),
+        second: _back != null && !_tried ? 'Back' : (partly ? 'Let the rest go' : 'Cancel it'),
+        secondDanger: _back == null || _tried,
+        onSecond: _busy ? null : (_back != null && !_tried ? _back : _cancel),
         children: children,
       );
     }
@@ -1475,7 +1548,8 @@ class _BatchSheetState extends State<BatchSheet> {
           )
         : (
             _busy ? 'Preparing…' : 'Same as last time',
-            _busy || b.status == 'cancelled'
+            // None of its rows went: there is nothing to do the same again.
+            _busy || b.status == 'cancelled' || b.count == 0
                 ? null
                 : () => unawaited(
                     _anew(

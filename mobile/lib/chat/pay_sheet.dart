@@ -1182,6 +1182,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     // The PIN on its own sheet, only when Pay is tapped.
     _c.pinPad = (ask) => askPin(context, ask);
     _c.onForgotPin = () => openPinSettings(context, _page.auth);
+    _c.onWent = _went;
     _follow();
   }
 
@@ -1320,10 +1321,16 @@ class _PaymentSheetState extends State<_PaymentSheet> {
       tellPayee: _p.mayTell == true && _tell != (_p.tellPayee ?? true) ? _tell : null,
       sendReceipt: _p.mayTell != true && _receipt != (_p.sendReceipt ?? false) ? _receipt : null,
     );
-    if (p == null || !mounted) return;
+    if (p != null) _went(p);
+  }
+
+  void _went(Payment p) {
+    if (!mounted) return;
     _c.took(p);
     // Sent: the page turns into what was sent (as a bank app's), with
     // the receipt to share; Done closes it with the payment.
+    // One found failed (its answer had been lost) says so instead.
+    if (const {'failed', 'rejected', 'reversed'}.contains(p.status)) return;
     setState(() => _sent = true);
     unawaited(_saveBeneficiary(p));
     _follow();

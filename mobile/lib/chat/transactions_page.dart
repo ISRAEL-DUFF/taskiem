@@ -506,7 +506,7 @@ class _TransactionsState extends State<_Transactions> {
     _q.addListener(() {
       if (_q.text == _f.q) return;
       _typing?.cancel();
-      _typing = Timer(const Duration(milliseconds: 350), () => _set(_f.copy(q: _q.text)));
+      _typing = Timer(const Duration(milliseconds: 350), () => _set(_f.copy(q: _q.text), typed: true));
     });
     _load();
   }
@@ -518,8 +518,13 @@ class _TransactionsState extends State<_Transactions> {
     super.dispose();
   }
 
-  void _set(TxFilter f) {
-    setState(() => _f = f);
+  /// Another filter: what the one before found is not shown as its own.
+  /// Words [typed] keep it until the answer comes, letter after letter.
+  void _set(TxFilter f, {bool typed = false}) {
+    setState(() {
+      if (!typed) (_rows = null, _totals = null, _next = null, _error = null);
+      _f = f;
+    });
     _load();
   }
 

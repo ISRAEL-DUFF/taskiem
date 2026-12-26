@@ -126,6 +126,7 @@ void main() {
     // 201, 409 (the name taken) or 'name_needed'.
     List<Object> placeAnswers = const [201],
     http.Response? Function(http.Request req)? answer,
+    Map<String, dynamic> Function(Map<String, String> query)? orders,
   }) async {
     var placeAsked = 0;
     await t.pumpWidget(const SizedBox());
@@ -160,6 +161,7 @@ void main() {
           if (req.method == 'GET') {
             return switch (p) {
               _ when p.endsWith('/deliver-to') && p != '/v1/stock/deliver-to' => ok({'address': '', 'phone': '+2348031110000', 'own': false}),
+              '/v1/stock/purchases' when orders != null => ok(orders(req.url.queryParameters)),
               '/v1/stock/purchases' => ok({
                 'purchases': list ?? [purchase ?? _purchase()],
               }),
@@ -1044,6 +1046,73 @@ void main() {
     expect(sent.last, 'POST /v1/saved {"details":{"line":"Shop 4, Ikota Market"},"kind":"place","name":"ikota-shop","title":"Shop 4"}');
     expect(find.text('Saved as @ikota-shop'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a changed order with delivery: its fee a line, and in the new total', (t) async {
+    await open(
+      t,
+      (c) => PurchasePage(auth: c.auth, id: 'P1', follow: false),
+      purchase: {
+        ..._purchase(
+          seller: 'changed',
+          change: [
+            {'item_id': 'IT1', 'item': 'Rice 50kg', 'quantity': 1, 'unit': 'bags', 'cost_kobo': 8000000},
+          ],
+        ),
+        'delivery_kobo': 250000,
+        'zone': 'Yaba',
+      },
+    );
+    expect(find.text('₦82,500'), findsOneWidget);
+    expect(find.text('Delivery to Yaba'), findsWidgets);
+    expect(find.text('₦2,500'), findsWidgets);
+  });
+
+  testWidgets('Supplies with more orders than a page: the figures of all, the older by Show more', (t) async {
+    await open(
+      t,
+      (c) => SuppliesPage(auth: c.auth, items: const []),
+      orders: (q) => q['offset'] == '1'
+          ? {'purchases': [{..._purchase(id: 'P0', link: '', owed: 500000), 'reference': 'PO-0001'}]}
+          : {
+              'purchases': [_purchase(link: '')],
+              'next_offset': 1,
+              'totals': {'open': 130, 'on_order_kobo': 900000000, 'owed_kobo': 12300000, 'draft': 0, 'sent': 130, 'confirmed': 0, 'coming': 0},
+            },
+    );
+    expect(find.text('130 orders'), findsOneWidget);
+    expect(find.bySemanticsLabel('On order: ₦9,000,000'), findsOneWidget);
+    expect(find.textContaining('PO-0001'), findsNothing);
+    await t.ensureVisible(find.text('Show more'));
+    await t.tap(find.text('Show more'));
+    await settle(t);
+    expect(find.textContaining('PO-0001'), findsWidgets);
+    expect(find.text('Show more'), findsNothing);
+  });
+
+  testWidgets('a payment to a supplier after a dropped answer: the same key; corrected, another', (t) async {
+    final keys = <String?>[];
+    await open(
+      t,
+      (c) => SuppliesPage(auth: c.auth, items: const []),
+      purchase: _purchase(link: '', owed: 15600000),
+      answer: (req) {
+        if (!req.url.path.endsWith('/pay')) return null;
+        keys.add(req.headers['Idempotency-Key'] ?? req.headers['idempotency-key']);
+        throw http.ClientException('connection reset');
+      },
+    );
+    await t.tap(find.bySemanticsLabel('Record a payment for PO-0012'));
+    await t.pumpAndSettle();
+    for (final a in ['5000', '5000', '6000']) {
+      await t.enterText(find.byType(EditableText).last, a);
+      await t.pump();
+      await t.tap(find.bySemanticsLabel('Record the payment'));
+      await settle(t);
+    }
+    expect(keys.length, 3);
+    expect(keys[1], keys[0]);
+    expect(keys[2], isNot(keys[0]));
   });
 }
 

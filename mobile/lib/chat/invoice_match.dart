@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
+import '../app/pages.dart';
 import '../app/links.dart' show openInBrowser;
 import '../kit/forms.dart' show CloseSoon, errorWords, nairaKobo, nairaText;
 import '../kit/kit.dart';
@@ -418,6 +419,9 @@ class _FoldState extends State<_Fold> {
 
 // --- To match ---
 
+/// An answer that may have no words of its own.
+Future<Object> _answer(Future<Object?> f) async => await f ?? const <String, dynamic>{};
+
 /// Invoices > To match: money that may be for an invoice or a storefront
 /// order, one card per payment; then the money nothing was suggested for.
 class InvoiceMatchPage extends StatelessWidget {
@@ -495,8 +499,13 @@ class _InvoiceMatchPageState extends State<_InvoiceMatchPageOpen> with Polling {
       if (_manage)
         () async {
           try {
-            final r = (await t.send('GET', '/v1/invoices') as Map).cast<String, dynamic>();
-            if (mounted) setState(() => _invoices = _maps(r['invoices']));
+            // Every open one, the old ones too: they are who owes longest.
+            final got = await Future.wait([
+              for (final st in const ['sent', 'part_paid', 'overdue']) readPages(t, '/v1/invoices', 'invoices', query: {'status': st, 'limit': '200'}, want: 2000),
+            ]);
+            final all = {for (final r in got) for (final x in r.rows) _str(x['id']): x}.values.toList()
+              ..sort((a, b) => _str(b['created_at']).compareTo(_str(a['created_at'])));
+            if (mounted) setState(() => _invoices = all);
           } on Object {
             // No invoices to match by hand; the suggestions still show.
           }
@@ -505,6 +514,7 @@ class _InvoiceMatchPageState extends State<_InvoiceMatchPageOpen> with Polling {
   }
 
   void _done(String line) {
+    if (!mounted) return;
     setState(() => _said = line);
     _load();
   }
@@ -652,7 +662,14 @@ class _WaitingCardState extends State<_WaitingCard> {
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         children: [
           body((line) {
-            Navigator.of(sheet).pop();
+            // Put away while it was matched: only the sheet ever goes, not
+            // the page under it, and the line is still said.
+            final route = sheet.mounted ? ModalRoute.of(sheet) : null;
+            if (route?.isCurrent ?? false) {
+              Navigator.of(sheet).pop();
+            } else if (route?.isActive ?? false) {
+              Navigator.of(sheet).removeRoute(route!);
+            }
             widget.onDone(line);
           }),
         ],
@@ -859,7 +876,7 @@ class _OtherMatch extends StatefulWidget {
   State<_OtherMatch> createState() => _OtherMatchState();
 }
 
-class _OtherMatchState extends State<_OtherMatch> {
+class _OtherMatchState extends State<_OtherMatch> with TkSending {
   String _other = '';
   bool _tried = false;
   bool _busy = false;
@@ -907,7 +924,7 @@ class _OtherMatchState extends State<_OtherMatch> {
                   if (_other.isEmpty) return;
                   setState(() => (_busy = true, _error = null));
                   try {
-                    final r = await widget.auth.transport.send('POST', entryMatchPath(_p.entry), body: matchRequest(_other));
+                    final r = await keeping(_answer(widget.auth.transport.send('POST', entryMatchPath(_p.entry), body: matchRequest(_other))));
                     widget.onDone(heldMatchLine(r) ?? matchedLine(_p.amount, chosen?.number ?? _other, chosen?.kind ?? 'invoice'));
                   } on Object catch (e) {
                     if (mounted) setState(() => (_error = errorWords(e), _busy = false));
@@ -935,7 +952,7 @@ class _HandSplit extends StatefulWidget {
   State<_HandSplit> createState() => _HandSplitState();
 }
 
-class _HandSplitState extends State<_HandSplit> {
+class _HandSplitState extends State<_HandSplit> with TkSending {
   late final List<SplitPart> _rows = [
     for (final c in widget.choices) SplitPart(key: c.value, label: c.label, what: c.kind == 'order' ? 'order ${c.number}' : c.number, picked: false),
   ];
@@ -1023,7 +1040,7 @@ class _HandSplitState extends State<_HandSplit> {
                     if (problem != null) return;
                     setState(() => (_busy = true, _error = null));
                     try {
-                      final r = await widget.auth.transport.send(
+                      final r = await keeping(_answer(widget.auth.transport.send(
                         'POST',
                         entryMatchPath(widget.payment.entry),
                         body: {
@@ -1032,7 +1049,7 @@ class _HandSplitState extends State<_HandSplit> {
                           ],
                           if (restNot) 'rest': _restDraft.body(withAmount: false),
                         },
-                      );
+                      )));
                       if (mounted) setState(() => _busy = false);
                       widget.onDone(heldMatchLine(r) ?? splitLine(r));
                     } on Object catch (e) {
@@ -1058,7 +1075,7 @@ class _SplitForm extends StatefulWidget {
   State<_SplitForm> createState() => _SplitFormState();
 }
 
-class _SplitFormState extends State<_SplitForm> {
+class _SplitFormState extends State<_SplitForm> with TkSending {
   late final Map<String, dynamic> _split = (widget.suggestion['split'] as Map).cast<String, dynamic>();
   late final List<SplitPart> _rows = [
     for (final p in _maps(_split['parts']))
@@ -1138,7 +1155,7 @@ class _SplitFormState extends State<_SplitForm> {
                     if (problem != null) return;
                     setState(() => (_busy = true, _error = null));
                     try {
-                      final r = await widget.auth.transport.send(
+                      final r = await keeping(_answer(widget.auth.transport.send(
                         'POST',
                         suggestionPath(_str(widget.suggestion['id']), 'confirm'),
                         body: {
@@ -1149,7 +1166,7 @@ class _SplitFormState extends State<_SplitForm> {
                           'credit_rest': _creditRest && !restNot && rest > 0,
                           if (restNot) 'rest': _restDraft.body(withAmount: false),
                         },
-                      );
+                      )));
                       if (mounted) setState(() => _busy = false);
                       widget.onDone(heldMatchLine(r) ?? splitLine(r));
                     } on Object catch (e) {
@@ -1581,7 +1598,7 @@ class MatchSheet extends StatefulWidget {
   State<MatchSheet> createState() => _MatchSheetState();
 }
 
-class _MatchSheetState extends State<MatchSheet> with CloseSoon {
+class _MatchSheetState extends State<MatchSheet> with CloseSoon, TkSending {
   List<Map<String, dynamic>>? _list;
   String? _error;
   String? _saved;
@@ -1617,13 +1634,13 @@ class _MatchSheetState extends State<MatchSheet> with CloseSoon {
     try {
       // Through the Taskiem chat's own match (chat_money_in_card.go): the
       // chat then says it, with Undo, and the payment's cards change.
-      final out = await widget.auth.transport.send('POST', moneyMatchPath, body: matchBody(widget.entry, x));
-      if (!mounted) return;
+      final out = await keeping(_answer(widget.auth.transport.send('POST', moneyMatchPath, body: matchBody(widget.entry, x))));
+      // Put away meanwhile, what asked for it still hears.
       // Held for a second person (a school's cash threshold).
-      setState(() => _saved = out is Map && out['code'] == 'needs_approval' ? 'Sent for a second person to approve' : 'Matched to ${x['number']}');
+      if (mounted) setState(() => _saved = out is Map && out['code'] == 'needs_approval' ? 'Sent for a second person to approve' : 'Matched to ${x['number']}');
       widget.onMatched?.call(MatchAnswer.of(out));
       widget.onDone?.call();
-      closeSoon();
+      if (mounted) closeSoon();
     } on Object catch (e) {
       if (mounted) setState(() => (_error = errorWords(e), _busy = false));
     }

@@ -5,6 +5,7 @@
 // the newest when both do, or the side of the card it was opened from.
 // A link one way keeps today's page, with no switch.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -234,6 +235,29 @@ void main() {
       expect(find.textContaining('Still owed · '), findsOneWidget);
       expect(find.text('P-NT5A5Y · INV-0004 · 11 Nov'), findsOneWidget);
       await looks(t, 'sales-two-way');
+    });
+
+    testWidgets('the other side chosen while more of this one is read: only its own rows', (t) async {
+      _phone(t, 1400);
+      final f = Fixture('chats');
+      final hold = Completer<http.Response?>();
+      final serve = _server([], bought: {..._bought(), 'more': true, 'next': 'n1'});
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SalesListPage(rel: _twoWay(f, (r) => r.url.queryParameters['cursor'] == 'n1' ? hold.future : serve(r)))));
+      await _settle(t);
+      await t.ensureVisible(find.text('Show more'));
+      await t.tap(find.text('Show more'));
+      await t.pump();
+      await t.ensureVisible(find.bySemanticsLabel('Sales'));
+      await t.tap(find.bySemanticsLabel('Sales'));
+      await _settle(t);
+      hold.complete(_ok({..._bought(), 'sales': [saleRow('p9', 'order', ['PO-0001'], 'An older purchase', '2026-11-20T09:00:00Z', 100000, 'paid', paid: 100000)]}));
+      await _settle(t);
+      expect(_on(t, 'Sales'), isTrue);
+      expect(find.textContaining('PO-0001'), findsNothing);
+      // And its own Show more works again.
+      await t.tap(find.bySemanticsLabel('Purchases'));
+      await _settle(t);
+      expect(find.text('Show more'), findsOneWidget);
     });
 
     testWidgets('both, a sale the newer: on Sales', (t) async {

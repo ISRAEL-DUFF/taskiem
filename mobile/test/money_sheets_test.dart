@@ -94,11 +94,11 @@ void main() {
     http.Response ok(Object b, [int status = 200]) => http.Response(jsonEncode(b), status, headers: {'content-type': 'application/json'});
     final chats = ChatsData(
       f.auth(also: (req) async {
-        final own = await also?.call(req);
         if (req.method != 'GET') {
           sent.add('${req.method} ${req.url.path} ${req.body}');
           keys.add(req.headers['Idempotency-Key'] ?? '');
         }
+        final own = await also?.call(req);
         if (own != null) return own;
         if (req.method == 'GET' && req.url.path == '/v1/bills/pay') return ok({'workflow_id': 'W1', 'connection': 'paystack', 'approver_role': 'owner'});
         if (req.method == 'GET' && req.url.path == '/v1/invoices') return ok({'invoices': [_invoice, {..._invoice, 'id': 'I2', 'number': 'INV-0043', 'status': 'paid', 'due_kobo': 0}]});
@@ -301,6 +301,27 @@ void main() {
     ]) {
       await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: TkAppLook(child: TkOpen(child: TkSheet(title: 'Sheet', body: w)))), drive: settle);
     }
+  });
+
+  testWidgets('a payment recorded after a dropped answer: the same key; the amount corrected, another', (t) async {
+    final r = await open(
+      t,
+      (c, saved) => InvoiceView(auth: c.auth, invoice: _invoice, onSaved: saved),
+      also: (req) async => req.method == 'POST' ? throw http.ClientException('connection reset') : null,
+    );
+    await t.tap(find.bySemanticsLabel('Record a payment'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Record ₦35,000'));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('Record ₦35,000'));
+    await settle(t);
+    await t.enterText(find.byType(EditableText).first, '20000');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Record ₦20,000'));
+    await settle(t);
+    expect(r.keys.length, 3);
+    expect(r.keys[1], r.keys[0]);
+    expect(r.keys[2], isNot(r.keys[0]), reason: 'with the old key the old amount would stand');
   });
 }
 

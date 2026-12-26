@@ -4,6 +4,7 @@
 // Money and Statement; the last transactions with See all; with no
 // wallet, the offer of one; a balance that could not be read said so.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show File;
 
@@ -11,7 +12,7 @@ import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:taskiem/api/api.g.dart' show Me;
+import 'package:taskiem/api/api.g.dart' show Me, ReceiveMoney;
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
 import 'package:taskiem/chat/withdraw.dart';
@@ -353,5 +354,72 @@ void main() {
     final auth = signIn([]);
     await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: WalletPage(auth: auth, now: () => _now)), drive: settle);
     await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: WalletPage(auth: signIn([], wallet: false), now: () => _now)), drive: settle);
+  });
+
+  testWidgets('Withdraw put away while it is asked for: still said, and the same key if asked again', (t) async {
+    await t.pumpWidget(const SizedBox());
+    t.view.physicalSize = const Size(390, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final keys = <String?>[];
+    var hold = Completer<http.Response>();
+    http.Response ok(Object b, [int status = 200]) => http.Response(jsonEncode(b), status, headers: {'content-type': 'application/json'});
+    final auth = signIn(<String>[], owner: true, write: (req) async {
+      if (req.url.path != '/v1/receive-money/withdraw') return null;
+      keys.add(req.headers['Idempotency-Key'] ?? req.headers['idempotency-key']);
+      return hold.future;
+    });
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: WalletPage(auth: auth, now: () => _now, tab: true)));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('Withdraw to your bank'));
+    await settle(t);
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('withdraw-amount')), matching: find.byType(EditableText)), '50000');
+    await settle(t);
+    await t.tap(find.text('Continue'));
+    await settle(t);
+    await t.tap(find.text('Withdraw ₦50,000'));
+    await settle(t);
+    await typePin(t, '4829');
+    // The PIN's sheet, then the page itself: the page waits for the answer.
+    await t.binding.handlePopRoute();
+    await settle(t);
+    await t.binding.handlePopRoute();
+    await settle(t);
+    expect(find.text('You are withdrawing'), findsOneWidget);
+    hold.completeError(http.ClientException('connection reset'));
+    await settle(t);
+    expect(find.textContaining('Not known yet'), findsOneWidget);
+    // Back, and to it again: the same withdrawal.
+    await t.binding.handlePopRoute();
+    await settle(t);
+    hold = Completer()..complete(ok({'run_id': 'r1', 'workflow_id': 'w1', 'request_id': 'k', 'created': false}));
+    await t.tap(find.text('Continue'));
+    await settle(t);
+    await t.tap(find.text('Withdraw ₦50,000'));
+    await settle(t);
+    await typePin(t, '4829');
+    await settle(t);
+    expect(find.text('Waiting for an owner’s OK'), findsOneWidget);
+    expect(keys.length, 2);
+    expect(keys.toSet().length, 1);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the withdrawal account saved, then its limit changed: Save again, not Done', (t) async {
+    await t.pumpWidget(const SizedBox());
+    t.view.physicalSize = const Size(390, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final auth = signIn(<String>[], owner: true, write: (req) async => http.Response(jsonEncode(_receive), 200, headers: {'content-type': 'application/json'}));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: WithdrawalAccountPage(auth: auth, setting: ReceiveMoney.fromJson(_receive))));
+    await settle(t);
+    await t.tap(find.text('Save'));
+    await settle(t);
+    expect(find.text('Done'), findsOneWidget);
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('withdraw-two')), matching: find.byType(EditableText)), '750000');
+    await settle(t);
+    expect(find.text('Done'), findsNothing);
+    expect(find.text('Save'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 }

@@ -293,6 +293,9 @@ class _BuyBillPageState extends State<_BuyBillPage> {
   // until the number says another.
   String? _numberSays;
   List<BillProduct>? _products;
+
+  /// Why its plans did not come, where they are shown, with Try again.
+  String? _productsError;
   BillProduct? _product;
   // Prepaid or postpaid: a meter's side is its company's plan, so it is
   // said before the meter is checked (never tried one side, then the
@@ -368,6 +371,7 @@ class _BuyBillPageState extends State<_BuyBillPage> {
       if (!same) {
         _product = null;
         _products = null;
+        _productsError = null;
         final types = _meterTypes(b);
         _meterType = types.contains(_meterType) ? _meterType : (types.length == 1 ? types.single : '');
       }
@@ -377,12 +381,33 @@ class _BuyBillPageState extends State<_BuyBillPage> {
   }
 
   Future<void> _loadProducts(BillBiller b) async {
+    if (_productsError != null) setState(() => _productsError = null);
     try {
       final r = await _page.auth.api.listBillProducts(id: b.id);
       if (mounted && _biller?.id == b.id) setState(() => _products = r.products);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted && _biller?.id == b.id) setState(() => _productsError = errorWords(e));
     }
+  }
+
+  /// In the place of the plans while they are read; or why they did not
+  /// come, as for the companies' own list.
+  Widget _waits(String words) {
+    final t = TkTheme.tokens(context);
+    if (_productsError == null) return Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text('Loading $words…', style: tkText(size: 14, color: t.muted)));
+    final look = TkLook.of(context);
+    return TkCallout(
+      leading: TkSquare('b-x', color: look.red),
+      title: '${words[0].toUpperCase()}${words.substring(1)} did not come',
+      sub: _productsError,
+      subLines: 4,
+      color: look.red,
+      button: 'Try again',
+      onPressed: () {
+        final b = _biller;
+        if (b != null) unawaited(_loadProducts(b));
+      },
+    );
   }
 
   Future<void> _pickBiller() async {
@@ -803,7 +828,7 @@ class _BuyBillPageState extends State<_BuyBillPage> {
     final t = TkTheme.tokens(context);
     final list = _products;
     if (_biller == null) return const [];
-    if (list == null) return [Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text('Loading the plans…', style: tkText(size: 14, color: t.muted)))];
+    if (list == null) return [_waits('the plans')];
     if (list.isEmpty) return [Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text(billsNotAvailable('data'), style: tkText(size: 14, color: t.muted)))];
     final groups = [for (final g in dataPlanGroups) if (list.any((p) => dataPlanGroup(p.validityDays) == g)) g];
     final group = groups.contains(_group) ? _group : (_product != null ? dataPlanGroup(_product!.validityDays) : groups.first);
@@ -825,10 +850,9 @@ class _BuyBillPageState extends State<_BuyBillPage> {
   /// TV's bouquets: Renew the one the smartcard is on first, where the
   /// list has it, then the others.
   List<Widget> _bouquets() {
-    final t = TkTheme.tokens(context);
     final list = _products;
     if (_biller == null) return const [];
-    if (list == null) return [Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text('Loading the bouquets…', style: tkText(size: 14, color: t.muted)))];
+    if (list == null) return [_waits('the bouquets')];
     final now = (_check?.valid ?? false) ? (_check?.currentProduct ?? '').trim() : '';
     // By its code, or its name where the biller answers that.
     final current = now.isEmpty ? null : list.where((p) => p.code == now).firstOrNull ?? list.where((p) => p.name.toLowerCase() == now.toLowerCase()).firstOrNull;

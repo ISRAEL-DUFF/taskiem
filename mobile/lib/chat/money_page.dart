@@ -58,7 +58,7 @@ import 'money_in_settings.dart' show MoneyInSettingsPage;
 import 'money_week_card.dart' show AccountantRow;
 import 'money_in.dart' show ExplainDraft, ExplainFields, MoneyInByKind, Reasons, explainRefusal, explainedLine, loadReasons, offeredReasons;
 import 'money_sheets.dart' show dateLabel;
-import 'product_form.dart' show formKey;
+import 'product_form.dart' show SaveKey;
 import 'stock_page.dart' show feeTyped;
 import 'pages_page.dart' show PlacedPages;
 import 'thread.dart' show showHeadMenu;
@@ -331,7 +331,10 @@ class _MoneyState extends State<_Money> with Polling {
         final now = '${_from.text}|${_to.text}';
         if (now == was) return;
         was = now;
-        setState(() {});
+        // Other dates: the figures of those before are not shown as theirs.
+        setState(() {
+          if (_choice == 'custom') (_sum = null, _then = null, _thenFor = null, _recent = null);
+        });
         if (_choice == 'custom' && _periodProblem == null) _load();
       });
     }
@@ -2197,7 +2200,7 @@ class _MoneyEntriesPageState extends State<MoneyEntriesPage> {
   final _vendor = TextEditingController();
   final _category = TextEditingController();
   final _channel = TextEditingController();
-  String _key = formKey();
+  SaveKey _key = SaveKey();
   bool _tried = false;
   bool _busy = false;
   String _said = '';
@@ -2247,14 +2250,14 @@ class _MoneyEntriesPageState extends State<MoneyEntriesPage> {
     };
     setState(() => (_busy = true, _error = null));
     try {
-      final r = (await widget.auth.transport.send('POST', '/v1/money/entries', body: body, headers: {'Idempotency-Key': _key}) as Map).cast<String, dynamic>();
+      final r = (await widget.auth.transport.send('POST', '/v1/money/entries', body: body, headers: {'Idempotency-Key': _key.of(body)}) as Map).cast<String, dynamic>();
       final what = entryKinds.firstWhere((k) => k.$1 == _kind).$2;
       if (mounted) {
         setState(() {
           _said = r['created'] == false
               ? '$what of ${naira(kobo)} was already in the money log; nothing was added twice.'
               : '$what of ${naira(kobo)} added to the money log.';
-          _key = formKey();
+          _key = SaveKey();
           _tried = false;
           _amount.clear();
           _description.clear();

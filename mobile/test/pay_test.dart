@@ -5,6 +5,7 @@
 // picked, the Payments page (statuses, Cancel, the owner's limits per
 // role), and the link to one payment. Pictured light and dark.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -55,7 +56,7 @@ class _Api {
           calls.add(req);
           final f = routes['${req.method} ${req.url.path}'];
           if (f == null) return http.Response(jsonEncode({'error': 'not here'}), 404, headers: _json);
-          final out = f(req);
+          final out = await (f(req) as dynamic);
           if (out is http.Response) return out;
           return http.Response(jsonEncode(out ?? {}), 200, headers: _json);
         }),
@@ -1145,6 +1146,103 @@ void main() {
     expect(purposeOf('stock bought'), 'stock');
     expect(purposeOf('a delivery'), 'delivery');
     expect(purposeOf('for the generator'), 'other');
+  });
+
+  /// The Pay sheet with the PIN typed, the confirm answered by [answer].
+  Future<_Api> paying(WidgetTester t, List<Object?> closed, Object? Function() answer, {String Function()? status}) async {
+    phone(t);
+    final api = _Api();
+    api.routes['GET /v1/payments/p4'] = (_) => {'payment': payment('p4', status: status?.call() ?? 'prepared')};
+    api.routes['POST /v1/payments/p4/confirm'] = (r) => (jsonDecode(r.body) as Map)['pin'] == null
+        ? _err(403, '', 'confirm', {'step_up': 'required', 'methods': ['passkey', 'pin'], 'pin_limit_kobo': 10000000})
+        : answer();
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => showTkSheet<Payment>(c, (_) => PaymentSheet(auth: api.auth(), payment: Payment.fromJson(payment('p4')))), closed)));
+    await settle(t);
+    await t.tap(find.text('Pay ₦45,000'));
+    await settle(t);
+    await typePin(t, '4829');
+    return api;
+  }
+
+  int proofs(_Api api) => api.sent('POST', '/v1/payments/p4/confirm').where((b) => b['pin'] != null).length;
+
+  testWidgets('the PIN sheet put away while it pays: Sent all the same, never "not paid"', (t) async {
+    final hold = Completer<http.Response>();
+    final closed = <Object?>[];
+    final api = await paying(t, closed, () => hold.future);
+    await t.pump();
+    await t.binding.handlePopRoute();
+    await settle(t);
+    expect(find.byType(PinPadSheet), findsNothing);
+    hold.complete(http.Response(jsonEncode({'payment': payment('p4', status: 'sending')}), 202, headers: _json));
+    await settle(t);
+    expect(find.text('Not paid'), findsNothing);
+    expect(find.text('Pay ₦45,000'), findsNothing, reason: 'it is not offered again');
+    expect(proofs(api), 1);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the answer lost, the payment gone: read again and shown as sent', (t) async {
+    var paid = false;
+    final api = await paying(t, [], () {
+      paid = true;
+      throw http.ClientException('connection reset');
+    }, status: () => paid ? 'paid' : 'prepared');
+    await settle(t);
+    expect(find.text('Not paid'), findsNothing);
+    expect(find.text('Pay ₦45,000'), findsNothing);
+    expect(proofs(api), 1);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the answer lost and the payment not read: not known yet, asked again until it is', (t) async {
+    var reads = 0;
+    final api = await paying(t, [], () => throw http.ClientException('connection reset'), status: () {
+      if (++reads < 3) throw http.ClientException('no network');
+      return 'paid';
+    });
+    await settle(t);
+    expect(find.text('Not known yet'), findsOneWidget);
+    expect(find.text('Not paid'), findsNothing);
+    await t.pump(const Duration(seconds: 3));
+    await settle(t);
+    await t.pump(const Duration(seconds: 3));
+    await settle(t);
+    expect(reads, greaterThanOrEqualTo(3));
+    expect(find.text('Not known yet'), findsNothing);
+    expect(find.text('Pay ₦45,000'), findsNothing);
+    expect(proofs(api), 1);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Payments: more than a page, by Show more; the limits not read are said', (t) async {
+    phone(t);
+    t.view.physicalSize = const Size(360, 1600);
+    final api = _Api();
+    api.routes['GET /v1/payments'] = (r) => r.url.queryParameters['offset'] == '1'
+        ? {'payments': [payment('p1', status: 'paid'), payment('p2', status: 'paid', payee: 'Old one', name: 'Older Payee')]}
+        : {'payments': [payment('p1', status: 'paid')], 'next_offset': 1};
+    api.routes['GET /v1/payment-batches'] = (_) => {'batches': <Object>[]};
+    var limitsRead = false;
+    api.routes['GET /v1/pay-limits'] = (_) => limitsRead ? {'limits': <Object>[]} : _err(500, '', 'Something broke.');
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SentPaymentsPage(auth: api.auth())));
+    await settle(t);
+    expect(find.textContaining('Old one'), findsNothing);
+    expect(find.text('What others may pay did not load'), findsOneWidget);
+    expect(find.textContaining('Nothing without your OK'), findsNothing);
+    limitsRead = true;
+    await t.tap(find.text('Try again'));
+    await settle(t);
+    expect(find.text('What others may pay did not load'), findsNothing);
+    await t.ensureVisible(find.text('Show more'));
+    await t.tap(find.text('Show more'));
+    await settle(t);
+    expect(find.textContaining('Old'), findsWidgets);
+    expect(find.text('Show more'), findsNothing);
+    await t.pumpWidget(const SizedBox());
   });
 }
 
