@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -438,7 +439,8 @@ func TestCustomerGuardGather(t *testing.T) {
 		return out
 	}
 	got := outputs()
-	if len(got) != 2 || !((got[0] == "false|" && got[1] == "true|Hello") || (got[1] == "false|" && got[0] == "true|Hello")) {
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"false|", "true|Hello"}) {
 		t.Fatalf("gathered: %v", got)
 	}
 	// What was answered is taken: the next message gathers nothing before it.

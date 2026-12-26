@@ -273,7 +273,6 @@ func (l *textLayer) full() bool { return l.out.Len() > MaxText+1024 }
 // breaks and spaces judged from where each piece of text is placed.
 type textRun struct {
 	doc   *pdfDoc
-	out   strings.Builder
 	fonts map[string]*pdfFont // by resource name, for the current resources
 	res   pdfDict
 

@@ -731,7 +731,7 @@ func (s *Service) RefreshDue(ctx context.Context) (read, failed int, err error) 
 	}
 	close(work)
 	wg.Wait()
-	return read, failed, nil
+	return read, failed, ctx.Err()
 }
 
 const refreshWorkers = 4

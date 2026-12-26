@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -129,7 +130,7 @@ func (w *Worker) logTurn(p *plan, err error) {
 
 func recordSent(ctx context.Context, tx pgx.Tx, sealer assistant.Sealer, p *plan, channel, subject string, s assistant.Sent) error {
 	err := assistant.RecordSent(ctx, tx, sealer, p.c.tenant, channel, subject, s)
-	if err == assistant.ErrDuplicate {
+	if errors.Is(err, assistant.ErrDuplicate) {
 		return nil // a step's result recorded again (a retried write of the result)
 	}
 	return err

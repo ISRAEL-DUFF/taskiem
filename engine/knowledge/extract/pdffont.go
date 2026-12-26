@@ -118,7 +118,7 @@ func cidWidths(d *pdfDoc, w pdfArray) map[int]float64 {
 		if !ok || i+1 >= len(w) {
 			break
 		}
-		if list, ok := d.resolve(w[i+1]).(pdfArray); ok {
+		if list, ok := d.resolve(w[i+1]).(pdfArray); ok { //nolint:gosec // G602: i+1 < len(w), checked above
 			for j, x := range list {
 				k := c + int64(j)
 				if k > maxCharCode || len(out) >= maxCMapChars {
@@ -134,8 +134,8 @@ func cidWidths(d *pdfDoc, w pdfArray) map[int]float64 {
 		if i+2 >= len(w) {
 			break
 		}
-		c2, ok1 := charCode(d, w[i+1])
-		v, ok2 := d.num(w[i+2])
+		c2, ok1 := charCode(d, w[i+1]) //nolint:gosec // G602: i+2 < len(w), checked above
+		v, ok2 := d.num(w[i+2])        //nolint:gosec // G602: as above
 		if !ok1 || !ok2 || c2-c > maxCMapChars {
 			break
 		}
@@ -180,7 +180,7 @@ func simpleEncoding(d *pdfDoc, fd pdfDict) [256]string {
 			case pdfName:
 				v := d.name(x)
 				if code >= 0 && code < 256 {
-					enc[code] = glyphText(v)
+					enc[code] = glyphText(v) //nolint:gosec // G602: code is 0 to 255, checked above
 					code++
 				}
 			}

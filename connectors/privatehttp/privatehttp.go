@@ -203,7 +203,7 @@ func do(ctx context.Context, req connector.Request, method string, write bool) (
 	if err != nil {
 		return connector.Response{}, transportError(err, write)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	max := defaultMax
 	if n, ok := asInt(req.Input["max_bytes"]); ok && n > 0 && n <= 1<<20 {
 		max = n

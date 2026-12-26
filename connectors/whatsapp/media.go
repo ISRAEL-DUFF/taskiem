@@ -107,7 +107,7 @@ func (c *client) getMedia(ctx context.Context, req connector.Request) (connector
 		if len(via) >= 3 || r.URL.Scheme != "https" || !metaMediaHost(r.URL.Hostname()) {
 			return fmt.Errorf("whatsapp: media redirected to %s, not one of Meta's hosts", r.URL.Hostname())
 		}
-		r.Header.Set("Authorization", "Bearer "+strings.TrimSpace(req.Credentials["access_token"]))
+		r.Header.Set("Authorization", "Bearer "+strings.TrimSpace(req.Credentials["access_token"])) //nolint:gosec // G119: only to Meta's own media hosts over https, checked above
 		return nil
 	}
 	if fromGraph {

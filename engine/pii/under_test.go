@@ -3,6 +3,7 @@ package pii_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -232,7 +233,7 @@ func TestReceived(t *testing.T) {
 	if err != nil || !pii.IsTombstone(env) {
 		t.Fatalf("erased, not back: %v %v", env, err)
 	}
-	if _, err := pii.Current(f).SealTx(bg, nil, uuid.Nil, "phone", "1"); err != pii.ErrErased {
+	if _, err := pii.Current(f).SealTx(bg, nil, uuid.Nil, "phone", "1"); !errors.Is(err, pii.ErrErased) {
 		t.Fatalf("Current, erased, not back: %v", err)
 	}
 	f.keys["phone:1~2"] = false

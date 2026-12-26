@@ -996,7 +996,7 @@ func (s *Server) allowanceNeeds(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		if err != nil {
 			return err
 		}
-		if int64(u.Seconds()) >= lim.SpeechSecondsMonthly {
+		if u.Seconds() >= lim.SpeechSecondsMonthly {
 			for _, st := range voice {
 				if st.Action == "transcribe" || st.Action == "speak" {
 					add(readyKey{"setup", "voice_allowance", "taskiem", env}, readyNeed{Service: "Taskiem", Problem: "limit",

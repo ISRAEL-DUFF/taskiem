@@ -40,7 +40,7 @@ func page(seq uint32, flags byte, granule uint64, packets ...[]byte) []byte {
 			lacing = append(lacing, 255)
 			n -= 255
 		}
-		lacing = append(lacing, byte(n))
+		lacing = append(lacing, byte(n)) //nolint:gosec // G115: under 255 here
 		body = append(body, p...)
 	}
 	pg := []byte("OggS\x00")
@@ -49,7 +49,7 @@ func page(seq uint32, flags byte, granule uint64, packets ...[]byte) []byte {
 	pg = binary.LittleEndian.AppendUint32(pg, 7)
 	pg = binary.LittleEndian.AppendUint32(pg, seq)
 	pg = append(pg, 0, 0, 0, 0)
-	pg = append(pg, byte(len(lacing)))
+	pg = append(pg, byte(len(lacing))) //nolint:gosec // G115: a test page has few packets
 	pg = append(pg, lacing...)
 	pg = append(pg, body...)
 	binary.LittleEndian.PutUint32(pg[22:], crc(pg))

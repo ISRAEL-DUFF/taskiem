@@ -895,7 +895,7 @@ func (s *Server) ExpireConversations(ctx context.Context) (int, error) {
 			}
 		}
 		if len(list) < 200 || ctx.Err() != nil {
-			return total, nil
+			return total, ctx.Err()
 		}
 	}
 }

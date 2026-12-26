@@ -626,11 +626,11 @@ func (r *Reconciler) claimed(ctx context.Context, tenant uuid.UUID, x row, u str
 	}
 	p, err := url.Parse(u)
 	if err != nil {
-		return "", nil
+		return "", nil //nolint:nilerr // not an address of ours: no subscription claims it
 	}
 	id, err := uuid.Parse(p.Query().Get("subscription"))
 	if err != nil || id == x.id {
-		return "", nil
+		return "", nil //nolint:nilerr // names no other subscription
 	}
 	var sub *Subscription
 	err = db.InTenantTx(ctx, r.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {

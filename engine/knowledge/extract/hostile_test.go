@@ -170,7 +170,7 @@ func TestHostileUnfilteredBudget(t *testing.T) {
 // A predictor row of 64 MB over a few bytes of data.
 func TestHostilePredictor(t *testing.T) {
 	d := &pdfDoc{}
-	parms := pdfDict{"Predictor": int64(12), "Columns": int64(1 << 20), "Colors": int64(32), "BitsPerComponent": int64(16)}
+	parms := pdfDict{"Predictor": int64(12), "Columns": int64(1 << 20), "Colors": int64(32), "BitsPerComponent": int64(16)} //nolint:misspell // the PDF format's own key
 	before := allocatedMB()
 	out, err := unpredict([]byte{2, 1, 2, 3}, parms, d)
 	if err != nil || len(out) != 0 {

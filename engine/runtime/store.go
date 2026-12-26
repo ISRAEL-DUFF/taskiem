@@ -1717,7 +1717,7 @@ type SubjectRenewer interface {
 // is made (or made again, for a person erased who came back) before
 // anything is sealed under it.
 func (s *Store) setCustomer(ctx context.Context, tx pgx.Tx, req StartRequest, run uuid.UUID) error {
-	from := uuid.Nil
+	var from uuid.UUID
 	switch {
 	case req.Customer != nil && req.Customer.Value != "":
 		r, ok := s.PII.(SubjectRenewer)

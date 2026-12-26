@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -68,7 +69,7 @@ func (s *Server) CheckWhatsAppQuality(ctx context.Context) (int, error) {
 			}
 		}
 		if len(tenants) < 200 || ctx.Err() != nil {
-			return total, nil
+			return total, ctx.Err()
 		}
 	}
 }
@@ -147,7 +148,7 @@ func recordNumberHealth(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, env, n
 	err := tx.QueryRow(ctx, `SELECT quality_rating, messaging_limit_tier, status FROM whatsapp_number_health WHERE tenant_id = $1 AND environment = $2 AND connection = $3`,
 		tenant, env, name).Scan(&was.Rating, &was.Tier, &was.Status)
 	switch {
-	case err == pgx.ErrNoRows:
+	case errors.Is(err, pgx.ErrNoRows):
 		first = true
 	case err != nil:
 		return err
