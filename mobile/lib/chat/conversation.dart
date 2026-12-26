@@ -349,7 +349,7 @@ class ConversationData extends ChangeNotifier {
 
   /// The messages and the unsent ones the phone kept: shown at once.
   void _restore() {
-    final local = chats.auth.local;
+    final local = chats.local;
     if (local == null) return;
     try {
       final kept = [for (final j in local.messages(conv.link)) LinkMessage.fromJson(j)];
@@ -373,7 +373,7 @@ class ConversationData extends ChangeNotifier {
 
   /// What shows now, kept for next time (the newest, to the limit).
   void _keep() {
-    final local = chats.auth.local;
+    final local = chats.local;
     final list = messages;
     if (local == null || list == null || detached) return;
     try {
@@ -608,7 +608,7 @@ class ConversationData extends ChangeNotifier {
       }
     } else if (e is LiveGone && e.link == conv.link) {
       messages = messages?.where((x) => x.id != e.id).toList();
-      chats.auth.local?.dropMessage(conv.link, e.id);
+      chats.local?.dropMessage(conv.link, e.id);
       _changed();
     }
   }
@@ -706,7 +706,7 @@ class ConversationData extends ChangeNotifier {
 
   /// Kept once for a burst of changes (at the end of this turn of work).
   void _keepSoon() {
-    if (_keepQueued || chats.auth.local == null) return;
+    if (_keepQueued || chats.local == null) return;
     _keepQueued = true;
     scheduleMicrotask(() {
       _keepQueued = false;
@@ -778,7 +778,7 @@ class ConversationData extends ChangeNotifier {
     if (detached) unawaited(openNewest());
     outbox.add(o);
     // Kept until it has gone: closed, offline, it is sent later.
-    chats.auth.local?.keepOut(o.kept(conv.link));
+    chats.local?.keepOut(o.kept(conv.link));
     _changed();
     await _send(o);
   }
@@ -789,7 +789,7 @@ class ConversationData extends ChangeNotifier {
   Future<void> edit(LinkMessage m, String text) async {
     final o = Outgoing(uuid4(), text.trim(), chats.now(), editOf: m.id, edits: m.edits ?? 0);
     outbox.add(o);
-    chats.auth.local?.keepOut(o.kept(conv.link));
+    chats.local?.keepOut(o.kept(conv.link));
     _changed();
     await _send(o);
   }
@@ -799,7 +799,7 @@ class ConversationData extends ChangeNotifier {
   void editWaiting(Outgoing o, String text) {
     if (o.sending) return;
     o.body = text.trim();
-    chats.auth.local?.keepOut(o.kept(conv.link));
+    chats.local?.keepOut(o.kept(conv.link));
     _changed();
   }
 
@@ -818,12 +818,12 @@ class ConversationData extends ChangeNotifier {
 
   void discard(Outgoing o) {
     outbox.remove(o);
-    chats.auth.local?.dropOut(o.clientId);
+    chats.local?.dropOut(o.clientId);
     _changed();
   }
 
   Future<void> _send(Outgoing o) async {
-    if (o.sending) return;
+    if (o.sending || chats.disposed) return;
     o.sending = true;
     try {
       final f = o.file;
@@ -849,7 +849,7 @@ class ConversationData extends ChangeNotifier {
         )).message;
       }
       outbox.remove(o);
-      chats.auth.local?.dropOut(o.clientId);
+      chats.local?.dropOut(o.clientId);
       _merge([sent]);
       // Our own copy of what we sent: shown without fetching it back.
       if (f != null) chats.files.keep(sent.id, f.bytes, link: conv.link);
@@ -937,7 +937,7 @@ class ConversationData extends ChangeNotifier {
     try {
       await api.hideLinkMessage(link: conv.link, id: m.id);
       messages = messages?.where((x) => x.id != m.id).toList();
-      chats.auth.local?.dropMessage(conv.link, m.id);
+      chats.local?.dropMessage(conv.link, m.id);
       _changed();
       unawaited(chats.load());
       return true;

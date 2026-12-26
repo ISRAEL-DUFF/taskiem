@@ -286,7 +286,7 @@ class CustomerData extends ChangeNotifier {
 
   /// The conversation as the phone kept it: shown at once.
   void _restore() {
-    final local = chats.auth.local;
+    final local = chats.local;
     if (local == null) return;
     try {
       final kept = [for (final j in local.messages(_key)) CustomerLine(CustomerMessage.fromJson(j), voice: VoiceParts.of(j))];
@@ -303,7 +303,7 @@ class CustomerData extends ChangeNotifier {
   }
 
   void _keep() {
-    final local = chats.auth.local;
+    final local = chats.local;
     final list = messages?.where((x) => !x.local).toList();
     if (local == null || list == null) return;
     try {

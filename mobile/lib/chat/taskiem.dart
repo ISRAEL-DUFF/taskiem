@@ -299,7 +299,7 @@ class TaskiemData extends ChangeNotifier {
     if (!chats.chatTools) return;
     try {
       alerts = (await api.getChatAlerts()).alerts;
-      chats.auth.local?.write('taskiem_alerts', [for (final a in alerts) a.toJson()]);
+      chats.local?.write('taskiem_alerts', [for (final a in alerts) a.toJson()]);
       if (briefs) briefing = await api.getChatBriefing();
     } on Object {
       // The conversation stands without them.
@@ -341,7 +341,7 @@ class TaskiemData extends ChangeNotifier {
 
   /// Taskiem's conversation as the phone kept it: shown at once.
   void _restore() {
-    final local = chats.auth.local;
+    final local = chats.local;
     if (local == null) return;
     try {
       final kept = [for (final j in local.messages('taskiem')) TaskiemMessage.fromJson(j)];
@@ -360,7 +360,7 @@ class TaskiemData extends ChangeNotifier {
   }
 
   void _keep() {
-    final local = chats.auth.local;
+    final local = chats.local;
     final list = messages?.where((x) => !x.local).toList();
     if (local == null || list == null) return;
     try {

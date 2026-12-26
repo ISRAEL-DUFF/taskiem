@@ -1407,7 +1407,7 @@ class MadeRun {
 final _kept = Expando<List<MadeRun>>();
 
 class MadeRuns extends ChangeNotifier {
-  MadeRuns(this.auth, {DateTime Function()? now}) : _now = now ?? DateTime.now, runs = _kept[auth] ??= _restore(auth) {
+  MadeRuns(this.auth, {DateTime Function()? now}) : _now = now ?? DateTime.now, runs = _kept[auth.thisSession] ??= _restore(auth) {
     for (final r in runs.where((r) => r.going)) {
       unawaited(_read(r));
     }
@@ -1438,6 +1438,8 @@ class MadeRuns extends ChangeNotifier {
   }
 
   void _keep() {
+    // Another business's session by now: these are not its.
+    if (!identical(_kept[auth.thisSession], runs)) return;
     try {
       auth.local?.write('taskiem_tool_runs', [for (final r in runs) r.toJson()]);
     } on Object {

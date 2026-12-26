@@ -155,6 +155,10 @@ class Transport {
 
   final http.Client _client;
 
+  /// The same server and network with another session's [token], for what
+  /// is asked before that session takes this one's place.
+  Transport signedWith(String token) => Transport(base: base, token: token, client: _client, timeout: timeout);
+
   /// Sends one request and answers its JSON (null for 204). A read the
   /// phone kept is asked again with its ETag; unchanged, or with no
   /// connection, the kept answer is the answer.

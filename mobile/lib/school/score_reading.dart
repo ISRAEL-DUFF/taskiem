@@ -162,7 +162,7 @@ class ReadingOutbox extends ChangeNotifier {
 
   /// The session's outbox: one for as long as the session lasts, so parts
   /// keep going when the screen that read them is closed.
-  static ReadingOutbox of(Auth auth) => _all[auth] ??= ReadingOutbox(auth);
+  static ReadingOutbox of(Auth auth) => _all[auth.thisSession] ??= ReadingOutbox(auth);
 
   final Auth auth;
   final List<Duration> retries;

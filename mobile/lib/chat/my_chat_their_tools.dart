@@ -319,7 +319,7 @@ class _TheirToolSheetState extends State<TheirToolSheet> {
 final _theirKept = Expando<Map<String, List<MadeRun>>>();
 
 class TheirRuns extends ChangeNotifier {
-  TheirRuns(this.auth, this.chat, {required this.now}) : runs = (_theirKept[auth] ??= {})[chat] ??= _restore(auth, chat) {
+  TheirRuns(this.auth, this.chat, {required this.now}) : runs = (_theirKept[auth.thisSession] ??= {})[chat] ??= _restore(auth, chat) {
     for (final r in runs.where((r) => r.going)) {
       unawaited(_read(r));
     }

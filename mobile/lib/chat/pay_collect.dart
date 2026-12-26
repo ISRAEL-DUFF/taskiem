@@ -45,7 +45,7 @@ class PayList extends ChangeNotifier {
 
   static final _of = Expando<PayList>();
 
-  static PayList of(Auth auth) => _of[auth] ??= PayList._(auth);
+  static PayList of(Auth auth) => _of[auth.thisSession] ??= PayList._(auth);
 
   /// The list as last read; null before.
   PayCollection? list;

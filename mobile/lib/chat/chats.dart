@@ -41,7 +41,7 @@ import 'words.dart';
 
 /// What the list shows, loaded as the web's page loads it.
 class ChatsData extends ChangeNotifier {
-  ChatsData(this.auth, {DateTime Function()? now, this.live, this.prefs}) : now = now ?? DateTime.now {
+  ChatsData(this.auth, {DateTime Function()? now, this.live, this.prefs}) : now = now ?? DateTime.now, _session = auth.session {
     // What the phone kept of the list: drawn at once, the server's answer
     // then taking its place.
     _restore();
@@ -145,13 +145,27 @@ class ChatsData extends ChangeNotifier {
   /// useLiveRefresh), besides what the stream tells.
   void follow(bool on) {
     _every?.cancel();
-    _every = on ? Timer.periodic(const Duration(seconds: 30), (_) => load()) : null;
+    _every = on
+        ? Timer.periodic(const Duration(seconds: 30), (_) {
+            // Who is signed in could not be read (a weak connection on moving
+            // to another business): asked again, the tabs and buttons then come.
+            if (auth.me == null) unawaited(auth.refreshMe());
+            unawaited(load());
+          })
+        : null;
   }
 
   /// Let go (signed out, another business): a screen still closing may
   /// ask it for things for a moment; it answers nothing more.
-  bool get disposed => _disposed;
+  bool get disposed => _disposed || auth.session != _session;
   bool _disposed = false;
+
+  /// The session these chats are of.
+  final int _session;
+
+  /// What the phone keeps of these chats; none once another session is in
+  /// place (what is still being written or answered here is not its).
+  LocalStore? get local => disposed ? null : auth.local;
 
   @override
   void notifyListeners() {
@@ -212,7 +226,7 @@ class ChatsData extends ChangeNotifier {
 
   /// The list as the phone kept it, last time it was read whole.
   void _restore() {
-    final j = auth.local?.read('chats');
+    final j = local?.read('chats');
     if (j is! Map) return;
     try {
       List<Map<String, dynamic>> maps(Object? v) => [for (final x in (v as List? ?? const [])) (x as Map).cast<String, dynamic>()];
@@ -234,7 +248,7 @@ class ChatsData extends ChangeNotifier {
   }
 
   void _keep() {
-    auth.local?.write('chats', {
+    local?.write('chats', {
       'conversations': [for (final c in conversations) c.toJson()],
       'links': [for (final l in links) l.toJson()],
       'sent': [for (final b in sent) b.toJson()],
@@ -256,12 +270,12 @@ class ChatsData extends ChangeNotifier {
   /// its own client id, so the server takes it once however often it is
   /// tried. One the server refuses stays, to be seen in its conversation.
   Future<void> flushOutbox() async {
-    final local = auth.local;
+    final local = this.local;
     if (local == null || _flushing || !linksOn) return;
     _flushing = true;
     try {
       for (final k in local.outbox()) {
-        if (openOutboxes.contains(k.conv) || _disposed) continue;
+        if (openOutboxes.contains(k.conv) || disposed) continue;
         final j = k.json;
         final text = j['text'] as String? ?? '';
         final reply = j['reply'] is Map ? '${(j['reply'] as Map)['id']}' : null;
@@ -313,11 +327,11 @@ class ChatsData extends ChangeNotifier {
   /// conversation opened offline, or before its page comes, is as it is
   /// now, not as it was when last opened.
   Future<void> syncChanges() async {
-    final local = auth.local;
+    final local = this.local;
     if (local == null || _syncing || !linksOn) return;
     _syncing = true;
     try {
-      for (var round = 0; round < 10 && !_disposed; round++) {
+      for (var round = 0; round < 10 && !disposed; round++) {
         final since = local.read('changes_until');
         final r = await auth.transport.send('GET', '/v1/link-chats/changes', query: {if (since is String) 'since': since});
         if (r is! Map) return;
@@ -350,7 +364,7 @@ class ChatsData extends ChangeNotifier {
   bool offline = false;
 
   Future<void> load() async {
-    if (_disposed) return;
+    if (disposed) return;
     error = null;
     offline = false;
     await Future.wait([
@@ -384,7 +398,7 @@ class ChatsData extends ChangeNotifier {
         linkSettings = manage ? await api.getLinkSettings() : null;
       }),
     ]);
-    if (_disposed) return;
+    if (disposed) return;
     loaded = true;
     // Read whole: kept for next time.
     if (error == null) {
@@ -425,7 +439,7 @@ class ChatsData extends ChangeNotifier {
     // The one kept on the phone at once (offline too); the server's then
     // takes its place, in case it changed.
     keptMedia(path).then((b) {
-      if (b != null && logos[business] == null && !_disposed) {
+      if (b != null && logos[business] == null && !disposed) {
         logos[business] = b;
         notifyListeners();
       }

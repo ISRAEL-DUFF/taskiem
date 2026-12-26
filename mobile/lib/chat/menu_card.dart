@@ -112,7 +112,7 @@ const _paperIcons = {'riders.give': 'b-send', 'riders.today': 'b-route'};
 String menuIcon(String name) => _icons[name] ?? 'b-more';
 
 /// The person's catalogue as last read; null until then.
-List<ChatTopic>? catalogueRead(Auth auth) => _read[auth];
+List<ChatTopic>? catalogueRead(Auth auth) => _read[auth.thisSession];
 
 /// A topic's colour, from the look.
 Color topicColor(TkLook look, String color) => switch (color) {
@@ -134,12 +134,13 @@ const _fresh = Duration(minutes: 1);
 
 /// The person's catalogue, read again once a minute old.
 Future<List<ChatTopic>> catalogueOf(Auth auth) {
-  final had = _catalogues[auth];
+  final session = auth.thisSession;
+  final had = _catalogues[session];
   if (had != null && DateTime.now().difference(had.at) < _fresh) return had.topics;
-  final f = auth.api.chatActions().then((r) => _read[auth] = r.topics);
-  _catalogues[auth] = (at: DateTime.now(), topics: f);
+  final f = auth.api.chatActions().then((r) => _read[session] = r.topics);
+  _catalogues[session] = (at: DateTime.now(), topics: f);
   f.catchError((Object _) {
-    _catalogues[auth] = null;
+    _catalogues[session] = null;
     return <ChatTopic>[];
   });
   return f;
@@ -279,7 +280,7 @@ class _MenuCardState extends State<MenuCard> with AutomaticKeepAliveClientMixin 
 
   // Drawn whole at once when the catalogue was read before (it is read as
   // the conversation opens), so the chat does not jump as it comes.
-  late List<ChatTopic>? _topics = _read[widget.auth];
+  late List<ChatTopic>? _topics = _read[widget.auth.thisSession];
   String? _topic;
 
   /// How it ended here (chose, closed, passed) and the row chosen.

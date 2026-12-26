@@ -52,7 +52,7 @@ bool mayPayFromMessages(Auth auth) => auth.me?.personal != true && auth.can('mon
 final _reads = Expando<Map<String, Future<ReadPaymentResponse?>>>();
 
 Future<ReadPaymentResponse?> _read(Auth auth, String id, String text) {
-  final kept = _reads[auth] ??= {};
+  final kept = _reads[auth.thisSession] ??= {};
   return kept[id] ??= auth.api.readPayment(body: ReadPaymentRequest(text: text)).then<ReadPaymentResponse?>((r) => r.found ? r : null).catchError((Object e) {
     // Too many read just now: no chip, and not asked again for this
     // message; anything else is asked again when it is next drawn.
@@ -274,7 +274,7 @@ class _PayChipState extends State<PayChip> {
     _opening = false;
     if (paid == null || !mounted) return;
     // Read again: the chip says it was paid.
-    _reads[widget.auth]?.remove(widget.id);
+    _reads[widget.auth.thisSession]?.remove(widget.id);
     final again = await _read(widget.auth, widget.id, widget.text);
     if (mounted && again != null) setState(() => _r = again);
   }
@@ -299,7 +299,7 @@ class _PayChipState extends State<PayChip> {
       paid: r.paid,
       payee: saved.name,
     );
-    (_reads[widget.auth] ??= {})[widget.id] = Future.value(now);
+    (_reads[widget.auth.thisSession] ??= {})[widget.id] = Future.value(now);
     setState(() => (_r = now, _savedHere = true));
     showTkToast(context, 'Saved as @${saved.name}. ${saved.words}');
   }
