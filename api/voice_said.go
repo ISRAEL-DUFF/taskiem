@@ -25,30 +25,7 @@ import (
 // kept and shown is as it was heard.
 func voiceToRead(words string) string {
 	words = voiceNameComma.ReplaceAllString(words, "$1 $2")
-	return voiceStops(voiceOnce(voiceNaira(voiceCommas(voiceSmall(voiceOPay(understanding.SpokenNumbers(voiceShort(voiceSoldMe(voiceAnother(voiceTidy(words)))))))))))
-}
-
-// opayHeard are the ways a speech service writes "OPay" when it does not
-// know it (the founder's test, 26 December 2026: "OP."). Not "OK", which
-// people do say: the bank is then asked, OPay among the first.
-const opayHeard = `(?:o[\s.'’-]{0,2}p(?:[\s.'’-]{0,2}(?:e|ay|ey))?|oh\s+pay|obey)`
-
-var (
-	// voiceOPayAfter is one right after an account number: never a name
-	// (Ope is someone's).
-	voiceOPayAfter = regexp.MustCompile(`(?i)(\d(?:[ -]?\d){9})[\s.,;:-]*` + opayHeard + `(\s*(?:$|[.,;!?])|\s+(?:for|bank)\b)`)
-	voicePaysTo    = regexp.MustCompile(`(?i)\b(?:send|pay|transfer|account)\b`)
-	// opayAlone is the whole answer to "which bank?".
-	opayAlone = regexp.MustCompile(`(?i)^\s*` + opayHeard + `[\s.!?]*$`)
-)
-
-// voiceOPay writes OPay as it is written, where it was heard after an
-// account number.
-func voiceOPay(words string) string {
-	if !voicePaysTo.MatchString(words) {
-		return words
-	}
-	return voiceOPayAfter.ReplaceAllString(words, "$1 OPay$2")
+	return voiceStops(voiceOnce(voiceNaira(voiceCommas(voiceSmall(understanding.SpokenNumbers(voiceShort(voiceSoldMe(voiceAnother(voiceTidy(words))))))))))
 }
 
 // voiceNameComma is the pause heard after who an invoice is for ("Invoice

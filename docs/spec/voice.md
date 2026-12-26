@@ -2938,13 +2938,36 @@ Reviewed and fixed 25 December 2026. About 75 faults were found and 23 were seri
 
 **Not tried yet:** recordings of real people, the AI reader with a real model, and the apps on a real phone.
 
-## 53. Paying an account number: what the founder's recordings changed
+## 53. Paying an account number: the bank as it was said
 
-Two recordings of 26 December 2026, both "send ₦2,000 to this account number … OPay". The sound was clear. "OPay" came back as "OP" and "OK", so the bank was asked for, and OPay was not among the banks offered.
+Two recordings of 26 December 2026, both "send ₦2,000 to this account number … OPay". The sound was clear. "OPay" came back as "OP" and "OK", and the bank was asked for.
 
-- **The speech service is told of the banks most paid** (OPay, PalmPay, Moniepoint, Kuda, GTBank, Access, Zenith, UBA, First Bank) with each recording of someone who may pay (`voicePrompt`, `api/voice_v2.go`).
-- **"OP", "O.P.", "Ope" or "oh pay" right after a ten-digit account number is OPay** (`voiceOPay`, `api/voice_said.go`), and as the whole answer to "Which bank?". Ope with a surname, or with no account number before it, stays a name. "OK" is not read as OPay: people say it.
-- **A number shaped like a phone without its 0** (80, 81, 70, 71, 90, 91) has OPay and PalmPay offered first (`understanding.WalletBanks`): these wallets have no check digit to fit. A bank the provider lists twice is offered once.
-- Nothing is paid on this reading: the bank's name for the account and the whole number are shown, and the PIN is asked for, as before.
+People always say the bank, in any spelling, and a speech service writes it as whatever English it sounds like. The name is what decides the bank, never the number: one account number can be at several banks.
 
-**Not fixed by this:** a digit heard wrong. A wallet's number has no check digit, so Taskiem cannot tell. The number shown before paying is the check.
+**How a bank is read** (`understanding.BankMeant`, `engine/understanding/bankmeant.go`), typed or said. There is no list of misspellings. The words where the bank stands, after the account number or as the answer to "Which bank?", are compared with every name of every bank on the full list (690), two ways:
+
+- **by letters**: typing slips, letters lost, swapped or doubled;
+- **by sound**, as a Nigerian accent says it: "money point", "pam pay", "cooda", "you be a", "Senate Bank".
+
+Then:
+
+- One bank stands out: it is taken. Its full name, the account's name and the whole number are shown, and the PIN asked for, as before.
+- More than one could be meant ("uni bank"): asked, with the nearest names first.
+- Nothing like a bank ("OK", "thank you", "Ope Adebayo"): asked. The banks the number could be at are only offered, never taken.
+- A bank few people use is taken over a well-known one only when its own name is said clearly, or with "MFB".
+
+A bank said after a full stop ("… 5678. O pay.") belongs to the payment before it.
+
+**The speech service is told of the banks most paid** with each recording of someone who may pay (`voicePrompt`, `api/voice_v2.go`).
+
+**The score.** Names written by someone who had not seen the code, and not read while building it (`engine/understanding/testdata/banks_said_unseen.tsv`). They are written from knowledge of how people talk, not from real recordings:
+
+| | Names | Right before | Right now | Offered to tap | Wrong bank |
+|---|---|---|---|---|---|
+| Typed | 102 | 84 | 93 | 5 | 3 |
+| Misheard | 88 | 31 | 72 | 15 | 0 |
+| In a sentence | 65 | 60 | 62 | 3 | 0 |
+
+Of 45 that name no bank, 4 were taken for one (1 before). Of 15 that could be two banks, 6 were taken for one of them (2 before). The bank and the account's name on the payment are the check for these.
+
+**Not fixed by this:** a digit heard wrong. The number shown before paying is the check.

@@ -31,6 +31,19 @@ const voiceMaxParts = 10
 // "then", "also", a comma, a full stop.
 var voiceSplitAt = regexp.MustCompile(`(?i)\s*[,;]?\s*\b(?:and then|and also|and|then|also)\b\s*|\s*[,;]\s+|\.\s+`)
 
+// voiceEndsNumber is an account number at the end of a piece.
+var voiceEndsNumber = regexp.MustCompile(`\d(?:[ -]?\d){9}[\s.,]*$`)
+
+// voiceItsBank reports whether nxt is the bank of the account number cur
+// ends with ("send 2k to 0123456789. O pay"), not a thing of its own.
+func voiceItsBank(cur, nxt string) bool {
+	if !voiceEndsNumber.MatchString(cur) || len(strings.Fields(nxt)) > 5 || strings.ContainsAny(nxt, "0123456789") {
+		return false
+	}
+	g := understanding.BankMeant(nxt)
+	return g.Name != "" || len(g.Near) > 0
+}
+
 // voiceSplit takes words apart where each side says a thing of its own
 // ("sold two rice and one beans 6,500, Ada paid 5k cash"): a piece that
 // says nothing by itself ("one beans 6,500") stays with the one before,
@@ -110,7 +123,7 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	cur := pieces[0]
 	for k := 1; k < len(pieces); k++ {
 		nxt := pieces[k]
-		if room := len(out) < voiceMaxParts-1; room && voiceCounted(cur, nxt) || room && strings.TrimSpace(nxt) != "" && strings.TrimSpace(cur) != "" && !voiceTheirPart(cur, nxt) && says(cur) && says(nxt) && (!whole || voiceOwnThing(cur, nxt)) && !voiceOnePlan(cur, nxt) {
+		if room := len(out) < voiceMaxParts-1; room && voiceCounted(cur, nxt) || room && strings.TrimSpace(nxt) != "" && strings.TrimSpace(cur) != "" && !voiceTheirPart(cur, nxt) && !voiceItsBank(cur, nxt) && says(cur) && says(nxt) && (!whole || voiceOwnThing(cur, nxt)) && !voiceOnePlan(cur, nxt) {
 			out = append(out, strings.TrimSpace(cur))
 			cur = nxt
 			continue
