@@ -160,6 +160,48 @@ void main() {
     return api;
   }
 
+  // First: the list of banks is read once and kept.
+  testWidgets('A new salary account: the banks that did not load are said; a refusal corrected goes with a new key', (t) async {
+    phone(t);
+    final api = teamApi();
+    final banks = api.routes['GET /v1/payroll/banks']!;
+    final ask = api.routes['POST /v1/payroll/team/$_zainab/bank']!;
+    api.routes['GET /v1/payroll/banks'] = (_) => _err(502, 'down', 'Payrolla is not answering.');
+    api.routes['POST /v1/payroll/team/$_zainab/bank'] = (r) => (jsonDecode(r.body) as Map)['account_number'] == '1111111111' ? _err(422, 'invalid', 'The bank does not know that number.') : ask(r);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollTeamPage(auth: api.auth())));
+    await settle(t);
+    await t.tap(find.text('Zainab Bello'));
+    await settle(t);
+    await t.tap(find.text('New salary account'));
+    await settle(t);
+    await t.tap(find.text('Choose the bank'));
+    await settle(t);
+    expect(find.text('Payrolla is not answering.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+
+    // Two presses while the list is read open one picker.
+    api.routes['GET /v1/payroll/banks'] = banks;
+    await t.tap(find.text('Choose the bank'));
+    await t.tap(find.text('Choose the bank'));
+    await settle(t);
+    expect(find.text('Access Bank'), findsOneWidget);
+    await t.tap(find.text('Access Bank'));
+    await settle(t);
+    await t.enterText(find.byKey(const ValueKey('payroll-account')), '1111111111');
+    await t.pump();
+    await t.tap(find.text('Ask for the change'));
+    await settle(t);
+    expect(find.text('The bank does not know that number.'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('payroll-account')), '2222222222');
+    await t.pump();
+    await t.tap(find.text('Ask for the change'));
+    await settle(t);
+    final keys = [for (final b in api.sent('POST', '/v1/payroll/team/$_zainab/bank')) b['key']];
+    expect(keys, hasLength(2));
+    expect(keys[1], isNot(keys[0]));
+    await t.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('Team: pay shown; add Musa from the staff with his account checked; a new account held; ending asks first', (t) async {
     phone(t);
     final api = teamApi();
@@ -351,6 +393,23 @@ void main() {
     expect(t.widget<EditableText>(find.descendant(of: find.byKey(const ValueKey('payroll-first')), matching: find.byType(EditableText))).controller.text, 'Kemi');
     expect(t.widget<EditableText>(find.descendant(of: find.byKey(const ValueKey('payroll-last')), matching: find.byType(EditableText))).controller.text, 'Ade');
     expect(api.sent('GET', '/v1/payroll/team'), isEmpty);
+  });
+
+  testWidgets('The chat card, done, that did not load: said, and tried again', (t) async {
+    phone(t);
+    final api = teamApi();
+    api.routes['GET /v1/payroll/team/e2'] = (_) => _err(502, 'down', 'Payrolla is not answering.');
+    await t.pumpWidget(TaskiemApp(
+      mode: TkMode.light,
+      home: TkPageScreen(title: 'Taskiem', children: [PayrollAddChatCard(auth: api.auth(), id: 'card-1', staff: 'new', name: 'Musa Bello', employee: 'e2')]),
+    ));
+    await settle(t);
+    expect(find.text('Their account did not load.'), findsOneWidget);
+    expect(find.text('You can’t see the team here.'), findsNothing);
+    api.routes['GET /v1/payroll/team/e2'] = (_) => {'employee': {..._member(), 'id': 'e2', 'name': 'Musa Bello'}, 'may': _may};
+    await t.tap(find.text('Try again'));
+    await settle(t);
+    expect(find.text('Guaranty Trust Bank ••6789'), findsOneWidget);
   });
 
   testWidgets('Team: change pay from a date; the phone is not changeable', (t) async {

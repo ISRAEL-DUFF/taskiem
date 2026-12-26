@@ -38,10 +38,11 @@ import 'approve.dart' show TkTextBox;
 import 'customer.dart' show phoneWords;
 import 'groups.dart' show askSure, pickOneOf;
 import 'live.dart' show ChatLive, LiveEvent, LivePayrollBankChange;
-import 'payroll_settings.dart' show payrollKey;
 import 'payroll_code.dart';
 import 'payroll_page.dart' show peopleCount;
-import 'payslip.dart' show MyPayGreen, MyPayslipsSection;
+import 'payroll_settings.dart' show payrollKey;
+import 'payslip.dart' show MyPayGreen, MyPayslipsSection, payNotTheirs;
+import 'product_form.dart' show SaveKey;
 import 'words.dart' show CardTone, naira;
 
 Map<String, dynamic>? _map(Object? v) => v is Map ? v.cast<String, dynamic>() : null;
@@ -117,6 +118,9 @@ class _AccountFieldsState extends State<_AccountFields> {
   PayrollNameCheckResponse? _checked;
   String? _problem;
   bool _busy = false;
+
+  /// The bank is being picked: its list is read first.
+  bool _picking = false;
   late String _was = _digits;
 
   String get _digits => widget.account.text.replaceAll(RegExp(r'[\s-]'), '');
@@ -137,6 +141,21 @@ class _AccountFieldsState extends State<_AccountFields> {
   void _typed() {
     if (_digits == _was || !mounted) return;
     setState(() => (_was = _digits, _checked = null, _problem = null));
+  }
+
+  Future<void> _pick() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    try {
+      final b = await _pickBank(context, widget.auth, widget.bank?.code);
+      if (b == null || !mounted) return;
+      widget.onBank(b);
+      setState(() => (_checked = null, _problem = null));
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
   }
 
   Future<void> _check() async {
@@ -167,15 +186,9 @@ class _AccountFieldsState extends State<_AccountFields> {
           field: false,
           child: TkPickBox(
             label: 'Bank',
-            shown: widget.bank?.name ?? 'Choose the bank',
+            shown: widget.bank?.name ?? (_picking && _banks == null ? 'Loading the banks…' : 'Choose the bank'),
             empty: widget.bank == null,
-            onTap: () async {
-              final b = await _pickBank(context, widget.auth, widget.bank?.code);
-              if (b != null) {
-                widget.onBank(b);
-                setState(() => (_checked = null, _problem = null));
-              }
-            },
+            onTap: () => unawaited(_pick()),
           ),
         ),
         const SizedBox(height: 17),
@@ -243,7 +256,7 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> with TkSending {
   DateTime _start = payrollToday();
   bool _parts = false;
   bool _pensionable = true;
-  final String _key = payrollKey();
+  final _key = SaveKey();
   String? _problem;
   bool _busy = false;
   PayrollTeamMember? _done;
@@ -300,28 +313,27 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> with TkSending {
     }
     setState(() => (_busy = true, _problem = null));
     try {
-      // Put away while it goes, or once added: who opened it still hears.
-      final employee = await keeping(widget.auth.api.addPayrollEmployee(
-        body: AddPayrollEmployeeRequest(
-          key: _key,
-          firstName: _first.text.trim(),
-          lastName: _last.text.trim(),
-          phone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
-          email: _email.text.trim().isEmpty ? null : _email.text.trim(),
-          department: _dept.text.trim().isEmpty ? null : _dept.text.trim(),
-          startDate: _ymd(_start),
-          pay: PayrollPayInput(
-            grossKobo: nairaKobo(_gross.text)!,
-            basicKobo: _part(_basic),
-            housingKobo: _part(_housing),
-            transportKobo: _part(_transport),
-            pensionable: _pensionable,
-          ),
-          bank: AddPayrollEmployeeRequestBank(bankCode: _bank!.code, accountNumber: _account.text.replaceAll(RegExp(r'[\s-]'), '')),
-          staffUser: widget.from?.userId,
-          card: widget.card,
+      AddPayrollEmployeeRequest body(String key) => AddPayrollEmployeeRequest(
+        key: key,
+        firstName: _first.text.trim(),
+        lastName: _last.text.trim(),
+        phone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
+        email: _email.text.trim().isEmpty ? null : _email.text.trim(),
+        department: _dept.text.trim().isEmpty ? null : _dept.text.trim(),
+        startDate: _ymd(_start),
+        pay: PayrollPayInput(
+          grossKobo: nairaKobo(_gross.text)!,
+          basicKobo: _part(_basic),
+          housingKobo: _part(_housing),
+          transportKobo: _part(_transport),
+          pensionable: _pensionable,
         ),
-      ).then((r) => r.employee));
+        bank: AddPayrollEmployeeRequestBank(bankCode: _bank!.code, accountNumber: _account.text.replaceAll(RegExp(r'[\s-]'), '')),
+        staffUser: widget.from?.userId,
+        card: widget.card,
+      );
+      // Put away while it goes, or once added: who opened it still hears.
+      final employee = await keeping(widget.auth.api.addPayrollEmployee(body: body(_key.of(body('').toJson()))).then((r) => r.employee));
       if (mounted) setState(() => _done = employee);
     } on Object catch (e) {
       if (mounted) setState(() => _problem = errorWords(e));
@@ -500,7 +512,10 @@ class PayrollAddChatCard extends StatefulWidget {
 class _PayrollAddChatCardState extends State<PayrollAddChatCard> {
   late String? _added = widget.employee;
   PayrollTeamMember? _member;
+
+  /// It could not be read; [_hidden]: it is not theirs to see.
   bool _failed = false;
+  bool _hidden = false;
   bool _busy = false;
 
   /// Added from here just now: the stamp lands.
@@ -516,8 +531,8 @@ class _PayrollAddChatCardState extends State<PayrollAddChatCard> {
     try {
       final r = await widget.auth.api.getPayrollEmployee(employee: _added!);
       if (mounted) setState(() => _member = r.employee);
-    } on Object {
-      if (mounted) setState(() => _failed = true);
+    } on Object catch (e) {
+      if (mounted) setState(() => (_failed = true, _hidden = payNotTheirs(e)));
     }
   }
 
@@ -569,7 +584,15 @@ class _PayrollAddChatCardState extends State<PayrollAddChatCard> {
         label: m != null ? payrollAddedWords(m) : '$name, on payroll',
         child: TkSlip(
           top: 12,
-          child: who(m != null ? (bank == null ? '' : payrollBankLine(bank)) : (_failed ? 'You can’t see the team here.' : 'Loading…'), end: TkStamp('On payroll', lands: _fresh)),
+          under: _failed && !_hidden
+              ? TkSlipAnswers([
+                  slipAnswer('Try again', () {
+                    setState(() => _failed = false);
+                    unawaited(_read());
+                  }, said: 'Load $name again'),
+                ], start: true)
+              : null,
+          child: who(m != null ? (bank == null ? '' : payrollBankLine(bank)) : (!_failed ? 'Loading…' : (_hidden ? 'You can’t see the team here.' : 'Their account did not load.')), end: TkStamp('On payroll', lands: _fresh)),
         ),
       );
     }
@@ -607,7 +630,7 @@ class _PayrollChangeSheetState extends State<PayrollChangeSheet> with TkSending 
   late final _email = TextEditingController(text: widget.member.email ?? '');
   late final _gross = TextEditingController(text: widget.member.pay == null ? '' : naira(widget.member.pay!.grossKobo).substring(1));
   DateTime _from = DateTime.now();
-  final String _key = payrollKey();
+  final _key = SaveKey();
 
   @override
   void dispose() {
@@ -628,7 +651,7 @@ class _PayrollChangeSheetState extends State<PayrollChangeSheet> with TkSending 
       return;
     }
     await sending(() async {
-      final r = await widget.auth.api.changePayrollEmployee(employee: m.id, body: ChangePayrollEmployeeRequest(key: _key, department: dept, email: email, pay: pay));
+      final r = await widget.auth.api.changePayrollEmployee(employee: m.id, body: ChangePayrollEmployeeRequest(key: _key.of([dept, email, pay?.toJson()]), department: dept, email: email, pay: pay));
       return r.words ?? 'Saved';
     });
   }
@@ -701,7 +724,7 @@ class PayrollBankSheet extends StatefulWidget {
 class _PayrollBankSheetState extends State<PayrollBankSheet> with TkSending {
   final _account = TextEditingController();
   ListPayrollBanksResponseBanksItem? _bank;
-  final String _key = payrollKey();
+  final _key = SaveKey();
 
   @override
   void dispose() {
@@ -715,7 +738,7 @@ class _PayrollBankSheetState extends State<PayrollBankSheet> with TkSending {
       setState(() => error = 'Choose the bank and type the 10-digit account number.');
       return;
     }
-    await sending(() async => (await widget.auth.api.askPayrollBankChange(employee: widget.member.id, body: AskPayrollBankChangeRequest(key: _key, bankCode: _bank!.code, accountNumber: digits))).words);
+    await sending(() async => (await widget.auth.api.askPayrollBankChange(employee: widget.member.id, body: AskPayrollBankChangeRequest(key: _key.of([_bank!.code, digits]), bankCode: _bank!.code, accountNumber: digits))).words);
   }
 
   @override
@@ -1056,7 +1079,7 @@ class PayrollRejectSheet extends StatefulWidget {
 
 class _PayrollRejectSheetState extends State<PayrollRejectSheet> with TkSending {
   final _note = TextEditingController();
-  final String _key = payrollKey();
+  final _key = SaveKey();
 
   @override
   void dispose() {
@@ -1069,7 +1092,7 @@ class _PayrollRejectSheetState extends State<PayrollRejectSheet> with TkSending 
       setState(() => error = 'Say in a few words why.');
       return;
     }
-    await sending(() async => (await widget.auth.api.rejectBankChange(change: widget.change.id, body: RejectBankChangeRequest(key: _key, note: _note.text.trim()))).words);
+    await sending(() async => (await widget.auth.api.rejectBankChange(change: widget.change.id, body: RejectBankChangeRequest(key: _key.of(_note.text.trim()), note: _note.text.trim()))).words);
   }
 
   @override

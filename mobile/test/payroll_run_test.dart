@@ -438,6 +438,63 @@ void main() {
     expect(payrollCardOf('not json'), isNull);
   });
 
+  testWidgets('a bonus refused, corrected and sent again goes with a new key; the same one tried again keeps its key', (t) async {
+    phone(t, 1400);
+    final api = _Api();
+    final s = _State();
+    _stand(api, s);
+    final path = '/v1/payroll/runs/$_run/adjustments';
+    final kept = api.routes['POST $path']!;
+    var refuse = true;
+    api.routes['POST $path'] = (r) => refuse ? _err(422, 'invalid', 'That is more than their pay.') : kept(r);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollRunPage(auth: api.auth(), run: _run)));
+    await settle(t);
+    await t.tap(find.text('Add a bonus or deduction'));
+    await settle(t);
+    await t.enterText(find.byKey(const ValueKey('payroll-adjust-amount')), '100000');
+    await t.enterText(find.byKey(const ValueKey('payroll-adjust-reason')), 'Q4 target');
+    await t.pump();
+    for (var i = 0; i < 2; i++) {
+      await t.tap(find.text('Add the bonus'));
+      await settle(t);
+    }
+    expect(find.text('That is more than their pay.'), findsOneWidget);
+    refuse = false;
+    await t.enterText(find.byKey(const ValueKey('payroll-adjust-amount')), '50000');
+    await t.pump();
+    await t.tap(find.text('Add the bonus'));
+    await settle(t);
+    final keys = [for (final b in api.sent('POST', path)) b['key']];
+    expect(keys, hasLength(3));
+    expect(keys[1], keys[0]);
+    expect(keys[2], isNot(keys[0]));
+  });
+
+  testWidgets('the card in the chat that did not load says so, with Try again; one not theirs says that', (t) async {
+    phone(t, 600);
+    final api = _Api();
+    _stand(api, _State());
+    final read = api.routes['GET /v1/payroll/runs/$_run']!;
+    api.routes['GET /v1/payroll/runs/$_run'] = (_) => _err(502, 'down', 'Payrolla is not answering.');
+    Widget card() => TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Chat', backLabel: 'Back', children: [PayrollChatCard(auth: api.auth(), run: _run, period: 'November 2026')]));
+    await t.pumpWidget(card());
+    await settle(t);
+    expect(find.text('This payroll did not load'), findsOneWidget);
+    expect(find.textContaining('You can’t see'), findsNothing);
+    await snap(t, 'payroll-chat-card-failed');
+    api.routes['GET /v1/payroll/runs/$_run'] = read;
+    await t.tap(find.text('Try again'));
+    await settle(t);
+    expect(find.text('Approve'), findsOneWidget);
+
+    api.routes['GET /v1/payroll/runs/$_run'] = (_) => _err(403, 'forbidden', 'Not yours.');
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(card());
+    await settle(t);
+    expect(find.text('You can’t see this payroll here'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+  });
+
   testWidgets('the card in the chat recalculates a payroll not worked out yet, for one who may prepare it', (t) async {
     phone(t, 600);
     final api = _Api();

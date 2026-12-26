@@ -39,7 +39,8 @@ import 'live.dart' show ChatLive, LiveEvent, LivePayrollRun;
 import 'payroll_code.dart';
 import 'payroll_page.dart' show payrollLineState, payrollPeriod, payrollRefusal, payrollStatus, peopleCount;
 import 'payroll_settings.dart' show PayrollSettingsPage, payrollKey;
-import 'payslip.dart' show PayslipPage;
+import 'product_form.dart' show SaveKey;
+import 'payslip.dart' show PayslipPage, payNotTheirs;
 import 'team_pages.dart' show StaffPersonPage;
 import 'words.dart' show CardTone, naira;
 
@@ -254,7 +255,7 @@ class PayrollRejectSheet extends StatefulWidget {
 
 class _PayrollRejectSheetState extends State<PayrollRejectSheet> with TkSending {
   final _note = TextEditingController();
-  final _key = payrollKey();
+  final _key = SaveKey();
 
   @override
   void initState() {
@@ -277,7 +278,7 @@ class _PayrollRejectSheetState extends State<PayrollRejectSheet> with TkSending 
       crumb: '${payrollPeriod(widget.run.periodStart, widget.run.periodEnd)} payroll',
       wrong: error,
       action: busy ? 'Sending…' : 'Send it back',
-      onAction: busy || note.isEmpty ? null : () => unawaited(sending(() async => (await widget.auth.api.rejectPayrollRun(run: widget.run.runId, body: RejectPayrollRunRequest(note: note, key: _key))).words)),
+      onAction: busy || note.isEmpty ? null : () => unawaited(sending(() async => (await widget.auth.api.rejectPayrollRun(run: widget.run.runId, body: RejectPayrollRunRequest(note: note, key: _key.of(note)))).words)),
       second: 'Cancel',
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
@@ -309,7 +310,7 @@ class PayrollAdjustSheet extends StatefulWidget {
 class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> with TkSending {
   final _amount = TextEditingController();
   final _reason = TextEditingController();
-  final _key = payrollKey();
+  final _key = SaveKey();
   late String _who = widget.lines.firstOrNull?.employeeId ?? '';
   String _type = 'bonus';
 
@@ -343,7 +344,7 @@ class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> with TkSending 
       return;
     }
     await sending(() async {
-      return widget.auth.api.adjustPayrollRun(run: widget.run, body: AdjustPayrollRunRequest(employeeId: _who, type: _type, amountKobo: kobo, reason: reason, key: _key));
+      return widget.auth.api.adjustPayrollRun(run: widget.run, body: AdjustPayrollRunRequest(employeeId: _who, type: _type, amountKobo: kobo, reason: reason, key: _key.of([_who, _type, kobo, reason])));
     });
   }
 
@@ -412,7 +413,7 @@ class PayrollLineSheet extends StatefulWidget {
 
 class _PayrollLineSheetState extends State<PayrollLineSheet> with TkSending {
   final _reason = TextEditingController();
-  final _key = payrollKey();
+  final _key = SaveKey();
   bool _leaving = false;
 
   @override
@@ -428,7 +429,7 @@ class _PayrollLineSheetState extends State<PayrollLineSheet> with TkSending {
       return;
     }
     await sending(() async {
-      return widget.auth.api.excludePayrollRun(run: widget.run, body: ExcludePayrollRunRequest(employeeId: widget.line.employeeId, reason: reason, key: _key));
+      return widget.auth.api.excludePayrollRun(run: widget.run, body: ExcludePayrollRunRequest(employeeId: widget.line.employeeId, reason: reason, key: _key.of(reason)));
     });
   }
 
@@ -669,7 +670,7 @@ class _PayrollRunPageState extends State<_RunOpen> {
     final wallet = got?.funding;
     final waitsForMoney = paying && pay.status == 'AWAITING_FUNDS';
     final recalc = draft && next == null && (may?.prepare ?? false);
-    Widget cta(String label, VoidCallback onTap, {String? semantics, String under = '', String words = '', String? wordsSemantics, VoidCallback? onWords, String? icon}) =>
+    Widget cta(String label, VoidCallback? onTap, {String? semantics, String under = '', String words = '', String? wordsSemantics, VoidCallback? onWords, String? icon}) =>
         TkPineCta(label: label, semantics: semantics, under: under, words: words, wordsSemantics: wordsSemantics, onWords: onWords, icon: icon, onTap: onTap);
     return TkMoneyTop(
       key: paying ? const ValueKey('payroll-payment') : null,
@@ -721,7 +722,7 @@ class _PayrollRunPageState extends State<_RunOpen> {
         else if (!(may?.approve ?? false) && approval.isNotEmpty)
           cta('Review and approve in Payrolla', () => unawaited(openOrSay(context, () => openOutside(Uri.parse(approval)), 'Payrolla could not be opened.')), icon: 'b-arrow')
         else if (recalc)
-          cta('Recalculate', _busy ? () {} : _compute),
+          cta(_busy ? 'Recalculating…' : 'Recalculate', _busy ? null : _compute),
       ],
     );
   }
@@ -927,13 +928,13 @@ class PayrollPrepare extends StatefulWidget {
 }
 
 class _PayrollPrepareState extends State<PayrollPrepare> {
-  final _key = payrollKey();
+  final _key = SaveKey();
   bool _busy = false;
 
   Future<void> _prepare() async {
     setState(() => _busy = true);
     try {
-      final out = await widget.auth.api.preparePayrollRun(body: PreparePayrollRunRequest(period: widget.month.period, key: _key));
+      final out = await widget.auth.api.preparePayrollRun(body: PreparePayrollRunRequest(period: widget.month.period, key: _key.of(widget.month.period)));
       if (!mounted) return;
       // The page behind draws the payroll in this one's place: what is
       // needed after is kept first.
@@ -1006,7 +1007,10 @@ class PayrollChatCard extends StatefulWidget {
 
 class _PayrollChatCardState extends State<PayrollChatCard> {
   GetPayrollRunResponse? _got;
+
+  /// It could not be read; [_hidden]: it is not theirs to see.
   bool _failed = false;
+  bool _hidden = false;
   bool _busy = false;
   String? _said;
 
@@ -1046,9 +1050,9 @@ class _PayrollChatCardState extends State<PayrollChatCard> {
   Future<void> _load() async {
     try {
       final r = await widget.auth.api.getPayrollRun(run: widget.run);
-      if (mounted) setState(() => _got = r);
-    } on Object {
-      if (mounted) setState(() => _failed = true);
+      if (mounted) setState(() => (_got = r, _failed = false));
+    } on Object catch (e) {
+      if (mounted) setState(() => (_failed = true, _hidden = payNotTheirs(e)));
     }
   }
 
@@ -1070,7 +1074,16 @@ class _PayrollChatCardState extends State<PayrollChatCard> {
     if (r == null) {
       return TkSlipFrame(
         label: name,
-        child: TkSlip(top: 12, child: TkSlipHead(label: name, figure: _failed ? 'You can’t see this payroll here' : 'Loading the payroll…', title: true)),
+        child: TkSlip(
+          top: 12,
+          under: _failed && !_hidden
+              ? TkSlipAnswers([slipAnswer('Try again', () {
+                  setState(() => _failed = false);
+                  unawaited(_load());
+                }, said: 'Load the payroll again')], start: true)
+              : null,
+          child: TkSlipHead(label: name, figure: !_failed ? 'Loading the payroll…' : (_hidden ? 'You can’t see this payroll here' : 'This payroll did not load'), title: true),
+        ),
       );
     }
     final pay = got?.payment;

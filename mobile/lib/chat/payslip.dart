@@ -54,6 +54,10 @@ Future<void> _push(BuildContext context, Widget page) => Navigator.of(context).p
   return null;
 }
 
+/// Whether a card's payroll or payslip is not this person's to see (or is
+/// gone), rather than one that did not load.
+bool payNotTheirs(Object e) => e is ApiError && (e.status == 403 || e.status == 404);
+
 /// "Your payslip for November is ready".
 String payslipReady(String month) => 'Your payslip for ${month.isEmpty ? 'this month' : month} is ready';
 
@@ -327,7 +331,10 @@ class PayslipChatCard extends StatefulWidget {
 
 class _PayslipChatCardState extends State<PayslipChatCard> {
   PayrollPayslip? _slip;
+
+  /// It could not be read; [_hidden]: it is not theirs to see.
   bool _failed = false;
+  bool _hidden = false;
 
   @override
   void initState() {
@@ -339,8 +346,8 @@ class _PayslipChatCardState extends State<PayslipChatCard> {
     try {
       final r = await widget.auth.api.getMyPayslip(payslip: widget.payslip);
       if (mounted) setState(() => _slip = r.payslip);
-    } on Object {
-      if (mounted) setState(() => _failed = true);
+    } on Object catch (e) {
+      if (mounted) setState(() => (_failed = true, _hidden = payNotTheirs(e)));
     }
   }
 
@@ -352,12 +359,13 @@ class _PayslipChatCardState extends State<PayslipChatCard> {
       final t = TkTheme.tokens(context);
       return TkSlipFrame(
         child: TkSlipPlace(
+          answers: _failed && !_hidden,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               TkSlipSmall(widget.period.isEmpty ? 'Payslip' : 'Payslip · ${widget.period}'),
               const SizedBox(height: 3),
-              if (_failed)
+              if (_failed && _hidden)
                 Row(
                   children: [
                     TkIcon('b-lock', size: 17, stroke: 2, color: t.text),
@@ -366,7 +374,14 @@ class _PayslipChatCardState extends State<PayslipChatCard> {
                   ],
                 )
               else
-                Text('Loading your payslip…', style: tkText(size: 15, lineHeight: 1.35, color: t.text)),
+                Text(_failed ? 'Your payslip did not load' : 'Loading your payslip…', style: tkText(size: 15, lineHeight: 1.35, color: t.text)),
+              if (_failed && !_hidden)
+                TkSlipAnswers([
+                  slipAnswer('Try again', () {
+                    setState(() => _failed = false);
+                    unawaited(_load());
+                  }, said: 'Load your payslip again'),
+                ], start: true),
             ],
           ),
         ),

@@ -352,4 +352,29 @@ void main() {
     expect(payslipCardOf('{"run_id":"r1"}'), isNull);
     expect(payslipFile('November 2026'), 'payslip-november-2026.pdf');
   });
+
+  testWidgets('the payslip’s card that did not load says so, with Try again; one not theirs says that', (t) async {
+    phone(t, 600);
+    final api = _Api();
+    _stand(api, _State());
+    final path = api.routes.keys.firstWhere((k) => k.startsWith('GET ') && k.contains('/me/') && k.endsWith(_slipZ));
+    final read = api.routes[path]!;
+    final auth = api.auth(permissions: const []);
+    Widget card() => TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Chat', backLabel: 'Back', children: [PayslipChatCard(auth: auth, payslip: _slipZ, period: 'November 2026')]));
+    api.routes[path] = (_) => http.Response(jsonEncode({'error': 'Payrolla is not answering.'}), 502, headers: {'content-type': 'application/json; charset=utf-8'});
+    await t.pumpWidget(card());
+    await settle(t);
+    expect(find.text('Your payslip did not load'), findsOneWidget);
+    await snap(t, 'payslip-chat-card-failed');
+    api.routes[path] = read;
+    await t.tap(find.text('Try again'));
+    await settle(t);
+    expect(find.text('₦382,500'), findsOneWidget);
+    api.routes[path] = (_) => http.Response(jsonEncode({'error': 'Not yours.'}), 404, headers: {'content-type': 'application/json; charset=utf-8'});
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(card());
+    await settle(t);
+    expect(find.text('You can’t see this payslip here'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+  });
 }
