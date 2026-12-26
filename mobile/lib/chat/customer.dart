@@ -1603,16 +1603,13 @@ class _CustomerBubble extends StatelessWidget {
       first: first,
       last: last,
       stamp: stamp,
-      // A stamp with its line or a template's words is too long to sit over
-      // the end of the last line: under the words instead.
-      inline: line == null && !(m.mine && m.sentAs == 'template') && m.editedAt == null,
+      // The time under the words, never over them (as DoorBubble).
+      inline: false,
       children: [
         if (m.mine && first && (m.senderName ?? '').isNotEmpty) Text(m.senderName!, style: tkText(size: 12, weight: 600, color: t.tintText)),
         Text.rich(
           TextSpan(
             children: [
-              // CustomerChat.tsx keeps no room for the time (no `.stamp-gap`):
-              // it sits over the end of the last line, as there.
               TextSpan(text: m.body, style: m.kind == 'media' ? const TextStyle(fontStyle: FontStyle.italic) : null),
             ],
           ),
