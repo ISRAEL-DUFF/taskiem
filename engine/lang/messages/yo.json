@@ -449,6 +449,18 @@
       "text": "A ti gba àṣẹ yín {reference}. Ẹ san {total} níbí láàrin ọjọ́ kan: {url}",
       "reviewed": false
     },
+    "customer.order_ready_here": {
+      "text": "Àṣẹ yín {reference} ti ṣetán.",
+      "reviewed": false
+    },
+    "customer.order_ready_here_at": {
+      "text": "Àṣẹ yín {reference} ti ṣetán ní {place}.",
+      "reviewed": false
+    },
+    "customer.order_collect_at": {
+      "text": "Ẹ gba àṣẹ yín {reference} ní {place}.",
+      "reviewed": false
+    },
     "customer.order_ready": {
       "text": "{name}: àṣẹ yín {reference} ti ṣetán.",
       "reviewed": false

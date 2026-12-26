@@ -207,6 +207,7 @@ html .kx-main > .front > :not(:last-child), html .sl-main > .front > :not(:last-
 .co .co-side { display: none; }
 @media (min-width: 60rem) { .co .co-side { display: block; } html .co .co-send { display: none; } }
 [data-for][hidden] { display: none !important; }
+.pickup-at { margin: .75rem 0; }
 form[data-order] .line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; row-gap: .5rem; }
 form[data-order] .line > :not(.line-img):not(label):not(.stepper):not(.qty):not(.badge):not(select) { min-width: 0; }
 form[data-order] .line > .badge { justify-self: end; }
