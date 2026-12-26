@@ -125,6 +125,7 @@ var chatTopics = []chatTopic{
 	{"staff", "Staff and tasks", "tasks", "blue", []string{"staff", "tasks", "team"}},
 	{"lists", "Your lists", "tables", "violet", []string{"lists", "tables"}},
 	{"auto", "Automations", "workflows", "teal", []string{"automations", "automation", "workflows"}},
+	{"smarto", "Smarto", "smarto", "lime", []string{"smarto", "smartos"}},
 	{"saved", "Saved things", "saved", "orange", []string{"saved"}},
 	{"school", "School", "school", "blue", []string{"school", "students", "fees"}},
 	{"account", "Your account", "you", "red", []string{"account", "settings"}},
@@ -497,6 +498,15 @@ var chatActions = []chatAction{
 	{ID: "auto.run", Topic: "auto", Title: "Run an automation", Line: "One you already have", Icon: "workflows", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "run Salary reminders", Fields: []chatField{f("name", "Which one? Its name.", "text")},
 		Make: fill("run {name}"), may: perm(PermRunStart)},
+
+	// Smartos (saved_smarto_chat.go)
+	{ID: "smarto.list", Topic: "smarto", Title: "Your Smartos", Line: "Everyone you keep under one name", Icon: "smarto", Does: doesShow, Opens: opensShow,
+		Shortcut: "my smartos", may: anyone},
+	{ID: "smarto.new", Topic: "smarto", Title: "New Smarto", Line: "One name for all you know of someone", Icon: "smarto", Does: doesAsks, Opens: opensShow,
+		Shortcut: "new smarto", may: anyone},
+	{ID: "smarto.open", Topic: "smarto", Title: "Open a Smarto", Line: "What it holds, to use or change", Icon: "smarto", Does: doesShow, Opens: opensQuestions,
+		Shortcut: "smarto ade", Fields: []chatField{f("name", "Which Smarto? Its name, like ade.", "saved")},
+		Make: fill("smarto {name}"), may: anyone},
 
 	// Saved things
 	{ID: "saved.all", Topic: "saved", Title: "Your saved things", Line: "Accounts, addresses, notes", Icon: "saved", Does: doesShow, Opens: opensPage,

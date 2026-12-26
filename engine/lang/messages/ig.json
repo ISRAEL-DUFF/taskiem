@@ -13666,6 +13666,103 @@
     "wa.shop.on_way_sent": {
       "text": "Ọda {ref} nọ n'ụzọ, ọ dị n'aka gị. Zaa *order {ref} delivered* ozugbo ha nwetara ya.",
       "reviewed": false
+    },
+    "button.make_smarto": {
+      "text": "Mee ya",
+      "reviewed": false
+    },
+    "menu.topic.smarto": {
+      "text": "Smarto",
+      "reviewed": false,
+      "same": true
+    },
+    "menu.smarto.list": {
+      "text": "Smarto gị",
+      "reviewed": false
+    },
+    "menu.smarto.list.line": {
+      "text": "Onye ọ bụla i debere n'otu aha",
+      "reviewed": false
+    },
+    "menu.smarto.new": {
+      "text": "Smarto ọhụrụ",
+      "reviewed": false
+    },
+    "menu.smarto.new.line": {
+      "text": "Otu aha maka ihe niile ị maara gbasara mmadụ",
+      "reviewed": false
+    },
+    "menu.smarto.open": {
+      "text": "Mepee Smarto",
+      "reviewed": false
+    },
+    "menu.smarto.open.line": {
+      "text": "Ihe dị n'ime ya, iji ma ọ bụ gbanwee",
+      "reviewed": false
+    },
+    "menu.smarto.open.ask.name": {
+      "text": "Kedu Smarto? Aha ya, dịka ade.",
+      "reviewed": false
+    },
+    "wa.smarto.help": {
+      "text": "Iji {cmd} ị nwere ike:\n• {cmd}: hụ ha niile\n• {cmd} ade: mepee otu\n• {cmd} new tunde: 08031234567: mee otu\n• {cmd} add ade: Opay 9128940507: tinye na otu\n• {cmd} edit ade: gbanwee ya\n• {cmd} delete ade: wepụ ya",
+      "reviewed": false
+    },
+    "wa.smarto.none_yet": {
+      "text": "Ị nwebeghị Smarto. Smarto bụ otu aha maka ihe niile gbasara mmadụ: akaụntụ ya, ekwentị ya, email na adreesị ya.\nMee otu otú a: {cmd} new tunde: 08031234567",
+      "reviewed": false
+    },
+    "wa.smarto.list": {
+      "text": "Smarto gị ({count}):\n{lines}\n\nMepee otu: {cmd} {name}\nMee otu: {cmd} new tunde: 08031234567",
+      "reviewed": false
+    },
+    "wa.smarto.more": {
+      "text": "na {count} ọzọ, na peeji Echekwara",
+      "reviewed": false
+    },
+    "wa.smarto.one_tip": {
+      "text": "Kwụọ ụgwọ: send 5k to @{name}\nTinye na ya: {cmd} add {name}\nGbanwee ya: {cmd} edit {name}",
+      "reviewed": false
+    },
+    "wa.smarto.one_thing": {
+      "text": "@{name} bụ otu ihe echekwara. Tinye ihe na ya, ọ ga-aghọ Smarto: {cmd} add {name}: 08031234567",
+      "reviewed": false
+    },
+    "wa.smarto.add_how": {
+      "text": "Gịnị ka m ga-atinye na @{name}? Akaụntụ, ekwentị, email ma ọ bụ adreesị, dịka: {cmd} add {name}: Opay 9128940507",
+      "reviewed": false
+    },
+    "wa.smarto.edit_how": {
+      "text": "Iji gbanwee @{name}, kwuo:\n• make @{part} main: nke mbụ n'ụdị ya\n• label @{part} as {label}: ihe a na-akpọ ya\n• remove @{part} from @{name}\n• {cmd} add {name}: 08031234567\n• {cmd} delete {name}",
+      "reviewed": false
+    },
+    "wa.smarto.new_how": {
+      "text": "Gwa m otu ihe ị maara gbasara ha, m ga-eme Smarto ahụ: {cmd} new {name}: 08031234567\nAkaụntụ, email ma ọ bụ adreesị ga-adịkwa mma.",
+      "reviewed": false
+    },
+    "wa.smarto.not_found": {
+      "text": "Ọ nweghị Smarto a na-akpọ {name}.",
+      "reviewed": false
+    },
+    "wa.smarto.already": {
+      "text": "Ị nweelarị Smarto @{name}. Tinye na ya.",
+      "reviewed": false
+    },
+    "wa.smarto.made": {
+      "text": "Emeela Smarto @{name}. Tinyekwuo mgbe ọ bụla: {cmd} add {name}",
+      "reviewed": false
+    },
+    "wa.smarto.delete_ask": {
+      "text": "Wepụ Smarto @{name} na {where}? Ihe dị n'ime ya ga-anọgide echekwara: {parts}.",
+      "reviewed": false
+    },
+    "wa.smarto.delete_reminder": {
+      "text": "Wepụ Smarto @{name}? Yes ma ọ bụ No.",
+      "reviewed": false
+    },
+    "wa.smarto.deleted": {
+      "text": "Ewepụla Smarto @{name}. Ndị a ka echekwara: {parts}.",
+      "reviewed": false
     }
   }
 }

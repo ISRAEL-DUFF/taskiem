@@ -46,6 +46,9 @@ type chatSave struct {
 	// Group: its name is taken by another of the owner's things; on Save
 	// the two are grouped under it (a Smarto, saved_smart.go).
 	Group bool `json:"group,omitempty"`
+	// Smarto: with nothing by its name, a Smarto holding it is made
+	// (/smarto new, saved_smarto_chat.go).
+	Smarto bool `json:"smarto,omitempty"`
 }
 
 // chatSaveRow is the row a person's waiting save is sealed for.
@@ -137,13 +140,19 @@ func (s *Server) waSaveWords(ctx context.Context, c *chat, text string) (bool, e
 	if name == "" {
 		return false, nil
 	}
-	read := saved.Read(m[2])
+	return true, s.saveSaid(ctx, c, name, m[2], c.p.Can(PermSavedManage), false)
+}
+
+// saveSaid reads details said for name, shows what was understood and asks
+// for Save: in the business's saved things, or the person's own. smarto:
+// with nothing by that name yet, a Smarto holding it is made (/smarto new).
+func (s *Server) saveSaid(ctx context.Context, c *chat, name, words string, business, smarto bool) error {
+	read := saved.Read(words)
 	if read.Kind == saved.KindBankAccount && read.Details["bank_name"] == "" {
-		return true, c.say(ctx, s, c.t("wa.saved.need_bank", "number", read.Details["account_number"], "name", name))
+		return c.say(ctx, s, c.t("wa.saved.need_bank", "number", read.Details["account_number"], "name", name))
 	}
-	business := c.p.Can(PermSavedManage)
 	if ownAppChat(c) && !business {
-		return true, c.say(ctx, s, c.t("wa.saved.own_app", "org", c.tenant.Name))
+		return c.say(ctx, s, c.t("wa.saved.own_app", "org", c.tenant.Name))
 	}
 	o := s.chatSavedOwner(c, business)
 	var holder *savedRow
@@ -155,11 +164,11 @@ func (s *Server) waSaveWords(ctx context.Context, c *chat, text string) (bool, e
 		holder = &x
 		return err
 	}); err != nil {
-		return true, err
+		return err
 	}
 	// The name taken: grouped with what has it, when both can be.
 	if holder != nil && (!groupable(holder.Kind) || !groupable(read.Kind)) {
-		return true, c.say(ctx, s, c.t("wa.saved.taken", "name", name))
+		return c.say(ctx, s, c.t("wa.saved.taken", "name", name))
 	}
 	title := read.Title
 	if title == "" {
@@ -167,13 +176,13 @@ func (s *Server) waSaveWords(ctx context.Context, c *chat, text string) (bool, e
 	}
 	sealed, err := s.sealChatSave(ctx, c, business, read.Details)
 	if err != nil {
-		return true, err
+		return err
 	}
-	sv := &chatSave{Name: name, Title: title, Kind: read.Kind, Business: business, Sealed: sealed, Group: holder != nil}
+	sv := &chatSave{Name: name, Title: title, Kind: read.Kind, Business: business, Sealed: sealed, Group: holder != nil, Smarto: smarto && groupable(read.Kind)}
 	if err := s.saveSession(ctx, c, stateConfirming, chatData{Save: sv}, waPendingTTL); err != nil {
-		return true, err
+		return err
 	}
-	return true, s.waSaveAsk(ctx, c, sv, read.Details)
+	return s.waSaveAsk(ctx, c, sv, read.Details)
 }
 
 // savedNameOr is a name as saved things take it, or "" for one they
@@ -299,10 +308,17 @@ func (s *Server) waSaveReply(ctx context.Context, c *chat, cmd string) error {
 		}
 		// Nothing has the name where it goes now: saved under it.
 	}
-	_, problem, err := s.addSavedNew(ctx, savedWho{p: c.p, where: c.ch.Name()}, o, in)
+	who := savedWho{p: c.p, where: c.ch.Name()}
+	var problem savedProblem
+	var made savedView
+	if sv.Smarto {
+		made, _, problem, err = s.smartoOf(ctx, who, o, sv.Name, sv.Title, in)
+	} else {
+		_, problem, err = s.addSavedNew(ctx, who, o, in)
+	}
 	var pe *pgconn.PgError
 	switch {
-	case errors.As(err, &pe) && pe.Code == "23505":
+	case errors.Is(err, errSmartoTaken), errors.As(err, &pe) && pe.Code == "23505":
 		return c.say(ctx, s, c.t("wa.saved.taken", "name", sv.Name))
 	case refusedWords(err) != "":
 		return c.say(ctx, s, c.t("wa.saved.not_saved", "reason", refusedWords(err)))
@@ -310,10 +326,16 @@ func (s *Server) waSaveReply(ctx context.Context, c *chat, cmd string) error {
 		return err
 	}
 	said := c.t("wa.saved.saved", "name", sv.Name)
+	if sv.Smarto {
+		said = c.t("wa.smarto.made", "name", sv.Name, "cmd", smartoWord(c))
+	}
 	if problem.Words != "" {
 		said += "\n" + problem.Words
 	}
-	return c.say(ctx, s, said)
+	if err := c.say(ctx, s, said); err != nil || !sv.Smarto || !c.cards() {
+		return err
+	}
+	return s.keepSmarto(ctx, c, smartoCard{View: "one", ID: &made.ID, Owner: made.Owner, Name: made.Name, Title: made.Title})
 }
 
 // refusedWords are a refusal's words to say back (a field that does not

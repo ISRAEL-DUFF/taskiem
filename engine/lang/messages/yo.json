@@ -13667,6 +13667,103 @@
     "wa.shop.on_way_sent": {
       "text": "Ìbéèrè {ref} wà lójú ọ̀nà, lọ́wọ́ rẹ. Fèsì *order {ref} delivered* nígbà tí wọ́n bá gbà á.",
       "reviewed": false
+    },
+    "button.make_smarto": {
+      "text": "Ẹ ṣe é",
+      "reviewed": false
+    },
+    "menu.topic.smarto": {
+      "text": "Smarto",
+      "reviewed": false,
+      "same": true
+    },
+    "menu.smarto.list": {
+      "text": "Àwọn Smarto yín",
+      "reviewed": false
+    },
+    "menu.smarto.list.line": {
+      "text": "Gbogbo ẹni tí ẹ fi sábẹ́ orúkọ kan",
+      "reviewed": false
+    },
+    "menu.smarto.new": {
+      "text": "Smarto tuntun",
+      "reviewed": false
+    },
+    "menu.smarto.new.line": {
+      "text": "Orúkọ kan fún gbogbo ohun tí ẹ mọ̀ nípa ẹnìkan",
+      "reviewed": false
+    },
+    "menu.smarto.open": {
+      "text": "Ṣí Smarto kan",
+      "reviewed": false
+    },
+    "menu.smarto.open.line": {
+      "text": "Ohun tó wà nínú rẹ̀, láti lò tàbí yí padà",
+      "reviewed": false
+    },
+    "menu.smarto.open.ask.name": {
+      "text": "Smarto wo? Orúkọ rẹ̀, bíi ade.",
+      "reviewed": false
+    },
+    "wa.smarto.help": {
+      "text": "Pẹ̀lú {cmd} ẹ lè:\n• {cmd}: rí gbogbo wọn\n• {cmd} ade: ṣí ọ̀kan\n• {cmd} new tunde: 08031234567: ṣe ọ̀kan\n• {cmd} add ade: Opay 9128940507: fi kún ọ̀kan\n• {cmd} edit ade: yí i padà\n• {cmd} delete ade: yọ ọ́ kúrò",
+      "reviewed": false
+    },
+    "wa.smarto.none_yet": {
+      "text": "Ẹ kò tíì ní Smarto kankan. Smarto jẹ́ orúkọ kan fún gbogbo ohun nípa ẹnìkan: àkáǹtì, fóònù, ímeèlì àti àdírẹ́sì rẹ̀.\nẸ ṣe ọ̀kan báyìí: {cmd} new tunde: 08031234567",
+      "reviewed": false
+    },
+    "wa.smarto.list": {
+      "text": "Àwọn Smarto yín ({count}):\n{lines}\n\nẸ ṣí ọ̀kan: {cmd} {name}\nẸ ṣe ọ̀kan: {cmd} new tunde: 08031234567",
+      "reviewed": false
+    },
+    "wa.smarto.more": {
+      "text": "àti {count} sí i, lójú ewé Ìpamọ́",
+      "reviewed": false
+    },
+    "wa.smarto.one_tip": {
+      "text": "Ẹ san owó: send 5k to @{name}\nẸ fi kún un: {cmd} add {name}\nẸ yí i padà: {cmd} edit {name}",
+      "reviewed": false
+    },
+    "wa.smarto.one_thing": {
+      "text": "Ohun ìpamọ́ kan ṣoṣo ni @{name}. Ẹ fi nǹkan kún un, yóò sì di Smarto: {cmd} add {name}: 08031234567",
+      "reviewed": false
+    },
+    "wa.smarto.add_how": {
+      "text": "Kí ni kí n fi kún @{name}? Àkáǹtì, fóònù, ímeèlì tàbí àdírẹ́sì, bíi: {cmd} add {name}: Opay 9128940507",
+      "reviewed": false
+    },
+    "wa.smarto.edit_how": {
+      "text": "Láti yí @{name} padà, ẹ sọ pé:\n• make @{part} main: èyí àkọ́kọ́ nínú irú rẹ̀\n• label @{part} as {label}: orúkọ tí à ń pè é\n• remove @{part} from @{name}\n• {cmd} add {name}: 08031234567\n• {cmd} delete {name}",
+      "reviewed": false
+    },
+    "wa.smarto.new_how": {
+      "text": "Ẹ sọ ohun kan tí ẹ mọ̀ nípa wọn fún mi, màá sì ṣe Smarto náà: {cmd} new {name}: 08031234567\nÀkáǹtì, ímeèlì tàbí àdírẹ́sì náà dára.",
+      "reviewed": false
+    },
+    "wa.smarto.not_found": {
+      "text": "Kò sí Smarto tó ń jẹ́ {name}.",
+      "reviewed": false
+    },
+    "wa.smarto.already": {
+      "text": "Ẹ ti ní Smarto @{name}. Ẹ fi kún un.",
+      "reviewed": false
+    },
+    "wa.smarto.made": {
+      "text": "A ti ṣe Smarto @{name}. Ẹ fi púpọ̀ sí i kún un nígbàkúùgbà: {cmd} add {name}",
+      "reviewed": false
+    },
+    "wa.smarto.delete_ask": {
+      "text": "Ṣé kí n yọ Smarto @{name} kúrò nínú {where}? Ohun tó wà nínú rẹ̀ yóò wà ní ìpamọ́ síbẹ̀: {parts}.",
+      "reviewed": false
+    },
+    "wa.smarto.delete_reminder": {
+      "text": "Ṣé kí n yọ Smarto @{name} kúrò? Yes tàbí No.",
+      "reviewed": false
+    },
+    "wa.smarto.deleted": {
+      "text": "A ti yọ Smarto @{name} kúrò. Èyí ṣì wà ní ìpamọ́: {parts}.",
+      "reviewed": false
     }
   }
 }

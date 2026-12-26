@@ -23,7 +23,8 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'groups.dart' show askSure, pickAction, pickOneOf;
 import 'my_chat.dart' show sayFailure;
-import 'saved_accounts.dart' show SavedApi, savedKinds;
+import 'saved_accounts.dart' show SavedAccountSheet, SavedApi, SavedThingSheet, savedKinds;
+import 'smarto_sheets.dart' show addToSmarto;
 
 /// What one is called in the product (§15.1).
 const smartoOne = 'Smarto';
@@ -243,6 +244,10 @@ class SmartoSheet extends StatefulWidget {
 
 class _SmartoSheetState extends State<SmartoSheet> {
   late SavedObject _x = widget.smarto;
+  late List<SavedObject> _others = widget.others;
+
+  /// The kinds the Saved page's sheets change.
+  static const _changes = {'bank_account', 'person', 'place', 'text', 'provider_account'};
   bool _changed = false;
   bool _busy = false;
 
@@ -267,7 +272,7 @@ class _SmartoSheetState extends State<SmartoSheet> {
       if (saved != null) setState(() => _x = saved);
       final back = r.nameBack;
       if (back != null) {
-        final part = _parts.where((p) => p.id == back.part).firstOrNull ?? widget.others.where((o) => o.id == back.part).map(_asPart).firstOrNull;
+        final part = _parts.where((p) => p.id == back.part).firstOrNull ?? _others.where((o) => o.id == back.part).map(_asPart).firstOrNull;
         final given = await offerNameBack(context, widget.api, smart: _x.id, part: back.part ?? '', name: back.name ?? _x.name, partName: part?.name ?? 'it');
         if (given && mounted) return _close();
         return;
@@ -284,6 +289,44 @@ class _SmartoSheetState extends State<SmartoSheet> {
 
   SavedPartIn _in(SavedPart p, {String? label, bool? main}) => SavedPartIn(id: p.id, label: label ?? p.label, main: main ?? p.main);
 
+  /// The Smarto and the owner's saved things as they are now.
+  Future<void> _reload() async {
+    final got = await widget.api.list();
+    if (!mounted) return;
+    final x = got.saved.where((x) => x.id == _x.id).firstOrNull;
+    setState(() {
+      if (x != null) _x = x;
+      _others = [for (final o in got.saved) if (o.id != _x.id) o];
+    });
+  }
+
+  /// A part's own details (a new number, another bank), on the sheet the
+  /// Saved page changes it with.
+  Future<void> _change(SavedPart p) async {
+    try {
+      final got = await widget.api.list();
+      final x = got.saved.where((x) => x.id == p.id).firstOrNull;
+      if (!mounted || x == null) return;
+      final r = await showTkSheet<Object>(
+        context,
+        (_) => x.kind == 'bank_account' ? SavedAccountSheet(api: widget.api, thing: x, checks: got.canCheck) : SavedThingSheet(api: widget.api, kind: x.kind, thing: x),
+      );
+      if (r == null || r == false || !mounted) return;
+      _changed = true;
+      await _reload();
+      if (mounted) showTkToast(context, '${p.label} changed');
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
+    }
+  }
+
+  Future<void> _addNew() async {
+    final added = await addToSmarto(context, widget.api.auth, owner: widget.api.mine ? 'mine' : 'business', id: _x.id, name: _x.name, title: _x.title, smart: false);
+    if (!added || !mounted) return;
+    _changed = true;
+    await _reload().catchError((Object _) {});
+  }
+
   Future<void> _part(SavedPart p) async {
     final pick = await pickAction(
       context,
@@ -291,7 +334,8 @@ class _SmartoSheetState extends State<SmartoSheet> {
       note: '${p.title} · ${_line(p.name, p.hint)}',
       actions: [
         if (!p.main) ('main', 'Make main', 'b-check', false),
-        ('label', 'Rename label', 'b-note', false),
+        if (_changes.contains(p.kind)) ('change', 'Change the details', 'b-note', false),
+        ('label', 'Rename label', 'b-tag', false),
         ('remove', 'Remove from @${_x.name}', 'b-x', true),
       ],
     );
@@ -299,6 +343,8 @@ class _SmartoSheetState extends State<SmartoSheet> {
     switch (pick) {
       case 'main':
         await _set([for (final q in _parts) _in(q, main: q.id == p.id || (q.main && q.kind != p.kind))], '${p.label} is the main one now');
+      case 'change':
+        await _change(p);
       case 'label':
         final label = await showTkSheet<String>(context, (_) => _LabelSheet(part: p, smart: _x.name));
         if (label == null || label == p.label || !mounted) return;
@@ -310,7 +356,7 @@ class _SmartoSheetState extends State<SmartoSheet> {
 
   Future<void> _add() async {
     final held = {for (final p in _parts) p.id};
-    final can = [for (final o in widget.others) if (o.kind != 'smart' && !held.contains(o.id)) o];
+    final can = [for (final o in _others) if (o.kind != 'smart' && !held.contains(o.id)) o];
     if (can.isEmpty) {
       showTkToast(context, 'Everything you saved is in it already');
       return;
@@ -390,7 +436,8 @@ class _SmartoSheetState extends State<SmartoSheet> {
               TkSection(
                 inset: 56,
                 children: [
-                  TkListRow(title: 'Add a part', icon: 'b-plus', square: look.teal, onTap: _busy ? null : _add),
+                  TkListRow(title: 'Add something new', sub: 'An account, phone, email or address', icon: 'b-plus', square: look.teal, onTap: _busy ? null : _addNew),
+                  TkListRow(title: 'Add a part', sub: 'From what you saved already', icon: 'b-bookmark', square: look.teal, onTap: _busy ? null : _add),
                   TkListRow(title: 'Ungroup', sub: 'Its parts stay saved', icon: 'b-x', square: look.red, danger: true, onTap: _busy ? null : _ungroup),
                 ],
               ),

@@ -211,6 +211,25 @@ const tkFaces = <List<Color>>[
 
 List<Color> tkFaceFor(String name) => tkFaces[name.codeUnits.fold<int>(0, (a, c) => (a * 31 + c) & 0x7fffffff) % tkFaces.length];
 
+/// The ground and ink of a Smarto's tiles (kit/tiles.dart, the founder's
+/// drawing, December 2026): what is known of someone, a colour a kind, the
+/// calm look's one exception beside the faces.
+const tkTilesLight = <TkTileTone, (Color, Color)>{
+  TkTileTone.account: (Color(0xFFF3E9DA), Color(0xFF453722)),
+  TkTileTone.phone: (Color(0xFFD3F2E0), Color(0xFF0E4A33)),
+  TkTileTone.email: (Color(0xFFDBE8FF), Color(0xFF1B3A72)),
+  TkTileTone.address: (Color(0xFFFFE6BC), Color(0xFF6A3F06)),
+};
+const tkTilesDark = <TkTileTone, (Color, Color)>{
+  TkTileTone.account: (Color(0xFF3B3225), Color(0xFFEBD8B8)),
+  TkTileTone.phone: (Color(0xFF123D2C), Color(0xFFA5E8C6)),
+  TkTileTone.email: (Color(0xFF1C3050), Color(0xFFB3CEFA)),
+  TkTileTone.address: (Color(0xFF47320F), Color(0xFFFFD48A)),
+};
+
+/// What a tile holds, by which it is coloured.
+enum TkTileTone { account, phone, email, address }
+
 /// A face with no photo, as WhatsApp's (founder, 2 December 2026): a pale
 /// ground and a deep ink of one colour, the first three WhatsApp's own
 /// (teal, peach, tan), then blue, violet, green. In the dark a deep ground

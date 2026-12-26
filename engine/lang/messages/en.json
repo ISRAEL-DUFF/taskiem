@@ -15568,6 +15568,126 @@
       "text": "Order {ref} is on the way, with you. Reply *order {ref} delivered* once they have it.",
       "reviewed": true,
       "context": "order <ref> on the way, done"
+    },
+    "button.make_smarto": {
+      "text": "Make it",
+      "reviewed": true,
+      "context": "Button: make a Smarto by the name just said"
+    },
+    "menu.topic.smarto": {
+      "text": "Smarto",
+      "reviewed": true,
+      "context": "A topic of the menus: Smartos, one name for everything about someone (a product name, not translated)"
+    },
+    "menu.smarto.list": {
+      "text": "Your Smartos",
+      "reviewed": true,
+      "context": "Menu row: all of the person's Smartos"
+    },
+    "menu.smarto.list.line": {
+      "text": "Everyone you keep under one name",
+      "reviewed": true,
+      "context": "Menu row line"
+    },
+    "menu.smarto.new": {
+      "text": "New Smarto",
+      "reviewed": true,
+      "context": "Menu row: make a Smarto"
+    },
+    "menu.smarto.new.line": {
+      "text": "One name for all you know of someone",
+      "reviewed": true,
+      "context": "Menu row line"
+    },
+    "menu.smarto.open": {
+      "text": "Open a Smarto",
+      "reviewed": true,
+      "context": "Menu row: see one Smarto"
+    },
+    "menu.smarto.open.line": {
+      "text": "What it holds, to use or change",
+      "reviewed": true,
+      "context": "Menu row line"
+    },
+    "menu.smarto.open.ask.name": {
+      "text": "Which Smarto? Its name, like ade.",
+      "reviewed": true,
+      "context": "Asked for the Smarto to open"
+    },
+    "wa.smarto.help": {
+      "text": "With {cmd} you can:\n• {cmd}: see all of them\n• {cmd} ade: open one\n• {cmd} new tunde: 08031234567: make one\n• {cmd} add ade: Opay 9128940507: add to one\n• {cmd} edit ade: change it\n• {cmd} delete ade: remove it",
+      "reviewed": true,
+      "context": "What {cmd} (/smarto, or smarto on Slack) does. new, add, edit and delete are typed as they are"
+    },
+    "wa.smarto.none_yet": {
+      "text": "You have no Smarto yet. A Smarto is one name for everything about someone: their accounts, phones, email and address.\nMake one like this: {cmd} new tunde: 08031234567",
+      "reviewed": true,
+      "context": "No Smartos yet, on a chat app. {cmd}: /smarto, or smarto on Slack"
+    },
+    "wa.smarto.list": {
+      "text": "Your Smartos ({count}):\n{lines}\n\nOpen one: {cmd} {name}\nMake one: {cmd} new tunde: 08031234567",
+      "reviewed": true,
+      "context": "All of the person's Smartos on a chat app; {name} one of them"
+    },
+    "wa.smarto.more": {
+      "text": "and {count} more, on the Saved page",
+      "reviewed": true,
+      "context": "After the first twenty Smartos"
+    },
+    "wa.smarto.one_tip": {
+      "text": "Pay: send 5k to @{name}\nAdd to it: {cmd} add {name}\nChange it: {cmd} edit {name}",
+      "reviewed": true,
+      "context": "After a Smarto shown on a chat app: what to type next. The commands are typed as they are"
+    },
+    "wa.smarto.one_thing": {
+      "text": "@{name} is one saved thing. Add something to it and it becomes a Smarto: {cmd} add {name}: 08031234567",
+      "reviewed": true,
+      "context": "The name is a saved thing, not a Smarto"
+    },
+    "wa.smarto.add_how": {
+      "text": "What should I add to @{name}? An account, a phone, an email or an address, like: {cmd} add {name}: Opay 9128940507",
+      "reviewed": true,
+      "context": "How to add to a Smarto on a chat app"
+    },
+    "wa.smarto.edit_how": {
+      "text": "To change @{name}, say:\n• make @{part} main: used first of its kind\n• label @{part} as {label}: what it is called\n• remove @{part} from @{name}\n• {cmd} add {name}: 08031234567\n• {cmd} delete {name}",
+      "reviewed": true,
+      "context": "How to change a Smarto on a chat app. The commands are typed as they are"
+    },
+    "wa.smarto.new_how": {
+      "text": "Tell me one thing you know about them, and I make the Smarto: {cmd} new {name}: 08031234567\nAn account, an email or an address works too.",
+      "reviewed": true,
+      "context": "How to make a Smarto on a chat app"
+    },
+    "wa.smarto.not_found": {
+      "text": "There is no Smarto called {name}.",
+      "reviewed": true,
+      "context": "With a button to make it"
+    },
+    "wa.smarto.already": {
+      "text": "You already have the Smarto @{name}. Add to it.",
+      "reviewed": true,
+      "context": "New Smarto, its name an existing one's; the Smarto follows"
+    },
+    "wa.smarto.made": {
+      "text": "Made the Smarto @{name}. Add more any time: {cmd} add {name}",
+      "reviewed": true,
+      "context": "A Smarto made of one thing"
+    },
+    "wa.smarto.delete_ask": {
+      "text": "Remove the Smarto @{name} from {where}? What it holds stays saved: {parts}.",
+      "reviewed": true,
+      "context": "Asked before a Smarto is removed; Yes or No. {where} as wa.saved.where_mine"
+    },
+    "wa.smarto.delete_reminder": {
+      "text": "Remove the Smarto @{name}? Yes or No.",
+      "reviewed": true,
+      "context": "Another word sent while a Yes or No is waited for"
+    },
+    "wa.smarto.deleted": {
+      "text": "The Smarto @{name} is removed. Still saved: {parts}.",
+      "reviewed": true,
+      "context": "A Smarto removed; its parts named"
     }
   }
 }

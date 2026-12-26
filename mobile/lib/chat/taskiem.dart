@@ -76,6 +76,8 @@ import 'payslip.dart' show PayslipChatCard, payslipCardOf;
 import 'pages_page.dart' show PagesPage, openPage;
 import 'recipes.dart' show openRecipes;
 import 'saved_accounts.dart' show SavedAccountsPage;
+import 'smarto_card.dart';
+import 'smarto_sheets.dart';
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
 import 'price_lists_page.dart' show PriceListsPage;
 import 'purchases_page.dart' show SuppliersPage, openPurchase;
@@ -474,6 +476,8 @@ class TaskiemData extends ChangeNotifier {
         body: TaskiemSayRequest(text: words.isEmpty ? null : words, reply: reply),
       );
       messages = mergeTaskiem((messages ?? const []).where((x) => x != mine).toList(), out.messages);
+      final opens = out.messages.where((m) => m.kind == 'smarto' && !m.inbound).map((m) => SmartoCardData.parse(m.text)).where((c) => c?.open != null).firstOrNull;
+      if (opens != null) onSmartoOpens?.call(opens);
     } on ApiError catch (e) {
       error = e.message;
       _unsent(mine, reply);
@@ -492,6 +496,20 @@ class TaskiemData extends ChangeNotifier {
     messages = messages?.where((x) => x != mine).toList();
     // Given back only while the screen is there to take it.
     if (reply == null && !_giveBack.isClosed) _giveBack.add(mine.m.text);
+  }
+
+  /// "/smarto new", "edit" and "add": the card says which sheet opens.
+  void Function(SmartoCardData)? onSmartoOpens;
+
+  /// The newest messages read again, for the cards whose words are filled
+  /// in as they are read (a Smarto changed from its sheet).
+  Future<void> refresh() async {
+    try {
+      final out = await api.taskiemHistory();
+      if (out.messages.isNotEmpty) _merge(out.messages);
+    } on Object {
+      // The cards keep what they showed.
+    }
   }
 
   /// On You: Start something opens (the chat's `you:start` button).
@@ -630,10 +648,33 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
         if (mounted) setState(() {});
       },
     ),
+    // "/smarto": a row picked is said; New Smarto opens its sheet at once.
+    onSmarto: (words) => words == '/smarto new' ? unawaited(_newSmarto()) : unawaited(widget.data.say(text: words)),
     onSaveNamed: (name) => unawaited(saveNamed(context, widget.data.chats.auth, name, business: true)),
     onAttachSaved: (s) => unawaited(attachSavedFile(context, widget.data.chats.auth, s, (f) => _composer.currentState?.choose(f))),
   );
   final _composer = GlobalKey<ComposerState>();
+
+  /// New Smarto, and the one made shown.
+  Future<void> _newSmarto([String title = '']) async {
+    final made = await newSmarto(context, widget.data.chats.auth, title: title);
+    if (made != null && mounted) unawaited(widget.data.say(text: '/smarto $made'));
+  }
+
+  /// "/smarto new", "/smarto edit ade" and "/smarto add ade" answered: the
+  /// sheet each opens, over its card.
+  Future<void> _openSmarto(SmartoCardData c) async {
+    final auth = widget.data.chats.auth;
+    if (!mounted) return;
+    switch (c.open) {
+      case 'new':
+        return _newSmarto(c.title.isEmpty ? c.name : c.title);
+      case 'edit' when c.id != null && !c.gone && c.toChange:
+        if (await editSmarto(context, auth, owner: c.owner, id: c.id!)) unawaited(widget.data.refresh());
+      case 'add' when c.id != null && !c.gone:
+        if (await addToSmarto(context, auth, owner: c.owner, id: c.id!, name: c.name, title: c.title, smart: c.view == 'one')) unawaited(widget.data.refresh());
+    }
+  }
 
   /// Attach's own here, after Photo and Camera (the founder's demo, 10
   /// December 2026): Saved (an "@" in the box, on the saved things), Send
@@ -902,6 +943,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     // "/" and a word as the whole message: the panel, filtered by it.
     _text.addListener(() => _tools.typed(_tags.tagging ? '' : _text.text));
     if (widget.data.messages == null) widget.data.open();
+    widget.data.onSmartoOpens = (c) => unawaited(_openSmarto(c));
     // The business's own tools, read now: the tools button shows for them
     // even with the built-in tools off.
     // The rest once it has slid in: the slide has the phone to itself.
@@ -936,6 +978,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   void dispose() {
     owingChanged.removeListener(_owing);
     _todayLive?.cancel();
+    widget.data.onSmartoOpens = null;
     _today.dispose();
     _sel.dispose();
     _tools.dispose();
@@ -1064,8 +1107,10 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                     onSend: (words, file) {
                       // Tags name things for Taskiem in the words alone.
                       _tags.take(words);
-                      final made = file == null ? madeByCommand(_tools.made, words) : null;
-                      final page = file == null && made == null ? _tools.pageCalled(words) : null;
+                      // "/smarto …" is Taskiem's own, whatever a tool is called.
+                      final smarto = RegExp(r'^\s*/smartos?(\s|$)', caseSensitive: false).hasMatch(words);
+                      final made = file == null && !smarto ? madeByCommand(_tools.made, words) : null;
+                      final page = file == null && made == null && !smarto ? _tools.pageCalled(words) : null;
                       if (file != null) {
                         d.sendFile(file, words);
                       } else if (page != null) {
@@ -1268,7 +1313,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
         of: (id: _idOf, at: (x) => x.m.createdAt, mine: (x) => x.m.inbound),
         arrival: (x) => x.m.kind == 'diary'
             ? TkArrival.diary
-            : x.m.kind == 'chart' || x.m.kind == 'low_stock' || x.m.kind == 'money_in' || x.m.kind == 'debtors' || x.m.kind == 'debt_paid' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
+            : x.m.kind == 'chart' || x.m.kind == 'low_stock' || x.m.kind == 'money_in' || x.m.kind == 'debtors' || x.m.kind == 'debt_paid' || x.m.kind == 'smarto' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
             ? TkArrival.card
             : TkArrival.bubble,
         now: d.chats.now(),
@@ -1533,6 +1578,23 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
           if (m.kind == 'debtors') {
             final card = DebtorsCardData.parse(m.text);
             if (card != null) return DebtorsChatCard(key: ValueKey('debtors-${x.id}'), auth: d.chats.auth, id: x.id, card: card, now: d.chats.now);
+          }
+          // "/smarto": all of them, one, or New Smarto (smarto_card.dart).
+          if (m.kind == 'smarto') {
+            final card = SmartoCardData.parse(m.text);
+            if (card != null) {
+              return SmartoChatCard(
+                key: ValueKey('smarto-${x.id}'),
+                auth: d.chats.auth,
+                card: card,
+                onSay: (words) => unawaited(d.say(text: words)),
+                onStart: (before, after, name) {
+                  _tags.start(before, after, name);
+                  _composer.currentState?.focusBox();
+                },
+                onChanged: () => unawaited(d.refresh()),
+              );
+            }
           }
           if (m.kind == 'debt_paid') {
             final card = DebtPaidData.parse(m.text);
