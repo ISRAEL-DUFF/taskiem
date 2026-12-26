@@ -21,7 +21,9 @@ import 'approve.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
-import 'cards.dart' show CardPill;
+import '../kit/forms.dart' show errorWords;
+import 'cards.dart' show CardButton, CardPill;
+import 'pickup_address.dart' show askPickupAddress;
 import 'chats.dart' show ChatsData;
 import 'stock_card.dart' show LowStockCard;
 import 'give_task.dart';
@@ -47,6 +49,7 @@ const alertLook = <String, ({String icon, CardTone tone})>{
   'order_draft': (icon: 'chat', tone: CardTone.lime),
   'page': (icon: 'tables', tone: CardTone.warn),
   'left': (icon: 'orders', tone: CardTone.warn),
+  'pickup_address': (icon: 'store', tone: CardTone.plain),
   // A leak card in the Taskiem chat (leak_card.dart): red, as drawn.
   'leak': (icon: 'warn', tone: CardTone.danger),
   // Money that came in, as its card in the conversation (money_in_card.dart).
@@ -610,6 +613,8 @@ class _AlertCardsState extends State<AlertCards> {
                           if (decided == true) _done(a);
                         },
                       )
+                    : a.kind == 'pickup_address'
+                    ? _PickupAddressCard(a: a, auth: widget.auth, onDone: () => _done(a))
                     : _AlertCard(
                         a: a,
                         auth: widget.auth,
@@ -726,6 +731,93 @@ String staffTile(int inNow, int late) => ['$inNow in', if (late > 0) '$late late
 String tasksTile(int today, int late) {
   final w = [if (today > 0) '$today due today', if (late > 0) '$late late'].join(' · ');
   return w.isEmpty ? 'None due' : w;
+}
+
+/// Where do customers collect? (docs/spec/busy-day.md, phase 7): asked
+/// once of a business that offers pickup with no address its customers can
+/// read; closed, it does not come back.
+class _PickupAddressCard extends StatefulWidget {
+  const _PickupAddressCard({required this.a, required this.auth, required this.onDone});
+  final ChatAlert a;
+  final Auth auth;
+  final VoidCallback onDone;
+
+  @override
+  State<_PickupAddressCard> createState() => _PickupAddressCardState();
+}
+
+class _PickupAddressCardState extends State<_PickupAddressCard> {
+  bool _busy = false;
+
+  Future<void> _close() async {
+    setState(() => _busy = true);
+    try {
+      await widget.auth.transport.send('POST', '/v1/chat-alerts/later', body: {'key': widget.a.key});
+      widget.onDone();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _add() async {
+    final said = await askPickupAddress(context, widget.auth);
+    if (said == null || !mounted) return;
+    showTkToast(context, said);
+    widget.onDone();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final a = widget.a;
+    final close = _busy ? null : () => unawaited(_close());
+    return Semantics(
+      container: true,
+      label: a.title,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 8, 8, 14),
+        decoration: _cardLook(t, TkTheme.of(context).mode == TkMode.dark),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text('Pickup', style: tkText(size: 13, weight: 600, color: t.muted))),
+                TapArea(
+                  child: Semantics(
+                    button: true,
+                    enabled: close != null,
+                    label: 'Close: ${a.title}',
+                    onTap: close,
+                    excludeSemantics: true,
+                    child: TkPress(
+                      onTap: close,
+                      child: SizedBox(width: 40, height: 40, child: Center(child: TkIcon('close', size: 16, color: t.muted))),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(a.title, style: tkText(size: 17, weight: 600, lineHeight: 1.3, color: t.text)),
+                  const SizedBox(height: 2),
+                  Text(a.line, style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)),
+                  const SizedBox(height: 12),
+                  CardButton(label: 'Add the address', primary: true, busy: _busy, lines: 2, onTap: () => unawaited(_add())),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// ChatAlerts.tsx AlertCard: what it is, and its next step with Later.

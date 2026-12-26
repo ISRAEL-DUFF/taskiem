@@ -36,6 +36,7 @@ import { passkeysSupported, stepUpAssert } from "../passkeys";
 import { ErrorBox, useAction } from "../ui";
 import { OrderSheet } from "./ChatBuyer";
 import { LowStockCard } from "./ChatStockCard";
+import { PickupAddressSheet } from "./PickupAddress";
 import { VoiceTextarea } from "../voiceType";
 import { toast } from "../toast";
 import { MayBeFor, type MatchAnswer } from "./ChatMoneyInCard";
@@ -128,7 +129,7 @@ export function useChatAlerts(on: boolean) {
 
 type Open = (k: ToolKey, from?: DOMRect, start?: { rowId?: string }) => void;
 type SheetFor =
-  | { kind: "order" | "rider" | "match"; a: ChatAlert; from?: DOMRect }
+  | { kind: "order" | "rider" | "match" | "address"; a: ChatAlert; from?: DOMRect }
   | {
       kind: "approve";
       a: ChatAlert;
@@ -231,6 +232,9 @@ export function AlertCards({
           onDone={() => done(sheet.a)}
         />
       )}
+      {sheet.kind === "address" && (
+        <PickupAddressSheet from={sheet.from} onClose={close} onDone={() => done(sheet.a)} />
+      )}
       {sheet.kind === "match" && (
         <MatchSheet
           a={sheet.a}
@@ -293,6 +297,12 @@ export function AlertCards({
                       setSheet({ kind: "approve", a, decision, from })
                     }
                   />
+                ) : a.kind === "pickup_address" ? (
+                  <PickupAddressCard
+                    a={a}
+                    onDone={() => done(a)}
+                    onAdd={(from) => setSheet({ kind: "address", a, from })}
+                  />
                 ) : (
                   <AlertCard
                     a={a}
@@ -310,6 +320,40 @@ export function AlertCards({
       )}
       {sheets && createPortal(sheets, document.body)}
     </>
+  );
+}
+
+/** Where do customers collect? (busy-day.md, phase 7): asked once of a
+ * business that offers pickup with no address its customers can read;
+ * closed, it does not come back. */
+function PickupAddressCard({ a, onDone, onAdd }: { a: ChatAlert; onDone: () => void; onAdd: (from: DOMRect) => void }) {
+  const act = useAction();
+  const card = useRef<HTMLElement>(null);
+  return (
+    <article ref={card} className="tk-alert" aria-label={a.title} data-testid="chat-alert" data-kind={a.kind}>
+      <span className="tk-leak-head">
+        <span className="tk-kicker">Pickup</span>
+        <button
+          type="button"
+          className="tk-alert-close"
+          disabled={act.busy}
+          aria-label={`Close: ${a.title}`}
+          onClick={() => void act.run(() => post("/v1/chat-alerts/later", { key: a.key }), false).then((ok) => ok && onDone())}
+        >
+          <Icon name="close" />
+        </button>
+      </span>
+      <span className="tk-alert-words">
+        <span className="tk-alert-title">{a.title}</span>
+        <span className="tk-alert-line">{a.line}</span>
+      </span>
+      <span className="tk-alert-acts">
+        <button type="button" className="tk-alert-go" disabled={act.busy} onClick={() => onAdd(card.current?.getBoundingClientRect() ?? new DOMRect())}>
+          Add the address
+        </button>
+      </span>
+      <ErrorBox error={act.error} />
+    </article>
   );
 }
 

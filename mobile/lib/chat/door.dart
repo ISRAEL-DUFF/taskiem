@@ -26,8 +26,9 @@ import 'link_preview.dart' show LinkPreviewCard, LinkedText;
 import 'rating.dart' show RateCard;
 import 'receipts.dart' show CreditCardView, ReceiptCardView;
 import 'claims.dart' show ClaimButtons, claimLine, claimPill;
-import 'cards.dart' show CardActionRows, CardButton, CardPill, CardProgress, CardViewRow, cardDecoration, onChatCard;
+import 'cards.dart' show CardActionRows, CardButton, CardLineRow, CardPill, CardProgress, CardViewRow, cardDecoration, onChatCard;
 import 'chats.dart' show ChatAvatar;
+import 'checkout_look.dart' show checkoutPlaceLine;
 import 'saved_card.dart' show SavedCardView;
 import 'thread.dart';
 import 'words.dart';
@@ -156,8 +157,12 @@ String? orderPaidWords(CustomerCard c) {
 /// act on it. As drawn: the kind small in capitals with its state as a
 /// pill, the amount large, a line of what it is, then its button.
 class DoorCard extends StatelessWidget {
-  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice, this.onDeclare, this.onRate, this.rated, this.onCallRider});
+  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice, this.onDeclare, this.onRate, this.rated, this.onCallRider, this.onDirections});
   final CustomerCard card;
+
+  /// The way to where a pickup is collected (the person's side,
+  /// OrderLiveView.onDirections).
+  final ValueChanged<String>? onDirections;
 
   /// An order's rider rung (the person's side, OrderLiveView.onCallRider).
   final ValueChanged<String>? onCallRider;
@@ -252,7 +257,7 @@ class DoorCard extends StatelessWidget {
             const SizedBox(height: 8),
             CardProgress(steps: deliverySteps, step: deliveryStep(d)),
           ],
-          if (o != null) OrderLiveView(order: o, reference: ref, rated: rated, onRate: onRate, onCallRider: onCallRider),
+          if (o != null) OrderLiveView(order: o, reference: ref, rated: rated, onRate: onRate, onCallRider: onCallRider, onDirections: onDirections),
           if (inv != null) CardInvoicedRow(invoice: inv, onTap: onInvoice),
           // An order's or a delivery's way to it is the app's card foot
           // (View order ›, under a hairline); any other a button.
@@ -298,14 +303,19 @@ class DoorCard extends StatelessWidget {
 /// then where it is in words, each item taken off with what goes back, how
 /// long the place's orders usually take, and on the person's side Rate
 /// your order once it is theirs to rate, or "You rated it" with the stars;
+/// where a pickup is collected, with Directions (the person's side);
 /// while a rider has it, Call beside "On the way with Bayo" (the person's
 /// side, `rider_phone`).
 class OrderLiveView extends StatelessWidget {
-  const OrderLiveView({super.key, required this.order, this.reference = '', this.rated, this.onRate, this.onCallRider});
+  const OrderLiveView({super.key, required this.order, this.reference = '', this.rated, this.onRate, this.onCallRider, this.onDirections});
   final OrderCardLive order;
   final String reference;
   final CustomerCardRated? rated;
   final VoidCallback? onRate;
+
+  /// Opens the way to an address in the phone's maps; null on the
+  /// business's side (no Directions).
+  final ValueChanged<String>? onDirections;
 
   /// Rings the rider's number; null on the business's side (no Call).
   final ValueChanged<String>? onCallRider;
@@ -318,8 +328,10 @@ class OrderLiveView extends StatelessWidget {
     final now = steps.indexWhere((s) => s.now == true);
     final phone = (o.riderPhone ?? '').trim();
     final call = onCallRider != null && phone.isNotEmpty && !phone.contains('•') ? onCallRider : null;
+    final from = o.pickupFrom;
     final notes = [
-      if ((o.line ?? '').isNotEmpty && call == null) o.line!,
+      // Ready for pickup: said by its state and by where it is collected.
+      if ((o.line ?? '').isNotEmpty && call == null && from == null) o.line!,
       for (final r in o.removed ?? const <OrderCardLiveRemovedItem>[]) removedWords(r),
       if ((o.usualMinutes ?? 0) > 0) 'Usually ready in about ${usualWords(o.usualMinutes!)}',
     ];
@@ -356,6 +368,15 @@ class OrderLiveView extends StatelessWidget {
             ],
           ),
         for (final w in notes) Text(w, style: note),
+        if (from != null)
+          CardLineRow(
+            icon: 'b-store',
+            title: 'Pick up from ${from.name}',
+            sub: checkoutPlaceLine((id: from.id, name: from.name, address: from.address ?? '', hours: from.hours?.toJson())),
+            action: onDirections == null ? '' : 'Directions',
+            semantics: 'Directions to ${from.name}',
+            onTap: onDirections == null ? null : () => onDirections!(from.address ?? ''),
+          ),
         if (given != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -503,10 +524,12 @@ class DoorBubble extends StatelessWidget {
     this.claim,
     this.onDeclare,
     this.onCallRider,
+    this.onDirections,
   });
 
   /// An order card's Call beside "On the way with Bayo" (the person's side
   /// only, where the card gives `rider_phone`): rings the number.
+  final ValueChanged<String>? onDirections;
   final ValueChanged<String>? onCallRider;
 
   /// A claim card's view (claims.dart), drawn by the side reading it.
@@ -612,7 +635,7 @@ class DoorBubble extends StatelessWidget {
                 else if (c.type == 'claim' && claim != null)
                   claim!
                 else
-                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, pay: pay, onInvoice: onInvoice, onDeclare: onDeclare, onRate: onRateOrder, rated: c.type == 'order' ? rated : null, onCallRider: onCallRider),
+                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, pay: pay, onInvoice: onInvoice, onDeclare: onDeclare, onRate: onRateOrder, rated: c.type == 'order' ? rated : null, onCallRider: onCallRider, onDirections: onDirections),
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: LinkedText(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
               ],

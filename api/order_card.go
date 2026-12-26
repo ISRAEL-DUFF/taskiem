@@ -54,6 +54,10 @@ type orderCardLive struct {
 	CanRate bool `json:"can_rate,omitempty"`
 	Rated   bool `json:"rated,omitempty"`
 	Stars   int  `json:"stars,omitempty"`
+	// PickupFrom is where a pickup is collected, until it is: its name,
+	// address and opening hours; none when the business has said no
+	// address.
+	PickupFrom *pickupPlace `json:"pickup_from,omitempty"`
 }
 
 // orderCardStep is one step of an order's way.
@@ -98,11 +102,10 @@ func (s *Server) liveOrderCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 		fulfilment          string
 		place               uuid.UUID
 		decided, completed  *time.Time
-		placeName           string
 		showWait            bool
 	}
 	rows, err := tx.Query(ctx, `SELECT o.id, o.reference, o.stage, o.status, o.kind, COALESCE(o.fulfilment, ''), o.place_id, o.decided_at, o.completed_at,
-		COALESCE(b.name, ''), COALESCE(b.show_wait, false)
+		COALESCE(b.show_wait, false)
 		FROM storefront_orders o LEFT JOIN business_places b ON b.tenant_id = o.tenant_id AND b.id = o.place_id
 		WHERE o.tenant_id = $1 AND o.reference = ANY ($2)`, tenant, refs)
 	if err != nil {
@@ -113,7 +116,7 @@ func (s *Server) liveOrderCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 	for rows.Next() {
 		var x row
 		var ref string
-		if err := rows.Scan(&x.id, &ref, &x.stage, &x.status, &x.kind, &x.fulfilment, &x.place, &x.decided, &x.completed, &x.placeName, &x.showWait); err != nil {
+		if err := rows.Scan(&x.id, &ref, &x.stage, &x.status, &x.kind, &x.fulfilment, &x.place, &x.decided, &x.completed, &x.showWait); err != nil {
 			rows.Close()
 			return err
 		}
@@ -133,6 +136,10 @@ func (s *Server) liveOrderCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 	}
 	var places int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM business_places WHERE tenant_id = $1 AND retired_at IS NULL`, tenant).Scan(&places); err != nil {
+		return err
+	}
+	shown, err := placesShownTx(ctx, tx, tenant)
+	if err != nil {
 		return err
 	}
 	// When each order first reached each stage.
@@ -244,7 +251,11 @@ func (s *Server) liveOrderCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 			}
 		}
 		live.Rider = rider
-		live.Line = orderWhereLine(x.stage, x.fulfilment, rider, x.placeName, places > 1)
+		at, _ := shownAt(shown, x.place)
+		live.Line = orderWhereLine(x.stage, x.fulfilment, rider, at.Name, places > 1)
+		if x.fulfilment == "pickup" && at.Address != "" && x.stage != orderqueue.Done && x.stage != orderqueue.Cancelled {
+			live.PickupFrom = &at.pickupPlace
+		}
 		if x.showWait && (x.stage == orderqueue.ToAccept || x.stage == orderqueue.Awaiting || x.stage == orderqueue.Working || x.stage == orderqueue.Working2) {
 			m, seen := usual[x.place]
 			if !seen {

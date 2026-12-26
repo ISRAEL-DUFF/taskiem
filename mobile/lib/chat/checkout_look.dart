@@ -107,6 +107,28 @@ class CheckoutPlaces extends StatelessWidget {
   );
 }
 
+/// "Pick up from" with one place: where it is, nothing to choose; with no
+/// address, that the business says it in the chat.
+class CheckoutPickupAt extends StatelessWidget {
+  const CheckoutPickupAt({super.key, required this.place, required this.business});
+  final CheckoutPlace place;
+  final String business;
+
+  @override
+  Widget build(BuildContext context) {
+    if (place.address.trim().isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: TkLook.of(context).soft, borderRadius: BorderRadius.circular(14)),
+        child: Text('$business will tell you here in the chat where to collect it.', style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).text)),
+      );
+    }
+    return TkPanel(
+      children: [TkListRow(title: place.name, titleLines: 2, sub: checkoutPlaceLine(place), subLines: 3, icon: 'b-store', chevron: false)],
+    );
+  }
+}
+
 /// Where it is delivered, as a soft card: the pin, the words (bold) and a
 /// line under them, and Change in green.
 class CheckoutAddressCard extends StatelessWidget {

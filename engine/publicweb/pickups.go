@@ -10,7 +10,8 @@ import (
 )
 
 // A busy day of orders, phase 7 (docs/spec/busy-day.md): a business with
-// two or more places customers collect from has its order form ask which.
+// two or more places customers collect from has its order form ask which;
+// with one, the form says where it is.
 
 // PickupPlace is one of a shop's pickup points.
 type PickupPlace struct {
@@ -19,7 +20,8 @@ type PickupPlace struct {
 	Address string
 }
 
-// PickupPlaces reads a published storefront's pickup points, main first.
+// PickupPlaces reads where a published storefront's orders are collected:
+// its pickup points, main first, or its main place (01830).
 type PickupPlaces func(ctx context.Context, storefront uuid.UUID) ([]PickupPlace, error)
 
 // DBPickupPlaces reads them with taskiem_public_pickup_places.
@@ -45,7 +47,7 @@ type pickupItem struct {
 }
 
 // withPickups gives an order form taking pickups its pickup points to
-// choose from, when there are two or more. A failed read leaves the
+// choose from, when there are two or more, or says where the one is. A failed read leaves the
 // choice out: the order goes to the main place.
 func (s *Server) withPickups(ctx context.Context, f *formData, site Site) {
 	if s.Pickups == nil || !f.Pickup || site.Kind != "storefront" || site.ID == uuid.Nil {
@@ -57,6 +59,9 @@ func (s *Server) withPickups(ctx context.Context, f *formData, site Site) {
 			s.Logger.Warn("public host: pickup places", "storefront", site.ID, "err", err)
 		}
 		return
+	}
+	if len(list) == 1 {
+		f.PickupAt = &pickupItem{Name: list[0].Name, Address: list[0].Address}
 	}
 	if len(list) < 2 {
 		return

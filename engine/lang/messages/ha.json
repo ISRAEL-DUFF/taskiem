@@ -449,6 +449,18 @@
       "text": "An karɓi odar ku {reference}. Ku biya {total} nan cikin kwana ɗaya: {url}",
       "reviewed": false
     },
+    "customer.order_ready_here": {
+      "text": "Odar ku {reference} ta shirya.",
+      "reviewed": false
+    },
+    "customer.order_ready_here_at": {
+      "text": "Odar ku {reference} ta shirya a {place}.",
+      "reviewed": false
+    },
+    "customer.order_collect_at": {
+      "text": "Ku karɓi odar ku {reference} a {place}.",
+      "reviewed": false
+    },
     "customer.order_ready": {
       "text": "{name}: odar ku {reference} ta shirya.",
       "reviewed": false
