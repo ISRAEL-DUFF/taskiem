@@ -263,6 +263,22 @@ class TkTokens {
   final Color toneSandBg;
   /// `--tone-sand-ink`
   final Color toneSandInk;
+  /// `--fact-account-bg`
+  final Color factAccountBg;
+  /// `--fact-account-ink`
+  final Color factAccountInk;
+  /// `--fact-phone-bg`
+  final Color factPhoneBg;
+  /// `--fact-phone-ink`
+  final Color factPhoneInk;
+  /// `--fact-email-bg`
+  final Color factEmailBg;
+  /// `--fact-email-ink`
+  final Color factEmailInk;
+  /// `--fact-address-bg`
+  final Color factAddressBg;
+  /// `--fact-address-ink`
+  final Color factAddressInk;
   /// `--veil`
   final Color veil;
 
@@ -394,6 +410,14 @@ class TkTokens {
     required this.toneBlueInk,
     required this.toneSandBg,
     required this.toneSandInk,
+    required this.factAccountBg,
+    required this.factAccountInk,
+    required this.factPhoneBg,
+    required this.factPhoneInk,
+    required this.factEmailBg,
+    required this.factEmailInk,
+    required this.factAddressBg,
+    required this.factAddressInk,
     required this.veil,
   });
 
@@ -526,6 +550,14 @@ class TkTokens {
     Color? toneBlueInk,
     Color? toneSandBg,
     Color? toneSandInk,
+    Color? factAccountBg,
+    Color? factAccountInk,
+    Color? factPhoneBg,
+    Color? factPhoneInk,
+    Color? factEmailBg,
+    Color? factEmailInk,
+    Color? factAddressBg,
+    Color? factAddressInk,
     Color? veil,
   }) =>
       TkTokens(
@@ -656,6 +688,14 @@ class TkTokens {
         toneBlueInk: toneBlueInk ?? this.toneBlueInk,
         toneSandBg: toneSandBg ?? this.toneSandBg,
         toneSandInk: toneSandInk ?? this.toneSandInk,
+        factAccountBg: factAccountBg ?? this.factAccountBg,
+        factAccountInk: factAccountInk ?? this.factAccountInk,
+        factPhoneBg: factPhoneBg ?? this.factPhoneBg,
+        factPhoneInk: factPhoneInk ?? this.factPhoneInk,
+        factEmailBg: factEmailBg ?? this.factEmailBg,
+        factEmailInk: factEmailInk ?? this.factEmailInk,
+        factAddressBg: factAddressBg ?? this.factAddressBg,
+        factAddressInk: factAddressInk ?? this.factAddressInk,
         veil: veil ?? this.veil,
       );
 }
@@ -788,6 +828,14 @@ const tkLight = TkTokens(
   toneBlueInk: Color(0xFF2F5BD3),
   toneSandBg: Color(0xFFF3EAD2),
   toneSandInk: Color(0xFF6F5420),
+  factAccountBg: Color(0xFFF3E9DA),
+  factAccountInk: Color(0xFF453722),
+  factPhoneBg: Color(0xFFD3F2E0),
+  factPhoneInk: Color(0xFF0E4A33),
+  factEmailBg: Color(0xFFDBE8FF),
+  factEmailInk: Color(0xFF1B3A72),
+  factAddressBg: Color(0xFFFFE6BC),
+  factAddressInk: Color(0xFF6A3F06),
   veil: Color(0x610E1A14),
 );
 
@@ -919,6 +967,14 @@ const tkDark = TkTokens(
   toneBlueInk: Color(0xFFA8C5FF),
   toneSandBg: Color(0xFF342F22),
   toneSandInk: Color(0xFFE6CF98),
+  factAccountBg: Color(0xFF3B3225),
+  factAccountInk: Color(0xFFEBD8B8),
+  factPhoneBg: Color(0xFF123D2C),
+  factPhoneInk: Color(0xFFA5E8C6),
+  factEmailBg: Color(0xFF1C3050),
+  factEmailInk: Color(0xFFB3CEFA),
+  factAddressBg: Color(0xFF47320F),
+  factAddressInk: Color(0xFFFFD48A),
   veil: Color(0x610E1A14),
 );
 

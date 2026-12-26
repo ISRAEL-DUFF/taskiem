@@ -13,6 +13,8 @@ import 'package:flutter_svg/flutter_svg.dart' show SvgPicture;
 
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/look.dart' show TkFace;
+import '../kit/mobile.dart' show tkInitials;
 import '../kit/motion.dart';
 import '../kit/slip.dart' show TkSlipDots;
 import '../theme/look.dart';
@@ -300,7 +302,8 @@ class _Pick extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final name = s.kind == 'save-new' ? 'Save "@${s.name}"…' : '$mark${s.tagName}';
+    // Smartos ("/smarto") by the name they are shown by, no mark before it.
+    final name = s.kind == 'save-new' ? 'Save "@${s.name}"…' : (s.kind.startsWith('smarto') ? s.name : '$mark${s.tagName}');
     final price = pricedLine(s.sub);
     final amount = s.amount ?? price?.price;
     final end = [?(s.amount != null ? null : price?.per), ?s.state, ?s.badge].where((x) => x.isNotEmpty).join(' · ');
@@ -388,6 +391,10 @@ class _Pick extends StatelessWidget {
       'order' || 'purchase' => icon('b-bag', l.goods),
       'taskiem' => ClipOval(child: SvgPicture.asset('assets/brand/mark.svg', width: 34, height: 34)),
       'service' => icon('b-clock', l.work),
+      // "/smarto" (saved-smart-objects.md §16).
+      'smarto' => TkFace(tkInitials(s.name), name: s.name, size: 34),
+      'smarto-list' => icon('b-group', l.yours),
+      'smarto-new' => TkIcon('plus', size: 21, stroke: 2, color: look.accent),
       'save-new' => TkIcon('plus', size: 21, stroke: 2, color: look.accent),
       'saved' when s.parts != null => icon('b-group', l.yours),
       'saved' => icon(savedIcon(s.savedKind ?? '', fileType: s.fileType), l.yours),

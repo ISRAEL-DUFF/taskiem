@@ -25,7 +25,7 @@ typedef TagSources = ({
 });
 
 class TagBox {
-  TagBox({required this.text, required this.sources, required this.grouped, required this.taskiem, required this.onChange, this.explore, this.onExplore, this.saved, this.onShareSaved, this.savedAsTags = false, this.onSaveNamed, this.onAttachSaved, this.searchRefs, this.priceList});
+  TagBox({required this.text, required this.sources, required this.grouped, required this.taskiem, required this.onChange, this.explore, this.onExplore, this.saved, this.onShareSaved, this.savedAsTags = false, this.onSaveNamed, this.onAttachSaved, this.searchRefs, this.priceList, this.onSmarto});
 
   final TextEditingController text;
   final TagSources Function() sources;
@@ -62,6 +62,10 @@ class TagBox {
   /// A saved file picked: attached to the message as itself (S1), what was
   /// typed for it taken out of the box.
   final void Function(TagSuggestion)? onAttachSaved;
+
+  /// "/smarto" offered (Taskiem's own chat, saved-smart-objects.md §16): a
+  /// row picked, its words to be said.
+  final ValueChanged<String>? onSmarto;
 
   /// Invoices, orders and customers searched on the server, every record
   /// and not only the newest (menus-everywhere.md §7): the words, the
@@ -106,8 +110,11 @@ class TagBox {
     _refSoon?.cancel();
   }
 
+  /// "/smarto" is being typed.
+  bool get smarto => query?.kind == 'smarto';
+
   /// With its tabs (the tools' picker), not one list.
-  bool get tabbed => query != null && grouped() && (query!.mark == '@' || query!.mark == '/');
+  bool get tabbed => query != null && !smarto && grouped() && (query!.mark == '@' || query!.mark == '/');
 
   String get _words => query != null && grouped() && query!.mark == '@' ? query!.query.trim() : '';
 
@@ -143,7 +150,7 @@ class TagBox {
     if (_entered(was, v)) return;
     if (v.text.isEmpty) _named.clear();
     final caret = v.selection.baseOffset < 0 ? v.text.length : v.selection.baseOffset;
-    var q = tagQuery(v.text, caret);
+    var q = tagQuery(v.text, caret, smarto: onSmarto != null);
     if (q != null && alreadyPicked(q, _named)) q = null;
     if (q == query) return;
     // Another tag begun: the picker starts again on its own chip.
@@ -154,7 +161,7 @@ class TagBox {
     }
     query = q;
     _askRefs();
-    if (q?.mark == '@' || (q?.mark == '/' && q?.kind == null)) saved?.want();
+    if (q?.mark == '@' || (q?.mark == '/' && (q?.kind == null || q?.kind == 'smarto'))) saved?.want();
     _ask();
     onChange();
   }
@@ -202,6 +209,7 @@ class TagBox {
   List<TagGroup> _groups() {
     final q = query;
     if (q == null) return const [];
+    if (smarto) return smartoGroups(q.query, saved?.list ?? const []);
     final src = sources();
     if (q.mark == '/' && q.kind == null) {
       // "/mum": the saved things by that name, if any.
@@ -396,6 +404,16 @@ class TagBox {
       onExplore?.call(explored);
       return;
     }
+    final say = onSmarto;
+    if (smarto && say != null) {
+      _picking = true;
+      text.clear();
+      _picking = false;
+      query = null;
+      onChange();
+      say(s.words ?? '/smarto');
+      return;
+    }
     final v = text.value;
     final caret = v.selection.baseOffset < 0 ? v.text.length : v.selection.baseOffset;
     // Where what was typed for it ends: the mark, "invoice " for "/", the words.
@@ -447,6 +465,17 @@ class TagBox {
     onChange();
   }
 
+  /// A sentence started in the box by a card's button ("Send ₦| to @ade"),
+  /// the caret between: [name] is one it names, not a search.
+  void start(String before, String after, String name) {
+    _named.add(name);
+    _picking = true;
+    text.value = TextEditingValue(text: before + after, selection: TextSelection.collapsed(offset: before.length));
+    _picking = false;
+    query = null;
+    onChange();
+  }
+
   /// What the message sends of its tags, and the picks forgotten (kept in
   /// [taken], to give back if the message does not go).
   List<SendLinkMessageRequestMentionsItem> take(String words) {
@@ -477,7 +506,7 @@ class TagBox {
   /// What may be typed next, faint after the mark in the message box.
   String get ghost {
     final q = query;
-    if (q == null || q.query.isNotEmpty) return '';
+    if (q == null || q.query.isNotEmpty || smarto) return '';
     if (q.mark == '#') {
       final whose = priceList?.call().whose ?? '';
       return whose.isEmpty ? 'a product' : (whose == 'Yours' ? 'from your price list' : 'from their price list');
@@ -532,7 +561,7 @@ class TagBox {
       onParts: openParts,
       opened: opened,
       mark: q.mark,
-      label: onlySaved ? 'Saved things' : (q.mark == '@' ? 'Businesses to mention' : (q.mark == '/' ? 'Things to tag' : 'Items to mention')),
+      label: smarto ? 'Smarto' : onlySaved ? 'Saved things' : (q.mark == '@' ? 'Businesses to mention' : (q.mark == '/' ? 'Things to tag' : 'Items to mention')),
       head: q.mark == '#' ? (priceList?.call() ?? (title: 'Products', whose: '')) : null,
     );
   }

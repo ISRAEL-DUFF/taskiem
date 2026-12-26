@@ -200,12 +200,15 @@ class SavedApi {
 
   /// [body] saved under the name the 409's group_offer gave it, and grouped
   /// with what has [name] (Smartos, saved-smart-objects §5.1).
-  Future<({SavedObject saved, SavedObject added, String? checkProblem})> group(String name, SavedObjectIn body) async {
+  /// [makeNew]: nothing has the name, and a Smarto by it is made of this
+  /// one thing (409 name_taken when something has it).
+  Future<({SavedObject saved, SavedObject added, String? checkProblem})> group(String name, SavedObjectIn body, {bool makeNew = false}) async {
+    final fresh = makeNew ? true : null, title = makeNew ? body.title : null;
     if (mine) {
-      final r = await _a.groupMySaved(body: GroupMySavedRequest(name: name, saved: body));
+      final r = await _a.groupMySaved(body: GroupMySavedRequest(name: name, saved: body, new_: fresh, title: title));
       return (saved: r.saved, added: r.added, checkProblem: r.checkProblem);
     }
-    final r = await _a.groupSaved(body: GroupSavedRequest(name: name, saved: body));
+    final r = await _a.groupSaved(body: GroupSavedRequest(name: name, saved: body, new_: fresh, title: title));
     return (saved: r.saved, added: r.added, checkProblem: r.checkProblem);
   }
 

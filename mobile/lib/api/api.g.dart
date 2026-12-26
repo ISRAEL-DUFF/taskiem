@@ -7820,7 +7820,16 @@ class TaskiemMessage {
   /// recorded in the chat, its text JSON with `entry_id`, `customer_id`,
   /// `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`,
   /// `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe) and
-  /// `credit_kobo` (what of this payment was kept as their credit).
+  /// `credit_kobo` (what of this payment was kept as their credit); smarto what
+  /// `/smarto` shows, its text JSON as it stands when the chat is read: `view`
+  /// list (`count`, and `smartos`, each `id`, `owner` mine or business, `name`,
+  /// `title`, `hint`, `count`), one (`id`, `owner`, `name`, `title`,
+  /// `to_change`, `parts`, each `id`, `name`, `kind`, `group` account, phone,
+  /// email, address or other, `label`, `hint` masked and `main`; `can`, of pay,
+  /// airtime, deliver and invoice; `words`, the same in words; `gone` once
+  /// removed), new (make one, its `name` and `title` when said) or add (a saved
+  /// thing by `id` and `name`, a Smarto once something is added to it); `open`
+  /// is the sheet the answer opens, new, edit or add.
   final String kind;
   /// On a diary line about an order's step, the order's reference, so one
   /// order's lines fold into one line that opens to show each step
@@ -20366,19 +20375,28 @@ class SavedImportUncheckedItem {
 }
 
 class GroupSavedRequest {
-  const GroupSavedRequest({required this.name, required this.saved});
+  const GroupSavedRequest({required this.name, this.new_, required this.saved, this.title});
 
   final String name;
+  /// Nothing has the name yet. A Smarto called `title` is made, holding this
+  /// one thing (409 `name_taken` when something has the name).
+  final bool? new_;
   final SavedObjectIn saved;
+  /// With `new`, the Smarto's title
+  final String? title;
 
   factory GroupSavedRequest.fromJson(Map<String, dynamic> j) => GroupSavedRequest(
         name: j['name'] as String,
+        new_: j['new'] == null ? null : j['new'] as bool,
         saved: SavedObjectIn.fromJson(j['saved'] as Map<String, dynamic>),
+        title: j['title'] == null ? null : j['title'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'name': name,
+        'new': ?new_,
         'saved': saved.toJson(),
+        'title': ?title,
       };
 }
 
@@ -20451,19 +20469,28 @@ class UngroupSavedRequest {
 }
 
 class GroupMySavedRequest {
-  const GroupMySavedRequest({required this.name, required this.saved});
+  const GroupMySavedRequest({required this.name, this.new_, required this.saved, this.title});
 
   final String name;
+  /// Nothing has the name yet. A Smarto called `title` is made, holding this
+  /// one thing (409 `name_taken` when something has the name).
+  final bool? new_;
   final SavedObjectIn saved;
+  /// With `new`, the Smarto's title
+  final String? title;
 
   factory GroupMySavedRequest.fromJson(Map<String, dynamic> j) => GroupMySavedRequest(
         name: j['name'] as String,
+        new_: j['new'] == null ? null : j['new'] as bool,
         saved: SavedObjectIn.fromJson(j['saved'] as Map<String, dynamic>),
+        title: j['title'] == null ? null : j['title'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'name': name,
+        'new': ?new_,
         'saved': saved.toJson(),
+        'title': ?title,
       };
 }
 

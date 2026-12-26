@@ -15,8 +15,9 @@ from the web-matched chat is built in it:
 - small grey section labels in sentence case, never capitals;
 - one green accent (pine in the light, lime in the dark); red only for
   danger; other colours only in charts, status pills, the phone
-  networks' marks (`NetworkMark`) and the buttons of a chat's Attach sheet
-  (`TkGridColour`, 11 December 2026);
+  networks' marks (`NetworkMark`), the buttons of a chat's Attach sheet
+  (`TkGridColour`, 11 December 2026) and a Smarto's tiles (`TkFactTile`,
+  26 December 2026);
 - Inter only; titles 20 (a page) or 22 (a tab); section names 17; rows 16 with a 13.5 grey
   line; figures 30 at most, and only where the figure is the page's point;
 - the head one row: the back arrow, the title, plain grey icons;
@@ -258,6 +259,7 @@ kit part changed must be looked at in both.
 | What happened, in order (a sale's steps) | `TkTimeline(steps: [(done:, title:, time:, body:)])` (`kit/timeline.dart`), the open look's: a dot a step down a line, filled once done, the title with its time at the end (under it with large text), the body under: `TkStepWords` for its words (an order's statuses with their times on one line), `TkStepDoc(head:, rows:, open:, onOpen:, voided:)` for its document's facts as plain lines, figures whole, View … in words |
 | How far something went, in stages (Ordered, Invoiced, Paid) | `TkStageBar(stages: [(label:, fill:, faint:)], label:, now:, size:)` (`kit/timeline.dart`): a bar in parts, each green as far as it went (half when part paid, faint for a stage it skipped), the words under it, `now:` the one it is at bold; a word that cannot fit under its part (many steps, large text) puts them in one line. Under a `TkOpen` it is thicker, each word under the start of its part |
 | An order card's order as it is now (`card.order`: its steps, where it is, items taken off, the usual time, Rate your order) | `DoorCard` draws it by itself (`chat/door.dart`): the stamp `shortState(order.name)`, `TkSlipSteps`, grey lines (`usualWords`, `removedWords`), where a pickup is collected under a dashed line (`order.pickupFrom`), Directions, Call or Rate your order at the foot; the person's side gives `DoorBubble(onRateOrder:, rated:)` (`openRateSheet`), the business's none |
+| What is known of someone, as coloured tiles (a Smarto's card in the chat, New Smarto) | `TkTileGrid([TkFactTile(tone:, icon:, what:, title:, count:, onTap:)])` (`kit/tiles.dart`), two across, `title: null` dashed with Add; `TkDoRow([(label:, icon:, said:, onTap:)])` what can be done with them, a green icon over each word, up to four, under the slip's seam. Smartos only: other figures are `TkStatTiles`. The card is `SmartoChatCard`, a paper slip (all of them: a page of an address book) (`chat/smarto_card.dart`), its sheets `newSmarto`, `addToSmarto`, `editSmarto` (`chat/smarto_sheets.dart`) |
 | A chat's sales (the ⋯ menu's Sales, a sale's page) | `SalesWith.customer/doc/link/person` and `openSales` (`chat/sales.dart`): `SalesListPage` and `SaleDetailPage` for every kind of chat; the menu's note from `salesNote` (`showHeadMenu(notes:)`); a link both ways `SalesWith.link(twoWay: true, side:)` (`ConversationData.salesWith`): Sales | Purchases on one page, landing by `landingSide` or the card's side, the note `salesNote(bought:, twoWay: true)`; See in chat back to the chat at the message (`CustomerData.jump`, `MyChatData.jump`, `ConversationData.jump`, `?around=`) |
 | A page's head with a line under its title ("14 sales since March 2026") | `TkPageScreen(sub:)` |
 | A cancelled record's figure | `TkListRow(amountKobo:, amountStruck: true)` |

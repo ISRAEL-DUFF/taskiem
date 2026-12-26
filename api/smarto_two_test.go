@@ -63,6 +63,11 @@ func TestSmartoOneThenTwo(t *testing.T) {
 	// Each request takes it, and asks nothing but the Yes or the PIN.
 	say("send 20k to @ade for groceries", "Ready to pay ₦20,000", "••5432")
 	say("recharge @ade N500 airtime", "Ready to buy ₦500 MTN airtime", "••4567")
+	// As the buttons on his card start them (smarto_card.dart, SmartoCard.tsx).
+	say("Send ₦20,000 to @ade", "₦20,000", "••5432")
+	say("Send ₦500 airtime to @ade", "Ready to buy ₦500 MTN airtime", "••4567")
+	say("Invoice @ade 50k for cleaning services rendered", "a•••@oluwaseun.example", "₦50,000")
+	say("no")
 	say("deliver 2 bags of rice to @ade", "how should we treat it?") // the first time it is bought
 	say("just record it", "Label for")
 	never(say("1", "Mama Nkechi Foods", "₦144,000", "12 Allen Avenue, Ikeja"), "The rider calls") // his only phone

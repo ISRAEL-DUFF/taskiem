@@ -264,9 +264,11 @@ figure, Inter Tight, titles of 30), this section is what is built.
 One accent: the green (pine in the light, lime in the dark). Lime, teal,
 orange, blue and violet are for charts and a status word, not for icons,
 squares or cards. Red is only for danger (a leak, a failure, Delete). The
-two exceptions: the phone networks' marks (`NetworkMark`, "Buying airtime,
-data and bills") and Attach's sheet in a chat, its buttons each in its
-colour (11 December 2026, "Attach's and Send's arcs").
+three exceptions: the phone networks' marks (`NetworkMark`, "Buying airtime,
+data and bills"), Attach's sheet in a chat, its buttons each in its
+colour (11 December 2026, "Attach's and Send's arcs"), and a Smarto's tiles
+(26 December 2026, `TkFactTile`: account sand, phone green, email blue,
+address amber; [Smarto in the chat](saved-smart-objects.md) §16).
 
 **Type**: Inter only (Inter Tight is gone).
 
@@ -1278,6 +1280,7 @@ businesses with several"). `chat/order_places.dart`:
 | `showTkToast`, `showTkTip` | The notice and the tip over a button (`lib/kit/notice.dart`): the dark pill above ("The notice and the tip") |
 | `showTkArcMenu` | A round button's menu as round buttons in an arc (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu") and the Orders tab's + ("New order") |
 | `TkPaperSheet` | A slip of paper that comes up over the chat, its head and strips kept, the rest scrolling (`lib/kit/paper_sheet.dart`): a tool's form ("A tool's form") |
+| `TkFactTile`, `TkTileGrid`, `TkDoRow` | What is known of someone, as coloured tiles two across, dashed with Add when not known, and up to four buttons, a green icon over its word, nothing filled (`lib/kit/tiles.dart`): a Smarto's slip and New Smarto only |
 
 ## The Tools tray (25 December 2026)
 
@@ -1389,6 +1392,13 @@ week's money and the sales chart keep their cards.
 - **A made tool's answer** (`MadeAnswerCard`): a torn receipt, a list a page
   of a book, a failure a slip with a red stamp. **A payslip**: its month,
   what is paid, earned and taken off, Open the payslip.
+- **Smartos** (`SmartoChatCard`, `chat/smarto_card.dart`): all of them a page
+  of an address book, a face and what each holds, New Smarto in words at its
+  foot; one is a slip with its coloured tiles, and Pay, Airtime, Deliver and
+  Invoice under the seam, a green icon over each word (`TkDoRow`). One
+  removed, none yet, and a new one are small slips. Their sheets are open
+  ones (`showTkOpenSheet`), what is wrong said over the button and gone as it
+  is put right.
 - **Where things went**: × on an overdue invoice is **Not now**; Match on
   each invoice is the ticket itself; the spending bars are receipt lines.
   × on an order alert is **Later** (the founder, 26 December); items running
