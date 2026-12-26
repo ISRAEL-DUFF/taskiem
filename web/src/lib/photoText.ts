@@ -2,8 +2,9 @@
 // same with ML Kit, I1): Tesseract.js in a worker, its files served by
 // Taskiem itself from /ocr/<versions> (web/scripts/ocr-assets.mjs; the
 // folder is named by the exact versions, scripts/ocr-version.mjs, as the
-// server keeps them a year without asking again), so the photo
-// is never sent anywhere to be read. Only the words go to the readers
+// server keeps them a year without asking again), so the photo is sent
+// nowhere to be read here; only one this cannot read goes on to
+// Taskiem's AI (photoAI.ts). Only the words go to the readers
 // (POST /v1/payments/read, /v1/payment-batches/read, /v1/me/saved/read)
 // with from: "photo". Loaded only when someone asks for it.
 
@@ -109,4 +110,4 @@ export function setPhotoTextReader(r: PhotoTextReader | null) {
 }
 
 /** The words under a photo's button: said wherever a photo is read. */
-export const readOnDevice = "Read on this device, not sent.";
+export const readOnDevice = "What this device can't read, Taskiem's AI may. The photo is not kept.";

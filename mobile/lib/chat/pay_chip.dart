@@ -32,7 +32,7 @@ import 'my_chat.dart' show sayFailure;
 import 'pay_collect.dart' show MessageFrom, addReadingToList;
 import 'pay_save.dart' show PaySaveSheet, PaySaved, maySaveFromMessages;
 import 'pay_sheet.dart' show openPay, PaySheet, noAccountInPhoto;
-import 'photo_text.dart' show PhotoAI, noWordsInPhoto, readChatPhoto, filledFromPhoto;
+import 'photo_text.dart' show PhotoAI, readChatPhoto, filledFromPhoto;
 import 'words.dart' show naira;
 
 /// Ten digits together (a space or a dash between them allowed), not
@@ -136,8 +136,8 @@ const askToSave = 'Ask an owner to save this account: then you can pay it.';
 /// "Pay this account" on a photo in a chat ([path], where the chat
 /// fetches it): read on the phone, the words read by Taskiem (`from:
 /// "photo"`), and the Pay sheet opened filled in, as the chip under a
-/// message opens it. Nothing found: said, or, where the business allows
-/// it, "Read it with AI" offered, and its words read the same way.
+/// message opens it. Nothing found: read by Taskiem's AI unless an owner
+/// turned that off, and its words read the same way.
 Future<void> payFromChatPhoto(BuildContext context, Auth auth, String path) => _fromChatPhoto(context, auth, path, (r, forms) async {
   final fill = payFromReading(forms, r);
   if (fill == null) {
@@ -167,12 +167,7 @@ Future<void> _fromChatPhoto(BuildContext context, Auth auth, String path, Future
   final photo = await readChatPhoto(context, auth, path);
   if (photo == null || !context.mounted) return;
   if (await _payFromPhotoWords(context, auth, photo.words, use) || !context.mounted) return;
-  final words = await PhotoAI(auth).offer(
-    context,
-    photo,
-    title: photo.words.isEmpty ? 'This phone read no words in it' : 'This phone found no account number',
-    said: photo.words.isEmpty ? noWordsInPhoto : noAccountInPhoto,
-  );
+  final words = await PhotoAI(auth).read(context, photo, said: photo.words.isEmpty ? photo.noWords : noAccountInPhoto);
   if (words == null || !context.mounted) return;
   if (!await _payFromPhotoWords(context, auth, words, use) && context.mounted) showTkToast(context, noAccountInPhoto);
 }

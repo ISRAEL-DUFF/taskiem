@@ -59,7 +59,7 @@ import {
 } from "../lib/paycollect";
 import { toast } from "../toast";
 import { Field, Modal } from "../ui";
-import { AIReadOfferModal, chatPhoto, readingWords, usePhotoAI } from "./PhotoRead";
+import { chatPhoto, readPhoto } from "./PhotoRead";
 import { PopItem } from "./BubbleShell";
 import { PaySheet } from "./PaySheet";
 import { SaveAsSheet } from "./SaveAsSheet";
@@ -85,7 +85,6 @@ interface PayFrom {
   open: (r: PayReading, text: string, from: DOMRect, saidIn?: SaidIn) => void;
   keep: (r: PayReading, text: string, from: DOMRect) => void;
   /** A chat photo's words, read on this device or, offered, with AI. */
-  photoAI: ReturnType<typeof usePhotoAI>;
   /** The chat this is, for rows added to the list. */
   chat?: ChatPlace;
   /** The person's list, once read. */
@@ -159,7 +158,6 @@ export function PayFromMessages({
       setKeeping({ r, text, from }),
     [],
   );
-  const photoAI = usePhotoAI();
   const mayPay = can("money.pay");
   const { list, setList, reload } = useCollection(mayPay);
   const [choosing, setChoosing] = useState<{ r: PayReading; source: CollectedSource }>();
@@ -205,9 +203,8 @@ export function PayFromMessages({
   const fill = paying && messageFill(paying.r);
   const mayKeep = can("saved.manage");
   return (
-    <Ctx.Provider value={{ owner, mayKeep, paidAt, open, keep, photoAI, chat, list, add, clear }}>
+    <Ctx.Provider value={{ owner, mayKeep, paidAt, open, keep, chat, list, add, clear }}>
       {children}
-      <AIReadOfferModal offer={photoAI.offer} onClose={photoAI.clear} />
       {choosing && (
         <ChooseBank
           r={choosing.r}
@@ -266,10 +263,9 @@ function usePhotoReading() {
     void (async () => {
       const photo = await chatPhoto(url);
       if (!photo) return;
-      toast(readingWords, "info");
       try {
-        // Nothing found on this device: "Read it with AI" where it is on.
-        await ctx.photoAI.read(photo, async (words) => {
+        // Nothing found on this device: read by Taskiem's AI.
+        await readPhoto(photo, async (words) => {
           const r = await post<PayReading>("/v1/payments/read", {
             text: words,
             from: "photo",
@@ -279,7 +275,7 @@ function usePhotoReading() {
           if (kind === "ask") toast(askToSave, "info");
           else use(r, words);
           return null;
-        });
+        }, true);
       } catch (e) {
         toast(
           e instanceof Error ? e.message : "That photo could not be read just now. Try again.",

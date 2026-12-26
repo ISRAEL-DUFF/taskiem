@@ -243,7 +243,6 @@ void main() {
     await settle(t);
     // A grey camera in the head; that the photo stays on the phone is
     // said on the sheet it opens.
-    expect(find.text('Read on this phone, not sent.'), findsNothing);
     expect(find.text('From a photo'), findsNothing);
     await snap(t, 'photo-pay-sheet');
     // Nothing asked of the phone until it is tapped.
@@ -251,7 +250,7 @@ void main() {
     await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     expect(find.text('Take a photo'), findsOneWidget);
-    expect(find.text('Read on this phone. The photo is not sent.'), findsOneWidget);
+    expect(find.text(photoReadNote), findsOneWidget);
     await snap(t, 'photo-pick');
     await t.tap(find.text('Choose from your photos'));
     await settle(t);
@@ -433,7 +432,7 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => openPayMany(c, api.auth()))));
     await settle(t);
-    expect(find.text('Read on this phone, not sent'), findsOneWidget);
+    expect(find.text('Printed or handwritten'), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp('^Add people from a photo of a list')));
     await settle(t);
     await t.tap(find.text('Take a photo'));
