@@ -44,7 +44,7 @@ test.afterAll(async () => {
   await new Promise<void>((resolve) => graph.close(() => resolve()));
 });
 
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 
 async function must<T>(r: Promise<{ status(): number; text(): Promise<string>; json(): Promise<unknown> }>, status: number): Promise<T> {
   const res = await r;

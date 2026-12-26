@@ -103,7 +103,7 @@ const purchase = {
 
 /** A business of its own, linked both ways with ismarty (stood in for). */
 export async function salesStandIn(page: Page) {
-  const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+  const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
   const r = await page.request.post("/v1/signup", {
     headers: H,
     data: { tenant: `Ada Kitchen ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@sales.test`, name: "Ada Owner", password: "correct horse battery" },

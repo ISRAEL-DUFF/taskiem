@@ -13,7 +13,7 @@ test.use({ bypassCSP: true });
 // APIs are stood in for, and the browser's passkey is a stand-in too.
 
 const H = { "X-Taskiem-Request": "1" };
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 
 async function signUp(page: Page) {
   const r = await page.request.post("/v1/signup", {

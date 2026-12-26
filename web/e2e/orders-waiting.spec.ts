@@ -108,7 +108,7 @@ test("orders sent to customers wait on the Orders page, are sent again, and open
       // no storage: light
     }
   });
-  const tag = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+  const tag = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
   const req = page.request;
   await must(req.post("/v1/signup", { headers: H, data: { tenant: `Iya Basira ${tag}`, email: `${tag}@iyabasira.test`, name: "Basira Lawal", password: "correct horse battery" } }), 201);
   await must(req.put("/v1/settings/areas", { headers: H, data: { areas: { storefront: true, orders: true } } }), 200);
