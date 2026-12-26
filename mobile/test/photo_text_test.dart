@@ -206,6 +206,18 @@ void main() {
       'Chidi 0123456789\nBayo 45k\nThank you',
     );
     expect(photoLinesText(const []), '');
+    // Handwriting that climbs across the page: still one row, in order,
+    // and the line under it its own.
+    expect(
+      photoLinesText([
+        (box: const Rect.fromLTWH(10, 100, 80, 30), text: '1 3 5'),
+        (box: const Rect.fromLTWH(100, 88, 80, 30), text: '8 7 6'),
+        (box: const Rect.fromLTWH(190, 76, 80, 30), text: '2 9'),
+        (box: const Rect.fromLTWH(280, 64, 80, 30), text: '04'),
+        (box: const Rect.fromLTWH(10, 150, 200, 30), text: 'GT Bank'),
+      ]),
+      '1 3 5 8 7 6 2 9 04\nGT Bank',
+    );
   });
 
   testWidgets('the Pay sheet from a photo: read on the phone, only the words sent with from photo, filled in as from a message', (t) async {
@@ -231,7 +243,6 @@ void main() {
     await settle(t);
     // A grey camera in the head; that the photo stays on the phone is
     // said on the sheet it opens.
-    expect(find.text('Read on this phone, not sent.'), findsNothing);
     expect(find.text('From a photo'), findsNothing);
     await snap(t, 'photo-pay-sheet');
     // Nothing asked of the phone until it is tapped.
@@ -239,7 +250,7 @@ void main() {
     await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     expect(find.text('Take a photo'), findsOneWidget);
-    expect(find.text('Read on this phone. The photo is not sent.'), findsOneWidget);
+    expect(find.text(photoReadNote), findsOneWidget);
     await snap(t, 'photo-pick');
     await t.tap(find.text('Choose from your photos'));
     await settle(t);
@@ -422,7 +433,7 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => openPayMany(c, api.auth()))));
     await settle(t);
-    expect(find.text('Read on this phone, not sent'), findsOneWidget);
+    expect(find.text('Printed or handwritten'), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp('^Add people from a photo of a list')));
     await settle(t);
     await t.tap(find.text('Take a photo'));

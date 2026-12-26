@@ -5,6 +5,7 @@
 // the rating sheet's (GET/POST /v1/me/chats/{id}/ratings/{reference}).
 // Pure helpers, tested on their own.
 
+import type { PickupPlace } from "./orderPlaces";
 import { formatPrice } from "./storefront";
 
 /** One step of an order's way through the business's stages. */
@@ -33,6 +34,9 @@ export interface OrderCardLive {
   line?: string;
   steps?: OrderCardStep[];
   rider?: string;
+  /** Where a pickup is collected, once accepted and until it is; absent
+   * while the business has said no address. */
+  pickup_from?: PickupPlace;
   /** The rider's number, on the customer's side, while the rider has it. */
   rider_phone?: string;
   removed?: OrderCardRemoved[];

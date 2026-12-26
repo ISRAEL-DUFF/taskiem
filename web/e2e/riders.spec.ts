@@ -111,7 +111,7 @@ test("an owner sets how orders are offered and opens riders' pay", async ({ page
     id: string;
   };
   await must(page.request.post(`/v1/workflows/${made.id}/versions/1/publish`, { headers: H }));
-  await must(page.request.put("/v1/storefront/actions/order", { headers: H, data: { enabled: true, payment: "after_accept", options: { pickup: true } } }));
+  await must(page.request.put("/v1/storefront/actions/order", { headers: H, data: { enabled: true, payment: "after_accept", pickup_address: "14 Allen Avenue, Ikeja", options: { pickup: true } } }));
   await page.reload();
   const off = page.getByTestId("form-delivery-off");
   await expect(off).toBeVisible();
@@ -125,7 +125,7 @@ test("an owner sets how orders are offered and opens riders' pay", async ({ page
   await must(
     page.request.put("/v1/storefront/actions/order", {
       headers: H,
-      data: { enabled: true, payment: "after_accept", options: { pickup: true, delivery: true, zones: [{ name: "Lekki Phase 1", fee_kobo: 150000 }] } },
+      data: { enabled: true, payment: "after_accept", pickup_address: "14 Allen Avenue, Ikeja", options: { pickup: true, delivery: true, zones: [{ name: "Lekki Phase 1", fee_kobo: 150000 }] } },
     }),
   );
   await page.goto("/storefront/deliveries");

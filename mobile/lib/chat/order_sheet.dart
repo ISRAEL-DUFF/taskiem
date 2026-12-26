@@ -608,6 +608,10 @@ class _OrderSheetState extends State<OrderSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (c.pickup && c.delivery) CheckoutWays(on: _way!, onPick: _busy ? (_) {} : (v) => setState(() => _way = v)),
+        if (_way == 'pickup' && c.pickupPlaces.length == 1) ...[
+          const CheckoutLabel('Pick up from'),
+          CheckoutPickupAt(place: (id: c.pickupPlaces.single.id, name: c.pickupPlaces.single.name, address: c.pickupPlaces.single.address, hours: c.pickupPlaces.single.hours), business: widget.business),
+        ],
         if (_way == 'pickup' && c.pickupPlaces.length >= 2) ...[
           const CheckoutLabel('Pick up from'),
           CheckoutPlaces(

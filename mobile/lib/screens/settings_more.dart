@@ -467,7 +467,7 @@ class _EveryoneSectionState extends _Section<EveryoneSection> {
         if (ai) ...[
           const SizedBox(height: 10),
           const TkQuiet(
-            'A photo a phone cannot read, like handwriting, may be sent to Taskiem’s AI to read. The photo is not kept, and its words go back only to whoever asked. It uses this month’s AI allowance. Only owners can change it.',
+            'A photo a phone cannot read, like handwriting, is sent to Taskiem’s AI to read, unless this is off. The photo is not kept, and its words go back only to whoever asked. It uses this month’s AI allowance. Only owners can change it.',
           ),
         ],
       ],

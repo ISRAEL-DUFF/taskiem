@@ -7257,11 +7257,12 @@ class OrderInvoice {
 /// the person's side whether they may rate it now (can_rate) or have (rated,
 /// stars for the business).
 class OrderCardLive {
-  const OrderCardLive({this.canRate, this.line, required this.name, this.rated, this.removed, this.rider, this.riderPhone, required this.stage, this.stars, this.steps, this.usualMinutes});
+  const OrderCardLive({this.canRate, this.line, required this.name, this.pickupFrom, this.rated, this.removed, this.rider, this.riderPhone, required this.stage, this.stars, this.steps, this.usualMinutes});
 
   final bool? canRate;
   final String? line;
   final String name;
+  final PickupPlace? pickupFrom;
   final bool? rated;
   final List<OrderCardLiveRemovedItem>? removed;
   final String? rider;
@@ -7276,6 +7277,7 @@ class OrderCardLive {
         canRate: j['can_rate'] == null ? null : j['can_rate'] as bool,
         line: j['line'] == null ? null : j['line'] as String,
         name: j['name'] as String,
+        pickupFrom: j['pickup_from'] == null ? null : PickupPlace.fromJson(j['pickup_from'] as Map<String, dynamic>),
         rated: j['rated'] == null ? null : j['rated'] as bool,
         removed: j['removed'] == null ? null : (j['removed'] as List).map((e) => OrderCardLiveRemovedItem.fromJson(e as Map<String, dynamic>)).toList(),
         rider: j['rider'] == null ? null : j['rider'] as String,
@@ -7290,6 +7292,7 @@ class OrderCardLive {
         'can_rate': ?canRate,
         'line': ?line,
         'name': name,
+        'pickup_from': ?pickupFrom?.toJson(),
         'rated': ?rated,
         'removed': ?removed?.map((e) => e.toJson()).toList(),
         'rider': ?rider,
@@ -7298,6 +7301,47 @@ class OrderCardLive {
         'stars': ?stars,
         'steps': ?steps?.map((e) => e.toJson()).toList(),
         'usual_minutes': ?usualMinutes,
+      };
+}
+
+class PickupPlace {
+  const PickupPlace({this.address, this.hours, required this.id, required this.name});
+
+  final String? address;
+  final StorefrontHours? hours;
+  final String id;
+  final String name;
+
+  factory PickupPlace.fromJson(Map<String, dynamic> j) => PickupPlace(
+        address: j['address'] == null ? null : j['address'] as String,
+        hours: j['hours'] == null ? null : StorefrontHours.fromJson(j['hours'] as Map<String, dynamic>),
+        id: j['id'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': ?address,
+        'hours': ?hours?.toJson(),
+        'id': id,
+        'name': name,
+      };
+}
+
+class StorefrontHours {
+  const StorefrontHours({this.days, this.note});
+
+  /// Monday first; a day with no openings is closed
+  final List<Object?>? days;
+  final String? note;
+
+  factory StorefrontHours.fromJson(Map<String, dynamic> j) => StorefrontHours(
+        days: j['days'] == null ? null : (j['days'] as List).map((e) => e).toList(),
+        note: j['note'] == null ? null : j['note'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'days': ?days?.map((e) => e).toList(),
+        'note': ?note,
       };
 }
 
@@ -10540,8 +10584,9 @@ class MyChatShopResponse {
   final bool open;
   final String payment;
   final bool pickup;
-  /// Where an order may be collected, when the business has two or more pickup
-  /// points: an order for pickup names one as pickup_place_id.
+  /// Where an order is collected. Two or more: an order for pickup names one as
+  /// pickup_place_id. One: it is there, nothing to choose; with no address, the
+  /// business has said none and tells the customer in the chat.
   final List<PickupPlace>? pickupPlaces;
   final List<MyChatShopResponseZonesItem> zones;
 
@@ -10635,47 +10680,6 @@ class ShopItemSizesItem {
         'id': id,
         'price_kobo': ?priceKobo,
         'variant': variant,
-      };
-}
-
-class PickupPlace {
-  const PickupPlace({this.address, this.hours, required this.id, required this.name});
-
-  final String? address;
-  final StorefrontHours? hours;
-  final String id;
-  final String name;
-
-  factory PickupPlace.fromJson(Map<String, dynamic> j) => PickupPlace(
-        address: j['address'] == null ? null : j['address'] as String,
-        hours: j['hours'] == null ? null : StorefrontHours.fromJson(j['hours'] as Map<String, dynamic>),
-        id: j['id'] as String,
-        name: j['name'] as String,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'address': ?address,
-        'hours': ?hours?.toJson(),
-        'id': id,
-        'name': name,
-      };
-}
-
-class StorefrontHours {
-  const StorefrontHours({this.days, this.note});
-
-  /// Monday first; a day with no openings is closed
-  final List<Object?>? days;
-  final String? note;
-
-  factory StorefrontHours.fromJson(Map<String, dynamic> j) => StorefrontHours(
-        days: j['days'] == null ? null : (j['days'] as List).map((e) => e).toList(),
-        note: j['note'] == null ? null : j['note'] as String,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'days': ?days?.map((e) => e).toList(),
-        'note': ?note,
       };
 }
 
@@ -19180,7 +19184,8 @@ class BasketShop {
   final bool open;
   final String payment;
   final bool pickup;
-  /// Where it may be collected, when the business has two or more pickup points
+  /// Where it is collected: two or more to choose from, or the one place (no
+  /// address: the business has said none)
   final List<PickupPlace>? pickupPlaces;
   final List<BasketZone> zones;
 
@@ -19255,8 +19260,8 @@ class BasketShopResponse {
   final bool open;
   final String payment;
   final bool pickup;
-  /// Where an order may be collected, when the business has two or more pickup
-  /// points
+  /// Where an order is collected: two or more to choose from, or the one place
+  /// (no address: the business has said none)
   final List<PickupPlace>? pickupPlaces;
   final List<BasketZone> zones;
 

@@ -449,6 +449,18 @@
       "text": "Anabatala iwu gị {reference}. Kwụọ {total} ebe a n'ime otu ụbọchị: {url}",
       "reviewed": false
     },
+    "customer.order_ready_here": {
+      "text": "Iwu gị {reference} adịla njikere.",
+      "reviewed": false
+    },
+    "customer.order_ready_here_at": {
+      "text": "Iwu gị {reference} adịla njikere na {place}.",
+      "reviewed": false
+    },
+    "customer.order_collect_at": {
+      "text": "Were iwu gị {reference} na {place}.",
+      "reviewed": false
+    },
     "customer.order_ready": {
       "text": "{name}: iwu gị {reference} adịla njikere.",
       "reviewed": false

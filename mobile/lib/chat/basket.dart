@@ -552,6 +552,7 @@ class _HolderControls extends StatelessWidget {
     final way = basket.fulfilment ?? '';
     final zone = shop?.zones.where((z) => z.name == basket.zone).firstOrNull;
     // Two or more pickup points: which one, as the app's checkout (phase 7).
+    final only = way == 'pickup' && shop?.pickupPlaces?.length == 1 ? shop!.pickupPlaces!.single : null;
     final places = (shop?.pickupPlaces?.length ?? 0) > 1 && way == 'pickup' ? shop!.pickupPlaces! : const <PickupPlace>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -592,6 +593,11 @@ class _HolderControls extends StatelessWidget {
                 ),
             ],
           ),
+        if (only != null) ...[
+          const SizedBox(height: 14),
+          const TkSection(title: 'Pick up from'),
+          CheckoutPickupAt(place: (id: only.id, name: only.name, address: only.address ?? '', hours: only.hours?.toJson()), business: basket.business),
+        ],
         if (places.isNotEmpty) ...[
           const SizedBox(height: 14),
           const TkSection(title: 'Pick up from'),

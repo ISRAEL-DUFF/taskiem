@@ -31,6 +31,19 @@ const voiceMaxParts = 10
 // "then", "also", a comma, a full stop.
 var voiceSplitAt = regexp.MustCompile(`(?i)\s*[,;]?\s*\b(?:and then|and also|and|then|also)\b\s*|\s*[,;]\s+|\.\s+`)
 
+// voiceEndsNumber is an account number at the end of a piece.
+var voiceEndsNumber = regexp.MustCompile(`\d(?:[ -]?\d){9}[\s.,]*$`)
+
+// voiceItsBank reports whether nxt is the bank of the account number cur
+// ends with ("send 2k to 0123456789. O pay"), not a thing of its own.
+func voiceItsBank(cur, nxt string) bool {
+	if !voiceEndsNumber.MatchString(cur) || len(strings.Fields(nxt)) > 5 || strings.ContainsAny(nxt, "0123456789") {
+		return false
+	}
+	g := understanding.BankMeant(nxt)
+	return g.Name != "" || len(g.Near) > 0
+}
+
 // voiceSplit takes words apart where each side says a thing of its own
 // ("sold two rice and one beans 6,500, Ada paid 5k cash"): a piece that
 // says nothing by itself ("one beans 6,500") stays with the one before,
@@ -110,7 +123,7 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	cur := pieces[0]
 	for k := 1; k < len(pieces); k++ {
 		nxt := pieces[k]
-		if room := len(out) < voiceMaxParts-1; room && voiceCounted(cur, nxt) || room && strings.TrimSpace(nxt) != "" && strings.TrimSpace(cur) != "" && !voiceTheirPart(cur, nxt) && says(cur) && says(nxt) && (!whole || voiceOwnThing(cur, nxt)) && !voiceOnePlan(cur, nxt) {
+		if room := len(out) < voiceMaxParts-1; room && voiceCounted(cur, nxt) || room && strings.TrimSpace(nxt) != "" && strings.TrimSpace(cur) != "" && !voiceTheirPart(cur, nxt) && !voiceItsBank(cur, nxt) && says(cur) && says(nxt) && (!whole || voiceOwnThing(cur, nxt)) && !voiceOnePlan(cur, nxt) {
 			out = append(out, strings.TrimSpace(cur))
 			cur = nxt
 			continue
@@ -445,17 +458,30 @@ func (s *Server) voiceNamesFor(ctx context.Context, tenant, user uuid.UUID, show
 // reads a short prompt; the most recent products first).
 const voicePromptMax = 600
 
+// voiceBanks are the banks and wallets the speech service is told of.
+const voiceBanks = "OPay, PalmPay, Moniepoint, Kuda, GTBank, Access Bank, Zenith Bank, UBA, First Bank"
+
 // voicePrompt is the names as the speech service's prompt, read afresh for
 // each recording, so a product or rider added a moment ago is heard (the
 // chat reads the same names for each message it reads).
 func (s *Server) voicePrompt(ctx context.Context, tenant, user uuid.UUID) string {
 	products, people := s.voiceNamesFor(ctx, tenant, user, false)
 	var b strings.Builder
+	// The banks people pay most, for one who may pay: a service that is not
+	// told of OPay writes "OP" or "OK".
+	if c, ok := s.voiceChatOf(ctx, voiceJob{tenant: tenant, user: user}, &voiceChannel{webChannel: webChannel{s: s, tenant: tenant}}, webAddr(user), ""); ok && c.p.Can(PermMoneyPay) {
+		b.WriteString(voiceBanks)
+	}
 	// A school's own words first: its assessments, classes, subjects and
 	// fees, never a student's or guardian's name (part A's
 	// schoolSpeechHints, schools_readings.go).
 	if s.voiceSchoolOn(ctx, tenant, user) {
-		b.WriteString(strings.TrimSuffix(s.schoolSpeechHints(ctx, tenant), "."))
+		if hints := strings.TrimSuffix(s.schoolSpeechHints(ctx, tenant), "."); hints != "" {
+			if b.Len() > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(hints)
+		}
 	}
 	// A rider's own words: the businesses it delivers for, the references
 	// and areas it holds, the step words; never a customer's name

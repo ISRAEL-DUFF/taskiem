@@ -159,7 +159,7 @@ for (const width of [390, 360])
     const sheet = page.getByTestId("pay-sheet");
     const button = sheet.getByTestId("pay-photo");
     await expect(button).toContainText("From a photo");
-    await expect(sheet.getByTestId("pay-photo-note")).toHaveText("Read on this device, not sent.");
+    await expect(sheet.getByTestId("pay-photo-note")).toHaveText("What this device can't read, Taskiem's AI may. The photo is not kept.");
     // Phones offer the camera, computers the files: nothing is forced.
     const input = sheet.getByTestId("pay-photo-file");
     await expect(input).toHaveAttribute("accept", "image/*");
@@ -369,7 +369,7 @@ test("Pay several from a photo of a list: the words read as a pasted list, what 
   await page.goto("/payments/several");
   await expect(page.getByRole("heading", { name: "Pay several people", level: 1 })).toBeVisible();
   await expect(page.getByTestId("add-photo")).toContainText("From a photo of a list");
-  await expect(page.getByTestId("add-photo-note")).toHaveText("Read on this device, not sent.");
+  await expect(page.getByTestId("add-photo-note")).toHaveText("What this device can't read, Taskiem's AI may. The photo is not kept.");
   await noAxe(page, "Pay several with From a photo of a list", "pay-several-empty");
   await fits(page, 390);
 

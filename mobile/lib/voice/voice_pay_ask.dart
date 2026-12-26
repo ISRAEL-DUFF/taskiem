@@ -239,7 +239,7 @@ class _PayAskSheetState extends State<PayAskSheet> {
         kids = [
           if (_error != null) _problem(),
           if (_choices.isNotEmpty) ...[
-            const Padding(padding: EdgeInsets.only(bottom: 6), child: TkQuiet('These banks fit the number.')),
+            const Padding(padding: EdgeInsets.only(bottom: 6), child: TkQuiet('The likeliest banks.')),
             TkPanel(
               inset: 66,
               children: [for (final x in _choices) TkListRow(title: x.label, titleLines: 2, letters: x.label, trailing: const TkGoes(), onTap: _busy ? null : () => _give(value: x.value))],

@@ -18,6 +18,7 @@ import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
+import '../chat/attachments.dart' show handOffFile;
 import '../chat/groups.dart' show askSure;
 import '../chat/sell_sheet.dart' show showHandoverSheet;
 import '../chat/taskiem.dart' show appPageOf, openAppPage;
@@ -145,6 +146,7 @@ class VoiceCommandPage extends StatefulWidget {
 class _VoiceCommandPageState extends State<VoiceCommandPage> {
   late VoiceCommand _c = widget.command;
   bool _busy = false;
+  bool _sharing = false;
 
   // The notes an answer came from, and what was made from a note
   // (docs/spec/voice.md §25.2).
@@ -435,6 +437,25 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
 
   Future<void> _about(VoiceLink l) => tkPush<void>(context, VoiceAboutPage(auth: widget.auth, link: l, onOpenPath: widget.onOpenPath, now: widget.now));
 
+  /// The phone's share sheet with the recording in it, to send or keep
+  /// (§14): for whoever may play it.
+  Future<void> _shareRecording() async {
+    if (_sharing) return;
+    _sharing = true;
+    // Where an iPad's share sheet points from.
+    final box = context.findRenderObject() as RenderBox?;
+    final from = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    try {
+      final bytes = Uint8List.fromList(await widget.auth.transport.bytes('$voiceApi/${_c.id}/recording'));
+      final type = voiceFileType(bytes);
+      await handOffFile(bytes, voiceFileName(_c.saidAt, type), type, from);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      _sharing = false;
+    }
+  }
+
   Future<void> _deleteRecording() async {
     if (!await askSure(context, title: 'Delete the recording?', body: 'Its words stay, and what it recorded.', ok: 'Delete recording', danger: true, icon: 'b-trash', cancel: 'Keep it')) return;
     try {
@@ -671,12 +692,20 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     ];
   }
 
-  /// The recording deleted, its words kept: last on the page, over a note's
-  /// own Delete.
-  Widget _deletes(VoiceCommand c, {bool note = false}) => TkSection(
+  /// The recording, last on the page: saved or shared by whoever may play
+  /// it, and, for those who sort it ([sorts]), deleted, its words kept; over
+  /// a note's own Delete.
+  Widget _recording(VoiceCommand c, {bool sorts = true, bool note = false}) => TkSection(
     inset: 56,
     children: [
-      if (c.hasRecording) TkListRow(title: 'Delete the recording', sub: 'Its words stay', icon: 'b-trash', onTap: _deleteRecording),
+      if (c.hasRecording)
+        TkListRow(
+          title: _shareWords,
+          sub: c.parts > 1 ? 'All ${c.parts} things said in it' : 'Send it, or keep it on this phone',
+          icon: 'b-share',
+          onTap: () => unawaited(_shareRecording()),
+        ),
+      if (c.hasRecording && sorts) TkListRow(title: 'Delete the recording', sub: 'Its words stay', icon: 'b-trash', onTap: _deleteRecording),
       if (note) TkListRow(title: c.state == 'note' ? 'Delete the note' : 'Delete it', sub: 'Its words and recording go', icon: 'b-trash', danger: true, onTap: _deleteNote),
     ],
   );
@@ -700,7 +729,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
         ],
       ),
       const TkQuiet('Reminders by voice wait for Send, as every message does.'),
-      if (c.hasRecording) _deletes(c),
+      if (c.hasRecording) _recording(c),
     ],
   );
 
@@ -921,11 +950,37 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                   ),
               ],
             ),
-          if (sorts && (c.hasRecording || mayDelete)) _deletes(c, note: mayDelete),
+          if (c.hasRecording || mayDelete) _recording(c, sorts: sorts, note: mayDelete),
         ],
       ),
     );
   }
+}
+
+const _shareWords = 'Save or share the recording';
+
+/// What a recording is, by its first bytes: a browser records webm (or
+/// ogg), the app m4a.
+String voiceFileType(List<int> b) {
+  bool at(int i, String s) => b.length >= i + s.length && String.fromCharCodes(b.sublist(i, i + s.length)) == s;
+  if (b.length >= 4 && b[0] == 0x1a && b[1] == 0x45 && b[2] == 0xdf && b[3] == 0xa3) return 'audio/webm';
+  if (at(0, 'OggS')) return 'audio/ogg';
+  if (at(0, 'RIFF')) return 'audio/wav';
+  if (at(0, 'ID3')) return 'audio/mpeg';
+  return 'audio/mp4';
+}
+
+/// Its file's name: when it was said, and the ending its type plays by.
+String voiceFileName(DateTime said, String type) {
+  String two(int n) => '$n'.padLeft(2, '0');
+  final end = switch (type) {
+    'audio/webm' => 'webm',
+    'audio/ogg' => 'ogg',
+    'audio/wav' => 'wav',
+    'audio/mpeg' => 'mp3',
+    _ => 'm4a',
+  };
+  return 'voice-${said.year}-${two(said.month)}-${two(said.day)}-${two(said.hour)}${two(said.minute)}.$end';
 }
 
 /// "Answer" at the end of a part that asks: the row's tap does it.

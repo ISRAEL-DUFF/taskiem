@@ -44,7 +44,7 @@ import 'groups.dart' show pickOneOf;
 import 'pay_collect.dart' show PayList, collectedRow, toPayWords;
 import 'pay_confirm.dart' show confirmPaymentInApp, severalNeedPasskey;
 import 'pay_sheet.dart';
-import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
+import 'photo_text.dart' show PhotoAI, PhotoReadingLine, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
 import 'saved_fill.dart' show readSaved;
 import 'wallet_page.dart' show readWallet, showAddMoney;
 import 'words.dart' show CardTone, naira;
@@ -232,8 +232,7 @@ class _PayManySheetState extends State<PayManySheet> {
   bool _reading = false;
   // The box holds words read from a photo: sent with `from: "photo"`.
   bool _fromPhoto = false;
-  // A photo the phone read no line of, offered to be read with AI.
-  PhotoReading? _unreadPhoto;
+  // A photo the phone read no line of, being read with AI.
   bool _aiBusy = false;
   late final _ai = PhotoAI(widget.auth);
   bool _picking = false;
@@ -561,24 +560,26 @@ class _PayManySheetState extends State<PayManySheet> {
   }
 
   /// From a photo of a list: read on the phone, put in the box, and read
-  /// as a pasted list is. No line read: where the business allows it,
-  /// "Read it with AI" offered under the button (I3).
+  /// as a pasted list is. No line read: read by Taskiem's AI (I3), and its
+  /// words read the same way.
   Future<void> _photo() async {
-    setState(() => _unreadPhoto = null);
     final photo = await readPhotoFromPhone(context, title: 'A photo of a list');
     if (photo == null || !mounted) return;
     if (photo.words.isNotEmpty) {
       final n = await _readPhotoWords(photo.words);
       if (n == null || n > 0 || !mounted) return;
     }
-    if (await _ai.offered()) {
-      if (mounted) setState(() => _unreadPhoto = photo);
+    if (!await _ai.on()) {
+      // The lines not read are shown to fix; no words at all is said.
+      if (mounted && photo.words.isEmpty) showTkToast(context, photo.noWords);
       return;
     }
-    // Off: as before (a photo with no words said), and for an owner that
-    // it can be turned on.
-    final said = await _ai.offWords(photo.words.isEmpty ? noWordsInPhoto : null);
-    if (mounted && said != null) showTkToast(context, said);
+    if (!mounted) return;
+    setState(() => _aiBusy = true);
+    final words = await readPhotoWithAI(context, _auth, photo);
+    if (!mounted) return;
+    setState(() => _aiBusy = false);
+    if (words != null) await _readPhotoWords(words);
   }
 
   /// A photo's words put in the box and read as a pasted list is.
@@ -587,20 +588,6 @@ class _PayManySheetState extends State<PayManySheet> {
     _paste.text = words;
     _fromPhoto = true;
     return _read();
-  }
-
-  /// The photo the phone could not read, sent to Taskiem's AI, and its
-  /// words read as the phone's are.
-  Future<void> _readWithAI() async {
-    final photo = _unreadPhoto;
-    if (photo == null || _aiBusy || _busy) return;
-    setState(() => _aiBusy = true);
-    final words = await readPhotoWithAI(context, _auth, photo);
-    if (!mounted) return;
-    setState(() => _aiBusy = false);
-    if (words == null) return;
-    setState(() => _unreadPhoto = null);
-    await _readPhotoWords(words);
   }
 
   Future<void> _pickFor(PayRow r) async {
@@ -768,7 +755,7 @@ class _PayManySheetState extends State<PayManySheet> {
     (key: 'riders', words: 'Riders', sub: 'With what each is due', icon: 'b-bike', said: 'Add riders, with what each is due'),
     (key: 'staff', words: 'Staff', sub: 'To the account linked to each', icon: 'b-people', said: 'Add staff, to the account linked to each'),
     (key: 'paste', words: 'Paste a list', sub: 'One person a line', icon: 'b-list', said: 'Paste a list'),
-    (key: 'photo', words: 'From a photo of a list', sub: 'Read on this phone, not sent', icon: 'b-camera', said: 'Add people from a photo of a list. Read on this phone, not sent'),
+    (key: 'photo', words: 'From a photo of a list', sub: 'Printed or handwritten', icon: 'b-camera', said: 'Add people from a photo of a list'),
   ];
 
   bool _canGo(String key) => switch (key) {
@@ -803,14 +790,8 @@ class _PayManySheetState extends State<PayManySheet> {
     if (key != null && mounted) _go(key);
   }
 
-  Widget? get _withAI => switch (_collected ? null : _unreadPhoto) {
-    final photo? => PhotoAICallout(
-      title: photo.words.isEmpty ? 'No words found' : 'No line of the list read',
-      busy: _aiBusy || _reading,
-      onPressed: () => unawaited(_readWithAI()),
-    ),
-    null => null,
-  };
+  /// A photo the phone could not read, being read by Taskiem's AI.
+  Widget? get _withAI => !_collected && _aiBusy ? const PhotoReadingLine() : null;
 
   /// Paste a list, a step of its own: the box, and the lines it could not
   /// read with why, to fix there and read again.

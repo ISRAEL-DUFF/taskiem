@@ -474,6 +474,18 @@
       "text": "We don accept your order {reference}. Pay {total} here before one day: {url}",
       "reviewed": false
     },
+    "customer.order_ready_here": {
+      "text": "Your order {reference} don ready.",
+      "reviewed": false
+    },
+    "customer.order_ready_here_at": {
+      "text": "Your order {reference} don ready for {place}.",
+      "reviewed": false
+    },
+    "customer.order_collect_at": {
+      "text": "Carry your order {reference} for {place}.",
+      "reviewed": false
+    },
     "customer.order_ready": {
       "text": "{name}: your order {reference} don ready.",
       "reviewed": false

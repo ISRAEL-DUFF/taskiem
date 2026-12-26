@@ -22,6 +22,8 @@ import 'approve.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart' show TkLook, TkPaperLook;
 import '../theme/theme.dart';
+import '../kit/forms.dart' show errorWords;
+import 'pickup_address.dart' show askPickupAddress;
 import 'chats.dart' show ChatsData;
 import 'stock_card.dart' show LowStockCard;
 import 'give_task.dart';
@@ -107,10 +109,18 @@ String firstName(String? name, String? email) {
 
 // --- the briefing ---
 
+/// Got it, as the chat holds it: which day's briefing is put away, or that
+/// it could not be. Not the card's own to keep: the thread drops a card far
+/// out of sight and builds it afresh when it is scrolled back to.
+class BriefingAway {
+  String? key;
+  bool failed = false;
+}
+
 /// ChatStaff.tsx BriefingCard: on pine, from 8am: yesterday's sales and the
 /// week's bars, what is owed, low and due today; Got it puts it away.
 class BriefingCard extends StatefulWidget {
-  const BriefingCard({super.key, required this.briefing, required this.auth, this.onAsk, this.onGone, this.onTile});
+  const BriefingCard({super.key, required this.briefing, required this.auth, this.away, this.onAsk, this.onTile});
   final GetChatBriefingResponse briefing;
   final Auth auth;
 
@@ -121,8 +131,8 @@ class BriefingCard extends StatefulWidget {
   /// "How did we do yesterday", asked from the sales.
   final ValueChanged<String>? onAsk;
 
-  /// Put away for the day.
-  final VoidCallback? onGone;
+  /// Put away for the day, kept by the chat.
+  final BriefingAway? away;
 
   @override
   State<BriefingCard> createState() => _BriefingCardState();
@@ -154,32 +164,32 @@ class _BriefingCardState extends State<BriefingCard> {
     );
   }
 
-  bool _gone = false;
-  bool _failed = false;
+  final _own = BriefingAway();
+  BriefingAway get _away => widget.away ?? _own;
 
   Future<void> _gotIt() async {
+    final away = _away;
+    final key = widget.briefing.key;
     setState(() {
-      _gone = true;
-      _failed = false;
+      away.key = key;
+      away.failed = false;
     });
     try {
-      await widget.auth.transport.send('POST', '/v1/chat-alerts/later', body: {'key': widget.briefing.key, 'hours': 24});
-      widget.onGone?.call();
+      await widget.auth.transport.send('POST', '/v1/chat-alerts/later', body: {'key': key, 'hours': 24});
     } on Object {
-      // Not put away: the card comes back, saying so.
-      if (mounted) {
-        setState(() {
-          _gone = false;
-          _failed = true;
-        });
-      }
+      // Not put away: the card comes back, saying so (asked back meanwhile,
+      // it is there already).
+      if (away.key != key) return;
+      away.key = null;
+      away.failed = true;
+      if (mounted) setState(() {});
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final b = widget.briefing;
-    if (!b.ready || b.putOff || _gone) return const SizedBox.shrink();
+    if (!b.ready || b.putOff || _away.key == b.key) return const SizedBox.shrink();
     final t = TkTheme.tokens(context);
     final on = t.tkOnPine;
     Color mix(double p) => cssMix(on, const Color(0x00000000), p);
@@ -350,7 +360,7 @@ class _BriefingCardState extends State<BriefingCard> {
           )),
         ),
       ),
-      if (_failed)
+      if (_away.failed)
         Semantics(
           liveRegion: true,
           child: Text('That didn’t go through. Try Got it again.', style: tkText(size: 13, weight: 600, color: on)),
@@ -589,6 +599,8 @@ class _AlertCardsState extends State<AlertCards> {
                           if (decided == true) _done(a);
                         },
                       )
+                    : a.kind == 'pickup_address'
+                    ? _PickupAddressCard(a: a, auth: widget.auth, onDone: () => _done(a))
                     : _AlertCard(
                         a: a,
                         auth: widget.auth,
@@ -623,6 +635,61 @@ String staffTile(int inNow, int late) => ['$inNow in', if (late > 0) '$late late
 String tasksTile(int today, int late) {
   final w = [if (today > 0) '$today due today', if (late > 0) '$late late'].join(' · ');
   return w.isEmpty ? 'None due' : w;
+}
+
+/// Where do customers collect? (docs/spec/busy-day.md, phase 7): asked
+/// once of a business that offers pickup with no address its customers can
+/// read; closed, it does not come back.
+class _PickupAddressCard extends StatefulWidget {
+  const _PickupAddressCard({required this.a, required this.auth, required this.onDone});
+  final ChatAlert a;
+  final Auth auth;
+  final VoidCallback onDone;
+
+  @override
+  State<_PickupAddressCard> createState() => _PickupAddressCardState();
+}
+
+class _PickupAddressCardState extends State<_PickupAddressCard> {
+  bool _busy = false;
+
+  Future<void> _close() async {
+    setState(() => _busy = true);
+    try {
+      await widget.auth.transport.send('POST', '/v1/chat-alerts/later', body: {'key': widget.a.key});
+      widget.onDone();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _add() async {
+    final said = await askPickupAddress(context, widget.auth);
+    if (said == null || !mounted) return;
+    showTkToast(context, said);
+    widget.onDone();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.a;
+    return TkSlipFrame(
+      width: 304,
+      label: a.title,
+      child: TkSlip(
+        under: TkSlipAnswers([slipAnswer('Add the address', _busy ? null : () => unawaited(_add()))], named: a.title, start: true),
+        child: TkSlipHead(
+          label: 'Pickup',
+          figure: a.title,
+          title: true,
+          line: a.line,
+          end: TkSlipClose(semantics: 'Close: ${a.title}', onTap: _busy ? null : () => unawaited(_close())),
+        ),
+      ),
+    );
+  }
 }
 
 /// ChatAlerts.tsx AlertCard: what it is, and its next step with Later.

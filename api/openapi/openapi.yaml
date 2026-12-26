@@ -1226,6 +1226,10 @@ paths:
                 payment:
                   type: string
                   enum: [after_accept, at_order, none, '']
+                pickup_address:
+                  type: string
+                  maxLength: 300
+                  description: 'Where customers collect, with pickup offered: set as PUT /v1/order-pickup-address sets it. An order form that starts offering pickup with no address to show is refused (400).'
                 options:
                   $ref: '#/components/schemas/StorefrontActionOptions'
       responses:
@@ -21807,6 +21811,93 @@ paths:
                       $ref: '#/components/schemas/BusinessPlace'
         default:
           $ref: '#/components/responses/Error'
+  /v1/order-pickup-address:
+    get:
+      operationId: getPickupAddress
+      tags:
+      - Storefront
+      summary: Where customers collect
+      description: 'The address customers collect their orders from (the main place''s, or place''s), or the shop page''s to start from when none is set, and how many customers with an order to collect have been given no address.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      parameters:
+      - name: place
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The address
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [address, from_shop_page, waiting, places]
+                properties:
+                  address:
+                    type: string
+                  from_shop_page:
+                    type: boolean
+                    description: It is the shop page's address, none is set for collecting
+                  waiting:
+                    type: integer
+                    description: Customers who are told once an address is saved
+                  places:
+                    type: integer
+                    description: How many places customers collect from; with two or more they choose one
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putPickupAddress
+      tags:
+      - Storefront
+      summary: Set where customers collect
+      description: 'The address of place_id (the main place when left out); it takes pickups from now on when no other place does. Customers with an order to collect who were given no address are told, once each. 400 with no address.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [address]
+              properties:
+                address:
+                  type: string
+                  maxLength: 300
+                place_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [told, places]
+                properties:
+                  told:
+                    type: integer
+                  places:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BusinessPlace'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/order-places:
     post:
       operationId: addOrderPlace
@@ -39095,7 +39186,7 @@ paths:
                           type: integer
                   pickup_places:
                     type: array
-                    description: 'Where an order may be collected, when the business has two or more pickup points: an order for pickup names one as pickup_place_id.'
+                    description: 'Where an order is collected. Two or more: an order for pickup names one as pickup_place_id. One: it is there, nothing to choose; with no address, the business has said none and tells the customer in the chat.'
                     items:
                       $ref: '#/components/schemas/PickupPlace'
                   payment:
@@ -42763,7 +42854,7 @@ paths:
                       $ref: '#/components/schemas/BasketZone'
                   pickup_places:
                     type: array
-                    description: Where an order may be collected, when the business has two or more pickup points
+                    description: 'Where an order is collected: two or more to choose from, or the one place (no address: the business has said none)'
                     items:
                       $ref: '#/components/schemas/PickupPlace'
                   payment:
@@ -55106,7 +55197,7 @@ paths:
       tags:
       - Account
       summary: Put an alert card off for a few hours
-      description: The card is not shown to the caller again for four hours; others still see it.
+      description: 'The card is not shown to the caller again for four hours; others still see it. The pickup_address card (Where do customers collect?) is asked once: put off, it does not come back.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -55260,7 +55351,7 @@ paths:
       tags:
       - Account
       summary: Whether photos may be read with AI
-      description: 'Reading photos with AI (I3): handwriting a phone or browser cannot read, sent to the AI model, only where an owner turned it on. `available` is whether it can be used here: this Taskiem has a model that sees images and the business''s plan has AI (`false` on a plan without it, when a read is refused with 402 `plan`).'
+      description: 'Reading photos with AI (I3): a photo a phone or browser cannot read, handwriting mostly, is sent to the AI model by itself. On for every business unless an owner turned it off. `available` is whether it can be used here: this Taskiem has a model that sees images and the business''s plan has AI (`false` on a plan without it, when a read is refused with 402 `plan`).'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -55312,7 +55403,7 @@ paths:
       tags:
       - Account
       summary: The text in a photo, read with AI
-      description: 'Where the business''s plan has AI (402 `plan` otherwise) and the business turned it on (409 `off` otherwise; 503 `unavailable` without a model that sees images): the photo (a JPEG, PNG, WebP or GIF up to 5 MB, the most the model takes; 400 `no_photo` over it, 400 `not_a_photo`) goes to the AI model once and is not kept; the apps make it smaller first (the long edge at most 2576 pixels, a JPEG). The text comes back to be read as a phone''s is (`from: "photo"`). Counted against the AI budget (409 `budget`); 30 an hour a person (429). 400 `too_large` when the model refuses the image itself; 502 `ai_down` when it fails otherwise. Audited without the words.'
+      description: 'Where the business''s plan has AI (402 `plan` otherwise) and an owner has not turned it off (409 `off` then; 503 `unavailable` without a model that sees images): the photo (a JPEG, PNG, WebP or GIF up to 5 MB, the most the model takes; 400 `no_photo` over it, 400 `not_a_photo`) goes to the AI model once and is not kept; the apps make it smaller first (the long edge at most 2576 pixels, a JPEG). The text comes back to be read as a phone''s is (`from: "photo"`). Counted against the AI budget (409 `budget`); 30 an hour a person (429). 400 `too_large` when the model refuses the image itself; 502 `ai_down` when it fails otherwise. Audited without the words.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -62569,7 +62660,7 @@ components:
           description: The alert's key, for Later (its kind and what it is about)
         kind:
           type: string
-          enum: [low_stock, overdue, new_order, rider, confirm, unmatched, approval, school_approval, deal, order_draft, customer_waiting, page, left]
+          enum: [low_stock, overdue, new_order, rider, confirm, unmatched, approval, school_approval, deal, order_draft, customer_waiting, page, left, pickup_address]
         at:
           type: string
           format: date-time
@@ -73172,6 +73263,10 @@ components:
             fee_paid:
               type: string
               enum: [pending, bank, cash]
+        address_missing:
+          type: string
+          format: uuid
+          description: 'A pickup whose customer has been given no address: the place it is collected from, to those who can add one (PUT /v1/order-pickup-address with place_id)'
         stage:
           type: string
           description: Where the order is in the business's day
@@ -74511,6 +74606,8 @@ components:
                 format: int64
               refunded:
                 type: boolean
+        pickup_from:
+          $ref: '#/components/schemas/PickupPlace'
         usual_minutes:
           type: integer
         can_rate:
@@ -75679,7 +75776,7 @@ components:
             $ref: '#/components/schemas/BasketZone'
         pickup_places:
           type: array
-          description: Where it may be collected, when the business has two or more pickup points
+          description: 'Where it is collected: two or more to choose from, or the one place (no address: the business has said none)'
           items:
             $ref: '#/components/schemas/PickupPlace'
         payment:

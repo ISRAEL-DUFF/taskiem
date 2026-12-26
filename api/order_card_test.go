@@ -40,7 +40,8 @@ func cardStepsOf(live map[string]any) map[string][2]bool {
 }
 
 // TestOrderCard (phase 6): an order placed in the app is one card that
-// moves through the business's stages, never a message per step: its
+// moves through the business's stages, never a message per step (but a
+// pickup's ready): its
 // steps by the business's names and when each was reached, where it is
 // in words, an item taken off it, how long the place's orders usually
 // take where it shows that, and Rate your order once it is collected; the
@@ -73,15 +74,17 @@ func TestOrderCard(t *testing.T) {
 		t.Fatalf("taken off: %v", live["removed"])
 	}
 
-	// Moved on by the business: the card moves, no message comes.
+	// Moved on by the business: the card moves.
 	w.owner.must(200, "POST", "/v1/orders/"+ref+"/move", map[string]any{"stage": "ready"})
 	live, n := orderCardOf(t, tolu, path, ref)
 	if s := cardStepsOf(live); live["stage"] != "ready" || live["line"] != "Ready for pickup" || !s["Ready"][1] || s["Preparing"][1] {
 		t.Fatalf("ready: %v", live)
 	}
-	if n != before {
-		t.Fatalf("a message for a step: %d, then %d", before, n)
+	// Ready to collect is the one step told, with where to go.
+	if n != before+1 {
+		t.Fatalf("messages for ready: %d, then %d", before, n)
 	}
+	before = n
 	// The business sees the same card.
 	var person uuid.UUID
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT person_id FROM storefront_orders WHERE reference = $1`, ref).Scan(&person); err != nil {

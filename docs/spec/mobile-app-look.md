@@ -1143,7 +1143,9 @@ businesses with several"). `chat/order_places.dart`:
   to accept. Under All places an order's line starts with its place.
 - **Checkout**: with two or more pickup points and pickup chosen, "Pick up
   from" rows (name, address · whether open now) with a round tick; placing
-  without one says "Choose where you'll pick it up."
+  without one says "Choose where you'll pick it up." With one place the
+  row has no tick (`CheckoutPickupAt`); with no address, a row says the
+  business tells them in the chat.
 - **Every checkout's pickup or delivery** (18 December 2026, the founder's
   drawing; `chat/checkout_look.dart`): a business's order review, a
   person's Check your order and ordering together draw it the same.
@@ -1975,6 +1977,14 @@ sheet), then "You rated it" with the stars. The business's side shows the
 same card, never Rate. Since 26 December 2026 it is a slip of paper ("Paper
 slips", "In a customer's chat"): the same facts, the steps as dots, the
 buttons as words.
+A pickup accepted and not collected yet says where, under a dashed line:
+the shop icon, "Pick up from Gina Peanut Plug", its address · open now, and
+on the person's side Directions beside View order (it replaces the line
+"Ready for pickup"). The business's slip in the Taskiem chat says "Tolu
+doesn't know where to collect it" in orange, with Add address; and "Where
+do customers collect?" is asked once as a slip (Pickup, ×, Add the
+address): closed, it does not come back. Both open "Where customers
+collect" (`PickupAddressSheet`, `chat/pickup_address.dart`).
 
 ### Cards in the Taskiem chat (10 December 2026)
 
@@ -2454,11 +2464,12 @@ Settings is one list on the ground (`lib/screens/signed_in.dart`):
   change this"), what it sends in the note under it.
 - Sign out of this phone.
 
-A photo the phone could not read (no account, no line of a list): where
-reading with AI is on, a violet `PhotoAICallout` under "From a photo"
-("No account number found", "Read it with AI", "Sends this photo to
-Taskiem's AI. It is not kept."); from a chat photo's menu, the same as a
-`pickAction` sheet.
+A photo the phone could not read (no account, no line of a list) is read
+by Taskiem's AI by itself, with nothing to tap: `PhotoReadingLine` (a green
+dot that breathes, "Reading the photo…") at the top of the form meanwhile, or the same words
+in a notice for a chat's photo. The sheet that takes the photo says who may
+read it ("What this phone can't read, Taskiem's AI may. The photo is not
+kept.").
 
 Every row that has more opens its own page (`SettingsPage`, Back to
 Settings), with its groups as headings over cards (`SettingsCard`).

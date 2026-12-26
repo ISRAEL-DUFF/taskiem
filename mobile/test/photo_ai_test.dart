@@ -1,13 +1,14 @@
 // Reading photos with AI (I3; lib/chat/photo_text.dart PhotoAI,
-// readPhotoWithAI): the owner's setting in Settings (owners turn it on;
-// others see it, not to change); "Read it with AI" offered only when it is
-// on and the phone found nothing, the same photo sent as a multipart
-// `photo` part to /v1/photo-text, and its words read as the phone's are
-// (from "photo"); a refusal said in a toast; off, as before (an owner told
-// it can be turned on). And a photo in a chat with a linked business: Pay
-// this account and Save the account. The phone's reader and the picker
+// readPhotoWithAI): the owner's setting in Settings (on unless they turn
+// it off; others see it, not to change); a photo the phone found nothing
+// in sent by itself, the same photo, as a multipart `photo` part to
+// /v1/photo-text, and its words read as the phone's are (from "photo"); a
+// refusal said in a toast; off, nothing sent. And a photo in a chat with a
+// linked business: Pay this account and Save the account. The phone's
+// reader and the picker
 // stand in (real ML Kit needs a phone).
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -49,19 +50,20 @@ const _link = '3af349e2-b776-4306-bdb8-10df59687c55';
 class _Reader implements PhotoTextReader {
   _Reader(this.words);
   String words;
+  bool fails = false;
   final read_ = <({String path, bool there})>[];
 
   @override
   Future<String> read(String imagePath) async {
     read_.add((path: imagePath, there: File(imagePath).existsSync()));
+    if (fails) throw StateError('no reader on this phone');
     return words;
   }
 }
 
 /// A stand-in server: answers by "METHOD /path", every request kept.
 class _Api {
-  _Api({this.roles = const ['owner'], this.on = true});
-  final List<String> roles;
+  _Api({this.on = true});
   bool on;
   final calls = <http.Request>[];
   final routes = <String, Object? Function(http.Request r)>{};
@@ -83,7 +85,8 @@ class _Api {
           calls.add(req);
           final f = routes['${req.method} ${req.url.path}'];
           if (f == null) return http.Response(jsonEncode({'error': 'not here'}), 404, headers: _json);
-          final out = f(req);
+          final got = f(req);
+          final out = got is Future ? await got : got;
           if (out is http.Response) return out;
           return http.Response(jsonEncode(out ?? {}), 200, headers: _json);
         }),
@@ -94,7 +97,7 @@ class _Api {
       'tenant_id': 't1',
       'tenant_name': 'Mama’s Kitchen',
       'personal': false,
-      'roles': roles,
+      'roles': const ['owner'],
       'permissions': ['money.pay'],
       'auth_method': 'phone',
       'user': {'id': 'u1', 'name': 'Ada Obi', 'email': 'ada@example.com', 'phone': '+2348031230000'},
@@ -304,7 +307,7 @@ void main() {
   // --- the Pay sheet ---
 
   for (final mode in [TkMode.light, TkMode.dark]) {
-    testWidgets('the Pay sheet: the phone finds no account, Read it with AI sends the same photo, and its words fill it in (${mode.name})', (t) async {
+    testWidgets('the Pay sheet: the phone finds no account, the same photo goes to the AI by itself, and its words fill it in (${mode.name})', (t) async {
       phone(t);
       final api = _Api();
       banks(api);
@@ -322,20 +325,13 @@ void main() {
       expect(api.sent('GET', '/v1/settings/ai-photo-reading'), isEmpty);
       await fromPhoto(t);
       expect(reader.read_.single.path, picked);
-      expect(api.sent('POST', '/v1/payments/read').single, {'text': 'Chd 0l23 4S6 7B9', 'from': 'photo'});
-      expect(find.text('No account number found'), findsOneWidget);
-      expect(find.text(photoAINote), findsOneWidget);
-      expect(find.text('Read it with AI'), findsOneWidget);
-      expect(api.uploads(), isEmpty, reason: 'nothing sent until it is tapped');
-      await snap(t, 'ai-pay-sheet-offer-${mode.name}');
-      await t.tap(find.text('Read it with AI'));
-      await settle(t);
+      expect(api.sent('POST', '/v1/payments/read').first, {'text': 'Chd 0l23 4S6 7B9', 'from': 'photo'});
       _carriesPhoto(api.uploads().single, _png);
       expect(api.sent('POST', '/v1/payments/read').last, {'text': aiWords, 'from': 'photo'});
       final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
       expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
       expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45,000');
-      expect(find.text('Read it with AI'), findsNothing);
+      expect(find.text(readingPhotoWords), findsNothing);
       // The photo's other name is said on Confirm, not on the form.
       // Asked once for this sheet.
       expect(api.sent('GET', '/v1/settings/ai-photo-reading'), hasLength(1));
@@ -345,7 +341,7 @@ void main() {
     });
   }
 
-  testWidgets('the Pay sheet: the phone found the account, so no Read it with AI and the setting not asked', (t) async {
+  testWidgets('the Pay sheet: the phone found the account, so nothing sent to the AI and the setting not asked', (t) async {
     phone(t);
     final api = _Api();
     banks(api);
@@ -354,14 +350,62 @@ void main() {
     await t.pumpWidget(paySheet(api));
     await settle(t);
     await fromPhoto(t);
-    expect(find.text('Read it with AI'), findsNothing);
     expect(api.sent('GET', '/v1/settings/ai-photo-reading'), isEmpty);
     expect(api.uploads(), isEmpty);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('the Pay sheet, off: as before, and an owner told it can be turned on; staff are not', (t) async {
+  testWidgets('the Pay sheet: "Reading the photo…" shows while the AI reads; digits written apart are said to be checked', (t) async {
+    phone(t);
+    final api = _Api();
+    banks(api);
+    reader.words = 'Happy birthday Mummy';
+    const aiWords = '0 1 2 3 4 5 6 7 8 9\nGTBank';
+    api.routes['POST /v1/payments/read'] = (r) => (jsonDecode(r.body) as Map)['text'] == aiWords
+        ? {
+            'found': true,
+            'account_number': '0123456789',
+            'bank_name': 'Guaranty Trust Bank',
+            'bank_code': '058',
+            'unsure': ['account_number'],
+          }
+        : {'found': false};
+    final answer = Completer<Object?>();
+    api.routes['POST /v1/photo-text'] = (_) => answer.future;
+    await t.pumpWidget(paySheet(api));
+    await settle(t);
+    await fromPhoto(t);
+    expect(find.text(readingPhotoWords), findsOneWidget);
+    await snap(t, 'ai-pay-sheet-reading');
+    answer.complete({'text': aiWords});
+    await settle(t);
+    expect(find.text(readingPhotoWords), findsNothing);
+    final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
+    expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
+    expect(find.text('The account number was hard to read. Check every digit against the photo.'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the Pay sheet: the phone’s own reader fails, and the AI reads the photo', (t) async {
+    phone(t);
+    final api = _Api();
+    banks(api);
+    reader.fails = true;
+    api.routes['POST /v1/payments/read'] = (_) => {'found': true, 'account_number': '0123456789', 'bank_name': 'Guaranty Trust Bank', 'bank_code': '058'};
+    api.routes['POST /v1/photo-text'] = (_) => {'text': '0123456789 GTBank'};
+    await t.pumpWidget(paySheet(api));
+    await settle(t);
+    await fromPhoto(t);
+    _carriesPhoto(api.uploads().single, _png);
+    final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
+    expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the Pay sheet, turned off by an owner: nothing sent to the AI, and typed in', (t) async {
     phone(t);
     final api = _Api(on: false);
     banks(api);
@@ -369,32 +413,9 @@ void main() {
     api.routes['POST /v1/payments/read'] = (_) => {'found': false};
     await t.pumpWidget(paySheet(api));
     await settle(t);
-    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
-    await settle(t);
-    await t.tap(find.text('Take a photo'));
-    await t.pump();
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120)));
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 100));
-    expect(find.text('No account number in that photo. Type it in. Handwriting? You can turn on Read handwriting with AI in Settings.'), findsOneWidget);
-    expect(find.text('Read it with AI'), findsNothing);
-    expect(api.uploads(), isEmpty);
-    await t.pumpWidget(const SizedBox());
-    await t.pump(const Duration(seconds: 5));
-
-    final staff = _Api(on: false, roles: ['staff']);
-    banks(staff);
-    staff.routes['POST /v1/payments/read'] = (_) => {'found': false};
-    await t.pumpWidget(paySheet(staff));
-    await settle(t);
-    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
-    await settle(t);
-    await t.tap(find.text('Take a photo'));
-    await t.pump();
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120)));
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 100));
+    await fromPhoto(t);
     expect(find.text('No account number in that photo. Type it in.'), findsOneWidget);
+    expect(api.uploads(), isEmpty);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
   });
@@ -413,22 +434,12 @@ void main() {
     await t.pumpWidget(paySheet(api));
     await settle(t);
     await fromPhoto(t);
-    // No words at all: not sent to be read, and offered.
-    expect(api.sent('POST', '/v1/payments/read'), isEmpty);
-    expect(find.text('No words found'), findsOneWidget);
-    await t.tap(find.text('Read it with AI'));
-    for (var i = 0; i < 6; i++) {
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
-      await t.pump();
-    }
     await snap(t, 'ai-refused');
     expect(find.text('This month’s AI budget is used up: type the details in.'), findsOneWidget);
     _carriesPhoto(api.uploads().single, _png);
     expect(api.sent('POST', '/v1/payments/read'), isEmpty);
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '');
-    // Still offered, to try again.
-    expect(find.text('Read it with AI'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
   });
@@ -449,8 +460,6 @@ void main() {
     expect(reader.read_.single.path, picked);
     // Read on the phone: the picker's copy is gone, the photo kept in memory.
     expect(File(picked).existsSync(), isFalse);
-    await t.tap(find.text('Read it with AI'));
-    await settle(t);
     _carriesPhoto(api.uploads().single, _png);
     // The form filled, and one notice says both: filled, and the list was
     // long (a second notice would hide the first).
@@ -470,8 +479,6 @@ void main() {
     await t.pumpWidget(paySheet(api2));
     await settle(t);
     await fromPhoto(t);
-    await t.tap(find.text('Read it with AI'));
-    await settle(t);
     expect(api2.uploads(), isEmpty);
     expect(find.text(photoTooLarge), findsOneWidget);
     await t.pumpWidget(const SizedBox());
@@ -480,7 +487,7 @@ void main() {
 
   // --- Pay several ---
 
-  testWidgets('Pay several from a photo of a list: no line read, Read it with AI, its lines read with from photo', (t) async {
+  testWidgets('Pay several from a photo of a list: no line read, so read by the AI, its lines read with from photo', (t) async {
     phone(t, 1200);
     final api = _Api();
     reader.words = 'Bay0 Ol2E 4sk';
@@ -507,15 +514,11 @@ void main() {
     await settle(t);
     await t.tap(find.text('Take a photo'));
     await settle(t);
-    expect(api.sent('POST', '/v1/payment-batches/read').single, {'text': 'Bay0 Ol2E 4sk', 'from': 'photo'});
-    expect(find.text('No line of the list read'), findsOneWidget);
-    await snap(t, 'ai-pay-many-offer');
-    await t.tap(find.text('Read it with AI'));
-    await settle(t);
+    expect(api.sent('POST', '/v1/payment-batches/read').first, {'text': 'Bay0 Ol2E 4sk', 'from': 'photo'});
     _carriesPhoto(api.uploads().single, _png);
     expect(api.sent('POST', '/v1/payment-batches/read').last, {'text': aiWords, 'from': 'photo'});
     expect(find.text('@bayo'), findsOneWidget);
-    expect(find.text('Read it with AI'), findsNothing);
+    expect(find.text(readingPhotoWords), findsNothing);
     await snap(t, 'ai-pay-many-read');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
@@ -637,18 +640,12 @@ void main() {
     Navigator.of(t.element(find.byType(SavedAccountSheet))).pop();
     await settle(t);
 
-    // Pay this account: the phone reads no words; Read it with AI sends
-    // the same photo, and its words open the Pay sheet filled in.
+    // Pay this account: the phone reads no words; the same photo goes to
+    // the AI by itself, and its words open the Pay sheet filled in.
     reader.words = '';
     await t.longPress(photo, warnIfMissed: false);
     await settle(t);
     await chooseHeld(t, 'Pay this account');
-    await settle(t);
-    await settle(t);
-    expect(find.text('This phone read no words in it'), findsOneWidget);
-    expect(find.text(photoAINote), findsOneWidget);
-    await snap(t, 'ai-link-chat-offer');
-    await t.tap(find.text('Read it with AI'));
     await settle(t);
     await settle(t);
     _carriesPhoto(uploads.single, _png);

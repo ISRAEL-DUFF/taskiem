@@ -19,6 +19,7 @@ import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/main.dart' show TaskiemApp;
 import 'package:taskiem/theme/theme.dart';
+import 'package:taskiem/chat/attachments.dart' show handOffFile;
 import 'package:taskiem/chat/pick_problem.dart' show openPhoneSettings;
 import 'package:taskiem/chat/sale_page.dart';
 import 'package:taskiem/kit/mobile.dart' show TkRowEnd;
@@ -832,6 +833,26 @@ void main() {
     await t.pumpAndSettle();
     expect(s.posts, ['$id send']);
     expect(find.text('Recorded'), findsOneWidget, reason: 'the page shows what it came to');
+    // Saved or shared: the recording itself, in the phone's share sheet.
+    final shared = <(int, String, String)>[];
+    final was = handOffFile;
+    handOffFile = (bytes, name, type, from) async => shared.add((bytes.length, name, type));
+    addTearDown(() => handOffFile = was);
+    await t.tap(find.text('Save or share the recording'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(shared.single.$1, _rec(5).length);
+    expect(shared.single.$2, matches(r'^voice-2026-11-02-\d{4}\.m4a$'));
+    expect(shared.single.$3, 'audio/mp4');
+    // It could not be got: said, and nothing shared.
+    s.recordingFails = true;
+    await t.tap(find.text('Save or share the recording'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(shared, hasLength(1));
+    expect(find.text('storage is away'), findsOneWidget);
+    await t.pump(const Duration(seconds: 10));
+    await t.pumpAndSettle();
     await t.tap(find.text('Delete the recording'));
     await t.pumpAndSettle();
     await t.tap(find.text('Delete recording'));
@@ -842,6 +863,14 @@ void main() {
     await t.pump(const Duration(seconds: 10));
     await t.pumpWidget(const SizedBox());
     q.dispose();
+  });
+
+  test('a recording saved: named by when it was said, its ending by its own bytes', () {
+    final said = DateTime(2026, 12, 26, 9, 5);
+    expect(voiceFileName(said, voiceFileType([0x1a, 0x45, 0xdf, 0xa3, 0])), 'voice-2026-12-26-0905.webm');
+    expect(voiceFileName(said, voiceFileType('OggS...'.codeUnits)), 'voice-2026-12-26-0905.ogg');
+    expect(voiceFileName(said, voiceFileType([0, 0, 0, 24, ...'ftypM4A '.codeUnits])), 'voice-2026-12-26-0905.m4a');
+    expect(voiceFileType(const []), 'audio/mp4');
   });
 
   test('To sort in words: a held run is to run, not a message (VC5)', () {
@@ -1012,6 +1041,7 @@ void main() {
     expect(find.text('Send'), findsNothing);
     expect(find.text("Don't send"), findsNothing);
     expect(find.text('Delete the recording'), findsNothing);
+    expect(find.text('Save or share the recording'), findsOneWidget, reason: 'whoever may play it may save it');
     expect(find.textContaining('Bola said it'), findsOneWidget);
     await t.pump(const Duration(seconds: 10));
     await t.pumpWidget(const SizedBox());

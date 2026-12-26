@@ -17,6 +17,7 @@ import '../kit/kit.dart' show TkPress;
 import '../kit/look.dart' show tkTabular;
 import '../kit/slip.dart';
 import '../kit/stars.dart' show TkStars, tkStarCount;
+import '../kit/hours.dart' show tkHoursOpenWords;
 import '../kit/motion.dart' show TkIn;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -183,7 +184,7 @@ String minutesWords(int n) => n >= 60 ? '${n ~/ 60} h${n % 60 == 0 ? '' : ' ${n 
 /// and time on top, its figure with its state stamped beside it, and under
 /// the seam, in words, what the side reading it can do.
 class DoorCard extends StatelessWidget {
-  const DoorCard({super.key, required this.card, this.time, this.offer = false, this.words = '', this.clipped = false, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice, this.onDeclare, this.onRate, this.rated, this.onCallRider});
+  const DoorCard({super.key, required this.card, this.time, this.offer = false, this.words = '', this.clipped = false, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice, this.onDeclare, this.onRate, this.rated, this.onCallRider, this.onDirections});
   final CustomerCard card;
 
   /// The time (and ticks), at the top's end.
@@ -197,6 +198,10 @@ class DoorCard extends StatelessWidget {
 
   /// Under a message's paper clip: its words start clear of it.
   final bool clipped;
+
+  /// The way to where a pickup is collected, in the phone's maps (the
+  /// person's side only).
+  final ValueChanged<String>? onDirections;
 
   /// An order's rider rung (the person's side only).
   final ValueChanged<String>? onCallRider;
@@ -302,7 +307,10 @@ class DoorCard extends StatelessWidget {
     final paid = o == null ? null : orderPaidWords(c);
     final what = [_title, c.line ?? ''].where((w) => w.isNotEmpty).toList();
     final amount = c.totalKobo;
-    final where = o == null || o.line == o.name ? '' : (o.line ?? '');
+    // A pickup not collected yet: where it is, in place of "Ready for
+    // pickup", which the stamp says.
+    final from = o?.pickupFrom;
+    final where = o == null || from != null || o.line == o.name ? '' : (o.line ?? '');
     final phone = (o?.riderPhone ?? '').trim();
     final call = onCallRider != null && phone.isNotEmpty && !phone.contains('•') ? onCallRider : null;
     final rider = (o?.rider ?? '').trim();
@@ -353,10 +361,15 @@ class DoorCard extends StatelessWidget {
           padding: const EdgeInsets.only(top: 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final w in removed) Text(w, style: quiet)]),
         ),
+      if (from != null) _PickUp(from),
     ];
     final ways = pay?.answers ?? [if (inv == null && onWallet != null) slipAnswer('Pay from my wallet', onWallet, said: 'Pay $ref from my wallet')];
-    // Beside View order: the rider's call, or its rating.
-    final beside = call != null
+    // Beside View order: the way to where it is collected, the rider's
+    // call, or its rating.
+    final to = (from?.address ?? '').trim();
+    final beside = to.isNotEmpty && onDirections != null
+        ? slipAnswer('Directions', () => onDirections!(to), said: 'Directions to ${from!.name}')
+        : call != null
         ? slipAnswer('Call ${rider.isEmpty ? 'the rider' : rider}', () => call(phone), said: 'Call ${rider.isEmpty ? 'the rider' : rider}, your rider, on $phone')
         : (given == null && o?.canRate == true && onRate != null ? slipAnswer('Rate your order', onRate, said: 'Rate your order $ref'.trim()) : null);
     final rows = <Widget>[
@@ -524,6 +537,39 @@ Widget deliveryRail(DeliveryProgress d) {
   return TkSlipSteps(steps: deliverySteps, at: at, ahead: true, label: '${deliverySteps[at]}: step ${at + 1} of ${deliverySteps.length}');
 }
 
+/// Where a pickup is collected, on its order's slip under a dashed line: the
+/// shop, its name, its address and whether it is open now.
+class _PickUp extends StatelessWidget {
+  const _PickUp(this.from);
+  final PickupPlace from;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final open = tkHoursOpenWords(from.hours?.toJson()).words;
+    final address = (from.address ?? '').trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 11),
+        const TkSlipRule(),
+        const SizedBox(height: 10),
+        MergeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkSlipSays('b-store', 'Pick up from ${from.name}', bold: true),
+              // Each on its own line: a slip is narrow.
+              for (final w in [address, open])
+                if (w.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 24), child: Text(w, style: tkText(size: 14, lineHeight: 1.4, color: t.muted))),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Words sent with a card, on its slip.
 class _Words extends StatelessWidget {
   const _Words(this.words);
@@ -678,10 +724,12 @@ class DoorBubble extends StatelessWidget {
     this.claim,
     this.onDeclare,
     this.onCallRider,
+    this.onDirections,
   });
 
   /// An order card's Call beside "On the way with Bayo" (the person's side
   /// only, where the card gives `rider_phone`): rings the number.
+  final ValueChanged<String>? onDirections;
   final ValueChanged<String>? onCallRider;
 
   /// A claim card's view (claims.dart), drawn by the side reading it.
@@ -843,6 +891,7 @@ class DoorBubble extends StatelessWidget {
             onRate: onRateOrder,
             rated: c.type == 'order' ? rated : null,
             onCallRider: onCallRider,
+            onDirections: onDirections,
           );
     return TkSlipFrame(
       width: docSlipWidth,

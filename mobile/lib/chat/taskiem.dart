@@ -272,6 +272,9 @@ class TaskiemData extends ChangeNotifier {
   /// card put away with Got it comes back).
   int briefingShown = 0;
 
+  /// Its Got it: kept here, so scrolling away and back does not undo it.
+  BriefingAway briefingAway = BriefingAway();
+
   /// ChatStaff.tsx show: the briefing asked for by name, even put away
   /// for the day (GET /v1/chat-briefing?show=1). False when it did not come.
   Future<bool> showBriefing() async {
@@ -280,6 +283,7 @@ class TaskiemData extends ChangeNotifier {
       if (_disposed) return true;
       briefing = b;
       briefingShown++;
+      briefingAway = BriefingAway();
       _changed();
       return true;
     } on Object {
@@ -1354,6 +1358,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                       key: ValueKey(d.briefingShown),
                       briefing: d.briefing!,
                       auth: d.chats.auth,
+                      away: d.briefingAway,
                       onAsk: (w) => d.say(text: w),
                       onTile: (key) {
                         final auth = d.chats.auth;
