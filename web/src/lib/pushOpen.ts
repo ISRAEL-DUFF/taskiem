@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError, get, post } from "../api";
-import { useAuth } from "../auth";
+import { mayLeave, useAuth } from "../auth";
 
 // A tapped notification (docs/spec/mobile-app-m4.md N3): the worker opens the
 // page with ?business=<the business it is for>, or tells an open window where
@@ -126,10 +126,8 @@ export function useOpenFromPush(): PushOpen {
     setSignInThere(false);
   }, [pathname]);
 
-  const doSwitch = useCallback(
+  const sendSwitch = useCallback(
     (business: string, to: string) => {
-      if (switching.current) return;
-      switching.current = business;
       post("/v1/me/switch", { tenant_id: business }).then(
         // A fresh start in the other business: nothing of this one stays on the page.
         () => window.location.replace(to),
@@ -151,6 +149,19 @@ export function useOpenFromPush(): PushOpen {
     [navigate],
   );
 
+  const doSwitch = useCallback(
+    (business: string, to: string) => {
+      if (switching.current) return;
+      switching.current = business;
+      // Voice recordings not yet sent ask first (voice.tsx); kept here
+      // for this business, nothing is switched.
+      void mayLeave("switch").then((yes) => {
+        if (!yes) return navigate("/home", { replace: true });
+        sendSwitch(business, to);
+      });
+    },
+    [navigate, sendSwitch],
+  );
   useEffect(() => {
     if (!new URLSearchParams(search).has("business")) return;
     const { to, business } = splitBusiness(pathname, search);

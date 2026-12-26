@@ -3,6 +3,7 @@
 // new one made; the money log's entries, matched to an invoice, and cash
 // or an expense added. Each change is told as a diary line by the server.
 
+import { atClock } from "../lib/due";
 import { useMemo, useRef, useState } from "react";
 import { get, post, postOnce } from "../api";
 import { KitField, Pill, useSheetStep } from "../kit";
@@ -35,6 +36,9 @@ import {
   type MoneyEntry,
 } from "../lib/chatmoney";
 import { useAuth } from "../auth";
+import { personFill } from "../lib/saved";
+import { SavedFill } from "./SavedFill";
+import { VoiceTextarea } from "../voiceType";
 
 const newKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -112,7 +116,7 @@ export function InvoiceView({
         <div className="tk-bill-hero" data-testid="invoice-hero">
           <span className="tk-kicker">
             {owing(x) ? "To pay" : "Total"}
-            {x.due_on && owing(x) ? ` · due ${dateLabel(x.due_on)}` : ""}
+            {x.due_on && owing(x) ? ` · due ${dateLabel(x.due_on)}${atClock(x.due_time)}` : ""}
           </span>
           <b>{naira(owing(x) ? x.due_kobo : x.total_kobo)}</b>
           <span className="tk-row-sub">{x.customer.name}</span>
@@ -175,8 +179,9 @@ export function InvoiceView({
             label={`Why cancel ${x.number}?`}
             hint="Kept with the invoice. The customer can no longer pay it."
           >
-            <textarea
+            <VoiceTextarea
               rows={2}
+              maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Made by mistake"
@@ -232,7 +237,7 @@ export function InvoiceView({
             <button
               type="button"
               className="tk-cta"
-              disabled={busy || reason.trim() === ""}
+              disabled={busy || reason.trim() === "" || reason.length > 500}
               onClick={() => void cancel()}
             >
               Cancel {x.number}
@@ -268,6 +273,8 @@ export function InvoiceAdd({
 }) {
   const [name, setName] = useState(to?.name ?? "");
   const [phone, setPhone] = useState("");
+  const [noPhone, setNoPhone] = useState("");
+  const nameBox = useRef<HTMLInputElement>(null);
   const [what, setWhat] = useState("");
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
@@ -308,8 +315,23 @@ export function InvoiceAdd({
           </p>
         ) : (
           <>
+            <SavedFill
+              kind="person"
+              label="the customer"
+              inSheet
+              onPick={(x) => {
+                // A pick replaces the whole customer; a person with no
+                // phone is said so, not left at a Send that does nothing.
+                const f = personFill(x);
+                setName(f.name);
+                setPhone(f.phone);
+                setNoPhone(f.phone ? "" : `${f.name} has no phone saved: type one.`);
+                nameBox.current?.focus();
+              }}
+            />
             <KitField label="Customer's name">
               <input
+                ref={nameBox}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 autoComplete="off"
@@ -323,10 +345,16 @@ export function InvoiceAdd({
               <input
                 type="tel"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  setNoPhone("");
+                }}
                 placeholder="0803 000 0000"
               />
             </KitField>
+            <p className="tk-form-now saved-fill-note" role="status" data-testid="saved-fill-note">
+              {noPhone}
+            </p>
           </>
         )}
         <KitField label="What it is for">

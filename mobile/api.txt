@@ -28,7 +28,6 @@ phoneVerify
 phoneCreate
 secondProofEmailStart
 secondProofEmailVerify
-secondProofPin
 secondProofPassword
 secondProofPasskeyOptions
 secondProofPasskey
@@ -53,12 +52,50 @@ linkMessages
 sendLinkMessage
 readLinkChat
 linkTyping
+# A link typed in any chat's box: its card (chat-previews-and-editing.md §2)
+previewLink
+# Editing a sent message, in every chat (chat-previews-and-editing.md §3)
+editLinkMessage
+editPeopleMessage
+editGroupMessage
+editMyChatMessage
+editCustomerMessage
 
 # Taskiem's conversation (M3)
 taskiemHistory
 taskiemSay
 getChatBriefing
 chatRefs
+chatActions
+chatActionChoices
+closeChatMenu
+# An expense card saved from the chat (chat_expense.go)
+saveChatExpense
+# The account card's Pay and Save as (chat_account_card.go)
+getChatAccount
+saveChatAccount
+# The weekly money card's Send to my accountant, and Your accountant in
+# Money's settings (chat_money_week.go, money_accountant.go)
+getMoneyAccountant
+putMoneyAccountant
+sendMoneyAccountant
+# A leak card closed, assigned and its close undone from the chat (chat_leaks.go)
+closeMoneyLeak
+assignMoneyLeak
+reopenMoneyLeak
+# Money in: matched from a card, No or Later, a match undone (chat_money_in_card.go)
+taskiemMoneyMatch
+taskiemMoneyInAnswer
+taskiemMatchedUndo
+# A page order card read again after an action from it (chat_page_order.go)
+taskiemPageOrder
+# A voice note's recording deleted by who sent it (chat_voice_note.go); played
+# with the transport's bytes (voice_note_card.dart)
+deleteTaskiemVoiceRecording
+# Money settings: from what amount money that matched by itself shows
+getMoneyInSettings
+putMoneyInSettings
+runChatAction
 
 # Customers' conversations (M3)
 getCustomerChat
@@ -66,6 +103,17 @@ listCustomerMessages
 readCustomerChat
 putCustomerChat
 replyCustomer
+
+# New order from the Orders tab: orders started in a customer's thread,
+# changed, sent to confirm or confirmed, dropped, and those waiting
+listOrderDrafts
+startOrderDraft
+changeOrderDraft
+askOrderDraft
+confirmOrderDraft
+dropOrderDraft
+undoOrderDraftCash
+listAskedOrderDrafts
 
 # Customers in the app, the business's side (taskiem-for-everyone §8, stage 2)
 openAppCustomerChat
@@ -97,6 +145,18 @@ myChatOrders
 placeMyChatOrder
 bookInMyChat
 payMyChatOrder
+confirmMyChatOrder
+# Ratings (§10.1, step 5): the rate card's sheet, and the business's own.
+getMyRating
+rateMyOrder
+listRatings
+reportRating
+# The business's tools for its customers (made tools T5).
+myChatTools
+startMyChatTool
+confirmMyChatTool
+myChatToolAnswer
+pressMyChatToolButton
 
 # Discover: the public finding businesses, and a business's listing
 # (taskiem-for-everyone §10, stage 3). Chat from a profile is startMyChat
@@ -105,6 +165,13 @@ discoverSearch
 discoverCategories
 discoverProfile
 discoverReport
+# The market (§10.1): products and services across businesses, and its
+# first screen (both POSTs: the place in the body); an item's page and a
+# service's free times without a chat.
+discoverItems
+discoverHome
+discoverItem
+discoverServiceTimes
 getDiscoverSettings
 putDiscoverSettings
 
@@ -125,9 +192,21 @@ searchCustomerChats
 linkChatItems
 getStorefrontServices
 getStock
+# The chat's Sale card: See the sale, and its receipt's link
+getSale
+postChatDiary
+# The Stock page's stock items, and what a product is counted by (S2)
+listStockItems
+putCountedBy
+deleteCountedBy
 
 # Find a business (M3)
 explore
+exploreAreas
+exploreProfile
+exploreItems
+exploreHome
+exploreItem
 
 # "Give this to…" on a card: the people, and the task (M3)
 listStaffTasks
@@ -142,6 +221,7 @@ chatCard
 linkChatCard
 linkChatRefs
 listSupplierPrices
+sellerCheckout
 
 # Settings: your email, your linked chats and the approval PIN, chat tools (M3, S2-S5)
 addEmail
@@ -158,6 +238,8 @@ getSlack
 startSlackLink
 unlinkSlack
 putChatTools
+getAIPhotoReading
+putAIPhotoReading
 
 # Notifications on this phone (docs/spec/mobile-app-m4.md N4)
 listPush
@@ -316,6 +398,7 @@ addSaved
 changeSaved
 removeSaved
 revealSaved
+listSavedRuns
 savedStepUpOptions
 checkAllSaved
 savedProvider
@@ -336,4 +419,318 @@ listSavedKinds
 addSavedKind
 changeSavedKind
 removeSavedKind
+importSaved
+groupSaved
+setPartsSaved
+ungroupSaved
+groupMySaved
+setPartsMySaved
+ungroupMySaved
+listSavedSuggestions
+groupSavedSuggestion
+dismissSavedSuggestion
+listMySavedSuggestions
+groupMySavedSuggestion
+dismissMySavedSuggestion
+saveOrderCustomer
 listMyBanks
+
+# Pay one person (P1, docs/spec/chat-pay-people.md)
+listPayments
+listPayBanks
+readPayment
+payNameCheck
+createPayment
+getPayment
+confirmPayment
+cancelPayment
+# A payment to a Smarto: its accounts, and Change (saved-smart-objects §6.3)
+paymentChoices
+changePaymentPart
+getAddToSaved
+answerAddToSaved
+# Paying one person, finished (H7): the balance and Add money, the
+# receipt, Try again
+getPayBalance
+getPaymentReceipt
+sharePaymentReceipt
+payAgain
+# Airtime, data, electricity and TV (docs/spec/bills-airtime.md)
+listBillBillers
+listBillProducts
+validateBillCustomer
+createBillPurchase
+getPayLimits
+putPayLimit
+# Where a staff member is paid, outside payroll (Pay on their page)
+putStaffPayAccount
+getMePin
+putMePin
+deleteMePin
+mePinCode
+getPayCollection
+addPayCollection
+clearPayCollection
+payPayCollection
+patchPayCollection
+removePayCollection
+getPayroll
+getPayrollRun
+getPayrollStaff
+putStaffPayrolla
+# Payroll settings: the connection, who can approve, linking (P4b-1)
+getPayrollConnection
+getPayrollApprovers
+startPayrollLink
+confirmPayrollLink
+unlinkPayroll
+
+# Pay several people (P3, docs/spec/chat-pay-people.md)
+listPaymentBatches
+createPaymentBatch
+readPaymentList
+getPaymentBatch
+confirmPaymentBatch
+approvePaymentBatch
+cancelPaymentBatch
+payBatchAgain
+
+# Pay a bill by transfer, in the chat (the payments flow, part 1;
+# docs/spec/chat-payments-flow.md), and a customer's invoice by transfer
+askBillTransfer
+getBillTransfer
+getMyInvoiceTransfer
+askMyInvoiceTransfer
+# Pay in the chat, then a receipt (docs/spec/invoices-and-money-log.md §6.6):
+# an order's transfer, Pay from wallet on a bill, receipts and credit notes
+getMyOrderTransfer
+askMyOrderTransfer
+getBill
+payBillNow
+billPayNowFingerprint
+getMyReceipt
+getMyReceiptPDF
+getMyCreditNote
+getMyCreditNotePDF
+listInvoiceReceipts
+getReceipt
+getReceiptPDF
+getCreditNote
+getCreditNotePDF
+getLinkReceiptPDF
+getLinkCreditNotePDF
+# Sales between two parties (docs/spec/invoices-and-money-log.md §6.8): each
+# chat's sales list, a sale's page, its PDFs, Invoice this order
+listCustomerChatSales
+getCustomerChatSale
+getCustomerChatSalePDF
+getCustomerChatSaleOrderPDF
+getCustomerChatSaleInvoicePDF
+listCustomerDocSales
+getCustomerChatOrdersLink
+putCustomerChatOrdersLink
+getCustomerDocOrdersLink
+putCustomerDocOrdersLink
+getCustomerDocSale
+getCustomerDocSalePDF
+getCustomerDocSaleOrderPDF
+getCustomerDocSaleInvoicePDF
+listLinkSales
+getLinkSale
+getLinkSalePDF
+getLinkSaleOrderPDF
+getLinkSaleInvoicePDF
+listMySales
+getMySale
+getMySalePDF
+getMySaleOrderPDF
+getMySaleInvoicePDF
+invoiceStorefrontOrder
+listTools
+readTool
+startTool
+confirmTool
+holdToolFile
+getRunAnswer
+setToolSettings
+# Recipes: templates that make a tool, installed from the app (build plan M6)
+listTemplates
+instantiateTemplate
+# A code scanned from the home screen (device fields D2)
+scanOffers
+
+# Form steps for you (device fields D1, docs/spec/device-fields.md): the
+# app answers a form step, its location and photo read at the tap; a photo
+# goes as a multipart form through the transport upload.
+listFormRequests
+getFormRequest
+answerFormRequest
+pressToolButton
+
+# Pages (decision 0072, pages G1): the pages a person may open, drawn by
+# the server; making and changing them stays on the web
+listPages
+viewPage
+getPageBlock
+actOnPage
+refreshPage
+# Starters (pages G5): a page with its tables and tools, made from the app
+listPageStarters
+installPageStarter
+# A yes/no cell ticked in place on a page's table part (pages H5, g-pages-tick)
+updateTableRow
+# What a business buys U2a: the question on each line and its memory,
+# labels in Money settings (docs/spec/what-a-business-buys.md §6)
+setPurchaseLine
+listItemLinks
+putItemLink
+deleteItemLink
+listSupplierItems
+putSupplierItem
+deleteSupplierItem
+listSpendLabels
+makeSpendLabel
+renameSpendLabel
+mergeSpendLabel
+
+# What a business buys U3: Things we have, spending by label
+# (docs/spec/what-a-business-buys.md §5.3, §5.4)
+listThings
+getThing
+addThing
+patchThing
+getMoneySpending
+
+# Money › Transactions: the money log one movement to a row, and one
+# movement on its own (docs/spec/transactions-page.md)
+listMoneyEntries
+getMoneyEntry
+
+# Staff and pay from Taskiem (P4b-2): Team, adding someone, changing pay and
+# details, ending employment, held account changes, My pay
+listPayrollBanks
+getPayrollTeam
+getPayrollEmployee
+addPayrollEmployee
+changePayrollEmployee
+askPayrollBankChange
+endPayrollEmployee
+payrollNameCheck
+getPayrollBankChanges
+startBankChangeCode
+approveBankChange
+rejectBankChange
+getMyPay
+startMyBankChange
+confirmMyBankChange
+# This month's payroll (P4b-3): prepare it, a bonus or a deduction, leave
+# someone out and put them back, recalculate, cancel; approve, reject and
+# lock and pay with Payrolla's code (docs/spec/chat-pay-people.md)
+preparePayrollRun
+adjustPayrollRun
+unadjustPayrollRun
+excludePayrollRun
+putBackPayrollRun
+computePayrollRun
+cancelPayrollRun
+startPayrollRunCode
+approvePayrollRun
+lockPayrollRun
+rejectPayrollRun
+# Payroll settings and the tax and pension schedules (P4b-5): the setup
+# read-only, each payroll's schedules with a line per person, pension PINs
+# shown with a passkey, a spreadsheet when asked (docs/spec/chat-pay-people.md)
+getPayrollSettings
+listPayrollSchedules
+getPayrollSchedule
+revealPayrollSchedule
+downloadPayrollSchedule
+# After locking (P4b-4): Pay now and Pay the failed ones again with
+# Payrolla's code; payslips as Taskiem's own cards, anyone's for
+# payroll.read and one's own on My pay (docs/spec/chat-pay-people.md)
+payPayrollRunNow
+retryPayrollRunFailed
+getPayrollPayslip
+sendPayrollPayslipLink
+getMyPayslips
+getMyPayslip
+
+# Forms left half-filled: who left an order form, its follow-ups (forms-that-sell §6.6, L3)
+getStorefrontActionLeft
+patchStorefrontAction
+
+# Paying by fingerprint: a key on this phone (docs/spec/fingerprint-key.md)
+getMeFingerprint
+addMeFingerprint
+fingerprintCode
+removeMeFingerprint
+fingerprintPayChallenge
+fingerprintPayConfirm
+# The wallet page: the business's Taskiem wallet, its number and balance
+getReceiveMoney
+getReceiveMoneyBalance
+listReceiveMoneyBanks
+putReceiveMoneySweep
+putReceiveMoneyWithdrawals
+withdrawToBank
+# Money on You (docs/spec/personal-money.md §5): the person's own wallet,
+# withdrawals, transactions and statement, their own daily limit; and the
+# business's money routes mounted under /v1/me/ (paying, bills, the
+# Taskiem chat, its actions), which the app reaches through YouTransport
+# (lib/app/you_money.dart)
+getYouWallet
+openYouWallet
+youWalletBanks
+youStepUpOptions
+youWithdraw
+youWithdrawFingerprint
+getYouWithdrawal
+youTransactions
+youTransaction
+youStatement
+getYouPayLimit
+putYouPayLimit
+youListPayments
+youCreatePayment
+youGetPayment
+youConfirmPayment
+youFingerprintChallenge
+youConfirmPaymentFingerprint
+youCancelPayment
+youPayAgain
+youPaymentChoices
+youChangePaymentPart
+getYouAddToSaved
+answerYouAddToSaved
+youPaymentReceipt
+youPaymentReceiptPDF
+youSharePaymentReceipt
+youPayBanks
+youPayBalance
+youPayNameCheck
+youReadPayment
+youBillBillers
+youBillProducts
+youValidateBill
+youCreateBillPurchase
+youTaskiemChat
+youTaskiemSay
+youCloseMenu
+youChatActions
+youRunChatAction
+youChatActionChoices
+youTaskiemStream
+
+# Who owes you: the card, the customer picker, a payment previewed and
+# recorded (and undone), reminders, merging (debtors.go;
+# docs/spec/app-finishing-touches.md, items 2 and 3)
+listDebtors
+searchDebtors
+listDebtAccounts
+recordDebt
+planDebtPayment
+recordDebtPayment
+undoDebtPayment
+remindDebtors
+mergeDebtors
+undoDebtorMerge

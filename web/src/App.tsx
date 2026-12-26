@@ -23,6 +23,9 @@ import { Approvals } from "./pages/Approvals";
 import { Catalogue } from "./pages/Catalogue";
 import { Connections } from "./pages/Connections";
 import { Settings } from "./pages/Settings";
+import { MoneyInSettings } from "./pages/MoneyInSettings";
+import { MoneyPayout, MoneyPayouts } from "./pages/MoneyPayouts";
+import { MoneyTerminalDay, MoneyTerminalSale } from "./pages/MoneyTerminals";
 import { Audit } from "./pages/Audit";
 import { Alerts } from "./pages/Alerts";
 import { Dashboard } from "./pages/Dashboard";
@@ -32,7 +35,14 @@ import { StaffPerson } from "./pages/StaffPerson";
 import { Tasks } from "./pages/Tasks";
 import { Policies } from "./pages/Policies";
 import { Account, Passkeys } from "./pages/Account";
-import { ChatOnYou, SecondProofElsewhere, SecondProofPage, YouApp } from "./pages/You";
+import {
+  ChatOnYou,
+  MoneyOnYou,
+  SecondProofElsewhere,
+  SecondProofPage,
+  YouApp,
+} from "./pages/You";
+import { BusinessWalletPage } from "./pages/Wallet";
 import { AccountDeleted } from "./pages/YouAccount";
 import { TransparencyPage } from "./pages/Transparency";
 import { DeleteAccountPage, PrivacyPage } from "./pages/Legal";
@@ -44,7 +54,7 @@ import { DiscoverSettings } from "./pages/DiscoverSettings";
 import { signedInTo } from "./pages/WayIn";
 import { StartSomething } from "./pages/StartSomething";
 import { Switcher } from "./pages/Switch";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
 import {
   EmptyState,
@@ -63,18 +73,27 @@ import { Handoff } from "./pages/Handoff";
 import { Templates } from "./pages/Templates";
 import { Billing, BillingBanner } from "./pages/Billing";
 import { ConnectDone, ConnectPage, SlackAdded } from "./pages/Connect";
+import { PayrollAddMiniApp } from "./pages/PayrollAddMiniApp";
 import { ConfirmEmail, LinkChat } from "./pages/ChatDoors";
+import { SignInWayStep } from "./pages/SignInWay";
 import { Signup, TermsBanner, VerifyEmail } from "./pages/Signup";
 import { Guide, Start } from "./pages/Start";
 import { OnboardingProvider, useOnboarding } from "./onboarding";
 import { Keys } from "./pages/Keys";
 import { TablePage, Tables } from "./pages/Tables";
+import { PageScreen, Pages, pageIcon } from "./pages/Pages";
+import { PageEditor } from "./pages/PageEditor";
 import { Storefront } from "./pages/Storefront";
 import { Look } from "./pages/Look";
 import { StorefrontOrder, StorefrontOrders } from "./pages/StorefrontOrders";
+import { OrderQueuePage } from "./pages/OrderQueue";
+import { OrderSettingsPage } from "./pages/OrderSettings";
+import { OrderPlacePage, OrderStaffPage } from "./pages/OrderPlaces";
+import { ItemSoldPage, SendBackPage, ToMakePage } from "./pages/MadeDaily";
 import { RidersPayPage, StorefrontDeliveries } from "./pages/Dispatch";
 import { StorefrontRiders } from "./pages/StorefrontRiders";
 import { StorefrontStock } from "./pages/StorefrontStock";
+import { StorefrontLeft } from "./pages/StorefrontLeft";
 import { StorefrontSuppliers } from "./pages/StorefrontSuppliers";
 import {
   ChatPage,
@@ -83,6 +102,7 @@ import {
   LinkedBusinessesPage,
 } from "./pages/Links";
 import { BillPage, BillsPage } from "./pages/Bills";
+import { SaleDetailPage, SalesListPage } from "./pages/Sales";
 import {
   PurchasePage,
   TradeOrderPage,
@@ -93,6 +113,7 @@ import { StatementPage } from "./pages/Statement";
 import { StorefrontFront, StorefrontFronts } from "./pages/StorefrontFronts";
 import { StorefrontBookings } from "./pages/StorefrontBookings";
 import { invoiceAccess } from "./lib/invoices";
+import { thingsOnly } from "./lib/things";
 import {
   InvoiceEdit,
   InvoiceMatch,
@@ -108,6 +129,9 @@ import {
   MoneyOverview,
   MoneyStatements,
 } from "./pages/Money";
+import { MoneyLabels } from "./pages/MoneyLabels";
+import { MoneyTransaction, MoneyTransactions } from "./pages/Transactions";
+import { ThingPage, ThingsPage } from "./pages/Things";
 import {
   SchoolClasses,
   SchoolFamilies,
@@ -123,15 +147,34 @@ import { SchoolAccountsPage } from "./pages/SchoolAccounts";
 import { SchoolPaymentsPage } from "./pages/SchoolPayments";
 import { SchoolReceiptsPage } from "./pages/SchoolReceipts";
 import { SchoolDebtorsPage } from "./pages/SchoolDebtors";
+import { WhoOwesPage } from "./pages/WhoOwes";
 import {
   GateHome,
   SchoolClearancePage,
   SchoolGatePage,
 } from "./pages/SchoolClearance";
 import { SchoolOverviewPage } from "./pages/SchoolOverview";
+import { SchoolResultsSetup } from "./pages/SchoolResultsSetup";
+import { SchoolResultsClass, SchoolResultsList } from "./pages/SchoolResults";
+import { SchoolResultsStudent } from "./pages/SchoolResultsStudent";
+import { SchoolResultsRecords } from "./pages/SchoolResultsRecords";
+import { SchoolResultsHead } from "./pages/SchoolResultsCheck";
+import { SchoolReadingPage } from "./pages/SchoolReading";
 import { showSchools } from "./lib/schools";
 import { areaOffFor, areaOn, AREA_NAMES, type AreaKey } from "./lib/areas";
+import {
+  groupHolding,
+  groupNav,
+  groupOpen,
+  readFolds,
+  writeFolds,
+  type NavEntry,
+  type NavGroupKey,
+} from "./lib/navGroups";
 import { Areas } from "./pages/Areas";
+import { DeskHome, DeskPage } from "./pages/Desk";
+import { DeskProfitPage } from "./pages/DeskProfit";
+import { DeskAgentsPage } from "./pages/DeskAgents";
 import { FormSubmissions, Forms } from "./pages/Forms";
 import {
   FormRequestPage,
@@ -142,11 +185,38 @@ import {
 import { get } from "./api";
 import { AgentApp, AgentWorkspace, useAgentSession } from "./pages/Agent";
 import { Home } from "./pages/Home";
+import { SearchEverywhere } from "./pages/SearchEverywhere";
 import { Bell, useBellCount } from "./Bell";
+import { VoiceBar, VoiceMic, VoiceProvider } from "./voice";
+import {
+  VoiceAbout,
+  VoiceCommandPage,
+  VoiceCommands,
+  VoiceLanguagesPage,
+  VoiceNamesPage,
+  VoiceSettingsPage,
+} from "./pages/Voice";
 import { Toaster } from "./toast";
 import { NotificationSettings } from "./pages/NotificationSettings";
 import { PaymentsSettings } from "./pages/ReceiveMoney";
 import { SavedPage } from "./pages/Saved";
+import { PaymentPage, PaymentsPage } from "./pages/Payments";
+import { ToolPage } from "./pages/MadeToolSheet";
+import { BatchPage, PayListPage } from "./pages/PayBatch";
+import { CollectedListPage } from "./pages/PayCollect";
+import { PayrollPage, PayrollStaffPage } from "./pages/Payroll";
+import { PayrollRunPage } from "./pages/PayrollRun";
+import { MyPayslipPage, PayslipPage } from "./pages/Payslip";
+import { PayrollSettingsPage } from "./pages/PayrollSettings";
+import {
+  PayrollSchedulePage,
+  PayrollSchedulesPage,
+} from "./pages/PayrollSchedules";
+import {
+  MyPayPage,
+  PayrollChangesPage,
+  PayrollTeamPage,
+} from "./pages/PayrollTeam";
 import { brandFile } from "./brand";
 import { ChatLiveProvider, NotifyBanner, useChatLive } from "./pages/ChatLive";
 import { PasskeyNudge } from "./pages/PasskeyNudge";
@@ -284,10 +354,21 @@ function Shell() {
         <Route path="/c/:token" element={<ConnectPage />} />
       </Routes>,
     );
+  // The Add someone form as a Telegram Mini App: Telegram's signed data
+  // is the authority, no sign-in (payroll_add.go).
+  if (/^\/tg\/payroll-add\/[0-9a-f-]{36}$/.test(loc.pathname))
+    return alone(
+      <Routes>
+        <Route path="/tg/payroll-add/:tenant" element={<PayrollAddMiniApp />} />
+      </Routes>,
+    );
   if (me === undefined) return alone(<Skeleton rows={3} />);
   // A business's chat link (taskiem-for-everyone §8.2, §9): its card,
   // signed out or in a business; on You it is You's own page.
-  if (/^\/m\/[A-Za-z0-9]{4,40}\/?$/.test(loc.pathname) && !(me && (me.personal || (me.tenant_id === null && !me.gate_only))))
+  if (
+    /^\/m\/[A-Za-z0-9]{4,40}\/?$/.test(loc.pathname) &&
+    !(me && (me.personal || (me.tenant_id === null && !me.gate_only)))
+  )
     return alone(
       <Routes>
         <Route path="/m/:code" element={<ChatLinkPage />} />
@@ -295,7 +376,10 @@ function Shell() {
     );
   // A person's link (people-chatting §5.2): their card, signed out or in a
   // business; on You it is You's own page.
-  if (/^\/p\/[A-Za-z0-9]{4,40}\/?$/.test(loc.pathname) && !(me && (me.personal || (me.tenant_id === null && !me.gate_only))))
+  if (
+    /^\/p\/[A-Za-z0-9]{4,40}\/?$/.test(loc.pathname) &&
+    !(me && (me.personal || (me.tenant_id === null && !me.gate_only)))
+  )
     return alone(
       <Routes>
         <Route path="/p/:code" element={<PersonLinkPage />} />
@@ -303,7 +387,10 @@ function Shell() {
     );
   // A group's link (people-chatting §9, A4): its name, photo and count,
   // signed out or in a business; on You it is You's own page.
-  if (/^\/g\/[A-Za-z0-9]{4,40}\/?$/.test(loc.pathname) && !(me && (me.personal || (me.tenant_id === null && !me.gate_only))))
+  if (
+    /^\/g\/[A-Za-z0-9]{4,40}\/?$/.test(loc.pathname) &&
+    !(me && (me.personal || (me.tenant_id === null && !me.gate_only)))
+  )
     return alone(
       <Routes>
         <Route path="/g/:code" element={<GroupLinkPage />} />
@@ -313,7 +400,8 @@ function Shell() {
     if (loc.pathname === "/signup") return alone(<Signup />);
     // A second proof's link opened where nobody is signed in: it proves
     // only the browser that asked for it. Its token goes no further.
-    if (loc.pathname === "/second-proof") return alone(<SecondProofElsewhere />);
+    if (loc.pathname === "/second-proof")
+      return alone(<SecondProofElsewhere />);
     // A business's link code (business links): sign in, or sign up first.
     if (/^\/l\/[A-Za-z0-9]{8}$/.test(loc.pathname))
       return alone(<LinkCodeSignedOut />);
@@ -341,6 +429,11 @@ function Shell() {
     );
   // The gate role: one screen, whatever the address; the server refuses every other route.
   if (me.gate_only) return <GateHome />;
+  // A sales person: the order desk and nothing else, as the gate.
+  if (me.sales_only) return <DeskHome />;
+  // New to the apps with no way to prove a new phone is theirs: one first,
+  // before the business opens (taskiem-for-everyone §5.4).
+  if (me.user?.sign_in_way_step) return alone(<SignInWayStep />);
   // Where this business or workspace starts (taskiem-for-everyone §18.2).
   const opens = me.tenant_kind === "workflows" ? "/workflows" : "/home";
   if (loc.pathname === "/login")
@@ -425,24 +518,12 @@ function SignedIn() {
     return () => wide.removeEventListener("change", close);
   }, []);
   useFocusTrap(navRef, drawer, () => setDrawer(false));
-  // More's links stay as the reader left them, in this browser; until then
-  // open for a business with Advanced on.
-  const [moreOpen, setMoreOpenState] = useState(() => {
-    try {
-      const v = localStorage.getItem("taskiem-nav-more");
-      return v ? v === "open" : !!me?.advanced;
-    } catch {
-      return !!me?.advanced;
-    }
-  });
-  const setMoreOpen = (open: boolean) => {
-    setMoreOpenState(open);
-    try {
-      localStorage.setItem("taskiem-nav-more", open ? "open" : "closed");
-    } catch {
-      // Storage blocked: open for this visit only.
-    }
-  };
+  // The menu's groups stay folded or open as the reader left them, in this
+  // browser (lib/navGroups.ts). The group of the page on screen is open,
+  // unless the reader folds it while there.
+  const [folds, setFolds] = useState(readFolds);
+  const [foldedHere, setFoldedHere] = useState(false);
+  useEffect(() => setFoldedHere(false), [pathname]);
   // Form steps waiting for someone with my roles: an entry while there are any.
   const [toFill, setToFill] = useState(0);
   useEffect(() => {
@@ -455,128 +536,216 @@ function SignedIn() {
       live = false;
     };
   }, [pathname]);
+  // The business's own pages pinned to the menu, under Your pages (pages §9).
+  const [pinned, setPinned] = useState<
+    { name: string; title: string; icon: string }[]
+  >([]);
+  useEffect(() => {
+    let live = true;
+    get<{
+      pages: { name: string; title: string; icon: string; pinned: boolean }[];
+    }>("/v1/pages").then(
+      (r) => live && setPinned(r.pages.filter((p) => p.pinned)),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [pathname]);
   // The bell: a person's notifications and approvals waiting (N12).
   const bell = useBellCount(!!me?.user, pathname);
   const install = useInstall();
   // Pulling down from the top of a page draws it again with fresh data.
   const [fresh, setFresh] = useState(0);
   if (!me) return null;
-  // The sidebar: what a business uses every day, then everything else
-  // under More (open while one of its pages is). [path, label, icon, visible, count].
+  // The sidebar, in groups by business area (lib/navGroups.ts): each entry's
+  // group, where it goes, its words, icon, whether this person sees it, and
+  // a count. A group with nothing to show is left out.
   type Item = [string, string, string, boolean, string?];
-  const daily: Item[] = [
+  const entry = (
+    group: NavGroupKey,
+    to: string,
+    label: string,
+    icon: string,
+    show: boolean,
+    count?: string,
+  ): NavEntry => ({ group, to, label, icon, show, count });
+  const moneyOn = invoiceAccess(can).see && areaOn(me.areas, "money");
+  const ecommerce = me.areas?.ecommerce === true;
+  const groups = groupNav([
+    // At the top, with no heading: what everyone opens every day.
     // For organisations that signed themselves up, until the checklist is
     // done or hidden (it stays at /start).
-    [
+    entry(
+      "top",
       "/start",
       `Get started (${onboarding?.done ?? 0}/${onboarding?.total ?? 0})`,
       "start",
       !!onboarding?.self_serve && !onboarding.complete && !onboarding.dismissed,
-    ],
-    ["/home", "Home", "home", true],
-    ["/workflows", "Workflows", "workflows", can("workflow.read")],
-    [
-      "/storefront/orders",
-      "Orders",
-      "orders",
-      can("storefront.manage") && areaOn(me.areas, "orders"),
-    ],
-    [
-      "/invoices",
-      "Invoices",
-      "invoices",
-      invoiceAccess(can).see && areaOn(me.areas, "money"),
-    ],
-    [
-      "/money",
-      "Money",
-      "money",
-      invoiceAccess(can).see && areaOn(me.areas, "money"),
-    ],
-    // Linked suppliers' invoices (business links, pages/Bills.tsx).
-    [
-      "/bills",
-      "Bills",
-      "invoices",
-      invoiceAccess(can).see && areaOn(me.areas, "money"),
-    ],
-    ["/schools", "Schools", "schools", showSchools(me.schools, can)],
-    [
-      "/storefront",
-      "Storefront",
-      "storefront",
-      can("storefront.manage") && areaOn(me.areas, "storefront"),
-    ],
-    ["/forms", "Forms", "forms", can("workflow.read")],
-    ["/forms/requests", "To fill in", "inbox", toFill > 0, String(toFill)],
-    ["/runs", "Activity", "activity", can("run.read")],
-    ["/tables", "Tables", "tables", can("table.read")],
-    // Other businesses on Taskiem (business links, pages/Links.tsx).
-    ["/chat", "Chat", "chat", true],
-    // The people of the business (pages/Staff.tsx).
-    ["/staff", "Staff", "members", can("member.manage")],
+    ),
+    entry("top", "/home", "Home", "home", true),
+    entry("top", "/forms/requests", "To fill in", "inbox", toFill > 0, String(toFill)),
+    entry("top", "/chat", "Chat", "chat", true),
     // Tasks for staff (pages/Tasks.tsx): everyone has their own.
-    ["/tasks", "Tasks", "check", true],
-    [
+    entry("top", "/tasks", "Tasks", "check", true),
+    entry(
+      "top",
       "/approvals",
       "Approvals",
       "approvals",
       can("approval.decide") || can("workflow.publish"),
       bell.approvals > 0 ? String(bell.approvals) : undefined,
-    ],
-    ["/connections", "Connections", "connections", can("connection.manage")],
-  ];
-  const more: Item[] = [
-    ["/dashboard", "Dashboard", "dashboard", can("run.read")],
-    ["/templates", "Templates", "templates", true],
-    ["/members", "Members & keys", "members", can("member.manage")],
-    ["/settings/billing", "Billing", "billing", can("billing.manage")],
-    [
-      "/settings/payments",
-      "Payments",
+    ),
+    // Selling: the Online shop and Orders areas.
+    entry(
+      "selling",
+      "/orders",
+      "Orders",
+      "orders",
+      can("storefront.manage|order.handle") && areaOn(me.areas, "orders"),
+    ),
+    entry(
+      "selling",
+      "/storefront",
+      "Storefront",
+      "storefront",
+      can("storefront.manage") && areaOn(me.areas, "storefront"),
+    ),
+    // The E-commerce area (pages/Desk.tsx): off unless the business turned it on.
+    entry("ecommerce", "/desk", "Desk", "phone", ecommerce && can("desk.work|desk.manage")),
+    entry("ecommerce", "/desk/agents", "Agents", "package", ecommerce && can("desk.manage")),
+    entry("ecommerce", "/desk/profit", "Profit", "reports", ecommerce && can("desk.manage")),
+    entry("schools", "/schools", "Schools", "schools", showSchools(me.schools, can)),
+    // A teacher who does not see the rest of Schools sees their own classes' results.
+    entry(
+      "schools",
+      "/schools/results",
+      "Results",
+      "schools",
+      !!me.schools && !!me.teaches && !showSchools(me.schools, can),
+    ),
+    entry("money", "/money", "Money", "money", moneyOn),
+    // Things we have, for those who may see stock but not the money
+    // (what a business buys §5.3): Money shows them only this.
+    entry(
       "money",
-      can("invoice.read") || me.roles.includes("owner"),
-    ],
-    [
+      "/money/things",
+      "Things we have",
+      "tag",
+      thingsOnly(can) && areaOn(me.areas, "money"),
+    ),
+    entry("money", "/invoices", "Invoices", "invoices", moneyOn),
+    // Under Money: every payment in and out (pages/Transactions.tsx).
+    entry("money", "/money/transactions", "Transactions", "transactions", moneyOn),
+    // Paying people from the business's payments account (pages/Payments.tsx).
+    entry("money", "/payments", "Pay people", "send", can("money.pay")),
+    // Linked suppliers' invoices (business links, pages/Bills.tsx).
+    entry("money", "/bills", "Bills", "invoices", moneyOn),
+    // Payroll, read from Payrolla (pages/Payroll.tsx).
+    entry(
+      "money",
+      "/payroll",
+      "Payroll",
+      "billing",
+      can("payroll.read") || can("payroll.prepare") || can("payroll.approve"),
+    ),
+    // A staff member's own salary account in Payrolla (pages/PayrollTeam.tsx).
+    entry("money", "/payroll/me", "My pay", "billing", !can("payroll.read")),
+    // The people of the business (pages/Staff.tsx), and their access.
+    entry("team", "/staff", "Staff", "members", can("member.manage")),
+    entry("team", "/members", "Members & keys", "members", can("member.manage")),
+    // The business's own screens pinned to the menu (pages §9).
+    ...pinned.map((p) =>
+      entry("pages", `/pages/${p.name}`, p.title, pageIcon(p.icon), true),
+    ),
+    // Build: how the business's work is put together.
+    entry("build", "/workflows", "Workflows", "workflows", can("workflow.read")),
+    entry("build", "/forms", "Forms", "forms", can("workflow.read")),
+    entry("build", "/runs", "Activity", "activity", can("run.read")),
+    entry("build", "/tables", "Tables", "tables", can("table.read")),
+    // The business's own screens (pages/Pages.tsx).
+    entry("build", "/pages", "Pages", "dashboard", true),
+    entry("build", "/connections", "Connections", "connections", can("connection.manage")),
+    entry("build", "/templates", "Templates", "templates", true),
+    entry("build", "/dashboard", "Dashboard", "dashboard", can("run.read")),
+    entry(
+      "build",
       "/catalogue",
       "Connector catalogue",
       "catalogue",
       can("connector.manage") || can("workflow.read"),
-    ],
-    [
-      "/settings",
-      "Secrets & settings",
+    ),
+    entry("build", "/policies", "Approval policies", "policies", can("workflow.read")),
+    entry("build", "/alerts", "Alerts", "alerts", can("alert.manage")),
+    // Settings, at the foot.
+    entry(
       "settings",
-      can("secret.manage") || can("workflow.read"),
-    ],
-    ["/policies", "Approval policies", "policies", can("workflow.read")],
-    [
-      "/settings/links",
-      "Linked businesses",
-      "connections",
-      can("link.manage") && areaOn(me.areas, "links"),
-    ],
-    [
       "/settings/areas",
       me.tenant_kind === "workflows" ? "What you use" : "What your business uses",
       "settings",
       me.roles.includes("owner"),
-    ],
-    ["/settings/notifications", "Notifications", "bell", !!me.user],
-    ["/alerts", "Alerts", "alerts", can("alert.manage")],
-    ["/audit", "Audit log", "audit", can("audit.read")],
-    ["/reports", "Reports", "reports", can("audit.read")],
-    ["/settings/keys", "Encryption keys", "keys", can("key.manage")],
-  ].filter(([, , , ok]) => ok) as Item[];
-  const inMore = more.some(
-    ([to]) =>
-      pathname === to || (to !== "/settings" && pathname.startsWith(to + "/")),
-  );
+    ),
+    entry(
+      "settings",
+      "/settings/payments",
+      "Payments",
+      "money",
+      can("invoice.read") || me.roles.includes("owner"),
+    ),
+    entry("settings", "/settings/notifications", "Notifications", "bell", !!me.user),
+    entry("settings", "/settings/billing", "Billing", "billing", can("billing.manage")),
+    // Other businesses on Taskiem (business links, pages/Links.tsx).
+    entry(
+      "settings",
+      "/settings/links",
+      "Linked businesses",
+      "connections",
+      can("link.manage") && areaOn(me.areas, "links"),
+    ),
+    entry(
+      "settings",
+      "/settings",
+      "Secrets & settings",
+      "settings",
+      can("secret.manage") || can("workflow.read"),
+    ),
+    entry("settings", "/settings/keys", "Encryption keys", "keys", can("key.manage")),
+    entry("settings", "/audit", "Audit log", "audit", can("audit.read")),
+    entry("settings", "/reports", "Reports", "reports", can("audit.read")),
+  ]);
+  const here = groupHolding(groups, pathname);
+  const fold = {
+    here,
+    foldedHere,
+    chosen: folds,
+    advanced: !!me.advanced,
+  };
+  const toggle = (key: NavGroupKey) => {
+    const open = groupOpen(key, fold);
+    if (key === here) setFoldedHere(open);
+    const next = { ...folds, [key]: open };
+    setFolds(next);
+    writeFolds(next);
+  };
   const link = ([to, label, icon, , count]: Item) => (
     <NavLink
       key={to}
       to={to}
-      end={to === "/settings" || to === "/forms" || to === "/storefront"}
+      end={
+        to === "/settings" ||
+        to === "/forms" ||
+        to === "/storefront" ||
+        to === "/pages"
+      }
+      // Transactions has its own row under Money: Money is not lit there too.
+      className={
+        to === "/money"
+          ? ({ isActive }) =>
+              isActive && !pathname.startsWith("/money/transactions")
+                ? "active"
+                : ""
+          : undefined
+      }
     >
       <Icon name={icon} />
       {label}
@@ -596,10 +765,10 @@ function SignedIn() {
         invoiceAccess(can).see && areaOn(me.areas, "money"),
       ],
       [
-        "/storefront/orders",
+        "/orders",
         "Orders",
         "orders",
-        can("storefront.manage") && areaOn(me.areas, "orders"),
+        can("storefront.manage|order.handle") && areaOn(me.areas, "orders"),
       ],
       ["/workflows", "Workflows", "workflows", can("workflow.read")],
       ["/runs", "Activity", "activity", can("run.read")],
@@ -622,441 +791,602 @@ function SignedIn() {
   const chatOpen = chatting && !!new URLSearchParams(search).get("with");
   return (
     <ChatLiveProvider>
-      <div
-        className={
-          chatting
-            ? `shell builder-mode chat-mode${chatOpen ? " chat-open" : ""}`
-            : building
-              ? "shell builder-mode"
-              : "shell"
-        }
-      >
-        <a className="skip-link" href="#main">
-          Skip to content
-        </a>
-        {/* Narrow screens: a top bar, a tab bar, and the sidebar as a drawer. */}
-        <header className="topbar" inert={drawer || undefined}>
-          <span className="brand">
-            <img
-              className="brand-mark"
-              src={brandFile("mark.svg")}
-              alt=""
-              width={26}
-              height={26}
-            />
-            {switcher ? (
-              <Switcher testid="switcher-top" onStart={startSomething} />
-            ) : (
-              <span>{business}</span>
-            )}
-          </span>
-          {me.user && <Bell count={bell} onChange={bell.reload} />}
-        </header>
-        {drawer && (
-          <div
-            className="nav-scrim"
-            aria-hidden="true"
-            onClick={() => setDrawer(false)}
-          />
-        )}
-        <nav
-          id="main-nav"
-          ref={navRef}
-          className={`nav drawer${drawer ? " open" : ""}`}
-          aria-label="Main"
-          tabIndex={-1}
+      <VoiceProvider>
+        <div
+          className={
+            chatting
+              ? `shell builder-mode chat-mode${chatOpen ? " chat-open" : ""}`
+              : building
+                ? "shell builder-mode"
+                : "shell"
+          }
         >
-          <div className="brand">
-            <img
-              className="brand-mark"
-              src={brandFile("mark.svg")}
-              alt=""
-              width={26}
-              height={26}
-            />
-            {switcher ? (
-              <span className="brand-name">
-                {/* On a phone the top bar has the switcher; the drawer keeps the name. */}
-                <span className="nav-switcher">
-                  <Switcher testid="switcher" onStart={startSomething} />
-                </span>
-                <strong className="nav-name-phone">{business}</strong>
-                <span>Taskiem</span>
-              </span>
-            ) : (
-              <span className="brand-name">
-                <strong>{business}</strong>
-                <span>Taskiem</span>
-              </span>
-            )}
-            {me.user && (
-              <span className="nav-bell">
-                <Bell count={bell} onChange={bell.reload} />
-              </span>
-            )}
-            <button
-              className="icon-button nav-close"
-              aria-label="Close menu"
+          <a className="skip-link" href="#main">
+            Skip to content
+          </a>
+          {/* Narrow screens: a top bar, a tab bar, and the sidebar as a drawer. */}
+          <header className="topbar" inert={drawer || undefined}>
+            <span className="brand">
+              <img
+                className="brand-mark"
+                src={brandFile("mark.svg")}
+                alt=""
+                width={26}
+                height={26}
+              />
+              {switcher ? (
+                <Switcher testid="switcher-top" onStart={startSomething} />
+              ) : (
+                <span>{business}</span>
+              )}
+            </span>
+            <VoiceMic place="top" />
+            {me.user && <Bell count={bell} onChange={bell.reload} />}
+          </header>
+          {drawer && (
+            <div
+              className="nav-scrim"
+              aria-hidden="true"
               onClick={() => setDrawer(false)}
-            >
-              <Icon name="close" />
-            </button>
-          </div>
-          {daily.filter(([, , , ok]) => ok).map(link)}
-          {more.length > 0 && (
-            <>
+            />
+          )}
+          <nav
+            id="main-nav"
+            ref={navRef}
+            className={`nav drawer${drawer ? " open" : ""}`}
+            aria-label="Main"
+            tabIndex={-1}
+          >
+            <div className="brand">
+              <img
+                className="brand-mark"
+                src={brandFile("mark.svg")}
+                alt=""
+                width={26}
+                height={26}
+              />
+              {switcher ? (
+                <span className="brand-name">
+                  {/* On a phone the top bar has the switcher; the drawer keeps the name. */}
+                  <span className="nav-switcher">
+                    <Switcher testid="switcher" onStart={startSomething} />
+                  </span>
+                  <strong className="nav-name-phone">{business}</strong>
+                  <span>Taskiem</span>
+                </span>
+              ) : (
+                <span className="brand-name">
+                  <strong>{business}</strong>
+                  <span>Taskiem</span>
+                </span>
+              )}
+              {me.user && (
+                <span className="nav-bell">
+                  <Bell count={bell} onChange={bell.reload} />
+                </span>
+              )}
+              <button
+                className="icon-button nav-close"
+                aria-label="Close menu"
+                onClick={() => setDrawer(false)}
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+            {groups.map((g) => {
+              const items = g.items.map((e) =>
+                link([e.to, e.label, e.icon, true, e.count]),
+              );
+              if (g.key === "top") return items;
+              const open = groupOpen(g.key, fold);
+              return (
+                <Fragment key={g.key}>
+                  <button
+                    type="button"
+                    className="nav-heading"
+                    aria-expanded={open}
+                    aria-controls={`nav-${g.key}`}
+                    title={g.label}
+                    onClick={() => toggle(g.key)}
+                  >
+                    <Icon name={g.icon} className="group-icon" />
+                    <span>{g.label}</span>
+                    <svg
+                      className="chev"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 6l6 6-6 6" />
+                    </svg>
+                  </button>
+                  <div
+                    id={`nav-${g.key}`}
+                    className="nav-group"
+                    hidden={!open}
+                    style={{ display: open ? "contents" : undefined }}
+                  >
+                    {items}
+                  </div>
+                </Fragment>
+              );
+            })}
+            {install && (
               <button
                 type="button"
-                className="nav-toggle"
-                aria-expanded={moreOpen || inMore}
-                aria-controls="nav-more"
-                onClick={() => setMoreOpen(!(moreOpen || inMore))}
+                className="nav-toggle nav-install"
+                onClick={() => void install()}
               >
-                <Icon name="more" />
-                More
-                <svg
-                  className="chev"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M9 6l6 6-6 6" />
-                </svg>
+                <Icon name="plus" />
+                Install the app
               </button>
-              <div
-                id="nav-more"
-                hidden={!(moreOpen || inMore)}
-                style={{ display: moreOpen || inMore ? "contents" : undefined }}
-              >
-                {more.map(link)}
+            )}
+            <div className="spacer" />
+            <VoiceMic place="nav" />
+            <div className="who">
+              <span className="avatar" aria-hidden="true">
+                {initials(name)}
+              </span>
+              <div>
+                <NavLink to="/account">{name}</NavLink>
+                <div className="roles">{me.roles.join(", ")}</div>
               </div>
-            </>
-          )}
-          {install && (
+              <button className="signout" onClick={() => void logout()}>
+                Sign out
+              </button>
+            </div>
+          </nav>
+          <main
+            className={building || chatting ? "main wide" : "main"}
+            id="main"
+            tabIndex={-1}
+            ref={mainRef}
+            inert={drawer || undefined}
+          >
+            <BillingBanner />
+            <TermsBanner />
+            <PushNotices open={pushOpen} onSignOut={() => void logout()} />
+            <NotifyBanner />
+            <PasskeyNudge />
+            {/* Keyed by the address: a page for another :id (an invoice, a run)
+              starts afresh, its keys, notices and streams with it. */}
+            <div className="page" key={`${pathname}#${fresh}`}>
+              <PageBoundary>
+                {off ? (
+                  <AreaOff area={off} owner={me.roles.includes("owner")} />
+                ) : (
+                  <Routes>
+                    <Route
+                      path="/"
+                      element={
+                        <Navigate
+                          to={
+                            me.tenant_kind === "workflows"
+                              ? "/workflows"
+                              : "/home"
+                          }
+                          replace
+                        />
+                      }
+                    />
+                    <Route path="/home" element={<Home />} />
+                    <Route path="/search" element={<SearchEverywhere />} />
+                    <Route
+                      path="/start-something"
+                      element={<StartSomething />}
+                    />
+                    <Route path="/second-proof" element={<SecondProofPage />} />
+                    <Route path="/you/chats/:id" element={<ChatOnYou />} />
+                    <Route path="/you/wallet/*" element={<MoneyOnYou />} />
+                    <Route path="/you/pay" element={<MoneyOnYou />} />
+                    <Route path="/you/payments/:id" element={<MoneyOnYou />} />
+                    <Route path="/you/taskiem" element={<MoneyOnYou />} />
+                    <Route path="/you/people/*" element={<PeopleOnYou />} />
+                    <Route path="/you/groups/*" element={<PeopleOnYou />} />
+                    <Route
+                      path="/you"
+                      element={
+                        <Navigate
+                          to={
+                            me.tenant_kind === "workflows"
+                              ? "/workflows"
+                              : "/home"
+                          }
+                          replace
+                        />
+                      }
+                    />
+                    <Route path="/workflows" element={<Workflows />} />
+                    <Route path="/workflows/new" element={<NewWorkflow />} />
+                    <Route path="/workflows/:id" element={<Editor />} />
+                    <Route path="/templates" element={<Templates />} />
+                    <Route path="/tables" element={<Tables />} />
+                    <Route path="/tables/:id" element={<TablePage />} />
+                    <Route path="/pages" element={<Pages />} />
+                    <Route path="/pages/:name" element={<PageScreen />} />
+                    <Route path="/pages/:name/edit" element={<PageEditor />} />
+                    <Route path="/storefront" element={<Storefront />} />
+                    <Route path="/storefront/look" element={<Look />} />
+                    <Route
+                      path="/storefront/fronts"
+                      element={<StorefrontFronts />}
+                    />
+                    <Route
+                      path="/storefront/fronts/:id"
+                      element={<StorefrontFront />}
+                    />
+                    <Route path="/orders" element={<OrderQueuePage />} />
+                    <Route path="/orders/settings" element={<OrderSettingsPage />} />
+                    <Route path="/orders/settings/places/:id" element={<OrderPlacePage />} />
+                    <Route path="/orders/settings/staff" element={<OrderStaffPage />} />
+                    <Route path="/orders/to-make" element={<ToMakePage />} />
+                    <Route path="/orders/send-back" element={<SendBackPage />} />
+                    <Route path="/orders/items/:id" element={<ItemSoldPage />} />
+                    <Route
+                      path="/storefront/orders"
+                      element={<StorefrontOrders />}
+                    />
+                    <Route
+                      path="/storefront/orders/:reference"
+                      element={<StorefrontOrder />}
+                    />
+                    <Route
+                      path="/storefront/bookings"
+                      element={<StorefrontBookings />}
+                    />
+                    <Route
+                      path="/storefront/riders"
+                      element={<StorefrontRiders />}
+                    />
+                    <Route
+                      path="/storefront/riders/pay"
+                      element={<RidersPayPage />}
+                    />
+                    <Route
+                      path="/storefront/deliveries"
+                      element={<StorefrontDeliveries />}
+                    />
+                    <Route
+                      path="/storefront/left/:id"
+                      element={<StorefrontLeft />}
+                    />
+                    <Route
+                      path="/storefront/stock"
+                      element={<StorefrontStock />}
+                    />
+                    <Route path="/chat" element={<ChatPage />} />
+                    <Route path="/chat/link/:link/sales" element={<SalesListPage />} />
+                    <Route path="/chat/link/:link/sales/:sale" element={<SaleDetailPage />} />
+                    <Route path="/chat/customer/:id/sales" element={<SalesListPage />} />
+                    <Route path="/chat/customer/:id/sales/:sale" element={<SaleDetailPage />} />
+                    <Route
+                      path="/settings/links"
+                      element={<LinkedBusinessesPage />}
+                    />
+                    <Route
+                      path="/settings/links/profile"
+                      element={<BusinessProfilePage />}
+                    />
+                    <Route path="/l/:code" element={<LinkCodePage />} />
+                    <Route path="/bills" element={<BillsPage />} />
+                    <Route path="/bills/:id" element={<BillPage />} />
+                    <Route path="/trade-orders" element={<TradeOrdersPage />} />
+                    <Route
+                      path="/trade-orders/:id"
+                      element={<TradeOrderPage />}
+                    />
+                    <Route path="/purchases/:id" element={<PurchasePage />} />
+                    <Route
+                      path="/links/:id/statement"
+                      element={<StatementPage />}
+                    />
+                    <Route
+                      path="/storefront/price-lists"
+                      element={<StorefrontPriceLists />}
+                    />
+                    <Route
+                      path="/storefront/suppliers/:link/prices"
+                      element={<SupplierPricesPage />}
+                    />
+                    <Route
+                      path="/storefront/suppliers"
+                      element={<StorefrontSuppliers />}
+                    />
+                    <Route path="/invoices" element={<Invoices />} />
+                    <Route path="/invoices/new" element={<InvoiceNew />} />
+                    <Route
+                      path="/invoices/settings"
+                      element={<InvoiceSettingsPage />}
+                    />
+                    <Route path="/invoices/match" element={<InvoiceMatch />} />
+                    <Route path="/invoices/:id" element={<InvoicePage />} />
+                    <Route
+                      path="/invoices/:id/edit"
+                      element={<InvoiceEdit />}
+                    />
+                    <Route path="/money" element={<MoneyOverview />} />
+                    <Route path="/money/leaks" element={<MoneyLeaks />} />
+                    <Route
+                      path="/money/statements"
+                      element={<MoneyStatements />}
+                    />
+                    <Route path="/money/entries" element={<MoneyEntries />} />
+                    <Route path="/money/wallet" element={<BusinessWalletPage />} />
+                    <Route
+                      path="/money/transactions"
+                      element={<MoneyTransactions />}
+                    />
+                    <Route
+                      path="/money/transactions/:id"
+                      element={<MoneyTransaction />}
+                    />
+                    <Route path="/money/fees" element={<MoneyFees />} />
+                    <Route path="/money/payouts" element={<MoneyPayouts />} />
+                    <Route path="/money/payouts/:id" element={<MoneyPayout />} />
+                    <Route path="/money/payouts/terminals/:day" element={<MoneyTerminalDay />} />
+                    <Route path="/money/payouts/sales/:entry" element={<MoneyTerminalSale />} />
+                    <Route path="/money/owed" element={<WhoOwesPage />} />
+                    <Route path="/payments" element={<PaymentsPage />} />
+                    <Route path="/payments/several" element={<PayListPage />} />
+                    <Route
+                      path="/payments/several/list"
+                      element={<CollectedListPage />}
+                    />
+                    <Route
+                      path="/payments/batches/:id"
+                      element={<BatchPage />}
+                    />
+                    <Route path="/payments/:id" element={<PaymentPage />} />
+                    <Route path="/payroll" element={<PayrollPage />} />
+                    <Route
+                      path="/payroll/runs/:run"
+                      element={<PayrollRunPage />}
+                    />
+                    <Route
+                      path="/payroll/staff"
+                      element={<PayrollStaffPage />}
+                    />
+                    <Route
+                      path="/payroll/settings"
+                      element={<PayrollSettingsPage />}
+                    />
+                    <Route
+                      path="/payroll/schedules"
+                      element={<PayrollSchedulesPage />}
+                    />
+                    <Route
+                      path="/payroll/schedules/:id"
+                      element={<PayrollSchedulePage />}
+                    />
+                    <Route path="/payroll/team" element={<PayrollTeamPage />} />
+                    <Route
+                      path="/payroll/account-changes"
+                      element={<PayrollChangesPage />}
+                    />
+                    <Route path="/payroll/me" element={<MyPayPage />} />
+                    <Route
+                      path="/payroll/me/payslips/:id"
+                      element={<MyPayslipPage />}
+                    />
+                    <Route
+                      path="/payroll/payslips/:id"
+                      element={<PayslipPage />}
+                    />
+                    <Route path="/money/labels" element={<MoneyLabels />} />
+                    <Route path="/money/settings" element={<MoneyInSettings />} />
+                    <Route path="/money/things" element={<ThingsPage />} />
+                    <Route path="/money/things/:id" element={<ThingPage />} />
+                    <Route path="/schools" element={<Schools />} />
+                    <Route path="/schools/import" element={<SchoolImport />} />
+                    <Route
+                      path="/schools/students/new"
+                      element={<SchoolStudentNew />}
+                    />
+                    <Route
+                      path="/schools/students/:id"
+                      element={<SchoolStudentPage />}
+                    />
+                    <Route
+                      path="/schools/families"
+                      element={<SchoolFamilies />}
+                    />
+                    <Route
+                      path="/schools/classes"
+                      element={<SchoolClasses />}
+                    />
+                    <Route
+                      path="/schools/results"
+                      element={<SchoolResultsList />}
+                    />
+                    <Route
+                      path="/schools/results/setup"
+                      element={<SchoolResultsSetup />}
+                    />
+                    <Route
+                      path="/schools/results/readings/:id"
+                      element={<SchoolReadingPage />}
+                    />
+                    <Route
+                      path="/schools/results/:term/:class"
+                      element={<SchoolResultsClass />}
+                    />
+                    <Route
+                      path="/schools/results/:term/:class/records"
+                      element={<SchoolResultsRecords />}
+                    />
+                    <Route
+                      path="/schools/results/:term/:class/head"
+                      element={<SchoolResultsHead />}
+                    />
+                    <Route
+                      path="/schools/results/:term/:class/:student"
+                      element={<SchoolResultsStudent />}
+                    />
+                    <Route
+                      path="/schools/sessions/:id/promotion"
+                      element={<SchoolPromotionPage />}
+                    />
+                    <Route
+                      path="/schools/terms/:id/fees"
+                      element={<SchoolTermFees />}
+                    />
+                    <Route
+                      path="/schools/terms/:id/invoices"
+                      element={<SchoolTermInvoices />}
+                    />
+                    <Route
+                      path="/schools/accounts"
+                      element={<SchoolAccountsPage />}
+                    />
+                    <Route
+                      path="/schools/payments"
+                      element={<SchoolPaymentsPage />}
+                    />
+                    <Route
+                      path="/schools/receipts"
+                      element={<SchoolReceiptsPage />}
+                    />
+                    <Route
+                      path="/schools/debtors"
+                      element={<SchoolDebtorsPage />}
+                    />
+                    <Route
+                      path="/schools/clearance"
+                      element={<SchoolClearancePage />}
+                    />
+                    <Route
+                      path="/schools/overview"
+                      element={<SchoolOverviewPage />}
+                    />
+                    <Route path="/schools/gate" element={<SchoolGatePage />} />
+                    <Route path="/desk" element={<DeskPage />} />
+                    <Route path="/desk/agents" element={<DeskAgentsPage />} />
+                    <Route path="/desk/profit" element={<DeskProfitPage />} />
+                    <Route
+                      path="/settings/schools"
+                      element={<SchoolSettingsPage />}
+                    />
+                    <Route path="/forms" element={<Forms />} />
+                    <Route path="/forms/requests" element={<FormRequests />} />
+                    <Route
+                      path="/forms/requests/:id"
+                      element={<FormRequestPage />}
+                    />
+                    <Route path="/forms/:id" element={<MemberForm />} />
+                    <Route
+                      path="/forms/:id/submissions"
+                      element={<FormSubmissions />}
+                    />
+                    <Route path="/start" element={<Start />} />
+                    <Route path="/start/guide" element={<Guide />} />
+                    <Route path="/verify-email" element={<VerifyEmail />} />
+                    <Route path="/link-chat" element={<LinkChat />} />
+                    <Route path="/dashboard" element={<Dashboard />} />
+                    <Route path="/runs" element={<Runs />} />
+                    <Route path="/runs/:id" element={<RunPage />} />
+                    <Route path="/tools/:command" element={<ToolPage />} />
+                    <Route path="/approvals" element={<Approvals />} />
+                    <Route path="/connections" element={<Connections />} />
+                    <Route path="/catalogue" element={<Catalogue />} />
+                    <Route path="/settings" element={<Settings />} />
+                    <Route path="/settings/billing" element={<Billing />} />
+                    <Route
+                      path="/settings/customers"
+                      element={<CustomerChatSettings />}
+                    />
+                    <Route
+                      path="/settings/discover"
+                      element={<DiscoverSettings />}
+                    />
+                    <Route path="/settings/areas" element={<Areas />} />
+                    <Route
+                      path="/settings/payments"
+                      element={<PaymentsSettings />}
+                    />
+                    <Route path="/settings/saved" element={<SavedPage />} />
+                    <Route path="/settings/keys" element={<Keys />} />
+                    <Route
+                      path="/settings/notifications"
+                      element={<NotificationSettings />}
+                    />
+                    <Route
+                      path="/settings/voice"
+                      element={<VoiceSettingsPage />}
+                    />
+                    <Route
+                      path="/settings/voice/names"
+                      element={<VoiceNamesPage />}
+                    />
+                    <Route
+                      path="/settings/voice/languages"
+                      element={<VoiceLanguagesPage />}
+                    />
+                    <Route path="/voice" element={<VoiceCommands />} />
+                    <Route path="/voice/about" element={<VoiceAbout />} />
+                    <Route path="/voice/:id" element={<VoiceCommandPage />} />
+                    <Route path="/alerts" element={<Alerts />} />
+                    <Route path="/audit" element={<Audit />} />
+                    <Route path="/members" element={<Members />} />
+                    <Route path="/staff" element={<Staff />} />
+                    <Route path="/staff/:user" element={<StaffPerson />} />
+                    <Route path="/tasks" element={<Tasks />} />
+                    <Route path="/policies" element={<Policies />} />
+                    <Route path="/account" element={<Account />} />
+                    <Route path="/handoff" element={<Handoff />} />
+                    <Route path="/reports" element={<Reports />} />
+                    <Route
+                      path="*"
+                      element={
+                        <EmptyState icon="search">
+                          There is no page at this address.
+                        </EmptyState>
+                      }
+                    />
+                  </Routes>
+                )}
+              </PageBoundary>
+            </div>
+          </main>
+          <VoiceBar />
+          <PullToRefresh
+            onRefresh={() => {
+              setFresh((n) => n + 1);
+              bell.reload();
+            }}
+          />
+          <nav
+            className="tabbar"
+            aria-label="Quick"
+            inert={drawer || undefined}
+          >
+            {quick.slice(0, 4).map(([to, label, icon]) => (
+              <NavLink key={to} to={to}>
+                <span className="tab-icon">
+                  <Icon name={icon} />
+                  {to === "/chat" && <ChatTabCount />}
+                </span>
+                {label}
+              </NavLink>
+            ))}
             <button
               type="button"
-              className="nav-toggle nav-install"
-              onClick={() => void install()}
+              aria-label="Open menu"
+              aria-expanded={drawer}
+              aria-controls="main-nav"
+              onClick={() => setDrawer(true)}
             >
-              <Icon name="plus" />
-              Install the app
-            </button>
-          )}
-          <div className="spacer" />
-          <div className="who">
-            <span className="avatar" aria-hidden="true">
-              {initials(name)}
-            </span>
-            <div>
-              <NavLink to="/account">{name}</NavLink>
-              <div className="roles">{me.roles.join(", ")}</div>
-            </div>
-            <button className="signout" onClick={() => void logout()}>
-              Sign out
-            </button>
-          </div>
-        </nav>
-        <main
-          className={building || chatting ? "main wide" : "main"}
-          id="main"
-          tabIndex={-1}
-          ref={mainRef}
-          inert={drawer || undefined}
-        >
-          <BillingBanner />
-          <TermsBanner />
-          <PushNotices open={pushOpen} onSignOut={() => void logout()} />
-          <NotifyBanner />
-          <PasskeyNudge />
-          {/* Keyed by the address: a page for another :id (an invoice, a run)
-              starts afresh, its keys, notices and streams with it. */}
-          <div className="page" key={`${pathname}#${fresh}`}>
-            <PageBoundary>
-              {off ? (
-                <AreaOff area={off} owner={me.roles.includes("owner")} />
-              ) : (
-                <Routes>
-                  <Route
-                    path="/"
-                    element={
-                      <Navigate
-                        to={
-                          me.tenant_kind === "workflows" ? "/workflows" : "/home"
-                        }
-                        replace
-                      />
-                    }
-                  />
-                  <Route path="/home" element={<Home />} />
-                  <Route
-                    path="/start-something"
-                    element={<StartSomething />}
-                  />
-                  <Route path="/second-proof" element={<SecondProofPage />} />
-                  <Route path="/you/chats/:id" element={<ChatOnYou />} />
-                  <Route path="/you/people/*" element={<PeopleOnYou />} />
-                  <Route path="/you/groups/*" element={<PeopleOnYou />} />
-                  <Route
-                    path="/you"
-                    element={
-                      <Navigate
-                        to={
-                          me.tenant_kind === "workflows" ? "/workflows" : "/home"
-                        }
-                        replace
-                      />
-                    }
-                  />
-                  <Route path="/workflows" element={<Workflows />} />
-                  <Route path="/workflows/new" element={<NewWorkflow />} />
-                  <Route path="/workflows/:id" element={<Editor />} />
-                  <Route path="/templates" element={<Templates />} />
-                  <Route path="/tables" element={<Tables />} />
-                  <Route path="/tables/:id" element={<TablePage />} />
-                  <Route path="/storefront" element={<Storefront />} />
-                  <Route path="/storefront/look" element={<Look />} />
-                  <Route
-                    path="/storefront/fronts"
-                    element={<StorefrontFronts />}
-                  />
-                  <Route
-                    path="/storefront/fronts/:id"
-                    element={<StorefrontFront />}
-                  />
-                  <Route
-                    path="/storefront/orders"
-                    element={<StorefrontOrders />}
-                  />
-                  <Route
-                    path="/storefront/orders/:reference"
-                    element={<StorefrontOrder />}
-                  />
-                  <Route
-                    path="/storefront/bookings"
-                    element={<StorefrontBookings />}
-                  />
-                  <Route
-                    path="/storefront/riders"
-                    element={<StorefrontRiders />}
-                  />
-                  <Route
-                    path="/storefront/riders/pay"
-                    element={<RidersPayPage />}
-                  />
-                  <Route
-                    path="/storefront/deliveries"
-                    element={<StorefrontDeliveries />}
-                  />
-                  <Route
-                    path="/storefront/stock"
-                    element={<StorefrontStock />}
-                  />
-                  <Route path="/chat" element={<ChatPage />} />
-                  <Route
-                    path="/settings/links"
-                    element={<LinkedBusinessesPage />}
-                  />
-                  <Route
-                    path="/settings/links/profile"
-                    element={<BusinessProfilePage />}
-                  />
-                  <Route path="/l/:code" element={<LinkCodePage />} />
-                  <Route path="/bills" element={<BillsPage />} />
-                  <Route path="/bills/:id" element={<BillPage />} />
-                  <Route path="/trade-orders" element={<TradeOrdersPage />} />
-                  <Route
-                    path="/trade-orders/:id"
-                    element={<TradeOrderPage />}
-                  />
-                  <Route path="/purchases/:id" element={<PurchasePage />} />
-                  <Route
-                    path="/links/:id/statement"
-                    element={<StatementPage />}
-                  />
-                  <Route
-                    path="/storefront/price-lists"
-                    element={<StorefrontPriceLists />}
-                  />
-                  <Route
-                    path="/storefront/suppliers/:link/prices"
-                    element={<SupplierPricesPage />}
-                  />
-                  <Route
-                    path="/storefront/suppliers"
-                    element={<StorefrontSuppliers />}
-                  />
-                  <Route path="/invoices" element={<Invoices />} />
-                  <Route path="/invoices/new" element={<InvoiceNew />} />
-                  <Route
-                    path="/invoices/settings"
-                    element={<InvoiceSettingsPage />}
-                  />
-                  <Route path="/invoices/match" element={<InvoiceMatch />} />
-                  <Route path="/invoices/:id" element={<InvoicePage />} />
-                  <Route path="/invoices/:id/edit" element={<InvoiceEdit />} />
-                  <Route path="/money" element={<MoneyOverview />} />
-                  <Route path="/money/leaks" element={<MoneyLeaks />} />
-                  <Route
-                    path="/money/statements"
-                    element={<MoneyStatements />}
-                  />
-                  <Route path="/money/entries" element={<MoneyEntries />} />
-                  <Route path="/money/fees" element={<MoneyFees />} />
-                  <Route path="/schools" element={<Schools />} />
-                  <Route path="/schools/import" element={<SchoolImport />} />
-                  <Route
-                    path="/schools/students/new"
-                    element={<SchoolStudentNew />}
-                  />
-                  <Route
-                    path="/schools/students/:id"
-                    element={<SchoolStudentPage />}
-                  />
-                  <Route
-                    path="/schools/families"
-                    element={<SchoolFamilies />}
-                  />
-                  <Route path="/schools/classes" element={<SchoolClasses />} />
-                  <Route
-                    path="/schools/sessions/:id/promotion"
-                    element={<SchoolPromotionPage />}
-                  />
-                  <Route
-                    path="/schools/terms/:id/fees"
-                    element={<SchoolTermFees />}
-                  />
-                  <Route
-                    path="/schools/terms/:id/invoices"
-                    element={<SchoolTermInvoices />}
-                  />
-                  <Route
-                    path="/schools/accounts"
-                    element={<SchoolAccountsPage />}
-                  />
-                  <Route
-                    path="/schools/payments"
-                    element={<SchoolPaymentsPage />}
-                  />
-                  <Route
-                    path="/schools/receipts"
-                    element={<SchoolReceiptsPage />}
-                  />
-                  <Route
-                    path="/schools/debtors"
-                    element={<SchoolDebtorsPage />}
-                  />
-                  <Route
-                    path="/schools/clearance"
-                    element={<SchoolClearancePage />}
-                  />
-                  <Route
-                    path="/schools/overview"
-                    element={<SchoolOverviewPage />}
-                  />
-                  <Route path="/schools/gate" element={<SchoolGatePage />} />
-                  <Route
-                    path="/settings/schools"
-                    element={<SchoolSettingsPage />}
-                  />
-                  <Route path="/forms" element={<Forms />} />
-                  <Route path="/forms/requests" element={<FormRequests />} />
-                  <Route
-                    path="/forms/requests/:id"
-                    element={<FormRequestPage />}
-                  />
-                  <Route path="/forms/:id" element={<MemberForm />} />
-                  <Route
-                    path="/forms/:id/submissions"
-                    element={<FormSubmissions />}
-                  />
-                  <Route path="/start" element={<Start />} />
-                  <Route path="/start/guide" element={<Guide />} />
-                  <Route path="/verify-email" element={<VerifyEmail />} />
-                  <Route path="/link-chat" element={<LinkChat />} />
-                  <Route path="/dashboard" element={<Dashboard />} />
-                  <Route path="/runs" element={<Runs />} />
-                  <Route path="/runs/:id" element={<RunPage />} />
-                  <Route path="/approvals" element={<Approvals />} />
-                  <Route path="/connections" element={<Connections />} />
-                  <Route path="/catalogue" element={<Catalogue />} />
-                  <Route path="/settings" element={<Settings />} />
-                  <Route path="/settings/billing" element={<Billing />} />
-                  <Route
-                    path="/settings/customers"
-                    element={<CustomerChatSettings />}
-                  />
-                  <Route
-                    path="/settings/discover"
-                    element={<DiscoverSettings />}
-                  />
-                  <Route path="/settings/areas" element={<Areas />} />
-                  <Route
-                    path="/settings/payments"
-                    element={<PaymentsSettings />}
-                  />
-                  <Route path="/settings/saved" element={<SavedPage />} />
-                  <Route path="/settings/keys" element={<Keys />} />
-                  <Route
-                    path="/settings/notifications"
-                    element={<NotificationSettings />}
-                  />
-                  <Route path="/alerts" element={<Alerts />} />
-                  <Route path="/audit" element={<Audit />} />
-                  <Route path="/members" element={<Members />} />
-                  <Route path="/staff" element={<Staff />} />
-                  <Route path="/staff/:user" element={<StaffPerson />} />
-                  <Route path="/tasks" element={<Tasks />} />
-                  <Route path="/policies" element={<Policies />} />
-                  <Route path="/account" element={<Account />} />
-                  <Route path="/handoff" element={<Handoff />} />
-                  <Route path="/reports" element={<Reports />} />
-                  <Route
-                    path="*"
-                    element={
-                      <EmptyState icon="search">
-                        There is no page at this address.
-                      </EmptyState>
-                    }
-                  />
-                </Routes>
-              )}
-            </PageBoundary>
-          </div>
-        </main>
-        <PullToRefresh
-          onRefresh={() => {
-            setFresh((n) => n + 1);
-            bell.reload();
-          }}
-        />
-        <nav className="tabbar" aria-label="Quick" inert={drawer || undefined}>
-          {quick.slice(0, 4).map(([to, label, icon]) => (
-            <NavLink key={to} to={to}>
               <span className="tab-icon">
-                <Icon name={icon} />
-                {to === "/chat" && <ChatTabCount />}
+                <Icon name="menu" />
               </span>
-              {label}
-            </NavLink>
-          ))}
-          <button
-            type="button"
-            aria-label="Open menu"
-            aria-expanded={drawer}
-            aria-controls="main-nav"
-            onClick={() => setDrawer(true)}
-          >
-            <span className="tab-icon">
-              <Icon name="menu" />
-            </span>
-            Menu
-          </button>
-        </nav>
-      </div>
+              Menu
+            </button>
+          </nav>
+        </div>
+      </VoiceProvider>
     </ChatLiveProvider>
   );
 }

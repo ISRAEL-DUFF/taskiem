@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -73,9 +72,9 @@ func (s *Server) waChatPin(ctx context.Context, c *chat) error {
 	if f.Passkey || f.TOTP || f.Password {
 		return c.say(ctx, s, c.t("chatpin.web", "where", s.accountWhere()))
 	}
-	// A PIN is set once from the chat: holding the chat is not enough to
-	// replace it (nor to undo its lock); changing it takes the web, behind
-	// a passkey or an authenticator.
+	// A PIN is set from the chat only when none is set: holding the chat
+	// is not enough to replace it (nor to undo its lock); changing it
+	// takes the app or the web, behind a code to the phone or a passkey.
 	if pin, err := s.waPinInfo(ctx, c.p.UserID); err != nil {
 		return err
 	} else if pin.Set {
@@ -154,53 +153,46 @@ func (s *Server) waFlowChatPin(ctx context.Context, row flowRow, req whatsapp.Fl
 		case !validPin(pin):
 			return screen(fmt.Sprintf("The PIN is %d digits.", whatsapp.PinLength))
 		case weakPin(pin):
-			return screen("Choose a PIN that is not one digit repeated or a run like 123456.")
+			return screen("Choose a PIN that is not one digit repeated or a run like 1234.")
 		}
 		// Still a person with no other credential.
 		if f, _, err := s.factorsOf(ctx, row.tenant, user); err != nil {
 			s.Logger.Error("whatsapp: a chat PIN", "err", err)
 			return screen(wrong)
 		} else if f.Passkey || f.TOTP || f.Password {
-			const m = "Set your PIN in the web app, on your Account page."
+			const m = "Set your PIN in the Taskiem app or the web app, under Settings › PIN."
 			return finish("refused", m)
 		}
-		// Only a first PIN: one set meanwhile is not replaced from here.
+		// Only when none is set: one set meanwhile is not replaced from
+		// here. The form reached the chat's own number, as a code to the
+		// phone would: the PIN pays at once (docs/spec/transaction-pin.md).
 		if pinNow, err := s.waPinInfo(ctx, user); err != nil {
 			s.Logger.Error("whatsapp: a chat PIN", "err", err)
 			return screen(wrong)
 		} else if pinNow.Set {
-			const m = "You have a chat PIN already. To change it, sign in on the web (send sign in for a link), add a passkey or an authenticator, then change it on your Account page."
+			const m = "You have a PIN already. To change it, open Settings › PIN in the Taskiem app or the web app: we send a code to this number first."
 			return finish("refused", m)
 		}
-		if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_wa_pin_set($1, $2)`, user, hashPassword(pin)); err != nil {
+		if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_pin_set_hold($1, $2, '0'::interval)`, user, hashPassword(pin)); err != nil {
 			s.Logger.Error("whatsapp: setting a chat PIN", "err", err)
 			return screen(wrong)
 		}
 		audit("whatsapp.pin.set", map[string]any{"via": "chat"})
 		return finish("done", "Your chat PIN is set. Keep it to yourself: it proves this chat is yours.")
 	}
-	var hash string
-	var locked *time.Time
-	err := s.Store.Pool.QueryRow(ctx, `SELECT pin_hash, locked_until FROM taskiem_wa_pin_state($1)`, user).Scan(&hash, &locked)
+	t, err := s.tryPin(ctx, user, pin)
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		s.Logger.Error("whatsapp: checking a PIN", "err", err)
+		return screen(wrong)
+	case t.None:
 		const m = "You have no chat PIN. Link this number again from the web app."
 		return finish("refused", m)
-	case err != nil:
-		s.Logger.Error("whatsapp: reading a PIN", "err", err)
-		return screen(wrong)
-	case locked != nil:
-		m := "Your PIN is locked after too many wrong tries, until " + locked.UTC().Format("15:04") + " UTC."
+	case t.LockedUntil != nil:
+		m := "Your PIN is locked after too many wrong tries, until " + t.LockedUntil.UTC().Format("15:04") + " UTC."
 		return finish("refused", m)
 	}
-	ok := validPin(pin) && checkPassword(hash, pin)
-	var failures int
-	var nowLocked bool
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT failures, locked FROM taskiem_wa_pin_result($1, $2, $3, $4::interval)`, user, ok, waPinMaxFailures, waPinWindow.String()).
-		Scan(&failures, &nowLocked); err != nil {
-		s.Logger.Error("whatsapp: recording a PIN check", "err", err)
-		return screen(wrong)
-	}
+	ok, failures, nowLocked := t.Right, t.Failures, t.NowLocked
 	if !ok {
 		audit("whatsapp.pin.fail", map[string]any{"failures": failures, "via": "wake"})
 		if nowLocked {

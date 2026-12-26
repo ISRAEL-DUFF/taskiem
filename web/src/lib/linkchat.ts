@@ -4,10 +4,83 @@
 
 import { naira } from "./invoices";
 import { cmpTime } from "./stamp";
+import { whenWords } from "./time";
 import type { DealCard } from "./deals";
 import type { Mention } from "./mentions";
+import type { FileFacts } from "./chatfiles";
 
-export type DocKind = "order" | "purchase" | "invoice" | "bill" | "delivery" | "dispatch";
+export type DocKind = "order" | "purchase" | "invoice" | "bill" | "delivery" | "dispatch" | "receipt" | "credit";
+
+/** A payment's receipt, RCT-YYYY-NNNN, made by Taskiem for the business
+ * (docs/spec/invoices-and-money-log.md §6.7). */
+export interface ReceiptCard {
+  id: string;
+  number: string;
+  invoice_id?: string;
+  invoice_number?: string;
+  order_reference?: string;
+  amount_kobo: number;
+  total_kobo: number;
+  left_kobo: number;
+  method: string;
+  method_detail?: string;
+  paid_at: string;
+  voided: boolean;
+  voided_at?: string;
+  void_reason?: string;
+  /** The public check page. */
+  link?: string;
+}
+
+/** Money kept as the customer's credit, CRN-YYYY-NNNN. */
+export interface CreditNoteCard {
+  id: string;
+  number: string;
+  invoice_id: string;
+  invoice_number: string;
+  amount_kobo: number;
+  reason: string;
+  method: string;
+  issued_at: string;
+  link?: string;
+}
+
+/** How a receipt was paid: "Bank transfer, Wema Bank", "Taskiem wallet". */
+export function receiptMethod(r: Pick<ReceiptCard, "method" | "method_detail">): string {
+  const word =
+    { transfer: "Bank transfer", wallet: "Taskiem wallet", card: "Card", cash: "Cash", credit: "Credit" }[r.method] ?? "Other";
+  return r.method_detail && r.method !== "wallet" ? `${word}, ${r.method_detail}` : word;
+}
+
+/** A receipt's facts on its card: what it was for, how it was paid, and
+ * Paid in full or what is still to pay after it. */
+export function receiptFacts(r: Pick<ReceiptCard, "invoice_number" | "order_reference" | "method" | "method_detail" | "left_kobo">): string {
+  return [
+    [r.invoice_number, r.order_reference ? `order ${r.order_reference}` : ""].filter(Boolean).join(" · "),
+    `Paid by ${receiptMethod(r)}`,
+    r.left_kobo > 0 ? `${naira(r.left_kobo)} still to pay` : "Paid in full",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** A receipt's or credit note's PDF from its card in a linked chat: the
+ * seller's own (mine), or the buyer's copy read through the link
+ * (§6.7, "The paper and the check page"); "" for neither. */
+export function paperPDF(card: Pick<DocCard, "receipt" | "credit">, mine: boolean, link: string): string {
+  const r = card.receipt;
+  const c = card.credit;
+  if (mine) {
+    if (r) return `/v1/receipts/${encodeURIComponent(r.id)}/pdf`;
+    if (c) return `/v1/credit-notes/${encodeURIComponent(c.id)}/pdf`;
+    return "";
+  }
+  if (!link) return "";
+  const base = `/v1/link-chats/${encodeURIComponent(link)}`;
+  if (r) return `${base}/receipts/${encodeURIComponent(r.id)}/pdf`;
+  if (c) return `${base}/credit-notes/${encodeURIComponent(c.id)}/pdf`;
+  return "";
+}
 
 /** A document event in the conversation, naming our own document. */
 export interface DocCard {
@@ -21,6 +94,46 @@ export interface DocCard {
   /** A deal as it stood when the card was posted: steps, newest last. */
   deal?: DealCard;
   note?: string;
+  /** A receipt's card (doc receipt): the receipt. */
+  receipt?: ReceiptCard;
+  /** A credit note's card (doc credit). */
+  credit?: CreditNoteCard;
+  /** A payment they say they made outside Taskiem (event declared): its
+   * claim, as it stands (invoices-and-money-log.md §6.10). */
+  claim?: ClaimCard;
+}
+
+/** A claim on its card: open, confirmed (counted) or not_received. */
+export interface ClaimCard {
+  id: string;
+  status: "open" | "confirmed" | "not_received";
+  amount_kobo: number;
+  how: "transfer" | "cash" | "other";
+  counted_kobo?: number;
+  left_kobo?: number;
+  by?: string;
+  at?: string;
+}
+
+/** How a claim says it was paid, in a line. */
+export function claimHow(how: string): string {
+  return how === "cash" ? "in cash" : how === "other" ? "another way" : "by transfer";
+}
+
+/** A claim's card in words, on our side (mine: we said we paid). */
+export function claimLine(claim: ClaimCard, mine: boolean, other: string): string {
+  const paid = claimHow(claim.how);
+  if (!mine)
+    return claim.status === "confirmed"
+      ? `${other} said it paid ${paid} · you confirmed it`
+      : claim.status === "not_received"
+        ? `${other} said it paid ${paid} · you said you didn't get it`
+        : `${other} says it paid ${paid}`;
+  return claim.status === "confirmed"
+    ? `You said you paid ${paid} · ${other} confirmed it`
+    : claim.status === "not_received"
+      ? `You said you paid ${paid} · ${other} hasn't got it yet`
+      : `You said you paid ${paid}`;
 }
 
 /** One emoji on a message: how many gave it, whether you did, and who (first names). */
@@ -76,37 +189,50 @@ export function reactionWords(r: Reaction): string {
 export interface Quote {
   pair_id: string;
   mine: boolean;
-  kind: "text" | "card" | "diary";
+  kind: "text" | "card" | "diary" | "taskiem";
   body?: string;
   card?: DocCard;
   attachment?: Attachment;
 }
 
-/** A photo, a PDF or a voice note sent with a message; each business
- * keeps its own copy, streamed by fileURL. */
-export interface Attachment {
+/** A photo, a PDF, a document or a voice note sent with a message; each
+ * business keeps its own copy, streamed by fileURL. Its facts (a PDF's
+ * pages and picture, a photo's size, a document's family) are FileFacts'. */
+export interface Attachment extends FileFacts {
   kind: "photo" | "file" | "voice";
   type: string;
   size: number;
   name?: string;
 }
 
-/** A link's preview: the page's host, title and description. */
+/** A link's preview (chat-previews-and-editing.md §2): the page's host,
+ * title, description and site's name; its picture's size, the picture
+ * itself at the chat's previews route (Taskiem's own copy); or a link to
+ * Taskiem itself, not fetched, shown as a plain card. */
 export interface LinkPreview {
   url: string;
   host: string;
   title: string;
   description?: string;
+  site?: string;
+  taskiem?: "order" | "invoice" | "payment" | "form" | "chat" | "store" | "link";
+  image?: { w: number; h: number };
 }
 
 export interface LinkMessage {
   id: string;
   link: string;
   mine: boolean;
-  /** diary: a change we made with a chat tool, on our side only. */
-  kind: "text" | "card" | "diary";
+  /** diary: a change we made with a chat tool, on our side only.
+   * taskiem: what Taskiem answered a "@Taskiem" typed here, on our side
+   * only (asked, and the answer as body). */
+  kind: "text" | "card" | "diary" | "taskiem";
   body?: string;
+  /** On a taskiem note, the words asked of Taskiem. */
+  asked?: string;
   sender_name?: string;
+  /** Who of this business sent it (our own messages only): Edit is theirs alone. */
+  sender?: string;
   card?: DocCard;
   attachment?: Attachment;
   forwarded?: boolean;
@@ -115,10 +241,17 @@ export interface LinkMessage {
   reply?: Quote;
   read_at?: string;
   created_at: string;
+  /** When its sender last changed its words ("Edited"), and how many times
+   * (chat-previews-and-editing.md §3). */
+  edited_at?: string | null;
+  edits?: number;
   /** The people's emoji on it, from both businesses (see Reaction). */
   reactions?: Reaction[];
   /** You starred it (a star is yours alone). */
   starred?: boolean;
+  /** The payment (or batch) a diary line on our side is about. */
+  payment?: string;
+  batch?: string;
   /** Only in the browser: a message still being sent, or not sent (Retry). */
   local?: "sending" | "failed";
   /** Why a local message was not sent, in words. */
@@ -189,13 +322,88 @@ export function isDelivery(card: Pick<DocCard, "doc">): boolean {
   return card.doc === "delivery" || card.doc === "dispatch";
 }
 
+/** The events of paying a bill by transfer (the payments flow, part 1):
+ * a number given, and the money landing in full or in part. */
+export const TRANSFER_EVENTS = ["transfer", "transfer_paid", "transfer_part"];
+
+/** Whether a card is about a bill's money landing by transfer. */
+export const isTransferPaid = (card: Pick<DocCard, "event">) =>
+  card.event === "transfer_paid" || card.event === "transfer_part";
+
+/** When a transfer card's number stops taking money: its note is the
+ * number's expiry (older cards carry none). */
+export function transferUntil(card: Pick<DocCard, "event" | "note">): number | null {
+  if (card.event !== "transfer" || !card.note) return null;
+  const t = Date.parse(card.note);
+  return Number.isNaN(t) ? null : t;
+}
+
+/** A transfer card's number has run out (nothing landed in time). */
+export function transferExpired(
+  card: Pick<DocCard, "event" | "note">,
+  now: number = Date.now(),
+): boolean {
+  const t = transferUntil(card);
+  return t !== null && t <= now;
+}
+
+/** What a card's line knows beyond the card: the clock, and the later
+ * card that says the number was paid into. */
+export interface CardContext {
+  now?: number;
+  /** A later transfer_paid or transfer_part card for the same bill. */
+  settled?: Pick<DocCard, "event">;
+}
+
+/** Paying by transfer in words: the buyer's side (a bill) and the
+ * seller's (an invoice). */
+function transferLine(card: DocCard, mine: boolean, other: string, ctx: CardContext): string {
+  const buyer = card.doc === "bill";
+  const amount = card.amount_kobo !== undefined ? naira(card.amount_kobo) : "";
+  switch (card.event) {
+    case "transfer_paid":
+      return `${buyer ? "Paid" : `${other} paid`}${amount ? ` ${amount}` : ""} by transfer`;
+    case "transfer_part":
+      return buyer
+        ? `Part paid by transfer${amount ? `: ${amount} so far` : ""}`
+        : `${other} paid part by transfer`;
+  }
+  // A number given: paying, until money lands or the number runs out.
+  if (ctx.settled)
+    return ctx.settled.event === "transfer_paid"
+      ? buyer
+        ? "You paid by transfer"
+        : `${other} paid by transfer`
+      : buyer
+        ? "You paid part by transfer"
+        : `${other} paid part by transfer`;
+  if (transferExpired(card, ctx.now))
+    return buyer
+      ? "Your account number expired"
+      : `${other}'s account number expired`;
+  return mine ? "You are paying by transfer" : `${other} is paying by transfer`;
+}
+
 /** A card in words: "You sent order P-7QX4KD", "Dangote Stores sent invoice INV-0042". */
-export function cardLine(card: DocCard, mine: boolean, other: string): string {
+export function cardLine(
+  card: DocCard,
+  mine: boolean,
+  other: string,
+  ctx: CardContext = {},
+): string {
   const who = mine ? "You" : other;
+  if (card.claim) return claimLine(card.claim, mine, other);
+  // Receipts and credit notes Taskiem made: the line the server gave
+  // this side ("Vedhub paid ₦1,400 by transfer").
+  if (card.doc === "receipt")
+    return card.event === "voided" ? `Receipt ${card.reference} was voided` : card.note || `Receipt ${card.reference}`;
+  if (card.doc === "credit") return (card.note ?? "").split("\n")[0] || `Credit note ${card.reference}`;
   if (isDelivery(card)) {
     const verb = DELIVERY_VERB[card.event] ?? card.event.replaceAll("_", " ");
     return `${who} ${verb} ${card.reference}`;
   }
+  if (TRANSFER_EVENTS.includes(card.event) && (card.doc === "invoice" || card.doc === "bill"))
+    return transferLine(card, mine, other, ctx);
   const verb =
     VERB[card.event] ??
     `${card.event.replaceAll("_", " ")} ${card.doc === "invoice" || card.doc === "bill" ? "invoice" : "order"}`;
@@ -221,7 +429,18 @@ export function cardHref(card: DocCard): string {
 }
 
 /** A card's second line: the amount, and a word. */
-export function cardSub(card: DocCard): string {
+export function cardSub(card: DocCard, now: number = Date.now()): string {
+  // Paid by transfer: the line says the amount already.
+  if (isTransferPaid(card)) return "";
+  // A number given: its note is when it runs out, not words to quote.
+  const until = transferUntil(card);
+  if (until !== null)
+    return [
+      card.amount_kobo !== undefined ? naira(card.amount_kobo) : "",
+      until <= now ? "Number expired" : `Good until ${whenWords(new Date(until), new Date(now))}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   return [
     card.amount_kobo !== undefined ? naira(card.amount_kobo) : "",
     card.was_kobo !== undefined && card.was_kobo > (card.amount_kobo ?? 0)
@@ -258,6 +477,7 @@ export function previewLine(
 ): string {
   if (m.kind === "card" && m.card) return cardLine(m.card, m.mine, other);
   if (m.kind === "diary") return `✓ ${m.body ?? ""}`;
+  if (m.kind === "taskiem") return `Taskiem: ${m.body ?? ""}`;
   const words = m.attachment
     ? [attachmentLabel(m.attachment), m.body].filter(Boolean).join(": ")
     : (m.body ?? "");

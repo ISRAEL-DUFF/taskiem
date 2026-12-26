@@ -4,12 +4,16 @@
 // briefing on pine, then a card for each thing to act on, with its next
 // step and Later, and approvals with Decline and Approve.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../app/links.dart' show openInBrowser;
 import '../kit/motion.dart';
+import '../kit/notice.dart' show showTkToast;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/sheet.dart';
@@ -18,7 +22,12 @@ import '../kit/tap_area.dart';
 import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
 import 'cards.dart' show CardPill;
+import 'chats.dart' show ChatsData;
+import 'stock_card.dart' show LowStockCard;
 import 'give_task.dart';
+import 'money_in_card.dart' show MatchAnswer, MayBeFor, nearestOptions;
+import 'left_page.dart' show openLeft;
+import 'pages_page.dart' show openPage;
 import 'words.dart';
 import '../school/school_money.dart' show SchoolApproveSheet;
 
@@ -36,6 +45,12 @@ const alertLook = <String, ({String icon, CardTone tone})>{
   'school_approval': (icon: 'approvals', tone: CardTone.plain),
   'deal': (icon: 'money', tone: CardTone.warn),
   'order_draft': (icon: 'chat', tone: CardTone.lime),
+  'page': (icon: 'tables', tone: CardTone.warn),
+  'left': (icon: 'orders', tone: CardTone.warn),
+  // A leak card in the Taskiem chat (leak_card.dart): red, as drawn.
+  'leak': (icon: 'warn', tone: CardTone.danger),
+  // Money that came in, as its card in the conversation (money_in_card.dart).
+  'money_in': (icon: 'money', tone: CardTone.lime),
 };
 
 /// alerts.ts ago: "Just now", "3 min ago", "2 h ago", "Yesterday", "9 Nov".
@@ -233,6 +248,10 @@ class _BriefingCardState extends State<BriefingCard> {
         if (school.waiting != null) tile('Waiting for you', '${school.waiting}', 'school:waiting'),
         if (school.yesterday case final y?) tile('Not matched', '${y.unmatched}', 'school:match'),
       ],
+      // Money that came in yesterday, and the payments to match
+      // (ChatStaff.tsx; chat_money_in_card.go moneyInBriefing).
+      if (b.moneyInYesterdayKobo != null && school == null) tile('Money in yesterday', naira(b.moneyInYesterdayKobo!), 'money_in'),
+      if (b.toMatch != null && school == null) tile('To match', '${b.toMatch}', 'to_match'),
       if (b.owedKobo != null && school == null) tile('Owed to you', naira(b.owedKobo!), 'owed'),
       if (b.low != null) tile('Low stock', b.low == 1 ? '1 item' : '${b.low} items', 'stock'),
       if (b.deliveries != null) tile('Deliveries', '${b.deliveries} today', 'deliveries'),
@@ -250,8 +269,8 @@ class _BriefingCardState extends State<BriefingCard> {
               TextSpan(
                 children: [
                   TextSpan(
-                    text: '$hello, ${firstName(me?.user?.name, me?.user?.email)}'.toUpperCase(),
-                    style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.brandDark),
+                    text: '$hello, ${firstName(me?.user?.name, me?.user?.email)}',
+                    style: tkText(size: 13, weight: 600, color: t.brandDark),
                   ),
                   const TextSpan(text: '   '),
                   TextSpan(text: '${weekdays[day.weekday - 1]}${b.now.isNotEmpty ? ' · ${b.now}' : ''}', style: tkText(size: 12.5, color: mix(0.72))),
@@ -424,17 +443,42 @@ class _AutoFitGrid extends StatelessWidget {
 /// tool's sheet, the approval's sheet): told to the screen.
 typedef AlertOpen = void Function(String what, ChatAlert a);
 
+/// A card's choice said to the Taskiem chat: the reply, and its words.
+typedef AlertReply = void Function(String reply, String words);
+
+/// The words of a payment card's second action (ChatAlerts.tsx
+/// NOT_FOR_INVOICE), said in the chat beside its reply.
+const notForInvoiceWords = 'Not for an invoice';
+
+/// alerts.ts notForInvoiceReply: a payment card's Not for an invoice, only
+/// on a card that carries its reply and for someone who may match money
+/// (money-in-not-for-an-invoice, as built: phase 3).
+String? notForInvoiceReply(ChatAlert a, bool Function(String) can) =>
+    a.kind == 'unmatched' && (a.notForInvoice ?? '').isNotEmpty && can('invoice.manage') ? a.notForInvoice : null;
+
 /// ChatAlerts.tsx AlertCards: the cards in their order, each going once
 /// dealt with.
 class AlertCards extends StatefulWidget {
-  const AlertCards({super.key, required this.alerts, required this.auth, required this.now, this.onChanged, this.onOpen});
+  const AlertCards({super.key, required this.alerts, required this.auth, required this.now, this.onChanged, this.onOpen, this.onReply, this.chats, this.onSaid});
+
+  /// A payment matched from its card: the chat's matched message, and the
+  /// money-in cards as they now are (money_in_card.dart).
+  final ValueChanged<List<TaskiemMessage>>? onSaid;
   final List<ChatAlert> alerts;
   final Auth auth;
   final DateTime now;
 
+  /// For two or more low-stock cards, shown as one (stock_card.dart): its
+  /// Reorder opens the supplier's order sheet.
+  final ChatsData? chats;
+
   /// Something was dealt with: the list, and the conversation, again.
   final VoidCallback? onChanged;
   final AlertOpen? onOpen;
+
+  /// A card's choice sent to the Taskiem chat as a reply button's is (its
+  /// reply, its words): the answer comes in the conversation.
+  final AlertReply? onReply;
 
   @override
   State<AlertCards> createState() => _AlertCardsState();
@@ -443,15 +487,75 @@ class AlertCards extends StatefulWidget {
 class _AlertCardsState extends State<AlertCards> {
   final _gone = <String>{};
 
-  void _done(ChatAlert a) {
-    setState(() => _gone.add(a.key));
+  bool _busy = false;
+
+  /// What is open to match, read once for an unmatched payment's "May be
+  /// for" (ChatAlerts.tsx AlertCards).
+  List<Map<String, dynamic>>? _options;
+  bool _asked = false;
+
+  void _readOptions() {
+    if (_asked || !widget.auth.can('invoice.manage') || !widget.alerts.any((a) => a.kind == 'unmatched')) return;
+    _asked = true;
+    widget.auth.transport.send('GET', '/v1/chat-alerts/match-options').then(
+      (r) {
+        final list = r is Map && r['options'] is List ? [for (final x in r['options'] as List) if (x is Map) x.cast<String, dynamic>()] : <Map<String, dynamic>>[];
+        if (mounted) setState(() => _options = list);
+      },
+      // Without them, the card's Match it opens the picker as before.
+      onError: (Object _) {},
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _readOptions();
+  }
+
+  @override
+  void didUpdateWidget(AlertCards old) {
+    super.didUpdateWidget(old);
+    _readOptions();
+  }
+
+  void _done(ChatAlert a) => _doneAll([a]);
+
+  void _doneAll(List<ChatAlert> as) {
+    setState(() => _gone.addAll(as.map((a) => a.key)));
     widget.onChanged?.call();
+  }
+
+  /// Later on the grouped card: each of its items put off.
+  Future<void> _laterAll(List<ChatAlert> as) async {
+    setState(() => _busy = true);
+    try {
+      final put = <ChatAlert>[];
+      try {
+        for (final a in as) {
+          await widget.auth.transport.send('POST', '/v1/chat-alerts/later', body: {'key': a.key});
+          put.add(a);
+        }
+      } finally {
+        // Those put off go, even when a later one failed.
+        if (mounted && put.isNotEmpty) _doneAll(put);
+      }
+    } on ApiError catch (e) {
+      if (mounted) showTkToast(context, e.message, error: true);
+    } on Offline {
+      if (mounted) showTkToast(context, 'You’re offline. Try again when you’re back online.', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final shown = widget.alerts.where((a) => !_gone.contains(a.key)).toList();
     if (shown.isEmpty) return const SizedBox.shrink();
+    // Two or more low-stock cards are one, where the first of them is.
+    final low = shown.where((a) => a.kind == 'low_stock').toList();
+    final grouped = low.length >= 2 ? low : const <ChatAlert>[];
     return Align(
       alignment: Alignment.centerLeft,
       child: Semantics(
@@ -467,14 +571,25 @@ class _AlertCardsState extends State<AlertCards> {
               // As drawn: NEEDS YOU over the cards.
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
-                child: ExcludeSemantics(child: Text('NEEDS YOU', style: tkText(size: 11.5, weight: 700, letterSpacing: 0.6, color: TkTheme.tokens(context).muted))),
+                child: ExcludeSemantics(child: Text('Needs you', style: tkText(size: 13, weight: 600, color: TkTheme.tokens(context).muted))),
               ),
               // chat.css `.tk-alerts > li`: each rises 300 ms after the last.
               for (final (i, a) in shown.indexed)
+                if (!grouped.contains(a) || a == grouped.first)
                 TkIn.cardRise(
-                  key: ValueKey(a.key),
+                  key: ValueKey(grouped.contains(a) ? 'low_stock' : a.key),
                   index: i + 1,
-                  child: a.kind == 'school_approval' && a.school != null
+                  child: grouped.contains(a)
+                    ? LowStockCard(
+                        items: grouped,
+                        auth: widget.auth,
+                        chats: widget.chats,
+                        busy: _busy,
+                        onLater: () => _laterAll(grouped),
+                        onPlaced: (g) => _doneAll(g.items),
+                        onStock: (x) => widget.onOpen?.call('stock', x),
+                      )
+                    : a.kind == 'school_approval' && a.school != null
                     ? _ApprovalCard(
                         a: a,
                         now: widget.now,
@@ -495,7 +610,19 @@ class _AlertCardsState extends State<AlertCards> {
                           if (decided == true) _done(a);
                         },
                       )
-                    : _AlertCard(a: a, auth: widget.auth, onDone: () => _done(a), onOpen: widget.onOpen),
+                    : _AlertCard(
+                        a: a,
+                        auth: widget.auth,
+                        onDone: () => _done(a),
+                        onOpen: widget.onOpen,
+                        onReply: widget.onReply,
+                        maybe: a.kind == 'unmatched' ? nearestOptions(_options ?? const [], a.amountKobo, 2) : const [],
+                        onMatched: (out) {
+                          if (out.held) showTkToast(context, 'Sent for a second person to approve');
+                          widget.onSaid?.call(out.said);
+                          _done(a);
+                        },
+                      ),
                 ),
             ], 12),
           ),
@@ -511,6 +638,27 @@ BoxDecoration _cardLook(TkTokens t, bool dark) => BoxDecoration(
   border: dark ? Border.all(color: t.border) : null,
   boxShadow: dark ? null : [BoxShadow(color: cssMix(t.brand, const Color(0x00000000), 0.45), offset: const Offset(0, 10), blurRadius: 30, spreadRadius: -18)],
 );
+
+/// The alert cards' look, for a card drawn beside them (stock_card.dart).
+BoxDecoration alertCardLook(TkTokens t, bool dark) => _cardLook(t, dark);
+
+/// The alert cards' pill, for a card drawn beside them (stock_card.dart).
+typedef AlertPill = _Pill;
+
+/// An alert card's icon: grey on a soft round, as the app's rows (calm,
+/// 21 December 2026; it was a square in the kind's colour).
+Widget alertTile(BuildContext context, String kind) {
+  final look = alertLook[kind] ?? (icon: 'info', tone: CardTone.plain);
+  final colours = TkLook.of(context);
+  return Container(
+    width: 36,
+    height: 36,
+    margin: const EdgeInsets.only(top: 2),
+    decoration: BoxDecoration(color: colours.soft, shape: BoxShape.circle),
+    alignment: Alignment.center,
+    child: TkIcon(look.icon, size: 18, stroke: 1.9, color: colours.icon),
+  );
+}
 
 /// `.tk-alert-go`, `.tk-alert-soft`, `.tk-approve-go`: the cards' 52 px pills.
 class _Pill extends StatelessWidget {
@@ -529,13 +677,10 @@ class _Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
-    final (bg, ink) = switch (kind) {
-      'soft' => (dark ? const Color(0xFF000000) : t.tkSoft, t.text),
-      'approve' => (t.brandDark, t.brand),
-      _ => dark ? (t.brandDark, t.brandDarkText) : (t.brand, t.tkOnPine),
-    };
+    // Calm (21 December 2026): the cards' actions are green words, never
+    // a stack of filled pills (nor a black slab in the dark).
+    final ink = dark ? TkLook.of(context).lime : TkLook.of(context).accent;
     return Semantics(
       container: true,
       button: true,
@@ -546,17 +691,22 @@ class _Pill extends StatelessWidget {
       child: TkPress(
         scale: 0.97,
         onTap: onTap,
-        child: Container(
-          constraints: BoxConstraints(minHeight: height),
-          padding: EdgeInsets.symmetric(horizontal: kind == 'go' ? 16 : (kind == 'soft' ? 22 : 18)),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[TkIcon(icon!, size: 20, color: ink), const SizedBox(width: 8)],
-              Flexible(child: Text(label, textAlign: TextAlign.center, style: tkText(size: 15, weight: 700, lineHeight: 1.2, color: ink))),
-            ],
+        child: Opacity(
+          opacity: onTap == null ? 0.45 : 1,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            // As wide as its words, so several sit side by side.
+            child: Center(
+              widthFactor: 1,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[TkIcon(icon!, size: 18, color: ink), const SizedBox(width: 6)],
+                  Flexible(child: Text(label, textAlign: TextAlign.center, style: tkText(size: 15, weight: 600, lineHeight: 1.2, color: ink))),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -580,11 +730,16 @@ String tasksTile(int today, int late) {
 
 /// ChatAlerts.tsx AlertCard: what it is, and its next step with Later.
 class _AlertCard extends StatefulWidget {
-  const _AlertCard({required this.a, required this.auth, required this.onDone, this.onOpen});
+  const _AlertCard({required this.a, required this.auth, required this.onDone, this.onOpen, this.onReply, this.maybe = const [], this.onMatched});
   final ChatAlert a;
+
+  /// An unmatched payment's likely invoices, inline under "May be for".
+  final List<Map<String, dynamic>> maybe;
+  final ValueChanged<MatchAnswer>? onMatched;
   final Auth auth;
   final VoidCallback onDone;
   final AlertOpen? onOpen;
+  final AlertReply? onReply;
 
   @override
   State<_AlertCard> createState() => _AlertCardState();
@@ -650,7 +805,14 @@ class _AlertCardState extends State<_AlertCard> {
       case 'order_draft':
         return (words: 'Open the order', short: null, go: () => open?.call('customer', a));
       case 'unmatched':
-        return can('invoice.manage') ? (words: 'Match it', short: null, go: () => open?.call('match', a)) : null;
+        // With likely invoices inline, the picker is for another.
+        return can('invoice.manage') ? (words: widget.maybe.isNotEmpty ? 'Another invoice' : 'Match it', short: null, go: () => open?.call('match', a)) : null;
+      case 'left':
+        // People who left an order form today (forms that sell §6.6).
+        return (words: 'See who left', short: null, go: () => unawaited(openLeft(context, widget.auth, a.id ?? '', backLabel: 'Back')));
+      case 'page':
+        // A page's figure above zero (pages §9): the page itself.
+        return (words: 'Open the page', short: null, go: () => unawaited(openPage(context, widget.auth, a.reference ?? '', backLabel: 'Back')));
     }
     return null;
   }
@@ -660,14 +822,6 @@ class _AlertCardState extends State<_AlertCard> {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final a = widget.a;
-    final look = alertLook[a.kind] ?? (icon: 'info', tone: CardTone.plain);
-    final colours = TkLook.of(context);
-    final (tileBg, tileInk) = switch (look.tone) {
-      CardTone.warn => (colours.orange, const Color(0xFFFFFFFF)),
-      CardTone.danger => (colours.red, const Color(0xFFFFFFFF)),
-      CardTone.lime => (const Color(0xFFC8F169), const Color(0xFF0D3B2E)),
-      _ => (colours.teal, const Color(0xFFFFFFFF)),
-    };
     final step = _step();
     // ChatAlerts.tsx: "Give this to…" a low stock item, for those who give tasks.
     final can = widget.auth.can;
@@ -675,6 +829,12 @@ class _AlertCardState extends State<_AlertCard> {
         ? () => giveThis(context, widget.auth, (kind: 'stock', id: a.id!, name: a.title.replaceFirst(RegExp(r' is running low$'), '')))
         : null;
     final later = _busy ? null : () => _run(() => _post('/v1/chat-alerts/later', {'key': a.key}));
+    // A payment that pays no invoice: what it was, asked in the
+    // conversation (the reasons come back as its buttons). The card stays
+    // until a reason is recorded.
+    final nfi = notForInvoiceReply(a, can);
+    final reply = widget.onReply;
+    final notForInvoice = nfi != null && reply != null ? () => reply(nfi, notForInvoiceWords) : null;
     // As drawn: compact; the next step short, Give this to… as a person's
     // icon, Later as the ✕ in the corner.
     return Semantics(
@@ -690,20 +850,13 @@ class _AlertCardState extends State<_AlertCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // As drawn: a solid square in the card's colour.
-                Container(
-                  width: 34,
-                  height: 34,
-                  margin: const EdgeInsets.only(top: 2),
-                  decoration: BoxDecoration(color: tileBg, borderRadius: BorderRadius.circular(10)),
-                  alignment: Alignment.center,
-                  child: TkIcon(look.icon, size: 18, stroke: 2, color: tileInk),
-                ),
+                alertTile(context, a.kind),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(a.title, style: tkText(size: 15.5, weight: 700, lineHeight: 1.3, color: t.text)),
+                      Text(a.title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text)),
                       const SizedBox(height: 2),
                       Text(a.line, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
                     ],
@@ -724,18 +877,35 @@ class _AlertCardState extends State<_AlertCard> {
                 ),
               ],
             ),
-            if (step != null || give != null) ...[
-              const SizedBox(height: 12),
+            if (a.proof case final proof?) ...[
+              const SizedBox(height: 10),
               Padding(
-                padding: const EdgeInsets.only(left: 48, right: 4),
-                child: Row(
+                padding: const EdgeInsets.only(left: 46, right: 4),
+                child: DeliveryProof(proof: proof, reference: a.reference ?? ''),
+              ),
+            ],
+            if (widget.maybe.isNotEmpty && widget.onMatched != null) ...[
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.only(left: 46, right: 4),
+                child: MayBeFor(auth: widget.auth, entry: a.id ?? '', title: a.title, amountKobo: a.amountKobo, options: widget.maybe, onMatched: widget.onMatched!),
+              ),
+            ],
+            if (step != null || give != null || notForInvoice != null) ...[
+              const SizedBox(height: 10),
+              // As drawn: the actions as green words at the card's end, over
+              // a hairline; Give this to… a person's grey icon at the start.
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(left: 48),
+                padding: const EdgeInsets.only(top: 4),
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))),
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 18,
                   children: [
-                    if (step != null)
-                      Expanded(
-                        child: TapArea(child: _Pill(label: step.short ?? step.words, said: step.words, named: a.title, height: 34, onTap: _busy ? null : step.go)),
-                      ),
-                    if (give != null) ...[
-                      const SizedBox(width: 8),
+                    if (give != null)
                       TapArea(
                         child: Semantics(
                           button: true,
@@ -744,17 +914,22 @@ class _AlertCardState extends State<_AlertCard> {
                           excludeSemantics: true,
                           child: TkPress(
                             onTap: _busy ? null : give,
-                            child: Container(
-                              width: 34,
-                              height: 34,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(color: t.tkSoft, shape: BoxShape.circle),
-                              child: TkIcon('b-people', size: 17, color: t.text),
-                            ),
+                            child: SizedBox(width: 40, height: 40, child: Center(child: TkIcon('b-people', size: 18, color: TkLook.of(context).icon))),
                           ),
                         ),
                       ),
-                    ],
+                    if (notForInvoice != null) TapArea(child: _Pill(label: notForInvoiceWords, named: a.title, kind: 'soft', height: 40, onTap: _busy ? null : notForInvoice)),
+                    if (step != null)
+                      TapArea(
+                        child: _Pill(
+                          label: step.short ?? step.words,
+                          said: step.words,
+                          named: a.title,
+                          kind: widget.maybe.isNotEmpty ? 'soft' : 'go',
+                          height: 40,
+                          onTap: _busy ? null : step.go,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -762,6 +937,130 @@ class _AlertCardState extends State<_AlertCard> {
             if (_error != null) TkErrorBox(_error!),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// alerts.ts proofWords: which was read by the phone and which was sent,
+/// in words, and that the customer signed.
+({String? where, String? photo, String? signed}) proofWords(ChatAlertProof p) => (
+  where: switch (p.mark) {
+    'confirmed_at_door' => 'Location read by the rider’s phone, at the door',
+    'far_from_address' => 'Location read by the rider’s phone, far from the address',
+    'read_by_phone' => 'Location read by the rider’s phone',
+    'said_by_rider' => 'Location sent by the rider (a pin they placed)',
+    _ => null,
+  },
+  photo: switch (p.photoSource) {
+    'camera' => 'Photo taken in the app',
+    'sent' => 'Photo sent by the rider',
+    _ => null,
+  },
+  signed: p.signed == true ? 'Signed by the customer' : null,
+);
+
+/// alerts.ts pinLink: the masked pin on a map, never the coordinates in
+/// words.
+Uri pinLink(ChatAlertProofWhere w) => Uri.parse('https://www.google.com/maps?q=${w.lat.toStringAsFixed(3)},${w.lng.toStringAsFixed(3)}');
+
+/// How a proof's photo is drawn: from its short-lived link (a test gives
+/// its own).
+ImageProvider Function(String url) proofImage = NetworkImage.new;
+
+/// ChatAlerts.tsx ProofOf (build-plan-gaps H3, g-dev-confirm): a
+/// delivery's proof on its Confirm card. The photo; the pin at its masked
+/// point (about 100 m), opening a map; that the customer signed, opening
+/// what they drew; and which was read by the phone and which was sent.
+class DeliveryProof extends StatelessWidget {
+  const DeliveryProof({super.key, required this.proof, required this.reference});
+  final ChatAlertProof proof;
+  final String reference;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final w = proofWords(proof);
+    final where = proof.where;
+    Widget line(String icon, Color tone, String words, {String? said, VoidCallback? open}) {
+      final row = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 24,
+            height: 24,
+            child: Center(child: TkIcon(icon, size: 17, stroke: 1.9, color: look.icon)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                words,
+                // A link in the kit's way (TkLink bold): bold, never underlined.
+                style: tkText(size: 13, weight: open != null ? 700 : 400, lineHeight: 1.35, color: open != null ? t.text : t.muted),
+              ),
+            ),
+          ),
+        ],
+      );
+      if (open == null) return row;
+      return TapArea(
+        child: Semantics(
+          link: true,
+          label: said ?? words,
+          onTap: open,
+          excludeSemantics: true,
+          child: TkPress(onTap: open, child: Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: row)),
+        ),
+      );
+    }
+
+    final lines = <Widget>[
+      if (where != null)
+        line(
+          'b-pin',
+          look.teal,
+          '${w.where ?? 'Location'}${where.coarse == true ? ' (rough)' : ''}',
+          said: 'Open the place on a map: ${w.where ?? 'Location'}',
+          open: () => unawaited(openInBrowser(pinLink(where))),
+        ),
+      if (w.photo != null) line('b-camera', look.violet, w.photo!),
+      if (w.signed != null)
+        line(
+          'b-note',
+          look.blue,
+          w.signed!,
+          said: proof.signatureUrl != null ? 'See what the customer signed' : null,
+          open: proof.signatureUrl == null ? null : () => unawaited(openInBrowser(Uri.parse(proof.signatureUrl!))),
+        ),
+    ];
+    return Semantics(
+      container: true,
+      label: 'The proof of delivery $reference',
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (proof.photoUrl != null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                width: 72,
+                height: 72,
+                color: t.tkSoft,
+                child: Image(
+                  image: proofImage(proof.photoUrl!),
+                  fit: BoxFit.cover,
+                  semanticLabel: 'The photo of delivery $reference',
+                  errorBuilder: (_, _, _) => Center(child: TkIcon('b-camera', size: 22, color: t.muted)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+          ],
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: _gaps(lines, 6))),
+        ],
       ),
     );
   }
@@ -806,7 +1105,7 @@ class _ApprovalCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           // As drawn: the kicker in the warning's colour.
-          Expanded(child: Text('NEEDS YOUR OK', style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.tkWarnInk))),
+          Expanded(child: Text('Needs your OK', style: tkText(size: 13, weight: 600, color: t.tkWarnInk))),
           Text(ago(a.at, now), style: tkText(size: 13, color: t.muted)),
         ],
       ),

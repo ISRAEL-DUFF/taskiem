@@ -1,4 +1,5 @@
 import { dateLabel, naira } from "./invoices";
+import type { ExplainedNear } from "./moneyIn";
 
 // The family page's staff side (docs/spec/schools.md 10 and 11.3, B6;
 // docs/schools.md#the-family-page): families' "I have paid" claims, their
@@ -33,6 +34,8 @@ export interface Claim {
   resolved_at?: string;
   resolved_by?: string;
   resolution_reason?: string;
+  /** Money in near the day the family says it paid, of the claimed amount, that someone said was not for an invoice (open claims only). */
+  explained?: ExplainedNear[] | null;
 }
 
 /** A payment plan request (GET /v1/schools/plans). */

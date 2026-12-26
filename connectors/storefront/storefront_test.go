@@ -16,6 +16,7 @@ import (
 type ops struct {
 	l    lang.Tag
 	sent string
+	step string
 }
 
 func (o *ops) Decide(context.Context, uuid.UUID, string, string, string, string) (map[string]any, error) {
@@ -28,7 +29,15 @@ func (o *ops) NotifyCustomer(_ context.Context, _ uuid.UUID, _, text, _, _ strin
 	o.sent = text
 	return map[string]any{}, nil
 }
+
+func (o *ops) NotifyStep(_ context.Context, _ uuid.UUID, _, step, text, _, _ string) (map[string]any, error) {
+	o.sent, o.step = text, step
+	return map[string]any{}, nil
+}
 func (o *ops) GetBooking(context.Context, uuid.UUID, string) (map[string]any, error) { return nil, nil }
+func (o *ops) RecentCustomers(context.Context, uuid.UUID, int) ([]map[string]any, bool, error) {
+	return []map[string]any{{"name": "Bola", "phone": "+2348031234567", "orders": 2}}, false, nil
+}
 func (o *ops) MarkReturned(context.Context, uuid.UUID, string, string) (sf.Returned, error) {
 	return sf.Returned{}, nil
 }

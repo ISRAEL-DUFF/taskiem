@@ -305,7 +305,7 @@ func TestWhatsAppTenantsAndRateLimit(t *testing.T) {
 	if r := w.say(t, n, "status"); !strings.HasPrefix(r, "[Acme] ") || !strings.Contains(r, "No runs") {
 		t.Errorf("status in Acme: %q", r)
 	}
-	if r := w.say(t, n, "help"); !strings.Contains(r, "switch") {
+	if r := w.say(t, n, "help all"); !strings.Contains(r, "switch") {
 		t.Errorf("help for two tenants: %q", r)
 	}
 	if r := w.say(t, n, "switch"); !strings.Contains(r, "Beta") {
@@ -456,8 +456,18 @@ func TestWhatsAppApprovals(t *testing.T) {
 			t.Errorf("audit lacks %s", a)
 		}
 	}
-	// Carol's request is now closed.
-	cm := w.graph.Last(t, cn)
+	// Carol's request is now closed: a reply says by whom
+	// (approval_closed.go), and its button says so too.
+	w.srv.WaitBackground()
+	var cm whatsapptest.Sent
+	for _, m := range w.graph.Sent(cn) {
+		if len(m.Payloads) > 0 {
+			cm = m
+		}
+	}
+	if last := w.graph.Last(t, cn); !strings.Contains(last.Text, "Approved by ") || last.ReplyTo == "" && last.Type != "template" {
+		t.Errorf("carol's request not closed: %+v", last)
+	}
 	if r := tap(cn, cm.Payloads[0]); !strings.Contains(r, "already approved") {
 		t.Errorf("closed: %q", r)
 	}

@@ -14,12 +14,16 @@ like a masthead. */}}
 <header class="mast">
 {{with .Home}}<a class="mast-back" href="{{.}}">← Back</a>{{else}}<span class="mast-back"></span>{{end}}
 {{with .Home}}<a class="sf-back mast-name" href="{{.}}">{{$.Business}}</a>{{else}}<span class="mast-name">{{.Business}}</span>{{end}}
-<span class="mast-back"></span>
+<span class="mast-back">{{with .BagHref}}<a class="sf-pill" href="{{.}}?step=bag" data-cart-open data-bag-link data-bag-show hidden>{{template "i-bag"}}<span class="sr">{{$.Brand.Words.Your}}, </span><b data-bag-n></b><span class="sr"> items</span></a>{{end}}</span>
 </header>
 <main class="page">
 {{end}}
 
 {{define "kicker"}}<p class="kicker">{{.}}</p>{{end}}
+
+{{/* Where Bold closes its coloured header and opens the page: nothing
+here, so a page shared by every look (oneproduct.html) can call it. */}}
+{{define "fmain"}}{{end}}
 
 {{define "ffoot"}}</main>
 <footer class="foot">

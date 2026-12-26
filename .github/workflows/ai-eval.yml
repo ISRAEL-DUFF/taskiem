@@ -9,12 +9,24 @@ name: ai-eval
 # builder suite. A model or prompt change ships only if this run, started by
 # hand on its branch, shows no regression against the last accepted report
 # (attach that report as evals/builder/real-baseline.json to compare with it).
+#
+# The voice suite (docs/spec/voice.md §48) says every sentence of evals/voice
+# to a business with no model and with each model named. It runs by hand only.
 
 on:
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
+      suite:
+        description: What to measure (voice is the AI reader of spoken words, alone)
+        type: choice
+        options: [builder-and-chat, voice]
+        default: builder-and-chat
+      voice_models:
+        description: Models the voice suite is said to, separated by commas
+        required: false
+        default: claude-opus-5-5,claude-sonnet-5-6,claude-haiku-5-5
       model:
         description: Model under test (default TASKIEM_AI_MODEL's default, claude-opus-5-5)
         required: false
@@ -35,7 +47,50 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  voice:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'voice'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-retries 30
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      TASKIEM_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+      TASKIEM_VOICE_EVAL: ${{ inputs.voice_models }}
+      TASKIEM_VOICE_EVAL_OUT: ${{ github.workspace }}/voice-eval.md
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Is the API key configured?
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then exit 0; fi
+          echo "::error title=Voice not measured::ANTHROPIC_API_KEY is not configured as a repository secret, so nothing was measured."
+          exit 1
+      - name: Voice sentences with each model
+        run: go test -tags e2e ./api -run 'TestVoiceAIEval$' -count=1 -v -timeout 50m > voice-eval.log 2>&1 || { grep -E "^\s*(--- FAIL|voice_ai_eval_test.go)" voice-eval.log | tail -60; exit 1; }
+      - name: Summary
+        if: always()
+        run: cat voice-eval.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: voice-eval
+          path: |
+            voice-eval.md
+            voice-eval.log
+          if-no-files-found: ignore
   real-model:
+    if: github.event_name != 'workflow_dispatch' || inputs.suite != 'voice'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -82,9 +137,15 @@ jobs:
           args=(-mode chat -provider anthropic -skip-without-key -out chat-eval.json -markdown chat-eval.md)
           if [ -n "$MODEL" ]; then args+=(-model "$MODEL"); fi
           go run ./tools/aieval "${args[@]}"
+      - name: Understanding suite with the real model
+        if: always() && steps.key.outputs.present == 'true'
+        run: |
+          args=(-mode understanding -provider anthropic -skip-without-key -out understanding-eval.json -markdown understanding-eval.md)
+          if [ -n "$MODEL" ]; then args+=(-model "$MODEL"); fi
+          go run ./tools/aieval "${args[@]}"
       - name: Summary
         if: always() && steps.key.outputs.present == 'true'
-        run: cat builder-eval.md repair-eval.md chat-eval.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+        run: cat builder-eval.md repair-eval.md chat-eval.md understanding-eval.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && steps.key.outputs.present == 'true'
         with:
@@ -96,4 +157,6 @@ jobs:
             repair-eval.md
             chat-eval.json
             chat-eval.md
+            understanding-eval.json
+            understanding-eval.md
           if-no-files-found: ignore

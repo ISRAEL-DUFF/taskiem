@@ -23,6 +23,7 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/applinks.dart';
 import 'package:taskiem/app/auth.dart';
+import 'package:taskiem/app/passkey.dart' show PasskeyPlatform, passkeys;
 import 'package:taskiem/app/config.dart' show taskiemUrl;
 import 'package:taskiem/app/route.dart';
 import 'package:taskiem/app/session.dart';
@@ -38,7 +39,9 @@ import 'package:taskiem/screens/you.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
-import 'support.dart' show loadFonts;
+import 'passkey_test.dart' show FakePasskeys;
+import 'saved_stub.dart' show savedThing;
+import 'support.dart' show loadFonts, typePin;
 
 /// A stand-in server: answers by "METHOD /path", every request kept.
 class Api {
@@ -302,7 +305,8 @@ void main() {
     await settle(t);
     expect(find.text('Ada Obi'), findsOneWidget);
     expect(find.text('Mama’s Kitchen'), findsOneWidget);
-    expect(find.text('Business'), findsOneWidget, reason: 'a business’s row is marked');
+    expect(find.text('Business'), findsNothing, reason: 'two lines a row, as the business’s Chats: no Business pill');
+    expect(find.bySemanticsLabel(RegExp('^Chat with a business')), findsOneWidget, reason: 'a business’s row is said to be one');
     expect(find.bySemanticsLabel(RegExp('^Chat with a person')), findsOneWidget);
     expect(find.text('Message requests'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Message requests, 2')), findsOneWidget);
@@ -485,7 +489,10 @@ void main() {
     await openPeople(t, api);
     await press(t, find.bySemanticsLabel(RegExp('^About Ada Obi')));
     expect(find.text('+234 803 123 4567'), findsOneWidget);
-    expect(find.text(peopleKeptWords), findsOneWidget);
+    expect(find.text('How your chats are kept'), findsOneWidget);
+    await press(t, find.text('How your chats are kept'));
+    expect(find.text(peopleKeptWords), findsOneWidget, reason: 'the words a tap away');
+    await press(t, find.bySemanticsLabel('Close').last);
     expect(find.text('Block Ada Obi'), findsOneWidget);
     await drain(t);
 
@@ -820,6 +827,73 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('a bank account the bank named is changed and removed with the PIN (the server asks for it)', (t) async {
+    phone(t);
+    final api = adaChat();
+    final saved = {'bank': 'GTBank', 'bank_code': '058', 'account_number': '0123456789', 'account_name': 'TOLU ADE'};
+    api.routes['GET /v1/me/payout-account'] = (_) => {'account': saved, 'checked': true, 'words': 'The bank says this account is TOLU ADE\'s.'};
+    api.routes['PUT /v1/me/payout-account'] = (r) {
+      final b = api.body(r);
+      if (b['pin'] == null) return answer({'error': 'Confirm the change to your bank account with your PIN or passkey.', 'code': 'step_up', 'step_up': 'required', 'methods': ['pin']}, 403);
+      if (b['pin'] != '4829') return answer({'error': 'That PIN is not right. 4 tries left.', 'code': 'pin_wrong'}, 403);
+      return {'account': {...b}..remove('pin'), 'checked': false, 'words': 'Taskiem does not check this account and moves no money.'};
+    };
+    api.routes['DELETE /v1/me/payout-account'] = (r) => api.body(r)['pin'] == null
+        ? answer({'error': 'Set a PIN, or add a passkey under Account, first: the change to your bank account needs one.', 'code': 'step_up', 'step_up': 'required', 'methods': <String>[]}, 403)
+        : answer({}, 204);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayoutAccountPage(auth: api.auth())));
+    await settle(t);
+    await typeIn(t, find.bySemanticsLabel('Account number'), '8031230000');
+    await press(t, find.text('Save'));
+    expect(find.text('Change your bank account to GTBank ••0000'), findsOneWidget);
+    await typePin(t, '1111');
+    expect(find.text('That PIN is not right. 4 tries left.'), findsOneWidget);
+    await typePin(t, '4829');
+    final puts = api.sent('PUT', '/v1/me/payout-account');
+    expect(api.body(puts.first).containsKey('pin'), isFalse);
+    expect(api.body(puts.last)['pin'], '4829');
+    await settle(t);
+    expect(find.text('Change your bank account to GTBank ••0000'), findsNothing, reason: 'the PIN sheet closed');
+    // No PIN to give: the server's own words.
+    await press(t, find.text('Remove it'));
+    expect(find.text('Set a PIN, or add a passkey under Account, first: the change to your bank account needs one.'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('the bank account for shares from a saved one: the number with a passkey; none on the phone, the bank only', (t) async {
+    phone(t);
+    final was = passkeys;
+    final fake = FakePasskeys();
+    passkeys = fake;
+    addTearDown(() => passkeys = was);
+    final api = adaChat();
+    api.routes['GET /v1/me/payout-account'] = (_) => {'account': null, 'checked': false, 'words': 'Taskiem does not check this account.'};
+    api.routes['GET /v1/me/saved'] = (_) => {
+      'saved': [
+        savedThing('A1', 'mine', 'bank_account', 'my-gt', 'My GTBank', 'GTBank ••6789', {'bank_name': 'GTBank', 'bank_code': '058', 'account_number': '••6789'}, accountName: 'TOLU ADE'),
+      ],
+      'limit': 200,
+    };
+    api.routes['POST /v1/me/saved/step-up/options'] = (_) => {'publicKey': {'challenge': 'abc', 'rpId': 'taskiem.test'}};
+    api.routes['POST /v1/me/saved/A1/reveal'] = (_) => {'account_number': '0123456789'};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayoutAccountPage(auth: api.auth())));
+    await settle(t);
+    await press(t, find.bySemanticsLabel('Fill from a saved bank account'));
+    expect(find.text('Saved accounts'), findsOneWidget);
+    expect(api.sent('GET', '/v1/saved'), isEmpty, reason: 'a person with no business has only their own');
+    await press(t, find.text('My GTBank'));
+    String box(String label) => t.widget<EditableText>(find.descendant(of: find.bySemanticsLabel(label), matching: find.byType(EditableText)).first).controller.text;
+    expect((box('Bank'), box('Account number'), box('Name on the account')), ('GTBank', '0123456789', 'TOLU ADE'));
+    expect(api.body(api.sent('POST', '/v1/me/saved/step-up/options').single), {'operation': 'saved.reveal', 'target': 'A1'});
+    // No passkey on this phone: the bank alone, and why.
+    passkeys = _NoPasskey();
+    await press(t, find.bySemanticsLabel('Fill from a saved bank account'));
+    await press(t, find.text('My GTBank'));
+    expect(find.text('This phone has no passkey for Taskiem. Only the bank is filled.'), findsOneWidget);
+    expect((box('Bank'), box('Account number')), ('GTBank', ''));
+    await drain(t);
+  });
+
   testWidgets('a link to a person’s chat, and to a request, opens it from You (as a push’s does)', (t) async {
     phone(t);
     final api = adaChat(c: peopleChat(request: true));
@@ -866,4 +940,14 @@ void main() {
     expect(api.body(api.sent('POST', '/v1/me/presence').last), {'online': false}, reason: 'away when You goes');
     await t.pump(const Duration(seconds: 5));
   });
+}
+
+/// A phone with no passkey for Taskiem.
+class _NoPasskey implements PasskeyPlatform {
+  @override
+  Future<bool> available() async => true;
+  @override
+  Future<Map<String, dynamic>> create(Map<String, dynamic> publicKey) => throw UnimplementedError();
+  @override
+  Future<Map<String, dynamic>> get(Map<String, dynamic> publicKey) async => throw ApiError(0, {'error': 'This phone has no passkey for Taskiem.'});
 }

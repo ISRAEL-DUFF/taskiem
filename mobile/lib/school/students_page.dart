@@ -14,6 +14,7 @@ import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
 import '../chat/give_task.dart' show TkPillChoice;
 import '../chat/invoices_page.dart' show openInvoice;
+import '../chat/saved_fill.dart' show SavedButton, pickSavedPhone;
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show errorWords, nairaKobo;
 import '../kit/kit.dart';
@@ -28,6 +29,7 @@ import '../chat/words.dart' show CardTone;
 import '../kit/forms.dart' show TkSwitch;
 import '../kit/list.dart' show TkPill;
 import '../theme/theme.dart';
+import 'claims.dart' show ClaimCard;
 import 'school_chasing.dart' show PromiseSheet, RemindSheet, PlanSheet;
 import 'school_clearance.dart' show OverrideSheet;
 import 'school_money.dart' show CashSheet, ReceiptsPage;
@@ -238,6 +240,20 @@ class _AddStudentSheetState extends State<AddStudentSheet> {
     super.dispose();
   }
 
+  /// A saved person's or place's phone as the guardian's (saved objects
+  /// §6.4): the phone only, one picker at a time.
+  bool _picking = false;
+  Future<void> _phoneFromSaved() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    try {
+      final v = await pickSavedPhone(context, widget.auth);
+      if (v != null && mounted) _gPhone.text = v;
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
   bool get _ready => _name.text.trim().isNotEmpty && _adm.text.trim().isNotEmpty && _classId.isNotEmpty;
 
   Future<void> _save() async {
@@ -312,7 +328,17 @@ class _AddStudentSheetState extends State<AddStudentSheet> {
           title: 'Guardian',
           children: [
             TkKitField(label: 'Name', child: TkTextBox(controller: _gName, max: 120, size: 15, height: 46)),
-            TkKitField(label: 'Phone', hint: 'A family is the guardians with one phone.', child: TkTextBox(controller: _gPhone, phone: true, size: 15, height: 46)),
+            TkKitField(
+              label: 'Phone',
+              hint: 'A family is the guardians with one phone.',
+              child: Row(
+                children: [
+                  Expanded(child: TkTextBox(controller: _gPhone, phone: true, size: 15, height: 46)),
+                  const SizedBox(width: 8),
+                  SavedButton(semantics: 'Pick a saved phone number for the guardian', picking: _picking, busy: _busy, onPressed: _phoneFromSaved),
+                ],
+              ),
+            ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -582,7 +608,7 @@ class _StudentPageState extends State<StudentPage> {
                 title: 'Reminder ${kobo(r['rung'])}, ${rungName(kobo(r['rung'])).toLowerCase()}',
                 sub: [dayWords(str(r['sent_on'])), r['nobody'] == true ? 'nobody reached' : (mapOf(r['channels'])?.keys.join(', ') ?? '')].where((x) => x.isNotEmpty).join(' · '),
                 icon: 'b-bell',
-                amount: naira(kobo(r['balance_kobo'])),
+                amountKobo: kobo(r['balance_kobo']),
               ),
           ],
         ),
@@ -605,20 +631,20 @@ class _StudentPageState extends State<StudentPage> {
             ),
           ],
         ),
-      if (_claims.isNotEmpty)
-        TkSection(
-          title: 'The family says it paid',
-          children: [
-            for (final cl in _claims)
-              TkListRow(
-                title: '${naira(kobo(cl['amount_kobo']))} by ${str(cl['how'])}',
-                sub: ['on ${dayWords(str(cl['paid_on']))}', if (str(cl['reference']).isNotEmpty) 'ref ${str(cl['reference'])}', if (str(cl['note']).isNotEmpty) str(cl['note'])].join(' · '),
-                icon: 'b-query',
-                tone: CardTone.warn,
-                trailing: manage ? TkSmallButton(label: 'Dismiss', semantics: 'Dismiss the claim', onPressed: () => _sheet(_DismissClaim(auth: _auth, claim: cl))) : null,
-              ),
-          ],
-        ),
+      if (_claims.isNotEmpty) ...[
+        TkSection(title: 'The family says it paid', count: _claims.length, children: const []),
+        for (final cl in _claims)
+          ClaimCard(
+            key: ValueKey('claim card ${cl['id']}'),
+            auth: _auth,
+            claim: cl,
+            student: false,
+            onDone: (line) {
+              said(context, line);
+              _load();
+            },
+          ),
+      ],
       if (maps(s['enrollments']).isNotEmpty)
         TkSection(
           title: 'Class history',
@@ -651,10 +677,10 @@ class _StudentPageState extends State<StudentPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('THEIR ACCOUNT NUMBER', style: tkText(size: 11, weight: 700, letterSpacing: 0.6, color: t.muted)),
+          Text('Their account number', style: tkText(size: 13, weight: 600, color: t.muted)),
           const SizedBox(height: 2),
           if (issued) ...[
-            Semantics(label: 'Account number $number', excludeSemantics: true, child: Text(grouped, style: tkDisplay(size: 24, letterSpacing: 0.5, color: t.text))),
+            Semantics(label: 'Account number $number', excludeSemantics: true, child: Text(grouped, style: tkDisplay(size: 22, letterSpacing: 0.5, color: t.text))),
             Text([str(a['bank_name']), str(a['account_name'])].where((x) => x.isNotEmpty).join(' · '), style: tkText(size: 12.5, color: t.muted)),
             const SizedBox(height: 10),
             TkActionTiles([
@@ -682,7 +708,7 @@ class _StudentPageState extends State<StudentPage> {
             ]),
           ] else ...[
             Text(
-              a == null ? 'Not issued yet' : (str(a['status']) == 'failed' ? 'Not issued: ${str(a['error'])}' : (str(a['status']) == 'unknown' ? 'Check with the rail' : 'Being issued…')),
+              a == null ? 'Not issued yet' : (str(a['status']) == 'failed' ? 'Not issued: ${str(a['error'])}' : (str(a['status']) == 'unknown' ? 'Check with the bank' : 'Being issued…')),
               style: tkText(size: 15, weight: 600, color: t.text),
             ),
             if (manage && (a == null || str(a['status']) != 'issuing')) ...[
@@ -814,7 +840,7 @@ class _OptionsSheetState extends State<_OptionsSheet> {
                 title: str(i['name']),
                 icon: 'tag',
                 square: look.blue,
-                amount: naira(kobo(i['amount_kobo'])),
+                amountKobo: kobo(i['amount_kobo']),
                 trailing: TkSwitch(label: str(i['name']), on: _on.contains(str(i['id'])), onChanged: (v) => setState(() => v ? _on.add(str(i['id'])) : _on.remove(str(i['id'])))),
               ),
           ],
@@ -940,55 +966,3 @@ class _DiscountsSheetState extends State<_DiscountsSheet> {
     );
   }
 }
-
-class _DismissClaim extends StatefulWidget {
-  const _DismissClaim({required this.auth, required this.claim});
-  final Auth auth;
-  final Map<String, dynamic> claim;
-
-  @override
-  State<_DismissClaim> createState() => _DismissClaimState();
-}
-
-class _DismissClaimState extends State<_DismissClaim> {
-  final _reason = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _reason.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
-
-  Future<void> _go() async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      await widget.auth.transport.send('POST', '$schoolApi/claims/${str(widget.claim['id'])}/resolve', body: {'reason': _reason.text.trim()});
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => TkFormSheet(
-    title: 'Dismiss the claim',
-    crumb: '${naira(kobo(widget.claim['amount_kobo']))} the family says it paid',
-    action: _busy ? 'Dismissing…' : 'Dismiss it',
-    onAction: _busy || _reason.text.trim().isEmpty ? null : _go,
-    second: 'Keep it',
-    onSecond: () => Navigator.of(context).pop(),
-    children: [
-      TkFormGroup(children: [TkKitField(label: 'Why', child: TkTextBox(controller: _reason, max: 300, size: 15, height: 46))]),
-      if (_error != null) TkErrorBox(_error!),
-    ],
-  );
-}
-

@@ -20,13 +20,17 @@ import 'search.dart' show sideRoute;
 import 'words.dart';
 
 /// Opens the conversation's contact info over it.
-Future<void> showContactInfo(BuildContext context, {required ConversationData data, required VoidCallback onSearch, required ValueChanged<String> onJump}) {
-  return Navigator.of(context).push<void>(sideRoute((context) => ContactInfoScreen(data: data, onSearch: onSearch, onJump: onJump), context));
+Future<void> showContactInfo(BuildContext context, {required ConversationData data, required VoidCallback onSearch, required ValueChanged<String> onJump, VoidCallback? onSales}) {
+  return Navigator.of(context).push<void>(sideRoute((context) => ContactInfoScreen(data: data, onSearch: onSearch, onJump: onJump, onSales: onSales), context));
 }
 
 class ContactInfoScreen extends StatefulWidget {
-  const ContactInfoScreen({super.key, required this.data, required this.onSearch, required this.onJump});
+  const ContactInfoScreen({super.key, required this.data, required this.onSearch, required this.onJump, this.onSales});
   final ConversationData data;
+
+  /// The sales with them (Sales to them, or Purchases from them); none for
+  /// whoever cannot read invoices.
+  final VoidCallback? onSales;
 
   /// Search this conversation (the screen has closed).
   final VoidCallback onSearch;
@@ -251,6 +255,17 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.onSales != null)
+                  ListenableBuilder(
+                    listenable: Listenable.merge([d.sales, d.purchases]),
+                    // Once its sales have answered: a row that would only fail is not shown.
+                    builder: (context, _) => d.sales.value == null && d.purchases.value == null ? const SizedBox.shrink() : _Row(
+                      icon: 'bag',
+                      label: 'Sales',
+                      trailing: [_Count(d.salesWords), TkIcon('chevron', size: 22, color: t.muted)],
+                      onTap: widget.onSales,
+                    ),
+                  ),
                 _Row(
                   icon: 'star',
                   label: 'Starred messages',

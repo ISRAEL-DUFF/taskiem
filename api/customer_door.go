@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,20 +53,35 @@ func (s *Server) customerDoorRoutes(r chi.Router) {
 	r.Put("/me/chats/{id}", s.putPersonChat)
 	r.Get("/me/chats/{id}/messages", s.personMessages)
 	r.Post("/me/chats/{id}/messages", s.sendPersonMessage)
+	r.Patch("/me/chats/{id}/messages/{message}", s.editPersonMessage)
 	r.Post("/me/chats/{id}/files", s.sendPersonFile)
 	r.Get("/me/chats/{id}/files/{message}", s.personFile)
+	r.Get("/me/chats/{id}/messages/{message}/voice", s.doorVoicePlay)
+	r.Delete("/me/chats/{id}/messages/{message}/voice", s.doorVoiceForget)
+	r.Get("/me/chats/{id}/previews/{message}", s.personPreviewImage)
 	r.Post("/me/chats/{id}/read", s.readPersonChat)
 	r.Post("/me/chats/{id}/typing", s.personTyping)
 	r.Post("/me/chats/{id}/block", s.blockBusiness)
 	r.Delete("/me/chats/{id}/block", s.blockBusiness)
 	r.Post("/me/chats/{id}/report", s.reportBusiness)
 	r.Get("/me/chats/{id}/shop", s.doorShop)
+	r.Get("/me/chats/{id}/photo", s.doorShopPhoto)
 	r.Get("/me/chats/{id}/services", s.doorServices)
 	r.Get("/me/chats/{id}/services/{service}/times", s.doorServiceTimes)
 	r.Get("/me/chats/{id}/orders", s.doorOrders)
 	r.Post("/me/chats/{id}/orders", s.doorPlaceOrder)
 	r.Post("/me/chats/{id}/bookings", s.doorBook)
+	r.Get("/me/chats/{id}/ratings/{reference}", s.personRatingRoute)
+	r.Post("/me/chats/{id}/ratings/{reference}", s.personRatingRoute)
 	r.Get("/me/chats/{id}/orders/{reference}/pay", s.doorPay)
+	r.Post("/me/chats/{id}/orders/confirm", s.personConfirmOrder)
+	r.Get("/me/chats/{id}/invoices/{invoice}/transfer", s.getCustomerTransfer)
+	r.Post("/me/chats/{id}/invoices/{invoice}/transfer", s.askCustomerTransfer)
+	r.Post("/me/chats/{id}/invoices/{invoice}/declare", s.declarePersonPaid) // I paid another way (payment_claims.go)
+	// Receipts, credit notes and an order's transfer (receipts.go,
+	// customer_order_transfer.go).
+	s.personReceiptRoutes(r)
+	s.personSaleRoutes(r) // sales with the business (sales.go)
 }
 
 // The door's refusals, in plain words.
@@ -167,6 +183,9 @@ type personChat struct {
 	// Notice is said once, on starting: what the business sees of you,
 	// and that Taskiem may read business conversations to help (§14).
 	Notice string `json:"notice,omitempty"`
+	// VoiceNotice is said once the person has sent a voice note: "Voice
+	// notes you send are kept 30 days so … can play them back."
+	VoiceNotice string `json:"voice_notice,omitempty"`
 	// Lines are where this conversation runs: the app, and WhatsApp once
 	// your chats with the business on its own WhatsApp number from your
 	// phone are shown here too (§11).
@@ -188,6 +207,9 @@ type personMessage struct {
 	SenderName string          `json:"sender_name,omitempty"`
 	Card       *customerCard   `json:"card,omitempty"`
 	Attachment *chatAttachment `json:"attachment,omitempty"`
+	// Preview is the first link's preview; its picture is at
+	// GET /v1/me/chats/{id}/previews/{message}.
+	Preview *links.Preview `json:"preview,omitempty"`
 	// Offer: marked Offer, with Stop offers under it (§15).
 	Offer bool `json:"offer,omitempty"`
 	// WarnTransfer: the business's message asks for a transfer to an
@@ -199,6 +221,17 @@ type personMessage struct {
 	Line      string     `json:"line"`
 	ReadAt    *time.Time `json:"read_at"`
 	CreatedAt time.Time  `json:"created_at"`
+	// EditedAt is when its sender last changed its words ("Edited"), and
+	// Edits how many times; an edit names the count it saw.
+	EditedAt *time.Time `json:"edited_at,omitempty"`
+	Edits    int        `json:"edits"`
+	// Voice is what became of the person's own voice note: kept by the
+	// business to play until, its words, the answer, or the quiet line
+	// "Sent to …" (docs/spec/voice.md §36).
+	Voice json.RawMessage `json:"voice,omitempty"`
+	// Confirm: an order the business sent them to confirm, still waiting
+	// on their yes: its Confirm and Confirm and pay (order_buttons.go).
+	Confirm *orderConfirmView `json:"confirm,omitempty"`
 }
 
 const personChatCols = `c.id, c.tenant_id, c.last_message_at, c.muted, c.archived, c.blocked_at IS NOT NULL, c.business_blocked_at IS NOT NULL, c.offers,
@@ -504,6 +537,13 @@ func (s *Server) openBusinessChat(ctx context.Context, person, tenant uuid.UUID,
 		fresh = false
 		err = db.InPersonTx(ctx, s.Store.Pool, person, start)
 	}
+	if err == nil && out.Notice != "" {
+		// The business's notice to its customers says its voice notes are
+		// kept, where they are (docs/spec/voice.md §36).
+		if n := s.voiceNoticeLine(ctx, out.Business, out.Name); n != "" {
+			out.Notice += " " + n
+		}
+	}
 	return out, fresh, err
 }
 
@@ -530,6 +570,13 @@ func (s *Server) getPersonChat(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		out.Typing = &typing
+		var notice *string
+		if err := tx.QueryRow(ctx, `SELECT voice_notice FROM person_conversations WHERE person_id = $1 AND id = $2`, person, out.ID).Scan(&notice); err != nil {
+			return err
+		}
+		if notice != nil {
+			out.VoiceNotice = *notice
+		}
 		return nil
 	})
 	if err == nil {
@@ -735,7 +782,8 @@ func (s *Server) recordOffersTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 
 // personMessages is GET /v1/me/chats/{id}/messages: a page of the
 // person's copy, the latest last: 50 before ?before (a message), or the
-// latest 50. Their own copy only: nothing of the business is read.
+// latest 50; or ?around (a message): it and 25 either side, more saying
+// there are older ones and newer that there are newer. Their own copy only: nothing of the business is read.
 func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person, err := personOf(r)
@@ -744,26 +792,49 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []personMessage{}
-	more := false
+	more, newerMore := false, false
+	var around *uuid.UUID
+	var business uuid.UUID
 	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		c, err := personChatTx(ctx, tx, person, chi.URLParam(r, "id"))
 		if err != nil {
 			return err
 		}
-		q := `SELECT id, mine, kind, body, sender_name, card, attachment, offer, read_at, created_at, line FROM person_messages WHERE person_id = $1 AND conversation_id = $2`
+		business = c.Business
+		q := `SELECT id, mine, kind, body, sender_name, card, attachment, offer, read_at, created_at, line, preview, edited_at, edits, voice FROM person_messages WHERE person_id = $1 AND conversation_id = $2`
 		args := []any{person, c.ID}
-		if b, err := uuid.Parse(r.URL.Query().Get("before")); err == nil {
+		order := ` ORDER BY created_at DESC, id DESC LIMIT 51`
+		if a, err := uuid.Parse(r.URL.Query().Get("around")); err == nil {
+			// That message and those either side of it (a sale's step:
+			// See in chat).
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM person_messages WHERE person_id = $1 AND conversation_id = $2 AND id = $3`, person, c.ID, a).Scan(&n); err != nil {
+				return err
+			}
+			if n == 0 {
+				return errDoorNone
+			}
+			around = &a
+			q = `(` + q + ` AND (created_at, id) <= (SELECT created_at, id FROM person_messages WHERE person_id = $1 AND id = $3) ORDER BY created_at DESC, id DESC LIMIT 27)
+				UNION ALL (` + q + ` AND (created_at, id) > (SELECT created_at, id FROM person_messages WHERE person_id = $1 AND id = $3) ORDER BY created_at, id LIMIT 26)`
+			args = append(args, a)
+			order = ` ORDER BY 10 DESC, 1 DESC`
+		} else if b, err := uuid.Parse(r.URL.Query().Get("before")); err == nil {
 			q += ` AND (created_at, id) < (SELECT created_at, id FROM person_messages WHERE person_id = $1 AND id = $3)`
 			args = append(args, b)
 		}
-		rows, err := tx.Query(ctx, q+` ORDER BY created_at DESC, id DESC LIMIT 51`, args...)
+		rows, err := tx.Query(ctx, q+order, args...)
 		if err != nil {
 			return err
 		}
 		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (personMessage, error) {
 			var m personMessage
-			if err := r.Scan(&m.ID, &m.Mine, &m.Kind, &m.Body, &m.SenderName, &m.Card, &m.Attachment, &m.Offer, &m.ReadAt, &m.CreatedAt, &m.Line); err != nil {
+			var v []byte
+			if err := r.Scan(&m.ID, &m.Mine, &m.Kind, &m.Body, &m.SenderName, &m.Card, &m.Attachment, &m.Offer, &m.ReadAt, &m.CreatedAt, &m.Line, &m.Preview, &m.EditedAt, &m.Edits, &v); err != nil {
 				return m, err
+			}
+			if len(v) > 0 {
+				m.Voice = v
 			}
 			m.WarnTransfer = !m.Mine && ((m.Kind != "card" && warnTransfer(m.Body)) || savedNamesAccount(m.Card))
 			m.Card = maskCustomerCard(m.Mine, m.Card)
@@ -772,7 +843,22 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if len(list) > 50 {
+		if around != nil {
+			// 25 either side: more older ones, and newer ones past these
+			// (each side reads one more than it shows, to know).
+			var older, newer int
+			cut := slices.IndexFunc(list, func(m personMessage) bool { return m.ID == *around })
+			if cut >= 0 {
+				newer, older = cut, len(list)-cut-1
+			}
+			if newer > 25 {
+				list, newerMore = list[newer-25:], true
+				cut = 25
+			}
+			if older > 25 {
+				list, more = list[:cut+26], true
+			}
+		} else if len(list) > 50 {
 			more, list = true, list[:50]
 		}
 		for i := len(list) - 1; i >= 0; i-- {
@@ -784,7 +870,20 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"messages": out, "more": more})
+	// What each invoice, order and receipt card stands at now, and the
+	// ways the person may pay one still due (receipts.go).
+	s.markCardsLive(ctx, business, out)
+	// Pay from my wallet, where the card is the person's to pay now.
+	s.markCardsPayable(ctx, person, business, out)
+	// Confirm, under an order sent to them to confirm.
+	s.markToConfirm(ctx, business, out)
+	// You rated it, on a rate card.
+	s.markRated(ctx, person, business, out)
+	res := map[string]any{"messages": out, "more": more}
+	if around != nil {
+		res["newer"] = newerMore
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // sendPersonMessage is POST /v1/me/chats/{id}/messages {text, client_id}
@@ -806,6 +905,8 @@ func (s *Server) sendPersonMessage(w http.ResponseWriter, r *http.Request) {
 			Type  string      `json:"type"`
 			Saved *savedShare `json:"saved"`
 		} `json:"card"`
+		// Preview: the card the composer showed ({id}), or false for none.
+		Preview previewChoice `json:"preview"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -824,10 +925,28 @@ func (s *Server) sendPersonMessage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "client_id is up to 80 characters")
 		return
 	}
-	m, fresh, err := s.personSend(r.Context(), person, chi.URLParam(r, "id"), in.Text, in.ClientID, nil, nil)
+	// The first link's preview, only for a chat the person can write in.
+	var pv *madePreview
+	if previewURL(in.Text, s.previewAnyPort) != "" && s.doorMaySend(r.Context(), person, chi.URLParam(r, "id")) {
+		pv = s.previewForSend(r.Context(), principalFrom(r.Context()), "door:"+chi.URLParam(r, "id"), "p:"+person.String(), person.String(), in.Text, in.Preview)
+	}
+	m, fresh, err := s.personSend(r.Context(), person, chi.URLParam(r, "id"), in.Text, in.ClientID, nil, nil, pv)
 	if err != nil {
 		s.personFail(w, r, err)
 		return
+	}
+	if fresh {
+		// Their own question answered at once (docs/spec/voice.md §36).
+		chatID := chi.URLParam(r, "id")
+		if s.OrderReadInline {
+			s.doorTyped(person, chatID, m.ID, in.Text)
+		} else {
+			s.bg.Add(1)
+			go func() {
+				defer s.bg.Done()
+				s.doorTyped(person, chatID, m.ID, in.Text)
+			}()
+		}
 	}
 	code := http.StatusCreated
 	if !fresh {
@@ -865,10 +984,24 @@ func (s *Server) sendPersonFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "client_id is up to 80 characters")
 		return
 	}
-	m, fresh, err := s.personSend(r.Context(), person, chi.URLParam(r, "id"), text, clientID, f, nil)
+	m, fresh, err := s.personSend(r.Context(), person, chi.URLParam(r, "id"), text, clientID, f, nil, nil)
 	if err != nil {
 		s.personFail(w, r, err)
 		return
+	}
+	if fresh && m.Attachment != nil && m.Attachment.Kind == "voice" {
+		// Kept by the business to play, and put in words, after it is sent
+		// (docs/spec/voice.md §36).
+		data, chatID := append([]byte(nil), f.Data...), chi.URLParam(r, "id")
+		if s.OrderReadInline {
+			s.doorVoice(person, chatID, m.ID, data, f.Type)
+		} else {
+			s.bg.Add(1)
+			go func() {
+				defer s.bg.Done()
+				s.doorVoice(person, chatID, m.ID, data, f.Type)
+			}()
+		}
 	}
 	code := http.StatusCreated
 	if !fresh {
@@ -883,9 +1016,9 @@ func personRepeat(ctx context.Context, tx pgx.Tx, person, conv uuid.UUID, client
 		return nil, nil
 	}
 	var m personMessage
-	err := tx.QueryRow(ctx, `SELECT id, mine, kind, body, sender_name, card, attachment, offer, read_at, created_at, line FROM person_messages
+	err := tx.QueryRow(ctx, `SELECT id, mine, kind, body, sender_name, card, attachment, offer, read_at, created_at, line, preview, edited_at, edits FROM person_messages
 		WHERE person_id = $1 AND conversation_id = $2 AND client_id = $3`, person, conv, clientID).
-		Scan(&m.ID, &m.Mine, &m.Kind, &m.Body, &m.SenderName, &m.Card, &m.Attachment, &m.Offer, &m.ReadAt, &m.CreatedAt, &m.Line)
+		Scan(&m.ID, &m.Mine, &m.Kind, &m.Body, &m.SenderName, &m.Card, &m.Attachment, &m.Offer, &m.ReadAt, &m.CreatedAt, &m.Line, &m.Preview, &m.EditedAt, &m.Edits)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -896,8 +1029,17 @@ func personRepeat(ctx context.Context, tx pgx.Tx, person, conv uuid.UUID, client
 // personSend writes the person's message (and file, or card) to both
 // copies through the door, in one transaction; fresh is false for a repeat
 // of a client_id.
-func (s *Server) personSend(ctx context.Context, person uuid.UUID, chatID, text, clientID string, f *sentFile, card *customerCard) (personMessage, bool, error) {
-	out := personMessage{ID: uuid.Must(uuid.NewV7()), Mine: true, Kind: "text", Body: text, Line: lineApp}
+func (s *Server) personSend(ctx context.Context, person uuid.UUID, chatID, text, clientID string, f *sentFile, card *customerCard, pv *madePreview) (personMessage, bool, error) {
+	return s.personSendWith(ctx, person, chatID, text, clientID, f, card, pv, nil)
+}
+
+// personSendWith is personSend with before, run in the business's scope
+// once the door is entered and before the message is written: the
+// business's thread and the message's id (a claim card's claim,
+// payment_claims.go). Its error refuses the message.
+func (s *Server) personSendWith(ctx context.Context, person uuid.UUID, chatID, text, clientID string, f *sentFile, card *customerCard, pv *madePreview,
+	before func(tx pgx.Tx, tenant, thread, message uuid.UUID) error) (personMessage, bool, error) {
+	out := personMessage{ID: uuid.Must(uuid.NewV7()), Mine: true, Kind: "text", Body: text, Line: lineApp, Preview: pv.view()}
 	if f != nil {
 		out.Kind, out.Attachment = "media", f.view()
 	}
@@ -906,7 +1048,26 @@ func (s *Server) personSend(ctx context.Context, person uuid.UUID, chatID, text,
 	}
 	var tenant uuid.UUID
 	var bizFile map[string]any
+	var bizPreview *links.Preview
 	var again *personMessage
+	if pv != nil && pv.img != nil && s.Media != nil {
+		// The business's copy of the link's picture, in its own storage,
+		// as its copy of a file is.
+		var c personChat
+		if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+			var err error
+			c, err = personChatTx(ctx, tx, person, chatID)
+			return err
+		}); err != nil {
+			return out, false, err
+		}
+		bizPreview = s.keepBusinessPreview(ctx, c.Business, pv)
+		defer func() {
+			if bizPreview != nil {
+				s.dropBusinessImage(ctx, c.Business, bizPreview)
+			}
+		}()
+	}
 	if f != nil {
 		// The business's copy, in its own storage, before the transaction
 		// (which holds the business's audit chain once the door is open);
@@ -930,7 +1091,7 @@ func (s *Server) personSend(ctx context.Context, person uuid.UUID, chatID, text,
 			return out, false, chatFileErr(err)
 		}
 		tenant = c.Business
-		bizFile = map[string]any{"kind": out.Attachment.Kind, "type": bf.Type, "size": bf.Size, "name": f.Name, "path": bf.Path}
+		bizFile = f.Map(map[string]any{"kind": out.Attachment.Kind, "type": f.Type, "size": bf.Size, "name": f.Name, "path": bf.Path})
 	}
 	err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		c, err := personChatTx(ctx, tx, person, chatID)
@@ -981,9 +1142,14 @@ func (s *Server) personSend(ctx context.Context, person uuid.UUID, chatID, text,
 			_, err := s.joinAppTx(ctx, sp, tenant, thread, false)
 			return err
 		})
+		if before != nil {
+			if err := before(tx, tenant, thread, out.ID); err != nil {
+				return err
+			}
+		}
 
 		if out.CreatedAt, _, err = s.writeAppMessageTx(ctx, tx, appMessage{id: out.ID, tenant: tenant, thread: thread, subject: subject, person: person,
-			fromPerson: true, kind: out.Kind, text: text, card: card, bizFile: bizFile, personFile: f, clientID: clientID}); err != nil {
+			fromPerson: true, kind: out.Kind, text: text, card: card, bizFile: bizFile, personFile: f, clientID: clientID, preview: pv, bizPreview: bizPreview}); err != nil {
 			return err
 		}
 		// The bell, and the closed reply, each in a savepoint: if either
@@ -998,6 +1164,9 @@ func (s *Server) personSend(ctx context.Context, person uuid.UUID, chatID, text,
 	})
 	if (err != nil || again != nil) && bizFile != nil {
 		s.dropChatFile(ctx, tenant, bizFile["path"].(string))
+	}
+	if err == nil && again == nil {
+		bizPreview = nil // kept with the message
 	}
 	if again != nil {
 		return *again, false, nil
@@ -1017,6 +1186,9 @@ func (s *Server) personSend(ctx context.Context, person uuid.UUID, chatID, text,
 			}
 		}
 		return out, false, err
+	}
+	if f != nil {
+		s.drawLater(ctx, f.Type, f.Data, s.personPDFCopy(person, out.ID, nil), s.customerPDFCopy(tenant, out.ID))
 	}
 	return out, true, nil
 }
@@ -1068,7 +1240,7 @@ func (s *Server) sendPersonSaved(w http.ResponseWriter, r *http.Request, person 
 		}
 		return
 	}
-	m, fresh, err := s.personSend(r.Context(), person, chat.ID.String(), c.Title, clientID, nil, &customerCard{Type: "saved", Title: c.Title, Saved: &c})
+	m, fresh, err := s.personSend(r.Context(), person, chat.ID.String(), c.Title, clientID, nil, &customerCard{Type: "saved", Title: c.Title, Saved: &c}, nil)
 	if err != nil {
 		s.personFail(w, r, err)
 		return
@@ -1114,23 +1286,31 @@ func (s *Server) personFile(w http.ResponseWriter, r *http.Request) {
 	}
 	var data []byte
 	var ctype, name, kind string
+	var chat, msg uuid.UUID
 	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		c, err := personChatTx(ctx, tx, person, chi.URLParam(r, "id"))
 		if err != nil {
 			return err
 		}
-		msg, err := uuid.Parse(chi.URLParam(r, "message"))
-		if err != nil {
+		if msg, err = uuid.Parse(chi.URLParam(r, "message")); err != nil {
 			return errDoorNone
 		}
+		chat = c.ID
+		if wantsPreview(r) {
+			return nil
+		}
 		return tx.QueryRow(ctx, `SELECT f.data, f.type, f.name, m.attachment->>'kind' FROM person_files f JOIN person_messages m ON m.id = f.message_id AND m.person_id = f.person_id
-			WHERE f.person_id = $1 AND m.conversation_id = $2 AND f.message_id = $3`, person, c.ID, msg).Scan(&data, &ctype, &name, &kind)
+			WHERE f.person_id = $1 AND m.conversation_id = $2 AND f.message_id = $3 AND f.kind = 'file'`, person, c.ID, msg).Scan(&data, &ctype, &name, &kind)
 	})
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
-	serveChatFile(w, data, ctype, name, kind)
+	if wantsPreview(r) {
+		s.servePDFPreview(w, r, s.personPDFCopy(person, msg, &chat), s.personFail)
+		return
+	}
+	serveChatFileFor(w, r, data, ctype, name, kind)
 }
 
 // readPersonChat is POST /v1/me/chats/{id}/read: the person read the

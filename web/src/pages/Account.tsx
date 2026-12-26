@@ -1,11 +1,24 @@
 import { PhoneSetting } from "./ChangeNumber";
 import { useState } from "react";
+
+/** What linking a chat is for, when it is not the owner's: the start of the
+ * sentence, before the bot or number, and what follows it. */
+export interface ChatAbout {
+  lead: string;
+  tail: string;
+}
 import { ApiError, del, get, post, put, type Invitation, type InvitationAccepted } from "../api";
 import { useAuth } from "../auth";
+import { NoVoice } from "../voice";
 import { addPasskey, passkeysSupported, proof, stepUpAssert } from "../passkeys";
 import { ErrorBox, Field, Items, PageHeader, Row, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 import { ChangePassword } from "./Password";
+import { FingerprintPhones } from "./PayFingerprint";
 import { savedTheme, setTheme, type Theme } from "../theme";
+import { pinProblem } from "../lib/pin";
+import { sentToWords, testModeVia } from "../lib/phone";
+import { TestCode } from "./WayIn";
+import { SignInWayCallout } from "./SignInWay";
 
 interface Passkey {
   id: string;
@@ -215,98 +228,220 @@ interface WhatsAppBinding {
   dormant?: boolean;
 }
 
-/** The WhatsApp approval PIN: entered in a WhatsApp form, it confirms
- * decisions whose policy accepts it (step_up whatsapp_pin). */
-function WhatsAppPin({
-  pin,
-  onChange,
-}: {
-  pin: NonNullable<WhatsAppBinding["pin"]>;
-  onChange: () => void;
-}) {
+/** The person's one PIN (GET/PUT/DELETE /v1/me/pin;
+ * docs/spec/transaction-pin.md): four digits that approve on WhatsApp and
+ * pay small amounts in WhatsApp's form, the app's pad or the Pay sheet
+ * when a passkey is not to hand. Setting or changing it is confirmed by a
+ * code to the person's phone (POST /v1/me/pin/code), their passkey or an
+ * authenticator code, and it pays at once. */
+interface MePin {
+  set: boolean;
+  set_at?: string;
+  locked_until?: string;
+  digits: number;
+  /** What may confirm a change now: "code", "passkey", "totp". */
+  ways: string[];
+  code_to?: string;
+  /** The old six-digit PIN went when PINs became four digits. */
+  renew?: boolean;
+}
+
+/** On You (personal-money.md §6), the PIN is set with a code to the
+ * person's phone: You's session asks no passkey for account changes. */
+export function YourPin({ you = false }: { you?: boolean } = {}) {
   const { me } = useAuth();
+  const phone = me?.user?.phone ?? null;
+  const pin = useLoad<MePin>(() => get<MePin>("/v1/me/pin"), [phone]);
   const [value, setValue] = useState("");
+  const [again, setAgain] = useState("");
   const [typed, setTyped] = useState("");
+  // The code sent to the phone, and where it went.
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  // How the code went, and in staging's test mode the code itself.
+  const [sentVia, setSentVia] = useState<string>();
+  const [testCode, setTestCode] = useState<string>();
+  const [code, setCode] = useState("");
+  // The passkey put aside for a code.
+  const [byCode, setByCode] = useState(false);
   const act = useAction();
-  const strong = me?.factors?.passkey || me?.factors?.totp;
+  const p = pin.data;
+  const digits = p?.digits ?? 4;
+  const ways = p?.ways ?? [];
+  const way =
+    !you && ways.includes("passkey") && passkeysSupported() && !(byCode && ways.includes("code"))
+      ? "passkey"
+      : ways.includes("code")
+        ? "code"
+        : ways.includes("totp")
+          ? "totp"
+          : null;
+  const reset = () => {
+    setValue("");
+    setAgain("");
+    setTyped("");
+    setCode("");
+    setSentTo(null);
+    setTestCode(undefined);
+  };
+  const sendCode = () =>
+    act.run(async () => {
+      const problem = pinProblem(value, again, digits);
+      if (problem) throw new Error(problem);
+      const r = await post<{ code_to: string; sent_via?: string; test_code?: string }>("/v1/me/pin/code", {});
+      setSentTo(r.code_to);
+      setSentVia(r.sent_via);
+      setTestCode(r.test_code);
+      setCode("");
+    }, "Code sent");
+  const save = () =>
+    act.run(async () => {
+      const problem = pinProblem(value, again, digits);
+      if (problem) throw new Error(problem);
+      const body: Record<string, unknown> = { pin: value };
+      if (way === "code") body.code = code;
+      else if (way === "passkey") body.passkey = await stepUpAssert("account.reauth", "pin.set");
+      else if (way === "totp") body.totp = typed;
+      await put("/v1/me/pin", body);
+      reset();
+      pin.reload();
+    }, "PIN saved. It can pay now.");
+  const pinInput = (label: string, v: string, set: (v: string) => void, hint?: string) => (
+    <Field label={label} hint={hint}>
+      <input
+        type="password"
+        inputMode="numeric"
+        autoComplete="new-password"
+        maxLength={digits}
+        value={v}
+        disabled={sentTo !== null}
+        onChange={(e) => set(e.target.value.replace(/\D/g, ""))}
+      />
+    </Field>
+  );
   return (
-    <div data-testid="whatsapp-pin">
-      <h3>Approval PIN</h3>
+    <section className="card" data-testid="your-pin">
+      <h2 style={{ marginTop: 0 }}>Your PIN</h2>
       <p className="hint">
-        Six digits you enter in WhatsApp to confirm approvals whose policy
-        allows a WhatsApp PIN. Policies asking for a passkey or authenticator
-        code still send you here. Five wrong PINs lock it for 15 minutes.
+        Four digits for when your passkey is not to hand: it approves on
+        WhatsApp, and pays up to ₦100,000 (₦200,000 a day) here, in the app or
+        in WhatsApp&rsquo;s form. Taskiem never asks for it in a message. Five
+        wrong PINs lock it for 15 minutes.
       </p>
-      <ErrorBox error={act.error} />
-      {pin.set && (
+      <ErrorBox error={pin.error ?? act.error} />
+      {p && !p.set && p.renew && (
+        <p className="pay-warn warn" role="status" data-testid="your-pin-renew">
+          PINs are now 4 digits, so your old PIN was removed. Set a new one.
+        </p>
+      )}
+      {p?.set && (
         <div className="row">
-          <p className="grow">
+          <p className="grow" data-testid="your-pin-state">
             PIN set{" "}
-            {pin.set_at && <span className="hint">{fmtTime(pin.set_at)}</span>}
-            {pin.locked_until && (
-              <strong> · locked until {fmtTime(pin.locked_until)}</strong>
-            )}
+            {p.set_at && <span className="hint">{fmtTime(p.set_at)}</span>}
+            {p.locked_until && <strong> · locked until {fmtTime(p.locked_until)}</strong>}
           </p>
           <button
             className="danger"
             disabled={act.busy}
             onClick={() =>
-              confirm("Remove your WhatsApp PIN?") &&
-              void act.run(
-                async () => (await del("/v1/me/whatsapp/pin"), onChange()),
-                "PIN removed",
-              )
+              confirm("Remove your PIN?") &&
+              void act.run(async () => (await del("/v1/me/pin"), reset(), pin.reload()), "PIN removed")
             }
           >
             Remove
           </button>
         </div>
       )}
-      {strong ? (
+      {p && way && (
         <form
           className="row"
           style={{ alignItems: "flex-end" }}
           onSubmit={(e) => {
             e.preventDefault();
-            void act.run(
-              async () => (
-                await put("/v1/me/whatsapp/pin", {
-                  pin: value,
-                  ...(await proof(me?.factors, typed, "whatsapp.pin")),
-                }),
-                setValue(""),
-                setTyped(""),
-                onChange()
-              ),
-              "PIN saved",
-            );
+            void (way === "code" && sentTo === null ? sendCode() : save());
           }}
         >
-          <Field
-            label={pin.set ? "New PIN" : "PIN"}
-            hint="Not one digit repeated, nor a run like 123456"
+          {/* No microphone while a PIN is typed. */}
+          <NoVoice />
+          {pinInput(p.set ? "New PIN" : "PIN", value, setValue, "4 digits, not one repeated nor a run like 1234")}
+          {pinInput("The same PIN again", again, setAgain)}
+          {way === "totp" && (
+            <Field label="Authenticator code, to set the PIN">
+              <input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))}
+              />
+            </Field>
+          )}
+          {way === "code" && sentTo !== null && testCode && <TestCode code={testCode} onFill={() => setCode(testCode)} />}
+          {way === "code" && sentTo !== null && (
+            <Field label="The code we sent" hint={`${testModeVia(sentVia) ? sentToWords(sentVia, sentTo) : `Sent to ${sentTo}`}. It works for 10 minutes.`}>
+              <input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                data-testid="your-pin-code"
+              />
+            </Field>
+          )}
+          <button
+            type="submit"
+            disabled={
+              act.busy ||
+              value.length !== digits ||
+              again.length !== digits ||
+              (way === "code" && sentTo !== null && code.length !== 6) ||
+              (way === "totp" && typed.length !== 6)
+            }
           >
-            <input
-              type="password"
-              inputMode="numeric"
-              autoComplete="new-password"
-              maxLength={6}
-              value={value}
-              onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))}
-            />
-          </Field>
-          <ProofField to="set the PIN" value={typed} onChange={setTyped} />
-          <button type="submit" disabled={act.busy || value.length !== 6}>
-            {pin.set ? "Change PIN" : "Set PIN"}
+            {way === "code" && sentTo === null
+              ? "Send me a code"
+              : way === "passkey"
+                ? p.set
+                  ? "Change PIN with my passkey"
+                  : "Set PIN with my passkey"
+                : p.set
+                  ? "Change PIN"
+                  : "Set PIN"}
           </button>
         </form>
-      ) : (
+      )}
+      {p && way === "code" && sentTo !== null && (
         <p className="hint">
-          Add a passkey or an authenticator first: the PIN stands in for them in
-          WhatsApp.
+          <button type="button" className="link" disabled={act.busy} onClick={() => void sendCode()}>
+            Send the code again
+          </button>{" "}
+          ·{" "}
+          <button type="button" className="link" disabled={act.busy} onClick={reset}>
+            Start again
+          </button>
         </p>
       )}
-    </div>
+      {p && way === "passkey" && ways.includes("code") && (
+        <p className="hint">
+          <button type="button" className="link" onClick={() => setByCode(true)}>
+            Use a code to my phone instead
+          </button>
+        </p>
+      )}
+      {p && way === "code" && (
+        <p className="hint" data-testid="your-pin-how">
+          We send a code to {p.code_to ?? "your phone"} to check it is you. Once it is
+          typed, your PIN can pay at once.
+        </p>
+      )}
+      {p && !way && (
+        <p className="hint" data-testid="your-pin-how">
+          To set a PIN, add your phone number above: we send a code to it to
+          check it is you. A passkey works too.
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -324,7 +459,7 @@ interface TelegramLink {
 
 /** Linking Telegram: a one-time t.me link opens the bot, and the Telegram
  * account that opens it is linked (docs/telegram.md). */
-function Telegram() {
+export function Telegram({ about }: { about?: ChatAbout } = {}) {
   const { me } = useAuth();
   const b = useLoad(() => get<TelegramLink>("/v1/me/telegram"), []);
   const [typed, setTyped] = useState("");
@@ -336,16 +471,15 @@ function Telegram() {
     <section className="card" data-testid="telegram">
       <h2 style={{ marginTop: 0 }}>Telegram</h2>
       <p className="hint">
-        Link your Telegram account to approve requests, check what ran and start
-        workflows by chat
+        {about?.lead ?? "Link your Telegram account to approve requests, check what ran and start workflows by chat"}
         {bot && (
           <>
             {" "}
             with <strong>@{bot}</strong>
           </>
         )}
-        . Your roles and approval policies apply exactly as here; some approvals
-        still ask for your passkey or authenticator code.
+        .{" "}
+        {about?.tail ?? "Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code."}
       </p>
       <ErrorBox error={act.error} />
       {b.data.linked && (
@@ -523,7 +657,7 @@ function Slack() {
   );
 }
 
-function WhatsApp() {
+export function WhatsApp({ about }: { about?: ChatAbout } = {}) {
   const { me } = useAuth();
   const b = useLoad(() => get<WhatsAppBinding>("/v1/me/whatsapp"), []);
   const [number, setNumber] = useState("");
@@ -537,16 +671,15 @@ function WhatsApp() {
     <section className="card" data-testid="whatsapp">
       <h2 style={{ marginTop: 0 }}>WhatsApp</h2>
       <p className="hint">
-        Link your WhatsApp number to approve requests, check what ran and start
-        workflows by chat
+        {about?.lead ?? "Link your WhatsApp number to approve requests, check what ran and start workflows by chat"}
         {b.data.platform_number && (
           <>
             {" "}
             with Taskiem's number <strong>{b.data.platform_number}</strong>
           </>
         )}
-        . Your roles and approval policies apply exactly as here; some approvals
-        still ask for your passkey or authenticator code.
+        .{" "}
+        {about?.tail ?? "Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code."}
       </p>
       <ErrorBox error={act.error} />
       {b.data.number && (
@@ -667,8 +800,10 @@ function WhatsApp() {
           </button>
         </form>
       )}
-      {b.data.number && b.data.flows && b.data.pin && (
-        <WhatsAppPin pin={b.data.pin} onChange={b.reload} />
+      {b.data.number && b.data.flows && (
+        <p className="hint">
+          Your PIN, for approving here, is under <a href="#your-pin">Your PIN</a>.
+        </p>
       )}
     </section>
   );
@@ -689,7 +824,7 @@ function Dormant({ what }: { what: string }) {
 /** Add your email (docs/spec/chat-way-in.md 10.4): for an account made in
  * chat, whose sign-in name receives no mail. Its link, once opened,
  * makes the email the account's. */
-function AddEmail() {
+export function AddEmail() {
   const { me } = useAuth();
   const [email, setEmail] = useState("");
   const act = useAction();
@@ -826,6 +961,7 @@ export function Account() {
         title="Account"
         description="Your sign-in methods, invitations, and linked WhatsApp number, Telegram account and Slack."
       />
+      <SignInWayCallout />
       <Appearance />
       {me?.user && (
         <section className="card">
@@ -834,11 +970,17 @@ export function Account() {
         </section>
       )}
       <Invitations />
-      <AddEmail />
-      <ChangePassword />
+      <div id="sign-in-way">
+        <AddEmail />
+        <ChangePassword />
+      </div>
       <ChatSignIn />
       <Passkeys />
       <PasskeyOnly />
+      <div id="your-pin">
+        <YourPin />
+      </div>
+      <FingerprintPhones />
       <WhatsApp />
       <Telegram />
       <Slack />

@@ -17,6 +17,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/saved"
 )
 
 type approvalItem struct {
@@ -80,6 +81,7 @@ func (s *Server) listApprovals(w http.ResponseWriter, r *http.Request) {
 			if out[i].FirstPayment, err = s.firstPayment(ctx, tx, p.TenantID, out[i].Environment, opened); err != nil {
 				return err
 			}
+			out[i].Subject = maskSubjectAccounts(opened)
 		}
 		return nil
 	})
@@ -97,19 +99,77 @@ func (s *Server) firstPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if !ok || env != "prod" {
 		return false, nil
 	}
-	account, bank := moneylog.SubjectAccount(subject)
-	if account == "" {
-		return false, nil
+	// One account (a supplier's payment), or a list's (riders' weekly pay,
+	// pay a list): a first payment when any of them is.
+	type acct struct{ number, bank string }
+	var list []acct
+	if a, b := moneylog.SubjectAccount(subject); a != "" {
+		list = append(list, acct{a, b})
 	}
-	paid, known, err := moneylog.PaidBefore(ctx, tx, subjects, tenant, account, bank)
-	return known && !paid, err
+	if m, ok := subject.(map[string]any); ok {
+		if xs, ok := m["accounts"].([]any); ok {
+			for _, x := range xs {
+				if a, b := moneylog.SubjectAccount(x); a != "" && len(list) < 200 {
+					list = append(list, acct{a, b})
+				}
+			}
+		}
+	}
+	for _, a := range list {
+		paid, known, err := moneylog.PaidBefore(ctx, tx, subjects, tenant, a.number, a.bank)
+		if err != nil {
+			return false, err
+		}
+		if known && !paid {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// maskSubjectAccounts shows an approval's subject with its account
+// numbers masked to their last four digits, as payments show them; a
+// list of accounts as how many there are.
+func maskSubjectAccounts(subject any) any {
+	m, ok := subject.(map[string]any)
+	if !ok {
+		return subject
+	}
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	if a, _ := moneylog.SubjectAccount(m); a != "" {
+		for _, k := range []string{"account_number", "nuban"} {
+			if _, ok := out[k]; ok {
+				out[k] = saved.Masked(moneylog.AccountDigits(fmt.Sprint(out[k])))
+			}
+		}
+	}
+	if xs, ok := out["accounts"].([]any); ok {
+		out["accounts"] = len(xs)
+	}
+	return out
 }
 
 // openApprovalsTx are the approvals waiting for p to decide (the
 // Approvals page, and the bell's Waiting for you), with their sealed
 // subjects.
 func (s *Server) openApprovalsTx(ctx context.Context, tx pgx.Tx, p *Principal) ([]approvalItem, [][]byte, error) {
+	return s.openApprovalsExceptTx(ctx, tx, p, false)
+}
+
+// openApprovalsExceptTx is openApprovalsTx, leaving out the shop's own
+// order steps when noShopOrders (the Taskiem chat's alerts on a busy day
+// of orders: those are worked in the Orders tab, and read here only to be
+// left out they would cost a read each).
+func (s *Server) openApprovalsExceptTx(ctx context.Context, tx pgx.Tx, p *Principal, noShopOrders bool) ([]approvalItem, [][]byte, error) {
 	var out []approvalItem
+	// One limited to places is asked about their places' orders only.
+	mine, err := myPlacesTx(ctx, tx, p)
+	if err != nil {
+		return nil, nil, err
+	}
 	// The caller's roles, and roles delegated to them now.
 	rows, err := tx.Query(ctx, `SELECT a.run_id, a.step_id, taskiem_step_name(wv.definition, a.step_id), w.name, r.environment, a.role, a.required,
 			(SELECT count(*) FROM approval_decisions d WHERE d.run_id = a.run_id AND d.step_id = a.step_id AND d.level = a.level AND d.decision = 'approved')::int,
@@ -126,7 +186,14 @@ func (s *Server) openApprovalsTx(ctx context.Context, tx pgx.Tx, p *Principal) (
 		    AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
 		    AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (a.role, 'owner'))))
 		  AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.run_id = a.run_id AND d.step_id = a.step_id AND d.level = a.level AND d.user_id = $2)
-		ORDER BY a.requested_at`, p.Roles, p.UserID, p.Can(PermOrders) && !p.Can(PermApprovalDecide))
+		  AND NOT ($4 AND `+fmt.Sprintf(shopOrderStep, "r", "a")+`)
+		  AND NOT ($5::uuid[] IS NOT NULL AND EXISTS (SELECT 1 FROM storefront_orders o WHERE o.run_id = a.run_id
+		                                                AND o.place_id IS NOT NULL AND NOT o.place_id = ANY ($5)))
+		  -- An order for delivery nobody took out, or finished already, is
+		  -- not waiting for a yes (order_finish.go).
+		  AND NOT (a.step_id IN ('done', 'done_paid') AND `+fmt.Sprintf(shopOrderStep, "r", "a")+`
+		           AND EXISTS (SELECT 1 FROM storefront_orders o WHERE o.tenant_id = a.tenant_id AND o.run_id = a.run_id AND (o.status = 'completed' OR `+notOutSQL+`)))
+		ORDER BY a.requested_at`, p.Roles, p.UserID, p.Can(PermOrders) && !p.Can(PermApprovalDecide), noShopOrders, mine)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -201,6 +268,26 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A member limited to places decides only their places' orders (phase 7).
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var place *uuid.UUID
+		err := tx.QueryRow(r.Context(), `SELECT place_id FROM storefront_orders WHERE tenant_id = $1 AND run_id = $2`, p.TenantID, run).Scan(&place)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return orderInMyPlacesTx(r.Context(), tx, p, place)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// An order is delivered only once a rider or the business took it out.
+	if err := s.mayFinish(r.Context(), p.TenantID, run, step, req.Decision); err != nil {
+		s.finishRefused(w, r, err)
+		return
+	}
 	ref := runtime.RunRef{ID: run, TenantID: p.TenantID}
 	vote := runtime.Vote{UserID: p.UserID, Roles: s.orderVoteRoles(r.Context(), p, run, step), Decision: req.Decision, Channel: "web", IP: clientIP(r)}
 	// Eligibility first: a vote that would be refused anyway does not use
@@ -233,8 +320,10 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 		s.voteRefused(w, r, err)
 		return
 	}
+	s.approvalDecided(r.Context(), p.TenantID, run, step)
 	status := result.Status
-	s.diaryChange(r.Context(), p, s.decisionWords(r, run, step, req.Decision))
+	words, about := s.decisionWords(r, run, step, req.Decision)
+	s.diaryAbout(r.Context(), p, about, words)
 	writeJSON(w, http.StatusOK, map[string]any{"run_id": run, "step_id": step, "status": status, "level": result.Level + 1, "levels": result.Levels, "self_approved": result.SelfApproved})
 }
 
@@ -253,23 +342,41 @@ func (s *Server) voteRefused(w http.ResponseWriter, r *http.Request, err error) 
 	}
 }
 
-// decisionWords is a decision's diary line: "Approved Pay Bayo Rice Mills
-// (Pay supplier bills)".
-func (s *Server) decisionWords(r *http.Request, run uuid.UUID, step, decision string) string {
-	name, flow := step, ""
+// decisionWords is a decision's diary line and what it is about. On the
+// storefront's order workflow it is the order's step: "You accepted order
+// P-F8N6E3", "You declined order P-F8N6E3", "You delivered order
+// P-F8N6E3"; any other "You approved Pay Bayo Rice Mills", the workflow
+// named only for a step with no name of its own ("You approved ok (Loans)").
+func (s *Server) decisionWords(r *http.Request, run uuid.UUID, step, decision string) (string, historyAbout) {
+	name, flow, ref := step, "", ""
+	var named, shop bool
 	_ = s.tx(r, func(tx pgx.Tx) error {
-		return tx.QueryRow(r.Context(), `SELECT COALESCE(NULLIF(taskiem_step_name(wv.definition, $2), ''), $2), w.name FROM runs x
+		return tx.QueryRow(r.Context(), `SELECT COALESCE(NULLIF(taskiem_step_name(wv.definition, $2), ''), $2), COALESCE(taskiem_step_name(wv.definition, $2), '') <> '', w.name,
+				x.workflow_id IN (SELECT t.workflow_id FROM triggers t WHERE t.type = 'storefront' AND t.storefront_action = 'order'),
+				COALESCE((SELECT o.reference FROM storefront_orders o WHERE o.run_id = x.id LIMIT 1), '')
+			FROM runs x
 			JOIN workflows w ON w.id = x.workflow_id JOIN workflow_versions wv ON wv.workflow_id = x.workflow_id AND wv.version = x.version
-			WHERE x.id = $1`, run, step).Scan(&name, &flow)
+			WHERE x.id = $1`, run, step).Scan(&name, &named, &flow, &shop, &ref)
 	})
-	verb := "Approved"
-	if decision != "approved" {
-		verb = "Declined"
+	approved := decision == "approved"
+	if shop && ref != "" {
+		switch {
+		case step == "decide" && approved:
+			return orderStepWords("accept", ref, ""), historyAbout{OrderRef: ref, OrderStep: "accept"}
+		case step == "decide":
+			return orderStepWords("decline", ref, ""), historyAbout{OrderRef: ref, OrderStep: "decline"}
+		case (step == "done" || step == "done_paid") && approved:
+			return orderStepWords("delivered", ref, ""), historyAbout{OrderRef: ref, OrderStep: "delivered"}
+		}
 	}
-	if flow == "" {
-		return verb + " " + name
+	verb := "You approved"
+	if !approved {
+		verb = "You rejected"
 	}
-	return fmt.Sprintf("%s %s (%s)", verb, name, flow)
+	if named || flow == "" {
+		return verb + " " + name, historyAbout{}
+	}
+	return fmt.Sprintf("%s %s (%s)", verb, name, flow), historyAbout{}
 }
 
 // shopOrderStep is the SQL condition for an approval (alias a) of the

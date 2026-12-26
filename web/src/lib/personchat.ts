@@ -1,10 +1,19 @@
+import type { CreditNoteCard, ReceiptCard } from "./linkchat";
+import type { CardBankAccount } from "./invoicebank";
+import type { LinkPreview } from "./linkchat";
+import type { VoiceParts } from "./customervoice";
+import type { FileFacts } from "./chatfiles";
+import type { OrderCardLive } from "./orderCard";
 // A person's chats with businesses (docs/spec/taskiem-for-everyone.md §8,
 // §9, §15): what the person's side of the API answers (GET /v1/me/chats…,
 // GET /v1/chat-links/{code}, GET /v1/me/storefront-orders), and the words
 // the screens build from it. Pure helpers, tested on their own.
 
+import { ApiError } from "../api";
 import type { SavedCard } from "./saved";
 import { formatPrice } from "./storefront";
+import type { ItemOption } from "./fronts";
+import { startErrorWords } from "./toolanswer";
 
 /** A delivery as its customer follows it, once a rider holds it (nothing
  * of the rider). */
@@ -22,7 +31,14 @@ export interface DeliveryProgress {
  * booking offer), a product, an invoice, a delivery. The same on both
  * sides. */
 export interface AppCard {
-  type: "order" | "pay" | "booking" | "product" | "invoice" | "delivery" | "saved";
+  type: "order" | "pay" | "booking" | "product" | "invoice" | "delivery" | "saved" | "answer" | "receipt" | "credit";
+  /** A receipt Taskiem made for the business (§6.7); `status` paid or voided, live. */
+  receipt?: ReceiptCard;
+  /** A credit note: `line` says what happened to the money. */
+  credit?: CreditNoteCard;
+  /** Live on an invoice, order or pay card: what is paid, and still to pay. */
+  paid_kobo?: number;
+  due_kobo?: number;
   /** A saved thing shared (saved objects S1), as it was when sent. */
   saved?: SavedCard;
   /** An order's reference; an invoice's number. */
@@ -37,12 +53,30 @@ export interface AppCard {
   item_id?: string;
   service_id?: string;
   minutes?: number;
-  /** A pay link's page. */
+  /** A pay link's page; an answer's Track it or Pay. */
   url?: string;
+  /** An answer given at once (voice V7): its lines, and its button's words. */
+  lines?: string[];
+  label?: string;
+  /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
+  pay_from_wallet?: boolean;
+  /** What its own wallet is paying of it now (on its way): "Paying ₦X…", no Pay. */
+  wallet_paying_kobo?: number;
+  /** The person's side, on an invoice or order card still due: the buttons
+   * to show. `bank`: the business's own bank account (`bank_account`) in
+   * place of a one-time account number (invoice-bank-account.md). */
+  ways_to_pay?: ("transfer" | "bank" | "wallet")[];
+  /** Where to pay an invoice whose ways have `bank`. */
+  bank_account?: CardBankAccount;
+  /** An order card's order as it is now, given each time the chat is read
+   * (busy-day.md phase 6): its steps, where it is, what was taken off, its
+   * usual time, and Rate your order (the person's side). */
+  order?: OrderCardLive;
 }
 
-/** A photo, voice note or file of an app message. */
-export interface AppAttachment {
+/** A photo, voice note or file of an app message, with its facts
+ * (chatfiles.ts). */
+export interface AppAttachment extends FileFacts {
   kind: "photo" | "voice" | "file";
   type: string;
   size: number;
@@ -77,6 +111,8 @@ export interface PersonChat {
   hours?: ChatHours;
   /** Said once, on starting. */
   notice?: string;
+  /** Said once in the thread after the person's first voice note (voice V7). */
+  voice_notice?: string;
   /** One chat only: the business's photo (sizes by width). */
   photo?: { urls?: Record<string, string> };
   /** One chat only: what the business has proved (§15). */
@@ -97,12 +133,14 @@ export interface BusinessTrust {
 }
 
 /** A message of the person's copy. */
-export interface PersonMessage {
+export interface PersonMessage extends VoiceParts {
   id: string;
   /** From the person. */
   mine: boolean;
-  kind: "text" | "media" | "card";
+  kind: "text" | "media" | "card" | "notice";
   body: string;
+  /** The first link's card; its picture at the chat's previews route. */
+  preview?: LinkPreview;
   sender_name?: string;
   card?: AppCard;
   attachment?: AppAttachment;
@@ -112,6 +150,10 @@ export interface PersonMessage {
   warn_transfer?: boolean;
   read_at: string | null;
   created_at: string;
+  /** When its sender last changed its words ("Edited"), and how many times
+   * (chat-previews-and-editing.md §3). */
+  edited_at?: string | null;
+  edits?: number;
   /** Shown before the server answers. */
   local?: boolean;
   /** Could not be sent: why. */
@@ -121,6 +163,67 @@ export interface PersonMessage {
   /** In the app, or on WhatsApp with the business's own number (§11):
    * shown marked "on WhatsApp", not answered there from here. */
   line?: "app" | "whatsapp";
+  /** An order the business sent to confirm, still waiting on your yes:
+   * Confirm (button) and Confirm and pay (pay_button) under it. */
+  confirm?: OrderConfirm;
+}
+
+/** Confirm and Confirm and pay under an order sent to confirm
+ * (api/order_buttons.go): signed buttons for POST
+ * /v1/me/chats/{id}/orders/confirm. */
+export interface OrderConfirm {
+  draft_id: string;
+  button: string;
+  pay_button?: string;
+  /** The business asks which shop you pick it up from: a button for each
+   * (its name and address) in place of Confirm, each your yes collected
+   * there. */
+  places?: ConfirmPlace[];
+}
+
+/** A shop to pick the order up from, under an order sent to confirm. */
+export interface ConfirmPlace {
+  id: string;
+  name: string;
+  address?: string;
+  button: string;
+}
+
+/** What a press of Confirm did (POST /v1/me/chats/{id}/orders/confirm). */
+export interface OrderConfirmed {
+  /** choose_place: Confirm pressed on an order the business asks which
+   * shop you pick it up from; you are asked in the chat. */
+  status: "confirmed" | "already" | "held" | "choose_place";
+  reference?: string;
+  /** Confirm and pay: the page to pay on. */
+  url?: string;
+}
+
+/** The words after Confirm: confirmed, confirmed before, or held for the
+ * business (the order changed since it was sent). */
+export function confirmedWords(r: Pick<OrderConfirmed, "status" | "reference">, business: string): string {
+  switch (r.status) {
+    case "held":
+      return `${business} changed the order. They'll get back to you`;
+    case "already":
+      return "You confirmed it already";
+    case "choose_place":
+      return "Choose the shop you'll pick it up from";
+    default:
+      return r.reference ? `Order ${r.reference} confirmed` : "Order confirmed";
+  }
+}
+
+/** Which of Confirm and Confirm and pay a business's message shows: none
+ * on your own, one still sending, or one not sent to confirm. */
+export function confirmButtons(
+  m: Pick<PersonMessage, "mine" | "local" | "confirm">,
+): { draft: string; confirm: string; pay?: string; places?: ConfirmPlace[] } | null {
+  if (m.mine || m.local || !m.confirm?.button) return null;
+  // Which shop: a button for each, in place of Confirm and Confirm and pay.
+  const places = (m.confirm.places ?? []).filter((p) => !!p.button);
+  if (places.length > 0) return { draft: m.confirm.draft_id, confirm: m.confirm.button, places };
+  return { draft: m.confirm.draft_id, confirm: m.confirm.button, pay: m.confirm.pay_button || undefined };
 }
 
 /** A business's card, for anyone with its chat link (GET /v1/chat-links/{code}). */
@@ -144,6 +247,8 @@ export interface ChatLinkCard {
   choices?: ("whatsapp" | "taskiem")[];
 }
 
+import type { PickupPlace } from "./orderPlaces";
+
 /** An item of their shop. */
 export interface ShopItem {
   id: string;
@@ -155,6 +260,10 @@ export interface ShopItem {
   available: boolean;
   few_left?: number;
   sizes?: ShopSize[];
+  /** Its groups of choices (a size to pick, extras that take any number,
+   * up to a number, or none), each choice's price in kobo; a size's are
+   * its product's. */
+  options?: ItemOption[];
 }
 
 export interface ShopSize {
@@ -178,7 +287,21 @@ export interface TheirShop {
   pickup: boolean;
   delivery: boolean;
   zones: ShopZone[];
+  /** Where an order may be collected, when the business has two or more
+   * pickup points: an order for pickup names one (pickup_place_id). */
+  pickup_places?: PickupPlace[];
   payment: "at_order" | "after_accept" | "none" | string;
+}
+
+/** A shop's items with their photos read through Taskiem's own address
+ * (base: the chat's or the basket's, e.g. /v1/me/chats/{id}): the web app
+ * shows pictures of its own address only, and the business's photos live
+ * in its storage; there they are kept by the browser a day. */
+export function shopPhotosVia<T extends { items: ShopItem[] }>(shop: T, base: string): T {
+  return {
+    ...shop,
+    items: shop.items.map((it) => (it.photo && /^https?:\/\//.test(it.photo) ? { ...it, photo: `${base}/photo?item=${encodeURIComponent(it.id)}&w=640` } : it)),
+  };
 }
 
 /** One of the person's orders or bookings with the business. */
@@ -192,8 +315,12 @@ export interface DoorOrder {
   service_name?: string;
   starts_at?: string;
   pay: boolean;
+  /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
+  pay_from_wallet?: boolean;
   /** The rider's progress, once a rider holds it. */
   delivery?: DeliveryProgress;
+  /** On an order just placed: each line charged other than shown ("Jollof rice is now ₦2,500"). */
+  price_notes?: string[];
   created_at: string;
 }
 
@@ -277,6 +404,14 @@ export interface KeptSend {
 export function clientFor(kept: KeptSend | undefined, text: string, fresh: () => string): string {
   return kept && kept.text === text ? kept.client : fresh();
 }
+
+/** A receipt's PDF, through the person's door. */
+export const personReceiptPDF = (chat: string, receipt: string) =>
+  `/v1/me/chats/${encodeURIComponent(chat)}/receipts/${encodeURIComponent(receipt)}/pdf`;
+
+/** A credit note's PDF, through the person's door. */
+export const personCreditPDF = (chat: string, credit: string) =>
+  `/v1/me/chats/${encodeURIComponent(chat)}/credit-notes/${encodeURIComponent(credit)}/pdf`;
 
 /** The person's own copy of a message's file. */
 export const personFileURL = (chat: string, message: string) =>
@@ -366,6 +501,10 @@ export function cardKicker(c: AppCard): string {
       return c.reference ? "Booking" : "Book";
     case "invoice":
       return "Invoice";
+    case "receipt":
+      return "Receipt";
+    case "credit":
+      return "Credit note";
     case "delivery":
       return "Delivery";
     default:
@@ -419,6 +558,8 @@ export function invoiceWords(status: string | undefined): { label: string; tone:
 export function cardState(c: Pick<AppCard, "type" | "status">): { label: string; tone: Tone } {
   if (c.type === "delivery") return deliveryWords(c.status);
   if (c.type === "invoice") return invoiceWords(c.status);
+  if (c.type === "receipt") return c.status === "voided" ? { label: "Voided", tone: "plain" } : { label: "Paid", tone: "lime" };
+  if (c.type === "credit") return { label: "Credit", tone: "plain" };
   return stateWords(c.status);
 }
 
@@ -471,8 +612,63 @@ export function fewLeftWords(n: number | undefined): string {
 export interface BasketLine {
   item_id: string;
   name: string;
+  /** One with its choices. */
   price_kobo: number;
   quantity: number;
+  /** The choices picked: choice numbers by group, as the item lists them.
+   * The same item with other choices is another line. */
+  options?: number[][];
+}
+
+/** What tells a line from another of the same item: its choices. */
+export const lineKey = (l: Pick<BasketLine, "item_id" | "options">) =>
+  l.options?.some((g) => g.length > 0) ? `${l.item_id}|${JSON.stringify(l.options)}` : l.item_id;
+
+/** An item's choices picked as the shop would take them: each group of
+ * one its first (until picked), each group of any none. */
+export const firstPicks = (opts: ItemOption[] | undefined): number[][] => (opts ?? []).map((g) => (g.any ? [] : [0]));
+
+/** The most of a group a customer may pick: one, or a group of any's most
+ * (all of them when it has none). */
+export const pickLimit = (g: ItemOption) => (!g.any ? 1 : g.most && g.most < g.choices.length ? g.most : g.choices.length);
+
+/** Whether picks are the item's own now: one in each group of one, no
+ * more than a group's most, each a choice it has. */
+export function picksFit(opts: ItemOption[] | undefined, picks: number[][]): boolean {
+  const groups = opts ?? [];
+  if (picks.length > groups.length) return false;
+  return groups.every((g, gi) => {
+    const p = picks[gi] ?? (g.any ? [] : [0]);
+    if (g.any ? p.length > pickLimit(g) : p.length !== 1) return false;
+    return p.every((i) => Number.isInteger(i) && i >= 0 && i < g.choices.length);
+  });
+}
+
+/** The picks' price over the item's and their words ("Large, Plantain"). */
+export function picked(opts: ItemOption[] | undefined, picks: number[][]): { add: number; words: string } {
+  let add = 0;
+  const words: string[] = [];
+  (opts ?? []).forEach((g, gi) => {
+    for (const i of picks[gi] ?? []) {
+      const c = g.choices[i];
+      if (!c) continue;
+      add += c.price_kobo ?? 0;
+      words.push(c.name);
+    }
+  });
+  return { add, words: words.join(", ") };
+}
+
+/** A basket's lines as an order sends them: each with the price it was
+ * shown at (charged when it was the item's in the last two hours; a lower
+ * price now wins), and only where there was one (the field is at least 1). */
+export function orderLines(lines: BasketLine[]): { item_id: string; quantity: number; seen_price_kobo?: number; options?: number[][] }[] {
+  return lines.map((l) => ({
+    item_id: l.item_id,
+    quantity: l.quantity,
+    ...(Number.isFinite(l.price_kobo) && l.price_kobo > 0 ? { seen_price_kobo: Math.round(l.price_kobo) } : {}),
+    ...(l.options?.length ? { options: l.options } : {}),
+  }));
 }
 
 /** What a basket comes to, with the delivery fee. */
@@ -488,7 +684,7 @@ export function itemsWords(lines: BasketLine[]): string {
 
 /** The basket with one more (or one fewer) of a line; none left drops it. */
 export function changeBasket(lines: BasketLine[], line: Omit<BasketLine, "quantity">, by: number): BasketLine[] {
-  const at = lines.findIndex((l) => l.item_id === line.item_id);
+  const at = lines.findIndex((l) => lineKey(l) === lineKey(line));
   if (at < 0) return by > 0 ? [...lines, { ...line, quantity: by }] : lines;
   const q = (lines[at]?.quantity ?? 0) + by;
   return q <= 0 ? lines.filter((_, i) => i !== at) : lines.map((l, i) => (i === at ? { ...l, quantity: q } : l));
@@ -508,8 +704,9 @@ export function payWords(payment: string, business: string): string {
   }
 }
 
-/** Whether a shop item can be put in the basket as it is (no sizes). */
-export const plainItem = (it: ShopItem) => !it.sizes || it.sizes.length === 0;
+/** Whether a shop item can be put in the basket as it is (no sizes, no
+ * choices to pick: those are picked on its page). */
+export const plainItem = (it: ShopItem) => (!it.sizes || it.sizes.length === 0) && !(it.options ?? []).length;
 
 /** Messages merged by id, oldest first (a page, a send, a poll). */
 export function mergeMessages(cur: PersonMessage[], more: PersonMessage[]): PersonMessage[] {
@@ -574,4 +771,15 @@ export function withoutTool(state: unknown): Record<string, unknown> | null | un
   if (!state || typeof state !== "object" || !("tool" in state)) return undefined;
   const rest = Object.fromEntries(Object.entries(state).filter(([k]) => k !== "tool"));
   return Object.keys(rest).length ? rest : null;
+}
+
+/** What a customer's start of one of a business's tools, or their yes,
+ * ran into, in words (made tools T5): a tool not offered to customers (it
+ * moves money, or its form cannot be asked here), one gone, too many
+ * starts; else as any tool's start. */
+export function theirErrorWords(e: unknown): string {
+  if (e instanceof ApiError && e.status === 409 && e.body.not_offered) return "This can't be done from here. Ask them here in the chat.";
+  if (e instanceof ApiError && e.status === 404) return "This isn't available any more.";
+  if (e instanceof ApiError && e.status === 429) return "Too many tries just now. Try again in a while.";
+  return startErrorWords(e);
 }

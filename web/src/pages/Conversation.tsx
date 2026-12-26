@@ -1,10 +1,14 @@
 import type { ToolKey } from "../lib/tools";
+import { SalesMenuLink, useMaySeeSales, useSalesNote } from "./Sales";
 import { useSavedPicks } from "./SavedPicks";
 import { shareQuestion } from "../lib/saved";
 import { SavedCardView } from "./SavedCard";
 import { SaveAsItem, useSaveAs } from "./SaveAs";
 import { docMentions, refSources, type ChatRef } from "../lib/refs";
 import { RefCard } from "./ChatRefCard";
+import { BillCardPay } from "./BillPayNow";
+import { BillTransferLive } from "./PayByTransfer";
+import { PayChip, PayFromMessages, PayListBar, PhotoAccountItems } from "./PayChip";
 import {
   useCallback,
   useEffect,
@@ -25,8 +29,11 @@ import {
   dayLabel,
   fileSize,
   fileURL,
+  isTransferPaid,
   merge,
+  paperPDF,
   previewLine,
+  receiptFacts,
   REACTIONS,
   reactionWords,
   toggleReaction,
@@ -38,7 +45,7 @@ import {
   type Reaction,
   logoSrc,
 } from "../lib/linkchat";
-import { Icon } from "../icons";
+import { Icon, TaskiemMark } from "../icons";
 import { MentionText } from "./Mentions";
 import { ChatAvatar } from "./ChatAvatar";
 import { ContactInfo } from "./ContactInfo";
@@ -85,10 +92,13 @@ import {
   useOutbox,
 } from "../lib/outboxStore";
 import { ThreadJump } from "./ThreadParts";
+import { LinkCard as LinkPreviewCard } from "./ChatLinks";
 import { ChatStream } from "./ChatStream";
 import { ChatHead } from "./ChatHead";
 import { ChatSearchPanel } from "./ChatSearch";
-import { BubbleShell, CopyItem, PopItem, Ticks } from "./BubbleShell";
+import { BubbleShell, CopyItem, EditedMark, EditItem, PopItem, Ticks } from "./BubbleShell";
+import { canEdit, editTarget, lastEditable, saveEdit } from "../lib/edits";
+import type { EditTarget } from "./ChatComposer";
 import { ReadMore, useFold } from "./ReadMore";
 import { useChatLive } from "./ChatLive";
 import {
@@ -99,6 +109,11 @@ import {
   type LinkRole,
 } from "../lib/links";
 import { ErrorBox, fmtTime, Modal, useAction, useLoad } from "../ui";
+import { BusinessShop } from "./BusinessShop";
+import { ShareToPerson } from "./People";
+import { PayDiaryState } from "./PayDiary";
+import { FileCard } from "./ChatFiles";
+import { frameOf } from "../lib/chatfiles";
 
 // The conversation with a linked business (business links L3; §5.5): the
 // stream of bubbles, theirs on the left and ours on the right, grouped by
@@ -123,6 +138,57 @@ const REACTION_NAMES: Record<string, string> = {
 const PAGE = 50;
 
 /** What can be attached: a photo or a PDF (a voice note is recorded). */
+
+/** A payment they say they made outside Taskiem (invoices-and-money-log.md
+ * §6.10), on our invoice's card: Confirm ₦N received (counted through
+ * matching, once) and I didn't get it (they are told in this chat; nothing
+ * counted); once not received, It came after all: confirm. */
+function ClaimActions({ card, other, onDone }: { card: DocCard; other: string; onDone: () => void }) {
+  const { can } = useAuth();
+  const act = useAction();
+  const { confirm, node: confirmNode } = useConfirm();
+  const claim = card.claim;
+  if (!claim || claim.status === "confirmed" || !can("invoice.manage")) return null;
+  const base = `/v1/invoices/${encodeURIComponent(card.id ?? card.reference)}/claims/${encodeURIComponent(claim.id)}`;
+  const amount = formatPrice(claim.amount_kobo);
+  const yes = async () =>
+    (await confirm({ title: `Count ${amount} on ${card.reference}?`, ok: `Count ${amount}` })) &&
+    void act.run(
+      async () => (await post(`${base}/confirm`, { amount_kobo: claim.amount_kobo, how: claim.how }), onDone()),
+      `Counted ${amount} on ${card.reference}`,
+    );
+  const no = async () =>
+    (await confirm({ title: `You didn't get ${amount}? ${other} is told in this chat; nothing is counted.`, ok: "Tell them" })) &&
+    void act.run(
+      async () => (
+        await post(`${base}/decline`, {
+          words: `We haven't received ${amount} for ${card.reference} yet. Please send the transfer receipt.`,
+        }),
+        onDone()
+      ),
+      `Told ${other}`,
+    );
+  return (
+    <span className="row-actions" style={{ marginTop: 4 }} data-testid="claim-actions">
+      {claim.status === "open" ? (
+        <>
+          <button type="button" className="small primary" disabled={act.busy} onClick={() => void yes()}>
+            Confirm {amount} received<span className="sr-only"> for {card.reference}</span>
+          </button>
+          <button type="button" className="small" disabled={act.busy} onClick={() => void no()}>
+            I didn&apos;t get it<span className="sr-only"> for {card.reference}</span>
+          </button>
+        </>
+      ) : (
+        <button type="button" className="small" disabled={act.busy} onClick={() => void yes()}>
+          It came after all: confirm<span className="sr-only"> {amount} for {card.reference}</span>
+        </button>
+      )}
+      {confirmNode}
+      {!!act.error && <ErrorBox error={act.error} />}
+    </span>
+  );
+}
 
 /** What can be done from a card, while it is its document's newest:
  * accept or decline a new order, accept a change, say all came, settle a
@@ -327,25 +393,39 @@ function CardActions({
       break;
     case "bill:bill":
       if (can("invoice.manage"))
-        buttons = onOpenDoc ? (
-          // Chat tools: the bill opens in place, Pay leads to their checkout.
-          <button
-            type="button"
-            className="small primary"
-            onClick={(e) =>
-              onOpenDoc(card, e.currentTarget.getBoundingClientRect())
+        // The bill read live: Pay from wallet beside Pay where the server
+        // offers it; a payment under way in words, no Pay (BillPayNow.tsx).
+        buttons = (
+          <BillCardPay
+            id={card.id ?? card.reference}
+            reference={card.reference}
+            pay={(primary) =>
+              onOpenDoc ? (
+                // Chat tools: the bill opens in place, Pay leads to their
+                // checkout.
+                <button
+                  type="button"
+                  className={primary ? "small primary" : "small"}
+                  onClick={(e) =>
+                    onOpenDoc(card, e.currentTarget.getBoundingClientRect())
+                  }
+                >
+                  Pay
+                  {card.amount_kobo !== undefined
+                    ? ` ${formatPrice(card.amount_kobo)}`
+                    : ""}
+                  {who}
+                </button>
+              ) : (
+                <Link
+                  className={primary ? "button small primary" : "button small"}
+                  to={cardHref(card)}
+                >
+                  Pay{who}
+                </Link>
+              )
             }
-          >
-            Pay
-            {card.amount_kobo !== undefined
-              ? ` ${formatPrice(card.amount_kobo)}`
-              : ""}
-            {who}
-          </button>
-        ) : (
-          <Link className="button small primary" to={cardHref(card)}>
-            Pay{who}
-          </Link>
+          />
         );
       break;
   }
@@ -361,6 +441,15 @@ function CardActions({
       {!!act.error && <ErrorBox error={act.error} />}
     </span>
   );
+}
+
+/** A bill's newest card, once an account number was given for it: the
+ * number as it is now, for those who may pay bills (the payments flow,
+ * part 1). */
+function ChatTransfer({ seller, reference }: { seller: string; reference: string }) {
+  const { can } = useAuth();
+  if (!can("invoice.manage")) return null;
+  return <BillTransferLive seller={seller} reference={reference} />;
 }
 
 /** A message's photo, voice note or PDF: this business's own copy, from
@@ -382,6 +471,7 @@ function AttachmentView({
           <img src={m.localPreview} alt="Your photo" />
         </span>
       );
+    if (a.kind === "file") return <FileCard a={a} />;
     return (
       <span className="chat-file">
         <Icon name="file" />
@@ -391,16 +481,21 @@ function AttachmentView({
     );
   }
   const src = fileURL(m);
-  if (a.kind === "photo")
+  if (a.kind === "photo") {
+    // At its own proportions before it has loaded (§1.1).
+    const frame = frameOf(a);
     return (
       <a href={src} target="_blank" rel="noopener" className="chat-photo">
         <img
           src={src}
           alt={m.mine ? "Your photo" : `Photo from ${other}`}
           loading="lazy"
+          width={frame?.width}
+          height={frame?.height}
         />
       </a>
     );
+  }
   if (a.kind === "voice")
     return (
       <audio
@@ -412,11 +507,12 @@ function AttachmentView({
       />
     );
   return (
-    <a href={src} download={a.name || true} className="chat-file">
-      <Icon name="file" />
-      <span className="name">{attachmentLabel(a)}</span>
-      <span className="hint">{fileSize(a.size)}</span>
-    </a>
+    <FileCard
+      a={a}
+      src={src}
+      who={m.mine ? "You" : m.sender_name ? `${m.sender_name}, ${other}` : other}
+      at={m.created_at}
+    />
   );
 }
 
@@ -602,21 +698,10 @@ function InfoSheet({
   );
 }
 
-/** A link's preview in its bubble: the page's host, title and words. */
-function PreviewCard({ p }: { p: LinkPreview }) {
-  return (
-    <a
-      className="chat-preview"
-      href={p.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      data-testid="chat-preview"
-    >
-      <span className="host">{p.host}</span>
-      <span className="title">{p.title}</span>
-      {p.description && <span className="desc">{p.description}</span>}
-    </a>
-  );
+/** A link's card at the top of its bubble (chat-previews-and-editing.md
+ * §2.1): the picture is this business's own copy, from Taskiem. */
+function PreviewCard({ p, link, id }: { p: LinkPreview; link: string; id: string }) {
+  return <LinkPreviewCard p={p} src={`/v1/link-chats/${encodeURIComponent(link)}/previews/${encodeURIComponent(id)}`} />;
 }
 
 function Bubble({
@@ -626,10 +711,13 @@ function Bubble({
   canReply,
   latest = false,
   current,
+  settled,
   onDone = () => undefined,
   onForward,
   onSaveAs,
+  onSavePhoto,
   onHide,
+  onEdit,
   onJump,
   flash = false,
   first = true,
@@ -651,11 +739,18 @@ function Bubble({
   latest?: boolean;
   /** The newest card of the same document: where it is now. */
   current?: DocCard;
+  /** A number given for a bill: the later card saying it was paid into. */
+  settled?: DocCard;
   onDone?: () => void;
   onForward?: (m: LinkMessage) => void;
   /** Save as… on its words (saved objects S1, part 4). */
   onSaveAs?: (text: string) => void;
+  /** Save the account on a photo (reading account details from photos):
+   * given where the conversation fetches it. */
+  onSavePhoto?: (url: string) => void;
   onHide?: (m: LinkMessage) => void;
+  /** Edits one of ours (its words into the box). */
+  onEdit?: (m: LinkMessage) => void;
   /** Goes to the message a quote quotes. */
   onJump?: (id: string) => void;
   /** Shown for a moment after a jump lands on it. */
@@ -689,17 +784,24 @@ function Bubble({
   const card = m.kind === "card" ? m.card : undefined;
   const fold = useFold(m.body ?? "");
   const local = m.local;
+  // A photo has Pay this account (from the other side, as the chip under
+  // words is) and Save the account: fetched with the session, read on
+  // this device.
+  const photo = !card && !local && m.attachment?.kind === "photo" && !!onSavePhoto;
   const hasMenu =
     !local &&
     (!!(onReact || onStar || onInfo) ||
       canReply ||
+      photo ||
       (!card && !!(onForward || onHide || m.body)));
   const mineEmoji = m.reactions?.find((r) => r.mine)?.emoji;
-  const what = card ? cardLine(card, m.mine, other) : previewLine(m, other);
+  const what = card
+    ? cardLine(card, m.mine, other, { settled })
+    : previewLine(m, other);
   // The time and ticks sit in the corner of the last line of text (the text
   // keeps room for them); with a photo only, a link preview or a card they
   // have a row of their own.
-  const inline = !card && !!m.body && !m.preview && local !== "failed";
+  const inline = !card && !!m.body && local !== "failed";
   return (
     <BubbleShell
       id={m.id}
@@ -759,7 +861,17 @@ function Bubble({
                     </PopItem>
                   )}
                   {!card && m.body && <CopyItem text={m.body} />}
+                  {onEdit && canEdit(m) && <EditItem onClick={() => (close(), onEdit(m))} />}
                   {!card && m.body && onSaveAs && <SaveAsItem text={m.body} onSave={onSaveAs} close={close} />}
+                  {photo && onSavePhoto && (
+                    <PhotoAccountItems
+                      url={fileURL(m)}
+                      message={m.id}
+                      close={close}
+                      saveAccount={onSavePhoto}
+                      payable={!m.mine}
+                    />
+                  )}
                   {!card && onForward && (
                     <PopItem
                       icon="forward"
@@ -826,6 +938,7 @@ function Bubble({
                 <Icon name="star" />
               </span>
             )}
+            <EditedMark at={m.edited_at} />
             <time dateTime={m.created_at} title={fmtTime(m.created_at)}>
               {clock(m.created_at)}
             </time>
@@ -907,9 +1020,11 @@ function Bubble({
         <CardFrame
           card={card}
           now={current}
-          title={cardLine(card, m.mine, other)}
+          title={what}
         >
-          {onOpenDoc && (card.doc === "purchase" || card.doc === "bill") ? (
+          {card.doc === "receipt" || card.doc === "credit" ? (
+            <PaperLinks card={card} mine={m.mine} chat={m.link} />
+          ) : onOpenDoc && (card.doc === "purchase" || card.doc === "bill") ? (
             <button
               type="button"
               className="button small view"
@@ -936,12 +1051,20 @@ function Bubble({
               <span className="sr-only"> {card.reference}</span>
             </Link>
           )}
-          {latest &&
+          {card.claim ? (
+            !m.mine && <ClaimActions card={card} other={other} onDone={onDone} />
+          ) : (
+            latest &&
             (!m.mine || card.doc === "delivery" || card.doc === "dispatch") && (
               <CardActions card={card} onDone={onDone} onOpenDoc={onOpenDoc} />
-            )}
+            )
+          )}
         </CardFrame>
-      ) : (
+      ) : null}
+      {card && latest && card.doc === "bill" && card.event === "transfer" && (
+        <ChatTransfer seller={other} reference={card.reference} />
+      )}
+      {card ? null : (
         <>
           {m.attachment && (
             <AttachmentView m={m} a={m.attachment} other={other} />
@@ -956,18 +1079,20 @@ function Bubble({
               live={live}
             />
           )}
+          {m.preview && !local && <PreviewCard p={m.preview} link={m.link} id={m.id} />}
           {m.body && (
             <span className="text">
               <MentionText text={fold.shown} mentions={m.mentions} />
               {fold.folded && <ReadMore onClick={fold.more} />}
               {inline && (
                 <span
-                  className={`stamp-gap${m.mine ? " mine" : ""}`}
+                  className={`stamp-gap${m.mine ? " mine" : ""}${m.edited_at ? " edited" : ""}`}
                   aria-hidden="true"
                 />
               )}
             </span>
           )}
+          {!m.mine && !local && m.body && <PayChip text={m.body} message={m.id} />}
           {refs &&
             docMentions(m.mentions).map((x) => (
               <RefCard
@@ -979,10 +1104,40 @@ function Bubble({
           {(m.mentions ?? []).map((x) =>
             x.kind === "saved" && x.saved ? <SavedCardView key={`saved:${x.name}`} card={x.saved} mine={m.mine} saveTo="business" /> : null,
           )}
-          {m.preview && <PreviewCard p={m.preview} />}
         </>
       )}
     </BubbleShell>
+  );
+}
+
+/** A receipt's or credit note's card (invoices-and-money-log.md §6.7):
+ * what it was for and how it was paid, its check page, and its PDF: the
+ * seller's own, or the buyer's copy through the link. */
+function PaperLinks({ card, mine, chat }: { card: DocCard; mine: boolean; chat: string }) {
+  const r = card.receipt;
+  const c = card.credit;
+  const facts = r ? receiptFacts(r) : c ? `For ${c.invoice_number}` : "";
+  const link = r?.link ?? c?.link;
+  const pdf = paperPDF(card, mine, chat);
+  return (
+    <>
+      {facts && (
+        <span className="tk-chatcard-sub" data-testid="paper-facts">
+          {facts}
+        </span>
+      )}
+      {link && (
+        <a className="button small view" href={link} target="_blank" rel="noopener noreferrer">
+          {r ? "View receipt" : "View credit note"}
+          <span className="sr-only"> {card.reference}</span>
+        </a>
+      )}
+      {pdf && (
+        <a className="button small" href={pdf} target="_blank" rel="noopener noreferrer">
+          Download PDF<span className="sr-only"> {card.reference}</span>
+        </a>
+      )}
+    </>
   );
 }
 
@@ -1041,6 +1196,29 @@ function CardFrame({
 /** Diary lines (chat-tools.md §3): changes we made ourselves, told as
  * lines; several made close together are one line, the newest, under
  * which the earlier ones unfold. */
+/** What Taskiem answered a "@Taskiem" typed in this conversation, kept on
+ * our side only (the business never sees it): the words asked, the
+ * answer, and the way to the Taskiem chat. */
+function TaskiemNote({ m }: { m: LinkMessage }) {
+  const asked = (m.asked ?? "").replace(/(^|\s)@taskiem\b[,:]?\s*/i, "$1").trim();
+  return (
+    <div className="tk-taskiem-note" data-testid="taskiem-note" data-msg={m.id}>
+      <div className="tk-taskiem-note-head">
+        <span className="tk-taskiem-note-mark" aria-hidden="true">
+          <TaskiemMark />
+        </span>
+        <span className="tk-taskiem-note-who">Taskiem · only you see this</span>
+        <span className="tk-taskiem-note-when">{fmtTime(m.created_at)}</span>
+      </div>
+      {asked && <p className="tk-taskiem-note-asked">You asked: {asked}</p>}
+      <p className="tk-taskiem-note-answer">{m.body}</p>
+      <Link className="tk-taskiem-note-open" to="/chat?with=taskiem">
+        Open Taskiem chat
+      </Link>
+    </div>
+  );
+}
+
 function DiaryRun({
   run,
   other,
@@ -1064,6 +1242,7 @@ function DiaryRun({
         to={m.card ? cardHref(m.card) : undefined}
         fresh={fresh(m)}
         more={more}
+        time={clock(m.created_at)}
         when={
           <time dateTime={m.created_at} title={fmtTime(m.created_at)}>
             You, {clock(m.created_at)}
@@ -1076,6 +1255,11 @@ function DiaryRun({
             {cardSub(m.card) && (
               <span className="tk-diary-sub"> {cardSub(m.card)}</span>
             )}
+          </>
+        ) : m.payment || m.batch ? (
+          <>
+            {m.body ?? ""}
+            <PayDiaryState payment={m.payment} batch={m.batch} />
           </>
         ) : (
           (m.body ?? "")
@@ -1135,7 +1319,11 @@ export function ConversationPane({
 }) {
   const { can } = useAuth();
   const write = can("chat.trade") && conv.state === "active";
+  // The ⋯ menu's Sales and its note ("2 sales · 3 purchases" both ways).
+  const salesOn = useMaySeeSales("link");
+  const salesNote = useSalesNote({ kind: "link", id: conv.link }, link?.role === "both", salesOn && !!link);
   const [messages, setMessages] = useState<LinkMessage[]>();
+  const editRef = useRef<(t: EditTarget, text: string) => void>(undefined);
   // Stars being saved: a copy of a message read before the star was saved
   // (the live stream's look after a read mark, a refresh on its way) must
   // not take the star back off. Held until the server's copy agrees, and
@@ -1161,6 +1349,9 @@ export function ConversationPane({
   const [infoOpen, setInfoOpen] = useState(false);
   // Invoice them, from the tools (business-chat-tools.md §3).
   const [invoicing, setInvoicing] = useState(false);
+  // Their shop (BusinessShop.tsx), over the conversation; at an item a card named.
+  const [shopAt, setShopAt] = useState<{ item?: string }>();
+  const [sharing, setSharing] = useState<{ id: string; name: string }>();
   const navigate = useNavigate();
   const openOrder = useRef<(start: OrderStart) => void>(() => {});
   const logo = conv.logo ? logoSrc(conv.business) : undefined;
@@ -1258,16 +1449,19 @@ export function ConversationPane({
     priced.data?.whose === "theirs" &&
     can("table.edit") &&
     can("storefront.manage");
+  // They sell to us (a price list or their storefront): their shop applies.
+  const sells =
+    chatTools &&
+    priced.data?.whose === "theirs" &&
+    (priced.data?.items.length ?? 0) > 0;
   const liveNow: Live = {
     photos: ownPhotos.data,
     items: priced.data?.items ?? [],
     whose: priced.data?.whose ?? "",
     stock: ownStock.data ?? [],
     link: conv.link,
-    // Without leave to order, Order is the prices page, as before.
-    onOrder: supplies
-      ? (itemId, from) => c.openTool("order", from, { order: { itemId } })
-      : undefined,
+    // Their shop, at the item (to look around without leave to order).
+    onOrder: sells ? (itemId) => setShopAt({ item: itemId }) : undefined,
   };
   const openDoc = (card: DocCard, from: DOMRect) =>
     c.openTool(card.doc === "purchase" ? "purchases" : "bills", from, {
@@ -1331,9 +1525,12 @@ export function ConversationPane({
   // the rest named as tags, each shared as a card with the message.
   const savedTexts = useSavedPicks("share");
   const c = useComposer<LinkMessage>({
+    onEdit: (t, text) => editRef.current?.(t, text),
+    lastEditable: () => (write ? lastEditable(messages) : undefined),
     draftKey: conv.link,
     rules: BUSINESS_FILES,
     enabled: write,
+    linkChat: `link:${conv.link}`,
     sources: {
       // With chat tools, the business we are talking to is not offered:
       // it gets the message already.
@@ -1387,6 +1584,7 @@ export function ConversationPane({
     diaryWhere: conv.link,
     extras: chatTools ? businessTiles : undefined,
     onDiary: () => afterDiary.current(),
+    onShop: chatTools ? () => setShopAt({}) : undefined,
     scope: chatTools
       ? { link: conv.link, name: conv.name, supplies: !!supplies }
       : undefined,
@@ -1411,6 +1609,17 @@ export function ConversationPane({
   const searchButton = useRef<HTMLButtonElement>(null);
   const act = useAction();
   const path = `/v1/link-chats/${conv.link}`;
+  // An edit saved (chat-previews-and-editing.md §3.2).
+  editRef.current = (t, text) =>
+    void saveEdit({
+      url: `${path}/messages/${t.id}`,
+      t,
+      text,
+      set: setMessages,
+      unwrap: (r) => (r as { message: LinkMessage }).message,
+      keepWords: c.keepWords,
+      reload: () => onChanged(),
+    });
   // The thread's scrolling, as WhatsApp Web's: older messages load as the
   // reader nears the top; the view follows new messages only while the
   // reader is at the bottom; "N unread messages" marks where they begin;
@@ -1679,6 +1888,7 @@ export function ConversationPane({
         : undefined,
       file,
       mentions: s.mentions,
+      linkPreview: s.preview,
       state: "sending",
       at: new Date().toISOString(),
     };
@@ -1834,14 +2044,23 @@ export function ConversationPane({
   // status): an order accepted since it arrived no longer reads "New".
   const newest = new Set<string>();
   const now = new Map<string, DocCard>();
+  // A number given for a bill stops reading "paying" once a later card
+  // says it was paid into (in full or in part).
+  const paidLater = new Map<string, DocCard>();
+  const settled = new Map<string, DocCard>();
   for (const m of [...(messages ?? [])].reverse()) {
     if (m.kind !== "card" || !m.card) continue;
     const key = `${m.card.doc}:${m.card.reference}`;
+    if (isTransferPaid(m.card) && !paidLater.has(key))
+      paidLater.set(key, m.card);
+    const paid = paidLater.get(key);
+    if (m.card.event === "transfer" && paid) settled.set(m.id, paid);
     if (now.has(key)) continue;
     now.set(key, m.card);
     newest.add(m.id);
   }
   return (
+    <PayFromMessages chat={{ kind: "link", id: conv.link, name: conv.name }}>
     <section
       className={`chat-pane${searchOpen ? " with-side" : ""}`}
       aria-label={`Conversation with ${conv.name}`}
@@ -1878,16 +2097,19 @@ export function ConversationPane({
         }
         actions={
           <>
-            {supplies && write && (
+            {sells && (
               <button
                 type="button"
-                className="tk-head-order"
+                className="icon-button"
+                aria-label="Their shop"
                 data-testid="chat-order"
-                onClick={(e) =>
-                  c.openTool("order", e.currentTarget.getBoundingClientRect())
-                }
+                onClick={() => {
+                  setInfoOpen(false);
+                  setSearchOpen(false);
+                  setShopAt({});
+                }}
               >
-                Order
+                <Icon name="store" />
               </button>
             )}
             <button
@@ -1914,6 +2136,9 @@ export function ConversationPane({
             >
               Contact info
             </button>
+            {salesOn && (
+              <SalesMenuLink w={{ kind: "link", id: conv.link }} note={salesNote} onGo={close} />
+            )}
             {can("chat.trade") && (
               <>
                 <button
@@ -1971,7 +2196,9 @@ export function ConversationPane({
         unread={unread}
         empty={`No messages yet. Say hello to ${conv.name}.`}
         render={(m, { first }) =>
-          runs.member.has(m.id) ? null : runs.lead.has(m.id) ? (
+          runs.member.has(m.id) ? null : m.kind === "taskiem" ? (
+            <TaskiemNote m={m} />
+          ) : runs.lead.has(m.id) ? (
             <DiaryRun
               run={runs.lead.get(m.id) ?? [m]}
               other={conv.name}
@@ -1986,11 +2213,13 @@ export function ConversationPane({
               onDiscard={discard}
               onReply={setReply}
               onSaveAs={saveAs.fromWords}
+              onSavePhoto={saveAs.fromPhoto}
               onJump={jump}
               first={first}
               flash={flashId === m.id}
               latest={newest.has(m.id)}
               current={m.card && now.get(`${m.card.doc}:${m.card.reference}`)}
+              settled={settled.get(m.id)}
               onDone={() => pull(last).catch(setError)}
               onForward={
                 write && others.some((o) => o.state === "active")
@@ -1998,6 +2227,7 @@ export function ConversationPane({
                   : undefined
               }
               onHide={can("chat.trade") ? hide : undefined}
+              onEdit={write && !m.local ? (x) => c.startEdit(editTarget(x)) : undefined}
               onReact={write && !m.local ? react : undefined}
               onStar={m.local ? undefined : star}
               onInfo={m.local ? undefined : setInfo}
@@ -2035,6 +2265,31 @@ export function ConversationPane({
           />
         </Sheet>
       )}
+      {shopAt && (
+        <BusinessShop
+          link={conv.link}
+          business={conv.name}
+          businessId={conv.business}
+          logo={logo}
+          supplies={!!supplies}
+          startItem={shopAt.item}
+          onClose={() => setShopAt(undefined)}
+          onAsk={(words) => {
+            setShopAt(undefined);
+            c.setText(words);
+          }}
+          onShare={(it) => setSharing(it)}
+          onPlaced={() => afterDiary.current()}
+        />
+      )}
+      {sharing && (
+        <ShareToPerson
+          card={{ type: "product", business_id: conv.business, item_id: sharing.id }}
+          what={sharing.name}
+          onClose={() => setSharing(undefined)}
+        />
+      )}
+      <PayListBar />
       {write ? (
         <ComposerView
           c={c}
@@ -2112,6 +2367,7 @@ export function ConversationPane({
       {confirmNode}
       {saveAs.node}
     </section>
+    </PayFromMessages>
   );
 }
 

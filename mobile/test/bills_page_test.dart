@@ -1,12 +1,14 @@
 // Bills (M8 part B; web Bills.tsx, lib/bills.ts): the list and its hero,
-// one bill (Pay from Taskiem sent for approval, set up first; how to pay;
-// paid outside Taskiem; a query) and what each sends.
+// one bill (how to pay; paid outside Taskiem; a query) and what each
+// sends; Paying bills at the top of the list (on for everyone: the switch,
+// the account, who approves, waiting for a second person).
 
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/bills_page.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/main.dart';
@@ -70,14 +72,28 @@ void main() {
     expect(billPath('B 1', '/pay'), '/v1/bills/B%201/pay');
   });
 
-  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Map<String, dynamic>? bill, bool ready = true, bool fail = false}) async {
+  Map<String, dynamic> payOn({bool on = true, String role = 'owner', String account = 'taskiem', Map<String, dynamic>? waiting}) => {
+    'on': on,
+    'account': account == 'taskiem' ? {'connection': 'taskiem', 'name': 'Taskiem wallet', 'wallet': true} : {'connection': account, 'name': 'Paystack', 'wallet': false},
+    'approver_role': role,
+    'roles': ['owner', 'approver'],
+    'accounts': [
+      {'connection': 'taskiem', 'name': 'Taskiem wallet', 'wallet': true},
+      {'connection': 'main', 'name': 'Paystack', 'wallet': false},
+    ],
+    'shape': 2,
+    'set_up': false,
+    'waiting': ?waiting,
+  };
+
+  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Map<String, dynamic>? bill, Map<String, dynamic>? settings, bool fail = false}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 2600);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final f = Fixture('chats');
     final sent = <String>[];
-    var set = ready;
+    var st = settings ?? payOn();
     http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
     final chats = ChatsData(
       f.auth(
@@ -90,14 +106,35 @@ void main() {
                 'bills': req.url.queryParameters['status'] == 'paid' ? [_bill(status: 'paid')..['id'] = 'B2'] : [bill ?? _bill()],
               });
             }
-            if (p == '/v1/bills/pay') return ok({'workflow_id': set ? 'W1' : '', 'approver_role': 'owner'});
+            if (p == '/v1/bills/pay/settings') return ok(st);
+            if (p == '/v1/money/labels') return ok({'labels': <Object>[], 'suggestions': <Object>[]});
+            if (p.startsWith('/v1/stock/purchases/')) {
+              sent.add('GET $p');
+              return ok({
+                'purchase': {
+                  'id': 'po-1',
+                  'reference': 'PO-0012',
+                  'lines': [
+                    {'seller_item_id': 'si-1', 'treatment': 'track', 'received': 1},
+                  ],
+                },
+              });
+            }
             if (p.startsWith('/v1/bills/')) return ok(bill ?? _bill());
             return null;
           }
           sent.add('${req.method} $p ${req.body}');
           if (fail) await Future<void>.delayed(const Duration(milliseconds: 100));
           if (fail) return http.Response(jsonEncode({'error': 'The supplier could not be told.'}), 500, headers: {'content-type': 'application/json'});
-          if (p == '/v1/bills/pay/setup') set = true;
+          if (p == '/v1/bills/pay/settings') {
+            final b = jsonDecode(req.body) as Map<String, dynamic>;
+            st = payOn(
+              on: b['on'] as bool? ?? st['on'] as bool,
+              role: b['approver_role'] as String? ?? st['approver_role'] as String,
+              account: b['account'] as String? ?? (st['account'] as Map)['connection'] as String,
+            );
+            return ok(st);
+          }
           return ok({'ok': true});
         },
       ),
@@ -120,25 +157,66 @@ void main() {
     expect(find.text('INV-0042 from Bayo Rice Mills'), findsOneWidget);
   });
 
-  testWidgets('a bill paid from Taskiem: sent for approval', (t) async {
-    final sent = await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false));
-    expect(find.textContaining('once the owner approves it'), findsOneWidget);
+  testWidgets('a bill: what it is for, and no setup to do before paying', (t) async {
+    await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false));
     expect(find.text('9900 000 001'), findsOneWidget, reason: 'read out in groups');
     expect(find.text('Rice 50kg × 2'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Pay ₦100,000'));
-    await settle(t);
-    expect(sent.last, 'POST /v1/bills/B1/pay {}');
-    expect(find.text('Sent for approval'), findsOneWidget);
-    await t.pump(const Duration(seconds: 5));
+    expect(find.bySemanticsLabel('Set up paying bills'), findsNothing, reason: 'paying bills is on for everyone');
   });
 
-  testWidgets('paying bills set up first', (t) async {
-    final sent = await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), ready: false);
-    await t.tap(find.bySemanticsLabel('Set up paying bills'));
+  testWidgets('Paying bills: on, the account, who approves; turned off and on; changed', (t) async {
+    final sent = await open(t, (c) => BillsPage(auth: c.auth, now: _picturedOn));
+    expect(find.text('Paying bills'), findsOneWidget);
+    expect(find.text('Pay bills from Taskiem'), findsOneWidget);
+    expect(find.text('Pay suppliers’ bills from their chat, at once'), findsOneWidget);
+    expect(find.text('Taskiem wallet · Free to suppliers on Taskiem'), findsOneWidget);
+    expect(find.text('The owner, or anyone allowed to pay, with their PIN'), findsOneWidget);
+    expect(find.bySemanticsLabel('Set up paying bills'), findsNothing);
+
+    // Off: bills offer transfer only.
+    await t.tap(find.bySemanticsLabel(RegExp('^Pay bills from Taskiem')).last);
     await settle(t);
-    expect(sent.last, 'PUT /v1/bills/pay/setup {}');
-    expect(find.bySemanticsLabel('Pay ₦100,000'), findsOneWidget);
-    await t.pump(const Duration(seconds: 5));
+    expect(sent, contains('PUT /v1/bills/pay/settings {"on":false}'));
+    expect(find.text('Off: bills offer Pay by transfer only'), findsOneWidget);
+    await t.pump(const Duration(seconds: 4));
+    await t.tap(find.bySemanticsLabel(RegExp('^Pay bills from Taskiem')).last);
+    await settle(t);
+    expect(sent.last, isNot(contains('"on":false')));
+    expect(sent, contains('PUT /v1/bills/pay/settings {"on":true}'));
+    await t.pump(const Duration(seconds: 4));
+
+    // Pay from: the accounts, chosen in the kit's sheet.
+    await t.tap(find.text('Pay from'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Paystack').last);
+    await settle(t);
+    await t.pumpAndSettle();
+    expect(sent, contains('PUT /v1/bills/pay/settings {"account":"main"}'));
+    await t.pump(const Duration(seconds: 4));
+
+    // Who approves: a role.
+    await t.tap(find.text('Who approves'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Approver').last);
+    await settle(t);
+    await t.pumpAndSettle();
+    expect(sent, contains('PUT /v1/bills/pay/settings {"approver_role":"approver"}'));
+    expect(find.text('Approver, or the owner, with their PIN'), findsOneWidget);
+    await t.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('Paying bills waits for a second person: whom', (t) async {
+    await open(t, (c) => BillsPage(auth: c.auth, now: _picturedOn), settings: payOn(waiting: {'approvers': ['Tunde'], 'since': '2026-11-19T08:00:00Z'}));
+    expect(find.text('Waiting for Tunde'), findsOneWidget);
+    expect(find.text('To approve paying bills from your wallet'), findsOneWidget);
+  });
+
+  test('Paying bills, in words', () {
+    expect(roleWords('owner'), 'The owner');
+    expect(roleWords('payroll_approver'), 'Payroll approver');
+    expect(approverWords('owner'), 'The owner, or anyone allowed to pay, with their PIN');
+    expect(payFromWords(null), 'Choose an account');
+    expect(payFromWords({'name': 'Paystack', 'wallet': false}), 'Paystack');
   });
 
   testWidgets('paid outside Taskiem; a query', (t) async {
@@ -187,6 +265,55 @@ void main() {
     );
     expect(find.text('You queried this bill. It is not paid from Taskiem until Bayo Rice Mills settles the query.'), findsOneWidget);
     expect(find.bySemanticsLabel('Query this bill'), findsNothing);
+  });
+
+  testWidgets('a bill line not matched to its order line has no mark', (t) async {
+    final b = _bill()
+      ..['lines'] = [
+        {'description': 'Sewing machine', 'quantity': 1, 'unit_kobo': 15600000, 'purchase_id': 'po-1', 'seller_item_id': 'si-1'},
+        {'description': 'Delivery', 'quantity': 1, 'unit_kobo': 500000, 'purchase_id': 'po-1'},
+      ];
+    await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), bill: b);
+    expect(find.text('Delivery'), findsOneWidget);
+    expect(find.text('Things we have · not labelled'), findsOneWidget, reason: 'only the matched line, kept track of, with no label');
+  });
+
+  testWidgets('On Things we have shows only to someone who may see Things we have', (t) async {
+    final tracked = _bill()
+      ..['lines'] = [
+        {'description': 'Sewing machine', 'quantity': 1, 'unit_kobo': 15600000, 'purchase_id': 'po-1', 'seller_item_id': 'si-1'},
+      ];
+    final sent = await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), bill: tracked);
+    expect(sent, contains('GET /v1/stock/purchases/po-1'));
+    expect(find.text('On Things we have'), findsOneWidget);
+    expect(find.text('From PO-0012'), findsOneWidget);
+
+    // table.read taken away while the page is open (the order is loaded):
+    // the row goes, as on an order to a supplier.
+    final auth = (t.widget(find.byType(BillPage)) as BillPage).auth;
+    auth.me = Me.fromJson({...Fixture('chats').json('/v1/me'), 'permissions': auth.me!.permissions.where((x) => x != 'table.read').toList()});
+    (t.element(find.byType(BillPage)) as StatefulElement).markNeedsBuild();
+    await t.pump();
+    expect(auth.can('table.read'), isFalse);
+    expect(find.text('On Things we have'), findsNothing);
+
+    final f = Fixture('chats');
+    final sent2 = <String>[];
+    final c = f.auth(
+      also: (req) async {
+        if (req.method == 'GET') sent2.add(req.url.path);
+        return switch (req.url.path) {
+          '/v1/bills/B1' => http.Response(jsonEncode(tracked), 200, headers: {'content-type': 'application/json'}),
+          _ => null,
+        };
+      },
+    );
+    c.me = Me.fromJson({...f.json('/v1/me'), 'permissions': ['invoice.read', 'invoice.manage']});
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BillPage(auth: c, id: 'B1', follow: false)));
+    await settle(t);
+    expect(find.text('Sewing machine'), findsOneWidget);
+    expect(find.text('On Things we have'), findsNothing);
+    expect(sent2.where((x) => x.startsWith('/v1/stock/purchases/')), isEmpty);
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {

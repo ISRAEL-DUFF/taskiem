@@ -15,6 +15,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
+import 'looks.dart';
 import 'support.dart';
 
 Map<String, dynamic> _suggestion(String id, String number, int score, {Map<String, dynamic>? split, String kind = 'invoice'}) => {
@@ -55,6 +56,7 @@ final _invoices = [
 
 void main() {
   setUpAll(loadFonts);
+  setUp(() => matchClock = () => DateTime.utc(2026, 11, 12, 12));
 
   test('payments grouped; the words of a match, a split and an account', () {
     final g = groupSuggestions([_suggestion('S1', 'INV-0001', 60), _suggestion('S2', 'INV-0002', 90)]);
@@ -188,9 +190,10 @@ void main() {
 
   testWidgets('To match: a suggestion matched, then said', (t) async {
     final sent = await open(t, (c) => InvoiceMatchPage(auth: c.auth));
-    expect(find.text('Strong'), findsOneWidget);
+    expect(find.textContaining('strong'), findsOneWidget, reason: 'how sure, in the line of its box');
     expect(find.text('Paystack (main)'), findsNothing, reason: 'it is in a line with its word');
     expect(find.textContaining('Paystack (main)'), findsOneWidget);
+    await looks(t, 'invoice-match');
     await t.tap(find.bySemanticsLabel('Match to INV-0001'));
     await settle(t);
     expect(sent.single, 'POST /v1/money/suggestions/S1/confirm {}');
@@ -203,7 +206,7 @@ void main() {
     await settle(t);
     expect(sent.last, 'POST /v1/money/suggestions/S1/reject {}');
     expect(find.text('INV-0001 will not be suggested for this payment again.'), findsOneWidget);
-    await t.tap(find.text('Match to another invoice or order'));
+    await t.tap(find.text('Another invoice or order'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Match to this one'));
     await t.pump();
@@ -230,7 +233,7 @@ void main() {
         'credit_kobo': 0,
       },
     );
-    await t.tap(find.text('Match to another invoice or order'));
+    await t.tap(find.text('Another invoice or order'));
     await t.pumpAndSettle();
     await t.ensureVisible(find.textContaining('Split by hand across several…'));
     await t.tap(find.textContaining('Split by hand across several…'));
@@ -266,7 +269,7 @@ void main() {
         ),
       ],
     );
-    await t.tap(find.text('Split across the customer’s invoices'));
+    await t.tap(find.text('Split it'));
     await t.pumpAndSettle();
     expect(find.textContaining('The payment is more than is due on INV-0001.'), findsOneWidget);
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^INV-0002 \(')), matching: find.byType(EditableText)), '8000');
@@ -294,7 +297,7 @@ void main() {
     expect(find.textContaining('the match waits for a second person'), findsOneWidget);
   });
 
-  testWidgets('money nothing was suggested for, under its heading', (t) async {
+  testWidgets('money nothing was suggested for, under Not explained yet', (t) async {
     await open(
       t,
       (c) => InvoiceMatchPage(auth: c.auth),
@@ -311,8 +314,9 @@ void main() {
         },
       ],
     );
-    expect(find.text('No invoice suggested'), findsOneWidget);
+    expect(find.text('Not explained yet'), findsOneWidget, reason: 'nothing says it could be owed');
     expect(find.text('Held for you: entered by hand. Nothing was counted towards an invoice.'), findsOneWidget);
+    await looks(t, 'invoice-match-unsuggested');
   });
 
   testWidgets('the customer’s money: owed, credit, a payer forgotten, an account issued', (t) async {
@@ -358,7 +362,8 @@ void main() {
     await t.pump();
     await t.tap(find.text('INV-0008'));
     await settle(t);
-    expect(sent.single, 'POST /v1/money/entries/E1/match {"invoice":"INV-0008"}');
+    // Through the Taskiem chat's match, which says it with Undo.
+    expect(sent.single, 'POST /v1/taskiem-chat/money-match {"entry":"E1","invoice":"INV-0008"}');
     expect(done, 1);
     await t.pump(const Duration(seconds: 3));
   });

@@ -83,6 +83,8 @@ A rider has the offer window to answer (5 minutes by default). **Can't**, or no 
 
 **Take it back** (or `release AK-7QX4KD` in chat) takes an order back from its rider, who is told, and leaves it ready to offer again.
 
+**Without a rider.** The business may deliver an order itself: **I'll deliver it myself** on its card, its page or the Orders tab (or `order AK-7QX4KD on the way` in chat). The customer is told it is on the way, and only then can it be marked delivered. An order for delivery that nobody has taken cannot be marked delivered. While a rider was asked or has it, take it back first; once a rider picked it up, the business can mark it delivered for them (the ⋯ on its card).
+
 ## The delivery
 
 The rider's taps, each a button in their chat (or the words `picked up`, `arrived`, `delivered` and `cash`):
@@ -180,6 +182,7 @@ The riders platform connector acts on the run's own business:
 | `release` | Takes an order back from its rider |
 | `prepare_payouts` | A payout batch (`batch_id`): each rider's payout with their bank account, and those not paid for want of one |
 | `finish_payouts` | Records how each payout went (`results`), or `cancel` for a list not approved |
+| `record_proof` | Records on an order's delivery (`reference`) the proof a form step asked its rider for ([device fields](spec/device-fields.md) §6): `where`, the step's location answer, kept only at its masked point (about 100 m), and `photo`, its photo answer, kept beside the delivery's other photos with its source (`camera` or `sent`). Its `mark` is `confirmed_at_door` (read by the phone within 150 m of the customer's own pin), `far_from_address`, `said_by_rider` (a pin sent in a chat), `read_by_phone` (no customer pin to compare) or `no_location`. The Confirm card shows the pin, the photo and which was read by the phone and which was sent |
 
 The rider's taps are not steps. A workflow that goes on after Delivered waits for the signal `storefront.delivered` with the order's reference as its correlation. The AI builder knows `riders@1` ("hand my orders to my riders", "pay my riders weekly").
 
@@ -189,7 +192,7 @@ All with `storefront.manage`. See the [API reference](sdk.md).
 
 | Route | What it does |
 | --- | --- |
-| `GET /v1/riders` (`?retired=true`), `POST /v1/riders`, `PATCH /v1/riders/{id}`, `POST /v1/riders/{id}/retire`, `POST /v1/riders/{id}/invite` | Riders |
+| `GET /v1/riders` (`?retired=true`), `POST /v1/riders`, `PATCH /v1/riders/{id}`, `POST /v1/riders/{id}/retire`, `POST /v1/riders/{id}/invite` | Riders (each with `today`, the business's deliveries they took today) |
 | `GET /v1/storefront/orders/{reference}/deliveries` | An order's deliveries, and why it is not ready for a rider, if it is not |
 | `POST /v1/storefront/orders/{reference}/offer` (`{"rider_id", "fee_kobo"}`, both optional) | Offers it |
 | `POST /v1/storefront/orders/{reference}/release` | Takes it back |

@@ -31,7 +31,8 @@ import (
 // chatRef is one thing that may be tagged.
 type chatRef struct {
 	// Kind: invoice (we sent it), bill (sent to us), order (placed with
-	// us), purchase (we placed it) or customer.
+	// us), purchase (we placed it) or customer; in a search also service
+	// (one of ours) or saved (a saved thing, by its name and kind only).
 	Kind string `json:"kind"`
 	ID   string `json:"id"`
 	// Name is its number or reference, or a customer's name.
@@ -42,6 +43,17 @@ type chatRef struct {
 	When      time.Time `json:"when"`
 	TotalKobo *int64    `json:"total_kobo,omitempty"`
 	Status    string    `json:"status,omitempty"`
+	// A service's minutes.
+	Minutes int `json:"minutes,omitempty"`
+	// A saved thing's kind (bank_account, person, place, text, file,
+	// provider_account or custom), a made-up kind's name, and whose it is
+	// (mine, business). Never its title or anything it holds.
+	SavedKind string `json:"saved_kind,omitempty"`
+	KindName  string `json:"kind_name,omitempty"`
+	Owner     string `json:"owner,omitempty"`
+	// find is the name a search matches, a person's in full though it
+	// is shown masked; never sent.
+	find string
 }
 
 // refFamily is the kind as both sides of a conversation say it: our
@@ -185,6 +197,24 @@ func (s *Server) allRefsTx(ctx context.Context, tx pgx.Tx, p *Principal) ([]chat
 // chatRefs is GET /v1/chat-refs: what the Taskiem chat may tag.
 func (s *Server) chatRefs(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
+	if q, ok, err := refSearchOf(r); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if ok {
+		// The person's own saved things, in their own scope, before the
+		// business's transaction opens: one pooled connection at a time.
+		var own *[]chatRef
+		if person := savedSearcher(p); person != uuid.Nil && slices.Contains(q.kinds, "saved") {
+			list, err := s.ownSavedMatches(r.Context(), person, q)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			own = &list
+		}
+		s.answerRefSearch(w, r, q, func(pgx.Tx) (map[string]refPage, error) { return s.allRefPages(p, own, q.words), nil })
+		return
+	}
 	var out []chatRef
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
@@ -205,6 +235,19 @@ func (s *Server) linkChatRefs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	if q, ok, err := refSearchOf(r); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if ok {
+		s.answerRefSearch(w, r, q, func(tx pgx.Tx) (map[string]refPage, error) {
+			l, err := links.GetTx(r.Context(), tx, link)
+			if err != nil {
+				return nil, linkMessageErr(err)
+			}
+			return linkRefPages(p, l), nil
+		})
+		return
+	}
 	var out []chatRef
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		l, err := links.GetTx(r.Context(), tx, link)
@@ -239,6 +282,7 @@ type cardOrder struct {
 type chatCard struct {
 	chatRef
 	DueOn    string     `json:"due_on,omitempty"`
+	DueTime  string     `json:"due_time,omitempty"`
 	PaidKobo *int64     `json:"paid_kobo,omitempty"`
 	DueKobo  *int64     `json:"due_kobo,omitempty"`
 	Lines    []cardLine `json:"lines,omitempty"`
@@ -289,7 +333,7 @@ func (s *Server) chatCardTx(ctx context.Context, tx pgx.Tx, p *Principal, kind, 
 			when = *x.SentAt
 		}
 		c := chatCard{chatRef: chatRef{Kind: kind, ID: x.ID.String(), Name: x.Number, Party: partyName(x.Customer.Name, linked),
-			When: when, TotalKobo: koboPtr(x.TotalKobo), Status: x.Status}, DueOn: x.DueOn, PaidKobo: koboPtr(x.PaidKobo), DueKobo: koboPtr(x.DueKobo)}
+			When: when, TotalKobo: koboPtr(x.TotalKobo), Status: x.Status}, DueOn: x.DueOn, DueTime: x.DueTime, PaidKobo: koboPtr(x.PaidKobo), DueKobo: koboPtr(x.DueKobo)}
 		var ls []cardLine
 		for _, l := range x.Lines {
 			ls = append(ls, cardLine{Name: l.Description, Quantity: l.Quantity, TotalKobo: l.Quantity * l.UnitKobo})
@@ -316,7 +360,7 @@ func (s *Server) chatCardTx(ctx context.Context, tx pgx.Tx, p *Principal, kind, 
 			return chatCard{}, err
 		}
 		c := chatCard{chatRef: chatRef{Kind: kind, ID: b.ID.String(), Name: b.Reference, Party: b.SupplierName,
-			When: b.CreatedAt, TotalKobo: koboPtr(b.AmountKobo), Status: b.Status}, DueOn: b.DueOn, PaidKobo: koboPtr(b.PaidKobo), DueKobo: koboPtr(b.DueKobo)}
+			When: b.CreatedAt, TotalKobo: koboPtr(b.AmountKobo), Status: b.Status}, DueOn: b.DueOn, DueTime: b.DueTime, PaidKobo: koboPtr(b.PaidKobo), DueKobo: koboPtr(b.DueKobo)}
 		var raw []struct {
 			Description string `json:"description"`
 			Quantity    int64  `json:"quantity"`
@@ -384,11 +428,10 @@ func (s *Server) chatCardTx(ctx context.Context, tx pgx.Tx, p *Principal, kind, 
 			return chatCard{}, err
 		}
 		v := t.view
-		var subjects []string
-		for _, row := range []*customerRow{t.app, t.wa} {
-			if row != nil && !slices.Contains(subjects, row.subject) {
-				subjects = append(subjects, row.subject)
-			}
+		// The app line's person's phone now, never a number they left.
+		subjects, err := s.ownSubjects(ctx, tx, tenant, t)
+		if err != nil {
+			return chatCard{}, err
 		}
 		c := chatCard{chatRef: chatRef{Kind: kind, ID: v.ID.String(), Name: v.Name, Party: maskPhone(v.Phone), When: v.LastAt}}
 		if p.Can(PermInvoiceRead) {

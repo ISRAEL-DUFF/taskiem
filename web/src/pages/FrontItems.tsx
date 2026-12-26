@@ -29,6 +29,8 @@ import {
 import { formatPrice, imageProblem, thumb, tidy } from "../lib/storefront";
 import { refusalOf } from "../lib/trust";
 import { MAX_GALLERY, PhotoStrip } from "./PhotoStrip";
+import { VoiceTextarea } from "../voiceType";
+import { OptionsEditor } from "./OptionsEditor";
 
 /** A front's items, edited where the front is (docs/spec/fronts.md §7.1):
  * what is on its list, with a photo, a price and whether it can be ordered
@@ -310,7 +312,7 @@ function ItemSheet({
   const act = useAction();
   const problem =
     itemProblem(f, view.takes) || (photo ? (imageProblem(photo) ?? "") : "");
-  const set = (k: keyof ItemForm) => (e: { target: { value: string } }) =>
+  const set = (k: Exclude<keyof ItemForm, "options">) => (e: { target: { value: string } }) =>
     setF({ ...f, [k]: e.target.value });
   return (
     <Modal
@@ -350,7 +352,7 @@ function ItemSheet({
             label="Description"
             hint="Optional: what it is, what it comes with."
           >
-            <textarea
+            <VoiceTextarea
               value={f.description}
               onChange={set("description")}
               maxLength={1000}
@@ -370,6 +372,7 @@ function ItemSheet({
             />
           </Field>
         )}
+        {view.takes.options && <OptionsEditor value={f.options} onChange={(options) => setF({ ...f, options })} />}
         {view.takes.photo && (
           <Field
             label={item ? "A new photo" : "Photo"}
@@ -482,11 +485,20 @@ export function OrdersBanner({
       <h2 id={`orders-off-${front.id}`} style={{ marginTop: 0 }}>
         Customers cannot order from this front yet
       </h2>
-      <p>
-        Its “{action.label}” form is {action.workflow_id ? "off" : "not set up"}
-        , so items on {front.name} have nothing to press. Turn it on and an item
-        opens with <strong>Add to order</strong>.
-      </p>
+      {front.kind === "one-product" ? (
+        <p>
+          Its “{action.label}” form is{" "}
+          {action.workflow_id ? "off" : "not set up"}, so the page shows no
+          form to order with. Turn it on and the page takes orders, paid at
+          the door.
+        </p>
+      ) : (
+        <p>
+          Its “{action.label}” form is {action.workflow_id ? "off" : "not set up"}
+          , so items on {front.name} have nothing to press. Turn it on and an item
+          opens with <strong>Add to order</strong>.
+        </p>
+      )}
       {waiting && (
         <div className="notice" role="status">
           The form's workflow waits for a second person to publish it under

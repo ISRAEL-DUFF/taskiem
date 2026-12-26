@@ -23,9 +23,9 @@ linters:
     misspell:
       locale: UK
       # US spellings in names others chose: licence checks' tools, CSS,
-      # Paystack's /transaction/initialize, Zoho's organization_id and Brevo's
-      # unauthorized code.
-      ignore-rules: [license, licenses, licensecheck, color, initialize, organization, organizations, unauthorized]
+      # Paystack's /transaction/initialize, Zoho's organization_id, Brevo's
+      # unauthorized code and iswallet's fulfillment_status.
+      ignore-rules: [license, licenses, licensecheck, color, initialize, organization, organizations, unauthorized, fulfillment]
     gosec:
       excludes:
         - G104 # covered by errcheck

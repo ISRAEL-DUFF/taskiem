@@ -18,6 +18,8 @@ export interface YouNotifications {
   requests: boolean;
   /** Messages in the person's groups (stage 5b). */
   groups?: boolean;
+  /** Money into the person's own Taskiem wallet (personal-money.md). */
+  money?: boolean;
 }
 
 /** The three kinds of push, in the order and words the page shows. */
@@ -28,7 +30,19 @@ export const NOTIFY_KINDS: { key: keyof YouNotifications; label: string; hint: s
   { key: "people", label: "Messages from people", hint: "Someone you chat with writes to you." },
   { key: "requests", label: "Message requests", hint: "Someone new writes to you for the first time, or invites you to a group." },
   { key: "groups", label: "Groups", hint: "Someone writes in one of your groups. A group you mute stays quiet, unless you are mentioned." },
+  { key: "money", label: "Money coming in", hint: "Money comes into your Taskiem wallet." },
 ];
+
+/**
+ * Whether a refusal asks for the person's PIN (403 step_up with the PIN
+ * among its ways): a change to a bank account the bank named, or a higher
+ * daily limit, on You.
+ */
+export function asksForPin(e: unknown): boolean {
+  if (!(e instanceof ApiError) || e.status !== 403 || e.body.code !== "step_up") return false;
+  const methods = e.body.methods;
+  return Array.isArray(methods) && methods.includes("pin");
+}
 
 /** What turning a kind off means, under the switches. */
 export const NOTIFY_OFF_WORDS = "A kind you turn off is not sent to your phone, by notification or by SMS. The message is still in the chat.";

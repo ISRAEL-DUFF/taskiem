@@ -26,6 +26,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -65,7 +66,7 @@ func (s *Server) RunWhatsApp(ctx context.Context) error {
 // bound number who have not had them, and how runs started from WhatsApp
 // ended.
 func (s *Server) WhatsAppTick(ctx context.Context) error {
-	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_wa_tenants() UNION SELECT tenant_id FROM taskiem_tg_tenants() UNION SELECT tenant_id FROM taskiem_slack_tenants()`)
+	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_wa_tenants() UNION SELECT tenant_id FROM taskiem_tg_tenants() UNION SELECT tenant_id FROM taskiem_slack_tenants() UNION SELECT tenant_id FROM taskiem_web_watch_tenants() UNION SELECT tenant_id FROM taskiem_customer_tool_tenants()`)
 	if err != nil {
 		return err
 	}
@@ -74,10 +75,25 @@ func (s *Server) WhatsAppTick(ctx context.Context) error {
 		return err
 	}
 	var errs []error
+	// Orders at places that accept by themselves first: their requests to
+	// accept are not sent to anyone (order_auto_accept.go).
+	if _, err := s.AutoAcceptTick(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("auto-accept: %w", err))
+	}
 	// Voice-note transcripts past their retention (whatsapp_voice.go),
 	// whether or not transcription is still on.
 	if err := s.purgeTranscripts(ctx); err != nil {
 		errs = append(errs, fmt.Errorf("transcripts: %w", err))
+	}
+	// Voice commands left unread, and recordings past their keeping time
+	// (voice_commands.go).
+	if err := s.voiceSweep(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("voice commands: %w", err))
+	}
+	// A rider's delivered said by voice waiting for a photo on an order no
+	// longer theirs (voice_riders.go).
+	if err := s.riderPhotoSweep(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("riders' photos: %w", err))
 	}
 	// The Taskiem conversation's history past its retention (chat_history.go).
 	if err := s.purgeChatHistory(ctx); err != nil {
@@ -105,8 +121,17 @@ func (s *Server) WhatsAppTick(ctx context.Context) error {
 		if err := s.waNotifyRuns(ctx, t); err != nil {
 			errs = append(errs, fmt.Errorf("tenant %s: runs: %w", t, err))
 		}
+		// Customers' answers on the business's own number (made tools T5).
+		if err := s.customerToolsNotify(ctx, t); err != nil {
+			errs = append(errs, fmt.Errorf("tenant %s: customers' answers: %w", t, err))
+		}
 		if err := s.waDrainOutbox(ctx, t); err != nil {
 			errs = append(errs, fmt.Errorf("tenant %s: outbox: %w", t, err))
+		}
+		// Requests decided, expired or cancelled since: closed on the chat
+		// apps (approval_closed.go).
+		if err := s.closeApprovalMessages(ctx, t, nil, ""); err != nil {
+			errs = append(errs, fmt.Errorf("tenant %s: closing approvals: %w", t, err))
 		}
 	}
 	return errors.Join(errs...)
@@ -122,6 +147,14 @@ type approvalTarget struct {
 	// the person's number or account there.
 	channel string
 	addr    string
+	// orderStep: a request to accept or to finish a shop order (its
+	// workflow's decide, done or done_paid step); held: not sent to its
+	// person one by one now (order_days.go, heldOrderRequestsTx), but told
+	// in a summary (order_held), or not at all (only what needs them).
+	orderStep bool
+	held      bool
+	quiet     bool
+	order     uuid.UUID
 }
 
 // waNotifyApprovals finds open approvals (requested in the last week) and
@@ -169,7 +202,8 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 			  SELECT o.run_id, o.step_id, o.level, o.role, o.forbid_self, o.distinct_ap, o.forbid_sole, g.to_user FROM open o JOIN delegations g ON o.role = ANY (g.roles)
 			     AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
 			     AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (o.role, 'owner')))
-			SELECT DISTINCT c.run_id, c.step_id, c.level, c.user_id, c.role FROM cand c
+			SELECT DISTINCT c.run_id, c.step_id, c.level, c.user_id, c.role,
+			       c.step_id IN ('decide', 'done', 'done_paid') AND r.workflow_id IN (SELECT t.workflow_id FROM triggers t WHERE t.type = 'storefront' AND t.storefront_action = 'order') FROM cand c
 			  JOIN runs r ON r.id = c.run_id JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version
 			 WHERE NOT EXISTS (SELECT 1 FROM whatsapp_notices n WHERE n.run_id = c.run_id AND n.step_id = c.step_id AND n.level = c.level AND n.user_id = c.user_id
 			                     AND n.channel = $1
@@ -187,9 +221,12 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 		}
 		targets, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (approvalTarget, error) {
 			var t approvalTarget
-			return t, r.Scan(&t.run, &t.step, &t.level, &t.user, &t.role)
+			return t, r.Scan(&t.run, &t.step, &t.level, &t.user, &t.role, &t.orderStep)
 		})
 		if err != nil || len(targets) == 0 {
+			return err
+		}
+		if err := heldOrderRequestsTx(ctx, tx, tenant, targets); err != nil {
 			return err
 		}
 		users := make([]uuid.UUID, 0, len(targets))
@@ -222,6 +259,7 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 	}
 	allowed := map[uuid.UUID]*Principal{}
 	var errs []error
+	var held []approvalTarget
 	for _, t := range targets {
 		p, seen := allowed[t.user]
 		if !seen {
@@ -244,7 +282,40 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 			}
 			continue
 		}
+		if t.held {
+			held = append(held, t)
+			continue
+		}
 		if err := s.waQueueApproval(ctx, tenant, t); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if len(held) > 0 {
+		// Not sent one by one: set aside for good on this channel, and kept
+		// for the person's next summary (once, whatever the channel), or
+		// told nowhere for one who hears only what needs them. One write
+		// for them all, so a burst's thousands do not crowd the sweep.
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			for _, t := range held {
+				if _, err := tx.Exec(ctx, `INSERT INTO whatsapp_notices (tenant_id, run_id, step_id, level, user_id, channel, error) VALUES ($1, $2, $3, $4, $5, $6, 'summarised')
+					ON CONFLICT (run_id, step_id, level, user_id, channel) DO NOTHING`, tenant, t.run, t.step, t.level, t.user, t.channel); err != nil {
+					return err
+				}
+				if t.order == uuid.Nil {
+					continue
+				}
+				var told *time.Time
+				if t.quiet {
+					now := time.Now()
+					told = &now
+				}
+				if _, err := tx.Exec(ctx, `INSERT INTO order_held (tenant_id, user_id, run_id, step_id, order_id, told_at) VALUES ($1, $2, $3, $4, $5, $6)
+					ON CONFLICT DO NOTHING`, tenant, t.user, t.run, t.step, t.order, told); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -295,6 +366,10 @@ func (s *Server) ApprovalBellTick(ctx context.Context) error {
 // waQueueApproval queues an approval request for an approver once: the
 // outbox sends it, and retries it if sending fails.
 func (s *Server) waQueueApproval(ctx context.Context, tenant uuid.UUID, t approvalTarget) error {
+	// An order to finish has its card in the Taskiem chat first.
+	if err := s.finishCard(ctx, tenant, t); err != nil {
+		s.Logger.Warn("chat: an order's card", "tenant", tenant, "run", t.run, "err", err)
+	}
 	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		// A row that only set this person aside (they may decide it now) is
 		// taken over; any other means another notifier has it.
@@ -310,8 +385,15 @@ func (s *Server) waQueueApproval(ctx context.Context, tenant uuid.UUID, t approv
 			if err := tx.QueryRow(ctx, `SELECT w.name FROM runs r JOIN workflows w ON w.id = r.workflow_id WHERE r.id = $1`, t.run).Scan(&name); err != nil {
 				return err
 			}
+			title, body, link, err := s.finishNotice(ctx, tx, tenant, t)
+			if err != nil {
+				return err
+			}
+			if title == "" {
+				title, body, link = "Approval waiting: "+name, "Open it to approve or decline.", "/approvals"
+			}
 			return notices.AddTx(ctx, tx, tenant, []uuid.UUID{t.user}, notices.Notice{Kind: notices.Setup, Level: notices.Warning,
-				Title: "Approval waiting: " + name, Body: "Open it to approve or decline.", Link: "/approvals",
+				Title: title, Body: body, Link: link,
 				Group: fmt.Sprintf("approval:%s:%s:%d", t.run, t.step, t.level)})
 		}
 		run, step, level := t.run, t.step, t.level
@@ -377,6 +459,8 @@ func (s *Server) waSendOutbox(ctx context.Context, tenant uuid.UUID, items []wha
 			sendErr = s.sendInvoiceItem(ctx, it)
 		case invoicing.OutboxBalance:
 			sendErr = s.sendBalanceItem(ctx, it)
+		case outboxReceipt:
+			sendErr = s.sendReceiptItem(ctx, it)
 		case dispatch.OutboxRider:
 			sendErr = s.sendRiderItem(ctx, it)
 		case matching.OutboxMatch:
@@ -387,6 +471,12 @@ func (s *Server) waSendOutbox(ctx context.Context, tenant uuid.UUID, items []wha
 			sendErr = s.sendSalesEveningItem(ctx, it)
 		case stock.OutboxSupplier:
 			sendErr = s.sendSupplierItem(ctx, it)
+		case outboxPayment, outboxPaymentBatch:
+			sendErr = s.sendPayResultItem(ctx, it)
+		case outboxPayroll:
+			sendErr = s.sendPayrollItem(ctx, it)
+		case outboxPayee:
+			sendErr = s.sendPayeeItem(ctx, it)
 		default:
 			sendErr = fmt.Errorf("%w: unknown kind %q", whatsapp.ErrNothingToSend, it.Kind)
 		}
@@ -472,6 +562,32 @@ func (s *Server) waSendRunOutcome(ctx context.Context, it whatsapp.OutboxItem) e
 	}
 	title := tr(l, outcome, "workflow", wf, "env", env)
 	body := tr(l, "wa.outcome.body")
+	// A tool's run answers with its answer (tools_answer.go): the person
+	// who started it is the one it goes to.
+	var buttons []whatsapp.Button
+	var list *whatsapp.List
+	if status == "completed" {
+		if a, err := s.answerOf(ctx, it.Tenant, *it.Run, func(string, string) bool { return true }, chatRows); err == nil && a.Type != "outcome" {
+			if words := toolAnswerWords(l, a); words != "" {
+				title, body = words, ""
+			}
+			// A card's buttons as the chat's reply buttons (tools_buttons.go).
+			buttons = chatButtons(a.Buttons)
+			// A list's rows with their buttons (tools_rows.go): on WhatsApp a
+			// list message, a row chosen offers its buttons; elsewhere a
+			// button for each row's action.
+			if rowsPressable(a) {
+				if ch.Name() == "whatsapp" {
+					title, list = answerListHead(l, a), answerList(l, *it.Run, a)
+					if title == "" {
+						title = wf // a list message has words over it
+					}
+				} else {
+					buttons = rowButtons(a)
+				}
+			}
+		}
+	}
 	// Why, in plain words: the step that failed (N5).
 	if status == "failed" {
 		if why := s.runFailureText(ctx, it.Tenant, *it.Run); why != "" {
@@ -480,6 +596,7 @@ func (s *Server) waSendRunOutcome(ctx context.Context, it whatsapp.OutboxItem) e
 	}
 	m := whatsapp.AlertMessage(name, kind, title, body, link, map[string]any{"workflow": wf, "environment": env})
 	m.Tenant = it.Tenant
+	m.Buttons, m.List = buttons, list
 	if ch.OwnTenant() != uuid.Nil {
 		m.Text = strings.TrimPrefix(m.Text, "["+name+"] ")
 	}
@@ -493,7 +610,7 @@ func (s *Server) waSendRunOutcome(ctx context.Context, it whatsapp.OutboxItem) e
 // resend sends it again when the approver asks ("approvals").
 func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approvalTarget, resend bool) error {
 	var msg whatsapp.Message
-	sent := false
+	sent, finish := false, false
 	// On WhatsApp, from the tenant's own number when it has one.
 	wa, err := s.chatChannelFor(ctx, t.channel, tenant.ID)
 	if err != nil {
@@ -523,6 +640,11 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 			return errApprovalClosed // decided meanwhile
 		}
 		if err != nil {
+			return err
+		}
+		// An order to finish: what it needs next, not Approve and Reject.
+		if m, ok, err := s.finishMessage(ctx, tx, tenant, t, l, wa.Prefix(tenant.Name)); err != nil || ok {
+			msg, sent, finish = m, ok, ok
 			return err
 		}
 		exp := time.Now().Add(waDecisionTTL)
@@ -567,7 +689,7 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 		if sole {
 			text += "\n\n" + tr(l, "wa.approval.sole")
 		}
-		text += "\n\n" + tr(l, "wa.approval.expires", "time", exp.UTC().Format("2 Jan 15:04"))
+		text += "\n\n" + tr(l, "wa.approval.expires", "time", exp.In(lagos()).Format("2 Jan 15:04"))
 		summary := strings.Join(lines, "; ")
 		if summary == "" {
 			summary = "No details."
@@ -591,7 +713,11 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 	if err != nil || !sent {
 		return err
 	}
-	_, sendErr := wa.Send(ctx, t.addr, msg)
+	id, sendErr := wa.Send(approvalSent(ctx, t.run, t.step), t.addr, msg)
+	if sendErr == nil && !finish {
+		// Closed there once decided anywhere (approval_closed.go).
+		s.keepApprovalMessage(ctx, tenant.ID, t, id)
+	}
 	if sendErr != nil {
 		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `UPDATE whatsapp_notices SET error = $5 WHERE run_id = $1 AND step_id = $2 AND level = $3 AND user_id = $4 AND channel = $6`,
@@ -658,6 +784,11 @@ func (s *Server) waResendApprovals(ctx context.Context, c *chat) error {
 		return c.say(ctx, s, c.t("wa.approvals.none"))
 	}
 	for _, t := range targets {
+		if c.said {
+			// Asked by voice: the approvals, with their buttons, go to the
+			// person's Taskiem chat, where they can be pressed.
+			t.addr = webAddr(c.p.UserID)
+		}
 		if err := s.waSendApproval(ctx, c.tenant, t, true); err != nil {
 			return err
 		}
@@ -667,6 +798,9 @@ func (s *Server) waResendApprovals(ctx context.Context, c *chat) error {
 		if err := s.sendSchoolApprovalItem(ctx, whatsapp.OutboxItem{Tenant: c.tenant.ID, Channel: c.ch.Name(), Kind: outboxSchoolApproval, User: c.p.UserID, Run: &req}); err != nil && !errors.Is(err, whatsapp.ErrNothingToSend) {
 			return err
 		}
+	}
+	if c.said {
+		return c.say(ctx, s, fmt.Sprintf("%d waiting for you: in your Taskiem chat, to approve or decline there.", len(targets)+len(school)))
 	}
 	return nil
 }
@@ -809,7 +943,21 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 // step-up.
 func (s *Server) waVote(ctx context.Context, c *chat, tenant tenantRef, p *Principal, cl whatsapp.Claims, stepUp, via string) error {
 	say := func(text string) error { return s.waSay(ctx, c.ch, c.addr, tenant.Name, text) }
+	// One limited to places decides their places' orders only (phase 7).
+	if err := s.runInMyPlaces(ctx, tenant.ID, p, cl.Run); err != nil {
+		if errors.Is(err, errNotYourPlace) {
+			return say(c.t("wa.approval.denied", "org", tenant.Name))
+		}
+		return err
+	}
 	ref := runtime.RunRef{ID: cl.Run, TenantID: tenant.ID}
+	if err := s.mayFinish(ctx, tenant.ID, cl.Run, cl.Step, cl.Decision); err != nil {
+		var no *storefront.NotOutError
+		if errors.As(err, &no) {
+			return say(notOutSay(c.lang.Tag, no))
+		}
+		return err
+	}
 	res, err := s.Store.VoteApproval(ctx, ref, cl.Step, runtime.Vote{UserID: p.UserID, Roles: s.orderVoteRoles(ctx, p, ref.ID, cl.Step), Decision: cl.Decision, Channel: c.ch.Name(), StepUp: stepUp,
 		Audit: func(tx pgx.Tx, res runtime.VoteResult) error {
 			return waAudit(ctx, tx, c.ch.Name(), p, "approval.decide", cl.Run.String()+"/"+cl.Step, voteDetail(map[string]any{"decision": cl.Decision, "result": res.Status,
@@ -842,6 +990,7 @@ func (s *Server) waVote(ctx context.Context, c *chat, tenant tenantRef, p *Princ
 	case err != nil:
 		return err
 	}
+	s.approvalDecided(ctx, tenant.ID, cl.Run, cl.Step)
 	step := cl.Step
 	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT taskiem_step_name(wv.definition, $2) FROM runs r
@@ -968,7 +1117,7 @@ func (s *Server) getHandoff(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		out["workflow"], out["environment"], out["status"], out["step_up"], out["subject"], out["levels"] = wf, env, status, stepUp, opened, levels
+		out["workflow"], out["environment"], out["status"], out["step_up"], out["subject"], out["levels"] = wf, env, status, stepUp, maskSubjectAccounts(opened), levels
 		return nil
 	})
 	if err != nil {
@@ -996,6 +1145,15 @@ func (s *Server) completeHandoff(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	cl := row.claims
+	// One limited to places decides their places' orders only (phase 7).
+	if err := s.runInMyPlaces(r.Context(), p.TenantID, p, cl.Run); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.mayFinish(r.Context(), p.TenantID, cl.Run, cl.Step, cl.Decision); err != nil {
+		s.finishRefused(w, r, err)
+		return
+	}
 	// Eligibility first: a refused vote does not use up the code or challenge.
 	if req.TOTP != "" || req.Passkey != nil {
 		if err := s.Store.CheckVote(r.Context(), runtime.RunRef{ID: cl.Run, TenantID: p.TenantID}, cl.Step,

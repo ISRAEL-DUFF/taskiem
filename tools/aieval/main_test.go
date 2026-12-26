@@ -130,7 +130,8 @@ func TestRules(t *testing.T) {
 	good, bad := mustLoad(t, goodPayout), mustLoad(t, badPayout)
 	for _, name := range ruleNames() {
 		switch name {
-		case "capability_when_unnamed", "no_payment_with_product", "reply_in_window", "opted_in_only", "invoice_copied_once", "books_by_capability":
+		case "capability_when_unnamed", "no_payment_with_product", "reply_in_window", "opted_in_only", "invoice_copied_once", "books_by_capability",
+			"tool_declared", "customer_tool_public", "reads_saved":
 			continue // their good definitions are below
 		}
 		if ok, why := rules[name](good, reg); !ok {
@@ -284,6 +285,7 @@ func TestBaselinesHold(t *testing.T) {
 		{"-suite", "../../evals/builder", "-compare", "../../evals/builder/baseline.json", "-tolerance", "0"},
 		{"-mode", "repair", "-suite", "../../evals/repair", "-compare", "../../evals/repair/baseline.json", "-tolerance", "0"},
 		{"-mode", "chat", "-suite", "../../evals/chat", "-compare", "../../evals/chat/baseline.json", "-tolerance", "0"},
+		{"-mode", "understanding", "-suite", "../../evals/understanding", "-compare", "../../evals/understanding/baseline.json", "-tolerance", "0"},
 	} {
 		var out strings.Builder
 		if err := run(args, &out); err != nil {
@@ -375,10 +377,10 @@ func TestReportsAndGate(t *testing.T) {
 	if err := json.Unmarshal(raw, &rep); err != nil {
 		t.Fatal(err)
 	}
-	if rep.Summary.Cases != 4 || rep.Summary.Attempts != 8 || rep.Provider != "fake" || rep.ByTag["dogfood"].Cases != 4 || len(rep.ByDiff) == 0 {
+	if rep.Summary.Cases != 3 || rep.Summary.Attempts != 6 || rep.Provider != "fake" || rep.ByTag["dogfood"].Cases != 3 || len(rep.ByDiff) == 0 {
 		t.Fatalf("report: %+v", rep.Summary)
 	}
-	if rep.Summary.NoiseFloor != math.Round(1e4/math.Sqrt(8))/1e4 {
+	if rep.Summary.NoiseFloor != math.Round(1e4/math.Sqrt(6))/1e4 {
 		t.Errorf("noise floor %v", rep.Summary.NoiseFloor)
 	}
 	mdText, _ := os.ReadFile(md) //nolint:gosec // test output
@@ -405,7 +407,7 @@ func TestJudge(t *testing.T) {
 	if err := json.Unmarshal(raw, &rep); err != nil {
 		t.Fatal(err)
 	}
-	if rep.JudgeModel != "fake-judge" || rep.Summary.JudgeScored != 4 || rep.Results[0].Judge == nil {
+	if rep.JudgeModel != "fake-judge" || rep.Summary.JudgeScored != 3 || rep.Results[0].Judge == nil {
 		t.Fatalf("judge: %+v", rep.Summary)
 	}
 	// Nothing to judge fails without a call.
@@ -509,7 +511,8 @@ func TestCIRunsTheSuitesForTheAILayer(t *testing.T) {
 	filter := regexp.MustCompile(string(m[1]))
 	for _, p := range []string{"engine/ai/builder/builder.go", "evals/builder/payouts.jsonl", "templates/library.go", "tools/aieval/main.go",
 		"api/ai.go", "api/repair.go", "engine/shadow/shadow.go", "engine/pii/mask.go", "engine/wd/model.go", "engine/wdcheck/check.go",
-		"engine/expansion/template.go", "connectors/paystack/manifest.yaml", "engine/datatables/query.go", "engine/lang/intents.go", "engine/lang/intents/yo.json"} {
+		"engine/expansion/template.go", "connectors/paystack/manifest.yaml", "engine/datatables/query.go", "engine/lang/intents.go", "engine/lang/intents/yo.json",
+		"engine/understanding/banks.go"} {
 		if !filter.MatchString(p) {
 			t.Errorf("a change to %s does not run the AI evaluation", p)
 		}

@@ -3,6 +3,8 @@
 // reads in a row and on its page.
 
 import { naira, type InvoiceLine } from "./invoices";
+import type { BillTransfer } from "./paybytransfer";
+import type { BillPayNow, BillPending } from "./billPayNow";
 
 export type BillStatus = "open" | "paying" | "part_paid" | "paid" | "disputed" | "void";
 
@@ -13,12 +15,15 @@ export interface Bill {
   supplier_name: string;
   /** The supplier's invoice number. */
   reference: string;
-  lines: InvoiceLine[];
+  /** A line raised from our order's line carries their item and our order
+   * (what a business buys §8): its label and treatment are that line's. */
+  lines: (InvoiceLine & { seller_item_id?: string; purchase_id?: string })[];
   amount_kobo: number;
   /** What the supplier's match has counted paid. */
   paid_kobo: number;
   due_kobo: number;
   due_on?: string;
+  due_time?: string;
   status: BillStatus;
   allow_part_payments: boolean;
   disputed: boolean;
@@ -34,6 +39,15 @@ export interface Bill {
   pay_bank_name?: string;
   /** The supplier's invoice page: a card or a transfer. */
   pay_link?: string;
+  /** How it can be paid now: transfer, taskiem, wallet_now or
+   * wallet_approval, checkout, in that order. */
+  ways_to_pay?: string[];
+  /** Its account number for paying by transfer (those who may pay bills only). */
+  transfer?: BillTransfer | null;
+  /** How Pay from wallet goes (GET /v1/bills/{id} only). */
+  pay_now?: BillPayNow | null;
+  /** A payment from Taskiem under way (GET /v1/bills/{id} only). */
+  pending?: BillPending | null;
   mirrored_at: string;
   created_at: string;
 }
@@ -43,7 +57,7 @@ export const billPath = (id: string) => `/v1/bills/${encodeURIComponent(id)}`;
 type Tone = "ok" | "warn" | "info" | "muted" | "danger";
 
 /** A bill's status in a word or two, with its tone. */
-export function billStatus(s: BillStatus): { label: string; tone: Tone } {
+export function billStatus(s: BillStatus | "sent"): { label: string; tone: Tone } {
   switch (s) {
     case "paid":
       return { label: "Paid", tone: "ok" };
@@ -55,15 +69,32 @@ export function billStatus(s: BillStatus): { label: string; tone: Tone } {
       return { label: "Queried", tone: "danger" };
     case "void":
       return { label: "Cancelled", tone: "muted" };
+    case "sent":
+      return { label: "Paid, not confirmed", tone: "info" };
     default:
       return { label: "To pay", tone: "warn" };
   }
 }
 
+/** A bill's state as the business sees it: its own, or "sent" when all
+ * that is left was paid from Taskiem and the supplier has not counted it
+ * yet (nothing is due, yet the supplier's invoice is still open). */
+export function billState(b: Pick<Bill, "status" | "due_kobo" | "uncounted_kobo">): BillStatus | "sent" {
+  if (b.status !== "paid" && b.status !== "void" && b.due_kobo <= 0 && (b.uncounted_kobo ?? 0) > 0) return "sent";
+  return b.status;
+}
+
 /** A bill's hero: the figure that matters, what it is, and the bar. */
-export function billHero(b: Pick<Bill, "status" | "amount_kobo" | "paid_kobo" | "due_kobo" | "supplier_name">): { label: string; kobo: number; sub: string; paid: number } {
+export function billHero(b: Pick<Bill, "status" | "amount_kobo" | "paid_kobo" | "due_kobo" | "supplier_name"> & { uncounted_kobo?: number }): {
+  label: string;
+  kobo: number;
+  sub: string;
+  paid: number;
+} {
   const paid = b.amount_kobo > 0 ? Math.min(1, Math.max(0, b.paid_kobo / b.amount_kobo)) : 0;
-  switch (b.status) {
+  switch (billState({ status: b.status, due_kobo: b.due_kobo, uncounted_kobo: b.uncounted_kobo ?? 0 })) {
+    case "sent":
+      return { label: "Paid", kobo: b.amount_kobo, sub: `Waiting for ${b.supplier_name} to confirm it`, paid: 1 };
     case "void":
       return { label: "Cancelled", kobo: b.amount_kobo, sub: `${b.supplier_name} cancelled this invoice`, paid };
     case "paid":
@@ -90,6 +121,52 @@ export interface BillPaySettings {
   connection: string;
   approver_role: string;
   waiting?: boolean;
+}
+
+/** An account bills can be paid from (GET /v1/bills/pay/settings). */
+export interface BillPayAccount {
+  connection: string;
+  name: string;
+  wallet: boolean;
+}
+
+/** Paying bills from the wallet, as Money › Bills shows it: on for
+ * everyone with a Taskiem wallet, set up by the first payment. */
+export interface BillPayOn {
+  on: boolean;
+  account: BillPayAccount | null;
+  approver_role: string;
+  roles: string[];
+  accounts: BillPayAccount[];
+  shape: number;
+  set_up: boolean;
+  waiting?: { approvers: string[]; since: string };
+}
+
+/** A role that approves paying bills, in words: "The owner", "Approver". */
+export function roleWords(role: string): string {
+  if (role === "owner") return "The owner";
+  const w = role.replace(/_/g, " ");
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+
+/** Who approves, as the setting's line says it. */
+export function approverLine(role: string): string {
+  return role === "owner" ? "The owner, or anyone allowed to pay, with their PIN" : `${roleWords(role)}, or the owner, with their PIN`;
+}
+
+/** The account bills are paid from, as the setting's line says it. */
+export function payFromLine(a: BillPayAccount | null): string {
+  if (!a) return "Choose an account";
+  return a.wallet ? "Taskiem wallet · Free to suppliers on Taskiem" : a.name;
+}
+
+/** "Tunde", "Tunde and Ada", "Tunde, Ada and Bola"; "a second person". */
+export function namesWords(names: string[]): string {
+  const n = names.filter((x) => x.trim() !== "");
+  if (n.length === 0) return "a second person";
+  if (n.length === 1) return n[0] ?? "";
+  return `${n.slice(0, -1).join(", ")} and ${n[n.length - 1] ?? ""}`;
 }
 
 /** What is owed to each linked supplier: the open bills' due, by

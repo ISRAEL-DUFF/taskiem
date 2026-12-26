@@ -1,0 +1,49 @@
+{
+  "capability": "list_billers",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "category": "tv"
+  },
+  "exchanges": [
+    {
+      "name": "billers_cable_tv",
+      "request": {
+        "method": "GET",
+        "path": "/v1/bills/billers",
+        "query": {
+          "category": "cable_tv"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "billers": [
+            {
+              "Code": "BIL121",
+              "Name": "DStv",
+              "Category": "cable_tv",
+              "RequiresValidation": true,
+              "CustomerRefLabel": "Smartcard number",
+              "fee_kobo": 10000
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "billers": [
+      {
+        "id": "BIL121",
+        "name": "DStv",
+        "category": "tv",
+        "customer_field": "smartcard_number",
+        "customer_ref_label": "Smartcard number",
+        "requires_validation": true,
+        "fee_kobo": 10000
+      }
+    ]
+  }
+}

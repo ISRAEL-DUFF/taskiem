@@ -15,12 +15,46 @@ import (
 )
 
 // The WhatsApp approval PIN (spec 11.2). A person with a bound number and
-// a passkey or authenticator may set a six-digit PIN in the web app. In
+// a passkey or authenticator may set a four-digit PIN in the web app
+// (docs/spec/transaction-pin.md; PUT /v1/me/pin also takes a code to the
+// phone). In
 // WhatsApp, a decision under a policy whose step-up is "whatsapp_pin" then
 // asks for it in a WhatsApp Flow bound to that decision
 // (whatsapp_flows.go). It is hashed with Argon2id like passwords, and five
 // wrong PINs in 15 minutes lock it for 15 minutes, like authenticator
 // codes. Policies asking for "totp" or "passkey" never take it.
+
+// pinTry is one PIN check. The check and its count are one: the PIN's row
+// is locked (taskiem_wa_pin_lock) while the hash is compared, so guesses
+// sent side by side wait for each other and none passes a lock another
+// set; a right PIN while locked is refused (LockedUntil set, not Right).
+type pinTry struct {
+	None        bool       // no PIN set
+	LockedUntil *time.Time // locked before this try: nothing checked
+	Right       bool
+	Failures    int  // after a wrong one
+	NowLocked   bool // this wrong one locked it
+}
+
+// tryPin checks user's PIN against pin and counts the try.
+func (s *Server) tryPin(ctx context.Context, user uuid.UUID, pin string) (pinTry, error) {
+	var t pinTry
+	err := pgx.BeginFunc(ctx, s.Store.Pool, func(tx pgx.Tx) error {
+		var hash string
+		err := tx.QueryRow(ctx, `SELECT pin_hash, locked_until FROM taskiem_wa_pin_lock($1)`, user).Scan(&hash, &t.LockedUntil)
+		if errors.Is(err, pgx.ErrNoRows) {
+			t.None = true
+			return nil
+		}
+		if err != nil || t.LockedUntil != nil {
+			return err
+		}
+		t.Right = validPin(pin) && checkPassword(hash, pin)
+		return tx.QueryRow(ctx, `SELECT failures, locked FROM taskiem_wa_pin_result($1, $2, $3, $4::interval)`, user, t.Right, waPinMaxFailures, waPinWindow.String()).
+			Scan(&t.Failures, &t.NowLocked)
+	})
+	return t, err
+}
 
 type waPinInfo struct {
 	Set         bool       `json:"set"`
@@ -39,10 +73,13 @@ func (s *Server) waPinInfo(ctx context.Context, user uuid.UUID) (waPinInfo, erro
 	return out, err
 }
 
-// validPin: six digits.
+// validPin: four digits.
 func validPin(pin string) bool {
 	return len(pin) == whatsapp.PinLength && strings.Trim(pin, "0123456789") == ""
 }
+
+// pinWeakWords says why a weak PIN is refused.
+const pinWeakWords = "choose a PIN that is not one digit repeated or a run like 1234"
 
 // weakPin: one digit repeated, or a run up or down.
 func weakPin(pin string) bool {
@@ -83,7 +120,7 @@ func (s *Server) setWhatsAppPin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if weakPin(req.Pin) {
-		s.fail(w, r, fmt.Errorf("%w: choose a PIN that is not one digit repeated or a run like 123456", errBadRequest))
+		s.fail(w, r, fmt.Errorf("%w: %s", errBadRequest, pinWeakWords))
 		return
 	}
 	var number *string
@@ -107,7 +144,8 @@ func (s *Server) setWhatsAppPin(w http.ResponseWriter, r *http.Request) {
 	if !s.proveFactor(w, r, req.factorProof, "whatsapp.pin") {
 		return
 	}
-	if _, err := s.Store.Pool.Exec(r.Context(), `SELECT taskiem_wa_pin_set($1, $2)`, p.UserID, hashPassword(req.Pin)); err != nil {
+	// It pays at once (pin_me.go).
+	if _, err := s.Store.Pool.Exec(r.Context(), `SELECT taskiem_pin_set_hold($1, $2, '0'::interval)`, p.UserID, hashPassword(req.Pin)); err != nil {
 		s.fail(w, r, err)
 		return
 	}

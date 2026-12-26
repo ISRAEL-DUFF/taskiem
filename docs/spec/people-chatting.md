@@ -16,7 +16,7 @@ Competing with WhatsApp for chats between people head-on is hard. In Nigeria nea
 
 - **Shopping together.** "Look at this dress" with the product, its price and sizes as a live card, not a screenshot. The friend taps it and is in the shop.
 - **Ordering together.** A family or an office orders lunch from one business in one group: each picks, one person pays, or each pays their share. Today that is a long WhatsApp thread and a spreadsheet.
-- **Splitting what was paid.** "I paid ₦18,000 for the cake; your share is ₦3,000": a share card each person can pay. (Who holds the money is §11's question; Taskiem never holds money today.)
+- **Splitting what was paid.** "I paid ₦18,000 for the cake; your share is ₦3,000": a share card each person can pay. (Who holds the money is §11's question. Taskiem holds no money between people; since money on You, phase 5 ([personal-money.md §10.1](personal-money.md#10-settled-with-the-founder-5-december-2026)), a share card can also be paid from the payer's own Taskiem wallet, to the friend's wallet or the bank account the bank named as theirs: decision 8 below.)
 - **One place for orders.** Sharing an order or a delivery's progress with whoever is waiting for it.
 - **The same app.** Their business chats, orders and Discover are already here; their own chats sit beside them.
 
@@ -191,6 +191,8 @@ Taskiem never holds money (business payments go through the business's own provi
 
 Proposed: A for splitting, C for ordering together. B is its own plan, later, if people ask for it.
 
+**Since money on You, phase 5** ([personal-money.md §10](personal-money.md#10-settled-with-the-founder-5-december-2026)): B came as each person's own Taskiem wallet. A share card can be paid from it ("Pay from my wallet"), wallet to wallet, or to the friend's checked bank account; A stays for everyone else.
+
 ## 12. Calls (stage 5c)
 
 Voice, then video, one-to-one, then group, over WebRTC through Taskiem's relays (TURN). WebRTC encrypts calls between the devices in any case; calls are not recorded or kept. Calls need their own infrastructure and cost, a push channel that wakes the phone (VoIP push on iPhone) and app-store review of calling. Planned last; its own short spec when stages 5a and 5b are in use.
@@ -247,7 +249,7 @@ All settled by the founder on 17 November 2026; decision [0069](../decisions/006
 | 5 | Showing numbers | Hidden from people chatted with unless the person chooses to show it |
 | 6 | The Chats list | One list with businesses and people, each marked |
 | 7 | Group size at first | 256 |
-| 8 | Money between people | Share cards (Taskiem moves no money), and paying the business for your share when ordering together |
+| 8 | Money between people | Share cards (Taskiem moves no money), and paying the business for your share when ordering together. **Changed by money on You, phase 5** ([personal-money.md §10.1](personal-money.md#10-settled-with-the-founder-5-december-2026), "As built: phase 5 (server)"): a share card can be paid **from the payer's own Taskiem wallet**, wallet to wallet to a friend with one, else to the friend's own "Your bank account" the bank named; the card is then marked paid. Share cards, Mark as paid and paying from a bank app stay for people without a wallet |
 | 9 | Lawful requests | The process in §8.5, agreed with a lawyer, with the privacy notice, before 5a |
 | 12 | Retention of people chats | Kept until the people delete them or their account |
 | 13 | What Taskiem does with people chats | No human reads them except for a report or a lawful request, each logged; never used to train models or for advertising; in the privacy notice |
@@ -257,6 +259,34 @@ All settled by the founder on 17 November 2026; decision [0069](../decisions/006
 | 17 | A deleted account's messages in groups | Kept, shown as "Deleted account" |
 
 Questions 2, 10 and 11 of the first draft fell away with B (push carries the words as the person's setting says; no backup step; the web works without a phone).
+
+## Files in people chats and groups: previews and documents
+
+Built 26 November 2026; the whole of it is in [chat previews and editing](chat-previews-and-editing.md) §1 and §6.1.
+
+- **Documents are accepted**: Word, Excel, PowerPoint, OpenDocument, CSV and text, up to 25 MB, read from their own bytes and refused with macros, a password or a zip bomb, as in every chat. Their name is cleaned and shows their real extension.
+- **A PDF's first page** is drawn by the server once the message is sent, and kept as the file is: a sealed file of each copy, `people_files` with `kind = 'preview'` (each person's copy sealed under their key), `group_files` with `kind = 'preview'` (the group's one copy). It is read through `GET …/files/{message}?preview=1`. A PDF sent before this is drawn the first time someone in the chat asks for its picture (in a group, any member who sees it).
+- **What is known about a file** (`pages`, `protected`, `preview`, `w`, `h`, `doc`) is in each copy's `attachment`, next to its kind, type and size, as those already are.
+- **Delete for everyone** removes the picture with the file.
+
+## Link previews in people chats and groups
+
+Built 26 November 2026; the whole of it is in [chat previews and editing](chat-previews-and-editing.md) §2 and §6.2.
+
+- **Links in the words can be tapped**, on the web and in the app. In the app, holding one offers Open, Copy link and Share.
+- **The first link gets a card** with the page's picture, title, words and site. The server makes it as it seals the words, and nowhere else. The card is sealed with the words (`p` in the sealed message). Its picture, cleaned and at most 800 pixels, is a sealed file of each copy (`people_files`, `group_files`, `kind = 'link_image'`). It is read through `GET /v1/me/people/{id}/previews/{message}` and `GET /v1/me/groups/{id}/previews/{message}`. Nothing about the link is kept unsealed.
+- **What was fetched is remembered per person**, never shared with another person or a business. It counts against the same ten pages a minute as business chats.
+- **While typing**, the card shows above the box (`POST /v1/link-preview`, chat `people:{id}` or `group:{id}`); ✕ sends without it.
+- **Delete for everyone** removes the card and its picture with the words.
+
+## Editing a message in people chats and groups
+
+Built 26 November 2026; the whole of it is in [chat previews and editing](chat-previews-and-editing.md) §3 and §6.3.
+
+- **Your own message, within 30 minutes**: its words, or a file's caption (`PATCH /v1/me/people/{id}/messages/{message}`, `PATCH /v1/me/groups/{id}/messages/{message}`, `{text, edits}`). Not a card, a place, a voice note, a forwarded message or a deleted one; in a group, only while you are in it.
+- **Every copy is sealed again**: both people's copies, each under its owner's key (the other's through the reach, unless they blocked you), or the group's one copy under the group's key. The search tokens are made again from the new words, and the link's card (and its sealed picture) when the first link changed.
+- **A group's @ mentions** can be changed with the words (`mentions`, members now in the group).
+- **Nothing earlier is kept**, as delete for everyone keeps nothing; no audit entry, no push. `edited_at` and `edits` on each copy; the live connection carries the change.
 
 ## As built: stage 5a, server (finding people)
 
@@ -455,7 +485,7 @@ ScreenStranger(ctx, from, to, text) (Verdict, error)           // Allow; Warn (d
   - a product of a business's published shop, or a business, through the **card door** (`taskiem_people_card_enter`: the person in scope, no other door open, an active business with a published shop or a Discover listing shown, that has not blocked them; audited `customer.card` in the business's chain);
   - one of the sharer's own orders (Orders on You's row: business, reference, state), or its delivery once a rider holds it (through the order door).
   - Opening a card reads it live as the person opening it: the product's current price and stock, the business's card, an order only when it is theirs (`yours`); otherwise only what was shared. 403 `blocked` when that business blocked them. Looks are limited per person, as looks at orders are.
-- **Share cards** (§11 A): `{type: split, amount_kobo, what, pay_to?}`, with the account as typed, else the person's saved payout account (sealed, never checked by Taskiem, which moves no money). Either side marks it paid; it is not forwarded.
+- **Share cards** (§11 A): `{type: split, amount_kobo, what, pay_to?}`, with the account as typed, else the person's saved payout account (sealed; the account typed on a card is never checked by Taskiem, and Taskiem never pays into it). Either side marks it paid; it is not forwarded. Since money on You, phase 5 (decision 8), the card can also be paid from the payer's own Taskiem wallet, never to the account on the card: to the friend's wallet, else to their own "Your bank account" the bank named as theirs, and the card is then marked paid by the payer ([personal-money.md](personal-money.md), "As built: phase 5 (server)" and "Phase 5 review fixes (server)").
 - **Account deletion** (§14): the person's copies, files, blocks, saved account and key go, with their requests. The other person's copy keeps the messages, shown as from "Deleted account" (`gone`), and takes no more (409).
 
 **Deviations from the plan.**

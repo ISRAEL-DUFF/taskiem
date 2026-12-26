@@ -8,7 +8,13 @@ import (
 )
 
 // CSP is the Content-Security-Policy sent with every response.
-const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+const CSP = "default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+// OCRCSP is CSP for the browser's photo reader (/ocr/ in the web app):
+// its worker compiles WebAssembly, which a worker may do only under its
+// own response's policy ('wasm-unsafe-eval'; still no eval). The app's
+// pages are not given it.
+const OCRCSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 // AppCSP is CSP that may also frame frames, origins like
 // https://forms.example.com: the public host's previews of a look (N13).
@@ -89,6 +95,22 @@ func SetPublic(h http.Header) {
 	h.Set("Content-Security-Policy", PublicCSP)
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=(), usb=()")
+}
+
+// SetPublicCamera lets a public page use the camera itself: only a form
+// step's one-time page that asks a code, scanned at the person's tap where
+// the browser has a barcode reader (device fields, build-plan-gaps H3).
+// The rest of the public policy is unchanged.
+func SetPublicCamera(h http.Header) {
+	h.Set("Permissions-Policy", "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()")
+}
+
+// SetPublicMicrophone lets a public page use the microphone itself: only
+// a school family's page, whose Ask by voice records a question at the
+// parent's tap (docs/spec/voice.md §36). The rest of the public policy is
+// unchanged.
+func SetPublicMicrophone(h http.Header) {
+	h.Set("Permissions-Policy", "camera=(), microphone=(self), geolocation=(self), payment=(), usb=()")
 }
 
 // PublicEmbedCSP is PublicCSP for a public /embed/ page: framed only by

@@ -20,14 +20,16 @@ import 'package:taskiem/chat/discover_settings.dart';
 import 'package:taskiem/chat/door.dart' show yourOrderStatus;
 import 'package:taskiem/chat/words.dart' show listTime;
 import 'package:taskiem/chat/your_orders.dart';
+import 'package:taskiem/kit/forms.dart' show TkSwitch;
 import 'package:taskiem/kit/kit.dart' show TkErrorBox;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
+import 'package:taskiem/chat/shop.dart' show ShopBag;
 
 import 'my_chats_test.dart' show Api, answer, at, chat, conversation, drain, openChat, phone, press, settle, typeIn;
 import 'support.dart' show loadFonts;
-import 'you_stage3_test.dart' show address, openYou, order, result, you;
+import 'you_stage3_test.dart' show address, openYou, order, result, typeArea, you;
 
 Finder field(String label) => find.ancestor(of: find.text(label), matching: find.byType(TkKitField));
 
@@ -142,16 +144,26 @@ void main() {
       phone(t);
       final api = discoverApi((_) => {'results': <Object>[], 'more': false});
       await openDiscover(t, api);
-      expect(find.text('No business is listed here yet. Only businesses that chose to be found are listed.'), findsOneWidget);
-      await press(t, find.text('Food and drinks'));
-      await typeIn(t, find.bySemanticsLabel('Search by name or what you want'), 'jollof');
-      await typeIn(t, find.bySemanticsLabel('Area (Yaba, Lekki…)'), 'Yaba');
-      await settle(t);
-      await settle(t);
+      expect(find.text('No businesses in Discover yet'), findsOneWidget);
       expect(
-        find.text('No business found for “jollof” Food and drinks in Yaba. Try other words, or another area. Only businesses that chose to be found are listed.'),
+        find.text('No business is listed in Discover yet. Businesses show here once they choose to be found, in Explore or in Discover.'),
         findsOneWidget,
       );
+      await press(t, find.bySemanticsLabel('Filters: all categories'));
+      await press(t, find.text('Food and drinks').last);
+      await press(t, find.text('Show businesses'));
+      await typeIn(t, find.bySemanticsLabel('Search by name or what you want'), 'jollof');
+      await typeArea(t, 'Yaba');
+      expect(
+        find.text('No business found for “jollof” in Food and drinks in Yaba. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.'),
+        findsOneWidget,
+      );
+      expect(find.text('No businesses found'), findsOneWidget);
+      // Clear: the words, the area and the filters, all at once.
+      await press(t, find.bySemanticsLabel('Clear the search and filters'));
+      await settle(t);
+      expect(api.body(api.sent('POST', '/v1/discover/search').last), <String, dynamic>{});
+      expect(find.text('No businesses in Discover yet'), findsOneWidget);
       await drain(t);
     });
 
@@ -202,8 +214,9 @@ void main() {
       expect(find.text('This business is not in Discover any more.'), findsOneWidget);
       await press(t, find.text('Back to Discover').last);
       await press(t, find.text('Bola Stores'));
-      expect(find.text('Closed now'), findsOneWidget);
-      expect(find.text('Closed now. Opens tomorrow at 09:00'), findsOneWidget);
+      // The state in one line under the name (no week to open: no hours row).
+      expect(find.text('Closed · Opens tomorrow 09:00', findRichText: true), findsOneWidget);
+      expect(find.text('Opening hours'), findsNothing);
       expect(find.text('Bola Stores is not taking chats in Taskiem right now. You can still visit their page.'), findsOneWidget);
       await press(t, find.text('Visit their page'));
       expect(opened, [Uri.parse('https://bola.taskiem.page')]);
@@ -216,7 +229,13 @@ void main() {
       expect(kmWords(2.44), '2.4 km away');
       expect(kmWords(15.4), '15 km away');
       expect(openNowWords(false), 'Closed now');
-      expect(nothingFound(q: 'cake', area: '', categoryName: null), 'No business found for “cake”. Try other words, or another area. Only businesses that chose to be found are listed.');
+      expect(nothingFound(q: 'cake'), 'No business found for “cake”. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.');
+      expect(nothingFound(categoryNames: ['Food and drinks', 'Fashion']), startsWith('No business found in Food and drinks or Fashion.'));
+      expect(categoriesWords(['A']), 'A');
+      expect(categoriesWords(['A', 'B', 'C']), 'A, B or C');
+      expect(categoriesWords(['A', 'B', 'C', 'D', 'E']), 'A, B or 3 more');
+      expect(nothingTitle(), 'No businesses in Discover yet');
+      expect(nothingTitle(area: 'Yaba'), 'No businesses found');
     });
   });
 
@@ -366,6 +385,8 @@ void main() {
   });
 
   group('the check step', () {
+    // The bag lasts while the app runs: each test from an empty one.
+    setUp(() => ShopBag.of('c1').clear());
     Api shop({List<Map<String, dynamic>>? saved, Future<Object?>? late}) {
       final api = conversation(c: chat(offers: 'no', ask: false));
       api.routes['GET /v1/me/chats/c1/shop'] = (_) => {
@@ -391,8 +412,17 @@ void main() {
     Future<void> toCheck(WidgetTester t) async {
       await press(t, find.bySemanticsLabel('Chat tools'));
       await press(t, find.text('Their shop'));
-      await press(t, find.bySemanticsLabel('One more Jollof rice'));
-      await press(t, find.text('Review order'));
+      // The shop's screens (shop.dart): into the bag, then its checkout.
+      await press(t, find.bySemanticsLabel('Add Jollof rice to the bag'));
+      await press(t, find.bySemanticsLabel('View bag: 1 item · ₦2,500'));
+      await press(t, find.bySemanticsLabel('Check out, ₦2,500'));
+    }
+
+    // The area from its picker, with its fee.
+    Future<void> pickArea(WidgetTester t) async {
+      await press(t, find.text('Choose an area'));
+      expect(find.text('₦500'), findsOneWidget);
+      await press(t, find.text('Yaba'));
     }
 
     testWidgets('a typed address saved: named Home, its zone as its area, kept to 200', (t) async {
@@ -400,10 +430,12 @@ void main() {
       final api = shop();
       await openChat(t, api);
       await toCheck(t);
-      await press(t, find.text('Yaba · ₦500'));
-      await press(t, find.text('Save this address'));
+      await pickArea(t);
+      await press(t, find.text('Add your delivery address'));
+      await press(t, find.byType(TkSwitch));
       expect(find.text('Name it'), findsOneWidget);
       await typeIn(t, field('Address'), '7 Allen Avenue, Ikeja');
+      await press(t, find.text('Use this address'));
       await press(t, find.textContaining('Place order'));
       expect(api.body(api.sent('POST', '/v1/me/addresses').single), {'label': 'Home', 'line': '7 Allen Avenue, Ikeja', 'area': 'Yaba'});
       await drain(t);
@@ -414,11 +446,16 @@ void main() {
       final api = shop();
       await openChat(t, api);
       await toCheck(t);
-      await press(t, find.text('Yaba · ₦500'));
+      await pickArea(t);
+      await press(t, find.text('Add your delivery address'));
       await typeIn(t, field('Address'), 'x' * 250);
-      await press(t, find.text('Save this address'));
-      await press(t, find.textContaining('Place order'));
-      expect(find.text('To save it, keep the address to 200 letters.'), findsOneWidget);
+      await press(t, find.byType(TkSwitch));
+      // The box says it is over, and Use this address waits until it is
+      // not (a sheet's Save waits while any long box is over: voice.md §31).
+      expect(find.text('50 over: shorten it to save, as you would a typed one.'), findsOneWidget);
+      await t.tap(find.text('Use this address'), warnIfMissed: false);
+      await t.pump();
+      expect(find.text('50 over: shorten it to save, as you would a typed one.'), findsOneWidget, reason: 'the sheet stays');
       expect(api.sent('POST', '/v1/me/chats/c1/orders'), isEmpty);
       await drain(t);
     });
@@ -428,7 +465,9 @@ void main() {
       final api = shop(saved: [for (var i = 0; i < 20; i++) address('a$i', 'Place $i', def: i == 0)]);
       await openChat(t, api);
       await toCheck(t);
+      await press(t, find.text('Change'));
       await press(t, find.text('Another address'));
+      expect(find.text('Address'), findsOneWidget);
       expect(find.text('Save this address'), findsNothing);
       await drain(t);
     });
@@ -439,8 +478,10 @@ void main() {
       final api = shop(late: late.future);
       await openChat(t, api);
       await toCheck(t);
-      await press(t, find.text('Yaba · ₦500'));
+      await pickArea(t);
+      await press(t, find.text('Add your delivery address'));
       await typeIn(t, field('Address'), '7 Allen Avenue, Ikeja');
+      await press(t, find.text('Use this address'));
       late.complete({'addresses': [address('a1', 'Home', def: true)]});
       await settle(t);
       await press(t, find.textContaining('Place order'));
@@ -513,25 +554,23 @@ void main() {
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: DiscoverSettingsPage(auth: api.auth(permissions: ['storefront.manage'], personal: false))));
       await settle(t);
       expect(find.text('Listed'), findsOneWidget);
+      // The area on its own sheet: refused, said there and kept as typed.
+      await press(t, find.text('Area'));
       await typeIn(t, field('Where customers find you'), 'Surulere');
-      await press(t, find.text('Category'));
-      await press(t, find.text('From my profile'));
-      expect(api.body(api.sent('PUT', '/v1/settings/discover').last), {'category': ''});
-      expect(find.text('Surulere'), findsOneWidget, reason: 'typed and not saved: kept');
-      expect(find.text('From my profile: Food and drinks'), findsOneWidget);
-
       refuse = true;
       await press(t, find.text('Save'));
-      expect(find.text('That area is too long.'), findsOneWidget, reason: 'said under the area');
+      expect(find.text('That area is too long.'), findsOneWidget, reason: 'said in its sheet');
       expect(find.text('Surulere'), findsOneWidget);
-      await press(t, find.text('Category'));
-      await press(t, find.text('Beauty and personal care'));
-      expect(find.text('That area is too long.'), findsNWidgets(2), reason: 'the category\'s refusal as a toast');
       refuse = false;
-      await t.pump(const Duration(seconds: 10));
       await press(t, find.text('Save'));
       expect(api.body(api.sent('PUT', '/v1/settings/discover').last), {'area': 'Surulere'});
       expect(find.descendant(of: find.byType(TkErrorBox), matching: find.text('That area is too long.')), findsNothing);
+      expect(find.text('Surulere'), findsOneWidget, reason: 'the row says it');
+      // The category from its sheet.
+      await press(t, find.text('Category'));
+      await press(t, find.text('From my profile'));
+      expect(api.body(api.sent('PUT', '/v1/settings/discover').last), {'category': ''});
+      expect(find.text('From my profile: Food and drinks'), findsOneWidget);
       await drain(t);
     });
 

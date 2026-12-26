@@ -110,7 +110,9 @@ Future<void> signInWithPasskey(Auth auth) async {
 /// A passkey's confirmation of [operation] on [target] (POST
 /// /v1/me/step-up/options): an approval's decision, a change to a way in.
 Future<Map<String, dynamic>> passkeyProof(Auth auth, String operation, String target) async {
-  final options = await auth.transport.send('POST', '/v1/me/step-up/options', body: {'operation': operation, 'target': target});
+  // On You (auth.you) the person's money asks its own wallet's step-up
+  // (lib/app/you_money.dart), with no target for a step-up of the person's.
+  final options = await auth.transport.send('POST', '/v1/me/step-up/options', body: {'operation': operation, if (target.isNotEmpty || !auth.isYou) 'target': target});
   return passkeys.get(_publicKey(options));
 }
 

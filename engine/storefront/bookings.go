@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -200,7 +201,11 @@ var ErrSlotTaken = errors.New("storefront: that time is not free")
 
 // OwnerCancel cancels a booking for the owner (from chat): the slot is
 // freed at once; the run is ended and the customer told by ProcessChanges.
-func (o *Orders) OwnerCancel(ctx context.Context, tenant uuid.UUID, reference, actor string) (Order, error) {
+func (o *Orders) OwnerCancel(ctx context.Context, tenant uuid.UUID, reference, actor, reason string) (Order, error) {
+	reason = strings.Join(strings.Fields(reason), " ")
+	if utf8.RuneCountInString(reason) > 200 {
+		return Order{}, fmt.Errorf("%w: the reason is up to 200 characters", ErrInvalid)
+	}
 	var ord Order
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var err error
@@ -219,7 +224,11 @@ func (o *Orders) OwnerCancel(ctx context.Context, tenant uuid.UUID, reference, a
 			return err
 		}
 		ord.Status = next
-		return o.queueChange(ctx, tx, tenant, ord, "cancel", actor, nil)
+		var detail map[string]any
+		if reason != "" {
+			detail = map[string]any{"reason": reason}
+		}
+		return o.queueChange(ctx, tx, tenant, ord, "cancel", actor, detail)
 	})
 	return ord, err
 }
@@ -244,6 +253,12 @@ func (o *Orders) OwnerMove(ctx context.Context, tenant uuid.UUID, reference stri
 		if !ok || !bookable {
 			// The service went from the table: keep the booking's length.
 			svc = Service{ID: ord.ServiceID, Duration: ord.EndsAt.Sub(*ord.StartsAt), Capacity: 1}
+			// A visit of several services, or a service gone: the time kept
+			// clear after it is the hold's, as it was booked.
+			var until time.Time
+			if err := tx.QueryRow(ctx, `SELECT until_at FROM storefront_claims WHERE reference = $1 ORDER BY until_at DESC LIMIT 1`, reference).Scan(&until); err == nil && until.After(*ord.EndsAt) {
+				svc.Buffer = until.Sub(*ord.EndsAt)
+			}
 		}
 		end, until := start.Add(svc.Duration), start.Add(svc.Duration+svc.Buffer)
 		if _, err := tx.Exec(ctx, `SELECT taskiem_storefront_lock($1)`, ord.storefront); err != nil {
@@ -365,8 +380,12 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 		return nil
 	case "cancel":
 		text := ""
+		word, when := changeWords(ord)
 		if c.by == "owner" {
-			text = "Your booking " + ord.Reference + " (" + ord.ServiceName + ", " + When(*ord.StartsAt) + ") has been cancelled by the business."
+			text = "Your " + word + " " + ord.Reference + " (" + ord.ServiceName + ", " + when + ") has been cancelled by the business."
+			if why, _ := c.detail["reason"].(string); why != "" {
+				text += " Reason: " + strings.TrimRight(why, ".!") + "."
+			}
 			if ord.Status == "refund_due" {
 				text += " Your payment will be refunded."
 			}
@@ -375,11 +394,11 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 			return err
 		}
 		if c.by == "customer" {
-			body := ord.ServiceName + ", " + When(*ord.StartsAt) + "."
+			body := ord.ServiceName + ", " + when + "."
 			if ord.Status == "refund_due" {
 				body += " It was paid: reply *refund " + ord.Reference + "* in chat, or refund it from the order in the web app."
 			}
-			return o.tellOwner(ctx, c.tenant, c.id, "Booking "+ord.Reference+" cancelled by the customer", body)
+			return o.tellOwner(ctx, c.tenant, c.id, upperFirst(word)+" "+ord.Reference+" cancelled by the customer", body)
 		}
 		return nil
 	case "move":
@@ -390,16 +409,43 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 			return err
 		}
 		if c.by == "customer" {
+			word, when := changeWords(ord)
 			from, _ := c.detail["from"].(string)
-			body := ord.ServiceName + ": now " + When(*ord.StartsAt)
+			body := ord.ServiceName + ": now " + when
 			if t, err := time.Parse(time.RFC3339Nano, from); err == nil {
-				body += ", was " + When(t)
+				was := ord
+				end := t.Add(ord.EndsAt.Sub(*ord.StartsAt))
+				was.StartsAt, was.EndsAt = &t, &end
+				_, w := changeWords(was)
+				body += ", was " + w
 			}
-			return o.tellOwner(ctx, c.tenant, c.id, "Booking "+ord.Reference+" moved by the customer", body+".")
+			return o.tellOwner(ctx, c.tenant, c.id, upperFirst(word)+" "+ord.Reference+" moved by the customer", body+".")
 		}
 		return nil
 	}
 	return nil
+}
+
+// changeWords are what a changed order is called and when it is: a
+// booking's time, a hire's days, a space's time (shopping plan P6d).
+func changeWords(ord Order) (word, when string) {
+	if ord.StartsAt == nil {
+		return "booking", ""
+	}
+	switch {
+	case ord.Kind == "hire" && ord.EndsAt != nil:
+		return "hire", Day(*ord.StartsAt) + " to " + Day(ord.EndsAt.Add(-time.Minute))
+	case ord.Kind == "space" && ord.EndsAt != nil && Day(*ord.StartsAt) != Day(ord.EndsAt.Add(-time.Minute)):
+		return "booking", Day(*ord.StartsAt) + " to " + Day(ord.EndsAt.Add(-time.Minute))
+	}
+	return "booking", When(*ord.StartsAt)
+}
+
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // acceptPrices puts the confirmed prices on an order and makes it wait for
@@ -410,7 +456,9 @@ func (o *Orders) acceptPrices(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	}
 	pc := ord.PriceChange
 	basket := ord.Basket
-	if ord.Kind == "order" || ord.Kind == "app" || ord.Kind == "quote" {
+	// A booking of several services has a line each, taken at the new
+	// prices too (shopping plan F17).
+	if ord.Kind == "order" || ord.Kind == "app" || ord.Kind == "quote" || (ord.Kind == "booking" && len(pc.Basket) > 0) {
 		basket = pc.Basket
 	}
 	raw, _ := json.Marshal(basket)
@@ -429,8 +477,24 @@ func (o *Orders) acceptPrices(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		e := o.now().Add(PaymentTTL)
 		expires = &e
 	}
+	// An order paid at the door that still owes its commitment waits for
+	// it at the new prices; one the new total no longer covers has none.
+	if c := ord.CommitmentKobo; c != nil && ord.Payment == "on_delivery" {
+		if *c >= pc.TotalKobo {
+			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET commitment_kobo = NULL WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID); err != nil {
+				return err
+			}
+		} else if ord.PaidKobo < *c {
+			status = "awaiting_payment"
+			e := o.now().Add(PaymentTTL)
+			expires = &e
+		}
+	}
+	// What the order's code takes off at the new prices; a code that takes
+	// nothing off is no longer the order's.
 	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET basket = $3, total_kobo = $4, deposit_kobo = $5, price_change = NULL, status = $6, expires_at = $7,
-		updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, raw, pc.TotalKobo, deposit, status, expires); err != nil {
+		discount_kobo = $8::bigint, discount_code = CASE WHEN $8::bigint > 0 THEN discount_code END,
+		updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, raw, pc.TotalKobo, deposit, status, expires, pc.DiscountKobo); err != nil {
 		return err
 	}
 	if ord.Kind == "booking" {
@@ -552,3 +616,74 @@ func (o *Orders) sweepTenant(ctx context.Context, tenant uuid.UUID) error {
 	}
 	return errors.Join(errs...)
 }
+
+// RecentCustomers are the customers who ordered or booked in the last days
+// (saved objects S3: "send @price-list to the customers who ordered last
+// week"): each once, the newest first, with their name, phone and email
+// and how many orders were theirs, up to MaxRecentCustomers (truncated
+// says more were left out). An order is one that went ahead (not
+// declined, cancelled, expired, or waiting on a price or a payment) of a
+// kind a customer orders or books (not an enquiry, a callback, a quote, a
+// chat or a linked business's); a customer the business blocked, one
+// erased, and orders forgotten under the retention rules are left out.
+func (o *Orders) RecentCustomers(ctx context.Context, tenant uuid.UUID, days int) ([]map[string]any, bool, error) {
+	days = max(1, min(days, 31))
+	var out []map[string]any
+	truncated := false
+	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		const which = ` FROM storefront_orders o WHERE o.tenant_id = $1
+			AND o.created_at >= now() - make_interval(days => $2)
+			AND o.kind IN ('order', 'booking', 'hire', 'space', 'tickets', 'class', 'app')
+			AND o.status NOT IN ('declined', 'cancelled', 'expired', 'proposed', 'price_changed', 'awaiting_payment')
+			AND o.subject_id NOT LIKE 'retention:%'
+			AND NOT EXISTS (SELECT 1 FROM customer_conversations c WHERE c.tenant_id = o.tenant_id AND c.subject_id = o.subject_id AND c.blocked_at IS NOT NULL)`
+		counts := map[string]int{}
+		rows, err := tx.Query(ctx, `SELECT o.subject_id, count(*)::int`+which+` GROUP BY o.subject_id`, tenant, days)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var sub string
+			var n int
+			if err := rows.Scan(&sub, &n); err != nil {
+				rows.Close()
+				return err
+			}
+			counts[sub] = n
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		truncated = len(counts) > MaxRecentCustomers
+		// Each customer's newest order, the newest customers first.
+		rows, err = tx.Query(ctx, `SELECT `+orderCols+` FROM (SELECT DISTINCT ON (o.subject_id) o.*`+which+`
+			ORDER BY o.subject_id, o.created_at DESC) storefront_orders ORDER BY storefront_orders.created_at DESC LIMIT $3`, tenant, days, MaxRecentCustomers)
+		if err != nil {
+			return err
+		}
+		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) { return scanOrder(r) })
+		if err != nil {
+			return err
+		}
+		for i := range list {
+			x := &list[i]
+			if err := o.open(ctx, tx, tenant, x); err != nil {
+				return err
+			}
+			if x.Customer.Phone == "" && x.Customer.Email == "" {
+				continue
+			}
+			out = append(out, map[string]any{"name": x.Customer.Name, "phone": x.Customer.Phone, "email": x.Customer.Email,
+				"orders": counts[x.subject], "last_reference": x.Reference, "last_order_at": x.CreatedAt.UTC().Format(time.RFC3339)})
+		}
+		return nil
+	})
+	if out == nil {
+		out = []map[string]any{}
+	}
+	return out, truncated, err
+}
+
+// MaxRecentCustomers is the most customers RecentCustomers lists.
+const MaxRecentCustomers = 500

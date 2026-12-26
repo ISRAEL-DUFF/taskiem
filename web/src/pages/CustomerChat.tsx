@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SalesMenuLink, useMaySeeSales, useSalesNote } from "./Sales";
 import { Link } from "react-router-dom";
 import { ApiError, del, get, getBlob, post, put, upload } from "../api";
 import { savedFileURL } from "../lib/saved";
@@ -20,6 +21,7 @@ import {
   mergeCustomer,
   owesWords,
   phoneWords,
+  stampInline,
   type CustomerChat,
   type CustomerMessage,
 } from "../lib/customerchat";
@@ -29,19 +31,26 @@ import { useAutoGrow } from "../lib/useAutoGrow";
 import { useThread } from "../lib/useThread";
 import { ErrorBox, fmtTime, useAction, useLoad } from "../ui";
 import { AppAttachmentView, AppCardView } from "./AppCards";
-import { BubbleShell, CopyItem, PopItem, Ticks } from "./BubbleShell";
+import { BubbleShell, CopyItem, EditedMark, EditItem, PopItem, Ticks } from "./BubbleShell";
+import { canEdit, editTarget, lastEditable, saveEdit } from "../lib/edits";
+import type { EditTarget } from "./ChatComposer";
+import { PayChip, PayFromMessages, PayListBar, PhotoAccountItems } from "./PayChip";
 import { ChatAvatar } from "./ChatAvatar";
 import { BUSINESS_FILES } from "./ChatComposer";
+import { chatFileOK } from "../lib/chatfiles";
 import { ChatHead } from "./ChatHead";
 import { useConfirm } from "./ConfirmSheet";
 import { CardSheet } from "./CustomerCards";
 import { ChatRow } from "./ChatRow";
 import { ChatStream } from "./ChatStream";
 import { CustomerOrders } from "./CustomerOrders";
+import { OrderInWords, PromiseInWords, ThreadLine, VoiceNoteView } from "./CustomerVoice";
+import { deleteVoiceWords, isNotice, staffVoiceURL, voiceQuote } from "../lib/customervoice";
 import { MentionList, useMentions } from "./Mentions";
 import { useSavedPicks } from "./SavedPicks";
 import { sendSaved } from "./SavedCard";
 import { SaveAsItem, useSaveAs } from "./SaveAs";
+import { ComposerLinkCard, LinkCard, LinkedWords, useComposerPreview } from "./ChatLinks";
 import type { Suggestion } from "../lib/mentions";
 
 // Customers' conversations in the Chat page (docs/spec/chat-five-more-flows.md,
@@ -296,6 +305,9 @@ export function CustomerPane({
   // again as they are, it keeps its client_id, so it is not sent twice.
   const kept = useRef<KeptSend | undefined>(undefined);
   const act = useAction();
+  // The ⋯ menu's Sales and its note ("14 · ₦486,500").
+  const salesOn = useMaySeeSales("customer");
+  const salesNote = useSalesNote({ kind: "customer", id }, false, salesOn);
   const loadingOlder = useRef(false);
   const loadOlderRef = useRef<() => void>(() => undefined);
   const olderCb = useCallback(() => loadOlderRef.current(), []);
@@ -364,6 +376,16 @@ export function CustomerPane({
   // thread's), as the list reads it.
   const draftKey = c ? `customer:${c.id}` : undefined;
   const [text, setText] = useState("");
+  // A reply of ours being edited (chat-previews-and-editing.md §3.2).
+  const [editing, setEditing] = useState<EditTarget>();
+  const startEdit = (t: EditTarget) => {
+    setEditing(t);
+    setText(t.text);
+  };
+  const stopEdit = () => {
+    setEditing(undefined);
+    setText("");
+  };
   useEffect(() => {
     if (draftKey) setText(getDraft(draftKey));
   }, [draftKey]);
@@ -372,6 +394,23 @@ export function CustomerPane({
   }, [draftKey, text]);
   const box = useRef<HTMLTextAreaElement>(null);
   useAutoGrow(box, text);
+  // An order said by voice put in the order form (Change it): read it
+  // again, and show it.
+  const [orderForm, setOrderForm] = useState(0);
+  const voiceDrafts = (messages ?? []).flatMap((m) => (m.suggested_order?.draft_id ? [m.suggested_order.draft_id] : []));
+  const showOrderForm = () => {
+    setOrderForm((n) => n + 1);
+    requestAnimationFrame(() => document.querySelector("[data-testid=customer-orders]")?.scrollIntoView({ block: "nearest" }));
+  };
+  // A kept recording deleted, for a customer who asks (the words stay).
+  const deleteRecording = (msg: string) =>
+    void (async () => {
+      if (!(await sure.confirm({ ...deleteVoiceWords, body: "The words stay in the conversation. Nobody can play the recording again." }))) return;
+      await act.run(async () => {
+        await del(staffVoiceURL(id, msg));
+        await pull(false);
+      }, "Recording deleted");
+    })();
 
   // The customer's lines (taskiem-for-everyone §11): WhatsApp, the app, or
   // both. A reply goes on the line chosen, by default where they last wrote.
@@ -399,6 +438,8 @@ export function CustomerPane({
   const canSend = !!cur && !lineClosed(cur) && !erased;
   const [cards, setCards] = useState(false);
   const [asOffer, setAsOffer] = useState(false);
+  // A link typed for the app: its card above the box (WhatsApp draws its own).
+  const linkPreview = useComposerPreview(text, app && !asOffer ? `customer:${id}` : undefined);
   const mayOfferNow = !!c && canSend && appOpen && (app || both) && mayOffer({ ...c, line: "app" });
   // An offer goes in the app: the 24 hours' limit is of the line used.
   const sendLine: Line = asOffer && mayOfferNow ? "app" : replyLine;
@@ -409,6 +450,18 @@ export function CustomerPane({
   const inApp = both ? " in the app" : "";
   const filePick = useRef<HTMLInputElement>(null);
   const sure = useConfirm();
+  // The customer's own "Your orders" link (docs/spec/invoices-and-money-log.md
+  // §6.9): on or off, never the link; left out of the menu when there is none.
+  const [ordersLink, setOrdersLink] = useState<{ available: boolean; on: boolean } | null>(null);
+  useEffect(() => {
+    let live = true;
+    get<{ available: boolean; on: boolean }>(`/v1/customer-chats/${id}/orders-link`)
+      .then((l) => live && setOrdersLink(l))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [id]);
   const lastTyped = useRef(0);
   // Saved texts by @name (saved objects S1): "@bank-details" puts the
   // business's words in the box, to change before sending.
@@ -470,6 +523,22 @@ export function CustomerPane({
   // Each send is its own (its own client_id): a card or a file chosen while
   // another message is on its way goes too, never dropped.
   const send = (extra?: { card?: CardAsk; cardWords?: string; file?: File; fileWords?: string }) => {
+    if (editing && !extra) {
+      const t = editing;
+      const w = text.trim();
+      if (!w && !t.caption) return;
+      setEditing(undefined);
+      setText("");
+      if (w !== t.text.trim())
+        void saveEdit({
+          url: `/v1/customer-chats/${id}/messages/${t.id}`,
+          t,
+          text: w,
+          set: setMessages,
+          keepWords: (x) => setText((cur) => (cur.trim() ? cur : x)),
+        });
+      return;
+    }
     const words = extra?.card ? (extra.cardWords ?? "") : extra?.fileWords !== undefined ? extra.fileWords : text.trim();
     const plain = !extra?.card && !extra?.file;
     // Cards and files go in the app whatever line is chosen.
@@ -524,6 +593,7 @@ export function CustomerPane({
                   text: words,
                   client_id: client,
                   ...(offer ? { offer: true } : c ? replyLineBody(c, line) : {}),
+                  ...(line === "app" && !offer ? { preview: linkPreview.choice(words) } : {}),
                 },
           );
         if (offer) setAsOffer(false);
@@ -552,6 +622,7 @@ export function CustomerPane({
 
   const owes = owesWords(c?.owes_kobo, c?.open_invoices, naira);
   return (
+    <PayFromMessages chat={{ kind: "customer", id, name: c ? customerTitle(c) : undefined }}>
     <section
       className="chat-pane"
       aria-label={`Conversation with ${c ? customerTitle(c) : "a customer"}`}
@@ -577,6 +648,7 @@ export function CustomerPane({
           c
             ? (close) => (
                 <>
+                  {salesOn && <SalesMenuLink w={{ kind: "customer", id }} note={salesNote} onGo={close} />}
                   <button
                     type="button"
                     role="menuitem"
@@ -619,6 +691,33 @@ export function CustomerPane({
                   >
                     {c.muted ? "Unmute notifications" : "Mute notifications"}
                   </button>
+                  {ordersLink?.available && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="customer-orders-link"
+                      onClick={async () => {
+                        close();
+                        const on = !ordersLink.on;
+                        if (!on) {
+                          const yes = await sure.confirm({
+                            title: `Turn off ${customerTitle(c)}’s orders link?`,
+                            body: "Their page of orders, invoices and receipts stops opening. Turning it on again makes a new link.",
+                            ok: "Turn off",
+                          });
+                          if (!yes) return;
+                        }
+                        void act.run(
+                          async () => {
+                            setOrdersLink(await put<{ available: boolean; on: boolean }>(`/v1/customer-chats/${id}/orders-link`, { on }));
+                          },
+                          on ? "Orders link on: a new link" : "Orders link off",
+                        );
+                      }}
+                    >
+                      Orders link: {ordersLink.on ? "On" : "Off"}
+                    </button>
+                  )}
                   {appLine && (
                     <button
                       type="button"
@@ -682,24 +781,34 @@ export function CustomerPane({
             </>
           )
         }
-        render={(m, { first }) => (
+        render={(m, { first }) => isNotice(m) ? (
+          <ThreadLine testid="voice-notice">{m.body}</ThreadLine>
+        ) : (
           <BubbleShell
             id={m.id}
             mine={m.mine}
             first={first}
             testid="customer-message"
             className={m.card ? "card-bubble" : m.kind === "media" && !m.attachment ? "media-note" : ""}
-            what={(m.card?.title ?? m.body).split("\n")[0]?.slice(0, 60) ?? "message"}
+            what={(m.voice?.words.trim() ? voiceQuote(m.voice.words) : (m.card?.title ?? m.body)).split("\n")[0]?.slice(0, 60) ?? "message"}
             menu={(() => {
               // Copy and Save as… (saved objects S1): the words, or a photo or
               // document as a file thing.
-              const words = !m.card && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) && m.kind !== "media" ? m.body : "";
+              const words = m.voice ? m.voice.words.trim() : !m.card && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) && m.kind !== "media" ? m.body : "";
               const file = m.attachment && m.attachment.kind !== "voice" && !m.local ? m.attachment : undefined;
-              if (m.local || (!words && !file)) return undefined;
+              const kept = !m.mine && !m.local && m.voice?.playable;
+              if (m.local || (!words && !file && !kept)) return undefined;
               return (close: () => void) => ({
                 actions: (
                   <>
                     {words && <CopyItem text={words} />}
+                    {kept && (
+                      // For a customer who asks: the words stay.
+                      <PopItem icon="trash" onClick={() => (close(), deleteRecording(m.id))}>
+                        Delete the recording
+                      </PopItem>
+                    )}
+                    {canSend && canEdit(m) && <EditItem onClick={() => (close(), startEdit(editTarget(m)))} />}
                     {words && <SaveAsItem text={words} onSave={saveAs.fromWords} close={close} label={file ? "Save the words as…" : "Save as…"} />}
                     {file && (
                       <PopItem
@@ -710,12 +819,20 @@ export function CustomerPane({
                         {words ? "Save the file as…" : "Save as…"}
                       </PopItem>
                     )}
+                    {file?.kind === "photo" && (
+                      <PhotoAccountItems
+                        url={`/v1/customer-chats/${encodeURIComponent(id)}/files/${encodeURIComponent(m.id)}`}
+                        message={m.id}
+                        close={close}
+                        saveAccount={saveAs.fromPhoto}
+                      />
+                    )}
                   </>
                 ),
               });
             })()}
             after={
-              <span className={m.card || m.attachment ? "stamp" : "stamp inline"}>
+              <span className={stampInline(m) ? "stamp inline" : "stamp"}>
                 {m.mine && m.sent_as === "template" && (
                   <span
                     className="channel-mark"
@@ -724,6 +841,7 @@ export function CustomerPane({
                     as a message to answer ·
                   </span>
                 )}
+                <EditedMark at={m.edited_at} />
                 <time dateTime={m.created_at} title={fmtTime(m.created_at)}>
                   {clock(m.created_at)}
                 </time>
@@ -758,22 +876,37 @@ export function CustomerPane({
                 }
               />
             )}
-            {m.attachment && (
+            {m.voice && !m.local && <VoiceNoteView v={m.voice} id={m.id} src={staffVoiceURL(id, m.id)} side="business" who={c ? customerTitle(c) : "the customer"} />}
+            {m.attachment && !m.voice && (
               <AppAttachmentView
                 a={m.attachment}
                 src={m.local ? undefined : `/v1/customer-chats/${encodeURIComponent(id)}/files/${encodeURIComponent(m.id)}`}
                 who={c ? customerTitle(c) : "the customer"}
                 mine={m.mine}
+                at={m.created_at}
               />
             )}
-            {!m.card && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) && (
+            {m.preview && !m.local && <LinkCard p={m.preview} src={`/v1/customer-chats/${encodeURIComponent(id)}/previews/${encodeURIComponent(m.id)}`} />}
+            {!m.card && !m.voice && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) && (
               <span className="text">
-                {m.kind === "media" && !m.attachment ? <em>{m.body}</em> : m.body}
-                {/* Room for the time and ticks in the corner of the last line (in a
-                    thread with both lines; the others keep their look, which the
-                    app copies). */}
-                {markLines && !m.card && !m.attachment && <span className={`stamp-gap${m.mine ? " mine" : ""}`} aria-hidden="true" />}
+                {m.kind === "media" && !m.attachment ? <em>{m.body}</em> : <LinkedWords text={m.body} />}
+                {/* Room for the time and ticks in the corner of the last line,
+                    whenever they sit on it: else a one-line reply's time
+                    covers its last word. */}
+                {stampInline(m) && <span className={`stamp-gap tight${m.mine ? " mine" : ""}${m.edited_at ? " edited" : ""}`} aria-hidden="true" />}
               </span>
+            )}
+            {!m.mine && !m.local && !m.voice && m.answered && (
+              <span className="cv-sub answered" data-testid="customer-answered">
+                Answered at once: {m.answered}
+              </span>
+            )}
+            {!m.mine && !m.local && !m.card && !m.voice && m.kind === "text" && <PayChip text={m.body} message={m.id} />}
+            {!m.mine && !m.local && m.suggested_order && (
+              <OrderInWords o={m.suggested_order} chat={id} msg={m.id} canSend={canSend} onMade={() => void pull(false).catch(setPollError)} onForm={showOrderForm} />
+            )}
+            {!m.mine && !m.local && m.suggested_plan && (
+              <PromiseInWords p={m.suggested_plan} chat={id} msg={m.id} canSend={canSend} onRecorded={() => void pull(false).catch(setPollError)} onReply={() => box.current?.focus()} />
             )}
             {m.mine && m.delivery === "failed" && (
               <span className="customer-failed" role="status">
@@ -783,7 +916,7 @@ export function CustomerPane({
           </BubbleShell>
         )}
       />
-      {c && <CustomerOrders chatId={c.id} canSend={canSend} />}
+      {c && <CustomerOrders chatId={c.id} name={customerTitle(c)} canSend={canSend} reloadKey={orderForm} voiceDrafts={voiceDrafts} />}
       {states.length > 0 && (
         <ul className="customer-line-states" aria-label="This customer's lines" data-testid="customer-line-states">
           {states.map((st) => (
@@ -831,6 +964,21 @@ export function CustomerPane({
           <span>Send as an offer{inApp} (they said yes to offers; two a week at most)</span>
         </label>
       )}
+      <PayListBar />
+      {canSend && <ComposerLinkCard s={linkPreview} />}
+      {canSend && editing && (
+        <div className="composer-reply composer-editing" data-testid="customer-editing">
+          <Icon name="pencil" />
+          <span className="quote">
+            <strong>Editing message</strong>
+            <span className="was">{editing.text}</span>
+          </span>
+          <button type="button" className="icon-button small" onClick={stopEdit} title="Cancel the edit">
+            <Icon name="close" />
+            <span className="sr-only">Cancel the edit</span>
+          </button>
+        </div>
+      )}
       {canSend && (
         <form
           className="composer"
@@ -861,8 +1009,8 @@ export function CustomerPane({
                   const f = e.target.files?.[0];
                   e.target.value = "";
                   if (!f) return;
-                  if (f.size > BUSINESS_FILES.max || !BUSINESS_FILES.types.test(f.type)) {
-                    setSendError(new Error(f.size > BUSINESS_FILES.max ? `${f.name} is larger than ${BUSINESS_FILES.maxWords}.` : BUSINESS_FILES.typesMessage));
+                  if (f.size > BUSINESS_FILES.max || !chatFileOK(f)) {
+                    setSendError(new Error(f.size > BUSINESS_FILES.max ? `This file is larger than ${BUSINESS_FILES.maxWords}.` : BUSINESS_FILES.typesMessage));
                     return;
                   }
                   send({ file: f });
@@ -890,6 +1038,19 @@ export function CustomerPane({
               }}
               onKeyDown={(e) => {
                 if (mentions.onKeyDown(e)) return;
+                if (e.key === "Escape" && editing) {
+                  e.preventDefault();
+                  stopEdit();
+                  return;
+                }
+                if (e.key === "ArrowUp" && !editing && text === "") {
+                  const last = lastEditable(messages);
+                  if (last) {
+                    e.preventDefault();
+                    startEdit(last);
+                    return;
+                  }
+                }
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
                   send();
@@ -905,10 +1066,10 @@ export function CustomerPane({
           <button
             type="submit"
             className="primary icon-button send-button"
-            disabled={!text.trim() || tooLong}
+            disabled={editing ? !text.trim() && !editing.caption : !text.trim() || tooLong}
           >
-            <Icon name="arrow-up" />
-            <span className="sr-only">Send</span>
+            <Icon name={editing ? "check" : "arrow-up"} />
+            <span className="sr-only">{editing ? "Save the edit" : "Send"}</span>
           </button>
         </form>
       )}
@@ -922,6 +1083,7 @@ export function CustomerPane({
         />
       )}
     </section>
+    </PayFromMessages>
   );
 }
 

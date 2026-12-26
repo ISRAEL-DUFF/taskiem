@@ -40,6 +40,11 @@ import (
 //	conversation  a conversation's settings changed (muted, archived, pinned): {"link", …}
 //	typing        the conversations whose other side is typing now: {"typing": [links]}
 //	taskiem       the person's own conversation with Taskiem, on every channel: {"messages": […]}
+//	payroll_run   a payroll changed (decided, worked out again, paid), to those who
+//	              may see payroll: {"run_id"}, no figures; an open card reads it again
+//	payroll_bank_change  a held salary account change was decided (approved or
+//	              rejected, anywhere), to those who may see account changes:
+//	              {"change_id"}, no account; an open list reads it again
 //
 // then a ready event on connecting and a ping event at least every ten
 // seconds, so a page can tell a quiet stream from one that has stalled.
@@ -146,6 +151,16 @@ func (s *Server) chatStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sinceTaskiem := since
+	// Page order cards whose order moved on (chat_page_order.go), for those
+	// who work the orders.
+	sincePage := since
+	mayOrders := p.Can(PermOrders) && p.UserID != uuid.Nil
+	seenPage := map[seenPageKey]time.Time{}
+	sincePayroll := since
+	mayPayroll := p.Can(PermPayrollSee)
+	mayChanges := p.Can(PermPayrollChanges)
+	sinceBank := since
+	seenBank := map[string]time.Time{}
 	rc := http.NewResponseController(w)
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
@@ -177,6 +192,7 @@ func (s *Server) chatStream(w http.ResponseWriter, r *http.Request) {
 	seen := map[seenKey]struct{}{}
 	seenConv := map[seenKey]struct{}{}
 	seenTaskiem := map[seenKey]struct{}{}
+	seenPayroll := map[string]time.Time{}
 	var activeLinks []uuid.UUID
 	var linksAt, typingAt time.Time
 	var typing []uuid.UUID
@@ -324,6 +340,86 @@ func (s *Server) chatStream(w http.ResponseWriter, r *http.Request) {
 					sends = append(sends, func() error { return sent("taskiem", write("id: %d\nevent: taskiem\ndata: %s\n\n", id, b)) })
 				}
 			}
+			// A page order card whose order moved on: the card again, as
+			// the history now gives it, so the chat redraws it in place.
+			if mayOrders {
+				got, err := pageOrdersChangedSince(ctx, tx, p, sincePage)
+				if err != nil {
+					return err
+				}
+				var ids []uuid.UUID
+				var newest time.Time
+				for _, x := range got {
+					k := seenPageKey{x.message, x.at.UnixMicro()}
+					if _, done := seenPage[k]; done {
+						continue
+					}
+					seenPage[k] = x.at
+					ids = append(ids, x.message)
+					newest = x.at
+				}
+				if len(ids) > 0 {
+					msgs, err := s.taskiemMessagesByID(ctx, tx, p, ids)
+					if err != nil {
+						return err
+					}
+					if len(msgs) > 0 {
+						id, b := newest.UnixMicro(), mustJSON(map[string]any{"messages": msgs})
+						sends = append(sends, func() error { return sent("taskiem", write("id: %d\nevent: taskiem\ndata: %s\n\n", id, b)) })
+					}
+				}
+				if n := len(got); n > 0 {
+					if edge := got[n-1].at.Add(-chatStreamLookBack); edge.After(sincePage) {
+						sincePage = edge
+					}
+				}
+			}
+			// A payroll that changed: its open cards read it again
+			// (payroll_cards_live.go).
+			if mayPayroll {
+				runs, err := payrollChangedSince(ctx, tx, p.TenantID, sincePayroll, chatStreamBatch)
+				if err != nil {
+					return err
+				}
+				for _, x := range runs {
+					k := x.Run + "\x00" + strconv.FormatInt(x.At.UnixMicro(), 10)
+					if _, done := seenPayroll[k]; done {
+						continue
+					}
+					seenPayroll[k] = x.At
+					id, b := x.At.UnixMicro(), mustJSON(x)
+					sends = append(sends, func() error { return sent("payroll_run", write("id: %d\nevent: payroll_run\ndata: %s\n\n", id, b)) })
+				}
+				if n := len(runs); n > 0 {
+					if edge := runs[n-1].At.Add(-chatStreamLookBack); edge.After(sincePayroll) {
+						sincePayroll = edge
+					}
+				}
+			}
+			// An account change decided: open lists read them again
+			// (payroll_bank_cards_live.go).
+			if mayChanges {
+				got, err := bankChangesDecidedSince(ctx, tx, p.TenantID, sinceBank, chatStreamBatch)
+				if err != nil {
+					return err
+				}
+				for _, x := range got {
+					k := x.Change + "\x00" + strconv.FormatInt(x.At.UnixMicro(), 10)
+					if _, done := seenBank[k]; done {
+						continue
+					}
+					seenBank[k] = x.At
+					id, b := x.At.UnixMicro(), mustJSON(x)
+					sends = append(sends, func() error {
+						return sent("payroll_bank_change", write("id: %d\nevent: payroll_bank_change\ndata: %s\n\n", id, b))
+					})
+				}
+				if n := len(got); n > 0 {
+					if edge := got[n-1].At.Add(-chatStreamLookBack); edge.After(sinceBank) {
+						sinceBank = edge
+					}
+				}
+			}
 			return nil
 		})
 		telemetry.ChatStreamPolls.Inc()
@@ -356,6 +452,21 @@ func (s *Server) chatStream(w http.ResponseWriter, r *http.Request) {
 				delete(seenTaskiem, k)
 			}
 		}
+		for k, at := range seenPage {
+			if at.Before(sincePage) {
+				delete(seenPage, k)
+			}
+		}
+		for k, at := range seenPayroll {
+			if at.Before(sincePayroll) {
+				delete(seenPayroll, k)
+			}
+		}
+		for k, at := range seenBank {
+			if at.Before(sinceBank) {
+				delete(seenBank, k)
+			}
+		}
 		if time.Since(lastWrite) >= ping {
 			if sent("ping", write("event: ping\ndata: {}\n\n")) != nil {
 				return
@@ -378,4 +489,10 @@ func (s *Server) chatStream(w http.ResponseWriter, r *http.Request) {
 func mustJSON(v any) []byte {
 	b, _ := json.Marshal(v)
 	return b
+}
+
+// seenPageKey is a page order card's change the stream has sent.
+type seenPageKey struct {
+	message uuid.UUID
+	at      int64
 }

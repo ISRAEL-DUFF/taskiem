@@ -413,11 +413,13 @@ func (x *expander) wait(st map[string]any) ([]any, error) {
 	var r Rail
 	var cm connector.CapabilityMap
 	var ok bool
+	settle := capability.SettleOf("pay_bank")
 	if pay, err := x.paymentFor(id, payout); err == nil {
 		if r, err = x.rail(pay.ID); err != nil {
 			return nil, err
 		}
 		cm, ok = r.Manifest.Capabilities[pay.Uses]
+		settle = capability.SettleOf(pay.Uses)
 	} else if _, named := st["connection"]; named || !expr.IsExpr(fmt.Sprint(payout)) || !readsStep(payout) {
 		// A payout from elsewhere (a list of earlier payouts): the step's
 		// own connection, and how that rail settles a bank payout.
@@ -441,20 +443,38 @@ func (x *expander) wait(st map[string]any) ([]any, error) {
 	timeout, _ := st["timeout"].(string)
 	waitID, deadline, lookup := id+"__wait", id+"__deadline", id+"__lookup"
 
-	events := []string{"payout.settled", "payout.failed", "payout.reversed"}
+	// The branches are named as a payout's events are (settled, failed,
+	// reversed), whichever events settle it (a bill's are its own).
+	events := settle.Events()
 	if uses == "await_reversal" {
-		events = []string{"payout.reversed"}
+		events = []string{settle.Reversed}
 	}
+	branchOf := map[string]string{settle.Settled: "settled", settle.Failed: "failed", settle.Reversed: "reversed"}
 	var branches []any
+	bill := settle.Lookup == "get_bill_payment"
 	for _, ev := range events {
 		if e, ok := r.Manifest.Events[ev]; !ok || e.Trigger != cm.SettlesBy.Trigger {
 			continue
 		}
-		name := strings.TrimPrefix(ev, "payout.")
-		branches = append(branches, map[string]any{"name": name, "steps": []any{map[string]any{
+		name := branchOf[ev]
+		steps := []any{map[string]any{
 			"id": id + "__" + name, "type": "signal", "name": capability.EventTitle(ev) + " (" + r.Name + ")",
 			"config": map[string]any{"event": capability.SignalName(r.Ref, ev), "correlation": corr, "timeout": timeout},
-		}}})
+		}}
+		if bill && name == "settled" && uses == "await_settlement" {
+			// A bill's completed event may not carry what the customer
+			// gets (iswallet's carries no token): the payment is looked
+			// up for it then, at once (docs/spec/bills-airtime.md §5).
+			fetch, err := x.lookup(id+"__fetch", id+"__settled", id, r, corr, settle.Lookup)
+			if err != nil {
+				return nil, err
+			}
+			fetch["name"] = "Look the payment up for its token (" + r.Name + ")"
+			fetch["when"] = "=steps." + id + "__settled.output.?fields.?token.orValue('') == ''"
+			fetch["retry"] = map[string]any{"max": int64(5), "backoff": "exponential", "initial": "5s"}
+			steps = append(steps, fetch)
+		}
+		branches = append(branches, map[string]any{"name": name, "steps": steps})
 	}
 	// A rail that sends no reversal event (Flutterwave) is watched by
 	// looking the payout up when the watch ends.
@@ -464,7 +484,7 @@ func (x *expander) wait(st map[string]any) ([]any, error) {
 	}
 	deadlineSteps := []any{map[string]any{"id": deadline, "type": "wait", "name": "Deadline", "config": map[string]any{"duration": timeout}}}
 	if uses == "await_settlement" || byLookup {
-		look, err := x.lookup(lookup, deadline, id, r, corr)
+		look, err := x.lookup(lookup, deadline, id, r, corr, settle.Lookup)
 		if err != nil {
 			return nil, err
 		}
@@ -491,7 +511,7 @@ func (x *expander) wait(st map[string]any) ([]any, error) {
 		name = capability.WaitTitle(uses)
 	}
 	result := map[string]any{"id": id, "type": "transform", "name": name, "needs": []any{waitID},
-		"config": map[string]any{"output": outcome(uses, "steps."+waitID+".output", id, lookup)}}
+		"config": map[string]any{"output": outcome(uses, "steps."+waitID+".output", id, lookup, bill)}}
 	if v, ok := st["on_error"]; ok {
 		race["on_error"] = v
 	}
@@ -595,8 +615,8 @@ func (x *expander) collectFor(payment any) *wd.Step {
 
 // lookup is the get_payout step asked at the deadline. A lookup that fails
 // leaves the payout unconfirmed rather than failing the wait.
-func (x *expander) lookup(id, after, payStep string, r Rail, corr string) (map[string]any, error) {
-	cm, ok := r.Manifest.Capabilities["get_payout"]
+func (x *expander) lookup(id, after, payStep string, r Rail, corr, uses string) (map[string]any, error) {
+	cm, ok := r.Manifest.Capabilities[uses]
 	if !ok || len(cm.Plan()) != 1 {
 		return nil, &Refusal{Step: payStep, Message: fmt.Sprintf("%s cannot look a payout up", r.Name)}
 	}
@@ -605,7 +625,7 @@ func (x *expander) lookup(id, after, payStep string, r Rail, corr string) (map[s
 	return map[string]any{
 		"id": id, "type": "connector", "connector": r.Ref, "action": ps.Action, "connection": r.Connection,
 		"name": "Look the payout up (" + r.Name + ")", "needs": []any{after}, "input": in,
-		"capability": map[string]any{"uses": "get_payout", "input": dropAbsent(ps.Input, in), "output": cm.Output},
+		"capability": map[string]any{"uses": uses, "input": dropAbsent(ps.Input, in), "output": cm.Output},
 		"retry":      map[string]any{"max": int64(5), "backoff": "exponential", "initial": "1m"},
 		"on_error": map[string]any{"steps": []any{map[string]any{"id": id + "_failed", "type": "transform",
 			"config": map[string]any{"output": map[string]any{"status": "pending", "reason": "lookup_failed"}}}}},
@@ -613,8 +633,10 @@ func (x *expander) lookup(id, after, payStep string, r Rail, corr string) (map[s
 }
 
 // outcome is the wait's output: how the race ended. Only the winning
-// branch is in the race's output, so every read is optional.
-func outcome(uses, race, id, lookup string) string {
+// branch is in the race's output, so every read is optional. A bill's
+// outcome also carries its token, units and fee (from its completed event,
+// the payment looked up after it, or the deadline's lookup).
+func outcome(uses, race, id, lookup string, bill bool) string {
 	won := func(branch string) string { return race + ".?" + branch }
 	field := func(branch, f string) string {
 		return race + ".?" + branch + ".?" + id + "__" + branch + ".?fields.?" + f
@@ -625,10 +647,19 @@ func outcome(uses, race, id, lookup string) string {
 			"?'reason': " + field("reversed", "reason") + ".or(" + look("reason") + ")}"
 	}
 	lstatus := look("status") + ".orValue('pending')"
+	extra := ""
+	if bill {
+		// After the completed event, the payment looked up for what the
+		// event left out (its token).
+		fetched := func(f string) string { return race + ".?settled.?" + id + "__fetch.?" + f }
+		for _, f := range []string{"token", "units", "fee_kobo"} {
+			extra += ", ?'" + f + "': " + field("settled", f) + ".or(" + fetched(f) + ").or(" + look(f) + ")"
+		}
+	}
 	return "={'status': " + won("settled") + ".hasValue() ? 'settled' : (" + won("failed") + ".hasValue() || " + won("reversed") + ".hasValue()) ? 'failed' : " +
 		lstatus + " == 'settled' ? 'settled' : " + lstatus + " in ['failed', 'reversed'] ? 'failed' : 'unconfirmed', " +
 		"?'settled_at': " + field("settled", "settled_at") + ".or(" + look("settled_at") + "), " +
-		"?'reason': " + field("failed", "reason") + ".or(" + won("reversed") + ".hasValue() ? optional.of('reversed') : " + look("reason") + ")}"
+		"?'reason': " + field("failed", "reason") + ".or(" + won("reversed") + ".hasValue() ? optional.of('reversed') : " + look("reason") + ")" + extra + "}"
 }
 
 // paymentFor is the payment step a wait follows: the capability step its

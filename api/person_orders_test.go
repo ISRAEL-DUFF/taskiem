@@ -121,7 +121,7 @@ func TestOrdersOnYou(t *testing.T) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	if fmt.Sprint(keys) != "[business business_id chat_id due_kobo kind made_at pay reference state summary total_kobo]" {
+	if fmt.Sprint(keys) != "[business business_id chat_id due_kobo kind made_at pay pay_from_wallet reference state summary total_kobo]" {
 		t.Fatalf("a row's fields: %v", keys)
 	}
 	a := list[2].(map[string]any)

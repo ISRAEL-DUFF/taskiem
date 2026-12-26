@@ -249,7 +249,7 @@ class FoundRow extends StatelessWidget {
           letter: g.group.name,
           avatar: PersonFace(name: g.group.name, transport: transport, photo: g.group.photo, size: 48),
           marks: showChat ? const [(label: 'Group', off: false)] : const [],
-          time: listTime(m.createdAt, now),
+          time: chatTime(m.createdAt, now),
           preview: Text(showChat ? '$who: $words' : words, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, color: t.muted)),
           onTap: onTap,
         ),
@@ -268,7 +268,7 @@ class FoundRow extends StatelessWidget {
         title: showChat ? p.chat.name : who,
         letter: p.chat.name,
         avatar: PersonFace(name: p.chat.name, transport: transport, photo: p.chat.person?.photo, size: 48),
-        time: listTime(m.createdAt, now),
+        time: chatTime(m.createdAt, now),
         preview: Text(showChat ? '$who: $words' : words, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, color: t.muted)),
         onTap: onTap,
       ),
@@ -281,8 +281,12 @@ class FoundRow extends StatelessWidget {
 /// chat it is in jumps to it); else it is opened with [openAt] (a group's
 /// with [openGroupAt]).
 class PeopleSearchScreen extends StatefulWidget {
-  const PeopleSearchScreen({super.key, required this.auth, this.openAt, this.openGroupAt, this.onPick, this.chat, this.group, this.chatName, this.now = DateTime.now, this.wait = const Duration(milliseconds: 400)});
+  const PeopleSearchScreen({super.key, required this.auth, this.openAt, this.openGroupAt, this.onPick, this.chat, this.group, this.chatName, this.now = DateTime.now, this.wait = const Duration(milliseconds: 400), this.query = ''});
   final Auth auth;
+
+  /// Words already typed (You's Chats' search, which found no chat): searched
+  /// as the page opens.
+  final String query;
   final OpenPeopleChatAt? openAt;
   final OpenPeopleChatAt? openGroupAt;
   final ValueChanged<String>? onPick;
@@ -329,7 +333,9 @@ class _PeopleSearchScreenState extends State<PeopleSearchScreen> {
   @override
   void initState() {
     super.initState();
+    _q.text = widget.query;
     _q.addListener(_typed);
+    _typed();
   }
 
   @override

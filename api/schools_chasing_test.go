@@ -96,6 +96,13 @@ func TestSchoolChasing(t *testing.T) {
 	if d := viewer.must(200, "GET", "/v1/schools/debtors?bucket=0_7", nil); len(d["debtors"].([]any)) != 0 || d["students"] != float64(3) {
 		t.Fatalf("bucket filter %v", d)
 	}
+	// By level (V4): every arm of the class name; the totals are the level's.
+	if d := viewer.must(200, "GET", "/v1/schools/debtors?level=JSS%201", nil); len(d["debtors"].([]any)) != 3 || d["students"] != float64(3) {
+		t.Fatalf("level JSS 1 %v", d)
+	}
+	if d := viewer.must(200, "GET", "/v1/schools/debtors?level=JSS%202", nil); len(d["debtors"].([]any)) != 0 || d["students"] != float64(0) {
+		t.Fatalf("level JSS 2 %v", d)
+	}
 	viewer.must(400, "GET", "/v1/schools/debtors?bucket=soon", nil)
 	viewer.must(403, "GET", "/v1/schools/debtors?reveal=true", nil)
 	if got := owner.must(200, "GET", "/v1/schools/debtors?reveal=true&class="+j1["id"].(string), nil)["debtors"].([]any); got[0].(map[string]any)["name"] != "Ebube Eze" {

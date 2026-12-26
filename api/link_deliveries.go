@@ -13,6 +13,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/media"
+	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 // Deliveries as a linked rider's orders (docs/spec/chat-riders.md, phase 1):
@@ -32,6 +33,9 @@ var deliveryOrderSteps = map[string]string{
 	"picked_up":       dispatch.PickedUp,
 	"arrived":         dispatch.Arrived,
 	"delivered":       dispatch.Delivered,
+	// Customer not home, as a tap (docs/spec/voice.md §33): the customer
+	// and the business told, the delivery stays at the door.
+	"not_home": dispatch.NotHome,
 }
 
 // deliveryStep takes a rider's step on a delivery order of theirs
@@ -64,8 +68,29 @@ func (s *Server) deliveryStep(w http.ResponseWriter, r *http.Request, ref links.
 			}
 		}
 	}
-	tap, _, err := s.Dispatch.RiderStep(ctx, p.TenantID, ref.OrderID.String(), action)
+	// Delivered said by voice waits for this photo (voice_riders.go): the
+	// step is taken as said, with the cash said.
+	var tap dispatch.Tap
+	var err error
+	said := false
+	if action == dispatch.Delivered && s.Store != nil {
+		var out dispatch.SayOut
+		out, said, err = s.voiceRiderPhoto(ctx, p, ref.OrderID)
+		tap = out.Tap
+	}
 	switch {
+	case action == dispatch.NotHome:
+		var out dispatch.SayOut
+		out, _, err = s.Dispatch.RiderSay(ctx, p.TenantID, ref.OrderID.String(), dispatch.SayIn{Action: dispatch.NotHome})
+		tap = out.Tap
+	case !said:
+		tap, _, err = s.Dispatch.RiderStep(ctx, p.TenantID, ref.OrderID.String(), action)
+	}
+	var cd *dispatch.CashDiffers
+	switch {
+	case errors.As(err, &cd):
+		s.fail(w, r, fmt.Errorf("%w: %s said, %s is due: say or type the cash again", errConflict, storefront.FormatNaira(cd.SaidKobo), storefront.FormatNaira(cd.DueKobo)))
+		return
 	case errors.Is(err, dispatch.ErrMove):
 		s.fail(w, r, fmt.Errorf("%w: %s", errConflict, strings.TrimPrefix(err.Error(), dispatch.ErrMove.Error()+": ")))
 		return
@@ -125,6 +150,8 @@ func deliveryStepWords(action, reference, business string) string {
 		return fmt.Sprintf("At the door with %s", reference)
 	case dispatch.Delivered:
 		return fmt.Sprintf("Delivered %s for %s", reference, business)
+	case dispatch.NotHome:
+		return fmt.Sprintf("At the door with %s: customer not home", reference)
 	}
 	return fmt.Sprintf("%s: %s", reference, strings.ReplaceAll(action, "_", " "))
 }

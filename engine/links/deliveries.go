@@ -54,6 +54,11 @@ type Delivery struct {
 	// Customer is who it goes to, shown to the rider while they hold it
 	// (filled by the API from the sealed order).
 	Customer *storefront.Customer `json:"customer,omitempty"`
+	// CashKobo is the cash to collect at the door while held, NotHomeAt
+	// when the customer was last said not to be home (filled by the API on
+	// one order: docs/spec/voice.md §33).
+	CashKobo  int64      `json:"cash_kobo,omitempty"`
+	NotHomeAt *time.Time `json:"not_home_at,omitempty"`
 }
 
 // Held reports whether the rider holds the delivery: when the customer's

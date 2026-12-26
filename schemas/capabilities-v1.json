@@ -150,6 +150,31 @@
         }
       }
     },
+    "quote_fee": {
+      "title": "Quote a payout's fee",
+      "description": "What a bank payout of an amount would cost, before it is made: shown to the person paying. A rail that cannot quote leaves it out, and the fee is read from the payout's answer.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["amount_kobo"],
+        "properties": {
+          "amount_kobo": { "type": "integer", "minimum": 1 },
+          "currency": { "type": "string", "default": "NGN" },
+          "bank_code": { "type": "string", "description": "The bank's NIP code (list_banks), where the fee depends on it" },
+          "source": { "type": "string", "description": "The wallet or account the payout would come from, on rails that hold several" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fee_kobo"],
+        "properties": {
+          "fee_kobo": { "type": "integer", "minimum": 0, "description": "What the rail charges on top of the amount, in minor units" },
+          "currency": { "type": "string" }
+        }
+      }
+    },
     "pay_many": {
       "title": "Pay a list of bank accounts in one batch",
       "description": "Declared only where the rail has a real bulk endpoint; elsewhere templates loop over pay_bank.",
@@ -228,6 +253,11 @@
           "currency": { "type": "string", "default": "NGN" },
           "customer": { "$ref": "#/$defs/customer" },
           "description": { "type": "string", "description": "What the payment is for" },
+          "account_name": {
+            "type": "string",
+            "x-may-ignore": true,
+            "description": "The name a payer's bank should show for the account, where the rail lets the business choose it: the business's own name, as the money is the business's"
+          },
           "expires_minutes": { "type": "integer", "minimum": 1, "description": "How long the account should take payments; the rail keeps it within its own range (transfer.min_minutes to transfer.max_minutes)" }
         }
       },
@@ -342,6 +372,158 @@
         }
       }
     },
+    "list_settlements": {
+      "title": "List what the payment company paid to the business's bank",
+      "description": "The sums the rail sent, or is about to send, to the business's own bank account for payments it took, over a window of time. A read-back: ask an overlapping window, since a settlement listed as pending is paid later under the same settlement_id. net_kobo is what should arrive. status is unknown when the rail answered a word its documentation does not explain: never taken as paid. truncated is true when the rail had more than was read.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["since"],
+        "properties": {
+          "since": { "type": "string", "description": "From when, RFC 3339" },
+          "until": { "type": "string", "description": "Until when, RFC 3339; now when left out" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["settlements"],
+        "properties": {
+          "settlements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["settlement_id", "status", "net_kobo"],
+              "properties": {
+                "settlement_id": { "type": "string" },
+                "status": { "enum": ["paid", "pending", "failed", "unknown"] },
+                "net_kobo": { "type": "integer", "description": "What reaches the bank" },
+                "gross_kobo": { "type": "integer", "description": "What customers paid" },
+                "fee_kobo": { "type": "integer", "description": "The rail's charges" },
+                "currency": { "type": "string" },
+                "settled_at": { "type": "string", "description": "The day it is paid, RFC 3339" },
+                "destination": { "enum": ["bank", "balance"], "description": "Where it goes: the business's bank account, or its balance with the rail; the bank when left out" }
+              }
+            }
+          },
+          "truncated": { "type": "boolean" }
+        }
+      }
+    },
+    "settlement_payments": {
+      "title": "List the payments in a settlement",
+      "description": "The payments one settlement (list_settlements) is made of, each by the reference its payment event carried. truncated is true when there were more than were read: the settlement cannot then be checked payment by payment.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["settlement_id"],
+        "properties": { "settlement_id": { "type": "string" } }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payments"],
+        "properties": {
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reference", "amount_kobo"],
+              "properties": {
+                "reference": { "type": "string" },
+                "amount_kobo": { "type": "integer", "description": "What the customer paid" },
+                "fee_kobo": { "type": "integer" },
+                "currency": { "type": "string" },
+                "occurred_at": { "type": "string", "description": "RFC 3339" }
+              }
+            }
+          },
+          "truncated": { "type": "boolean" }
+        }
+      }
+    },
+    "list_sales": {
+      "title": "List a POS terminal's sales",
+      "description": "The sales one terminal took over a window of time, each with the fields of pos.sale and the same reference, so a sale whose event never arrived is found by reading back and recorded once. Ask at most seven days at a time. truncated is true when the rail had more than was read.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["terminal", "since", "until"],
+        "properties": {
+          "terminal": { "type": "string", "description": "The terminal's serial number, as pos.sale carries it" },
+          "since": { "type": "string", "description": "From when, RFC 3339" },
+          "until": { "type": "string", "description": "Until when, RFC 3339" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sales"],
+        "properties": {
+          "sales": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reference", "amount_kobo", "status"],
+              "properties": {
+                "reference": { "type": "string" },
+                "amount_kobo": { "type": "integer", "description": "What the customer paid" },
+                "fee_kobo": { "type": "integer" },
+                "settled_kobo": { "type": "integer", "description": "What reached the business's account" },
+                "status": { "enum": ["approved", "pending", "declined", "reversed"] },
+                "terminal": { "type": "string" },
+                "occurred_at": { "type": "string", "description": "RFC 3339" },
+                "method": { "enum": ["card", "transfer", "wallet", "ussd", "qr", "other"] },
+                "payer_name": { "type": "string", "x-pii": "name" }
+              }
+            }
+          },
+          "truncated": { "type": "boolean" }
+        }
+      }
+    },
+    "get_sale": {
+      "title": "Look up a POS terminal's sale",
+      "description": "One sale on a terminal as it stands now, by the reference pos.sale carries, with the fields of pos.sale. For a rail whose list_sales has only the sales that stand: one that is no longer in it is asked about here, so a sale taken back without an event is found.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reference"],
+        "properties": {
+          "reference": { "type": "string", "description": "The sale's reference, as pos.sale carries it" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sale"],
+        "properties": {
+          "sale": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reference", "amount_kobo", "status"],
+          "properties": {
+            "reference": { "type": "string" },
+            "amount_kobo": { "type": "integer", "description": "What the customer paid" },
+            "fee_kobo": { "type": "integer" },
+            "settled_kobo": { "type": "integer", "description": "What reached the business's account" },
+            "status": { "enum": ["approved", "pending", "declined", "reversed"] },
+            "terminal": { "type": "string" },
+            "occurred_at": { "type": "string", "description": "RFC 3339" },
+            "method": { "enum": ["card", "transfer", "wallet", "ussd", "qr", "other"] },
+            "payer_name": { "type": "string", "x-pii": "name" }
+          }
+        }
+        }
+      }
+    },
     "refund": {
       "title": "Refund a payment",
       "classes": ["idempotent_write", "reconcilable_write"],
@@ -363,6 +545,170 @@
           "refund_id": { "type": "string" },
           "status": { "enum": ["refunded", "pending", "failed"] },
           "amount_kobo": { "type": "integer" }
+        }
+      }
+    },
+    "list_billers": {
+      "title": "List the billers of a kind of bill",
+      "description": "Who sells airtime, data, electricity or TV through the rail (docs/spec/bills-airtime.md 4): the networks, the electricity companies, the TV providers.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["category"],
+        "properties": {
+          "category": { "enum": ["airtime", "data", "electricity", "tv"] }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["billers"],
+        "properties": {
+          "billers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "name", "category", "customer_field"],
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "short_name": { "type": "string", "description": "What people call it: MTN, Ikeja Electric, DStv" },
+                "category": { "enum": ["airtime", "data", "electricity", "tv"] },
+                "customer_field": { "enum": ["phone", "meter_number", "smartcard_number"], "description": "What the customer is: a phone, a meter or a smartcard" },
+                "meter_types": { "type": "array", "items": { "enum": ["prepaid", "postpaid"] } },
+                "min_amount_kobo": { "type": "integer" },
+                "max_amount_kobo": { "type": "integer" },
+                "fixed_price": { "type": "boolean", "description": "Bought by product (a data plan, a bouquet) at its price, not any amount" },
+                "customer_ref_label": { "type": "string", "description": "What the biller calls the customer's number, to label it: Meter number, Smartcard number" },
+                "requires_validation": { "type": "boolean", "description": "Whether the biller checks the customer before a payment" },
+                "fee_kobo": { "type": "integer", "description": "The provider's fee on each payment, on top of its amount, when the rail says" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "list_bill_products": {
+      "title": "List a biller's products",
+      "description": "A network's data plans, a TV provider's bouquets, each at its price; an electricity company's prepaid and postpaid plans.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["biller_id"],
+        "properties": {
+          "biller_id": { "type": "string", "description": "As list_billers answered it" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["products"],
+        "properties": {
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["code", "name"],
+              "properties": {
+                "code": { "type": "string" },
+                "name": { "type": "string" },
+                "amount_kobo": { "type": "integer", "description": "Its price; absent or 0 for a product bought at any amount (a meter's prepaid or postpaid plan)" },
+                "validity_days": { "type": "integer" },
+                "fee_kobo": { "type": "integer", "description": "The provider's fee on top, when the rail says" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "validate_bill_customer": {
+      "title": "Check a bill's customer",
+      "description": "Before paying: that the phone, meter or smartcard is the biller's, and the name (and a meter's address) on it.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["biller_id", "customer"],
+        "properties": {
+          "biller_id": { "type": "string" },
+          "customer": { "type": "string", "description": "The phone, meter or smartcard number", "x-pii": "account_number" },
+          "meter_type": { "enum": ["prepaid", "postpaid"], "description": "For rails that take a meter's type apart from its plan; others ignore it" },
+          "product_code": { "type": "string", "description": "The plan, bouquet, or a meter's prepaid or postpaid plan (list_bill_products)" },
+          "requires_validation": { "type": "boolean", "description": "false for a biller that checks no customer (list_billers says so): the rail is not asked, and the number is taken as given" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["valid"],
+        "properties": {
+          "valid": { "type": "boolean" },
+          "customer_name": { "type": "string", "x-pii": "name" },
+          "address": { "type": "string", "x-pii": "other" },
+          "current_product": { "type": "string", "description": "A smartcard's bouquet now" },
+          "min_amount_kobo": { "type": "integer" },
+          "outstanding_kobo": { "type": "integer", "description": "A postpaid meter's debt" }
+        }
+      }
+    },
+    "pay_bill": {
+      "title": "Pay a bill",
+      "description": "Airtime, data, electricity or TV, paid from a wallet. Answers as a payout: pending until the rail says, with a prepaid meter's token (and units, on rails that say them) once known. The provider's fee may be taken on top of the amount.",
+      "classes": ["idempotent_write", "reconcilable_write"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["biller_id", "customer", "amount_kobo"],
+        "properties": {
+          "biller_id": { "type": "string" },
+          "customer": { "type": "string", "x-pii": "account_number" },
+          "amount_kobo": { "type": "integer", "minimum": 1 },
+          "currency": { "type": "string", "default": "NGN" },
+          "product_code": { "type": "string", "description": "A data plan, a bouquet, or a meter's prepaid or postpaid plan (list_bill_products)" },
+          "meter_type": { "enum": ["prepaid", "postpaid"], "description": "For rails that take a meter's type apart from its plan; others ignore it" },
+          "source": { "type": "string", "description": "The wallet to pay from, on rails that hold several" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payout_id", "status"],
+        "properties": {
+          "payout_id": { "type": "string", "description": "The rail's id for the payment: for get_bill_payment and the bill_payment events" },
+          "status": { "enum": ["settled", "pending", "failed"], "description": "pending until the rail reports it; failed only when no money left" },
+          "fee_kobo": { "type": "integer" },
+          "token": { "type": "string", "description": "A prepaid meter's token", "x-pii": "other" },
+          "units": { "type": "string", "description": "What the token buys (45.2 kWh), on rails that say it" },
+          "reason": { "type": "string", "description": "Why it failed, in the rail's words" }
+        }
+      }
+    },
+    "get_bill_payment": {
+      "title": "Look a bill payment up",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payout_id"],
+        "properties": {
+          "payout_id": { "type": "string", "description": "As pay_bill answered it" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status"],
+        "properties": {
+          "status": { "enum": ["settled", "pending", "failed", "reversed"] },
+          "settled_at": { "type": "string" },
+          "fee_kobo": { "type": "integer" },
+          "token": { "type": "string", "x-pii": "other" },
+          "units": { "type": "string" },
+          "reason": { "type": "string" }
         }
       }
     },
@@ -694,6 +1040,20 @@
         }
       }
     },
+    "settlement.paid": {
+      "title": "The payment company paid the business's bank",
+      "correlation": "settlement_id",
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["settlement_id", "net_kobo"],
+        "properties": {
+          "settlement_id": { "type": "string", "description": "The id settlement_payments takes" },
+          "net_kobo": { "type": "integer", "description": "What reached the bank" },
+          "settled_at": { "type": "string" }
+        }
+      }
+    },
     "payment.received": {
       "title": "A customer paid",
       "correlation": "payment_id",
@@ -794,6 +1154,73 @@
           "occurred_at": { "type": "string", "description": "RFC 3339" },
           "method": { "enum": ["card", "transfer", "wallet", "ussd", "qr", "other"], "description": "How the customer paid" },
           "payer_name": { "type": "string", "x-pii": "name" }
+        }
+      }
+    },
+    "pos.withdrawal": {
+      "title": "A customer withdrew cash at a POS terminal",
+      "correlation": "reference",
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reference", "amount_kobo", "status"],
+        "properties": {
+          "reference": { "type": "string", "description": "The provider's reference for the transaction; a later report of the same transaction carries it again" },
+          "amount_kobo": { "type": "integer", "description": "What was taken from the customer's account, the cash handed out" },
+          "fee_kobo": { "type": "integer", "description": "The provider's charge, when it reports one" },
+          "settled_kobo": { "type": "integer", "description": "What reaches the business's account, when the provider reports it" },
+          "status": { "enum": ["approved", "pending", "declined", "reversed"], "description": "A declined withdrawal is reported too: no money moved" },
+          "terminal": { "type": "string", "description": "The terminal's serial number" },
+          "occurred_at": { "type": "string", "description": "RFC 3339" },
+          "method": { "enum": ["card", "transfer", "wallet", "ussd", "qr", "other"], "description": "How the customer paid" },
+          "payer_name": { "type": "string", "x-pii": "name" }
+        }
+      }
+    },
+    "bill_payment.completed": {
+      "title": "A bill was paid",
+      "correlation": "payout_id",
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payout_id"],
+        "properties": {
+          "payout_id": { "type": "string" },
+          "amount_kobo": { "type": "integer" },
+          "fee_kobo": { "type": "integer" },
+          "token": { "type": "string", "x-pii": "other" },
+          "units": { "type": "string" },
+          "settled_at": { "type": "string" }
+        }
+      }
+    },
+    "bill_payment.failed": {
+      "title": "A bill was not paid; the money is back",
+      "correlation": "payout_id",
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payout_id"],
+        "properties": {
+          "payout_id": { "type": "string" },
+          "amount_kobo": { "type": "integer" },
+          "fee_kobo": { "type": "integer", "description": "The fee that came back with it, when the rail says" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "bill_payment.reversed": {
+      "title": "A bill paid was reversed; the money is back",
+      "correlation": "payout_id",
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payout_id"],
+        "properties": {
+          "payout_id": { "type": "string" },
+          "amount_kobo": { "type": "integer" },
+          "fee_kobo": { "type": "integer" },
+          "reason": { "type": "string" }
         }
       }
     },

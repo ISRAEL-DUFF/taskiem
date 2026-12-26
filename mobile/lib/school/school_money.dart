@@ -28,6 +28,7 @@ import '../theme/theme.dart';
 import 'school_tab.dart' show pushSchool, said;
 import 'school_words.dart';
 import 'students_page.dart' show SchoolPills, StudentPage;
+import '../kit/boxes.dart' show TkBoxesWait;
 
 // --- Record a payment at the desk ---
 
@@ -116,7 +117,7 @@ class _CashSheetState extends State<CashSheet> {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text('AMOUNT', style: tkText(size: 11, weight: 700, letterSpacing: 0.6, color: t.muted))),
+                  Expanded(child: Text('Amount', style: tkText(size: 13, weight: 600, color: t.muted))),
                   // As drawn: the day as a small pill; Yesterday for money
                   // counted late.
                   Semantics(
@@ -247,9 +248,9 @@ class _PaymentsPageState extends State<PaymentsPage> {
   Widget _posting(Map<String, dynamic> p) {
     final st = str(p['status']);
     final d = mapOf(p['details']) ?? const {};
-    final who = [nameOr(p), str(p['class']), str(p['invoice_number'])].where((x) => x.isNotEmpty).join(' · ');
+    final what = [_kindWords(str(p['kind'])), str(p['class']), str(p['invoice_number'])].where((x) => x.isNotEmpty).join(' · ');
     final by = [
-      'By ${_asker(p)} ${dayWords(str(p['requested_at']))} ${lagosClock(str(p['requested_at']))}',
+      'By ${_asker(p)} ${dayWords(str(p['requested_at']), weekday: false)} ${lagosClock(str(p['requested_at']))}',
       if (str(d['how']).isNotEmpty) deskWay(str(d['how'])).toLowerCase(),
       if (str(d['reason']).isNotEmpty) str(d['reason']),
       if (st == 'declined' && str(p['decision_reason']).isNotEmpty) 'declined: ${str(p['decision_reason'])}',
@@ -257,9 +258,12 @@ class _PaymentsPageState extends State<PaymentsPage> {
     ].join(' · ');
     final canDecide = st == 'pending' && _auth.schoolApprove && p['yours'] != true;
     return TkListRow(
-      title: '${_kindWords(str(p['kind']))} · ${naira(kobo(p['amount_kobo']))}',
-      sub: '$who\n$by',
+      title: nameOr(p),
+      // Who asked and when wrap to a third line rather than be cut.
+      sub: '$what\n$by',
+      subLines: 3,
       letters: nameOr(p),
+      amountKobo: kobo(p['amount_kobo']),
       status: st == 'pending' ? 'Waiting' : (st == 'posted' ? 'Posted' : 'Declined'),
       statusTone: st == 'pending' ? CardTone.warn : (st == 'posted' ? CardTone.lime : CardTone.danger),
       onTap: canDecide
@@ -360,10 +364,10 @@ class _SchoolApproveSheetState extends State<SchoolApproveSheet> {
         footer: TkFootTwo(
           firstOwn: 38,
           secondOwn: 28,
-          first: TkGhostButton(
-            label: _declining ? 'Decline it' : 'Decline',
-            danger: _declining,
+          // Decline it sends the reason typed: it waits on the box (boxes.dart).
+          first: TkBoxesWait(
             onTap: _busy || (_declining && _reason.text.trim().isEmpty) ? null : () => _declining ? _decide('declined') : setState(() => _declining = true),
+            builder: (go) => TkGhostButton(label: _declining ? 'Decline it' : 'Decline', danger: _declining, onTap: go),
           ),
           second: TkCta(label: 'Approve', onTap: _busy ? null : () => _decide('approved')),
         ),
@@ -451,12 +455,17 @@ class _ReceiptsPageState extends State<ReceiptsPage> {
                 TkListRow(
                   title: str(r['number']),
                   sub: [
-                    [naira(kobo(r['amount_kobo'])), nameOr(r), str(r['class']), str(r['invoice_number'])].where((x) => x.isNotEmpty).join(' · '),
-                    '${str(r['how']) == 'account' ? 'Into their account' : deskWay(str(r['how']))} · ${dayWords(str(r['paid_at']))} ${lagosClock(str(r['paid_at']))}',
+                    [nameOr(r), str(r['class']), str(r['invoice_number'])].where((x) => x.isNotEmpty).join(' · '),
+                    [
+                      if (r['voided'] != true) kobo(r['balance_after_kobo']) <= 0 ? 'Paid in full' : '${naira(kobo(r['balance_after_kobo']))} left',
+                      str(r['how']) == 'account' ? 'Into their account' : deskWay(str(r['how'])),
+                      '${dayWords(str(r['paid_at']), weekday: false)} ${lagosClock(str(r['paid_at']))}',
+                    ].join(' · '),
                   ].join('\n'),
+                  subLines: 3,
                   icon: 'b-receipt',
-                  square: r['voided'] == true ? const Color(0xFF8E8E93) : look.lime,
-                  amount: r['voided'] == true ? null : (kobo(r['balance_after_kobo']) <= 0 ? 'Paid in full' : '${naira(kobo(r['balance_after_kobo']))} left'),
+                  square: look.lime,
+                  amountKobo: kobo(r['amount_kobo']),
                   status: r['voided'] == true ? 'Voided' : null,
                   statusTone: CardTone.danger,
                   semanticsLabel: 'Receipt ${str(r['number'])}, ${naira(kobo(r['amount_kobo']))}: open its PDF',

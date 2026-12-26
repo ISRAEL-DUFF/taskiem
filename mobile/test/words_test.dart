@@ -17,6 +17,12 @@ void main() {
     expect(listTime(DateTime.utc(2026, 11, 10, 18), now), 'Yesterday');
     expect(listTime(DateTime.utc(2026, 11, 8, 18), now), 'Sunday');
     expect(listTime(DateTime.utc(2026, 10, 30, 18), now), '30 October 2026');
+    // A chat row, as WhatsApp's list: the short date past a week, in the
+    // phone's order, so a long name keeps its room.
+    expect(chatTime(DateTime.utc(2026, 11, 11, 9, 5), now), '09:05');
+    expect(chatTime(DateTime.utc(2026, 11, 8, 18), now), 'Sunday');
+    expect(chatTime(DateTime.utc(2026, 10, 30, 18), now, monthFirst: true), '10/30/26');
+    expect(chatTime(DateTime.utc(2026, 10, 30, 18), now, monthFirst: false), '30/10/26');
     expect(whenWords(DateTime.utc(2026, 11, 11, 12, 13), now), 'Today, 12:13');
     expect(whenWords(DateTime.utc(2026, 11, 9, 8), now), 'Mon 9 Nov, 08:00');
     expect(whenWords(DateTime.utc(2025, 12, 31, 23, 59), now), '31 Dec 2025, 23:59');

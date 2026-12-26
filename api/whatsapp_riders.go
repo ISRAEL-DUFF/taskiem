@@ -50,6 +50,16 @@ func (s *Server) waRidersCommand(ctx context.Context, c *chat, text, cmd string)
 	switch {
 	case cmd == "riders" || cmd == "my riders":
 		do = func() error { return s.waRiders(ctx, c) }
+	case cmd == "free riders":
+		do = func() error { return s.waRidersFree(ctx, c) }
+	case riderOneCmd.MatchString(cmd):
+		// One of theirs, or no words of ours: "rider needed in Yaba".
+		list, err := s.ridersNamed(ctx, c, riderOneCmd.FindStringSubmatch(cmd)[1])
+		if err != nil || len(list) == 0 {
+			return false, err
+		}
+		need = PermOrders
+		do = func() error { return s.waRiderNow(ctx, c, list) }
 	case cmd == "add rider" || strings.HasPrefix(cmd, "add rider "):
 		do = func() error { return s.waAddRider(ctx, c, text) }
 	case s.Dispatch.Ready() && offerCmd.MatchString(cmd):

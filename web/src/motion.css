@@ -58,8 +58,7 @@
   .modal { animation: tk-grow var(--t-sheet) var(--spring-settle) backwards; }
   .modal > * { animation: tk-rise var(--t-picker) var(--ease-out) 120ms backwards; }
 
-  /* Toasts and new things arrive with a little bounce. */
-  .toast { animation: tk-arrive var(--t-arrive) var(--spring-bounce) backwards; }
+  /* New things arrive with a little bounce (a toast has its own rise, styles.css). */
   .tk-arrive { animation: tk-arrive var(--t-arrive) var(--spring-bounce) backwards; }
 
   /* Lists rise one after another. */
@@ -93,7 +92,7 @@
 
 /* Motion turned down: nothing moves or fades; things are simply there. */
 @media (prefers-reduced-motion: reduce) {
-  .modal-backdrop, .modal, .modal > *, .toast, .tk-arrive, .tk-stagger > *, .tk-roll, .tk-land {
+  .modal-backdrop, .modal, .modal > *, .tk-arrive, .tk-stagger > *, .tk-roll, .tk-land {
     animation: none !important;
   }
   .tk-cheer { display: none; }

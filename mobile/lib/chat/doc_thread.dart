@@ -17,7 +17,7 @@ import '../kit/page.dart';
 import '../kit/polling.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'cards.dart' show CardFrame, cardDecoration;
+import 'cards.dart' show CardFrame, cardDecoration, onChatCard;
 import 'words.dart' show cardLine, clock;
 
 /// The thread of one document: an order (ours), a purchase, an invoice or
@@ -114,7 +114,7 @@ class _DocThreadState extends State<DocThread> with Polling {
               Expanded(
                 child: Semantics(
                   label: 'Reply about ${widget.reference}',
-                  child: TkTextBox(controller: _text, hint: 'Reply about ${widget.reference}', height: 44, size: 15, max: 4000),
+                  child: TkTextBox(controller: _text, hint: 'Reply about ${widget.reference}', height: 44, size: 15, max: 4000, voice: false),
                 ),
               ),
               const SizedBox(width: 8),
@@ -175,7 +175,7 @@ class _Line extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: t.border),
                 ),
-          child: Column(
+          child: onChatCard(context, Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -183,7 +183,7 @@ class _Line extends StatelessWidget {
               const SizedBox(height: 2),
               Align(alignment: Alignment.centerRight, child: stamp),
             ],
-          ),
+          ), card: card != null),
         ),
       ),
     );

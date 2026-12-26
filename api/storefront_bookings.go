@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -168,8 +171,16 @@ func (s *Server) listStorefrontBookings(w http.ResponseWriter, r *http.Request) 
 // cancelStorefrontBooking and moveStorefrontBooking are the owner's
 // changes; the run is moved on and the customer told by the order sweeper.
 func (s *Server) cancelStorefrontBooking(w http.ResponseWriter, r *http.Request) {
+	// Why, told to the customer with the cancellation; optional.
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if err := decodeBody(r, &req); err != nil && !errors.Is(err, io.EOF) {
+		s.fail(w, r, err)
+		return
+	}
 	s.changeBooking(w, r, func(ctx context.Context, tenant uuid.UUID, ref, actor string) (storefront.Order, error) {
-		return s.Orders.OwnerCancel(ctx, tenant, ref, actor)
+		return s.Orders.OwnerCancel(ctx, tenant, ref, actor, req.Reason)
 	})
 }
 
@@ -273,6 +284,109 @@ func (s *Server) refundStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	maskCustomer(&o.Customer)
 	writeJSON(w, http.StatusOK, map[string]any{"order": o})
+}
+
+// cancelStorefrontOrder is POST /v1/storefront/orders/{reference}/cancel
+// {reason}: the business cancels an order it took and can no longer
+// fulfil (accepted, waiting for its payment, paid, or with a rider): it
+// is cancelled (refund due when paid), its workflow stopped, and the
+// customer told. Not a linked business's order (its own steps cancel
+// it) nor a booking (its own Cancel). An order still to accept is
+// declined from its approval, as before.
+func (s *Server) cancelStorefrontOrder(w http.ResponseWriter, r *http.Request) {
+	if s.Orders == nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if r.ContentLength != 0 {
+		if err := decodeBody(r, &req); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	if len([]rune(req.Reason)) > 300 {
+		s.fail(w, r, fmt.Errorf("%w: a reason is at most 300 letters", errBadRequest))
+		return
+	}
+	p := principalFrom(r.Context())
+	ref := chi.URLParam(r, "reference")
+	var o storefront.Order
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		o, err = s.Orders.GetOrder(r.Context(), tx, p.TenantID, ref)
+		return err
+	}); err != nil {
+		if errors.Is(err, storefront.ErrNoOrder) {
+			err = pgx.ErrNoRows
+		}
+		s.fail(w, r, err)
+		return
+	}
+	switch {
+	case o.Kind == "trade":
+		s.fail(w, r, fmt.Errorf("%w: %s", errConflict, "A linked business's order is cancelled from the order itself."))
+		return
+	case o.Kind == "booking":
+		s.fail(w, r, fmt.Errorf("%w: %s", errConflict, "A booking is cancelled from Bookings."))
+		return
+	case o.Status == "received" || o.Status == "proposed" || o.Status == "changed":
+		s.fail(w, r, fmt.Errorf("%w: %s", errConflict, "This order is still to accept: decline it instead."))
+		return
+	case o.Status != "accepted" && o.Status != "awaiting_payment" && o.Status != "paid" && o.Status != "price_changed" &&
+		o.Status != "dispatched" && o.Status != "on_the_way" && o.Status != "arrived":
+		s.fail(w, r, fmt.Errorf("%w: %s", errConflict, "This order is "+strings.ReplaceAll(o.Status, "_", " ")+" already."))
+		return
+	}
+	decision := "cancel"
+	if o.Status == "paid" {
+		decision = "decline" // paid: its money is due back
+	}
+	if _, err := s.Orders.Decide(r.Context(), p.TenantID, ref, decision, req.Reason, p.Actor()); err != nil {
+		if errors.Is(err, storefront.ErrDecision) {
+			err = fmt.Errorf("%w: %s", errConflict, "This order can't be cancelled now: it is "+o.Status+".")
+		}
+		s.fail(w, r, err)
+		return
+	}
+	// Its workflow no longer waits on it (a payment, a delivery).
+	if o.RunID != nil && s.Orders.Cancel != nil {
+		if err := s.Orders.Cancel(r.Context(), runtime.RunRef{ID: *o.RunID, TenantID: p.TenantID}, "storefront", false); err != nil {
+			s.Logger.Warn("storefront: stopping a cancelled order's workflow", "reference", ref, "err", err)
+		}
+	}
+	var now storefront.Order
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if now, err = s.Orders.GetOrder(r.Context(), tx, p.TenantID, ref); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "storefront.order_cancel", ref, map[string]any{"status": now.Status, "reason": req.Reason != ""})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// The customer told, in the business's language for its customers.
+	key, args := "customer.order_declined", []string{"reference", ref}
+	if now.Status == "refund_due" {
+		key, args = "customer.order_declined_refund", []string{"reference", ref, "total", storefront.FormatNaira(now.PaidKobo + paidWhole(now))}
+	}
+	if _, err := s.Orders.NotifyCustomer(r.Context(), p.TenantID, ref, tr(s.Orders.CustomerLanguage(r.Context(), p.TenantID), key, args...), "", "cancelled:"+ref); err != nil {
+		s.Logger.Warn("storefront: telling a customer their order is cancelled", "reference", ref, "err", err)
+	}
+	maskCustomer(&now.Customer)
+	writeJSON(w, http.StatusOK, map[string]any{"order": now})
+}
+
+// paidWhole is what was paid on an order paid in full outside its part
+// payments (paid_kobo counts only parts).
+func paidWhole(o storefront.Order) int64 {
+	if o.PaidKobo == 0 && o.PaidAt != nil {
+		return o.TotalKobo
+	}
+	return 0
 }
 
 // markStorefrontRefunded answers POST /v1/storefront/orders/{reference}/refunded:

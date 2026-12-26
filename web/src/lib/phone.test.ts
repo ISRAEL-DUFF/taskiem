@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
-import { afterPhone, businessLine, codeDigits, codeProblem, countdown, lockWords, sentWords, showPhone, signedInTo, toE164, youPath } from "./phone";
+import { afterPhone, businessLine, codeDigits, codeProblem, countdown, lockWords, sentToWords, sentWords, showPhone, signedInTo, testModeVia, toE164, youPath } from "./phone";
 
 // The one rule for typed numbers (C5): the same table is in the app's
 // test/phone_test.dart. Keep the two the same.
@@ -56,6 +56,13 @@ describe("words", () => {
   it("says where the code went", () => {
     expect(sentWords("whatsapp", "+2348031234567")).toBe("We sent a 6-digit code to WhatsApp on +234 803 123 4567.");
     expect(sentWords("sms", "+2348031234567")).toBe("We sent a 6-digit code by SMS to +234 803 123 4567.");
+    // Staging's test mode: the same words as the app's.
+    expect(sentWords("taskiem_chat", "+2348031234567")).toBe("We sent your code to your Taskiem chat. Open it on a phone or computer where you’re signed in.");
+    expect(sentWords("test", "+2348031234567")).toBe("We didn’t text +234 803 123 4567: this is a test server.");
+    expect(sentToWords("taskiem_chat", "+234 803")).toBe("Sent to your Taskiem chat");
+    expect(sentToWords("test", "+234 803")).toBe("Test mode: nothing sent to +234 803");
+    expect(sentToWords(undefined, "+234 803")).toBe("Sent to +234 803 on WhatsApp");
+    expect(testModeVia("test") && testModeVia("taskiem_chat") && !testModeVia("sms") && !testModeVia(undefined)).toBe(true);
   });
   it("says what went wrong with a code plainly", () => {
     expect(codeProblem(new ApiError(429, "x", [], { locked: true }))).toMatch(/Wait an hour/);

@@ -133,7 +133,10 @@
     ],
     "expense": [
       "emefuru m",
-      "mmefu"
+      "mmefu",
+      "azụrụ m",
+      "m zụrụ",
+      "anyị zụrụ"
     ],
     "cash_in": [
       "ego batara"
@@ -195,6 +198,10 @@
     "orders": [
       "order maka",
       "order nke"
+    ],
+    "sell_on_page": [
+      "mee peeji maka",
+      "tinye peeji maka"
     ]
   },
   "fillers": [
@@ -226,5 +233,150 @@
   ],
   "for_words": [
     "maka"
-  ]
+  ],
+  "treat": {
+    "record": [
+      "naanị dee ya",
+      "dee ya ede"
+    ],
+    "stock": [
+      "tinye ya na ngwaahịa",
+      "tinye na ngwaahịa"
+    ],
+    "track": [
+      "soro ya",
+      "debe ya otu otu"
+    ],
+    "another": [
+      "ọzọ",
+      "akara ọzọ"
+    ],
+    "no_label": [
+      "enweghị akara",
+      "akara ọ dịghị"
+    ]
+  },
+  "topics": {
+    "sales": [
+      "rere",
+      "erere",
+      "rerela",
+      "ahịa"
+    ],
+    "stock": [
+      "ngwa ahịa",
+      "katọn",
+      "akpa",
+      "fọdụrụ",
+      "gwụchara",
+      "mebiri"
+    ],
+    "products": [
+      "ọnụahịa",
+      "foto",
+      "ngwaahịa"
+    ],
+    "page": [
+      "peeji",
+      "ụlọ ahịa",
+      "oge emeghe"
+    ],
+    "orders": [
+      "ọda",
+      "iwu",
+      "nkwụghachi"
+    ],
+    "riders": [
+      "okada",
+      "keke",
+      "onye na-ebuga",
+      "nnyefe"
+    ],
+    "bookings": [
+      "nhọpụta",
+      "oge nzukọ",
+      "ụbọchị ezumike"
+    ],
+    "buying": [
+      "onye na-enye anyị ngwa",
+      "zụtara",
+      "nnata"
+    ],
+    "money": [
+      "ego",
+      "mmefu",
+      "mefuru",
+      "dizel"
+    ],
+    "pay": [
+      "kwụọ",
+      "zipu"
+    ],
+    "owe": [
+      "ụgwọ",
+      "ji m",
+      "na-eji"
+    ],
+    "staff": [
+      "onye ọrụ",
+      "ndị ọrụ"
+    ],
+    "lists": [
+      "ndepụta",
+      "tebụl",
+      "ndekọ"
+    ],
+    "auto": [
+      "chetara m",
+      "kwa ụbọchị",
+      "kwa izu"
+    ],
+    "saved": [
+      "chekwaa",
+      "debe"
+    ],
+    "school": [
+      "nwa akwụkwọ",
+      "ụlọ akwụkwọ",
+      "nne na nna"
+    ],
+    "account": [
+      "asụsụ",
+      "okwuntughe",
+      "banye",
+      "atụmatụ m"
+    ]
+  },
+  "you": {
+    "balance": [
+      "ego m",
+      "ego m ole",
+      "ole ego dị n'obere akpa m",
+      "ole ego fọdụrụ n'obere akpa m",
+      "lelee ego m",
+      "balance m"
+    ],
+    "account_number": [
+      "nọmba akaụntụ m",
+      "nomba akaunti m",
+      "nọmba obere akpa m",
+      "nye m nọmba akaụntụ m"
+    ]
+  },
+  "you_pay": {
+    "pay_share": ["kwụọ òkè m nye", "kwụọ òkè m", "zipu òkè m nye", "zipu òkè m"],
+    "pay_order": ["kwụọ ụgwọ order", "kwụọ order", "kwụọ ụgwọ ọda"]
+  },
+  "money_in": {
+    "owner_money": ["ego m", "ego nke m", "ego onye nwe ụlọ ahịa", "etinyere m"],
+    "loan": ["ego mbinye", "mbinye", "m binyere ego", "mgbazinye"],
+    "own_transfer": ["site n'akaụntụ anyị", "site n'akaụntụ m", "site n'akaụntụ m ọzọ"],
+    "sale": ["ire ahịa", "ihe anyị rere", "anyị rere"],
+    "not_ours": ["njehie", "e zitere ya na njehie", "ọ bụghị nke anyị", "zighachi ya"],
+    "not_for_invoice": ["ọ bụghị maka akwụkwọ ego", "enweghị akwụkwọ ego"]
+  },
+  "money_in_lead": ["ọ bụ", "nke ahụ bụ"],
+  "order_yes": ["ee", "ọ dị mma", "mee ya", "ekwere m"],
+  "order_yes_also": ["biko", "daalụ"],
+  "my_orders": ["ihe m zụrụ", "ọda m", "akwụkwọ nnata m", "akwụkwọ ụgwọ m"]
 }

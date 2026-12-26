@@ -69,6 +69,18 @@ func TestOpenNow(t *testing.T) {
 			t.Errorf("%s %s: open=%v known=%v", c.day, c.at, open, known)
 		}
 	}
+	// Open until 23:59 is open through the day's last minute (CI's
+	// TestChatLinks ran at 23:59:08 Lagos time and found a shop open
+	// 00:00–23:59 "closed").
+	var all Hours
+	for d := range all.Days {
+		all.Days[d] = []Span{{"00:00", "23:59"}}
+	}
+	for _, hhmm := range []string{"00:00", "12:00", "23:58", "23:59"} {
+		if open, _ := all.OpenNow(at("mon", hhmm).Add(30 * time.Second)); !open {
+			t.Errorf("open all day, at %s:30: closed", hhmm)
+		}
+	}
 	// The same instant seen from UTC is still Lagos time.
 	if open, _ := h.OpenNow(at("mon", "08:30").UTC()); !open {
 		t.Fatal("hours are in Lagos time")

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSavedPicks } from "./SavedPicks";
 import { sendSaved } from "./SavedCard";
 import { SaveAsItem, useSaveAs } from "./SaveAs";
+import { PayFromMessages, PayListBar, PhotoAccountItems } from "./PayChip";
 import type { Suggestion } from "../lib/mentions";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, get, post, put, upload, del } from "../api";
@@ -15,6 +16,8 @@ import {
   cardsKey,
   clientFor,
   closedNote,
+  confirmButtons,
+  confirmedWords,
   erasedWords,
   headLine,
   liveCard,
@@ -22,6 +25,8 @@ import {
   mergeMessages,
   offersQuestion,
   personFileURL,
+  personCreditPDF,
+  personReceiptPDF,
   photoURL,
   REPORT_REASONS,
   startProblem,
@@ -32,22 +37,37 @@ import {
   withoutTool,
   type DoorOrder,
   type KeptSend,
+  type OrderConfirmed,
   type PersonChat,
   whatsappHere,
   type PersonMessage,
+  type BasketLine,
 } from "../lib/personchat";
 import { browserEnv, enableYouPush, pushSupport, serverKey, thisSubscription, youPushOn } from "../lib/push";
 import { useThread } from "../lib/useThread";
 import { EmptyState, ErrorBox, fmtTime, Skeleton, useAction, useLoad } from "../ui";
 import { AppAttachmentView, AppCardView } from "./AppCards";
-import { BubbleShell, CopyItem, PopItem, Ticks } from "./BubbleShell";
+import { RateSheet } from "./OrderCard";
+import { CustomerInvoiceCard } from "./PayByTransfer";
+import { BubbleShell, CopyItem, EditedMark, EditItem, PopItem, Ticks } from "./BubbleShell";
+import { canEdit, editTarget, lastEditable, saveEdit } from "../lib/edits";
 import { ChatAvatar } from "./ChatAvatar";
 import { BUSINESS_FILES, ComposerView, useComposer } from "./ChatComposer";
+import { LinkCard, LinkedWords, type PreviewChoice } from "./ChatLinks";
 import { ChatHead } from "./ChatHead";
 import { ChatRow } from "./ChatRow";
 import { ChatStream } from "./ChatStream";
 import { useConfirm } from "./ConfirmSheet";
-import { BookSheet, OrdersSheet, PayButton, ShopSheet, ToolsMenu, type PersonTool } from "./PersonTools";
+import { WalletPay } from "./WalletPay";
+import { showWalletPay } from "../lib/walletPay";
+import { BookSheet, loadTheirTools, OrdersSheet, PayButton, ShopSheet, TheirRunCard, TheirToolSheet, ToolsMenu, type CustomerTool, type PersonTool } from "./PersonTools";
+import { emptyBag, ShopView } from "./Shop";
+import { toast } from "../toast";
+import { keepTheirRun, keptTheirRuns, withTheirRuns, type KeptTheirRun } from "../lib/theirRuns";
+
+/** A run of one of their tools, placed in the conversation by its time. */
+type TheirRunItem = { id: string; created_at: string; mine: false; theirRun: KeptTheirRun };
+type ShownItem = PersonMessage | TheirRunItem;
 import { NewChatSheet, ShareToPerson } from "./People";
 import { peopleDraft } from "./PeopleChat";
 import { photoOf as peoplePhoto, requestsWords, rowKey, rowPath, rowPreview, type ChatList, type ChatListItem } from "../lib/people";
@@ -58,6 +78,9 @@ import { groupPreview, invitesWords, rowsWithGroup } from "../lib/groups";
 import { groupDraft } from "./GroupChat";
 import { NewGroupSheet } from "./Groups";
 import { MoreRows } from "./MoreRows";
+import { VoiceTextarea } from "../voiceType";
+import { ThreadLine, VoiceNoteView } from "./CustomerVoice";
+import { deleteVoiceWords, doorVoiceURL, firstOwnVoice, isNotice, TO_STAFF_WHY, toStaffLine, voiceQuote, wentToStaff } from "../lib/customervoice";
 
 // A person's chats with businesses, on their own side (You;
 // docs/spec/taskiem-for-everyone.md §7, §8.3, §9, §15): the list, a
@@ -405,6 +428,36 @@ export function PersonChatPage() {
     nav(`${loc.pathname}${loc.search}`, { replace: true, state: left });
   }, []);
   const [reporting, setReporting] = useState(false);
+  // Rate your order, from an order's card (busy-day.md phase 6).
+  const [rating, setRating] = useState<string>();
+  // Their tools (made tools T5): read when the tools button opens.
+  const [theirs, setTheirs] = useState<CustomerTool[]>([]);
+  const [their, setTheir] = useState<{ tool: CustomerTool; from?: DOMRect; values?: Record<string, unknown>; n: number }>();
+  // Their tools' runs, kept in this chat on this browser (build plan H6):
+  // each in the conversation in its place, its answer read again.
+  const [theirRuns, setTheirRuns] = useState<KeptTheirRun[]>(() => keptTheirRuns(id));
+  useEffect(() => setTheirRuns(keptTheirRuns(id)), [id]);
+  // A button on an answer opens another of their tools, filled in.
+  const openTheirTool = (command: string, values: Record<string, unknown>) =>
+    void (theirs.length > 0 ? Promise.resolve(theirs) : loadTheirTools(id)).then((list) => {
+      setTheirs(list);
+      const t = list.find((x) => x.command === command);
+      if (!t) {
+        toast("This isn't available any more.", "error");
+        return;
+      }
+      setTheir((cur) => ({ tool: t, values, n: (cur?.n ?? 0) + 1 }));
+    });
+  useEffect(() => {
+    if (tool?.key !== "menu") return;
+    let live = true;
+    void loadTheirTools(id).then((t) => {
+      if (live) setTheirs(t);
+    });
+    return () => {
+      live = false;
+    };
+  }, [tool?.key, id]);
   // Share the business, or one of its products, with someone (§10.1).
   const [sharing, setSharing] = useState<{ item?: { id: string; name: string } }>();
   const [orders, setOrders] = useState<DoorOrder[]>();
@@ -413,7 +466,11 @@ export function PersonChatPage() {
   const loadingOlder = useRef(false);
   const loadOlderRef = useRef<() => void>(() => undefined);
   const olderCb = useCallback(() => loadOlderRef.current(), []);
-  const thread = useThread({ items: messages, isMine: (m) => m.mine, hasOlder, loadOlder: olderCb });
+  const shown = useMemo<ShownItem[] | undefined>(
+    () => (messages ? withTheirRuns<ShownItem>(messages, theirRuns, hasOlder, (r) => ({ id: `their-run:${r.id}`, created_at: r.at, mine: false, theirRun: r })) : undefined),
+    [messages, theirRuns, hasOlder],
+  );
+  const thread = useThread({ items: shown, isMine: (m) => m.mine, hasOlder, loadOlder: olderCb });
   const base = `/v1/me/chats/${encodeURIComponent(id)}`;
   const c = chat.data;
 
@@ -428,6 +485,17 @@ export function PersonChatPage() {
     [base],
   );
   const reloadChat = chat.reload;
+  // The once notice goes above the person's first voice note.
+  const firstVoice = firstOwnVoice(messages);
+  // Their own voice note's recording, deleted (the business's copy too).
+  const deleteRecording = (msg: string) =>
+    void (async () => {
+      if (!(await sure.confirm(deleteVoiceWords))) return;
+      await act.run(async () => {
+        await del(`${base}/messages/${encodeURIComponent(msg)}/voice`);
+        await pull(false);
+      }, "Recording deleted");
+    })();
   useEffect(() => {
     setMessages(undefined);
     thread.reset();
@@ -493,7 +561,7 @@ export function PersonChatPage() {
     void post(`${base}/typing`).catch(() => undefined);
   };
 
-  const send = async (text: string, file?: File) => {
+  const send = async (text: string, file?: File, linkPreview?: PreviewChoice) => {
     const client = file ? `${Date.now()}-${++localN}` : clientFor(kept.current, text, () => `${Date.now()}-${++localN}`);
     kept.current = undefined;
     const preview = file ? await asDataURL(file) : undefined;
@@ -518,7 +586,7 @@ export function PersonChatPage() {
         if (text) form.append("text", text);
         form.append("client_id", client);
         out = await upload<PersonMessage>(`${base}/files`, form);
-      } else out = await post<PersonMessage>(`${base}/messages`, { text, client_id: client });
+      } else out = await post<PersonMessage>(`${base}/messages`, { text, client_id: client, preview: linkPreview });
       setMessages((cur) => mergeMessages((cur ?? []).filter((m) => m.id !== mine.id), [out]));
     } catch (e) {
       // Not sent: the words come back to the box, and why is said. When
@@ -561,6 +629,10 @@ export function PersonChatPage() {
       }
     })();
   const composer = useComposer<never>({
+    // Editing a sent message (chat-previews-and-editing.md §3.2).
+    onEdit: (t, text) =>
+      void saveEdit({ url: `${base}/messages/${t.id}`, t, text, set: setMessages, keepWords: (w) => composer.keepWords(w) }),
+    lastEditable: () => lastEditable(messages),
     draftKey: draftKey(id),
     rules: BUSINESS_FILES,
     // Saved things (saved objects S1): a text's words into the box; the
@@ -569,10 +641,13 @@ export function PersonChatPage() {
     onType: typing,
     onSend: (s) => {
       setSendError(undefined);
-      void send(s.text, s.file);
+      void send(s.text, s.file, s.preview);
     },
     enabled: !!c && !c.blocked && !c.blocked_you && !erased,
-    closes: [!!tool, reporting, !!sharing],
+    linkChat: `door:${id}`,
+    // One of their tools opens as the tools menu closes: one sheet in
+    // place of another, so the focus stays in it, not the box behind.
+    closes: [!!tool || !!their, reporting, !!sharing],
   });
 
   // The offers question is asked once: answered, or shown and passed over
@@ -624,6 +699,23 @@ export function PersonChatPage() {
   const name = c?.name ?? "the business";
   const closed = erased ?? (c ? closedNote(c) : null);
   const app = appURL();
+  // Confirm or Confirm and pay under an order sent to confirm: kept as
+  // your message and taken as your yes; Confirm and pay offers its page.
+  // A shop's button (the business asks which shop you pick it up from)
+  // is your yes collected there; Confirm on such an order answers
+  // choose_place, and the shops are asked in the chat.
+  const confirmOrder = (button: string, draft: string, pay: boolean, place?: string) =>
+    act.run(async () => {
+      const r = await post<OrderConfirmed>(`${base}/orders/confirm`, { button, client_id: `confirm:${draft}:${place ? `place:${place}` : pay ? "pay" : "yes"}` });
+      toast(confirmedWords(r, name), r.status === "choose_place" ? "info" : "success", r.url ? { href: r.url, linkText: "Pay now" } : {});
+      await pull(false).catch(setPollError);
+      loadOrders();
+    }, false);
+  // Paid from the wallet: the cards and their orders are read again.
+  const paidAgain = () => {
+    loadOrders();
+    pull(false).catch(setPollError);
+  };
   const ordersByRef = new Map((orders ?? []).map((o) => [o.reference, o]));
   const photo = photoURL(c?.photo);
   const trust = trustWords(c?.verified);
@@ -631,14 +723,27 @@ export function PersonChatPage() {
     if (c?.business) keepPhoto(c.business, photo);
   }, [c?.business, photo]);
   const openTool = (key: PersonTool, from?: DOMRect, extra?: { item?: string; service?: string }) => setTool({ key, from, ...extra });
+  // The shop's bag at its checkout, and whether an order went from it.
+  const [checkout, setCheckout] = useState<BasketLine[]>();
+  const placedFromShop = useRef(false);
 
   return (
+    // A photo's Pay this account, for a business's people who may pay (the
+    // app's my_chat.dart): the chip's sheet, though no chip shows here.
+    <PayFromMessages chat={{ kind: "person", id, name: c?.name }}>
     <section className="chat-pane person-pane" aria-label={`Conversation with ${name}`} data-testid="person-pane" onKeyDown={composer.onPaneKeyDown} {...composer.dropProps}>
       <h1 className="sr-only">{c ? `Chat with ${c.name}` : "Chat"}</h1>
       <ChatHead
         onBack={() => nav("/you")}
         menuLabel="More about this conversation"
         avatar={<ChatAvatar name={name} logo={photo} />}
+        actions={
+          c && (
+            <button type="button" className="icon-button" aria-label="Their shop" onClick={() => setTool({ key: "shop" })} data-testid="person-shop">
+              <Icon name="store" />
+            </button>
+          )
+        }
         title={c?.name ?? "Chat"}
         subtitle={
           c ? (
@@ -706,7 +811,7 @@ export function PersonChatPage() {
       )}
       <ErrorBox error={sendError ?? act.error ?? pollError ?? chat.error} />
       <ChatStream
-        items={messages}
+        items={shown}
         thread={thread}
         hasOlder={hasOlder}
         prefix="person"
@@ -714,44 +819,62 @@ export function PersonChatPage() {
         startsRun={(prev, m) => !prev || prev.mine !== m.mine}
         empty={<>Say hello to {name}. They will answer here.</>}
         render={(m, { first }) => {
+          if ("theirRun" in m)
+            return (
+              <BubbleShell id={m.id} mine={false} first={first} testid="person-their-run" className="card-bubble" what={m.theirRun.name}>
+                <TheirRunCard chat={id} run={m.theirRun} onOpen={openTheirTool} />
+              </BubbleShell>
+            );
+          if (isNotice(m)) return <ThreadLine testid="voice-notice">{m.body}</ThreadLine>;
           const ord = m.card?.reference && m.card.type !== "invoice" ? ordersByRef.get(m.card.reference) : undefined;
           // An order's or a delivery's card shows where the order is now.
           const card = m.card ? liveCard(m.card, ord) : undefined;
-          const caption = m.attachment ? (["Photo", "Voice note", "File", m.attachment.name].includes(m.body) ? "" : m.body) : card ? "" : m.body;
+          const caption = m.voice ? "" : m.attachment ? (["Photo", "Voice note", "File", m.attachment.name].includes(m.body) ? "" : m.body) : card ? "" : m.body;
           const warn = !m.mine && !!m.warn_transfer;
           // The time sits in the corner of the last line of words; under a card,
           // a file, a warning or Stop offers it has a row of its own.
           const inline = !!caption && !(m.offer && c?.offers === "yes") && !warn;
           return (
+            <>
+            {c?.voice_notice && m.id === firstVoice && <ThreadLine testid="voice-notice">{c.voice_notice}</ThreadLine>}
             <BubbleShell
               id={m.id}
               mine={m.mine}
               first={first}
               testid="person-message"
               className={`${card ? "card-bubble" : ""}${m.offer ? " offer-bubble" : ""}`.trim()}
-              what={(card?.title ?? m.body).split("\n")[0]?.slice(0, 60) ?? "message"}
+              what={(m.voice?.words.trim() ? voiceQuote(m.voice.words) : (card?.title ?? m.body)).split("\n")[0]?.slice(0, 60) ?? "message"}
               menu={(() => {
                 // Copy and Save as… (saved objects S1): the words, or a photo
                 // or document as a file thing.
-                const words = !card && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) ? m.body : "";
+                const words = m.voice ? m.voice.words.trim() : !card && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) ? m.body : "";
                 const file = m.attachment && m.attachment.kind !== "voice" && !m.local ? m.attachment : undefined;
-                if (m.local || (!words && !file)) return undefined;
+                const kept = m.mine && !m.local && m.voice?.playable;
+                if (m.local || (!words && !file && !kept)) return undefined;
                 return (close: () => void) => ({
                   actions: (
                     <>
                       {words && <CopyItem text={words} />}
+                      {kept && (
+                        <PopItem icon="trash" onClick={() => (close(), deleteRecording(m.id))}>
+                          Delete the recording
+                        </PopItem>
+                      )}
+                      {canEdit(m) && <EditItem onClick={() => (close(), composer.startEdit(editTarget(m)))} />}
                       {words && <SaveAsItem text={words} onSave={saveAs.fromWords} close={close} label={file ? "Save the words as…" : "Save as…"} />}
                       {file && (
                         <PopItem icon="note" disabled={saveAs.fileBusy} onClick={() => (close(), saveAs.fromFile(personFileURL(id, m.id), file.name ?? "File", file.type))}>
                           {words ? "Save the file as…" : "Save as…"}
                         </PopItem>
                       )}
+                      {file?.kind === "photo" && <PhotoAccountItems url={personFileURL(id, m.id)} message={m.id} close={close} saveAccount={saveAs.fromPhoto} />}
                     </>
                   ),
                 });
               })()}
               after={
                 <span className={inline ? "stamp inline" : "stamp"}>
+                  <EditedMark at={m.edited_at} />
                   <time dateTime={m.created_at} title={fmtTime(m.created_at)}>
                     {clock(m.created_at)}
                   </time>
@@ -777,17 +900,58 @@ export function PersonChatPage() {
                   <Pill tone="plain">Offer</Pill>
                 </span>
               )}
-              {card && (
+              {card && card.type === "invoice" && card.invoice_id && !m.mine && (
+                // Paid by transfer from the chat (the payments flow, part 1).
+                <CustomerInvoiceCard chat={id} business={c?.business ?? id} card={card} mine={m.mine} />
+              )}
+              {card && !(card.type === "invoice" && card.invoice_id && !m.mine) && (
                 <AppCardView
                   card={card}
                   mine={m.mine}
+                  onRate={card.type === "order" && card.reference ? () => setRating(card.reference) : undefined}
                   actions={
                     (card.type === "pay" || card.type === "invoice") && card.url ? (
-                      <a className="tk-btn primary" href={card.url} target="_blank" rel="noopener noreferrer">
-                        Pay<span className="sr-only"> {card.title}</span>
-                      </a>
+                      <>
+                        <a className="tk-btn primary" href={card.url} target="_blank" rel="noopener noreferrer">
+                          Pay<span className="sr-only"> {card.title}</span>
+                        </a>
+                        {/* A pay link's order, paid from the wallet. */}
+                        {card.type === "pay" && card.reference && c && showWalletPay(ord ?? card) && (
+                          <WalletPay
+                            pays={{ order: { business_id: c.business, reference: card.reference } }}
+                            amountKobo={ord?.due_kobo}
+                            what={card.title}
+                            onPaid={paidAgain}
+                            onChanged={paidAgain}
+                          />
+                        )}
+                      </>
+                    ) : card.type === "receipt" && card.receipt ? (
+                      // A receipt Taskiem made for the business (§6.7): its check page and PDF.
+                      <>
+                        {card.receipt.link && (
+                          <a className="tk-btn" href={card.receipt.link} target="_blank" rel="noopener noreferrer">
+                            View receipt<span className="sr-only"> {card.reference}</span>
+                          </a>
+                        )}
+                        <a className="tk-btn" href={personReceiptPDF(id, card.receipt.id)} target="_blank" rel="noopener noreferrer">
+                          Download PDF<span className="sr-only"> {card.reference}</span>
+                        </a>
+                      </>
+                    ) : card.type === "credit" && card.credit ? (
+                      // A credit note Taskiem made for the business: its check page and PDF.
+                      <>
+                        {card.credit.link && (
+                          <a className="tk-btn" href={card.credit.link} target="_blank" rel="noopener noreferrer">
+                            View credit note<span className="sr-only"> {card.reference}</span>
+                          </a>
+                        )}
+                        <a className="tk-btn" href={personCreditPDF(id, card.credit.id)} target="_blank" rel="noopener noreferrer">
+                          Download PDF<span className="sr-only"> {card.reference}</span>
+                        </a>
+                      </>
                     ) : card.type === "order" && ord?.pay ? (
-                      <PayButton chat={id} order={ord} />
+                      <PayButton chat={id} order={ord} businessId={c?.business} inline={false} onPaid={paidAgain} />
                     ) : card.type === "booking" && !card.reference && card.service_id ? (
                       <button type="button" className="tk-btn primary" onClick={(e) => openTool("book", e.currentTarget.getBoundingClientRect(), { service: card.service_id })}>
                         Book<span className="sr-only"> {card.title}</span>
@@ -800,13 +964,48 @@ export function PersonChatPage() {
                   }
                 />
               )}
-              {m.attachment && <AppAttachmentView a={m.attachment} src={m.local ? undefined : personFileURL(id, m.id)} preview={m.localPreview} who={name} mine={m.mine} />}
+              {m.voice && !m.local && <VoiceNoteView v={m.voice} id={m.id} src={doorVoiceURL(id, m.id)} side="person" who={name} />}
+              {m.attachment && !(m.voice && !m.local) && <AppAttachmentView a={m.attachment} at={m.created_at} src={m.local ? undefined : personFileURL(id, m.id)} preview={m.localPreview} who={name} mine={m.mine} />}
+              {m.preview && !m.local && <LinkCard p={m.preview} src={`/v1/me/chats/${encodeURIComponent(id)}/previews/${encodeURIComponent(m.id)}`} />}
               {caption && (
                 <span className="text">
-                  {caption}
-                  {inline && <span className={`stamp-gap${m.mine ? " mine" : ""}`} aria-hidden="true" />}
+                  <LinkedWords text={caption} />
+                  {inline && <span className={`stamp-gap${m.mine ? " mine" : ""}${m.edited_at ? " edited" : ""}`} aria-hidden="true" />}
                 </span>
               )}
+              {(() => {
+                const btns = confirmButtons(m);
+                if (!btns) return null;
+                return (
+                  btns.places ? (
+                  <span className="pc-confirm pc-confirm-places" role="group" aria-label="Which shop will you pick it up from?" data-testid="order-confirm-places">
+                    {btns.places.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className="tk-btn"
+                        disabled={act.busy}
+                        onClick={() => void confirmOrder(p.button, btns.draft, false, p.id)}
+                      >
+                        <span className="pc-confirm-place-name">{p.name}</span>
+                        {p.address && <span className="pc-confirm-place-line">{p.address}</span>}
+                      </button>
+                    ))}
+                  </span>
+                  ) : (
+                  <span className="pc-confirm" role="group" aria-label="Confirm the order" data-testid="order-confirm">
+                    <button type="button" className={`tk-btn${btns.pay ? "" : " primary"}`} disabled={act.busy} onClick={() => void confirmOrder(btns.confirm, btns.draft, false)}>
+                      Confirm
+                    </button>
+                    {btns.pay && (
+                      <button type="button" className="tk-btn primary" disabled={act.busy} onClick={() => void confirmOrder(btns.pay ?? "", btns.draft, true)}>
+                        Confirm and pay
+                      </button>
+                    )}
+                  </span>
+                  )
+                );
+              })()}
               {warn && (
                 <span className="pc-transfer-warn" role="note" data-testid="transfer-warning">
                   <Icon name="warn" />
@@ -819,6 +1018,12 @@ export function PersonChatPage() {
                 </button>
               )}
             </BubbleShell>
+            {m.mine && !m.local && m.voice && wentToStaff(m.voice) && (
+              <ThreadLine testid="voice-to-staff" sub={TO_STAFF_WHY}>
+                {m.voice.quiet || toStaffLine(name)}
+              </ThreadLine>
+            )}
+            </>
           );
         }}
         tail={
@@ -843,6 +1048,7 @@ export function PersonChatPage() {
           ) : undefined
         }
       />
+      <PayListBar />
       {closed ? (
         <p className="customer-note stop" role="status" data-testid="person-closed">
           {closed}
@@ -877,19 +1083,69 @@ export function PersonChatPage() {
           </a>
         </p>
       )}
-      {c && tool?.key === "menu" && <ToolsMenu business={c.name} onClose={() => setTool(undefined)} onPick={(k, from) => setTool({ key: k, from })} />}
+      {c && tool?.key === "menu" && (
+        <ToolsMenu
+          business={c.name}
+          onClose={() => setTool(undefined)}
+          onPick={(k, from) => setTool({ key: k, from })}
+          theirs={theirs}
+          onTheirs={(t, from) => {
+            setTool(undefined);
+            setTheir((cur) => ({ tool: t, from, n: (cur?.n ?? 0) + 1 }));
+          }}
+        />
+      )}
+      {c && their && (
+        <TheirToolSheet
+          key={their.n}
+          chat={id}
+          start={{ tool: their.tool, values: their.values }}
+          from={their.from}
+          onStarted={(r) => {
+            setTheir(undefined);
+            setTheirRuns(keepTheirRun(id, r));
+          }}
+          onClose={() => setTheir(undefined)}
+        />
+      )}
       {c && tool?.key === "shop" && (
-        <ShopSheet
+        // The shop, over the chat (Shop.tsx): to browse, then check out in
+        // the shop's sheet.
+        <ShopView
           chat={id}
           business={c.name}
-          from={tool.from}
+          businessId={c.business || id}
+          logo={photo}
           startItem={tool.item}
+          onClose={() => setTool(undefined)}
+          onAsk={(words) => {
+            setTool(undefined);
+            composer.setText(words);
+          }}
           onShare={(it) => {
             setTool(undefined);
             setSharing({ item: it });
           }}
-          onClose={() => setTool(undefined)}
+          onCheckout={(lines) => setCheckout(lines)}
+        />
+      )}
+      {c && checkout && (
+        <ShopSheet
+          chat={id}
+          business={c.name}
+          businessId={c.business}
+          basket={checkout}
+          onClose={() => {
+            setCheckout(undefined);
+            // Placed: back to the chat, where the order is.
+            if (placedFromShop.current) {
+              placedFromShop.current = false;
+              setTool(undefined);
+            }
+          }}
           onPlaced={() => {
+            placedFromShop.current = true;
+            emptyBag(id);
             void pull(false);
             loadOrders();
           }}
@@ -908,12 +1164,20 @@ export function PersonChatPage() {
           }}
         />
       )}
-      {c && (tool?.key === "orders" || tool?.key === "pay") && <OrdersSheet chat={id} business={c.name} from={tool.from} only={tool.key === "pay" ? "pay" : undefined} onClose={() => setTool(undefined)} />}
+      {c && (tool?.key === "orders" || tool?.key === "pay") && <OrdersSheet chat={id} business={c.name} businessId={c.business} from={tool.from} only={tool.key === "pay" ? "pay" : undefined} onClose={() => setTool(undefined)} />}
       {c && sharing && (
         <ShareToPerson
           card={sharing.item ? { type: "product", business_id: c.business, item_id: sharing.item.id } : { type: "business", business_id: c.business }}
           what={sharing.item ? sharing.item.name : c.name}
           onClose={() => setSharing(undefined)}
+        />
+      )}
+      {rating && (
+        <RateSheet
+          chat={id}
+          reference={rating}
+          onClose={() => setRating(undefined)}
+          onRated={() => void pull(false).catch(setPollError)}
         />
       )}
       {c && reporting && (
@@ -931,6 +1195,7 @@ export function PersonChatPage() {
       {sure.node}
       {saveAs.node}
     </section>
+    </PayFromMessages>
   );
 }
 
@@ -1036,7 +1301,7 @@ function ReportSheet({ chat, business, blocked, onClose, onBlock }: { chat: stri
             ))}
           </fieldset>
           <KitField label="Tell us more" hint="Optional">
-            <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+            <VoiceTextarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
           </KitField>
           <label className="switch-line pc-consent">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />{" "}

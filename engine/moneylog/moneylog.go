@@ -33,8 +33,8 @@ type Entry struct {
 	OccurredAt *time.Time `json:"occurred_at,omitempty"`
 	RecordedAt time.Time  `json:"recorded_at"`
 	Direction  string     `json:"direction"` // in or out
-	// Kind: payment, account_credit, payout, refund, pos_sale, fee,
-	// statement, cash, expense or correction.
+	// Kind: payment, account_credit, payout, refund, pos_sale,
+	// pos_withdrawal, fee, statement, cash, expense or correction.
 	Kind       string `json:"kind"`
 	AmountKobo *int64 `json:"amount_kobo,omitempty"`
 	FeeKobo    *int64 `json:"fee_kobo,omitempty"`
@@ -50,14 +50,23 @@ type Entry struct {
 	PayerAccount string `json:"payer_account,omitempty"`
 	Source       string `json:"source"` // event, lookup, step, upload, entered
 	Note         string `json:"note,omitempty"`
+	// A sale or a withdrawal on a POS terminal: the terminal's serial
+	// number, how the customer paid (card, transfer, wallet, ussd, qr,
+	// other), and what the provider says reaches the business's account.
+	Terminal    string `json:"terminal,omitempty"`
+	Method      string `json:"method,omitempty"`
+	SettledKobo *int64 `json:"settled_kobo,omitempty"`
 	// What a person typed or a statement said (T6): the line's
 	// description, and an expense's vendor and category; EnteredBy is who
 	// entered or uploaded it.
-	Description string     `json:"description,omitempty"`
-	Vendor      string     `json:"vendor,omitempty"`
-	Category    string     `json:"category,omitempty"`
-	EnteredBy   string     `json:"entered_by,omitempty"`
-	Corrects    *uuid.UUID `json:"corrects,omitempty"`
+	Description string `json:"description,omitempty"`
+	Vendor      string `json:"vendor,omitempty"`
+	Category    string `json:"category,omitempty"`
+	// LabelID is the entry's label (spend_labels), its name then being
+	// Category; nil is Not labelled.
+	LabelID   *uuid.UUID `json:"label_id,omitempty"`
+	EnteredBy string     `json:"entered_by,omitempty"`
+	Corrects  *uuid.UUID `json:"corrects,omitempty"`
 	// Credit is the rail's id for one credit to an account number that
 	// takes more than one: a customer's permanent account
 	// (virtual_account.credited's credit_id), or a one-time number whose
@@ -243,6 +252,20 @@ func (l *Log) RecordTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, e Entry
 			return same, false, err
 		}
 	}
+	// The fee a payout sent back returned with it, where the rail says.
+	feeBack := e.FeeKobo
+	if e.Kind == "payout" && e.Category == "" {
+		// A payment to a person (paying people): its payout says what it
+		// was for, and its fee is its own line (bank charges), written when
+		// the payment ends.
+		cat, ok, err := PayoutPurposeTx(ctx, tx, tenant, e.Channel, e.Reference)
+		if err != nil {
+			return uuid.Nil, false, err
+		}
+		if ok {
+			e.Category, e.FeeKobo = cat, nil
+		}
+	}
 	var payer map[string]any
 	if e.PayerName != "" || e.PayerAccount != "" {
 		if l.PII == nil {
@@ -283,13 +306,14 @@ func (l *Log) RecordTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, e Entry
 	}
 	id = uuid.New()
 	tag, err := tx.Exec(ctx, `INSERT INTO money_entries (id, tenant_id, entry_key, occurred_at, recorded_at, direction, kind, amount_kobo, fee_kobo, currency,
-		status, channel, reference, event, payer, source, note, corrects, description, vendor, category, entered_by, account_number, net, credit_id)
+		status, channel, reference, event, payer, source, note, corrects, description, vendor, category, entered_by, account_number, net, credit_id, label_id, terminal, method, settled_kobo)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, ''), $15, $16, NULLIF($17, ''), $18,
-		NULLIF($19, ''), NULLIF($20, ''), NULLIF($21, ''), NULLIF($22, ''), NULLIF($23, ''), $24, NULLIF($25, ''))
+		NULLIF($19, ''), NULLIF($20, ''), NULLIF($21, ''), NULLIF($22, ''), NULLIF($23, ''), $24, NULLIF($25, ''), $26, NULLIF($27, ''), NULLIF($28, ''), $29)
 		ON CONFLICT (tenant_id, entry_key) DO NOTHING`,
 		id, tenant, key, e.OccurredAt, l.now(), e.Direction, e.Kind, e.AmountKobo, e.FeeKobo, e.Currency,
 		e.Status, e.Channel, e.Reference, e.Event, payer, e.Source, e.Note, e.Corrects,
-		clip(e.Description, 300), clip(e.Vendor, 120), clip(e.Category, 60), e.EnteredBy, clip(e.AccountNumber, 40), e.Net && e.FeeKobo != nil, clip(e.Credit, 200))
+		clip(e.Description, 300), clip(e.Vendor, 120), clip(e.Category, 60), e.EnteredBy, clip(e.AccountNumber, 40), e.Net && e.FeeKobo != nil, clip(e.Credit, 200), e.LabelID,
+		clip(e.Terminal, 100), e.Method, e.SettledKobo)
 	if err != nil {
 		return uuid.Nil, false, err
 	}
@@ -297,6 +321,12 @@ func (l *Log) RecordTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, e Entry
 		// Written by a concurrent delivery of the same movement.
 		err := tx.QueryRow(ctx, `SELECT id FROM money_entries WHERE tenant_id = $1 AND entry_key = $2`, tenant, key).Scan(&id)
 		return id, false, err
+	}
+	if e.Kind == "payout" && e.Status == "reversed" {
+		// A payment to a person the bank sent back after it was paid.
+		if err := l.reversedPaymentTx(ctx, tx, tenant, e, feeBack); err != nil {
+			return uuid.Nil, false, err
+		}
 	}
 	return id, true, nil
 }
@@ -344,10 +374,27 @@ func FromEvent(channel, event string, fields map[string]any) (Entry, bool) {
 	case "payout.settled":
 		e.Direction, e.Kind, e.Status, e.Reference = "out", "payout", "settled", str(fields, "payout_id")
 		e.OccurredAt = when(fields, "settled_at")
+	case "bill_payment.completed":
+		// A bill paid (airtime, data, electricity, TV; docs/spec/bills-airtime.md):
+		// money out as a payout is, keyed by the rail's payment, so the
+		// purchase it is (payments.payout_ref) says what it was for. Its
+		// fee is the purchase's own line, written when it ends.
+		e.Direction, e.Kind, e.Status, e.Reference = "out", "payout", "settled", str(fields, "payout_id")
+		e.Event = "payout.settled"
+		e.OccurredAt = when(fields, "settled_at")
+	case "bill_payment.failed", "bill_payment.reversed":
+		e.Direction, e.Kind, e.Reference = "out", "payout", str(fields, "payout_id")
+		e.Status = map[string]string{"bill_payment.failed": "failed", "bill_payment.reversed": "reversed"}[event]
+		e.Event = "payout." + e.Status
+		e.Note = clip(str(fields, "reason"), 300)
+		e.FeeKobo = kobo(fields, "fee_kobo")
 	case "payout.failed", "payout.reversed":
 		e.Direction, e.Kind, e.Reference = "out", "payout", str(fields, "payout_id")
 		e.Status = strings.TrimPrefix(event, "payout.")
 		e.Note = clip(str(fields, "reason"), 300)
+		// The fee that came back with it, where the rail says (paying
+		// people: the fee's own line is then undone too).
+		e.FeeKobo = kobo(fields, "fee_kobo")
 	case "refund.pending", "refund.processed", "refund.failed":
 		// Money out of the business back to a customer: its own movement,
 		// known by the payment refunded (the rail's refund reference is
@@ -361,20 +408,31 @@ func FromEvent(channel, event string, fields map[string]any) (Entry, bool) {
 		if r := str(fields, "reason"); r != "" {
 			e.Note = clip(e.Note+": "+r, 300)
 		}
-	case "pos.sale":
+	case "pos.sale", "pos.withdrawal":
+		// A sale on a terminal; or a customer withdrawing cash there: the
+		// shop hands out what the terminal took, so it is never a sale
+		// (engine/moneyreport).
 		e.Direction, e.Kind, e.Reference = "in", "pos_sale", str(fields, "reference")
+		if event == "pos.withdrawal" {
+			e.Kind = "pos_withdrawal"
+		}
 		e.Status = posStatus[str(fields, "status")]
 		if e.Status == "" {
 			e.Status = "settled"
 		}
 		// Each status of a sale is its own entry.
-		e.Event = "pos.sale." + e.Status
+		e.Event = event + "." + e.Status
 		e.OccurredAt = when(fields, "occurred_at")
 		e.FeeKobo = kobo(fields, "fee_kobo")
 		e.PayerName = str(fields, "payer_name")
-		if t := str(fields, "terminal"); t != "" {
-			e.Note = "Terminal " + clip(t, 100)
+		if t := strings.TrimSpace(str(fields, "terminal")); t != "" {
+			e.Terminal = clip(t, 100)
+			e.Note = "Terminal " + e.Terminal
 		}
+		if m := str(fields, "method"); posMethods[m] {
+			e.Method = m
+		}
+		e.SettledKobo = kobo(fields, "settled_kobo")
 	default:
 		return Entry{}, false
 	}
@@ -448,7 +506,30 @@ func FromPayout(channel string, input, output map[string]any) (Entry, bool) {
 	return e, true
 }
 
+// WalletTransferRef is the reference of the money in that a Taskiem
+// wallet paid wallet to wallet has in its holder's money log: its
+// transfer's id at iswallet, as transfer:<id>.
+func WalletTransferRef(transferID string) string { return "transfer:" + transferID }
+
+// WalletTransferIn is that line (written by the api's sweep of
+// wallet_transfers_in): money in, settled, from the payer by name and by
+// their wallet's own account number (payerAccount, sealed as any payer's
+// account: what a refund back to them would be paid to), keyed by
+// WalletTransferRef. iswallet's own events for a transfer
+// (wallet.transfer.completed, and a wallet.credit.posted it may send for
+// one) are not mapped to entries (connectors/iswallet/manifest.yaml, held
+// by its test): a mapping added later must make its entry with this, so
+// the same transfer has the same key and is in the log once.
+func WalletTransferIn(channel, transferID string, amount int64, payer, payerAccount string, at *time.Time) Entry {
+	return Entry{Channel: channel, Direction: "in", Kind: "account_credit", AmountKobo: &amount, Status: "settled",
+		Reference: WalletTransferRef(transferID), Source: "step", PayerName: payer, PayerAccount: payerAccount, OccurredAt: at,
+		Description: clip("From "+payer+", Taskiem wallet to Taskiem wallet", 300)}
+}
+
 var posStatus = map[string]string{"approved": "settled", "declined": "failed", "reversed": "reversed", "pending": "pending"}
+
+// posMethods are how a customer pays at a terminal, as the log keeps it.
+var posMethods = map[string]bool{"card": true, "transfer": true, "wallet": true, "ussd": true, "qr": true, "other": true}
 
 func str(m map[string]any, k string) string {
 	switch v := m[k].(type) {

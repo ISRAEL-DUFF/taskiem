@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaOffFor, areaOn, areaOfPage, neededBy, offWords, type AreaRow } from "./areas";
+import { alsoOnWords, andList, areaOffFor, areaOn, areaOfPage, neededBy, needsWords, offWords, type AreaRow } from "./areas";
 
 describe("areaOn", () => {
   it("shows an area unless the server says it is off", () => {
@@ -19,7 +19,8 @@ describe("areaOfPage", () => {
     expect(areaOfPage("/storefront/orders")).toBe("orders");
     expect(areaOfPage("/storefront/orders/ref123")).toBe("orders");
     expect(areaOfPage("/storefront/stock")).toBe("stock");
-    expect(areaOfPage("/storefront/suppliers/abc/prices")).toBe("stock");
+    expect(areaOfPage("/storefront/suppliers/abc/prices")).toBe("links");
+    expect(areaOfPage("/storefront/suppliers")).toBe("stock");
     expect(areaOfPage("/trade-orders/1")).toBe("orders");
     expect(areaOfPage("/purchases/1")).toBe("stock");
     expect(areaOfPage("/invoices/new")).toBe("money");
@@ -43,10 +44,29 @@ describe("areaOffFor", () => {
     expect(areaOffFor("/storefront/stock", { storefront: false })).toBeUndefined();
     expect(areaOffFor("/storefront/orders", { storefront: false, orders: true })).toBeUndefined();
     expect(areaOffFor("/home", { stock: false, money: false })).toBeUndefined();
+    // Buying from a linked supplier is Linked businesses', with Stock off.
+    expect(areaOffFor("/storefront/suppliers/abc/prices", { stock: false })).toBeUndefined();
+    expect(areaOffFor("/storefront/suppliers/abc/prices", { links: false })).toBe("links");
+    expect(areaOffFor("/purchases/1", { stock: false })).toBeUndefined();
+    expect(areaOffFor("/purchases/1", { stock: false, links: false })).toBe("stock");
+    expect(areaOffFor("/storefront/suppliers", { stock: false })).toBe("stock");
   });
 });
 
 describe("words", () => {
+  it("says who needs an area, one or more", () => {
+    expect(andList([])).toBe("");
+    expect(andList(["Stock"])).toBe("Stock");
+    expect(andList(["Online shop", "E-commerce"])).toBe("Online shop and E-commerce");
+    expect(andList(["Orders", "Stock", "E-commerce"])).toBe("Orders, Stock and E-commerce");
+    expect(needsWords([])).toBe("");
+    expect(needsWords(["E-commerce"])).toBe("E-commerce needs it.");
+    expect(needsWords(["Online shop", "E-commerce"])).toBe("Online shop and E-commerce need it.");
+    expect(alsoOnWords([], ["E-commerce"])).toBe("");
+    expect(alsoOnWords(["Online shop"], ["E-commerce"])).toBe("Online shop turned on too, because E-commerce needs it.");
+    expect(alsoOnWords(["Online shop", "Orders"], ["E-commerce"])).toBe("Online shop and Orders turned on too, because E-commerce needs them.");
+    expect(alsoOnWords(["Orders"], ["Stock", "E-commerce"])).toBe("Orders turned on too, because Stock and E-commerce need it.");
+  });
   it("says nothing is deleted", () => {
     expect(offWords("stock")).toMatch(/Nothing is deleted/);
   });

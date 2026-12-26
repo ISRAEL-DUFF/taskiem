@@ -4,10 +4,10 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"slices"
 	"strconv"
@@ -52,6 +52,7 @@ func (s *Server) linkChatRoutes(r chi.Router) {
 	r.With(write, s.tenantWide).Post("/link-chats/{link}/messages", s.sendLinkMessage)
 	r.With(write, s.tenantWide).Post("/link-chats/{link}/files", s.sendLinkFile)
 	r.Get("/link-chats/{link}/files/{id}", s.linkFile)
+	r.Get("/link-chats/{link}/previews/{id}", s.linkPreviewImage)
 	r.Get("/link-chats/{link}/items", s.linkChatItems)
 	r.Get("/link-chats/{link}/photo", s.linkChatPhoto)
 	r.Get("/link-chats/{link}/refs", s.linkChatRefs)
@@ -60,6 +61,10 @@ func (s *Server) linkChatRoutes(r chi.Router) {
 	r.With(write, s.tenantWide).Post("/link-chats/{link}/typing", s.linkTyping)
 	r.With(write, s.tenantWide, paced).Post("/link-chats/{link}/forward", s.forwardLinkMessage)
 	r.With(write, s.tenantWide).Post("/link-chats/{link}/messages/{id}/hide", s.hideLinkMessage)
+	// Editing a sent message (message_edits.go); its earlier wordings are
+	// for those who read the audit log.
+	r.With(write, s.tenantWide).Patch("/link-chats/{link}/messages/{id}", s.editLinkMessage)
+	r.With(s.need(PermAuditRead)).Get("/link-chats/{link}/messages/{id}/edits", s.linkMessageEdits)
 	r.With(write, s.tenantWide, paced).Put("/link-chats/{link}/messages/{id}/reaction", s.reactLinkMessage)
 	r.With(write, s.tenantWide).Delete("/link-chats/{link}/messages/{id}/reaction", s.unreactLinkMessage)
 	r.With(s.tenantWide).Put("/link-chats/{link}/messages/{id}/star", s.starLinkMessage)
@@ -306,6 +311,59 @@ type linkMessageOut struct {
 	// Also are the other businesses the message named, with chat tools on:
 	// each got it as its own message in our conversation with it.
 	Also []alsoSent `json:"also,omitempty"`
+	// Messages are what Taskiem said, for a "@Taskiem" (the message is then
+	// the note it left in this conversation).
+	Messages []TaskiemMessage `json:"messages,omitempty"`
+}
+
+// taskiemNote keeps what Taskiem answered a "@Taskiem" in a conversation
+// with a linked business, as a note on this side only.
+func (s *Server) taskiemNote(ctx context.Context, p *Principal, link uuid.UUID, asked string, said []TaskiemMessage, client *uuid.UUID) (links.Message, error) {
+	var note links.Message
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+		if _, err := links.GetTx(ctx, tx, link); err != nil {
+			return err
+		}
+		var name string
+		if err := tx.QueryRow(ctx, `SELECT name FROM users WHERE id = $1`, p.UserID).Scan(&name); err != nil {
+			return err
+		}
+		var err error
+		note, err = links.TaskiemNoteTx(ctx, tx, p.TenantID, link, asked, taskiemAnswerWords(said), links.Sender{ID: p.Actor(), FirstName: firstWord(name)}, client)
+		return err
+	})
+	return note, err
+}
+
+// taskiemAnswerWords is what Taskiem said, as plain words for a note: its
+// lines, *bold* marks off; a menu as its line and where to pick from it.
+func taskiemAnswerWords(said []TaskiemMessage) string {
+	var out []string
+	menu := false
+	for _, m := range said {
+		if m.Inbound {
+			continue
+		}
+		switch m.Kind {
+		case "text", "diary":
+			if w := strings.TrimSpace(strings.ReplaceAll(m.Text, "*", "")); w != "" {
+				out = append(out, w)
+			}
+		case "menu":
+			var mm chatMenuMsg
+			if json.Unmarshal([]byte(m.Text), &mm) == nil && strings.TrimSpace(mm.Line) != "" {
+				out = append(out, strings.TrimSpace(strings.ReplaceAll(mm.Line, "*", "")))
+			}
+			menu = true
+		}
+	}
+	if menu {
+		out = append(out, "Pick what to do in your Taskiem chat.")
+	}
+	if len(out) == 0 {
+		return "Taskiem answered in your Taskiem chat."
+	}
+	return strings.Join(out, "\n")
 }
 
 // alsoSent is how a copy to another business named in a message went.
@@ -332,6 +390,8 @@ func (s *Server) sendLinkMessage(w http.ResponseWriter, r *http.Request) {
 		// ClientID is an id the sender made: the same send repeated (a retry
 		// after a dropped connection) is answered with the first message.
 		ClientID *uuid.UUID `json:"client_id"`
+		// Preview: the card the composer showed ({id}), or false for none.
+		Preview previewChoice `json:"preview"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -342,6 +402,12 @@ func (s *Server) sendLinkMessage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, linkMessageErr(err))
 		return
 	} else if m != nil {
+		// A "@Taskiem" sent again (the first answer was lost on the way):
+		// the note it left, without asking Taskiem a second time.
+		if m.Kind == links.KindTaskiem {
+			writeJSON(w, http.StatusOK, linkMessageOut{Message: *m})
+			return
+		}
 		if !sameSend(m, in.Text) {
 			s.fail(w, r, fmt.Errorf("%w: that client_id was used for a different message", errConflict))
 			return
@@ -378,8 +444,19 @@ func (s *Server) sendLinkMessage(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			// Nothing went to the business: Taskiem answered in the
-			// person's own conversation with it.
-			writeJSON(w, http.StatusAccepted, taskiemChatOut{Messages: msgs})
+			// person's own conversation with it, and the answer is kept
+			// here as a note only this side sees.
+			note, err := s.taskiemNote(r.Context(), p, link, strings.TrimSpace(in.Text), msgs, in.ClientID)
+			if errors.Is(err, links.ErrDuplicate) {
+				if first, ferr := s.sentWith(r.Context(), p, link, in.ClientID); ferr == nil && first != nil {
+					note, err = *first, nil
+				}
+			}
+			if err != nil {
+				s.fail(w, r, linkMessageErr(err))
+				return
+			}
+			writeJSON(w, http.StatusCreated, linkMessageOut{Message: note, Messages: msgs})
 			return
 		}
 	}
@@ -415,7 +492,7 @@ func (s *Server) sendLinkMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		ments = append(ments, shared...)
 	}
-	m, err := s.sendLink(r.Context(), p, link, in.Text, links.SendOpts{ReplyTo: in.ReplyTo, Mentions: ments, ClientID: in.ClientID})
+	m, err := s.sendLink(withPreviewChoice(r.Context(), in.Preview), p, link, in.Text, links.SendOpts{ReplyTo: in.ReplyTo, Mentions: ments, ClientID: in.ClientID})
 	if errors.Is(err, links.ErrDuplicate) {
 		// The same send, repeated while the first was being written.
 		if first, ferr := s.sentWith(r.Context(), p, link, in.ClientID); ferr == nil && first != nil {
@@ -570,6 +647,9 @@ func (s *Server) sendLinkAs(ctx context.Context, p *Principal, link uuid.UUID, t
 	// The first link's preview, fetched by our side before the message is
 	// written (link_preview.go), only once the message is known to be one
 	// that can be sent: the link active and the sender allowed to write.
+	// Its picture is stored by each side in its own storage, and removed
+	// again if the message is not sent.
+	var kept []func()
 	if o.Preview == nil && previewURL(text, s.previewAnyPort) != "" {
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 			l, err := links.GetTx(ctx, tx, link)
@@ -584,9 +664,41 @@ func (s *Server) sendLinkAs(ctx context.Context, p *Principal, link uuid.UUID, t
 			return links.Message{}, err
 		}
 		if as != nil || p.Can(PermChatTrade) {
-			o.Preview = s.linkPreview(ctx, p, text)
+			made := s.previewForSend(ctx, p, "link:"+link.String(), "t:"+p.TenantID.String(), p.TenantID.String(), text, previewChoiceFrom(ctx))
+			if made != nil {
+				o.Preview = s.keepBusinessPreview(ctx, p.TenantID, made)
+				ours := o.Preview
+				kept = append(kept, func() { s.dropBusinessImage(ctx, p.TenantID, ours) })
+				if made.img != nil && s.Media != nil {
+					o.TheirImage = s.theirPreviewImage(made.img, &kept)
+				}
+			}
 		}
 	}
+	m, err := s.sendLinkKept(ctx, p, link, text, as, o)
+	if err != nil {
+		for _, undo := range kept {
+			undo()
+		}
+	}
+	return m, err
+}
+
+// theirPreviewImage makes the other business's copy of a preview's
+// picture in its own storage, noting how to remove it in kept.
+func (s *Server) theirPreviewImage(img *media.LinkImage, kept *[]func()) func(context.Context, uuid.UUID) (*links.PreviewImage, error) {
+	return func(ctx context.Context, other uuid.UUID) (*links.PreviewImage, error) {
+		pi, err := s.keepBusinessImage(ctx, other, img)
+		if err != nil {
+			return nil, err
+		}
+		*kept = append(*kept, func() { s.dropBusinessImage(ctx, other, &links.Preview{Image: pi}) })
+		return pi, nil
+	}
+}
+
+// sendLinkKept is sendLinkAs once the preview is made.
+func (s *Server) sendLinkKept(ctx context.Context, p *Principal, link uuid.UUID, text string, as *links.Sender, o links.SendOpts) (links.Message, error) {
 	// The plan's messages per day (§13), counted against the sender.
 	lim, err := s.Store.LimitsFor(ctx, p.TenantID)
 	if err != nil {
@@ -829,7 +941,11 @@ type cardSide struct {
 // conversations, each in its own scope, the same message on both; it
 // answers the card's id.
 func (s *Server) postCards(ctx context.Context, link uuid.UUID, sides ...cardSide) uuid.UUID {
-	pair := uuid.Must(uuid.NewV7())
+	return s.postCardsAs(ctx, link, uuid.Must(uuid.NewV7()), sides...)
+}
+
+// postCardsAs is postCards with the card's id given (a claim's).
+func (s *Server) postCardsAs(ctx context.Context, link, pair uuid.UUID, sides ...cardSide) uuid.UUID {
 	for _, c := range sides {
 		if c.tenant == uuid.Nil {
 			continue
@@ -921,6 +1037,20 @@ func (s *Server) billCards(ctx context.Context, link, seller, buyer uuid.UUID, r
 		cardSide{tenant: buyer, mine: !sellerActed, card: links.DocCard{Doc: links.DocBill, Event: event, Reference: reference, ID: reference, AmountKobo: amount, Note: note}})
 }
 
+// claimCards writes a declared payment's card into both sides'
+// conversations, the claim's id its pair, with the claim open: the seller
+// confirms it or did not get it, and both cards say which (claimTold).
+func (s *Server) claimCards(ctx context.Context, n links.Notice, seller, buyer uuid.UUID) uuid.UUID {
+	var amount int64
+	if n.AmountKobo != nil {
+		amount = *n.AmountKobo
+	}
+	claim := &links.ClaimCard{ID: n.Claim.String(), Status: "open", AmountKobo: amount, How: n.How}
+	return s.postCardsAs(ctx, n.Link, n.Claim,
+		cardSide{tenant: seller, mine: false, card: links.DocCard{Doc: links.DocInvoice, Event: n.Kind, Reference: n.Reference, ID: n.Reference, AmountKobo: n.AmountKobo, Note: n.Note, Claim: claim}},
+		cardSide{tenant: buyer, mine: true, card: links.DocCard{Doc: links.DocBill, Event: n.Kind, Reference: n.Reference, ID: n.Reference, AmountKobo: n.AmountKobo, Note: n.Note, Claim: claim}})
+}
+
 // --- from the phone ---
 
 // waAskLinked answers "ask Dangote …" (a message to a linked business, by its
@@ -976,6 +1106,10 @@ func (s *Server) waAskLinked(ctx context.Context, c *chat, rest string) (bool, e
 	}
 	if strings.TrimSpace(text) == "" {
 		return true, c.say(ctx, s, c.t("chat.link.ask_what", "name", whatsapp.SafeText(to.Name)))
+	}
+	// Said, not typed: a message to another business waits for a tap.
+	if c.waitsTap("Send to " + whatsapp.SafeText(to.Name) + ": “" + whatsapp.SafeText(text) + "”?") {
+		return true, nil
 	}
 	if _, err := s.sendLink(ctx, c.p, to.ID, text, links.SendOpts{ReplyTo: replyTo}); err != nil {
 		if errors.Is(err, links.ErrInvalid) || errors.Is(err, links.ErrState) {
@@ -1076,17 +1210,20 @@ func (s *Server) sendLinkFile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, linkMessageErr(err))
 		return
 	}
+	// Checked and named as every chat's files are (§1.2); each side keeps
+	// its own copy.
+	checked, err := media.CheckChatUpload(data, hdr.Filename)
+	if err != nil {
+		s.fail(w, r, linkMessageErr(err))
+		return
+	}
 	mine, err := s.Media.PutChatFile(ctx, p.TenantID, data)
 	if err != nil {
 		s.fail(w, r, linkMessageErr(err))
 		return
 	}
-	name := hdr.Filename
-	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
-		name = name[i+1:]
-	}
 	att := func(f media.File) *links.Attachment {
-		return &links.Attachment{Kind: media.ChatKind(f.Type), Type: f.Type, Size: f.Size, Name: name, Path: f.Path}
+		return linkAttachment(f, checked)
 	}
 	// The other side's copy, made once the door is entered; removed with
 	// ours if the message is not sent after all.
@@ -1115,7 +1252,28 @@ func (s *Server) sendLinkFile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, linkMessageErr(err))
 		return
 	}
+	s.drawLinkLater(ctx, p.TenantID, other, link, m.PairID, checked.Type, data)
 	writeJSON(w, http.StatusCreated, linkMessageOut{Message: m})
+}
+
+// linkAttachment is a business's copy of a file as its message keeps it:
+// the type, name and facts the checks found, its own copy's place.
+func linkAttachment(f media.File, checked media.ChatUpload) *links.Attachment {
+	ctype := checked.Type
+	if ctype == "" {
+		ctype = f.Type
+	}
+	return &links.Attachment{Kind: media.ChatKind(ctype), Type: ctype, Size: f.Size, Name: checked.Name, Facts: checked.Facts, Path: f.Path}
+}
+
+// drawLinkLater draws a just-sent PDF's picture for both businesses'
+// copies, each kept in its own storage.
+func (s *Server) drawLinkLater(ctx context.Context, ours, theirs, link, pair uuid.UUID, ctype string, data []byte) {
+	copies := []pdfCopy{s.linkPDFCopy(ours, link, pair)}
+	if theirs != uuid.Nil {
+		copies = append(copies, s.linkPDFCopy(theirs, link, pair))
+	}
+	s.drawLater(ctx, ctype, data, copies...)
 }
 
 // dropChatFile removes a copy of a file whose message was not sent.
@@ -1153,6 +1311,12 @@ func (s *Server) linkFile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, linkMessageErr(err))
 		return
 	}
+	if wantsPreview(r) {
+		s.servePDFPreview(w, r, s.linkPDFCopy(p.TenantID, link, pair), func(w http.ResponseWriter, r *http.Request, err error) {
+			s.fail(w, r, linkMessageErr(err))
+		})
+		return
+	}
 	data, ctype, err := s.Media.GetFile(r.Context(), p.TenantID, a.Path)
 	if err != nil {
 		s.fail(w, r, err)
@@ -1161,23 +1325,48 @@ func (s *Server) linkFile(w http.ResponseWriter, r *http.Request) {
 	if a.Type != "" {
 		ctype = a.Type
 	}
-	w.Header().Set("Content-Type", ctype)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// An attachment's bytes never change, but its message can be deleted:
-	// kept a day, so a deleted one does not linger in a browser's cache
-	// (the phone keeps its own copy, and wipes it with the message).
-	w.Header().Set("Cache-Control", "private, max-age=86400")
-	disp := "inline"
-	if a.Kind == "file" {
-		disp = "attachment"
+	// kept a day (serveChatFile), so a deleted one does not linger in a
+	// browser's cache (the phone keeps its own copy, and wipes it with the
+	// message). A file is downloaded, a PDF read inside Taskiem with ?view=1.
+	serveChatFileFor(w, r, data, ctype, a.Name, a.Kind)
+}
+
+// linkPreviewImage is GET /v1/link-chats/{link}/previews/{id}: this
+// side's copy of the picture of a message's link preview (?size=small:
+// 320 pixels on its longest side, else 800), streamed through the API so
+// no phone or browser loads it from the page's site.
+func (s *Server) linkPreviewImage(w http.ResponseWriter, r *http.Request) {
+	link, err := linkParam(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
 	}
-	if a.Name != "" {
-		w.Header().Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": a.Name}))
-	} else {
-		w.Header().Set("Content-Disposition", disp)
+	pair, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil || s.Media == nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
 	}
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	_, _ = w.Write(data)
+	p := principalFrom(r.Context())
+	var img links.PreviewImage
+	if err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+		var err error
+		img, err = links.PreviewImageTx(r.Context(), tx, p.TenantID, link, pair)
+		return err
+	}); err != nil {
+		s.fail(w, r, linkMessageErr(err))
+		return
+	}
+	path := img.Path
+	if r.URL.Query().Get("size") == "small" && img.Small != "" {
+		path = img.Small
+	}
+	data, _, err := s.Media.GetFile(r.Context(), p.TenantID, path)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writePreviewImage(w, data)
 }
 
 // linkTyping is POST /v1/link-chats/{link}/typing: we are typing in the
@@ -1290,10 +1479,19 @@ func (s *Server) forwardLinkMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The preview's picture goes with it: ours is the same file, theirs a
+	// copy in each business's own storage.
+	var pic *media.LinkImage
+	if m.Preview != nil && m.Preview.Image != nil && s.Media != nil {
+		pic = s.businessPreviewImage(ctx, p.TenantID, m.Preview.Image)
+	}
 	out := []links.Message{}
 	for _, to := range in.To {
 		o := links.SendOpts{Forwarded: true, Preview: m.Preview}
 		var kept []func()
+		if pic != nil {
+			o.TheirImage = s.theirPreviewImage(pic, &kept)
+		}
 		if file != nil {
 			att := func(ctx context.Context, t uuid.UUID) (*links.Attachment, error) {
 				f, err := s.Media.PutChatFile(ctx, t, data)
@@ -1301,7 +1499,11 @@ func (s *Server) forwardLinkMessage(w http.ResponseWriter, r *http.Request) {
 					return nil, err
 				}
 				kept = append(kept, func() { s.dropChatFile(ctx, t, f.Path) })
-				return &links.Attachment{Kind: file.Kind, Type: f.Type, Size: f.Size, Name: file.Name, Path: f.Path}, nil
+				facts := file.Facts
+				if facts.Preview != "" {
+					facts = media.Facts{Doc: facts.Doc}
+				}
+				return &links.Attachment{Kind: file.Kind, Type: file.Type, Size: f.Size, Name: file.Name, Facts: facts, Path: f.Path}, nil
 			}
 			var err error
 			if o.Ours, err = att(ctx, p.TenantID); err != nil {

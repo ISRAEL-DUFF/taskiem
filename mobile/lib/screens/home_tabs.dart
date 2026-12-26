@@ -1,4 +1,4 @@
-// The bottom bar of the app's home: Chats, Today, Money and Orders, as a
+// The bottom bar of the app's home: Chats, Today, Wallet and Orders, as a
 // phone's own bar (docs/spec/mobile-app-look.md, Direction B): no pill, the
 // open one's icon and word in pine (lime in the dark theme). Each is the
 // app's own; a tab not
@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 
 import '../chat/chats.dart' show UnreadCount;
 import '../kit/icon.dart';
+import '../kit/notice.dart' show TkNoticeFloor;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 
@@ -20,7 +21,15 @@ import '../theme/theme.dart';
 typedef HomeTab = ({String label, String icon, Widget Function(BuildContext) build});
 
 class HomeTabs extends StatefulWidget {
-  const HomeTabs({super.key, required this.tabs, this.count, this.counted, this.offline, this.updating, this.onShow});
+  const HomeTabs({super.key, required this.tabs, this.count, this.counted, this.offline, this.updating, this.onShow, this.middle, this.above});
+
+  /// What sits in the middle of the bar, between the tabs (the voice
+  /// microphone, docs/spec/voice.md §8): not a tab, it opens nothing here.
+  final Widget? middle;
+
+  /// What shows over the bottom of the open tab, just above the bar (the
+  /// voice commands' quiet lines).
+  final Widget? above;
 
   /// A tab brought to the front again (from the bar, or a link): You's
   /// Orders reads itself again.
@@ -77,13 +86,20 @@ class HomeTabsState extends State<HomeTabs> {
           child: MediaQuery.removePadding(
             context: context,
             removeBottom: true,
-            child: IndexedStack(
-              index: _open,
+            child: Stack(
               children: [
-                for (var i = 0; i < widget.tabs.length; i++)
-                  _built.contains(i)
-                      ? _TabIn(on: i == _open, fromRight: i > _was, child: Builder(builder: widget.tabs[i].build))
-                      : const SizedBox.shrink(),
+                Positioned.fill(
+                  child: IndexedStack(
+                    index: _open,
+                    children: [
+                      for (var i = 0; i < widget.tabs.length; i++)
+                        _built.contains(i)
+                            ? _TabIn(on: i == _open, fromRight: i > _was, child: Builder(builder: widget.tabs[i].build))
+                            : const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
+                if (widget.above != null) Positioned(left: 0, right: 0, bottom: 8, child: widget.above!),
               ],
             ),
           ),
@@ -114,8 +130,10 @@ class HomeTabsState extends State<HomeTabs> {
         if (widget.updating != null)
           _Updating(updating: widget.updating!, offline: widget.offline),
         // As a phone's own bar (docs/spec/mobile-app-look.md, Direction B):
-        // the ground's colour, a hairline over it, no pill.
-        DecoratedBox(
+        // the ground's colour, a hairline over it, no pill. A notice floats
+        // just above it (TkNoticeFloor).
+        TkNoticeFloor(
+          child: DecoratedBox(
           decoration: BoxDecoration(
             color: Color.alphaBlend(TkLook.of(context).bar, TkLook.of(context).ground),
             border: Border(top: BorderSide(color: TkLook.of(context).line)),
@@ -124,7 +142,8 @@ class HomeTabsState extends State<HomeTabs> {
             padding: EdgeInsets.only(left: pad.left, right: pad.right, bottom: pad.bottom),
             child: Row(
               children: [
-                for (var i = 0; i < widget.tabs.length; i++)
+                for (var i = 0; i < widget.tabs.length; i++) ...[
+                  if (widget.middle != null && i == (widget.tabs.length + 1) ~/ 2) Expanded(child: widget.middle!),
                   Expanded(
                     child: _Tab(
                       tab: widget.tabs[i],
@@ -141,9 +160,11 @@ class HomeTabsState extends State<HomeTabs> {
                           : null,
                     ),
                   ),
+                ],
               ],
             ),
           ),
+        ),
         ),
       ],
     );
@@ -217,8 +238,10 @@ class _Tab extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final ink = on ? TkLook.of(context).on : t.muted;
-    final dark = TkTheme.of(context).mode == TkMode.dark;
+    final look = TkLook.of(context);
+    // Calm, as WhatsApp's bar: the open tab's icon on a green pill, its
+    // word in the text's colour; the others grey.
+    final ink = on ? t.text : look.icon;
     return Semantics(
       button: true,
       selected: on,
@@ -229,7 +252,7 @@ class _Tab extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.only(top: 9, bottom: 8),
+          padding: const EdgeInsets.only(top: 10, bottom: 10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -242,18 +265,18 @@ class _Tab extends StatelessWidget {
                   AnimatedContainer(
                     duration: still ? Duration.zero : const Duration(milliseconds: 200),
                     curve: Curves.easeOut,
-                    width: 56,
-                    height: 26,
+                    width: 60,
+                    height: 30,
                     decoration: BoxDecoration(
-                      color: on ? (TkLook.of(context).on).withValues(alpha: dark ? 0.16 : 0.12) : const Color(0x00000000),
+                      color: on ? look.chipOn : const Color(0x00000000),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Center(
                       child: AnimatedScale(
-                        scale: on ? 1.08 : 1,
+                        scale: 1,
                         duration: still ? Duration.zero : const Duration(milliseconds: 260),
                         curve: Curves.easeOutBack,
-                        child: TkIcon(tab.icon, size: 24, stroke: 2, color: ink),
+                        child: TkIcon(tab.icon, size: 23, stroke: 1.9, color: on ? look.chipOnInk : ink),
                       ),
                     ),
                   ),
@@ -265,7 +288,7 @@ class _Tab extends StatelessWidget {
                 tab.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: tkText(size: 10.5, weight: on ? 800 : 600, lineHeight: 1.2, color: ink),
+                style: tkText(size: 12.5, weight: on ? 600 : 500, lineHeight: 1.2, color: ink),
               ),
             ],
           ),
@@ -299,7 +322,7 @@ class ComingTab extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
               child: Semantics(
                 header: true,
-                child: Text(title, style: tkText(size: 26, weight: 800, lineHeight: 1.35, letterSpacing: -0.52, color: t.text)),
+                child: Text(title, style: tkText(size: 26, weight: 700, lineHeight: 1.35, letterSpacing: -0.52, color: t.text)),
               ),
             ),
             Expanded(

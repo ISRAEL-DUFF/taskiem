@@ -140,13 +140,17 @@ Each capability has one input and one output shape, defined by Taskiem in `schem
 | `get_payout` | `payout_id` | `status` (`settled` \| `pending` \| `failed` \| `reversed`), `settled_at`, `fee_kobo`, `reason` | read |
 | `pay_many` | `items[]` (as `pay_bank`), `currency`, `narration`, `source` | `batch_id`, `items[] {status, payout_id}` | idempotent; **native only** (§4.7) |
 | `collect_link` | `amount_kobo`, `currency` (default NGN), `customer {name, email, phone, bvn}`, `description`, `return_url` | `payment_url`, `payment_id` | idempotent or reconcilable |
-| `collect_transfer` | `amount_kobo`, `currency` (default NGN), `customer`, `description`, `expires_minutes` | `payment_id`, `account_number`, `bank_name`, `account_name`, `amount_kobo`, `expires_at` | idempotent or reconcilable; unsafe allowed and declared. Added by T1 of [invoices and the money log](invoices-and-money-log.md#4-one-time-accounts-collect_transfer), with the mapping's `transfer` facts |
+| `collect_transfer` | `amount_kobo`, `currency` (default NGN), `customer`, `description`, `expires_minutes`, `account_name` (optional, may be left unmapped: the business's own name, which Taskiem sends so a payer's bank shows whom they pay, never the payer's) | `payment_id`, `account_number`, `bank_name`, `account_name`, `amount_kobo`, `expires_at` | idempotent or reconcilable; unsafe allowed and declared. Added by T1 of [invoices and the money log](invoices-and-money-log.md#4-one-time-accounts-collect_transfer), with the mapping's `transfer` facts |
 | `collect_push` | `amount_kobo`, `currency`, `msisdn`, `description` | `payment_id`, `status` | idempotent or reconcilable |
 | `get_payment` | `payment_id` (as `collect_link` answered it, or as a payment event carried it) | `status` (`paid` \| `pending` \| `failed` \| `refunded`), `amount_kobo`, `currency`, `paid_at` | read |
 | `virtual_account` | `customer {name, email, phone, bvn}` | `account_number`, `bank_name`, `account_name`, `reference` (what `virtual_account.credited` carries) | idempotent preferred; unsafe allowed and declared |
+| `list_settlements` | `since`, `until` | `settlements[] {settlement_id, status (paid \| pending \| failed \| unknown), net_kobo, gross_kobo, fee_kobo, currency, settled_at, destination (bank \| balance)}`, `truncated`: what the rail paid to the business's own bank, or to its balance with the rail ([reconciliation](reconciliation-plan.md)) | read |
+| `settlement_payments` | `settlement_id` | `payments[] {reference, amount_kobo, fee_kobo, currency, occurred_at}`, `truncated` | read |
+| `list_sales` | `terminal`, `since`, `until` (seven days at most) | `sales[] {reference, amount_kobo, fee_kobo, settled_kobo, status, terminal, occurred_at, method, payer_name}`, `truncated`: a POS terminal's sales, as `pos.sale` would tell them, to find those no event brought | read |
+| `get_sale` | `reference` (as `pos.sale` carries it) | `sale` (as one of `list_sales`): a terminal's sale as it stands now, to find one taken back that no event told of | read |
 | `refund` | `payment_id`, `amount_kobo` (optional: partial), `reason` | `refund_id`, `status` (`refunded` \| `pending` \| `failed`), `amount_kobo` | idempotent or reconcilable |
 
-Events, normalised the same way (§4.5): `payout.settled`, `payout.failed`, `payout.reversed`, `payment.received`, `payment.returned` (added by T1), `virtual_account.credited`, `pos.sale` (added by T2: a POS terminal's transaction with its `status`, approved, pending, declined or reversed, from `moniepoint_pos@1` and `opay_business@1`).
+Events, normalised the same way (§4.5): `payout.settled`, `payout.failed`, `payout.reversed`, `payment.received`, `payment.returned` (added by T1), `virtual_account.credited`, `pos.sale` (added by T2: a POS terminal's transaction with its `status`, approved, pending, declined or reversed, from `moniepoint_pos@1` and `opay_business@1`), `settlement.paid` (a payout to the business's bank, from a rail that tells of each one: Monnify).
 
 No capability takes a reference: the reference a rail needs is the idempotency key Taskiem derives for the step (one for each step of a composite), which is what makes a retry or a resend the same payment.
 
@@ -309,6 +313,8 @@ What each rail's `capabilities` block will declare in R1 (✓), declare later (l
 Every template here is written once with capability steps, tested on every rail that declares its capabilities (§10), and plain enough for the no-technical-steps rule: no ids, kobo or expressions for the owner to type.
 
 ### 5.1 Run payroll
+
+**Deleted 22 November 2026:** payroll in Taskiem is Payrolla's ([decision 0044](../decisions/0044-rails-and-products.md), its note). Kept below as the record of what was built.
 
 The dogfood flow, rebuilt for any business and any rail. File: `templates/library/run-payroll.json` (flow code: `templates/library/run-payroll.flow.ts` if the library takes flow code by then).
 
@@ -550,6 +556,8 @@ Sizes: S up to a week, M one to two weeks, L two to four weeks, for one engineer
 
 ### R3: Run payroll (M)
 
+**Deleted 22 November 2026** (see §5.1).
+
 **Problem.** Taskiem's best payroll code is wired to one partner's payload and one rail.
 
 **Build:**
@@ -603,6 +611,8 @@ Sizes: S up to a week, M one to two weeks, L two to four weeks, for one engineer
 - **The embed launch token waits for R6**, where the view that uses it is built.
 
 ### R6: App views (L; needs R0-3)
+
+**Not to be built for Payrolla (22 November 2026):** Taskiem runs payroll in its own screens over Payrolla's API rather than embedding Payrolla's ([the request](../integrations/payrolla-api-requests.md); build plan P4). What follows stays as written for other products.
 
 **Build:** the `views` manifest block and rule 17; the per-tenant `frame-src` (§6.3); the view panel on the connection page, "Open in …" on run pages and the approval inbox, the `view` step or action field; postMessage handling (declared origins and events only, able to complete a waiting step); the new-tab fallback; chat links; Payrolla's views.
 

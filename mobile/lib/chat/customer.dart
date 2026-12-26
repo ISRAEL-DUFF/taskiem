@@ -19,6 +19,8 @@
 // line that cannot take a message is not offered and says why; on WhatsApp
 // the 24 hours and the template hold; cards, offers and files go in the app.
 
+import 'receipts.dart' show openCreditPage, openDocPdf, openReceiptPage;
+import 'pay_chip.dart' show PayChip, mayHoldAccount, mayPayFromMessages;
 import 'save_as.dart' show saveAsItems, saveNamed;
 import 'saved_card.dart' show askShare, saveSavedCard, sendSaved;
 import 'saved_picks.dart';
@@ -34,21 +36,30 @@ import '../app/session.dart' show uuid4;
 import '../kit/icon.dart';
 import '../kit/keyboard.dart';
 import '../kit/kit.dart';
-import '../kit/mobile.dart' show TkChips;
+import '../kit/mobile.dart' show TkChips, afterSlideIn;
 import '../kit/modal.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'chats.dart';
 import 'attachments.dart';
-import 'composer.dart' show Pickers;
+import 'composer.dart' show EditDraft, EditingStrip, Pickers;
+import 'edits.dart';
 import 'customer_app.dart';
 import 'customer_orders.dart' show CustomerOrders;
+import 'groups.dart' show pickOneOf;
+import 'claims.dart' show claimButtons, openConfirmClaim, openDeclineClaim;
 import 'door.dart';
+import 'cards.dart' show chatCardColor, onChatCard;
+import '../voice/voice_customers.dart';
+import 'link_preview.dart' show ComposerLinkCard, ComposerPreview;
 import 'thread.dart';
 import 'words.dart';
 import 'saved_files.dart' show attachSavedFile;
-import 'menu.dart' show showMessageMenu;
+import 'menu.dart' show HeldActs, MenuItem, MessageSelection, SelectionHead, SelectionScope;
+import 'pay_collect.dart' show MessageFrom, PayListBar;
+import 'invoices_page.dart' show openInvoice;
+import 'sales.dart' show SalesWith, movesSales, openSales, salesNote;
 
 // --- words (lib/customerchat.ts) ---
 
@@ -183,10 +194,14 @@ List<CustomerLine> latestPage(List<CustomerLine> cur, List<CustomerLine> page, b
 /// A message of the thread; a reply of ours on its way is [local], with
 /// its file.
 class CustomerLine {
-  CustomerLine(this.m, {this.local = false, this.file});
+  CustomerLine(this.m, {this.local = false, this.file, this.voice});
   final CustomerMessage m;
   final bool local;
   final PickedFile? file;
+
+  /// A voice note's Play and words, an order or a promise in their words
+  /// (voice V7, voice_customers.dart).
+  final VoiceParts? voice;
   String get id => m.id;
 }
 
@@ -274,7 +289,7 @@ class CustomerData extends ChangeNotifier {
     final local = chats.auth.local;
     if (local == null) return;
     try {
-      final kept = [for (final j in local.messages(_key)) CustomerLine(CustomerMessage.fromJson(j))];
+      final kept = [for (final j in local.messages(_key)) CustomerLine(CustomerMessage.fromJson(j), voice: VoiceParts.of(j))];
       if (kept.isNotEmpty && messages == null) {
         messages = kept;
         hasOlder = true;
@@ -292,7 +307,7 @@ class CustomerData extends ChangeNotifier {
     final list = messages?.where((x) => !x.local).toList();
     if (local == null || list == null) return;
     try {
-      local.keepMessages(_key, [for (final x in list.length > 200 ? list.sublist(list.length - 200) : list) x.m.toJson()]);
+      local.keepMessages(_key, [for (final x in list.length > 200 ? list.sublist(list.length - 200) : list) {...x.m.toJson(), ...?x.voice?.json}]);
       if (chat != null) local.write('$_key:chat', chat!.toJson());
     } on Object {
       // Not kept this time.
@@ -342,9 +357,9 @@ class CustomerData extends ChangeNotifier {
     if (oldest == null || _loadingOlder) return;
     _loadingOlder = true;
     try {
-      final out = await api.listCustomerMessages(id: id, before: oldest.m.id);
+      final (out, parts) = await _page(before: oldest.m.id);
       if (_disposed) return;
-      messages = mergeCustomer(messages ?? const [], [for (final m in out.messages) CustomerLine(m)]);
+      messages = mergeCustomer(messages ?? const [], [for (final m in out.messages) CustomerLine(m, voice: parts[m.id])]);
       hasOlder = out.more;
       _changed();
     } on Object catch (e) {
@@ -354,15 +369,159 @@ class CustomerData extends ChangeNotifier {
     }
   }
 
+  /// A page of messages (listCustomerMessages), with what voice adds to
+  /// each as the server sent it.
+  Future<(ListCustomerMessagesResponse, Map<String, VoiceParts>)> _page({String? before}) async {
+    final j = await chats.auth.transport.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/messages', query: {'before': ?before});
+    return (ListCustomerMessagesResponse.fromJson(j as Map<String, dynamic>), VoiceParts.ofPage(j));
+  }
+
+  /// The kept recording of a customer's voice note, played as the chat's
+  /// voice notes are (voice V7).
+  late final ChatFiles voices = ChatFiles(chats.auth.transport, pathOf: (m) => '/v1/customer-chats/${Uri.encodeComponent(id)}/messages/${Uri.encodeComponent(m.id)}/voice');
+
+  /// Make the order said in a customer's voice note (voice V7): through
+  /// the staff's own order path; the message comes back with its order.
+  /// [version] is the draft's version the card showed: changed since, the
+  /// server refuses it (`draft_changed`) and the thread is read again.
+  Future<String> makeOrder(String message, {int? version, String? pickupPlaceId}) async {
+    final Object? out;
+    try {
+      out = await chats.auth.transport.send(
+        'POST',
+        '/v1/customer-chats/${Uri.encodeComponent(id)}/messages/${Uri.encodeComponent(message)}/make_order',
+        body: {'version': ?version, 'pickup_place_id': ?pickupPlaceId},
+      );
+    } on Object catch (e) {
+      if (voiceDraftChanged(e) != null) await _pull(first: false);
+      rethrow;
+    }
+    await _pull(first: false);
+    final o = out is Map ? (out['order'] is Map ? out['order'] as Map : out) : const {};
+    final ref = o['order_reference'] ?? o['reference'] ?? o['ref'];
+    return ref is String ? ref : '';
+  }
+
+  /// The shops to choose from before Make the order (phase 7): the
+  /// business's pickup places, when it has two or more and the order read
+  /// from the message ([draftId], else the one made from [message]) is for
+  /// pickup with no shop on it yet; empty otherwise (nothing to ask).
+  Future<List<Map<String, dynamic>>> makeOrderShops({required String draftId, required String message}) async {
+    final r = await chats.auth.transport.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/orders');
+    if (r is! Map) return const [];
+    final shops = [for (final p in (r['pickup_places'] as List? ?? const [])) if (p is Map) p.cast<String, dynamic>()];
+    if (shops.length < 2) return const [];
+    final drafts = [for (final o in (r['orders'] as List? ?? const [])) if (o is Map) o.cast<String, dynamic>()];
+    final d = drafts.where((o) => draftId.isNotEmpty ? o['id'] == draftId : o['message_id'] == message).lastOrNull;
+    if (d == null || d['fulfilment'] != 'pickup' || ((d['pickup_place_id'] as String?) ?? '').isNotEmpty) return const [];
+    return shops;
+  }
+
+  /// Record the promise to pay in a parent's voice note (voice V7): the
+  /// payment plan, as the bursar would make it.
+  Future<void> recordPlan(String message) async {
+    await chats.auth.transport.send('POST', '/v1/customer-chats/${Uri.encodeComponent(id)}/messages/${Uri.encodeComponent(message)}/record_plan', body: const {});
+    await _pull(first: false);
+  }
+
+  /// Change it: the order form above the box (customer_orders.dart) is
+  /// started and filled with the order said by voice; nothing is ordered.
+  final orderFilled = ValueNotifier<int>(0);
+
+  Future<void> fillOrder(VoiceOrder o) async {
+    final t = chats.auth.transport;
+    var d = await t.send('POST', '/v1/customer-chats/${Uri.encodeComponent(id)}/orders', body: const {}) as Map;
+    final base = '/v1/order-drafts/${Uri.encodeComponent('${d['id']}')}';
+    final unmatched = [for (final l in o.lines) if (l.productId.isEmpty) '${l.qty} × ${l.name}'];
+    final steps = <Map<String, Object?>>[
+      for (final l in o.lines)
+        if (l.productId.isNotEmpty) {'op': 'add', 'item_id': l.productId, 'quantity': l.qty},
+      if (o.delivery.isNotEmpty || unmatched.isNotEmpty)
+        {
+          'op': 'details',
+          if (o.delivery.isNotEmpty) ...{'fulfilment': 'delivery', 'address': o.delivery},
+          if (unmatched.isNotEmpty) 'note': 'Also asked for: ${unmatched.join(', ')}',
+        },
+    ];
+    for (final step in steps) {
+      final out = await t.send('PUT', base, body: {'version': d['version'], ...step});
+      if (out is Map) d = out;
+    }
+    orderFilled.value++;
+  }
+
+  /// The latest page read again (a recording deleted).
+  Future<void> refreshMessages() => _pull(first: false);
+
+  /// Opened at a message (a sale's See in chat): it is placed in the
+  /// middle and flashed. Bumped each time, so the thread places itself
+  /// afresh.
+  String? openedAt;
+  int epoch = 0;
+
+  /// Away from the newest page (opened at an older message): the latest
+  /// page is not merged in until Back to the newest.
+  bool detached = false;
+
+  /// To a message, flashed: in the thread already, placed there; else the
+  /// page around it (`?around=`).
+  Future<void> jump(String id) async {
+    if (messages?.any((m) => m.id == id) ?? false) {
+      openedAt = id;
+      epoch++;
+      _changed();
+      return;
+    }
+    try {
+      final j = await chats.auth.transport.send('GET', '/v1/customer-chats/${Uri.encodeComponent(this.id)}/messages', query: {'around': id});
+      if (_disposed) return;
+      final out = ListCustomerMessagesResponse.fromJson(j as Map<String, dynamic>);
+      final parts = VoiceParts.ofPage(j);
+      messages = [for (final m in out.messages) CustomerLine(m, voice: parts[m.id])];
+      hasOlder = out.more;
+      detached = out.newer ?? false;
+      openedAt = out.messages.any((m) => m.id == id) ? id : null;
+      error = null;
+      epoch++;
+      _changed();
+    } on Object {
+      error = 'That message is no longer here.';
+      _changed();
+    }
+  }
+
+  /// Back to the newest page (the round button, away from it).
+  Future<void> toLatest() async {
+    detached = false;
+    openedAt = null;
+    epoch++;
+    await _pull(first: true);
+  }
+
+  /// The sales with this customer, for the menu: "14 · ₦486,500".
+  final sales = ValueNotifier<SaleTotals?>(null);
+
+  Future<void> readSales() async {
+    final t = await SalesWith.customer(chats.auth, id).summary();
+    // Not read (offline): the note as it was.
+    if (!_disposed && t != null) sales.value = t;
+  }
+
   /// The latest page; the customer's messages read as they are shown.
   Future<void> _pull({required bool first}) async {
     // One read at a time: a slow answer never lands over a newer one.
     if (_pulling && !first) return;
     _pulling = true;
     try {
-      final out = await api.listCustomerMessages(id: id);
+      final (out, parts) = await _page();
       if (_disposed) return;
-      final page = [for (final m in out.messages) CustomerLine(m)];
+      // Opened at an older message: the newest page waits for Back to it.
+      if (detached && !first) return;
+      final page = [for (final m in out.messages) CustomerLine(m, voice: parts[m.id])];
+      // A payment, receipt or order that came in: the menu's Sales note
+      // read again.
+      final had = messages == null || first ? null : {for (final m in messages!) m.id};
+      if (had != null && page.any((x) => !had.contains(x.id) && movesSales(x.m.card?.type))) unawaited(readSales());
       if (first) hasOlder = out.more;
       messages = first ? page : latestPage(messages ?? const [], page, out.more);
       offline = false;
@@ -396,13 +555,35 @@ class CustomerData extends ChangeNotifier {
   ///
   /// To a customer on both lines, [line] chooses where it goes (`whatsapp`,
   /// `app`); left out, the thread's reply line. An offer goes in the app.
-  Future<void> send(String text, {bool offer = false, String? line}) async {
+  /// Edits a reply of ours (chat-previews-and-editing.md §3.2): the new
+  /// words and "Edited" at once, put back if refused; the refusal
+  /// answered, null when saved. On WhatsApp the customer is sent
+  /// "✏️ Edited: …" by the server.
+  Future<Object?> editMessage(CustomerMessage m, String text) async {
+    void put(CustomerMessage x) {
+      messages = mergeCustomer(messages ?? const [], [CustomerLine(x)]);
+      _changed();
+    }
+
+    put(CustomerMessage.fromJson({...m.toJson(), 'body': text, 'edited_at': DateTime.now().toUtc().toIso8601String(), 'edits': (m.edits ?? 0) + 1}));
+    try {
+      put(await api.editCustomerMessage(id: id, message: m.id, body: MessageEdit(text: text, edits: m.edits ?? 0)));
+      return null;
+    } on Object catch (e) {
+      put(m);
+      return e;
+    }
+  }
+
+  Future<void> send(String text, {bool offer = false, String? line, Object? preview}) async {
     final words = text.trim();
     if (words.isEmpty || (offer && offerRefused() != null)) return;
+    // Away from the newest, writing takes the thread back there first.
+    if (detached) await toLatest();
     final on = !both ? null : (offer ? 'app' : line);
     await _reply(
       CustomerMessage(id: '', mine: true, kind: 'text', body: words, offer: offer ? true : null, line: on ?? (both ? chat?.replyLine : null), createdAt: chats.now()),
-      (client) => api.replyCustomer(id: id, body: ReplyCustomerRequest(text: words, clientId: client, offer: offer ? true : null, line: offer ? null : on)),
+      (client) => api.replyCustomer(id: id, body: ReplyCustomerRequest(text: words, clientId: client, offer: offer ? true : null, line: offer ? null : on, preview: offer ? null : preview)),
       words: words,
       line: on,
       same: 'words:${offer ? 'offer:' : ''}${on ?? ''}:$words',
@@ -412,12 +593,16 @@ class CustomerData extends ChangeNotifier {
   /// A card to an app customer: an order, a pay link, an invoice, a
   /// delivery, a booking offer or a product, made by the server from the
   /// business's own records.
-  Future<void> sendCard(ReplyCustomerRequestCard card) => _reply(
-    CustomerMessage(id: '', mine: true, kind: 'card', body: '', line: both ? 'app' : null, createdAt: chats.now()),
-    (client) => api.replyCustomer(id: id, body: ReplyCustomerRequest(card: card, clientId: client)),
-    line: both ? 'app' : null,
-    same: 'card:${card.type}:${card.reference ?? ''}:${card.invoiceId ?? ''}:${card.serviceId ?? ''}:${card.itemId ?? ''}',
-  );
+  Future<void> sendCard(ReplyCustomerRequestCard card) async {
+    // Away from the newest, sending takes the thread back there first.
+    if (detached) await toLatest();
+    await _reply(
+      CustomerMessage(id: '', mine: true, kind: 'card', body: '', line: both ? 'app' : null, createdAt: chats.now()),
+      (client) => api.replyCustomer(id: id, body: ReplyCustomerRequest(card: card, clientId: client)),
+      line: both ? 'app' : null,
+      same: 'card:${card.type}:${card.reference ?? ''}:${card.invoiceId ?? ''}:${card.serviceId ?? ''}:${card.itemId ?? ''}',
+    );
+  }
 
   /// A saved thing (the business's, or the member's own: [owner]) shared
   /// with the customer (saved objects S1): a card in the app, its lines on
@@ -468,7 +653,13 @@ class CustomerData extends ChangeNotifier {
   }
 
   /// A photo, voice note or PDF to an app customer.
-  Future<void> sendFile(PickedFile f) => _reply(
+  Future<void> sendFile(PickedFile f) async {
+    // Away from the newest, sending takes the thread back there first.
+    if (detached) await toLatest();
+    await _sendFile(f);
+  }
+
+  Future<void> _sendFile(PickedFile f) => _reply(
     CustomerMessage(
       id: '',
       mine: true,
@@ -540,6 +731,31 @@ class CustomerData extends ChangeNotifier {
     }
   }
 
+  /// The customer's own "Your orders" link (docs/spec/invoices-and-money-log.md
+  /// §6.9): whether they have one and whether it is on; never the link.
+  final ordersLink = ValueNotifier<OrdersLink?>(null);
+
+  Future<void> readOrdersLink() async {
+    try {
+      final l = await api.getCustomerChatOrdersLink(id: id);
+      if (!_disposed) ordersLink.value = l;
+    } on Object {
+      // Not read (offline, or not allowed): the menu leaves it out.
+    }
+  }
+
+  /// Turns the link off, or on again (a new link); false if it could not be.
+  Future<bool> setOrdersLink(bool on) async {
+    try {
+      final l = await api.putCustomerChatOrdersLink(id: id, body: PutCustomerChatOrdersLinkRequest(on: on));
+      if (!_disposed) ordersLink.value = l;
+      return true;
+    } on Object catch (e) {
+      _fail(e);
+      return false;
+    }
+  }
+
   /// Mute (its messages tell nobody: no notification, no bell), or not.
   Future<bool> setMuted(bool muted) async {
     try {
@@ -575,6 +791,10 @@ class CustomerData extends ChangeNotifier {
     _timer?.cancel();
     _back.close();
     files.dispose();
+    voices.dispose();
+    orderFilled.dispose();
+    sales.dispose();
+    ordersLink.dispose();
     super.dispose();
   }
 }
@@ -594,6 +814,12 @@ class CustomerScreen extends StatefulWidget {
 
 class _CustomerScreenState extends State<CustomerScreen> {
   final _text = TextEditingController();
+  final _box = FocusNode();
+
+  /// A link typed for the app: its card above the box (WhatsApp draws its
+  /// own); [_appLine] whether the reply goes in the app.
+  late final _linkPreview = ComposerPreview(api: widget.data.chats.auth.api, transport: widget.data.chats.auth.transport, chat: 'customer:${widget.data.id}');
+  bool _appLine = false;
   // Saved texts by @name (saved objects S1): their words into the box.
   late final _saved = savedTextBox(
     text: _text,
@@ -627,11 +853,24 @@ class _CustomerScreenState extends State<CustomerScreen> {
     super.initState();
     final d = widget.data;
     if (d.messages == null) d.open();
+    // Its sales' count for the menu, once the chat has slid in.
+    if (_salesAllowed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) afterSlideIn(context, () => unawaited(d.readSales()));
+      });
+    }
+    // Whether the customer's orders link is on, for the menu.
+    if (_ordersLinkAllowed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) afterSlideIn(context, () => unawaited(d.readOrdersLink()));
+      });
+    }
     // The words left unsent here, back in the box, and kept as they change.
     _draftKey = 'customer:${d.threadId}';
     _text.text = d.chats.draft(_draftKey);
     _text.addListener(_saved.typed);
     _text.addListener(() {
+      _linkPreview.typed(_text.text);
       d.chats.setDraft(_draftKey, _text.text);
       final writing = _text.text.trim().isNotEmpty;
       if (writing) d.typing(line: _on);
@@ -667,32 +906,284 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
   @override
   void dispose() {
+    _sel.dispose();
     widget.data.removeListener(_rekey);
     _back?.cancel();
     _saved.dispose();
     _text.dispose();
+    _box.dispose();
     super.dispose();
   }
 
+  /// One of our replies being edited (chat-previews-and-editing.md §3.2).
+  EditDraft? _editing;
+
+  /// Whoever handles orders and reads invoices sees the customer's sales
+  /// (GET /v1/customer-chats/{id}/sales).
+  bool get _salesAllowed {
+    final a = widget.data.chats.auth;
+    return a.can('storefront.manage|order.handle') && a.can('invoice.read');
+  }
+
+  /// Whoever manages invoices turns a customer's orders link off and on
+  /// (PUT /v1/customer-chats/{id}/orders-link).
+  bool get _ordersLinkAllowed => widget.data.chats.auth.can('invoice.manage');
+
+  /// The menu's Orders link: off asks first; on again is a new link.
+  Future<void> _switchOrdersLink(String title) async {
+    final d = widget.data;
+    final on = d.ordersLink.value?.on != true;
+    if (!on &&
+        !await showTkConfirm(
+          context,
+          title: 'Turn off $title’s orders link?',
+          body: 'Their page of orders, invoices and receipts stops opening. Turning it on again makes a new link.',
+          ok: 'Turn off',
+        )) {
+      return;
+    }
+    final ok = await d.setOrdersLink(on);
+    if (ok && mounted) showTkToast(context, on ? 'Orders link on: a new link' : 'Orders link off');
+  }
+
+  /// The customer's sales list; See in chat comes back here, at the message.
+  void _openSales() {
+    final here = ModalRoute.of(context);
+    unawaited(openSales(
+      context,
+      SalesWith.customer(widget.data.chats.auth, widget.data.id),
+      onSeeInChat: (id) {
+        Navigator.of(context).popUntil((r) => r == here || r.isFirst);
+        unawaited(widget.data.jump(id));
+      },
+      // Paid, invoiced or reminded there: the menu's note read again.
+    ).then((_) => widget.data.readSales()));
+  }
+
+  Future<void> _saveEdit(EditDraft e, String words) async {
+    setState(() => _editing = null);
+    if (words == e.text.trim()) return;
+    final m = widget.data.messages?.where((x) => x.m.id == e.id).firstOrNull?.m;
+    if (m == null) return;
+    final err = await widget.data.editMessage(m, words);
+    if (err == null || !mounted) return;
+    showTkToast(context, editRefusal(err), error: true);
+    if (refusedForTime(err) && _text.text.isEmpty) _text.text = words;
+  }
+
   void _send() {
+    final edit = _editing;
+    if (edit != null) {
+      final words = _text.text.trim();
+      if (words.isEmpty && !edit.caption) return;
+      _text.clear();
+      unawaited(_saveEdit(edit, words));
+      return;
+    }
     final words = _text.text;
     if (words.trim().isEmpty) return;
+    final preview = _appLine ? _linkPreview.choice(words) : null;
+    _linkPreview.reset();
     _text.clear();
-    widget.data.send(words, line: _on);
+    widget.data.send(words, line: _on, preview: preview);
   }
 
   /// A message's menu (saved objects S1): Copy and Save as… on its words,
   /// Save as… on a photo or document, into the business's saved things
   /// for whoever may manage them.
-  Future<void> _hold(CustomerLine x, Rect at) async {
+  /// Account details in a message: Pay this account under it (paying
+  /// people, phase 2).
+  Widget _withPay(CustomerLine m, Widget bubble) {
+    final auth = widget.data.chats.auth;
+    if (m.local || m.m.card != null || m.m.kind == 'media' || !mayHoldAccount(m.m.body) || !mayPayFromMessages(auth)) return bubble;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        bubble,
+        PayChip(key: ValueKey('pay-${m.id}'), auth: auth, id: m.id, text: m.m.body, mine: m.m.mine, from: _from(m.m)),
+      ],
+    );
+  }
+
+  /// The message as the list of people to pay keeps it.
+  MessageFrom _from(CustomerMessage m) {
+    final c = widget.data.chat;
+    return (kind: 'customer', chat: widget.data.id, message: m.id, from: m.mine || c == null ? '' : customerTitle(c));
+  }
+
+  /// Deletes a customer's kept voice note's recording, asked first (when
+  /// they ask for it, voice V7); the words stay.
+  Future<void> _deleteRecording(String message) async {
+    if (!await showTkConfirm(context, title: 'Delete the recording?', body: 'No one can play it again. The words stay in the thread.', ok: 'Delete', danger: true) || !mounted) return;
+    try {
+      await widget.data.chats.auth.transport.send('DELETE', '/v1/customer-chats/${Uri.encodeComponent(widget.data.id)}/messages/${Uri.encodeComponent(message)}/voice');
+      if (mounted) showTkToast(context, 'Recording deleted');
+      await widget.data.refreshMessages();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, e is ApiError ? e.message : 'Something went wrong. Try again.', error: true);
+    }
+  }
+
+  /// The messages held (WhatsApp's selection, menu.dart).
+  late final _sel = MessageSelection(actsOf: _actsOf);
+
+  /// What may be done with a message held: Copy, Save as… and Edit.
+  HeldActs? _actsOf(String id) {
+    final x = widget.data.messages?.where((x) => x.id == id).firstOrNull;
+    if (x == null || x.local) return null;
     final m = x.m;
     final a = m.attachment;
     final words = m.card == null && m.kind != 'media' && !(a != null && {'Photo', 'Voice note', 'File', a.name}.contains(m.body)) ? m.body.trim() : '';
     final file = a != null && a.kind != 'voice';
     final auth = widget.data.chats.auth;
-    final items = saveAsItems(context, auth, words: words, filePath: file ? '/v1/customer-chats/${widget.data.id}/files/${m.id}' : '', fileName: a?.name ?? 'File', fileType: a?.type ?? '', business: true);
-    if (items.isEmpty) return;
-    await showMessageMenu(context, bubble: at, mine: m.mine, what: (m.card?.title ?? m.body).split('\n').first, items: items);
+    final items = [...saveAsItems(context, auth, words: words, filePath: file ? '/v1/customer-chats/${widget.data.id}/files/${m.id}' : '', fileName: a?.name ?? 'File', fileType: a?.type ?? '', business: true, from: _from(m)),
+      // A customer's kept voice note (voice V7): its recording deleted
+      // when they ask; the words stay.
+      if (!m.mine && x.voice?.voice?.playable == true) MenuItem('trash', 'Delete the recording', () => unawaited(_deleteRecording(m.id)), danger: true),
+    ];
+    final edit = editBlock(mine: m.mine, kind: m.kind, createdAt: m.createdAt, now: DateTime.now(), card: m.card != null, fileKind: a?.kind, sender: m.sender, me: auth.me?.user?.id) == null && m.offer != true;
+    if (items.isEmpty && !edit) return null;
+    return HeldActs(
+      what: (m.card?.title ?? m.body).split('\n').first,
+      mine: m.mine,
+      words: words,
+      edit: edit
+          ? () {
+              setState(() => _editing = EditDraft(id: m.id, text: m.body, edits: m.edits ?? 0, caption: a != null));
+              _text.text = m.body;
+              _text.selection = TextSelection.collapsed(offset: m.body.length);
+            }
+          : null,
+      more: [for (final i in items) if (i.label != 'Copy') i],
+    );
+  }
+
+  /// Make the order or Record the promise once, Change it once.
+  bool _voiceBusy = false;
+
+  Future<void> _voiceAct(Future<String> Function() f) async {
+    if (_voiceBusy) return;
+    setState(() => _voiceBusy = true);
+    try {
+      final said = await f();
+      if (mounted && said.isNotEmpty) showTkToast(context, said);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, voiceDraftChanged(e) ?? (e is ApiError ? e.message : 'Something went wrong. Try again.'), error: true);
+    } finally {
+      if (mounted) setState(() => _voiceBusy = false);
+    }
+  }
+
+  /// A customer's voice note (voice V7, §35 drawings 3 and 9): Play (the
+  /// kept recording), the words, how long it is kept or what was answered
+  /// at once; under it an order or a promise in their words, to make or
+  /// record with a tap. A typed message with an order has its card too.
+  Widget _voiced(CustomerLine m, VoiceParts v, {required bool first, required bool last, required String? line, required String title}) {
+    final d = widget.data;
+    final t = TkTheme.tokens(context);
+    final voice = v.voice;
+    final stamp = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (line != null) LineMark(line: line, color: t.muted),
+        Text(clock(m.m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: t.muted)),
+      ],
+    );
+    final bubble = voice == null
+        ? _CustomerBubble(x: m, first: first, last: last, line: line)
+        : VoiceNoteBubble(
+            voice: voice,
+            mine: false,
+            first: first,
+            last: last,
+            staff: true,
+            stamp: stamp,
+            // Play only while the server says it is kept (`playable`).
+            player: voice.playable
+                ? customerVoicePlayer(id: m.id, mine: false, at: m.m.createdAt, voice: voice, label: 'Voice note from $title', attachment: m.m.attachment, files: d.files, kept: d.voices)
+                : null,
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BubbleHold(label: 'Message from the customer', onHold: (_) => _sel.hold(m.id), child: bubble),
+        // A typed question answered at once.
+        if (voice == null && v.answered.isNotEmpty)
+          Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 0), child: Text('Answered at once: ${v.answered}', style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted))),
+        if (v.order != null)
+          VoiceOrderCard(
+            order: v.order!,
+            busy: _voiceBusy,
+            onMake: () => _voiceAct(() async {
+              // For pickup from a business with several shops: which one
+              // first (the server refuses it without).
+              final shops = await d.makeOrderShops(draftId: v.order!.draftId, message: m.id);
+              String? shop;
+              if (shops.isNotEmpty) {
+                if (!mounted) return '';
+                shop = await pickOneOf(
+                  context,
+                  title: 'Where will they pick it up?',
+                  icon: 'b-store',
+                  choices: [for (final p in shops) ('${p['id']}', '${p['name'] ?? ''}', '${p['address'] ?? ''}'.trim())],
+                );
+                if (shop == null) return '';
+              }
+              final ref = await d.makeOrder(m.id, version: v.order!.version, pickupPlaceId: shop);
+              return ref.isEmpty ? 'Order made' : 'Order made: $ref';
+            }),
+            onChange: () => _voiceAct(() async {
+              // Read into an order draft already: the form above the box
+              // shows it; else one is started and filled.
+              if (v.order!.draftId.isEmpty) {
+                await d.fillOrder(v.order!);
+              } else {
+                d.orderFilled.value++;
+              }
+              return 'The order is above the box: change it, then confirm';
+            }),
+          ),
+        if (v.plan != null)
+          VoicePromiseCard(
+            plan: v.plan!,
+            busy: _voiceBusy,
+            onRecord: () => _voiceAct(() async {
+              await d.recordPlan(m.id);
+              return 'Promise recorded as a payment plan';
+            }),
+            onReply: () => FocusScope.of(context).requestFocus(_box),
+          ),
+      ],
+    );
+  }
+
+  /// A customer's "I paid another way" (invoices-and-money-log.md §6.10):
+  /// its card, with Confirm and I didn't get it for who may change
+  /// invoices.
+  Widget _claimCard(CustomerCard card, String who) {
+    final c = card.claim;
+    final auth = widget.data.chats.auth;
+    final invoice = c?.invoiceId ?? card.invoiceId ?? '';
+    final ref = c?.invoiceNumber ?? card.reference ?? '';
+    Future<void> after(bool done) async {
+      if (done && mounted) await widget.data.refreshMessages();
+    }
+    final may = c != null && invoice.isNotEmpty && auth.can('invoice.manage');
+    return ClaimDoorCard(
+      card: card,
+      theirs: true,
+      who: who,
+      seller: '',
+      buttons: !may
+          ? const []
+          : claimButtons(
+              status: c.status,
+              amountKobo: c.amountKobo,
+              reference: ref,
+              onConfirm: () async => after(await openConfirmClaim(context, auth, invoice: invoice, claim: c.id, from: who)),
+              onDecline: () async => after(await openDeclineClaim(context, auth, invoice: invoice, claim: c.id, from: who, amountKobo: c.amountKobo, reference: ref)),
+            ),
+    );
   }
 
   @override
@@ -722,6 +1213,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
             if (wanted != null && on != wanted && _text.text.trim().isNotEmpty) moved = movedWords(on, wanted);
           }
           _on = on;
+          _appLine = on == 'app' || (on == null && app);
           final onLine = c == null || on == null ? null : lineOf(c, on);
           final note = c == null ? null : (onLine != null ? lineNote(onLine) : replyNote(c));
           final canSend = c != null && d.reaches(on);
@@ -742,10 +1234,12 @@ class _CustomerScreenState extends State<CustomerScreen> {
               child: Column(
                 children: [
                   ColoredBox(
-                    color: t.chatWallpaper,
+                    // The head on a bar of its own, as WhatsApp's (under the phone's
+                    // status bar too), apart from the wallpaper.
+                    color: t.panel,
                     child: Padding(
                       padding: EdgeInsets.only(top: pad.top),
-                      child: ChatHeadBar(
+                      child: SelectionHead(selection: _sel, child: ChatHeadBar(
                         onBack: widget.onBack,
                         // CustomerChat.tsx's menu: Archive, or Unarchive; Mute.
                         onMore: c == null
@@ -753,7 +1247,13 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             : (at) => showHeadMenu(
                                 context,
                                 at: at,
+                                notes: {
+                                  if (salesNote(d.sales.value).isNotEmpty) 'Sales': salesNote(d.sales.value),
+                                  if (d.ordersLink.value?.available == true) 'Orders link': d.ordersLink.value!.on ? 'On' : 'Off',
+                                },
                                 items: [
+                                  if (_salesAllowed) ('Sales', _openSales),
+                                  if (_ordersLinkAllowed && d.ordersLink.value?.available == true) ('Orders link', () => unawaited(_switchOrdersLink(title))),
                                   (
                                     c.archived ? 'Unarchive' : 'Archive',
                                     () async {
@@ -806,7 +1306,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             : c == null
                             ? null
                             : [if (c.phone.isNotEmpty && c.phone != c.name) phoneWords(c.phone), owes, both ? 'On WhatsApp and in the app' : (app ? 'Customer in the app' : 'Customer on WhatsApp')].where((s) => s.isNotEmpty).join(' · '),
-                      ),
+                      )),
                     ),
                   ),
                   if (c != null && both) _LineStates(lines: c.lines!),
@@ -818,7 +1318,12 @@ class _CustomerScreenState extends State<CustomerScreen> {
                       builder: (context, box) => Column(
                         children: [
                         Expanded(
-                          child: ThreadView<CustomerLine>(
+                          child: SelectionScope(selection: _sel, child: ThreadView<CustomerLine>(selection: _sel, 
+                            // Opened afresh (at a message, or back at the newest): placed afresh.
+                            key: ValueKey(d.epoch),
+                            focus: d.openedAt,
+                            detached: d.detached,
+                            onLatest: d.toLatest,
                             items: d.messages,
                             of: (id: (m) => m.id, at: (m) => m.m.createdAt, mine: (m) => m.m.mine),
                             now: d.chats.now(),
@@ -844,13 +1349,19 @@ class _CustomerScreenState extends State<CustomerScreen> {
                               // Each message on its own line: the app's drawn as
                               // the app's, WhatsApp's as WhatsApp's.
                               final line = m.m.line ?? (app ? 'app' : 'whatsapp');
+                              // The notice said once (voice V7), and a voice
+                              // note with its Play, words and cards.
+                              if (m.m.kind == 'notice') return ThreadNoticeLine(text: m.m.body);
+                              if (m.voice != null && !m.m.mine && !m.local) {
+                                return Padding(padding: EdgeInsets.only(top: first ? 6 : 0), child: _voiced(m, m.voice!, first: first, last: last, line: marked ? line : null, title: title));
+                              }
                               if (line == 'app' || m.m.card != null || m.m.attachment != null) {
                                 final meta = m.m.mine && m.m.card == null ? t.chatOutMeta : t.muted;
-                                return Padding(
+                                return _withPay(m, Padding(
                                   padding: EdgeInsets.only(top: first ? 6 : 0),
                                   child: BubbleHold(
                                     label: m.m.mine ? 'Your message' : 'Message from the customer',
-                                    onHold: m.local ? null : (at) => _hold(m, at),
+                                    onHold: m.local ? null : (_) => _sel.hold(m.id),
                                     child: DoorBubble(
                                     id: m.id,
                                     mine: m.m.mine,
@@ -863,24 +1374,40 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                     sender: m.m.mine ? m.m.senderName : null,
                                     card: m.m.card,
                                     // A customer's saved thing: Save this, into the business's Saved.
-                                    onCard: !m.m.mine && m.m.card?.saved != null ? () => saveSavedCard(context, d.chats.auth, m.m.card!.saved!, mine: false) : null,
+                                    onCard: !m.m.mine && m.m.card?.saved != null
+                                        ? () => saveSavedCard(context, d.chats.auth, m.m.card!.saved!, mine: false)
+                                        // The receipt Taskiem made for the business: its page.
+                                        : m.m.card?.receipt != null
+                                        ? () => openReceiptPage(context, d.chats.auth, m.m.card!.receipt!, business: d.chats.auth.me?.tenantName ?? '', from: title, pdfPath: '/v1/receipts/${Uri.encodeComponent(m.m.card!.receipt!.id)}/pdf')
+                                        : m.m.card?.credit != null
+                                        ? () => openCreditPage(context, d.chats.auth, m.m.card!.credit!, business: d.chats.auth.me?.tenantName ?? '', words: m.m.card!.line ?? '', pdfPath: '/v1/credit-notes/${Uri.encodeComponent(m.m.card!.credit!.id)}/pdf')
+                                        : null,
+                                    onPdf: m.m.card?.receipt != null ? () => openDocPdf(context, d.chats.auth, '/v1/receipts/${Uri.encodeComponent(m.m.card!.receipt!.id)}/pdf', m.m.card!.receipt!.number) : null,
+                                    // An invoiced order's card: its invoice.
+                                    onInvoice: m.m.card?.invoice != null && d.chats.auth.can('invoice.read')
+                                        ? () => unawaited(openInvoice(context, d.chats.auth, m.m.card!.invoice!.id).then((_) => d.readSales()))
+                                        : null,
+                                    claim: m.m.card?.type == 'claim' ? _claimCard(m.m.card!, title) : null,
                                     attachment: m.m.attachment,
                                     offer: m.m.offer == true,
                                     local: m.file,
+                                    preview: m.m.preview,
+                                    previewPath: '/v1/customer-chats/${Uri.encodeComponent(d.id)}/previews/${Uri.encodeComponent(m.id)}',
                                     stamp: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         if (marked) LineMark(line: line, color: meta),
+                                        ...editedMark(m.m.editedAt, meta),
                                         Text(clock(m.m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
                                         if (m.m.mine) ...[const SizedBox(width: 4), _Delivery(x: m, meta: meta)],
                                       ],
                                     ),
                                   )),
-                                );
+                                ));
                               }
-                              return Padding(padding: EdgeInsets.only(top: first ? 6 : 0), child: BubbleHold(label: m.m.mine ? 'Your message' : 'Message from the customer', onHold: m.local ? null : (at) => _hold(m, at), child: _CustomerBubble(x: m, first: first, last: last, line: marked ? line : null)));
+                              return _withPay(m, Padding(padding: EdgeInsets.only(top: first ? 6 : 0), child: BubbleHold(label: m.m.mine ? 'Your message' : 'Message from the customer', onHold: m.local ? null : (_) => _sel.hold(m.id), child: _CustomerBubble(x: m, first: first, last: last, line: marked ? line : null))));
                             },
-                          ),
+                          )),
                         ),
                         // CustomerOrders.tsx: the order read from their messages, or
                         // Start an order.
@@ -888,8 +1415,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             CustomerOrders(
                               auth: d.chats.auth,
                               chatId: d.id,
+                              name: customerTitle(c),
                               canSend: canSend,
                               follow: d.follow,
+                              reload: d.orderFilled,
                               maxHeight: box.maxHeight * (MediaQuery.viewInsetsOf(context).bottom > 0 || KeyboardRoom.up(context) ? 0.75 : 0.5),
                             ),
                         ],
@@ -922,9 +1451,22 @@ class _CustomerScreenState extends State<CustomerScreen> {
                       ),
                     ),
                   ),
+                  // The people to pay collected from messages (pay_collect.dart).
+                  PayListBar(auth: d.chats.auth, follow: d.follow),
                   if (canSend) _saved.plain(),
+                  if (canSend && _appLine) ComposerLinkCard(preview: _linkPreview),
+                  if (canSend && _editing != null)
+                    EditingStrip(
+                      was: _editing!.text,
+                      onCancel: () {
+                        setState(() => _editing = null);
+                        _text.clear();
+                      },
+                    ),
                   if (canSend)
                     _ReplyBox(
+                      focus: _box,
+                      editing: _editing != null,
                       text: _text,
                       onSend: d.busy || tooLong ? null : _send,
                       bottom: pad.bottom,
@@ -959,10 +1501,6 @@ class _CustomerBubble extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final m = x.m;
     final meta = m.mine ? t.chatOutMeta : t.muted;
-    // Your own words white on pine in the light (ownWords' ink): read here,
-    // outside the bubble, the theme's own ink would be dark on pine.
-    final light = m.mine && TkTheme.of(context).mode != TkMode.dark;
-    final ink = light ? const Color(0xFFFFFFFF) : t.text;
     final stamp = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -975,6 +1513,7 @@ class _CustomerBubble extends StatelessWidget {
           ),
           const SizedBox(width: 4),
         ],
+        ...editedMark(m.editedAt, meta),
         Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
         if (m.mine) ...[const SizedBox(width: 4), _Delivery(x: x, meta: meta)],
       ],
@@ -986,9 +1525,9 @@ class _CustomerBubble extends StatelessWidget {
       stamp: stamp,
       // A stamp with its line or a template's words is too long to sit over
       // the end of the last line: under the words instead.
-      inline: line == null && !(m.mine && m.sentAs == 'template'),
+      inline: line == null && !(m.mine && m.sentAs == 'template') && m.editedAt == null,
       children: [
-        if (m.mine && first && (m.senderName ?? '').isNotEmpty) Text(m.senderName!, style: tkText(size: 12, weight: 600, color: light ? const Color(0xFFC8F169) : t.tintText)),
+        if (m.mine && first && (m.senderName ?? '').isNotEmpty) Text(m.senderName!, style: tkText(size: 12, weight: 600, color: t.tintText)),
         Text.rich(
           TextSpan(
             children: [
@@ -997,7 +1536,7 @@ class _CustomerBubble extends StatelessWidget {
               TextSpan(text: m.body, style: m.kind == 'media' ? const TextStyle(fontStyle: FontStyle.italic) : null),
             ],
           ),
-          style: tkText(size: 16, lineHeight: 23 / 16, color: m.kind == 'media' ? (light ? const Color(0xB3FFFFFF) : t.muted) : ink),
+          style: tkText(size: 16, lineHeight: 23 / 16, color: m.kind == 'media' ? t.muted : t.text),
         ),
         if (m.mine && m.delivery == 'failed')
           Text('Not delivered${(m.failure ?? '').isNotEmpty ? ': ${m.failure}' : '.'}', style: tkText(size: 12, weight: 600, color: t.danger)),
@@ -1036,13 +1575,12 @@ class _LineStates extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final shown = lines; // The server's order: the app, then WhatsApp.
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 2),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(16)),
-      child: Column(
+      decoration: BoxDecoration(color: chatCardColor(context), borderRadius: BorderRadius.circular(16)),
+      child: onChatCard(context, Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final l in shown)
@@ -1081,7 +1619,7 @@ class _LineStates extends StatelessWidget {
               ),
             ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -1155,8 +1693,14 @@ class _Note extends StatelessWidget {
 
 /// CustomerPane's box: the round box alone, and Send.
 class _ReplyBox extends StatelessWidget {
-  const _ReplyBox({required this.text, required this.onSend, required this.bottom, required this.label, this.hint = 'Reply', this.onMore});
+  const _ReplyBox({required this.text, required this.onSend, required this.bottom, required this.label, this.hint = 'Reply', this.onMore, this.editing = false, this.focus});
   final TextEditingController text;
+
+  /// Reply on a promise's card puts the cursor here.
+  final FocusNode? focus;
+
+  /// A reply of ours being edited: Send is a tick that saves.
+  final bool editing;
   final VoidCallback? onSend;
   final double bottom;
   final String label;
@@ -1189,7 +1733,7 @@ class _ReplyBox extends StatelessWidget {
                 child: Container(
                   width: 46,
                   height: 46,
-                  decoration: BoxDecoration(color: TkLook.of(context).card, shape: BoxShape.circle, boxShadow: lift),
+                  decoration: BoxDecoration(color: t.panel, shape: BoxShape.circle, boxShadow: lift),
                   alignment: Alignment.center,
                   child: TkIcon('plus', size: 22, stroke: 2, color: dark ? t.text : t.brand),
                 ),
@@ -1201,7 +1745,7 @@ class _ReplyBox extends StatelessWidget {
             child: Container(
               constraints: const BoxConstraints(minHeight: 46),
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(24), boxShadow: lift),
+              decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(24), boxShadow: lift),
               child: TapField(child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                 child: Material(
@@ -1211,6 +1755,7 @@ class _ReplyBox extends StatelessWidget {
                     textField: true,
                     child: TextField(
                       controller: text,
+                      focusNode: focus,
                       minLines: 1,
                       maxLines: 6,
                       maxLength: 2000,
@@ -1232,7 +1777,7 @@ class _ReplyBox extends StatelessWidget {
           TapArea(child: Semantics(
             button: true,
             enabled: ready,
-            label: 'Send',
+            label: editing ? 'Save the edit' : 'Send',
             child: TkPress(
               onTap: ready ? onSend : null,
               child: Container(
@@ -1240,7 +1785,7 @@ class _ReplyBox extends StatelessWidget {
                 height: 46,
                 decoration: BoxDecoration(color: dark ? t.brandDark : t.brand, shape: BoxShape.circle),
                 alignment: Alignment.center,
-                child: TkIcon('arrow-up', size: 22, stroke: 2.4, color: dark ? t.brandDarkText : t.brandDark),
+                child: TkIcon(editing ? 'check' : 'arrow-up', size: 22, stroke: 2.4, color: dark ? t.brandDarkText : t.brandDark),
               ),
             ),
           )),

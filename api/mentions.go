@@ -24,8 +24,10 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -224,6 +226,14 @@ func matchPriceItems(items []links.PriceItem, words string) []links.PriceItem {
 // conversation; false when the message names none (it is something
 // else).
 func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool, error) {
+	// "…, deliver to @warehouse": a saved place, where what it buys is
+	// delivered (saved objects S2); read off the order's words.
+	body := text
+	if at, _, _, some, err := s.orderTail(ctx, c, text); err != nil {
+		return true, err
+	} else if some {
+		body = text[:at]
+	}
 	var linked []links.Link
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		var err error
@@ -232,12 +242,37 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 	}); err != nil {
 		return true, err
 	}
-	mo := parseMentions(text, linked)
+	mo := parseMentions(body, linked)
 	if len(mo.Parts) == 0 && len(mo.Unknown) == 0 {
 		return false, nil
 	}
+	if len(mo.Parts) == 0 && s.saysOtherThanBuying(ctx, c, text) {
+		// "@" naming no linked business, in words of another action ("an
+		// invoice of 1500 naira to @iSpend"): not an order; the words go on
+		// to what they say (chat-understanding-plan.md, the tester's).
+		return false, nil
+	}
 	if len(mo.Unknown) > 0 {
-		return true, c.say(ctx, s, c.t("wa.mention.unlinked", "name", whatsapp.SafeText(mo.Unknown[0])))
+		// A saved thing's name is not a business that is not linked: said
+		// for the names that are neither; when all are saved things, the
+		// words go on to what reads saved things (saved objects S2).
+		for _, u := range mo.Unknown {
+			if n, err := saved.Name(u); err == nil && c.p != nil {
+				got, err := s.savedFind(ctx, c, n)
+				if err != nil {
+					return true, err
+				}
+				if len(got) > 0 {
+					continue
+				}
+			}
+			return true, c.say(ctx, s, c.t("wa.mention.unlinked", "name", whatsapp.SafeText(u)))
+		}
+		if len(mo.Parts) == 0 {
+			return false, nil
+		}
+		// An order naming a saved place anywhere but at its end: said how.
+		return true, c.say(ctx, s, c.t("wa.mention.deliver_how", "name", whatsapp.SafeText(mo.Unknown[0])))
 	}
 	for _, part := range mo.Parts {
 		// Two businesses the mention names: never one picked in silence.
@@ -247,6 +282,16 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 	}
 	if !c.p.Can(PermStorefrontManage) {
 		return true, c.say(ctx, s, c.t("wa.supplier.denied", "org", c.tenant.Name))
+	}
+	// Where it is delivered, when the words end with a saved place.
+	var to *links.DeliverTo
+	var place, address string
+	if body != text {
+		var ok bool
+		var err error
+		if _, to, place, address, ok, err = s.orderPlace(ctx, c, text); !ok || err != nil {
+			return true, err
+		}
 	}
 	// Each business's price list, and what is asked of it.
 	var prices []links.SupplierPrices
@@ -283,7 +328,7 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 			for k, h := range which[0] {
 				list[k] = h.Name
 			}
-			return true, c.say(ctx, s, c.t("wa.order.which", "name", whatsapp.SafeText(part.Text), "list", whatsapp.SafeText(strings.Join(list, ", "))))
+			return true, c.say(ctx, s, c.t("wa.prices.which", "name", whatsapp.SafeText(l.Name), "list", whatsapp.SafeText(strings.Join(list, ", "))))
 		case len(bad) > 0:
 			return true, c.say(ctx, s, c.t("wa.prices.no_item", "name", whatsapp.SafeText(l.Name), "item", whatsapp.SafeText(bad[0])))
 		case len(got) == 0:
@@ -308,40 +353,44 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 	var unlinked errUnlinkedItem
 	var unlinkedFrom string
 	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
-		for _, d := range drafts {
-			known, err := links.ItemLinksTx(ctx, tx, c.tenant.ID, d.link.ID)
-			if err != nil {
+		if to != nil {
+			if err := s.riderPhoneTx(ctx, tx, c, to); err != nil {
 				return err
 			}
+		}
+		for _, d := range drafts {
 			in := make([]orderLineIn, 0, len(d.lines))
 			for _, l := range d.lines {
-				line := orderLineIn{SellerItemID: l.Item.ItemID, Quantity: l.Quantity}
-				if !slices.ContainsFunc(known, func(k links.ItemLink) bool { return k.SellerItemID == l.Item.ItemID }) {
-					// The first time, an own item of the same name is the one.
-					var same []stock.Item
-					for _, o := range items {
-						if strings.EqualFold(strings.TrimSpace(o.Name), strings.TrimSpace(l.Item.Name)) {
-							same = append(same, o)
-						}
-					}
-					if len(same) == 1 {
-						line.ItemID = same[0].ID
-					}
-				}
-				in = append(in, line)
+				// Unremembered, an own item of the same name (a product, or
+				// a material) is suggested: added to its stock item.
+				in = append(in, orderLineIn{SellerItemID: l.Item.ItemID, Quantity: l.Quantity, suggest: sameNamed(items, l.Item.Name)})
 			}
-			x, err := s.draftFromPricesTx(ctx, tx, c.p, d.link.ID, in, own, "", "wa-"+uuid.NewString())
+			x, err := s.draftSaidTx(ctx, tx, c, d.link.ID, in, own, stock.FitKey(c.draftKey()+d.link.ID.String()))
 			if errAs(err, &unlinked) {
 				unlinkedFrom = d.link.Name
 			}
 			if err != nil {
 				return err
 			}
+			if to != nil {
+				if err := links.SetPurchaseDeliverToTx(ctx, tx, s.Vault, c.tenant.ID, x.ID, *to); err != nil {
+					return err
+				}
+			}
 			made = append(made, x)
 		}
 		return nil
 	})
+	deliver := ""
+	if to != nil {
+		deliver = "\n" + c.t("wa.deliver.to", "name", place, "address", whatsapp.SafeText(address))
+		if c.riderPhone != "" {
+			deliver += "\n" + c.t("wa.deliver.rider", "phone", c.riderPhone)
+		}
+	}
 	switch {
+	case errors.Is(err, errNoRiderPhone):
+		return true, c.say(ctx, s, c.t("wa.deliver.no_phone", "name", place))
 	case unlinkedFrom != "":
 		return true, c.say(ctx, s, c.t("wa.prices.unlinked", "item", whatsapp.SafeText(unlinked.Item.Name), "name", whatsapp.SafeText(unlinkedFrom)))
 	case errIsAny(err, links.ErrInvalid, links.ErrState):
@@ -351,21 +400,13 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 	case err != nil:
 		return true, err
 	}
-	if len(made) == 1 {
-		x := made[0]
-		return true, s.shopAsk(ctx, c, &chatShop{Action: "stock_order", StockChat: &stockChat{Purchase: &purchaseChat{Purchase: x.ID}}},
-			c.t("wa.order.confirm", "reference", x.Reference, "items", whatsapp.SafeText(x.Words()), "supplier", whatsapp.SafeText(x.Supplier),
-				"total", storefront.FormatNaira(x.TotalKobo)))
-	}
+	// Each line not remembered is asked how to treat it; then the orders
+	// are shown for one Yes.
 	ids := make([]uuid.UUID, len(made))
-	lines := make([]string, len(made))
 	for i, x := range made {
 		ids[i] = x.ID
-		lines[i] = c.t("wa.mention.draft", "reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier), "items", whatsapp.SafeText(x.Words()),
-			"total", storefront.FormatNaira(x.TotalKobo))
 	}
-	return true, s.shopAsk(ctx, c, &chatShop{Action: "stock_orders", StockChat: &stockChat{Purchase: &purchaseChat{Drafted: ids}}},
-		c.t("wa.mention.confirm", "count", strconv.Itoa(len(made)), "orders", strings.Join(lines, "\n")))
+	return true, s.orderAsk(ctx, c, ids, deliver)
 }
 
 // sendDrafted sends each of the orders one yes answered: those above the
@@ -628,3 +669,22 @@ func (s *Server) linkChatPhoto(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	_, _ = w.Write(data) //nolint:gosec // a JPEG or PNG by its bytes (FetchPublic), sent as that type with nosniff
 }
+
+// saysOtherThanBuying reports whether a message's words say an invoice
+// or a debt (money owed, paid back, a balance sent), the actions an "@"
+// name may be a customer in: "an invoice of 1500 naira to @iSpend". Any
+// other words beside an order ("we pay on delivery") leave it an order.
+func (s *Server) saysOtherThanBuying(ctx context.Context, c *chat, text string) bool {
+	if c.p == nil {
+		return false
+	}
+	for _, a := range engineSaid(understanding.Read(text, understanding.Options{}), s.chatActionsFor(ctx, c)) {
+		if mentionGivesWayTo[a.ID] {
+			return true
+		}
+	}
+	return false
+}
+
+// mentionGivesWayTo are the actions an "@" order gives way to.
+var mentionGivesWayTo = map[string]bool{"money.invoice": true, "owe.add": true, "owe.paid": true, "owe.send": true}

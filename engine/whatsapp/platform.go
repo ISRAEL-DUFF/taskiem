@@ -135,6 +135,10 @@ type Platform struct {
 	// Sent, when set, is told of every message sent, after it was sent
 	// (the Taskiem conversation's history; business links L3).
 	Sent SentHook
+	// AlertButtons, when set, gives a queued alert its buttons for the
+	// person it goes to (an account change's Approve, for an approver):
+	// shown inside the window, as a template has none. nil sends none.
+	AlertButtons func(ctx context.Context, it OutboxItem, number, kind, dedup string, detail map[string]any) []Button
 	// WABA is the number's WhatsApp Business Account: Config.WABAID for
 	// the platform number, whatsapp_numbers.waba_id for an own number.
 	// Its templates are submitted and tracked there (registry.go).
@@ -200,6 +204,51 @@ type Message struct {
 	// Link is a button that opens a page, where a channel has one
 	// (Telegram); elsewhere the link is in Text.
 	Link *LinkButton
+	// MoreLinks are more such buttons, after Link (Telegram): a receipt's
+	// "Your orders with …" under its View receipt.
+	MoreLinks []LinkButton
+	// List is a list of choices behind one button (WhatsApp's list
+	// message), with Text as its body; the other channels show its rows
+	// as buttons.
+	List *List
+	// ReplyTo is the id of the conversation's message a text answers
+	// (WhatsApp's context.message_id), shown quoted where the channel can;
+	// text only, inside the window.
+	ReplyTo string
+	// Columns is how many buttons go to a row where a channel lays its
+	// buttons out in rows (Telegram: two for the topics menu, chat-menus
+	// §9); 0 or 1 is one to a row.
+	Columns int
+}
+
+// List is a list message: its button's words, and its rows in sections.
+// WhatsApp takes at most ten rows in all, a row's title in 24 characters
+// and its description in 72, and the button's words in 20.
+type List struct {
+	Button   string
+	Sections []ListSection
+}
+
+// ListSection is a list's section: its title (24 characters) and rows.
+type ListSection struct {
+	Title string
+	Rows  []ListRow
+}
+
+// ListRow is one choice of a list: its id comes back when chosen.
+type ListRow struct {
+	ID          string // at most 200 characters
+	Title       string
+	Description string
+}
+
+// Rows are the list's rows, in order.
+func (l *List) Rows() []ListRow {
+	var out []ListRow
+	for _, s := range l.Sections {
+		out = append(out, s.Rows...)
+	}
+	return out
 }
 
 // LinkButton is a button that opens an https page; WebApp opens it as a
@@ -239,10 +288,12 @@ func (p *Platform) send(ctx context.Context, number string, m Message) (string, 
 		switch {
 		case m.Image != "":
 			id, err = p.Client.SendImage(ctx, number, m.Image, m.Text)
+		case m.List != nil:
+			id, err = p.Client.SendList(ctx, number, m.Text, *m.List)
 		case len(m.Buttons) > 0:
 			id, err = p.Client.SendButtons(ctx, number, m.Text, m.Buttons)
 		default:
-			id, err = p.Client.SendText(ctx, number, m.Text)
+			id, err = p.Client.SendTextReply(ctx, number, m.Text, m.ReplyTo)
 		}
 		if !errors.Is(err, ErrWindowClosed) || m.Template == nil {
 			return id, err
@@ -424,7 +475,10 @@ func AlertMessage(tenant, kind, title, body, link string, detail map[string]any)
 	if link == "" {
 		link = "-"
 	}
-	text := "[" + tenant + "] " + SafeText(title) + "\n\n" + SafeText(body)
+	text := "[" + tenant + "] " + SafeText(title)
+	if strings.TrimSpace(body) != "" {
+		text += "\n\n" + SafeText(body)
+	}
 	if link != "-" {
 		text += "\n\n" + link
 	}

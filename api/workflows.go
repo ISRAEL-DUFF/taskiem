@@ -24,6 +24,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/embed"
 	"github.com/israel-duff/taskiem/engine/expansion"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/remote"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -31,6 +32,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/wdcheck"
 	"github.com/israel-duff/taskiem/engine/wddiff"
 	"github.com/israel-duff/taskiem/engine/wdmerge"
+	"github.com/israel-duff/taskiem/engine/wdtext"
 	"github.com/israel-duff/taskiem/templates"
 )
 
@@ -566,6 +568,10 @@ type versionInfo struct {
 	// AIBuild is the AI build a version was saved from: the AI is its
 	// co-author, the person in created_by its author.
 	AIBuild *uuid.UUID `json:"ai_build"`
+	// Changes is what changed from the version before, in plain words
+	// (wdtext.Changes: a tool's phrases, who it is for, its answer, who may
+	// start it, the steps); empty for the first.
+	Changes []string `json:"changes,omitempty" db:"-"`
 }
 
 func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
@@ -597,6 +603,9 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 		}
 		versions, err = pgx.CollectRows(rows, pgx.RowToStructByPos[versionInfo])
 		if err != nil {
+			return err
+		}
+		if err := s.versionChanges(ctx, tx, sum.ID, versions); err != nil {
 			return err
 		}
 		deployments, err = deploymentsOf(ctx, tx, wf)
@@ -652,12 +661,12 @@ func (s *Server) getVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var info versionInfo
-	var def, layout []byte
+	var def, layout, care []byte
 	var probs []problem
 	err = s.tx(r, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(r.Context(), `SELECT version, state, encode(digest, 'hex'), created_by, created_at, published_by, published_at, git_commit, git_pr, ai_build_id, definition, layout
+		if err := tx.QueryRow(r.Context(), `SELECT version, state, encode(digest, 'hex'), created_by, created_at, published_by, published_at, git_commit, git_pr, ai_build_id, definition, layout, tool_care
 			FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, wf, v).
-			Scan(&info.Version, &info.State, &info.Digest, &info.CreatedBy, &info.CreatedAt, &info.PublishedBy, &info.PublishedAt, &info.GitCommit, &info.GitRequest, &info.AIBuild, &def, &layout); err != nil {
+			Scan(&info.Version, &info.State, &info.Digest, &info.CreatedBy, &info.CreatedAt, &info.PublishedBy, &info.PublishedAt, &info.GitCommit, &info.GitRequest, &info.AIBuild, &def, &layout, &care); err != nil {
 			return err
 		}
 		probs = s.checkVersion(r.Context(), tx, principalFrom(r.Context()).TenantID, wf, v, def)
@@ -670,6 +679,10 @@ func (s *Server) getVersion(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"version": info, "definition": json.RawMessage(def), "problems": nonNil(probs)}
 	if layout != nil {
 		out["layout"] = json.RawMessage(layout)
+	}
+	if care != nil {
+		// A published tool's care (decision 0073), worked out from its steps.
+		out["tool_care"] = json.RawMessage(care)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -742,6 +755,10 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		}
 		// Ready: nothing a run would fail on at once is missing.
 		if err := s.checkReady(r.Context(), tx, p.TenantID, wf, v); err != nil {
+			return err
+		}
+		// What only some may give a workflow (customers' details).
+		if err := publishMayRead(r.Context(), tx, p, wf, v); err != nil {
 			return err
 		}
 		// Four-eyes: a publish to an environment that needs a second person
@@ -911,6 +928,9 @@ func (s *Server) publishToTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUI
 		return nil, "", false, err
 	}
 	if err := auditAIPersonalData(ctx, tx, tenant, wf, v, def, by); err != nil {
+		return nil, "", false, err
+	}
+	if err := s.storeToolCare(ctx, tx, tenant, wf, v, def, d); err != nil {
 		return nil, "", false, err
 	}
 	targets, err := deployTargets(ctx, tx, gitEnv)
@@ -1213,4 +1233,57 @@ func (s *Server) listCallableWorkflows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"workflows": nonNil(out)})
+}
+
+// versionChangesMax is how many of a workflow's latest versions are told
+// what changed from the one before.
+const versionChangesMax = 30
+
+// versionChanges fills each version's changes from the version before it,
+// in plain words (made tools §17; build plan H6), for the latest ones.
+func (s *Server) versionChanges(ctx context.Context, tx pgx.Tx, wf uuid.UUID, versions []versionInfo) error {
+	if len(versions) == 0 {
+		return nil
+	}
+	oldest := versions[min(len(versions), versionChangesMax)-1].Version - 1
+	rows, err := tx.Query(ctx, `SELECT version, definition FROM workflow_versions WHERE workflow_id = $1 AND version >= $2`, wf, oldest)
+	if err != nil {
+		return err
+	}
+	defs := map[int][]byte{}
+	for rows.Next() {
+		var v int
+		var def []byte
+		if err := rows.Scan(&v, &def); err != nil {
+			rows.Close()
+			return err
+		}
+		defs[v] = def
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	reg := s.changesRegistry(ctx)
+	for i := range versions {
+		versions[i].Changes = []string{}
+		if i < versionChangesMax {
+			versions[i].Changes = wdtext.Changes(defs[versions[i].Version-1], defs[versions[i].Version], reg, lang.EN)
+		}
+	}
+	return nil
+}
+
+// changesRegistry names connectors and their actions in a change's words;
+// nil (their references as written) when it cannot be read.
+func (s *Server) changesRegistry(ctx context.Context) connector.Lookup {
+	p := principalFrom(ctx)
+	if s.Registry == nil || p == nil {
+		return nil
+	}
+	reg, err := s.Registry.For(connector.ManifestsOnly(ctx), p.TenantID.String())
+	if err != nil {
+		return nil
+	}
+	return reg
 }

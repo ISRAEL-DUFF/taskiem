@@ -289,6 +289,58 @@ actions:
         truncated: { type: boolean }
     pii:
       - { field: output.transactions, category: other }
+  list_settlements:
+    title: List payouts to you
+    description: What Flutterwave paid, or is about to pay, to the business between two days (GET /settlements), every page; amounts in minor units. destination is account (the bank) or autowallet (the balance on Flutterwave).
+    class: read
+    input:
+      type: object
+      required: [from]
+      properties:
+        from: { type: string, format: date-time, description: Its day is the first listed }
+        to:   { type: string, format: date-time, description: Its day is the last listed }
+    output:
+      type: object
+      properties:
+        settlements:
+          type: array
+          items:
+            type: object
+            properties:
+              id:           { type: string }
+              status:       { type: string }
+              currency:     { type: string }
+              destination:  { type: string }
+              due_date:     { type: string }
+              net_amount:   { type: integer, description: Minor units }
+              gross_amount: { type: integer, description: Minor units }
+              app_fee:      { type: integer, description: Minor units }
+        truncated: { type: boolean }
+  get_settlement:
+    title: List the payments in a payout
+    description: The payments one settlement is made of (GET /settlements/{id}); truncated when Flutterwave counts more than it listed.
+    class: read
+    input:
+      type: object
+      required: [id]
+      properties: { id: { type: string, description: The settlement's id } }
+    output:
+      type: object
+      properties:
+        transactions:
+          type: array
+          items:
+            type: object
+            properties:
+              id:             { type: string }
+              tx_ref:         { type: string }
+              currency:       { type: string }
+              date:           { type: string }
+              charged_amount: { type: integer, description: Minor units }
+              app_fee:        { type: integer, description: Minor units }
+        truncated: { type: boolean }
+    pii:
+      - { field: output.transactions, category: other }
 triggers:
   # One webhook URL per Flutterwave account receives every event.
   event:
@@ -355,7 +407,7 @@ capabilities:
       amount_kobo: =output.amount
       expires_at: =output.expires_at
     requires: [customer.email]
-    ignores: [customer.name, customer.phone, customer.bvn, customer.nin, description]
+    ignores: [customer.name, customer.phone, customer.bvn, customer.nin, description, account_name]
     fixed: { currency: NGN }
     unsafe: true
     transfer: { on_late: unknown, on_wrong_amount: excess_returned, min_minutes: 1, max_minutes: 87840, default_minutes: 60 }
@@ -408,6 +460,33 @@ capabilities:
         ?'occurred_at': t.created_at != '' ? optional.of(t.created_at) : optional.none()})
       truncated: "=output.?truncated"
     unsupported: [account]
+  list_settlements:
+    # From the samples in Flutterwave's own library (its reference could
+    # not be read; docs/spec/reconciliation-plan.md, R2). To confirm on a
+    # live account: the words status takes (one not named here is unknown,
+    # never paid), and that destination autowallet is the balance on
+    # Flutterwave, not the bank.
+    action: list_settlements
+    input: { from: "=input.since", to: "=input.?until" }
+    output:
+      settlements: >-
+        =output.settlements.map(s, {'settlement_id': s.id, 'net_kobo': s.net_amount, 'gross_kobo': s.gross_amount, 'fee_kobo': s.app_fee, 'currency': s.currency,
+        'status': s.status == 'completed' ? 'paid' : s.status in ['pending', 'processing'] ? 'pending' : s.status == 'failed' ? 'failed' : 'unknown',
+        'destination': s.destination == 'autowallet' ? 'balance' : 'bank',
+        ?'settled_at': s.due_date != '' ? optional.of(s.due_date) : optional.none()})
+      truncated: "=output.?truncated"
+  settlement_payments:
+    # A transfer into a customer's own account number (tva_) is known by
+    # its transaction id, as list_credits and the event have it: tx_ref is
+    # the account's.
+    action: get_settlement
+    input: { id: "=input.settlement_id" }
+    output:
+      payments: >-
+        =output.transactions.filter(t, t.tx_ref != '' || t.id != '').map(t, {'reference': t.tx_ref == '' || t.tx_ref.startsWith('tva_') ? t.id : t.tx_ref,
+        'amount_kobo': t.charged_amount, 'fee_kobo': t.app_fee, 'currency': t.currency,
+        ?'occurred_at': t.date != '' ? optional.of(t.date) : optional.none()})
+      truncated: "=output.?truncated"
 events:
   payout.settled:
     trigger: event

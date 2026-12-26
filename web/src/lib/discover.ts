@@ -109,7 +109,8 @@ export interface DiscoverSettings {
 export interface DiscoverQuery {
   q: string;
   area: string;
-  category: string;
+  /** The categories chosen in Filters, in the list's order (none: all). */
+  categories: string[];
 }
 
 /** The body of POST /v1/discover/search: only what was given. The place
@@ -118,7 +119,7 @@ export function searchBody(s: DiscoverQuery, near: DiscoverLocation | null, offs
   const body: Record<string, unknown> = {};
   if (s.q.trim()) body.q = s.q.trim();
   if (s.area.trim()) body.area = s.area.trim();
-  if (s.category) body.category = s.category;
+  if (s.categories.length > 0) body.categories = s.categories;
   if (near) body.near = { lat: near.lat, lng: near.lng };
   if (offset > 0) body.offset = offset;
   return body;
@@ -158,12 +159,35 @@ export function foundWords(n: number, more: boolean): string {
   return more ? `${words} so far` : words;
 }
 
-/** What the person searched, in words, for the empty list. */
-export function nothingFound(s: DiscoverQuery, categoryName?: string, near?: boolean): string {
-  const what = [s.q.trim() && `“${s.q.trim()}”`, categoryName, s.area.trim() && `in ${s.area.trim()}`, near && "near you"].filter(Boolean).join(" ");
+/** Several categories' names in words: "Food and drinks", "Food and
+ * drinks or Fashion", "Food and drinks, Fashion or Beauty", and past three
+ * "Food and drinks, Fashion or 2 more" (the app's categoriesWords). */
+export function categoriesWords(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length <= 3) return `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+  return `${names.slice(0, 2).join(", ")} or ${names.length - 2} more`;
+}
+
+/** The empty list's title: nothing in Discover at all, or nothing for this
+ * search (the app's nothingTitle). */
+export function nothingTitle(s: DiscoverQuery, near?: boolean): string {
+  return !s.q.trim() && !s.area.trim() && s.categories.length === 0 && !near ? "No businesses in Discover yet" : "No businesses found";
+}
+
+/** What the person searched, in words, for the empty list; with nothing
+ * asked, that no business is listed yet, and why (the app's nothingFound). */
+export function nothingFound(s: DiscoverQuery, categoryNames: string[] = [], near?: boolean): string {
+  const what = [
+    s.q.trim() && ` for “${s.q.trim()}”`,
+    categoryNames.length > 0 && ` in ${categoriesWords(categoryNames)}`,
+    s.area.trim() && ` in ${s.area.trim()}`,
+    near && " near you",
+  ]
+    .filter(Boolean)
+    .join("");
   return what
-    ? `No business found for ${what}. Try other words, or another area. Only businesses that chose to be found are listed.`
-    : "No business is listed here yet. Only businesses that chose to be found are listed.";
+    ? `No business found${what}. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.`
+    : "No business is listed in Discover yet. Businesses show here once they choose to be found, in Explore or in Discover.";
 }
 
 /** A refused search, profile or report, in a person's words: the
@@ -192,10 +216,16 @@ export function canShowMore(more: boolean, received: number): boolean {
   return more && received > 0 && received <= DISCOVER_MAX_OFFSET;
 }
 
-/** The search as the address keeps it (?q=&area=&category=), so Back
- * returns to it. The person's place is never put there. */
+/** The search as the address keeps it (?q=&area=&categories=a,b; an old
+ * link's ?category= too), so Back returns to it. The person's place is
+ * never put there. */
 export function searchFromParams(p: URLSearchParams): DiscoverQuery {
-  return { q: p.get("q") ?? "", area: p.get("area") ?? "", category: p.get("category") ?? "" };
+  const categories: string[] = [];
+  for (const c of [p.get("category") ?? "", ...(p.get("categories") ?? "").split(",")]) {
+    const k = c.trim();
+    if (k && !categories.includes(k)) categories.push(k);
+  }
+  return { q: p.get("q") ?? "", area: p.get("area") ?? "", categories };
 }
 
 /** The address's part for a search: only what was given. */
@@ -203,12 +233,12 @@ export function searchToParams(s: DiscoverQuery): Record<string, string> {
   const out: Record<string, string> = {};
   if (s.q.trim()) out.q = s.q;
   if (s.area.trim()) out.area = s.area;
-  if (s.category) out.category = s.category;
+  if (s.categories.length > 0) out.categories = s.categories.join(",");
   return out;
 }
 
 /** The key a search's results are kept under: what was asked, trimmed. */
-export const searchKey = (s: DiscoverQuery) => JSON.stringify([s.q.trim(), s.area.trim(), s.category]);
+export const searchKey = (s: DiscoverQuery) => JSON.stringify([s.q.trim(), s.area.trim(), s.categories]);
 
 /** Rows put together: a business once, in the order they came. */
 export function addResults(cur: DiscoverResult[], page: DiscoverResult[]): DiscoverResult[] {
@@ -253,20 +283,24 @@ export function chatPath(p: Pick<DiscoverProfile, "business" | "chat">, tool?: "
 /** The switch's line under it: the default, or the business's choice. */
 export function listedWords(s: Pick<DiscoverSettings, "listed" | "chosen" | "default" | "workspace">): string {
   if (s.workspace) return "A workflows workspace is not listed in Discover.";
-  if (s.chosen === null) return s.default ? "On by default, because your shop's page is published." : "Off until you turn it on.";
+  if (s.chosen === null)
+    return s.default ? "On by default, because other businesses can find you in Explore or your shop's page is published." : "Off until you turn it on.";
   if (s.chosen === s.default) return s.listed ? "On, as you chose." : "Off, as you chose.";
-  return s.listed ? "On, as you chose. Without your choice it would be off, because your shop's page is not published." : "Off, as you chose. Without your choice it would be on, because your shop's page is published.";
+  return s.listed
+    ? "On, as you chose. Without your choice it would be off: other businesses can't find you in Explore and your shop's page is not published."
+    : "Off, as you chose. Without your choice it would be on, because other businesses can find you in Explore or your shop's page is published.";
 }
 
-const MISSING_WORDS: Record<Missing, string> = { category: "a category", area: "an area", photo: "a photo", hours: "opening hours" };
+const MISSING_WORDS: Record<Missing, string> = { category: "your category", area: "your area", photo: "a photo", hours: "your hours" };
 
-/** What the listing lacks, in words (the server's line, else ours). */
+/** What the listing could still add, as a suggestion (the server's line,
+ * else ours): a listing is shown without them. */
 export function missingWords(s: Pick<DiscoverSettings, "missing" | "missing_line">): string {
   if (s.missing_line) return s.missing_line;
   if (s.missing.length === 0) return "";
   const parts = s.missing.map((m) => MISSING_WORDS[m]);
   const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-  return `Customers can't find you in Discover until you add ${list}.`;
+  return `Add ${list} so customers can see more.`;
 }
 
 /** Why the listing is hidden, in words. */
@@ -294,9 +328,10 @@ export function chatOffWords(off: DiscoverSettings["chat_off"]): string {
 export function standing(s: Pick<DiscoverSettings, "listed" | "shown" | "hidden" | "missing">): { tag: string; line: string } {
   if (!s.listed) return { tag: "Off", line: "Customers can't find you in Discover." };
   if (s.hidden) return { tag: "Hidden", line: "Your listing is hidden for now." };
-  if (!s.shown || s.missing.length > 0) return { tag: "Not shown yet", line: "Your listing needs a little more before customers see it." };
+  if (!s.shown) return { tag: "Not shown yet", line: "Your listing shows in Discover in a minute or so." };
   return { tag: "Listed", line: "Customers can find you in Discover." };
 }
+
 
 /** A map link for a place: opens the phone's map app. */
 export const mapLink = (p: DiscoverLocation) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;

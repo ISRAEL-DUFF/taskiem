@@ -8,6 +8,7 @@ import { phoneWords } from "../lib/customerchat";
 import { toast } from "../toast";
 import { ErrorBox, Field, PageHeader, Skeleton, useAction, useLoad } from "../ui";
 import { useConfirm } from "./ConfirmSheet";
+import { VoiceTextarea } from "../voiceType";
 
 // Customers chatting with the business (docs/spec/taskiem-for-everyone.md
 // §8.2, §8.6, §12, §15): Your chat link (its QR code, the words to paste,
@@ -230,7 +231,7 @@ function WhenNobodyAnswers({ editable }: { editable: boolean }) {
               }}
             >
               <Field label="Your words" hint="Leave it empty for ours: We're closed now. We open at 9:00 and will answer then.">
-                <textarea rows={2} maxLength={500} value={words ?? s.closed_words} disabled={!editable} onChange={(e) => setWords(e.target.value)} data-testid="closed-words" />
+                <VoiceTextarea rows={2} maxLength={500} value={words ?? s.closed_words} disabled={!editable} onChange={(e) => setWords(e.target.value)} data-testid="closed-words" />
               </Field>
               {editable && (
                 <button type="submit" disabled={act.busy || words === undefined}>
@@ -286,7 +287,7 @@ export function SendOffer({ onSent }: { onSent?: () => void }) {
         }}
       >
         <Field label="Your offer">
-          <textarea rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} data-testid="offer-text" />
+          <VoiceTextarea rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} data-testid="offer-text" />
         </Field>
         <ErrorBox error={act.error} />
         {said && (

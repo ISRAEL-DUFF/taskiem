@@ -1,9 +1,10 @@
 // The card frame (docs/spec/chat-tools.md §3): what a document card shows
 // on its top line and its progress, from the event it carries.
 
-import { isDelivery, type DocCard } from "./linkchat";
+import { isDelivery, transferExpired, type DocCard } from "./linkchat";
 
-export type Tone = "lime" | "warn" | "danger" | "plain";
+/** blue: it is moving, with nothing for you to do. */
+export type Tone = "lime" | "warn" | "danger" | "plain" | "blue";
 
 export interface CardStatus {
   /** The pill: "Accepted", "Queried". */
@@ -75,10 +76,21 @@ const INVOICE: Record<string, CardStatus> = {
   queried: { word: "Queried", tone: "warn" },
   resolved: { word: "Settled", tone: "lime" },
   reminder: { word: "Reminder", tone: "warn" },
+  // A number given to pay it by transfer (the payments flow, part 1).
+  transfer: { word: "By transfer", tone: "warn" },
+  // The number paid into, in full or in part.
+  transfer_paid: { word: "Paid", tone: "lime" },
+  transfer_part: { word: "Part paid", tone: "warn" },
 };
 
 /** The card's pill and progress. */
 export function cardStatus(card: DocCard, now = Date.now()): CardStatus {
+  if (card.claim)
+    return card.claim.status === "confirmed"
+      ? { word: "Counted", tone: "lime" }
+      : card.claim.status === "not_received"
+        ? { word: "Not received", tone: "plain" }
+        : { word: "Paid, they say", tone: "warn" };
   if (isDelivery(card))
     return (
       DELIVERY[card.event] ?? {
@@ -86,6 +98,9 @@ export function cardStatus(card: DocCard, now = Date.now()): CardStatus {
         tone: "plain",
       }
     );
+  if (card.doc === "receipt")
+    return card.event === "voided" || card.receipt?.voided ? { word: "Voided", tone: "plain" } : { word: "Paid", tone: "lime" };
+  if (card.doc === "credit") return { word: "Credit", tone: "plain" };
   const order = card.doc === "order" || card.doc === "purchase";
   // A deal no one answered in time (phase 7): nothing more happens to it.
   if (
@@ -98,12 +113,20 @@ export function cardStatus(card: DocCard, now = Date.now()): CardStatus {
   // A change that answers an offer is the seller's counter.
   if (order && card.event === "change" && card.was_kobo !== undefined)
     return { word: "Counter", tone: "warn", step: 0 };
+  // A number that ran out with nothing landed: the seller's invoice is
+  // to pay again; the buyer's number is expired.
+  if (!order && transferExpired(card, now))
+    return card.doc === "invoice"
+      ? { word: "To pay", tone: "lime" }
+      : { word: "Expired", tone: "plain" };
   const s = (order ? ORDER : INVOICE)[card.event];
   return s ?? { word: card.event.replaceAll("_", " "), tone: "plain" };
 }
 
 /** The card's kicker: "ORDER · P-7QX4KD". */
 export function cardKicker(card: DocCard): string {
+  if (card.doc === "receipt") return `Receipt · ${card.reference}`;
+  if (card.doc === "credit") return `Credit note · ${card.reference}`;
   const word = isDelivery(card)
     ? "Delivery"
     : card.doc === "order" || card.doc === "purchase"
@@ -117,9 +140,14 @@ export function cardKicker(card: DocCard): string {
 export function isDiary(card: DocCard, mine: boolean): boolean {
   return (
     mine &&
+    card.doc !== "receipt" &&
+    card.doc !== "credit" &&
     card.event !== "ordered" &&
     card.event !== "offered" &&
     card.event !== "bill" &&
+    card.event !== "transfer" &&
+    card.event !== "transfer_paid" &&
+    card.event !== "transfer_part" &&
     card.event !== "proposed"
   );
 }

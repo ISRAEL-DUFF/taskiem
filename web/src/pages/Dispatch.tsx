@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, get, post, postOnce, put } from "../api";
 import {
   EmptyState,
@@ -16,7 +16,7 @@ import {
   useLiveRefresh,
   useLoad,
 } from "../ui";
-import { feeInput, feeKobo } from "../lib/orders";
+import { feeInput, feeKobo, type StorefrontAction } from "../lib/orders";
 import { formatPrice } from "../lib/storefront";
 import { bankOf, type Bank } from "../lib/receiveMoney";
 import type { RidersView } from "../lib/riders";
@@ -46,7 +46,13 @@ import {
   type SettingsForm,
 } from "../lib/dispatch";
 import { StorefrontTabs } from "./Storefront";
+import { SavedFill } from "./SavedFill";
+import { bankCodeFor } from "../lib/saved";
 import { useStepUp, type StepUpProof } from "../stepup";
+import { useAuth } from "../auth";
+import { PaySheet } from "./PaySheet";
+import { saidQuote, saidSub, type SaidLine } from "../lib/ridervoice";
+import { RIDER_PAY_FIELDS, riderFill } from "../lib/paymessage";
 
 // Deliveries by the business's riders (dispatch D2 to D5; docs/dispatch.md):
 // an order's delivery on its page, the day's deliveries with how they are
@@ -60,10 +66,19 @@ const dispatchOff = (e: unknown) => e instanceof ApiError && e.status === 409;
 export function OrderDelivery({
   reference,
   delivery,
+  orderSaid,
+  self,
+  mayOffer = true,
   onChanged,
 }: {
   reference: string;
   delivery: boolean;
+  /** What the order's riders said by voice, when its delivery has none. */
+  orderSaid?: SaidLine[];
+  /** The business is delivering it itself. */
+  self?: boolean;
+  /** There are riders to offer it to. */
+  mayOffer?: boolean;
   onChanged: () => void;
 }) {
   const ref = encodeURIComponent(reference);
@@ -154,6 +169,7 @@ export function OrderDelivery({
               </li>
             ))}
           </ol>
+          <RiderSaidHere said={cur.said?.length ? cur.said : orderSaid} />
           {(cur.proof_url || cur.location) && (
             <p>
               {cur.proof_url && (
@@ -183,16 +199,18 @@ export function OrderDelivery({
         <p className="hint">
           {v.not_ready
             ? `Not ready for a rider: ${v.not_ready}.`
-            : "No rider has it yet."}
+            : self
+              ? "You are delivering it yourself."
+              : "No rider has it yet."}
         </p>
       )}
       {v && (
         <div className="toolbar">
-          {!v.not_ready && (!cur || cur.status === "offered") && (
+          {mayOffer && !v.not_ready && (!cur || cur.status === "offered") && (
             <>
               <button
                 type="button"
-                className="primary"
+                className={self ? undefined : "primary"}
                 disabled={act.busy}
                 onClick={() => void offer()}
               >
@@ -304,6 +322,33 @@ export function OrderDelivery({
   );
 }
 
+/** What the rider said by voice on this delivery (voice V6, drawing 8):
+ * each line with when and where it was said. A rider's word went through
+ * at once, as their tap does. Their recording is kept in their own
+ * business: it is not played here. */
+function RiderSaidHere({ said = [] }: { said?: SaidLine[] }) {
+  if (said.length === 0) return null;
+  return (
+    <div className="rider-said-here" data-testid="order-rider-said">
+      <h3>The rider said</h3>
+      <Items label="The rider said">
+        {said.map((l, i) => (
+          <Row
+            key={`${l.at}-${i}`}
+            icon="mic"
+            title={saidQuote(l)}
+            sub={<span className="sub">{saidSub(l, "business")}</span>}
+          />
+        ))}
+      </Items>
+      <p className="hint">
+        A rider’s word goes through at once, as their tap does. If one was
+        wrong, they tell you, and you put it right.
+      </p>
+    </div>
+  );
+}
+
 /** The owner's choice of rider for an order: the current riders, free first. */
 function ChooseRider({
   onClose,
@@ -359,6 +404,55 @@ function ChooseRider({
   );
 }
 
+/** Turning deliveries on (dispatch D6). Riders take orders for delivery,
+ * so the order form must offer delivery first: until it does, this says so
+ * and links to the order form on the page (Storefront, its Orders card),
+ * where the areas and fees are set. */
+function TurnOnDeliveries({ turnOn }: { turnOn: () => Promise<void> }) {
+  const actions = useLoad(() => get<{ actions: StorefrontAction[] }>("/v1/storefront/actions"), []);
+  // The built-in order form, the one Turn on deliveries works on.
+  const order = actions.data?.actions.find((a) => a.kind === "order" && a.builtin);
+  const act = useAction();
+  const noPage = actions.error instanceof ApiError && actions.error.status === 404;
+  const delivers = !!order?.options.delivery;
+  return (
+    <section className="card" aria-labelledby="deliveries-on">
+      <h2 id="deliveries-on" style={{ marginTop: 0 }}>
+        Offer orders to your riders by themselves
+      </h2>
+      <p className="hint">
+        Each order for delivery you confirm then goes to your riders in turn, and the rider's Delivered completes it. Without this, you offer each order from
+        its page.
+      </p>
+      {!actions.data && !actions.error && <Skeleton rows={2} />}
+      {noPage ? (
+        <p className="notice" role="status" data-testid="deliveries-need-page">
+          Set up your page and its order form first: customers order there. <Link to="/storefront">Set up your page</Link>
+        </p>
+      ) : (
+        <ErrorBox error={actions.error} />
+      )}
+      {actions.data && !order && (
+        <p className="notice" role="status" data-testid="deliveries-need-page">
+          Your page has no order form yet. <Link to="/storefront#sf-form-order">Set it up on your page</Link>
+        </p>
+      )}
+      {order && !delivers && (
+        <p className="notice" role="status" data-testid="form-delivery-off">
+          Your order form doesn't offer delivery yet. Tick Delivery on it and add the areas you deliver to, then come back here.{" "}
+          <Link to="/storefront#sf-form-order">Open your order form</Link>
+        </p>
+      )}
+      <ErrorBox error={act.error} />
+      {order && delivers && (
+        <button type="button" className="primary" disabled={act.busy} onClick={() => void act.run(turnOn, "Deliveries are on")}>
+          Turn on deliveries
+        </button>
+      )}
+    </section>
+  );
+}
+
 /** Today's deliveries (or another day's, or those under way), and how
  * orders are offered to riders. */
 export function StorefrontDeliveries() {
@@ -376,7 +470,6 @@ export function StorefrontDeliveries() {
       get<{ on: boolean; workflow_id: string | null }>("/v1/dispatch/workflow"),
     [],
   );
-  const turnOn = useAction();
   // A workflow the business made itself is replaced only once the owner says so.
   const turnOnDeliveries = async () => {
     try {
@@ -419,27 +512,7 @@ export function StorefrontDeliveries() {
         <ErrorBox error={view.error} />
       )}
       {!off && on.data && !on.data.on && (
-        <section className="card" aria-labelledby="deliveries-on">
-          <h2 id="deliveries-on" style={{ marginTop: 0 }}>
-            Offer orders to your riders by themselves
-          </h2>
-          <p className="hint">
-            Each order for delivery you confirm then goes to your riders in
-            turn, and the rider's Delivered completes it. Your order form stays
-            as it is; without this, you offer each order from its page.
-          </p>
-          <ErrorBox error={turnOn.error} />
-          <button
-            type="button"
-            className="primary"
-            disabled={turnOn.busy}
-            onClick={() =>
-              void turnOn.run(turnOnDeliveries, "Deliveries are on")
-            }
-          >
-            Turn on deliveries
-          </button>
-        </section>
+        <TurnOnDeliveries turnOn={turnOnDeliveries} />
       )}
       {!off && (
         <div className="toolbar">
@@ -637,6 +710,12 @@ export function RidersPayPage() {
   const pay = useLoad(() => get<RidersPay>("/v1/riders/pay"), []);
   const [remitting, setRemitting] = useState<Owed | null>(null);
   const [banking, setBanking] = useState<PayLine | null>(null);
+  // Pay one rider now, to the bank account kept for their pay (the Pay
+  // sheet, checked with the bank and confirmed with a passkey).
+  const { can } = useAuth();
+  const mayPay = can("money.pay");
+  const [paying, setPaying] = useState<{ line: PayLine; from: DOMRect }>();
+  const navigate = useNavigate();
   // A rider's bank account is where their money goes: changing it asks the
   // person to confirm it is them.
   const step = useStepUp();
@@ -705,6 +784,15 @@ export function RidersPayPage() {
             >
               Pay riders now
             </button>
+            {mayPay && p.lines.some((l) => l.bank && l.net_kobo > 0) && (
+              <button
+                type="button"
+                onClick={() => navigate("/payments/several?riders=1")}
+                data-testid="riders-pay-all"
+              >
+                Pay all riders
+              </button>
+            )}
             <button type="button" onClick={() => setSetup(true)}>
               {p.workflow_id ? "Change the weekly pay" : "Set up weekly pay"}
             </button>
@@ -771,6 +859,21 @@ export function RidersPayPage() {
                   }
                   testid="rider-due"
                 >
+                  {mayPay && l.bank && (
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={(e) =>
+                        setPaying({
+                          line: l,
+                          from: e.currentTarget.getBoundingClientRect(),
+                        })
+                      }
+                      data-testid="rider-pay"
+                    >
+                      Pay<span className="sr-only"> {l.rider}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="small"
@@ -785,8 +888,8 @@ export function RidersPayPage() {
           )}
           {p.payouts.length > 0 && (
             <details open={p.payouts.some((x) => x.status === "pending")}>
-              <summary>Recent payouts</summary>
-              <Items label="Recent payouts">
+              <summary>Recent payments to riders</summary>
+              <Items label="Recent payments to riders">
                 {p.payouts.map((x) => (
                   <Row
                     key={x.payout_id}
@@ -848,6 +951,24 @@ export function RidersPayPage() {
         />
       )}
       {step.modal}
+      {paying && (
+        <PaySheet
+          title={`Pay ${paying.line.rider}`}
+          actionId="pay.person"
+          fields={RIDER_PAY_FIELDS}
+          initial={riderFill(paying.line.rider_id, paying.line.net_kobo)}
+          from="tools"
+          rect={paying.from}
+          lead={
+            <p className="pay-lead" data-testid="pay-rider-lead">
+              To {paying.line.rider}'s bank account, the one kept for their
+              pay: {paying.line.bank}
+            </p>
+          }
+          onClose={() => setPaying(undefined)}
+          onPaid={reload}
+        />
+      )}
       {setup && (
         <PaySetupModal
           onClose={() => setSetup(false)}
@@ -942,6 +1063,7 @@ function BankModal({
   );
   const [code, setCode] = useState("");
   const [number, setNumber] = useState("");
+  const [fillProblem, setFillProblem] = useState("");
   const act = useAction();
   const problem = bankProblem(code, number);
   return (
@@ -971,6 +1093,22 @@ function BankModal({
           authenticator code. Their bank confirms the name before the first
           payout, and you see it when you approve.
         </p>
+        <div className="saved-fill-line">
+          <SavedFill
+            kind="bank_account"
+            label={`${line.rider}'s bank account`}
+            onPick={(x, n, why) => {
+              setCode(list.length > 0 ? bankCodeFor(list, x.details) : (x.details.bank_code ?? ""));
+              setNumber(n.replace(/\D/g, "").slice(0, 10));
+              setFillProblem(why ?? "");
+            }}
+          />
+        </div>
+        {fillProblem && (
+          <p className="error-text saved-fill-note" role="alert" data-testid="saved-fill-note">
+            {fillProblem}
+          </p>
+        )}
         {list.length > 0 ? (
           <Field label="Bank">
             <select value={code} onChange={(e) => setCode(e.target.value)}>

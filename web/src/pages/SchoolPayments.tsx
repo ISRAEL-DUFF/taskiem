@@ -10,6 +10,7 @@ import {
   decisionLine,
   emptyPayment,
   howWords,
+  approverWords,
   isApprovalNeeded,
   kindWords,
   paymentProblem,
@@ -104,7 +105,7 @@ export function SchoolPaymentsPage() {
                       <span className="sub">
                         {p.status === "posted" && p.kind === "cash_posting" && postedLine(p)}
                         {p.status === "posted" && p.kind !== "cash_posting" && "Applied."}
-                        {p.status === "pending" && (p.yours ? "Waiting: a second person decides it." : `Waiting; asked by ${p.requested_email || p.requested_by}.`)}
+                        {p.status === "pending" && (p.yours ? `Waiting: ${approverWords(p)}.` : `Waiting; asked by ${p.requested_email || p.requested_by}.`)}
                       </span>
                       {decisionLine(p) && <span className="sub">{decisionLine(p)}</span>}
                       <span className="item-tag">

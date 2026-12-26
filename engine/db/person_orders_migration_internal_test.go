@@ -107,3 +107,52 @@ func TestPersonOrdersReviewFixesMigrationUpDownUp(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// 01501 (an invoiced order on Orders on You) goes up, down and up again:
+// up, the list names the invoice and the definer reads link_orders' three
+// columns; down, 00467's columns and no link_orders grant.
+func TestPersonOrdersInvoicedMigrationUpDownUp(t *testing.T) {
+	dsn := emptyDatabase(t)
+	ctx := context.Background()
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB := stdlib.OpenDB(*cfg)
+	defer func() { _ = sqlDB.Close() }()
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, mustSub(migrations, "migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	state := func() (cols int, granted bool, owner string) {
+		t.Helper()
+		if err := conn.QueryRow(ctx, `SELECT pronargs + coalesce(array_length(proallargtypes, 1) - pronargs, 0), pg_get_userbyid(proowner)
+			FROM pg_proc WHERE proname = 'taskiem_person_orders'`).Scan(&cols, &owner); err != nil {
+			t.Fatal(err)
+		}
+		cols -= 7
+		if err := conn.QueryRow(ctx, `SELECT has_column_privilege('taskiem_dispatch', 'link_orders', 'invoice_id', 'SELECT')`).Scan(&granted); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	for round := 0; round < 2; round++ {
+		if _, err := p.UpTo(ctx, 1501); err != nil {
+			t.Fatal(err)
+		}
+		if cols, granted, owner := state(); cols != 16 || !granted || owner != "taskiem_dispatch" {
+			t.Fatalf("round %d, up: %d columns, link_orders granted %v, owner %s", round, cols, granted, owner)
+		}
+		if _, err := p.DownTo(ctx, 1500); err != nil {
+			t.Fatal(err)
+		}
+		if cols, granted, owner := state(); cols != 13 || granted || owner != "taskiem_dispatch" {
+			t.Fatalf("round %d, down: %d columns, link_orders granted %v, owner %s", round, cols, granted, owner)
+		}
+	}
+}

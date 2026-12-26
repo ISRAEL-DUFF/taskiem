@@ -29,11 +29,17 @@ Telegram delivers only to `https` URLs on ports 443, 80, 88 or 8443. A local ins
 
 **What you can send** is what you can send on WhatsApp ([the table](whatsapp.md#for-people-using-taskiem-on-whatsapp)): `help`, `status`, `run <workflow>`, `approvals`, `build <what to automate>`, `tables`, `add to <table>`, `find <table> <text>`, `switch <organisation>`, `cancel`, `language`, and voice notes where they are on. The records commands are the same too ([decision 0060](decisions/0060-no-sheet-needed.md)): `new table`, `change 2` and `delete 2` after a find, a CSV or Excel file sent as a document to bring a list in, the [debtor book](whatsapp.md#the-debtor-book) (`Ada owes 5,000`, `Ada paid 2,000 cash`, `who owes me?`, `send Ada her balance`), and [questions over the tables](whatsapp.md#data-tables) (`how many customers in Ikeja?`). A personal value when changing a row is asked in the chat, since Telegram has no row form yet. Telegram's `/help`, `/approvals` and so on work too. Every message from Taskiem starts with the organisation's name in brackets.
 
+**Menus** ([menus in the chat](spec/chat-menus.md#9-on-whatsapp-telegram-and-slack)): *help* shows the topics as buttons, two to a row; a topic shows its first five actions, one to a row, then **All 7** for every one. A number picks a row as sent.
+
 **Inputs** are asked one by one in the chat (Telegram has no forms), checked against the workflow's schema, and nothing starts until you reply **yes** to the summary.
 
 **Approving.** A request comes with **Approve** and **Reject** buttons. A button works once, only from your account, for 24 hours or until the request times out; the web app's rules apply. When the policy needs step-up, Taskiem sends a link: open it signed in to Taskiem and confirm with your passkey or authenticator code within 10 minutes. (The WhatsApp PIN is entered in a WhatsApp form; on Telegram the link is used instead, which satisfies a PIN policy.) If you have linked both WhatsApp and Telegram, a request goes to both, and deciding on either closes it.
 
-**Matching payments.** A payment Taskiem could not match to an invoice on its own comes with **Yes, match** and **No**, as on WhatsApp ([matching payments](whatsapp.md#matching-payments)), to members who manage invoices.
+**Your tools' answers** come back here when the run ends, as on WhatsApp, with buttons: a card's under it, and a list as one message, its first ten rows as lines and a button for each row's action (*Printer jam · Assign to me*); a button opens that tool filled in ([buttons](tools.md#buttons)).
+
+**Matching payments.** A payment Taskiem could not match to an invoice on its own comes with **Yes, match**, **No** and **Not for an invoice**, as on WhatsApp; a reply to it says what the money was ([matching payments](whatsapp.md#matching-payments)), to members who manage invoices.
+
+**Form steps that ask where you are or for a photo** are answered with Telegram's own location and photo, as on WhatsApp ([form steps](whatsapp.md#for-people-using-taskiem-on-whatsapp)): each marked *sent*, a signature not available here.
 
 **What messages never show** is as on WhatsApp: no secrets, and personal data masked.
 
@@ -54,7 +60,7 @@ An alert channel of kind `telegram` names members by email; each alert goes to t
 | 24-hour window, approved templates outside it, template costs | None: the bot can write to a person at any time after they pressed Start |
 | A 6-digit code sent to the number | A one-time link opened from the account |
 | Forms (Flows) for inputs and the approval PIN | Inputs in chat; step-up by the web link |
-| Own numbers and public menus per organisation | One platform bot; not yet per organisation |
+| Own numbers and public menus per organisation, and so customers' tools | One platform bot; not yet per organisation. Customers' tools are on a business's own WhatsApp number and in the app ([tools](tools.md#customers-tools)) |
 | Phone number as identity | The Telegram user id (never the username, which can change) |
 | Photos (a product's, a logo) through the media API; images sent by link | Photos (the largest size, or an image sent as a file) through `getFile`; images sent with `sendPhoto` by link |
 

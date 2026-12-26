@@ -304,7 +304,7 @@ class _DealActionsState extends State<DealActions> {
                   height: 44,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   alignment: Alignment.centerLeft,
-                  decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(14)),
+                  decoration: tkFieldBox(context),
                   child: Text(keepChoices.firstWhere((c) => c.$1 == _keep).$2, style: tkText(size: 16, weight: 600, color: t.text)),
                 ),
               ),

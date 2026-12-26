@@ -1,0 +1,16 @@
+{
+  "trigger": "event",
+  "body": {
+    "eventData": {
+      "amount": "1199.00",
+      "settlementReference": "LB8HG1PNZT4ATJGZXQBY",
+      "transactionsCount": 1
+    },
+    "eventType": "SETTLEMENT"
+  },
+  "event": "settlement.paid",
+  "expect": {
+    "settlement_id": "LB8HG1PNZT4ATJGZXQBY",
+    "net_kobo": 119900
+  }
+}

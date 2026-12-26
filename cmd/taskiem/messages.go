@@ -41,7 +41,18 @@ type messagesConfig struct {
 	// HashKey keys the recipient hash the platform-wide limits count by
 	// (TASKIEM_MESSAGE_HASH_KEY, 32 bytes base64).
 	HashKey []byte
+	// PhoneCodesToChat is the staging test mode for phone codes
+	// (TASKIEM_PHONE_CODES_TO_CHAT=staging, docs/messages.md): no code goes
+	// by WhatsApp or SMS; it goes to the person's Taskiem chat, or back in
+	// the answer. Testing only, never production: anyone who can open the
+	// app sees codes for new numbers.
+	PhoneCodesToChat bool
 }
+
+// phoneCodesToChatValue is the one value that turns the test mode on: a
+// word that says where it belongs, so "true" or "1" copied into a
+// production file does not.
+const phoneCodesToChatValue = "staging"
 
 func messagesConfigFromEnv() (messagesConfig, error) {
 	c := messagesConfig{
@@ -82,6 +93,13 @@ func messagesConfigFromEnv() (messagesConfig, error) {
 			return c, errors.New("TASKIEM_MESSAGE_HASH_KEY must be 32 bytes, base64 (openssl rand -base64 32)")
 		}
 		c.HashKey = k
+	}
+	switch v := strings.TrimSpace(os.Getenv("TASKIEM_PHONE_CODES_TO_CHAT")); v {
+	case "":
+	case phoneCodesToChatValue:
+		c.PhoneCodesToChat = true
+	default:
+		return c, fmt.Errorf("TASKIEM_PHONE_CODES_TO_CHAT: %q is not allowed; it is a staging-only test mode, turned on only by %q (leave it unset in production)", v, phoneCodesToChatValue)
 	}
 	return c, nil
 }

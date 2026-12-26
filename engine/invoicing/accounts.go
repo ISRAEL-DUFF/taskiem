@@ -15,6 +15,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/receipts"
 )
 
 // Paying an invoice (decision 0045, T4): one-time account numbers
@@ -41,6 +42,12 @@ type Account struct {
 	OnWrongAmount string     `json:"on_wrong_amount,omitempty"`
 	Error         string     `json:"error,omitempty"`
 	CreatedAt     time.Time  `json:"created_at"`
+	// ClosedAt: the invoice or order was paid another way while the number
+	// was open, so it is not to be paid into (ClosedBy says how: wallet or
+	// paid). Money that still comes into it is kept as the customer's
+	// credit, with a credit note (docs/spec/invoices-and-money-log.md §6.7).
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+	ClosedBy string     `json:"closed_by,omitempty"`
 }
 
 // Limits on accounts and links per invoice and kind.
@@ -48,8 +55,11 @@ const (
 	MaxPerHour    = 5
 	MaxPerInvoice = 20
 	// AccountMinutes is the lifetime asked for an account, kept within
-	// the rail's range.
-	AccountMinutes = 30
+	// the rail's range (60 minutes: the payments flow, settled 5).
+	AccountMinutes = 60
+	// LongestMinutes asks for the longest the rail gives ("I need
+	// longer").
+	LongestMinutes = -1
 	// WatchAfterExpiry is how long an account is still checked for a
 	// payment after it expires: a transfer started in time can land late.
 	WatchAfterExpiry = 48 * time.Hour
@@ -64,12 +74,13 @@ const (
 var ErrLimit = errors.New("invoicing: too many account numbers for this invoice")
 
 const accountCols = `id, seq, kind, connector, connection, payment_id, amount_kobo, status, COALESCE(account_number, ''), COALESCE(bank_name, ''),
-	COALESCE(account_name, ''), COALESCE(payment_url, ''), expires_at, COALESCE(on_late, ''), COALESCE(on_wrong_amount, ''), COALESCE(error, ''), created_at`
+	COALESCE(account_name, ''), COALESCE(payment_url, ''), expires_at, COALESCE(on_late, ''), COALESCE(on_wrong_amount, ''), COALESCE(error, ''), created_at,
+	closed_at, COALESCE(closed_by, '')`
 
 func scanAccount(r pgx.Row) (Account, error) {
 	var a Account
 	err := r.Scan(&a.ID, &a.Seq, &a.Kind, &a.Connector, &a.Connection, &a.PaymentID, &a.AmountKobo, &a.Status, &a.AccountNumber, &a.BankName,
-		&a.AccountName, &a.PaymentURL, &a.ExpiresAt, &a.OnLate, &a.OnWrongAmount, &a.Error, &a.CreatedAt)
+		&a.AccountName, &a.PaymentURL, &a.ExpiresAt, &a.OnLate, &a.OnWrongAmount, &a.Error, &a.CreatedAt, &a.ClosedAt, &a.ClosedBy)
 	return a, err
 }
 
@@ -89,7 +100,7 @@ func Accounts(ctx context.Context, tx pgx.Tx, invoice uuid.UUID) ([]Account, err
 
 // Open reports whether an account can still be paid into, at now.
 func (a Account) Open(now time.Time) bool {
-	return a.Status == "open" && (a.ExpiresAt == nil || a.ExpiresAt.After(now.Add(time.Minute)))
+	return a.Status == "open" && a.ClosedAt == nil && (a.ExpiresAt == nil || a.ExpiresAt.After(now.Add(time.Minute)))
 }
 
 // Issue gives the invoice an account number (kind transfer) or a payment
@@ -98,6 +109,13 @@ func (a Account) Open(now time.Time) bool {
 // with the payment id the rail will report, is written before the rail
 // is asked, so money paid into it is found even if the answer is lost.
 func (s *Invoices) Issue(ctx context.Context, tenant, invoice uuid.UUID, kind string, amountKobo int64) (Account, error) {
+	return s.IssueFor(ctx, tenant, invoice, kind, amountKobo, 0)
+}
+
+// IssueFor is Issue with how long an account number is good for: minutes
+// (0: AccountMinutes; LongestMinutes: the longest the rail gives), kept
+// within the rail's range.
+func (s *Invoices) IssueFor(ctx context.Context, tenant, invoice uuid.UUID, kind string, amountKobo int64, minutes int) (Account, error) {
 	if s.Rails == nil {
 		return Account{}, fmt.Errorf("%w: payments are not set up on this server", ErrNoRail)
 	}
@@ -142,7 +160,8 @@ func (s *Invoices) Issue(ctx context.Context, tenant, invoice uuid.UUID, kind st
 			if o.Kind != kind {
 				continue
 			}
-			if o.AmountKobo == amount && (o.Open(now) || o.Status == "requested" && o.CreatedAt.After(now.Add(-time.Minute))) {
+			// The open one again; "I need longer" (the longest) asks a new one.
+			if o.AmountKobo == amount && minutes != LongestMinutes && (o.Open(now) || o.Status == "requested" && o.CreatedAt.After(now.Add(-time.Minute))) {
 				a = o
 				return nil
 			}
@@ -154,7 +173,7 @@ func (s *Invoices) Issue(ctx context.Context, tenant, invoice uuid.UUID, kind st
 		if hour >= MaxPerHour || total >= MaxPerInvoice {
 			return ErrLimit
 		}
-		if rail, err = s.Rails.Resolve(ctx, tenant, x.Connection); err != nil {
+		if rail, err = PayRail(ctx, s.Rails, tenant, x.Connection, kind); err != nil {
 			return err
 		}
 		if kind == "transfer" && rail.Transfer == nil || kind == "link" && !rail.Link {
@@ -180,7 +199,14 @@ func (s *Invoices) Issue(ctx context.Context, tenant, invoice uuid.UUID, kind st
 	}
 	in := map[string]any{"amount_kobo": a.AmountKobo, "customer": s.payer(x), "description": "Invoice " + x.Number}
 	if kind == "transfer" {
-		in["expires_minutes"] = min(max(AccountMinutes, rail.Transfer.MinMinutes), rail.Transfer.MaxMinutes)
+		want := AccountMinutes
+		switch {
+		case minutes == LongestMinutes:
+			want = rail.Transfer.MaxMinutes
+		case minutes > 0:
+			want = minutes
+		}
+		in["expires_minutes"] = min(max(want, rail.Transfer.MinMinutes), rail.Transfer.MaxMinutes)
 	}
 	return s.ask(ctx, tenant, a, rail, capab, in, PaymentKey(tenant, invoice, kind, a.Seq))
 }
@@ -188,6 +214,20 @@ func (s *Invoices) Issue(ctx context.Context, tenant, invoice uuid.UUID, kind st
 // ask asks the rail for an account or link whose row is written
 // (requested), and records what it answered.
 func (s *Invoices) ask(ctx context.Context, tenant uuid.UUID, a Account, rail Rail, capab string, in map[string]any, key effects.KeyInput) (Account, error) {
+	if capab == "collect_transfer" {
+		// The number is the business's: where the rail lets it be named,
+		// it carries the business's name alone, never the payer's (founder,
+		// 15 December 2026: a buyer saw their own name on the seller's
+		// number). A name that cannot be read leaves the rail's own.
+		var business string
+		if err := db.InTenantTx(ctx, s.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&business)
+		}); err == nil {
+			if name := SellerAccountName(business); name != "" {
+				in["account_name"] = name
+			}
+		}
+	}
 	out, err := s.Rails.Call(ctx, tenant, rail, capab, in, key)
 	if err != nil {
 		// Unknown outcome: the row stays requested and the checker looks
@@ -258,6 +298,17 @@ func (s *Invoices) IssueForOrder(ctx context.Context, tenant, order uuid.UUID, t
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('order-accounts:' || $1::text))`, order); err != nil {
 			return err
 		}
+		// Invoiced (an invoice sent from it, or a linked order's): it is
+		// paid through its invoice, never on its own.
+		var number string
+		err := tx.QueryRow(ctx, `SELECT i.number FROM customer_invoices i WHERE i.tenant_id = $1 AND i.voided_at IS NULL AND i.status NOT IN ('draft', 'void')
+			AND (i.order_id = $2 OR i.id = (SELECT lo.invoice_id FROM link_orders lo WHERE lo.tenant_id = $1 AND lo.order_id = $2)) LIMIT 1`, tenant, order).Scan(&number)
+		switch {
+		case err == nil:
+			return fmt.Errorf("%w: the order was invoiced as %s: its invoice is paid instead", ErrState, number)
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
 		rows, err := tx.Query(ctx, `SELECT `+accountCols+` FROM customer_invoice_accounts WHERE order_id = $1 AND kind = 'transfer' ORDER BY seq DESC`, order)
 		if err != nil {
 			return err
@@ -280,7 +331,7 @@ func (s *Invoices) IssueForOrder(ctx context.Context, tenant, order uuid.UUID, t
 		if hour >= MaxPerHour || len(list) >= MaxPerInvoice {
 			return ErrLimit
 		}
-		if rail, err = s.Rails.Resolve(ctx, tenant, t.Connection); err != nil {
+		if rail, err = PayRail(ctx, s.Rails, tenant, t.Connection, "transfer"); err != nil {
 			return err
 		}
 		if rail.Transfer == nil {
@@ -417,7 +468,12 @@ func (s *Invoices) Drain(ctx context.Context) error {
 			}
 			continue
 		}
-		a, err := s.Issue(ctx, q.Tenant, q.Invoice, q.Kind, q.AmountKobo)
+		// A bill's request may ask for the longest the rail gives.
+		minutes := 0
+		if m, ok := q.ReplyTo["minutes"].(float64); ok {
+			minutes = int(m)
+		}
+		a, err := s.IssueFor(ctx, q.Tenant, q.Invoice, q.Kind, q.AmountKobo, minutes)
 		if err != nil {
 			s.log().Warn("invoice account", "tenant", q.Tenant, "invoice", q.Invoice, "kind", q.Kind, "err", err)
 			s.noteUnavailable(ctx, q, err)
@@ -492,7 +548,7 @@ func (s *Invoices) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 			var w watched
 			a := &w.Account
 			err := r.Scan(&a.ID, &a.Seq, &a.Kind, &a.Connector, &a.Connection, &a.PaymentID, &a.AmountKobo, &a.Status, &a.AccountNumber, &a.BankName,
-				&a.AccountName, &a.PaymentURL, &a.ExpiresAt, &a.OnLate, &a.OnWrongAmount, &a.Error, &a.CreatedAt, &w.invoice, &w.order, &w.link)
+				&a.AccountName, &a.PaymentURL, &a.ExpiresAt, &a.OnLate, &a.OnWrongAmount, &a.Error, &a.CreatedAt, &a.ClosedAt, &a.ClosedBy, &w.invoice, &w.order, &w.link)
 			return w, err
 		})
 		return err
@@ -634,7 +690,11 @@ func (s *Invoices) Received(ctx context.Context, tenant, invoice uuid.UUID, r Re
 		// What the invoice did not take is its customer's money: all of it
 		// when the invoice was already paid, else what was over.
 		if entry != nil && (refused == nil || errors.Is(refused, ErrNothingDue)) {
-			kept, err := s.keepOver(ctx, tx, tenant, invoice, *entry, r.Connection)
+			why := receipts.Overpaid
+			if refused != nil {
+				why = receipts.PaidTwice
+			}
+			kept, err := s.keepOverWhy(ctx, tx, tenant, invoice, *entry, r.Connection, why)
 			if err != nil {
 				return err
 			}
@@ -657,11 +717,13 @@ func (s *Invoices) Received(ctx context.Context, tenant, invoice uuid.UUID, r Re
 	return s.Paid(ctx, tenant, x)
 }
 
-// keepOver makes what is left of an entry, paid into the account Taskiem
+// keepOverWhy makes what is left of an entry, paid into the account Taskiem
 // gave for an invoice, the invoice's customer's credit; kept is false
 // when nothing is left, or the invoice names no customer (the money is
 // then a person's to match). Money that is someone's already stays theirs.
-func (s *Invoices) keepOver(ctx context.Context, tx pgx.Tx, tenant, invoice, entry uuid.UUID, connection string) (bool, error) {
+// The credit note says why (reason: receipts.PaidTwice, Overpaid,
+// WalletAfterPaid), for the amount kept.
+func (s *Invoices) keepOverWhy(ctx context.Context, tx pgx.Tx, tenant, invoice, entry uuid.UUID, connection, reason string) (bool, error) {
 	left, ok, err := moneylog.LockLeft(ctx, tx, entry)
 	if err != nil || !ok || left <= 0 {
 		return false, err
@@ -678,7 +740,10 @@ func (s *Invoices) keepOver(ctx context.Context, tx pgx.Tx, tenant, invoice, ent
 	}
 	var whose string
 	err = tx.QueryRow(ctx, `SELECT customer_id FROM money_entry_customers WHERE tenant_id = $1 AND entry_id = $2`, tenant, entry).Scan(&whose)
-	return err == nil && whose == *customer, err
+	if err != nil || whose != *customer {
+		return false, err
+	}
+	return true, s.creditNote(ctx, tx, tenant, invoice, entry, left, reason, "system:"+connection)
 }
 
 // noteUnavailable records that a request found no payments connection able
@@ -718,4 +783,18 @@ func (s *Invoices) noteUnavailable(ctx context.Context, q Request, cause error) 
 	if first && s.PayUnavailable != nil {
 		s.PayUnavailable(ctx, q, cause)
 	}
+}
+
+// OrderAccounts lists the account numbers issued for a storefront order,
+// newest first.
+func OrderAccounts(ctx context.Context, tx pgx.Tx, order uuid.UUID) ([]Account, error) {
+	rows, err := tx.Query(ctx, `SELECT `+accountCols+` FROM customer_invoice_accounts WHERE order_id = $1 ORDER BY created_at DESC, seq DESC`, order)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Account, error) { return scanAccount(r) })
+	if out == nil {
+		out = []Account{}
+	}
+	return out, err
 }

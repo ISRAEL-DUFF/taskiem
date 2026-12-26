@@ -32,6 +32,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/httpsec"
 	"github.com/israel-duff/taskiem/engine/internal/schemacheck"
+	"github.com/israel-duff/taskiem/engine/orderslink"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/telemetry"
@@ -173,6 +174,9 @@ type hformData struct {
 	Report      string
 	Home        string // none: a form has no page behind it
 	Purpose     string // the description, as the privacy notice's purpose
+	// Device: the form asks a device, and the page loads its script
+	// (formdevice.go, static/form-device.js).
+	Device bool
 }
 
 // hdoneData is the thank-you, result and status pages' input.
@@ -224,9 +228,26 @@ func (s *Server) routeForms(w http.ResponseWriter, r *http.Request) {
 	if !embed && head == "r" && sub == "" && s.serveReceipt(w, r, key) {
 		return
 	}
+	// A school report card's check (reportcard.go).
+	if !embed && head == "rc" && sub == "" {
+		s.serveReportCard(w, r, key)
+		return
+	}
+	// A customer's "Your orders" page (orderslink.go) shares /s/ too: its
+	// token is 27 characters, a family link's 32.
+	if !embed && head == "s" && s.OrdersLinks != nil && orderslink.TokenRe.MatchString(key) {
+		s.serveOrdersLink(w, r, key, sub)
+		return
+	}
 	// A school family's page (family.go) shares /s/ with status links and
 	// needs the inbox key only for its forms: a family link answers first.
 	if !embed && head == "s" && s.serveFamily(w, r, key, sub) {
+		return
+	}
+	// A follow-up's link from the WhatsApp template's button (L4): to the
+	// same link on its storefront.
+	if !embed && head == "back" && sub == "" && backPath.MatchString("/back/"+key) {
+		s.serveBackOnFormHost(w, r, key)
 		return
 	}
 	if !s.formsReady() && head != "" {
@@ -302,6 +323,27 @@ func allowed(w http.ResponseWriter, r *http.Request, methods ...string) bool {
 }
 
 // serveFormTrigger serves /f/{public_id} and /embed/f/{public_id}.
+// sellsURL is the address of a form that sells, on its storefront: its
+// own domain, else its name on the preview domain ("" when there is none).
+func (s *Server) sellsURL(x *FormSells, embed bool) string {
+	if x == nil || !strings.HasPrefix(x.Path, "/") || strings.Contains(x.Path, "//") {
+		return ""
+	}
+	host := ""
+	switch {
+	case x.Domain != nil && *x.Domain != "":
+		host = *x.Domain
+	case x.Slug != "" && s.PreviewDomain != "":
+		host = x.Slug + "." + s.PreviewDomain
+	default:
+		return ""
+	}
+	if embed {
+		return "https://" + host + "/embed" + x.Path
+	}
+	return "https://" + host + x.Path
+}
+
 func (s *Server) serveFormTrigger(w http.ResponseWriter, r *http.Request, id, sub string, embed bool) {
 	if !allowed(w, r, http.MethodGet, http.MethodHead, http.MethodPost) {
 		return
@@ -313,6 +355,28 @@ func (s *Server) serveFormTrigger(w http.ResponseWriter, r *http.Request, id, su
 	}
 	if !ok {
 		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
+		return
+	}
+	// A form that sells now is the storefront's order form: its address
+	// sends buyers there, framed or not (forms-that-sell §5.1).
+	if pub.Sold {
+		to := s.sellsURL(pub.Sells, embed)
+		if to == "" || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+			s.formNotice(w, r, http.StatusNotFound, pub.Trigger.Title, pub.Tenant, pub.Business, pub.Business+" is not taking this form right now.")
+			return
+		}
+		// The item asked for and the link's source word go with the buyer.
+		q := url.Values{}
+		if item := r.URL.Query().Get(oneItemQuery); item != "" && len(item) <= 64 {
+			q.Set(oneItemQuery, item)
+		}
+		if src := storefront.CleanSource(r.URL.Query().Get("src")); src != "" {
+			q.Set("src", src)
+		}
+		if len(q) > 0 {
+			to += "?" + q.Encode()
+		}
+		http.Redirect(w, r, to, http.StatusSeeOther) //nolint:gosec // the storefront's own address, read from the database
 		return
 	}
 	switch pub.Trigger.Access {
@@ -339,6 +403,11 @@ func (s *Server) serveFormTrigger(w http.ResponseWriter, r *http.Request, id, su
 			origins = nil // fail closed: nobody may frame it
 		}
 		hf.origins = origins
+		w.Header().Add("Vary", "Sec-Fetch-Dest, Referer")
+		if parent, refused := embedRefused(r, origins); refused {
+			s.serveEmbedNotice(w, r, s.FormHost, parent)
+			return
+		}
 		httpsec.SetPublicEmbed(w.Header(), origins)
 	} else if pub.Trigger.After.Mode == "redirect" || strings.Contains(pub.Trigger.After.Message, "](") {
 		origins, err := s.embedOrigins(r.Context(), pub.Tenant)
@@ -524,6 +593,11 @@ func (s *Server) serveFormRequest(w http.ResponseWriter, r *http.Request, token,
 		if hf.hint == "" {
 			hf.hint = "the phone or email this link was sent to"
 		}
+	}
+	if hf.hasScan() {
+		// A code may be scanned with the camera, at the tap, where the
+		// browser has a barcode reader (formdevice.go).
+		httpsec.SetPublicCamera(w.Header())
 	}
 	s.serveHosted(w, r, hf, sub, hf.reqView.Prefill)
 }
@@ -914,7 +988,7 @@ func (hf *hform) shownAnswers(st *hstate, upTo int) map[string]any {
 			break
 		}
 		for _, f := range hf.pageFields(p) {
-			if v, ok := st.Answers[f.Name]; ok && f.Widget != "file" {
+			if v, ok := st.Answers[f.Name]; ok && (f.Widget != "file" || f.Device != "") {
 				out[f.Name] = v
 			}
 		}
@@ -991,7 +1065,7 @@ func (s *Server) showHosted(w http.ResponseWriter, r *http.Request, status int, 
 	d := hformData{pageData: pageData{Title: hf.title, Lang: "en", Look: s.lookFor(r.Context(), hf.tenant, hf.business)}, Business: hf.business, Description: hf.description,
 		Action: hf.base, CodeAction: hf.base + "/code", Token: token, State: base64.RawURLEncoding.EncodeToString(sealed), Honeypot: formguard.HoneypotField,
 		Error: errMsg, Notice: notice, Channel: hf.verify, Hint: hf.hint, Fixed: hf.fixed, Embed: hf.embed, Origins: strings.Join(hf.origins, " "),
-		Report: hf.report, Multipart: hf.hasFiles(), Purpose: strings.TrimRight(strings.TrimSpace(hf.description), ".")}
+		Report: hf.report, Multipart: hf.hasFiles(), Purpose: strings.TrimRight(strings.TrimSpace(hf.description), "."), Device: hf.hasDevice()}
 	switch {
 	case hf.verify != "" && st.Verified == nil && st.Pending == nil:
 		d.Step = "verify"
@@ -1018,6 +1092,9 @@ func (s *Server) showHosted(w http.ResponseWriter, r *http.Request, status int, 
 			}
 			if h, ok := st.Files[f.Name]; ok {
 				g.Held = h.Name
+			}
+			if g.Device != "" {
+				g.deviceShow(st.Answers[f.Name])
 			}
 			d.Fields = append(d.Fields, &g)
 		}
@@ -1201,6 +1278,17 @@ func (hf *hform) readPage(st *hstate, v url.Values, r *http.Request, now time.Ti
 	for _, f := range hf.pageFields(st.current()) {
 		g := *f
 		g.Options = slices.Clone(f.Options)
+		if g.Device != "" {
+			// A location, a photo, a signature or a code (formdevice.go).
+			if msg := hf.readDevice(st, &g, v, r, &carried); msg != "" && strict {
+				g.Error = msg
+				if first == "" {
+					first = msg
+				}
+			}
+			out = append(out, &g)
+			continue
+		}
 		if g.Widget == "file" {
 			msg := hf.readFile(st, &g, r, &carried)
 			if h, ok := st.Files[g.Name]; ok {
@@ -1600,13 +1688,25 @@ func (hf *hform) validate(st *hstate, answers map[string]any) string {
 		if f.Hidden {
 			onShown[name] = true
 		}
-		if _, ok := st.Files[name]; ok && f.Widget == "file" && onShown[name] {
+		if _, ok := st.Files[name]; ok && f.Widget == "file" && onShown[name] && probe[name] == nil {
 			probe[name] = "file"
 		}
 	}
 	root := map[string]any{}
 	for k, v := range hf.schema {
 		root[k] = v
+	}
+	if props, ok := hf.schema["properties"].(map[string]any); ok && hf.hasDevice() {
+		// A device field is read by engine/forms; here it must only be
+		// there when it is required (its widget checked its shape).
+		np := map[string]any{}
+		for k, p := range props {
+			if wd.DeviceKind(p) != "" {
+				p = map[string]any{}
+			}
+			np[k] = p
+		}
+		root["properties"] = np
 	}
 	if req, ok := hf.schema["required"].([]any); ok {
 		var keep []any

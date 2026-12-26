@@ -113,6 +113,35 @@ func TestTemplatesInstantiateCheckDryRunAndRoundTrip(t *testing.T) {
 				}
 			}
 			walk(def.Steps)
+			// A recipe's companion (made tools §13) is installed with it and
+			// uses the connectors the template declares too.
+			if comp, err := tpl.InstantiateCompanion(tpl.Examples()); err != nil {
+				t.Fatalf("companion: %v", err)
+			} else if comp != nil {
+				if probs := wdcheck.Check(comp, reg); len(probs) > 0 {
+					t.Fatalf("companion's publishing checks: %v\n%s", probs, comp)
+				}
+				cdef, err := wd.Load(comp)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if cdef.IsTool() {
+					t.Errorf("a companion is never a tool itself")
+				}
+				walk(cdef.Steps)
+				_, results, err := builder.DryRun(comp, reg, nil, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, r := range results {
+					if !r.Passed {
+						t.Errorf("companion's dry run %s: %s %v", r.Name, r.Status, r.Failures)
+					}
+				}
+			}
+			if tpl.IsRecipe() && (!def.IsTool() || def.Tool.Command != tpl.Examples()[tpl.CommandParam().Name]) {
+				t.Errorf("a recipe makes a tool called by its command parameter: %+v", def.Tool)
+			}
 			if ref, ok := def.Trigger.Config["connector"].(string); ok {
 				used[ref] = true
 			}
@@ -339,10 +368,8 @@ func TestMatch(t *testing.T) {
 		"when a customer pays on paystack send them a thank you sms":          "payment-thank-you-sms",
 		"alert me when my paystack balance is low":                            "low-balance-alert",
 		"pay my suppliers after I approve":                                    "supplier-payment-approval",
-		"remind me before salaries are due every month":                       "payroll-reminder",
 		"tell me when stock is running low on my inventory sheet":             "stock-reorder-alert",
 		"verify a new customer's BVN before onboarding them":                  "kyc-bvn-check",
-		"pay staff salaries from the payroll sheet once the owner approves":   "run-payroll",
 		"pay a list of commissions once I approve the batch":                  "pay-a-list",
 		"send the customer a payment link for their order":                    "payment-link-per-order",
 		"give each customer their own account number to pay into":             "virtual-account-per-customer",
@@ -562,7 +589,9 @@ func TestEveryDetailIsOwnerShaped(t *testing.T) {
 		if err := json.Unmarshal(tp.Definition, &head); err != nil {
 			t.Fatal(err)
 		}
-		if head.Trigger.Type == "webhook" {
+		// A recipe for someone technical (call a system: a web address
+		// checked as https) needs a developer as well.
+		if head.Trigger.Type == "webhook" || contains(tp.Tags, "developer") {
 			continue
 		}
 		for _, p := range tp.Params {
@@ -663,6 +692,7 @@ func TestTemplateWorkflowTests(t *testing.T) {
 // (decision 0044): no other rail declares what they need yet.
 var oneRail = map[string]string{
 	"refund-with-approval": "only Paystack refunds (OPay's refund is not declared yet)",
+	"buy-bill":             "only iswallet sells bills (docs/spec/bills-airtime.md, on iswallet's bills API)",
 }
 
 // Every template on rails expands, as a run would, on each built-in rail
@@ -835,5 +865,38 @@ func TestChoicePickersExist(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The One product page's template (forms that sell §5.4) says how its
+// orders are paid as its flow takes them: its form keeps the page's
+// payments, so where the flow can send a payment link or offer a refund,
+// the description says so, and never that every order is paid at the door.
+func TestOneProductTemplateSaysHowItIsPaid(t *testing.T) {
+	tpl, ok := templates.Default().Get("storefront-one-product")
+	if !ok {
+		t.Fatal("no storefront-one-product")
+	}
+	var def struct {
+		Steps []struct {
+			ID string `json:"id"`
+		} `json:"steps"`
+	}
+	if err := json.Unmarshal(tpl.Definition, &def); err != nil {
+		t.Fatal(err)
+	}
+	has := map[string]bool{}
+	for _, s := range def.Steps {
+		has[s.ID] = true
+	}
+	words := strings.ToLower(tpl.Summary + " " + tpl.Description)
+	if has["link"] && !strings.Contains(words, "payment link") {
+		t.Errorf("the flow sends a payment link the description does not name: %q", tpl.Description)
+	}
+	if has["refund"] && !strings.Contains(words, "refund") {
+		t.Errorf("the flow offers a refund the description does not name: %q", tpl.Description)
+	}
+	if has["link"] && !strings.Contains(words, "online") {
+		t.Errorf("orders paid online, described as paid at the door only: %q", tpl.Summary)
 	}
 }

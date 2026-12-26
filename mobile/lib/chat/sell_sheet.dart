@@ -65,13 +65,17 @@ Map<String, dynamic>? findSize(List<Map<String, dynamic>> items, String product,
 const _hows = [('cash', 'Cash'), ('transfer', 'Transfer'), ('pos', 'POS')];
 
 /// Opens Sell; the future ends when it closes.
-Future<void> showSellSheet(BuildContext context, {required Auth auth, VoidCallback? onSold}) =>
-    showTkSheet<void>(context, (_) => SellSheet(auth: auth, onSold: onSold));
+Future<void> showSellSheet(BuildContext context, {required Auth auth, VoidCallback? onSold, bool inChat = false}) =>
+    showTkSheet<void>(context, (_) => SellSheet(auth: auth, onSold: onSold, inChat: inChat));
 
 class SellSheet extends StatefulWidget {
-  const SellSheet({super.key, required this.auth, this.onSold});
+  const SellSheet({super.key, required this.auth, this.onSold, this.inChat = false});
   final Auth auth;
   final VoidCallback? onSold;
+
+  /// Opened from the Taskiem chat: the sale stays there as its Sale card
+  /// (sale_card.dart), in place of the passing tick.
+  final bool inChat;
 
   @override
   State<SellSheet> createState() => _SellSheetState();
@@ -138,11 +142,17 @@ class _SellSheetState extends State<SellSheet> with CloseSoon {
             for (final l in sale.lines) {'item_id': l.item['id'], 'quantity': l.quantity},
           ],
           'paid_how': _how,
+          if (widget.inChat) 'in_chat': true,
         },
         headers: {'Idempotency-Key': key},
       );
       widget.onSold?.call();
       if (!mounted) return;
+      if (widget.inChat) {
+        // Its card in the chat says it: the sheet goes at once.
+        unawaited(Navigator.of(context).maybePop());
+        return;
+      }
       setState(() => _done = 'Sold: ${naira(sale.total)}');
       closeSoon();
     } on Object catch (e) {
@@ -179,7 +189,7 @@ class _SellSheetState extends State<SellSheet> with CloseSoon {
                     Expanded(
                       child: Text('Total', style: tkText(size: 15, color: t.text)),
                     ),
-                    Text(naira(sale.total), style: tkText(size: 22, weight: 800, color: t.text)),
+                    Text(naira(sale.total), style: tkText(size: 22, weight: 700, color: t.text)),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -603,9 +613,9 @@ class _HandoverSheetState extends State<HandoverSheet> with CloseSoon {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('SOLD TODAY', style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.brandDark)),
+                        Text('Sold today', style: tkText(size: 13, weight: 600, color: t.brandDark)),
                         const SizedBox(height: 4),
-                        Text(naira(_int(sales['total_kobo']) ?? 0), style: tkText(size: 32, weight: 800, letterSpacing: -0.64, color: t.tkOnPine)),
+                        Text(naira(_int(sales['total_kobo']) ?? 0), style: tkText(size: 30, weight: 700, letterSpacing: -0.64, color: t.tkOnPine)),
                         const SizedBox(height: 4),
                         Text(
                           '${_int(sales['count']) == 1 ? '1 sale' : '${_int(sales['count']) ?? 0} sales'}'

@@ -7,10 +7,11 @@
 
 import 'package:flutter/widgets.dart';
 
+import '../api/api.g.dart' show SpendLabel;
 import '../app/auth.dart';
 import '../app/openers.dart';
 import '../app/links.dart';
-import '../kit/forms.dart' show errorWords, nairaKobo;
+import '../kit/forms.dart' show TkSwitch, errorWords, nairaKobo;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart';
@@ -20,10 +21,17 @@ import '../kit/polling.dart';
 import '../kit/sheet.dart' show TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'due_when.dart' show atClock, duePast, dueShort;
+import '../kit/time_wheel.dart' show clockWords;
 import 'approve.dart' show TkTextBox;
+import 'bill_pay_now.dart' show approversWords;
 import 'doc_thread.dart' show DocThread;
+import 'groups.dart' show pickOneOf;
 import 'invoices_page.dart' show fmtTime, shortDay;
-import 'money_sheets.dart' show billHero, billStatus, canPay, sentLine;
+import 'money_sheets.dart' show billHero, billState, billStatus, sentLine;
+import 'pay_transfer.dart' show BillTransferSource, TransferLive, payBill, payWayWords;
+import 'things_page.dart' show ThingsPage;
+import 'treat_line.dart' show LineMark;
 import 'words.dart' show naira;
 import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkSection, TkSkeleton, tkInitials;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -36,6 +44,23 @@ String billPath(String id, [String rest = '']) => '/v1/bills/${Uri.encodeCompone
 
 /// bills.ts billsDue: what is left to pay on them, the cancelled left out.
 int billsDue(List<Map<String, dynamic>> list) => list.fold(0, (n, b) => n + (b['status'] == 'void' ? 0 : _int(b['due_kobo'])));
+
+/// A role that approves paying bills, in words: "The owner", "Approver".
+String roleWords(String role) {
+  if (role == 'owner') return 'The owner';
+  final w = role.replaceAll('_', ' ');
+  return w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}';
+}
+
+/// Who approves paying bills, as its row says it.
+String approverWords(String role) =>
+    role == 'owner' ? 'The owner, or anyone allowed to pay, with their PIN' : '${roleWords(role)}, or the owner, with their PIN';
+
+/// The account bills are paid from, as its row says it.
+String payFromWords(Map<String, dynamic>? account) {
+  if (account == null) return 'Choose an account';
+  return account['wallet'] == true ? 'Taskiem wallet · Free to suppliers on Taskiem' : _str(account['name']);
+}
 
 /// A ten-digit account number as it is read out: "0123 456 789".
 String spacedAccount(String n) => n.length == 10 ? '${n.substring(0, 4)} ${n.substring(4, 7)} ${n.substring(7)}' : n;
@@ -54,15 +79,23 @@ int? daysUntil(String dueOn, DateTime now) {
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /// "today", "tomorrow", "Mon", "late since 12 Nov", or the date.
-String dueWords(String dueOn, DateTime now) {
+String dueWords(String dueOn, DateTime now, [Object? at]) {
   final n = daysUntil(dueOn, now);
   if (n == null) return '';
-  if (n == 0) return 'today';
-  if (n == 1) return 'tomorrow';
+  if (n == 0 && duePast(dueOn, at, now)) return 'late since ${clockWords(at)}';
+  if (n == 0) return 'today${atClock(at)}';
+  if (n == 1) return 'tomorrow${atClock(at)}';
   if (n < 0) return 'late since ${shortDay(dueOn, now)}';
-  if (n < 7) return _days[DateTime.parse('${dueOn}T00:00:00Z').weekday - 1];
-  return shortDay(dueOn, now);
+  if (n < 7) return _days[DateTime.parse('${dueOn}T00:00:00Z').weekday - 1] + atClock(at);
+  return shortDay(dueOn, now) + atClock(at);
 }
+
+/// A bill's due day in its row: "due tomorrow, 5:00 pm", "late since 5:00
+/// pm".
+String dueWithWord(Map<String, dynamic> b, DateTime now) => 'due ${dueWords(_str(b['due_on']), now, b['due_time'])}'.replaceFirst('due late', 'late');
+
+/// A bill's due day and time to sort by: a day alone ends after its times.
+String _byDue(Map<String, dynamic> b) => '${_str(b['due_on'])} ${_str(b['due_time']).isEmpty ? '24:00' : _str(b['due_time'])}';
 
 /// What falls due each day of the week ahead, today first (what is late
 /// counted today).
@@ -120,6 +153,10 @@ class _BillsPageState extends State<BillsPage> with Polling {
   List<Map<String, dynamic>> _paid = const [];
   String? _error;
 
+  /// Paying bills (GET /v1/bills/pay/settings), for those who pay bills.
+  Map<String, dynamic>? _pay;
+  bool _payBusy = false;
+
   DateTime get _now => (widget.now ?? DateTime.now)();
 
   @override
@@ -140,19 +177,130 @@ class _BillsPageState extends State<BillsPage> with Polling {
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
+    await _loadPay();
+  }
+
+  Future<void> _loadPay() async {
+    if (!widget.auth.can('invoice.manage')) return;
+    try {
+      final s = (await widget.auth.transport.send('GET', '/v1/bills/pay/settings') as Map).cast<String, dynamic>();
+      if (mounted) setState(() => _pay = s);
+    } on Object {
+      // An older server: the section is left out.
+    }
+  }
+
+  /// A change to paying bills (PUT /v1/bills/pay/settings): the settings
+  /// as they are after, and the bills read again (their ways change).
+  Future<void> _change(Map<String, Object?> body, String done) async {
+    if (_payBusy) return;
+    setState(() => _payBusy = true);
+    try {
+      final s = (await widget.auth.transport.send('PUT', '/v1/bills/pay/settings', body: body) as Map).cast<String, dynamic>();
+      if (!mounted) return;
+      setState(() => _pay = s);
+      showTkToast(context, done);
+      await _load();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _payBusy = false);
+    }
+  }
+
+  Future<void> _pickAccount(Map<String, dynamic> s) async {
+    final accounts = _maps(s['accounts']);
+    final v = await pickOneOf(
+      context,
+      title: 'Pay from',
+      icon: 'b-bank',
+      value: _str((s['account'] as Map?)?['connection']),
+      choices: [for (final a in accounts) (_str(a['connection']), _str(a['name']), a['wallet'] == true ? 'Free to suppliers on Taskiem' : 'A bank fee on each payment')],
+    );
+    if (v == null || !mounted || v == _str((s['account'] as Map?)?['connection'])) return;
+    await _change({'account': v}, 'Bills are paid from ${_str(accounts.where((a) => a['connection'] == v).firstOrNull?['name'])}');
+  }
+
+  Future<void> _pickRole(Map<String, dynamic> s) async {
+    final v = await pickOneOf(
+      context,
+      title: 'Who approves',
+      icon: 'b-person',
+      value: _str(s['approver_role']),
+      choices: [for (final r in (s['roles'] as List? ?? const []).whereType<String>()) (r, roleWords(r), r == 'owner' ? 'Or anyone allowed to pay' : 'Or the owner')],
+    );
+    if (v == null || !mounted || v == _str(s['approver_role'])) return;
+    await _change({'approver_role': v}, '${roleWords(v)} approves paying bills');
+  }
+
+  /// "Paying bills", at the top (the drawing "Paying bills, on for
+  /// everyone", phone 2): the switch, the account bills are paid from, who
+  /// approves; while a second person is to approve it, whom it waits for.
+  Widget _paying(Map<String, dynamic> s) {
+    final look = TkLook.of(context);
+    final on = s['on'] == true;
+    // One who may pay money changes it (an owner holds every permission).
+    final may = (widget.auth.can('money.pay') || ((widget.auth.me?.roles as List?)?.contains('owner') ?? false)) && !_payBusy;
+    final account = s['account'] is Map ? (s['account'] as Map).cast<String, dynamic>() : null;
+    final role = _str(s['approver_role']).isEmpty ? 'owner' : _str(s['approver_role']);
+    final waiting = s['waiting'] is Map ? (s['waiting'] as Map).cast<String, dynamic>() : null;
+    return TkSection(
+      title: 'Paying bills',
+      inset: 56,
+      children: [
+        TkListRow(
+          title: 'Pay bills from Taskiem',
+          sub: on ? 'Pay suppliers’ bills from their chat, at once' : 'Off: bills offer Pay by transfer only',
+          subLines: 2,
+          icon: 'b-wallet',
+          square: look.lime,
+          chevron: false,
+          trailing: TkSwitch(
+            label: 'Pay bills from Taskiem',
+            on: on,
+            onChanged: may ? (v) => _change({'on': v}, v ? 'Paying bills from your wallet is on' : 'Paying bills from your wallet is off') : null,
+          ),
+        ),
+        TkListRow(
+          title: 'Pay from',
+          sub: payFromWords(account),
+          subLines: 2,
+          icon: 'b-bank',
+          square: look.teal,
+          onTap: may ? () => _pickAccount(s) : null,
+        ),
+        TkListRow(
+          title: 'Who approves',
+          sub: approverWords(role),
+          subLines: 2,
+          icon: 'b-person',
+          square: look.blue,
+          onTap: may ? () => _pickRole(s) : null,
+        ),
+        if (waiting != null)
+          TkListRow(
+            title: 'Waiting for ${approversWords([for (final n in (waiting['approvers'] as List? ?? const [])) if (n is String) n])}',
+            sub: 'To approve paying bills from your wallet',
+            icon: 'b-clock',
+            square: look.orange,
+            chevron: false,
+          ),
+      ],
+    );
   }
 
   /// A bill's status in the accents: late red, due within two days or
   /// queried or part-paid orange, being paid violet, paid lime; else blue.
   ({String label, ({Color fill, Color ink}) accent}) _state(TkLook look, Map<String, dynamic> b, DateTime now) {
-    final st = billStatus(_str(b['status']));
+    final st = billStatus(billState(b));
     final days = daysUntil(_str(b['due_on']), now);
-    return switch (b['status']) {
+    return switch (billState(b)) {
       'paid' => (label: st.label, accent: (fill: look.lime, ink: look.limeInk)),
+      'sent' => (label: st.label, accent: (fill: look.violet, ink: look.violetInk)),
       'paying' => (label: st.label, accent: (fill: look.violet, ink: look.violetInk)),
       'disputed' || 'part_paid' => (label: st.label, accent: (fill: look.orange, ink: look.orangeInk)),
       'void' => (label: st.label, accent: (fill: TkTheme.tokens(context).muted, ink: TkTheme.tokens(context).muted)),
-      _ when days != null && days < 0 => (label: 'Overdue', accent: (fill: look.red, ink: look.redInk)),
+      _ when duePast(b['due_on'], b['due_time'], now) => (label: 'Overdue', accent: (fill: look.red, ink: look.redInk)),
       _ when days != null && days <= 2 => (label: 'Due soon', accent: (fill: look.orange, ink: look.orangeInk)),
       _ => (label: st.label, accent: (fill: look.blue, ink: look.blueInk)),
     };
@@ -166,8 +314,8 @@ class _BillsPageState extends State<BillsPage> with Polling {
     return TkListRow(
       title: _str(b['supplier_name']),
       letters: _str(b['supplier_name']),
-      sub: '${b['reference']} · ${paid ? 'paid' : (_str(b['due_on']).isNotEmpty ? 'due ${dueWords(_str(b['due_on']), now)}' : 'no due date')}',
-      amount: naira(paid ? _int(b['amount_kobo']) : _int(b['due_kobo'])),
+      sub: '${b['reference']} · ${paid ? 'paid' : (_str(b['due_on']).isNotEmpty ? dueWithWord(b, now) : 'no due date')}',
+      amountKobo: paid ? _int(b['amount_kobo']) : _int(b['due_kobo']),
       status: s.label,
       statusAccent: s.accent,
       waiting: !paid && (daysUntil(_str(b['due_on']), now) ?? 9) <= 2,
@@ -188,7 +336,7 @@ class _BillsPageState extends State<BillsPage> with Polling {
     final now = _now;
     final list = _open;
     final toPay = (list ?? const <Map<String, dynamic>>[]).where((b) => b['status'] != 'void' && _int(b['due_kobo']) > 0).toList()
-      ..sort((a, b) => _str(a['due_on']).isEmpty ? 1 : (_str(b['due_on']).isEmpty ? -1 : _str(a['due_on']).compareTo(_str(b['due_on']))));
+      ..sort((a, b) => _str(a['due_on']).isEmpty ? 1 : (_str(b['due_on']).isEmpty ? -1 : _byDue(a).compareTo(_byDue(b))));
     final week = weekDue(toPay, now);
     final next = toPay.isEmpty ? null : toPay.first;
     return TkPageScreen(
@@ -208,7 +356,7 @@ class _BillsPageState extends State<BillsPage> with Polling {
               children: [
                 TkEyebrow('Left to pay', color: look.orangeInk, trailing: '${list.length} ${list.length == 1 ? 'bill' : 'bills'}'),
                 const SizedBox(height: 6),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(billsDue(list), style: tkFigure(context, size: 40))),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(billsDue(list), style: tkFigure(context, size: 30))),
                 Text('To linked suppliers on Taskiem', style: tkText(size: 13, lineHeight: 1.4, color: TkTheme.tokens(context).muted)),
                 if (toPay.isNotEmpty) ...[
                   const SizedBox(height: 14),
@@ -227,7 +375,7 @@ class _BillsPageState extends State<BillsPage> with Polling {
                   const SizedBox(height: 14),
                   TkCallout(
                     leading: TkFace(tkInitials(_str(next['supplier_name'])), size: 34, colors: tkFaceFor(_str(next['supplier_name']))),
-                    title: '${next['supplier_name']}${_str(next['due_on']).isEmpty ? '' : ', ${dueWords(_str(next['due_on']), now)}'}',
+                    title: '${next['supplier_name']}${_str(next['due_on']).isEmpty ? '' : ', ${dueWords(_str(next['due_on']), now, next['due_time'])}'}',
                     sub: '${next['reference']} · ${naira(_int(next['due_kobo']))}',
                     color: look.orange,
                     button: 'Pay',
@@ -238,6 +386,7 @@ class _BillsPageState extends State<BillsPage> with Polling {
               ],
             ),
           ),
+          if (_pay != null) _paying(_pay!),
           if (list.isEmpty)
             TkEmpty(
               icon: 'invoices',
@@ -269,10 +418,12 @@ class BillPage extends StatefulWidget {
 class _BillPageState extends State<BillPage> with Polling {
   Map<String, dynamic>? _bill;
   String? _error;
-  Map<String, dynamic>? _pay;
-  String? _payError;
-  bool _busy = false;
-  String? _actError;
+
+  // Each line's treatment and label (what a business buys §8, §9): by the
+  // order line of the same seller item, on the order it was raised from;
+  // read once, for the buyer's eyes only.
+  final Map<String, Map<String, dynamic>> _orders = {};
+  List<SpendLabel>? _labels;
 
   Auth get _auth => widget.auth;
 
@@ -283,37 +434,44 @@ class _BillPageState extends State<BillPage> with Polling {
     if (widget.follow) startPolling(const Duration(seconds: 30), _load);
   }
 
+  Future<void> _loadMarks(Map<String, dynamic> b) async {
+    if (!_auth.can('table.read')) return;
+    final ids = {for (final l in _maps(b['lines'])) _str(l['purchase_id'])}.where((x) => x.isNotEmpty && !_orders.containsKey(x)).toList();
+    if (ids.isEmpty && _labels != null) return;
+    try {
+      _labels ??= (await _auth.api.listSpendLabels()).labels;
+      for (final id in ids) {
+        final r = (await _auth.transport.send('GET', '/v1/stock/purchases/${Uri.encodeComponent(id)}') as Map).cast<String, dynamic>();
+        _orders[id] = (r['purchase'] as Map).cast<String, dynamic>();
+      }
+      if (mounted) setState(() {});
+    } on Object {
+      // The marks are a help; the bill is there without them.
+    }
+  }
+
+  /// A bill line's order line: same order, same seller item.
+  Map<String, dynamic>? _lineOf(Map<String, dynamic> l) =>
+      _maps(_orders[_str(l['purchase_id'])]?['lines']).where((x) => _str(x['seller_item_id']).isNotEmpty && x['seller_item_id'] == l['seller_item_id']).firstOrNull;
+
+  Widget? _mark(Map<String, dynamic> l) {
+    if (_labels == null) return null;
+    final o = _lineOf(l);
+    // Not matched to an order line (no seller item, or not on it): nothing
+    // is known of how it is treated, so no mark, not "Not labelled".
+    if (o == null) return null;
+    // The server names the label kept, so one merged since shows as it.
+    final label = _str(o['label']).isNotEmpty ? _str(o['label']) : (_labels!.where((x) => x.id == o['label_id']).map((x) => x.name).firstOrNull ?? '');
+    return LineMark(how: _str(o['treatment']), label: label);
+  }
+
   Future<void> _load() async {
     try {
       final b = (await _auth.transport.send('GET', billPath(widget.id)) as Map).cast<String, dynamic>();
       if (mounted) setState(() => (_bill = b, _error = null));
-      if (_pay == null && _auth.can('invoice.manage') && canPay(b)) await _loadPay();
+      await _loadMarks(b);
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
-    }
-  }
-
-  Future<void> _loadPay() async {
-    try {
-      final s = (await _auth.transport.send('GET', '/v1/bills/pay') as Map).cast<String, dynamic>();
-      if (mounted) setState(() => (_pay = s, _payError = null));
-    } on Object catch (e) {
-      if (mounted) setState(() => _payError = errorWords(e));
-    }
-  }
-
-  Future<bool> _run(Future<void> Function() f, String done) async {
-    setState(() => (_busy = true, _actError = null));
-    try {
-      await f();
-      if (mounted) showTkToast(context, done);
-      await _load();
-      return true;
-    } on Object catch (e) {
-      if (mounted) setState(() => _actError = errorWords(e));
-      return false;
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -340,8 +498,25 @@ class _BillPageState extends State<BillPage> with Polling {
     final manage = _auth.can('invoice.manage');
     final sent = sentLine(b);
     final lines = _maps(b['lines']);
+    final transfer = b['transfer'] is Map ? _str((b['transfer'] as Map)['state']) : '';
     return [
       _top(context, b, h, manage),
+      // Paying by transfer: the number asked for, kept up to date (the
+      // card the chat shows).
+      if (manage && transfer.isNotEmpty && transfer != 'paid')
+        TkSection(
+          title: 'By transfer',
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: TransferLive(
+                key: ValueKey('transfer ${b['id']}'),
+                source: BillTransferSource(_auth, _str(b['id']), number: _str(b['reference'])),
+                onNext: (next) => openBill(context, _auth, next),
+              ),
+            ),
+          ],
+        ),
       if (_int(b['paying_kobo']) > 0)
         _box(t, 'A payment of ${naira(_int(b['paying_kobo']))} from Taskiem is under way: it waits for approval, then for the bank.'),
       if (sent.isNotEmpty) Text(sent, style: tkHint(t)),
@@ -415,7 +590,7 @@ class _BillPageState extends State<BillPage> with Polling {
                 (
                   name: '${_str(l['description'])}${(l['quantity'] as num? ?? 1) != 1 ? ' × ${(l['quantity'] as num).toInt() == l['quantity'] ? (l['quantity'] as num).toInt() : l['quantity']}' : ''}',
                   sub: '',
-                  under: null,
+                  under: _mark(l),
                   amount: naira(((l['quantity'] as num? ?? 1) * _int(l['unit_kobo'])).round()),
                 ),
             ],
@@ -427,6 +602,27 @@ class _BillPageState extends State<BillPage> with Polling {
           ),
         ],
       ),
+      // Lines kept track of on the orders it bills: their rows on Things
+      // we have (what a business buys §9), for someone who may see them.
+      if (_auth.can('table.read'))
+        for (final o in {for (final l in lines) _str(l['purchase_id'])}.where((id) => _maps(_orders[id]?['lines']).any((x) => x['treatment'] == 'track' && _int(x['received']) > 0)))
+        TkSection(
+          inset: 56,
+          children: [
+            TkListRow(
+              title: 'On Things we have',
+              sub: 'From ${_str(_orders[o]?['reference']).isEmpty ? 'its order' : _str(_orders[o]?['reference'])}',
+              icon: 'b-hash',
+              square: TkLook.of(context).violet,
+              onTap: () => Navigator.of(context).push(
+                TkRoute<void>(
+                  pageBuilder: (_, _, _) =>
+                      ThingsPage(auth: _auth, order: o, orderReference: _str(_orders[o]?['reference']).isEmpty ? null : _str(_orders[o]?['reference']), backLabel: 'Back to the bill'),
+                ),
+              ),
+            ),
+          ],
+        ),
       if (manage && b['status'] != 'void' && b['status'] != 'paid')
         TkSection(
           inset: 56,
@@ -441,7 +637,6 @@ class _BillPageState extends State<BillPage> with Polling {
             if (b['disputed'] != true) TkListRow(title: 'Query this bill', icon: 'b-query', square: TkLook.of(context).orange, onTap: () => _query(b)),
           ],
         ),
-      if (_actError != null) TkErrorBox(_actError!),
       DocThread(key: ValueKey('thread ${b['reference']}'), auth: _auth, doc: 'bill', reference: _str(b['reference']), follow: widget.follow),
     ];
   }
@@ -453,61 +648,45 @@ class _BillPageState extends State<BillPage> with Polling {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final status = _str(b['status']);
-    final days = daysUntil(_str(b['due_on']), DateTime.now());
+    final late = duePast(b['due_on'], b['due_time'], DateTime.now());
     final colour = switch (status) {
       'paid' => look.limeInk,
       'void' => t.muted,
-      _ => days != null && days < 0 ? look.redInk : look.orangeInk,
+      _ => late ? look.redInk : look.orangeInk,
     };
-    final due = _str(b['due_on']).isEmpty ? '' : (days != null && days < 0 ? 'was due ${shortDay(_str(b['due_on']))}' : 'due ${dueWords(_str(b['due_on']), DateTime.now())}');
-    final s = _pay;
-    final ready = s != null && _str(s['workflow_id']).isNotEmpty;
-    final pays = manage && canPay(b);
+    final due = _str(b['due_on']).isEmpty ? '' : (late ? 'was due ${dueShort(b['due_on'], b['due_time'], DateTime.now())}' : 'due ${dueWords(_str(b['due_on']), DateTime.now(), b['due_time'])}');
+    final ways = [for (final w in (b['ways_to_pay'] as List? ?? const [])) if (w is String) w];
     return TkTopCard(
       semanticsLabel: 'What is left to pay',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TkEyebrow(h.label, color: colour, trailing: status == 'paid' || status == 'void' || due.isEmpty ? billStatus(status).label : due),
+          TkEyebrow(h.label, color: colour, trailing: status == 'paid' || status == 'void' || billState(b) == 'sent' || due.isEmpty ? billStatus(billState(b)).label : due),
           const SizedBox(height: 6),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(h.kobo, style: tkFigure(context, size: 40))),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(h.kobo, style: tkFigure(context, size: 30))),
           Text(h.sub, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
           if (status != 'void') ...[
             const SizedBox(height: 12),
             TkProgress(h.paid, color: look.lime, semanticsLabel: '${(h.paid * 100).round()}% paid'),
           ],
-          if (pays && s == null && _payError != null) ...[const SizedBox(height: 12), TkErrorBox(_payError!)],
-          if (pays && s != null) ...[
+          // The ways it can be paid now (the payments flow, part 1): Pay
+          // opens them in a small sheet, by transfer first.
+          if (manage && ways.isNotEmpty) ...[
             const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
-                  child: ready
-                      ? TkSmallButton(
-                          label: 'Pay from Taskiem',
-                          semantics: 'Pay ${naira(_int(b['due_kobo']))}',
-                          primary: true,
-                          onPressed: _busy
-                              ? null
-                              : () => _run(() => _auth.transport.send('POST', billPath(_str(b['id']), '/pay'), body: const {}), 'Sent for approval'),
-                        )
-                      : TkSmallButton(
-                          label: 'Set up paying bills',
-                          onPressed: _busy
-                              ? null
-                              : () => _run(() async {
-                                  await _auth.transport.send('PUT', '/v1/bills/pay/setup', body: const {});
-                                  await _loadPay();
-                                }, 'Paying bills is set up'),
-                        ),
+                  child: TkSmallButton(
+                    label: 'Pay ${naira(_int(b['due_kobo']))}',
+                    primary: true,
+                    onPressed: () => payBill(context, auth: _auth, bill: _str(b['id']), onSent: _load, onHowToPay: (_, _) {}),
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              ready
-                  ? 'From your Taskiem wallet, once the ${s['approver_role']} approves it in their Taskiem chat.'
-                  : 'Pay bills from linked suppliers from your Taskiem wallet, each after one approval.',
+              ways.length == 1 ? payWayWords(ways.first).title : '${payWayWords(ways.first).title}, or ${ways.length == 2 ? 'one other way' : '${ways.length - 1} other ways'}.',
               style: tkText(size: 12.5, lineHeight: 1.4, color: t.muted),
             ),
           ],

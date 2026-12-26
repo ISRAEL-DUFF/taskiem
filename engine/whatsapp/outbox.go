@@ -78,7 +78,12 @@ type OutboxItem struct {
 	Entry *uuid.UUID
 	// Digest is the money summary a member is sent (kind "money_daily",
 	// engine/moneydigest).
-	Digest   *uuid.UUID
+	Digest *uuid.UUID
+	// Payment and Batch are the payment, or the batch of payments, whose
+	// end its preparer is told of in the chat (kinds "payment" and
+	// "payment_batch", api/payments_chat_result.go).
+	Payment  *uuid.UUID
+	Batch    *uuid.UUID
 	Run      *uuid.UUID
 	Step     *string
 	Level    *int
@@ -99,9 +104,9 @@ func Enqueue(ctx context.Context, tx pgx.Tx, it OutboxItem, dedup string) (bool,
 	if it.User != uuid.Nil {
 		user = &it.User
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO whatsapp_outbox (id, tenant_id, channel, kind, user_id, contact_id, reach_reference, run_id, step_id, level, alert_id, dedup_key, invoice_id, entry_id, digest_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) ON CONFLICT (tenant_id, dedup_key) DO NOTHING`,
-		it.ID, it.Tenant, it.Channel, it.Kind, user, it.Contact, it.Reference, it.Run, it.Step, it.Level, it.Alert, dedup, it.Invoice, it.Entry, it.Digest)
+	tag, err := tx.Exec(ctx, `INSERT INTO whatsapp_outbox (id, tenant_id, channel, kind, user_id, contact_id, reach_reference, run_id, step_id, level, alert_id, dedup_key, invoice_id, entry_id, digest_id, payment_id, batch_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) ON CONFLICT (tenant_id, dedup_key) DO NOTHING`,
+		it.ID, it.Tenant, it.Channel, it.Kind, user, it.Contact, it.Reference, it.Run, it.Step, it.Level, it.Alert, dedup, it.Invoice, it.Entry, it.Digest, it.Payment, it.Batch)
 	return err == nil && tag.RowsAffected() == 1, err
 }
 
@@ -118,13 +123,13 @@ func ClaimOutbox(ctx context.Context, pool *pgxpool.Pool, tenant uuid.UUID, limi
 			WHERE o.id IN (SELECT id FROM whatsapp_outbox WHERE status = 'pending' AND next_attempt_at <= now()
 			  AND ($2::uuid[] IS NULL OR id = ANY ($2)) ORDER BY next_attempt_at LIMIT $1 FOR UPDATE SKIP LOCKED)
 			RETURNING o.id, o.tenant_id, o.channel, o.kind, coalesce(o.user_id, '00000000-0000-0000-0000-000000000000'), o.contact_id, o.reach_reference,
-			  o.run_id, o.step_id, o.level, o.alert_id, o.attempts, o.invoice_id, o.entry_id, o.digest_id`, limit, ids, OutboxLease.String())
+			  o.run_id, o.step_id, o.level, o.alert_id, o.attempts, o.invoice_id, o.entry_id, o.digest_id, o.payment_id, o.batch_id`, limit, ids, OutboxLease.String())
 		if err != nil {
 			return err
 		}
 		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (OutboxItem, error) {
 			var it OutboxItem
-			return it, r.Scan(&it.ID, &it.Tenant, &it.Channel, &it.Kind, &it.User, &it.Contact, &it.Reference, &it.Run, &it.Step, &it.Level, &it.Alert, &it.Attempts, &it.Invoice, &it.Entry, &it.Digest)
+			return it, r.Scan(&it.ID, &it.Tenant, &it.Channel, &it.Kind, &it.User, &it.Contact, &it.Reference, &it.Run, &it.Step, &it.Level, &it.Alert, &it.Attempts, &it.Invoice, &it.Entry, &it.Digest, &it.Payment, &it.Batch)
 		})
 		return err
 	})
@@ -259,13 +264,13 @@ func (p *Platform) SendAlertItem(ctx context.Context, it OutboxItem) error {
 		return fmt.Errorf("%w: no alert", ErrNothingToSend)
 	}
 	var name, kind, title, body string
-	var link *string
+	var link, dedup *string
 	var raw []byte
 	err := db.InTenantTx(ctx, p.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, it.Tenant).Scan(&name); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT kind, title, body, link, detail FROM alerts WHERE id = $1`, *it.Alert).Scan(&kind, &title, &body, &link, &raw)
+		return tx.QueryRow(ctx, `SELECT kind, title, body, link, detail, dedup_key FROM alerts WHERE id = $1`, *it.Alert).Scan(&kind, &title, &body, &link, &raw, &dedup)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("%w: the alert is gone", ErrNothingToSend)
@@ -289,6 +294,13 @@ func (p *Platform) SendAlertItem(ctx context.Context, it OutboxItem) error {
 	}
 	m := AlertMessage(name, kind, title, body, l, detail)
 	m.Tenant = it.Tenant
+	if p.AlertButtons != nil {
+		d := ""
+		if dedup != nil {
+			d = *dedup
+		}
+		m.Buttons = p.AlertButtons(ctx, it, number, kind, d, detail)
+	}
 	if q.Own() {
 		m.Text = strings.TrimPrefix(m.Text, "["+name+"] ")
 	}

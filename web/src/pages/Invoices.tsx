@@ -1,4 +1,7 @@
-import { Fragment, useState } from "react";
+import { atClock, DUE_TIME_FIRST } from "../lib/due";
+import { voiceAboutPath } from "../lib/voice";
+import { Fragment, useCallback, useState } from "react";
+import { VoiceOrigin } from "./Voice";
 import {
   Link,
   NavLink,
@@ -10,20 +13,41 @@ import {
 import { ApiError, del, get, postOnce, put, post, whenOff } from "../api";
 import { useAuth } from "../auth";
 import { DocThread } from "./Conversation";
+import { SavedFill } from "./SavedFill";
+import { personFill } from "../lib/saved";
 import {
   EmptyState,
   ErrorBox,
   Field,
   Item,
   Items,
+  Modal,
   PageHeader,
+  Row,
   Skeleton,
   fmtTime,
   useAction,
   useLiveRefresh,
   useLoad,
 } from "../ui";
+import { Pill } from "../kit";
+import { useStepUp } from "../stepup";
+import { BankPicker } from "./PaySheet";
+import type { BankList } from "../lib/saved";
 import {
+  BANK_ACCOUNT_PATH,
+  bankAccountForm,
+  bankAccountLine,
+  bankAccountProblem,
+  bankAccountRequest,
+  bankInUseWords,
+  ownBankPaymentLine,
+  ownBankReason,
+  paidIntoOwnBank,
+  type BankAccountForm,
+  type BusinessBankAccount,
+} from "../lib/invoicebank";
+import { invoicePDF,
   CREDIT_CHOICES,
   CREDIT_TERMS_PATH,
   creditChoice,
@@ -66,7 +90,8 @@ import {
   emptyItem,
   formFromInvoice,
   formTotal,
-  howMatched,
+  paymentHowLine,
+  paymentWhoLine,
   invoiceAccess,
   invoiceActions,
   invoiceCustomerLine,
@@ -125,6 +150,8 @@ import {
   customerAccountsPath,
   issuerOf,
   issuerWords,
+  creditDueLine,
+  dueLong,
   newAccountForm,
   toKobo,
 } from "../lib/invoices";
@@ -133,6 +160,27 @@ import { isMasked, telLink } from "../lib/orders";
 import type { Claim } from "../lib/schoolFamily";
 import { ClaimsToMatch } from "./SchoolFamily";
 import { heldMatchLine, receiptPDF, type Receipt } from "../lib/schoolPayments";
+import { VoiceTextarea } from "../voiceType";
+import {
+  byOwed,
+  explainPath,
+  explainedLine,
+  newRest,
+  offeredSaleDone,
+  offeredSaleLine,
+  offeredSaleRequest,
+  owedLine,
+  salePath,
+  restProblem,
+  restRequest,
+  refusedPlainly,
+  type RestForm,
+  type CountedTwice,
+  type ToSendBack,
+} from "../lib/moneyIn";
+import { CountedTwiceCard, ExplainSheet, ReasonPicker, ToSendBackList, useReasons } from "./MoneyIn";
+import { recognisedHead, recognisedLine, recognisedRequest } from "../lib/moneyRecognise";
+import type { MoneyExplanation } from "../lib/moneyIn";
 
 /** Runs a request and words the server's refusal as a sentence. */
 async function plainly<T>(p: Promise<T>): Promise<T> {
@@ -200,6 +248,8 @@ export function InvoiceMatch() {
         payments: UnmatchedMoney[] | null;
         orders?: MoneyOpenOrder[] | null;
         claims?: Claim[] | null;
+        to_send_back?: ToSendBack[] | null;
+        counted_twice?: CountedTwice;
       }>(UNMATCHED_PATH),
     [],
   );
@@ -218,6 +268,8 @@ export function InvoiceMatch() {
     ? groupSuggestions(list.data.suggestions)
     : undefined;
   const unmatched = unmatchedPayments(left.data?.payments);
+  const { owed, notExplained } = byOwed(unmatched);
+  const sendBack = left.data?.to_send_back ?? [];
   const done = (line: string) => {
     setSaid(line);
     list.reload();
@@ -234,6 +286,11 @@ export function InvoiceMatch() {
       <div role="status" data-testid="match-status">
         {said && <div className="notice">{said}</div>}
       </div>
+      <CountedTwiceCard
+        twice={left.data?.counted_twice}
+        manage={manage}
+        onDone={done}
+      />
       <ErrorBox error={list.error} />
       {waiting === undefined && !list.error && (
         <Skeleton rows={3} label="Loading payments to match…" />
@@ -241,6 +298,8 @@ export function InvoiceMatch() {
       {waiting &&
         waiting.length === 0 &&
         unmatched.length === 0 &&
+        sendBack.length === 0 &&
+        !left.data?.counted_twice &&
         (left.data?.claims ?? []).length === 0 && (
           <EmptyState icon="invoices">
             Nothing to match. Payments into the accounts Taskiem gave are
@@ -258,15 +317,14 @@ export function InvoiceMatch() {
         />
       ))}
       <ErrorBox error={left.error} />
-      {unmatched.length > 0 && (
+      {owed.length > 0 && (
         <>
-          <h2>No invoice suggested</h2>
+          <h2 data-testid="could-be-owed">Could be owed</h2>
           <p className="hint">
-            Money that came in with nothing to suggest, or whose suggestions
-            were all turned down. Match it by hand if you know the invoice or
-            order.
+            Money that may be for an invoice or order: each says why. Match it,
+            or say what it was if it was not for an invoice.
           </p>
-          {unmatched.map((p) => (
+          {owed.map((p) => (
             <WaitingCard
               key={p.entry_id}
               payment={p}
@@ -278,6 +336,27 @@ export function InvoiceMatch() {
           ))}
         </>
       )}
+      {notExplained.length > 0 && (
+        <>
+          <h2 data-testid="not-explained">Not explained yet</h2>
+          <p className="hint">
+            Money that fits no invoice or order Taskiem knows of. It is not a
+            leak. Say what it was, or match it by hand if you know the invoice
+            or order.
+          </p>
+          {notExplained.map((p) => (
+            <WaitingCard
+              key={p.entry_id}
+              payment={p}
+              manage={manage}
+              open={openInvoices(invoices.data?.invoices)}
+              orders={left.data?.orders}
+              onDone={done}
+            />
+          ))}
+        </>
+      )}
+      <ToSendBackList list={sendBack} manage={manage} onDone={done} />
       <ClaimsToMatch
         claims={left.data?.claims}
         manage={can("school.manage")}
@@ -306,8 +385,14 @@ function WaitingCard({
   onDone: (line: string) => void;
 }) {
   const act = useAction();
+  const { can } = useAuth();
   const [other, setOther] = useState("");
   const [otherTried, setOtherTried] = useState(false);
+  const [explaining, setExplaining] = useState(false);
+  // No on the recognised suggestion: nothing is sent; it is hidden for this view.
+  const [notIt, setNotIt] = useState(false);
+  const rec = notIt ? undefined : p.recognised;
+  const offered = p.offered_sale;
   const title = `match-${p.entry_id}`;
   const choices: MatchChoice[] = matchChoices(open, orders, p.candidates);
   const words = pickerWords((orders ?? []).length > 0);
@@ -333,6 +418,33 @@ function WaitingCard({
         <span className="sf-price">{amountWords(p.amount_kobo, p.currency)}</span>{" "}
         <span className="hint">{kindWords(p.kind)}</span>
       </h2>
+      {rec && (
+        <div className="recognised" data-testid="recognised">
+          <h3 id={`${title}-rec`}>{recognisedHead(rec)}</h3>
+          <p>{recognisedLine(rec)}</p>
+          {manage && (
+            <div className="toolbar">
+              <button
+                type="button"
+                className="primary"
+                disabled={act.busy}
+                aria-label={`Yes, ${rec.what_it_was}`}
+                onClick={() =>
+                  void act.run(async () => {
+                    const x = await refusedPlainly(post<MoneyExplanation>(explainPath(p.entry_id), recognisedRequest(rec)));
+                    onDone(explainedLine(x));
+                  }, false)
+                }
+              >
+                Yes
+              </button>
+              <button type="button" disabled={act.busy} aria-label={`No, not ${rec.what_it_was}`} onClick={() => setNotIt(true)}>
+                No
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <dl className="kv">
         <dt>Received</dt>
         <dd id={`${title}-when`}>{fmtTime(p.received_at)}</dd>
@@ -348,10 +460,39 @@ function WaitingCard({
           Held for you: {p.held_reason}. Nothing was counted towards an invoice.
         </div>
       )}
+      {p.could_be_owed && (
+        <p className="owed-why" data-testid="owed-why">
+          {owedLine(p.owed_why)}
+        </p>
+      )}
       {leftWords(p) && (
         <p className="hint" data-testid="left-to-match">
           {leftWords(p)}
         </p>
+      )}
+      {offered && (
+        <div className="offered-sale" data-testid="offered-sale">
+          <h3>May be this sale</h3>
+          <p>{offeredSaleLine(offered)}</p>
+          {manage && can("table.edit") && (
+            <div className="toolbar">
+              <button
+                type="button"
+                className="primary"
+                disabled={act.busy}
+                aria-label={`This is it: sale ${offered.reference}`}
+                onClick={() =>
+                  void act.run(async () => {
+                    await refusedPlainly(post(salePath(p.entry_id), offeredSaleRequest(offered)), "sale");
+                    onDone(offeredSaleDone(offered));
+                  }, false)
+                }
+              >
+                This is it
+              </button>
+            </div>
+          )}
+        </div>
       )}
       {p.candidates.length > 0 && <h3>May be for</h3>}
       <ul className="match-candidates">
@@ -483,6 +624,27 @@ function WaitingCard({
           )}
         </details>
       )}
+      {manage && (
+        <div className="toolbar match-explain">
+          <button
+            type="button"
+            onClick={() => setExplaining(true)}
+            aria-label={`Not for an invoice: ${amountWords(p.left_kobo ?? p.amount_kobo, p.currency)}, ${fmtTime(p.received_at)}`}
+          >
+            Not for an invoice…
+          </button>
+        </div>
+      )}
+      {explaining && (
+        <ExplainSheet
+          payment={p}
+          onClose={() => setExplaining(false)}
+          onDone={(x) => {
+            setExplaining(false);
+            onDone(explainedLine(x));
+          }}
+        />
+      )}
       <ErrorBox error={act.error} />
     </section>
   );
@@ -501,9 +663,10 @@ function HandSplit({
   const act = useAction();
   const [rows, setRows] = useState<HandRow[]>(() => handRows(choices));
   const [tried, setTried] = useState(false);
+  const [restForm, setRestForm] = useState<RestForm>(newRest);
   const leftKobo = p.left_kobo ?? p.amount_kobo ?? 0;
-  const problem = handProblem(rows, leftKobo);
   const rest = handRest(rows, leftKobo);
+  const problem = handProblem(rows, leftKobo) || restProblem(restForm, rest);
   const id = `hand-${p.entry_id}`;
   const set = (i: number, patch: Partial<HandRow>) =>
     setRows(rows.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -524,8 +687,13 @@ function HandSplit({
           setTried(true);
           if (problem) return;
           void act.run(async () => {
-            const r = await plainly(
-              post<MoneySplit>(entryMatchPath(p.entry_id), handRequest(rows)),
+            const r = await refusedPlainly(
+              plainly(
+                post<MoneySplit>(entryMatchPath(p.entry_id), {
+                  ...handRequest(rows),
+                  ...restRequest(restForm),
+                }),
+              ),
             );
             onDone(heldMatchLine(r) ?? splitLine(r));
           }, false);
@@ -559,8 +727,17 @@ function HandSplit({
           </div>
         ))}
         <p className="hint" id={`${id}-rest`} data-testid="hand-rest">
-          {handRestWords(rest)}
+          {restForm.on && rest > 0
+            ? `${naira(rest)} not for an invoice.`
+            : handRestWords(rest)}
         </p>
+        {!p.currency && (
+          <RestRow
+            rest={rest}
+            value={restForm}
+            onChange={setRestForm}
+          />
+        )}
         {tried && problem && (
           <div className="error" role="alert">
             {problem}
@@ -574,6 +751,42 @@ function HandSplit({
       </form>
       <ErrorBox error={act.error} />
     </details>
+  );
+}
+
+/** A split's last row: the rest is not for an invoice, with a reason. */
+function RestRow({
+  rest,
+  value,
+  onChange,
+}: {
+  rest: number;
+  value: RestForm;
+  onChange: (r: RestForm) => void;
+}) {
+  const reasons = useReasons();
+  return (
+    <div className="split-rest" data-testid="split-rest-row">
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={value.on}
+          onChange={(e) => onChange({ ...value, on: e.target.checked })}
+        />
+        <span>
+          The rest is not for an invoice
+          {rest > 0 ? ` (${naira(rest)})` : ""}
+        </span>
+      </label>
+      {value.on && (
+        <ReasonPicker
+          reasons={reasons.data}
+          form={value.form}
+          legend="What was the rest?"
+          onChange={(form) => onChange({ ...value, form })}
+        />
+      )}
+    </div>
   );
 }
 
@@ -716,7 +929,7 @@ function CustomerMatching({
                     tone={o.status === "overdue" ? "danger" : undefined}
                     title={o.kind === "credit" ? `${o.number} · notebook debt` : o.number}
                     side={naira(o.due_kobo)}
-                    sub={o.due_on ? `due ${dateLabel(o.due_on)}` : "no due date"}
+                    sub={o.due_on ? `due ${dateLabel(o.due_on)}${atClock(o.due_time)}` : "no due date"}
                     sideSub={<StatusPill status={o.status} />}
                   />
                 ))}
@@ -858,7 +1071,10 @@ function GiveAccount({
           {list.length === 0 && (
             <p className="hint">
               None of your connections can issue account numbers; enter one your
-              payments provider gave you for this customer.
+              payments provider gave you for this customer. To have them issued
+              for you, turn on receiving money in{" "}
+              <Link to="/settings/payments">Settings › Payments</Link>, or connect
+              a payments account in <Link to="/connections">Connections</Link>.
             </p>
           )}
           {list.length > 0 && (
@@ -1064,7 +1280,7 @@ export function Invoices() {
               sub={
                 <>
                   {x.number}
-                  {x.due_on ? ` · due ${dateLabel(x.due_on)}` : ""}
+                  {x.due_on ? ` · due ${dateLabel(x.due_on)}${atClock(x.due_time)}` : ""}
                   {x.status !== "void" &&
                   x.status !== "paid" &&
                   x.due_kobo !== x.total_kobo
@@ -1233,7 +1449,16 @@ function InvoiceEditor({
         save(false);
       }}
     >
-      <h2>Customer</h2>
+      <div className="saved-fill-head">
+        <h2>Customer</h2>
+        {!form.linked && (
+          <SavedFill
+            kind="person"
+            label="the customer"
+            onPick={(x) => set({ linked: undefined, ...personFill(x) })}
+          />
+        )}
+      </div>
       {buyers.length > 0 && (
         <Field
           label="Who is it for?"
@@ -1360,15 +1585,27 @@ function InvoiceEditor({
 
       <h2>When and a note</h2>
       <div className="row">
-        <Field label="Due date" hint="Optional. It is overdue the day after.">
+        <Field label="Due date" hint="Optional.">
           <input
             type="date"
             value={form.dueOn}
             onChange={(e) => set({ dueOn: e.target.value })}
           />
         </Field>
+        {form.dueOn && (
+          <Field
+            label="Due by (Lagos time)"
+            hint="Optional. Without a time, the end of that day."
+          >
+            <input
+              type="time"
+              value={form.dueTime}
+              onChange={(e) => set({ dueTime: e.target.value })}
+            />
+          </Field>
+        )}
         <Field label="Note for the customer" hint="Optional.">
-          <textarea
+          <VoiceTextarea
             value={form.note}
             maxLength={INVOICE_LIMITS.note}
             rows={2}
@@ -1581,6 +1818,13 @@ export function InvoicePage() {
           {x.customer.key?.startsWith("link:") && (
             <DocThread doc="invoice" reference={x.number} />
           )}
+          {x.customer.key && (
+            <p data-testid="invoice-customer-notes">
+              <Link to={voiceAboutPath({ kind: "customer", id: `key:${x.customer.key}`, name: x.customer.name && !x.customer.name.includes("•") ? x.customer.name : "the customer" })}>
+                Notes about {x.customer.name && !x.customer.name.includes("•") ? x.customer.name : "the customer"}
+              </Link>
+            </p>
+          )}
           {x.kind === "credit" && (
             <p className="hint" data-testid="notebook-debt">
               A notebook debt, recorded in chat: owed, and counted with the customer's invoices, but not sent to them
@@ -1645,7 +1889,7 @@ export function InvoicePage() {
                 send a new invoice.
               </p>
               <Field label="Reason">
-                <textarea
+                <VoiceTextarea
                   value={reason}
                   rows={2}
                   maxLength={INVOICE_LIMITS.note}
@@ -1744,9 +1988,9 @@ export function InvoicePage() {
               <dd>
                 <StatusPill status={x.status} />
               </dd>
-              <dt>Due date</dt>
+              <dt>Due</dt>
               <dd>
-                {dateLabel(x.due_on) || <span className="hint">None</span>}
+                {dueLong(x.due_on, x.due_time) || <span className="hint">None</span>}
               </dd>
               <dt>Made</dt>
               <dd>{fmtTime(x.created_at)}</dd>
@@ -1795,6 +2039,11 @@ export function InvoicePage() {
           <section className="card" aria-labelledby="inv-customer">
             <h2 id="inv-customer">Customer</h2>
             <CustomerDetails c={(revealed ?? x).customer} />
+            <p>
+              <a className="button" href={invoicePDF(x.id, !!revealed)} target="_blank" rel="noopener" data-testid="invoice-pdf">
+                Open the PDF<span className="sr-only"> of invoice {x.number}</span>
+              </a>
+            </p>
             {!revealed && may.reveal && (
               <>
                 <ErrorBox error={reveal.error} />
@@ -1829,6 +2078,10 @@ export function InvoicePage() {
             <CustomerMatching invoice={x} manage={invoiceAccess(can).manage} />
           )}
 
+          {x.status !== "draft" && (
+            <TheySayTheyPaid invoice={x} manage={invoiceAccess(can).manage} onChange={reload} />
+          )}
+
           <section className="card" aria-labelledby="inv-payments">
             <h2 id="inv-payments">Payments</h2>
             <Payments
@@ -1858,6 +2111,7 @@ export function InvoicePage() {
             />
             <ErrorBox error={undo.error} />
           </section>
+          <VoiceOrigin made={x.id} />
         </>
       )}
     </>
@@ -1893,7 +2147,11 @@ function InvoiceHero({ invoice: x }: { invoice: CustomerInvoice }) {
         </div>
         <div>
           <dt>Due</dt>
-          <dd>{dateLabel(x.due_on) || "No date set"}</dd>
+          <dd>
+            {x.due_on
+              ? `${x.status === "overdue" ? "Was due " : ""}${dateLabel(x.due_on)}${atClock(x.due_time)}`
+              : "No date set"}
+          </dd>
         </div>
       </dl>
     </section>
@@ -2039,7 +2297,7 @@ function Amend({
             </>
           )}
           <Field label="Reason">
-            <textarea
+            <VoiceTextarea
               value={f.reason}
               rows={2}
               maxLength={300}
@@ -2069,6 +2327,86 @@ function Amend({
           </div>
         </form>
       )}
+    </section>
+  );
+}
+
+/** A payment they say they made outside Taskiem (PaymentClaim). */
+interface PaymentClaim {
+  id: string;
+  from: string;
+  amount_kobo: number;
+  how: string;
+  status: "open" | "confirmed" | "not_received";
+  created_at: string;
+}
+
+/** They say they paid (invoices-and-money-log.md §6.10): each claim still
+ * to confirm, with Confirm received (counted through matching) and I
+ * didn't get it (they are told in the chat; nothing is counted). */
+function TheySayTheyPaid({ invoice, manage, onChange }: { invoice: CustomerInvoice; manage: boolean; onChange: () => void }) {
+  const claims = useLoad(
+    () => get<{ claims: PaymentClaim[] }>(invoicePath(invoice.id, "/claims")),
+    [invoice.id, invoice.paid_kobo],
+  );
+  const act = useAction();
+  const open = (claims.data?.claims ?? []).filter((c) => c.status !== "confirmed");
+  if (open.length === 0) return null;
+  const base = (c: PaymentClaim) => invoicePath(invoice.id, `/claims/${encodeURIComponent(c.id)}`);
+  const how = (h: string) => (h === "cash" ? "in cash" : h === "other" ? "another way" : "by transfer");
+  return (
+    <section className="card" aria-labelledby="inv-claims">
+      <h2 id="inv-claims">They say they paid</h2>
+      <ul className="plain">
+        {open.map((c) => (
+          <li key={c.id} data-testid="claim">
+            <strong>
+              {naira(c.amount_kobo)} {how(c.how)}
+            </strong>
+            <div className="hint">
+              {c.from} said so · {fmtTime(c.created_at)}
+              {c.status === "not_received" ? " · not received" : ""}
+            </div>
+            {manage && (
+              <span className="row-actions">
+                <button
+                  type="button"
+                  className="small primary"
+                  disabled={act.busy}
+                  onClick={() =>
+                    void act.run(async () => {
+                      await post(`${base(c)}/confirm`, { amount_kobo: c.amount_kobo, how: c.how });
+                      claims.reload();
+                      onChange();
+                    }, `Counted ${naira(c.amount_kobo)} on ${invoice.number}`)
+                  }
+                >
+                  {c.status === "open" ? "Confirm received" : "It came after all: confirm"}
+                  <span className="sr-only"> {naira(c.amount_kobo)} from {c.from}</span>
+                </button>
+                {c.status === "open" && (
+                  <button
+                    type="button"
+                    className="small"
+                    disabled={act.busy}
+                    onClick={() =>
+                      void act.run(async () => {
+                        await post(`${base(c)}/decline`, {
+                          words: `We haven't received ${naira(c.amount_kobo)} for ${invoice.number} yet. Please send the transfer receipt.`,
+                        });
+                        claims.reload();
+                      }, `Told ${c.from}`)
+                    }
+                  >
+                    I didn&apos;t get it<span className="sr-only"> {naira(c.amount_kobo)} from {c.from}</span>
+                  </button>
+                )}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!!act.error && <ErrorBox error={act.error} />}
     </section>
   );
 }
@@ -2105,9 +2443,8 @@ function Payments({
       <thead>
         <tr>
           <th scope="col">Amount</th>
-          <th scope="col">Reference</th>
-          <th scope="col">How it was matched</th>
-          <th scope="col">By</th>
+          <th scope="col">Paid</th>
+          <th scope="col">How it was counted</th>
           <th scope="col">Date</th>
           <th scope="col">
             <span className="sr-only">Actions</span>
@@ -2120,6 +2457,10 @@ function Payments({
             ? { textDecoration: "line-through" }
             : undefined;
           const rc = receipts[p.id];
+          // Paid into the business's own bank account: the reason naming
+          // the account is the row's line, so it is not listed again.
+          const shownReason = paidIntoOwnBank(p) ? ownBankReason(p.reasons) : undefined;
+          const reasons = (p.reasons ?? []).filter((r) => r !== shownReason);
           return (
             <Fragment key={p.id}>
               <tr data-testid="payment">
@@ -2141,33 +2482,35 @@ function Payments({
                     </div>
                   )}
                 </td>
-                <td data-label="Reference">
-                  <span style={struck}>{p.payment_id}</span>
-                </td>
-                <td data-label="How it was matched">
-                  <span style={struck} data-testid="how-matched">
-                    {howMatched(p.how, p.by)}
+                <td data-label="Paid">
+                  <span style={struck}>
+                    {paidIntoOwnBank(p)
+                      ? ownBankPaymentLine(p)
+                      : paymentHowLine(p)}
                   </span>
-                  {(p.reasons ?? []).length > 0 && (
+                  {!rc && p.receipt_number && <div className="hint">Receipt {p.receipt_number}</div>}
+                </td>
+                <td data-label="How it was counted">
+                  <span style={struck} data-testid="how-matched">
+                    {paymentWhoLine(p)}
+                  </span>
+                  {reasons.length > 0 && (
                     <ul
                       className="match-reasons"
                       aria-label="Why it was matched"
                     >
-                      {(p.reasons ?? []).map((r) => (
+                      {reasons.map((r) => (
                         <li key={r}>{r}</li>
                       ))}
                     </ul>
                   )}
-                </td>
-                <td data-label="By">
-                  <span style={struck}>{p.by}</span>
                 </td>
                 <td data-label="Date">
                   <span style={struck}>{fmtTime(p.created_at)}</span>
                   {undoneBy && (
                     <div className="hint">
                       Undone {fmtTime(undoneBy.created_at)}
-                      {undoneBy.by && ` by ${undoneBy.by}`}
+                      {undoneBy.by_name && ` by ${undoneBy.by_name}`}
                     </div>
                   )}
                 </td>
@@ -2176,7 +2519,7 @@ function Payments({
                     <button
                       type="button"
                       onClick={() => setUndoing(p.id)}
-                      aria-label={`Undo the payment ${p.payment_id}`}
+                      aria-label={`Undo the payment of ${naira(p.amount_kobo)}`}
                     >
                       Undo
                     </button>
@@ -2185,7 +2528,7 @@ function Payments({
               </tr>
               {undoing === p.id && !undoneBy && (
                 <tr>
-                  <td colSpan={6} className="primary">
+                  <td colSpan={5} className="primary">
                     <div role="group" aria-label="Undo this payment">
                       <p style={{ marginTop: 0 }}>
                         Take {naira(p.amount_kobo)} out of this invoice? Do this
@@ -2250,6 +2593,12 @@ function CustomerDetails({ c }: { c: CustomerInvoice["customer"] }) {
           <span className="hint">—</span>
         )}
       </dd>
+      {c.address && (
+        <>
+          <dt>Address</dt>
+          <dd data-testid="invoice-customer-address">{c.address}</dd>
+        </>
+      )}
     </dl>
   );
 }
@@ -2274,8 +2623,242 @@ export function InvoiceSettingsPage() {
         <Skeleton rows={4} label="Loading the settings…" />
       )}
       {settings.data && <SettingsEditor saved={settings.data} />}
+      {settings.data && <GettingPaid />}
       {settings.data && <CreditTerms saved={settings.data} />}
     </>
+  );
+}
+
+/** Getting paid: the business's own bank account, for customers to pay
+ * into while no payments connection or Taskiem wallet takes its invoices
+ * (docs/spec/invoice-bank-account.md). Only an owner sets, changes or
+ * takes it off, confirming with a passkey or an authenticator code. */
+function GettingPaid() {
+  const { me } = useAuth();
+  const owner = !!me?.roles.includes("owner");
+  const loaded = useLoad(
+    () => get<{ bank_account: BusinessBankAccount | null }>(BANK_ACCOUNT_PATH),
+    [],
+  );
+  const [changed, setChanged] = useState<{ a: BusinessBankAccount | null }>();
+  const a = changed ? changed.a : loaded.data?.bank_account;
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const step = useStepUp();
+  const act = useAction();
+  const use = a ? bankInUseWords(a) : null;
+  return (
+    <section
+      className="card"
+      aria-labelledby="getting-paid-h"
+      data-testid="getting-paid"
+    >
+      <h2 id="getting-paid-h">Getting paid</h2>
+      <ErrorBox error={loaded.error} />
+      {loaded.data === undefined && !loaded.error && (
+        <Skeleton rows={1} label="Loading your bank account…" />
+      )}
+      {(loaded.data !== undefined || changed) && (
+        <Items label="Getting paid">
+          <Row
+            icon="money"
+            title="Your bank account"
+            testid="bank-account-row"
+            side={use && <Pill tone={a?.in_use ? "lime" : "plain"}>{use.word}</Pill>}
+            sub={
+              <span className="sub">
+                <span data-testid="bank-account-line">{bankAccountLine(a)}</span>
+                <br />
+                {use
+                  ? use.line
+                  : "For customers to pay into when nothing else is set up."}
+                {a && !a.name_checked && (
+                  <>
+                    {" "}
+                    The name is as you typed it: the bank checks it before
+                    each payment from a Taskiem wallet.
+                  </>
+                )}
+              </span>
+            }
+          >
+            {owner ? (
+              <>
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => setEditing(true)}
+                  data-testid="bank-account-set"
+                >
+                  {a ? "Change" : "Set it"}
+                  <span className="sr-only"> your bank account</span>
+                </button>
+                {a && (
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => setRemoving(true)}
+                    data-testid="bank-account-remove"
+                  >
+                    Take it off
+                  </button>
+                )}
+              </>
+            ) : undefined}
+          </Row>
+        </Items>
+      )}
+      {!owner && (
+        <p className="hint">Only an owner can set or change it.</p>
+      )}
+      {editing && (
+        <BankAccountSheet
+          saved={a ?? null}
+          onClose={() => setEditing(false)}
+          onSaved={(x) => {
+            setChanged({ a: x });
+            setEditing(false);
+          }}
+        />
+      )}
+      {removing && a && (
+        <Modal title="Take off your bank account?" onClose={() => setRemoving(false)} hold={act.busy}>
+          <p>
+            Customers will no longer see {bankAccountLine(a)} on your invoices.
+            Money already sent to it is not affected. Every owner is told.
+          </p>
+          <ErrorBox error={act.error} />
+          <div className="toolbar">
+            <button
+              type="button"
+              className="danger"
+              disabled={act.busy}
+              data-testid="bank-account-remove-confirm"
+              onClick={() =>
+                void act.run(async () => {
+                  await step.request("Take off your bank account", (p) =>
+                    plainly(del(BANK_ACCOUNT_PATH, p)),
+                  );
+                  setChanged({ a: null });
+                  setRemoving(false);
+                }, "Bank account taken off")
+              }
+            >
+              Take it off
+            </button>
+            <button type="button" onClick={() => setRemoving(false)}>
+              Keep it
+            </button>
+          </div>
+          {step.modal}
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+/** Set or change the bank account: the bank (the banks the business pays
+ * to), the number and the name as the bank shows it, saved once the owner
+ * confirms it is them. */
+function BankAccountSheet({
+  saved,
+  onClose,
+  onSaved,
+}: {
+  saved: BusinessBankAccount | null;
+  onClose: () => void;
+  onSaved: (a: BusinessBankAccount) => void;
+}) {
+  const [f, setF] = useState<BankAccountForm>(() => bankAccountForm(saved));
+  const [list, setList] = useState<BankList | null>();
+  const onList = useCallback((l: BankList | null) => setList(l), []);
+  const [tried, setTried] = useState(false);
+  const step = useStepUp();
+  const act = useAction();
+  const set = (patch: Partial<BankAccountForm>) =>
+    setF((cur) => ({ ...cur, ...patch }));
+  const problem = tried ? bankAccountProblem(f) : null;
+  return (
+    <Modal title="Your bank account" onClose={onClose} hold={act.busy}>
+      <form
+        className="stack"
+        noValidate
+        aria-label="Your bank account"
+        data-testid="bank-account-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setTried(true);
+          if (bankAccountProblem(f)) return;
+          const body = bankAccountRequest(f, list);
+          void act.run(async () => {
+            const r = await step.request("Save your bank account", (p) =>
+              plainly(
+                put<{ bank_account: BusinessBankAccount }>(BANK_ACCOUNT_PATH, {
+                  ...body,
+                  ...p,
+                }),
+              ),
+            );
+            onSaved(r.bank_account);
+          }, "Bank account saved");
+        }}
+      >
+        <BankPicker
+          label="Bank"
+          value={f.bank}
+          onChange={(b) => set({ bank: b })}
+          account={f.number}
+          onList={onList}
+        />
+        <Field label="Account number">
+          <input
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={13}
+            value={f.number}
+            onChange={(e) => set({ number: e.target.value })}
+            data-testid="bank-account-number"
+          />
+        </Field>
+        <Field
+          label="Account name"
+          hint="As your bank shows it. Where your payments connection can ask the bank, the bank's own name is kept."
+        >
+          <input
+            maxLength={200}
+            autoComplete="off"
+            value={f.name}
+            onChange={(e) => set({ name: e.target.value })}
+            data-testid="bank-account-name"
+          />
+        </Field>
+        {problem && (
+          <p className="error" role="alert" data-testid="bank-account-problem">
+            {problem.words}
+          </p>
+        )}
+        <p className="notice">
+          Shown on your invoices (page, PDF and chat) while no payments
+          connection or Taskiem wallet takes them. Changing it needs your
+          passkey.
+        </p>
+        <ErrorBox error={act.error} />
+        <div className="toolbar">
+          <button
+            type="submit"
+            className="primary"
+            disabled={act.busy}
+            data-testid="bank-account-save"
+          >
+            {act.busy ? "Saving…" : "Save with passkey"}
+          </button>
+          <button type="button" onClick={onClose} disabled={act.busy}>
+            Cancel
+          </button>
+        </div>
+      </form>
+      {step.modal}
+    </Modal>
   );
 }
 
@@ -2287,11 +2870,14 @@ function CreditTerms({ saved: initial }: { saved: InvoiceSettings }) {
   const start = creditChoice(initial.credit_days, !!initial.credit_terms_at);
   const [choice, setChoice] = useState(start.choice);
   const [other, setOther] = useState(start.other);
+  const [at, setAt] = useState(initial.credit_time ?? "");
+  const [timed, setTimed] = useState(!!initial.credit_time);
   const [applyOpen, setApplyOpen] = useState(false);
   const [said, setSaid] = useState("");
   const [tried, setTried] = useState(false);
   const act = useAction();
-  const problem = creditProblem(choice, other);
+  const problem = creditProblem(choice, other) ?? (choice !== "none" && timed && !at ? "Give the time, or choose End of the day." : null);
+  const due = creditDueLine(choice, other, timed ? at : "");
   return (
     <form
       className="card"
@@ -2303,7 +2889,7 @@ function CreditTerms({ saved: initial }: { saved: InvoiceSettings }) {
         setTried(true);
         if (problem || !manage) return;
         void act.run(async () => {
-          const r = await plainly(put<{ settings: InvoiceSettings; applied: number }>(CREDIT_TERMS_PATH, creditRequest(choice, other, applyOpen)));
+          const r = await plainly(put<{ settings: InvoiceSettings; applied: number }>(CREDIT_TERMS_PATH, creditRequest(choice, other, applyOpen, timed ? at : "")));
           setSaved(r.settings);
           setSaid(applyOpen ? `${r.applied} open ${r.applied === 1 ? "debt" : "debts"} now follow these terms.` : "");
           setApplyOpen(false);
@@ -2313,7 +2899,7 @@ function CreditTerms({ saved: initial }: { saved: InvoiceSettings }) {
     >
       <h2 id="credit-terms-h">Credit terms</h2>
       <p className="hint">
-        How long customers have to pay a debt you write down in chat (Ada owes 5,000). A debt is due that many days after it is recorded, and reminders go only once it is overdue. Now:{" "}
+        How long customers have to pay a debt you write down in chat. Now:{" "}
         {creditTermsWords(saved)}
       </p>
       <fieldset disabled={!manage} className="sf-choices">
@@ -2329,10 +2915,43 @@ function CreditTerms({ saved: initial }: { saved: InvoiceSettings }) {
             <input type="number" inputMode="numeric" min={1} max={365} step={1} value={other} onChange={(e) => setOther(e.target.value)} />
           </Field>
         )}
+      </fieldset>
+      {choice !== "none" && (
+        <fieldset disabled={!manage} className="sf-choices">
+          <legend>Due by</legend>
+          <label className="row">
+            <input type="radio" name="credit-due-by" checked={!timed} onChange={() => setTimed(false)} />
+            <span>End of the day</span>
+          </label>
+          <label className="row">
+            <input
+              type="radio"
+              name="credit-due-by"
+              checked={timed}
+              onChange={() => {
+                setTimed(true);
+                if (!at) setAt(DUE_TIME_FIRST);
+              }}
+            />
+            <span>A time</span>
+          </label>
+          {timed && (
+            <Field label="Time (Lagos)">
+              <input type="time" value={at} onChange={(e) => setAt(e.target.value)} />
+            </Field>
+          )}
+          {due && (
+            <p className="hint" data-testid="credit-due">
+              {due}
+            </p>
+          )}
+        </fieldset>
+      )}
+      <fieldset disabled={!manage} className="sf-choices">
         <label className="row">
           <input type="checkbox" checked={applyOpen} onChange={(e) => setApplyOpen(e.target.checked)} />
           <span>
-            Also date the open debts by these terms <span className="hint">Each from the day it was recorded. Otherwise only new debts follow them.</span>
+            Change open debts too <span className="hint">Each from the day it was recorded.</span>
           </span>
         </label>
       </fieldset>

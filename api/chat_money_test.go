@@ -2,8 +2,10 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The chat's Invoices and Money tools (docs/spec/chat-five-more-flows.md,
@@ -140,8 +142,23 @@ func TestLinkChatRefs(t *testing.T) {
 		t.Fatalf("the invoice named: %v", m)
 	}
 	w.srv.WaitBackground()
-	got := buyer.must(200, "GET", "/v1/link-chats/"+bl+"/messages", nil)["messages"].([]any)
-	if m := got[len(got)-1].(map[string]any)["mentions"].([]any)[0].(map[string]any); m["kind"] != "invoice" || m["name"] != num || m["ref"] != nil {
+	// Their copy is written after ours: wait for it, with its mention,
+	// rather than take whatever is last at this instant.
+	var theirCopy map[string]any
+	for range 50 {
+		for _, raw := range buyer.must(200, "GET", "/v1/link-chats/"+bl+"/messages", nil)["messages"].([]any) {
+			if m := raw.(map[string]any); strings.Contains(fmt.Sprint(m["body"]), "is due on Friday") {
+				if named, _ := m["mentions"].([]any); len(named) == 1 {
+					theirCopy = named[0].(map[string]any)
+				}
+			}
+		}
+		if theirCopy != nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if m := theirCopy; m == nil || m["kind"] != "invoice" || m["name"] != num || m["ref"] != nil {
 		t.Fatalf("their copy: %v", m)
 	}
 	// Each side's card of it, read now: ours an invoice with a reminder to
@@ -191,6 +208,42 @@ func TestLinkChatRefs(t *testing.T) {
 	if bills := buyer.must(200, "GET", "/v1/chat-refs", nil)["refs"].([]any); len(bills) != 1 || bills[0].(map[string]any)["kind"] != "bill" {
 		t.Fatalf("the buyer's Taskiem chat refs: %v", bills)
 	}
+	// Searched (menus-everywhere.md §7): by a customer's name though it is
+	// shown masked, by part of a number, by its status; a kind at a time;
+	// none found, an empty cursor; a business's conversation only what is
+	// between the two.
+	search := func(c *client, path string) ([]any, string) {
+		t.Helper()
+		out := c.must(200, "GET", path, nil)
+		return out["refs"].([]any), out["cursor"].(string)
+	}
+	if got, cur := search(seller, "/v1/chat-refs?q=bisi"); len(got) != 1 || got[0].(map[string]any)["party"] != "B•••" || cur != "" {
+		t.Fatalf("bisi: %v %q", got, cur)
+	}
+	if got, _ := search(seller, "/v1/chat-refs?kind=invoice&q="+num[len(num)-3:]); len(got) != 1 || got[0].(map[string]any)["name"] != num {
+		t.Fatalf("part of %s: %v", num, got)
+	}
+	if got, _ := search(seller, "/v1/chat-refs?q=unpaid&kind=invoice,bill"); len(got) != 1 {
+		t.Fatalf("unpaid: %v", got)
+	}
+	if got, cur := search(seller, "/v1/chat-refs?q=zzz"); len(got) != 0 || cur != "" {
+		t.Fatalf("zzz: %v %q", got, cur)
+	}
+	if got, cur := search(seller, "/v1/chat-refs?limit=1&kind=invoice"); len(got) != 1 || cur == "" {
+		t.Fatalf("a page of one: %v %q", got, cur)
+	} else if more, end := search(seller, "/v1/chat-refs?limit=1&kind=invoice&cursor="+cur); len(more) != 1 || more[0].(map[string]any)["id"] == got[0].(map[string]any)["id"] || end != "" {
+		t.Fatalf("the next page: %v %q", more, end)
+	}
+	if got, _ := search(seller, "/v1/link-chats/"+link+"/refs?q=bisi"); len(got) != 0 {
+		t.Fatalf("Bisi is not between us: %v", got)
+	}
+	if got, _ := search(seller, "/v1/link-chats/"+link+"/refs?q=ada"); len(got) != 1 {
+		t.Fatalf("ada, in her conversation: %v", got)
+	}
+	if got, _ := search(builder, "/v1/chat-refs?q=bisi"); len(got) != 0 {
+		t.Fatalf("a builder finds no invoice: %v", got)
+	}
+	seller.must(400, "GET", "/v1/chat-refs?kind=dog", nil)
 	c := seller.must(200, "GET", "/v1/chat-card?kind=invoice&id="+other["id"].(string), nil)
 	if c["party"] != "B•••" || c["action"] != "remind" || c["total_kobo"] != float64(100000) {
 		t.Fatalf("a card from the Taskiem chat: %v", c)

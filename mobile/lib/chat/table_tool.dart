@@ -29,8 +29,7 @@ import 'money_page.dart' show csvHeader;
 import 'money_sheets.dart' show dateLabel, sheetFoot;
 import 'words.dart' show CardTone, naira;
 import '../kit/icon.dart';
-import '../kit/look.dart';
-import '../kit/mobile.dart' show TkHeadButton, TkRoute;
+import '../kit/mobile.dart' show TkHeadButton, TkListRow, TkRoute, TkSection;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 
@@ -430,7 +429,7 @@ class _TableRowsState extends State<TableRows> {
               opacity: _loading ? 0.6 : 1,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [for (final r in page.rows) Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(t, r, cols, views))],
+                children: [for (final r in page.rows) _card(t, r, cols, views)],
               ),
             ),
           )
@@ -569,8 +568,10 @@ class _TableRowsState extends State<TableRows> {
     );
   }
 
-  /// A row as a card: its first column large, the next under it when it
-  /// is words (a phone, an email), then three more by their labels.
+  /// A row as the app's rows (calm, 21 December 2026): its face, its first
+  /// column, and under it the next when it is words (a phone, an email)
+  /// with the rest by their labels; the first money at the end, its state
+  /// under it in words (coloured only when there is something to do).
   Widget _card(TkTokens t, Map<String, dynamic> r, List<Map<String, dynamic>> cols, Map<String, String> views) {
     final look = TkLook.of(context);
     String named(Map<String, dynamic> c) => _str(c['title']).isEmpty ? _str(c['name']) : _str(c['title']);
@@ -578,95 +579,32 @@ class _TableRowsState extends State<TableRows> {
     final first = cols.firstOrNull;
     final firstWords = first == null ? '—' : words(first);
     final second = cols.length > 1 && const {'text', 'phone', 'email'}.contains(cols[1]['type']) && views[cols[1]['name']] != 'status' ? cols[1] : null;
-    final more = cols.skip(second == null ? 1 : 2).take(3).toList();
-    Widget cell(Map<String, dynamic> c) {
-      final v = words(c);
-      final view = views[c['name']] ?? 'text';
-      final Widget value;
-      if (view == 'status' && v != '—') {
-        final (fill, ink) = switch (statusTone(v)) {
-          CardTone.lime => (look.lime, look.limeInk),
-          CardTone.warn => (look.orange, look.orangeInk),
-          CardTone.danger => (look.red, look.redInk),
-          _ => (t.muted, t.muted),
-        };
-        value = Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-          decoration: BoxDecoration(color: fill.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
-          child: Text(
-            v[0].toUpperCase() + v.substring(1),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tkText(size: 11.5, weight: 700, color: ink),
-          ),
-        );
-      } else {
-        value = Text(
-          v,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: tkText(size: 14, weight: view.startsWith('money') ? 650 : 400, lineHeight: 1.35, color: t.text).copyWith(fontFeatures: tkTabular),
-        );
-      }
-      return MergeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              named(c).toUpperCase(),
-              semanticsLabel: named(c),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tkText(size: 11, weight: 700, letterSpacing: 0.4, color: t.muted),
-            ),
-            const SizedBox(height: 3),
-            Align(alignment: Alignment.centerLeft, child: value),
-          ],
-        ),
-      );
-    }
-
-    final body = Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: MergeSemantics(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(firstWords == '—' ? 'Row ${r['id']}' : firstWords, style: tkText(size: 16, weight: 600, lineHeight: 1.3, color: t.text)),
-                      if (second != null) Text(words(second), style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),
-                    ],
-                  ),
-                ),
-              ),
-              if (widget.canEdit) ExcludeSemantics(child: TkIcon('chevron', size: 16, color: t.muted.withValues(alpha: 0.6))),
-            ],
-          ),
-          if (more.isNotEmpty) ...[
-            Container(height: 1, margin: const EdgeInsets.symmetric(vertical: 10), color: look.line),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < 3; i++) ...[if (i > 0) const SizedBox(width: 10), Expanded(child: i < more.length ? cell(more[i]) : const SizedBox())],
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-    if (!widget.canEdit) return body;
-    return TapArea(
-      child: Semantics(
-        button: true,
-        onTap: () => widget.onOpen(r),
-        child: TkPress(onTap: () => widget.onOpen(r), scale: 0.985, child: body),
-      ),
+    final rest = cols.skip(second == null ? 1 : 2).toList();
+    final money = rest.where((c) => (views[c['name']] ?? '').startsWith('money')).firstOrNull;
+    final status = rest.where((c) => views[c['name']] == 'status' && words(c) != '—').firstOrNull;
+    final others = [
+      for (final c in rest.take(4))
+        if (c != money && c != status && words(c) != '—') '${named(c)} ${words(c)}',
+    ];
+    final state = status == null ? null : words(status);
+    final stateInk = state == null
+        ? null
+        : switch (statusTone(state)) {
+            CardTone.warn => look.orangeInk,
+            CardTone.danger => look.redInk,
+            _ => null,
+          };
+    final name = firstWords == '—' ? 'Row ${r['id']}' : firstWords;
+    return TkListRow(
+      title: name,
+      letters: firstWords == '—' ? '#' : null,
+      sub: [if (second != null && words(second) != '—') words(second), ...others].join(' · '),
+      subLines: 2,
+      amount: money == null ? null : words(money),
+      amountSub: state == null ? null : state[0].toUpperCase() + state.substring(1),
+      amountSubColor: stateInk,
+      chevron: false,
+      onTap: widget.canEdit ? () => widget.onOpen(r) : null,
     );
   }
 }
@@ -876,9 +814,9 @@ class _TablesPageState extends State<TablesPage> {
     return TkPageScreen(
       title: 'Tables',
       titleSize: 30,
+      description: 'Your own lists, kept in rows. A new table and its columns are set up on the web.',
       onRefresh: _load,
       children: [
-        Text('Your own lists, kept in rows. A new table and its columns are set up on the web.', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
         if (_unavailable)
           Text(
             'Data tables are not available on this Taskiem: no Xenibase is configured. An owner can bring the organisation’s own Xenibase project, on the web.',
@@ -914,75 +852,26 @@ class _TablesPageState extends State<TablesPage> {
   }
 }
 
-/// Tables as tiles, two across (one with large text): an icon on its
-/// square, the name, how many rows, what it is for.
+/// Tables as rows (calm, docs/spec/mobile-app-look.md): a grey line icon,
+/// the name, how many rows and what it is for under it.
 class _TableTiles extends StatelessWidget {
   const _TableTiles({required this.tiles});
   final List<({String name, String icon, Color color, String rows, String line, VoidCallback onTap})> tiles;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final across = MediaQuery.textScalerOf(context).scale(10) > 15 ? 1 : 2;
-    Widget tile(({String name, String icon, Color color, String rows, String line, VoidCallback onTap}) x) => TapArea(
-      child: Semantics(
-        button: true,
-        onTap: x.onTap,
-        child: TkPress(
+  Widget build(BuildContext context) => TkSection(
+    inset: 56,
+    children: [
+      for (final x in tiles)
+        TkListRow(
+          title: x.name,
+          icon: x.icon,
+          square: x.color,
+          sub: [if (x.rows.isNotEmpty) x.rows, if (x.line.isNotEmpty) x.line].join(' · '),
           onTap: x.onTap,
-          scale: 0.97,
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            constraints: const BoxConstraints(minHeight: 140),
-            decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
-            child: MergeSemantics(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TkSquare(x.icon, color: x.color, size: 30),
-                  const SizedBox(height: 16),
-                  Text(
-                    x.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: tkDisplay(size: 17, letterSpacing: -0.3, color: t.text),
-                  ),
-                  if (x.rows.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(x.rows, style: tkText(size: 13, weight: 600, lineHeight: 1.35, color: t.text))),
-                  if (x.line.isNotEmpty)
-                    Text(
-                      x.line,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: tkText(size: 13, lineHeight: 1.35, color: t.muted),
-                    ),
-                ],
-              ),
-            ),
-          ),
         ),
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < tiles.length; i += across) ...[
-          if (i > 0) const SizedBox(height: 10),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var j = i; j < i + across; j++) ...[
-                  if (j > i) const SizedBox(width: 10),
-                  Expanded(child: j < tiles.length ? tile(tiles[j]) : const SizedBox()),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
+    ],
+  );
 }
 
 /// A table's own screen: its rows, a row added, changed, removed after yes.
@@ -1145,7 +1034,9 @@ class _TablePageState extends State<TablePage> {
         ],
       ),
       children: [
-        if (_str(widget.table['description']).isNotEmpty) Text(_str(widget.table['description']), style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
+        // The table's own description, one grey line (the head's ⋯ is its
+        // More: Export, Import, Delete).
+        if (_str(widget.table['description']).isNotEmpty) Text(_str(widget.table['description']), style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
         if (isKept(widget.table)) Text(_own ? '$keptMessage $keptOwnNote' : keptMessage, style: tkHint(t)),
         if (_said.isNotEmpty)
           Semantics(

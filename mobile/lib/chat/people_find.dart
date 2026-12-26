@@ -624,7 +624,7 @@ class _PeopleRequestsScreenState extends State<PeopleRequestsScreen> with Pollin
                   title: c.name,
                   letter: c.name,
                   avatar: PersonFace(name: c.name, transport: widget.auth.transport, photo: c.person?.photo, size: 48),
-                  time: listTime(c.lastAt, now),
+                  time: chatTime(c.lastAt, now),
                   preview: Text(c.last.isEmpty ? 'Wants to chat' : c.last, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14, color: t.muted)),
                   unread: c.unread,
                   onTap: () => _open(c),

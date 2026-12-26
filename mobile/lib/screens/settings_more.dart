@@ -8,6 +8,8 @@
 // code (or your password, when there is no stronger way); a passkey comes
 // with M4.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -18,26 +20,32 @@ import '../app/lock.dart';
 import '../app/prefs.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
+import '../app/phone.dart' show showPhone;
 import '../kit/look.dart' show TkEyebrow, TkFace, TkTopCard, tkFigure;
 import '../kit/forms.dart' show TkSwitch;
-import '../kit/mobile.dart' show TkListRow, TkSection, tkInitials;
+import '../kit/sheet.dart' show TkCta;
+import '../kit/mobile.dart' show TkListRow, TkSection, TkTick, tkInitials, tkPush;
 import '../kit/page.dart' show TkPageScreen;
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'you_pin.dart' show PinScreen;
 
 /// A settings page of its own (docs/spec/mobile-app-look.md, "Settings"):
 /// the app's head with Back to Settings, its cards on the ground. A card
 /// titled as the page shows no title of its own.
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key, required this.title, required this.children, this.backLabel = 'Back to Settings'});
+  const SettingsPage({super.key, required this.title, required this.children, this.backLabel = 'Back to Settings', this.description});
   final String title;
   final String backLabel;
   final List<Widget> children;
 
+  /// What the page means, under the head's ⋯ as About this page.
+  final String? description;
+
   @override
   Widget build(BuildContext context) => _PageTitle(
     title: title,
-    child: TkPageScreen(title: title, titleSize: 26, backLabel: backLabel, children: children),
+    child: TkPageScreen(title: title, titleSize: 26, backLabel: backLabel, description: description, children: children),
   );
 }
 
@@ -67,7 +75,9 @@ class SettingsCard extends StatelessWidget {
         children: [
           if (!own) SettingsHeading(title),
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            // Calm (21 December 2026): on the page's ground, its words lined
+            // up with the page's rows, not set in a second time.
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
             decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(20)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -92,7 +102,7 @@ class SettingsHeading extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
     child: Semantics(
       header: true,
-      child: Text(title, style: tkDisplay(size: 20, letterSpacing: -0.4, color: TkTheme.tokens(context).text)),
+      child: Text(title, style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: TkTheme.tokens(context).muted)),
     ),
   );
 }
@@ -154,16 +164,17 @@ class SettingsColumn extends StatelessWidget {
   );
 }
 
-/// A button in a settings card: the app's own small one.
+/// A button in a settings card: the page's one filled button when
+/// [primary], else green words (a simple page has one filled button).
+/// Unlink is in words too, asked again before it is done.
 class _Btn extends StatelessWidget {
-  const _Btn({required this.label, this.onTap, this.primary = false, this.danger = false});
+  const _Btn({required this.label, this.onTap, this.primary = false});
   final String label;
   final VoidCallback? onTap;
   final bool primary;
-  final bool danger;
 
   @override
-  Widget build(BuildContext context) => TkSmallButton(label: label, primary: primary, danger: danger, onPressed: onTap);
+  Widget build(BuildContext context) => primary ? TkSmallButton(label: label, primary: true, onPressed: onTap) : TkTextButton(label: label, onTap: onTap);
 }
 
 /// Account.tsx's words for a failure.
@@ -375,32 +386,35 @@ class _LockCardState extends State<LockCard> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final prefs = widget.prefs;
+    // A choice of one: rows with a tick, as WhatsApp's (never a radio).
     Widget row(String label, Duration? after) {
       final on = prefs.lockAfter == after;
-      return TkChoiceRow(
-        control: TkRadio(checked: on),
-        label: Text(label, style: tkText(size: 14, color: t.text)),
-        onTap: () => _choose(after),
+      return Semantics(
+        inMutuallyExclusiveGroup: true,
+        checked: on,
+        child: TkListRow(title: label, leading: const SizedBox.shrink(), chevron: false, trailing: TkTick(on), onTap: () => _choose(after)),
       );
     }
 
     return ListenableBuilder(
       listenable: prefs,
-      builder: (context, _) => SettingsCard(
-        title: 'App lock',
+      builder: (context, _) => SettingsColumn(
         children: [
-          Text('Ask for this phone’s fingerprint, face or PIN to open Taskiem.', style: tkHint(t)),
-          const SizedBox(height: 12),
-          row('Off', null),
-          for (final d in lockTimes) row(lockTimeLabel(d), d),
+          // What App lock is: under the head's ⋯, About this page (appLockWords).
+          TkSection(
+            // No icons: the hairline starts under the words.
+            inset: 27,
+            children: [
+              row('Off', null),
+              for (final d in lockTimes) row(lockTimeLabel(d), d),
+            ],
+          ),
           if (_error != null) TkErrorBox(_error!),
-          Text(
+          SettingsNote(
             prefs.lock
                 ? 'When Taskiem opens, and when you come back to it ${prefs.lockAfter == Duration.zero ? 'from another app' : 'after ${lockTimeLabel(prefs.lockAfter!).substring(6)} away'}. Picking a photo or a file does not lock it.'
                 : 'Taskiem opens without asking.',
-            style: tkHint(t),
           ),
         ],
       ),
@@ -412,6 +426,13 @@ class _LockCardState extends State<LockCard> {
 
 /// Settings.tsx ChatToolsSwitch: owners and admins turn chat tools on for
 /// everyone.
+/// What chat tools do, under Settings' ⋯ as About this page.
+const chatToolsWords =
+    'On WhatsApp, Telegram, Slack and in your Taskiem chat, a message naming linked businesses goes straight to them. Write @Taskiem to ask Taskiem instead. Everyone in the business gets the same.';
+
+/// What App lock does, under its page's ⋯ as About this page.
+const appLockWords = 'Ask for this phone’s fingerprint, face or PIN to open Taskiem.';
+
 class ChatToolsCard extends StatefulWidget {
   const ChatToolsCard({super.key, required this.auth, this.onChanged});
   final Auth auth;
@@ -476,9 +497,85 @@ class _ChatToolsCardState extends _Section<ChatToolsCard> {
           ],
         ),
         if (error != null) ...[const SizedBox(height: 10), TkErrorBox(error!)],
+        // What chat tools do is said under Settings' ⋯, About this page
+        // (chatToolsWords; the review, 22 December 2026).
+      ],
+    );
+  }
+}
+
+// --- reading photos with AI ---
+
+/// Reading photos with AI (I3; GET/PUT /v1/settings/ai-photo-reading): an
+/// owner lets a photo the phone cannot read (handwriting) be sent to
+/// Taskiem's AI. Shown where this Taskiem can do it ([start] read by the
+/// page); others see it, not to change. [heading] when it is the first of
+/// "For everyone here" (chat tools not shown).
+class AIPhotoReadingCard extends StatefulWidget {
+  const AIPhotoReadingCard({super.key, required this.auth, required this.start, this.heading = false});
+  final Auth auth;
+  final AIPhotoReading start;
+  final bool heading;
+
+  @override
+  State<AIPhotoReadingCard> createState() => _AIPhotoReadingCardState();
+}
+
+class _AIPhotoReadingCardState extends State<AIPhotoReadingCard> {
+  late bool _on = widget.start.aiPhotoReading;
+  bool _busy = false;
+
+  bool get _owner => (widget.auth.me?.roles as List?)?.contains('owner') ?? false;
+
+  @override
+  void didUpdateWidget(AIPhotoReadingCard old) {
+    super.didUpdateWidget(old);
+    if (!_busy && old.start.aiPhotoReading != widget.start.aiPhotoReading) _on = widget.start.aiPhotoReading;
+  }
+
+  /// What was chosen shows at once; taken back, and said, if refused.
+  Future<void> _flip() async {
+    if (_busy || !_owner) return;
+    final next = !_on;
+    setState(() => (_on = next, _busy = true));
+    try {
+      final s = await widget.auth.api.putAIPhotoReading(body: PutAIPhotoReadingRequest(aiPhotoReading: next));
+      if (!mounted) return;
+      setState(() => _on = s.aiPhotoReading);
+      showTkToast(context, 'Saved');
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _on = !next);
+      showTkToast(context, _say(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final owner = _owner;
+    final may = owner && !_busy;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.heading) const SettingsHeading('For everyone here'),
+        TkSection(
+          inset: 56,
+          children: [
+            TkListRow(
+              title: 'Read handwriting with AI',
+              sub: owner ? 'Photos this phone cannot read' : 'Only an owner can change this',
+              icon: 'b-bolt',
+              square: TkLook.of(context).violet,
+              trailing: TkSwitch(label: 'Read handwriting with AI', on: _on, onChanged: may ? (_) => unawaited(_flip()) : null),
+              onTap: may ? () => unawaited(_flip()) : null,
+            ),
+          ],
+        ),
         const SizedBox(height: 10),
         const SettingsNote(
-          'On WhatsApp, Telegram, Slack and in your Taskiem chat, a message naming linked businesses goes straight to them. Write @Taskiem to ask Taskiem instead. Everyone in the business gets the same.',
+          'A photo a phone cannot read, like handwriting, may be sent to Taskiem’s AI to read. The photo is not kept, and its words go back only to whoever asked. It uses this month’s AI allowance. Only owners can change it.',
         ),
       ],
     );
@@ -504,14 +601,11 @@ class WhatsAppCard extends StatefulWidget {
 class _WhatsAppCardState extends _Section<WhatsAppCard> {
   WhatsAppBinding? _b;
   bool _sent = false;
-  // Linking another number, and setting the PIN: each opened when asked for.
+  // Linking another number: opened when asked for.
   bool _another = false;
-  bool _pinOpen = false;
   final _number = TextEditingController();
   final _code = TextEditingController();
   final _proof = TextEditingController();
-  final _pin = TextEditingController();
-  final _pinProof = TextEditingController();
 
   @override
   void initState() {
@@ -521,7 +615,7 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
 
   @override
   void dispose() {
-    for (final c in [_number, _code, _proof, _pin, _pinProof]) {
+    for (final c in [_number, _code, _proof]) {
       c.dispose();
     }
     super.dispose();
@@ -554,14 +648,18 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
         SettingsTop(
           eyebrow: b.dormant == true ? 'Resting' : 'Linked',
           trailing: b.verifiedAt is String ? 'since ${_fmt(DateTime.parse(b.verifiedAt as String))}' : null,
-          big: number,
+          // The number in groups (+234 803 123 9001).
+          big: showPhone(number),
           line: what,
           children: [
             if (b.dormant == true) _dormant(t, 'number'),
-            TkSmallButton(
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TkTextButton(
+                danger: true,
                 label: 'Unlink',
                 semantics: 'Unlink $number',
-                onPressed: busy
+                onTap: busy
                     ? null
                     : () async {
                         final placeholder = RegExp(r'^owner\+.*@phone\.taskiem\.invalid$').hasMatch(widget.auth.me?.user?.email ?? '');
@@ -581,6 +679,7 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
                           }, done: 'WhatsApp unlinked');
                         }
                       },
+              ),
             ),
           ],
         ),
@@ -611,6 +710,7 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
           alignment: Alignment.centerLeft,
           child: _Btn(
             label: 'Send a code',
+            primary: pending == null && !_sent,
             onTap: busy || proofAsked(widget.auth) == null
                 ? null
                 : () => run(() async {
@@ -665,88 +765,32 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
     ]);
   }
 
-  /// Account.tsx WhatsAppPin.
+  /// The PIN for approving here is the person's one PIN: its own page
+  /// (you_pin.dart), shared with paying and the sign-up step.
   Widget _pinPart(TkTokens t, WhatsAppPin pin) {
-    final api = widget.auth.api;
     final look = TkLook.of(context);
-    final f = factorsOf(widget.auth);
-    final strong = f.passkey || f.totp;
-    // As drawn: the PIN set, with Remove; Change the PIN (or Set a PIN)
-    // opening its form; what the PIN is for under them.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SettingsHeading('Approval PIN'),
+        const SettingsHeading('Your PIN'),
         TkSection(
           inset: 56,
           children: [
-            if (pin.set)
-              TkListRow(
-                title: 'PIN set${pin.setAt != null ? ' ${_fmt(pin.setAt!)}' : ''}',
-                sub: pin.lockedUntil != null ? 'Locked until ${_fmt(pin.lockedUntil!)}' : 'Stands in for your passkey in WhatsApp',
-                icon: 'b-shield',
-                square: look.violet,
-                trailing: TkSmallButton(
-                  label: 'Remove',
-                  semantics: 'Remove the PIN',
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          final yes = await showTkConfirm(context, title: 'Remove your WhatsApp PIN?', ok: 'Remove', danger: true);
-                          if (yes) {
-                            await run(() async {
-                              await api.removeWhatsAppPin();
-                              await _load();
-                            }, done: 'PIN removed');
-                          }
-                        },
-                ),
-              ),
             TkListRow(
-              title: pin.set ? 'Change the PIN' : 'Set a PIN',
-              sub: strong ? '6 digits, not one repeated, nor a run like 123456' : 'Add a passkey or an authenticator first',
+              title: pin.set ? 'Your PIN' : 'Set your PIN',
+              sub: pin.lockedUntil != null
+                  ? 'Locked until ${_fmt(pin.lockedUntil!)}'
+                  : pin.set
+                  ? 'Approves here, and pays small amounts'
+                  : 'To approve here, and pay small amounts',
               icon: 'b-key',
-              square: look.teal,
-              onTap: strong ? () => setState(() => _pinOpen = !_pinOpen) : null,
+              square: look.violet,
+              onTap: () async {
+                await tkPush<void>(context, PinScreen(auth: widget.auth, backLabel: 'Back to WhatsApp'));
+                if (mounted) await _load();
+              },
             ),
           ],
-        ),
-        if (_pinOpen && strong) ...[
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-            decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TkField(label: pin.set ? 'New PIN' : 'PIN', controller: _pin, digits: 6, obscure: true, keyboard: TextInputType.number),
-                const SizedBox(height: 12),
-                ProofField(auth: widget.auth, to: 'set the PIN', controller: _pinProof),
-                ListenableBuilder(
-                  listenable: _pin,
-                  builder: (context, _) => TkSmallButton(
-                    label: pin.set ? 'Change PIN' : 'Set PIN',
-                    primary: true,
-                    onPressed: busy || _pin.text.length != 6 || proofAsked(widget.auth) == null
-                        ? null
-                        : () => run(() async {
-                            final p = proofOf(widget.auth, _pinProof.text);
-                            await api.setWhatsAppPin(body: WhatsAppPinRequest(pin: _pin.text, totp: p.totp, password: p.password));
-                            _pin.clear();
-                            _pinProof.clear();
-                            _pinOpen = false;
-                            await _load();
-                          }, done: 'PIN saved'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-        if (error != null) ...[const SizedBox(height: 10), TkErrorBox(error!)],
-        const SizedBox(height: 10),
-        const SettingsNote(
-          'Six digits you enter in WhatsApp to confirm approvals whose policy allows a WhatsApp PIN. Policies asking for a passkey or authenticator code still send you here. Five wrong PINs lock it for 15 minutes.',
         ),
       ],
     );
@@ -796,24 +840,31 @@ class _TelegramCardState extends _Section<TelegramCard> {
     if (b == null || !b.enabled) return error == null ? const SizedBox.shrink() : SettingsCard(title: 'Telegram', children: [TkErrorBox(error!)]);
     final api = widget.auth.api;
     final link = _link;
+    // As drawn (21 December 2026): one line, then the steps in order,
+    // numbered; the one button under the step it needs.
+    final linkLabel = b.dormant == true ? 'Link again' : (b.linked ? 'Link another account instead' : 'Link Telegram');
+    final linking = busy || proofAsked(widget.auth) == null
+        ? null
+        : () => run(() async {
+            final p = proofOf(widget.auth, _proof.text);
+            final r = await api.startTelegramLink(
+              body: FactorProof(totp: p.totp, password: p.password),
+            );
+            _proof.clear();
+            _link = Uri.tryParse(r.url);
+          });
     return SettingsCard(
       title: 'Telegram',
       children: [
-        Text(
-          'Link your Telegram account to approve requests, check what ran and start workflows by chat${b.botUsername != null ? ' with @${b.botUsername}' : ''}. Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code.',
-          style: tkHint(t),
-        ),
-        const SizedBox(height: 12),
+        Text('Approve requests and run workflows from Telegram${b.botUsername != null ? ' with @${b.botUsername}' : ''}. Your roles and approval rules apply as here; some approvals still ask for your passkey or code.', style: tkHint(t)),
         if (b.linked) ...[
-          Text(
-            'Linked: ${b.username != null ? '@${b.username}' : 'your Telegram account'}${b.verifiedAt != null ? ' · since ${_fmt(b.verifiedAt!)}' : ''}',
-            style: tkText(size: 14, weight: 600, color: t.text),
-          ),
-          if (b.dormant == true) _dormant(t, 'account'),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: _Btn(
+          TkListRow(
+            title: 'Linked: ${b.username != null ? '@${b.username}' : 'your Telegram account'}',
+            sub: b.verifiedAt != null ? 'Since ${_fmt(b.verifiedAt!)}' : '',
+            icon: 'b-telegram',
+            chevron: false,
+            merge: false,
+            trailing: TkTextButton(
               label: 'Unlink',
               danger: true,
               onTap: busy
@@ -839,50 +890,44 @@ class _TelegramCardState extends _Section<TelegramCard> {
                     },
             ),
           ),
-          const SizedBox(height: 16),
+          if (b.dormant == true) _dormant(t, 'account'),
         ],
+        _step(context, 1, 'Show it is you', ''),
         ProofField(auth: widget.auth, to: 'link Telegram', controller: _proof),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: _Btn(
-            label: b.dormant == true ? 'Link again' : (b.linked ? 'Link another account instead' : 'Link Telegram'),
-            onTap: busy || proofAsked(widget.auth) == null
-                ? null
-                : () => run(() async {
-                    final p = proofOf(widget.auth, _proof.text);
-                    final r = await api.startTelegramLink(
-                      body: FactorProof(totp: p.totp, password: p.password),
-                    );
-                    _proof.clear();
-                    _link = Uri.tryParse(r.url);
-                  }),
-          ),
+        Padding(padding: const EdgeInsets.only(top: 4), child: TkCta(label: linkLabel, onTap: linking)),
+        _step(
+          context,
+          2,
+          'Open Telegram',
+          b.botUsername != null ? 'Chat with @${b.botUsername}' : 'Chat with Taskiem',
+          trailing: TkTextButton(label: 'Open', semantics: 'Open Telegram', onTap: link == null ? null : () => openOutside(link)),
         ),
-        if (link != null) ...[
-          const SizedBox(height: 12),
-          Text('Open Telegram and press Start. The link works once, for 10 minutes.', style: tkHint(t)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              _Btn(label: 'Open Telegram', primary: true, onTap: () => openOutside(link)),
-              _Btn(
-                label: 'Done',
-                onTap: busy
-                    ? null
-                    : () => run(() async {
-                        _link = null;
-                        await _load();
-                      }),
-              ),
-            ],
-          ),
-        ],
+        _step(
+          context,
+          3,
+          'Press Start',
+          'The link works once, for 10 minutes',
+          trailing: link == null
+              ? null
+              : TkTextButton(
+                  label: 'Done',
+                  onTap: busy
+                      ? null
+                      : () => run(() async {
+                          _link = null;
+                          await _load();
+                        }),
+                ),
+        ),
         if (error != null) TkErrorBox(error!),
       ],
     );
   }
 }
+
+/// A numbered step of linking a chat app (Telegram, Slack).
+Widget _step(BuildContext context, int n, String title, String sub, {Widget? trailing}) =>
+    TkListRow(title: title, sub: sub, subLines: 3, letters: '$n', chevron: false, merge: trailing == null, trailing: trailing);
 
 /// Account.tsx Slack: Taskiem finds the person in the business's workspace
 /// by email and sends a Confirm button there.
@@ -928,17 +973,15 @@ class _SlackCardState extends _Section<SlackCard> {
     return SettingsCard(
       title: 'Slack',
       children: [
-        Text(
-          'Get the approvals you decide in this business in Slack, as a direct message from your business’s Slack app with Approve and Reject buttons. Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code.',
-          style: tkHint(t),
-        ),
-        const SizedBox(height: 12),
-        if (b.linked) ...[
-          Text('Linked in your workspace${b.verifiedAt != null ? ' · since ${_fmt(b.verifiedAt!)}' : ''}', style: tkText(size: 14, weight: 600, color: t.text)),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: _Btn(
+        Text('Approve requests in Slack, from your business’s Slack app. Your roles and approval rules apply as here; some approvals still ask for your passkey or code.', style: tkHint(t)),
+        if (b.linked)
+          TkListRow(
+            title: 'Linked in your workspace',
+            sub: b.verifiedAt != null ? 'Since ${_fmt(b.verifiedAt!)}' : '',
+            icon: 'b-chat',
+            chevron: false,
+            merge: false,
+            trailing: TkTextButton(
               label: 'Unlink',
               danger: true,
               onTap: busy
@@ -953,20 +996,12 @@ class _SlackCardState extends _Section<SlackCard> {
                     },
             ),
           ),
-        ],
-        if (b.pending) ...[
-          Text('Open Slack and press Confirm in the message from your business’s app. Then come back here.', style: tkHint(t)),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TkLink(label: 'I pressed it', onTap: _load),
-          ),
-          const SizedBox(height: 8),
-        ],
         if (!b.linked) ...[
+          _step(context, 1, 'Show it is you', ''),
           ProofField(auth: widget.auth, to: 'link Slack', controller: _proof),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: _Btn(
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: TkCta(
               label: b.pending ? 'Send the Confirm again' : 'Link Slack',
               onTap: busy || proofAsked(widget.auth) == null
                   ? null
@@ -979,6 +1014,13 @@ class _SlackCardState extends _Section<SlackCard> {
                       await _load();
                     }),
             ),
+          ),
+          _step(
+            context,
+            2,
+            'Press Confirm in Slack',
+            'Open Slack, then press Confirm in the message from your business’s app',
+            trailing: b.pending ? TkTextButton(label: 'I pressed it', onTap: _load) : null,
           ),
         ],
         if (error != null) TkErrorBox(error!),

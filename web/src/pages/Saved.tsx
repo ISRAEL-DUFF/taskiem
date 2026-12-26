@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { SavedSuggestions } from "./SavedSuggest";
 import { Link } from "react-router-dom";
-import { ApiError, del, get, post, put } from "../api";
+import { ApiError, currentAgentSession, del, get, post, put, subscribeAgentSession } from "../api";
 import { Icon } from "../icons";
 import { useAuth } from "../auth";
 import { assert } from "../passkeys";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { useConfirm } from "./ConfirmSheet";
 import { CustomSheet, FileSheet, KindSheet } from "./SavedKinds";
+import { ImportSheet } from "./SavedImport";
 import {
   BANK_SEARCH_FROM,
+  ownSavedShown,
   bankFields,
   bankValue,
   bankValueOf,
@@ -33,6 +36,10 @@ import {
   type KindList,
   type MadeKind,
   showConnectStep,
+  groupOfferOf,
+  SMART_WORDS,
+  type GroupOffer,
+  type NameBack,
   type BankList,
   type SavedCard,
   type SavedDetails,
@@ -41,6 +48,10 @@ import {
   type SavedProvider,
   type SavedThing,
 } from "../lib/saved";
+import { SavedRuns } from "./SavedRuns";
+import { VoiceTextarea } from "../voiceType";
+import { GroupOfferSheet, MakeSmartSheet, offerNameBack, SmartSheet } from "./SavedSmart";
+import { toast } from "../toast";
 
 // Saved things, S0 (docs/spec/saved-objects.md; build plan S0): saved bank
 // accounts, called up by @name. A business's are on Settings > Saved
@@ -52,6 +63,8 @@ import {
  * connect a payments account so their names are checked with the bank. */
 export function SavedPage() {
   const provider = useLoad(() => get<SavedProvider>("/v1/saved/provider"), []);
+  const { me } = useAuth();
+  const agent = useSyncExternalStore(subscribeAgentSession, currentAgentSession);
   return (
     <>
       <p className="crumbs">
@@ -66,6 +79,9 @@ export function SavedPage() {
       <ErrorBox error={provider.error} />
       {provider.data && showConnectStep(provider.data) && <ConnectStep p={provider.data} />}
       <SavedCard mine={false} provider={provider.data} />
+      {/* The person's own, which search everywhere opens here (menus-everywhere §6):
+          only in a person's own session (a field agent working here has none). */}
+      {ownSavedShown(me, agent) && <SavedCard mine />}
     </>
   );
 }
@@ -105,7 +121,7 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
   const list = useLoad(() => get<SavedList>(base), [base]);
   const [editing, setEditing] = useState<SavedThing | SavedKind | "choose">();
   // A filter: all, a kind Taskiem knows, or one of the owner's (k:<id>).
-  const [kind, setKind] = useState<string>("");
+  const [kindPicked, setKind] = useState<string>("");
   const [shown, setShown] = useState<Record<string, string>>({});
   const [shownValues, setShownValues] = useState<Record<string, Record<string, string>>>({});
   // What a passkey showed is let go whenever the list is read again (after
@@ -120,11 +136,20 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
   const [thingOf, setThingOf] = useState<{ kind: MadeKind; thing?: SavedThing }>();
   const [kindEditing, setKindEditing] = useState<MadeKind | "new">();
   const [news, setNews] = useState("");
+  const [importing, setImporting] = useState(false);
+  // A Smarto's sheet open, and making one.
+  const [opened, setOpened] = useState<SavedThing>();
+  const [making, setMaking] = useState(false);
   const act = useAction();
   const sure = useConfirm();
   const every = list.data?.saved ?? [];
-  const all = kind ? every.filter((x) => (kind.startsWith("k:") ? x.kind_id === kind.slice(2) : x.kind === kind)) : every;
+  const of = (k: string) => every.filter((x) => (k.startsWith("k:") ? x.kind_id === k.slice(2) : x.kind === k));
+  // A kind none are left of (its last one removed or ungrouped) shows all again.
+  const kind = kindPicked && of(kindPicked).length > 0 ? kindPicked : "";
+  const all = kind ? of(kind) : every;
   const kindsHeld = SAVED_KINDS.filter((k) => every.some((x) => x.kind === k));
+  const smartHeld = every.some((x) => x.kind === "smart");
+  const groupable = every.filter((x) => x.kind !== "smart" && x.kind !== "custom");
   const madeHeld = made.filter((k) => every.some((x) => x.kind_id === k.id));
   const { can } = useAuth();
   const manage = mine || can("saved.manage");
@@ -145,12 +170,30 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
   }, [mine, list.data?.can_check, list]);
 
   const remove = async (x: SavedThing) => {
-    const yes = await sure.confirm({ title: `Remove @${x.name}?`, body: "Its name is free to use again.", ok: "Remove", danger: true });
+    const smart = x.kind === "smart";
+    const yes = await sure.confirm({
+      title: `Remove @${x.name}?`,
+      body: smart ? "The things it holds stay saved under their own names. Its name is free to use again." : "Its name is free to use again.",
+      ok: "Remove",
+      danger: true,
+    });
     if (!yes) return;
+    let back: NameBack[] = [];
     await act.run(async () => {
-      await del(`${base}/${encodeURIComponent(x.id)}`);
+      // 200 when a Smarto it was in is left with one part: that part may
+      // take the Smarto's name back.
+      const r = await del<{ name_back?: NameBack[] } | undefined>(`${base}/${encodeURIComponent(x.id)}`);
+      back = r?.name_back ?? [];
       list.reload();
     }, `@${x.name} removed`);
+    for (const nb of back) {
+      const smartId = nb.smart ?? "";
+      const part = every.find((s) => s.id === smartId)?.parts?.find((p) => p.id === nb.part)?.name;
+      if (!smartId || !part) continue;
+      await act.run(async () => {
+        if (await offerNameBack(sure.confirm, mine, nb, smartId, part)) list.reload();
+      }, false);
+    }
   };
   const reveal = (x: SavedThing) =>
     void act.run(async () => {
@@ -177,9 +220,17 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
           {title}
         </h2>
         {list.data && manage && every.length < list.data.limit && (
-          <button type="button" className="small" onClick={() => setEditing("choose")} data-testid="saved-add">
-            <Icon name="plus" /> Save something
-          </button>
+          <span className="toolbar">
+            {/* A business's things from a spreadsheet; a person's own are saved one by one. */}
+            {!mine && (
+              <button type="button" className="small" onClick={() => setImporting(true)} data-testid="saved-import-open">
+                Import from a file
+              </button>
+            )}
+            <button type="button" className="small" onClick={() => setEditing("choose")} data-testid="saved-add">
+              <Icon name="plus" /> Save something
+            </button>
+          </span>
         )}
       </div>
       <p className="hint">
@@ -187,7 +238,7 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
           ? "Accounts, people, places and texts of your own, like @mum. Only you see them: no business you work in sees this list."
           : "Accounts, people, places and texts your business uses, called up by name, like @bayo. Everyone in the business sees them, account numbers masked."}
       </p>
-      {kindsHeld.length + madeHeld.length > 1 && (
+      {kindsHeld.length + madeHeld.length + (smartHeld ? 1 : 0) > 1 && (
         <div className="segmented" role="group" aria-label="Kinds" data-testid="saved-kinds">
           <button type="button" aria-pressed={kind === ""} onClick={() => setKind("")}>
             All
@@ -197,6 +248,11 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
               {KIND_WORDS[k].many}
             </button>
           ))}
+          {smartHeld && (
+            <button type="button" aria-pressed={kind === "smart"} onClick={() => setKind("smart")}>
+              {SMART_WORDS.many}
+            </button>
+          )}
           {madeHeld.map((k) => (
             <button key={k.id} type="button" aria-pressed={kind === `k:${k.id}`} onClick={() => setKind(`k:${k.id}`)}>
               {k.name}
@@ -211,11 +267,27 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
         </div>
       )}
       <ErrorBox error={list.error ?? act.error} />
+      {/* Things that look like one person's, offered for grouping (Smartos phase 4). */}
+      {list.data && manage && every.length > 1 && <SavedSuggestions mine={mine} seen={list.data} onGrouped={() => list.reload()} />}
       {!list.data && !list.error && <Skeleton rows={2} label="Loading the saved accounts…" />}
       {list.data && every.length === 0 && <EmptyState icon="money">Nothing saved yet.</EmptyState>}
       {all.length > 0 && (
         <Items label={title}>
           {all.map((x) => {
+            if (x.kind === "smart") {
+              return (
+                <Row key={x.id} letter={x.title} title={x.title} sub={<span className="sub">{savedSub(x)}</span>} testid="saved-row" attrs={{ "data-name": x.name, "data-kind": "smart" }}>
+                  <button type="button" className="small" onClick={() => setOpened(x)}>
+                    Open<span className="sr-only"> @{x.name}</span>
+                  </button>
+                  {x.to_change && (
+                    <button type="button" className="small danger" disabled={act.busy} onClick={() => void remove(x)}>
+                      Remove<span className="sr-only"> @{x.name}</span>
+                    </button>
+                  )}
+                </Row>
+              );
+            }
             const bank = x.kind === "bank_account";
             const c = checkLine(x);
             const def = x.kind === "custom" ? made.find((k) => k.id === x.kind_id) : undefined;
@@ -339,6 +411,19 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
           }}
         />
       )}
+      {opened && <SmartSheet mine={mine} smart={opened} others={groupable} onClose={() => setOpened(undefined)} onChanged={() => list.reload()} />}
+      {making && (
+        <MakeSmartSheet
+          mine={mine}
+          things={groupable}
+          onClose={() => setMaking(false)}
+          onSaved={() => {
+            setMaking(false);
+            list.reload();
+          }}
+        />
+      )}
+      {importing && <ImportSheet onClose={() => setImporting(false)} onSaved={() => list.reload()} />}
       {thingOf && (
         <CustomSheet
           mine={mine}
@@ -376,6 +461,20 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
                 </button>
               </Row>
             ))}
+            {groupable.length >= 2 && (
+              <Row icon={SMART_WORDS.icon} title="A Smarto" sub={<span className="sub">Several saved things under one name</span>} testid="saved-kind">
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => {
+                    setEditing(undefined);
+                    setMaking(true);
+                  }}
+                >
+                  Choose<span className="sr-only"> a Smarto</span>
+                </button>
+              </Row>
+            )}
           </Items>
         </Modal>
       )}
@@ -465,6 +564,8 @@ export function AccountSheet({
     if (from && banks.data && !f.bank) setF((cur) => ({ ...cur, bank: bankValueOf(banks.data, from) }));
   }, [from, banks.data, f.bank]);
   const [problem, setProblem] = useState<string>();
+  // The name was taken: the offer to group, with what was being saved.
+  const [offer, setOffer] = useState<{ offer: GroupOffer; body: Record<string, unknown> }>();
   const [bankName, setBankName] = useState<string>();
   const [bankSearch, setBankSearch] = useState("");
   const shownBanks = filterBanks(banks.data?.banks ?? [], bankSearch, f.bank);
@@ -511,13 +612,34 @@ export function AccountSheet({
           if (accountChanges) body.passkey = await assert(`${base}/step-up/options`, { operation: "saved.change", target: thing.id });
           out = await put(`${base}/${encodeURIComponent(thing.id)}`, body);
         } else {
-          out = await post(base, { ...body, kind: "bank_account" });
+          const add = { ...body, kind: "bank_account" };
+          try {
+            out = await post(base, add);
+          } catch (e) {
+            const o = groupOfferOf(e);
+            if (!o) throw e;
+            setOffer({ offer: o, body: add });
+            return;
+          }
         }
+        toast(thing ? "Saved account changed" : "Account saved");
         onSaved(out.check_problem);
-      }, thing ? "Saved account changed" : "Account saved")
+      }, false)
       .then(() => undefined);
   };
   const taken = act.error instanceof ApiError && act.error.body.name_taken ? "That name is taken: choose another." : undefined;
+  if (offer) {
+    return (
+      <GroupOfferSheet
+        mine={mine}
+        offer={offer.offer}
+        body={offer.body}
+        title={f.title.trim()}
+        onBack={() => setOffer(undefined)}
+        onGrouped={(out) => onSaved(out.check_problem)}
+      />
+    );
+  }
   return (
     <Modal title={thing ? `Change @${thing.name}` : "Save an account"} onClose={onClose}>
       <form
@@ -619,6 +741,7 @@ export function ThingSheet({
   const [title, setTitle] = useState(thing?.title ?? start?.title ?? "");
   const [d, setD] = useState<SavedDetails>(() => ({ ...(thing?.details ?? start?.details ?? {}) }));
   const [problem, setProblem] = useState<string>();
+  const [offer, setOffer] = useState<{ offer: GroupOffer; body: Record<string, unknown> }>();
   const act = useAction();
   const fields = KIND_FIELDS[kind];
   const save = () => {
@@ -636,13 +759,27 @@ export function ThingSheet({
       .run(async () => {
         const body = { name: cleanName(name), title: title.trim(), details };
         if (thing) await put(`${base}/${encodeURIComponent(thing.id)}`, body);
-        else await post(base, { ...body, kind });
+        else {
+          const add = { ...body, kind };
+          try {
+            await post(base, add);
+          } catch (e) {
+            const o = groupOfferOf(e);
+            if (!o) throw e;
+            setOffer({ offer: o, body: add });
+            return;
+          }
+        }
+        toast(thing ? "Saved" : `Saved as @${cleanName(name)}`);
         onSaved();
-      }, thing ? "Saved" : `Saved as @${cleanName(name)}`)
+      }, false)
       .then(() => undefined);
   };
   const taken = act.error instanceof ApiError && act.error.body.name_taken ? "That name is taken: choose another." : undefined;
   const one = KIND_WORDS[kind].one;
+  if (offer) {
+    return <GroupOfferSheet mine={mine} offer={offer.offer} body={offer.body} title={title.trim()} onBack={() => setOffer(undefined)} onGrouped={() => onSaved()} />;
+  }
   return (
     <Modal title={thing ? `Change @${thing.name}` : `Save ${one}`} onClose={onClose}>
       <form
@@ -673,7 +810,7 @@ export function ThingSheet({
         {fields.map((f) => (
           <Field key={f.key} label={f.label} hint={f.hint}>
             {f.long ? (
-              <textarea value={String(d[f.key] ?? "")} rows={6} maxLength={4000} onChange={(e) => setD((cur) => ({ ...cur, [f.key]: e.target.value }))} />
+              <VoiceTextarea value={String(d[f.key] ?? "")} rows={6} maxLength={4000} onChange={(e) => setD((cur) => ({ ...cur, [f.key]: e.target.value }))} />
             ) : (
               <input
                 value={String(d[f.key] ?? "")}
@@ -688,6 +825,7 @@ export function ThingSheet({
         <Field label="Note" hint="Optional, for your own reference.">
           <input value={d.note ?? ""} maxLength={200} onChange={(e) => setD((cur) => ({ ...cur, note: e.target.value }))} />
         </Field>
+        {thing && !mine && <SavedRuns id={thing.id} />}
         {(problem || taken) && (
           <p className="error" role="alert">
             {problem ?? taken}

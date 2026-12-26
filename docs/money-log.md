@@ -43,7 +43,47 @@ Taskiem remembers the bank accounts a business has paid, so an approval to pay o
 - **What is remembered:** each account a workflow's payout step (`pay_bank`, and each account in a `pay_many` batch) sent money to in prod, whether the service answered settled or pending, with the bank's code. One the service answered failed moved no money and is not remembered, nor is an account in a batch whose own transfer failed. Sandbox and staging payouts are not remembered.
 - **How:** not the account number. Each account is kept as a pseudonym made from its digits with the business's own key, the way personal data is sealed, so the table means nothing without that key and another business's payments say nothing about this one's (`payout_accounts`).
 - **The warning:** an approval in prod whose subject names an account (`account_number`, else `nuban` or `account`) that the business has not paid shows **First payment to this account**: a chip on its card on Approvals, the line under it in Home's Needs you, and a note in the confirm sheet. Where both the approval and the remembered payment have a bank's code, they must agree: the same ten digits at another bank are another account. `GET /v1/approvals` gives it as `first_payment`.
+- **Lists:** an approval whose subject has `accounts` (a list of `{account_number, bank_code}`: riders' weekly pay, pay a list) says first payment when any of them was never paid. The approver sees an account masked to its last four digits, and a list as how many (paying people H7).
 - **Not yet:** payouts made before this was added are not remembered, so the first approval to each account after it says first payment; payments made outside Taskiem (the bank's own app) are not known; WhatsApp and Telegram approvals do not show the warning yet.
+
+## Payments to people: what for, and the fee
+
+A payout that pays one of Taskiem's own payments to a person (Pay in Tools and the chat, [paying people](spec/chat-pay-people.md)) is recorded with what the payment was for as its category: *delivery*, *wages*, *bill*, *refund*, *stock bought*, or the payer's own word for other; reports and the journal split by it (*Payouts: Delivery*). Its fee is not on the payout's line: it is a line of its own, kind `fee`, category *bank charges*, written when the provider reports it as the payment ends. A fee already on the payout's own line (the rail's answer heard before the payment knew its payout) is not written again, so it is counted once. A paid payment the bank later sends back (`payout.reversed`) turns *reversed* on the payment too; its fee line stands (the business bears the fee), unless the rail says the fee came back (the reversal's `fee_kobo`): a line of that much, reversed, then names the fee's line.
+
+A purchase of airtime, data, electricity or TV ([bills](spec/bills-airtime.md)) is a payment too: its payout is the bill payment (`pay_bill`'s `payout_id`, the `bill_payment.*` events recorded as `payout.settled`, `.failed` and `.reversed` on its channel), its category *airtime* (airtime and data), *utilities* (electricity) or *subscriptions* (TV), and its fee a line of its own, *bank charges*, as for a payment to a person.
+
+## POS terminals: sales, withdrawals and payouts
+
+- **A withdrawal is not a sale.** A customer who withdraws cash at a terminal pays by card and takes the same money from the till. It is recorded as `pos_withdrawal` (event `pos.withdrawal`), shown apart as **Cash given out at your POS**, and is in no figure of money in. The charge the shop took for it is not in the service's event, so it is recorded by hand as cash in. Moniepoint tells withdrawals apart; OPay's documentation names no type for them, so on OPay they are still recorded as sales.
+- **A payout of sales is not new money.** When a POS or payment company sends the day's sales to the bank, the sales were counted as customers paid. The statement's line is explained as **A payout of our sales** ([matching](matching.md#money-that-is-not-for-an-invoice)) and shown apart as **Payouts of your sales**. A terminal or service that is not connected has no sales in the log: its payout is then the only record of them and stays money in.
+- **Terminals by name.** The Overview's **By terminal** totals each terminal's sales, withdrawals and fees in the period. Someone with `invoice.manage` gives a terminal a name, such as *Counter 1* (`PUT /v1/money/terminals`, audited).
+
+## Payouts to the business's bank
+
+Payment companies hold what customers paid and send it to the business's bank in payouts. Taskiem keeps each one, following the [reconciliation plan](spec/reconciliation-plan.md) (R1 and R2), and shows it on **Money › Paid to your bank**. The company's word is the answer; no bank statement is asked for.
+
+- **Never money in.** The sales in a payout were counted when customers paid. A payout is kept beside the log (`money_settlements`, `money_settlement_payments`), not in it.
+- **How it is known.** Paystack and Flutterwave are asked every 3 hours. Monnify tells Taskiem of each one as it is paid, if its Settlement URL points here.
+- **What a payout says:** when, how much customers paid, the company's charges, what else was taken off, its number, and the sales in it. A payment in it that the log never heard of is counted: "1 payment in it is not in your records".
+- **Where it went.** Flutterwave can pay into the business's balance with it; the page then says "your Flutterwave balance", not the bank.
+- **I didn't get this.** Someone with `invoice.manage` says a payout did not arrive. It is a [leak](leaks.md) until they say it has, and the page gives the words to send the company. Both are audited.
+- **Still held.** Payments in no payout yet, before charges, for the companies that list their payouts and are still connected.
+- **A payout whose sales cannot all be read** (the company does not give them yet, or there are more than one read holds) holds up no other: the page says so, and only a sale that could be in it, by its date, is left out of what is still held.
+- **Failed, then sent again.** A failed payout is something to ask about until at least half its payments are in a later one (one may have been refunded in between), or, where the company lists none for it, until the same amount is paid within two weeks; it then reads **Sent again**. It is a leak only once the payments of both were asked for.
+- **Disconnected.** Of a company no longer connected, the page says since when nothing was heard. What it held is not shown, a payout that was to come reads **Not known yet**, and a leak about a late one closes with that as its note.
+
+API: `GET /v1/money/settlements` (`before` for older), `GET /v1/money/settlements/{id}`, `POST /v1/money/settlements/{id}/missing` with `{"missing": true}`. People with `invoice.read` can see them. Public holidays announced late are set by the operator ([`TASKIEM_PUBLIC_HOLIDAYS`](operations.md)).
+
+### Terminals paid sale by sale
+
+OPay and Moniepoint pay each terminal sale into the business's own account with them, so there is no payout. The same page shows each **day of sales** under **Into your OPay account**, read from the log:
+
+- **A day** is what customers paid, cash given out, the charges, and what reached the account. Sales not finished are counted apart. Moniepoint does not tell its charges, so its days say **Before charges**.
+- **I didn't get this** is said of one sale, by someone with `invoice.manage`. It is a [leak](leaks.md) until they take it back or the company reverses the sale.
+- **Sales no notice brought.** OPay is asked every 3 hours for each terminal's sales (the `list_sales` capability): 28 days back at first, never before it was connected, then the last five days again. One found is recorded once (`source` is `lookup`), and the owners are told, once a day. Each terminal is read by itself: one that cannot be read is named on the page and does not hold up the others. Only a terminal the log has already heard of can be asked about. Moniepoint has no such list.
+- **Sales taken back without a notice.** OPay's list has only sales that stand. One the log has as paid that is no longer in it is asked about by itself (the `get_sale` capability), a day and four days after it was made; if OPay no longer says it was paid, it is recorded as reversed and the owners are told.
+
+API: `GET /v1/money/terminal-days` (`before` for older), `GET /v1/money/terminal-days/{day}?channel=`, `GET /v1/money/terminal-sales/{entry}`, `POST /v1/money/terminal-sales/{entry}/missing` with `{"missing": true}`.
 
 ## Where to see it
 
@@ -54,12 +94,14 @@ The log is copied to a data table named `money_log`, a [kept table](data-tables.
 | `entry_id` | The entry's id |
 | `occurred_at`, `recorded_at` | When it happened at the service (when the service says), and when Taskiem recorded it |
 | `direction` | `in` or `out` |
-| `kind` | `payment`, `account_credit`, `payout`, `refund`, `pos_sale`, `statement`, `cash`, `expense` (and, later, `correction`) |
+| `kind` | `payment`, `account_credit`, `payout`, `refund`, `pos_sale`, `pos_withdrawal` (cash given out at a terminal: not a sale), `statement`, `cash`, `expense` (and, later, `correction`) |
 | `amount_kobo`, `fee_kobo`, `currency` | Amounts in kobo; for money a service reports in another currency (`USD`), in that currency's smallest unit, under its `currency`. Only naira is counted: such money is never matched to an invoice or order, is in no total, and waits in **To match** under its currency for a person to see |
 | `status` | `settled`, `pending`, `failed` or `reversed` |
 | `channel` | The connection, such as `paystack/main` |
 | `reference` | The payment service's reference |
 | `payer` | The payer's name and account, where the service gives them (personal data); `[erased]` once the payer is erased, the one change Taskiem makes to a row |
+| `terminal`, `method` | For a POS terminal: which one (its serial), and how the customer paid (card, transfer…), where the service says |
+| `settled_kobo` | What the service says will reach the bank for it, after its fee; empty when it does not say |
 | `source` | `event` (the service told Taskiem), `lookup` (Taskiem asked), `step` (a workflow's payout the service answered as settled at once), `upload` (a statement) or `entered` (typed in) |
 | `note`, `corrects` | A short explanation, and the entry a later status refers to |
 
@@ -80,7 +122,7 @@ The log's own copy in Taskiem's database is the record of reference: the `money_
 
 ### From chat
 
-Members with `invoice.manage` can record cash and expenses from WhatsApp or Telegram: `spent 12,000 on diesel at Total`, `expense 5000 fuel`, `cash in 20,000 till`, `cash out 3,000 float`. Taskiem shows the entry and records it on **yes**, once ([WhatsApp commands](whatsapp.md#for-people-using-taskiem-on-whatsapp)). In Pidgin, Yoruba, Hausa or Igbo, where that language is on, its own words work too, followed at once by the amount (`I spend 12,000 for diesel`, `mo ná 12,000 fún diesel`, `kuɗi ya shigo 20,000`, `ego pụrụ 3,000`); they are unreviewed drafts ([the words](whatsapp.md#invoices-and-money-in-other-languages)). Categories come from English words only.
+Members with `invoice.manage` can record cash and expenses from WhatsApp or Telegram: `spent 12,000 on diesel at Total`, `expense 5000 fuel`, `cash in 20,000 till`, `cash out 3,000 float`, and with the bought words (`I bought snacks for 8,000`, `we bought from Dangote 425,000`, `buy 3,000 diesel`; a quantity in a unit, `bought 10 bags of rice`, is stock counted in instead). Cash in may say what it was (`cash in 50,000 loan from Ade`, `cash in 200k my money`, `cash in 50k for POS settlement`): the entry is explained as it is recorded, and the journal credits that reason's account instead of Owner's cash movements ([money in that is not for an invoice](spec/money-in-not-for-an-invoice.md#as-built-phase-3)). Taskiem shows the entry and records it on **yes**, once ([WhatsApp commands](whatsapp.md#for-people-using-taskiem-on-whatsapp)). In Pidgin, Yoruba, Hausa or Igbo, where that language is on, its own words work too, followed at once by the amount (`I spend 12,000 for diesel`, `mo ná 12,000 fún diesel`, `kuɗi ya shigo 20,000`, `ego pụrụ 3,000`); they are unreviewed drafts ([the words](whatsapp.md#invoices-and-money-in-other-languages)). Categories come from English words only.
 
 The money that came in and the money that went out are also checked for [leaks](leaks.md).
 

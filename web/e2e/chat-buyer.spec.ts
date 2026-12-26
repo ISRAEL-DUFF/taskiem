@@ -81,6 +81,13 @@ async function trade(page: Page, link: string, name: string) {
   await page.route(`**/v1/link-chats/${link}/items`, (r) => r.fulfill(json({ items: prices, whose: "theirs" })));
   await page.route("**/v1/supplier-prices?*", (r) => r.fulfill(json({ suppliers: [{ link, business: "sup", name, items: prices, updated_at: now }] })));
   await page.route(`**/v1/item-links/${link}`, (r) => r.fulfill(json({ item_links: [] })));
+  // How a line is treated (what a business buys §6): our stock item of the
+  // same name is suggested; no labels yet.
+  await page.route("**/v1/stock/stock-items", (r) =>
+    r.fulfill(json({ keeps_stock: true, value_kobo: 0, low: 0, items: [{ id: "si1", name: "Rice, 50kg bag", unit: "bag", category: "", count: 3, cost_kobo: null, low_level: null, target_level: null, supplier_id: null, supplier: "", group_of: "", group_name: "", low: false, suggest: null, value_kobo: 0, retired: false, sold_as: [] }] })),
+  );
+  await page.route("**/v1/money/labels**", (r) => (r.request().method() === "GET" ? r.fulfill(json({ labels: [], suggestions: [] })) : r.fallback()));
+  await page.route("**/v1/things**", (r) => r.fulfill(json({ things: [] })));
   await page.route("**/v1/stock", (r) =>
     r.fulfill(json({ keeps_stock: true, catalogue: "products", items: [{ id: "s1", name: "Rice, 50kg bag", available: true, stock: 3, unit: "bag" }] })),
   );
@@ -135,18 +142,20 @@ for (const [size, viewport] of [
       await buyer.screenshot({ path: "test-results/buyer-order.png" });
     }
 
-    // Review: which of our items each is (the same name found), a note.
+    // Review: how each is treated (our stock item of the same name
+    // suggested), a note.
     await order.getByRole("button", { name: "Review order" }).click();
     await expect(order.getByRole("heading", { name: "Review your order" })).toBeVisible();
     await expect(order).toContainText("3 × Rice, 50kg bag");
-    await expect(order.getByLabel("Rice, 50kg bag")).toHaveValue("s1");
+    await expect(order.getByTestId("treat")).toContainText("How should we treat it?");
+    await expect(order.getByLabel("Which stock item?")).toHaveValue("si1");
     await order.getByLabel("A note for them (optional)").fill("Before Friday, please");
     await axeBoth(buyer, "reviewing an order");
     await order.getByRole("button", { name: "Place order" }).click();
     await expect(buyer.getByRole("status").filter({ hasText: `Order sent to ${name}` })).toBeVisible();
     await expect(order).toHaveCount(0, { timeout: 5000 });
     expect(sent.find((x) => x.path.endsWith("/order"))?.body).toEqual({
-      lines: [{ seller_item_id: "p1", quantity: 3, item_id: "s1" }],
+      lines: [{ seller_item_id: "p1", quantity: 3, treatment: "stock", stock_item_id: "si1" }],
       note: "Before Friday, please",
     });
     expect(sent.some((x) => x.path === "/v1/stock/purchases/u2/send")).toBe(true);
@@ -234,7 +243,7 @@ test("a quote is confirmed with our own items, and not all of a delivery came", 
     confirmed_how: null, counter: null, counter_at: null, received_at: null, cancelled_at: null, received_kobo: 0, paid_kobo: 0, owed_kobo: 0, created_at: now,
   };
   const quote = { ...base, id: "q1", reference: "PO-0050", status: "drafted", seller_status: "proposed", total_kobo: 15_600_000,
-    lines: [{ item_id: "x", item: "Rice, 50kg bag", unit: "bag", quantity: 2, cost_kobo: 7_800_000, received: 0 }] };
+    lines: [{ item_id: "x", position: 0, item: "Rice, 50kg bag", unit: "bag", quantity: 2, cost_kobo: 7_800_000, received: 0, treatment: "stock", stock_item_id: "si1", uses: 1, unconfirmed: true }] };
   const came = { ...base, id: "d1", reference: "PO-0051", status: "confirmed", seller_status: "delivered", total_kobo: 23_400_000, delivered_at: now,
     lines: [{ item_id: "s1", item: "Rice, 50kg bag", unit: "bag", quantity: 3, cost_kobo: 7_800_000, received: 0, delivered: 3 }] };
   await buyer.route("**/v1/stock/purchases", (r) => r.fulfill(json({ purchases: [quote, came] })));
@@ -253,15 +262,15 @@ test("a quote is confirmed with our own items, and not all of a delivery came", 
   await yourOrders();
   await expect(buyer.getByRole("region", { name: "Tools" })).toHaveCount(0);
   await expect(sheet.getByRole("button", { name: "New order" })).toBeVisible();
-  // Their quote: which of ours each line is (the same name found), then confirmed.
+  // Their quote: how each line is treated (as suggested), then confirmed.
   await sheet.getByRole("button", { name: /PO-0050/ }).click();
   await expect(sheet.getByRole("heading", { name: "PO-0050" })).toBeVisible();
   await sheet.getByRole("button", { name: "Confirm their quote" }).click();
-  await expect(sheet.getByLabel("Their Rice, 50kg bag")).toHaveValue("s1");
+  await expect(sheet.getByLabel("Which stock item?")).toHaveValue("si1");
   await axeBoth(buyer, "confirming a quote");
   await sheet.getByRole("button", { name: "Confirm the order" }).click();
   await expect(sheet).toHaveCount(0, { timeout: 5000 });
-  expect(sent.find((x) => x.path === "/v1/stock/purchases/q1/confirm-proposed")?.body).toEqual({ items: ["s1"] });
+  expect(sent.find((x) => x.path === "/v1/stock/purchases/q1/confirm-proposed")?.body).toEqual({ lines: [{ treatment: "stock", stock_item_id: "si1" }] });
 
   // A delivery: two of three came.
   await yourOrders();
@@ -359,7 +368,7 @@ test("a buyer that keeps no stock yet is told first, and starts keeping it from 
   expect(await buyer.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("without leave to send orders, their shop is to look around, and the card's Order is the prices page", async ({ browser }) => {
+test("without leave to send orders, their shop is to look around", async ({ browser }) => {
   test.setTimeout(120_000);
   const { buyer, link, name } = await linked(browser, { width: 390, height: 844 });
   await trade(buyer, link, name);
@@ -372,32 +381,39 @@ test("without leave to send orders, their shop is to look around, and the card's
   await buyer.goto(`/chat?with=${link}`);
   const pane = buyer.getByTestId("chat-pane");
   await expect(pane.getByRole("button", { name: "Open tools" })).toBeVisible();
-  await expect(pane.getByTestId("chat-order")).toHaveCount(0);
+  // They sell to us: their shop is in the head, to look around.
+  await expect(pane.getByTestId("chat-order")).toBeVisible();
   await pane.getByRole("button", { name: "Open tools" }).click();
   const panel = buyer.getByRole("region", { name: "Tools" });
   await expect(panel.getByRole("button", { name: /^Your orders/ })).toBeVisible();
-  // Their shop, to look around (business-chat-tools.md §3): no bag, no
-  // steppers, nothing to send; no offer to make.
+  // Their shop, to look around (business-chat-tools.md §3): no bag, no +,
+  // nothing to send; no offer to make.
   await expect(panel.getByRole("button", { name: /^Make an offer/ })).toHaveCount(0);
   await panel.getByRole("button", { name: /^Their shop From/ }).click();
-  const shop = buyer.getByTestId("order-sheet");
-  await expect(shop.getByRole("heading", { name: `${name}'s shop` })).toBeVisible();
-  await expect(shop.getByTestId("order-row").first()).toBeVisible();
-  await expect(shop.getByRole("button", { name: /^One more/ })).toHaveCount(0);
-  await expect(shop.getByTestId("order-bag")).toHaveCount(0);
+  const shop = buyer.getByTestId("shop");
+  await expect(shop).toContainText(`You can look around. Placing orders with ${name} is for those on your team who may.`);
+  await expect(shop.getByTestId("shop-item-p1")).toBeVisible();
+  await expect(shop.getByRole("button", { name: /^Add .* to the bag/ })).toHaveCount(0);
+  await expect(shop.getByTestId("shop-bag-button")).toHaveCount(0);
   await axeBoth(buyer, "their shop, to look around");
+  // Its List: the Order sheet, to look around.
+  await shop.getByRole("button", { name: "List view: their prices as a list" }).click();
+  const list = buyer.getByTestId("order-sheet");
+  await expect(list.getByRole("heading", { name: `${name}'s shop` })).toBeVisible();
+  await expect(list.getByRole("button", { name: /^One more/ })).toHaveCount(0);
+  await expect(list.getByTestId("order-bag")).toHaveCount(0);
 });
 
-/** Order with a supplier: the head's Order on a computer, the Order tool on
- * a phone (the boards draw no Order in a phone's head). */
+/** Order with a supplier, from the plain list: their shop (the head's Their
+ * shop on a computer, the tools' Their shop on a phone), then its List. */
 async function openOrder(page: Page) {
   const pane = page.getByTestId("chat-pane");
   if ((page.viewportSize()?.width ?? 1440) >= 861) {
     await expect(pane.getByTestId("chat-order")).toBeVisible();
     await pane.getByTestId("chat-order").click();
-    return;
+  } else {
+    await pane.getByRole("button", { name: "Open tools" }).click();
+    await page.getByRole("region", { name: "Tools" }).getByRole("button", { name: /^Their shop/ }).first().click();
   }
-  await expect(pane.getByTestId("chat-order")).toBeHidden();
-  await pane.getByRole("button", { name: "Open tools" }).click();
-  await page.getByRole("region", { name: "Tools" }).getByRole("button", { name: /^Their shop/ }).first().click();
+  await page.getByTestId("shop").getByRole("button", { name: "List view: their prices as a list" }).click();
 }

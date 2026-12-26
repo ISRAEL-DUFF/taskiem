@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- The app lock opens with the phone's own fingerprint, face or PIN. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <!-- A voice note to a business (lib/chat/composer.dart). -->
@@ -22,15 +23,31 @@
          refused, every place that takes a photo says so with the way to
          the phone's settings (lib/chat/pick_problem.dart). -->
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- open_filex asks to read the phone's photos, videos and music; the app
+         opens only its own kept copy of a chat's document (lib/chat/file_card.dart),
+         through the plugin's file provider, so none of these is needed. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove"/>
+    <!-- Android's back gesture (predictive back, Android 13 and later): the
+         app's screens follow the finger and slide out when it is done
+         (lib/kit/mobile.dart TkRoute); at the chats' root, the phone shows
+         its own way home. -->
     <application
+        android:enableOnBackInvokedCallback="true"
+        tools:targetApi="33"
         android:label="Taskiem"
         android:name=".TaskiemApplication"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round">
+        <!-- singleTask: a sheet shared from WhatsApp goes to the Taskiem
+             already open (onNewIntent), never a second copy in WhatsApp's
+             task. With no affinity, Android finds it by the task's root. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -48,6 +65,16 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- A results sheet shared to Taskiem (from WhatsApp, Files, Drive):
+                 lib/app/shared_files.dart, docs/spec/school-results.md R9. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
+                <data android:mimeType="text/csv"/>
+                <data android:mimeType="text/comma-separated-values"/>
+                <data android:mimeType="application/vnd.ms-excel"/>
+            </intent-filter>
             <!-- Links to the server's pages open the app (lib/app/applinks.dart),
                  verified against its /.well-known/assetlinks.json; the rest
                  of its site stays in the browser. -->
@@ -63,12 +90,21 @@
                 <data android:pathPrefix="/storefront/orders/"/>
                 <data android:pathPrefix="/bills/"/>
                 <data android:pathPrefix="/purchases/"/>
+                <!-- Payments, a payment and a batch to confirm (the chat's links). -->
+                <data android:path="/payments"/>
+                <data android:pathPrefix="/payments/"/>
                 <!-- A person's link and its QR code (people-chatting §5.2). -->
                 <data android:pathPrefix="/p/"/>
                 <!-- A group's invite link and its QR code (people-chatting §9). -->
                 <data android:pathPrefix="/g/"/>
                 <!-- A password reset's link (lib/screens/forgot_password.dart). -->
                 <data android:path="/reset-password"/>
+                <!-- One of the business's pages (/pages/<name>, a Tell me
+                     message's page button's link: pages H5), and never a page's
+                     editor (/pages/<name>/edit), which stays on the web. Android
+                     12 and later read this pattern; earlier ones open the link in
+                     the browser, as before. -->
+                <data android:pathAdvancedPattern="/pages/[a-z][a-z0-9-]+"/>
             </intent-filter>
             <!-- The links go to app_links, not Flutter's own router. -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>

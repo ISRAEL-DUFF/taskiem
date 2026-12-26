@@ -13,6 +13,7 @@ import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 void main() {
@@ -78,6 +79,7 @@ void main() {
   testWidgets('a list’s items: one added, a lower price for more', (t) async {
     final sent = await open(t);
     expect(find.text('1 item · shared with Rivers Foods'), findsOneWidget);
+    await looks(t, 'price-lists');
     await t.tap(find.bySemanticsLabel(RegExp('^Items of Trade')));
     await settle(t);
     await t.tap(find.text('Beans (bag)'));
@@ -111,18 +113,27 @@ void main() {
     await settle(t);
     expect(sent.single, 'PUT /v1/price-lists/PL1/links {"links":["K1","K2"]}');
     sent.clear();
-    await t.enterText(find.bySemanticsLabel('New price list’s name'), 'VIP');
+    // A new list: its row opens a sheet for the name (the review).
+    await t.tap(find.text('New price list'));
+    await settle(t);
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)), 'VIP');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Make a price list'));
+    await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.text('Make')));
     await settle(t);
     expect(sent.single, 'POST /v1/price-lists {"name":"VIP"}');
     sent.clear();
-    await t.enterText(find.byType(EditableText).last, '95');
+    // The discount: its row says it, its sheet changes it.
+    expect(find.textContaining('No limit · '), findsOneWidget);
+    await t.ensureVisible(find.text('Largest discount staff can agree'));
+    await t.tap(find.text('Largest discount staff can agree'));
+    await settle(t);
+    expect(find.textContaining('Buyers can offer their own price'), findsOneWidget);
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)), '95');
     await t.pump();
     expect(find.text('A whole number from 1 to 90.'), findsOneWidget);
-    await t.enterText(find.byType(EditableText).last, '10');
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)), '10');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Save'));
+    await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.text('Save')));
     await settle(t);
     expect(sent.single, 'PUT /v1/trade-floors {"set_discount":true,"max_discount_pct":10}');
     await t.pump(const Duration(seconds: 5));

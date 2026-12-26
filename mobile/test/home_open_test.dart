@@ -18,6 +18,7 @@ import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/customer.dart';
 import 'package:taskiem/chat/invoices_page.dart';
+import 'package:taskiem/chat/wallet_page.dart' show WalletPage;
 import 'package:taskiem/chat/people_chat.dart' show PeopleChatScreen;
 import 'package:taskiem/chat/discover.dart' show DiscoverTab;
 import 'package:taskiem/chat/taskiem.dart';
@@ -43,7 +44,8 @@ void main() {
     expect(routeOf('/purchases/p1'), (tab: tabOrders, screen: RouteScreen.purchase, id: 'p1'));
     expect(routeOf('/trade-orders/t1'), (tab: tabOrders, screen: RouteScreen.tradeOrder, id: 't1'));
     expect(routeOf('/storefront/orders/ORD-9'), (tab: tabOrders, screen: RouteScreen.storefrontOrder, id: 'ORD-9'));
-    expect(routeOf('/invoices'), (tab: tabMoney, screen: RouteScreen.none, id: ''));
+    expect(routeOf('/invoices'), (tab: tabWallet, screen: RouteScreen.money, id: ''));
+    expect(routeOf('/money?period=week'), (tab: tabWallet, screen: RouteScreen.money, id: ''), reason: 'Money over the Wallet tab');
     expect(routeOf('/storefront/orders'), (tab: tabOrders, screen: RouteScreen.none, id: ''));
     // A bad escape opens the tab, not a crash.
     expect(routeOf('/invoices/%E0%A4'), (tab: tabMoney, screen: RouteScreen.none, id: ''));
@@ -89,6 +91,15 @@ void main() {
       await open(t, links: inbox);
       expect(find.byType(TaskiemScreen), findsOneWidget);
       expect(inbox.waiting, isFalse);
+    });
+
+    testWidgets('the bar: Wallet in Money’s place, the Wallet its home', (t) async {
+      await open(t);
+      expect(find.bySemanticsLabel('Money'), findsNothing, reason: 'no Money tab');
+      await t.tap(find.text('Wallet').last);
+      await settle(t);
+      expect(find.byType(WalletPage), findsOneWidget);
+      expect(find.bySemanticsLabel('Back'), findsNothing, reason: 'a tab');
     });
 
     testWidgets('a link to a conversation opens it, and one to an invoice its page', (t) async {

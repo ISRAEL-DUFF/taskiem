@@ -12,16 +12,22 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/look.dart' show tkTabular;
 import '../kit/motion.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'bill_pay_now.dart' show BillsLive;
 import 'deal.dart';
 import 'words.dart';
 
 /// `.tk-chatcard`: the frame, inside its bubble.
 class CardFrame extends StatelessWidget {
-  const CardFrame({super.key, required this.card, required this.title, required this.mine, required this.now, this.current, this.view, required this.actions, this.deal});
+  const CardFrame({super.key, required this.card, required this.title, required this.mine, required this.now, this.current, this.view, required this.actions, this.deal, this.pill});
+
+  /// The state as read live (a bill's: Paid once paid, whichever way),
+  /// over what the cards say.
+  final CardStatus? pill;
 
   final LinkDocCard card;
 
@@ -42,7 +48,7 @@ class CardFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final st = cardStatus(current ?? card, now);
+    final st = pill ?? cardStatus(current ?? card, now);
     final steps = stepsFor(card);
     final step = st.step;
     final amount = card.amountKobo;
@@ -50,7 +56,7 @@ class CardFrame extends StatelessWidget {
     final line = [
       if (amount != null) breakAfterHyphens(title),
       if (card.wasKobo != null && card.wasKobo! > (amount ?? 0)) 'was ${naira(card.wasKobo!)}',
-      if ((card.note ?? '').isNotEmpty) '“${card.note}”',
+      if (cardNote(card).isNotEmpty) '“${cardNote(card)}”',
     ].join(' · ');
     final children = <Widget>[
       // The kind and reference small, the state as a capsule at the end.
@@ -58,11 +64,11 @@ class CardFrame extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              cardKicker(card).toUpperCase(),
+              cardKicker(card),
               semanticsLabel: cardKicker(card),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
+              style: tkText(size: 13, weight: 600, color: t.muted),
             ),
           ),
           const SizedBox(width: 8),
@@ -99,24 +105,51 @@ class CardFrame extends StatelessWidget {
 /// The card's frame on the conversation: its own message, not a bubble's
 /// box (docs/spec/mobile-app-look.md, "Cards in a conversation"): the card
 /// colour, rounder than a bubble, the sender's corner tight, a soft lift.
+///
+/// Its colour is the incoming bubble's (`t.chatIn`, [chatCardColor]): white
+/// in the light, the lifted grey in the dark, where the page's near-black
+/// card could not be told from the wallpaper (15 December 2026). Yours too,
+/// as in the light. No line round it in the dark: the grey sets it apart,
+/// as it does a bubble. What is inside goes in [onChatCard].
 BoxDecoration cardDecoration(BuildContext context, {required bool mine, required bool first}) {
-  final look = TkLook.of(context);
   final dark = TkTheme.of(context).mode == TkMode.dark;
   return BoxDecoration(
-    color: look.card,
+    color: chatCardColor(context),
     borderRadius: BorderRadius.only(
       topLeft: Radius.circular(first && !mine ? 6 : 20),
       topRight: Radius.circular(first && mine ? 6 : 20),
       bottomLeft: const Radius.circular(20),
       bottomRight: const Radius.circular(20),
     ),
-    border: dark ? Border.all(color: look.line) : null,
     boxShadow: dark
         ? null
         : const [
             BoxShadow(color: Color(0x14000000), offset: Offset(0, 1), blurRadius: 2),
             BoxShadow(color: Color(0x1F000000), offset: Offset(0, 8), blurRadius: 24, spreadRadius: -16),
           ],
+  );
+}
+
+/// A card's colour on the chat's wallpaper: the incoming bubble's.
+Color chatCardColor(BuildContext context) => TkTheme.tokens(context).chatIn;
+
+/// [child], drawn on a card on the chat's wallpaper ([chatCardColor]): in
+/// the dark with [tkLookDarkOnChatCard], so its soft boxes, plain buttons
+/// and hairlines (the look's, and the tokens' `tkSoft` and `border`) show
+/// on the card's grey; in the light as it is. Only where it is a card
+/// ([card], else a bubble's box). The same widgets in both themes, so what
+/// the card holds (opened, typed) stays as the theme changes.
+Widget onChatCard(BuildContext context, Widget child, {bool card = true}) {
+  final theme = TkTheme.of(context);
+  final dark = card && theme.mode == TkMode.dark && theme.look == null;
+  const on = tkLookDarkOnChatCard;
+  // The web's soft fill (a plain pill) and line are the card's grey or
+  // near it in the dark: a step lighter, as the look's.
+  return TkTheme(
+    mode: theme.mode,
+    own: dark ? theme.t.copyWith(tkSoft: on.soft, border: on.line) : theme.own,
+    look: dark ? on : theme.look,
+    child: child,
   );
 }
 
@@ -252,6 +285,7 @@ class CardPill extends StatelessWidget {
       CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
       CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
       CardTone.plain => (t.tkSoft, t.muted),
+      CardTone.blue => (look.blue.withValues(alpha: 0.16), look.blueInk),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -264,7 +298,14 @@ class CardPill extends StatelessWidget {
 /// A card's button (`.tk-chatcard-actions button.small`): a 40 px pill,
 /// on the panel with a line round it, or the primary colour.
 class CardButton extends StatelessWidget {
-  const CardButton({super.key, required this.label, this.onTap, this.primary = false, this.busy = false, this.semantics});
+  const CardButton({super.key, required this.label, this.onTap, this.primary = false, this.busy = false, this.semantics, this.icon, this.lines = 1});
+
+  /// How many lines its words may take (a button alone on its row wraps
+  /// with large text rather than be cut).
+  final int lines;
+
+  /// A line icon before the words (Pay by transfer's bank).
+  final String? icon;
 
   final String label;
   final VoidCallback? onTap;
@@ -280,7 +321,7 @@ class CardButton extends StatelessWidget {
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final look = TkLook.of(context);
     // The main step pine (lime in the dark); the others on the ground.
-    final bg = primary ? look.on : look.ground;
+    final bg = primary ? look.on : look.soft;
     // On your own pine bubble the main step is lime, so its words are pine.
     final ink = primary ? (dark ? t.brandDarkText : (look.onPine ? const Color(0xFF0D3B2E) : const Color(0xFFFFFFFF))) : t.text;
     return TapArea(child: Semantics(
@@ -293,15 +334,33 @@ class CardButton extends StatelessWidget {
         onTap: busy ? null : onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: lines > 1 ? 6 : 0),
           alignment: Alignment.center,
           decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tkText(size: 14, weight: 700, lineHeight: 1.2, color: ink),
-          ),
+          child: icon == null
+              ? Text(
+                  label,
+                  maxLines: lines,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: tkText(size: 14, weight: 700, lineHeight: 1.2, color: ink),
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TkIcon(icon!, size: 16, stroke: 1.9, color: ink),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: lines,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: tkText(size: 14, weight: 700, lineHeight: 1.2, color: ink),
+                      ),
+                    ),
+                  ],
+                ),
         ),
       ),
     ));
@@ -311,7 +370,24 @@ class CardButton extends StatelessWidget {
 /// What a card's buttons do: a step taken from the card, as the web's
 /// CardActions takes it, and the document opened.
 class CardActs {
-  CardActs({required this.auth, required this.onDone, this.onOpen, this.ask, this.said});
+  CardActs({required this.auth, required this.onDone, this.onOpen, this.onPay, this.ask, this.said, this.bills, this.onTransfer, this.onWallet, this.now});
+
+  /// The chat's clock ("Today" on a confirm sheet); the phone's when none.
+  final DateTime Function()? now;
+
+  /// The bills read live (bill_pay_now.dart): a bill's card shows Pay by
+  /// transfer and Pay from wallet when its bill says how it can be paid.
+  final BillsLive? bills;
+
+  /// Pay by transfer on a bill's card: its account number asked for; the
+  /// transfer card comes into the chat.
+  final void Function(LinkDocCard card)? onTransfer;
+
+  /// Pay from wallet (or Ask to pay from wallet) on a bill's card.
+  final void Function(LinkDocCard card)? onWallet;
+
+  /// The bills paid in full, by their number, as the chat's receipts say.
+  Set<String> paid = {};
 
   final Auth auth;
 
@@ -320,6 +396,10 @@ class CardActs {
 
   /// A document of ours opened in the app (View order, View invoice, Pay).
   final void Function(LinkDocCard card)? onOpen;
+
+  /// Pay on a bill's card: the ways to pay it, in a sheet over the chat
+  /// (lib/chat/pay_transfer.dart); else its document opens.
+  final void Function(LinkDocCard card)? onPay;
 
   /// Asks first (the web's confirmation): true to go on.
   final Future<bool> Function(String title, String ok)? ask;
@@ -412,12 +492,45 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
       }
     case 'bill:bill':
       if (can('invoice.manage')) {
+        // Read live: Pay by transfer and Pay from wallet, as the bill says
+        // it can be paid now; nothing once paid; the old Pay where the
+        // bill cannot be read.
+        final b = acts.bills?.of(card.id ?? ref);
+        if (acts.paid.contains(ref) || b?.status == 'paid') return const [];
+        if (b != null) {
+          final ways = b.waysToPay ?? const <String>[];
+          final transfer = ways.contains('transfer');
+          // None while a payment from Taskiem is under way (sent for
+          // approval, or paying): the line under the card says which.
+          final wallet = b.pending == null && (ways.contains('wallet_now') || ways.contains('wallet_approval'));
+          // Paying bills from the wallet waits for a second person to
+          // approve it (four eyes): Pay from wallet shown, and off; the
+          // line under the card says whom it waits for.
+          final waits = b.pending?.state == 'setup_approval';
+          if (b.dueKobo <= 0 || acts.bills!.paying(card.id ?? ref)) return const [];
+          if (transfer || wallet || waits) {
+            return [
+              PayButtons(
+                reference: ref,
+                amountKobo: b.dueKobo,
+                busy: acts.busy,
+                transferOff: const ['asking', 'open', 'expired', 'part'].contains(b.transfer?.state),
+                onTransfer: transfer && acts.onTransfer != null ? () => acts.onTransfer!(card) : null,
+                onWallet: (wallet || waits) && acts.onWallet != null ? () => acts.onWallet!(card) : null,
+                walletOff: waits,
+                walletLabel: ways.contains('wallet_approval') ? 'Ask to pay from wallet' : 'Pay from wallet',
+              ),
+            ];
+          }
+        } else if (acts.bills != null && !acts.bills!.failed(card.id ?? ref)) {
+          return const [];
+        }
         return [
           CardButton(
             label: 'Pay${card.amountKobo != null ? ' ${naira(card.amountKobo!)}' : ''}',
             primary: true,
             semantics: 'Pay $ref',
-            onTap: acts.onOpen == null ? null : () => acts.onOpen!(card),
+            onTap: acts.onPay != null ? () => acts.onPay!(card) : (acts.onOpen == null ? null : () => acts.onOpen!(card)),
           ),
         ];
       }
@@ -473,23 +586,100 @@ class CardViewRow extends StatelessWidget {
   }
 }
 
-/// kit.tsx DiaryLine: a change we made ourselves, told as a line in a
-/// soft pill, with a tick; "and 2 earlier changes" unfolds the rest.
+/// Conversation.tsx TaskiemNote: what Taskiem answered a "@Taskiem" typed
+/// in a business's conversation, kept on our side only (the business never
+/// sees it): the words asked, the answer, and the way to the Taskiem chat.
+class TaskiemNote extends StatelessWidget {
+  const TaskiemNote({super.key, required this.asked, required this.answer, required this.at, this.onOpen});
+
+  final String asked;
+  final String answer;
+  final DateTime at;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final words = asked.replaceFirstMapped(RegExp(r'(^|\s)@taskiem\b[,:]?\s*', caseSensitive: false), (m) => m[1] ?? '').trim();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: LayoutBuilder(
+        builder: (context, box) => Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.92),
+            child: Container(
+              key: const ValueKey('taskiem-note'),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+              decoration: BoxDecoration(
+                color: t.panel,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: t.border),
+                boxShadow: [BoxShadow(color: t.chatShadow, offset: const Offset(0, 2), blurRadius: 8)],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(color: t.brand, shape: BoxShape.circle),
+                        child: Center(child: TkIcon('sparkle', size: 14, color: t.brandDark)),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('Taskiem · only you see this', style: tkText(size: 12, weight: 600, color: t.muted))),
+                      Text(clock(at), style: tkText(size: 12, color: t.muted)),
+                    ],
+                  ),
+                  if (words.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text('You asked: $words', style: tkText(size: 13, color: t.muted)),
+                  ],
+                  const SizedBox(height: 4),
+                  Text(answer, style: tkText(size: 14, color: t.text)),
+                  if (onOpen != null) TkLink(label: 'Open Taskiem chat', bold: true, onTap: onOpen),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// kit.tsx DiaryLine: a change we made ourselves, told as a notice
+/// (docs/spec/mobile-app-look.md, "Notices"; drawn 11 December 2026): a
+/// small box with corners of 8, centred, the tick at the start of the first
+/// line, the words left-aligned, the time small and muted at the end;
+/// [more] (a fold's link, Try again) inside the box under the words.
 class DiaryLine extends StatelessWidget {
-  const DiaryLine({super.key, required this.words, this.sub, required this.when, this.more, this.onTap});
+  const DiaryLine({super.key, required this.words, this.sub, required this.when, this.time, this.more, this.onTap, this.semantics, this.icon = 'tick'});
+
+  /// The mark at the start: the tick; a clock for what waits (sent for
+  /// approval).
+  final String icon;
 
   final String words;
   final String? sub;
 
   /// "You, 10:42": said, not drawn.
   final String when;
+
+  /// "10:42": drawn at the end of the words.
+  final String? time;
   final Widget? more;
   final VoidCallback? onTap;
+
+  /// What the box is, said before its words (a fold that opens: "Button").
+  final bool? semantics;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final fresh = TkFresh.of(context);
+    final words = keepCodesWhole(this.words);
     final arrow = words.lastIndexOf(' → ');
     final spans = <InlineSpan>[
       if (arrow >= 0) ...[
@@ -522,47 +712,61 @@ class DiaryLine extends StatelessWidget {
         ),
     ];
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: LayoutBuilder(
         builder: (context, box) => Center(
           child: ConstrainedBox(
-            // `.tk-diary { max-width: 92% }`
-            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.92),
-            child: Column(
-              children: [
-                Semantics(
-                  label: when,
-                  child: TkPress(
-                    onTap: onTap,
-                    // kit.tsx: a fresh line `.tk-land`s, lit in lime.
-                    child: TkLand(
-                      fresh: fresh,
-                      decoration: BoxDecoration(
-                        color: t.panel,
-                        borderRadius: BorderRadius.circular(999),
-                        boxShadow: [BoxShadow(color: t.chatShadow, offset: const Offset(0, 2), blurRadius: 8)],
-                      ),
-                      child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      // `display: inline-flex; flex-wrap: wrap; justify-content:
-                      // center; gap: 4px 8px`: words too long to sit beside the
-                      // tick put it on a line of its own, above them.
-                      child: Wrap(
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          TkIcon('tick', size: 16, color: t.ok),
-                          Text.rich(TextSpan(children: spans), style: tkText(size: 13, color: t.text)),
-                        ],
-                      ),
-                    ),
+            // `.tk-diary { max-width: 86% }`
+            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.86),
+            child: Semantics(
+              label: when,
+              button: semantics,
+              child: TkPress(
+                onTap: onTap,
+                // kit.tsx: a fresh line `.tk-land`s, lit in lime.
+                child: TkLand(
+                  fresh: fresh,
+                  decoration: BoxDecoration(
+                    color: t.panel,
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: [BoxShadow(color: t.chatShadow, offset: const Offset(0, 1), blurRadius: 1)],
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    // The tick at the start of the first line, the words
+                    // beside it (a wrapped line starts under the words, not
+                    // under the tick), the time at their end.
+                    child: Stack(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(left: 22),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Flexible(child: Text.rich(TextSpan(children: spans), style: tkText(size: 13, lineHeight: 1.4, color: t.text))),
+                                  if (time != null && time!.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 6, bottom: 1),
+                                      child: ExcludeSemantics(child: Text(time!, style: tkText(size: 11, lineHeight: 1.3, color: t.muted).copyWith(fontFeatures: tkTabular))),
+                                    ),
+                                ],
+                              ),
+                              ?more,
+                            ],
+                          ),
+                        ),
+                        // Kept on the middle of the first line as the words grow.
+                        Positioned(left: 0, top: 1.5 + (MediaQuery.textScalerOf(context).scale(18.2) - 18.2) / 2, child: TkIcon(icon, size: 15, color: icon == 'tick' ? t.ok : t.muted)),
+                      ],
                     ),
                   ),
                 ),
-                if (more != null) Padding(padding: const EdgeInsets.only(top: 4), child: more),
-              ],
+              ),
             ),
           ),
         ),
@@ -570,6 +774,13 @@ class DiaryLine extends StatelessWidget {
     );
   }
 }
+
+/// A reference such as "P-F8N6E3" or "INV-0042" kept on one line: an
+/// invisible word joiner (U+2060) after its hyphen, so large text never
+/// breaks it as "P-" / "F8N6E3". It takes no room and needs no glyph.
+String keepCodesWhole(String words) => words.replaceAllMapped(_codeHyphen, (m) => '${m[1]}-\u2060');
+
+final _codeHyphen = RegExp(r'\b([A-Z0-9]+)-(?=[A-Z0-9])');
 
 /// chat.css `.tk-progress`: the steps as a bar of [steps] columns, the one
 /// it is at in words under it.
@@ -624,6 +835,98 @@ class CardProgress extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The two ways to pay on an invoice's, bill's or order's card in a chat
+/// (docs/spec/mobile-app-look.md, "Paying in the chat"; the drawing "Pay
+/// in the chat"): "Pay by transfer" (soft, the bank's icon) over "Pay from
+/// wallet" (filled), stacked the card's whole width. Pay by transfer is off
+/// while a number is open for it (its card in the chat holds it); Pay from
+/// wallet stays. [walletLabel] is "Ask to pay from wallet" for staff whose
+/// payment goes for approval. Either may be left out.
+/// In place of a card's ways to pay while a payment of it from the wallet
+/// is on its way (by bank): "Paying ₦12,500…", no Pay; the card turns
+/// Paid when it lands.
+class PayingNote extends StatelessWidget {
+  const PayingNote({super.key, this.amountKobo, this.reference = ''});
+  final int? amountKobo;
+  final String reference;
+
+  /// "Paying ₦12,500…", or "Paying…" with no amount.
+  static String words(int? kobo) => kobo != null && kobo > 0 ? 'Paying ${naira(kobo)}…' : 'Paying…';
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final w = words(amountKobo);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: reference.isEmpty ? w : '$w $reference',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            TkIcon('b-clock', size: 16, stroke: 2, color: t.muted),
+            const SizedBox(width: 6),
+            Expanded(child: Text(w, style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: t.muted))),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class PayButtons extends StatelessWidget {
+  const PayButtons({
+    super.key,
+    this.onTransfer,
+    this.onWallet,
+    this.walletLabel = 'Pay from wallet',
+    this.transferOff = false,
+    this.walletOff = false,
+    this.busy = false,
+    this.reference = '',
+    this.amountKobo,
+  });
+
+  final VoidCallback? onTransfer;
+  final VoidCallback? onWallet;
+  final String walletLabel;
+  final bool transferOff;
+
+  /// Pay from wallet shown and off: paying bills from the wallet waits for
+  /// a second person to approve it.
+  final bool walletOff;
+  final bool busy;
+
+  /// The document's number and what is due, for a screen reader.
+  final String reference;
+  final int? amountKobo;
+
+  @override
+  Widget build(BuildContext context) {
+    final what = [if (amountKobo != null) naira(amountKobo!), if (reference.isNotEmpty) reference].join(', ');
+    final tail = what.isEmpty ? '' : ', $what';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (onTransfer != null)
+          Opacity(
+            opacity: transferOff ? 0.5 : 1,
+            child: CardButton(label: 'Pay by transfer', icon: 'b-bank', lines: 2, busy: busy, semantics: 'Pay by transfer$tail', onTap: transferOff ? null : onTransfer),
+          ),
+        if (onTransfer != null && onWallet != null) const SizedBox(height: 6),
+        if (onWallet != null)
+          Opacity(
+            opacity: walletOff ? 0.5 : 1,
+            child: CardButton(label: walletLabel, icon: 'b-wallet', lines: 2, primary: true, busy: busy, semantics: '$walletLabel$tail', onTap: walletOff ? null : onWallet),
+          ),
+      ],
     );
   }
 }

@@ -1,7 +1,9 @@
 // Settings > Discover, for a business (docs/spec/taskiem-for-everyone.md
 // §10; "As built: stage 3, Discover"): **Found by the public in the
-// Taskiem app**, apart from Explore's switch; what a listing still needs
-// (a category, an area, a photo and hours); its own category, area and
+// Taskiem app**, apart from Explore's switch (on by default while the
+// business is findable in Explore or its shop is published); what a
+// listing could still add so customers see more (a category, an area, a
+// photo and hours: it is shown without them); its own category, area and
 // hours, each winning over the profile's and the shop's; why a listing
 // that is on is hidden (taken out by the moderators, reported, the page
 // suspended); why it shows without Chat; and the listing as customers see
@@ -13,6 +15,7 @@ import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../app/auth.dart';
+import '../kit/icon.dart' show TkIcon;
 import '../kit/forms.dart' show TkSwitch, TkSwitchRow;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
@@ -51,7 +54,7 @@ String? discoverChatOffWords(String? off) => switch (off) {
 ({String tag, String line}) discoverStanding(DiscoverSettings s) {
   if (!s.listed) return (tag: 'Off', line: 'Customers can’t find you in Discover.');
   if (s.hidden != null) return (tag: 'Hidden', line: 'Your listing is hidden for now.');
-  if (!s.shown || s.missing.isNotEmpty) return (tag: 'Not shown yet', line: 'Your listing needs a little more before customers see it.');
+  if (!s.shown) return (tag: 'Not shown yet', line: 'Your listing shows in Discover in a minute or so.');
   return (tag: 'Listed', line: 'Customers can find you in Discover.');
 }
 
@@ -142,6 +145,30 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
     if (await _put(PutDiscoverSettingsRequest(area: _area.text.trim()), area: true) && mounted) showTkToast(context, 'Area saved');
   }
 
+  Future<void> _areaSheet() async {
+    await showTkSheet<void>(
+      context,
+      (sheet) => StatefulBuilder(
+        builder: (ctx, set) => TkFormSheet(
+          title: 'Area',
+          action: _busy ? 'Saving…' : 'Save',
+          onAction: _busy
+              ? null
+              : () async {
+                  set(() {});
+                  await _saveArea();
+                  if (_areaError == null && sheet.mounted) Navigator.of(sheet).pop();
+                  if (sheet.mounted) set(() {});
+                },
+          children: [
+            TkKitField(label: 'Where customers find you', child: TkTextBox(controller: _area, max: 80, hint: _s?.listing.area ?? 'Yaba')),
+            if (_areaError != null) TkErrorBox(_areaError!),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _hours() async {
     final s = _s!;
     final hours = await showTkSheet<Map<String, dynamic>>(context, (_) => DiscoverHoursSheet(hours: s.hours ?? s.listing.hours));
@@ -166,7 +193,7 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
                 label: 'Found by the public in the Taskiem app',
                 hint: s.workspace == true
                     ? 'A workflows workspace isn’t listed in Discover.'
-                    : 'Customers find you in Taskiem’s Discover and chat with you. Apart from Explore, where businesses find you.',
+                    : 'Customers find you here and chat with you',
                 on: s.listed,
                 onChanged: _busy || s.workspace == true ? null : (v) => _put(PutDiscoverSettingsRequest(listed: v)),
               ),
@@ -174,14 +201,15 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TkLinkButton(
-                    label: s.default_ ? 'Use the default: on while your shop is published' : 'Use the default: off without a published shop',
+                    label: s.default_ ? 'Use the default: on while you’re found in Explore' : 'Use the default: off while you aren’t found in Explore',
                     onPressed: _busy ? null : () => _put(const PutDiscoverSettingsRequest(default_: true)),
                   ),
                 ),
             ],
           ),
           if (s.listed && (s.missingLine ?? '').isNotEmpty)
-            _Note(words: s.missingLine!, colour: look.orange, icon: 'b-alert'),
+            // A suggestion: the listing is shown without these.
+            _Note(words: s.missingLine!, colour: look.teal, icon: 'b-plus'),
           if (discoverHiddenWords(s.hidden) != null)
             _Note(words: [discoverHiddenWords(s.hidden)!, if ((s.removedNote ?? '').isNotEmpty) '“${s.removedNote}”'].join(' '), colour: look.red, icon: 'b-x-ring'),
           if (discoverChatOffWords(s.chatOff) != null) _Note(words: discoverChatOffWords(s.chatOff)!, colour: look.blue, icon: 'b-chat'),
@@ -208,20 +236,21 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
                   TkListRow(title: 'Use your shop’s hours', icon: 'b-store', square: look.violet, onTap: _busy ? null : () => _put(const PutDiscoverSettingsRequest(clearHours: true))),
               ],
             ),
+          // As drawn (21 December 2026): the area a row like the others,
+          // its box on its own sheet; never "Empty: …" under an empty box.
           if (s.workspace != true)
-            SettingsCard(
-              title: 'Area',
+            TkSection(
               children: [
-                TkKitField(
-                  label: 'Where customers find you',
-                  hint: s.area == null ? 'Empty: your profile’s or your shop’s area${(s.listing.area ?? '').isEmpty ? '' : ' (${s.listing.area})'}.' : null,
-                  child: TkTextBox(controller: _area, max: 80),
+                TkListRow(
+                  title: 'Area',
+                  sub: (s.area ?? '').isNotEmpty ? s.area! : ((s.listing.area ?? '').isEmpty ? 'Not set yet' : '${s.listing.area} · from your shop'),
+                  icon: 'b-pin',
+                  onTap: _busy ? null : _areaSheet,
                 ),
-                if (_areaError != null) Semantics(liveRegion: true, child: TkErrorBox(_areaError!)),
-                Align(alignment: Alignment.centerLeft, child: TkSmallButton(label: _busy ? 'Saving…' : 'Save', primary: true, onPressed: _busy ? null : _saveArea)),
               ],
             ),
-          if (s.missing.contains('photo')) const SettingsNote('Your photo comes from your profile or your shop. Add a logo there.'),
+          if (s.missing.contains('photo')) const SettingsNote('Without a photo, customers see your initials. Your photo comes from your profile or your shop: add a logo there.'),
+
         ],
       ],
     );
@@ -251,24 +280,29 @@ class _Note extends StatelessWidget {
   final Color colour;
   final String icon;
 
-  // As the app's callout (TkCallout): tinted in its colour, its tile, the
-  // words (all of them: a callout cuts at two lines).
+  // As the app's callout (TkCallout), calm: a quiet soft note with its grey
+  // line icon (red stays red), the words (all of them: a callout cuts at
+  // two lines).
   @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
-      decoration: BoxDecoration(color: colour.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(16)),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TkSquare(icon, color: colour),
-          const SizedBox(width: 10),
-          Expanded(child: Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).text))),
-        ],
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    return Semantics(
+      liveRegion: true,
+      // Calm (21 December 2026): a quiet grey line with its icon, never a
+      // box (red only when the listing was taken out).
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TkIcon(icon, size: 18, color: colour == look.red ? TkTheme.tokens(context).danger : look.icon),
+            const SizedBox(width: 10),
+            Expanded(child: Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: colour == look.red ? TkTheme.tokens(context).danger : TkTheme.tokens(context).muted))),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The listing as customers see it in Discover.
@@ -287,7 +321,7 @@ class _Preview extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TkEyebrow('YOUR LISTING', color: look.limeInk, icon: 'b-search', trailing: now.tag),
+          TkEyebrow('Your listing', color: look.limeInk, icon: 'b-search', trailing: now.tag),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -310,7 +344,7 @@ class _Preview extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              if (l.canChat) const CardPill('Chat', CardTone.lime),
+              if (l.canChat) const CardPill('Chat', CardTone.plain),
               if (l.hasShop) const CardPill('Their shop', CardTone.plain),
               if (l.hasBook) const CardPill('Book', CardTone.plain),
               if (l.photos.isNotEmpty) CardPill(l.photos.length == 1 ? '1 photo' : '${l.photos.length} photos', CardTone.plain),
@@ -327,8 +361,11 @@ class _Preview extends StatelessWidget {
 /// The listing's own opening hours: each day open or closed, with every
 /// opening it has (a lunch break makes two), each from and to (HH:MM).
 class DiscoverHoursSheet extends StatefulWidget {
-  const DiscoverHoursSheet({super.key, required this.hours});
+  const DiscoverHoursSheet({super.key, required this.hours, this.crumb = 'Discover'});
   final Map<String, dynamic>? hours;
+
+  /// The page it is opened from (Discover; a place's, order_places.dart).
+  final String crumb;
 
   @override
   State<DiscoverHoursSheet> createState() => _DiscoverHoursSheetState();
@@ -418,7 +455,7 @@ class _DiscoverHoursSheetState extends State<DiscoverHoursSheet> {
     final t = TkTheme.tokens(context);
     return TkFormSheet(
       title: 'Opening hours',
-      crumb: 'Discover',
+      crumb: widget.crumb,
       action: 'Save',
       onAction: _save,
       children: [

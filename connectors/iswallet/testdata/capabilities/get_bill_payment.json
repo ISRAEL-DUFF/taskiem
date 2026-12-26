@@ -1,0 +1,38 @@
+{
+  "capability": "get_bill_payment",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "payout_id": "bp_2"
+  },
+  "exchanges": [
+    {
+      "name": "bill_delivered_later",
+      "request": {
+        "method": "GET",
+        "path": "/v1/bills/payments/bp_2",
+        "headers": {
+          "Authorization": "Bearer isw_test_key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "bill_payment_id": "bp_2",
+          "wallet_id": "6f1e",
+          "amount": 1000000,
+          "payment_status": "success",
+          "fulfillment_status": "delivered",
+          "fulfillment_token": "1234-5678-9012-3456-7890",
+          "completed_at": "2026-12-05T10:00:00Z"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "status": "settled",
+    "token": "1234-5678-9012-3456-7890",
+    "settled_at": "2026-12-05T10:00:00Z"
+  }
+}

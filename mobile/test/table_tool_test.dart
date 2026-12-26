@@ -17,6 +17,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
+import 'looks.dart';
 import 'support.dart';
 
 final _table = {
@@ -228,8 +229,10 @@ void main() {
   testWidgets('Tables: each table; a row removed after yes', (t) async {
     final sent = await open(t, (c) => TablesPage(auth: c.auth));
     expect(find.text('Customers'), findsOneWidget);
+    await looks(t, 'tables');
     await t.tap(find.text('Customers'));
     await settle(t);
+    await looks(t, 'table-page');
     await t.tap(find.text('Ada Obi'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Remove this row'));

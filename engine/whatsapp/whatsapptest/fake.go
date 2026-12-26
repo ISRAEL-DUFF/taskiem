@@ -29,7 +29,10 @@ type Sent struct {
 	Image    string // an image's link
 	Template string
 	Buttons  []whatsapp.Button // interactive reply buttons
-	Payloads []string          // template quick-reply payloads
+	// A list message: its button's words and rows.
+	ListButton string
+	List       []whatsapp.ListRow
+	Payloads   []string // template quick-reply payloads
 	// URLParams are the suffixes sent for a template's dynamic url buttons
 	// (and the code of an authentication template's copy button).
 	URLParams []string
@@ -39,6 +42,8 @@ type Sent struct {
 	FlowScreen string
 	FlowData   map[string]any
 	FlowAction string
+	// ReplyTo is the message a reply quotes (context.message_id).
+	ReplyTo string
 }
 
 // Graph is the fake Graph API.
@@ -69,12 +74,73 @@ type Graph struct {
 	tplSeq    int
 	// SubmitStatus is the status a submission answers (PENDING unless set).
 	SubmitStatus string
+	// Hosts are the deployment's addresses, for the url buttons of the
+	// templates the fake lists as Meta holds them (their components).
+	Hosts whatsapp.Hosts
 }
+
+// named finds a template in the library.
+func (g *Graph) named(name string) (whatsapp.Template, bool) { return whatsapp.TemplateNamed(name) }
 
 // fakeTemplate is a template as the fake account holds it.
 type fakeTemplate struct {
 	ID, Language, Status, Category, Reason string
 	Def                                    map[string]any // the submission, when submitted through the fake
+	// Components, when set, are the body and buttons Meta holds in place
+	// of the submission's or the library's (SetTemplateMeta).
+	Components []whatsapp.MetaComponent
+}
+
+// SetTemplateMeta makes an account hold a template under another
+// category than the library's, or other words ("" and nil keep each; an
+// empty, non-nil comps gives back the library's words): Meta may approve
+// a template in a category of its choosing.
+func (g *Graph) SetTemplateMeta(waba, name, category string, comps []whatsapp.MetaComponent) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	acct := g.account(waba)
+	t, ok := acct[name]
+	if !ok {
+		g.tplSeq++
+		t = fakeTemplate{ID: fmt.Sprintf("%d", 900000000000000+g.tplSeq), Language: "en", Status: "APPROVED"}
+		if tpl, found := g.named(name); found {
+			t.Category = tpl.Category
+		}
+	}
+	if category != "" {
+		t.Category = category
+	}
+	switch {
+	case comps != nil && len(comps) == 0:
+		t.Components = nil
+	case comps != nil:
+		t.Components = comps
+	}
+	acct[name] = t
+}
+
+// components are a template's body and buttons as the fake lists them:
+// set by SetTemplateMeta, else as submitted, else the library's (nil
+// when its url buttons have no address here).
+func (g *Graph) components(name string, t fakeTemplate) []whatsapp.MetaComponent {
+	if t.Components != nil {
+		return t.Components
+	}
+	def := t.Def
+	if def == nil {
+		tpl, ok := g.named(name)
+		if !ok {
+			return nil
+		}
+		var err error
+		if def, err = tpl.Submission(t.Language, g.Hosts); err != nil {
+			return nil
+		}
+	}
+	raw, _ := json.Marshal(def["components"])
+	var out []whatsapp.MetaComponent
+	_ = json.Unmarshal(raw, &out)
+	return out
 }
 
 type fakeMedia struct {
@@ -162,7 +228,7 @@ func (g *Graph) SetTemplateStatus(waba, name, status, reason string) {
 		t.ID = fmt.Sprintf("%d", 900000000000000+g.tplSeq)
 	}
 	t.Language, t.Status, t.Reason = "en", status, reason
-	if tpl, ok := whatsapp.TemplateNamed(name); ok {
+	if tpl, ok := g.named(name); ok {
 		t.Category = tpl.Category
 	}
 	acct[name] = t
@@ -234,6 +300,9 @@ func (g *Graph) serveTemplates(w http.ResponseWriter, r *http.Request, waba stri
 		var data []map[string]any
 		for name, t := range acct {
 			row := map[string]any{"id": t.ID, "name": name, "language": t.Language, "status": t.Status, "category": t.Category}
+			if c := g.components(name, t); c != nil {
+				row["components"] = c
+			}
 			if t.Reason != "" {
 				row["rejected_reason"] = t.Reason
 			}
@@ -403,9 +472,12 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var m struct {
-		To    string                `json:"to"`
-		Type  string                `json:"type"`
-		Text  struct{ Body string } `json:"text"`
+		To      string                `json:"to"`
+		Type    string                `json:"type"`
+		Text    struct{ Body string } `json:"text"`
+		Context struct {
+			MessageID string `json:"message_id"`
+		} `json:"context"`
 		Image struct {
 			Link    string `json:"link"`
 			Caption string `json:"caption"`
@@ -418,6 +490,15 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 				Buttons []struct {
 					Reply struct{ ID, Title string } `json:"reply"`
 				} `json:"buttons"`
+				Button   string `json:"button"`
+				Sections []struct {
+					Title string `json:"title"`
+					Rows  []struct {
+						ID          string `json:"id"`
+						Title       string `json:"title"`
+						Description string `json:"description"`
+					} `json:"rows"`
+				} `json:"sections"`
 				Parameters struct {
 					Version string `json:"flow_message_version"`
 					Token   string `json:"flow_token"`
@@ -462,7 +543,7 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, fail, "refused by the fake")
 		return
 	}
-	s := Sent{From: pnid, To: m.To, Type: m.Type}
+	s := Sent{From: pnid, To: m.To, Type: m.Type, ReplyTo: m.Context.MessageID}
 	switch m.Type {
 	case "text":
 		s.Text = m.Text.Body
@@ -477,6 +558,28 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 		for _, b := range m.Interactive.Action.Buttons {
 			s.Buttons = append(s.Buttons, whatsapp.Button{ID: b.Reply.ID, Title: b.Reply.Title})
 		}
+		if m.Interactive.Type == "list" {
+			// WhatsApp's limits: a button of 20, ten rows, titles of 24, descriptions of 72.
+			a := m.Interactive.Action
+			if a.Button == "" || len([]rune(a.Button)) > 20 || len(a.Sections) == 0 || (len(a.Sections) > 1 && a.Sections[0].Title == "") {
+				refuse(w, http.StatusBadRequest, 131009, "Parameter value is not valid")
+				return
+			}
+			s.ListButton = a.Button
+			for _, sec := range a.Sections {
+				for _, r := range sec.Rows {
+					if r.ID == "" || len([]rune(r.Title)) > 24 || len([]rune(r.Description)) > 72 {
+						refuse(w, http.StatusBadRequest, 131009, "Parameter value is not valid")
+						return
+					}
+					s.List = append(s.List, whatsapp.ListRow{ID: r.ID, Title: r.Title, Description: r.Description})
+				}
+			}
+			if len(s.List) == 0 || len(s.List) > 10 {
+				refuse(w, http.StatusBadRequest, 131009, "Parameter value is not valid")
+				return
+			}
+		}
 		if m.Interactive.Type == "flow" {
 			p := m.Interactive.Action.Parameters
 			if m.Interactive.Action.Name != "flow" || p.Version != "3" || p.Token == "" || p.Name == "" || p.CTA == "" || len(p.CTA) > 30 ||
@@ -488,7 +591,7 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	case "template":
 		s.Template = m.Template.Name
-		tpl, ok := whatsapp.TemplateNamed(m.Template.Name)
+		tpl, ok := g.named(m.Template.Name)
 		if !ok {
 			refuse(w, http.StatusBadRequest, 132001, "Template name does not exist in the translation")
 			return
@@ -620,9 +723,19 @@ func Document(mediaID, mime, filename, caption string) map[string]any {
 	return map[string]any{"type": "document", "document": doc}
 }
 
+// Location is an inbound shared location (WhatsApp's location message).
+func Location(lat, lng float64) map[string]any {
+	return map[string]any{"type": "location", "location": map[string]any{"latitude": lat, "longitude": lng}}
+}
+
 // Text is an inbound text message.
 func Text(body string) map[string]any {
 	return map[string]any{"type": "text", "text": map[string]any{"body": body}}
+}
+
+// ListReply is a row chosen from a list message.
+func ListReply(id, title string) map[string]any {
+	return map[string]any{"type": "interactive", "interactive": map[string]any{"type": "list_reply", "list_reply": map[string]any{"id": id, "title": title}}}
 }
 
 // ButtonReply is a tapped interactive reply button.

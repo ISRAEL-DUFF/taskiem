@@ -1,0 +1,57 @@
+{
+  "capability": "list_billers",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "category": "electricity"
+  },
+  "exchanges": [
+    {
+      "name": "billers_electricity",
+      "request": {
+        "method": "GET",
+        "path": "/v1/bills/billers",
+        "query": {
+          "category": "electricity"
+        },
+        "headers": {
+          "Authorization": "Bearer isw_test_key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "billers": [
+            {
+              "Code": "BIL119",
+              "Name": "Ikeja Electric",
+              "Category": "electricity",
+              "RequiresValidation": true,
+              "CustomerRefLabel": "Meter number",
+              "Aggregator": "flutterwave",
+              "LogoURL": "https://example.test/ie.png"
+            },
+            {
+              "Code": "BIL120",
+              "Category": "electricity",
+              "RequiresValidation": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "billers": [
+      {
+        "id": "BIL119",
+        "name": "Ikeja Electric",
+        "category": "electricity",
+        "customer_field": "meter_number",
+        "customer_ref_label": "Meter number",
+        "requires_validation": true
+      }
+    ]
+  }
+}

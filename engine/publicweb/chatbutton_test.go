@@ -22,7 +22,7 @@ func TestStorefrontChatButton(t *testing.T) {
 			if !strings.Contains(body, `href="`+link+`"`) || !strings.Contains(body, "Chat with us") {
 				t.Errorf("%s, %d items: no Chat with us", tmpl, items)
 			}
-			if !strings.Contains(body, "https://wa.me/2348031234567") {
+			if !strings.Contains(body, "https://wa.me/2348091112222") {
 				t.Errorf("%s, %d items: WhatsApp went with both", tmpl, items)
 			}
 

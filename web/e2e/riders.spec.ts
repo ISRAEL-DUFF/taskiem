@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIResponse, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
 
 // A business's own riders (dispatch D1; docs/dispatch.md): the owner adds
@@ -95,9 +95,42 @@ test("an owner sets how orders are offered and opens riders' pay", async ({ page
   await expect(page.getByText("No deliveries that day.")).toBeVisible();
   await axeBoth(page, "/storefront/deliveries");
 
-  // Without delivery on the order form, deliveries cannot be turned on.
+  // No page yet: the Deliveries page says to set one up first.
+  await expect(page.getByTestId("deliveries-need-page").getByRole("link", { name: "Set up your page" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn on deliveries" })).toHaveCount(0);
+
+  // A page whose order form does not deliver: a link to the order form.
+  const H = { "X-Taskiem-Request": "1" };
+  const must = async (r: Promise<APIResponse>) => {
+    const res = await r;
+    expect(res.ok(), await res.text()).toBe(true);
+    return res;
+  };
+  await must(page.request.put("/v1/storefront", { headers: H, data: { slug: `dl-${Date.now().toString(36)}`, draft: { name: "Ada Deliveries", area: "Lekki" } } }));
+  const made = (await (await must(page.request.post("/v1/templates/storefront-order/instantiate", { headers: H, data: { params: {}, name: "Orders" } }))).json()) as {
+    id: string;
+  };
+  await must(page.request.post(`/v1/workflows/${made.id}/versions/1/publish`, { headers: H }));
+  await must(page.request.put("/v1/storefront/actions/order", { headers: H, data: { enabled: true, payment: "after_accept", options: { pickup: true } } }));
+  await page.reload();
+  const off = page.getByTestId("form-delivery-off");
+  await expect(off).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn on deliveries" })).toHaveCount(0);
+  await axeBoth(page, "deliveries, the order form not delivering");
+  await off.getByRole("link", { name: "Open your order form" }).click();
+  await expect(page).toHaveURL(/\/storefront#sf-form-order$/);
+  await expect(page.getByRole("heading", { name: "Orders", exact: true })).toBeInViewport();
+
+  // Delivery on the order form: the button turns deliveries on.
+  await must(
+    page.request.put("/v1/storefront/actions/order", {
+      headers: H,
+      data: { enabled: true, payment: "after_accept", options: { pickup: true, delivery: true, zones: [{ name: "Lekki Phase 1", fee_kobo: 150000 }] } },
+    }),
+  );
+  await page.goto("/storefront/deliveries");
   await page.getByRole("button", { name: "Turn on deliveries" }).click();
-  await expect(page.getByText("turn on delivery on your order form first")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Offer orders to your riders by themselves" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "How orders are offered" }).click();
   const dialog = page.getByRole("dialog");

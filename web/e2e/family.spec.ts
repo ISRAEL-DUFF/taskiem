@@ -2,6 +2,16 @@ import { expect, test, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
 import { H, PUBLIC, familySchool, sql } from "./familyschool";
 
+/** A day some days from today in Lagos: its value for a date input
+ *  ("2026-12-15") and as the page says it ("15 Dec 2026"). Fixed dates
+ *  expired: a plan's instalment cannot be due in the past. */
+function daysOn(n: number): { value: string; words: string } {
+  const d = new Date(Date.now() + 60 * 60 * 1000 + n * 24 * 60 * 60 * 1000);
+  const value = d.toISOString().slice(0, 10);
+  const words = `${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  return { value, words };
+}
+
 // The family page (docs/spec/schools.md 10 and 11.3, B6; docs/schools.md
 // "The family page"): a link sent from the Families page opens the
 // family's page on the public host (serve.sh runs it on 18082), with each
@@ -85,9 +95,11 @@ test("a family opens its page from a link, says it paid, asks for a plan, and ge
   // family told.
   const plan = parent.locator("section", { has: parent.getByRole("heading", { name: "Ask for a payment plan" }) });
   await plan.getByLabel("Amount 1 (₦)").fill("50,000");
-  await plan.getByLabel("By date 1").fill("2026-11-30");
+  const first = daysOn(14);
+  const second = daysOn(35);
+  await plan.getByLabel("By date 1").fill(first.value);
   await plan.getByLabel("Amount 2 (₦)").fill("68,000");
-  await plan.getByLabel("By date 2").fill("2026-12-20");
+  await plan.getByLabel("By date 2").fill(second.value);
   await plan.getByLabel("A short message (optional)").fill("Salary comes on the 25th");
   await plan.getByRole("button", { name: "Ask for this plan" }).click();
   await expect(parent.getByText("The school will look at your request")).toBeVisible();
@@ -98,7 +110,7 @@ test("a family opens its page from a link, says it paid, asks for a plan, and ge
     .toBe(1);
   await page.goto(`/schools/students/${chidi}`);
   const card = page.getByTestId("plan");
-  await expect(card).toContainText("₦50,000 by 30 Nov 2026; ₦68,000 by 20 Dec 2026 (₦118,000 in all)");
+  await expect(card).toContainText(`₦50,000 by ${first.words}; ₦68,000 by ${second.words} (₦118,000 in all)`);
   await expect(card).toContainText("Salary comes on the 25th");
   await expect(card.getByText("Waiting for a decision")).toBeVisible();
   await axeBoth(page, "/schools/students/:id (plan request)");

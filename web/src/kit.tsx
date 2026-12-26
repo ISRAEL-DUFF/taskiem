@@ -181,11 +181,14 @@ export function DiaryLine({
   fresh,
   more,
   msg,
+  time,
 }: {
   to?: string;
   children: ReactNode;
   /** "You, 10:42". */
   when: ReactNode;
+  /** "10:42": drawn small at the end of the words. */
+  time?: string;
   /** Just made: it drops in lit in lime. */
   fresh?: boolean;
   /** "and 2 more changes", with its fold. */
@@ -205,10 +208,20 @@ export function DiaryLine({
     ) : (
       children
     );
+  // As drawn (11 December 2026): the tick at the start of the first line,
+  // the words left-aligned, the time at their end; a fold's link under the
+  // box (a button cannot sit inside the line's link).
   const body = (
     <>
       <Icon name="tick" />
-      <span>{words}</span>
+      <span className="tk-diary-words">
+        {words}
+        {time && (
+          <span className="tk-diary-time" aria-hidden="true">
+            {time}
+          </span>
+        )}
+      </span>
     </>
   );
   return (
@@ -222,7 +235,7 @@ export function DiaryLine({
           {body}
         </span>
       )}
-      {/* When it was, for a screen reader; the boards draw the line alone. */}
+      {/* When it was, for a screen reader; the fold's link. */}
       <span className="tk-diary-when">
         <span className="sr-only">{when}</span>
         {more}
@@ -249,6 +262,22 @@ export function useSheetStep(open: boolean, back: () => void) {
     if (!open || !steps) return;
     return steps.add(() => latest.current());
   }, [open, steps]);
+}
+
+/** What inside a sheet holds it open (a payment being confirmed). */
+const SheetHold = createContext<((on: boolean) => () => void) | null>(null);
+
+/**
+ * While [busy] (a payment being confirmed inside it), the sheet around it
+ * does not close: its ✕, Esc, the veil and pulling it down do nothing, so
+ * what is asked is never cut off with its answer lost.
+ */
+export function useSheetHold(busy: boolean) {
+  const hold = useContext(SheetHold);
+  useEffect(() => {
+    if (!busy || !hold) return;
+    return hold(true);
+  }, [busy, hold]);
 }
 
 /**
@@ -323,9 +352,18 @@ export function Sheet({
   // when the grow ended played the rise again (a sheet that came up twice).
   const [grown] = useState(() => !!from && !reducedMotion());
   const closing = useRef(false);
+  // Held open by something asked inside it (useSheetHold).
+  const holds = useRef(0);
+  const [holdCtx] = useState(() => () => {
+    holds.current++;
+    return () => {
+      holds.current--;
+    };
+  });
+  const [canClose] = useState(() => () => holds.current === 0);
   // Leaves with its motion, then is gone (at once with motion turned down).
   const close = () => {
-    if (closing.current) return;
+    if (closing.current || holds.current > 0) return;
     closing.current = true;
     if (reducedMotion()) return onClose();
     setLeaving(true);
@@ -339,12 +377,12 @@ export function Sheet({
       el.focus({ preventScroll: true });
   }, [title]);
   // Esc steps back from a form to its list, then closes the sheet only.
-  const escape = () => (inner ? inner() : close());
+  const escape = () => (holds.current > 0 ? undefined : inner ? inner() : close());
   useFocusTrap(ref, !docked, escape);
   useEffect(() => {
     if (shut) close();
   }, [shut]);
-  const drag = useSheetDrag(ref, onClose, full, setFull);
+  const drag = useSheetDrag(ref, onClose, full, setFull, canClose);
   // On a computer the page makes room for the panel beside it.
   useEffect(() => {
     document.documentElement.classList.add("tk-sheet-open");
@@ -411,7 +449,7 @@ export function Sheet({
                 type="button"
                 className="tk-round tk-back"
                 aria-label="Back"
-                onClick={back}
+                onClick={() => holds.current === 0 && back()}
               >
                 <Icon name="back" />
               </button>
@@ -419,7 +457,7 @@ export function Sheet({
             {back && crumb && !steps.length && (
               // Where you are, as the boards draw it: "Products / Jollof
               // rice", the first word the way back.
-              <button type="button" className="tk-crumb-back" onClick={back}>
+              <button type="button" className="tk-crumb-back" onClick={() => holds.current === 0 && back()}>
                 {crumb}
                 <span className="sr-only">: back to the list</span>
               </button>
@@ -445,11 +483,156 @@ export function Sheet({
             </button>
           </div>
           <SheetSteps.Provider value={stepsCtx}>
-            {children}
-            {footer && <div className="tk-sheet-foot">{footer}</div>}
+            <SheetHold.Provider value={holdCtx}>
+              {children}
+              {footer && <div className="tk-sheet-foot">{footer}</div>}
+            </SheetHold.Provider>
           </SheetSteps.Provider>
         </div>
       </section>
     </>
+  );
+}
+
+/** One choice of a filters sheet: its key, its name, and how many are in
+ * it when the server says (Explore's categories). */
+export interface FilterChoice {
+  key: string;
+  name: string;
+  n?: number;
+}
+
+/** "1 business", "12 businesses". */
+export const businessesWords = (n: number) => (n === 1 ? "1 business" : `${n} businesses`);
+
+/** Filters (docs/spec/mobile-app-look.md, "Filters"): the Filters button,
+ * with how many are on, under the search; the filters chosen as chips,
+ * each with ✕ that takes it off; and Clear when onClear is given
+ * (everything back: the words and the area too where the page has them).
+ * The app's TkFilterBar (mobile/lib/kit/filters.dart). */
+export function FilterBar({
+  chosen,
+  onOpen,
+  onRemove,
+  onClear,
+  testid = "filters",
+}: {
+  chosen: { key: string; name: string }[];
+  onOpen?: () => void;
+  onRemove: (key: string) => void;
+  onClear?: () => void;
+  testid?: string;
+}) {
+  const n = chosen.length;
+  return (
+    <div className="tk-filters" data-testid={testid}>
+      <div className="tk-filters-row">
+        <button
+          type="button"
+          className="tk-filters-open"
+          disabled={!onOpen}
+          aria-haspopup="dialog"
+          onClick={onOpen}
+          data-testid={`${testid}-open`}
+        >
+          <Icon name="filter" />
+          Filters
+          {n > 0 && " "}
+          {n > 0 && <span className="tk-filters-n">{n}</span>}
+          {/* Read as "Filters all categories" or "Filters 2 on". */}
+          <span className="sr-only">{n === 0 ? "all categories" : "on"}</span>
+        </button>
+        {onClear && (
+          <button type="button" className="tk-filters-clear" aria-label="Clear the search and filters" onClick={onClear} data-testid={`${testid}-clear`}>
+            Clear
+          </button>
+        )}
+      </div>
+      {n > 0 && (
+        <ul className="tk-filters-on" aria-label="Filters on">
+          {chosen.map((c) => (
+            <li key={c.key}>
+              <button type="button" className="tk-filter-chip" aria-label={`Remove ${c.name}`} onClick={() => onRemove(c.key)}>
+                {c.name}
+                <Icon name="close" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The filters sheet: every choice as a row with a tick, several at once
+ * (none is every one), Clear all, and the main button. onDone has the keys
+ * ticked, in the list's order, once the sheet has gone. The app's
+ * pickFilters. */
+export function FilterSheet({
+  choices,
+  chosen,
+  onDone,
+  onClose,
+  title = "Filters",
+  section = "Categories",
+  action = "Show businesses",
+  testid = "filters-sheet",
+}: {
+  choices: FilterChoice[];
+  chosen: string[];
+  onDone: (keys: string[]) => void;
+  onClose: () => void;
+  title?: string;
+  section?: string;
+  action?: string;
+  testid?: string;
+}) {
+  const [picked, setPicked] = useState<string[]>(chosen);
+  const [done, setDone] = useState<string[] | null>(null);
+  const n = picked.length;
+  const flip = (key: string) => setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]));
+  return (
+    <Sheet
+      title={title}
+      sub={n === 0 ? "All categories" : `${n} chosen`}
+      onClose={() => (done ? onDone(done) : onClose())}
+      shut={done !== null}
+      testid={testid}
+      footer={
+        <div className="tk-filters-foot">
+          <button type="button" className="tk-filters-clearall" disabled={n === 0} onClick={() => setPicked([])} data-testid={`${testid}-clear`}>
+            Clear all
+          </button>
+          <button
+            type="button"
+            className="tk-cta"
+            onClick={() => setDone(choices.filter((c) => picked.includes(c.key)).map((c) => c.key))}
+            data-testid={`${testid}-done`}
+          >
+            {action}
+          </button>
+        </div>
+      }
+    >
+      <h3 className="tk-filters-section">{section}</h3>
+      <ul className="tk-filter-rows" aria-label={section}>
+        {choices.map((c) => {
+          const on = picked.includes(c.key);
+          return (
+            <li key={c.key}>
+              <button type="button" className="tk-filter-row" aria-pressed={on} onClick={() => flip(c.key)} data-testid={`${testid}-${c.key}`}>
+                <span className="tk-filter-row-words">
+                  <span className="tk-filter-row-name">{c.name}</span>
+                  {c.n !== undefined && <span className="tk-filter-row-n">{businessesWords(c.n)}</span>}
+                </span>
+                <span className="tk-filter-tick" aria-hidden="true">
+                  {on && <Icon name="check" />}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Sheet>
   );
 }

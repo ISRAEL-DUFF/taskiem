@@ -14,12 +14,16 @@ like a masthead. */}}
 <header class="fx-top">
   {{with .Home}}<a class="fx-link" href="{{.}}">Shop</a>{{else}}<span></span>{{end}}
   <a class="fx-name" href="{{with .Home}}{{.}}{{else}}#{{end}}">{{.Business}}</a>
-  <span class="sf-top-r">{{with .BagHref}}<a class="sf-pill" href="{{.}}?step=bag" data-bag-link data-bag-show hidden>{{template "i-bag"}}<span class="sr">{{$.Brand.Words.Your}}, </span><b data-bag-n></b><span class="sr"> items</span></a>{{end}}</span>
+  <span class="sf-top-r">{{with .BagHref}}<a class="sf-pill" href="{{.}}?step=bag" data-cart-open data-bag-link data-bag-show hidden>{{template "i-bag"}}<span class="sr">{{$.Brand.Words.Your}}, </span><b data-bag-n></b><span class="sr"> items</span></a>{{end}}</span>
 </header>
 <main class="page fx-narrow">
 {{end}}
 
 {{define "kicker"}}<p class="kicker">{{.}}</p>{{end}}
+
+{{/* Where Bold closes its coloured header and opens the page: nothing
+here, so a page shared by every look (oneproduct.html) can call it. */}}
+{{define "fmain"}}{{end}}
 
 {{define "ffoot"}}</main>
 <footer class="foot sf-foot">

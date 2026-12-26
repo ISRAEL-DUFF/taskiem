@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"strings"
 	"testing"
@@ -130,20 +131,59 @@ func TestTaskiemConversation(t *testing.T) {
 	}
 	owner.must(400, "POST", "/v1/taskiem-chat", map[string]any{"text": " "})
 
-	// A voice note recorded on the web: transcribed and read as typed.
-	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Text: "status"}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 30 * time.Second}, Retention: time.Hour}
-	owner.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
+	// A voice note recorded on the web: transcribed and read as typed. Voice
+	// notes follow Settings › Voice (on by default; no switch of their own).
+	tr := &voice.Fake{Text: "status"}
+	w.srv.Voice = &api.VoiceSettings{Provider: tr, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 30 * time.Second}, Retention: time.Hour}
+	// Voice off: asked to type, nothing heard.
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": false, "keep_days": 90})
+	if code, said := owner.taskiemFile(t, "voice-note.ogg", voice.TestOgg(3, 50), ""); code != 200 || !strings.Contains(jsonText(said), "Voice notes are not available here yet") || len(tr.Calls()) != 0 {
+		t.Fatalf("voice off: %d %v", code, said)
+	}
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 90})
 	code, said := owner.taskiemFile(t, "voice-note.ogg", voice.TestOgg(3, 50), "")
 	if code != 200 {
 		t.Fatalf("a voice note: %d %v", code, said)
 	}
 	vm := said["messages"].([]any)
-	if vm[0].(map[string]any)["kind"] != "voice" || !strings.Contains(vm[len(vm)-1].(map[string]any)["text"].(string), `I heard: "status"`) {
+	// What was heard is the reply's quote, not in its words (chat_voice_note.go).
+	if heard, _ := vm[len(vm)-1].(map[string]any)["heard"].(map[string]any); vm[0].(map[string]any)["kind"] != "voice" || heard["words"] != "status" ||
+		strings.Contains(vm[len(vm)-1].(map[string]any)["text"].(string), "I heard") {
 		t.Fatalf("heard on the web: %v", vm)
 	}
 	var webVoice int
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM voice_transcripts WHERE channel = 'web' AND status = 'transcribed'`).Scan(&webVoice); err != nil || webVoice != 1 {
 		t.Errorf("transcribed on the web: %d %v", webVoice, err)
+	}
+	// Sealed: the transcript is not in the table in the clear.
+	if n := countRows(t, w.world, `SELECT count(*) FROM voice_transcripts WHERE channel = 'web' AND transcript ? '$pii' AND transcript::text NOT LIKE '%status%'`); n != 1 {
+		t.Errorf("sealed rows: %d", n)
+	}
+	// Too long: refused before it leaves; the provider failing: asked to
+	// type (as WhatsApp's voice notes were read, languages_test.go).
+	if code, said := owner.taskiemFile(t, "long.ogg", voice.TestOgg(31, 0), ""); code != 200 || !strings.Contains(jsonText(said), "longer than 30 seconds") {
+		t.Fatalf("too long: %d %v", code, said)
+	}
+	tr.Respond = func(voice.Audio) (voice.Transcript, error) { return voice.Transcript{}, errors.New("provider down") }
+	if code, said := owner.taskiemFile(t, "voice-note.ogg", voice.TestOgg(3, 50), ""); code != 200 || !strings.Contains(jsonText(said), "I could not understand that voice note") {
+		t.Fatalf("provider down: %d %v", code, said)
+	}
+	tr.Respond = nil
+	// Testers read them back (pii.reveal, audited); not a viewer.
+	if list := owner.must(200, "GET", "/v1/languages/transcripts", nil)["transcripts"].([]any); !strings.Contains(toJSON(list), `"transcript":"status"`) || !strings.Contains(toJSON(list), `"reason":"too_long"`) {
+		t.Fatalf("transcripts: %s", toJSON(list))
+	}
+	if n := countRows(t, w.world, `SELECT count(*) FROM audit_log WHERE action = 'voice.transcripts.read'`); n != 1 {
+		t.Fatalf("read audited %d", n)
+	}
+	w.member(t, owner, "viewer@voice-web.test", "viewer").must(403, "GET", "/v1/languages/transcripts", nil)
+	// Past retention, the notifier deletes them.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_transcripts SET expires_at = now() - interval '1 second'`); err != nil {
+		t.Fatal(err)
+	}
+	w.tick(t)
+	if n := countRows(t, w.world, `SELECT count(*) FROM voice_transcripts`); n != 0 {
+		t.Fatalf("%d left after retention", n)
 	}
 	// A photo with no caption: asked what it is, as on WhatsApp.
 	code, said = owner.taskiemFile(t, "cake.jpg", photo(t), "")

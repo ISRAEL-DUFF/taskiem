@@ -11,8 +11,11 @@
 
 import 'dart:async';
 
+import 'package:flutter/material.dart' show RefreshIndicator;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter/widgets.dart';
 
+import '../voice/voice_settings.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/applinks.dart';
@@ -22,6 +25,7 @@ import '../chat/approve.dart' show TkTextBox;
 import '../app/notify.dart' show PhoneNotifications, PushNote, youChatOf;
 import '../app/presence.dart';
 import '../chat/people_cards.dart' show PayoutAccountPage;
+import '../chat/payroll_team.dart' show openMyPay;
 import '../chat/saved_accounts.dart' show SavedAccountsPage;
 import '../chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
 import '../chat/people_contacts.dart' show ContactMatch, ContactsMatchScreen, DevicePhoneContacts, PeopleContactsScreen, PhoneContacts, contactsDay, recheckContacts;
@@ -40,7 +44,10 @@ import '../chat/group_chat.dart' show GroupChatData, GroupChatScreen;
 import '../chat/group_new.dart' show GroupJoinScreen;
 import '../chat/my_chat.dart';
 import '../chat/your_orders.dart' show YourOrdersTab;
-import '../kit/icon.dart';
+import '../chat/you_taskiem.dart' show YouTaskiemScreen;
+import '../chat/chats.dart' show ChatRow, ChatRowsCard, ChatsHead, ChatsSearch, chatChipsPadding;
+import '../chat/words.dart' show matchWords;
+import '../chat/you_wallet.dart' show YouPayLimitPage, YouWalletPage;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
 import '../kit/load_more.dart';
@@ -56,12 +63,17 @@ import '../theme/theme.dart';
 import 'chat_link.dart';
 import 'home_tabs.dart';
 import 'second_proof.dart';
+import 'sign_in_way.dart';
 import 'start_something.dart';
 import 'you_links.dart';
+import 'you_fingerprint.dart' show FingerprintScreen;
+import 'you_pin.dart' show PinScreen;
 import 'you_account.dart';
 import '../chat/composer.dart' show Pickers;
 import '../app/route.dart' show youRouteOf;
 import 'switcher.dart';
+import 'test_code.dart';
+import '../voice/voice_sign_out.dart' show signOutAsking;
 
 /// The words for an error, as the sign-in screens say them.
 String _say(Object e) => switch (e) {
@@ -126,6 +138,18 @@ class _YouHomeState extends State<YouHome> with Polling {
   /// Told each time Orders is shown again: it reads itself again.
   final _ordersShown = ValueNotifier<int>(0);
 
+  /// Told each time the Wallet tab is shown again, or a push opens it while
+  /// it is shown: its balance and movements are read again.
+  final _walletShown = ValueNotifier<int>(0);
+
+  /// A tab opened by a push or a link; the Wallet read again when it was
+  /// already the one shown (shown again, [HomeTabs.onShow] tells it).
+  void _showTab(int i) {
+    final tabs = _tabs.currentState;
+    if (i == youTabWallet && tabs?.open == i) _walletShown.value++;
+    tabs?.show(i);
+  }
+
   /// The tabs, for a link that opens one.
   final _tabs = GlobalKey<HomeTabsState>();
 
@@ -186,7 +210,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     final you = link == null ? null : youRouteOf(link);
     if (you == null) return;
     Navigator.of(context).popUntil((r) => r.isFirst);
-    unawaited(openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: (i) => _tabs.currentState?.show(i), now: widget.now));
+    unawaited(openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: _showTab, now: widget.now));
   }
 
   /// Enough of a chat to open it by its id (the rest is read as it opens).
@@ -234,7 +258,9 @@ class _YouHomeState extends State<YouHome> with Polling {
     widget.links?.removeListener(_linked);
     standingSeen.removeListener(_standingSeen);
     _chats.dispose();
+    _q.dispose();
     _ordersShown.dispose();
+    _walletShown.dispose();
     super.dispose();
   }
 
@@ -357,7 +383,7 @@ class _YouHomeState extends State<YouHome> with Polling {
   /// A chat opened by its id (from Orders and Discover too), with a tool
   /// over it when asked; the list read again when it is closed.
   Future<void> _openId(String id, {String? notice, String draft = '', String? tool}) async {
-    await tkPush<void>(context, MyChatScreen(data: MyChatData(widget.auth, id, notice: notice, now: widget.now), draft: draft, notify: widget.notify, tool: tool));
+    await tkPush<void>(context, MyChatScreen(data: MyChatData(widget.auth, id, notice: notice, prefs: widget.prefs, now: widget.now), draft: draft, notify: widget.notify, tool: tool));
     await _chats.load();
   }
 
@@ -407,7 +433,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     final you = youRouteOf(page);
     if (you != null) {
       Navigator.of(context).popUntil((r) => r.isFirst);
-      await openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: (i) => _tabs.currentState?.show(i), now: widget.now);
+      await openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: _showTab, now: widget.now);
       return;
     }
     final token = Uri.parse(page).queryParameters['token'];
@@ -480,7 +506,8 @@ class _YouHomeState extends State<YouHome> with Polling {
     if (mounted) setState(() => _busy = false);
   }
 
-  /// You's tabs (§7): Chats, Orders and Discover; Settings is in the head.
+  /// You's tabs (§7; personal-money.md §7): Chats, Wallet, Orders and
+  /// Discover; Settings is in the head.
   @override
   Widget build(BuildContext context) => HomeTabs(
     key: _tabs,
@@ -488,10 +515,14 @@ class _YouHomeState extends State<YouHome> with Polling {
     counted: _chats,
     offline: widget.auth.transport.offline,
     onShow: (i) {
-      if (i == 1) _ordersShown.value++;
+      if (i == youTabOrders) _ordersShown.value++;
+      if (i == youTabWallet) _walletShown.value++;
     },
     tabs: [
       (label: 'Chats', icon: 'b-chat', build: _chatsTab),
+      // The person's own wallet (personal-money.md §7), as a business's
+      // Wallet tab.
+      (label: 'Wallet', icon: 'b-bank', build: (_) => YouWalletPage(auth: widget.auth, now: widget.now, shown: _walletShown)),
       (label: 'Orders', icon: 'b-box', build: (_) => YourOrdersTab(auth: widget.auth, onOpenChat: _openId, now: widget.now, shown: _ordersShown)),
       (label: 'Discover', icon: 'b-search', build: (_) => DiscoverTab(auth: widget.auth, onOpenChat: _openId)),
     ],
@@ -520,204 +551,267 @@ class _YouHomeState extends State<YouHome> with Polling {
     }
   }
 
+  /// The search over Chats (as the business's): typing narrows the list.
+  final _q = TextEditingController();
+  String get _query => _q.text.trim();
+
+  /// The full search: people, groups and starred messages ([words] already
+  /// typed are searched as it opens).
+  Future<void> _searchAll([String words = '']) =>
+      tkPush<void>(context, PeopleSearchScreen(auth: widget.auth, openAt: _openPersonAt, openGroupAt: _openGroupAt, now: widget.now, query: words));
+
+  /// You's Chats, built as the business's Chats (`ChatsScreen`): the head
+  /// and the search stay under the phone's bar; the chips and the chats
+  /// scroll beneath them. Pulled down, read again.
   Widget _chatsTab(BuildContext context) {
     final auth = widget.auth;
     final t = TkTheme.tokens(context);
-    final businesses = auth.me?.businesses ?? const <BusinessEntry>[];
-    return ListenableBuilder(
-      listenable: auth,
-      builder: (context, _) => TkScreen(
-        title: 'Chats',
-        back: false,
-        // As main's Chats: "Chats" large with whose they are under it, ⋯
-        // for the rest, + (New chat) as the main round button.
-        head: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(header: true, child: Text('Chats', style: tkDisplay(size: 30, lineHeight: 1.15, letterSpacing: -1.1, color: t.text))),
-            Text(
-              (auth.me?.user?.name?.trim().isNotEmpty ?? false) ? auth.me!.user!.name!.trim() : 'You',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tkText(size: 13, lineHeight: 1.35, color: t.muted),
-            ),
-          ],
-        ),
-        onRefresh: () async {
-          await auth.refreshMe();
-          await _load();
-        },
-        actions: [
-          TkHeadButton(icon: 'b-more', label: 'More', onTap: () => _more(businesses)),
-          const SizedBox(width: 8),
-          TkHeadButton(icon: 'b-plus', label: 'New chat', primary: true, onTap: _newChat),
-        ],
-        children: [
-          if (_invitations.isNotEmpty)
-            TkSection(
-              title: 'Invitations',
-              count: _invitations.length,
-              children: [
-                TkPanel(
-                  inset: 16,
-                  children: [for (final inv in _invitations) _InvitationRow(inv: inv, busy: _busy, onJoin: () => _join(inv), onDecline: () => _decline(inv))],
-                ),
-              ],
-            ),
-          // Search across chats with people, and the starred messages: the
-          // app's search box (main's Chats), opening the search.
-          Semantics(
-            button: true,
-            label: 'Search chats with people',
-            excludeSemantics: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => tkPush<void>(context, PeopleSearchScreen(auth: auth, openAt: _openPersonAt, openGroupAt: _openGroupAt, now: widget.now)),
-              child: Container(
-                height: 42,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(14)),
-                child: Row(
-                  children: [
-                    TkIcon('search', size: 16, color: t.muted),
-                    const SizedBox(width: 7),
-                    Expanded(child: Text('Search chats and messages', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15, weight: 500, color: cssMix(t.muted, const Color(0x00000000), 0.72)))),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (_error != null) TkErrorBox(_error!),
-          if ((_standing?.unseen ?? 0) > 0) StandingNotice(standing: _standing!, onOpen: _openStanding),
-          if (auth.me?.secondProof?.required == true)
-            Semantics(
-              liveRegion: true,
-              child: TkCallout(
-                leading: TkSquare('b-lock', color: TkLook.of(context).orange),
-                title: 'Your businesses are locked',
-                sub: 'You signed in on a new device, so your businesses are locked until you prove it\'s you.',
-                subLines: 3,
-                color: TkLook.of(context).orange,
-                button: 'Prove it\'s you',
-                onPressed: _prove,
-              ),
-            ),
-          ListenableBuilder(
-            listenable: Listenable.merge([_chats, ?_live]),
+    final dark = TkTheme.of(context).mode == TkMode.dark;
+    final pad = MediaQuery.paddingOf(context);
+    final businesses = businessesOnly(auth.me?.businesses);
+    const side = EdgeInsets.symmetric(horizontal: 16);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: TkAppLook(
+        child: ColoredBox(
+          color: TkLook.of(context).ground,
+          child: ListenableBuilder(
+            listenable: Listenable.merge([auth, _chats, _q, ?_live]),
             builder: (context, _) {
+              final query = _query;
+              final typed = query.isNotEmpty;
               final chats = _chats.chats;
               final archived = _chats.archived;
               final requests = _chats.requests + _chats.invites;
-              final shown = switch (_show) {
+              final all = _show == _Show.all;
+              final picked = switch (_show) {
                 _Show.all => chats ?? const <ChatListItem>[],
                 _Show.unread => (chats ?? const <ChatListItem>[]).where((c) => c.unread > 0).toList(),
+                _Show.businesses => (chats ?? const <ChatListItem>[]).where((c) => c.kind == 'business').toList(),
                 _Show.archived => archived,
               };
-              final all = _show == _Show.all;
+              // As the business's list: each word typed begins a word of a
+              // chat's name or its last line.
+              final shown = typed ? matchWords(picked, query, (c) => '${c.name} ${myChatPreview(c)}') : picked;
+              final taskiem = (all || _show == _Show.unread) && (!typed || 'taskiem'.startsWith(query.toLowerCase()));
+              final rows = MyChatRows(chats: shown, now: widget.now(), onOpen: _openItem, transport: auth.transport, live: _live).rows(context);
+              final top = [
+                if (!typed && all && requests > 0)
+                  TkListRow(
+                    title: _chats.requests == 0 ? 'Invites to groups' : 'Message requests',
+                    sub: _chats.invites == 0
+                        ? 'From people you haven’t chatted with'
+                        : (_chats.requests == 0 ? 'Groups you were invited to' : 'From people you haven’t chatted with, and groups'),
+                    icon: 'b-people',
+                    amount: '$requests',
+                    semanticsLabel: '${_chats.requests == 0 ? 'Invites to groups' : 'Message requests'}, $requests',
+                    onTap: () async {
+                      await tkPush<void>(context, PeopleRequestsScreen(auth: auth, openChat: _openPerson, openGroup: _openGroup, now: widget.now));
+                      await _chats.load();
+                    },
+                  ),
+                if (!typed && all && _fromContacts.isNotEmpty)
+                  TkListRow(
+                    title: _fromContacts.length == 1 ? '1 of your contacts is on Taskiem' : '${_fromContacts.length} of your contacts are on Taskiem',
+                    sub: 'Found from your phone’s contacts today',
+                    icon: 'b-people',
+                    onTap: () async {
+                      await tkPush<void>(context, ContactsMatchScreen(auth: auth, contacts: widget.contacts, onChat: _chatWith, found: _fromContacts));
+                      if (mounted) setState(() => _fromContacts = const []);
+                    },
+                  ),
+              ];
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // All, Unread, Archived: as main's Chats.
-                  if (chats != null && (chats.isNotEmpty || archived.isNotEmpty))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: TkChips<_Show>(
-                        label: 'Show',
-                        padding: EdgeInsets.zero,
-                        chips: [
-                          (_Show.all, 'All'),
-                          (_Show.unread, _chats.unread > 0 ? 'Unread · ${_chats.unread}' : 'Unread'),
-                          (_Show.archived, archived.isNotEmpty ? 'Archived · ${archived.length}${_chats.moreArchived ? '+' : ''}' : 'Archived'),
+                  SizedBox(height: pad.top),
+                  // As main's Chats: "Chats" large with whose they are under
+                  // it; the full search, ⋯ for the rest, + (New chat) as the
+                  // main round button.
+                  ChatsHead(
+                    name: (auth.me?.user?.name?.trim().isNotEmpty ?? false) ? auth.me!.user!.name!.trim() : 'You',
+                    onSearch: _searchAll,
+                    searchLabel: 'Search chats with people',
+                    onMenu: (_) => _more(businesses),
+                    menuLabel: 'More',
+                    onPrimary: _newChat,
+                    primaryLabel: 'New chat',
+                  ),
+                  ChatsSearch(controller: _q, label: 'Search chats'),
+                  Expanded(
+                    child: RefreshIndicator(
+                      color: t.brand,
+                      onRefresh: () async {
+                        await auth.refreshMe();
+                        await _load();
+                      },
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.only(bottom: 24 + pad.bottom),
+                        children: [
+                          // All, Unread, Businesses, Archived: as main's Chats.
+                          if (chats != null && (chats.isNotEmpty || archived.isNotEmpty))
+                            TkChips<_Show>(
+                              label: 'Show',
+                              padding: chatChipsPadding,
+                              chips: [
+                                (_Show.all, 'All'),
+                                (_Show.unread, _chats.unread > 0 ? 'Unread ${_chats.unread}' : 'Unread'),
+                                (_Show.businesses, 'Businesses'),
+                                (_Show.archived, archived.isNotEmpty ? 'Archived ${archived.length}${_chats.moreArchived ? '+' : ''}' : 'Archived'),
+                              ],
+                              on: _show,
+                              onPick: (v) => setState(() => _show = v),
+                            ),
+                          if (!typed && _invitations.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+                              child: TkSection(
+                                title: 'Invitations',
+                                count: _invitations.length,
+                                children: [
+                                  TkPanel(
+                                    inset: 16,
+                                    children: [for (final inv in _invitations) _InvitationRow(inv: inv, busy: _busy, onJoin: () => _join(inv), onDecline: () => _decline(inv))],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          for (final notice in [
+                            if (_error != null) TkErrorBox(_error!),
+                            if ((_standing?.unseen ?? 0) > 0) StandingNotice(standing: _standing!, onOpen: _openStanding),
+                            // In a business with no way to sign in on a new
+                            // phone: added in the business (You cannot add
+                            // one), so its button switches.
+                            if (needsSignInWay(auth)) SignInWayCallout(auth: auth, onAdd: () => unawaited(showSwitcher(context, auth))),
+                            if (auth.me?.secondProof?.required == true)
+                              Semantics(
+                                liveRegion: true,
+                                child: TkCallout(
+                                  leading: TkSquare('b-lock', color: TkLook.of(context).orange),
+                                  title: 'Your businesses are locked',
+                                  sub: 'You signed in on a new device, so your businesses are locked until you prove it\'s you.',
+                                  subLines: 3,
+                                  color: TkLook.of(context).orange,
+                                  button: 'Prove it\'s you',
+                                  onPressed: _prove,
+                                ),
+                              ),
+                            if (_chats.error != null && chats == null) TkErrorBox(_chats.error!),
+                          ])
+                            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 18), child: notice),
+                          // The Taskiem chat on You (personal-money.md §7),
+                          // pinned at the top as the business's list draws
+                          // its own: the person's own money, saved things and
+                          // reminders.
+                          if (taskiem)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 0, 16, 10),
+                              child: ChatRowsCard(
+                                children: [
+                                  ChatRow(
+                                    key: const ValueKey('row taskiem'),
+                                    accent: true,
+                                    pinned: true,
+                                    title: 'Taskiem',
+                                    preview: Text('Send money, airtime, your saved things', maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: tkText(size: 15, color: t.muted)),
+                                    onTap: () => tkPush<void>(context, YouTaskiemScreen(auth: auth, prefs: widget.prefs, now: widget.now)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (!typed && chats != null && chats.isEmpty && archived.isEmpty && requests == 0 && _fromContacts.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(16, 0, 16, 18),
+                              child: TkPanel(
+                                children: [TkEmpty(icon: 'chat', calm: true, title: 'No chats yet', line: 'Chats with businesses and people will show here. Start one with New chat.')],
+                              ),
+                            ),
+                          if (top.isNotEmpty || rows.isNotEmpty)
+                            Padding(padding: const EdgeInsets.fromLTRB(12, 0, 16, 10), child: ChatRowsCard(children: [...top, ...rows])),
+                          // Nothing in the list has those words: the full
+                          // search looks through people, groups and messages.
+                          if (typed && chats != null && shown.isEmpty) ...[
+                            Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: Text('No chat matches “$query”.', style: tkHint(t))),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 0, 16, 10),
+                              child: ChatRowsCard(
+                                children: [TkListRow(title: 'Search for “$query”', sub: 'People, groups and messages', icon: 'b-search', onTap: () => _searchAll(query))],
+                              ),
+                            ),
+                          ],
+                          if (!typed && chats != null && !all && shown.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+                              child: TkPanel(
+                                children: [
+                                  switch (_show) {
+                                    _Show.unread => const TkEmpty(icon: 'chat', title: 'Nothing unread', line: 'Chats with new messages show here.'),
+                                    _Show.businesses => const TkEmpty(icon: 'chat', title: 'No chats with businesses', line: 'Chats with businesses show here.'),
+                                    _ => const TkEmpty(icon: 'chat', title: 'No archived chats', line: 'Chats you archive show here.'),
+                                  },
+                                ],
+                              ),
+                            ),
+                          // The next page as the list is scrolled to its end.
+                          if (chats != null && _show != _Show.unread && (_show == _Show.archived ? _chats.moreArchived : _chats.more))
+                            Padding(
+                              padding: side,
+                              child: TkLoadMore(label: 'Show more chats', onMore: () => _chats.loadMore(archivedOnes: _show == _Show.archived)),
+                            ),
+                          if (!typed) ...[
+                            const SizedBox(height: 8),
+                            // Start something, as a row of the app's (with
+                            // Your businesses).
+                            Padding(
+                              padding: side,
+                              child: TkSection(
+                                inset: 56,
+                                children: [
+                                  TkListRow(
+                                    title: 'Start something',
+                                    sub: 'A business, or workflows',
+                                    icon: 'b-plus',
+                                    square: TkLook.of(context).lime,
+                                    onTap: () => tkPush<void>(context, StartSomethingScreen(auth: auth)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            // The web's Your businesses: the switcher's rows,
+                            // on You.
+                            if (businesses.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                                child: TkSection(
+                                  title: 'Your businesses',
+                                  children: [
+                                    TkPanel(
+                                      children: [
+                                        for (final b in businesses)
+                                          TkListRow(
+                                            title: b.name,
+                                            sub: businessLine(b),
+                                            icon: b.kind == 'workflows' ? 'workflows' : (b.locked ? 'lock' : null),
+                                            letters: b.name,
+                                            semanticsLabel: '${b.name}, ${b.kind == 'workflows' ? 'workflows' : 'business'}${b.locked ? ', ${lockWords(b.lock)}' : ''}',
+                                            onTap: () => showSwitcher(context, auth, open: b),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ],
-                        on: _show,
-                        onPick: (v) => setState(() => _show = v),
                       ),
                     ),
-                  if (_chats.error != null && chats == null) TkErrorBox(_chats.error!),
-                  if (chats != null && chats.isEmpty && archived.isEmpty && requests == 0 && _fromContacts.isEmpty)
-                    const TkPanel(
-                      children: [
-                        TkEmpty(
-                          icon: 'chat',
-                          title: 'No chats yet',
-                          line: 'Chats with businesses and people will show here. Start one with New chat.',
-                        ),
-                      ],
-                    ),
-                  if (chats != null && (all ? (chats.isNotEmpty || requests > 0 || _fromContacts.isNotEmpty) : shown.isNotEmpty))
-                    TkPanel(
-                      inset: 76,
-                      children: [
-                        if (all && requests > 0)
-                          TkListRow(
-                            title: _chats.requests == 0 ? 'Invites to groups' : 'Message requests',
-                            sub: _chats.invites == 0
-                                ? 'From people you haven’t chatted with'
-                                : (_chats.requests == 0 ? 'Groups you were invited to' : 'From people you haven’t chatted with, and groups'),
-                            icon: 'b-people',
-                            amount: '$requests',
-                            semanticsLabel: '${_chats.requests == 0 ? 'Invites to groups' : 'Message requests'}, $requests',
-                            onTap: () async {
-                              await tkPush<void>(context, PeopleRequestsScreen(auth: auth, openChat: _openPerson, openGroup: _openGroup, now: widget.now));
-                              await _chats.load();
-                            },
-                          ),
-                        if (all && _fromContacts.isNotEmpty)
-                          TkListRow(
-                            title: _fromContacts.length == 1 ? '1 of your contacts is on Taskiem' : '${_fromContacts.length} of your contacts are on Taskiem',
-                            sub: 'Found from your phone’s contacts today',
-                            icon: 'b-people',
-                            onTap: () async {
-                              await tkPush<void>(context, ContactsMatchScreen(auth: auth, contacts: widget.contacts, onChat: _chatWith, found: _fromContacts));
-                              if (mounted) setState(() => _fromContacts = const []);
-                            },
-                          ),
-                        MyChatRows(chats: shown, now: widget.now(), onOpen: _openItem, transport: auth.transport, live: _live),
-                      ],
-                    ),
-                  if (chats != null && _show != _Show.all && shown.isEmpty)
-                    TkPanel(children: [TkEmpty(icon: 'chat', title: _show == _Show.unread ? 'Nothing unread' : 'No archived chats', line: _show == _Show.unread ? 'Chats with new messages show here.' : 'Chats you archive show here.')]),
-                  // The next page as the list is scrolled to its end.
-                  if (chats != null && _show != _Show.unread && (_show == _Show.archived ? _chats.moreArchived : _chats.more))
-                    TkLoadMore(label: 'Show more chats', onMore: () => _chats.loadMore(archivedOnes: _show == _Show.archived)),
+                  ),
                 ],
               );
             },
           ),
-          // Start something, as a row of the app's (with Your businesses).
-          TkSection(
-            inset: 56,
-            children: [
-              TkListRow(
-                title: 'Start something',
-                sub: 'A business, or workflows to automate your work',
-                icon: 'b-plus',
-                square: TkLook.of(context).lime,
-                onTap: () => tkPush<void>(context, StartSomethingScreen(auth: auth)),
-              ),
-            ],
-          ),
-          // The web's Your businesses: the switcher's rows, on You.
-          if (businesses.isNotEmpty)
-            TkSection(
-              title: 'Your businesses',
-              children: [
-                TkPanel(
-                  children: [
-                    for (final b in businesses)
-                      TkListRow(
-                        title: b.name,
-                        sub: businessLine(b),
-                        icon: b.kind == 'workflows' ? 'workflows' : (b.locked ? 'lock' : null),
-                        letters: b.name,
-                        semanticsLabel: '${b.name}, ${b.kind == 'workflows' ? 'workflows' : 'business'}${b.locked ? ', ${lockWords(b.lock)}' : ''}',
-                        onTap: () => showSwitcher(context, auth, open: b),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -775,7 +869,7 @@ class YouSettingsScreen extends StatelessWidget {
   final DateTime Function() now;
 
   Future<void> _openChat(BuildContext context, String id, {String? notice, String draft = '', String? tool}) =>
-      tkPush<void>(context, MyChatScreen(data: MyChatData(auth, id, notice: notice, now: now), draft: draft, notify: notify, tool: tool));
+      tkPush<void>(context, MyChatScreen(data: MyChatData(auth, id, notice: notice, prefs: prefs, now: now), draft: draft, notify: notify, tool: tool));
 
   @override
   Widget build(BuildContext context) {
@@ -791,27 +885,53 @@ class YouSettingsScreen extends StatelessWidget {
           children: [
             // As main's Settings: you at the top (your photo, only yours),
             // then your account's rows.
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(22)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 0, 4),
               child: MyPhotoCard(
                 auth: auth,
                 pickers: pickers,
                 name: (user?.name ?? '').trim().isEmpty ? 'You' : user!.name!.trim(),
-                lines: [?email],
+                lines: [if (phone != null) showPhone(phone), ?email],
+                onQr: () => tkPush<void>(context, MyPersonLinkScreen(auth: auth)),
               ),
             ),
+            if (needsSignInWay(auth)) SignInWayCallout(auth: auth, onAdd: () => unawaited(showSwitcher(context, auth))),
             TkSection(
               title: 'Your account',
               inset: 56,
               children: [
                 TkListRow(
                   title: phone == null ? 'Add a phone' : 'Change number',
-                  sub: phone == null ? 'To sign in with a code' : showPhone(phone),
+                  sub: phone == null ? 'To sign in with a code' : '',
                   icon: 'b-phone',
                   square: look.teal,
                   onTap: () => tkPush<void>(context, ChangeNumberScreen(auth: auth)),
                 ),
+                TkListRow(
+                  title: 'PIN',
+                  sub: 'Sends money and approves on WhatsApp',
+                  icon: 'b-lock',
+                  square: look.violet,
+                  onTap: () => tkPush<void>(context, PinScreen(auth: auth, now: now)),
+                ),
+                // Paying with this phone's fingerprint (you_fingerprint.dart).
+                TkListRow(
+                  title: 'Fingerprint',
+                  sub: 'Sends and withdraws from this phone',
+                  icon: 'fingerprint',
+                  square: look.lime,
+                  onTap: () => tkPush<void>(context, FingerprintScreen(auth: auth, now: now)),
+                ),
+                // My pay (P4b-2): a staff member's own salary account in
+                // Payrolla; those who see payroll find it on Payroll.
+                if (auth.me != null && auth.me!.personal != true && !auth.can('payroll.read'))
+                  TkListRow(
+                    title: 'My pay',
+                    sub: 'Your salary account in Payrolla',
+                    icon: 'b-cash',
+                    square: look.lime,
+                    onTap: () => unawaited(openMyPay(context, auth, backLabel: 'Back to You')),
+                  ),
               ],
             ),
             // Saved addresses (§13): kept on your side, offered when ordering.
@@ -821,7 +941,6 @@ class YouSettingsScreen extends StatelessWidget {
               children: [
                 TkListRow(
                   title: 'Saved addresses',
-                  sub: 'Where your orders are delivered',
                   icon: 'b-pin',
                   square: TkLook.of(context).orange,
                   onTap: () => tkPush<void>(context, SavedAddressesPage(auth: auth)),
@@ -829,19 +948,25 @@ class YouSettingsScreen extends StatelessWidget {
               ],
             ),
             TkSection(
-              title: 'You and businesses',
+              title: 'Businesses',
               inset: 56,
               children: [
                 TkListRow(
                   title: 'Notifications',
-                  sub: 'What businesses may tell you, and this phone',
                   icon: 'b-bell',
                   square: look.orange,
                   onTap: () => tkPush<void>(context, YouNotificationsPage(auth: auth, notify: notify)),
                 ),
+                if (auth.me?.gateOnly != true)
+                  TkListRow(
+                    title: 'Voice',
+                    sub: 'Talking to Taskiem, and its recordings',
+                    icon: 'b-mic',
+                    square: look.lime,
+                    onTap: () => tkPush<void>(context, VoiceSettingsPage(auth: auth)),
+                  ),
                 TkListRow(
                   title: 'Privacy',
-                  sub: 'What businesses see, and having it erased',
                   icon: 'b-lock',
                   square: look.blue,
                   onTap: () => tkPush<void>(
@@ -853,19 +978,17 @@ class YouSettingsScreen extends StatelessWidget {
             ),
             // Chats with people (people-chatting §5.4, §8.1, §11).
             TkSection(
-              title: 'You and people',
+              title: 'People',
               inset: 56,
               children: [
                 TkListRow(
                   title: 'Privacy with people',
-                  sub: 'Who can find you, message you and see your last seen',
                   icon: 'b-shield',
                   square: look.teal,
                   onTap: () => tkPush<void>(context, PeoplePrivacyPage(auth: auth, prefs: prefs)),
                 ),
                 TkListRow(
                   title: 'Your contacts',
-                  sub: 'People you added',
                   icon: 'b-people',
                   square: look.blue,
                   onTap: () => tkPush<void>(
@@ -883,7 +1006,6 @@ class YouSettingsScreen extends StatelessWidget {
                 ),
                 TkListRow(
                   title: 'Your link and QR code',
-                  sub: 'So people can chat with you without your number',
                   icon: 'b-qr',
                   square: look.violet,
                   onTap: () => tkPush<void>(context, MyPersonLinkScreen(auth: auth)),
@@ -896,24 +1018,38 @@ class YouSettingsScreen extends StatelessWidget {
                 ),
                 TkListRow(
                   title: 'Your standing',
-                  sub: 'What Taskiem’s moderators decided, and how to appeal',
                   icon: 'b-alert',
                   square: look.orange,
                   onTap: () => tkPush<void>(context, YourStandingScreen(auth: auth, now: now)),
                 ),
                 TkListRow(
                   title: 'Saved things',
-                  sub: 'Accounts, people, places and texts of your own, like @mum',
+                  sub: 'Accounts, people, places, like @mum',
                   icon: 'b-bank',
                   square: look.teal,
                   onTap: () => tkPush<void>(context, SavedAccountsPage(auth: auth, mine: true)),
                 ),
+              ],
+            ),
+            // Your own money (personal-money.md §7): where withdrawals go,
+            // and a daily limit of your own; PIN and Fingerprint are above.
+            TkSection(
+              title: 'Your wallet',
+              inset: 56,
+              children: [
                 TkListRow(
-                  title: 'Your bank account for shares',
-                  sub: 'Where friends pay you back. Taskiem moves no money',
+                  title: 'Your bank account',
+                  sub: 'Withdrawals and friends’ paybacks',
                   icon: 'b-bank',
                   square: look.lime,
                   onTap: () => tkPush<void>(context, PayoutAccountPage(auth: auth)),
+                ),
+                TkListRow(
+                  title: 'Daily limit',
+                  sub: 'The most that can leave your wallet in a day',
+                  icon: 'b-lock',
+                  square: look.blue,
+                  onTap: () => tkPush<void>(context, YouPayLimitPage(auth: auth)),
                 ),
               ],
             ),
@@ -921,8 +1057,8 @@ class YouSettingsScreen extends StatelessWidget {
             TkSection(
               inset: 56,
               children: [
-                TkListRow(title: 'Sign out', icon: 'b-out', square: look.red, onTap: auth.signOut),
-                TkListRow(title: 'Delete your account', icon: 'b-x-ring', square: look.red, onTap: () => tkPush<void>(context, DeleteAccountScreen(auth: auth))),
+                TkListRow(title: 'Sign out', icon: 'b-out', square: look.red, danger: true, chevron: false, onTap: () => signOutAsking(context, auth)),
+                TkListRow(title: 'Delete your account', icon: 'b-x-ring', square: look.red, danger: true, chevron: false, onTap: () => tkPush<void>(context, DeleteAccountScreen(auth: auth))),
               ],
             ),
           ],
@@ -1023,8 +1159,8 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
         _step = _Step.code;
       });
 
-  /// No: another proof (a passkey, the email's link, the password, the
-  /// chat PIN); then only the new number's code.
+  /// No: another proof (a passkey, the email's link, the password); then
+  /// only the new number's code.
   Future<void> _no() => showSecondProof(
         context,
         widget.auth,
@@ -1093,7 +1229,7 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
             inset: 56,
             children: [
               TkListRow(title: 'Yes, send it a code', sub: old == null ? '' : showPhone(old), icon: 'b-phone', square: look.lime, onTap: _busy ? null : _yes),
-              TkListRow(title: 'No, prove it\'s me another way', sub: 'A passkey, an email link or your PIN', icon: 'b-shield', square: look.blue, onTap: _busy ? null : _no),
+              TkListRow(title: 'No, prove it\'s me another way', sub: 'A passkey, an email link or your password', icon: 'b-shield', square: look.blue, onTap: _busy ? null : _no),
             ],
           ),
         ],
@@ -1101,10 +1237,19 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
           Semantics(
             liveRegion: true,
             child: Text(
-              '${sentWords(sent?.sentVia ?? 'whatsapp', _e164)}${_needsOld && old != null && sent?.oldSentVia != null ? ' And one to your old number, ${showPhone(old)}.' : ''}',
+              // Phone numbers never split across lines (the review).
+              keepPhonesWhole('${sentWords(sent?.sentVia ?? 'whatsapp', _e164)}${_needsOld && old != null && sent?.oldSentVia != null ? switch (sent?.oldSentVia) {
+                    'taskiem_chat' => ' The code for your old number is there too.',
+                    'test' => '',
+                    _ => ' And one to your old number, ${showPhone(old)}.',
+                  } : ''}'),
               style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
             ),
           ),
+          if (sent?.testCode case final code?)
+            TestCodeCallout(code: code, which: _needsOld ? 'for your new number' : null, onFill: _busy ? null : () => setState(() => _code.text = code)),
+          if (sent?.oldTestCode case final oldCode? when _needsOld)
+            TestCodeCallout(code: oldCode, which: 'for your old number', onFill: _busy ? null : () => setState(() => _old.text = oldCode)),
           TkFormGroup(
             children: [
               TkKitField(label: 'Code sent to your new number', field: false, child: CodeBoxes(key: const ValueKey('new-code'), controller: _code)),
@@ -1112,7 +1257,7 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
                 Text('You can ask for a new code in ${countdown(_left)}.', style: tkHint(t))
               else
                 Center(child: TkLink(bold: true, label: 'Send a new code', onTap: _busy ? null : () => _run(() => _start(_e164, confirmOld: _needsOld)))),
-              if (sent?.sentVia != 'sms')
+              if (sent?.sentVia != 'sms' && !testModeVia(sent?.sentVia))
                 Center(child: TkLink(bold: true, label: 'Send by SMS instead', onTap: _busy ? null : () => _run(() => _start(_e164, confirmOld: _needsOld, sms: true)))),
             ],
           ),
@@ -1134,4 +1279,4 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
   }
 }
 
-enum _Show { all, unread, archived }
+enum _Show { all, unread, businesses, archived }

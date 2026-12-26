@@ -26,8 +26,8 @@ import { DiscoverRow } from "./Discover";
 import { HoursEditor } from "./Storefront";
 
 // Settings > Discover (docs/spec/taskiem-for-everyone.md §10): whether the
-// business is found by the public in the Taskiem app (on by default with a
-// published shop page), what its listing lacks, why it is hidden or has
+// business is found by the public in the Taskiem app (on by default while
+// it is findable in Explore or its shop page is published), what its listing could add, why it is hidden or has
 // no Chat button, its own category, area, hours and place on the map, and
 // the listing as customers see it. Apart from Explore, where businesses
 // find businesses (Your business in Explore).
@@ -107,7 +107,7 @@ function Standing({ s, busy, save }: { s: Settings; busy: boolean; save: Save })
         </button>
       )}
       {missing && (
-        <div className="warning" role="note" data-testid="discover-missing">
+        <div className="notice" role="note" data-testid="discover-missing">
           {missing}
         </div>
       )}
@@ -184,7 +184,7 @@ function OwnHours({ s, busy, save }: { s: Settings; busy: boolean; save: Save })
       ) : pageHours.length > 0 ? (
         <p className="hint">Customers see your shop page's hours.</p>
       ) : (
-        <p className="hint">Your shop's page has no hours. Set them here so customers can find you.</p>
+        <p className="hint">No hours yet. Set them here so customers know when you're open.</p>
       )}
       {!form && pageHours.length > 0 && (
         <ul className="discover-hours" data-testid="discover-settings-hours">

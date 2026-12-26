@@ -12,8 +12,10 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/theme.dart';
 import 'kit.dart';
-import 'motion.dart';
+import 'notice.dart';
 import 'tap_area.dart';
+
+export 'notice.dart' show showTkToast, showTkTip, TkTipBubble, TkTipPress, TkNoticeFloor, tkNoticeStay, tkNoticeErrorStay, tkTipStay;
 
 /// Opens the web's Modal: [builder] gives what it holds under its title;
 /// it closes with what it pops.
@@ -252,118 +254,6 @@ class TkPlainButton extends StatelessWidget {
       ),
     );
   }
-}
-
-/// toast.tsx: a short word after something is done, over the bottom of the
-/// screen for 4 seconds (an error stays until closed), × to close it.
-/// [action] and [onAction]: a link in it (`toast(…, { href, linkText })`).
-void showTkToast(BuildContext context, String text, {bool error = false, String? action, VoidCallback? onAction}) {
-  final overlay = Overlay.of(context, rootOverlay: true);
-  late OverlayEntry entry;
-  Timer? timer;
-  void close() {
-    timer?.cancel();
-    if (entry.mounted) entry.remove();
-  }
-
-  entry = OverlayEntry(
-    builder: (context) {
-      final t = TkTheme.tokens(context);
-      final pad = MediaQuery.paddingOf(context);
-      return Positioned(
-        // `@media (max-width: 860px) { .toasts { bottom: 76px; left: 16px; right: 16px } }`
-        left: 16,
-        right: 16,
-        bottom: 76 + pad.bottom,
-        // motion.css `.toast { animation: tk-arrive var(--t-arrive) var(--spring-bounce) }`.
-        child: TkIn.arrive(
-          child: Semantics(
-          liveRegion: true,
-          // `.toast { border: 1px solid; border-left: 4px solid }`, rounded:
-          // Flutter draws no rounded border of two colours, so the line is
-          // what shows round the panel laid in it.
-          child: DecoratedBox(
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(Tk.radiusSm), boxShadow: t.shadowLg),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(Tk.radiusSm),
-              child: Container(
-                color: t.borderStrong,
-                child: Stack(
-                  children: [
-                    Positioned(left: 0, top: 0, bottom: 0, width: 4, child: ColoredBox(color: error ? t.danger : t.ok)),
-                    Container(
-                      margin: const EdgeInsets.fromLTRB(4, 1, 1, 1),
-                      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-                      decoration: BoxDecoration(
-                        color: t.panel,
-                        borderRadius: BorderRadius.horizontal(
-                          left: Radius.elliptical(Tk.radiusSm - 4, Tk.radiusSm - 1),
-                          right: Radius.circular(Tk.radiusSm - 1),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(text, style: tkText(size: 14, color: t.text)),
-                          ),
-                          if (action != null && onAction != null) ...[
-                            const SizedBox(width: 10),
-                            TapArea(
-                              child: Semantics(
-                                link: true,
-                                label: action,
-                                onTap: () {
-                                  close();
-                                  onAction();
-                                },
-                                excludeSemantics: true,
-                                child: GestureDetector(
-                                  onTap: () {
-                                    close();
-                                    onAction();
-                                  },
-                                  child: Text(
-                                    action,
-                                    style: tkText(size: 14, weight: 600, color: t.accent, decoration: TextDecoration.underline),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                          const SizedBox(width: 10),
-                          TapArea(
-                            child: Semantics(
-                              button: true,
-                              label: 'Dismiss',
-                              onTap: close,
-                              excludeSemantics: true,
-                              child: GestureDetector(
-                                onTap: close,
-                                child: SizedBox(
-                                  width: 28,
-                                  height: 28,
-                                  child: Center(
-                                    child: Text('×', style: tkText(size: 18, lineHeight: 1, color: t.muted)),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        ),
-      );
-    },
-  );
-  overlay.insert(entry);
-  if (!error) timer = Timer(const Duration(seconds: 4), close);
 }
 
 /// A step whose screen or tool the app has not got yet (it comes with the

@@ -7,18 +7,1040 @@ width buttons, cards of long wrapped lines) is hard for a business to read.
 The chat still matches the web chat (mobile-app.md §9); these pages do the
 same jobs, with the same server calls, in a phone's layout.
 
+## The look: calm, as WhatsApp's (December 2026)
+
+Settled with the founder on 1 December 2026, from the before/after drawings
+of the chats list, You, Settings and Today, and done on every page away
+from the chat by 2 December: every page looks as calm as WhatsApp's. This
+section is the look. The sections further down keep what each area holds,
+in what order and how it behaves; where one of them still names an older
+look (Direction B's cards, coloured squares, gradients, capitals over a
+figure, Inter Tight, titles of 30), this section is what is built.
+
+**Colours** (`lib/theme/look.dart`):
+
+| | Light | Dark |
+| --- | --- | --- |
+| Page and "cards" (one colour: no card sets rows apart) | `#FFFFFF` | `#0B0D0C` |
+| Hairline between rows | `#E9EDEF` | `#1F2622` |
+| `soft`: a field, the search pill, a chip, a shortcut's square, a note | `#F0F2F5` | `#1F2622` |
+| `icon`: a row's line icon, the head's icons | `#54656F` | `#AEBAC1` |
+| `chipOn` / `chipOnInk`: the chosen chip, the open tab's pill | `#D8FDD2` / `#0D3B2E` | `#1D3A2D` / `#C8F169` |
+
+One accent: the green (pine in the light, lime in the dark). Lime, teal,
+orange, blue and violet are for charts and a status word, not for icons,
+squares or cards. Red is only for danger (a leak, a failure, Delete). The
+two exceptions: the phone networks' marks (`NetworkMark`, "Buying airtime,
+data and bills") and Attach's sheet in a chat, its buttons each in its
+colour (11 December 2026, "Attach's and Send's arcs").
+
+**Type**: Inter only (Inter Tight is gone).
+
+| What | Size |
+| --- | --- |
+| A tab's title | 22, semibold |
+| A page's title (in the head, after the back arrow) | 20, semibold |
+| A row's title | 16.5, regular |
+| A row's line under it | 14, grey |
+| A section's or a form group's label | 13.5, grey, medium |
+| Times, small notes | 12.5, grey |
+| A big money figure (`tkFigure`, the pine card) | 28–30, bold, only where it is the page's point |
+| Buttons | 15, medium |
+
+**The kit, calm:**
+
+- `TkScreen`, `TkPageScreen`: the head is one row on the page's colour: the
+  back arrow, the title, plain grey icons (`TkHeadButton`; only `primary`
+  keeps its pine round). `titleSize` no longer makes a second, large title.
+- `TkSection`, `TkFormGroup`: a small grey label, the rows or fields flat on
+  the page; fields on `soft`.
+- `TkListRow`: a place to go (`square:`) is a 23 px grey line icon, no
+  coloured square; a thing with an icon, or a person's letters, sits on a
+  grey round, as WhatsApp's empty photo; the hairline starts under the words.
+- `TkSquare`: the grey line icon alone (red stays red).
+- `TkCallout`: a quiet `soft` note (red stays red).
+- `TkChips`, `TkChipRow`: pills apart, the chosen one `chipOn`.
+- `TkSearchBox`: a 44 px `soft` pill.
+- Fields (7 December 2026, the founder): every field is drawn as the Chats
+  search box: a `soft` fill, no outline, and nothing on focus but the caret
+  (no ring, no deeper fill, no border); the hint muted. Each keeps its own
+  height, corners and size; an error is red words under it, never a red
+  outline. A box chosen, not typed (a bank, a date), has the same fill. One
+  helper draws them all (`tkFieldBox`, `tkFieldHint` in `kit/kit.dart`);
+  `test/calm_test.dart` fails on a ring or focus colour on a field.
+- `TkTiles`: no card; the icon on a 52 px `soft` square, its word under it.
+- The bottom bar: the open tab's icon on a `chipOn` pill.
+
+### Simple pages (3 December 2026)
+
+Drawn and agreed with the founder on Money and Stock, then the rule for
+every business page: **nothing that a page shows is left out**; only how it
+is shown is simpler.
+
+- The page's one figure on top, left as everything else, its label and what
+  it is on one line, its notes on one line under it.
+- Every other figure is a row (`TkListRow`), its figure at the end, or,
+  where figures belong together, tiles ("Premium", below). What needs the person goes first,
+  under **Needs a look**.
+- One filled button on a page (`TkCta`: Record a sale). Every other action
+  is green words (`TkTextButton`: Say, Order them, Count the shelf), at a
+  row's end or a section label's.
+- A state is words, not a pill: grey when all is well (Successful, Paid),
+  orange or red only when there is something to do (Low, Pending, Missing,
+  Overdue, Failed).
+- No chevrons on rows, as WhatsApp's.
+- A line under a row says no more than its name does not ("Cost ₦8,500 ·
+  low at 10", not "Sold as Indomie" under Indomie).
+
+### Large figures (3 December 2026)
+
+A money app shows billions; agreed with the founder:
+
+- **The page's top figure** is whole, kobo and all, on one line; it shrinks
+  to fit, never cut.
+- **A summary** (a period's total, a label's spend, a channel's money in, a
+  row on Today, stock at cost): `TkListRow(amountKobo:, summary: true)`.
+  Whole when it fits; when it does not, short (`nairaShort`: three figures,
+  cut, never rounded up across a unit: ₦2.48bn, ₦450m, ₦12.4m, ₦999k), and
+  then **every summary in its section** is short, so figures side by side
+  read alike. The exact figure is a tap away and in what a screen reader
+  says.
+- **A record** (a payment, a transaction, an invoice, a bill, a sale, a
+  payslip line, what someone owes): `TkListRow(amountKobo:)`. **Always
+  whole, never short, never cut.** The words beside it give way; when it
+  would leave them less than about half the row, it goes under them, whole
+  (and at the largest text, if wider than the row, it shrinks to fit).
+- Short forms elsewhere only on chart axes and keys.
+- `test/big_figures_test.dart` checks it on a 340 px phone at the usual and
+  the largest text; `test/calm_test.dart` fails on a money figure cut with "…".
+
+### Money pages (4 December 2026)
+
+Taskiem is also a bank app, as OPay's and Moniepoint's; the founder asked
+that the Wallet, Transactions, one transaction and Money read as one. Drawn
+and agreed, calm still:
+
+- **The wallet** (`TkBalanceCard`): one pine card, no shadow, the balance
+  the hero with its eye, the ledger line, the account with a Copy pill and
+  Share. The round actions sit **under** the card on the page: the first
+  (Add money) lime and filled, the others a green tint with a green icon.
+- **A money row** (`txRow`, built on `TkMoneyRow`): a round tinted icon
+  (green for money in, grey for out), who or what, "time · kind · where",
+  the signed amount (money in green once it has settled), and the state in
+  coloured words only when it is not plain success (Pending orange, Failed
+  red, Reversed grey, To match orange). No chevrons, no pills.
+- **Transactions**: the search, All / Money in / Money out chips, money in
+  and out on one soft panel split in two (`txInOut`), "Net … · N
+  transactions" and what is pending under it, then the rows in **one
+  run**: no Today / Yesterday headings (the founder's call), each row
+  says its own day and time.
+- **One transaction, a receipt**: a round mark (tick, clock, cross), "Money
+  in · <what>", the amount large and signed, its state, the date; the
+  details on a soft panel; Show who paid in words; what it paid for; what
+  happened; **Share receipt** (`TkCta`) and Copy reference in words.
+- **Money**: the net whole, money in and out on two soft panels
+  (`txInOut(apart: true)`), the small chart, Needs a look, Where it came
+  from, **Recent** (the period's last three `txRow`s, All transactions for
+  the rest), then Go to, In this period, Spending, By channel, Settings.
+  Nothing it showed before is gone.
+
+**The review, Money (22 December 2026).** Kept as agreed above, with
+less around it: one transaction's panel has no "What" (its head says it)
+and no "Heard" line, its account "Into" (money out "Paid from"); a
+transaction row's line is when, what it was and where (`txLine`), its
+reference and what it paid kept for a screen reader and the page;
+Filters a chip beside All / Money in / Money out; a withdrawal's confirm
+says the amount once, two owners' limit in "Approved by". To match: each
+payment once, what it may be for in a soft box ("May be for INV-0001 ·
+same amount · strong", Match and Not this one), then Split it, Another
+invoice and Not for an invoice as green words, never rows repeated under
+every payment, and no sentence under each heading.
+
+**The review, Orders (22 December 2026).** A trade order: the order to
+answer, then Your items as rows ("Their Beans · Not one of yours",
+Choose; Yes, that is it under one matched by name), then "With <them>":
+their terms as a row ("Invoice once delivered · 30 days to pay") and
+Messages about it as a row, each its own page, never the form and the
+thread under the order. New order: a green round + on a product
+(`TkAddRound`), Saved places as green words over the address, no resize
+grip (`TkTextBox(grip: false)`). To make today: "177 of 200 made · sold
+out". Waiting for the customer: Send again under the total.
+
+**The review, Voice (22 December 2026).** An answer says its figure once
+(`answerFigureLine`: "came in today · 14 sales" under ₦38,000) and its
+parts as rows with their figures at the end (`answerPart`). An answer not
+sent is one amber line. What a held voice note made is a row (what, who,
+its amount: `voiceLineParts`), its note in About. Voice notes waiting on
+the phone for the network are one row ("3 voice notes to send · Recorded
+13:04 to 13:20 · sent once online", `voiceWaitingLine`) with Try now,
+opening each with its own time; those Taskiem refused keep a row each,
+with why. Names sent with a voice note say so in grey, never a green
+"sent". A class's scores in doubt: the button says "Settle 2 to submit".
+
+**Nothing a page shows is left out, again (22 December 2026).** What the
+review took off a page has a place: when Taskiem heard of a payment is a
+step in What happened; a tool shows the word it is called with, and a
+name that was taken says what it is called instead; the sentences taken
+off a page are in its ⋯ About.
+
+**The review, School (22 December 2026).** A class to show is one pick
+over a page's chips (`TkPickChip` opening `pickOneOf`: Debtors,
+Clearance), never a second row of chips. Families to remind are chosen by
+a round tick at the row's end (`TkRoundTick`), the face first, never a
+square box. Withdrawing a clearance is red words under its row
+("Withdraw the clearance"). A class is a group: a grey icon (`b-group`),
+never letters that look like a face. The payments rail an account number
+is issued on is "the bank" (`bankWords`). A page's + in the head is a
+plain grey icon.
+
+**The review, Money and paying (22 December 2026).** A payroll run:
+Approve (or the next step) the one filled button, Reject in words under
+it; the wallet short as one amber line with its words whole; Add a bonus
+or deduction a green row; Recalculate and Cancel this payroll as words.
+My pay: the bank's name in a person's case, "Your phone in Payrolla"
+whole with "employer sets it" on its line. Payroll settings: Link and
+Unlink in words at the row's end. Spending by label: a label is a grey
+tag, Not labelled its #. Payrolla is the payroll partner's name and stays.
+
+**The review, Orders and stock, Saved, made-tool forms (22 December
+2026).** A label is a grey tag. Price lists: New price list a green row
+whose name is asked in a sheet; the largest discount staff can agree a
+row ("No limit · no lowest prices set yet") whose sheet says what it
+means and changes it. A scan shows white corners over the camera
+(`_ScanCorners`). A reason is said plainly, never "Why: …" (forms, made
+tools, signing, scanning); a form's Can't is grey words
+(`TkTextButton(quiet: true)`). A head's + is a plain icon (Riders,
+Things). A rider's rating reads "rated 4.5" (never ★, which the font
+lacks). Saved: its notes in About (`SettingsPage(description:)`), "full"
+still on the page; a custom kind's boxes say "(optional, kept sealed)" in
+their labels, a date is picked from a calendar; an import's "Nothing was
+saved" one red line, the columns a row with See all.
+
+### Premium: fewer words (8 December 2026)
+
+The founder: the pages felt dense with text, not yet premium. Drawn on
+Today, Money, School and a class's results and agreed ("build it as
+drawn"); the rule for every page, and where it differs from "Simple pages"
+above, this wins. **Nothing a page shows is left out**: only fewer words
+around it.
+
+- **One short line under a row**, two or three facts joined by "·",
+  **never cut with "…"** (`TkListRow`'s `subLines` is 1 by default; the
+  screenshot tests list a cut line, `test/looks.dart`). What does not fit
+  goes at the row's end, under its figure (`amountSub:` "1st" under 78.6, "3 entries"
+  under ₦300,000, "ran 2 times" under 1); an action the row's tap does
+  sits there in the accent (`amountSubColor:` Fill in, Write, Upload).
+- **No explaining lines.** A row whose line only says what its name
+  already does ("What customers owe you" under Invoices) has none; a
+  page's paragraph goes under ⋮, About this page.
+- **Headings that read as headings**: a section's name at 17, semibold, in
+  the words' colour (`TkSection`), its count beside it in grey, See all
+  in the accent. Rows: the name 16 medium, the line 13.5 grey, every icon
+  on a 40 px grey round.
+- **Figures that belong together are tiles** (`TkStatTiles`): soft
+  rounded tiles, two across (three when there are three), each its small
+  label, the figure (red when it is owed or failed) and one short line;
+  a tile that opens a page is pressed as a row is. Today's "Today",
+  Money's "In this period", School's figures (Still owed, Due by today,
+  This week, Cleared, Matched by itself, the day's close), a class's Top,
+  Lowest and Subjects in.
+- **Places to go are an icon grid** (`TkTiles`) when they need no line:
+  Money's Go to. Rows with a count stay rows (School's Go to).
+- **A chart's heading is a section heading** (Where it came from, How
+  parents paid), its key under the bar.
+- **Problems only under "What stands out"**: what is done goes to its own
+  section (a class's comments and attendance).
+- The drawings, before and after, light and dark: `docs/spec/premium/`.
+
+### The notice and the tip (9 December 2026)
+
+The founder: the old notice (a white box, a thin border, a green or red
+bar down its left, an underlined link and an × on every one, bouncing in
+across the bottom) was "so ugly and unprofessional… it doesn't fit the
+brand". Now as WhatsApp's, iOS's and good banking apps' are
+(`lib/kit/notice.dart`; `showTkToast` keeps its words, `error`, `action`
+and `onAction`, so no screen changed):
+
+- **The notice** (`showTkToast`): a compact dark pill, near-black in the
+  light and a raised grey in the dark, no border, no side bar, a soft
+  shadow, corners 14. Its colours are the web notice's own tokens
+  (`--toast-bg`, `--toast-text`, `--toast-action`, `--toast-danger`,
+  `--toast-shadow` in `web/src/styles.css`, generated into the app as
+  `t.toastBg`…), so the app's and the web's notice are one. Centred, only as wide as
+  its words (up to the screen less 32), 12 above the bottom bar when the
+  bar's page is in front (the bar tells it where it is: `TkNoticeFloor`
+  in `HomeTabs`), else 76 above the phone's own bar, and over the keyboard
+  when one is up.
+- **Its words** 14.5, white (`toastText`), 500, two lines at most (four
+  with large text), wrapping before they are ever cut.
+- **An action** (Undo, View): bold words in lime (`toastAction`) at its
+  end, not underlined, 48 px to a finger; it does it and puts the notice
+  away.
+- **An error**: the same pill with a small red alert mark (`b-alert`,
+  `toastDanger`) before the words; it stays 6 s, a plain one 3 s.
+- **No ×.** It fades by itself; a swipe down or sideways, or a tap on its
+  words, puts it away; a screen reader hears it at once (a live region)
+  and has its **Dismiss**. A new notice takes the place of the one
+  showing: they never stack.
+- **Motion**: up 12 px and in over 220 ms, ease-out; out the same way;
+  there and gone at once when the phone asks for less motion.
+- **The tip** (`showTkTip(context, link:, text:)`, `TkTipBubble`): the same
+  dark pill, small, with a little arrow down to the button it is about,
+  just above it (the button's `CompositedTransformTarget`), for a tap on a
+  button meant to be held. It rises out of the button (from 0.9 at its
+  arrow and 10 px lower, 220 ms ease-out), stays about 2.5 s and fades as
+  the notice does; a touch anywhere puts it away, and a screen reader hears
+  its words at once. `press: true` puts a **pressing finger** before its
+  words (`TkTipPress`): a 22 px ring outlined 2 px in lime (`toastAction`),
+  pressed to 0.7 with a 35 % lime fill and let up, every 1.2 s while the
+  tip shows; still with less motion, and the tip simply appears and goes.
+  (The microphone used it for "Hold to talk, let go to send", with a shake
+  and a ring pulsing out of it, until its tap opened its menu: next.)
+
+### The mic's menu (9 December 2026)
+
+The founder: "the voice button is farther down the page and is not easily
+located". A tap on the bottom bar's microphone opens **a round menu** of
+the voice feature, as drawn in the demo the founder approved
+(`showTkArcMenu`, `lib/kit/arc_menu.dart`, a kit part any round button
+can use):
+
+- **The page** dims and softly blurs behind (the sheets' veil, `tkVeil`,
+  and a 3 px blur over the whole app, bottom bar too: the same cost as a
+  sheet's veil, drawn only while it moves); the bar stays where it is.
+- **The microphone** stays lit over the dim, and its microphone turns into
+  an × (a quarter turn as one fades out and the other in, about 250 ms).
+- **The arc**: five round buttons spring out of the microphone, each 35 ms
+  after the one before (380 ms each, `cubic-bezier(.2,.9,.25,1.25)`, from
+  0.3 of their size at its centre), on an arc of radius 128 within 168°
+  to 12° above its centre (laid out by spacing, "Attach's and Send's
+  arcs"), left to right: **Talk** (`b-talk`), **To sort**
+  (`b-to-sort`), **Notes** (`b-note`), **Recordings** (`b-wave`),
+  **Settings** (`b-gear`). Each is a 58 px disc, white (a raised dark grey,
+  `toastBg`, in the dark), its icon in the microphone's accent (pine; lime
+  in the dark), a soft shadow; its words under it in white, 12.5, 600, with
+  a faint shadow, on the dim. On a narrow phone the radius shrinks so the
+  arc and its words stay on the screen; the words and
+  the count keep their size with large text, as they would run into the
+  next disc.
+- **To sort's count**: a red pill (`danger`) on its disc's corner with how
+  many wait to be sorted (`VoiceQueue.toSort`: what Today and the Voice
+  list last read from the server, and what came in since); none when none.
+- **The hint**: above the arc, a small dark pill (the notice's colours) with
+  a lime ring and its dot, "Hold the mic to talk"; it rises 8 px as it
+  fades in, after the arc has started.
+- **Each item** closes the menu and opens its place: Talk the sheet that
+  records until Done; To sort, Notes and Recordings the Voice list on its
+  tab (To sort, Notes, Everything), as Today's Voice row opens it; Settings
+  Voice's settings. The ×, a tap on the dim, the back button and Escape
+  close it, folding the arc back into the microphone.
+- **A hold** of the microphone records at once, as before, menu or not:
+  the menu goes and the recording starts.
+- **A screen reader**: the microphone is "Voice", "Tap for the menu, hold
+  to talk", expanded or collapsed; the menu is announced ("Voice menu"),
+  each item is a button with its words ("To sort", "3 to sort"), and the
+  first item has the focus.
+- **Less motion**: no spring and no stagger; the menu fades in where it
+  sits (150 ms), and the × simply fades in.
+- **Kept**: Today's Voice row under More, as a second way in.
+
+### Attach's and Send's arcs (9 December 2026)
+
+The same arc (`showTkArcMenu`) in two more places, as the founder's demo
+drew them (its phones 1 and 2), with the founder's decisions over it:
+**neither button moves**, only what a tap on it does. Both are drawn as the
+mic's (the dim and blur, the 58 px discs, the spring, the button lit over
+the dim with its glyph turning into an ×), but centred on the **screen's
+middle** rather than on the button (from the button they would run off the
+screen; `centre:`), at a radius of 118 (less on a narrow phone), and with
+no pill over them.
+
+**Both are sheets now** (11 December 2026): Send as Bills' kinds, Attach
+as WhatsApp's attach, coloured (below). The arc stays the microphone's and
+the Orders tab's +.
+
+- **Attach, in a chat: a sheet, as WhatsApp's** (11 December 2026, the
+  founder: "implement WhatsApp style for the attach on chat"; the arc of 9
+  December is gone; drawn and approved in the attach-sheet demo, with
+  coloured icons chosen over grey). The paperclip in the message box
+  (`Composer`; every chat that uses it: the Taskiem chat, people, groups, a
+  customer's chat with a business on You, linked businesses) opens a sheet
+  from the bottom over the dimmed chat (`showTkGridSheet`, on `TkSheet`
+  with no head, as tall as its buttons): the grab bar, **no title**, round
+  buttons **four to a row**, their words under them. As drawn: 56 px
+  rounds, words 12.5 medium 8 under them, rows 18 apart and columns 6,
+  the sheet's corners 26, inside 10 over the grab bar, 14 from the sides,
+  22 from the bottom (and the phone's own inset). The buttons rise and fade
+  in, 25 ms after one another, as the sheet comes up; with less motion,
+  there at once. In order: **Photo** (`b-image`), **Camera** (`b-camera`),
+  **Document** (`b-file`, only where the chat takes documents,
+  `FileRules.documents`: not the Taskiem chat), then the chat's own
+  (`Composer(attachMore:)`, below). No photos in the sheet: Photo still
+  opens the phone's own picker, photos only. A tap on a button closes the
+  sheet, then does what it did (`_attach`); the caption, the file waiting,
+  its errors and the camera beside the clip are as before. Swiped down, a
+  tap on the dim or back closes it. **The keyboard closes first** when it
+  is up, and does not come back when the sheet closes. To a screen reader
+  the clip stays "Attach", expanded while the sheet is open; the sheet is
+  named "Attach"; each button is one, 48 px at least. With large text the
+  words grow and wrap, a word never split: fewer to a row where a word
+  would not fit (three, or two at twice the text).
+  - **Coloured icons**: each kind of button its own colour, the same in
+    every chat: the icon in it on a soft round of it (14% in light, 24% in
+    dark, the icon lightened in dark so it reads). Photo blue `#2563eb`,
+    Camera pink `#db2777`, Document violet `#7c3aed`, Saved teal
+    `#0d9488`, Order orange `#ea580c`, Invoice them cyan `#0891b2`, Make an
+    offer amber `#ca8a04`, Send money green `#16a34a`, Pay a bill amber
+    `#d97706`. They are the theme's `attach*` tokens (`TkGridColour`),
+    made from the web's `--attach-*` (`web/src/styles.css`, `go run
+    ./tools/mobilegen`), never typed into a screen; with the networks'
+    marks, the one place such colours are drawn.
+- **Attach's items by the chat** (the founder's demo, 10 December 2026;
+  the same in the sheet; never Tools). Each
+  item opens what the app already has, and shows only where the person
+  may use it (the checks of the tile or button it stands for):
+  - **a linked business** (`conversation.dart`): **Order** (`b-store`:
+    their shop, where they sell to us, as the head's Their shop),
+    **Invoice them** (`b-receipt`: a new invoice to them, their name
+    filled in; `invoice.manage`), **Make an offer** (`b-tag`: the order
+    sheet as an offer; we buy from them, with `table.edit` and
+    `storefront.manage`), **Saved** (`b-bookmark`);
+  - **a person** (`people_chat.dart`): **Send money** (`b-send`: the
+    person's own wallet's Saved person form, `openWalletSend`; paying a
+    Taskiem user by their chat is not built, so they are picked there),
+    **Saved**;
+  - **the Taskiem chat**: **Saved**, **Send money** (the Wallet's Send's
+    ways as a list to pick from: Bank account, Saved person, Several
+    people as offered; one opens at once; for `money.pay`, the person's own
+    wallet on You), **Pay a bill** (`b-receipt`: Airtime, data and bills,
+    `buyBills`; as Send money, on You too; `b-bolt` in the sheet);
+  - **a group, and a customer's chat with a business on You**: **Saved**.
+  **Saved** puts "@" in the box at the caret and the caret after it, the
+  keyboard up, as typing it does (`TagBox.beginSaved`): the picker opens on
+  the saved things (the tools' picker on its Saved chip), a pick shared as
+  typing "@name" shares it. A customer's own chat (`customer.dart`) has no
+  clip: its + keeps its sheet (an order, a pay link, an invoice…).
+- **By spacing, not by angle** (the founder's demo, 10 December 2026;
+  `tkArcSpots`, every arc: the mic's and the Orders +'s; Attach's and
+  Send's until they became sheets).
+  Up to five items sit in one row, neighbours 78 px apart along the arc
+  (`tkArcGap`), centred on its middle angle, the whole no wider than
+  from–to, on a tighter radius for a few: 104 for three or fewer, 116 for
+  four, 132 for five, never above the caller's `most:`, brought in on a
+  narrow phone from the angles used (a compact arc is not shrunk for
+  nothing). Where the arc turns steep an item's words would run under the
+  next disc: there the items spread further (half a degree at a time; the
+  words measured, `tkArcLabelWidth`), and where from–to is too narrow for
+  that (the Orders +'s corner, 165° to 90°) the radius grows instead, up
+  to `most:` (212 there). Six or more are two rows: the outer of half and
+  one more at 150 from 156° to 24°, the inner, the rest, at about 62 from
+  140° to 40°, 6 px further out (brought in where a narrow phone's outer
+  row would meet it); a downward arc mirrored. Three items now sit
+  together over the box rather than across the whole screen; five reach
+  nearly as wide as before.
+- **Send, on the Wallet** (the card's round Send, `WalletCard`; You's
+  wallet's Send the same; `openWalletSend`). The arc was dropped on 11
+  December 2026 (the founder: "let the send behave like the bills menu"):
+  a tap opens a sheet as Bills' kinds do (`pickOneOf` with `icons:`),
+  titled **Send money**, a row each: **Bank account** (`b-bank`, "To any
+  bank account number": the "Pay an account number" form), **Saved
+  person** (`b-person`, "Someone you saved or paid before": Pay someone),
+  **Several people** (`b-group`, "One payment to a list of people": Pay
+  several people, `openPayMany`). Bills keeps its own button on the card;
+  paying a Taskiem user is not built yet. Only what the person may use is
+  shown: the two forms as the catalogue offers them (`payFormsOf`),
+  Several people where either is (never on You, whose wallet pays one
+  person at a time). **One way only**: Send opens it at once, no sheet of
+  one; **none**: "Sending money is not set up for you. Ask an owner."
+  Send keeps its rule (`money.pay`); the card reads again once one pays.
+  Attach's Send money opens the same sheet.
+**The Voice page (9 December 2026).** The founder's screenshot: rows of
+long words heard, cut with "…", the same note four times, "Waiting f…".
+Drawn and agreed: each row leads with what the voice note became ("Sale:
+2 cartons of peanuts, ₦11,500", "Note: Groundnut", "Answered: …", "Sent:
+…"), the words heard under it on one grey line that fades (whole on its
+own page), an icon per kind (a cart, a page, a bubble, a paper plane),
+the time at the row's end. What waits for a tap is first ("Needs your
+tap", with Confirm, Send, Pay or Answer in the accent), then each day;
+the same words said again are one row ("Said 4 times"). The person's
+own name is not on their own notes; someone else's is, under the time.
+`test/voice_as_said_test.dart` draws it with words as long as people say
+them, at large text.
+
+### New order (9 December 2026)
+
+From the founder's demo (a tap-through of the Orders tab), with the
+founder's decisions over it: **customers only** (an order to a supplier
+stays in the supplier's chat), **existing customers only** (one the
+business already chats with; a saved person counts only through their
+chat; no chat is made here), **apart from Record a sale** (a walk-in paying
+now), and **Send to them to confirm** as the main finish, **They've already
+agreed** the other. It is the chat's own order (an order draft in the
+customer's thread, the card staff fill in their chat), not a second kind.
+After the review (9 December 2026), three more: **a customer's yes
+confirms the order by itself**; **Stock in and Booking open their pages**;
+**"Add something not in the list" is a one-off line on that order only**,
+never one of the business's products.
+
+- **The round +** (`TkFab`, `kit/fab.dart`): the accent's 56 px round at
+  the Orders tab's bottom right, above the bottom bar, as the mic is drawn.
+  A tap opens the arc (`showTkArcMenu`) fanned up and to the left, 165° to
+  90°, radius 190 (less on a narrow phone): **New order** (`b-cart`, who
+  handles orders), **Record a sale** (`b-receipt`, the counter sale sheet,
+  `showSellSheet`), **Stock in** (`b-box`, the Stock page, where each
+  product's stock is recorded) and **Booking** (`b-calendar`, the Bookings
+  page), each as the person may use it (orders; stock: `table.edit`;
+  bookings: `storefront.manage`) and as the business has its area on
+  (Orders; Stock for the sale and Stock in; the shop for Booking:
+  `auth.me.areas`). One left opens at once; none, no +. The + turns into
+  an × over the dim. There is no item-free Stock in form and no
+  business-side "new booking" form, so those two open their pages.
+- **Who is it for?** (`NewOrderWhoPage`): the search fixed under the head;
+  the business's customer chats (`GET /v1/customer-chats`) that can be
+  written to (not stopped, blocked, archived or erased), the most recent
+  first, each with their face (initials on their own colour,
+  `ChatAvatar`) and "Chatted 3 days ago" (all the list says of them). What
+  is typed filters those loaded at once, and after a moment asks the
+  server (`?q=`, the latest 2,000 customers, matched by name or number as
+  their sealed names are opened), so a customer past the latest 200 is
+  found too; a number typed as written at home ("0803 555 6666") is
+  found as it is kept (+234…). Only the newest answer is shown: one to a
+  search a later one replaced is let go. The server's search reads
+  lightly (the number and the name only) and is limited per person.
+  Nothing found says "No customer found" and "Only your recent chats
+  were searched." Under the list, one quiet line: "Someone paying in
+  front of you is Record a sale." A name wraps, never cut.
+- **The order** (`NewOrderPage`, a `TkPageScreen` with a fixed foot):
+  - **Customer** at the top, with their face and **Change** in green
+    words at the row's end (the row's tap: back to who); the name wraps
+    at large text.
+  - **Products**: the catalogue the thread's order offers (`items` of
+    `GET /v1/customer-chats/{id}/orders`), a grey icon, the name and its
+    line: the price, or "No price yet", and where stock is counted what is
+    left ("₦800 · 3 left", "None left"). **Add** turns into a **− n +**
+    stepper (`TkStepper(max:)`) that stops at what is left; none left, Add
+    is off. A product sold in sizes says "From ₦…" and its Add opens its
+    sizes to pick (`pickOneOf`, those with none left out); each size
+    chosen is its own row under it. A search over them once there are more
+    than six. Rows are the order's lines, by their ids: a second line of
+    one item (put on by the customer's message meanwhile) is a row of its
+    own, never added into the first.
+  - **No price yet:** a line put on with no price says "No price yet ·
+    Give a price" in green; its tap opens a sheet of one price box (the
+    order's `price`, for that line on this order). Send and They've
+    already agreed wait until every line has a price.
+  - **+ Add something not in the list** (for those who handle orders): a
+    sheet of What and Price; the line (`own`) is on this order only, with
+    "₦1,500 · on this order only" under it, stepped as any line. It is
+    never added to the products.
+  - **How it gets to them**: They pick it up or Delivery
+    (`TkChoiceChips`); **Delivery is chosen as the page opens** (the
+    demo, 10 December 2026). Delivery takes an address (where their last
+    order went, if one did, filled in; **Saved** for a saved place; or
+    typed) and a fee, empty (₦0, "free" to them) until typed: the business
+    has no one delivery fee to start from (its delivery areas each have
+    their own, and the page sets no area).
+  - **Note to them**, optional, with "Sent to them with the order" under
+    it: it goes to the customer with the order. The chat's card shows it
+    the same way ("Note to them: …").
+  - **The foot**: "2 items + delivery" and the total, the total under the
+    words when both do not fit and shrunk rather than cut when it alone
+    is wider (billions at the largest text), **Send to <name> to confirm**
+    (`TkCta`), and **They've already agreed** in green words.
+- **Saving:** the order starts in their thread as the page opens (an
+  order already being worked on there says so, with Open their chat;
+  their details erased says that, in its own words); each step goes to
+  the server one after another, on the version it answered; what is shown
+  changes at once. The order is kept from the start's own answer, so it
+  is dropped on every way out with nothing on it: back, Change, the list
+  failing after the start (with Try again, which starts afresh), and the
+  page closed. Whether it is empty is looked at again once every step
+  still going has been answered (Add, −, Back at once is dropped too).
+  With lines it stays in their chat, and a notice says so. An empty order
+  staff started never holds up the customer's own words (their next
+  order is read onto it, `api/order_drafts.go`) or the next New order for
+  them (it is taken up again). A customer's order is put onto staff's
+  only while staff's is still empty; one staff filled meanwhile is left
+  as it is, the message for staff to read.
+- **Someone else meanwhile:** a change refused because someone changed the
+  order says "Someone else changed this order. Here it is as it is now."
+  and the page shows it as it is; dropped or confirmed by someone else,
+  the page says "Someone else dropped this order" (or confirmed), with
+  Open their chat and Close.
+- **The stepper's box:** cleared is a number not yet typed: nothing
+  changes, the line stays, and the number comes back when the box is left
+  empty (`TkStepper`, for every screen). A page's Save with the box still
+  empty puts the number it keeps back in the box first, so what is saved
+  is what is shown. A number typed is acted on; 0 takes the line off.
+- **Send:** the whole order goes to them in their chat: its lines, "You
+  pick it up" or "Delivery to <address>" with its fee ("free" when none),
+  the note, the total, and "Reply YES to confirm it, or tell us what to
+  change". Past WhatsApp's 24 hours a message to them is one line of at
+  most 900 characters: an order too long for it goes short ("Your order:
+  30 items, ₦1,142,500 in all."). Their chat opens with its card, which
+  says "Sent to <name>. Their yes confirms it" (the web's card too). An
+  order someone changed while it went is not marked sent: the page shows
+  it as it is now, to send again.
+- **Their yes confirms it** (the founder): "YES", "yes please", "ok",
+  "confirm" and the like in the business's languages (the word lists of
+  `engine/lang`, no model; anything more, "yes but make it 3", is not a
+  yes) make it a confirmed order, as staff confirming would, paid as
+  chosen on it, else by its pay link where the business takes payment on
+  the order's page, else **on delivery** for a delivery (the founder, 10
+  December 2026; they are told "You pay when it arrives.") and as
+  arranged for a pickup. The customer gets the usual confirmation; those
+  who handle orders get a notice ("A customer confirmed their order"; a
+  notice that fails never undoes the yes) and the order is in Orders.
+  Only a yes to the order as sent counts: newer than the send, with no
+  other message of the business's in the chat since (a 👍 to staff's
+  "Should I add a drink?" is not one). Anything else they say (typed, in
+  the app, or a voice note), or such a yes, hands the order back to staff
+  (open, no longer waiting) and is read as before, so a later "ok"
+  confirms nothing until staff send it again.
+- **Confirm and Confirm and pay** (the demo; `api/order_buttons.go`):
+  the customer can tap rather than type. On WhatsApp, inside the 24
+  hours, the order's message carries reply buttons, **Confirm** and,
+  where the business has a page to pay on and staff chose the pay link or
+  nothing, **Confirm and pay**; the words still end "Reply YES…", and
+  past the 24 hours (the template, which takes no buttons) or for an
+  order longer than WhatsApp lets buttons carry, they go alone, as
+  before. In the customer's own app and on the web (their chat with the
+  business on You), the same two sit under that message while it waits
+  on them (`confirm` on the person's message), and go once it is
+  confirmed, changed or handed back. A tap is their yes: kept in the chat
+  as their message ("Confirm"), and taken by the same path and checks
+  as a typed yes (still sent to confirm, the version sent, after the
+  send); a second tap, or a tap and a typed yes, confirms once; a tap on
+  an order changed since (or sent again since) is held as an outdated yes
+  is (the holding reply, and staff told). Confirm and pay then opens its
+  pay page (the app; on the web, "Pay now" on the notice; on WhatsApp the
+  confirmation carries the link, as for any yes). Each button is signed
+  and names the business, the order and the version sent, so it cannot
+  be forged or pressed onto another order or in another chat.
+- **They've already agreed:** "How are they paying?" (`pickOneOf`, each
+  in plain words with one line): **Send them a pay link** ("They pay on
+  its page"; only where the business takes payment on the order's page),
+  **Paid in cash** ("Counted in Money now"), **Paying by transfer**
+  ("Matched when it comes in"), **They pay on delivery** ("At the door";
+  only for a delivery), **I'll arrange it with them** ("As you agree");
+  then it is confirmed, and Orders says "Order confirmed" ("Order
+  confirmed, but not sent to <name>", with why when the server says).
+  - **Paid in cash** records the cash as any cash taken is: cash in,
+    settled, in the money log (Money's takings), counted to the order by
+    the path matching counts money by, so the order is paid ("Paid" on
+    its card, the customer told "Paid in cash, thank you."). The toast,
+    "Order confirmed, paid in cash", has **Undo**: the payment taken off
+    the order and the cash reversed in the money log (refused once the
+    order went on); the order stays, as arranged.
+  - **Paying by transfer** is confirmed and waits for its money, as any
+    order taken without online payment does: To match offers it, and a
+    transfer of its amount that comes in is suggested for it (by the
+    amount, the payer's name against the customer's, the day) and pays it
+    once confirmed. Nothing more was needed for the matching; the way is
+    recorded on the order ("Paying by transfer · matched when it comes in"
+    on the chat's card) and the customer is told "You pay by bank
+    transfer, as agreed with us." (the business's account is theirs to
+    give: there is no account number for it to send).
+- **Back in Orders:** **Waiting for the customer**, above the rest: those
+  sent and not yet answered (`GET /v1/order-drafts?status=asked`), who,
+  "2 items · sent 1 hour ago", the total and Waiting in grey words (as
+  the chat's card); a tap opens their chat at the card. Their yes takes
+  it off. One staff changed after sending stays, "Changed since you sent
+  it" in amber, with **Send again** in green words of its own (under the
+  row at large text); the row's tap still opens their chat. Send again
+  asks first, saying what goes ("Send the order to Mama Tunde again?",
+  "They get it as it is now: 1 item, ₦8,400 in all."). The chat's card
+  (app and web) says the same, "Changed since you sent it" with Send
+  again. Their yes to the old one confirms nothing: the order goes back
+  to staff (Needs you), they are told (a notice, "A customer said yes to
+  an order changed since you sent it", opening the chat), and the
+  customer has a short holding reply in their language ("Thanks, we'll
+  get back to you shortly."); so does a yes to one that can no longer be
+  placed as it stands. Confirmed, it leaves the section and is an order
+  as any other. Names and lines wrap at large text, never cut.
+- **On the web:** the Orders page (`/storefront/orders`, Open and All) has
+  the same **Waiting for the customer** above the list
+  (`web/src/pages/WaitingOrders.tsx`, words in `lib/waitingorders.ts`),
+  for those with the orders permission: the face in initials on the
+  name's colour, the name and total, "2 items · sent today, 18:03",
+  Waiting in grey or "Changed since you sent it" in amber with **Send
+  again** under the row (asks first, then the draft's `/ask` on the
+  version shown); a row opens the customer's chat at the card. None
+  waiting, no section; not loaded, a quiet line with Try again. Refreshed
+  with the page. Tests: `e2e/orders-waiting.spec.ts` (real server),
+  `accessibility.spec.ts`, `lib/waitingorders.test.ts`.
+
+**Products (9 December 2026).** The founder's screenshots: Price lists
+shown as a web link in words, Hide or show and Change a price as a bare
+form with one row of product chips running off the screen, no price to
+be seen. Drawn and agreed: **Products** (`chat/products_page.dart`,
+the Products tool's Open products) is every product the business sells,
+the search fixed under the head ("Search 49 products"), filters as
+chips (All · Hidden n · Low n · Category, which opens the categories),
+the products in their categories A to Z with a count each; a row is the
+photo (or the letters on the name's tone, a rounded square as the
+shop's), the name, one line (its sizes, how many are left, its unit),
+the price at the end ("from ₦6,500" when sizes differ) with Low, Out or
+Hidden under it; 60 drawn, then Show more. A tap opens the product's
+own form; + adds one; ⋮ has Hide or show, Change a price and Price
+lists. **Hide or show** is the same list with a switch on each row,
+saved at once with Undo in the toast. **Change a price** is the same
+list to pick from, then the sheet: the product, **Now ₦2,000** large,
+the price lists it is on at their own prices ("not changed"), the new
+price with how far it moves ("₦500 more than now (25%)"), and the
+button saying it ("Change to ₦2,500"). The chat's actions
+(products.price, .hide, .prices, .add) open these pages, never the form
+of questions; the price and the product Taskiem took from the words
+come filled in ("show moi moi" opens on the hidden ones). Every menu
+(the Taskiem chat, Today's topics, Search) opens a row the app has a
+screen for (`openActionInApp`): Record a sale and the handover their
+sheets, a `Page` (Your bills, Your money, Payroll, Students…) its page;
+before, Today and Search said its web link in words. Today's Products
+sheet starts with Your products. Who may not change products sees "You
+can look, not change" on Hide or show and Change a price.
+
+**Pickers (9 December 2026).** The menus' rows that act on one order,
+item, rider or booking were a form: a name typed, or a row of chips.
+Drawn and agreed: a list to pick from (the search fixed under the head),
+then a sheet that shows the thing picked with the one button that does
+it (`chat/order_pickers.dart`, `ProductsPage(does: count)`).
+**Refund an order** opens on Refund due (who, the reference, how they
+paid, the money, how long ago), Refunded lately under it, quiet; its
+sheet is who, **Paid ₦12,500** large with how and since when, what they
+ordered line by line, and by card "Refund ₦12,500 to Chidi" through
+Paystack; by transfer "Send it from your bank", how it went back (Bank
+transfer, Cash, Other, kept as the refund's note) and "Mark ₦6,500
+refunded"; See the order under it. **Correct a count** and **How many
+of an item** are the products list with each count at the row's end
+(what is used, not sold, too); the sheet is **Now 46 cartons**, the
+count with −/+, how far it moves ("2 fewer than now"), why (Counted
+wrong, Spoilt, Missing, Used) and "Change to 44 cartons"; when it was
+last counted by hand and by whom is under the figure ("Counted Mon by
+Ada") and on its row ("Counted Mon"); an item with
+sizes opens its own sheet, counted size by size. **Give to a rider**
+lists the orders ready to go, With a rider beside it; the sheet is the
+order in one line, Next free rider, then the riders free first with a
+round tick (Free, Busy till 11:40, Off now; how many deliveries they
+took today; the areas they cover) and
+"Give to Bayo". **Take an order back** lists the deliveries under way;
+it asks first. **Mark ready or delivered** is the open orders, then
+the order with Ready or Delivered (said to Taskiem as the row was).
+**Cancel a booking** and **Move a booking** list the bookings to come
+by day; Cancel's sheet is who, the day and time large, the service and
+what was paid, Why (We are closed, Stylist away, They asked, or
+written), "Cancel and tell Halima" in red and Move it instead (the
+booking's own sheet of free times); the customer's text ends with the
+reason ("Reason: We are closed that day."); a paid booking cancelled
+is then refunded from Refund an order. One order opens Orders, or the
+order named.
+A saved thing in a form is picked from the list of them (`pickOneOf`
+with a search), not a row of chips.
+
+**The review of every screen, built (21–22 December 2026).** The cards in
+the Taskiem chat (Needs you, money in, an order, a leak) draw their icon
+grey on a soft round (`alertTile`) and their actions as green words at
+the card's end over a hairline (`AlertPill`), never a stack of filled
+pills. A list's error is a quiet line with Try again, never the server's
+words in a pink box. Setting a thing up is rows that open their own
+sheets (Bookings, a kind's fields, Discover's area), never a long form of
+every switch at once; a day is picked from a calendar, never typed as
+2026-11-11. Steps to link an app are numbered rows (Telegram, Slack). A
+person to pay is one row with the amount at its end; where people come
+from is rows. Slash commands and renamings are not shown as content
+(page starters, ready-made tools). A bank's capitals are shown in a
+person's case (`bankNameCase`). A far-off time is in days or a date,
+never hundreds of thousands of hours.
+
+**Bookings (21 December 2026).** What is to come large, This week or
+Next 30 days, then each booking by day: the customer's face, who and the
+service, the time and its state (amber when it waits on you), a call
+icon; the booking's code is on its own sheet. Under them, How you take
+bookings: Services, Booking hours (in one line: "Monday 09:00 to
+17:00", "Mon to Fri 09:00 to 17:00"), Days off, How far ahead, Soonest
+a booking can start, Change or cancel, each a row that opens its own
+sheet with Save (closed without saving, nothing changes); Confirm by
+themselves a switch saved at once. In the hours sheet each day is a
+switch with its times under it; a day off is picked from a calendar,
+never typed as a date.
+
+**Shared fixes from the review of every screen (21 December 2026).** A
+switch that is on is the accent, pine in the light and lime in the dark
+(no longer pale lime on white). A main button that cannot be pressed yet
+is soft grey with grey words, not the accent faded to olive. A sheet's
+second button (Cancel, Not now) is green words in both themes, never a
+filled pill in the dark only. The small label over a chat card is in
+sentence case, 13 grey (Expense · check it, Order · AK-7QX4KD, Needs
+you), never capitals, on the phone only (the web chat keeps its own); a
+pay card's label is Payment and a booking offer's Booking. A rider's
+rating is said in words (Rated 4.8), never the ★ character. The Taskiem
+chat's topics are grey icons on soft rounds, as Today's shortcuts, not
+coloured squares.
+
+**Forward to (9 December 2026).** The people and groups to send to
+(`chat/chat_pick.dart`, both Forward to and Share with) were a sheet of
+the web's checkboxes. As WhatsApp's now: a page, the search fixed under
+the head, Recent chats (the five newest) then Other chats, each row a
+face, the name, "Group · 6 members" or "Archived", and a round tick at
+its end (`TkRoundTick`); at the bottom the chosen names with what is
+sent ("“Hi”") and a round green Send. More than five says so in a toast.
+
+### The Orders tab queue (16 December 2026)
+
+A busy day, phase 2 (docs/spec/busy-day.md; the drawing's screens "2 · The
+Orders tab", "2b · To accept", "3 · Preparing", "3b · One order"). The
+Orders tab is upgraded in place (`chat/orders_tab.dart`), not replaced:
+
+- **The head**: "Orders" (22), and under it one quiet grey line, the day
+  so far ("214 today · ₦1,284,000", `GET /v1/orders/today`; nothing while
+  it is 0). `TkScreen` has no line of its own under a tab's title, so the
+  line is the first part of its `under:`, fixed with the stages.
+- **The stages** as `TkChips` with their counts ("To accept 12",
+  "Preparing 40"), the business's own names from `GET /v1/orders/queue`'s
+  `tabs`; Cancelled never, Waiting for the customer only with orders. It
+  lands on To accept, or, with nothing to accept, on the first open stage
+  with orders: never an empty page while there is work elsewhere.
+- **Filters** under them (`TkChipRow`): Paid, Pay on delivery (one or
+  neither), Linked businesses, Customers (one or neither), each asked of
+  the server. The old "Show: All/Customers/Businesses/Suppliers" chips,
+  the top card (New, Getting ready, On the way; the longest waiting; Next
+  booking and Busiest) and the "From customers" / "From businesses"
+  sections are gone: the queue is them.
+- **One list** of customers' and linked businesses' orders in the stage,
+  in a section named for it, oldest first, 50 then **Show more**
+  (`TkSmallButton`). A row is flat and grey: the face; who; the one mark,
+  bold, before the reference and items on the line under ("Paid ·
+  AK-0201 · 2 × Parfait, 1 × Jollof rice", two lines at most); the total
+  whole at the end and how long it has waited under it. The mark, one
+  when it applies: **I'm on it** (the accent: the one green), "Cas is on
+  it", "Accepted by itself", "Paid", "Pay on delivery", "Credit", "Note".
+  A tap opens the order's own screen (a linked business's `TradeOrderPage`,
+  a customer's `StorefrontOrderPage`, "Back to Orders").
+- **A swipe right** moves it to its next stage (one ref through
+  `POST /v1/orders/batch`), "Moved to Ready" with **Undo** (the move back,
+  `back: true`); one to accept is accepted, and the toast says it cannot be
+  undone. **A swipe left** opens its actions (`pickAction`): Open, I'm on
+  it or Let go, Accept and Decline or Move to <next>, Delivered. A screen
+  reader has both as the row's actions.
+- **Selecting**: a hold on a row, or **Select** at the section's head;
+  then a round tick at each row's end (`TkRoundTick`), **Select all** in
+  Select's place, and the dark bar at the bottom in the +'s place (the
+  toast's colours, `tkNoticeBox`): "3 selected · ₦45,000" with × to put it
+  away, and the stage's actions under it, the main one a lime pill: To
+  accept Decline (asked first) and **Accept 3**; a working stage Take 3
+  and **Mark Ready**; Ready On the way (deliveries only) and
+  **Delivered**; On the way **Delivered**. In a working stage, out of a
+  selection, **Take 10** at the head takes the first ten nobody is on.
+  Each press has its own key, kept if the same press is sent again; the
+  toast says what moved and why the rest did not ("Accepted 2. 1 not: Cas
+  is on it.").
+- **Under the queue**, as they were: Waiting for the customer, **Buying
+  from suppliers** (the old To suppliers, with See all), then **Older
+  orders**: From customers and From linked businesses, the full
+  histories. The round + and its arc are as they were.
+- **An order's own screen** has one row under its top, while the order is
+  open (`stage`): "Nobody is on it yet" / "Ada is on it" with **I'm on
+  it** in green words, or "You're on it" with **Let go**
+  (`OrderTakeRow`, `chat/order_take.dart`); a refusal is the server's
+  words in a toast ("Ada is on it.").
+- Read again every 30 seconds: the counts and the stage's first page; a
+  selection in progress keeps its rows.
+
+### Orders settings (16 December 2026)
+
+A busy day, phase 3 (docs/spec/busy-day.md; the drawing's "7 · Orders
+settings"). `OrdersSettingsPage` (`chat/orders_settings.dart`), opened by a
+grey gear in the Orders tab's head ("Orders settings"), shown only to those
+who run the shop (`storefront.manage`); a `TkPageScreen` of flat rows in
+three sections, each change saved at once:
+
+- **Auto-accept**: a row per place from `GET /v1/order-settings`'s
+  `places`, a switch at its end, saved with `PUT /v1/order-places/{id}`
+  `{auto_accept}` and a toast "Auto-accept on" / "Auto-accept off"; refused,
+  the switch goes back and the server's words are the toast. A one-place
+  business has one row, "Accept every order by itself", never "Main" or a
+  place's name; with several, each row is the place's name. The line:
+  "Every order is accepted the moment it comes in" or "Every order waits
+  for someone".
+- **Customers** (phase 6, 17 December 2026): a row per place the same way
+  (one place: "Show how long orders usually take", no name), a grey eye, a
+  switch saved at once with `PUT /v1/order-places/{id}` `{show_wait}`; its
+  line "Off: customers see the stage only", or on "Usually ready in about …
+  shows on their order"; the toast "Customers see how long it usually
+  takes" / "Customers see the stage only".
+- **Stages you use**: the working stage (its name, Preparing unless
+  renamed), Ready and On the way, each with a switch for whether it is used
+  and its name changed by a tap on the row (a `TkFormSheet` with one box,
+  1 to 30 letters); "Second step" under the working stage while it is on
+  (None, or its name; Remove takes it away). Saved with
+  `PUT /v1/order-settings`, only the field changed; the server's 400 ("Use
+  at least one stage between accepting and done.") is the toast and the
+  switch goes back.
+- **Your day**: "The day ends at" (10:00 pm; whole hours 6 pm to 3 am in
+  `pickOneOf`) and "Let go of an order after" (15, 30, 45 minutes, 1 hour,
+  90 minutes, 2 hours), the value at the row's end.
+
+To accept's empty line, for those who see the settings, says "Nothing to
+accept. Auto-accept is on." while any place accepts by itself.
+
+
+### Places (17 December 2026)
+
+A busy day, phase 7 (docs/spec/busy-day.md; the drawing "Places for
+businesses with several"). `chat/order_places.dart`:
+
+- **Orders settings** gains a Places row for those who run the shop: "Add a
+  branch or pickup point" with one place, "N places" with more. With two
+  or more places, the Auto-accept and Customers switches move from Orders
+  settings to each place's own page.
+- **Places** (`PlacesPage`): flat rows, a grey shop icon, the name, then
+  "address · Pickup here" or "Delivery only", then its areas · N staff; the
+  main place marked "Main" at the row's end. With two or more, a soft note
+  on where a new order goes and a Staff by place row. A + in the head and
+  one filled Add a place button.
+- **A place's page** (`PlacePage`, also a new place): Name and Address
+  fields; Orders it takes (Customers can pick up here, a switch; Delivery
+  areas it serves, pills from the shop's areas, green when on); How it
+  runs (Opening hours, the Discover hours sheet reused, "Use your shop's
+  hours"; Accept orders by itself; Show customers the usual wait; Staff
+  here); Save; Close this place in red, never for the main place, asked
+  first.
+- **Staff by place** (`StaffByPlacePage`): each member's face, name, role
+  · places; those who run the shop "All places", no tap; others open a
+  sheet of round ticks (All places, each place) and Save.
+- **The place chip** (`TkPickChip`, the kit): "Place: All places ▾" above
+  the Orders tab's stage chips and on To make today (places only), only
+  when the person works two or more places; its sheet shows each place's
+  to accept. Under All places an order's line starts with its place.
+- **Checkout**: with two or more pickup points and pickup chosen, "Pick up
+  from" rows (name, address · whether open now) with a round tick; placing
+  without one says "Choose where you'll pick it up."
+- **Every checkout's pickup or delivery** (18 December 2026, the founder's
+  drawing; `chat/checkout_look.dart`): a business's order review, a
+  person's Check your order and ordering together draw it the same.
+  Pickup | Delivery as a switch with the bag and the bike (only when both
+  are offered); "Pick up from" rows with a round tick; "Deliver to" a soft
+  card (the pin, the address or the saved address's name over its line,
+  Change in green) or, with none, the green row "Add your delivery
+  address"; the area one row with its fee (Free for none) opening "Where
+  should <business> deliver?" with each fee; the foot Items, Delivery ·
+  area, Total over the button. A person's Change lists their saved
+  addresses and Another address; an address is typed in the "Deliver to"
+  sheet (Address, Landmark, Save this address and Name it, Use this
+  address). The basket's Delivery asks its area before anything is saved;
+  its address is typed in the same sheet when placing. What each sends is
+  as before.
+- **Putting places in order** (17 December 2026, review): the list is in
+  its order (the first place that serves an area gets its orders; the
+  note says "the first place that serves the customer's area"). With two
+  or more, **Reorder** in green words at the section's head opens
+  Reorder places: the same rows, each with grey up and down arrows at its
+  end (`TkUpDown`, the kit; 48 px each, the one that cannot move faint),
+  the main place too, "1st/2nd/3rd" under each name; **Done** (`TkCta`)
+  sends the order once (`PUT /v1/order-places {order}`), Cancel or back
+  leaves it as it was.
+- **Move to another place** (an order handed to another branch): on an
+  open order's own page (`StorefrontOrderPage`, a linked business's
+  `TradeOrderPage`), under I'm on it, a row "Move to another place" with
+  "Now at Lekki shop" (`OrderPlaceRow`), only where the business has two
+  or more places; it opens `pickOneOf` of the other places (a grey shop
+  icon each, the address under the name), then
+  `POST /v1/orders/{reference}/place`, "Moved P-… to Ikeja branch" in the
+  toast, and the page reads the order again. The Orders tab's swipe left
+  offers it too, with two or more of the person's places; under All
+  places the row then names its new place.
+- **To make today, All places**: with two or more of the person's places
+  the chip offers All places first (`?place=all`, the counts added up).
+  There nothing made is recorded: no +10 made, no correction on a tap, and
+  one grey line under Made daily, "Pick a place to record what was made."
+- **An item's page at several places**: where the item's day lists two or
+  more of the person's places, a "Place: Main ▾" chip (`TkPickChip`) over
+  "Made today at Main" (a made-daily item: the count, changed on its
+  sheet) and We're out for today / Back on sale today, which then act at
+  that place (`place_id`; Back on sale `?place=`); the first of their
+  places until another is picked. With one, no chip, nothing named sent.
+- **The customer's order card**: while a rider has it, "Call" in green
+  words at the end of "On the way with Bayo" (the card's `rider_phone`,
+  the person's side only), ringing the rider; the business's side never
+  shows it.
+- **A shared basket's Pick up from**: the holder's controls, under
+  Pick-up or delivery, list the shop's pickup places (two or more, with
+  pickup chosen) as the checkout's rows with a tick; a tap saves it
+  (`PUT /v1/me/baskets/{id} {pickup_place_id}`); the basket's problems say
+  "Choose where you'll pick it up." until then.
+- **An order made for a customer, picked up**: on New order, with two or
+  more pickup places, the shops as rows with a tick under "They pick it
+  up" (saved on the draft); They've already agreed asks for one first and
+  sends it with the confirm. The order card in their chat has "Pick up
+  from" with a button (as Delivery area), and its Confirm asks which shop
+  when none is on it. Make the order on a customer's words does the same.
+  The customer's side: under "Which shop will you pick up from?" a button
+  for each shop in place of Confirm (`confirm.places`), each their yes
+  collected there; a plain Confirm answered `choose_place` says "Choose
+  where you'll pick it up" and the chat, read again, shows the shops.
+### Calm: the four drawn screens (phase 1)
+
+- **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today
+  on `TkPineCard`, the page's one green card (pine in both themes, white
+  words, lime line); four shortcuts and **More** (`MenuCard(shortcuts:
+  true, tiles: 4)`: 52 px grey squares, the rest of the topics behind
+  More); Needs you as rows with Approve; **Today** as tiles (Orders, Best
+  hour, Jobs this week, Activity, Sales by voice; "Premium" above), then
+  **More** as rows (Voice, Wallet, Transactions, Finish setting up,
+  Running for you).
+- **Chats lists** (`chat/chats.dart`, You's in `screens/you.dart`): "Chats"
+  at 22; the grey search pill ("Search"); chips as pills; rows as
+  WhatsApp's: 48 px faces 12 from the edge, the words 12 after them (a
+  face with no photo its initials on its own colour, below), the time
+  today, Yesterday, the weekday, then the short date in the phone's order
+  (11/20/26; `chatTime`), never the long date; the head and the search
+  fixed under the phone's bar, the pills and the chats scrolling beneath
+  (founder, 2 December 2026),
+  the name 17 medium, the line 15 grey, the time and the unread count in
+  one green (`unreadGreen`, lime in the dark), what needs you in the same
+  green (no orange); **Asks to link** one row (the hand, who asks, how
+  many) opening its own page with Accept, Decline and ⋯; section names as
+  small grey labels ("Customers · 1 waiting"); the chips' edge 16 from the
+  screen's, under the search box's (`chatChipsPadding`).
+- **Chats on You** (11 December 2026, the founder's drawing: "the customer
+  chat list doesn't look and behave like that of the business chat list;
+  the scrolling too scrolls the search"): built from the business list's
+  own parts (`ChatsHead`, `ChatsSearch`, `ChatRowsCard`, `ChatRow`).
+  "Chats" with the person's name under it, the search button (the full
+  search: people, groups and starred messages, `PeopleSearchScreen`), ⋯
+  and + New chat; the search box under it. Both stay put; only the chips
+  and the list scroll, and a pull reads it again. Typing narrows the list
+  in place (each word begins a word of a chat's name or its last line,
+  `matchWords`); words no chat has show "No chat matches" and a row
+  searching people, groups and messages for them. Chips: All, Unread,
+  **Businesses** (only chats with businesses), Archived. The pinned Taskiem
+  row first, as the business list draws its own. Rows two lines: the
+  name, a small green shield right after a checked business's name
+  (`ChatRow(shield: true)`; its trust words said to a screen reader, never
+  written), the time; then the last line (or typing…) and the unread
+  count. No Business or Group pill, no trust line. Invitations, Message
+  requests, contacts found, the notices, Show more, Start something and
+  Your businesses stay; while typing only the chats show.
+- **Settings** (`YouSettingsScreen`): you as WhatsApp's profile row (the
+  64 px face, the name, the phone, Add a photo as a green link, the QR at
+  the end); rows with one short line or none; Sign out and Delete your
+  account in red (`TkListRow(danger: true)`).
+
 ## The kit (`lib/kit/mobile.dart`)
 
 | Part | What it is |
 | --- | --- |
-| `TkScreen` | The head: Back (or nothing on a tab), the title (large on a tab), icon buttons at its end; what stays under the head (chips); the parts, rising in one after another. No description paragraph |
-| `TkHeadButton` | A round icon button in the head (Download on Money) |
-| `TkChips` | Chips across, scrolling sideways, one on (Money's period) |
-| `TkSummary` | The pine card: a label, the figure large and counting up, the figures beside it, a line under them |
-| `TkSection` | A title, an amber count of what waits, "See all ›", and its rows on a rounded panel |
-| `TkListRow` | One row: a round tile (initials or an icon, an amber dot when it waits), a title and a line under it, each on one line, the amount and its status at the end |
-| `TkTiles` | Tiles three across for the pages behind a screen, a count on one where something waits |
+| `TkScreen` | The head on the page's colour: the back arrow (or nothing on a tab), the title (22 on a tab, 20 on a page), plain grey icon buttons at its end; what stays under the head (chips); the parts, rising in one after another. No description paragraph |
+| `TkHeadButton` | A plain grey icon in the head (Download on Money); `primary` keeps a pine round (New) |
+| `TkChips` | Pills across, scrolling sideways, the one on tinted green (Money's period); a few short ones only: a long list of choices is Filters |
+| `TkFilterBar`, `pickFilters` | Filters (`lib/kit/filters.dart`): the Filters button with how many are on, the ones chosen as chips with ✕ under it, and Clear; the sheet of every choice as rows with an icon and a tick, several at once, Clear all and the main button |
+| `TkSummary` | The pine card: a label, the figure (30) counting up, the figures beside it, a line under them |
+| `TkSection` | A small grey label, an amber count of what waits, "See all", and its rows flat on the page, a hairline under the words |
+| `TkListRow` | One row: a grey line icon (a place to go) or a grey round (initials or an icon, an amber dot when it waits), the title (16.5) and a grey line under it (14), the amount and its status at the end; `danger:` red |
+| `TkTiles` | Shortcuts: a 52 px grey square with the icon, its word under it, a count on one where something waits |
 | `TkSkeleton` | Shimmering rows while a section loads |
+| `showTkToast`, `showTkTip` | The notice and the tip over a button (`lib/kit/notice.dart`): the dark pill above ("The notice and the tip") |
+| `showTkArcMenu` | A round button's menu as round buttons in an arc (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu") and the Orders tab's + ("New order") |
+| `showTkGridSheet` | A sheet of round buttons from the bottom, four to a row, no title, each in its colour (`TkGridItem`, `TkGridColour`; `lib/kit/grid_sheet.dart`): a chat's Attach ("Attach's and Send's arcs") |
 
 ## Motion
 
@@ -46,6 +1068,10 @@ In the app and the web chat alike (13 November 2026, the founder):
 
 ## Direction B: Today, Money and Orders
 
+> History: the look before calm (15 November to 1 December 2026). What
+> each page holds and how it behaves still stands; its colours, squares,
+> gradients and type are replaced by "The look" at the top.
+
 Chosen with the founder, 15 November 2026, from three directions drawn as
 mockups (a glowing money header, rings, a wallet of passes): the calm of
 Apple's Health and Fitness pages. Two changes asked on the rings version:
@@ -64,47 +1090,48 @@ for words that keeps 4.5:1 on a card.
 | Page | Head | Top card |
 | --- | --- | --- |
 | Today | The greeting, the date and the business; the person's initials | Money in today counting up, its line through the day over a dashed usual day (the same weekday, the last four weeks, averaged hour by hour from `/v1/money/summary`), and how far ahead or behind that is at the same time of day. With no history, today's line alone. A shop without Money draws its paid orders |
-| Money | "Money" small, the period's chips; then the kept figure as the page's headline, set against an earlier stretch (a day against the same weekday a week before, this week and this month against last week's and last month's same days, last month against the month before, chosen dates against as many days before them) | Money in rising and money out dropping from one line, a pair a day (or an hour), on one scale; pressed, a pair's figures |
+| Money | "Money" small, the period's chips; then the net (money in less money out; "Kept" until 1 December 2026: "Net today", "Net in November") as the page's headline, set against an earlier stretch (a day against the same weekday a week before, this week and this month against last week's and last month's same days, last month against the month before, chosen dates against as many days before them) | Money in rising and money out dropping from one line, a pair a day (or an hour), on one scale; pressed, a pair's figures |
 | Orders | "Orders" large; chips for All, Customers, Businesses, Suppliers when the person sees more than one | The open orders to the business in three stages, New, Getting ready, On the way (orders to suppliers: To answer, Sent, Coming), and the order that has waited longest, with Open |
 
 The parts (`lib/kit/look.dart`):
 
 | Part | What it is |
 | --- | --- |
-| `TkTopCard` | The card a page opens with; in the dark a faint lime light at its top left |
-| `TkEyebrow` | A small label in capitals in an accent's colour, its icon, words at its end |
+| `TkTopCard` | The part a page opens with: flat on the page (calm); `TkPineCard` for the one green card (Today's money in) |
+| `TkEyebrow` | The small grey label over a figure (calm: sentence case; red for a leak or a failure; its accent only on the pine card), its icon, words at its end |
 | `TkHighlight`, `TkHighlights` | A tile with an eyebrow, a figure, a line and an optional chart; two across, a wide one on its own row |
 | `TkDayLine`, `TkChartKey` | A day's running total against a usual day's, and the key under a chart |
 | `TkFlow` | Stages side by side with their counts and a dot for each order |
 | `TkTrend` | Up, down or about the same, an arrow before the words |
 | `TkSplitBar` | A whole in shares, one bar and its key |
-| `TkFace` | Initials on a warm gradient |
+| `TkFace` | Initials on their own colour, as WhatsApp's empty photo: a pale ground and a deep ink (light), a deep ground and a light ink (dark), chosen by the name so a person keeps it (`tkFaceTint`, `tkFaceTintsLight`/`Dark` in `lib/theme/look.dart`; the first three WhatsApp's teal, peach and tan) |
 
 `TkScreen` takes a `head` in the title's place (Today) and a `compact` title
-(Money); `TkListRow` takes a `square` colour, its icon white on a rounded
-square, for lists of places to go.
+(Money); `TkListRow` takes `square:` for a place to go, drawn (calm) as a
+grey line icon with no square.
 
 ### Matched to the mockup
 
 Asked by the founder after the first build, 15 November 2026: the details
 of the mockup, on every page away from the chat, not only these three.
 
-- **Type.** Titles, section titles and figures in **Inter Tight** (bundled
-  from Google Fonts, 500, 600 and 700; `tkDisplay` in `theme.dart`), set
-  tight; the rest stays Inter.
-- **Surfaces.** A ground of #F2F3F0 (light) or black (dark), cards white or
-  #1A1B1A on it **with no border**, a faint hairline between rows.
-- **Spacing.** 14 px between a page's parts; section titles 20 px.
-- **Rows.** A place to go has its icon white on a 30 px square of an
-  accent; a person or a business has their letters white on a 40 px
-  gradient, the same name always the same colour. A status is in its
-  stage's accent (an order: new orange, getting ready teal, on the way
-  blue). "See all" in the muted colour.
-- **Icons.** The mockup's own ("b-…", `theme/look_icons.dart`), a stroke of 2.
-- **Switches.** Periods and kinds as a phone's segmented switch: a soft
-  track, the one chosen on a card; wider than the screen, it scrolls.
-- **The bottom bar.** As a phone's own: the ground's colour and a hairline,
-  no pill, the open tab's icon and word in pine (lime in the dark).
+Calm (1 December 2026) replaced these; as built now:
+
+- **Type.** Inter only (`tkDisplay` is Inter semibold); titles 20–22,
+  figures 30 at most.
+- **Surfaces.** The page and its "cards" one colour (white, or #0B0D0C in
+  the dark); a hairline under the words sets rows apart.
+- **Spacing.** 18 px between a page's parts; section names small grey
+  labels.
+- **Rows.** A place to go has its grey line icon; a person or a business
+  their letters on a grey round. A status keeps its stage's accent in its
+  pill. "See all" in the accent.
+- **Icons.** The mockup's own ("b-…", `theme/look_icons.dart`).
+- **Switches.** Periods and kinds as pills apart, the chosen one tinted
+  green; wider than the screen, they scroll.
+- **The bottom bar.** Chats, Today, Wallet (Money until 1 December
+  2026), Orders. The page's colour and a hairline; the open tab's icon on
+  a green pill.
 - **Tiles.** Today has the day's sales by hour, its best hour picked out;
   Orders the next booking and the busiest hour.
 
@@ -115,13 +1142,115 @@ day's figures and "See the figures" for a screen reader; Orders has no
 "Delivered" stage (a customer's order keeps no time it was delivered) and
 no search or + in its head (the tab has neither yet).
 
+### The wallet and transactions
+
+Asked by the founder, 1 December 2026: the transactions page was "hidden
+from plain sight" and did not look or behave "like a fintech transactions
+listing page"; the wallet's balance was "difficult to view" and its
+account details "relegated to the bottom of the page". Both are now drawn
+as a phone bank (OPay, Moniepoint, Kuda) draws them, in the app's own
+look.
+
+**The wallet's card** (`TkBalanceCard`, `kit/balance.dart`), on pine in
+both themes, white words, lime for what can be pressed:
+
+```
+┌──────────────────────────────────────────┐
+│ 🏛 TASKIEM WALLET                         │
+│ Available balance  👁                     │  ← the eye hides it (₦ ••••••),
+│ ₦125,340.50                               │    remembered on this phone
+│ Ledger ₦129,840.50 · Updated 09:58        │  ← the ledger only when it differs
+│ ┌──────────────────────────────────────┐ │
+│ │ Wema Bank · Ada's Kitchen            │ │
+│ │ 9900 000 001               (⧉) (⇪)   │ │  ← Copy, Share ("Bank, number, name")
+│ └──────────────────────────────────────┘ │
+│   (+)        (➤)        (▣)        (⤓)    │  ← lime circles, pine icons
+│ Add money    Send      Money     Statement│  ← Money: the Money page
+└──────────────────────────────────────────┘
+```
+
+Send is dimmed for someone without `money.pay`. With large text the
+actions wrap and Copy and Share go under the number. A business with no
+wallet sees, in its place, a top card: "Open a Taskiem wallet" with
+**Open a wallet** and **I have an account** (an owner where this Taskiem
+offers it), "No wallet yet" with **Connect an account** (not offered), or
+who to ask (anyone else). A business paid through another account
+(Paystack…) sees that account's balance, when it says one, on the card.
+
+**The Wallet is the bottom bar's tab** (the founder, 1 December 2026), in
+Money's old place: Chats, Today, **Wallet** (the bank icon), Orders (or
+School). It is the tab's home, with no Back: **Wallet** large; the card;
+**Recent transactions** (the last eight of the wallet, as Transactions
+draws them) with See all, the way to Transactions; **Your wallet**:
+Withdraw to your bank and Automatic transfers (both set on the web),
+Statement. Nothing of a period's figures: those are on Money. With no
+wallet, the offer of one (above) in the card's place, then Recent
+transactions. Someone with `table.read` and no `invoice.read` finds the
+tab a **Go to** of Things we have only, as Money was. **Add money** is a
+sheet: the bank, number and name as lines, "It arrives in a minute or
+two" as a teal callout, **Copy** and **Share details**. Today's **Wallet**
+button brings the tab to the front; Search finds it ("balance"), pushed.
+
+**Money** is pushed from the card's **Money** button ("‹ Money", Back to
+Wallet): the period's chips (now in the page, not pinned under the head)
+and the period's figures as before (the **Net** headline with "Money in −
+money out" small under it, the comparison, In and out, Leaks, To match,
+Where it came from), Go to, Settings, In this period, Spending by label,
+By channel, Riders; the head's download. No wallet card and no
+Transactions row: both are the Wallet's. Today's money card, a tool's or
+a menu's Money, Search ("money", "invoices", "net") and a link to
+`/money`, `/invoices` or `/bills` open it (a link over the Wallet tab).
+
+**Transactions** (`chat/transactions_page.dart`):
+
+```
+‹ Money                         (i) [⤓ Export]
+Transactions
+┌ 🔍 Name, reference or amount ────────────┐   ← stays in view
+[≡ Filters ②]                          Clear
+(This month ✕) (Taskiem wallet ✕)
+┌MONEY IN──┐┌MONEY OUT─┐┌NET───────┐
+│+₦217,345 ││−₦3,456   ││+₦213,889 │
+│Successful││₦375 fees ││7 transact│
+└──────────┘└──────────┘└──────────┘
+Today                               +₦37,345   ← the day's net
+┌───────────────────────────────────────────┐
+│ [↙] Bola Ade                    +₦25,000  │   ← money in in the lime's ink
+│     09:00 · Payment · Taskiem w…  Successful│
+│ [↗] Chidi Okafor                −₦45,000  │
+│     07:10 · Paid out · …            Pending │
+└───────────────────────────────────────────┘
+```
+
+The arrow's square is teal for money in, orange for out; an amber dot on
+it when matching left it for a person ("To match" in the line). The pill
+is the money's status: Successful (lime), Pending (orange), Failed (red),
+Reversed (grey). It opens on all time and loads more as it is scrolled.
+**Filters** opens a sheet: Date as wrapping pills (`TkChoiceChips`: All
+time, Today, This week, This month, Last month) and From and To pickers
+(a date picked makes the range its own), Type and Status as pills,
+Account as rows with ticks, Matched as pills; **Clear all** and
+**Apply**. **Export** opens a sheet: the period as pills, the filters on
+as a line, PDF statement or CSV spreadsheet as rows with ticks, **Share
+the statement** (or **Share the CSV**). Nothing found says the filters
+("Last month · Cash") with **Clear filters**.
+
+**One transaction**: on its top card the arrow in a soft circle, "Money
+in", the amount large, the status pill, the date and time; Details with
+the reference first, **Copy reference** and **Share receipt**; What it
+paid for and What happened as before.
+
+**Today** has **Wallet** and **Transactions** as two buttons under its
+money card; **Search** finds both ("balance", "transactions") under
+Pages.
+
 ### Invoices and bills
 
 Drawn and agreed with the founder, 15 November 2026, in the same look.
 
-- **The head of a pushed page** (`TkPageScreen`'s `titleSize`): Back as a
-  link naming the page it goes back to ("‹ Money"), the buttons at its
-  end, the title large under them (30 for a list, 22 for one document).
+- **The head of a pushed page** (calm): one row, the back arrow, the title
+  at 20, the buttons at its end (`titleSize` is kept but no longer draws a
+  second, large title).
 - **Invoices.** The filters, the owed ones first (All, Sent, Part-paid,
   Overdue, Paid, Draft, Recorded, Notebook debts, Void). On All, a top card
   of what customers still owe, split into not due yet and overdue, and the
@@ -154,8 +1283,25 @@ orders to suppliers leave the Stock screen for one of their own, Supplies.
   count and what went missing. Running low, each item with a bar of what is
   left against its level, and Order them. One row to Supplies (how many are
   open, how many need you). The terminal's sales to say, today's sales,
-  your items (a row opens Record stock, Change, History), the counts and
-  every change.
+  What you count (a row opens Record stock, Change, History), the counts
+  and every change.
+- **What you count** (S2, 22 November 2026; [what a business
+  buys](what-a-business-buys.md) §4.5). Its head, the filter All, Sold,
+  Not sold as `TkChips` under it, then the stock items on one panel: each
+  a row with its letters, its count and unit at the end, a Low pill and a
+  level bar, and under its name what it is **Sold as** (a product using
+  more than one a sale says so: "Malt, pack of 6 (6 a sale)") or **Not
+  sold**, then its cost, levels and supplier. A product's sizes and
+  colours are one row with their count together, and each size a tag row
+  under it ("Of Ankara shirt"). The head's + is **Add something to
+  count**, a form sheet that asks **Do you sell it?** first (two radio
+  rows), then the name, how many and the unit, the selling price only
+  for Yes, and the cost, levels and supplier.
+- **Counted by**, on a product's sheet, a form row above In stock: its
+  stock item, how many a sale uses and its count, with Change opening a
+  form sheet (the stock item as a pick box over `pickOneOf`, how many a
+  sale uses, Count by none in red). A product in sizes and colours says
+  why it cannot be chosen there.
 - **Supplies** (from Stock and from Orders' "To suppliers"). Open, Received
   or Cancelled. A top card of what is on order and still owed, the orders as
   a flow (draft, sent, confirmed, coming in; violet, blue, teal, orange),
@@ -171,6 +1317,82 @@ orders to suppliers leave the Stock screen for one of their own, Supplies.
   confirmed, delivered, received), All came or Not all came; the supplier on
   one card with what they last said; the lines with their amounts and the
   total; Cancel as a row.
+- **The question on a purchase line** (U2a, 22 November 2026; [what a
+  business buys](what-a-business-buys.md) §6; `chat/treat_line.dart`). A
+  card per line: "**Sewing machine** from **Singer Ltd**", then "How should
+  we treat it?" muted; Just record it, Add to stock and Keep track of it as
+  choice rows (`TkListRow(chevron: false)` with an icon square and the
+  tick, `TkTick`, at the end; radios until the PR review of 23 November),
+  each with a short line; once confirmed the card shuts to its few words; for Add
+  to stock a pick box of the stock item (`pickOneOf`, Make a new one first,
+  which opens a form sheet asking **Do you sell it?**); Label as a pick box.
+  The label's sheet: a search box to type or pick, Make this label for a
+  new name typed, Your labels by use, Suggested, and No label. A line
+  remembered is one card in a few words ("Add to stock: Rice · Packaging")
+  with Change, which opens it with **Remember for next time** as a switch;
+  a line that came says "it came, so it stays". The cards stand on the
+  ground under a heading (`TreatSection`), not on a panel. Tracking more
+  than 50 asks in a sheet: "Put 500 nylon bags on Things we have, one row
+  each?", Just record them or Put them on.
+- **A line's mark** on an order to a supplier and on a bill (`LineMark`):
+  under its name, To stock (teal, a box) or Things we have (violet, #) as a
+  small pill, then its label, or Not labelled muted.
+- **What you buy from them** (Suppliers, a supplier's row): their
+  remembered items as rows, each with its treatment's square (recorded
+  blue, stock teal, tracked violet) and "Keep track of it · Machines";
+  a row opens a form sheet with the question, Save, and Forget in red.
+- **Labels** (Money, under Settings, for those who manage money): a callout
+  that renaming or merging changes reports, not records; the labels by use
+  as rows with their letters; a row opens Rename and Merge into another
+  label (`pickAction`), Merge asking which label (`pickOneOf`), then sure.
+- **Things we have** (U3, 22 November 2026; [what a business
+  buys](what-a-business-buys.md) §5.3; `chat/things_page.dart`), from
+  Money's Go to (a violet # square). The head's + is **Add something we
+  have**; chips Newest first and By label under it. A top card: "What we
+  still have" in violet, the total at cost large, how many, and a split bar
+  by label (three and Other). The rows have their letters, the label (or
+  Not labelled), from whom and the day it came, the cost at the end, and a
+  status pill only when no longer had. By label: a section per label with
+  its total at the title's end. **Show those no longer had** is a small
+  button under the list; they come in a section of their own.
+- **One of Things we have**: its name as a 22 px title; a top card of what
+  it cost, its status in the eyebrow's end, when it came and from whom (and
+  when it was sold, broken… in the status's accent). **Status** as five
+  radio rows (Have, Sold, Broken, Given away, Gone); **Details** (Label,
+  Serial number, Warranty ends, Note) and **Where it came from** (From, the
+  order, which opens, or Added by hand) as square-icon rows. Sold opens a
+  form sheet: Sold for (optional), Paid in cash or by transfer once a price
+  is typed; without `invoice.manage` a blue callout says a price is money
+  in, and it is marked sold without one. Without `table.edit`, a lock
+  callout and nothing pressable. A failed change is a toast.
+- **Add something we have**: a form sheet (name, what it cost, when it
+  came, from whom over `pickOneOf`, the label through the line's label
+  sheet), then "If you have them" (serial, warranty ends, note).
+- **H2 (24 November 2026):** Things we have has a search box (`TkSearchBox`)
+  under the top card, the rows it finds in one section, and "Nothing
+  matches" when none do; a row's **From** row is pressable for `table.edit`,
+  opening `pickOneOf` of the suppliers with Not said first. Add something
+  we have pre-selects the label suggested by its name, with "Suggested from
+  its name" under the field until one is picked. Someone with `table.read`
+  and no `invoice.read` finds the Wallet tab (and Money) a **Go to** of Things we have
+  only, with a muted line that the money is for those who manage it. The
+  Stock page has a section **Kept, not counted** with a Things we have row.
+  On an order's question, Add to stock into a stock item counted in another
+  unit shows a field "How many g is one bag?" under the stock item, its
+  hint saying what it is counted in.
+- **An order's tracked lines** link to their rows: under What you ordered
+  (an order to a supplier) and on a bill, one row "On Things we have"
+  opening the list of that order's rows.
+- **Spending by label** (§5.4; `chat/spending.dart`). On Money, a section
+  for the period after In this period: the split bar (Running costs, Bought
+  to sell or make with, Bought to keep, with their amounts), then the
+  three labels spent on most, See all opening the page. The page: month
+  chips (This month and five before); a top card of profit (lime, red when
+  under) with "Bought to keep left out", what made it, and the split bar
+  in shares; tiles Running costs (orange), To sell or make with (teal) and
+  a wide Bought to keep (violet, "left out of profit"); then By label, each
+  with its amount and what of it was bought to sell or keep, Not labelled
+  with a # tile.
 
 ### Cards in a conversation
 
@@ -195,6 +1417,208 @@ tag.
 A document named in the words (`RefCard`) is as it was. These six chat
 screens no longer match the web's pictures; the parity test still builds and
 drives them.
+
+
+**An order card as it is now** (a busy day, phase 6, 17 December 2026;
+the founder's drawing): an order card with `card.order` (both sides of a
+person's chat with a business) is one card that moves through the
+business's steps, never a message per step. The kicker "Order · P-NT5A5Y"
+(the reference there, not again as a title), the pill the step's name as
+the business calls it (`order.name`: Preparing, Ready, On the way,
+Delivered, Collected, Waiting for them to accept; Declined or Cancelled in
+the app's red, "Cancelled and refunded" and "Not paid in time" grey), the
+figure, the items' line with "· paid" (or "₦4,000 paid") while it goes
+ahead; then the steps as `TkStageBar(now:)` in parts, green as far as it
+went, their names under the parts with the one it is at bold (a word that
+cannot fit under its part puts them all on one line); none once declined or
+cancelled. Under it, each a grey line: where it is ("Ready for pickup", "On
+the way with Bayo"), each item taken off ("Parfait was sold out, ₦3,000
+refunded" / "coming back"), "Usually ready in about 40 minutes"; on the
+person's side once theirs to rate a filled "Rate your order" (the rate
+sheet), then "You rated it" with the stars (`OrderLiveView`,
+`chat/door.dart`). The pay buttons, Invoiced as and View order stay as
+they were. The business's side shows the same card, never Rate.
+### Cards in the Taskiem chat (10 December 2026)
+
+From the website's chat demos, picked by the founder (eleven of them) and
+built calm from the kit, light and dark in `mobile/test/looks/`. Each is a
+card in the chat's card frame, drawn as the alert cards are, and kept in
+the chat's history (a row with its kind, its text sealed with the member's
+own key), so it is drawn again as it was when the chat is opened later;
+what changed since (a payment, a match approved, a leak closed elsewhere)
+is put on it when it is read. Buttons are `CardButton`s, states
+`CardPill`s, a word after something is done `showTkToast`. The web draws
+the same cards (`web/src/pages/Chat*Card.tsx`).
+
+- **A sale** (`chat/sale_card.dart`, picture `sale-card`): a sale recorded
+  from the chat's Sell sheet stays as a card: how it was paid (Cash,
+  Transfer, On credit), the total, what was sold in one line ("3 Rice,
+  25kg bag at ₦48,000 … and 2 more"), the items now at or under their
+  reorder level ("3 left · you reorder at 5"), **See the sale** and **Send
+  receipt** (its signed link from the phone's share menu; no number asked
+  for or kept).
+- **Low stock, grouped** (`chat/stock_card.dart`, `chat/alerts.dart`,
+  pictures `taskiem-low-stock`, `taskiem-reorder-answer`): two or more
+  low-stock alerts, and the answer to "stock", as one card: each item a
+  row with how full it is, a product in sizes one row; one Reorder per
+  supplier with all that supplier's items in the bag, On order as a pill
+  once ordered; **Record stock in** opens the Stock page (the founder kept
+  it: no counting in the chat) and **Not now** puts off every item on the
+  card. Under "how many X" of a low item a linked supplier sells, the
+  likely answers as `TkAnswers`.
+- **An expense** (`chat/expense_card.dart`, pictures `expense-card`,
+  `expense-card-saved`): a spend said in words ("spent 12,000 on diesel at
+  Total"), "Expense · check it" with Spent, Paid from, Label and When;
+  **Change** opens its form sheet, **Save** turns it to Saved with **See it
+  on Money**. **Spending** ("what did I spend this month?", picture
+  `spending-card`): a bar for each label, as the chat's chart card.
+- **Money in** (`chat/money_in_card.dart`, pictures `chat-money-in-cards`,
+  `chat-money-in-answered`, `chat-alert-may-be-for`,
+  `chat-matched-message`, `chat-matched-undone`): a payment that came in;
+  with a likely invoice or order, No and "Yes, INV-0002"; with none, Later
+  and **Which is it for?** (the match picker). The alert card lists the top
+  options under **May be for**: the number, the customer masked, what is
+  to pay, **Same amount** as a pill when it is, each with its own Match.
+  Answered, the card says what happened and has no buttons. A match that
+  needs a second person (a school's fees over the cash limit) is "Sent for
+  a second person to approve." and stays held until it is decided, then
+  reads "Approved and matched to …" or "The match was not approved.".
+  Money that matched by itself comes as a message with **Undo** (then
+  "Match undone"), only when Settings › Money in says so (Show all money
+  that matched by itself).
+  **Many at once** (kept by the founder, 10 December): past five payments
+  in ten minutes, one card counts the rest ("3 more payments came in",
+  "₦21,000 in all · the last at 10:44") with **See them in To match**,
+  rather than a card each.
+- **The week's money** (`chat/money_week_card.dart`, pictures
+  `money-week-card`, `money-week-sheet`): on Monday, last week's money In
+  and Out as stat tiles, then invoices paid, fees, money not explained and
+  leaks found as rows; **Get the statement (PDF)** and **Send to my
+  accountant**: a form sheet with the accountant (name and email, saved
+  once in Money's settings, where Your accountant is a row) and the files
+  with round ticks (Statement, Invoices, Money log, Accounting journal).
+- **A leak** (`chat/leak_card.dart`, pictures `leak-card`,
+  `leak-card-closed`, `leak-card-reopened`, `leak-recovered-sheet`): a
+  leak Taskiem found, in Money's words, on the alert card's red tile, with
+  Money's leak buttons: **Recovered** (how much came back, the leak's
+  amount to start, and a note), **Written off**, **Not a leak** and
+  **Assign to**. Closed, it says how, by whom and when ("₦150 came back ·
+  closed by you, 10:16"), with Undo for 24 hours ("Leak reopened"). Past
+  three from one look, one card counts the rest with **See the leaks**.
+- **A customer's order** (`chat/page_order_card.dart`, pictures
+  `page-order-new`, `page-order-accepted`, `page-order-riders`,
+  `page-order-rider`, `page-order-self`, `page-order-no-riders`,
+  `page-order-pickup`): one card an order, changing in place, asking only
+  what comes next (`docs/spec/busy-day.md`, "One order card"). "Order ·
+  AK-7QX4KD" with its state as a pill (orange: it waits for you or for an
+  answer; blue: it is moving; green: done) and ⋯; the total at 22; one
+  line of who, what, how it is paid and where; its steps (Paid, With
+  rider, On the way, Delivered; three when the business takes it out, or
+  it is collected); the rider's face, name and how far, with their time,
+  and Call; one filled button and at most one other way in words. Live on
+  the chat's stream; only those who handle orders get these cards.
+- **An account sent alone** (`chat/account_card.dart`, pictures
+  `account-card`, `account-card-saved`, `account-save-sheet`): "Account ·
+  read from your message", the name checked with the bank ("GTBank ••6789
+  · name checked with the bank"), **Pay** (Send money filled with it) and
+  **Save as @francis** (a sheet with the name to call it by); saved, the
+  Saved pill and how to pay it by name. The card never holds the number:
+  Pay reads it from the server when tapped. Two saves at once keep one.
+- **A voice note** (`chat/voice_note_card.dart`, pictures
+  `taskiem-voice-note`, `taskiem-voice-note-deleted`): your voice note
+  drawn with its bars and length, as a people chat draws one, and played
+  while its recording is kept (the business's keeping time, with **Delete
+  the recording** among the held message's actions); once gone, its
+  length and the words. Taskiem's reply quotes what was heard at its top
+  (Heard: "sold three rice cash").
+
+### Notices (11 December 2026)
+
+Drawn with the founder from a phone's picture of the Taskiem chat, where
+each change was a fat oval with its tick on a line of its own and no time.
+A change we made ourselves (a price, stock, an order's step: a diary line)
+is a **notice**, as WhatsApp's: a small box, not a pill.
+
+- **The box** (`DiaryLine`, `chat/cards.dart`; the web's `.tk-diary` in
+  `web/src/kit.css` matches): corners of 8, centred, at most 86% of the
+  thread's width, the panel's colour with a 1 px soft shadow, padding 6 by
+  10, words at 13. The tick at the start of the first line (a wrapped line
+  starts under the words, not under the tick), the words left-aligned, the
+  time small and muted at their end ("20:59"; "You, 20:59" is still what a
+  screen reader hears). A new value after "→" is bold, and a fresh line
+  lands lit in lime, as before. What a line adds (a fold's link, Try
+  again, Add to saved) sits inside the box under its words. A payment's
+  line (`PayDiaryLine`) is the same box with how it stands.
+- **One order, one line** (`chat/diary_fold.dart`): the lines about one
+  order (the server says which: a diary line's `order_ref` and
+  `order_step`) are one line on a day, where its latest step is: "Order
+  P-F8N6E3 is on its way · 20:59", with "3 steps · see them" under it in
+  the accent. Tapped, the steps open inside the box, each with its time,
+  the latest bold ("You accepted it", "Ready", "On its way"); "Hide the
+  steps" folds them.
+- **Close together, one line**: other changes next to one another, each
+  within 5 minutes of the one before on one day, are one line, the newest,
+  with "and 2 earlier changes" to unfold the rest, in the Taskiem chat as
+  in a business chat (one code, `foldDiary` and `DiaryFold`). A business
+  chat folds an order's cards (`doc: order`) by their reference too.
+- **The words** (the server, `api/chat_changes.go`): the step with the
+  order's reference, the buyer named once, on accepting: "You accepted
+  order P-F8N6E3 from Ada's Kitchen", "Order P-F8N6E3 is ready", "Order
+  P-F8N6E3 is on its way", "You delivered order P-F8N6E3". A decision on
+  the shop's order workflow is the order's step ("You accepted order
+  P-F8N6E3", "You declined order P-F8N6E3"); any other "You approved Pay
+  Bayo Rice Mills", the workflow named only for a step with no name of its
+  own.
+
+### The approval card (11 December 2026)
+
+An approval request sent on a chat app (Telegram, WhatsApp, Slack) is kept
+in the Taskiem chat with the approval it asks for (its `approval`), and
+drawn as a card in place of its raw words ("paid: false", "expires 12 Dec
+19:59 UTC") (`ApprovalChatCard`, `chat/approval_card.dart`; the web's
+`ChatApprovalCard.tsx`), picture `taskiem-approval-card`:
+
+- a small grey question, "Approve this order?" ("Approve this?" for
+  anything else), with its kind at the right ("Shop order", or the
+  workflow's name);
+- the title: the order's reference and customer ("P-F8N6E3 from Ada"), or
+  the step's name; under it, muted, where it came from ("From your shop on
+  Telegram");
+- the order's lines with their amounts, Delivery, and a bold **Total**,
+  figures tabular, between hairlines; anything else's approval its subject
+  as label and value rows (`subjectWords`: labels in words, money in
+  naira, Yes and No), never `key: value`;
+- facts in words: **Not paid yet** in the warning's colour, "Only you can
+  approve", "Expires tomorrow 19:59" (Lagos time; today, tomorrow, a
+  weekday within the week, else the date);
+- **Reject** (soft) and **Approve** (filled), side by side
+  (`TkButtonRow`), deciding at once (POST /v1/approvals/{run}/{step}; the
+  phone's passkey where the approval asks for one). Decided, the buttons
+  give way in place to "✓ You approved this" or "You rejected this";
+  decided by someone else or expired, "No longer waiting for you";
+- its time at the foot.
+
+The chat apps' own text says the expiry in Lagos time too ("This request
+expires 12 Dec 20:59.").
+
+**One card, closed everywhere (16 December 2026).** An approval goes to
+every chat app the approver linked, and each send is kept in their Taskiem
+chat; the card is drawn once: on the first of them their history keeps
+(`attachApprovalCards`, `api/chat_approval_card.go`), and on none where the
+order's page order card already carries it (the decide step). Every other
+send, and any resend ("approvals"), reads as a plain line, "Sent to
+Telegram"; rows kept before this read by the same rule (nothing is
+migrated). The app and the web draw one card per approval too, as a
+guard. Each send is kept with the platform's id of its message
+(`approval_messages`, migration 01505); once the approval is decided
+anywhere (the app, the web, a button on Telegram, WhatsApp or Slack), or
+expires or is cancelled, each message says so, once (`api/approval_closed.go`,
+right after a decision made in Taskiem and on the notifier's tick for the
+rest): on Telegram and Slack it is changed in place to its title and
+"Accepted by Ada, 14:02." (Declined, Approved, Rejected; "This request is
+closed." with no decision), its buttons taken away; on WhatsApp, which
+cannot change a message, a short reply to the request says it (the alert
+template outside the window), except to the person who pressed it there.
 
 ### One order
 
@@ -281,20 +1705,61 @@ chat's look for the app's own, as sleek as WhatsApp and Telegram. Its tools
 were drawn the day before. These screens are no longer compared with the
 web's pictures (the parity test still builds and drives them).
 
-- **Colours.** The chat's tokens are the app's (`tkAppLight`, `tkAppDark` in
-  `theme.dart`, over the web's): no wallpaper, the page's ground; their
-  bubbles white (#1A1B1A in the dark), yours pine with white words (a deep
-  green, #1D3A2D, in the dark); read ticks lime. The tokens have a
-  `copyWith` (generated) and `TkTheme.recolour` gives a part of a screen
-  colours of its own (your own bubble's words, a sheet's boxes).
-- **The conversation.** The head on the ground: Back, the face, the name in
-  Inter Tight, who they are or "typing…" in lime, Search and ⋯ as round
-  buttons, a hairline under it. Bubbles 20 px round; a run from one side
+- **Colours: WhatsApp's, as the web chat's** (the founder, 20 November
+  2026, after living with the pine bubbles from the 16th). The chat's
+  tokens are the web's (`tkAppLight`, `tkAppDark` in `theme.dart` are
+  `tkLight`, `tkDark`): the warm wallpaper with its doodles (#EFEAE2;
+  #0E1512 in the dark), their bubbles white (#1F2A26 in the dark), yours
+  light green (#D9FDD3; #0F4A37 in the dark) with the theme's own dark
+  words, names and quotes, read ticks blue. Only the colours went back:
+  the shapes, the head, the list and the tools below stay the app's own,
+  so these screens are still not compared with the web's pictures. The
+  tokens have a `copyWith` (generated) and `TkTheme.recolour` gives a part
+  of a screen colours of its own (a sheet's boxes).
+- **The wallpaper** (the founder, 20 November 2026): as WhatsApp's, a
+  texture of tiny doodles packed close, but of where business meets chat:
+  76 kinds (bubbles and ticks, a shop front, a POS, ₦, a receipt, an
+  invoice, a parcel, a keke, a danfo, an okada, a pot of jollof, a market
+  stall, a sewing machine, …), about 240 on a 400 px tile that repeats
+  without a seam. Drawn by `tools/chatwallpaper` (`go run
+  ./tools/chatwallpaper`; a test fails when its files are stale) into
+  `web/public/chat/wallpaper-light.svg`, `-dark.svg` (the lines in each
+  theme's `--chat-doodle`) and `mobile/assets/chat/wallpaper.svg` (black,
+  tinted with `chatDoodle` by `WallpaperBox`). Web and app the same.
+- **The conversation.** The head on a bar of its own, as WhatsApp's (the
+  founder, 21 November 2026): white (`panel`; its dark in the dark, as the
+  web's `.chat-head`), apart from the wallpaper, under the phone's status
+  bar too. Back, the face, the name in Inter Tight, who they are or
+  "typing…" in lime; Search and ⋯ as plain icons, no circles; a hairline
+  under it. The face and the name pressed together open who this is (a
+  business's profile, a person's or a group's info; a customer's chat and
+  Taskiem's have none), as WhatsApp's; ⋯ still has it too. Bubbles 20 px round; a run from one side
   tucks one corner, at its end. A quote with a lime bar and the sender's
   name; reactions as pills on the card's colour; the day and "unread" as
   pills; a voice note with a lime play button and bars that fill as it
   plays; three dots in a bubble while they type. Replying: the line on a
   card with a round ×.
+- **Holding a message** (the founder, 25 November 2026: "as WhatsApp on a
+  phone"; the old menu's card of actions lay over the reactions on a long
+  message). A message held is selected: its row tinted across the thread
+  (`TkLook.chatPicked`), the head turned into the selection's bar: ✕ and
+  how many, then Reply, Star, Delete and Forward as plain icons and ⋮ for
+  the rest (Copy, Edit, Message info, Save as…, a photo's reading, Who
+  reacted). The reactions float on their own just over the one held (under
+  it with no room above), kept on the screen over a message taller than
+  it, and follow it as the thread moves; "+" opens every emoji in their
+  place. A tap on another message adds it or takes it away; with several,
+  only Star, Delete, Forward and Copy (their words in order), and Delete
+  for everyone only when each may be. Back, ✕, the last one let go or
+  anything done ends it. Built from `MessageSelection`, `SelectionHead`
+  and `SelectionScope` (`lib/chat/menu.dart`) with `ThreadView(selection:)`.
+- **The thread** is a list built lazily, as WhatsApp's (the founder, 25
+  November 2026: it flickered as it opened): anchored where it opens (the
+  newest at the bottom, the first unread 40 px under the top, a message
+  looked for in the middle), placed in its first frame, only what is near
+  the view built; older pages land above and new messages below without
+  moving the view, followed only at the bottom. A thread shorter than the
+  screen stands at its top, as the web's.
 - **The chats list.** "Chats" large with the business under it; ⋯ and + (Find
   a business, which no longer floats over the rows) round in the head. The
   search on a card; All, Unread, Starred, Archived as the switch.
@@ -310,9 +1775,107 @@ web's pictures (the parity test still builds and drives them).
   Back and Close on the card's colour, the title in Inter Tight, the search
   on a card, filters as the switch, the rows on one card. Sell and Order:
   − and + round on a soft track, lime once picked; the total a pine bar.
+- **Your tools** (made tools M1, 22 November 2026): the business's own
+  tools follow the built-in tiles under a small "Your tools" heading, in
+  the same tiles. A tool's sheet is a `TkFormSheet` (`/command` over its
+  name); Yes is a second step of the same sheet ("What will run" as
+  `TkLines`). Its answer stands in the chat as the cards do: a text in
+  Taskiem's bubble, a card or a list in the card frame (`cardDecoration`),
+  the person's values as their own bubble before it.
 - **Left as it was:** the product form keeps its order (the photo's ways
   under the picture, the fields one under another) in the new colours; the
   documents named in a message (`RefCard`).
+
+### The shop
+
+Settled with the founder, 26 November 2026: a business's items to browse as
+a window is shopped, from a person's chat with it, full screen, on the app
+(`lib/chat/shop.dart`) and the web (`pages/Shop.tsx`) alike. Drawn first and
+agreed (the shop, an item, the bag, light and dark).
+
+- **The ways in.** A Shop button in the chat's head (the store icon, beside
+  ⋯); the tools' Their shop; a product card's See in their shop (on that
+  item); Discover's Shop.
+- **The shop.** The head as the chat's: their face and name, open or not and
+  how you get it ("Open · Delivery and pickup"), the heart (what you saved)
+  and the bag with its count. Search, then chips: All, Saved (with its
+  count) and the business's own categories. Recently viewed, a strip of
+  small photos. The items as photos two across (on a computer, as many as
+  fit): the heart over the photo, Only n left or Sold out (dimmed, nothing
+  to add) as a mark on it, the name in two lines, the price (From the
+  cheapest of its sizes), and + (lime on the app, pine on the web, lime in
+  the dark), turning to − n + once in the bag; an item with sizes opens its
+  own page for the size. The bag's bar floats over the foot: "3 items ·
+  ₦12,500 · View bag".
+- **An item.** Its photo, square and full width, Back, Share and the heart
+  over it; the category and the business small and capitalised, the name,
+  the price and Only n left; its description; its sizes as chips with their
+  prices (sold out ones quiet); Ask about this (back to the chat, "About …:
+  is it still available?" begun in its box, to send or change); Share with
+  a friend; More from the business. At the foot − n + and Add to bag.
+- **The bag.** Each line with its photo, size, price each and line total,
+  − n +; the items' total; how you get it comes next; Have a question?
+  Check out opens the shop's sheet at its checkout (pickup or delivery,
+  zones, saved addresses, as before); placed, the bag empties and the shop
+  closes back to the chat, where the order is.
+- **Kept.** The bag while the app (or the page) is open, one a chat. The
+  hearts and what was looked at on the phone (Prefs `shop-saved`,
+  `shop-recent`) or in the browser (`lib/shopkept.ts`), by business; the
+  person's own, forgotten on signing out. The server keeps neither yet.
+- **Later, with the server.** Several photos an item to swipe (dots under
+  the photo), New and Popular marks, and the hearts kept with the person's
+  account: drawn, not built, as the server sends one photo and keeps none
+  of these yet.
+
+### The business shop
+
+Settled with the founder, 26 November 2026: a business that buys from a
+linked supplier window shops them as a person shops a storefront, from the
+business conversation, in the same screens (the app's `lib/chat/shop.dart`
+with `lib/chat/business_shop.dart`; the web's `pages/Shop.tsx` ShopFrame
+with `pages/BusinessShop.tsx`). What differs from the person's shop:
+
+- **The ways in.** Their shop (the store icon) in the conversation's head,
+  wherever they sell to us (their price list for the link, else their
+  storefront, has items); the tools' Their shop; a product card's Order
+  (their shop at that item). Your orders' New order, an alert's Reorder,
+  "@" and a reorder keep the plain list (the Order sheet).
+- **Their prices.** The supplier's prices for this link: the price list
+  they give it, else their storefront's ("Your prices", "Their storefront
+  prices" under the name), the same source as the Order sheet. A business
+  sees only the list its supplier gives that link (GET
+  `/v1/supplier-prices?link=`); photos are read through the link.
+- **Quantities.** + from nothing goes to their minimum (− under it takes
+  it off). An item shows its price a unit ("₦45,000 a bag") and its
+  **quantity prices** as rows ("2 to 9 bags · ₦45,000 each", "10 to 49
+  bags · ₦40,000 each"), the one the bag reaches marked Your price, and
+  "At least 2 bags an order". A product sold in sizes is ordered in the
+  Order sheet's sizes grid on its page (a box each, how many), its sizes
+  counted together for the minimum and the quantity prices ("50 pairs
+  across sizes get the 50-pair price"); its foot is View bag.
+- **The bag.** Each line at the price its quantity reaches ("quantity
+  price"); a product's sizes under its minimum are said, and stop it.
+  **Review order** opens the Order sheet's own review: which supplier they
+  are, how each line is treated (what a business buys §6), a note, Make an
+  offer, Place order or Ask for a quote. Placed, it is a purchase order at
+  their prices (its card in the conversation, as from the Order sheet), the
+  bag empties and the shop closes back to the conversation. Not a
+  storefront order.
+- **List.** The head's list button opens the Order sheet (the plain list,
+  for a fast reorder) on the same bag: what it changes is the shop's bag.
+- **Who may order.** Only those who may place purchase orders (the Order
+  sheet's own check: table.edit and storefront.manage) have a bag and +;
+  others look around ("You can look around…"), their List the Order
+  sheet's look around. A link that does not carry orders refuses the order
+  as the Order sheet's does (business areas: `orders` on both sides).
+- **Ask about this** begins its question in the conversation's box. Share
+  is offered only where their offer is their storefront (a price list is
+  theirs to us alone).
+- **Kept.** The bag while the app or the page is open, one a link. The
+  hearts and what was looked at on the phone (Prefs) or in the browser
+  (`lib/shopkept.ts`), by the business we act for and the supplier
+  (`business:<our tenant>:<their business>`), forgotten on signing out as
+  the person's are. The server keeps neither.
 
 ## Settings
 
@@ -330,12 +1893,21 @@ Settings is one list on the ground (`lib/screens/signed_in.dart`):
   - App lock as a switch: on locks every time Taskiem opens; the row opens
     the choice of when (at once, after a minute, after half an hour).
 - Appearance as a switch of three.
-- Signing in: Passkeys and Your phones, each with its count.
+- Signing in: Passkeys and Your phones, each with its count, and PIN.
 - The chats you work from: WhatsApp, Telegram and Slack, each with
   whether it is linked.
 - Saved: Saved things, the business's (saved objects S0, S1).
-- For everyone here: Chat tools, a switch, for owners and admins.
+- For everyone here: Chat tools, a switch, for owners and admins; Read
+  handwriting with AI (I3), a switch beside it where this Taskiem can,
+  that only owners can change (others see it, with "Only an owner can
+  change this"), what it sends in the note under it.
 - Sign out of this phone.
+
+A photo the phone could not read (no account, no line of a list): where
+reading with AI is on, a violet `PhotoAICallout` under "From a photo"
+("No account number found", "Read it with AI", "Sends this photo to
+Taskiem's AI. It is not kept."); from a chat photo's menu, the same as a
+`pickAction` sheet.
 
 Every row that has more opens its own page (`SettingsPage`, Back to
 Settings), with its groups as headings over cards (`SettingsCard`).
@@ -370,15 +1942,287 @@ The other pages from Settings:
 - **Invoice settings:** the next invoice's number large, from the prefix
   and the next number. Then Getting paid (the connection, who pays the
   fee, part payments and automatic matching) and Credit terms.
+  Credit terms (24 December 2026): Customers have, as `TkChoiceChips`
+  (Same day, 7, 14 and 30 days, No fixed time, Other with a Days box); Due
+  by, End of the day or A time, the time a row with Change; one grey line
+  of what it means ("Due the day after it is recorded, at 5:00 pm."); the
+  switch Change open debts too; Save credit terms. A new invoice's due day
+  is picked on the sheet "When is it due?": the date with Change, Due by,
+  the wheel (`TkTimeWheel`), Set.
+  Getting paid starts with the row **Your bank account** (18 December
+  2026, the drawing "Invoice bank account fallback";
+  docs/spec/invoice-bank-account.md): "For customers to pay into when
+  nothing else is set up", or once set "GTBank ••6789 · Ada Stores
+  Limited" with "In use" at its end, or "Not in use" and "Your payments
+  connection takes invoices" under it. An owner's tap opens its sheet
+  (`openBankAccountSheet`, `chat/invoice_bank.dart`): Bank (the Send
+  money bank picker, `PayBankPage`), Account number (10 digits), the
+  bank's name in the accent under it where the payments connection can
+  ask it, else Account name ("As your bank shows it"; optional while a
+  check is possible), the note "Shown on your invoices (page, PDF and
+  chat)…", Save with passkey, and Take it off (red, asked first). Both
+  confirm with the passkey, or a code where the server takes one
+  (`withStepUp(auth:)`, `chat/step_up.dart`); the server's refusal is
+  said in the sheet. Anyone else sees the row, read only. A payment
+  counted from a wallet into it reads, on the invoice's page, "From
+  Tolu's Taskiem wallet" over "Into GTBank ••6789 · <when>".
 
-## Find a business and signing in
+## Discover and Find a business (11 December 2026)
 
-Find a business (`lib/chat/explore.dart`) has ‹ Chats over a large title,
-then the search and the category chips. A card's logo carries how many
-businesses it is linked with as a badge ("12+", three and more; read as
-"Linked with 12+ businesses"), and its categories are small chips under
-its line. A Featured card's cover runs to its edges, with the logo, name
-and Connect under it; Connect stays because the card is how one links.
+One design for both (the founder's drawing: "both the explorer and
+discover screens don't look appetizing to users"), built from the parts in
+`lib/chat/find_look.dart`: the Discover tab on You (`DiscoverTab`, its
+action **Chat**) and Find a business over a business's Chats
+(`ExploreScreen`, its action **Connect**, then Requested with Withdraw,
+Message, or Accept with Not now). Each keeps its own data and calls.
+
+- **The head one row** (`FindPage`): Discover's title at 22 (a tab); Find
+  a business the back arrow and its title at 20 (no "‹ Chats" line over a
+  big title).
+- **One search box** fixed under it (`FindSearch`), the **area** a small
+  chip inside it at its end (a pin, the area, a caret): Discover's opens
+  a sheet with the area's box (searched as typed); Find a business's
+  says where the page looks (12 December 2026, "Where to look", below).
+  No second box.
+- **Where to look** (Find a business): the chip shows the place looked in
+  (the business's own area at first; an area's name; "Anywhere"), said
+  "Looking in Yaba. Change where to look", and opens **Find businesses
+  in** (`pickFindArea`, `FindAreaSheet`): a search box ("Search an area
+  or town") narrowing the areas, then Near my business (its own area
+  under it; left out with no area set), Anywhere in Nigeria ("For
+  suppliers who deliver far"), Recent (the last three areas chosen, kept
+  on the phone, `RecentAreas`) and Busy areas (`GET /v1/explore/areas`,
+  each with how many businesses), each area once, the one on now ticked
+  (`TkTick`); a name typed that no area listed has is offered as itself.
+  A choice reads every section again (`GET /v1/explore?area=` or
+  `anywhere=true`): Near you becomes "In Ikorodu" (or Across Nigeria for
+  Anywhere), Delivery puts the riders covering it first, and its Show
+  more pages there; the other sections are Taskiem-wide, as before. An
+  area with no one: "No business in Ikorodu can be found yet. Try
+  Anywhere in Nigeria." with Anywhere in Nigeria to tap. There is no
+  "All of Lagos": the server knows no state of an area. **Your business
+  in Explore** (how others find us) is under the head's ⋯
+  (`FindPage(menu:)`); the chip never opens it.
+- Scrolling under them: **the category chips** with icons, across
+  (`FindChips`): Clear (when anything is asked), Filters (the sheet,
+  several at once, `pickFilters`), All, then each category the server
+  lists, its icon from `findCategoryIcon` (food a cart, fashion a bag,
+  phones a device…; a shop for one with none). A tap puts a category on
+  or off.
+- **Near you as cards** (`FindCarousel`, `FindCard`, about 230 wide, one
+  height): a cover (the business's first photo; else a soft gradient of
+  its own face colour, `tkFaceTint`, with its category's icon), its logo
+  round over the cover's bottom left, Open now (green) or when it opens
+  (amber) as a pill on the cover, the name with the green shield when
+  trusted, what it sells, how far and Delivers, the action at the foot.
+  See all grows the section (Show more as before). With no Near you, the
+  first section the data has (Across Nigeria in its place; else
+  Featured…; Discover: the results the server says how far, else the
+  first six, "On Taskiem").
+- **The rest as plain rows** (`FindRows`, `FindRow`): a rounded-square
+  logo (the photo, or the category's icon on the soft tint), the name and
+  shield, what it sells · area, then Open now / when it opens in green or
+  amber words · Delivers · Linked with 20+ businesses; the action at the
+  end (under the words at large text). A row or card opens the
+  business's page, the same page from both ("A business's page", below).
+- **Each business once** on the screen (`findOnce`): Explore sends some
+  in several sections (Across Nigeria and New on Taskiem); each is kept
+  in the first shown, and a section left empty is left out.
+- Nothing found: the grey glass and the words (`FindEmpty`), with what can
+  be done; at the end "Businesses choose to be found here." (`FindFoot`).
+- Calm: cards with a hairline ring, no shadow; the only colours the
+  businesses' own face colours on their covers and logos.
+- The data has no cover photo field (Find a business uses a business's
+  first photo; Discover has a logo only), no distance in Find a business
+  and no delivery or trust in Discover: those parts show where the data
+  has them.
+
+## A business's page (11 December 2026)
+
+One page for a business, whichever way in (the founder's drawing: "the
+hours look bad", and a big empty gap above them): Discover's profile
+(`DiscoverProfileScreen`) and Find a business's page
+(`ExploreBizScreen`, in place of the small card over the list). One
+widget draws it (`BizPageView`, `lib/chat/biz_page.dart`) from a small
+model each screen fills (`BizPage`); each gives its own filled button,
+the words under it and its round buttons.
+
+- **The head one row**: the back arrow, the business's name at 20.
+- **The top**: the face (76), the name at 22 with a small green shield
+  when trusted, "category · area", what it says of itself, then one
+  state line: "Open now · Closes 18:00" (Open now in the accent) or
+  "Closed · Opens tomorrow 10:00", only for a business with hours.
+- **One filled button**: Chat (Discover); Connect (Find a business), then
+  a soft "Requested" with Withdraw in red words under it, Message once
+  linked, or Accept with Not now for a business that asked us (the
+  cards' own calls and toasts). Discover's business not taking chats
+  says so in words in its place.
+- **Round buttons in one row** under it (`TkRoundActions`,
+  `kit/round_actions.dart`, as WhatsApp's business profile): a soft grey
+  round, the icon in the accent, the word under it, 48 px; each only when
+  it applies. Discover: Their shop and Book (the chat, then the tool),
+  Share (into a people chat). Find a business: Their shop (before
+  linking their page on the web to look around; once linked the chat
+  with them and their shop over it, ready to order), Book (once linked:
+  the chat and Book over it), Share (their page's link).
+- **The photos** straight after, across, 150 tall.
+- **For businesses** (Find a business only): What they sell (the
+  categories as pills, `TkPills`), Delivers (by what, where), Linked
+  with N+ businesses.
+- **Opening hours** as one row (`TkHoursRow`, `kit/hours.dart`), its
+  grey clock lined up with the rows under it: the state ("Open now ·
+  Closes 18:00"), a grey line summing the week ("Mon to Fri,
+  10:00–18:00"; "Every day, …"; "Mon to Fri 09:00–17:00, Sat
+  10:00–14:00"), a chevron that turns. A tap opens the week under it,
+  indented to the row's words: a line a day, the day grey, the hours at
+  the end in tabular figures; today "Today", bold on a soft band of the
+  accent; a closed day's "Closed" fainter; the business's note last.
+  Shut when the page opens; to a screen reader a button with its
+  expanded state. Today is read in Lagos, where the hours are kept.
+- **Where they are**: the address, Open in your map, Visit their page
+  (when the buttons above do not open it); then **Report** (Find a
+  business: only for a business whose Discover listing is shown).
+- A row whose data is missing is left out, never shown empty. Find a
+  business reads the page's details from `GET /v1/explore/{business}`:
+  the card, and what the business's Discover listing already shows the
+  public (Their shop, Book, its page, hours, address, map); a business
+  that turned Discover off shows its card's alone.
+
+## The market (12 December 2026)
+
+What is for sale first, then who sells it (the founder's drawing,
+"Discover as a market", taskiem-for-everyone §10.1). Built in
+`lib/chat/market.dart` from the market's kit parts (`lib/kit/market.dart`)
+and the find pages' (`find_look.dart`); a person reads Discover's routes
+(`PersonMarket`), a business Find a business's (`BusinessMarket`).
+
+- **Cards** (`TkProductCard`, `TkServiceCard` on a `TkMarketTile`): the
+  photo square with corners of 14 (none, or not loaded: a plain soft tile
+  with the name's first letter, never empty); "Few left" (amber words on
+  a white pill) at the photo's bottom left, a service's length ("4 h",
+  "45 min", "1 day") at its bottom right; the name in up to two lines; a
+  product's first line of description, or a service's next free time in
+  the accent ("Free today 15:30", Lagos time; none when the server has
+  none), one line that fades; the price bold and whole (it wraps, never
+  "…"; none: "Price on request", muted); stars only once 3 or more people
+  rated it (`TkRatingLine`: "★★★★★ 4.7 (128)"); the business with the
+  shield when checked · how far (or "Comes to you"). One label per card
+  to a screen reader: name, price, length, business, how far, Few left,
+  the free time.
+- **Rows** (`TkMarketRail`): cards about 150 wide across, under a
+  `FindSectionHead` with See all (the category's page). **Grids**
+  (`TkProductGrid`): two across, 16 from the edges, 12 apart.
+- **Discover** (`DiscoverTab`, when the market has anything here and no
+  words or categories are asked): the categories as tiles (`TkTiles`,
+  four across: Food, Fashion, Phones, Beauty, Farm, Home, Wholesale and
+  More, the rest in `pickOneOf`), then from `POST /v1/discover/home`: the
+  fullest category's row ("Food in Yaba"), Open near you as the find
+  pages' cards, "Book in Yaba" (services, the soonest free first), the
+  other categories' rows, then **All businesses**: the category chips
+  and every business as rows, as before. When the server looked anywhere
+  (nothing in the area), the titles say "across Nigeria". Words typed: a
+  "Products for “rice”" row over the businesses found, See all the search
+  page. A market that cannot be read (an older server) leaves the page as
+  it was.
+- **A category or a search** (`MarketCategoryScreen`): the head with the
+  back arrow and the category's short name (or "Search results", or
+  Book), the search box with the area chip, the segmented switch
+  (`TkSegments`: Products, Services, Businesses; Find a business has no
+  Businesses tab, its sections are its businesses), then `TkChipRow`:
+  Sort (Nearest, Price low to high, Price high to low, `pickOneOf`),
+  Filters (a sheet: Open now, Delivers to the area, a price range with
+  `TkMoneyField`; Clear), Open now. The cards two across, 20 at a time,
+  Show more a `TkSmallButton`. No count over the grid: the server says
+  only whether more wait. Nothing found: the words and Look anywhere in
+  Nigeria, or Clear the filters.
+- **A product** (`MarketItemScreen`): the photos at the top, swiped, with
+  dots; back and share as round buttons over them (share into a people
+  chat); the name at 20, the price at 26 (it follows the size chosen),
+  "Only 3 left" in amber; the sizes and colours as `TkChoiceChips` with
+  their prices (one sold out off, `off:`); the description; **Sold by**
+  (the business's face, Open now or Closed now · how far, carried from
+  the tile, as the page takes no place; a tap opens the business's
+  page); **Delivery** (each area with its fee, whole; Pick it up with the
+  address and Free); More from <business>. The foot fixed: a round Chat
+  and **Order from <business>**: the person's chat (opened, or started
+  `from: "discover"`), then its shop's own check step (`ShopSheet`, the
+  bag holding this item or size, one), where delivery or pickup, the
+  area, the address (saved ones too) and a note are chosen as from the
+  chat; placed, the chat opens. Closed: the button off and the shop's
+  words over it; sold out the same.
+- **A service**: the name, the price, "About 4 hours"; **Pick a time**:
+  the days from today to the last with a free time (`TkDayStrip`: Today
+  and the weekdays with their dates, a day with no free time off), then
+  that day's times as `TkChoiceChips` (Finding free times… while read);
+  the next free time chosen at first; **Where** (at their place, or Comes
+  to you with the areas); Sold by; the foot a round Chat and **Book today,
+  15:30** ("Book Mon 14 Dec, 09:00"; "Pick a time" and off with none
+  chosen): the booking in the person's chat with its Idempotency-Key,
+  then the chat opens on it.
+- **Find a business** (`ExploreScreen`): over its sections, the tiles
+  (Wholesale, Farm, Food, Delivery, Building, Fashion, Phones, More), the
+  Supplies row (wholesale and farm products) and Services for your
+  business, from `POST /v1/explore/home`; the sections (Near you,
+  Trusted, Delivery…) as before. A card opens the same pages; the foot is
+  **Connect to order** (the same request as a card's Connect), then
+  "Requested", and once linked **Order in your chat with them** (or Book
+  in your chat with them): the link's chat, their shop or Book over it.
+  A product's page there says "Shop prices. Trade prices once linked"
+  until linked: the server does not say whether a supplier keeps price
+  lists, so it is said for every one.
+
+## Ratings (12 December 2026)
+
+The founder's drawing, "Asked to rate" and "The rate sheet"
+(taskiem-for-everyone §10.1, step 5). Built in `lib/chat/rating.dart`,
+`lib/chat/ratings_page.dart` and the star parts (`lib/kit/stars.dart`).
+
+- **Stars**: the `b-star` icon, filled, in the theme's star colour
+  (`t.star`, the web's `--star`: gold, a lighter gold in the dark), the
+  ones not given soft; never the ★ character (Inter has none). To show
+  an average: `TkStars` (seen only) in `TkRatingLine` ("4.7 (128)", one
+  label: "4.7 stars from 128 ratings"). To give: `TkStarPick`, each star
+  its own 48 px button labelled "4 stars" ("4 stars for Jollof rice" in
+  the sheet), the one given selected.
+- **The rate card**, in the person's chat with the business, a day after
+  delivery or the booking: on the card's frame, centred, "How was your
+  order?" (or booking), the reference and what it held, five stars, "Tap
+  a star to rate". A star opens the rate sheet with that many on every
+  item and the business. Rated: "You rated it", the stars, and Change
+  (green words) for 30 days, opening the sheet with what was given. On
+  the business's side the same message is a plain card, "Asked to rate".
+- **The rate sheet** (`TkFormSheet`, "Rate your order"): a row per item
+  (its photo at 48, or the soft tile with its first letter; its name; its
+  stars), the business's row (its face; "Their service, packing and
+  delivery"), "Your words (optional)" (`TkTextBox`, 500, the microphone),
+  then "Shown as Chidi O. Stars without words show no name, not even to
+  <business>." Send is off until one star is given; sent, a toast
+  ("Thanks. Your rating is sent"); a refusal a toast too. A rating that
+  can no longer be given or changed says why, with OK.
+- **On the market**: cards as above; an item's page has the stars under
+  its name ("4.7 · 128 ratings"), then after the description **Ratings**:
+  the average large (the figure's size, 28), its stars, "128 ratings from
+  people who ordered it" (or booked), and the newest words, each the name
+  and initial in bold, its stars, the day, and the words in grey. Sold by
+  shows the business's own stars before its line ("★ 4.6 · Open now ·
+  1.2 km": the star leads, as `TkListRow(subLead:)` draws a mark only
+  before the line). Under 3 ratings, nothing at all.
+- **The business's Ratings** (Settings, Customers, Ratings): the average
+  on top (the one figure, "Your service") with its stars and how many,
+  then "Newest first": each rating's stars and day, the name (or "Stars
+  only, no name"), the words, each item's stars, its state in words
+  ("Hidden while Taskiem looks at it", "Taskiem kept it", "Removed by
+  Taskiem") and Report (green words): why (`pickOneOf`), then the toast
+  "Reported. Hidden while Taskiem looks at it". What the page is for is
+  under ⋯ (About this page).
+
+## Find a business: a business's card, and signing in
+
+A business's card over the page (from "@" in a chat; a row of Find a
+business opens its page, above): its logo carries how many businesses it is linked with as a
+badge ("12+", three and more; read as "Linked with 12+ businesses"), its
+categories small chips under its line, its photos swiping, its words, and
+its action; a hairline round it, no shadow.
 
 Signing in (`lib/screens/sign_in.dart`) keeps the brand on pine with one
 card over its edge. Under Sign in, Forgot password? and the passkey are
@@ -404,6 +2248,26 @@ A forgotten password is done in the app (`lib/screens/forgot_password.dart`):
 
 A link that comes while someone is signed in opens Choose a new password
 over the app.
+
+### The PIN (`lib/screens/you_pin.dart`)
+
+The person's one PIN (GET and PUT /v1/me/pin) approves on WhatsApp and
+pays up to ₦100,000 (₦200,000 a day). It is never shown and never asked
+for in a message.
+
+- **Set your PIN**, once a new account is made (a new number, or signing
+  up in the app), when it has none: the PIN typed twice in two rows of
+  `CodeBoxes(obscure: true)` in one `TkFormGroup`, what it is for under
+  them, Set your PIN as the `TkCta` and **Not now** as a bold link. A
+  mismatch or a weak PIN (one digit repeated, a run like 123456) is said
+  before anything is sent, in a red callout.
+- **Settings › PIN** (You's Your account, and a business's Signing in):
+  `TkLines` with the PIN as dots, when it was set and from when it pays;
+  a red callout when it is locked and an orange one while a new PIN waits
+  its 24 hours; Change PIN opens the same form. Its button asks for the
+  passkey first ("Confirm with your passkey and save"), or none moments
+  after signing in. With neither, a callout says to sign out, sign in
+  again and change it within 10 minutes.
 
 ## Sheets and the chats, as drawn
 
@@ -497,17 +2361,161 @@ Left different on purpose:
 - A customer's order keeps what changes it: − and +, the address, the
   fee and how they pay.
 
+### Paying a person
+
+**Send money, as a bank app's (the founder, 2 December 2026).** Never a
+sheet: its own pages (`openPay`, `chat/pay_sheet.dart`).
+
+1. **Send money** (Pay an account number, Pay someone, You's Send: one
+   page, `PaySheet`), **light at the top** (the founder, 8 December 2026):
+   the head holds a grey camera, Fill from a photo (on a page opened empty;
+   its sheet says the photo is read on this phone and not sent), and the
+   page starts with the form: who (a saved @name, or the account number
+   and the bank), and **the bank's name
+   for the account right under the bank, alone, in the accent with a small
+   tick**, as soon as both are in. No box: a bank with no such account
+   says so in red under it. Then the amount, with **"Balance ₦…"** under
+   it in the field's quiet hint where the balance is known ("More than the
+   balance of ₦…" in red when the amount is more), **Narration (optional)** (on
+   their bank statement and in the records; `note`), then **Label
+   (optional)**: Bill, Wages, Delivery, Refund, Stock bought, Other.
+   **Nothing is chosen for them**, a rider's or a staff member's either;
+   one tapped again is let go. Continue is fixed at the bottom
+   (`TkPageScreen(foot:)`). No balance line, no Add money and no Airtime,
+   data and bills on it: Add money is the Wallet's, and bills are the
+   Wallet card's **Bills** (beside Send) and a row in the Taskiem chat's
+   Pay menu.
+2. **Choose a bank** (`PayBankPage`): a page, **its search fixed under the
+   head** (`TkPageScreen(under:)`) while the banks scroll; the likely banks
+   for the number first, each with the bank's name for it checked as the
+   page opens (an owner's), then All banks.
+3. **Confirm:** "You are sending", the amount large, the face, name and
+   where; the details (amount, fee, balance after, narration, label) on
+   the soft colour; what to look at first as one coloured line each (a
+   first payment, a changed account, the message's other name, the same
+   payment again); After paying. **No PIN here**: Pay ₦… at the bottom.
+4. **Pay tapped:** the PIN's sheet slides in (`askPin`,
+   `chat/pin_pad.dart`): Enter your PIN, what it pays and to whom, four
+   dots, the app's own pad (never the phone's keyboard); the fourth digit
+   sends it; a wrong PIN shakes and empties the dots with the tries left;
+   the fingerprint key on the pad, Use passkey instead, Forgot PIN?. With
+   this phone's fingerprint on, Pay brings the phone's own prompt instead.
+   `PayConfirm.pinPad` makes every place a payment is confirmed ask so.
+5. **Sent:** once the bank has it (on its way, or paid) the success look
+   (7 December 2026, the founder: a clock read as if it had not gone
+   through): the green tick on its round, "Transfer successful", the
+   amount, to whom, the narration, the details with Status "Successful";
+   Share receipt once paid, Put it in the chat, Done. If the bank fails it
+   later, the transactions and the notification say so. Sent for the
+   owner's OK keeps its clock and "Sent for the owner's OK"; refused or
+   failed its cross. A purchase on its way is "Bought" with the tick,
+   except a prepaid meter's, which keeps "Sent to" its company and the
+   clock until its token comes. A payment opened later shows its status as
+   it is.
+
+**Withdraw** (`chat/withdraw.dart`): the Wallet card's round button (in
+Statement's place; Statement is the page's row). The saved account at the
+top (Change, owners), the amount with All of it, Continue; Confirm, then
+the PIN's sheet (**the server checks it**: `POST
+/v1/receive-money/withdraw {pin}`, or a passkey or code); then "Waiting for
+an owner's OK" (two owners' over the business's amount). **The withdrawal
+account** and **Automatic transfers** (Off, every week, above an amount;
+keep in the wallet) are owners' pages on the phone, never "on the web".
+
+Built 21 November 2026 in the same look, from the plan (no drawing yet);
+the parts above replace the sheet, the top card and the callouts below.
+
+- **The Pay sheet** is the chat's form for the action, with its own
+  kinds: a saved account as @name chips under its box, an account number
+  of 10 digits, the bank a `TkPickBox` opening the bank list with a search.
+  Its button is Next: nothing is paid from the form.
+- **Check before you pay:** the bank's name for the account is the
+  largest words on the sheet, on a `TkTopCard` with "The bank says" over it
+  and the payee, bank and masked account under it, then the amount. A
+  changed account is a red callout, a first payment and the same payment
+  in the last day orange ones. Pay ₦… carries the fingerprint; the
+  authenticator's code is behind a link, as Approve has it.
+- **Payments:** a list page with the filters under the head; one not sent
+  yet has an amber dot and its own section. The owner's limits are rows
+  under "What others may pay", each opening a sheet.
+- **From a message** (phase 2): "Pay this account" is a pill under the
+  bubble on the wallpaper (the incoming bubble's colour, a teal round bank
+  mark; lime with a tick once paid, "Paid ₦45,000 on 3 Nov · Pay again").
+  "Add to the list" is a second pill beside it (the accent's words, a
+  people mark), not shown once paid. While the list has rows, a slim card
+  sits on the wallpaper above the box: a teal round mark, "3 to pay ·
+  ₦95,000" (and "1 needs an amount" in orange under it), Pay these in the
+  main pill, and ⋯ for Clear; a batch made from it waiting: an orange
+  clock, "Waiting to be sent", Open.
+- **The bank for a number:** the bank list puts the likely banks first,
+  marked "Likely for this number"; "Check the likely banks for me" is a
+  bold link under the bank's box, its answers rows under "What the banks
+  say" (lime with the name, red without), the one picked ticked. The bank's
+  name is a lime callout, no account a red one; the message's name that is
+  not the bank's an amber one.
+- **Pay on a rider:** a small Pay button on the rider's row.
+- **Payroll** (P4a; Payrolla's, shown in Taskiem): a list page like
+  Payments, the latest run's net pay large on a `TkTopCard` with its status
+  pill; the runs as rows with a calendar tile, "Nov 2026" (the month short
+  beside the amount and pill), Show more a `TkSmallButton`. A run is a
+  one-document page (title 22): net pay on top, Review and approve in
+  Payrolla a `TkCta` with an arrow, Not paid first. Staff in Payrolla: rows
+  with Confirm (primary), Choose or Unlink as small buttons at their end.
+
+### Buying airtime, data and bills (8 December 2026)
+
+Each kind is its own page, in the order people know from Nigerian bank and
+fintech apps (docs/spec/bills-airtime.md, "As built: the familiar flows
+(app)"), with Continue fixed at the bottom (`TkPageScreen(foot:)`) and
+nothing coloured but the accent and the network marks:
+
+- airtime: the phone number (Saved, My number), the networks as round marks
+  in a row (`NetworkMark`), the one the number is on chosen with "From the
+  number" under them, then quick amounts as pills (`TkChoiceChips`) over
+  the amount box;
+- data: the same, then Daily, Weekly, Monthly and Other (`TkChips`) over
+  the plans as rows (size, days, price, a tick);
+- electricity: the company, Prepaid or Postpaid, the meter with Saved, the
+  name found in the accent, quick amounts and the box;
+- TV: the providers as soft marks, the smartcard, the name and "On … now",
+  then "Renew …" first and the other bouquets.
+
+The networks' marks are the one place brand colours are drawn, as charts
+and status pills have theirs: MTN yellow with dark words, Airtel red, Glo
+green, 9mobile dark green, from the theme's `net*` tokens. A plain round
+mark with the name, never an imitation of a logo; a logo file in
+`assets/networks/` replaces it once the app holds one.
+
+### Paying a bill by transfer
+
+Built 21 November 2026 in the same look, from the payments flow's part 1
+(`docs/spec/chat-payments-flow.md`; no drawing yet).
+
+- **Pay** on a bill (its card, its page) or a customer's invoice opens a
+  small sheet of the ways as rows (`pickPayWay`): by transfer on teal, from
+  Taskiem on violet, their checkout on orange. With one way, Pay goes
+  straight to it.
+- **The transfer card** (`TransferCard`) has the card's kicker and a pill
+  (Getting it, Waiting, Expiring, Paid, Part-paid, Expired, No number);
+  "Send exactly" over the amount large; the bank, the number (in groups)
+  and the name on a panel of the ground's colour, each with a round Copy;
+  the countdown with a clock, orange in the last five minutes; a lime dot
+  that pulses while it waits, never a spinner over the number. Its one
+  step (Pay the next one, Pay the rest, Get a new number) is the card's
+  pine button; I need longer is a bold link.
+
 ## The school, as drawn
 
 A school's people get the school on the phone as it was drawn (drawn first, then built to the drawing, each screen compared at 340 px in light and dark). Nothing here is new on the server except the three chat additions at the end; every screen reads and sends what the web's Schools pages do (`docs/spec/schools.md`).
 
-- **Where it lives.** With schools on and `school.read`, **School** takes Orders' place in the bottom bar (Chats, Today, Money, School). The school's orders open from Today's Orders tile; anyone without `school.read` keeps Orders. A gate session (`gateOnly`) opens on the gate screen and nothing else.
+- **Where it lives.** With schools on and `school.read`, **School** takes Orders' place in the bottom bar (Chats, Today, Wallet, School). The school's orders open from Today's Orders tile; anyone without `school.read` keeps Orders. A gate session (`gateOnly`) opens on the gate screen and nothing else.
 - **The School tab** (`lib/school/school_tab.dart`): the term on its eyebrow, the gate button; collected of expected with its bar, still owed and due by today; this week, owed, matched, cleared, how parents paid; owing by how late (each bucket opens Debtors on it), owing the most, the day's close (and the close page, each item with Fix it to where it is fixed), and Go to.
 - **Students** (`students_page.dart`): search, class pills, status chips, Import and Add. **One student**: what is still to pay with the term's invoice, Record cash, Remind, A promise, Receipts; their account number (Copy, Send to the family); the family, with the family page link sent (the page itself stays on the web); the term's fees, optional items and discounts; chasing (plans, promises, reminders); clearance; claims; class history. Names are masked unless the person may reveal (`pii.reveal`), and then revealed and audited, as on the web.
 - **Money at the desk** (`school_money.dart`): Record a payment (an Idempotency-Key; at or above the owner's amount it waits for a second person, said before posting); Payments and cash (All, Waiting, Posted, Declined), each waiting one the person may decide opening Approve; Receipts, each PDF handed to the phone.
 - **Chasing** (`school_chasing.dart`): Debtors by how late, with filters and classes; ticked families (up to 50) get the reminder their lateness calls for; promises (the next school days, or another day) and payment plans asked for (approved on the family's instalments, declined with a note). Debtors and Clearance share the server's CSV as a file.
 - **Clearance and the gate** (`school_clearance.dart`): the list by the rule with overrides (a reason and an end) and Withdraw; the gate finds a child by name and says CLEARED or SEE THE BURSAR in full colour, never an amount (an answer carrying one is not shown).
 - **Setup** (`school_setup.dart`): classes and terms (start a term, the current term's fees and invoices, promotion), a class's fees, invoicing a term (the plan, then confirmed with its hash), importing students from a CSV, account numbers, school settings (the owner's). The school's wallet is set up on the web only.
+- **Results** (`results_pages.dart`, `results_check.dart`, `results_sheets.dart`, `results_setup.dart`; school-results R9): the term's classes (published so far on top, chips, Needs a look, Publish N approved classes), a class (its state as the figure; the actions as green words; corrections, families, cards, students, subjects, records, uploads; one button at the foot), a student (the average on top; subjects, session, record, cards, family), records and the head's comments one student at a time, a sheet's check (the problems, or what saving changes, then Save) and the set-up. A teacher without the school's pages has Results as a tab. A sheet comes from Files or WhatsApp (Taskiem in Android's Share menu; Upload as a results sheet on a sheet in a chat).
 
 ### The school in the chats
 
@@ -530,3 +2538,77 @@ Three server additions, built with the screens:
 9. Find a business, signing in and a forgotten password: done (above).
 10. Signing up, the sheets and the two chats: done (above).
 11. The school: the School tab, students, money at the desk, chasing, clearance and the gate, setup, and the school in the chats. **Done; waiting for the founder's word.**
+12. School results (R9): the term, a class, a student, records, the head's comments, a sheet's check, a shared sheet, corrections, families, the set-up. **Done, as drawn and agreed on 4 December.**
+
+## Paying in the chat
+
+As drawn ("Pay in the chat", 13 December 2026; docs/spec/invoices-and-money-log.md §6.7). An invoice's, a linked bill's or an order's card still due carries its two ways to pay, stacked the card's whole width under its words: "Pay by transfer" (soft, the bank's icon) over "Pay from wallet" (filled), as the server's `ways_to_pay` says (`PayButtons`). No sheet of ways first. Staff whose payment goes for approval read "Ask to pay from wallet"; once sent, a line under the bill says "Sent to Tunde to approve". The card's pill reads live: To pay, Paying, Part paid, Paid; paid, its buttons go.
+
+- **By transfer** puts the account card into the conversation, never a sheet: in a person's chat under the invoice's or order's card, in a linked chat as the bill's own transfer card. Bank, number and name each with Copy; the exact amount; the countdown, amber in the last five minutes; I need longer where offered. Expired: the amount struck through, "This number has expired. Don't send to it." and Get a new number. Closed (paid from the wallet while it was open): the amount struck, the countdown gone, "Closed: paid from your wallet. Don't send to this number." Pay by transfer is off on the card above while a number is open; Pay from wallet stays.
+- **Into the business's own bank account** (`ways_to_pay` has `bank`, with `bank_account`; docs/spec/invoice-bank-account.md): Pay by transfer asks for no number. It puts the account under the invoice's card in the thread (`BankDetailsCard`, `chat/pay_transfer.dart`): "Pay by bank transfer · INV-0042", Send and the amount due, the bank, the number and the name each with Copy, "Put INV-0042 in the transfer's description, so Ada Stores knows it is for this invoice." and that they mark it paid once they see it (from the wallet, at once). Pay by transfer is then off; Pay from wallet stays: a bank transfer into that account, confirmed as any payment, its confirm (the payment's `pays.own_bank`) saying "To Ada Stores Limited" over "GTBank ••6789 · their bank account" and, under the details, "A bank transfer: the invoice is marked paid and you get a receipt as soon as it goes through."
+- **From the wallet**, a person confirms as any payment (`payFromWallet`). A business's bill opens the PIN sheet: "Pay ₦1,400 to Kola Supplies", "For bill INV-0008 · From your Taskiem wallet", then "✓ Taskiem wallet to Taskiem wallet · Free · Arrives at once" in the accent, or the bank's words with the fee in a soft box; Wallet now and After paying; the amber warning when a transfer number is open; the dots and the pad, the fingerprint key where the phone has it, "Use passkey" and Forgot PIN? (one under the other with large text). Over the PIN's limit, one button for the passkey. A changed route shows the sheet again, saying so first.
+
+## Who owes you (18 December 2026)
+
+As drawn with the founder (17 December 2026; docs/spec/app-finishing-touches.md, items 2 and 3, drawings 1 to 10). The phone app (`chat/owing.dart`) and the web chat (`ChatOwing.tsx`) draw the same.
+
+- **The customer picker** in Someone owes you and Send a customer their balance (a form field the server marks `picker: customer`): typing searches the customers, a row each with their face, name and "Owes ₦55,000 · 1 debt" (red when late, amber when due soon). A name that is no one's exactly says "No customer is called that. Did you mean" over the close ones, then "No, a new customer “…”" last (Someone owes you only). Picked, the customer sits in a soft box with Change. The form sends the customer's id; what was asked is shown by name. The buttons say what they do: Save debt, Send.
+- **Someone paid** is its own sheet: the customer with what they owe and how late, How much? with ₦, Cash or Transfer (Cash first; a transfer asks which account), then "It pays" (oldest first, Choose to pay one first): each invoice with its due date, how late in red, the amount and "Paid in full" or "₦5,000 of it" in the accent; money over what they owe in a note ("kept as credit for ispend, taken off their next invoice"); "Still owing after this" over the buttons; the button "Record ₦17,000". Recorded from the Taskiem chat, its card lands there.
+- **The Who owes you card** under "who owes me": "Who owes you", the total as the figure, "5 customers · 1 late", a row each, late first (red "38 days late"), then the biggest; due soon in amber ("due Fri"). One due by a time says it: "Late since 5:00 pm" in red from that time, "Today, 5:00 pm" in amber (24 December 2026). Two who may be one: "X and Y may be the same customer." with Merge (the owner only; which name to keep is asked, Undo after). Remind all (asks "Send to N customers?") and Record payment, side by side. It reads the list live, so it is right whenever the chat is read.
+- **A row tapped**: the customer's sheet: their face, "Owes ₦55,000", debts, how late, their number masked; What they owe, a row each (what for, the invoice, due, late); Record payment, Send a reminder (asked first), Merge with another customer (the owner).
+- **Payment recorded**: "Payment recorded", the amount, "From ispend · Transfer"; each invoice it paid ("Paid" in the accent, or "Part paid"); "Kept as credit"; "ispend owes nothing now."; Undo (asked first; undone, the figure struck and "Payment undone" in red) and Receipt (the invoice's receipt, to read or share: receipts go to the customer by themselves, so nothing is sent twice).
+
+## Receipts
+
+Every payment's receipt comes into the chat it was paid in, on both sides, as a card of its own: "Receipt · RCT-2026-0042" in sentence case with Paid (or Voided), the amount, who paid ("You paid Kola Supplies"; the seller's copy "Vedhub paid you · Taskiem sent this for you"), then For, Paid by and Still to pay as lines of facts, View receipt and, where its PDF can be read, Download PDF in the accent. Over it, the line the server gave that side as a notice ("You paid ₦1,400 from your wallet"). A voided receipt's card turns Voided, its amount struck, and a notice says "Receipt RCT-2026-0042 was voided: the payment was undone." A credit note's card says what happened to the money, "Credit with Kola Supplies" and its amount, and View credit note.
+
+The receipt's page is a simple page: the business small and grey, "Receipt RCT-2026-0042", the amount as the page's one figure and "Paid in full" (or what is still to pay, or Voided); rows of Received from, Date, Paid by, For invoice, For order; Paid, Still to pay and the total as rows with their figures; Check this receipt with its link; Download PDF and Share side by side at the foot. A credit note's page is the same. The business's own Taskiem chat gets one notice per receipt, "Received ₦1,400 from Vedhub · RCT-2026-0042", which opens it.
+
+
+## Sales between two parties
+
+As drawn ("Sales between two parties", 13 December 2026; docs/spec/invoices-and-money-log.md §6.8). Each chat has its sales: the business's chat with a customer, the person's chat with a business, a linked business's chat (either side). Its ⋯ menu has "Sales" first, with a grey note at its end, the count and what was sold ("14 · ₦486,500", read once the chat has slid in); a linked chat's Contact info has the same row. A customer with no thread (Telegram) has them on the business's order page: a row "Sales to Ngozi" under the customer, with the count and the figure (`chat/sales.dart`, `chat/storefront_orders_page.dart`).
+
+- **The list** (`SalesListPage`): the server's title in the head ("Sales to Vedhub", "Purchases from Kola Supplies", "Your orders with Ada's Kitchen") and one grey line under it ("14 sales since March 2026", `TkPageScreen(sub:)`); four soft tiles: Sold (Bought on the buyer's side), Paid with its receipts, Still owed (Still to pay) in amber while anything is, Their credit with you (Your credit with them) with its credit notes; the search ("Search a reference, item or amount", asked of the server as typed); All, To pay, Part paid, Paid, Cancelled; the sales by month, newest first, each a row: a bag for an order, a page for an invoice of no order, what it was, its references and day, the amount whole and its state in words under it (To pay and "₦31,250 left" amber, Paid green, Cancelled grey with the amount struck). Thirty, then Show more. Nothing found is said for the filter or the words.
+- **A sale** (`SaleDetailPage`): "Order P-F8N6E3" in the head, "Sale to Vedhub · 10 Dec" under it; what it was, the amount as the page's one figure, a pill (Paid in full, "₦31,250 still to pay", Cancelled) and the bar of its stages, Ordered (No order, faint), Invoiced, Paid, half filled when part paid (`TkStageBar`). Then "What happened": a rail of round icons, green when done (`TkTimeline`), each step its title from this side's view and time (Lagos) ("You ordered", "ismarty billed you", "You paid ₦8,000"; the seller's "Vedhub ordered", "You invoiced Vedhub", "Vedhub paid ₦1,400": §6.8 "A sale's words"), its words, an order's progress as small pills with their times (`TkProgressChips`; a cancellation grey) and its document in a box with a hairline (`TkDocBox`): its first row what it is and its number (`head:`, "Their invoice  INV-0001"), then its lines and figures, then View order, View invoice, View receipt or View credit note, opening the business's own pages (the order, the invoice, the receipt and credit note pages of `chat/receipts.dart`), the person's receipt from their chat, and the PDF where a side has no page (the person's invoice and order, the buyer's receipts); a voided document says Voided, its figures struck. Still to pay as a row at the end.
+- **The foot**: See in chat (soft) and one filled button: Pay ₦X for the person and the buyer (the person: Pay by transfer or Pay from my wallet, as the card's two ways; the buyer: as the bill's card), Remind them for the seller of an invoice still owed, Invoice this order for the seller of an order with no invoice (asked first), else Download all (one PDF of every document, in the app's PDF viewer). Where another button takes the place, Download all is under the head's ⋯. See in chat goes back to the chat at the newest step that came in a message, the chat opened around it (`?around=`) with the message in the middle, flashed, and the round button back to the newest; dimmed when no step came in a message.
+- **Invoice this order** is also in the business's order page's ⋯ when the server would make it (not a linked business's order, not paid in full, no invoice yet); a refusal is said in the server's words.
+- With large text the time goes under a step's title, a document's figures under their words, and the stages' words on one line under the bar.
+- **A link both ways** (its role `both`: they supply you and buy from you; the founder's drawing "Sales and purchases with a linked business", December 2026): the ⋯ menu's note and Contact info's row say how many of each, only the sides with any ("2 sales · 3 purchases", "3 purchases"), both sides read (`?side=seller`, `?side=buyer`). The page is "With ismarty", "2 sales · 3 purchases since November 2026" under it, and a switch under the head (`TkSegments`: Sales | Purchases). It opens on the side the card it came from is on (`SalesWith.link(side:)`; `openSaleOf` looks on both sides), else the only side with anything, else the side with the newest sale (`landingSide`); the side chosen is kept while the page is open. The side with nothing says so calmly ("No sales to ismarty yet", "No purchases from ismarty yet"); neither side with anything, one empty page with no switch ("No sales or purchases with ismarty yet"). Purchases: Bought, You paid, You still owe (amber), Your credit with them; a row a truck, our order's number then theirs ("PO-0012 · their INV-0001 · 13 Dec"); a purchase's page "You still owe ₦17,000", the stages Ordered, Billed, Paid. A link one way keeps its one page, no switch.
+
+The review, 22 December 2026 (You and Settings): Delete your account says
+what happens as four rows; Your standing's headline is in the page's colour
+(red only on the state) with Appeal in words under the decision it applies
+to; Start something's kinds are rows with round ticks and its error one red
+line; Chats with nothing yet has a grey round (`TkEmpty(calm: true)`), the
+Taskiem row and its logo unchanged; the WhatsApp number in groups; the page
+"Sign in on a new phone" with its why as a plain line (Today's notice keeps
+"Add a way to sign in on a new phone."); phone numbers never split across
+lines (`keepPhonesWhole`); Your orders' states in grey words; Team's + a
+plain head icon.
+
+The review, 22 December 2026 (selling, pages a business makes, chats
+around the edges, the business's settings): Stock's + a plain head icon;
+a long name on Who owes you said whole; a page's only list or board has
+its name under the page's title, its groups headed by their own names
+(Open, Done), a board's "Tap a card…" under ⋯; a row's amber state grey
+(red and the page's other colours kept); one money column at the row's
+end; yes/no cells a round tick; every pick-one sheet ticks the chosen at
+its end (no square boxes, no letters); the Taskiem chat's tools panel grey
+round icons, lines whole; a numbered answer of names and amounts as rows;
+"How your chats are kept" a row on a person's and a group's info, the words
+a tap away; the "/" picker's kind starts the line, its figure and state at
+the end; a chat head's line in two lines, never cut; Settings', App lock's,
+Fingerprint's and Withdrawal account's sentences under ⋯; "I deliver for
+other businesses" a switch; a payer rule's title its account alone. Linked
+businesses and the deliveries pages are kept as they were (the founder's
+choice).
+
+The review, 22 December 2026 (invoices, money coming in, ordering as a
+customer): Invoices' + a plain head icon; Payments' long names in two
+lines; What you buy titled alone, the supplier under it; a payment's page
+says the bank's capitals as a name; a money row's title and line whole in
+as many lines as they need (Money's Recent, the Wallet, Transactions); the
+week's money card has one filled button, Get the statement in words; an
+order's page states in grey (red for what did not go ahead); a hidden
+contact on Left without ordering reads "•••1234".

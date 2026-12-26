@@ -30,6 +30,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/variants"
 )
 
@@ -114,8 +115,28 @@ func (s *Server) toolLink(tool string, r *toolRequest) string {
 // waToolsCommand answers "tools", "/tools" and "/<tool>" with chat tools
 // on: links to the tools the person may open (false: not one).
 func (s *Server) waToolsCommand(ctx context.Context, c *chat, cmd string) (bool, error) {
-	if !c.tools || c.state != stateIdle {
+	if c.state != stateIdle {
 		return false, nil
+	}
+	// The business's own tools, by their commands, whether or not the
+	// tools panel is on (made tools M1: the commands work wherever run
+	// does).
+	var own []string
+	if cmd == "tools" || cmd == "/tools" || cmd == "my tools" {
+		var err error
+		if own, err = s.madeToolLines(ctx, c); err != nil {
+			return false, err
+		}
+	}
+	ownWords := ""
+	if len(own) > 0 {
+		ownWords = c.t("wa.tool.yours") + "\n" + strings.Join(own, "\n")
+	}
+	if !c.tools {
+		if ownWords == "" {
+			return false, nil
+		}
+		return true, c.say(ctx, s, ownWords)
 	}
 	want := ""
 	switch {
@@ -159,13 +180,20 @@ func (s *Server) waToolsCommand(ctx context.Context, c *chat, cmd string) (bool,
 	}
 	// "/start" and the like are not tools: left to what reads them.
 	if len(lines) == 0 {
+		if ownWords != "" {
+			return true, c.say(ctx, s, ownWords)
+		}
 		return false, nil
 	}
 	head := "Your tools, on the web:"
 	if want != "" {
 		head = "Open it on the web:"
 	}
-	return true, c.say(ctx, s, head+"\n"+strings.Join(lines, "\n"))
+	out := head + "\n" + strings.Join(lines, "\n")
+	if ownWords != "" {
+		out += "\n\n" + ownWords
+	}
+	return true, c.say(ctx, s, out)
 }
 
 // roleTools are the tools of staff who work from chat (as the web's
@@ -313,12 +341,16 @@ func (s *Server) readToolRequest(ctx context.Context, p *Principal, text string)
 	if err != nil || (limit > 0 && used >= limit) {
 		return toolRequest{}, false
 	}
-	req := ai.Request{System: []ai.SystemBlock{{Text: toolPrompt, Cache: true}}, Messages: []ai.Message{{Role: "user", Text: text}}, Schema: toolSchema, MaxTokens: 300}
+	// The words leave with their long numbers masked (an account number, a
+	// phone) and redacted, as every chat message the model reads; what it
+	// gives back is unmasked.
+	masked := maskForModel(text)
+	req := ai.Request{System: []ai.SystemBlock{{Text: toolPrompt, Cache: true}}, Messages: []ai.Message{{Role: "user", Text: masked.Text}}, Schema: toolSchema, MaxTokens: 300}
 	release, err := s.reserveAI(ctx, p.TenantID, "tool_request", req.Estimate(), chatAIReservation)
 	if err != nil {
 		return toolRequest{}, false
 	}
-	resp, err := model.Complete(ctx, req)
+	resp, err := ai.Redacted(model).Complete(ctx, req)
 	var a toolAnswer
 	outcome, errText := "valid", ""
 	switch {
@@ -328,6 +360,8 @@ func (s *Server) readToolRequest(ctx context.Context, p *Principal, text string)
 		outcome = "unparseable"
 	case a.Tool == "none":
 		outcome = "unknown"
+	case !unmaskToolAnswer(masked, &a):
+		outcome = "refused"
 	}
 	s.recordModelCallFor(ctx, p.TenantID, p.Actor(), "tool_request", "toolrequest", model, resp, outcome, errText)
 	release()
@@ -338,6 +372,23 @@ func (s *Server) readToolRequest(ctx context.Context, p *Principal, text string)
 		return toolRequest{}, false
 	}
 	return s.matchToolAnswer(ctx, p, a)
+}
+
+// unmaskToolAnswer puts the digits back where the model's answer copies a
+// placeholder; false when it holds one that is not the mask's.
+func unmaskToolAnswer(m understanding.Masked, a *toolAnswer) bool {
+	ok := true
+	put := func(s *string) {
+		u, all := m.Unmasked(*s)
+		*s, ok = u, ok && all
+	}
+	put(&a.Thing)
+	put(&a.Name)
+	for i := range a.Choices {
+		put(&a.Choices[i].Choice)
+		put(&a.Choices[i].Value)
+	}
+	return ok
 }
 
 // matchToolAnswer turns the model's answer into a request the person may

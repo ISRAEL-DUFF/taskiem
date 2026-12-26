@@ -81,7 +81,16 @@ func (s *Server) tenantChannel(ctx context.Context, tenant uuid.UUID) (tenantCha
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var langs []string
 		var def string
-		err := tx.QueryRow(ctx, `SELECT languages, default_language, voice_notes FROM tenant_channel_settings WHERE tenant_id = $1`, tenant).Scan(&langs, &def, &tc.Voice)
+		// Voice notes follow the business's one switch for voice, Settings ›
+		// Voice (the founder, 23 December 2026): in the Taskiem chat on the
+		// web and in the app, on You, WhatsApp and Telegram alike. The old
+		// "voice notes on WhatsApp" setting (voice_notes) is read no more.
+		set, err := voiceSettingsTx(ctx, tx, tenant)
+		if err != nil {
+			return err
+		}
+		tc.Voice = set.On
+		err = tx.QueryRow(ctx, `SELECT languages, default_language FROM tenant_channel_settings WHERE tenant_id = $1`, tenant).Scan(&langs, &def)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -117,6 +126,9 @@ func (s *Server) langsOn(tc tenantChannel) []lang.Tag {
 // numberLang is the language a number chose or was detected in ("" when
 // none).
 func (s *Server) numberLang(ctx context.Context, number string) (lang.Tag, string, error) {
+	if strings.HasPrefix(number, voiceAddrPrefix) {
+		return "", "", nil
+	}
 	var l, src string
 	err := s.Store.Pool.QueryRow(ctx, `SELECT language, source FROM taskiem_lang_get($1)`, number).Scan(&l, &src)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -128,6 +140,9 @@ func (s *Server) numberLang(ctx context.Context, number string) (lang.Tag, strin
 func (s *Server) setNumberLang(ctx context.Context, number string, t lang.Tag, source string) error {
 	if strings.HasPrefix(number, "app:") {
 		return nil // the app's sign-up: the phone's own language is the app's
+	}
+	if strings.HasPrefix(number, voiceAddrPrefix) {
+		return nil // a voice command's own conversation: each is detected afresh
 	}
 	_, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_lang_set($1, $2, $3)`, number, string(t), source)
 	return err
@@ -225,7 +240,11 @@ func (s *Server) waLanguage(ctx context.Context, c *chat, arg string) error {
 		}
 		return c.say(ctx, s, c.t("lang.unavailable", "name", name, "languages", langNames(c.lang.On)))
 	}
-	if err := s.setNumberLang(ctx, c.addr, info.Tag, "command"); err != nil {
+	addr := c.addr
+	if strings.HasPrefix(addr, voiceAddrPrefix) && c.p != nil {
+		addr = webAddr(c.p.UserID) // said by voice: their own chat with Taskiem
+	}
+	if err := s.setNumberLang(ctx, addr, info.Tag, "command"); err != nil {
 		return err
 	}
 	c.lang.Tag = info.Tag
@@ -354,10 +373,9 @@ func (s *Server) putLanguages(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "default_language must be English or a language that is on")
 		return
 	}
-	if tc.Voice && (s.Voice == nil || s.Voice.Provider == nil) {
-		writeErr(w, http.StatusConflict, "voice notes need a transcription provider configured on this deployment (TASKIEM_TRANSCRIBE_PROVIDER)")
-		return
-	}
+	// voice_notes is no longer a setting of its own: voice notes follow
+	// Settings › Voice. Taken and ignored, for apps that still send it.
+	tc.Voice = false
 	langs := make([]string, len(tc.Languages))
 	for i, t := range tc.Languages {
 		langs[i] = string(t)
@@ -370,13 +388,17 @@ func (s *Server) putLanguages(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		return auditTx(r, tx, "channel.languages.update", p.TenantID.String(), map[string]any{"languages": langs, "default_language": tc.Default, "voice_notes": tc.Voice})
+		return auditTx(r, tx, "channel.languages.update", p.TenantID.String(), map[string]any{"languages": langs, "default_language": tc.Default})
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	s.chanSettings.Delete(p.TenantID)
+	// As read now: voice_notes says Settings › Voice.
+	if now, err := s.tenantChannel(r.Context(), p.TenantID); err == nil {
+		tc = now
+	}
 	writeJSON(w, http.StatusOK, s.languagesView(tc))
 }
 

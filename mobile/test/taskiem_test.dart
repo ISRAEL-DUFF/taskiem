@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/chat/cards.dart' show keepCodesWhole;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/alerts.dart';
 import 'package:taskiem/chat/chats.dart';
@@ -23,6 +24,8 @@ import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'guidelines.dart';
+import 'looks.dart';
 import 'support.dart';
 
 Map<String, dynamic> _msg(String id, String text, {bool inbound = false, String at = '2026-11-11T13:21:00Z', List<Map<String, dynamic>>? buttons, String channel = 'web'}) => {
@@ -86,11 +89,16 @@ void main() {
 
   testWidgets('its history: diary lines, Taskiem named on its answer, the chart', (t) async {
     await open(t);
-    expect(find.textContaining('Sent invoice INV-0003', findRichText: true), findsOneWidget);
+    // The thread builds what is near the view, as WhatsApp's: each looked
+    // for where it is.
+    await seeInThread(t, find.textContaining(keepCodesWhole('Sent invoice INV-0003'), findRichText: true));
+    expect(find.textContaining(keepCodesWhole('Sent invoice INV-0003'), findRichText: true), findsOneWidget);
     expect(find.text('Taskiem'), findsWidgets);
-    expect(find.text('SALES, THE LAST 7 DAYS'), findsOneWidget);
+    await seeInThread(t, find.text('Sales, the last 7 days'));
+    expect(find.text('Sales, the last 7 days'), findsOneWidget);
     expect(find.text('₦2,871,000'), findsOneWidget);
     expect(find.text('Up 17% on the week before'), findsOneWidget);
+    await seeInThread(t, find.bySemanticsLabel('Read'));
     expect(find.bySemanticsLabel('Read'), findsOneWidget, reason: 'answered: its ticks blue');
   });
 
@@ -99,6 +107,8 @@ void main() {
     await t.enterText(find.byType(EditableText), 'status');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Send'));
+    await t.pump();
+    // Brought into sight over Taskiem's cards as it is drawn.
     await t.pump();
     expect(find.bySemanticsLabel('Sending'), findsOneWidget);
     expect(find.text('typing…'), findsOneWidget, reason: 'Taskiem preparing an answer');
@@ -129,19 +139,68 @@ void main() {
     expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'You chose Yes'), findsOneWidget);
   });
 
+  testWidgets('a question a run asks of whoever started it (fq:) comes in the history, and its button answers it as the chat\'s reply', (t) async {
+    // Made tools M4 (api/forms_starter.go askStarter): sent by the web
+    // channel outside any exchange, so it arrives with the history, its
+    // buttons' ids kept live by the server; nothing in the app is special
+    // to it.
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final f = Fixture('chat-taskiem');
+    final said = <Map<String, dynamic>>[];
+    const fq = 'fq:0193d000-0000-7000-8000-000000000001';
+    final question = _msg('fq1', 'Which branch?\nChoose one:', at: '2026-11-11T13:24:00Z', buttons: [
+      {'id': '$fq:0', 'title': 'Ikeja branch'},
+      {'id': '$fq:1', 'title': 'Yaba branch'},
+    ]);
+    final chats = ChatsData(
+      f.auth(also: (req) async {
+        if (req.method == 'GET' && req.url.path == '/v1/taskiem-chat' && !req.url.queryParameters.containsKey('after')) {
+          final h = f.json('/v1/taskiem-chat');
+          return http.Response(jsonEncode({...h, 'messages': [...(h['messages'] as List), question]}), 200, headers: {'content-type': 'application/json'});
+        }
+        if (req.method == 'POST' && req.url.path == '/v1/taskiem-chat') {
+          said.add(jsonDecode(req.body) as Map<String, dynamic>);
+          return http.Response(
+            jsonEncode({
+              'messages': [
+                _msg('said-1', 'Yaba branch', inbound: true, at: '2026-11-11T13:25:00Z'),
+                _msg('a-1', 'Which branch?: Yaba branch. Thank you.', at: '2026-11-11T13:25:01Z'),
+              ],
+            }),
+            200,
+          );
+        }
+        return null;
+      }),
+      now: () => f.at,
+    )..load();
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TaskiemScreen(data: TaskiemData(chats, follow: false))));
+    await settle(t);
+    await seeInThread(t, find.textContaining('Which branch?', findRichText: true));
+    expect(find.textContaining('Which branch?', findRichText: true), findsOneWidget);
+    await t.ensureVisible(find.bySemanticsLabel('Yaba branch'));
+    await t.tap(find.bySemanticsLabel('Yaba branch'));
+    await settle(t);
+    expect(said.single, {'text': 'Yaba branch', 'reply': '$fq:1'});
+    expect(find.textContaining('Which branch?: Yaba branch. Thank you.', findRichText: true), findsOneWidget);
+  });
+
   testWidgets('a send that fails gives the words back to the box', (t) async {
     await open(t, fail: 500);
     await t.enterText(find.byType(EditableText), 'orders today');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
-    expect(find.text('Taskiem could not answer just now.'), findsOneWidget);
+    // Said over the thread, at its top (built as the reader goes there).
+    expect(t.widget<ThreadView<TaskiemLine>>(find.byType(ThreadView<TaskiemLine>)).errors, ['Taskiem could not answer just now.']);
     expect(t.widget<EditableText>(find.byType(EditableText)).controller.text, 'orders today');
   });
 
   test('merging: by id, a code kept as sent, ours giving way to the stored copy, buttons with ids kept', () {
-    TaskiemChatMessagesItem m(String id, String text, {bool inbound = false, String at = '2026-11-11T13:00:00Z', List<Map<String, dynamic>>? buttons}) =>
-        TaskiemChatMessagesItem.fromJson(_msg(id, text, inbound: inbound, at: at, buttons: buttons));
+    TaskiemMessage m(String id, String text, {bool inbound = false, String at = '2026-11-11T13:00:00Z', List<Map<String, dynamic>>? buttons}) =>
+        TaskiemMessage.fromJson(_msg(id, text, inbound: inbound, at: at, buttons: buttons));
     final local = TaskiemLine(m('local-1', 'hello', inbound: true, at: '2026-11-11T13:00:05Z'), local: true);
     var list = mergeTaskiem([TaskiemLine(m('a', 'hi'))], []);
     list = mergeTaskiem([...list, local], [m('s1', 'hello', inbound: true, at: '2026-11-11T13:00:06Z')]);
@@ -175,17 +234,20 @@ void main() {
     await settle(t);
     final later = find.bySemanticsLabel('Later: A payment of ₦37,500 is not matched yet');
     await t.ensureVisible(later);
+    await t.pump();
     await t.tap(later);
     await settle(t);
     expect(posts['/v1/chat-alerts/later']!.single, {'key': 'unmatched:2d7bbc40-0d31-460b-af3e-9a833cc5cae8'});
     final remind = find.bySemanticsLabel('Send reminder: Invoice INV-0002 is overdue');
     await t.ensureVisible(remind);
+    await t.pump();
     await t.tap(remind);
     await settle(t);
     expect(posts['/v1/invoices/a3da21d9-9d94-4443-bade-0a95d57bf3f4/send'], hasLength(1));
     expect(posts['/v1/chat-alerts/later']!.last, {'key': 'overdue:a3da21d9-9d94-4443-bade-0a95d57bf3f4', 'hours': 24});
     final gotIt = find.bySemanticsLabel('Got it: put the briefing away for today');
     await t.ensureVisible(gotIt);
+    await t.pump();
     await t.tap(gotIt);
     await settle(t);
     expect(posts['/v1/chat-alerts/later']!.last, {'key': 'briefing:2026-11-11', 'hours': 24});
@@ -216,6 +278,15 @@ void main() {
     final given = <Map<String, dynamic>>[];
     final chats = ChatsData(
       f.auth(also: (req) async {
+        // One item low: its own card (two or more are one card).
+        if (req.method == 'GET' && req.url.path == '/v1/chat-alerts') {
+          final all = (f.json('/v1/chat-alerts')['alerts'] as List).cast<Map<String, dynamic>>();
+          return http.Response(
+            jsonEncode({'alerts': all.where((a) => a['kind'] != 'low_stock' || a['title'] == 'Palm oil 25L is running low').toList()}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         if (req.method == 'GET' && req.url.path == '/v1/staff/tasks') {
           return http.Response(
             jsonEncode({
@@ -356,14 +427,14 @@ void main() {
     });
     await screen(t);
     final said = find.textContaining('how did we do this week?', findRichText: true);
-    await t.ensureVisible(said);
+    await seeInThread(t, said);
     await t.pumpAndSettle();
     await t.longPress(said);
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('Copy'));
-    await t.pump();
+    await chooseHeld(t, 'Copy');
     expect(copied, 'how did we do this week?');
-    expect(find.bySemanticsLabel('Copied'), findsOneWidget);
+    expect(find.text('Copied'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('G10: "briefing" typed brings the card back, put away or not, and is not sent', (t) async {
@@ -373,6 +444,7 @@ void main() {
     );
     final gotIt = find.bySemanticsLabel('Got it: put the briefing away for today');
     await t.ensureVisible(gotIt);
+    await t.pump();
     await t.tap(gotIt);
     await settle(t);
     expect(find.text('Got it'), findsNothing, reason: 'put away');
@@ -393,11 +465,12 @@ void main() {
     // The tools button opens the tools (M5); pressed again, they close.
     await t.tap(find.bySemanticsLabel('Open tools'));
     await t.pumpAndSettle();
-    expect(find.text('Tools'), findsOneWidget);
+    expect(find.text('Tools'), findsWidgets);
     await t.tap(find.bySemanticsLabel('Close tools'));
     await t.pumpAndSettle();
     expect(find.text('Tools'), findsNothing);
-    final step = find.bySemanticsLabel('Record stock in: Palm oil 25L is running low');
+    // The four low items are one card; each with no supplier, its step.
+    final step = find.bySemanticsLabel('Record stock in: Palm oil 25L');
     await t.ensureVisible(step);
     await t.pumpAndSettle();
     await t.tap(step);
@@ -420,6 +493,104 @@ void main() {
     expect(find.text('This is coming to the app soon.'), findsNothing);
     expect(find.byType(MatchSheet), findsOneWidget);
     expect(find.text('Match ₦37,500'), findsOneWidget);
+  });
+
+  // Money in that is not for an invoice, phase 3 (docs/spec/money-in-not-
+  // for-an-invoice.md, "As built: phase 3"): a payment card that carries its
+  // reply has Not for an invoice under Match it; pressed, the reply goes to
+  // the Taskiem chat, as a reply button's does, and the reasons come back
+  // as its buttons.
+  group('Not for an invoice on a payment card', () {
+    const card = 'A payment of ₦37,500 is not matched yet';
+    const signed = 'mx1.a-signed-reply';
+    const reasons = ["Owner's money", 'A loan', 'Our own account', 'Sale, no invoice', 'Not ours: send back', 'Other…'];
+    final said = <Map<String, dynamic>>[];
+
+    Future<List<String>> payment(WidgetTester t, {bool carries = true}) async {
+      said.clear();
+      final asked = await screen(
+        t,
+        also: (req, f) async {
+          if (req.method == 'GET' && req.url.path == '/v1/chat-alerts') {
+            final j = f.json('/v1/chat-alerts');
+            return json({
+              ...j,
+              'alerts': [
+                for (final a in (j['alerts'] as List).cast<Map<String, dynamic>>())
+                  a['kind'] == 'unmatched' && carries ? {...a, 'not_for_invoice': signed} : a,
+              ],
+            });
+          }
+          if (req.method == 'POST' && req.url.path == '/v1/taskiem-chat') {
+            said.add(jsonDecode(req.body) as Map<String, dynamic>);
+            return json({
+              'messages': [
+                _msg('nfi-1', 'Not for an invoice', inbound: true, at: '2026-11-11T13:30:00Z'),
+                _msg('nfi-2', 'What was the ₦37,500 that came in on 11 Nov 12:40?', at: '2026-11-11T13:30:01Z', buttons: [
+                  for (final (i, r) in reasons.indexed) {'id': 'mx1.r$i', 'title': r},
+                ]),
+              ],
+            });
+          }
+          return null;
+        },
+      );
+      return asked;
+    }
+
+    testWidgets('shown under Match it; pressed, it sends the reply and the reasons come as buttons', (t) async {
+      await payment(t);
+      final nfi = find.bySemanticsLabel('Not for an invoice: $card');
+      expect(nfi, findsOneWidget);
+      expect(find.bySemanticsLabel('Match it: $card'), findsOneWidget, reason: 'beside the card’s own step');
+      await Scrollable.ensureVisible(t.element(nfi), alignment: 0.5);
+      await t.pumpAndSettle();
+      await looks(t, 'taskiem-payment-card');
+      await expectPressable(t);
+      await t.tap(nfi);
+      await settle(t);
+      expect(said, [
+        {'text': 'Not for an invoice', 'reply': signed},
+      ]);
+      await t.pumpAndSettle();
+      final asked = find.textContaining('What was the ₦37,500', findRichText: true);
+      await Scrollable.ensureVisible(t.element(asked.first), alignment: 0.3);
+      await t.pumpAndSettle();
+      expect(asked, findsWidgets);
+      for (final r in reasons) {
+        expect(find.bySemanticsLabel(r), findsOneWidget, reason: '$r as a button');
+      }
+      // A reason pressed: its own reply, as any button's.
+      await t.tap(find.bySemanticsLabel('A loan'));
+      await settle(t);
+      expect(said.last, {'text': 'A loan', 'reply': 'mx1.r1'});
+    });
+
+    testWidgets('large text on a small phone: nothing cut off, each button a finger’s room', (t) async {
+      await payment(t);
+      t.view.physicalSize = const Size(360, 640);
+      t.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await t.pumpAndSettle();
+      final nfi = find.bySemanticsLabel('Not for an invoice: $card');
+      await Scrollable.ensureVisible(t.element(nfi), alignment: 0.5);
+      await t.pumpAndSettle();
+      await expectPressable(t);
+    });
+
+    testWidgets('not on a card without its reply', (t) async {
+      await payment(t, carries: false);
+      expect(find.bySemanticsLabel('Match it: $card'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Not for an invoice')), findsNothing);
+    });
+
+    test('only for those who may match money, only on a payment card', () {
+      final a = ChatAlert.fromJson({'key': 'unmatched:e1', 'kind': 'unmatched', 'at': '2026-11-11T13:00:00Z', 'title': card, 'line': '', 'not_for_invoice': signed});
+      expect(notForInvoiceReply(a, (_) => true), signed);
+      expect(notForInvoiceReply(a, (p) => p != 'invoice.manage'), isNull);
+      expect(notForInvoiceReply(ChatAlert.fromJson({...a.toJson(), 'kind': 'overdue'}), (_) => true), isNull);
+      expect(notForInvoiceReply(ChatAlert.fromJson({...a.toJson()}..remove('not_for_invoice')), (_) => true), isNull);
+    });
   });
 
   testWidgets('Availability changed: the tile, and the diary line it leaves, read again', (t) async {

@@ -18,6 +18,8 @@ import {
   listedWords,
   missingWords,
   nothingFound,
+  nothingTitle,
+  categoriesWords,
   photoAt,
   placeProblem,
   resultLine,
@@ -28,9 +30,14 @@ import {
 
 describe("Discover's search", () => {
   it("sends only what was given, the place in the body", () => {
-    expect(searchBody({ q: "  rice ", area: "", category: "" }, null, 0)).toEqual({ q: "rice" });
-    expect(searchBody({ q: "", area: "Yaba", category: "food" }, { lat: 6.5, lng: 3.37 }, 20)).toEqual({ area: "Yaba", category: "food", near: { lat: 6.5, lng: 3.37 }, offset: 20 });
-    expect(searchBody({ q: "", area: "", category: "" }, null, 0)).toEqual({});
+    expect(searchBody({ q: "  rice ", area: "", categories: [] }, null, 0)).toEqual({ q: "rice" });
+    expect(searchBody({ q: "", area: "Yaba", categories: ["food", "beauty"] }, { lat: 6.5, lng: 3.37 }, 20)).toEqual({
+      area: "Yaba",
+      categories: ["food", "beauty"],
+      near: { lat: 6.5, lng: 3.37 },
+      offset: 20,
+    });
+    expect(searchBody({ q: "", area: "", categories: [] }, null, 0)).toEqual({});
   });
 
   it("picks a photo near the width asked for", () => {
@@ -54,9 +61,21 @@ describe("Discover's search", () => {
   it("counts and says when nothing was found", () => {
     expect(foundWords(1, false)).toBe("1 business");
     expect(foundWords(20, true)).toBe("20 businesses so far");
-    expect(nothingFound({ q: "cakes", area: "Ikeja", category: "" })).toMatch(/^No business found for “cakes” in Ikeja\./);
-    expect(nothingFound({ q: "", area: "", category: "food" }, "Food and drinks", true)).toMatch(/^No business found for Food and drinks near you\./);
-    expect(nothingFound({ q: "", area: "", category: "" })).toMatch(/^No business is listed here yet/);
+    expect(nothingFound({ q: "cakes", area: "Ikeja", categories: [] })).toMatch(/^No business found for “cakes” in Ikeja\./);
+    expect(nothingFound({ q: "", area: "", categories: ["food"] }, ["Food and drinks"], true)).toMatch(/^No business found in Food and drinks near you\./);
+    expect(nothingFound({ q: "jollof", area: "Yaba", categories: ["food", "fashion"] }, ["Food and drinks", "Fashion"])).toBe(
+      "No business found for “jollof” in Food and drinks or Fashion in Yaba. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.",
+    );
+    expect(nothingFound({ q: "", area: "", categories: [] })).toBe(
+      "No business is listed in Discover yet. Businesses show here once they choose to be found, in Explore or in Discover.",
+    );
+    expect(nothingTitle({ q: "", area: "", categories: [] })).toBe("No businesses in Discover yet");
+    expect(nothingTitle({ q: "", area: "", categories: [] }, true)).toBe("No businesses found");
+    expect(nothingTitle({ q: "", area: "", categories: ["food"] })).toBe("No businesses found");
+    expect(categoriesWords(["A"])).toBe("A");
+    expect(categoriesWords(["A", "B"])).toBe("A or B");
+    expect(categoriesWords(["A", "B", "C"])).toBe("A, B or C");
+    expect(categoriesWords(["A", "B", "C", "D", "E"])).toBe("A, B or 3 more");
   });
 
   it("says a refusal plainly", () => {
@@ -87,12 +106,14 @@ describe("Discover's search", () => {
   });
 
   it("keeps the search in the address, never the place", () => {
-    const p = new URLSearchParams(searchToParams({ q: "rice ", area: "", category: "food" }));
-    expect(p.toString()).toBe("q=rice+&category=food");
-    expect(searchFromParams(p)).toEqual({ q: "rice ", area: "", category: "food" });
-    expect(searchFromParams(new URLSearchParams(""))).toEqual({ q: "", area: "", category: "" });
-    expect(searchToParams({ q: "  ", area: "", category: "" })).toEqual({});
-    expect(searchKey({ q: " rice", area: "Yaba ", category: "" })).toBe(searchKey({ q: "rice", area: "Yaba", category: "" }));
+    const p = new URLSearchParams(searchToParams({ q: "rice ", area: "", categories: ["food", "beauty"] }));
+    expect(p.toString()).toBe("q=rice+&categories=food%2Cbeauty");
+    expect(searchFromParams(p)).toEqual({ q: "rice ", area: "", categories: ["food", "beauty"] });
+    // An old link's one category still opens its search.
+    expect(searchFromParams(new URLSearchParams("category=food"))).toEqual({ q: "", area: "", categories: ["food"] });
+    expect(searchFromParams(new URLSearchParams(""))).toEqual({ q: "", area: "", categories: [] });
+    expect(searchToParams({ q: "  ", area: "", categories: [] })).toEqual({});
+    expect(searchKey({ q: " rice", area: "Yaba ", categories: [] })).toBe(searchKey({ q: "rice", area: "Yaba", categories: [] }));
   });
 
   it("asks the next page from the rows received, and stops at the server's last page", () => {
@@ -138,16 +159,18 @@ describe("the hours line, as the server words it", () => {
 
 describe("a business's listing", () => {
   it("says the default or the choice", () => {
-    expect(listedWords({ listed: true, chosen: null, default: true })).toBe("On by default, because your shop's page is published.");
+    expect(listedWords({ listed: true, chosen: null, default: true })).toBe(
+      "On by default, because other businesses can find you in Explore or your shop's page is published.",
+    );
     expect(listedWords({ listed: false, chosen: null, default: false })).toBe("Off until you turn it on.");
     expect(listedWords({ listed: false, chosen: false, default: true })).toMatch(/^Off, as you chose\. Without your choice it would be on/);
     expect(listedWords({ listed: true, chosen: true, default: true })).toBe("On, as you chose.");
     expect(listedWords({ listed: false, chosen: null, default: false, workspace: true })).toBe("A workflows workspace is not listed in Discover.");
   });
 
-  it("says what is missing", () => {
-    expect(missingWords({ missing: ["category", "area", "photo"] })).toBe("Customers can't find you in Discover until you add a category, an area and a photo.");
-    expect(missingWords({ missing: ["hours"] })).toBe("Customers can't find you in Discover until you add opening hours.");
+  it("suggests what to add, never that it keeps the listing out", () => {
+    expect(missingWords({ missing: ["category", "area", "photo"] })).toBe("Add your category, your area and a photo so customers can see more.");
+    expect(missingWords({ missing: ["photo", "hours"] })).toBe("Add a photo and your hours so customers can see more.");
     expect(missingWords({ missing: ["photo"], missing_line: "The server's words." })).toBe("The server's words.");
     expect(missingWords({ missing: [] })).toBe("");
   });
@@ -165,7 +188,10 @@ describe("a business's listing", () => {
 
   it("says where it stands", () => {
     expect(standing({ listed: false, shown: false, missing: [] }).tag).toBe("Off");
-    expect(standing({ listed: true, shown: false, missing: ["photo"] }).tag).toBe("Not shown yet");
+    expect(standing({ listed: true, shown: false, missing: [] }).tag).toBe("Not shown yet");
+    // Shown with what it has (00810): a suggestion is not "not shown".
+    expect(standing({ listed: true, shown: true, missing: ["photo", "hours"] }).tag).toBe("Listed");
+
     expect(standing({ listed: true, shown: false, hidden: "reported", missing: [] }).tag).toBe("Hidden");
     expect(standing({ listed: true, shown: true, missing: [] })).toEqual({ tag: "Listed", line: "Customers can find you in Discover." });
   });

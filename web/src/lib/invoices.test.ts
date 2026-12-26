@@ -3,6 +3,8 @@ import { postOnce } from "../api";
 import {
   INVOICE_FILTERS,
   creditChoice,
+  creditDueLine,
+  dueLong,
   creditProblem,
   creditRequest,
   creditTermsWords,
@@ -152,6 +154,15 @@ describe("statuses and the list", () => {
     expect(creditChoice(null, false)).toEqual({ choice: "14", other: "" });
     expect(creditProblem("other", "400")).toBe("Type a number of days from 1 to 365.");
     expect(creditProblem("other", "21")).toBeNull();
+    expect(creditTermsWords({ credit_days: 1, credit_time: "17:00", credit_terms_at: "2026-10-30T10:00:00Z" })).toBe("1 day from the day a debt is recorded, by 5:00 pm.");
+    expect(creditTermsWords({ credit_days: 0, credit_terms_at: "2026-10-30T10:00:00Z" })).toBe("The day a debt is recorded.");
+    expect(creditChoice(0, true)).toEqual({ choice: "0", other: "" });
+    expect(creditDueLine("0", "", "")).toBe("Due the day it is recorded, by the end of the day.");
+    expect(creditDueLine("other", "1", "17:00")).toBe("Due the day after it is recorded, at 5:00 pm.");
+    expect(creditDueLine("none", "", "17:00")).toBe("");
+    expect(creditRequest("0", "", false, "17:00")).toEqual({ credit_days: 0, credit_time: "17:00", apply_open: false });
+    expect(creditRequest("none", "", false, "17:00")).toEqual({ credit_days: null, apply_open: false });
+    expect(dueLong("2026-12-24", "17:00")).toBe("Thu 24 December 2026, 5:00 pm");
     expect(creditRequest("none", "", true)).toEqual({ credit_days: null, apply_open: true });
     expect(creditRequest("other", " 21 ", false)).toEqual({ credit_days: 21, apply_open: false });
     expect(invoiceActions("recorded", () => true).send).toBe(true);
@@ -423,6 +434,7 @@ describe("matching money to invoices", () => {
     expect(channelWords("upload")).toBe("Uploaded statement");
     expect(channelWords("cash")).toBe("Cash");
     expect(channelWords("moniepoint")).toBe("Moniepoint");
+    expect(channelWords("taskiem/wallet_to_bank")).toBe("Taskiem wallet, into your bank account");
     expect(kindWords("account_credit")).toBe("Transfer into an account");
     expect(kindWords("pos_sale")).toBe("POS sale");
     expect(kindWords("something_else")).toBe("something else");

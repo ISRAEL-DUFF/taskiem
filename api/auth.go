@@ -23,6 +23,8 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
+	"github.com/israel-duff/taskiem/engine/schools"
 )
 
 // Permissions (spec 13.3): engine/access holds them and the built-in
@@ -61,11 +63,29 @@ const (
 	PermOrders      = access.StorefrontManage + "|" + access.OrderHandle
 	// PermSavedManage is changing the business's saved things.
 	PermSavedManage = access.SavedManage
+	PermMoneyPay    = access.MoneyPay
+	// PermPayrollRead is seeing the payroll Payrolla keeps.
+	PermPayrollRead = access.PayrollRead
+	// PermPayrollApprove is approving the payroll as one's linked Payrolla
+	// user, and linking to it (P4b).
+	PermPayrollApprove = access.PayrollApprove
+	// PermPayrollPrepare is adding and changing staff and pay, and
+	// preparing runs, in Payrolla (P4b).
+	PermPayrollPrepare = access.PayrollPrepare
+	// PermPayrollSee is seeing a run: each payroll permission comes with
+	// seeing it.
+	PermPayrollSee = access.PayrollRead + "|" + access.PayrollPrepare + "|" + access.PayrollApprove
+	// PermPayrollPeople is seeing who may approve the payroll and how it is
+	// connected: either payroll permission.
+	PermPayrollPeople = access.PayrollRead + "|" + access.PayrollApprove
 	// PermTaskGive is giving staff tasks and seeing everyone's: those who
 	// run the business (staff_tasks.go).
 	PermTaskGive = access.MemberManage + "|" + access.InvoiceManage
 	// PermFormLinks mints one-time links to a link form (forms 8.4).
 	PermFormLinks = access.FormLinks
+	// PermPageEdit and PermPagePublish are the business's pages (pages.go).
+	PermPageEdit    = access.PageEdit
+	PermPagePublish = access.PagePublish
 )
 
 // allPermissions are every permission, in the role editor's order.
@@ -88,6 +108,10 @@ type Principal struct {
 	// KeyOwner is the person an API key belongs to: it acts within their
 	// current permissions, and counts as them for four-eyes.
 	KeyOwner uuid.UUID
+	// KeyOwnerRoles are the key owner's roles now: only who may start a
+	// workflow (decision 0073, mayStart) reads them; a key gains nothing
+	// else from them.
+	KeyOwnerRoles []string
 	// AuthMethod is how the session signed in: password, passkey, sso or
 	// chat (a code or link sent to a bound chat, chat_signin.go).
 	AuthMethod string
@@ -121,6 +145,13 @@ type Principal struct {
 	Invitee                   bool
 	inviteeEmail, inviteeName string
 	viaCookie                 bool
+	// you marks the person acting as the owner of their own money space,
+	// on You (money_space.go asYou): never a business, whatever it reaches.
+	you bool
+	// youHeld is a money space's state when it is not active, "on_hold"
+	// or "closed": only You's Taskiem chat is reached then, its money
+	// answered with how the wallet stands (you_chat.go).
+	youHeld string
 	// Agent is set when a field agent acts in a business through a session
 	// (agents.go): TenantID is the business, UserID the agent's user, who
 	// is not a member; the permissions are agentPermissions.
@@ -308,10 +339,20 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeErr(w, http.StatusForbidden, "in a business, a field agent works on its page and the tables behind it only")
 			return
 		}
-		if p.Agent == nil && access.GateOnly(p.Permissions) && !gateAllowed(r.Method, r.URL.Path) {
-			// The gate role: one screen, every other route refused (schools.go).
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "the gate role sees the gate screen only", "gate_only": true})
-			return
+		if p.Agent == nil {
+			// The gate role and a sales person: one screen each, every
+			// other route refused (schools.go, desk.go).
+			refused := false
+			for _, c := range confined {
+				if c.only(p.Permissions) && !c.allowed(r.Method, r.URL.Path) {
+					writeJSON(w, http.StatusForbidden, map[string]any{"error": c.sentence, c.key: true})
+					refused = true
+					break
+				}
+			}
+			if refused {
+				return
+			}
 		}
 		if p.PasskeyRequired && r.URL.Path != "/v1/auth/logout" {
 			passkeyRequiredOut(w)
@@ -328,7 +369,8 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		}
 		// A part of Taskiem the business has turned off is refused here, for
 		// every route under its paths (areas.go).
-		if !s.areaGate(w, r, p) {
+		r, ok := s.areaGate(w, r, p)
+		if !ok {
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))
@@ -370,6 +412,7 @@ func (s *Server) resolve(r *http.Request) (*Principal, error) {
 		if len(held.Roles) == 0 || !s.userActive(ctx, p.TenantID, p.KeyOwner) {
 			return nil, errors.New("api key owner is no longer a member")
 		}
+		p.KeyOwnerRoles = held.Roles
 		p.Permissions = map[string]bool{}
 		for _, x := range perms {
 			if held.Permissions[x] {
@@ -581,8 +624,19 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_auth_session_end($1)`, hashToken(tok))
 	default:
 		err = s.tx(r, func(tx pgx.Tx) error {
-			_, err := tx.Exec(r.Context(), `UPDATE sessions SET revoked_at = now() WHERE token_hash = $1`, hashToken(tok))
-			return err
+			if _, err := tx.Exec(r.Context(), `UPDATE sessions SET revoked_at = now() WHERE token_hash = $1`, hashToken(tok)); err != nil {
+				return err
+			}
+			// Signed out: the orders they were on are let go (busy day), and
+			// the chat's conversation is not given to the model again
+			// (chat_window.go).
+			if p.UserID != uuid.Nil {
+				if _, err := orderqueue.ReleaseAllTx(r.Context(), tx, p.TenantID, p.UserID); err != nil {
+					return err
+				}
+				return clearWindowsTx(r.Context(), tx, p.TenantID, p.UserID)
+			}
+			return nil
 		})
 	}
 	if err != nil {
@@ -650,6 +704,15 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		}
 		// The Schools area, when the business turned it on (schools.go).
 		out["schools"] = s.schoolsOn(r.Context(), tx, p.TenantID)
+		// A teacher named in the results set-up, who sees Results with no
+		// permission of their own (docs/spec/school-results.md 11).
+		if on, _ := out["schools"].(bool); on && p.UserID != uuid.Nil {
+			teaches, err := schools.Teaches(r.Context(), tx, p.TenantID, p.UserID)
+			if err != nil {
+				return err
+			}
+			out["teaches"] = teaches
+		}
 		// Which parts of Taskiem the business uses (areas.go).
 		st, err := areas.Load(r.Context(), tx, p.TenantID)
 		if err != nil {
@@ -663,6 +726,8 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 			out["delivers"] = true
 		}
 		out["gate_only"] = access.GateOnly(p.Permissions)
+		// A sales person: the order desk and nothing else (desk.go).
+		out["sales_only"] = access.SalesOnly(p.Permissions)
 		return nil
 	})
 	// The switcher: the person's businesses and their own side
@@ -676,6 +741,8 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 			}
 			out["user"].(map[string]any)["phone"] = s.phoneOf(r.Context(), p.UserID)
 			out["user"].(map[string]any)["photo"] = photoOut(s.photoOf(r.Context(), p.UserID))["photo"]
+			// Whether the person has a way to prove a new device (§5.4).
+			signInWayOut(out["user"].(map[string]any), proof.ways, true)
 		}
 	}
 	// A field agent signed in as themselves lands on the agent app (N6).

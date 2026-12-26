@@ -40,6 +40,8 @@ import {
 } from "../lib/youorders";
 import { EmptyState, ErrorBox, Field, fmtTime, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { useConfirm } from "./ConfirmSheet";
+import { WalletPay } from "./WalletPay";
+import { showWalletPay } from "../lib/walletPay";
 
 // Orders on You (docs/spec/taskiem-for-everyone.md §13): every order and
 // booking the person has with any business, newest first, each with Pay
@@ -51,15 +53,40 @@ import { useConfirm } from "./ConfirmSheet";
 const BADGE: Record<string, string> = { warn: "warn", lime: "ok", plain: "muted", danger: "danger" };
 
 /** Pay one order: its pay link asked for, then opened by the person (a
- * link opened after a request would be blocked as a pop-up). */
-export function OrderPay({ order, small = true }: { order: Pick<PersonOrder, "business_id" | "reference" | "due_kobo">; small?: boolean }) {
+ * link opened after a request would be blocked as a pop-up); and, where
+ * the person's wallet can pay it (the row's or the link's
+ * pay_from_wallet), Pay from my wallet beside it. */
+export function OrderPay({
+  order,
+  small = true,
+  onPaid,
+}: {
+  order: Pick<PersonOrder, "business_id" | "reference" | "due_kobo" | "pay_from_wallet">;
+  small?: boolean;
+  /** Paid from the wallet: the order is read again. */
+  onPaid?: () => void;
+}) {
   const [url, setUrl] = useState<string>();
+  const [wallet, setWallet] = useState<boolean>();
   const act = useAction();
+  const fromWallet = showWalletPay({ pay_from_wallet: wallet ?? order.pay_from_wallet }) ? (
+    <WalletPay
+      pays={{ order: { business_id: order.business_id, reference: order.reference } }}
+      amountKobo={order.due_kobo}
+      what={order.reference}
+      className={small ? "small" : ""}
+      onPaid={onPaid}
+      onChanged={onPaid}
+    />
+  ) : null;
   if (url)
     return (
-      <a className={`button primary${small ? " small" : ""}`} href={url} target="_blank" rel="noopener noreferrer" data-testid="order-pay-open">
-        Open the pay page<span className="sr-only"> for {order.reference}</span>
-      </a>
+      <>
+        <a className={`button primary${small ? " small" : ""}`} href={url} target="_blank" rel="noopener noreferrer" data-testid="order-pay-open">
+          Open the pay page<span className="sr-only"> for {order.reference}</span>
+        </a>
+        {fromWallet}
+      </>
     );
   const said = payProblem(act.error);
   return (
@@ -71,14 +98,16 @@ export function OrderPay({ order, small = true }: { order: Pick<PersonOrder, "bu
         data-testid="order-pay"
         onClick={() =>
           void act.run(async () => {
-            const r = await get<{ url: string }>(`${orderAPI(order)}/pay`);
+            const r = await get<{ url: string; pay_from_wallet?: boolean }>(`${orderAPI(order)}/pay`);
             setUrl(r.url);
+            if (typeof r.pay_from_wallet === "boolean") setWallet(r.pay_from_wallet);
           }, false)
         }
       >
         {act.busy ? "One moment…" : `Pay ${order.due_kobo > 0 ? formatPrice(order.due_kobo) : ""}`.trim()}
         <span className="sr-only"> for {order.reference}</span>
       </button>
+      {fromWallet}
       {said ? (
         <span className="error" role="alert">
           {said}
@@ -233,7 +262,7 @@ export function YouOrders() {
                 testid="you-order"
                 attrs={{ "data-status": o.state, ...(o.earlier ? { "data-earlier": "true" } : {}) }}
               >
-                {o.pay && !o.earlier && <OrderPay order={o} />}
+                {o.pay && !o.earlier && <OrderPay order={o} onPaid={() => setN((x) => x + 1)} />}
                 <button type="button" className="small" onClick={() => chatAbout(o)} data-testid="order-chat-about">
                   Chat about this<span className="sr-only"> order, {o.reference}</span>
                 </button>
@@ -342,7 +371,7 @@ export function YouOrder() {
             </dl>
           </section>
           <div className="row-actions page-actions you-order-actions">
-            {o.pay && <OrderPay order={o} small={false} />}
+            {o.pay && <OrderPay order={o} small={false} onPaid={view.reload} />}
             <button type="button" className={o.pay ? "" : "primary"} onClick={() => chatAbout(o)} data-testid="order-chat-about">
               <Icon name="chat" /> Chat about this
             </button>

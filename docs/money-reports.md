@@ -6,18 +6,21 @@ What a business's money came to: every morning in chat, every month by email, an
 
 ## The daily summary in chat
 
-Every morning from 08:00 Lagos, everyone who [gets it](#who-gets-them) and has linked WhatsApp or Telegram gets yesterday's money, on WhatsApp if they linked both:
+Every morning from 08:00 Lagos (07:00 for a business with [E-commerce](ecommerce.md) on, which has its morning briefing at the top), everyone who [gets it](#who-gets-them) and has linked WhatsApp or Telegram gets yesterday's money, on WhatsApp if they linked both:
 
 > [Ada Foods] Yesterday: ₦300,000 in (₦20,000 pending) — Paystack ₦250,000, Moniepoint POS ₦50,000; ₦12,000 out; 1 invoice paid (₦250,000); 1 leak opened (₦7,777).
 >
 > Money page: https://app.taskiem.com/money
 
 - **In** is money in that settled, by channel, the largest first (at most five named); **pending** is money in still on its way. **Out** is money out that settled. Invoices paid are those paid in full that day, with what was paid on them; leaks are those [opened](leaks.md) that day.
+- **Not explained yet.** Money in that fits no invoice and nobody said anything of (To match's **Not explained yet**, as it is that morning) is never asked about one by one; the summary counts it, "2 payments, ₦85,000, not explained yet.", with To match's link ([money in that is not for an invoice](spec/money-in-not-for-an-invoice.md#as-built-phase-3)).
+- **Said by your team.** To owners only, what members who are not owners said money was since the business's last summary, each once: "Bisi said ₦40,000 was other income: POS settlement." (§11, Q4 of that spec).
 - **Riders.** A business with [riders](dispatch.md#money) gets a line for each rider who delivered, took cash, handed cash in or was rated that day: "Musa: 4 delivered, ₦8,500 paid at the door, ₦3,000 cash, owes ₦3,000, rated 4.5 of 5".
 - **Sales.** A business [keeping stock](stock.md#sales) gets a line for the sales it recorded that day: "Sales you recorded: ₦310,000 from 3 sales (Cash ₦30,000 · Transfer ₦280,000)." Its evening total of the day's sales is sent after closing, through the same outbox (kind `sales_evening`).
 - **Stock lost.** What counts and adjustments took off that day, at cost, and the item lost most.
 - **Low stock.** A business keeping stock gets the items at or below their reorder level, each with how many to order (at most five named).
-- **Nothing to say, nothing sent.** A day with no movement, no invoice paid and no leak opened sends no message.
+- **The morning briefing.** A business with E-commerce on gets the order desk's lines first (yesterday's orders, adverts, the desk and the riders; on Mondays last week's, each with its change), and its desk managers and sales people get it too, each the lines theirs to see; someone who does not get the money summary gets the briefing alone, with the desk's link. See [ecommerce §10.3](spec/ecommerce.md#103-the-morning-briefing-and-the-weekly-report).
+- **Nothing to say, nothing sent.** A day with no movement, no invoice paid and no leak opened sends no message; for a business with E-commerce on it sends only the briefing, to those who have lines in it.
 - **Once.** Each business's summary for a day is taken once (`money_digests`, migration 00205) in the transaction that queues it, so a restart or a second scheduler never sends it twice. Who gets it is decided then: someone who turns the daily summary on later that day gets the next day's, not that day's. It goes through the chat [outbox](whatsapp.md#delivery-and-retries) (kind `money_daily`, naming the summary and the person) and is worded when sent, in the person's language, from the log as it then stands.
 - **WhatsApp's 24-hour window.** Inside it the summary is a text message; outside it, it goes as the `taskiem_daily_summary` [template](whatsapp.md#templates), "[Ada Foods] Yesterday's money, 23 Oct 2026: ₦300,000 in … Tap Open for the Money page." with an **Open** button, once Meta has approved it in the number's account; until then as the alert template (`taskiem_alert`): "[Ada Foods] Yesterday: ₦300,000 in … Details: <link>", the line cut at 200 characters. Either is counted against the business's template allowance like other alerts. Telegram has no window. A summary that could not go out within a day is dropped, as is one for a person who has since turned it off or can no longer read invoices.
 
@@ -45,13 +48,15 @@ The choices are per business (a person in two businesses chooses for each), kept
 
 ## The Overview
 
-**Money > Overview** in the web app (`invoice.read`) shows the period you pick (Today, This week from Monday and This month are one press away; yesterday, last month and dates you choose are under **Other**): money in, money out and what was kept, with bars of money in and out for each day (each hour for a day) that show a day's figures when pressed, and a table of them under **See the figures**; where the money in came from, each account's share; what to look at (payments not matched, the leaks, the fees and the effective fee rate, invoices paid, money collected for others); each channel's money; and the three downloads below for the same period. The invoices download names customers only for people with `pii.reveal` who tick **with customers' names**. It reads `GET /v1/money/summary` with `?from=2026-10-01&to=2026-10-31` (Lagos days, both included; at most 400 days) or `?month=2026-10`, and today with neither.
+**Money > Overview** in the web app (`invoice.read`) shows the period you pick (Today, This week from Monday and This month are one press away; yesterday, last month and dates you choose are under **Other**): money in, money out and the net (money in less money out; called "kept" until December 2026), with bars of money in and out for each day (each hour for a day) that show a day's figures when pressed, and a table of them under **See the figures**; where the money in came from, each account's share; what to look at (payments not matched, the leaks, the fees and the effective fee rate, invoices paid, money collected for others); each channel's money; and the three downloads below for the same period. The invoices download names customers only for people with `pii.reveal` who tick **with customers' names**. It reads `GET /v1/money/summary` with `?from=2026-10-01&to=2026-10-31` (Lagos days, both included; at most 400 days) or `?month=2026-10`, and today with neither.
 
 **Home** shows the same summary for today on its money card: money in, how many payments, a line of the money in through the day (from 6 am, or the first payment if earlier, to now), money out, and the payments waiting to be matched (`GET /v1/money/unmatched`).
 
 **The period in stretches.** The summary's `buckets` split the period for the charts: an hour each for a period of one day (`unit: "hour"`, 24 of them), a Lagos day each for up to 92 days (`unit: "day"`), and none for longer (`unit: ""`). Each has its settled money `in_settled_kobo` and `out_settled_kobo` and the number of settled `payments` in. A movement counts in the stretch of its first entry, as it counts in the period, so the stretches add up to the period's settled totals.
 
 **Riders.** For a business with [riders](dispatch.md), the summary's `riders` lists each rider with deliveries, cash or a rating in the period: `delivered`, `door_transfer_kobo` (paid by transfer at the door), `cash_kobo`, `remitted_kobo` (handed in, or taken off their pay), `fees_kobo`, the `rating` that period and what they `owed_kobo` now. The Overview shows them under **Riders**.
+
+**Moved, not money in.** Two figures stand apart and are in neither money in nor any channel's figure: `payouts_kobo` (payouts of sales already counted when customers paid) and `withdrawn_kobo` (cash customers withdrew at a terminal). `terminals` totals each POS terminal's sales, withdrawals and fees, with the name the business gave it. In the journal a payout goes to *Payouts from payment companies* and a withdrawal takes the money from cash ([POS terminals](money-log.md#pos-terminals-sales-withdrawals-and-payouts)).
 
 The **effective fee rate** is the fees taken over the settled money in they were taken on, so channels that report no fee do not lower it.
 
@@ -68,7 +73,7 @@ One line per movement, at its latest status; money in positive, money out negati
 | `date` | When it happened |
 | `entry_id` | The movement (its first entry) |
 | `direction` | `in` or `out` |
-| `kind` | `payment`, `account_credit`, `pos_sale`, `payout`, `refund`, `fee`, `statement`, `cash`, `expense` or `correction` |
+| `kind` | `payment`, `account_credit`, `pos_sale`, `pos_withdrawal`, `payout`, `refund`, `fee`, `statement`, `cash`, `expense` or `correction` |
 | `status` | Its latest: `settled`, `pending`, `failed` or `reversed` |
 | `amount` | Positive in, negative out |
 | `fee` | The fee taken on it, if known |

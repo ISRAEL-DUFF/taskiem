@@ -9,6 +9,7 @@ import {
   type AgentSession,
 } from "./lib/agent";
 import type { Trigger } from "@sdk/wd";
+import { KEYED, NOT_ON_YOU, requestDone, requestKey, youMoneyOn, youPath } from "./lib/youMoney";
 
 export interface Problem {
   path: string;
@@ -105,14 +106,31 @@ export async function api<T = unknown>(
   );
 }
 
+// The server's clock, from its answers' Date header: a countdown follows
+// the server's time, not the phone's (a phone set wrong by minutes would
+// say a number is good when it is not). Seconds apart is the header's
+// own rounding, and ignored.
+let skewMs = 0;
+
+function noteServerDate(date: string | null | undefined) {
+  if (!date) return;
+  const at = Date.parse(date);
+  if (Number.isNaN(at)) return;
+  const d = at - Date.now();
+  skewMs = Math.abs(d) > 5_000 ? d : 0;
+}
+
+/** Now, by the server's clock as far as its answers tell. */
+export const serverNow = () => Date.now() + skewMs;
+
 /** POSTs a multipart form (file uploads); the browser sets its boundary. */
 export function upload<T = unknown>(path: string, form: FormData, method: "POST" | "PUT" = "POST"): Promise<T> {
   return request<T>(method, path, form, {});
 }
 
-/** POSTs a file as the raw request body, with its own Content-Type (storefront photos). */
-export function uploadFile<T = unknown>(path: string, file: Blob): Promise<T> {
-  return request<T>("POST", path, file, {
+/** POSTs (or PUTs) a file as the raw request body, with its own Content-Type (storefront photos, a signature). */
+export function uploadFile<T = unknown>(path: string, file: Blob, method: "POST" | "PUT" = "POST"): Promise<T> {
+  return request<T>(method, path, file, {
     "Content-Type": file.type || "application/octet-stream",
   });
 }
@@ -128,7 +146,8 @@ export function putForm<T = unknown>(path: string, form: FormData): Promise<T> {
 }
 
 /** GETs a binary response (an image) with the session, as a Blob. */
-export async function getBlob(path: string): Promise<Blob> {
+export async function getBlob(asked: string): Promise<Blob> {
+  const path = onYou(asked);
   const res = await fetch(path, {
     credentials: "same-origin",
     headers: headersFor(path, {}),
@@ -154,12 +173,35 @@ export async function getBlob(path: string): Promise<Blob> {
 export const OFFLINE =
   "You're offline, or Taskiem can't be reached. Check your connection and try again.";
 
+/** The refusal of a business's own thing asked on You (lib/youMoney.ts). */
+const notOnYou = () => new ApiError(403, NOT_ON_YOU, [], { error: NOT_ON_YOU, code: "not_on_you" });
+
+/** On You, a business money call goes to its /v1/me/ address. */
+function onYou(path: string, body?: BodyInit): string {
+  if (!youMoneyOn()) return path;
+  let parsed: unknown;
+  if (typeof body === "string" && path.startsWith("/v1/me/step-up/")) {
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      // not JSON: asked as it is
+    }
+  }
+  const to = youPath(path, parsed);
+  if (to === null) throw notOnYou();
+  return to;
+}
+
 async function request<T>(
   method: string,
-  path: string,
+  asked: string,
   body: BodyInit | undefined,
   headers: Record<string, string>,
 ): Promise<T> {
+  const path = onYou(asked, body);
+  // Paying and buying on You: each request once, by its key (§5).
+  const keyed = method === "POST" && KEYED.test(path) && !headers["Idempotency-Key"];
+  if (keyed) headers = { ...headers, "Idempotency-Key": requestKey(path, typeof body === "string" ? body : "") };
   let res: Response;
   try {
     res = await fetch(path, {
@@ -171,6 +213,10 @@ async function request<T>(
   } catch {
     throw new ApiError(0, OFFLINE);
   }
+  noteServerDate(res.headers?.get?.("Date"));
+  // Answered: the next request is a new one. Not after a 429 or a 5xx: it
+  // may have been made, so asking again keeps its key (as walletPay.ts).
+  if (keyed && res.status !== 429 && res.status < 500) requestDone(path);
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data: Record<string, unknown>;
@@ -299,11 +345,11 @@ export interface TermsAsked {
 /** What a business asks of this session before it opens (§5.4). */
 export type Lock = "sso_required" | "passkey_required" | "second_proof_required";
 
-/** The ways this person can prove a new device is theirs. */
+/** The ways this person can prove a new device is theirs (never the PIN,
+ * which pays and approves only). */
 export interface ProofWays {
   passkey: boolean;
   email: boolean;
-  pin: boolean;
   /** The account's password (POST /v1/auth/second-proof/password). */
   password?: boolean;
 }
@@ -312,8 +358,9 @@ export interface ProofWays {
 export interface Business {
   id: string;
   name: string;
-  /** A business, or a workflows workspace. */
-  kind?: "business" | "workflows";
+  /** A business, or a workflows workspace; "personal" (a person's own
+   * money space) is never listed, and left out here should one be. */
+  kind?: "business" | "workflows" | "personal";
   /** The session is in it. */
   current?: boolean;
   locked?: boolean;
@@ -349,6 +396,12 @@ export interface Me {
     phone?: string | null;
     /** The person's own photo (GET /v1/me/photo), shown on their own side only. */
     photo?: { url: string; updated_at: string } | null;
+    /** In a business with no way to prove a new phone is theirs (a passkey,
+     * an email or a password): asked to add one (SignInWay.tsx). */
+    needs_sign_in_way?: boolean;
+    /** No such way, on an account new to the apps: adding one is a step
+     * before a business opens, not a reminder. */
+    sign_in_way_step?: boolean;
   };
   /** Whether the member has an authenticator app enrolled for step-up. */
   totp?: boolean;
@@ -370,12 +423,16 @@ export interface Me {
   tenant_name?: string;
   /** Whether the business has the Schools area on (docs/schools.md). */
   schools?: boolean;
+  /** Whether the person teaches a class or subject this session: Results, without the rest of Schools (docs/spec/school-results.md). */
+  teaches?: boolean;
   /** The business delivers for other businesses (a rider): its chat has the Availability tool. */
   delivers?: boolean;
   /** Which parts of Taskiem the business uses, by area (docs/spec/business-areas.md). */
-  areas?: Partial<Record<"storefront" | "orders" | "stock" | "money" | "links" | "schools", boolean>>;
+  areas?: Partial<Record<"storefront" | "orders" | "stock" | "money" | "links" | "schools" | "ecommerce", boolean>>;
   /** A gate session: the gate screen only; the server refuses the rest. */
   gate_only?: boolean;
+  /** A sales person's session: the order desk only; the server refuses the rest. */
+  sales_only?: boolean;
   /** Terms the person has not answered yet: asked once (POST /v1/me/terms). */
   terms?: TermsAsked;
 }
@@ -426,6 +483,8 @@ export interface VersionInfo {
   git_request: string | null;
   /** The AI build this version was saved from (the AI co-authored it). */
   ai_build?: string | null;
+  /** What changed from the version before, in plain words. */
+  changes?: string[];
 }
 
 export interface GitSync {
@@ -560,6 +619,7 @@ export interface ConnectorInfo {
       pkce: boolean;
       fields_from_token?: Record<string, string>;
       platform_client_fields?: Record<string, string>;
+      linked_fields?: string[];
     };
   };
   /** For a connector with `auth.oauth2`: whether it can be connected by OAuth on this platform. */
@@ -620,6 +680,8 @@ export interface PublishRequest {
   requested_by: string;
   requested_at: string;
   status: string;
+  /** What publishing it changes, in plain words, from what is live. */
+  changes?: string[];
 }
 
 export interface PolicyVersion {

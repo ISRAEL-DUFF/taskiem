@@ -185,3 +185,23 @@ func TestPlatformConnectionsCredentials(t *testing.T) {
 		t.Errorf("no live client: %v", err)
 	}
 }
+
+// TestPlatformIgnoresEventsNoTriggerReads: the platform's subscription
+// takes every event (event_types ["*"]), so one of a kind no trigger sends,
+// with no wallet, no data or data of another shape, is acknowledged as
+// ignored, never refused: a refusal is retried ten times and dead-lettered.
+func TestPlatformIgnoresEventsNoTriggerReads(t *testing.T) {
+	w := newPlatformWorld(t)
+	for _, ev := range []map[string]any{
+		{"id": "evt_ping", "event_type": "webhook.test", "data": map[string]any{"message": "hello"}},
+		{"id": "evt_client", "event_type": "client.updated"},
+		{"id": "evt_list", "event_type": "wallet.something", "data": []any{1, 2}},
+		{"id": "evt_null", "event_type": "kyc.updated", "data": nil},
+		{"event_type": "webhook.test"},
+	} {
+		code, out := w.send(t, "live", platformLive, ev)
+		if code != http.StatusOK || out["ignored"] != ev["event_type"] {
+			t.Fatalf("%v: got %d %v, want 200 and ignored", ev, code, out)
+		}
+	}
+}

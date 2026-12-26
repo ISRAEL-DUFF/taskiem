@@ -1,10 +1,41 @@
 # The phone app: how its screens are built
 
-The app has its own look ("Direction B"), settled with the founder in
-November 2026 and written up in `docs/spec/mobile-app-look.md`. Every screen
-away from the web-matched chat is built in it. A screen that works but looks
-like the old app (a paragraph under the title, full-width grey buttons,
-cards of long wrapped lines, underlined links) is **not done**.
+The app has its own look: **calm, as WhatsApp's** (settled with the
+founder on 1 December 2026, done on every page by 2 December). It is
+written up at the top of `docs/spec/mobile-app-look.md` ("The look"); the
+sections further down say what each area holds and how it behaves, and
+where they name an older look (Direction B) the top wins. Every screen away
+from the web-matched chat is built in it:
+
+- white pages (near-black in the dark), no cards: rows flat on the page, a
+  hairline under the words;
+- grey line icons, never coloured squares; a face with no photo its
+  initials on its own colour, as WhatsApp's (`TkFace`, `ChatAvatar`,
+  `tkFaceTint`), never typed in;
+- small grey section labels in sentence case, never capitals;
+- one green accent (pine in the light, lime in the dark); red only for
+  danger; other colours only in charts, status pills, the phone
+  networks' marks (`NetworkMark`) and the buttons of a chat's Attach sheet
+  (`TkGridColour`, 11 December 2026);
+- Inter only; titles 20 (a page) or 22 (a tab); section names 17; rows 16 with a 13.5 grey
+  line; figures 30 at most, and only where the figure is the page's point;
+- the head one row: the back arrow, the title, plain grey icons;
+- premium (8 December 2026): one short line under a row, never cut with
+  "…"; no explaining lines; figures that belong together as
+  tiles (`TkStatTiles`); places to go with no line as an icon grid
+  (`TkTiles`) ("Premium: fewer words");
+- simple pages: one figure on top, every other figure a row, one filled
+  button (`TkCta`), other actions green words (`TkTextButton`), states as
+  words (colour only when there is something to do), no chevrons, and
+  **nothing a page shows left out** ("Simple pages");
+- large figures: a summary row short only when it does not fit
+  (`amountKobo:` + `summary: true`), a record always whole
+  (`amountKobo:`), never a money figure cut with "…" ("Large figures").
+
+A screen that works but looks like the old app (a paragraph under the
+title, full-width grey buttons, cards of long wrapped lines, coloured
+squares, capitals over a figure, a big bold title) is **not done**.
+`test/calm_test.dart` fails on the commonest slips.
 
 To build or change a screen, use the `mobile-screen` skill
 (`.claude/skills/mobile-screen/`): it has the steps and the scripts to
@@ -29,26 +60,102 @@ render and compare.
 
 | For | Use |
 | --- | --- |
-| A page | `TkPageScreen(title:, backLabel: 'Back to X', titleSize: 30, children:)` (22 for one document). A tab: `TkScreen`. |
+| A page | `TkPageScreen(title:, backLabel: 'Back to X', children:)`: the head is one row, the title at 20 (`titleSize` is kept for old callers and draws nothing more). A tab: `TkScreen`. |
 | A group of rows | `TkSection(title:, children: [TkListRow(...)])` |
-| One row | `TkListRow(title:, sub:, icon: 'b-…', square: look.x, onTap:)`; `trailing:` for a switch or button, `chevron: false` for a choice with a tick |
-| The card at the top | `TkTopCard`; `MyPhotoCard` for the person |
+| One row | `TkListRow(title:, sub:, icon: 'b-…', square: look.x, onTap:)` (calm: drawn as a grey line icon; `square:` only says it is a place to go); `trailing:` for a switch or button, `chevron: false, trailing: TkTick(on)` for a choice with a tick (never `TkRadio`); `danger: true` for Sign out or Delete; `accent: true` for a row that adds what is missing (Add your delivery address), its words and icon in the accent; `merge: false` when `trailing:` holds controls of their own (a `TkStepper`'s − and +), each then heard and pressed on its own; `under:` for more whole lines in the row's one label (a rating's words, its items' stars) and `foot:` for an action of its own under the words (a rating's Report, `chat/ratings_page.dart`) |
+| The card at the top | `TkTopCard` (flat in the calm look); `TkPineCard` for the page's one green card (Today's money in); `MyPhotoCard` for the person (WhatsApp's profile row) |
 | Fields | `TkFormGroup(title:, children: [TkKitField(label:, child:)])` |
+| A field's box (any box typed in or chosen: `TkTextBox`, `TkField`, `TkMoneyField`, `TkStepper`, `TkSearchBox`, `TkPickBox`, `CodeBoxes`, a search of its own) | `tkFieldBox(context, radius:)` and `tkFieldHint(context, style)` (`kit/kit.dart`): drawn as the Chats search box, the `soft` fill, no outline, nothing on focus but the caret, the hint muted; never `t.ring`, `t.fieldFocus` or a border (`test/calm_test.dart`). A password or secret box (`TkField(obscure: true)`, a one-line `TkTextBox(secret: true)`, `secretWhat:` "key" for a key) has a grey eye at its end by itself (`TkSecretEye`): "Show password" reads it in clear, the eye then struck through, "Hide password" hides it; 48 px, the caret, the words and the autofill kept, hidden again each time the screen opens. A PIN (`CodeBoxes(obscure: true)`) has none: it stays hidden |
+| A long box (a comment, a note, a description, a reason) | `TkTextBox(lines: 3…)` or `max: 200…`: it gets the microphone for typing by voice by itself (`voice/voice_type.dart`, docs/spec/voice.md §31); `voice: false` for a reply composer or anything not words; `autofocus: true` for a box opened to type in (the next student's, as Head's comments' Next). Words typed by voice go in whole, past the limit: the box tells its page's boxes (`TkBoxes`, `kit/boxes.dart`) it is over, or listening, and the page's Save waits on them by itself (next row) |
+| A page's Save, with long boxes on the page | `TkCta`, `TkFormSheet`'s button and a `primary:` `TkButton` or `TkSmallButton` wait by themselves while any box on the page or sheet is over its limit, and finish a box's listening first (its words go in) before they save; `TkCta(waits: false)` for a button that saves nothing typed. Any other Save (a danger `TkSmallButton`, a plain `TkButton`, Next in words) is wrapped: `TkBoxesWait(onTap:, builder: (go) => …)`; a page that moves on without a button (Next opening the next box) awaits `TkBoxes.of(context).settle()` first. One box listens at a time (`VoiceTyping.active`). `test/boxes_wait_list_test.dart` walks every long box and fails on a Save that would not wait |
 | A code | `CodeBoxes` (from `screens/sign_in.dart`), inside a `TkFormGroup` |
+| A code the test server answered (staging's test mode, `sent_via: test`) | `TestCodeCallout(code:, onFill:)` above the code boxes; `sentWords`/`sentToWords` for where a code went (`screens/test_code.dart`, `app/phone.dart`) |
 | A field chosen, not typed (a bank, a class, a date) | `TkKitField(field: false, child: TkPickBox(label:, shown:, onTap:))`, opening `pickOneOf` or a date |
+| A time of day, or a due day with a time | `TkTimeWheel(value: 'HH:MM', onChanged:)` (`kit/time_wheel.dart`): the hour, the quarters and am or pm on soft wheels, each a slider to a screen reader; `clockWords` for its words ("5:00 pm"). `pickDue(context, on:, at:)` (`chat/due_when.dart`) is the sheet "When is it due?", `pickClock` the time alone; `dueShort`, `dueLong` and `atClock` for a due day's words, `duePast` for whether it is late. The time is always optional: none is the end of the day |
 | The page's main button | `TkCta(label:)`; `danger: true` to delete |
 | Two buttons side by side | `TkButtonRow([...])` |
-| A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`) |
+| A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`); on a simple page, an action in words: `TkTextButton` (`danger: true` for Remove, Unlink, Withdraw; `quiet: true` for an answer that is not the way forward, a form's Can't; `lines: 2…` for one alone on its line, so large text wraps it rather than cut it) |
+| A money figure in a row | `TkListRow(amountKobo:)` for a record (always whole), `+ summary: true` for a total (short when it does not fit); never `amount: naira(…)` with an ellipsis |
+| Shortcuts (Today's four and More) | `TkTiles`, or `MenuCard(shortcuts: true, tiles: 4)` for the topics |
+| A figure with its label | `TkEyebrow` (the small grey label) over `tkFigure(context)` (28; 30 at most) |
+| Figures that belong together (Today's, In this period, a class's Top and Lowest) | `TkStatTiles([(label:, ink:, value:, line:)], onTaps:)` (`kit/look.dart`): soft tiles two across (three for three), the figure red when owed or failed, amber for the tiles in `warn:` (a sales list's Still owed), one short line each |
+| A third fact on a row (a place, a count of entries, Fill in) | `TkListRow(amountSub:)` under the row's figure; `amountSubColor: look.accent` when it is the action the row's tap does. Never a line cut with "…" (docs/spec/mobile-app-look.md, "Premium") |
+| Words someone said (a voice note's) under what it became | `TkListRow(sub: '“…”', subFade: true)`: one line that fades at its end, never "…", whole on the row's own page; the time at the row's end with `trailing: TkRowEnd(time, under:, action:)` (who said it when not the person, "Said 4 times", or the tap's action in the accent). As the Voice page (`voice/voice_list.dart`) |
+| A list of many of the business's things to find, switch or pick (its products) | As Products (`chat/products_page.dart`): `TkPageScreen(under:)` with `TkSearchBox` and `TkChips` (a Category chip opening `pickOneOf`), the rows in their categories as `TkSection`s with counts, a photo in `leading:` (`ProductPhoto`), 60 drawn then Show more; a switch on each row saved at once with Undo in the toast; a pick opening its sheet with the figure now (`PriceSheet`). A menu row about them opens this page (`openActionInApp`, which also opens Record a sale, the handover and any `Page` the app has), never a form of chips or a link in words |
+| One order, item, rider or booking to act on (Refund an order, Correct a count, Give to a rider, Cancel a booking) | As Refund an order (`chat/order_pickers.dart`): the list to pick from (`TkPageScreen(under: TkSearchBox)`, faces, the money at the end), then a `TkFormSheet` that shows the thing picked (who, the figure now with `tkFigure`, what it holds) and one button saying what it does ("Refund ₦12,500 to Chidi", "Change to 44 cartons"; `danger: true` for Cancel). Opened from the menus by `openActionInApp`; never the generic `ActionFormSheet` with a row of chips |
+| Choosing several from a list (riders, chats to send to) | A round tick at each row's end (`TkRoundTick(on)`, as WhatsApp's), never `TkCheckbox` or `TkRadio`; chats to send to: `ChatPickView` (`chat/chat_pick.dart`) |
 | A link | `TkLink(label:, bold: true)` |
 | A note, a warning, a locked thing | `TkCallout(leading:, title:, sub:, color:)` |
-| Filters | `TkChips` (`off:` for ones that cannot be chosen) |
+| Filters | `TkChips` (`off:` for ones that cannot be chosen) for a few short ones; a long list (categories) is `TkFilterBar` + `pickFilters` (`kit/filters.dart`): several at once, chips with ✕, Clear |
+| Businesses to find (Discover on You, Find a business) | `chat/find_look.dart`: `FindPage` (the head one row, `FindSearch` fixed under it with the area as a chip inside), then `FindChips` (Clear, Filters, All, the categories with icons), a `FindSectionHead` and `FindCarousel` of `FindCard`s (Near you, or the first section), the rest as `FindRows`, each business once (`findOnce`), `FindEmpty`, `FindFoot`; each screen gives its own `FindBiz` (its data and its action: Chat, Connect); the page's quiet actions under ⋯ with `FindPage(menu:)` |
+| Where a find page looks (Find a business's area chip) | `pickFindArea(context, now:, own:, recent:, busy:)` (`chat/find_look.dart`, `FindAreaSheet`): "Find businesses in", a search box over the areas, Near my business, Anywhere in Nigeria, Recent, Busy areas with counts, the one on ticked; answers a `FindWhere` (near, anywhere, an area). The chip says "Looking in <area>. Change where to look" and never opens a settings page (docs/spec/mobile-app-look.md, "Where to look") |
+| A product or a service for sale (the market: Discover, Find a business) | `TkProductCard` / `TkServiceCard` (`kit/market.dart`) on a `TkMarketTile` (`marketTile(entry)` in `chat/market.dart` fills it): the square photo or a soft tile with the first letter (`TkItemPhoto`), Few left and a service's length on it, the name in two lines, a line that fades (or the free time in the accent), the price whole ("Price on request" without one), stars only from 3 ratings (`TkRatingLine`), the business with its shield · how far; one label to a screen reader |
+| Products or services in a row, or two across | `TkMarketRail(label:, tiles:, service:)` under a `FindSectionHead` with See all (`marketRow` in `chat/market.dart`); `TkProductGrid(label:, tiles:, service:)` on a category's page, 20 then Show more (`TkSmallButton`) |
+| A switch between a page's lists (Products, Services, Businesses), or two ways (Pickup, Delivery) | `TkSegments(label:, segments:, on:, onPick:)` (`kit/market.dart`): a soft track, the one chosen a raised pill; `icons:` (by value) a grey icon before each one's words, in the accent on the one chosen (a business's order: Pickup's bag, Delivery's bike, `chat/order_sheet.dart`) |
+| Pickup or delivery in a checkout (a business's order review, a person's Check your order, ordering together) | `chat/checkout_look.dart`: `CheckoutWays` (Pickup \| Delivery, the bag and the bike), `CheckoutLabel`, `CheckoutPlaces` (rows with `TkRoundTick`, the line `checkoutPlaceLine`: address · open now), `CheckoutAddressCard` (soft, Change in green) or `CheckoutAddAddress` (the green row), `CheckoutAreaRow` (the area with its fee, opening `pickOneOf` with `checkoutFee`s), `CheckoutLines` for the items, `CheckoutFoot` (Items, Delivery · area, Total over the button); a person's address typed in `AddressSheet` ("Deliver to": Address, Landmark, Save this address, Name it); a business's in `DeliverToSheet` (`chat/order_sheet.dart`) |
+| One chip that opens a choice of a few, on its own line over a page's other chips (Place: Lekki shop ▾ on the Orders tab and To make today) | `TkPickChip(words:, said:, onTap:)` (`kit/market.dart`): soft, the words and a caret, opening `pickOneOf` (`pickOrderPlace`, `chat/order_places.dart`) |
+| Putting a short list in order (Places' Reorder) | `TkUpDown(what:, onUp:, onDown:)` (`kit/kit.dart`) at each row's end (`TkListRow(trailing:, merge: false)`): grey up and down arrows, 48 px each, null for the end that cannot move (faint), said "Move Lekki shop up"; the order sent once with Done (`chat/order_places.dart`) |
+| Chips that each do their own thing (Sort, Filters, Open now) | `TkChipRow(label:, items: [(icon:, words:, on:, said:, onTap:)])` (`kit/market.dart`); Sort opens `pickOneOf`, Filters a `TkFormSheet` |
+| A service's days and times | `TkDayStrip(days: [(key:, top:, number:, said:, free:)], on:, onPick:)` (`kit/market.dart`): a day with no free time off; that day's times as `TkChoiceChips`; sizes too, `off:` for one sold out |
+| Stars (a rating) | `TkStars(value:)` to show (seen only), in `TkRatingLine(avg:, count:, words:)` ("★★★★★ 4.7 (128)", one label "4.7 stars from 128 ratings"); `TkStarPick(value:, onPick:, what:)` to give, five 48 px buttons "4 stars" (`kit/stars.dart`): the `b-star` icon filled in `t.star`, never the ★ character; only from 3 ratings |
+| The rate card in a person's chat (`card.type` rate) | `RateCard` (`chat/rating.dart`), drawn by `DoorBubble(onRate:, onRateChange:, rated:)` on the person's side: the question, the order's line, five stars and "Tap a star to rate"; rated, "You rated it", the stars, Change for 30 days |
+| The rate sheet | `openRateSheet(context, api:, chat:, reference:, stars:)` (`RateSheet`, a `TkFormSheet`): a row per item (photo, name, `TkStarPick`), the business's row, "Your words (optional)" (`TkTextBox`, 500), who the words show as; Send with one star; the business's ratings with Report: `RatingsPage` (`chat/ratings_page.dart`) |
+| A product's or a service's page (the market) | `MarketItemScreen` (`chat/market.dart`): the photos with back and share over them, the price by size, Sold by, Delivery, More from, a fixed foot of a round Chat and one `TkCta` (Order from <business>, Book <when>, Connect to order); `MarketCategoryScreen` for a category or a search |
+| A choice of a few inside a filters sheet (a date range, a status) | `TkChoiceChips` (`kit/filters.dart`): pills that wrap, not a row that scrolls |
+| Likely answers to a question, each answering at once (₦1,500, Yes, Just keep it) | `TkAnswers` (`kit/filters.dart`): grey pills that wrap, none stays chosen |
+| A business's page (Discover's profile, Find a business's page) | `BizPageView(page: BizPage(...), button:, under:, actions:)` (`chat/biz_page.dart`): each screen fills the `BizPage` from its data and gives its own button and round buttons; never a copy of the page (docs/spec/mobile-app-look.md, "A business's page") |
+| A few actions under a page's main button (Their shop, Book, Share) | `TkRoundActions(items: [TkRoundAction(label:, icon:, onTap:, semantics:)])` (`kit/round_actions.dart`): soft grey rounds, the icon and word in the accent, 48 px, one row, a third of the width each; each only when it applies |
+| Opening hours | `TkHoursRow(hours:, line:, openNow:)` (`kit/hours.dart`), alone in a `TkSection(title: 'Opening hours')`, only where `TkHoursRow.shows(hours, line)`: one row (the state, the week in a line, a chevron) that opens the week, today marked; `tkHoursNow` is its clock (tests set a day); `tkHoursWeek`/`tkHoursSummary`/`tkHoursState` for its words; `tkHoursOpenWords(hours)` for a place's line from its hours alone ("Open until 18:00", "Opens 14:00", "Opens tomorrow 08:00"; a seller's pickup places in the order sheet) |
+| Words shown as pills, none to tap (the names Voice listens for) | `TkPills(words:, more:)` (`kit/filters.dart`): grey pills that wrap, a muted "+N" for the rest |
+| A wallet's balance (the Wallet tab) | `TkBalanceCard` (`kit/balance.dart`): pine, the figure with an eye, the account number with Copy and Share, round actions; `WalletCard` (`chat/wallet_page.dart`) reads and fills it |
+| The person's own money on You (wallet, Send, bills, Transactions, the Taskiem chat) | The business's own screen given `auth.you` (`app/you_money.dart`): its calls go to `/v1/me/…` and anything else of a business is refused on the phone; `auth.isYou` for the few words or parts that differ (never a copy of the screen). New calls of You's own: `YouWalletPage`, `YouWithdrawConfirmPage`, `YouPayLimitPage`, `youProved` (PIN or passkey as the server's `step_up` says) in `chat/you_wallet.dart`; a payment or purchase sent with its `RequestKey` |
+| A list of money movements | `txRow` (`chat/transactions_page.dart`, on `TkMoneyRow`): a round tinted icon, who, time and reference, the signed amount (money in green once settled), the state in coloured words only when not plain success; one run, no day headings (each row says its own day). Never a `TkListRow` for a transaction (docs/spec/mobile-app-look.md, "Money pages") |
+| Paying or withdrawing (Send money, a payment, Withdraw) | Its own pages, never a sheet: `openPay(context, (_) => PaySheet(...))`, with the page's button fixed at the bottom (`TkPageScreen(foot:)`); the PIN only when Pay is tapped, on its sheet (`askPin`, `chat/pin_pad.dart`; `PayConfirm.pinPad`); the bank's name right under the bank, in the accent; Narration and Label optional, nothing chosen for them (docs/spec/mobile-app-look.md, "Paying a person") |
+| A list of chats (the business's Chats, You's Chats) | As `ChatsScreen` (`chat/chats.dart`): a `Column` of `ChatsHead` ("Chats", whose under it, `onSearch:` the full search, ⋯, the main round button) and `ChatsSearch` fixed under the phone's bar, then an `Expanded` list: `TkChips(padding: chatChipsPadding)`, the rows in `ChatRowsCard` 12 from the left, each a `ChatRow` (`shield: true` after a checked business's name, its words in the row's semantics label); typing narrows in place with `matchChats` / `matchWords` (`chat/words.dart`) |
+| A list to choose from with a search (banks) | A page with the search fixed under the head (`TkPageScreen(under: TkSearchBox(...))`, as `PayBankPage`): only the list scrolls |
+| Money in and out side by side | `txInOut(context, inFigure:, outFigure:)` (one soft panel split in two; `apart: true` for two panels, as Money) |
 | Search | `TkSearchBox` |
 | A status mark | `CardPill(words, CardTone.x)` |
-| A sheet with a form | `TkFormSheet(title:, action:, onAction:, children:)` |
-| Pick one of a few | `pickOneOf` (`chat/groups.dart`); of many (banks), with `searchHint:` for a search box over them |
+| A sheet with a form | `TkFormSheet(title:, action:, onAction:, children:)`; `foot:` a line over the buttons (how many, the total) |
+| A payment said by voice (its sheet, which account first, ran out) | `openVoicePay(context, auth, command)` (`voice/voice_pay.dart`): every Pay of a voice command goes through it. It asks which account when two are saved (`pickOneOf`, with "Say which one"), then shows the amount, the bank's name and what was heard with Change (`VoicePayHead`) over the PIN pad (`PayConfirm`), or `BillProofSheet` where the PIN cannot; past its hour `RanOutSheet`. It opens by itself only through `voicePayNow` (docs/spec/voice.md §38). A payment's state in words: `paymentState(payment)`, never its raw status |
+| A payment said by voice with one thing missing (how much, which bank, a digit lost), and keeping its account by a name once paid | `askPayNeed(context, auth, command)` (`PayAskSheet`, `voice/voice_pay_ask.dart`), only through `openVoicePay`; a refused answer said on the sheet, never a toast over its button; `HeardWords` for the soft row of what was heard, `groupedNumber` for an account number or a phone in full (0123 456 784), `nameWritten` for a bank's capitals as people write them; `SaveAccountSheet` after paying (docs/spec/voice.md §39) |
+| Pick several (people to pay) | `pickSeveral` (`chat/pay_many.dart`); `off:` those shown that cannot be picked, with why |
+| Pick one of a few | `pickOneOf` (`chat/groups.dart`), a sheet as tall as its rows (`TkSheet(fit: true)` with a `shrinkWrap` list); of many (banks), with `searchHint:` for a search box over them (a full sheet); `icon:` in place of ticks for things to take one of (a saved person), not a setting; `icons:` (by value) for each its own (the kinds of bill); `subLines:` for a choice's line that says what it does, whole (Order notifications, `chat/order_notices.dart`) |
+| Paying an order, an invoice or a share card from the person's own wallet | `payFromWallet(context, auth, WalletPays.order/invoice/share(...), amountKobo:)` (`chat/pay_from_wallet.dart`): prepares it with its `RequestKey`, then the `PaymentSheet` confirm; the button "Pay from my wallet" only where the server says `pay_from_wallet` (`WalletKnown` keeps a people chat's or group's over live updates), beside the pay link or Mark as paid, never in their place; refusals titled by `youPaysTitle` |
+| A purchase (airtime, data, electricity, TV) | `chat/bills.dart`: `billWhat`/`billWho` for its words, `BillFor` (the name the biller found, large in the accent, with the number masked and a meter's address), `BillToken` (a prepaid token in groups of four with Copy); bought from Airtime, data and bills (`buyBills`, `BuyBillPage`: the Wallet card's Bills, You's wallet's Bills, the Taskiem chat's Pay menu row `billsActionId` and its Attach's Pay a bill; never on Send's page), one page per kind in the banks' order: airtime and data the number first (Saved, My number), its network from the billers' `prefixes` (`billerOfNumber`) shown on `NetworkMark`s with "From the number", quick amounts (`TkChoiceChips`) or data plans by Daily/Weekly/Monthly/Other (`dataPlanGroup`); electricity the company, the type, the meter checked; TV the provider's marks, the smartcard checked, Renew its bouquet first; confirmed in `PaymentSheet` as any payment; a kind with no billers said in words (`billsNotAvailable`), no picker, Continue off |
+| A phone network or TV provider | `NetworkMark(name:, on:, onTap:)` (`kit/network_mark.dart`): a round mark with its name under it, ringed when chosen; a logo from `assets/networks/<key>.png` once the app holds one. **The one place brand colours are allowed** (as charts and status pills): the networks' from the theme's `net*` tokens (shared with the web's `--net-*`), never typed into a screen; TV providers soft, with their names |
+| A form's Saved button | `SavedButton(semantics:, picking:, busy:, onPressed:)` (`chat/saved_fill.dart`) beside the field it fills (or in its section's head when the row is full), with a `_picking` flag so one picker opens at a time; it opens `pickSaved(kind:)` (a person, a place), `pickSavedPhone`, `pickSavedPlace` (fits 300 characters), `pickSavedAccount`/`fillSavedAccount` (number shown with a passkey) or `pickSavedDate` |
+| A form filled from a photo (read on the phone, never sent) | `PhotoReadButton` + `readPhotoFromPhone`, or on a page light at the top (Send money) a grey camera in the head (`TkPageScreen(action: TkHeadButton(icon: 'b-camera', label: 'Fill from a photo'))`), its sheet saying the photo is not sent; a chat's photo `readChatPhoto` (`chat/photo_text.dart`), each giving a `PhotoReading` (its words, maybe ''); when the phone found nothing, `PhotoAI` (once per screen) says whether "Read it with AI" is offered: `PhotoAICallout` under the button in a sheet, `PhotoAI.offer` from a menu, then `readPhotoWithAI`; a chat photo's menu items `photoAccountItems` (`chat/save_as.dart`); tests swap `photoText` and `pickPhotoToRead` |
+| People to pay collected from messages | `PayListBar(auth:)` (`chat/pay_collect.dart`) above a chat's box; `addReadingToList` for Add to the list; a chat photo's `photoAccountItems(from:)` and `PayChip(from:)` take the message as `MessageFrom` |
 | A menu of actions | `pickAction` |
+| Holding messages in a chat (WhatsApp's selection) | `MessageSelection(actsOf:, onDelete:, onForward:)` with `HeldActs` per message, the head in `SelectionHead`, the thread in `SelectionScope` and `ThreadView(selection:)` (`chat/menu.dart`); tests use `heldActions` and `chooseHeld` (`test/support.dart`) |
 | "Are you sure?" | `askSure(danger: true)` |
+| A change the server confirms (403 `step_up: required` with `methods`) | `withStepUp(context, title, send, auth:)` (`chat/step_up.dart`): the passkey where the server takes one and the phone has passkeys (`operation`/`target` from the 403), else a code from the authenticator app; closed, "Not confirmed: nothing was changed." |
+| A word after something is done (Saved, a failed save, Undo) | `showTkToast(context, text, error:, action:, onAction:)` (`kit/notice.dart`): the dark pill centred just above the bottom bar, as wide as its words, 3 s (an error 6 s, with a red mark), an action in bold lime (a long one, more than a word or two, under the words: "Change it in Money › Bills"); no ×: a swipe or a tap on its words puts it away ("Dismiss" to a screen reader); a new one replaces the one showing. Its colours are the theme's `toast*` tokens, the web notice's `--toast-*` (docs/spec/mobile-app-look.md, "The notice and the tip") |
+| A tip about a button (a tap on one meant to be held) | `showTkTip(context, link:, text:)` (`TkTipBubble`, `kit/notice.dart`): the same dark pill with an arrow down to the button, which wraps itself in `CompositedTransformTarget(link:)`; it rises out of the button (0.9 to 1, 10 px), about 2.5 s, a touch anywhere hides it, a live announcement. `press: true` puts a small pressing finger before the words (`TkTipPress`: a lime ring pressed and let up every 1.2 s; still with less motion). The microphone no longer uses it: its tap opens its menu (next row) |
+| A round button's menu (the bottom bar's microphone, the Orders tab's +) | `showTkArcMenu(context, link:, items: [TkArcItem(label:, icon:, onTap:, count:, countWords:)], label:, hint:, anchor:)` (`kit/arc_menu.dart`): round buttons spring out in an arc above the button over a dimmed, softly blurred page, a dark pill (`hint:`) over them, the button drawn lit over the dim by `anchor:` (given the opening, to turn its glyph into an ×); an item, the dim, back or Escape close it (`TkArcMenu.close`), and the button's own box stays pressable through it (a hold still records). The items are laid out by spacing (`tkArcSpots`: about 78 px apart, centred on the arc's middle angle, a tighter radius for a few, two rows from six; spread further where words would meet a disc); the radius shrinks on a narrow phone. `centre:` (a point on the screen), `from:`/`to:` (degrees; negative fans downward), `most:` (the largest radius of one row) and `anchorAt:` put the arc elsewhere than over the button. The microphone's: Talk, To sort (with `VoiceQueue.toSort`), Notes, Recordings, Settings (`VoiceMicButton`, `voice/voice_mic.dart`; docs/spec/mobile-app-look.md, "The mic's menu"). A chat's Attach is no longer an arc: a sheet (next row). The Wallet's Send is no longer an arc: a sheet as Bills' (`openWalletSend`, `chat/wallet_page.dart`: Bank account, Saved person, Several people, each with its line), one way at once, none says it is not set up ("Attach's and Send's arcs"). A glyph turning into an × over the dim: `TkArcGlyph` |
+| A sheet of round buttons from the bottom, as WhatsApp's attach (a chat's Attach) | `showTkGridSheet(context, label:, items: [TkGridItem(label:, icon:, colour:, onTap:)])` (`kit/grid_sheet.dart`, `TkGridSheet` on `TkSheet(head: false, fit: true)`): the grab bar, no title, 56 px rounds four to a row with their words under them (fewer to a row where large text would split a word), over the dimmed page; swiped down, a tap on the dim or back closes it; a button tapped closes it, then runs its `onTap`. Each kind in its colour (`TkGridColour`: the icon in it on a soft round of it, from the theme's `attach*` tokens, made from the web's `--attach-*`; never typed in), grey with none. A chat's Attach (`Composer`, named "Attach", the keyboard closed first): Photo, Camera, Document (where `rules.documents`), then the chat's own (`attachMore:`: a linked business's Order, Invoice them, Make an offer; a person's and the Taskiem chat's Send money, `openWalletSend`; the Taskiem chat's Pay a bill; Saved everywhere, `TagBox.beginSaved` + `ComposerState.focusBox`) (docs/spec/mobile-app-look.md, "Attach's and Send's arcs") |
 | Text that is several lines of facts | `TkLines` |
+| The ways to pay on an invoice's, bill's or order's card in a chat | `PayButtons(onTransfer:, onWallet:, walletLabel:, transferOff:)` (`chat/cards.dart`): "Pay by transfer" (soft, the bank) over "Pay from wallet" (filled), stacked the card's width, as the server's `ways_to_pay` says; Pay by transfer off while a number is open, Pay from wallet stays; `bank` in `ways_to_pay` (the business's own account, `card.bank_account`) shows the account under the card (`BankDetailsCard`, `chat/pay_transfer.dart`) and asks for no number; "Ask to pay from wallet" for staff (`wallet_approval`). A person's card: `DoorCard(pay:)`; a linked bill's: `cardActions` reads the bill live (`BillsLive`, `chat/bill_pay_now.dart`) and falls back to the old Pay where it cannot (docs/spec/mobile-app-look.md, "Paying in the chat") |
+| A transfer card in the thread (never a sheet) | `TransferLive(source:, ask:, hideNone: true, wrap:, onState:)` (`chat/pay_transfer.dart`) under its invoice's or order's card (`InvoiceTransferSource`, `OrderTransferSource`; a linked bill's is its own card, `BillTransferSource`): Copy, the countdown amber in the last 5 minutes, I need longer, expired struck with Get a new number, `closed` struck with "Closed: paid from your wallet. Don't send to this number." (an order invoiced: "Closed: this order was invoiced as INV-0007. Pay the invoice instead.", `transferClosedWords`). An order or pay card of an order invoiced (`card.invoice`): no ways to pay, its foot `CardInvoicedRow` ("Invoiced as INV-0007" with the invoice's state; `DoorCard(onInvoice:)`: the business opens the invoice, the person the sale, `openSaleOf`) |
+| Pay from wallet on a linked bill | `payBillFromWallet(context, auth:, bill:)` (`chat/bill_pay_now.dart`): the PIN sheet (`askPin` with `PinAsk(head: BillPayHead(...))`: wallet to wallet or the bank's `note`, the wallet now and after, the warning when a number is open), the fingerprint on the pad, "Use passkey"; over the PIN's limit `BillProofSheet`; POST pay-now with its `RequestKey`; paid, paying (followed by `BillsLive`), failed, approval ("Sent to Tunde to approve"), `route_changed` (the sheet again); its notes are `TkCallout`s; the bill read with `quote: 'true'` only as the sheet opens. The line under the bill ("Sent to Tunde to approve", "Paying…") is read from the bill's `pending` (`BillsLive.pendingLine`), so it is there when the chat opens again |
+| A receipt or credit note in a chat, and its page | `ReceiptCardView(receipt:, who:, voided:, onView:, onPdf:)`, `CreditCardView(credit:, words:, business:)`; `ReceiptPage`, `CreditNotePage` (`TkPageScreen` of rows, Download PDF and Share at the foot) and `openDocPdf` (the PDF read from its route into `PdfViewerScreen`) in `chat/receipts.dart`; the void line and "You paid ₦N from your wallet" as `DiaryLine`s; the Taskiem chat's `customer_receipt` line opens the receipt (`openReceiptByNumber`) |
+| A payment they say they made outside Taskiem (a claim) | `chat/claims.dart`: on the seller's card `claimPill`, `claimLine` and `claimButtons` (Confirm ₦N received, I didn't get it; It came after all: confirm) stacked in `ClaimButtons`; `openConfirmClaim` (`ConfirmClaimSheet`: From, Received, How, On each with Change, money already waiting in To match as Use this payment / Record it apart, "Count ₦N on INV-…" with what is left and who gets the receipt as its foot), `openDeclineClaim` (`DeclineClaimSheet`: the words they get, changeable, Send); a customer chat's claim card `ClaimDoorCard` (`DoorBubble(claim:)`); a person's "I paid another way" `openPaidAnotherWay` (`DoorCard(onDeclare:)`, where the card says `can_declare`) (docs/spec/invoices-and-money-log.md §6.10) |
+| A change told in a chat (a diary line: a price, stock, an order's step) | `DiaryLine(words:, when:, time:)` (`chat/cards.dart`): a notice, as WhatsApp's: a small box with corners of 8, the tick at the start of the first line, the time at the end of the words; several folded with `foldDiary` + `DiaryFold` (`chat/diary_fold.dart`): one order's lines (`order_ref`) one line with "3 steps · see them", others within 5 minutes one line with "and 2 earlier changes"; a reference (P-F8N6E3) kept on one line by `keepCodesWhole` (docs/spec/mobile-app-look.md, "Notices") |
+| An approval asked for in the Taskiem chat | `ApprovalChatCard` (`chat/approval_card.dart`), drawn for a message with `approval`: the question, the order's lines and total or the subject's rows, facts in words, Reject and Approve that say what was decided in their place; `expiresWords` for an expiry (Lagos time) ("The approval card") |
+| A tab's round button at its bottom right, above the bottom bar (the Orders tab's +) | `TkFab(label:, onTap:, expanded:)` (`kit/fab.dart`) in a `CompositedTransformTarget`, opening `showTkArcMenu` fanned up and to the left (`from: tkFabArcFrom, to: tkFabArcTo, most: tkFabArcRadius`), lit over the dim by `anchor: (c, open) => TkFabFace(open: open)`; the items as the person may use them, one opened at once, none no button; leave room under the last row (`SizedBox(height: 56)`). The Orders tab's: New order, Record a sale, Stock in, Booking (docs/spec/mobile-app-look.md, "New order") |
+| An order for a customer, from outside their chat | `openNewOrder(context, auth)` (`chat/new_order.dart`): Who is it for? (faces, searched on the server too: `listCustomerChats(q:)`), then the order page on the chat's own order draft, its lines kept by their line ids; one-off lines (`op: own`), a price given on a line with none (`op: price`), stock left shown and stepped up to; dropped on every way out with nothing on it; it opens on Delivery (their last address filled in); it ends sent (open their chat: `Openers.customer`; the customer's yes, or a tap on Confirm or Confirm and pay under it, `OrderConfirmButtons` in `chat/door.dart`, confirms it), confirmed (They've already agreed: a pay link, paid in cash with Undo, by transfer matched when it comes, on delivery, or arranged), or their chat to open. Waiting for the customer on the Orders tab: grey Waiting, or "Changed since you sent it" in amber with Send again (its own green words, which ask first; the row's tap opens their chat); the chat's card says "Sent to <name>. Their yes confirms it" or "Changed since you sent it" with Send again |
+| A customer who owes, picked or shown (Who owes you) | `chat/owing.dart`: `CustomerPickField(auth:, controller:, allowNew:)` (a form field with `picker: customer`: search as typed, "Did you mean" before someone new, the id in the form, `shownValue` for the words), `debtorRow` and `PickedCustomer`; Someone paid `openSomeonePaid(context, auth, who:, inChat:)`; a customer's sheet `openCustomerOwing`; the chat's `DebtorsChatCard` and `DebtPaidChatCard`; `owingChanged` tells the Taskiem chat and the cards to read again (docs/spec/mobile-app-look.md, "Who owes you") |
+| What happened, in order (a sale's steps) | `TkTimeline(steps: [(icon:, done:, title:, time:, body:)])` (`kit/timeline.dart`): a rail of 40 px round grey icons (green when done) joined by a line, the title and its time beside each (the time under it with large text), the body under: `TkStepWords` for its words, `TkProgressChips` for an order's statuses with their times, `TkDocBox(rows:, open:, onOpen:, voided:)` for its document in a box with a hairline, its figures whole and View … in the accent |
+| How far something went, in stages (Ordered, Invoiced, Paid) | `TkStageBar(stages: [(label:, fill:, faint:)], label:, now:, size:)` (`kit/timeline.dart`): a bar in parts, each green as far as it went (half when part paid, faint for a stage it skipped), the words under it, `now:` the one it is at bold; a word that cannot fit under its part (many steps, large text) puts them in one line |
+| An order card's order as it is now (`card.order`: its steps, where it is, items taken off, the usual time, Rate your order) | `DoorCard` draws it by itself with `OrderLiveView` (`chat/door.dart`): the pill `order.name`, `TkStageBar(now:)`, grey lines (`usualWords`, `removedWords`); the person's side gives `DoorBubble(onRateOrder:, rated:)` (`openRateSheet`), the business's none |
+| A chat's sales (the ⋯ menu's Sales, a sale's page) | `SalesWith.customer/doc/link/person` and `openSales` (`chat/sales.dart`): `SalesListPage` and `SaleDetailPage` for every kind of chat; the menu's note from `salesNote` (`showHeadMenu(notes:)`); a link both ways `SalesWith.link(twoWay: true, side:)` (`ConversationData.salesWith`): Sales | Purchases on one page, landing by `landingSide` or the card's side, the note `salesNote(bought:, twoWay: true)`; See in chat back to the chat at the message (`CustomerData.jump`, `MyChatData.jump`, `ConversationData.jump`, `?around=`) |
+| A page's head with a line under its title ("14 sales since March 2026") | `TkPageScreen(sub:)` |
+| A cancelled record's figure | `TkListRow(amountKobo:, amountStruck: true)` |
+| Made of a limit, in a row (To make today's made and still to make) | `TkListRow(level:, levelAfter:, levelColor: look.accent)`: a thin bar, the first part in the colour, the second faint after it (`chat/made_daily.dart`) |
+| A part of a tool form that saves by itself (how an item is sold, We're out for today) | `TkFormLive(child:)` among `TkToolForm`'s children: pressable even where the form is only to be seen |
+| Add one of a thing to a list (New order's products) | `TkAddRound(semantics:, onPressed:)` (`kit/kit.dart`): a green ring with a +, 48 px, faint when off; then a `TkStepper` |
+| How many of a thing, in a row | `TkStepper(label:, what:, value:, onChanged:, max:)` (`what:` says "One more Eggs"; `max:` what is left, the + off there and a bigger number typed brought down to it) in `TkListRow(trailing:, merge: false)`; Add before the first (`TkSmallButton`). Its box cleared is not yet typed: nothing changes, and the number comes back when the box is left, or when the page's Save is tapped (it is one of the page's `TkBoxes`), so what is saved is what is shown |
 
 Icons are the mockup's own: `'b-…'` names in `lib/theme/look_icons.dart`.
 Colours come from the theme: `TkTheme.tokens(context)` (`t.text`, `t.muted`,
@@ -58,11 +165,20 @@ theme has.
 
 ## Do not use (on a new or redesigned screen)
 
+- A coloured square behind an icon, a card around rows, a gradient face:
+  the kit draws calm on its own; do not draw these by hand.
+- Capitals over a figure or a section (`toUpperCase()` on a label): sentence
+  case, grey.
+- A title over 22, a figure over 30, weights over 700, `InterTight`: one
+  type scale ("The look").
+- A colour typed in (`Color(0x…)`) for a page: the theme's tokens and
+  `TkLook.of(context)` (`soft`, `icon`, `chipOn`, `line`).
 - `TkButton` as a page's button: `TkCta` or `TkSmallButton`.
 - `TkErrorBox` or a raw red `Container` for a note: `TkCallout` (a failed
   save is a toast, as the screens beside it do).
-- A paragraph under the title: the description goes behind the head's (i)
-  (`TkPageScreen(description:)`).
+- A paragraph under the title: the description goes under the head's ⋮ as
+  About this page (`TkPageScreen(description:)`), with the page's other quiet
+  actions (`menu:`).
 - Underlined links: `TkLink(bold: true)`.
 - `TkLoadMore`'s auto-loading where the tests tap "Show more" themselves:
   a `TkSmallButton` the person taps.
@@ -71,18 +187,45 @@ theme has.
 
 ## Mistakes that have happened before
 
-- **Your own words on the pine bubble.** In the light theme your bubble is
-  dark pine and its words white. `ownWords` recolours the theme *inside*
-  the bubble, so a colour read *outside* it (a `t` taken at the top of
-  `build`) is still the dark one. Work the ink out yourself:
-  `final ink = mine && TkTheme.of(context).mode != TkMode.dark ? white : t.text;`
-  (see `chat/door.dart`, `chat/customer.dart`).
+- **The chat's colours are WhatsApp's.** Bubbles, wallpaper and ticks
+  are the web chat's tokens (`t.chatIn`, `t.chatOut`, `t.chatWallpaper`,
+  `t.chatDoodle`, `t.chatTickRead`): your own bubble is light green with
+  the theme's usual dark words, so use `t.text` and `t.tintText` in it,
+  never white or lime typed in. A dark bubble with white words (pine, 16–20
+  November 2026) was tried and dropped: it needed its own colours inside
+  every bubble and kept breaking. The chat keeps the app's own shapes.
+  Its wallpaper is `WallpaperBox` (the doodles of `tools/chatwallpaper`);
+  change the doodles there, not in a screen.
+- **A box for a character Inter's files lack.** Google's alphabet files
+  have no arrows: "→" is drawn from `Inter-arrows.ttf` (`InterArrows` in
+  `tkFallback`, cut from Inter 4.1's variable font). A new symbol the app
+  shows as a box in the pictures is added there, never left to the phone.
+- **The floating date over the first message.** The day chip held at the
+  top shows only while the reader scrolls, never while the thread places
+  itself on opening (`ThreadView._onScroll`).
 - **Code boxes vanish** on the page's ground: put them in a `TkFormGroup`.
+- **A notice drawn by hand.** A white box with a coloured bar, an × or an
+  underlined link was the old toast (dropped 9 December 2026, "ugly and
+  unprofessional"): call `showTkToast`, never a `Container` of your own.
+  It fades as it goes: a test that puts one away pumps about 300 ms before
+  it looks for it gone.
 - **A stamp over the words.** A bubble's time sits over the end of the last
   line; a longer stamp (with "on WhatsApp", a template's note) goes under
   the words (`BubbleFrame(inline: false)`).
+- **A notice as a pill.** A diary line in a pill (corners of 999) with its
+  tick in a centred wrap became a fat oval with the tick alone on a line
+  above its words once the words wrapped, and one order's steps stacked as
+  ovals (dropped 11 December 2026): `DiaryLine` and `DiaryFold`, never a
+  box of your own.
+- **An approval's raw words** ("paid: false", an expiry in UTC) in the
+  chat: a message with `approval` is `ApprovalChatCard`.
 - **A chip stretched to the full width**: no `alignment:` on a chip's
   `Container`.
+- **The thread builds only what is near the view** (`ThreadView`, a lazy
+  list as WhatsApp's): a test looking for a message far from where the
+  chat opens moves to it first (`seeInThread` in `test/support.dart`).
+  What a chat reads besides its messages (tags, services, tools) waits
+  for the slide in (`afterSlideIn`, `kit/mobile.dart`).
 - **A sheet in the wrong look**: open sheets inside the app's look
   (`TkAppLook`); a screen pushed above it keeps it.
 - **A stand-in server that does not answer** shows "Something went wrong"
@@ -102,7 +245,8 @@ theme has.
   screenshot tests (`test/looks_test.dart`). If you changed how a screen
   looks **on purpose**, update its pictures
   (`flutter test test/looks_test.dart --update-goldens`, on Linux), look at
-  the new ones, and say so in the PR.
+  the new ones, and say so in the PR. They are lossless WebP (`test/looks.dart`
+  writes them); commit only the ones you meant to change.
 - Its row in `docs/spec/app-screens-to-redesign.md` is marked done.
 
 ## Running things

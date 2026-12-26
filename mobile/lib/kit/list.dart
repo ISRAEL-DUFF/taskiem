@@ -18,10 +18,17 @@ import 'tap_area.dart';
 /// kit.css `.tk-search`: a pill of the soft ground, 46 px, the magnifier and
 /// the words; the ring while typing in it.
 class TkSearchBox extends StatefulWidget {
-  const TkSearchBox({super.key, required this.controller, required this.hint, this.margin = const EdgeInsets.fromLTRB(20, 0, 20, 12), this.fill});
+  const TkSearchBox({super.key, required this.controller, required this.hint, this.margin = const EdgeInsets.fromLTRB(20, 0, 20, 12), this.fill, this.onChanged, this.label});
   final TextEditingController controller;
 
-  /// The box's colour (a page's card colour on the ground); else soft.
+  /// The words typed (not those set by the screen).
+  final ValueChanged<String>? onChanged;
+
+  /// What a screen reader calls the box, when not its hint.
+  final String? label;
+
+  /// Kept for old callers and draws nothing: every field is the soft fill
+  /// (`tkFieldBox`), as the Chats search box.
   final Color? fill;
   final String hint;
   final EdgeInsets margin;
@@ -32,12 +39,6 @@ class TkSearchBox extends StatefulWidget {
 
 class _TkSearchBoxState extends State<TkSearchBox> {
   final _focus = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() => setState(() {}));
-  }
 
   @override
   void dispose() {
@@ -52,18 +53,15 @@ class _TkSearchBoxState extends State<TkSearchBox> {
       padding: widget.margin,
       child: TapField(
         child: Semantics(
-          label: widget.hint,
+          label: widget.label ?? widget.hint,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 46),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: widget.fill ?? TkLook.of(context).card,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: _focus.hasFocus ? t.ring : const [],
-            ),
+            // Calm: WhatsApp's grey pill, 44 px, as every field (tkFieldBox).
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: tkFieldBox(context, radius: 999),
             child: Row(
               children: [
-                TkIcon('search', size: 18, color: t.muted),
+                TkIcon('search', size: 19, color: t.muted),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Material(
@@ -71,6 +69,7 @@ class _TkSearchBoxState extends State<TkSearchBox> {
                     child: TextField(
                       controller: widget.controller,
                       focusNode: _focus,
+                      onChanged: widget.onChanged,
                       textInputAction: TextInputAction.search,
                       cursorColor: t.text,
                       showCursor: !TkField.debugHideCaret,
@@ -80,7 +79,7 @@ class _TkSearchBoxState extends State<TkSearchBox> {
                       decoration: InputDecoration(
                         isCollapsed: true,
                         border: InputBorder.none,
-                        hint: ExcludeSemantics(child: Text(widget.hint, style: tkText(size: 15, color: t.muted))),
+                        hint: ExcludeSemantics(child: Text(widget.hint, style: tkFieldHint(context, tkText(size: 15)))),
                       ),
                     ),
                   ),
@@ -125,53 +124,7 @@ class TkChipRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = <(String, String?)>[if (all) ('All', null), for (final c in chips) (c.label, c.tag)];
-    // A filter is the app's segmented switch: a soft track, the one chosen
-    // on a card (docs/spec/mobile-app-look.md); chips that put a word in
-    // stay pills.
-    if (all) {
-      final t = TkTheme.tokens(context);
-      final look = TkLook.of(context);
-      return Semantics(
-        container: true,
-        label: label,
-        explicitChildNodes: true,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: padding,
-          child: Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(11)),
-            child: Row(
-              children: [
-                for (final (words, tag) in items)
-                  TapArea(
-                    child: Semantics(
-                      button: true,
-                      selected: on == tag,
-                      child: TkPress(
-                        onTap: () => onPick(tag == on ? null : tag),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 32),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          alignment: Alignment.center,
-                          decoration: on == tag
-                              ? BoxDecoration(
-                                  color: look.card,
-                                  borderRadius: BorderRadius.circular(9),
-                                  boxShadow: const [BoxShadow(color: Color(0x1F000000), offset: Offset(0, 1), blurRadius: 3)],
-                                )
-                              : null,
-                          child: Text(words, style: tkText(size: 13, weight: 600, lineHeight: 1.2, color: t.text)),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+    // Calm: pills apart, the chosen one tinted green (docs/spec/mobile-app-look.md).
     return Semantics(
       container: true,
       label: label,
@@ -200,10 +153,8 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    // Pine with white words; lime with its own ink in the dark theme.
-    final (bg, ink) = on ? (dark ? (t.brandDark, t.brandDarkText) : (t.brand, const Color(0xFFFFFFFF))) : (t.tkSoft, t.text);
+    final look = TkLook.of(context);
+    final (bg, ink) = on ? (look.chipOn, look.chipOnInk) : (look.soft, look.icon);
     return TapArea(
       child: Semantics(
         button: true,
@@ -214,11 +165,11 @@ class _Chip extends StatelessWidget {
         child: TkPress(
           onTap: onTap,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 36),
+            constraints: const BoxConstraints(minHeight: 34),
             padding: const EdgeInsets.symmetric(horizontal: 14),
             alignment: Alignment.center,
             decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-            child: Text(label, maxLines: 1, style: tkText(size: 14, weight: 600, color: ink)),
+            child: Text(label, maxLines: 1, style: tkText(size: 14, weight: 500, color: ink)),
           ),
         ),
       ),
@@ -243,6 +194,7 @@ class TkPill extends StatelessWidget {
       CardTone.warn => (t.tkWarnBg, t.tkWarnInk),
       CardTone.danger => (t.tkDangerBg, t.tkDangerInk),
       CardTone.plain => (t.tkSoft, t.text),
+      CardTone.blue => (TkLook.of(context).blue.withValues(alpha: 0.16), TkLook.of(context).blueInk),
     };
     return Container(
       padding: small ? const EdgeInsets.symmetric(horizontal: 7, vertical: 2) : const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -389,8 +341,12 @@ class TkRow extends StatelessWidget {
 /// kit.tsx KitEmpty: the icon on the lime tint, a title, a line, and a
 /// button when there is one.
 class TkEmpty extends StatelessWidget {
-  const TkEmpty({super.key, this.icon = 'info', required this.title, this.line, this.action});
+  const TkEmpty({super.key, this.icon = 'info', required this.title, this.line, this.action, this.calm = false});
   final String icon;
+
+  /// A grey round with a grey icon, as the calm look's rows (Chats with
+  /// nothing yet), not the green square.
+  final bool calm;
   final String title;
   final String? line;
   final Widget? action;
@@ -411,9 +367,9 @@ class TkEmpty extends StatelessWidget {
                 width: 52,
                 height: 52,
                 margin: const EdgeInsets.only(bottom: 4),
-                decoration: BoxDecoration(color: t.tkLimeSoft, borderRadius: BorderRadius.circular(16)),
+                decoration: calm ? BoxDecoration(color: TkLook.of(context).soft, shape: BoxShape.circle) : BoxDecoration(color: t.tkLimeSoft, borderRadius: BorderRadius.circular(16)),
                 alignment: Alignment.center,
-                child: TkIcon(icon, size: 24, color: dark ? t.brandDark : t.brand),
+                child: TkIcon(icon, size: 24, color: calm ? TkLook.of(context).icon : (dark ? t.brandDark : t.brand)),
               ),
             ),
           ),

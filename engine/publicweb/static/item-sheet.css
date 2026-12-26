@@ -2,7 +2,7 @@
    the colours come from the theme's own variables (with a fallback where a
    theme names one differently). An item on a list opens its page by its
    name, the whole card being the link. No script is needed for any of it. */
-.item, .row, .tile, .kx-card, .fx-piece, .gx-card { position: relative; }
+.item, .row, .tile, .kx-card, .fx-piece, .gx-card, .sl-product { position: relative; }
 :root { --ln: var(--line, var(--rule, #ddd9d2)); }
 .item-open { color: inherit; text-decoration: none; }
 .item-open::after { content: ""; position: absolute; inset: 0; z-index: 0; }
@@ -131,7 +131,7 @@
 
 /* Checkout: the details, and beside them what is ordered, with Pay. */
 .co { display: flex; flex-direction: column; }
-.co .bag-sum { order: 99; display: flex; flex-direction: column; gap: .5rem; padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--ln); border-radius: 24px; background: var(--card, var(--bg, #fff)); }
+.co .bag-sum { order: -1; display: flex; flex-direction: column; gap: .5rem; padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--ln); border-radius: 24px; background: var(--card, var(--bg, #fff)); }
 .bag-row { align-items: center; }
 .bag-what { flex: 1; min-width: 0; }
 .bag-thumb-s { width: 56px; height: 56px; border-radius: 14px; }
@@ -147,5 +147,163 @@
 .sf-pill { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 1rem; border-radius: 999px; background: var(--fg, #14110f); color: var(--bg, #fff); font-weight: 700; text-decoration: none; }
 .sf-pill[hidden] { display: none; }
 .pdp-q { display: inline-flex; align-items: center; border: 1.5px solid var(--fg, currentColor); border-radius: 999px; }
-.pdp-q .qty { width: 3rem; border: 0; background: none; text-align: center; }
+.pdp-q .qty { width: 3rem; border: 0; background: none; color: inherit; text-align: center; }
 .is-out span{text-decoration:line-through}.is-out .sw{opacity:.4}img.sw{object-fit:cover}
+
+/* Every screen (shopping plan P2). A shop's own pages (an item, the bag,
+   checkout) are wide; a form or an order's page keeps a reading width;
+   the footer stays at the foot of a short page. */
+body:not(:has([data-embed])) { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+body > main { flex: 1 0 auto; }
+body > :is(header, main, footer, section, div, nav, aside, form, p) { width: 100%; }
+main.page:has(.pdp, .bag, .co, .op) { max-width: 76rem; }
+body:not(.sf) main.page:not(:has(.pdp, .bag, .co, .op)) { max-width: 40rem; }
+body > .bar { padding-inline: max(1rem, calc((100% - 40rem) / 2 + 1rem)); }
+body:has(.pdp, .bag, .co, .op) > .bar { padding-inline: max(1rem, calc((100% - 76rem) / 2 + 1rem)); }
+.pdp-main { container-type: inline-size; }
+.pdp-main h1 { font-size: clamp(1.75rem, 8cqi, 3.5rem); line-height: 1.05; }
+@media (min-width: 48rem) {
+  .pdp { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2rem, 4vw, 4rem); }
+  .pdp-media { position: sticky; top: 1rem; }
+  .bag { flex-wrap: nowrap; }
+  .bag-box { position: sticky; top: 1rem; }
+}
+
+/* The shop looks on every screen (shopping plan P2): one width for the
+   bar, the hero, the shop and the footer; grids that fill the row with
+   cards of one size; the name a heading of a sensible size; a step for
+   tablets; the business's details at a reading width. */
+html .kx-top, html .kx-hero, html .kx-main, html .sl-top, html .sl-hero, html .sl-main, html .gx-top, html .gx-main, html .gx-search, html .fx-top, html .fx-hero, html .fx-main { max-width: 76rem; }
+html .sf-foot { padding-left: max(1.25rem, calc((100% - 76rem) / 2 + 1.25rem)); padding-right: max(1.25rem, calc((100% - 76rem) / 2 + 1.25rem)); }
+html .sf .sf-foot > * { max-width: none; margin-left: 0; margin-right: 0; }
+html .kx-tagline, html .sl-tagline, html .fx-tagline { margin: 0 0 1rem; font-size: 1.125rem; font-weight: 600; max-width: 34rem; }
+html .kx-hero h1, html .sl-hero h1 { font-size: clamp(2.5rem, 7vw, 4.5rem); }
+html .fx-hero h1 { font-size: clamp(2.75rem, 8vw, 5rem); }
+html .gx-grid { grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); }
+@media (min-width: 48rem) {
+  html .kx-grid, html .fx-grid, html .gx-grid { grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+  html .kx-hero, html .sl-hero, html .fx-hero { grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); align-items: center; gap: 2.5rem; }
+  html .kx-plate, html .fx-feature { max-height: 26rem; }
+  html .sl-arch { aspect-ratio: 4 / 5; justify-self: center; width: min(100%, 21rem); }
+  html .kx-main, html .sl-main, html .gx-main, html .fx-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; align-items: start; }
+  html .kx-main > *, html .sl-main > *, html .gx-main > *, html .fx-main > * { grid-column: 1 / -1; min-width: 0; }
+  html .kx-main > .panel:not(.front), html .sl-main > .panel:not(.front), html .gx-main > .panel:not(.front), html .fx-main > .panel:not(.front) { grid-column: auto; }
+}
+@media (min-width: 64rem) {
+  html .kx-grid, html .fx-grid, html .gx-grid { grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr)); }
+  html .kx-plate, html .fx-feature { max-height: 30rem; }
+}
+html .kx-main > .front, html .sl-main > .front, html .gx-main > .front, html .fx-main > .front { padding: 0; background: none; border: 0; }
+html .kx-main > .front > :not(:last-child), html .sl-main > .front > :not(:last-child), html .gx-main > .front > :not(:last-child), html .fx-main > .front > :not(:last-child) { display: none; }
+@media (min-width: 40rem) { html nav.days { flex-wrap: wrap; overflow: visible; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; } }
+
+/* Checkout (shopping plan P3): the summary on top, the total and the
+   button again at the foot on a phone; the fields for the way not chosen
+   put away; each line of the one-page form with its photo, a choice on a
+   row of its own under the name. */
+.co .bag-sum { margin-bottom: 1rem; }
+.co-send { display: flex; flex-direction: column; gap: .5rem; margin-top: 1.25rem; }
+.co-send .total { margin: 0; font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.co .co-side { display: none; }
+@media (min-width: 60rem) { .co .co-side { display: block; } html .co .co-send { display: none; } }
+[data-for][hidden] { display: none !important; }
+form[data-order] .line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; row-gap: .5rem; }
+form[data-order] .line > :not(.line-img):not(label):not(.stepper):not(.qty):not(.badge):not(select) { min-width: 0; }
+form[data-order] .line > .badge { justify-self: end; }
+form[data-order] .line-img { width: 52px; height: 52px; flex: none; border-radius: 12px; object-fit: cover; background: var(--brand-soft, var(--soft, #eee)); }
+form[data-order] .line label { min-width: 0; }
+form[data-order] .line select.opt { grid-column: 1 / -1; max-width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--ln); border-radius: 10px; background: var(--card, var(--bg, #fff)); color: inherit; font: inherit; }
+/* A hire's, a ticket's or a class's line: when, and how many are free (shopping plan F8). */
+form[data-order] .line-when, form[data-order] .line-left { display: block; color: var(--muted); font-size: .85rem; font-weight: 400; }
+form[data-order] .line > .line-wait { grid-column: 2 / -1; justify-self: start; }
+.hire-days { clear: both; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0 .75rem; }
+
+/* The grid and the item page (shopping plan P4). */
+.pdp-plus { color: inherit; font-weight: 500; opacity: .85; }
+.pdp-buy { display: flex; align-items: center; gap: .75rem; }
+.pdp-buy .pdp-qty { flex: none; }
+.pdp-buy .pdp-qty label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pdp-buy .pdp-cta { flex: 1; min-width: 0; }
+.pdp-buy .pdp-go { margin-top: 0; }
+@media (max-width: 47.99rem) {
+  .pdp-buy { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: .625rem 1rem calc(.625rem + env(safe-area-inset-bottom)); background: var(--bg, #fff); box-shadow: 0 -6px 18px rgba(0,0,0,.1); }
+  body:has(.pdp-buy) { padding-bottom: 5rem; }
+  .pdp-buy .pdp-q .step { width: 36px; min-width: 36px; }
+  html .pdp-buy .pdp-q .qty { width: 2.25rem; min-width: 2.25rem; padding: 0; text-align: center; font-weight: 700; }
+  .pdp-buy .pdp-go { min-height: 52px; font-size: .9375rem; letter-spacing: .01em; padding-inline: .75rem; }
+  html .cover:empty + .card .logo, html .kx-plate, html .fx-feature { aspect-ratio: 16 / 10; }
+  html .sl-arch { width: 62%; margin-inline: auto; }
+  html .sf .card .forms, html .sf .masthead .forms { flex-direction: row; flex-wrap: wrap; }
+  html .sf .card .forms .btn, html .sf .masthead .forms .btn { flex: 1 1 40%; min-height: 44px; }
+  html .sf .card .forms .btn:first-child, html .sf .masthead .forms .btn:first-child { flex-basis: 100%; }
+}
+html .add.add-choose { width: auto; min-width: 44px; height: 40px; padding: 0 .875rem; border-radius: 999px; font-size: .85rem; font-weight: 700; text-decoration: none; }
+.pdp-others { margin-top: 1.5rem; }
+.pdp-others h2 { margin: 0 0 .75rem; font-size: 1.15rem; }
+.pdp-others ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .75rem; margin: 0 0 .75rem; padding: 0; list-style: none; }
+.pdp-others a { display: flex; flex-direction: column; gap: .25rem; color: inherit; text-decoration: none; }
+.pdp-others img, .pdp-others-img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: var(--r, 12px); background: var(--brand-soft, #eee); }
+.pdp-others-n { font-weight: 700; }
+.pdp-others-p { color: var(--muted, #55524d); font-size: .9rem; }
+.pdp-others-back { display: inline-flex; align-items: center; min-height: 44px; }
+html .chip, html .tabs a, html .more a, html .fx-link, html .fx-tabs a, html .fx-under { min-height: 44px; display: inline-flex; align-items: center; }
+html .row .btn-small { min-height: 44px; }
+html .bag-empty .btn-primary { color: var(--on-brand); }
+.pdp-buy .pdp-go { white-space: nowrap; }
+/* An item that cannot be ordered: its photo faded, its words still
+   readable (the whole card faded fell under the contrast words need). */
+html .kx-card.is-unavailable, html .sl-product.is-unavailable, html .gx-card.is-unavailable, html .fx-piece.is-unavailable { opacity: 1; }
+html .is-unavailable img, html .is-unavailable .kx-img, html .is-unavailable .thumb { opacity: .5; }
+
+/* An order's page as a receipt (shopping plan P5). */
+.rcpt, .rcpt-contact { margin: 1.25rem 0 0; }
+.rcpt h2, .rcpt-contact h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
+.rcpt-lines { margin: 0; padding: 0; list-style: none; }
+.rcpt-lines li { display: flex; align-items: center; gap: .75rem; padding: .625rem 0; border-top: 1px solid var(--ln); }
+.rcpt-lines img, .rcpt-img { flex: none; width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: var(--brand-soft, #eee); }
+.rcpt-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rcpt-what span { color: var(--muted, #55524d); font-size: .875rem; }
+.rcpt-amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rcpt-sums { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; margin: 0; padding: .75rem 0 0; border-top: 1px solid var(--ln); }
+.rcpt-sums dt, .rcpt-sums dd { margin: 0; }
+.rcpt-sums dd { text-align: right; font-variant-numeric: tabular-nums; }
+.rcpt-sums .rcpt-total { padding-top: .375rem; font-size: 1.15rem; font-weight: 800; }
+.rcpt-way { margin: .75rem 0 0; color: var(--muted, #55524d); }
+.rcpt-held { margin: 0 0 .5rem; padding: 0; list-style: none; font-weight: 600; }
+.rcpt-codes { margin: 0; padding: 0; list-style: none; }
+.rcpt-codes li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; padding: .625rem 0; border-top: 1px solid var(--ln); }
+.rcpt-code { font: 700 1.125rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; }
+.rcpt-codes li > span:not(.badge) { color: var(--muted, #55524d); flex: 1; min-width: 10rem; }
+.rcpt-btns { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
+.rcpt-btns .btn { flex: 1 1 8rem; }
+.rcpt-back { margin: 1rem 0 0; }
+
+/* A front's list (shopping plan P6): a price's unit, an event's date. */
+.unit { font-weight: 400; font-size: .85em; color: var(--muted, #55524d); }
+.when { display: block; color: var(--muted, #55524d); font-size: .85rem; }
+/* A change's day: a hire's or a space's move (shopping plan P6d). */
+.change-date { display: grid; gap: .375rem; margin: 0 0 .75rem; }
+.change-date input { min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--ln); border-radius: 10px; background: var(--card, var(--bg, #fff)); color: inherit; font: inherit; }
+/* A booking's services, one or more for one visit (shopping plan F17). */
+.svc-pick fieldset { margin: 0 0 .5rem; padding: 0; border: 0; min-width: 0; }
+.svc-pick legend { margin-bottom: .5rem; font-weight: 700; }
+.svc-list { margin: 0; padding: 0; list-style: none; }
+.svc-list li { position: relative; border-top: 1px solid var(--ln); }
+.svc-list input { position: absolute; top: 50%; left: .25rem; width: 1.25rem; height: 1.25rem; margin: 0; transform: translateY(-50%); accent-color: var(--brand, currentColor); }
+.svc-list label { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding: .75rem 0 .75rem 2.25rem; cursor: pointer; }
+.svc-list img, .svc-img { display: grid; flex: none; place-items: center; width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--brand-soft, var(--soft, #eee)); }
+.svc-text { display: grid; gap: .125rem; min-width: 0; }
+.svc-text span { color: var(--muted, #55524d); font-size: .9rem; }
+.svc-list input:checked + label strong { text-decoration: underline; text-underline-offset: .2em; }
+/* A group of any's limit, and a line's note (shopping plan P7). */
+.pdp-pick { margin-left: .375rem; color: var(--muted, #55524d); font-size: .85rem; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.pdp-note, .bag-note { display: grid; gap: .375rem; margin: .5rem 0; }
+.pdp-note input, .bag-note input { width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--ln); border-radius: 10px; background: var(--card, var(--bg, #fff)); color: inherit; font: inherit; }
+.bag-note label { font-size: .875rem; }
+html form[data-order] .line .line-note { display: grid; gap: .25rem; grid-column: 1 / -1; margin: 0; min-width: 0; }
+html form[data-order] .line .line-note label { font-size: .875rem; font-weight: 600; }
+html form[data-order] .line .line-note input { width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--ln); border-radius: 10px; background: var(--card, var(--bg, #fff)); color: inherit; font: inherit; }
+html form[data-order] .line .opt-any { display: flex; flex-wrap: wrap; gap: 0 1.25rem; grid-column: 1 / -1; margin: 0; padding: 0; border: 0; min-width: 0; }
+html form[data-order] .line .opt-any legend { width: 100%; margin-bottom: .25rem; padding: 0; font-size: .875rem; font-weight: 600; }
+html form[data-order] .line .opt-any label.opt-tick { display: flex; flex: none; flex-direction: row; align-items: center; gap: .5rem; min-height: 44px; font-weight: 400; }
+html form[data-order] .line .opt-any input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--brand, currentColor); }

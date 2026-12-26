@@ -3,6 +3,7 @@ package expansion_test
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -314,5 +315,51 @@ func TestAwaitPaymentIntoAOneTimeAccount(t *testing.T) {
 	// OPay opens accounts but does not yet say when one is paid.
 	if _, _, err := expand(t, transferInvoice, expansion.Connection{Name: "rail", Connector: "opay"}); err == nil || !strings.Contains(err.Error(), "does not say when a customer pays") {
 		t.Errorf("opay: %v", err)
+	}
+}
+
+// A bill (docs/spec/bills-airtime.md §5) settles by its own events and
+// lookup: the bill_payment events and get_bill_payment, its outcome with
+// the token and units.
+func TestBillSettlesByItsOwnEvents(t *testing.T) {
+	doc := `{
+  "schema": "wd/v1", "id": "wf_bill", "version": 1, "name": "Bill",
+  "trigger": {"type": "manual"},
+  "steps": [
+    {"id": "pay", "type": "capability", "uses": "pay_bill", "connection": "rail",
+     "input": {"biller_id": "ikeja-electric", "customer": "45012345678", "amount_kobo": 1000000, "product_code": "prepaid", "source": "w1"},
+     "effect": {"idempotency_seed": "='payment:1'"}},
+    {"id": "settle", "type": "capability", "uses": "await_settlement", "needs": ["pay"], "timeout": "72h",
+     "when": "=steps.pay.output.status == 'pending'", "input": {"payout_id": "=steps.pay.output.payout_id"}}
+  ]
+}`
+	d, _, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: "iswallet"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pay := d.Step("pay"); pay == nil || pay.Action != "pay_bill" || pay.Capability.Uses != "pay_bill" {
+		t.Fatalf("pay %+v", pay)
+	}
+	for branch, ev := range map[string]string{"settled": "completed", "failed": "failed"} {
+		if sig := d.Step("settle__" + branch); sig == nil || sig.Signal.Event != "iswallet@1:bill_payment."+ev || sig.Signal.Correlation != "=steps.pay.output.payout_id" {
+			t.Fatalf("%s: %+v", branch, sig)
+		}
+	}
+	// iswallet never reverses a bill: no branch waits for it.
+	if sig := d.Step("settle__reversed"); sig != nil {
+		t.Fatalf("a reversed branch: %+v", sig)
+	}
+	if look := d.Step("settle__lookup"); look == nil || look.Action != "get_bill_payment" || look.Capability.Uses != "get_bill_payment" {
+		t.Fatalf("lookup %+v", look)
+	}
+	// iswallet's completed event carries no token: the payment is looked
+	// up once it comes, unless the event carried one.
+	fetch := d.Step("settle__fetch")
+	if fetch == nil || fetch.Action != "get_bill_payment" || !slices.Equal(fetch.Needs, []string{"settle__settled"}) || !strings.Contains(fetch.When, "token") {
+		t.Fatalf("fetch %+v", fetch)
+	}
+	b, _ := json.Marshal(d.Step("settle").Transform.Output)
+	if !strings.Contains(string(b), "'token'") || !strings.Contains(string(b), "'units'") || !strings.Contains(string(b), "settle__fetch") {
+		t.Fatalf("outcome %s", b)
 	}
 }

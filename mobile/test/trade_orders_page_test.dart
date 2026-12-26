@@ -18,6 +18,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
+import 'looks.dart';
 import 'support.dart';
 
 Map<String, dynamic> _order(String status, {Map<String, dynamic> more = const {}}) => {
@@ -75,6 +76,7 @@ void main() {
     bool none = false,
     bool noBuyers = false,
     List<String>? perms,
+    List<Map<String, dynamic>> others = const [],
   }) async {
     // Each opening its own screen, not the last one's kept.
     await t.pumpWidget(const SizedBox());
@@ -91,7 +93,7 @@ void main() {
         if (req.method == 'GET') {
           return switch (p) {
             '/v1/trade-orders' => ok({
-              'orders': [if (!none) o],
+              'orders': [if (!none) o, ...others],
             }),
             '/v1/trade-orders/T1' => ok({'order': o}),
             '/v1/stock' => ok({
@@ -141,11 +143,21 @@ void main() {
     return sent;
   }
 
+  Future<void> openTerms(WidgetTester t) async {
+    final row = find.text('Rivers Foods’s orders');
+    await t.ensureVisible(row);
+    await t.pumpAndSettle();
+    expect(find.textContaining('days to pay'), findsOneWidget, reason: 'the row says their terms');
+    await t.tap(row);
+    await settle(t);
+  }
+
   testWidgets('a new order: what it needs, its lines; an item matched; accepted', (t) async {
     final sent = await open(t, _order('received'));
+    await looks(t, 'trade-order');
     expect(find.text('PO-12 from Rivers Foods'), findsOneWidget);
     expect(find.text('₦15,000'), findsWidgets);
-    expect(find.text('NEW · ANSWER THEM'), findsOneWidget);
+    expect(find.text('New · answer them'), findsOneWidget);
     expect(find.text('Their note: “By Friday”'), findsOneWidget);
     expect(find.text('Messages about it'), findsOneWidget, reason: 'the order’s thread, under its steps');
     expect(find.text('2 bags at ₦5,000'), findsOneWidget);
@@ -154,7 +166,7 @@ void main() {
     await settle(t);
     expect(sent.single, 'PUT /v1/trade-orders/T1/lines/0/item {"item_id":"rice"}');
     sent.clear();
-    await t.tap(find.bySemanticsLabel('Their Beans: Not one of mine'));
+    await t.tap(find.bySemanticsLabel(RegExp('^Their Beans: Not one of mine')));
     await t.pumpAndSettle();
     await t.tap(find.text('Beans, oloyin'));
     await settle(t);
@@ -165,6 +177,14 @@ void main() {
     expect(sent.single, 'POST /v1/trade-orders/T1/accept {}');
     expect(find.text('PO-12 accepted'), findsOneWidget);
     expect(find.text('Accepted'), findsWidgets);
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('delivered to an area: its fee on the bill, in the total', (t) async {
+    await open(t, _order('received', more: {'fulfilment': 'delivery', 'zone': 'Yaba', 'delivery_kobo': 250000, 'total_kobo': 1750000}));
+    expect(find.text('Delivery · Yaba'), findsOneWidget);
+    expect(find.text('₦2,500'), findsOneWidget);
+    expect(find.text('₦17,500'), findsWidgets);
     await t.pump(const Duration(seconds: 5));
   });
 
@@ -195,6 +215,7 @@ void main() {
 
   testWidgets('an accepted order: ready, delivered with what went, cancelled after yes', (t) async {
     final sent = await open(t, _order('accepted'));
+    await looks(t, 'trade-order-accepted');
     expect(find.bySemanticsLabel('Accept'), findsNothing);
     await t.tap(find.bySemanticsLabel('It is ready'));
     await settle(t);
@@ -220,6 +241,7 @@ void main() {
 
   testWidgets('their terms: days to pay checked, saved; invoice raised when accepted; accepted by themselves', (t) async {
     final sent = await open(t, _order('accepted'));
+    await openTerms(t);
     final days = find.descendant(of: find.bySemanticsLabel(RegExp('^Days to pay')), matching: find.byType(EditableText));
     expect(find.text('30'), findsOneWidget);
     await t.enterText(days, '400');
@@ -249,7 +271,9 @@ void main() {
   testWidgets('the list: each order, opened; an order drafted for a business that buys from us', (t) async {
     final sent = await open(t, _order('received'), list: true);
     expect(find.text('Rivers Foods'), findsOneWidget);
-    expect(find.text('PO-12 · 2 bags Rice 50kg, 5 Beans · ₦15,000'), findsOneWidget);
+    expect(find.text('2 bags Rice 50kg, 5 Beans'), findsOneWidget);
+    expect(find.text('PO-12'), findsOneWidget, reason: 'the reference under the amount');
+    expect(find.text('₦15,000'), findsOneWidget, reason: 'the amount at the row’s end');
     await t.tap(find.bySemanticsLabel('Draft an order for them'));
     await settle(t);
     expect(find.bySemanticsLabel('Which business: Rivers Foods'), findsOneWidget);
@@ -267,8 +291,44 @@ void main() {
     expect(find.text('PO-12 from Rivers Foods'), findsOneWidget);
   });
 
+  testWidgets('the list as a busy week shows it', (t) async {
+    Map<String, dynamic> other(String id, String ref, String buyer, String status, int kobo, String at, List<Map<String, dynamic>> lines) => {
+      ..._order(status),
+      'id': id,
+      'order_reference': 'AD-$ref',
+      'reference': ref,
+      'buyer': 'B$id',
+      'buyer_name': buyer,
+      'order_status': status,
+      'link': 'L$id',
+      'total_kobo': kobo,
+      'created_at': at,
+      'updated_at': at,
+      'lines': lines,
+    };
+    await open(
+      t,
+      {..._order('received'), 'buyer': 'B1', 'order_status': 'received'},
+      list: true,
+      others: [
+        other('T2', 'PO-311', 'Eko Grills', 'accepted', 4820000, '2026-11-11T15:30:00Z', [
+          {'item': 'Palm oil', 'unit': 'tin', 'quantity': 4, 'price_kobo': 1205000},
+        ]),
+        other('T3', 'LG-0042', 'Mama Put Yaba', 'dispatched', 312500000, '2026-11-10T08:15:00Z', [
+          {'item': 'Rice 50kg', 'unit': 'bag', 'quantity': 50, 'price_kobo': 6250000},
+        ]),
+        other('T4', 'PO-298', 'Rivers Foods', 'delivered', 900000, '2026-11-08T12:00:00Z', [
+          {'item': 'Beans', 'quantity': 10, 'price_kobo': 90000},
+        ]),
+      ],
+    );
+    expect(find.text('Mama Put Yaba'), findsOneWidget);
+    await looks(t, 'trade-orders');
+  });
+
   testWidgets('their terms typed and not saved stay through another change', (t) async {
     final sent = await open(t, _order('accepted'));
+    await openTerms(t);
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Days to pay')), matching: find.byType(EditableText)), '14');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Accept their orders by themselves when every item has a price').last);

@@ -157,7 +157,7 @@ func (s *Server) waOrderItem(ctx context.Context, c *chat, m []string) error {
 		own[x.ID] = x
 	}
 	line := orderLineIn{SellerItemID: it.ItemID, Quantity: qty}
-	key := "wa-" + uuid.NewString()
+	key := c.draftKey()
 	// A size: the buyer's own size of the same values, added to their
 	// product when it lacks it, as the order sheet does (trade_sizes.go).
 	if it.VariantOf != "" {
@@ -201,27 +201,13 @@ func (s *Server) waOrderItem(ctx context.Context, c *chat, m []string) error {
 	}
 	var x stock.Purchase
 	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
-		linked, err := links.ItemLinksTx(ctx, tx, c.tenant.ID, p.LinkID)
-		if err != nil {
-			return err
+		// Unremembered, an own item of the same name (a product, or a
+		// material) is suggested: added to its stock item.
+		if line.ItemID == "" {
+			line.suggest = sameNamed(items, it.Name)
 		}
-		known := it.VariantOf != "" // its size is the buyer's already
-		for _, l := range linked {
-			known = known || l.SellerItemID == it.ItemID
-		}
-		// The first time, an own item of the same name is the one.
-		if !known {
-			var same []stock.Item
-			for _, o := range items {
-				if strings.EqualFold(strings.TrimSpace(o.Name), strings.TrimSpace(it.Name)) {
-					same = append(same, o)
-				}
-			}
-			if len(same) == 1 {
-				line.ItemID = same[0].ID
-			}
-		}
-		x, err = s.draftFromPricesTx(ctx, tx, c.p, p.LinkID, []orderLineIn{line}, own, "", key)
+		var err error
+		x, err = s.draftSaidTx(ctx, tx, c, p.LinkID, []orderLineIn{line}, own, key)
 		return err
 	})
 	var unlinked errUnlinkedItem
@@ -235,9 +221,8 @@ func (s *Server) waOrderItem(ctx context.Context, c *chat, m []string) error {
 	case err != nil:
 		return err
 	}
-	return s.shopAsk(ctx, c, &chatShop{Action: "stock_order", StockChat: &stockChat{Purchase: &purchaseChat{Purchase: x.ID}}},
-		c.t("wa.order.confirm", "reference", x.Reference, "items", whatsapp.SafeText(x.Words()), "supplier", whatsapp.SafeText(x.Supplier),
-			"total", storefront.FormatNaira(x.TotalKobo)))
+	// Asked how to treat it, unless remembered; then shown for Yes.
+	return s.orderAsk(ctx, c, []uuid.UUID{x.ID})
 }
 
 // linkReason is a links error's words, without the package's prefix.

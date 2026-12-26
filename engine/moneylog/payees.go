@@ -54,6 +54,31 @@ func accountKey(ctx context.Context, tx pgx.Tx, s Subjects, tenant uuid.UUID, ac
 	return s.SubjectForTx(ctx, tx, tenant, accountCategory, d)
 }
 
+// AccountKey is the pseudonym an account is remembered by (its digits,
+// keyed by the business's own key): "" for one with fewer than six
+// digits, or without pseudonyms.
+func AccountKey(ctx context.Context, tx pgx.Tx, s Subjects, tenant uuid.UUID, account string) (string, error) {
+	return accountKey(ctx, tx, s, tenant, account)
+}
+
+// RememberPayoutTo records where a payout (the rail's payout id, its
+// reference in the money log) went, by the account's pseudonym: own
+// transfers are paired by it (docs/spec/money-in-not-for-an-invoice.md
+// §4.2). No account number is kept.
+func RememberPayoutTo(ctx context.Context, tx pgx.Tx, s Subjects, tenant uuid.UUID, reference, account, bankCode string) error {
+	key, err := accountKey(ctx, tx, s, tenant, account)
+	if err != nil || key == "" || reference == "" || len(reference) > 200 {
+		return err
+	}
+	bankCode = strings.TrimSpace(bankCode)
+	if len(bankCode) > 20 {
+		bankCode = ""
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO money_payout_to (tenant_id, reference, account_key, bank_code) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+		tenant, reference, key, bankCode)
+	return err
+}
+
 // RememberAccount records a payment to account (with its bank's code, if
 // known) at the time given.
 func RememberAccount(ctx context.Context, tx pgx.Tx, s Subjects, tenant uuid.UUID, account, bankCode string, at time.Time) error {

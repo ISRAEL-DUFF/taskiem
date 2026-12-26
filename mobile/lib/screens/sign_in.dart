@@ -447,10 +447,13 @@ class _ChatSignInState extends State<_ChatSignIn> with AuthActing {
 
 /// The code as drawn: six boxes, a digit in each. One field under them
 /// takes the typing, a paste and the phone's offer of the code from a
-/// message; read as one field, "Code".
+/// message; read as one field, "Code". [obscure] shows a dot for each
+/// digit (a PIN), and the field is read as [hint].
 class CodeBoxes extends StatefulWidget {
-  const CodeBoxes({super.key, required this.controller, this.onChanged, this.onSubmitted, this.length = 6});
+  const CodeBoxes({super.key, required this.controller, this.onChanged, this.onSubmitted, this.length = 6, this.obscure = false, this.hint = 'Code'});
   final TextEditingController controller;
+  final bool obscure;
+  final String hint;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final int length;
@@ -493,15 +496,15 @@ class _CodeBoxesState extends State<CodeBoxes> {
                 for (var i = 0; i < widget.length; i++) ...[
                   if (i > 0) const SizedBox(width: 8),
                   Expanded(
+                    // Every box drawn as a field (tkFieldBox): no ring on
+                    // the one typed in next, only its caret.
                     child: Container(
                       height: 54,
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: focused && i == text.length.clamp(0, widget.length - 1) ? t.fieldFocus : t.field,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: focused && i == text.length.clamp(0, widget.length - 1) ? t.ring : const [],
-                      ),
-                      child: Text(i < text.length ? text[i] : '', style: tkDisplay(size: 22, color: t.text)),
+                      decoration: tkFieldBox(context, radius: 12),
+                      child: focused && i == text.length && !TkField.debugHideCaret
+                          ? Container(width: 2, height: 26, color: t.text)
+                          : Text(i < text.length ? (widget.obscure ? '•' : text[i]) : '', style: tkDisplay(size: 22, color: t.text)),
                     ),
                   ),
                 ],
@@ -518,13 +521,14 @@ class _CodeBoxesState extends State<CodeBoxes> {
                   focusNode: _focus,
                   autofocus: true,
                   keyboardType: TextInputType.number,
-                  autofillHints: const [AutofillHints.oneTimeCode],
+                  autofillHints: widget.obscure ? null : const [AutofillHints.oneTimeCode],
+                  obscureText: widget.obscure,
                   showCursor: false,
                   enableInteractiveSelection: false,
                   onChanged: widget.onChanged,
                   onSubmitted: widget.onSubmitted,
                   style: tkText(size: 1, color: t.text),
-                  decoration: const InputDecoration.collapsed(hintText: 'Code'),
+                  decoration: InputDecoration.collapsed(hintText: widget.hint),
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.length)],
                 ),
               ),
@@ -562,7 +566,7 @@ class AuthCard extends StatelessWidget {
           child: TkAppLook(
             child: TkTheme.recolour(
               context,
-              (x) => x.copyWith(field: look.ground, panel: look.card),
+              (x) => x.copyWith(field: look.soft, panel: look.card),
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
             ),
           ),
@@ -587,14 +591,15 @@ class AuthTitle extends StatelessWidget {
       padding: EdgeInsets.only(bottom: bottom),
       child: Semantics(
         header: true,
-        child: Text(text, style: tkDisplay(size: 24, lineHeight: 1.2, letterSpacing: -0.6, color: TkTheme.tokens(context).text)),
+        child: Text(text, style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -0.6, color: TkTheme.tokens(context).text)),
       ),
     );
   }
 }
 
-/// The brand on pine, as drawn: Taskiem's mark on a lime tile, its name,
-/// then the line.
+/// The brand on pine, as the web's `.auth-brand`: Taskiem's mark and its
+/// wordmark, the brand's own files (assets/brand, never redrawn), then the
+/// line.
 class AuthSide extends StatelessWidget {
   const AuthSide({super.key, this.line = 'Orders, payments and approvals for your business, in one place.'});
 
@@ -613,15 +618,18 @@ class AuthSide extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: const Color(0xFFC8F169), borderRadius: BorderRadius.circular(12)),
-              child: const TkTaskiemMark(size: 22, color: Color(0xFF0D3B2E)),
+            Semantics(
+              header: true,
+              label: 'Taskiem',
+              excludeSemantics: true,
+              child: Row(
+                children: [
+                  SvgPicture.asset('assets/brand/mark.svg', width: 40, height: 40),
+                  const SizedBox(width: 12),
+                  SvgPicture.asset('assets/brand/wordmark-reversed.svg', height: 22),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            Semantics(header: true, child: Text('Taskiem', style: tkDisplay(size: 26, letterSpacing: -0.6, color: white))),
             const SizedBox(height: 6),
             ConstrainedBox(
               // `max-width: 30ch`: thirty of the font's zeros.

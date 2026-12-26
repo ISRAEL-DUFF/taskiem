@@ -1,0 +1,35 @@
+{
+  "capability": "validate_bill_customer",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "BIL121",
+    "customer": "7000000000"
+  },
+  "exchanges": [
+    {
+      "name": "validate_unknown",
+      "request": {
+        "method": "POST",
+        "path": "/v1/bills/validate",
+        "body": {
+          "biller_code": "BIL121",
+          "customer_ref": "7000000000"
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "customer could not be validated",
+            "request_id": "req_1"
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "valid": false
+  }
+}

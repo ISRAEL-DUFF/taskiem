@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
 import {
+  asksForPin,
   accountDeletedPath,
   deleteBlocked,
   deleteBody,
@@ -32,7 +33,7 @@ describe("You's photo", () => {
 
 describe("You's notifications and privacy", () => {
   it("has the six kinds, people's three last", () => {
-    expect(NOTIFY_KINDS.map((k) => k.key)).toEqual(["messages", "updates", "offers", "people", "requests", "groups"]);
+    expect(NOTIFY_KINDS.map((k) => k.key)).toEqual(["messages", "updates", "offers", "people", "requests", "groups", "money"]);
   });
   it("says which businesses have the number", () => {
     const date = (iso: string) => iso.slice(0, 10);
@@ -94,5 +95,14 @@ describe("deleting the account", () => {
     expect(deletedWords(0)).toMatch(/No business was told anything\./);
     expect(deletedWords(1)).toMatch(/The business you chatted with was told only that you left Taskiem\./);
     expect(deletedWords(3)).toMatch(/The 3 businesses you chatted with were told only that you left Taskiem\./);
+  });
+});
+
+describe("a change on You that asks for the PIN", () => {
+  it("is a 403 step_up with the PIN among its ways", () => {
+    expect(asksForPin(new ApiError(403, "Confirm …", [], { code: "step_up", methods: ["pin"] }))).toBe(true);
+    expect(asksForPin(new ApiError(403, "Set a PIN …", [], { code: "step_up", methods: [] }))).toBe(false);
+    expect(asksForPin(new ApiError(403, "That PIN is not right.", [], { code: "pin_wrong" }))).toBe(false);
+    expect(asksForPin(new Error("x"))).toBe(false);
   });
 });

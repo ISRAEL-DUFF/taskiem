@@ -9,7 +9,9 @@ import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../kit/forms.dart' show TkSwitchRow, errorWords;
+import 'package:flutter/material.dart' show showDatePicker;
+
+import '../kit/forms.dart' show TkStepper, TkSwitch, errorWords;
 import '../kit/kit.dart';
 import '../kit/modal.dart';
 import '../kit/page.dart';
@@ -17,13 +19,14 @@ import '../app/links.dart' show callPhone, textPhone;
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox, showTkSheet;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'storefront_orders_page.dart' show groupedPhone;
 import 'book_sheet.dart' show dayLabel, formatDuration, lagosDay, lagosTime, servicePrice, whenLabel;
+import 'saved_fill.dart' show SavedButton, pickSavedDate;
 import 'words.dart' show Tone;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
@@ -130,8 +133,9 @@ Future<bool> askCancelBooking(BuildContext context, Map<String, dynamic> b) => s
 );
 
 /// Cancels [b]; answers what to say.
-Future<String> cancelBooking(Auth auth, Map<String, dynamic> b) async {
-  final r = (await auth.transport.send('POST', '/v1/storefront/bookings/${Uri.encodeComponent(b['reference'] as String)}/cancel', body: const {}) as Map)['booking'] as Map;
+Future<String> cancelBooking(Auth auth, Map<String, dynamic> b, {String reason = ''}) async {
+  final body = {if (reason.trim().isNotEmpty) 'reason': reason.trim()};
+  final r = (await auth.transport.send('POST', '/v1/storefront/bookings/${Uri.encodeComponent(b['reference'] as String)}/cancel', body: body) as Map)['booking'] as Map;
   return r['status'] == 'refund_due' ? '${r['reference']} is cancelled. They had paid: refund them in Paystack.' : '${r['reference']} is cancelled; the customer is told.';
 }
 
@@ -160,14 +164,18 @@ class _Day {
 }
 
 class BookingsPage extends StatefulWidget {
-  const BookingsPage({super.key, required this.auth});
+  const BookingsPage({super.key, required this.auth, this.now});
   final Auth auth;
+
+  /// The clock, for tests; the device's when not given.
+  final DateTime Function()? now;
 
   @override
   State<BookingsPage> createState() => _BookingsPageState();
 }
 
 class _BookingsPageState extends State<BookingsPage> {
+  DateTime _now() => (widget.now ?? DateTime.now)();
   Map<String, dynamic>? _sf;
   bool _noStorefront = false;
   String? _error;
@@ -215,6 +223,7 @@ class _BookingsPageState extends State<BookingsPage> {
     for (final c in [..._boxes, _ahead, _newOff]) {
       c.dispose();
     }
+    _tick.dispose();
     super.dispose();
   }
 
@@ -249,7 +258,7 @@ class _BookingsPageState extends State<BookingsPage> {
   }
 
   Future<void> _loadBookings() async {
-    final from = lagosDay(DateTime.now().toUtc().toIso8601String());
+    final from = lagosDay(_now().toUtc().toIso8601String());
     try {
       final r = await _t.send('GET', '/v1/storefront/bookings', query: {'from': from, 'to': addDays(from, _range == 'week' ? 7 : 31)});
       if (mounted) setState(() => (_bookings = _maps((r as Map)['bookings']), _error = null));
@@ -357,21 +366,25 @@ class _BookingsPageState extends State<BookingsPage> {
     return out;
   }
 
-  Future<void> _save() async {
+  /// Saves the set-up; false when it was not saved.
+  Future<bool> _save() async {
+    var saved = false;
     setState(() => (_busy = true, _saveError = null, _settingsNotice = ''));
     try {
       final out = (await _t.send('PUT', '/v1/storefront/bookings', body: _request()) as Map).cast<String, dynamic>();
-      if (!mounted) return;
+      if (!mounted) return false;
       final published = (_int(_sf?['published_version']) ?? 0) > 0;
       setState(() {
         _sf = out;
         _fill(out);
         _settingsNotice = published ? 'Saved; your page is updated.' : 'Saved. Bookings show on your page once you publish it and switch on the booking form.';
       });
+      saved = true;
     } on Object catch (e) {
       if (mounted) setState(() => _saveError = _why(e));
     }
     if (mounted) setState(() => _busy = false);
+    return saved;
   }
 
   Future<void> _makeServices() async {
@@ -400,25 +413,33 @@ class _BookingsPageState extends State<BookingsPage> {
     await _loadBookings();
   }
 
+  /// What the set-up's sheets listen to: they draw again with the page.
+  final _tick = ValueNotifier(0);
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _tick.value++;
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final sf = _sf;
-    // As drawn (docs/spec/mobile-app-look.md, "The remaining screens"):
-    // what is to come large, the range as a switch, each booking by day
-    // with a call icon; a booking opens its sheet; then the services,
-    // hours and rules.
+    // As drawn (21 December 2026): what is to come large, the range as a
+    // switch, each booking by day (who and the service, the time and its
+    // state, a call icon); then how bookings are taken, each a row that
+    // opens its own sheet.
     return TkPageScreen(
       title: 'Bookings',
-      titleSize: 30,
       backLabel: 'Back to Services',
       onRefresh: () => Future.wait([_loadServices(), _loadBookings()]),
-      description: 'Appointments customers book on your storefront, and the services and hours they book from. Times are in Lagos time. You confirm each booking in the approval request Taskiem sends you in WhatsApp or Telegram.',
+      description: 'Appointments customers book on your storefront, and the services and hours they book from. Tap a booking to move or cancel it.\n\nTimes are in Lagos time, offered in steps of each service’s duration plus its buffer. Days off are dates with no bookings, such as public holidays. Notice is the earliest a booking may start, from now; customers may move or cancel up to the cut-off before the start (2 hours each when left empty).\n\nYou confirm each booking in the approval request Taskiem sends you in WhatsApp or Telegram, unless bookings confirm by themselves.',
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (_noStorefront) Text('You have no storefront yet. Create your storefront first, then set up bookings here.', style: tkHint(t)),
         if (sf == null && !_noStorefront && _error == null) Text('Loading your storefront…', style: tkHint(t)),
-        if (sf != null) ...[..._list(t), _servicesCard(t, sf), _hoursCard(t), _rulesCard(t)],
+        if (sf != null) ...[..._list(t), _setup(t, sf)],
       ],
     );
   }
@@ -429,26 +450,16 @@ class _BookingsPageState extends State<BookingsPage> {
     final all = _bookings ?? const <Map<String, dynamic>>[];
     final toCome = all.where(canChange).length;
     final waiting = all.where((b) => b['status'] == 'received').length;
-    ({Color fill, Color ink}) accent(Tone tone) => switch (tone) {
-      Tone.warn => (fill: look.orange, ink: look.orangeInk),
-      Tone.info => (fill: look.blue, ink: look.blueInk),
-      Tone.ok => (fill: look.lime, ink: look.limeInk),
-      Tone.danger => (fill: look.red, ink: look.redInk),
-      _ => (fill: look.line, ink: t.muted),
-    };
     return [
       if (_bookings != null && !_noBookings)
-        TkTopCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TkEyebrow(_range == 'week' ? 'This week' : 'Next 30 days', color: look.blueInk, trailing: all.length == 1 ? '1 booking' : '${all.length} bookings'),
-              const SizedBox(height: 6),
-              Text('$toCome to come', style: tkFigure(context)),
-              if (waiting > 0)
-                Text('$waiting waiting for you to accept, in WhatsApp or Telegram', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-            ],
-          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TkEyebrow(_range == 'week' ? 'This week' : 'Next 30 days', color: t.muted, trailing: all.length == 1 ? '1 booking' : '${all.length} bookings'),
+            const SizedBox(height: 4),
+            Text('$toCome to come', style: tkFigure(context)),
+            if (waiting > 0) Text('$waiting waiting for you to accept', style: tkText(size: 13.5, color: look.orangeInk)),
+          ],
         ),
       TkChips<String>(
         label: 'Bookings in',
@@ -468,36 +479,29 @@ class _BookingsPageState extends State<BookingsPage> {
         Text('Loading bookings…', style: tkHint(t))
       else if (groups.isEmpty)
         Text('No bookings ${_range == 'week' ? 'this week' : 'in the next 30 days'}.', style: tkHint(t))
-      else ...[
+      else
         for (final g in groups)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                child: Semantics(header: true, child: Text(g.label, style: tkText(size: 13, weight: 700, color: t.muted))),
-              ),
-              TkSection(
-                inset: 14,
-                children: [
-                  for (final b in g.bookings) _row(t, b, accent),
-                ],
-              ),
-            ],
+          TkSection(
+            title: g.label,
+            children: [for (final b in g.bookings) _row(t, b)],
           ),
-        if (all.any(canChange)) Text('Tap a booking to move or cancel it.', style: tkText(size: 13, color: t.muted)),
-      ],
     ];
   }
 
-  Widget _row(TkTokens t, Map<String, dynamic> b, ({Color fill, Color ink}) Function(Tone) accent) {
+  Widget _row(TkTokens t, Map<String, dynamic> b) {
+    final look = TkLook.of(context);
     final c = (b['customer'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final name = c['name'] as String? ?? '';
     final phone = c['phone'] as String? ?? '';
     final service = (b['service_name'] as String? ?? '').isEmpty ? 'Booking' : b['service_name'] as String;
     final st = orderStatus(b['status'] as String? ?? '');
-    final a = accent(st.tone);
     final open = canChange(b);
-    final who = [c['name'] as String? ?? '', b['reference'] as String? ?? ''].where((x) => x.isNotEmpty).join(' · ');
+    // Its state in words: coloured only when it waits on you or did not go ahead.
+    final ink = switch (st.tone) {
+      Tone.warn => look.orangeInk,
+      Tone.danger => look.redInk,
+      _ => t.muted,
+    };
     return MergeSemantics(
       child: Semantics(
         button: open,
@@ -508,27 +512,28 @@ class _BookingsPageState extends State<BookingsPage> {
           child: Opacity(
             opacity: b['status'] == 'cancelled' ? 0.6 : 1,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(
                 children: [
+                  TkFace(tkInitials(name.isEmpty ? service : name), size: 44),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Wrap(
-                          spacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(timeSpan(b), style: tkText(size: 15, weight: 600, color: t.text).copyWith(fontFeatures: tkTabular)),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(color: a.fill.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
-                              child: Text(st.label, style: tkText(size: 11.5, weight: 700, color: a.ink)),
-                            ),
-                          ],
+                        Text([if (name.isNotEmpty) name, service].join(' · '), style: tkText(size: 16, color: t.text)),
+                        const SizedBox(height: 2),
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: timeSpan(b), style: tkText(size: 13.5, color: t.muted).copyWith(fontFeatures: tkTabular)),
+                              TextSpan(text: ' · ', style: tkText(size: 13.5, color: t.muted)),
+                              TextSpan(text: st.label, style: tkText(size: 13.5, color: ink)),
+                              // Its reference, for a customer who calls about it.
+                              if ((b['reference'] as String? ?? '').isNotEmpty) TextSpan(text: ' · ${b['reference']}', style: tkText(size: 13.5, color: t.muted)),
+                            ],
+                          ),
                         ),
-                        Text(service, style: tkText(size: 14, color: t.text)),
-                        if (who.isNotEmpty) Text(who, style: tkText(size: 12.5, color: t.muted)),
                       ],
                     ),
                   ),
@@ -548,33 +553,181 @@ class _BookingsPageState extends State<BookingsPage> {
     );
   }
 
-  Widget _servicesCard(TkTokens t, Map<String, dynamic> sf) {
+  // How bookings are taken: a row each, its sheet to change it.
+
+  static const _short = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  /// "Mon to Fri · 09:00 to 17:00", "Mon, Wed · 09:00 to 13:00", or the
+  /// days each with their own times.
+  String get _hoursLine {
+    if (_sameAsHours) return 'Same as your opening hours';
+    final open = [for (var i = 0; i < 7; i++) if (_days[i].open) i];
+    if (open.isEmpty) return 'No days open';
+    String spans(int i) => _days[i].spans.map((s) => '${s.open.text} to ${s.close.text}').join(', ');
+    final same = open.every((i) => spans(i) == spans(open.first));
+    String daysWords(List<int> ds) {
+      if (ds.length == 1) return days[ds.single];
+      final run = ds.length > 2 && ds.last - ds.first == ds.length - 1;
+      return run ? '${_short[ds.first]} to ${_short[ds.last]}' : ds.map((i) => _short[i]).join(', ');
+    }
+    if (same) return '${daysWords(open)} ${spans(open.first)}';
+    return open.map((i) => '${_short[i]} ${spans(i)}').join(' · ');
+  }
+
+  String _today() => lagosDay(_now().toUtc().toIso8601String());
+
+  String get _offLine {
+    final upcoming = _off.where((d) => d.compareTo(_today()) >= 0).toList();
+    if (upcoming.isEmpty) return 'None coming up';
+    return upcoming.length == 1 ? dayLabel(upcoming.first) : '${dayLabel(upcoming.first)} and ${upcoming.length - 1} more';
+  }
+
+  int get _aheadDays => int.tryParse(_ahead.text.trim()) ?? aheadDefault;
+
+  String _length(Notice n) {
+    final m = n.minutes;
+    if (m == null || m == 0) return '2 hours';
+    if (m % 60 == 0) return m == 60 ? '1 hour' : '${m ~/ 60} hours';
+    return m == 1 ? '1 minute' : '$m minutes';
+  }
+
+  Widget _setup(TkTokens t, Map<String, dynamic> sf) {
     final has = (sf['services_table'] as String? ?? '').isNotEmpty;
-    return TkPageCard(
-      title: 'Services',
+    final services = _services ?? const <Map<String, dynamic>>[];
+    final servicesLine = !has
+        ? 'List what customers can book'
+        : _services == null
+        ? (_servicesError ?? 'Loading…')
+        : services.isEmpty
+        ? 'None yet'
+        : services.length == 1
+        ? [services.single['name'] as String? ?? '', formatDuration(_int(services.single['duration_minutes'])), servicePrice(services.single)].where((x) => x.isNotEmpty).join(' · ')
+        : services.map((s) => s['name'] as String? ?? '').join(', ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!has) ...[
-          Text('List what customers can book, how long each takes and its price. Taskiem keeps the list for you.', style: tkHint(t)),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TkSmallButton(label: 'Make my services', primary: true, onPressed: _busy ? null : _makeServices),
-          ),
-        ] else if (_services == null && _servicesError != null)
-          TkErrorBox(_servicesError!)
-        else if (_services == null)
-          Text('Loading your services…', style: tkHint(t))
-        else if (_services!.isEmpty)
-          Text('No services yet. Add them from Services in the chat.', style: tkHint(t))
-        else
-          for (final s in _services!)
+        TkSection(
+          title: 'How you take bookings',
+          children: [
             TkListRow(
-              title: s['name'] as String? ?? '',
-              sub: [formatDuration(_int(s['duration_minutes'])), servicePrice(s)].where((x) => x.isNotEmpty).join(' · '),
-              icon: 'b-clock',
-              square: TkLook.of(context).violet,
+              title: 'Services',
+              sub: servicesLine,
+              icon: 'b-list',
+              amount: has && services.length > 1 ? '${services.length}' : null,
+              onTap: _openServices,
             ),
+            TkListRow(title: 'Booking hours', sub: _hoursLine, icon: 'b-clock', onTap: () => _edit('Booking hours', _hoursEditor)),
+            TkListRow(title: 'Days off', sub: _offLine, icon: 'b-calendar', onTap: () => _edit('Days off', _offEditor)),
+            TkListRow(title: 'How far ahead', amount: '$_aheadDays days', icon: 'b-arrow', onTap: () => _edit('How far ahead', _aheadEditor)),
+            TkListRow(
+              title: 'Soonest a booking can start',
+              amount: _length(_soonest),
+              icon: 'b-bolt',
+              onTap: () => _edit('Soonest a booking can start', (t) => _noticeBox(t, 'From now', _soonest)),
+            ),
+            TkListRow(
+              title: 'Change or cancel',
+              sub: 'Up to ${_length(_cutoff)} before the start',
+              icon: 'b-swap',
+              onTap: () => _edit('Change or cancel up to', (t) => _noticeBox(t, 'Before the start', _cutoff)),
+            ),
+            TkListRow(
+              title: 'Confirm by themselves',
+              sub: 'Without you accepting each one',
+              icon: 'b-check',
+              chevron: false,
+              trailing: TkSwitch(
+                label: 'Confirm bookings automatically',
+                on: _autoConfirm,
+                onChanged: _busy
+                    ? null
+                    : (v) async {
+                        setState(() => _autoConfirm = v);
+                        // Not saved: the switch goes back, nothing left
+                        // waiting to be saved with another sheet.
+                        if (!await _save() && mounted) setState(() => _autoConfirm = !v);
+                      },
+              ),
+            ),
+          ],
+        ),
+        if (_settingsNotice.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Semantics(liveRegion: true, child: Text(_settingsNotice, style: tkText(size: 13.5, color: t.muted))),
+          ),
+        if (_saveError != null) Padding(padding: const EdgeInsets.only(top: 10), child: TkErrorBox(_saveError!)),
       ],
+    );
+  }
+
+  /// One part of the set-up in its sheet: Save sends the whole set-up;
+  /// closed without saving, the part goes back as it was.
+  Future<void> _edit(String title, Widget Function(TkTokens) body) async {
+    setState(() => (_saveError = null, _settingsNotice = ''));
+    await showTkSheet<void>(
+      context,
+      (sheet) => ListenableBuilder(
+        listenable: _tick,
+        builder: (ctx, _) {
+          final t = TkTheme.tokens(ctx);
+          final problems = _problems;
+          final dirty = '${_request()}' != _was;
+          final can = !_busy && dirty && problems.isEmpty;
+          return TkFormSheet(
+            title: title,
+            action: _busy ? 'Saving…' : 'Save',
+            onAction: can
+                ? () async {
+                    await _save();
+                    if (_saveError == null && sheet.mounted) Navigator.of(sheet).pop();
+                  }
+                : null,
+            children: [
+              body(t),
+              for (final p in problems) Text(p, style: tkText(size: 13.5, weight: 600, color: t.danger)),
+              if (_saveError != null) TkErrorBox(_saveError!),
+            ],
+          );
+        },
+      ),
+    );
+    if (mounted && _sf != null && '${_request()}' != _was) setState(() => _fill(_sf!));
+  }
+
+  Future<void> _openServices() async {
+    final has = (_sf?['services_table'] as String? ?? '').isNotEmpty;
+    if (!has) return _makeServices();
+    await showTkSheet<void>(
+      context,
+      (sheet) => ListenableBuilder(
+        listenable: _tick,
+        builder: (ctx, _) {
+          final t = TkTheme.tokens(ctx);
+          return TkFormSheet(
+            title: 'Services',
+            action: 'Done',
+            onAction: () => Navigator.of(sheet).pop(),
+            children: [
+              if (_services == null && _servicesError != null)
+                TkErrorBox(_servicesError!)
+              else if (_services == null)
+                Text('Loading your services…', style: tkHint(t))
+              else if (_services!.isEmpty)
+                Text('No services yet. Add them from Services in the chat.', style: tkHint(t))
+              else
+                for (final s in _services!)
+                  TkListRow(
+                    title: s['name'] as String? ?? '',
+                    sub: [formatDuration(_int(s['duration_minutes'])), servicePrice(s)].where((x) => x.isNotEmpty).join(' · '),
+                    icon: 'b-clock',
+                    chevron: false,
+                  ),
+              Text('Add and change services from Services in the chat.', style: tkText(size: 13, color: t.muted)),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -586,264 +739,168 @@ class _BookingsPageState extends State<BookingsPage> {
     ),
   );
 
-  Widget _hoursCard(TkTokens t) {
-    final today = lagosDay(DateTime.now().toUtc().toIso8601String());
+  Widget _hoursEditor(TkTokens t) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TkListRow(
+        title: 'Same as opening hours',
+        sub: 'Whenever your page shows you open',
+        icon: 'b-store',
+        chevron: false,
+        trailing: TkSwitch(label: 'Same as opening hours', on: _sameAsHours, onChanged: (v) => setState(() => _sameAsHours = v)),
+      ),
+      if (_sameAsHours && !_days.any((d) => d.open))
+        Semantics(
+          liveRegion: true,
+          child: Text('Your page has no opening hours, so no times can be booked.', style: tkText(size: 13.5, color: t.danger)),
+        ),
+      for (var i = 0; i < 7; i++)
+        if (_sameAsHours)
+          TkListRow(title: days[i], leading: const SizedBox.shrink(), chevron: false, amount: _days[i].open ? _days[i].spans.map((s) => '${s.open.text} to ${s.close.text}').join(', ') : 'Closed')
+        else ...[
+          TkListRow(
+            title: days[i],
+            leading: const SizedBox.shrink(),
+            chevron: false,
+            onTap: () => setState(() => _days[i].open = !_days[i].open),
+            trailing: TkSwitch(label: '${days[i]} open for bookings', on: _days[i].open, onChanged: (v) => setState(() => _days[i].open = v)),
+          ),
+          if (_days[i].open) ...[
+            for (var n = 0; n < _days[i].spans.length; n++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 6,
+                  children: [
+                    _timeBox(_days[i].spans[n].open, '${days[i]} bookings from${_days[i].spans.length > 1 ? ' (period ${n + 1})' : ''}'),
+                    Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text('to', style: tkText(size: 15, color: t.text))),
+                    _timeBox(_days[i].spans[n].close, '${days[i]} bookings until${_days[i].spans.length > 1 ? ' (period ${n + 1})' : ''}'),
+                    if (_days[i].spans.length > 1)
+                      TkTextButton(
+                        label: 'Remove',
+                        semantics: 'Remove ${days[i]} period ${n + 1}',
+                        onTap: () {
+                          final gone = _days[i].spans[n];
+                          setState(() => _days[i].spans.removeAt(n));
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            gone.open.dispose();
+                            gone.close.dispose();
+                          });
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            if (_days[i].spans.length < maxOpenings)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TkTextButton(
+                  label: 'Add a period',
+                  semantics: 'Add a booking period on ${days[i]}',
+                  onTap: () => setState(() {
+                    final s = _Span('', '');
+                    s.open.addListener(() => setState(() {}));
+                    s.close.addListener(() => setState(() {}));
+                    _days[i].spans.add(s);
+                  }),
+                ),
+              ),
+          ],
+        ],
+    ],
+  );
+
+  Widget _offEditor(TkTokens t) {
+    final today = _today();
     final upcoming = _off.where((d) => d.compareTo(today) >= 0).toList();
     final past = _off.length - upcoming.length;
-    return TkPageCard(
-      title: 'Booking hours',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('In Lagos time. Times are offered in steps of each service’s duration plus its buffer.', style: tkHint(t)),
-        const SizedBox(height: 10),
-        TkSwitchRow(
-          label: 'Same as opening hours',
-          hint: 'Take bookings whenever your page shows you open.',
-          on: _sameAsHours,
-          onChanged: (v) => setState(() => _sameAsHours = v),
-        ),
-        if (_sameAsHours && !_days.any((d) => d.open)) ...[
-          const SizedBox(height: 10),
-          Semantics(
-            liveRegion: true,
-            child: TkErrorBox('Your page has no opening hours, so no times can be booked. Set booking hours here, or opening hours on your page.'),
-          ),
-        ],
-        const SizedBox(height: 10),
-        for (var i = 0; i < 7; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: _sameAsHours
-                ? Row(
-                    children: [
-                      SizedBox(
-                        width: 100,
-                        child: Text(days[i], style: tkText(size: 15, weight: 600, color: t.text)),
-                      ),
-                      Expanded(
-                        child: Text(_days[i].open ? _days[i].spans.map((s) => '${s.open.text} to ${s.close.text}').join(', ') : 'Closed', style: tkHint(t)),
-                      ),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TkChoiceRow(
-                        radio: false,
-                        control: TkCheckbox(checked: _days[i].open),
-                        label: Text(days[i], style: tkText(size: 15, weight: 600, color: t.text)),
-                        onTap: () => setState(() => _days[i].open = !_days[i].open),
-                      ),
-                      if (_days[i].open) ...[
-                        for (var n = 0; n < _days[i].spans.length; n++)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 32, bottom: 6),
-                            // A row while it fits; at large text, the end time under.
-                            child: Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              runSpacing: 6,
-                              children: [
-                                _timeBox(_days[i].spans[n].open, '${days[i]} bookings from${_days[i].spans.length > 1 ? ' (period ${n + 1})' : ''}'),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                                  child: Text('to', style: tkText(size: 15, color: t.text)),
-                                ),
-                                _timeBox(_days[i].spans[n].close, '${days[i]} bookings until${_days[i].spans.length > 1 ? ' (period ${n + 1})' : ''}'),
-                                if (_days[i].spans.length > 1)
-                                  TkSmallButton(
-                                    label: '×',
-                                    semantics: 'Remove ${days[i]} period ${n + 1}',
-                                    onPressed: () {
-                                      final gone = _days[i].spans[n];
-                                      setState(() => _days[i].spans.removeAt(n));
-                                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                                        gone.open.dispose();
-                                        gone.close.dispose();
-                                      });
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ),
-                        if (_days[i].spans.length < maxOpenings)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 32),
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: TkSmallButton(
-                                label: '+ Period',
-                                semantics: 'Add a booking period on ${days[i]}',
-                                onPressed: () => setState(() {
-                                  final s = _Span('', '');
-                                  s.open.addListener(() => setState(() {}));
-                                  s.close.addListener(() => setState(() {}));
-                                  _days[i].spans.add(s);
-                                }),
-                              ),
-                            ),
-                          ),
-                      ] else
-                        Padding(
-                          padding: const EdgeInsets.only(left: 32),
-                          child: Text('No bookings', style: tkHint(t)),
-                        ),
-                    ],
-                  ),
-          ),
-        if (!_sameAsHours)
-          Text('Up to $maxOpenings periods a day, such as 09:00 to 13:00 and 14:00 to 18:00 for a lunch break. Each ends the same day.', style: tkHint(t)),
-        const SizedBox(height: 14),
-        Semantics(
-          header: true,
-          child: Text('Days off', style: tkText(size: 15, weight: 600, color: t.text)),
-        ),
-        Text('Dates with no bookings, such as public holidays.', style: tkHint(t)),
-        const SizedBox(height: 6),
         if (upcoming.isEmpty)
           Text('No days off coming up.', style: tkHint(t))
         else
           for (final d in upcoming)
-            Row(
-              children: [
-                Expanded(
-                  child: Text('${dayLabel(d)} ${d.substring(0, 4)}', style: tkText(size: 15, color: t.text)),
-                ),
-                TkSmallButton(
-                  label: 'Remove',
-                  semantics: 'Remove day off ${dayLabel(d)} ${d.substring(0, 4)}',
-                  onPressed: () => setState(() => _off.remove(d)),
-                ),
-              ],
+            TkListRow(
+              title: '${dayLabel(d)} ${d.substring(0, 4)}',
+              icon: 'b-calendar',
+              chevron: false,
+              merge: false,
+              trailing: TkTextButton(
+                label: 'Remove',
+                semantics: 'Remove day off ${dayLabel(d)} ${d.substring(0, 4)}',
+                onTap: () => setState(() => _off.remove(d)),
+              ),
             ),
         if (past > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              children: [
-                Text('${past == 1 ? '1 past day off is' : '$past past days off are'} kept.', style: tkHint(t)),
-                TkLink(label: 'Remove past days off', onTap: () => setState(() => _off.removeWhere((d) => d.compareTo(today) < 0))),
-              ],
-            ),
+          TkListRow(
+            title: past == 1 ? '1 past day off' : '$past past days off',
+            icon: 'b-clock',
+            chevron: false,
+            merge: false,
+            trailing: TkTextButton(label: 'Remove past days off', onTap: () => setState(() => _off.removeWhere((d) => d.compareTo(today) < 0))),
           ),
-        const SizedBox(height: 10),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: TkKitField(
-                label: 'Add a day off',
-                hint: 'As 2026-12-25',
-                child: TkTextBox(controller: _newOff, hint: today),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 25),
-              child: TkSmallButton(
-                label: 'Add day off',
-                onPressed:
-                    !isDay(_newOff.text.trim()) ||
-                        _off.contains(_newOff.text.trim()) ||
-                        _newOff.text.trim().compareTo(today) < 0 ||
-                        _newOff.text.trim().compareTo(addDays(today, 730)) > 0 ||
-                        _off.length >= maxDaysOff
-                    ? null
-                    : () => setState(() {
-                        _off = [..._off, _newOff.text.trim()]..sort();
-                        _newOff.clear();
-                      }),
-              ),
-            ),
-          ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TkTextButton(
+            label: 'Add a day off',
+            onTap: _off.length >= maxDaysOff ? null : () => _addOff(today),
+          ),
         ),
       ],
     );
   }
 
-  Widget _noticeBox(TkTokens t, String label, String hint, Notice n, int defaultMinutes) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(label, style: tkText(size: 12.5, weight: 500, color: t.text)),
-      const SizedBox(height: 6),
-      Row(
-        children: [
-          SizedBox(
-            width: 110,
-            child: Semantics(
-              label: '$label, amount',
-              child: TkTextBox(controller: n.text, money: true, height: 44, size: 16, hint: n.hours ? '${defaultMinutes ~/ 60}' : '$defaultMinutes'),
-            ),
-          ),
-          const SizedBox(width: 8),
-          TkSmallButton(
-            label: n.hours ? 'hours' : 'minutes',
-            semantics: '$label, unit: ${n.hours ? 'hours' : 'minutes'}',
-            onPressed: () async {
-              final u = await showTkModalChoices(
-                context,
-                title: '$label, unit',
-                value: n.hours ? 'hours' : 'minutes',
-                choices: const [('hours', 'hours'), ('minutes', 'minutes')],
-              );
-              if (u != null) setState(() => n.hours = u == 'hours');
-            },
-          ),
-        ],
-      ),
-      const SizedBox(height: 4),
-      Text(hint, style: tkHint(t)),
-    ],
+  Future<void> _addOff(String today) async {
+    final now = DateTime.parse('${today}T12:00:00');
+    final d = await showDatePicker(context: context, initialDate: now, firstDate: now, lastDate: now.add(const Duration(days: 730)));
+    if (d == null || !mounted) return;
+    final key = '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+    if (!_off.contains(key)) setState(() => _off = [..._off, key]..sort());
+  }
+
+  Widget _aheadEditor(TkTokens t) => TkListRow(
+    title: 'Days ahead customers may book',
+    sub: 'Up to 180',
+    chevron: false,
+    merge: false,
+    trailing: TkStepper(
+      label: 'Days ahead',
+      value: _aheadDays,
+      max: 180,
+      onChanged: (v) => setState(() => _ahead.text = v < 1 ? '1' : '$v'),
+    ),
   );
 
-  Widget _rulesCard(TkTokens t) {
-    final problems = _problems;
-    final dirty = '${_request()}' != _was;
-    return TkPageCard(
-      title: 'Booking rules',
-      children: [
-        TkKitField(
-          label: 'How far ahead (days)',
-          hint: 'How many days ahead customers may book, up to 180. Empty: $aheadDefault.',
-          child: TkTextBox(controller: _ahead, digits: 3, hint: '$aheadDefault'),
+  Widget _noticeBox(TkTokens t, String label, Notice n) => Row(
+    children: [
+      SizedBox(
+        width: 110,
+        child: Semantics(
+          label: '$label, amount',
+          child: TkTextBox(controller: n.text, money: true, height: 44, size: 16, hint: n.hours ? '2' : '120'),
         ),
-        const SizedBox(height: 14),
-        _noticeBox(t, 'How soon', 'The earliest a booking may start, from now. Empty: 2 hours.', _soonest, 120),
-        const SizedBox(height: 14),
-        _noticeBox(t, 'Change cut-off', 'Customers may move or cancel up to this long before the start. Empty: 2 hours.', _cutoff, 120),
-        const SizedBox(height: 14),
-        TkSwitchRow(
-          label: 'Confirm bookings automatically',
-          hint: 'Otherwise each booking waits for you to accept it in WhatsApp or Telegram.',
-          on: _autoConfirm,
-          onChanged: (v) => setState(() => _autoConfirm = v),
+      ),
+      const SizedBox(width: 8),
+      SizedBox(
+        width: 130,
+        child: TkPickBox(
+          label: '$label, unit: ${n.hours ? 'hours' : 'minutes'}',
+          shown: n.hours ? 'hours' : 'minutes',
+          onTap: () async {
+            final u = await showTkModalChoices(
+              context,
+              title: '$label, unit',
+              value: n.hours ? 'hours' : 'minutes',
+              choices: const [('hours', 'hours'), ('minutes', 'minutes')],
+            );
+            if (u != null) setState(() => n.hours = u == 'hours');
+          },
         ),
-        for (final p in problems)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(p, style: tkText(size: 13, weight: 600, color: t.danger)),
-          ),
-        if (_settingsNotice.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(_settingsNotice, style: tkText(size: 14, color: t.text)),
-            ),
-          ),
-        if (_saveError != null) Padding(padding: const EdgeInsets.only(top: 10), child: TkErrorBox(_saveError!)),
-        const SizedBox(height: 12),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 10,
-          children: [
-            TkButton(label: _busy ? 'Saving…' : 'Save booking settings', primary: true, enabled: !(_busy || !dirty || problems.isNotEmpty), onPressed: _save),
-            if (dirty) Text('Unsaved changes', style: tkHint(t)),
-          ],
-        ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
 }
 
 /// StorefrontBookings.tsx MoveDialog: a new day and time, in Lagos time.
@@ -870,6 +927,20 @@ class _MoveFormState extends State<_MoveForm> {
     _day.dispose();
     _time.dispose();
     super.dispose();
+  }
+
+  /// A date saved on one of the owner's things as the new date (saved
+  /// objects §6.4), one picker at a time.
+  bool _picking = false;
+  Future<void> _dayFromSaved() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    try {
+      final d = await pickSavedDate(context, widget.auth);
+      if (d != null && mounted) _day.text = d;
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
   }
 
   /// bookings.ts moveProblem.
@@ -931,6 +1002,11 @@ class _MoveFormState extends State<_MoveForm> {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SavedButton(label: 'A saved date', semantics: 'Pick a date from your saved things', picking: _picking, busy: _busy, onPressed: _dayFromSaved),
+        ),
         if (_date.hasMatch(_day.text.trim()))
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -941,13 +1017,15 @@ class _MoveFormState extends State<_MoveForm> {
           ),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: TkErrorBox(_error!)),
         const SizedBox(height: 14),
-        Wrap(
-          spacing: 8,
-          children: [
-            TkButton(label: _busy ? 'Moving…' : 'Move', primary: true, enabled: !(_busy || _problem != null || _same), onPressed: _move),
-            TkButton(label: 'Cancel', onPressed: () => Navigator.of(context).pop()),
-          ],
+        Semantics(
+          button: true,
+          enabled: !(_busy || _problem != null || _same),
+          label: 'Move',
+          excludeSemantics: true,
+          onTap: _busy || _problem != null || _same ? null : _move,
+          child: TkCta(label: _busy ? 'Moving…' : 'Move', onTap: _busy || _problem != null || _same ? null : _move),
         ),
+        Center(child: TkTextButton(label: 'Cancel', onTap: () => Navigator.of(context).pop())),
       ],
     );
   }
@@ -1046,8 +1124,9 @@ class _BookingSheetState extends State<BookingSheet> {
           onTap: tap,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(color: on ? (TkTheme.of(context).mode == TkMode.dark ? look.lime : t.brand) : look.card, borderRadius: BorderRadius.circular(999)),
-            child: Text(words, style: tkText(size: 14, weight: 600, color: on ? (TkTheme.of(context).mode == TkMode.dark ? t.brand : const Color(0xFFFFFFFF)) : t.text)),
+            // As the app's chips (calm): the chosen one tinted green.
+            decoration: BoxDecoration(color: on ? look.chipOn : look.soft, borderRadius: BorderRadius.circular(999)),
+            child: Text(words, style: tkText(size: 14, weight: 500, color: on ? look.chipOnInk : look.icon)),
           ),
         ),
       ),
@@ -1077,7 +1156,7 @@ class _BookingSheetState extends State<BookingSheet> {
                   ],
                 ),
         ),
-        Text('MOVE TO', semanticsLabel: 'Move to', style: tkText(size: 11.5, weight: 700, letterSpacing: 0.4, color: t.muted)),
+        Text('Move to', style: tkText(size: 13.5, weight: 500, color: t.muted)),
         if (_days == null)
           const TkLoading(rows: 1, label: 'Loading free times…')
         else if (_days!.isEmpty && !_cantRead)
@@ -1098,7 +1177,7 @@ class _BookingSheetState extends State<BookingSheet> {
         if (_cantRead)
           Align(
             alignment: Alignment.centerLeft,
-            child: TkLink(
+            child: TkTextButton(
               label: 'Type a day and time instead',
               onTap: () async {
                 final said = await typeMove(context, widget.auth, _b);

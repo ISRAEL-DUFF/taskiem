@@ -14,9 +14,11 @@ An invoice to a customer who is also a business on Taskiem, and linked to yours,
 
 Under **Invoices**, **New invoice** asks for:
 
-- **The customer**: a name, and a phone number or an email (or both) to send it to. Over the API, `customer.key` is the business's own key for them (`student:42`, up to 100 letters, digits and `:._/-`): invoices with the same key are one customer's in [matching](matching.md#customers-own-account-numbers), else invoices to the same phone (else email) are.
+- **The customer**: a name, and a phone number or an email (or both) to send it to, and where they are (`customer.address`, up to 300 characters, optional), printed on the invoice. `invoice @acme 250k` in the chat fills the name, the email (else the phone) and the address from the saved person or business `@acme` (build plan H6). Over the API, `customer.key` is the business's own key for them (`student:42`, up to 100 letters, digits and `:._/-`): invoices with the same key are one customer's in [matching](matching.md#customers-own-account-numbers), else invoices to the same phone (else email) are.
 - **What it is for**: an amount with a short description, or a list of items, each with a quantity and a price.
 - **When it is due** (optional), and a note for the customer (optional).
+
+**The PDF.** **Open the PDF** on an invoice (`GET /v1/invoices/{id}/pdf`) is the invoice as a document to print or attach: the business, the number, its state and dates, who it is to with their address, its lines, the total, what was paid and what is due. Made on demand, nothing kept; the customer's details are masked unless the person may see personal data and has shown them (`?reveal=true`, audited). The app's invoice shows the address on the customer's card and opens the PDF (masked until the details are shown, as on the web).
 
 It is saved as a **draft** with the business's next number (`INV-0001` upwards). A draft can be changed. **Send** sends it to the customer by SMS and email, with the link to its page, and the invoice becomes **sent**. Sending again sends the same link. A customer who has had many messages in the last hour (five an hour, twenty a day, from any business) is not sent another: the invoice is sent all the same, its page works, and it says which messages went.
 
@@ -38,7 +40,7 @@ Over the API a line can also say who it is collected for (`pass_through_for`, su
 | Overdue | Past its due date and not paid in full |
 | Void | Cancelled, with the reason; it takes no new payment |
 
-Taskiem works the status out from the invoice and its payments; an invoice becomes overdue the day after its due date (Lagos time). The list's **Show** filter has each status and **Notebook debts** (`GET /v1/invoices?kind=credit`); a notebook debt's own page says it was recorded in chat, and **Send** sends it like a draft.
+Taskiem works the status out from the invoice and its payments; an invoice becomes overdue the day after its due date or, when it is due by a time (`due_time`, HH:MM in Lagos, beside `due_on`), at that time. The time is optional everywhere: without one, a day is due by its end. Pages, the PDF, chat and the customer's page say it ("24 Dec 2026, by 5:00 pm"); reminders go as before, the day after the due date. The list's **Show** filter has each status and **Notebook debts** (`GET /v1/invoices?kind=credit`); a notebook debt's own page says it was recorded in chat, and **Send** sends it like a draft.
 
 ## The debtor book
 
@@ -48,7 +50,7 @@ Money customers owe is kept as invoices, whether it was invoiced or only written
   - **With a phone,** they are that phone's customer, as an invoice sent to the number is: their lines carry no key, so what they owe in notebook debts and in invoices sent to that number is one balance, with one statement, one payment link and one credit. A phone has one record: recording someone new under a number already in the book finds that customer.
   - **Without a phone,** they are a record of their own, keyed `book:<id>` on every line of theirs, so their payments and credit group by it; two customers of the same name are two records. A phone given later is set on the record and on their lines not yet sent, and they stay keyed by the record: invoices sent to that number before stay apart.
   - **Finding them by name.** Chat looks a name up in the book (the exact name, else names starting with the words, else names containing them, nine at most), and among customers the business sent invoices to by phone who are not in the book yet, the 200 most recently sent to, whose names are opened to be compared and kept nowhere. The book's own come first. Choosing a customer of a sent invoice puts them in the book as their phone's customer, with the name and number of the invoice last sent to them.
-- **When a line is due.** The owner chooses how long customers have to pay (**Credit terms**: a number of days, or no fixed time). Until they choose, and with no fixed time, a line has no due date and is never overdue. A line's due date is set when it is recorded; a change of terms moves the open lines only when the owner asks for that.
+- **When a line is due.** The owner chooses how long customers have to pay (**Credit terms**: the same day, a number of days up to 365, or no fixed time; and by a time of that day, or its end). In chat: `5 days`, `same day`, `1 day by 5pm`, or later `credit terms 5 days 5pm`. A debt may say its own (`Musa owes 12,000 by 5pm today`), and then the terms are not asked. With the same day and a time already past, the debt is due at that time the next day. Until they choose, and with no fixed time, a line has no due date and is never overdue. A line's due date is set when it is recorded; a change of terms moves the open lines only when the owner asks for that.
 - **Receipts.** `notify_customer` on a line with no phone or email sends nothing and answers `sent: false` (`reason: no_address`), which is not a failure.
 - **Credit.** Money a customer paid beyond what they owed is their credit, and it pays their next line as soon as the line is recorded, as it pays an invoice when it is sent.
 - **Their balance in one message.** `send Ada her balance` in chat sends the customer one SMS (and email, when they have one, and on WhatsApp or Telegram when they asked the business for updates there, as the `taskiem_balance` [template](whatsapp.md#templates) outside WhatsApp's 24-hour window once Meta approves it) naming their open invoices and debts with what is due on each, the total, and one way to pay it: their own account number when they have one, else their payment link (below). Their recorded lines are sent with it, together; nothing is folded into another invoice or voided, so each keeps its history. It needs a phone or an email; without one, chat asks for it first.
@@ -127,7 +129,7 @@ Each payment counted towards an invoice is listed on it: the amount, the payment
 
 Payments into an account number or payment link Taskiem gave for an invoice are counted automatically: every 30 seconds Taskiem asks the payments provider about each one still waiting (for up to 48 hours after an account number expires, and 7 days for a link), and counts a payment once, as matched exactly, by the system. An invoice counts no more than its total: what a customer pays into its account number beyond what is due (a second payment, too much, a late transfer after it was paid) is kept as their credit and pays their next invoice ([more than is due](matching.md#more-than-is-due)). When that makes the invoice paid, a run waiting on `invoice.paid` continues, and the workflows that [start when an invoice is paid](#starting-a-workflow-when-an-invoice-is-paid) start. Other money that comes in (a transfer to the business's usual account, a POS sale, cash) is matched as below.
 
-The account numbers and links come from the prod connection named in **Payments connection** (`main` by default; write `paystack/main` when several providers have a connection called `main`). It needs a provider that can open one-time account numbers (Paystack with Pay with Transfer turned on, Flutterwave, OPay) or make payment links. For now the business pays the provider's fee: the "customer pays the fee" setting is kept but not yet applied, since the providers' fee rules are not yet confirmed.
+The account numbers and links come from the prod connection named in **Payments connection** (`main` by default; write `paystack/main` when several providers have a connection called `main`). It needs a provider that can open one-time account numbers (Paystack with Pay with Transfer turned on, Flutterwave, OPay, or Taskiem's own wallet once **Receive money with Taskiem** is on) or make payment links. Each invoice keeps the connection it was made with. When no connection of that name can take payments (say the invoice was sent on `main` before the business turned on Receive money, and it never connected a `main`), the number or link comes from the business's one connection that can do what the customer asked (a number, or a card link) instead, such as Taskiem's wallet (`iswallet/taskiem`); the account remembers the connection that gave it, so the payment is matched to the invoice as usual. With several such connections and none of them named, Taskiem does not choose, and the customer is told online payment is not set up. For now the business pays the provider's fee: the "customer pays the fee" setting is kept but not yet applied, since the providers' fee rules are not yet confirmed.
 
 ## Matching
 
@@ -161,7 +163,7 @@ Under **Invoices > Settings**:
 | Who pays the transfer fee | The business | Or the customer, where the payments provider takes only the exact amount ([0045](decisions/0045-tally-in-taskiem.md)) |
 | Customers may pay part | Off | When on, a customer can pay part of an invoice |
 | Match strong suggestions automatically | Off | See [Matching](#matching) |
-| Credit terms | Not set | How long customers have to pay a notebook debt, in days, or no fixed time; until set, notebook debts have no due date and are never reminded ([the debtor book](#the-debtor-book)). Its own card, **Save credit terms** (`PUT /v1/invoice-settings/credit-terms`), with **Also date the open debts by these terms** to date the open ones from the day each was recorded |
+| Credit terms | Not set | How long customers have to pay a notebook debt, in days, or no fixed time; until set, notebook debts have no due date and are never reminded ([the debtor book](#the-debtor-book)). Its own card, **Save credit terms** (`PUT /v1/invoice-settings/credit-terms`), with **Change open debts too** to date the open ones from the day each was recorded |
 
 Each invoice can override the connection, the fee and part payments.
 
@@ -180,7 +182,7 @@ The **Invoices** platform connector (`invoices@1`, no connection needed) acts on
 
 | Action | Does |
 | --- | --- |
-| `create` | A draft, from `customer` and `amount_kobo` (with `description`) or `lines`, optionally `due_on`, `note` and the payment settings. A retry of the step finds the invoice it made rather than taking another number |
+| `create` | A draft, from `customer` and `amount_kobo` (with `description`) or `lines`, optionally `due_on` (and `due_time`), `note` and the payment settings. A retry of the step finds the invoice it made rather than taking another number |
 | `send` | Sends it, as above |
 | `get` | Its status, total, what was paid and what is still due |
 | `void` | Voids it, with a `reason` |

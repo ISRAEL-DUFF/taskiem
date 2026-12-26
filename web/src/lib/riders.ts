@@ -27,6 +27,8 @@ export interface Rider {
   invited_at?: string | null;
   created_at: string;
   retired_at?: string | null;
+  /** How many of this business's deliveries they took today (Lagos). */
+  today?: number;
 }
 
 export interface RidersView {

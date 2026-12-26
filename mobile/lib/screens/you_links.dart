@@ -19,9 +19,10 @@ import '../chat/people_find.dart' show OpenPeopleChat, PeopleRequestsScreen;
 import '../chat/people_standing.dart' show YourStandingScreen;
 import '../chat/your_orders.dart' show YourOrderPage, YourOrdersTab, aboutOrderDraft;
 import '../kit/mobile.dart' show tkPush;
+import '../chat/you_wallet.dart' show YouWalletPage;
 
 /// You's tabs, in their order.
-const youTabChats = 0, youTabOrders = 1, youTabDiscover = 2;
+const youTabChats = 0, youTabWallet = 1, youTabOrders = 2, youTabDiscover = 3;
 
 /// Opens [r]: [showTab] brings one of You's tabs to the front (null in a
 /// business's session: Orders and Discover are pushed instead); [open]
@@ -70,6 +71,9 @@ Future<void> openYouPage(
       showTab?.call(youTabChats);
       final order = r.ref.isNotEmpty;
       await chatWithBusiness(context, auth, open, business: r.id, from: order ? 'order' : 'discover', draft: order ? aboutOrderDraft(r.ref) : '', tool: r.tool);
+    case YouPage.wallet:
+      if (showTab != null) return showTab(youTabWallet);
+      await tkPush<void>(context, YouWalletPage(auth: auth, now: now, tab: false));
     case YouPage.orders:
       if (showTab != null) return showTab(youTabOrders);
       await tkPush<void>(context, YourOrdersTab(auth: auth, onOpenChat: open, now: now, back: true));

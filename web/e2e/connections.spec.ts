@@ -67,3 +67,28 @@ test("iswallet asks live or test, and a test connection says no real money", asy
   const row = page.getByTestId("connection").filter({ hasText: "practice_e2e" });
   await expect(row.getByText("Test: no real money")).toBeVisible();
 });
+
+// Moniepoint gives the webhook secret only once it has the connection's
+// address, which is shown once the connection is saved: the secret is set
+// afterwards, and the client secret (shown once there) is not asked again.
+test("a saved Moniepoint terminals connection takes its webhook secret afterwards", async ({ page }) => {
+  await signIn(page);
+  const r = await page.request.post("/v1/connections", {
+    data: { environment: "prod", connector: "moniepoint_pos@1", name: "pos_secret_e2e", credentials: { client_id: "client_e2e", client_secret: "never_shown_e2e" } },
+    headers: { "X-Taskiem-Request": "1" },
+  });
+  expect(r.ok() || r.status() === 409, `add connection: ${r.status()} ${await r.text()}`).toBeTruthy();
+  await page.goto("/connections");
+  await expect(page.getByText(/\/connectors\/moniepoint_pos@1\/transaction\?connection=pos_secret_e2e&env=prod$/)).toBeVisible();
+  const row = page.getByTestId("connection").filter({ hasText: "pos_secret_e2e" });
+  await row.getByRole("button", { name: "Set webhook secret" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/Get API Secret/)).toBeVisible();
+  await dialog.getByRole("textbox", { name: /^Webhook secret/ }).fill("whsec_e2e");
+  const vs = await axe(page);
+  expect(vs, describe("the webhook secret's form", vs)).toEqual([]);
+  const saved = page.waitForResponse((x) => x.request().method() === "PUT" && x.url().endsWith("/credentials"));
+  await dialog.getByRole("button", { name: "Save" }).click();
+  expect((await saved).status()).toBe(204);
+  await expect(dialog).toHaveCount(0);
+});

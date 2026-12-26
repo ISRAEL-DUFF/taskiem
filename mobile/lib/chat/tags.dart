@@ -14,7 +14,29 @@ import 'words.dart';
 
 /// mentions.ts Suggestion: a thing or a business to tag.
 class TagSuggestion {
-  const TagSuggestion({required this.kind, required this.id, required this.name, this.sub, this.category, this.words, this.mention, this.badge, this.explore, this.savedKind, this.body, this.savedOwner, this.savedSensitive = false, this.fileName, this.fileType});
+  const TagSuggestion({required this.kind, required this.id, required this.name, this.sub, this.category, this.words, this.mention, this.badge, this.explore, this.savedKind, this.body, this.savedOwner, this.savedSensitive = false, this.fileName, this.fileType, this.parts, this.partOf, this.partLabel, this.amount, this.state});
+
+  /// A record's figure and its state, at the row's end ("₦1,000", "Sent").
+  final String? amount;
+  final String? state;
+
+  /// A Smarto's parts (saved-smart-objects §6.2, §12): "›" opens them
+  /// under it, each picked by its own @name.
+  final List<SavedPart>? parts;
+
+  /// The Smarto a part was opened under: its @name.
+  final String? partOf;
+
+  /// A part opened under its Smarto: what it is called in it ("Opay").
+  final String? partLabel;
+
+  /// What a pick writes after its mark: its name; a part picked under its
+  /// Smarto, the Smarto's name and the part's label ("adeyemi opay"), as
+  /// the server reads a Smarto's part (said right after its name).
+  String get tagName {
+    final of = partOf, label = partLabel?.trim().toLowerCase() ?? '';
+    return of == null || label.isEmpty ? name : '$of $label';
+  }
 
   /// A saved thing (kind "saved", saved objects S1): its kind, and a
   /// text's words, which a pick puts in the box in place of what was typed.
@@ -104,12 +126,28 @@ TagQuery? tagQuery(String text, int caret) {
   return null;
 }
 
+/// mentions.ts alreadyPicked: the words after a name picked before ("@ade
+/// for groceries" once ade was picked): the message going on, not a search.
+/// The name itself changed ("@ad") is one again.
+bool alreadyPicked(TagQuery q, Iterable<String> names) {
+  if (q.mark == '/') return false;
+  final said = q.query.toLowerCase();
+  return names.any((n) => said.startsWith('${n.toLowerCase()} '));
+}
+
+/// mentions.ts ranPast: two words or more after "@" that nothing offered
+/// has (the Taskiem row, always offered, aside): the message ran on past a
+/// name typed by hand.
+bool ranPast(TagQuery q, List<TagGroup> groups) =>
+    q.mark == '@' && RegExp(r'\S\s+\S').hasMatch(q.query) && groups.every((g) => g.items.every((s) => s.kind == 'taskiem'));
+
 bool _wordStarts(String text, String q) => text.startsWith(q) || text.split(RegExp(r'\s+')).any((w) => w.startsWith(q));
 
 /// mentions.ts suggest: a word of the name starting with the query first,
 /// then the name holding it, then its category or words holding it; six
-/// at most.
-List<TagSuggestion> suggest(List<TagSuggestion> list, String query) {
+/// at most (every one with [limit] null: a chip of the picker, shown six
+/// at a time).
+List<TagSuggestion> suggest(List<TagSuggestion> list, String query, {int? limit = 6}) {
   final q = query.trim().toLowerCase();
   final starts = <TagSuggestion>[], holds = <TagSuggestion>[], about = <TagSuggestion>[];
   for (final s in list) {
@@ -122,7 +160,8 @@ List<TagSuggestion> suggest(List<TagSuggestion> list, String query) {
       about.add(s);
     }
   }
-  return [...starts, ...holds, ...about].take(6).toList();
+  final all = [...starts, ...holds, ...about];
+  return limit == null ? all : all.take(limit).toList();
 }
 
 /// A group of the "@" picker: "Products", "Services", "Businesses", or the
@@ -160,10 +199,18 @@ List<TagGroup> groupTags(
 
 /// mentions.ts insertMention: the query replaced by the picked name and a
 /// space; the text and where the caret goes.
-({String text, int caret}) insertTag(String text, TagQuery q, int caret, String name) {
+({String text, int caret}) insertTag(String text, TagQuery q, int caret, String name, {String? kind}) {
   // A thing picked with "/" is written as "#" writes an item: "#INV-0104";
-  // a saved thing found with "/mum" as its "@mum".
-  final head = '${text.substring(0, q.start)}${q.mark == '/' ? (q.kind == null ? '@' : '#') : q.mark}$name ';
+  // a saved thing found with "/mum" as its "@mum". Picked under another
+  // chip of the picker (menus-everywhere.md §7): a business or a saved
+  // thing as "@", an invoice or an order as "#" (a customer as typed: in a
+  // group "@" names a member).
+  final mark = switch (kind) {
+    'business' || 'saved' => '@',
+    'invoice' || 'bill' || 'order' || 'purchase' => '#',
+    _ => q.mark == '/' ? (q.kind == null ? '@' : '#') : q.mark,
+  };
+  final head = '${text.substring(0, q.start)}$mark$name ';
   return (text: head + text.substring(caret.clamp(0, text.length)), caret: head.length);
 }
 
@@ -180,7 +227,7 @@ List<TagSuggestion> stillNamed(String text, List<TagSuggestion> picked) {
   final lower = text.toLowerCase();
   final out = <TagSuggestion>[];
   for (final p in picked) {
-    final name = p.name.toLowerCase();
+    final name = p.tagName.toLowerCase();
     final named = lower.contains('@$name') || (p.kind != 'business' && lower.contains('#$name'));
     if (named && !out.any((o) => o.kind == p.kind && o.name == p.name)) out.add(p);
   }
@@ -218,11 +265,47 @@ TagSuggestion? unlinkedTag(ExploreCard c) {
 /// refs.ts refSuggestion: a row of the "/" picker ("Ada's Kitchen · 3 Nov ·
 /// ₦45,000 · overdue").
 TagSuggestion refTag(ChatRef r, DateTime now, {required String Function(DateTime, DateTime) date, required String Function(String) status}) {
+  // The kind starts the line, the figure and its state at the row's end
+  // (the review, 22 December 2026), not a pill on every row.
+  const kindWords = {'invoice': 'Invoice', 'bill': 'Bill', 'order': 'Order', 'purchase': 'Your order'};
   final sub = r.kind == 'customer'
       ? [?r.party, 'last wrote ${date(r.when, now)}']
-      : [?r.party, date(r.when, now), if (r.totalKobo != null) naira(r.totalKobo!), if ((r.status ?? '').isNotEmpty) status(r.status!)];
-  const kindWords = {'invoice': 'Invoice', 'bill': 'Bill', 'order': 'Order', 'purchase': 'Your order'};
-  return TagSuggestion(kind: r.kind, id: r.id, name: r.name, sub: sub.where((x) => x.isNotEmpty).join(' · '), badge: kindWords[r.kind], words: r.party);
+      : [?kindWords[r.kind], ?r.party, date(r.when, now)];
+  final said = (r.status ?? '').isEmpty ? null : status(r.status!);
+  return TagSuggestion(
+    kind: r.kind,
+    id: r.id,
+    name: r.name,
+    sub: sub.where((x) => x.isNotEmpty).join(' · '),
+    words: r.party,
+    amount: r.kind == 'customer' || r.totalKobo == null ? null : naira(r.totalKobo!),
+    state: r.kind == 'customer' || said == null || said.isEmpty ? null : '${said[0].toUpperCase()}${said.substring(1)}',
+  );
+}
+
+/// found.ts foundSuggestion (menus-everywhere §6, g-search-saved): a
+/// service, with its price and minutes, or a saved thing, by its name, kind
+/// and whose it is only, as search everywhere shows them; null for a ref.
+/// [kindOne] is what one of a saved kind is called ("A bank account").
+TagSuggestion? foundTag(ChatRef r, {required String? Function(String kind) kindOne}) {
+  if (r.kind == 'service') {
+    final sub = [r.totalKobo != null ? naira(r.totalKobo!) : 'Price on the day', if ((r.minutes ?? 0) > 0) '${r.minutes} min'];
+    return TagSuggestion(kind: 'service', id: r.id, name: r.name, sub: sub.join(' · '));
+  }
+  if (r.kind == 'saved') {
+    final kind = r.savedKind == 'custom'
+        ? ((r.kindName ?? '').isNotEmpty ? 'A ${r.kindName!.toLowerCase()}' : 'One of your own kinds')
+        : (kindOne(r.savedKind ?? '') ?? 'A saved thing');
+    return TagSuggestion(
+      kind: 'saved',
+      id: r.id,
+      name: '@${r.name}',
+      sub: '$kind · ${r.owner == 'mine' ? 'Yours' : 'The business’s'}',
+      savedKind: r.savedKind,
+      savedOwner: r.owner,
+    );
+  }
+  return null;
 }
 
 /// refs.ts refSources: what each "/" word offers: "/invoice" invoices and
@@ -321,3 +404,28 @@ List<TagSuggestion> productRefs(List<StockItem> items) => [
         words: it.description,
       ),
 ];
+
+
+/// The picker's chips (menus-everywhere.md §7): every kind it may offer,
+/// in its order, and what each is called.
+const tagChipLabels = {
+  'all': 'All',
+  'product': 'Products',
+  'service': 'Services',
+  'invoice': 'Invoices',
+  'order': 'Orders',
+  'customer': 'Customers',
+  'business': 'Businesses',
+  'saved': 'Saved',
+};
+
+/// The chip "/invoice" and the like open on.
+String tagChipOf(String? kind) => switch (kind) {
+  'bill' => 'invoice',
+  'purchase' => 'order',
+  null => 'all',
+  _ => kind,
+};
+
+/// The kinds a ref chip searches on the server.
+const tagChipKinds = {'invoice': 'invoice,bill', 'order': 'order,purchase', 'customer': 'customer'};

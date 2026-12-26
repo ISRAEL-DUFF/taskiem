@@ -1,24 +1,33 @@
-{{template "fhead" .}}{{if .Items}}<script src="{{asset "order.js"}}" defer></script>
+{{template "fhead" .}}{{if or .Packages .One .Notice}}<link rel="stylesheet" href="{{asset "sell.css"}}">
+{{end}}{{with .Packages}}<script src="{{asset "sell.js"}}" defer></script>
+{{end}}{{if or .Items (and .Hire (not .Hire.Space))}}<script src="{{asset "order.js"}}" defer></script>
 {{end}}{{template "fbody" .}}
 {{if not .Step}}{{template "kicker" (or (and .Items "Your order") "Get in touch")}}{{end}}
 <h1>{{if eq .Step "bag"}}{{.Brand.Words.Your}}{{else if eq .Step "details"}}Checkout{{else}}{{.Label}}{{end}}</h1>
 {{with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
-{{if eq .Step "bag"}}{{template "bagstep" .}}{{else}}<form method="post" action="{{.Action}}" class="form{{if eq .Step "details"}} co{{end}}"{{if .Items}} data-order{{with .DepositPercent}} data-deposit-pct="{{.}}"{{end}}{{end}}>
-{{template "guard" .}}
-{{if eq .Step "details"}}{{template "bagsummary" .}}{{else if .Items}}
+{{with .Wait}}<p class="notice" role="status">{{.}}</p>{{end}}
+{{if eq .Step "bag"}}{{template "bagstep" .}}{{else}}{{template "orderform" .}}{{end}}
+{{template "sfembed" .}}{{template "sfkeep" .}}{{template "ffoot" .}}
+
+{{/* The order form itself, drawn on its own page and under a One product
+front (forms that sell §5.4, oneproduct.html). */}}
+{{define "orderform"}}<form method="post" action="{{.Action}}" class="form{{if eq .Step "details"}} co{{end}}"{{if .Packages}} data-sell{{end}}{{if .Items}} data-order{{with .DepositPercent}} data-deposit-pct="{{.}}"{{end}}{{else if and .Hire (not .Hire.Space)}} data-order{{if not .Hire.Count}} data-hire{{end}}{{end}}>
+{{template "guard" .}}{{template "src" .}}
+{{template "sfone" .}}{{template "sfpackages" .}}{{if eq .Step "details"}}{{template "bagsummary" .}}{{else if .Items}}
 <fieldset class="basket">
 <legend class="kicker">What you are ordering</legend>
 {{range .Items}}{{if and .Size (not .Qty)}}{{else if .Choose}}{{template "choosesize" .}}{{else}}
 <div class="row line{{if not .Orderable}} is-unavailable{{end}}">
+{{if .Small}}<img class="line-img" src="{{.Small}}" alt="" width="56" height="56" loading="lazy" decoding="async">{{else}}<span class="line-img" aria-hidden="true"></span>{{end}}
 {{if .Orderable}}<label for="q-{{.N}}"><span class="line-name">{{.Name}}</span> <span class="line-price">{{.Price}} each</span></label>
 <input id="q-{{.N}}" class="qty" type="number" name="q.{{.ID}}" value="{{.Qty}}" min="0" max="{{.Max}}" step="1" inputmode="numeric" data-price="{{.PriceKobo}}">{{range .Options}}
-<select class="opt" name="{{.Input}}" aria-label="{{.Name}}">{{range .Choices}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
-{{else}}<span>{{.Name}}</span> <span class="badge">{{if .SoldOut}}Sold out{{else}}Unavailable{{end}}</span>{{end}}
+{{template "optfield" .}}{{end}}{{template "linenote" .}}
+{{else}}<span>{{.Name}}</span> <span class="badge">{{if .SoldOut}}{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}{{else}}Unavailable{{end}}</span>{{end}}
 </div>
 {{end}}{{end}}
 </fieldset>
 {{end}}
-{{template "hire" .}}{{if eq .Kind "order"}}
+{{template "hire" .}}{{if or (eq .Kind "order") (eq .Kind "hire")}}
 {{if and .Pickup .Delivery}}
 <fieldset class="ruled">
 <legend>Delivery or pickup</legend>
@@ -37,18 +46,20 @@
 <input id="f-phone" type="tel" name="phone" value="{{.Phone}}" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="0803 123 4567" required></div>
 <div class="ln"><label for="f-email">Email (optional)</label>
 <input id="f-email" type="email" name="email" value="{{.Email}}" maxlength="254" autocomplete="email"></div>
-{{if eq .Kind "order"}}
-{{if .Delivery}}{{with .Zones}}<div class="ln"><label for="f-zone">Delivery area{{if $.Pickup}} (for delivery){{end}}</label>
+{{template "sfconsent" .}}{{if or (eq .Kind "order") (eq .Kind "hire")}}
+{{if .Pickup}}{{with .PickupPlaces}}<div class="ln" data-for="pickup"><label for="f-pickup">Pick up from{{if $.Delivery}} (for pickup){{end}}</label>
+<select id="f-pickup" name="pickup_place"{{if not $.Delivery}} required{{end}}><option value="">Choose where</option>{{range .}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}{{with .Address}}, {{.}}{{end}}</option>{{end}}</select></div>
+{{end}}{{end}}{{if .Delivery}}{{with .Zones}}<div class="ln" data-for="delivery"><label for="f-zone">Delivery area{{if $.Pickup}} (for delivery){{end}}</label>
 <select id="f-zone" name="zone"{{if not $.Pickup}} required{{end}}><option value="">Choose your area</option>{{range .}}<option value="{{.Name}}" data-fee="{{.FeeKobo}}"{{if .Selected}} selected{{end}}>{{.Name}}, {{.Fee}}</option>{{end}}</select></div>
-{{end}}<div class="ln"><label for="f-address">Delivery address{{if .Pickup}} (for delivery){{end}}</label>
+{{end}}<div class="ln" data-for="delivery"><label for="f-address">Delivery address{{if .Pickup}} (for delivery){{end}}</label>
 <textarea id="f-address" name="address" rows="2" maxlength="200" autocomplete="street-address"{{if not .Pickup}} required{{end}}>{{.Address}}</textarea></div>
-{{if not .Zones}}<div class="ln"><label for="f-area">Area (optional)</label>
+{{if not .Zones}}<div class="ln" data-for="delivery"><label for="f-area">Area (optional)</label>
 <input id="f-area" type="text" name="area" value="{{.Area}}" maxlength="40" placeholder="Yaba"></div>
-{{end}}<div class="ln"><label for="f-landmark">Landmark (optional)</label>
+{{end}}<div class="ln" data-for="delivery"><label for="f-landmark">Landmark (optional)</label>
 <input id="f-landmark" type="text" name="landmark" value="{{.Landmark}}" maxlength="120" placeholder="Opposite the Shoprite gate"></div>
-<div class="ln"><label for="f-pin">Map pin (optional, a link from your maps app)</label>
+<div class="ln" data-for="delivery"><label for="f-pin">Map pin (optional, a link from your maps app)</label>
 <input id="f-pin" type="text" name="pin" value="{{.Pin}}" maxlength="300" inputmode="url" data-pin></div>
-{{if .PayOnDelivery}}<fieldset class="ruled">
+{{if .PayOnDelivery}}<fieldset data-for="delivery" class="ruled">
 <legend>When do you pay?</legend>
 <label class="ruled-row"><input type="radio" name="pay" value="now"{{if not .PayLater}} checked{{end}}><span>Now</span><span class="row-sub">Online, before it is sent</span></label>
 <label class="ruled-row"><input type="radio" name="pay" value="on_delivery"{{if .PayLater}} checked{{end}}><span>When it arrives</span><span class="row-sub">By bank transfer or cash, with delivery only</span></label>
@@ -64,9 +75,8 @@
 <input id="f-best" type="text" name="best_time" value="{{.BestTime}}" maxlength="60" placeholder="Weekdays after 5pm"></div>
 {{end}}{{range .Questions}}{{template "hfield" .}}{{end}}
 </div>
-{{if .Items}}<div class="sum"><p class="total" data-total aria-live="polite"></p></div>{{end}}
-{{if ne .Step "details"}}<button class="btn btn-primary btn-block" type="submit">{{if eq .Kind "order"}}Send order{{else}}Send{{end}}</button>{{end}}
+{{if and .Items (ne .Step "details")}}<div class="sum"><p class="total" data-total aria-live="polite"></p></div>{{end}}
+{{template "sfnotice" .}}{{if eq .Step "details"}}{{template "cosend" .}}{{else}}<button class="btn btn-primary btn-block" type="submit">{{if eq .Kind "order"}}Send order{{else if .PayFirst}}Continue to pay{{else}}Send{{end}}</button>{{end}}
 <p class="row-sub center">Your details go to {{.Business}} only, to {{.Purpose}} and to contact you about it. Taskiem runs this page for them.</p>
 </form>
 {{end}}
-{{template "ffoot" .}}

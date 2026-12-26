@@ -247,17 +247,20 @@ test("a tagged product is a live card; our own services are not offered in a bus
   await expect(card).toContainText("₦43,000 a bag · min 5 (was ₦41,000)");
   await expect(card).toContainText("Your stock: 4 bags left");
   await axeBoth(owner, "a live card");
-  // Order: their price list in a sheet, this item in the bag at their least.
+  // Order: their shop, at this item, its Add to bag at their least.
   await owner.route("**/v1/supplier-prices?*", (r) =>
     r.fulfill(json({ suppliers: [{ link, business: "b", name: "Rivers Foods", updated_at: at, items: [{ item_id: "i2", name: "Rice, 25kg bag", unit: "bag", price_kobo: 4_300_000, min_quantity: 5, available: true }] }] })),
   );
   await owner.route(`**/v1/item-links/${link}`, (r) => r.fulfill(json({ item_links: [] })));
   await card.getByRole("button", { name: "Order Rice, 25kg bag" }).click();
-  const order = owner.getByTestId("order-sheet");
-  await expect(order.getByRole("group", { name: "How many Rice, 25kg bag" })).toContainText("5");
-  await expect(order.getByTestId("order-bag")).toContainText("₦215,000");
-  await order.getByRole("button", { name: "Close" }).click();
-  await expect(order).toHaveCount(0);
+  const theirs = owner.getByTestId("shop");
+  await expect(theirs.getByRole("heading", { name: "Rice, 25kg bag" })).toBeVisible();
+  await expect(theirs.getByTestId("shop-add")).toHaveText("Add to bag · ₦215,000");
+  await theirs.getByTestId("shop-add").click();
+  await expect(theirs.getByTestId("shop-bag-button").first()).toHaveAccessibleName("Your bag, 5 items");
+  await theirs.getByRole("button", { name: "Back to the shop" }).click();
+  await theirs.getByRole("button", { name: "Back to the chat" }).click();
+  await expect(theirs).toHaveCount(0);
 
   // Our own services are not offered here (business-chat-tools.md §4):
   // what we offer them goes by Share my prices and Make an offer.
@@ -336,7 +339,7 @@ test("a product's trade price list price and who it is shared with, saved from c
   await expect(sheet.getByTestId("shared-with")).toHaveText("No one yet");
   await expect(sheet).toContainText("updates the price for every business on the Trade price list");
   await sheet.getByLabel("Trade price list in naira").fill("74,000");
-  await sheet.getByRole("button", { name: /^Change/ }).click();
+  await sheet.getByRole("button", { name: /^Change who sees/ }).click();
   await sheet.getByRole("checkbox", { name: /Rivers Foods/ }).check();
   await expect(sheet.getByTestId("shared-with")).toContainText("Rivers Foods");
   await axeBoth(owner, "a product's price list and sharing");
@@ -348,6 +351,40 @@ test("a product's trade price list price and who it is shared with, saved from c
   ]);
   // The product itself was not changed.
   expect(sent.filter((x) => x.path.includes("/v1/stock/items/"))).toEqual([]);
+});
+
+test("a product's choices, saved from chat: extras that take up to two", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { owner } = await linked(browser, { width: 1440, height: 900 });
+  const sent = await shop(owner);
+  await owner.goto("/chat?with=taskiem");
+  const pane = owner.getByTestId("taskiem-pane");
+  const sheet = owner.getByTestId("tool-sheet");
+  await pane.getByRole("button", { name: "Open tools" }).click();
+  await owner.getByRole("region", { name: "Tools" }).getByRole("button", { name: /^Products/ }).click();
+  await sheet.getByRole("button", { name: /Rice, 50kg bag/ }).click();
+  await sheet.getByRole("button", { name: "Add choices" }).click();
+  const group = sheet.getByRole("group", { name: "Group 1" });
+  await group.getByRole("textbox", { name: "Group 1", exact: true }).fill("Extras");
+  const extras = sheet.getByRole("group", { name: "Extras" });
+  await extras.getByRole("combobox", { name: "Customers choose" }).selectOption("most");
+  await extras.getByRole("textbox", { name: "Up to", exact: true }).fill("1");
+  await extras.getByRole("textbox", { name: "Choice 1", exact: true }).fill("Delivery bag");
+  await extras.getByRole("textbox", { name: "Adds (₦)", exact: true }).fill("500");
+  await extras.getByRole("button", { name: "Add a choice to Extras" }).click();
+  await extras.getByRole("textbox", { name: "Choice 2", exact: true }).fill("Gift wrap");
+  await axeBoth(owner, "a product's choices");
+  await owner.setViewportSize({ width: 360, height: 800 });
+  for (const theme of ["light", "dark"]) {
+    await owner.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+    await sheet.getByRole("group", { name: "Extras" }).scrollIntoViewIfNeeded();
+    await owner.screenshot({ path: `test-results/chat-product-choices-360-${theme}.png` });
+  }
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet).toHaveCount(0, { timeout: 5000 });
+  expect(sent.filter((x) => x.path.includes("/v1/stock/items/")).map((x) => x.body)).toEqual([
+    { options: [{ name: "Extras", any: true, most: 1, choices: [{ name: "Delivery bag", price_kobo: 50000 }, { name: "Gift wrap" }] }] },
+  ]);
 });
 
 test("in dark, every product tile keeps its own initials' colour (the lime tile was blank)", async ({ browser }) => {

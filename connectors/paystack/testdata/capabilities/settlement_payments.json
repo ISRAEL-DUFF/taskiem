@@ -1,0 +1,76 @@
+{
+  "capability": "settlement_payments",
+  "credentials": {
+    "secret_key": "sk_test_xyz"
+  },
+  "input": {
+    "settlement_id": "3090024"
+  },
+  "exchanges": [
+    {
+      "name": "transactions",
+      "request": {
+        "method": "GET",
+        "path": "/settlement/3090024/transactions",
+        "query": {
+          "perPage": "100",
+          "page": "1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": true,
+          "message": "transactions",
+          "data": [
+            {
+              "id": 1,
+              "status": "success",
+              "reference": "PS-1",
+              "amount": 5000000,
+              "fees": 85000,
+              "currency": "NGN",
+              "paid_at": "2026-10-19T09:00:00.000Z",
+              "customer": {
+                "email": "ada@example.com"
+              }
+            },
+            {
+              "id": 2,
+              "status": "success",
+              "reference": "PS-2",
+              "amount": 3000000,
+              "fees": null,
+              "currency": "NGN",
+              "paid_at": "2026-10-19T10:00:00.000Z"
+            }
+          ],
+          "meta": {
+            "total": 2,
+            "perPage": 100,
+            "page": 1,
+            "pageCount": 1
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "payments": [
+      {
+        "reference": "PS-1",
+        "amount_kobo": 5000000,
+        "fee_kobo": 85000,
+        "currency": "NGN",
+        "occurred_at": "2026-10-19T09:00:00.000Z"
+      },
+      {
+        "reference": "PS-2",
+        "amount_kobo": 3000000,
+        "currency": "NGN",
+        "occurred_at": "2026-10-19T10:00:00.000Z"
+      }
+    ],
+    "truncated": false
+  }
+}

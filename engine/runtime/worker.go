@@ -1255,10 +1255,15 @@ func (w *Worker) record(ctx context.Context, p *plan, outcome *history.Event) er
 		}
 		proj := result.Type == history.StepCompleted && projected(p)
 		*result = project(p, *result)
+		// The payout told first: a payment it pays then knows its payout,
+		// so the money log's entry for it says what it was for.
+		if err := w.tellPayoutSent(ctx, tx, p, *result); err != nil {
+			return err
+		}
 		if err := w.recordPayout(ctx, tx, p, *result); err != nil {
 			return err
 		}
-		if err := w.tellPayoutSent(ctx, tx, p, *result); err != nil {
+		if err := w.keepWalletTransfer(ctx, tx, p, *result); err != nil {
 			return err
 		}
 		if err := w.rememberPaidAccounts(ctx, tx, p, *result); err != nil {
@@ -1280,6 +1285,11 @@ func (w *Worker) record(ctx context.Context, p *plan, outcome *history.Event) er
 				paths = capabilityOutputPaths(p)
 			case result.Type == history.StepCompleted:
 				paths = outputPIIPaths(p.conn, p.action) // what the manifest declares personal
+				// A data table's rows: only its personal columns
+				// (datatables.StepRows), by its definition now.
+				if v, paths, err = sealTableRows(ctx, w.Store.PII, tx, p.c.tenant, v, tableRows(p.sched, p.env, true), paths, p.taint); err != nil {
+					return err
+				}
 			}
 			if v, err = pii.Seal(ctx, w.Store.PII, tx, p.c.tenant, v, paths, p.taint); err != nil {
 				return err
@@ -1560,6 +1570,13 @@ func (w *Worker) send(ctx context.Context, p *plan) history.Event {
 		}
 		out = resp.Output
 		p.drift = drift.Check(p.conn.Manifest, p.action, out)
+		if p.conn.Manifest.ID == datatables.Connector {
+			// An open page over the table is told (pages §9); a failure
+			// here only leaves it to be pulled to refresh.
+			if err := datatables.MarkStepRowsChanged(ctx, w.Store.Pool, p.c.tenant, p.action, input); err != nil {
+				w.stepLogger(p).Warn("marking the table's rows changed", "err", err)
+			}
+		}
 	default:
 		out, err = w.doHTTP(ctx, p, in)
 		if err != nil {

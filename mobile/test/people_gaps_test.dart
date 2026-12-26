@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:taskiem/kit/icon.dart' show TkIcon;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/config.dart' show taskiemUrl;
@@ -37,8 +38,9 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'people_test.dart';
-import 'support.dart' show loadFonts;
+import 'support.dart' show loadFonts, chooseHeld;
 
 /// A stand-in live connection: each open is a controller the test writes to.
 class _Streams {
@@ -284,14 +286,16 @@ void main() {
       return api;
     }
 
-    testWidgets('the Chats list: a business row’s trust line in its head’s words; typing and online from the connection; a change reads it again', (t) async {
+    testWidgets('the Chats list: a business row’s shield, its trust in its head’s words said; typing and online from the connection; a change reads it again', (t) async {
       phone(t);
       final api = you();
       final live = PeopleLive(api.auth().transport);
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouHome(auth: api.auth(), now: () => at, presence: false, live: live)));
       await settle(t);
-      expect(find.text('Phone checked · Payments through Taskiem · Trading 8 months'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('^Chat with a business, Phone checked')), findsOneWidget);
+      // Two lines a row: the trust words said, a shield after the name.
+      expect(find.text('Phone checked · Payments through Taskiem · Trading 8 months'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('^Chat with a business, Phone checked · Payments through Taskiem · Trading 8 months')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('row my c1')), matching: find.byWidgetPredicate((w) => w is TkIcon && w.name == 'b-shield')), findsOneWidget);
       final lists = api.sent('GET', '/v1/me/conversations').length;
 
       hear(live, 'ready', {'connection': 'c1'});
@@ -625,7 +629,8 @@ void main() {
     await openPeople(t, api);
     await t.longPress(find.text('Bring the cake'));
     await settle(t);
-    await press(t, find.text('Delete'));
+    await chooseHeld(t, 'Delete');
+    await settle(t);
     expect(find.text(deleteForEveryoneNote), findsOneWidget);
     expect(deleteForEveryoneNote, contains('screenshots they made before stay'));
     expect(find.text('Delete for everyone'), findsOneWidget);
@@ -633,7 +638,8 @@ void main() {
     await settle(t);
     await t.longPress(find.text('Yes, see you at 6').last);
     await settle(t);
-    await press(t, find.text('Delete'));
+    await chooseHeld(t, 'Delete');
+    await settle(t);
     expect(find.text('Delete for everyone'), findsNothing, reason: 'theirs: for me only');
     expect(find.text(deleteForEveryoneNote), findsNothing);
     await drain(t);
@@ -689,11 +695,12 @@ void main() {
       // Each decision a row (why under it); its whole story a tap away.
       expect(find.textContaining('Many people reported scam messages from you.'), findsOneWidget);
       expect(api.sent('POST', '/v1/me/standing/seen'), hasLength(1), reason: 'opened: seen');
+      await looks(t, 'your-standing');
       await press(t, find.bySemanticsLabel(RegExp(r'^Warning, ')));
       expect(find.text('A moderator looked at your appeal and kept the decision. They said: The messages were spam.'), findsOneWidget);
       await press(t, find.bySemanticsLabel('Close').last);
       await press(t, find.bySemanticsLabel(RegExp(r'^Suspension, .*Open it to appeal')));
-      await press(t, find.text('Appeal'));
+      await press(t, find.text('Appeal').last);
       await press(t, find.text('Send the appeal'));
       expect(find.text('Write why you think this decision is wrong.'), findsOneWidget);
       expect(api.sent('POST', '/v1/me/standing/appeals'), isEmpty);

@@ -370,6 +370,7 @@ func (s *Server) passkeyRegister(w http.ResponseWriter, r *http.Request) {
 	if len(name) > 64 {
 		name = name[:64]
 	}
+	first := s.firstWayDevice(r)
 	err = s.tx(r, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(r.Context(), `INSERT INTO webauthn_credentials (id, user_id, public_key, alg, sign_count, aaguid, backup_eligible, name)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, cred.ID, p.UserID, cred.PublicKey, cred.Alg, int64(cred.SignCount), cred.AAGUID, cred.BackupEligible, name); err != nil {
@@ -385,6 +386,7 @@ func (s *Server) passkeyRegister(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.proveFirstWay(r.Context(), r, p.UserID, first, "passkey")
 	writeJSON(w, http.StatusCreated, map[string]any{"id": b64.EncodeToString(cred.ID), "name": name, "synced": cred.BackupEligible})
 }
 
@@ -530,8 +532,10 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 var stepUpOps = map[string]bool{
 	"approval.decide": true, "account.reauth": true,
 	keyOpRotate: true, keyOpEnable: true, keyOpCredentials: true, keyOpDisable: true,
-	riderOpBank: true,
-	"pii.erase": true,
+	riderOpBank:  true,
+	"pii.erase":  true,
+	payOpConfirm: true, payOpApprove: true, payOpBatch: true, staffOpAccount: true,
+	payrollOpReveal: true,
 }
 
 // stepUpScope is what a step-up challenge is bound to.
@@ -634,6 +638,11 @@ func (s *Server) factorsOf(ctx context.Context, tenant, user uuid.UUID) (factorS
 	}
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		f.TOTP = s.totpEnrolled(ctx, tx, user)
+		// The person's own row in a money space too, which has no members
+		// (money_space.go).
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.person_scope', $1, true)`, user.String()); err != nil {
+			return err
+		}
 		return tx.QueryRow(ctx, `SELECT password_hash, email_verified_at IS NOT NULL FROM users WHERE id = $1`, user).Scan(&hash, &f.EmailVerified)
 	})
 	if hash == nil {

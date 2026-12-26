@@ -1,0 +1,118 @@
+{
+  "number": 1,
+  "slug": "pay-the-people-you-owe",
+  "title": "Pay the people you owe",
+  "headline": "Pay the people you *owe*",
+  "sub": "Pay a supplier with a PIN, pay a rider from one typed sentence, and pay an account in a message.",
+  "mood": "sparse",
+  "films": [
+    "money-send-to-bayo",
+    "money-pay-in-the-chat",
+    "money-pay-from-a-message"
+  ],
+  "recap": {
+    "en": "Rice is low, Bayo is waiting, and Ada has bills to pay. She starts with the people she owes.",
+    "pcm": "Rice dey low, Bayo dey wait, and Ada get people to pay. She start with who she owe."
+  },
+  "bridge": {
+    "en": "One at a time is fine. What about a list of riders, and the bills?",
+    "pcm": "One by one fine. But wetin about list of riders, and the bills?"
+  },
+  "next": {
+    "number": 2,
+    "title": "Pay many, pay bills",
+    "headline": "Pay many, pay *bills*"
+  },
+  "flow": [
+    {
+      "id": "E1-C1",
+      "who": "Ada Obi",
+      "purpose": "cold open: Ada checks the rice sack",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Lifts the lid of a rice sack, looks at how little is left, and taps her phone with a small frown",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium close-up, slow push-in"
+    },
+    {
+      "id": "E1-C2",
+      "who": "Ada Obi",
+      "purpose": "bridge: a list on paper",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Holds a handwritten list of names and amounts and looks from it to her phone, thinking",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium shot, eye-level"
+    }
+  ],
+  "narration": {
+    "money-send-to-bayo": {
+      "en": [
+        "Ada pays Bayo for the rice.",
+        "On Wallet, she taps Send.",
+        "She taps Saved person.",
+        "She picks @bayo and types ₦65,000.",
+        "The reason: stock bought. Then Continue.",
+        "The bank names the owner. It is a first payment.",
+        "She taps Pay ₦65,000, then types her PIN. It pays up to ₦100,000.",
+        "Transfer successful. She can share the receipt or tap Done.",
+        "The payment now shows in Recent transactions."
+      ],
+      "pcm": [
+        "Ada dey pay Bayo for the rice.",
+        "For Wallet, she tap Send.",
+        "She tap Saved person.",
+        "She pick @bayo and type ₦65,000.",
+        "Reason na stock bought. Then Continue.",
+        "Bank show the owner name. Na first payment.",
+        "She tap Pay ₦65,000, then type her PIN. E dey pay reach ₦100,000.",
+        "Transfer successful. She fit share the receipt or tap Done.",
+        "The payment now show for Recent transactions."
+      ]
+    },
+    "money-pay-in-the-chat": {
+      "en": [
+        "Ada owes Emeka for a delivery.",
+        "She opens Taskiem.",
+        "She types what she wants in her own words: send 8k to Emeka.",
+        "Taskiem prepares the payment as a card. She taps Check and pay.",
+        "Name checked, she taps Pay.",
+        "She types her PIN. It pays up to ₦100,000.",
+        "Transfer successful. She taps Done to go back.",
+        "In the chat, the card now says Paid."
+      ],
+      "pcm": [
+        "Ada owe Emeka for delivery.",
+        "She open Taskiem.",
+        "She type wetin she want in her own words: send 8k to Emeka.",
+        "Taskiem prepare the payment as card. She tap Check and pay.",
+        "Name correct, she tap Pay.",
+        "She type her PIN. E dey pay reach ₦100,000.",
+        "Transfer successful. She tap Done to go back.",
+        "For chat, the card don show Paid."
+      ]
+    },
+    "money-pay-from-a-message": {
+      "en": [
+        "Musa Gas messages the price and account.",
+        "She opens the chat with Musa Gas.",
+        "Under the message, she taps Pay this account.",
+        "The number, bank and amount fill in.",
+        "The bank names the owner. She checks it.",
+        "She taps Pay ₦45,000. The phone asks for her fingerprint.",
+        "Transfer successful. She taps Done to go back.",
+        "Musa Gas is now a saved person."
+      ],
+      "pcm": [
+        "Musa Gas message the price and account.",
+        "She open the chat with Musa Gas.",
+        "Under the message, she tap Pay this account.",
+        "Number, bank and amount don fill in.",
+        "Bank show the owner name. She check am.",
+        "She tap Pay ₦45,000. The phone ask for her fingerprint.",
+        "Transfer successful. She tap Done to go back.",
+        "Musa Gas don become saved person."
+      ]
+    }
+  }
+}

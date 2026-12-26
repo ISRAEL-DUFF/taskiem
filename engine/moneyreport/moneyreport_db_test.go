@@ -209,7 +209,7 @@ func TestOrderMoneyInExports(t *testing.T) {
 		return recs
 	}
 	lg := export(func(tx pgx.Tx, w *bytes.Buffer) error { return moneyreport.ExportLog(ctx, tx, e.Tenant, from, to, w) })
-	if h := lg[0]; h[len(h)-1] != "order" || len(lg) != 2 || lg[1][len(h)-1] != "AK-REPORT1" || lg[1][len(h)-2] != "" {
+	if h := lg[0]; h[len(h)-2] != "order" || len(lg) != 2 || lg[1][len(h)-2] != "AK-REPORT1" || lg[1][len(h)-3] != "" || lg[1][len(h)-1] != "" {
 		t.Fatalf("log: %v", lg)
 	}
 	j := export(func(tx pgx.Tx, w *bytes.Buffer) error {

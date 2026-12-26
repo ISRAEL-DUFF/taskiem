@@ -35,8 +35,9 @@ var answerName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 // Widgets are the fields that draw on the front's lists (§5.4): their
 // values are Taskiem's (the basket's lines, the booking's time), part of
 // trigger.submission and trigger.body, never answers. F1 has the basket
-// (today's order form) and time (today's booking form).
-var Widgets = []string{"basket", "time"}
+// (today's order form) and time (today's booking form); forms that sell
+// add packages (docs/spec/forms-that-sell.md §5.2).
+var Widgets = []string{"basket", "time", "packages"}
 
 // BuiltinForm is a built-in action's form when it has none of its own:
 // the order form's basket from the catalogue, the booking form's time from
@@ -150,6 +151,9 @@ func CheckForm(form []byte) error {
 		if n > 1 {
 			return fmt.Errorf("%w: a form has one %s field at most", ErrInvalid, w)
 		}
+	}
+	if err := checkSelling(form); err != nil {
+		return err
 	}
 	for _, k := range FormFields(form) {
 		if props[k].Format == "file" {
@@ -371,6 +375,30 @@ func mustProps(form []byte) []byte {
 	return f.Properties
 }
 
+// heldItems are a hire's, a ticket order's or a class order's lines,
+// each item and how many of it (shopping plan P6b): a hire's line counts
+// its days too, so its quantity is divided by them.
+func heldItems(ord Order, days int) []map[string]any {
+	out := make([]map[string]any, 0, len(ord.Basket))
+	for _, l := range ord.Basket {
+		q := l.Quantity
+		if days > 1 {
+			q /= days
+		}
+		out = append(out, map[string]any{"item": l.Name, "id": l.ID, "qty": q})
+	}
+	return out
+}
+
+// heldSummary is those lines in one line: "10 × Chairs, 2 × Tables".
+func heldSummary(items []map[string]any) string {
+	parts := make([]string, len(items))
+	for i, x := range items {
+		parts[i] = fmt.Sprintf("%d × %s", x["qty"], x["item"])
+	}
+	return strings.Join(parts, ", ")
+}
+
 // reservedTime is what a hire or a space booking holds, for trigger.body
 // and trigger.submission (fronts F5): "hire" with its item, quantity and
 // days, due back at the end of its last day; or "space" with the space
@@ -387,7 +415,7 @@ func reservedTime(ord Order, instalmentDays int) (string, map[string]any) {
 		if days > 0 {
 			qty /= days
 		}
-		return "hire", map[string]any{"item": ord.ServiceName, "qty": qty, "days": days, "from": Day(*ord.StartsAt),
+		return "hire", map[string]any{"item": ord.ServiceName, "qty": qty, "items": heldItems(ord, days), "days": days, "from": Day(*ord.StartsAt),
 			"when":     Day(*ord.StartsAt) + " to " + Day(ord.EndsAt.Add(-time.Minute)),
 			"due_back": Day(ord.EndsAt.Add(-time.Minute)), "due_back_at": ord.EndsAt.UTC().Format(time.RFC3339),
 			// The morning of the last day, 08:00 in Lagos: the reminder.
@@ -419,7 +447,7 @@ func reservedTime(ord Order, instalmentDays int) (string, map[string]any) {
 		for _, l := range ord.Basket {
 			qty += l.Quantity
 		}
-		v := map[string]any{"name": ord.ServiceName, "qty": qty, "when": "", "waitlist": ord.Waitlist}
+		v := map[string]any{"name": ord.ServiceName, "qty": qty, "items": heldItems(ord, 1), "when": "", "waitlist": ord.Waitlist}
 		if ord.StartsAt != nil {
 			v["when"] = When(*ord.StartsAt)
 			v["starts_at"] = ord.StartsAt.UTC().Format(time.RFC3339)

@@ -166,7 +166,7 @@ test("Home's money card and Money's week, from the money log", async ({ page }) 
   await expect(card.getByRole("img", { name: /^Money in through the day/ })).toBeVisible();
   await expect(card.getByRole("link", { name: /^₦/ })).toHaveAttribute("href", "/money");
 
-  // The week: in, out and kept, and a bar per day; pressing one shows its figures.
+  // The week: in, out and net, and a bar per day; pressing one shows its figures.
   await page.getByRole("navigation", { name: "Quick" }).getByRole("link", { name: "Money" }).click();
   await page.getByRole("group", { name: "Period" }).getByRole("button", { name: "This week" }).click();
   await expect(page).toHaveURL(/period=week/);
@@ -174,7 +174,7 @@ test("Home's money card and Money's week, from the money log", async ({ page }) 
   const lagos = (ms: number) => new Date(ms + 3600_000).toISOString().slice(0, 10);
   await page.goto(`/money?period=custom&from=${lagos(Date.now() - 6 * 86400_000)}&to=${lagos(Date.now())}`);
   const totals = page.getByTestId("money-totals");
-  await expect(totals).toContainText("Kept");
+  await expect(totals).toContainText("Net");
   const bars = totals.locator("button.money-bar");
   await expect(bars).toHaveCount(7);
   await expect(bars.last()).toHaveAttribute("aria-pressed", "true");

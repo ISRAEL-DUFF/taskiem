@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -39,9 +40,9 @@ func (s *Server) linkOrderRoutes(r chi.Router) {
 	// placing one for a buyer is the storefront's.
 	orders := s.need(PermOrders)
 	r.With(orders).Get("/trade-orders", s.listTradeOrders)
-	r.With(orders).Get("/trade-orders/{id}", s.getTradeOrder)
+	r.With(orders, s.inMyPlaces("id")).Get("/trade-orders/{id}", s.getTradeOrder)
 	r.With(manage, s.tenantWide).Post("/trade-orders", s.placeTradeOrder)
-	r.With(orders, s.tenantWide).Post("/trade-orders/{id}/{step}", s.tradeOrderStep)
+	r.With(orders, s.tenantWide, s.inMyPlaces("id")).Post("/trade-orders/{id}/{step}", s.tradeOrderStep)
 	r.With(manage, s.tenantWide).Put("/trade-orders/{id}/lines/{line}/item", s.setTradeLineItem)
 	r.With(s.need(PermLinkManage)).Get("/links/{id}/trade", s.getLinkTrade)
 	r.With(s.need(PermLinkManage), s.tenantWide).Put("/links/{id}/trade", s.putLinkTrade)
@@ -49,6 +50,8 @@ func (s *Server) linkOrderRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Put("/stock/suppliers/{id}/link", s.linkSupplier)
 	r.With(manage).Get("/stock/deliver-to", s.getDeliverTo)
 	r.With(manage, s.tenantWide).Put("/stock/deliver-to", s.putDeliverTo)
+	r.With(manage).Get("/stock/purchases/{id}/deliver-to", s.getPurchaseDeliverTo)
+	r.With(manage, s.tenantWide).Put("/stock/purchases/{id}/deliver-to", s.putPurchaseDeliverTo)
 	r.With(manage, s.tenantWide).Post("/stock/purchases/{id}/accept-change", s.acceptPurchaseChange)
 	r.With(manage, s.tenantWide).Post("/stock/purchases/{id}/confirm-proposed", s.confirmProposed)
 	r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/purchases/{id}/all-came", s.allCame)
@@ -74,8 +77,36 @@ func (s *Server) listTradeOrders(w http.ResponseWriter, r *http.Request) {
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		out.Orders, err = links.ListOrdersTx(r.Context(), tx, r.URL.Query().Get("open") == "true", 200)
-		return err
+		if err != nil {
+			return err
+		}
+		// One limited to places lists their places' orders (phase 7): an
+		// order to the business at another place is left out.
+		p := principalFrom(r.Context())
+		mine, err := myPlacesTx(r.Context(), tx, p)
+		if err != nil || mine == nil || len(out.Orders) == 0 {
+			return err
+		}
+		ids := make([]uuid.UUID, 0, len(out.Orders))
+		for _, o := range out.Orders {
+			ids = append(ids, o.ID)
+		}
+		rows, err := tx.Query(r.Context(), `SELECT id FROM storefront_orders WHERE tenant_id = $1 AND id = ANY ($2) AND NOT place_id = ANY ($3)`, p.TenantID, ids, mine)
+		if err != nil {
+			return err
+		}
+		away, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			return err
+		}
+		out.Orders = slices.DeleteFunc(out.Orders, func(o links.Order) bool { return slices.Contains(away, o.ID) })
+		return nil
 	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// A delivery's cash to collect and photo waited for, as on one.
+	if err := s.riderOrdersFill(r.Context(), principalFrom(r.Context()).TenantID, out.Orders); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -84,6 +115,8 @@ func (s *Server) listTradeOrders(w http.ResponseWriter, r *http.Request) {
 
 type tradeOrderOut struct {
 	Order links.Order `json:"order"`
+	// Said: a delivery's steps said by voice (voice_riders.go).
+	Said []RiderSaidLine `json:"said,omitempty"`
 }
 
 func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
@@ -93,12 +126,40 @@ func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
 		if out.Order, err = links.GetOrderTx(r.Context(), tx, chi.URLParam(r, "id"), false); err != nil {
 			return err
 		}
+		if out.Order.Delivery != nil && s.Store != nil {
+			if out.Said, err = s.riderSaidTx(r.Context(), tx, principalFrom(r.Context()).TenantID, out.Order.ID); err != nil {
+				return err
+			}
+		}
+		if d := out.Order.Delivery; d != nil {
+			// The customer last said not home: the card it left.
+			if err := tx.QueryRow(r.Context(), `SELECT max(created_at) FROM link_messages WHERE tenant_id = $1 AND kind = 'card'
+				AND card->>'event' = 'not_home' AND card->>'id' = $2`, principalFrom(r.Context()).TenantID, out.Order.ID.String()).Scan(&d.NotHomeAt); err != nil {
+				return err
+			}
+		}
+		// Who is on it ("I'm on it", busy day).
+		if on, err := orderqueue.OnItTx(r.Context(), tx, principalFrom(r.Context()).TenantID, out.Order.OrderReference, principalFrom(r.Context()).UserID); err != nil {
+			return err
+		} else if on != nil {
+			out.Order.OnIt = on
+		}
+		if err := tx.QueryRow(r.Context(), `SELECT stage FROM storefront_orders WHERE id = $1`, out.Order.ID).Scan(&out.Order.Stage); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		// A delivery's customer, for the rider while they hold it.
 		return s.openHeld(r.Context(), tx, principalFrom(r.Context()), &out.Order)
 	}); err != nil {
 		s.fail(w, r, orderErr(err))
 		return
 	}
+	// The cash to collect at the door, and the photo waited for, while held.
+	one := []links.Order{out.Order}
+	if err := s.riderOrdersFill(r.Context(), principalFrom(r.Context()).TenantID, one); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out.Order = one[0]
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -212,12 +273,12 @@ func (s *Server) tradeOrderStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if step == links.StepAccept && offer {
-		s.diaryChange(r.Context(), p, fmt.Sprintf("Agreed %s with %s on %s", invoicing.Naira(orderTotal(o.Lines)), o.BuyerName, o.OrderReference))
+		s.diaryOrder(r.Context(), p, o.OrderReference, step, fmt.Sprintf("Agreed %s with %s on %s", invoicing.Naira(orderTotal(o.Lines)), o.BuyerName, o.OrderReference))
 		if err := s.keepDealPrices(r.Context(), p, o, in.KeepDays); err != nil {
 			s.Logger.Warn("deals: keeping a price", "err", err)
 		}
 	} else {
-		s.diaryChange(r.Context(), p, orderStepWords(step, o.OrderReference, o.BuyerName))
+		s.diaryOrder(r.Context(), p, o.OrderReference, step, orderStepWords(step, o.OrderReference, o.BuyerName))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"order": o, "short": short})
 }
@@ -655,13 +716,11 @@ func (s *Server) receiptStep(w http.ResponseWriter, r *http.Request, short bool)
 
 // settleReceipt records what came of a delivered linked order (the
 // seller's count, or the buyer's when short is given) and settles the
-// receipt with the seller, in one transaction; then sends the stock
-// movements. audit writes the business's own record of who did it, before
+// receipt with the seller, with its stock movements, in one transaction.
+// audit writes the business's own record of who did it, before
 // the transaction enters the seller's side.
 func (s *Server) settleReceipt(ctx context.Context, tenant, id uuid.UUID, short []int64, by links.Actor, actor string, audit func(tx pgx.Tx, ref string) error) (*links.Told, error) {
 	var told *links.Told
-	var moves []stock.Movement
-	var costs []stock.Cost
 	key := stock.LinkReceiptKey + id.String()
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		got, ref, err := links.ToReceive(ctx, tx, id, short)
@@ -674,7 +733,7 @@ func (s *Server) settleReceipt(ctx context.Context, tenant, id uuid.UUID, short 
 			}
 		}
 		if len(got) > 0 {
-			if _, moves, costs, err = stock.ReceiveTx(ctx, tx, tenant, id, got, actor, key); err != nil {
+			if _, _, err = stock.ReceiveTx(ctx, tx, tenant, id, got, actor, key); err != nil {
 				return err
 			}
 		}
@@ -684,7 +743,6 @@ func (s *Server) settleReceipt(ctx context.Context, tenant, id uuid.UUID, short 
 	if err != nil {
 		return nil, err
 	}
-	s.Purchases.Apply(ctx, tenant, moves, costs, key)
 	return told, nil
 }
 
@@ -934,6 +992,14 @@ func (s *Server) raiseOrderInvoice(ctx context.Context, seller, id uuid.UUID) er
 		if len(lines) == 0 {
 			return links.Undue(ctx, tx, seller, "invoice", id)
 		}
+		// The delivery the buyer chose, at the fee of its area.
+		if o.DeliveryKobo > 0 {
+			d := "Delivery"
+			if o.Zone != "" {
+				d += " to " + o.Zone
+			}
+			lines = append(lines, invoicing.Line{Description: d, Quantity: 1, UnitKobo: o.DeliveryKobo})
+		}
 		name := o.BuyerName
 		if len([]rune(name)) > 120 {
 			name = string([]rune(name)[:120])
@@ -970,7 +1036,6 @@ func (s *Server) adjustShort(ctx context.Context, buyer, id uuid.UUID) error {
 	if s.Purchases == nil {
 		return errors.New("purchases are not configured")
 	}
-	var moves []stock.Movement
 	key := "link-short-" + id.String()
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
 		if err := links.Undue(ctx, tx, buyer, "adjust", id); err != nil {
@@ -989,13 +1054,12 @@ func (s *Server) adjustShort(ctx context.Context, buyer, id uuid.UUID) error {
 		if err := json.Unmarshal(short, &counts); err != nil {
 			return err
 		}
-		_, moves, err = stock.AdjustShortTx(ctx, tx, buyer, id, counts, "system:link-orders", key)
+		_, _, err = stock.AdjustShortTx(ctx, tx, buyer, id, counts, "system:link-orders", key)
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	s.Purchases.Apply(ctx, buyer, moves, nil, key)
 	return nil
 }
 
@@ -1277,6 +1341,76 @@ func (s *Server) getDeliverTo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, d)
 }
 
+// getPurchaseDeliverTo is GET /v1/stock/purchases/{id}/deliver-to: where
+// one purchase is delivered, its own place (own true) or the business's
+// default (saved objects S2).
+func (s *Server) getPurchaseDeliverTo(w http.ResponseWriter, r *http.Request) {
+	if !s.purchasesReady(w) {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	var d links.DeliverTo
+	var own bool
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		d, own, err = links.PurchaseDeliverToTx(r.Context(), tx, s.Vault, principalFrom(r.Context()).TenantID, id)
+		return err
+	}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		s.fail(w, r, orderErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"address": d.Address, "phone": d.Phone, "own": own})
+}
+
+// putPurchaseDeliverTo is PUT /v1/stock/purchases/{id}/deliver-to
+// {address, phone}: where one purchase from a linked supplier is delivered
+// (a saved place, on the web and in the app), only before the supplier has
+// it (409 after).
+func (s *Server) putPurchaseDeliverTo(w http.ResponseWriter, r *http.Request) {
+	if !s.purchasesReady(w) {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	var d links.DeliverTo
+	if err := decodeBody(r, &d); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	e164, err := s.Purchases.Book.Phone(d.Phone)
+	if err != nil {
+		s.fail(w, r, fmt.Errorf("%w: %s is not a mobile number Taskiem can reach (like 0803 123 4567)", errBadRequest, strings.TrimSpace(d.Phone)))
+		return
+	}
+	d.Phone = e164
+	p := principalFrom(r.Context())
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := links.SetPurchaseDeliverToTx(r.Context(), tx, s.Vault, p.TenantID, id, d); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "purchase.deliver_to", id.String(), map[string]any{"own": true})
+	}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		s.fail(w, r, orderErr(err))
+		return
+	}
+	s.getPurchaseDeliverTo(w, r)
+}
+
 func (s *Server) putDeliverTo(w http.ResponseWriter, r *http.Request) {
 	if !s.purchasesReady(w) {
 		return
@@ -1448,8 +1582,12 @@ func (s *Server) placeTradeOrder(w http.ResponseWriter, r *http.Request) {
 }
 
 // confirmProposed is POST /v1/stock/purchases/{id}/confirm-proposed: an
-// order a linked supplier drafted for us, confirmed, each line said to be
-// one of our items (items, in order). It is then accepted on both sides.
+// order a linked supplier drafted for us, confirmed. How each line is
+// treated (what a business buys §6): lines, in order, each a treatment
+// (null: as remembered or suggested), or items, in order, each one of our
+// items whose stock the line adds to; neither: every line as it is. A
+// line we had no memory of is remembered as confirmed. It is then
+// accepted on both sides.
 func (s *Server) confirmProposed(w http.ResponseWriter, r *http.Request) {
 	if !s.purchasesReady(w) {
 		return
@@ -1460,26 +1598,27 @@ func (s *Server) confirmProposed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Items []string `json:"items"`
+		Items []string            `json:"items"`
+		Lines []*stock.LineChoice `json:"lines"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	p := principalFrom(r.Context())
-	byID, err := s.itemsByID(r.Context(), p.TenantID)
-	if err != nil {
-		s.stockFail(w, r, err)
-		return
-	}
-	items := make([]links.BuyerItem, len(in.Items))
-	for i, x := range in.Items {
-		it, ok := byID[x]
-		if !ok {
-			s.fail(w, r, fmt.Errorf("%w: line %d is not one of your items", errBadRequest, i+1))
+	var byID map[string]stock.Item
+	if len(in.Items) > 0 {
+		var err error
+		if byID, err = s.itemsByID(r.Context(), p.TenantID); err != nil {
+			s.stockFail(w, r, err)
 			return
 		}
-		items[i] = links.BuyerItem{ID: it.ID, Name: it.Name, Unit: it.Unit}
+		for i, x := range in.Items {
+			if _, ok := byID[x]; !ok {
+				s.fail(w, r, fmt.Errorf("%w: line %d is not one of your items", errBadRequest, i+1))
+				return
+			}
+		}
 	}
 	var told *links.Told
 	var x stock.Purchase
@@ -1492,7 +1631,21 @@ func (s *Server) confirmProposed(w http.ResponseWriter, r *http.Request) {
 		if err := auditTx(r, tx, "purchase.confirm_proposed", x.Reference, map[string]any{"purchase_id": x.ID}); err != nil {
 			return err
 		}
-		told, err = links.ConfirmProposedTx(r.Context(), tx, s.Vault, p.TenantID, id, items, p.Actor(), actorOf(p))
+		choices := in.Lines
+		if len(in.Items) > 0 {
+			if len(in.Items) != len(x.Lines) {
+				return fmt.Errorf("%w: say which of your items each of the %d lines is", links.ErrInvalid, len(x.Lines))
+			}
+			choices = make([]*stock.LineChoice, len(in.Items))
+			for i, item := range in.Items {
+				l, err := stock.LineOf(r.Context(), tx, p.TenantID, byID[item], x.Lines[i].Quantity, &x.Lines[i].CostKobo, p.Actor())
+				if err != nil {
+					return err
+				}
+				choices[i] = &stock.LineChoice{Treatment: l.Treatment, StockItemID: l.StockItemID, Uses: l.Uses, LabelID: x.Lines[i].LabelID}
+			}
+		}
+		told, err = links.ConfirmProposedTx(r.Context(), tx, s.Vault, p.TenantID, id, choices, p.Actor(), actorOf(p))
 		return err
 	}); err != nil {
 		s.purchaseOrOrderFail(w, r, err)

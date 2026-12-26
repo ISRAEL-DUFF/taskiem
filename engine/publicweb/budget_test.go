@@ -1,8 +1,11 @@
 package publicweb
 
 import (
+	"bytes"
+	"compress/gzip"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,9 +18,10 @@ import (
 // under them.
 const (
 	maxPageHTML   = 60 << 10 // per page, before images
-	maxStylesPage = 36 << 10 // the stylesheets a page loads: its theme's (a skin's, on top of the theme it is drawn on), its colour's and the shop sheet every page has
-	maxBasketJS   = 10 << 10 // the basket's scripts, which an order page loads together: the total and − + (order.js) and the bag (bagpill.js)
-	maxScriptTot  = 16 << 10 // every script together
+	maxStylesPage = 64 << 10 // the stylesheets a page loads: its theme's (a skin's, on top of the theme it is drawn on), its colour's, the shop sheet every page has and the cart's, as written
+	maxStylesGz   = 14 << 10 // the same, as sent (gzip): what a phone waits for, with layouts for phones, tablets and desktops (decision 0077, shopping plan P2)
+	maxBasketJS   = 10 << 10 // the basket's scripts as sent (gzip), which an order page loads together: the total (order.js) and the cart (cart.js, decision 0077)
+	maxScriptTot  = 14 << 10 // the scripts one kind of page may load together, as sent (gzip): a shop's (the basket, the item sheet, copying), a form's (framing, device fields)
 )
 
 func TestPageBudget(t *testing.T) {
@@ -37,40 +41,70 @@ func TestPageBudget(t *testing.T) {
 			t.Errorf("%s: page is %d bytes, budget %d", path, n, maxPageHTML)
 		}
 	}
-	var js, basket int
-	for name, a := range assets {
-		if strings.HasSuffix(name, ".js") {
-			js += len(a.body)
+	var basket int
+	kinds := map[string][]string{"shop": {"order.js", "cart.js", "item.js", "copy.js"}, "booking": {"booking.js"}, "form": {"form-embed.js", "form-device.js"}, "selling": {"sell.js", "form-embed.js", "keep.js"}, "family": {"family-ask.js"}, "orders": {"orders.js"}}
+	var every []string
+	for _, names := range kinds {
+		every = append(every, names...)
+	}
+	for name := range assetNames {
+		if strings.HasSuffix(name, ".js") && !slices.Contains(every, name) {
+			t.Errorf("%s: a script no page kind is counted with; add it to one", name)
 		}
 	}
-	for _, name := range []string{"order.js", "bagpill.js"} {
+	var basketJS []byte
+	for _, name := range []string{"order.js", "cart.js"} {
 		a, ok := assets[strings.TrimPrefix(assetNames[name], staticPrefix)]
 		if !ok {
 			t.Fatalf("no %s", name)
 		}
-		basket += len(a.body)
+		basketJS = append(basketJS, a.body...)
 	}
+	basket = gzipped(basketJS)
 	if basket > maxBasketJS {
 		t.Errorf("the basket's scripts: %d bytes (budget %d)", basket, maxBasketJS)
 	}
-	if js > maxScriptTot {
-		t.Errorf("static files: js %d bytes (budget %d)", js, maxScriptTot)
+	for kind, names := range kinds {
+		var all []byte
+		for _, name := range names {
+			all = append(all, assets[strings.TrimPrefix(assetNames[name], staticPrefix)].body...)
+		}
+		js := gzipped(all)
+		if js > maxScriptTot {
+			t.Errorf("a %s page's scripts: %d bytes (budget %d)", kind, js, maxScriptTot)
+		}
 	}
-	// A page loads one theme's stylesheet, and its colour's.
-	colour := len(brand.PaletteOf("#0b6e4f").CSS()) + len(assets[strings.TrimPrefix(assetNames["item-sheet.css"], staticPrefix)].body)
+	// A page loads one theme's stylesheet (a skin's on top of its base's),
+	// its colour's, the shop sheet and the cart's.
+	body := func(name string) []byte { return assets[strings.TrimPrefix(assetNames[name], staticPrefix)].body }
 	for _, theme := range brand.Themes {
-		a, ok := assets[strings.TrimPrefix(assetNames["theme-"+theme+".css"], staticPrefix)]
-		if !ok {
+		if _, ok := assetNames["theme-"+theme+".css"]; !ok {
 			t.Fatalf("%s: no stylesheet", theme)
 		}
-		n := len(a.body) + colour
-		if b := brand.Base(theme); b != theme {
-			n += len(assets[strings.TrimPrefix(assetNames["theme-"+b+".css"], staticPrefix)].body)
+		var all bytes.Buffer
+		all.WriteString(brand.PaletteOf("#0b6e4f").CSS())
+		for _, name := range []string{"item-sheet.css", "cart.css", "theme-" + brand.Base(theme) + ".css"} {
+			all.Write(body(name))
 		}
-		if n > maxStylesPage {
-			t.Errorf("%s: stylesheets %d bytes, budget %d", theme, n, maxStylesPage)
+		if b := brand.Base(theme); b != theme {
+			all.Write(body("theme-" + theme + ".css"))
+		}
+		if all.Len() > maxStylesPage {
+			t.Errorf("%s: stylesheets %d bytes, budget %d", theme, all.Len(), maxStylesPage)
+		}
+		if n := gzipped(all.Bytes()); n > maxStylesGz {
+			t.Errorf("%s: stylesheets %d bytes compressed, budget %d", theme, n, maxStylesGz)
 		}
 	}
+}
+
+// gzipped is the size of b as a server sends it, compressed.
+func gzipped(b []byte) int {
+	var gz bytes.Buffer
+	w, _ := gzip.NewWriterLevel(&gz, gzip.BestCompression)
+	_, _ = w.Write(b)
+	_ = w.Close()
+	return gz.Len()
 }
 
 // policyBreaks are what the public CSP refuses in a page.

@@ -85,6 +85,7 @@
 .tk-pill { flex: none; display: inline-flex; align-items: center; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 999px; background: var(--tk-soft); color: var(--text); white-space: nowrap; }
 .tk-pill.lime { background: var(--brand-dark); color: var(--brand-dark-text); }
 .tk-pill.warn { background: var(--tk-warn-bg); color: var(--tk-warn-ink); }
+.tk-pill.blue { background: color-mix(in srgb, var(--info) 14%, var(--panel)); color: color-mix(in srgb, var(--info) 85%, var(--text)); }
 .tk-pill.danger { background: var(--tk-danger-bg); color: var(--tk-danger-ink); }
 .tk-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 
@@ -229,13 +230,18 @@
 
 /* ---------- Diary lines ---------- */
 
-.tk-diary { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 6px 0; max-width: 92%; border-radius: 999px; }
+/* A notice (drawn 11 December 2026): a small box with corners of 8, the
+   tick at the start of the first line, the words left-aligned, the time
+   small at their end. */
+.tk-diary { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 4px 0; max-width: 86%; }
 .tk-diary-pill {
-  display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 4px 8px; padding: 8px 14px; border-radius: 999px;
-  background: var(--panel); color: var(--text); font-size: 13px; text-decoration: none; box-shadow: 0 2px 8px var(--chat-shadow);
+  display: flex; align-items: flex-start; gap: 7px; padding: 6px 10px; border-radius: 8px; text-align: left; line-height: 1.4;
+  background: var(--panel); color: var(--text); font-size: 13px; text-decoration: none; box-shadow: 0 1px 1px var(--chat-shadow);
 }
 .tk-diary-pill:hover { text-decoration: none; background: var(--panel-2); }
-.tk-diary-pill svg { width: 16px; height: 16px; color: var(--ok); flex: none; }
+.tk-diary-pill svg { width: 15px; height: 15px; margin-top: 1.5px; color: var(--ok); flex: none; }
+.tk-diary-words { flex: 1; min-width: 0; }
+.tk-diary-time { font-size: 11px; color: var(--muted); margin-left: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tk-diary-sub { color: var(--muted); }
 .tk-diary-when { font-size: 12px; color: var(--muted); }
 
@@ -435,6 +441,11 @@ button.tk-table-row { display: grid; gap: 2px; width: 100%; padding: 0; border: 
 .tk-alert-words { display: grid; gap: 2px; min-width: 0; }
 .tk-alert-title { font-weight: 700; font-size: 16px; color: var(--text); }
 .tk-alert-line { font-size: 14px; color: var(--muted); }
+.tk-alert-proof { display: flex; gap: 12px; align-items: center; }
+.tk-alert-proof-photo { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); flex: none; }
+.tk-alert-proof-words { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--muted); }
+.tk-alert-proof-words a { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; color: var(--text); }
+.tk-alert-proof-words svg { width: 16px; height: 16px; }
 .tk-alert-acts, .tk-approve-acts { display: flex; flex-wrap: wrap; gap: 10px; }
 .tk-alert-go { min-width: min(100%, 180px); }
 .tk-alert-go, .tk-alert-soft, .tk-approve-go { min-height: 52px; padding: 0 18px; border: 0; box-shadow: none; border-radius: 999px; font-weight: 700; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
@@ -453,6 +464,46 @@ button.tk-table-row { display: grid; gap: 2px; width: 100%; padding: 0; border: 
 .tk-approve-head { display: flex; justify-content: space-between; align-items: baseline; }
 .tk-approve-head time { font-size: 13px; color: var(--muted); }
 .tk-approve-ask { font-size: 16px; color: var(--text); }
+/* Money in (ChatMoneyInCard.tsx): the money-in card as an alert card, its
+   question and what happened; the matched message's Undo in green words;
+   an unmatched payment's likely invoices, a row each with its Match. */
+.tk-chart-row > .tk-money-in { flex: 1; min-width: 0; max-width: 480px; }
+.tk-money-in-ask { margin: 0; font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.tk-money-in-done { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+.tk-alert-words, .tk-alert-line { overflow-wrap: anywhere; }
+.tk-matched-words { display: block; }
+.tk-matched-undo { display: inline-flex; align-items: center; min-height: 44px; margin-top: 2px; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; }
+.tk-matched-undo:focus-visible { box-shadow: var(--ring); border-radius: 6px; }
+.tk-maybe { display: grid; gap: 8px; }
+.tk-maybe-label { font-size: 13px; color: var(--muted); }
+.tk-maybe-rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.tk-maybe-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); min-width: 0; }
+.tk-maybe-row:first-child { border-top: 0; padding-top: 0; }
+.tk-maybe-words { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.tk-maybe-words b { font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.tk-maybe .tk-maybe-go { flex: none; min-width: 0; min-height: 44px; padding: 0 18px; }
+/* Low stock grouped (ChatStockCard.tsx): a row per item, its fill bar in
+   the warning colour; an item no supplier sells, its step in small green
+   words. Reorder under a stock answer: answer pills, the total under. */
+.tk-chart-row > .tk-low { flex: 1; min-width: 0; max-width: 480px; }
+.tk-low-rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.tk-low-rows > li { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--border); min-width: 0; }
+.tk-low-rows > li:first-child { border-top: 0; padding-top: 0; }
+.tk-low-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.tk-low-head b { font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.tk-low-line { font-size: 13.5px; color: var(--muted); }
+.tk-low-meter { display: block; height: 6px; border-radius: 999px; background: var(--tk-soft); overflow: hidden; margin-top: 2px; }
+.tk-low-meter > span { display: block; height: 100%; min-width: 4px; border-radius: inherit; background: var(--warn); }
+.tk-low-act { justify-self: start; min-height: 32px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--accent); font-weight: 700; font-size: 14px; cursor: pointer; }
+.tk-low-act:hover { color: var(--accent-hover, var(--accent)); }
+.tk-low-act:focus-visible { box-shadow: var(--ring); border-radius: 6px; }
+.tk-reorder-answer { display: grid; gap: 6px; justify-items: start; max-width: 480px; }
+.tk-answers { display: flex; flex-wrap: wrap; gap: 8px; }
+.tk-answer-pill { min-height: 40px; padding: 8px 16px; border: 0; border-radius: 999px; background: var(--tk-soft); color: var(--text); box-shadow: none; font-size: 15px; font-weight: 500; cursor: pointer; text-align: left; }
+.tk-answer-pill:hover:not(:disabled) { background: var(--tk-soft); color: var(--accent); }
+.tk-answer-pill:focus-visible { box-shadow: var(--ring); }
+.tk-answer-pill:active:not(:disabled) { transform: scale(0.95); }
+.tk-reorder-total { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; padding-left: 4px; }
 .tk-approve-money { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 4px 12px; }
 .tk-approve-money b { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--text); }
 .tk-approve-money span { text-align: right; font-size: 14px; color: var(--muted); }
@@ -509,6 +560,14 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 
 /* "How did we do?": a chart card in the conversation. */
 .tk-chart-row { display: flex; }
+/* The Sale card (ChatSaleCard.tsx): a sale from the chat's Sell sheet. */
+.tk-sale { width: 100%; max-width: 420px; gap: 12px; animation: tk-card-in 0.36s var(--ease) both; }
+.tk-sale-words { display: grid; gap: 4px; min-width: 0; }
+.tk-sale-total { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.tk-sale-line { font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.tk-sale-low { font-size: 14px; font-weight: 600; color: var(--tk-warn-ink); overflow-wrap: anywhere; }
+.tk-sale .tk-approve-acts > button { flex: 1; min-width: 0; }
+.tk-sale-when { justify-self: end; font-size: 12px; color: var(--muted); }
 .tk-chart { display: grid; gap: 4px; padding: 16px; border-radius: 22px; background: var(--panel); width: 100%; max-width: 420px;
   box-shadow: 0 10px 30px -18px color-mix(in srgb, var(--brand) 45%, transparent); animation: tk-card-in 0.36s var(--ease) both; }
 .tk-chart-total { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -530,6 +589,131 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 }
 @keyframes tk-bar-up { from { transform: scaleY(0); } }
 @media (prefers-reduced-motion: reduce) { .tk-brief, .tk-chart, .tk-bar > span { animation: none; } }
+
+/* A spend said in the chat, to check before it is saved (ChatExpenseCard.tsx). */
+.tk-expense-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tk-expense-rows { display: grid; margin: 8px 0 0; }
+.tk-expense-rows > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 15px; }
+.tk-expense-rows dt { color: var(--muted); flex: none; }
+.tk-expense-rows dd { margin: 0; min-width: 0; font-weight: 600; color: var(--text); text-align: right; overflow-wrap: anywhere; }
+.tk-expense .tk-alert-acts, .tk-spend .tk-alert-acts { margin-top: 10px; }
+.tk-expense .tk-alert-acts .tk-alert-soft { flex: 1; }
+/* The weekly money card: In and Out as two tiles (ChatMoneyWeekCard.tsx). */
+.tk-week-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.tk-week-tiles > div { display: grid; gap: 2px; min-width: 0; padding: 10px 12px; border-radius: 14px; background: var(--tk-tile); }
+.tk-week-tiles span { font-size: 13px; color: var(--muted); }
+.tk-week-tiles b { font-size: 18px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tk-week-tiles b.in { color: var(--ok); }
+.tk-week .tk-alert-acts { margin-top: 10px; }
+.tk-week .tk-alert-acts .tk-alert-soft { flex: 1; text-decoration: none; }
+.tk-accountant-files .switch-line { display: flex; gap: 10px; align-items: center; min-height: 40px; }
+/* The leak card (ChatLeakCard.tsx): a red tile, Recovered wide, Written off and Not a leak side by side, Assign to and Undo as green words. */
+.tk-alert-tile.danger { background: var(--tk-danger-bg); color: var(--tk-danger-ink); }
+/* The account card (ChatAccountCard.tsx): the bank's name for the account
+   large in the accent, Pay and Save as; saved, how to pay it by name. */
+.tk-chart-row > .tk-account { flex: 1; min-width: 0; max-width: 480px; }
+.tk-account-name { font-size: 21px; font-weight: 700; line-height: 1.25; color: var(--accent); overflow-wrap: anywhere; }
+.tk-account-acts .tk-alert-soft { flex: 1; min-width: 0; padding: 0 12px; }
+.tk-account-acts .tk-alert-go { flex: 2; min-width: 0; }
+.tk-account-saved { margin: 0; font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.tk-leak-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tk-leak-acts { display: grid; gap: 10px; }
+.tk-leak-acts .tk-alert-go { width: 100%; }
+.tk-leak-pair { display: flex; gap: 10px; }
+.tk-leak-pair .tk-alert-soft { flex: 1; padding: 0 12px; min-width: 0; }
+.tk-leak-closed { display: grid; gap: 2px; font-size: 14px; color: var(--muted); }
+.tk-leak-undo { min-height: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; font: inherit; font-weight: 700; color: var(--tint-text); cursor: pointer; justify-self: start; }
+.tk-leak-undo:hover:not(:disabled) { text-decoration: underline; background: transparent; color: var(--tint-text); }
+.tk-leak-undo:focus-visible { box-shadow: var(--ring); border-radius: 6px; }
+/* The page order card (ChatPageOrderCard.tsx): the total, what and how it
+   was paid, its steps, then the rider who has it with their own steps and
+   the customer's rating. */
+.tk-chart-row > .tk-page-order { flex: 1; min-width: 0; max-width: 480px; }
+.tk-page-order-total { font-size: 20px; font-variant-numeric: tabular-nums; }
+.tk-page-order-rider { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.tk-page-order-end { display: inline-flex; align-items: center; gap: 4px; }
+.tk-page-order-what { display: grid; gap: 2px; }
+.tk-page-order-more { position: relative; }
+.tk-page-order-more summary { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--muted); cursor: pointer; list-style: none; }
+.tk-page-order-more summary::-webkit-details-marker { display: none; }
+.tk-page-order-more summary:hover { background: var(--tk-soft); }
+.tk-page-order-more summary:focus-visible { outline: none; box-shadow: var(--ring); }
+.tk-page-order-more summary svg { width: 20px; height: 20px; stroke-width: 3; }
+.tk-page-order-menu { position: absolute; right: 0; top: 40px; z-index: 5; display: grid; min-width: 210px; padding: 6px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.tk-page-order-menu > a, .tk-page-order-menu > button { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--text); font-size: 15px; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; }
+.tk-page-order-menu > a:hover, .tk-page-order-menu > button:hover { background: var(--tk-soft); color: var(--text); }
+.tk-page-order-menu > button.danger { color: var(--danger); }
+.tk-page-order-also { align-self: center; justify-self: center; display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border: 0; background: none; box-shadow: none; color: var(--brand); font-size: 15px; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+.tk-page-order-also:hover:not(:disabled) { background: none; color: var(--brand); text-decoration: underline; }
+.tk-page-order-call { flex: none; padding: 10px 6px; color: var(--brand); font-weight: 600; text-decoration: none; }
+:root[data-theme="dark"] :is(.tk-page-order-also, .tk-page-order-call) { color: var(--brand-dark); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] :is(.tk-page-order-also, .tk-page-order-call) { color: var(--brand-dark); } }
+.tk-page-order-rider-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.tk-page-order-rider-head > span { display: grid; gap: 2px; }
+.tk-page-order-rider-head b { font-weight: 600; }
+.tk-page-order-rated { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+.tk-page-order-rated svg { width: 16px; height: 16px; color: var(--tk-warn-ink); }
+.tk-page-order .tk-approve-acts .tk-alert-go { flex: 1; }
+/* A busy day of orders (ChatOrderDay.tsx): the pinned bar under the
+   Taskiem chat's head, and the one day card a day. */
+.tk-orders-bar { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); color: var(--text); font-size: 14px; text-decoration: none; }
+.tk-orders-bar:hover { background: var(--chat-select); color: var(--text); text-decoration: none; }
+.tk-orders-bar:focus-visible { outline: none; box-shadow: inset var(--ring); }
+.tk-orders-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--star); }
+/* It wraps on a small phone rather than cut off who needs a rider. */
+.tk-orders-words { flex: 1; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.tk-orders-words b { font-weight: 700; }
+.tk-orders-words > span { color: var(--muted); }
+.tk-orders-bar svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.tk-chart-row > .tk-order-day { flex: 1; min-width: 0; max-width: 420px; gap: 6px; }
+.tk-order-day-figure { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tk-order-day-tiles { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.tk-order-day-tiles li { display: grid; align-content: start; gap: 2px; min-width: 0; padding: 10px 8px 10px 10px; border-radius: 14px; background: var(--tk-tile); }
+.tk-order-day-tiles b { font-size: 18px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.tk-order-day-tiles span { font-size: 12.5px; line-height: 1.25; color: var(--muted); overflow-wrap: break-word; }
+@media (max-width: 380px) { .tk-order-day-tiles li { padding: 8px 6px 8px 8px; } .tk-order-day-tiles span { font-size: 12px; } }
+.tk-order-day-tiles li.warn { background: var(--tk-warn-bg); }
+.tk-order-day-tiles li.warn b, .tk-order-day-tiles li.warn span { color: var(--tk-warn-ink); }
+.tk-order-day-done { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tk-order-day-kicker { font-size: 13px; font-weight: 500; color: var(--muted); }
+.tk-order-day .tk-alert-acts { margin-top: 6px; }
+.tk-order-day .tk-alert-go { text-decoration: none; }
+.tk-order-day-gone { margin: 0; padding: 6px 12px; border-radius: 999px; background: var(--panel); box-shadow: 0 1px 0.5px var(--chat-shadow); font-size: 13px; color: var(--muted); }
+/* Order notifications (NotificationSettings.tsx): each choice's title and the line under it. */
+fieldset.tk-notice-choices { flex: 1 1 100%; margin: 0; }
+fieldset.tk-notice-choices label.row:has(> input[type="radio"]) { cursor: pointer; margin: 0; padding: 7px 0; }
+fieldset.tk-notice-choices label.row > input[type="radio"] { margin: 3px 0 0; }
+.tk-notice-choices label.row > span > span { display: block; }
+.tk-notice-choices .tk-notice-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.tk-notice-choices .tk-notice-sub { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+/* Give to a rider: the fee and rating at each row's end; a rider off or
+   not covering the area last, greyed. */
+.tk-rider-end { flex: none; display: grid; justify-items: end; gap: 2px; font-size: 13.5px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.tk-rider-rating { font-weight: 500; color: var(--muted); }
+.tk-rider-row.aside .tk-row-name, .tk-rider-row.aside .tk-rider-end { color: var(--muted); }
+.tk-rider-row.aside .tk-row-tile { opacity: 0.5; }
+.tk-expense-pick { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+.tk-expense-pick legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.tk-chips.tk-expense-chips { padding: 0; flex-wrap: wrap; overflow: visible; }
+/* "What did I spend?": a bar for each label, running costs lighter than what was bought. */
+.tk-spend-bars { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.tk-spend-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name kobo" "track track"; gap: 4px 10px; font-size: 14px; }
+.tk-spend-name { grid-area: name; color: var(--text); overflow-wrap: anywhere; }
+.tk-spend-bars li.other .tk-spend-name { color: var(--muted); }
+.tk-spend-kobo { grid-area: kobo; color: var(--text); font-variant-numeric: tabular-nums; }
+.tk-spend-track { grid-area: track; height: 10px; }
+.tk-spend-bar { display: block; height: 100%; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--brand) 25%, transparent); transform-origin: left; animation: tk-bar-across 0.5s var(--ease) both; }
+.tk-spend-bar .bought { display: block; height: 100%; background: var(--brand); }
+.tk-spend-split { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
+.tk-spend .tk-alert-soft { text-decoration: none; }
+:root[data-theme="dark"] .tk-spend-bar { background: color-mix(in srgb, var(--text) 25%, transparent); }
+:root[data-theme="dark"] .tk-spend-bar .bought { background: var(--text); }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .tk-spend-bar { background: color-mix(in srgb, var(--text) 25%, transparent); }
+  :root[data-theme="system"] .tk-spend-bar .bought { background: var(--text); }
+}
+@keyframes tk-bar-across { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .tk-spend-bar { animation: none; } }
 
 /* ---------- Explore (designs 10 and 12): find a business ---------- */
 
@@ -553,6 +737,7 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 .tk-x-sec h3 span { font-size: 14px; font-weight: 500; color: var(--muted); }
 .tk-x .explore-more, .tk-x .explore-more:hover:not(:disabled) { flex: none; margin: 0; min-height: 36px; padding: 0; border: 0; background: none; box-shadow: none; font-size: 14px; font-weight: 600; color: var(--brand); }
 :root[data-theme="dark"] .tk-x .explore-more { color: var(--brand-dark); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-x .explore-more { color: var(--brand-dark); } }
 .tk-x section + section { margin-top: 24px; }
 .tk-x .explore-list { gap: 16px; }
 /* Explore's start page (docs/spec/mobile-app-explore-and-offline.md §2.1):
@@ -576,6 +761,7 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 
 .tk-x-card.explore-card { margin: 0; padding: 12px; border: 0; border-radius: 24px; overflow: visible; background: var(--panel); box-shadow: 0 1px 2px rgba(14, 26, 20, 0.06), 0 12px 28px -18px rgba(14, 26, 20, 0.25); }
 :root[data-theme="dark"] .tk-x-card.explore-card { box-shadow: 0 0 0 1px var(--border); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-x-card.explore-card { box-shadow: 0 0 0 1px var(--border); } }
 .tk-x-card .explore-head { padding: 4px 4px 12px; gap: 12px; }
 .tk-x-card .explore-head .chat-avatar, .tk-x-card .tk-x-logo { flex: none; width: 48px; height: 48px; font-size: 16px; font-weight: 800; }
 .tk-x-card .explore-who strong { font-size: 16px; font-weight: 700; }
@@ -585,7 +771,9 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 .tk-x-connect:active:not(:disabled) { transform: scale(0.96); }
 .tk-x-connect.soft, .tk-x-connect.soft:hover:not(:disabled) { background: var(--tk-soft); color: var(--brand); }
 :root[data-theme="dark"] .tk-x-connect:not(.soft) { background: var(--brand-dark); color: var(--brand-dark-text); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-x-connect:not(.soft) { background: var(--brand-dark); color: var(--brand-dark-text); } }
 :root[data-theme="dark"] .tk-x-connect.soft { color: var(--text); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-x-connect.soft { color: var(--text); } }
 .tk-x-asked { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .tk-x-withdraw, .tk-x-withdraw:hover:not(:disabled) { min-height: 24px; padding: 0; border: 0; background: none; box-shadow: none; font-size: 12px; font-weight: 500; color: var(--muted); text-decoration: underline; }
 .tk-x-card .carousel { background: none; }
@@ -598,6 +786,7 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 .tk-x-card .carousel-dot::after { background: var(--border-strong); box-shadow: none; transition: width 0.3s var(--ease-spring, cubic-bezier(0.2, 0.9, 0.25, 1.2)), background-color 0.3s; }
 .tk-x-card .carousel-dot[aria-current="true"]::after { width: 22px; background: var(--brand); }
 :root[data-theme="dark"] .tk-x-card .carousel-dot[aria-current="true"]::after { background: var(--brand-dark); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-x-card .carousel-dot[aria-current="true"]::after { background: var(--brand-dark); } }
 .tk-x-card .explore-about { margin: 6px 4px 4px; padding: 0; font-size: 14px; line-height: 1.5; color: color-mix(in srgb, var(--text) 82%, var(--muted)); -webkit-line-clamp: 4; }
 .tk-x-sheet .tk-x-card .explore-about { display: block; -webkit-line-clamp: unset; overflow: visible; white-space: pre-line; }
 .tk-x-card .tk-x-note { margin: 8px 4px 2px; }
@@ -648,8 +837,14 @@ input[type="checkbox"].tk-switch { appearance: none; -webkit-appearance: none; w
 input.tk-switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--tk-on-pine); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: left 0.25s var(--spring); }
 input.tk-switch:checked { background: var(--brand); }
 input.tk-switch:checked::before { left: 23px; }
+/* On, under the pointer: still on (.tk-switch:hover would grey it). */
+input.tk-switch:checked:hover:not(:disabled) { background: var(--brand-hover); }
+:root[data-theme="dark"] input.tk-switch:checked:hover:not(:disabled) { background: var(--brand-dark); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] input.tk-switch:checked:hover:not(:disabled) { background: var(--brand-dark); } }
 :root[data-theme="dark"] input.tk-switch:checked { background: var(--brand-dark); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] input.tk-switch:checked { background: var(--brand-dark); } }
 :root[data-theme="dark"] input.tk-switch:checked::before { background: var(--brand-dark-text); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] input.tk-switch:checked::before { background: var(--brand-dark-text); } }
 input.tk-switch:disabled { cursor: default; opacity: 0.7; }
 
 /* ---------- Your business in Explore (design 11) ---------- */
@@ -667,16 +862,19 @@ input.tk-switch:disabled { cursor: default; opacity: 0.7; }
 .tk-p-found.on input.tk-switch:focus-visible { box-shadow: 0 0 0 3px var(--brand-dark); }
 .tk-p-card { background: var(--panel); border-radius: 24px; padding: 12px; box-shadow: 0 1px 2px rgba(14, 26, 20, 0.06), 0 12px 28px -18px rgba(14, 26, 20, 0.25); }
 :root[data-theme="dark"] .tk-p-card { box-shadow: 0 0 0 1px var(--border); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-p-card { box-shadow: 0 0 0 1px var(--border); } }
 .tk-p-card > .tk-kicker { padding: 2px 4px 10px; }
 .tk-p-who { display: flex; align-items: center; gap: 12px; padding: 0 4px 12px; }
 .tk-p-logo { flex: none; width: 48px; height: 48px; border-radius: 50%; object-fit: cover; }
 .tk-p-letter, .tk-p-logo-pick > span:first-child { display: grid; place-items: center; background: var(--tk-lime-soft); color: var(--brand); font-weight: 800; }
 :root[data-theme="dark"] .tk-p-letter, :root[data-theme="dark"] .tk-p-logo-pick > span:first-child { color: var(--brand-dark); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-p-letter, :root[data-theme="system"] .tk-p-logo-pick > span:first-child { color: var(--brand-dark); } }
 .tk-p-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .tk-p-words strong { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
 .tk-p-words span { font-size: 13px; color: var(--muted); }
 .tk-p-connect { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 999px; background: var(--brand); color: var(--tk-on-pine); font-weight: 700; font-size: 13px; }
 :root[data-theme="dark"] .tk-p-connect { background: var(--brand-dark); color: var(--brand-dark-text); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-p-connect { background: var(--brand-dark); color: var(--brand-dark-text); } }
 .tk-p-mosaic { display: grid; grid-template-columns: 2fr 1fr; gap: 6px; height: 150px; }
 .tk-p-stack { display: grid; grid-template-rows: 1fr 1fr; gap: 6px; min-height: 0; }
 .tk-p-tile { position: relative; overflow: hidden; border-radius: 14px; background: var(--tk-soft); display: grid; place-items: center; min-height: 0; }
@@ -741,6 +939,7 @@ input.tk-switch:disabled { cursor: default; opacity: 0.7; }
 .tk-p-wait { display: grid; place-items: center; font-size: 13px; color: var(--muted); }
 .tk-p-add, .tk-p-add:hover:not(:disabled) { height: 120px; width: 100%; border-radius: 16px; border: 1.5px dashed var(--border-strong); background: var(--tk-tile); box-shadow: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--brand); font-weight: 700; font-size: 14px; }
 :root[data-theme="dark"] .tk-p-add { color: var(--brand-dark); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-p-add { color: var(--brand-dark); } }
 .tk-p-add svg { width: 24px; height: 24px; }
 .tk-p-add:disabled { opacity: 0.55; }
 .tk-p-note { margin: 12px 4px 0; font-size: 13px; color: var(--muted); }
@@ -888,3 +1087,189 @@ input.tk-switch:disabled { cursor: default; opacity: 0.7; }
 .tk-start-findable { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
 .tk-x-empty-acts { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .tk-x-area { margin: 0 16px 12px; }
+
+/* ---------- Pay by transfer (the payments flow, part 1) ---------- */
+.xfer { display: flex; flex-direction: column; gap: 10px; padding: 14px; margin: 8px 0; border-radius: 16px; background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--border); max-width: 420px; width: 100%; box-sizing: border-box; }
+.xfer-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.xfer-head { margin: 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.xfer-head.ok { color: var(--ok); }
+.xfer-head svg { width: 20px; height: 20px; flex: none; }
+.xfer-account { margin: 0; display: grid; gap: 2px; border-radius: 12px; background: var(--tk-tile); padding: 4px 12px; }
+.xfer-line { display: flex; flex-direction: column; padding: 8px 0; border-top: 1px solid var(--border); }
+.xfer-line:first-child { border-top: 0; }
+.xfer-line dt { font-size: 12px; color: var(--muted); }
+.xfer-line dd { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; min-width: 0; }
+.xfer-line dd > span { min-width: 0; overflow-wrap: anywhere; }
+.xfer-number { font-size: 20px; font-weight: 800; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.xfer-copy { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 0; background: var(--tk-soft); color: var(--tk-pine-ink); font-weight: 700; font-size: 13px; cursor: pointer; box-shadow: none; }
+.xfer-copy svg { width: 16px; height: 16px; }
+.xfer-copy:focus-visible { box-shadow: var(--ring); }
+.xfer-time { margin: 0; display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--tk-soft); color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.xfer-time svg { width: 16px; height: 16px; }
+.xfer-time.warn { background: var(--tk-warn-bg); color: var(--tk-warn-ink); }
+.xfer-next { margin: 0; font-size: 14px; color: var(--muted); }
+.xfer-wait { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.xfer-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .xfer-dot { animation: xfer-breathe 1.6s ease-in-out infinite; }
+}
+@keyframes xfer-breathe { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.1); } }
+.xfer-longer { align-self: flex-start; }
+.xfer-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.xfer-acts .xfer-ways { flex-basis: 100%; }
+.xfer-ways { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.xfer-way { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--panel); color: var(--text); text-align: left; text-decoration: none; cursor: pointer; box-shadow: none; font: inherit; box-sizing: border-box; }
+.xfer-way:hover { background: var(--panel-2); text-decoration: none; }
+.xfer-way.first { border-color: var(--accent); }
+.xfer-way:focus-visible { box-shadow: var(--ring); }
+.xfer-way .tk-row-tile { width: 40px; height: 40px; border-radius: 12px; }
+.xfer-way > svg:last-of-type { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.xfer-way-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.xfer-way-name { font-weight: 700; }
+
+/* Filters (mobile-app-look.md "Filters"; FilterBar, FilterSheet): the
+   Filters button with its count, the filters on as chips with ✕, Clear;
+   the sheet's rows with ticks, wrapped down the sheet, never sideways. */
+.tk-filters { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; }
+.tk-filters-row { display: flex; align-items: center; gap: 12px; }
+button.tk-filters-open, button.tk-filters-open:hover:not(:disabled) { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font-size: 14px; font-weight: 600; }
+button.tk-filters-open svg { width: 18px; height: 18px; }
+.tk-filters-n { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--brand); color: #ffffff; font-size: 12px; font-weight: 800; }
+:root[data-theme="dark"] .tk-filters-n { background: var(--brand-dark); color: var(--brand-dark-text); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-filters-n { background: var(--brand-dark); color: var(--brand-dark-text); } }
+button.tk-filters-clear, button.tk-filters-clear:hover:not(:disabled) { margin: 0 0 0 auto; min-height: 44px; padding: 0 4px; border: 0; background: transparent; box-shadow: none; color: var(--brand); font-size: 14px; font-weight: 700; }
+:root[data-theme="dark"] button.tk-filters-clear { color: var(--brand-dark); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] button.tk-filters-clear { color: var(--brand-dark); } }
+.tk-filters-on { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+button.tk-filter-chip, button.tk-filter-chip:hover:not(:disabled) { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin: 0; padding: 0 10px 0 14px; border-radius: 999px; border: 0; background: var(--tint); box-shadow: none; color: var(--text); font-size: 13.5px; font-weight: 600; text-align: left; }
+button.tk-filter-chip svg { width: 14px; height: 14px; flex: none; color: var(--tint-text); }
+.tk-filters-section { margin: 8px 20px 8px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: none; }
+.tk-filter-rows { margin: 0 16px 8px; padding: 0; list-style: none; border-radius: 16px; background: var(--panel); border: 1px solid var(--border); overflow: hidden; }
+.tk-filter-rows li + li { border-top: 1px solid var(--border); }
+button.tk-filter-row, button.tk-filter-row:hover:not(:disabled) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin: 0; padding: 8px 16px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text); text-align: left; }
+.tk-filter-row-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tk-filter-row-name { font-size: 15px; font-weight: 600; }
+.tk-filter-row-n { font-size: 13px; color: var(--muted); }
+.tk-filter-tick { width: 22px; height: 22px; flex: none; color: var(--tint-text); }
+.tk-filter-tick svg { width: 22px; height: 22px; stroke-width: 2.4; }
+.tk-filters-foot { display: flex; gap: 10px; align-items: center; }
+.tk-filters-foot .tk-cta { flex: 2; }
+button.tk-filters-clearall, button.tk-filters-clearall:hover:not(:disabled) { flex: 1; min-height: 56px; margin: 0; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font-size: 15px; font-weight: 600; }
+button.tk-filters-clearall:disabled { opacity: 0.5; }
+
+/* ---------- Who owes you (ChatOwing.tsx; docs/spec/app-finishing-touches.md, items 2 and 3) ---------- */
+
+.tk-owing { gap: 2px; }
+.tk-owing-kicker { font-size: 13px; font-weight: 500; color: var(--muted); }
+.tk-owing-kicker.late { color: var(--danger); }
+.tk-owing-sub { font-size: 13.5px; color: var(--muted); margin: 0; }
+.tk-owing-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; }
+.tk-owing-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; border-bottom: 1px solid var(--border); }
+.tk-owing-rows li:last-child > .tk-owing-row, .tk-owing-rows li.tk-owing-row:last-child { border-bottom: 0; }
+button.tk-owing-row { cursor: pointer; }
+.tk-owing-row .chat-avatar, .tk-owing-picked .chat-avatar { width: 40px; height: 40px; flex: none; }
+.tk-owing-words { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.tk-owing-name { font-size: 15.5px; color: var(--text); overflow-wrap: anywhere; }
+.tk-owing-line { font-size: 13.5px; color: var(--muted); }
+.tk-owing-line.late { color: var(--danger); }
+.tk-owing-line.soon { color: var(--warn); }
+.tk-owing-line.paid { color: var(--accent); }
+.tk-owing-kobo { display: grid; justify-items: end; gap: 2px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tk-owing-pays-part { font-size: 13px; font-weight: 500; color: var(--accent); }
+.tk-owing-new .tk-owing-name { color: var(--accent); font-weight: 600; }
+.tk-owing-plus { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 999px; background: var(--field); color: var(--accent); font-size: 20px; }
+.tk-owing-pick { display: grid; gap: 8px; }
+.tk-owing-ask { font-size: 13.5px; color: var(--muted); }
+.tk-owing-picked { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--field); }
+.tk-owing-money { display: flex; align-items: center; gap: 6px; }
+.tk-owing-money > span { color: var(--muted); }
+.tk-owing-money input { flex: 1; min-width: 0; }
+.tk-owing-pays { display: grid; gap: 4px; }
+.tk-owing-pays-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 0; font-size: 16px; color: var(--text); }
+.tk-owing-pays-head select { width: auto; }
+.tk-owing-note { margin: 6px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--field); font-size: 14px; color: var(--text); }
+.tk-owing-left { margin: 6px 0 0; font-weight: 600; color: var(--text); }
+.tk-owing-merge { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--field); font-size: 14px; color: var(--text); }
+.tk-owing-merge > span { flex: 1; }
+.tk-owing-sheet { display: grid; gap: 12px; padding: 0 16px 16px; }
+.tk-owing-owes { font-size: 18px; color: var(--text); }
+.tk-owing-acts { display: grid; gap: 10px; margin-top: 8px; }
+.tk-owing-merge-with { display: flex; gap: 8px; }
+.tk-owing-merge-with select { flex: 1; min-width: 0; }
+.tk-owing-struck { text-decoration: line-through; color: var(--muted); }
+.tk-owing .tk-alert-acts { flex-wrap: nowrap; margin-top: 12px; }
+.tk-owing .tk-alert-acts > * { flex: 1 1 0; min-width: 0; padding-inline: 8px; justify-content: center; text-align: center; }
+
+/* Pickup or delivery on the review of an order to a linked supplier
+   (CheckoutWays.tsx; docs/spec/business-links.md, "Pickup or delivery"):
+   a two-way switch, the seller's places as rows with a round tick, our
+   delivery address as a soft card. */
+.tk-ways { display: flex; flex-direction: column; gap: 14px; }
+.tk-ways fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.tk-way-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 3px; background: var(--tk-soft); border-radius: 14px; }
+.tk-way-opt { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; border-radius: 11px; font-size: 15px; font-weight: 500; color: var(--muted); cursor: pointer; }
+.tk-way-opt svg { width: 19px; height: 19px; flex: none; }
+.tk-way-opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tk-way-opt:has(input:checked) { background: var(--panel); color: var(--text); font-weight: 650; box-shadow: 0 1px 3px rgba(14, 15, 12, 0.14); }
+.tk-way-opt:has(input:checked) svg { color: var(--accent); }
+.tk-way-opt:has(input:focus-visible) { box-shadow: var(--ring); }
+.tk-way-group { display: flex; flex-direction: column; gap: 10px; }
+.tk-way-label { margin: 2px 0 0; padding: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.tk-way-group > .tk-way-label + .tk-way-row { margin-top: -6px; }
+.tk-way-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.tk-way-row > svg, .tk-addr > svg { width: 22px; height: 22px; flex: none; color: var(--muted); }
+.tk-addr > svg { color: var(--accent); margin-top: 1px; }
+.tk-way-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tk-way-words b { font-size: 16px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.tk-way-words small { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+.tk-open { color: var(--ok); }
+.tk-shut { color: var(--warn); }
+.tk-dot { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border-radius: 50%; border: 2px solid var(--border-strong); background: transparent; display: grid; place-items: center; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease; }
+.tk-dot::after { content: ""; width: 9px; height: 5px; border: 2.4px solid var(--primary-text); border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); opacity: 0; }
+.tk-dot:checked { background: var(--primary); border-color: var(--primary); }
+.tk-dot:checked::after { opacity: 1; }
+.tk-addr { display: flex; align-items: flex-start; gap: 12px; padding: 14px; background: var(--tk-soft); border-radius: 16px; }
+.tk-ways .tk-link { flex: none; align-self: center; min-height: 36px; padding: 0 4px; border: 0; background: none; box-shadow: none; color: var(--accent); font-weight: 650; font-size: 14.5px; }
+.tk-ways .tk-link:hover:not(:disabled) { background: none; text-decoration: underline; }
+.tk-addr-form { display: flex; flex-direction: column; gap: 14px; }
+.tk-addr-form .tk-link { align-self: flex-start; }
+.tk-addr-form .switch-line { align-self: flex-start; border: 0; padding: 0; font-size: 15px; min-height: 40px; }
+.tk-addr-form .switch-line input { width: 20px; height: 20px; accent-color: var(--primary); }
+.tk-review-sum { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.tk-review-sum li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .tk-dot { transition: none; } }
+/* The same parts at a person's checkouts (their shop, a basket): one way
+   to choose as a single segment, a saved address chosen from rows, and a
+   group waiting on the server dimmed. */
+.tk-way-switch.one { grid-template-columns: 1fr; }
+.tk-ways fieldset:disabled { opacity: 0.6; }
+.tk-ways fieldset:disabled .tk-way-row, .tk-ways fieldset:disabled .tk-way-opt, .tk-ways fieldset:disabled input { cursor: default; }
+.tk-addr-form .switch-line + .tk-field { margin-top: -4px; }
+/* Their shop's check and a basket scroll as one column: nothing in it
+   shrinks to fit (a card with overflow hidden would vanish). */
+.basket.tk-form-body > *, .pc-check.tk-sheet-list > * { flex-shrink: 0; }
+/* The review's buttons when Place order says the total: it takes the
+   width, Ask for a quote a quiet line under it (the drawing). */
+.tk-foot-two.stack { flex-direction: column-reverse; gap: 4px; }
+.tk-foot-two.stack > * { flex: none; }
+.tk-foot-two.stack .tk-btn.ghost, .tk-foot-two.stack .tk-btn.ghost:hover:not(:disabled) { min-height: 44px; border-color: transparent; background: none; color: var(--accent); }
+
+/* The Who owes you card's ✕, and the card folded into one line (drawn 19 December 2026). */
+.tk-owing { position: relative; }
+button.tk-owing-close, button.tk-owing-close:hover:not(:disabled) { position: absolute; top: 6px; right: 6px; display: inline-grid; place-items: center; width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--muted); cursor: pointer; }
+button.tk-owing-close:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+.tk-owing-close svg { width: 18px; height: 18px; }
+.tk-owing > .tk-owing-kicker { padding-right: 40px; }
+.tk-owing-all { justify-self: start; margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--accent); }
+p.tk-owing-folded { margin: 0; max-width: 420px; align-items: center; gap: 12px; font-size: 14px; padding: 8px 12px; border-radius: 12px; }
+p.tk-owing-folded:hover { background: var(--panel); }
+.tk-owing-folded .link { flex: none; font-weight: 600; }
+
+/* The Who owes you page (WhoOwes.tsx). */
+.owed-actions { margin: 0 0 12px; }
+.owed-card { padding: 14px 16px; }
+.owed-card .tk-search.owed-search { margin: 0 0 12px; }
+.owed-card .tk-chips.owed-chips { padding: 0 0 6px; }
+.owed-card .tk-owing-rows { margin-top: 4px; }
+.owed-none { margin: 12px 0; }
+button.owed-more { width: 100%; margin-top: 8px; }

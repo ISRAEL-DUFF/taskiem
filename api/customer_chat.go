@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -17,7 +19,10 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/notices"
+	phonenum "github.com/israel-duff/taskiem/engine/phone"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/saved"
@@ -247,7 +252,7 @@ func (s *Server) customerInbound(ctx context.Context, wa *whatsapp.Platform, num
 		}
 		switch {
 		case kind == "text":
-			kept = &keptMessage{chat: id, message: msg, text: text}
+			kept = &keptMessage{chat: id, message: msg, text: text, subject: subject}
 		case in.Media != nil && in.Image == nil && in.Document == nil:
 			// A voice note: put in words after, where voice notes are on.
 			kept = &keptMessage{chat: id, message: msg, subject: subject, voice: in.Media}
@@ -290,15 +295,49 @@ func (s *Server) customerInbound(ctx context.Context, wa *whatsapp.Platform, num
 		}
 		return sp.Commit(ctx)
 	})
+	if err == nil && kept != nil && kept.voice == nil && previewURL(kept.text, s.previewAnyPort) != "" {
+		// A link in it gets its preview on arrival, as if sent in Taskiem,
+		// away from the webhook.
+		k := *kept
+		s.bg.Add(1)
+		go func() {
+			defer s.bg.Done()
+			s.previewArrived(wa.Tenant, k.chat, k.message, k.subject, number, k.text)
+		}()
+	}
 	if err == nil && kept != nil {
 		// Read for an order (phase 2), away from the webhook: a voice note
 		// put in words first.
 		read := func() {
 			text := kept.text
+			var said uuid.UUID
 			if kept.voice != nil {
-				if text = s.customerVoice(wa, kept.chat, kept.message, kept.subject, kept.voice); text == "" {
+				if text, said = s.customerVoice(wa, kept.chat, kept.message, kept.subject, kept.voice); text == "" {
 					return
 				}
+			}
+			// Their own question answered at once (docs/spec/voice.md
+			// §36); a parent's words are not read as an order; words that
+			// also read as an order are read so first, and answered only
+			// when no order lines are found.
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+			// A press of an order's Confirm is their yes to that order,
+			// and nothing else (order_buttons.go).
+			if strings.HasPrefix(in.Reply, orderButtonPrefix) {
+				s.confirmPressed(ctx, wa.Tenant, kept.chat, kept.message, text, in.Reply)
+				cancel()
+				return
+			}
+			// Their yes to an order sent to them to confirm confirms it.
+			if s.confirmOnYes(ctx, wa.Tenant, kept.chat, kept.message, text) {
+				cancel()
+				return
+			}
+			done := s.answerCustomer(ctx, customerAsk{tenant: wa.Tenant, chat: kept.chat, message: kept.message, subject: kept.subject,
+				records: kept.subject, line: lineWhatsApp, words: text, said: said, orders: true})
+			cancel()
+			if done {
+				return
 			}
 			s.readCustomerOrder(wa.Tenant, kept.chat, kept.message, text)
 		}
@@ -348,8 +387,15 @@ func (s *Server) customerChatRoutes(r chi.Router) {
 	r.With(orders).Get("/customer-chats/{id}", s.getCustomerChat)
 	r.With(orders).Get("/customer-chats/{id}/messages", s.customerMessages)
 	r.With(orders, s.tenantWide).Post("/customer-chats/{id}/messages", s.replyCustomer)
+	r.With(orders, s.tenantWide).Patch("/customer-chats/{id}/messages/{message}", s.editCustomerMessage)
 	r.With(orders).Post("/customer-chats/{id}/read", s.readCustomerChat)
 	r.With(orders, s.tenantWide).Put("/customer-chats/{id}", s.putCustomerChat)
+	// A customer's voice notes and what was read from their words
+	// (voice_customers.go).
+	r.With(orders).Get("/customer-chats/{id}/messages/{message}/voice", s.customerVoicePlay)
+	r.With(orders, s.tenantWide).Delete("/customer-chats/{id}/messages/{message}/voice", s.customerVoiceForget)
+	r.With(orders, s.tenantWide).Post("/customer-chats/{id}/messages/{message}/make_order", s.customerMakeOrder)
+	r.With(orders, s.tenantWide, s.need(PermSchoolApprove)).Post("/customer-chats/{id}/messages/{message}/record_plan", s.customerRecordPlan)
 }
 
 type customerChatView struct {
@@ -400,6 +446,9 @@ type customerChatView struct {
 	// The thread's page only: what the customer owes on open invoices.
 	OwesKobo *int64 `json:"owes_kobo,omitempty"`
 	Invoices *int   `json:"open_invoices,omitempty"`
+	// VoiceNoticeAt is when the customer was told, once, that their voice
+	// notes are kept (docs/spec/voice.md §36).
+	VoiceNoticeAt *time.Time `json:"voice_notice_at,omitempty"`
 }
 
 type customerMessageView struct {
@@ -408,7 +457,10 @@ type customerMessageView struct {
 	Kind       string    `json:"kind"`
 	Body       string    `json:"body"`
 	SenderName string    `json:"sender_name,omitempty"`
-	SentAs     string    `json:"sent_as,omitempty"`
+	// Sender is who of the business sent a reply (a member's user id), so
+	// the menu offers Edit to its sender alone.
+	Sender string `json:"sender,omitempty"`
+	SentAs string `json:"sent_as,omitempty"`
 	// A reply's way to the customer: sending, sent, delivered, read or
 	// failed (with WhatsApp's reason).
 	Delivery  string     `json:"delivery,omitempty"`
@@ -420,9 +472,23 @@ type customerMessageView struct {
 	Card       *customerCard   `json:"card,omitempty"`
 	Attachment *chatAttachment `json:"attachment,omitempty"`
 	Offer      bool            `json:"offer,omitempty"`
+	// Preview is the first link's preview; its picture is at
+	// GET /v1/customer-chats/{id}/previews/{message}.
+	Preview *links.Preview `json:"preview,omitempty"`
 	// Line is where the message went: on WhatsApp (the business's own
 	// number) or in the app (§11: one thread may hold both).
 	Line string `json:"line,omitempty"`
+	// EditedAt is when its sender last changed its words ("Edited"), and
+	// Edits how many times; an edit names the count it saw.
+	EditedAt *time.Time `json:"edited_at,omitempty"`
+	Edits    int        `json:"edits"`
+	// A customer's voice note (kept to play, its words, its answer), a
+	// typed question answered at once, and the order or promise to pay
+	// read from their words (docs/spec/voice.md §36).
+	Voice          *customerVoiceView `json:"voice,omitempty"`
+	Answered       string             `json:"answered,omitempty"`
+	SuggestedOrder *suggestedOrder    `json:"suggested_order,omitempty"`
+	SuggestedPlan  *suggestedPlan     `json:"suggested_plan,omitempty"`
 }
 
 // openCustomerText opens a sealed message or number, or "" when its
@@ -483,6 +549,7 @@ func (s *Server) customerName(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if s.Invoices == nil {
 		return fallback, nil
 	}
+	customerHeavyRead(tenant, "book")
 	c, err := s.Invoices.BookCustomerByCustomer(ctx, tx, tenant, subject)
 	if errors.Is(err, invoicing.ErrNotFound) || (err == nil && c.Name == "") {
 		return fallback, nil
@@ -510,6 +577,27 @@ type customerChatRaw struct {
 	lastBody []byte
 	// personBlocked: the customer blocked the business (app).
 	personBlocked bool
+	// light: read for a search (customerChatLightCols), its name from the
+	// book read for every row at once (bookName, "" when not there).
+	light    bool
+	bookName string
+}
+
+// customerChatLightCols are customerChatCols for a search: no unread count
+// and no last message, which the list of found customers never shows.
+const customerChatLightCols = `c.id, c.subject_id, c.who, c.last_inbound_at, c.last_message_at, c.stopped_at, c.archived, c.muted,
+	c.line, c.person_id, c.person_blocked_at IS NOT NULL, c.blocked_at IS NOT NULL, c.linked_to, c.number_changed_at,
+	0::bigint, NULL::record`
+
+// customerHeavyHook is told of each read a search must not make per
+// thread (a last message opened, the book read for one customer): tests
+// count them (customer_search_export_test.go).
+var customerHeavyHook atomic.Pointer[func(uuid.UUID, string)]
+
+func customerHeavyRead(tenant uuid.UUID, what string) {
+	if f := customerHeavyHook.Load(); f != nil {
+		(*f)(tenant, what)
+	}
 }
 
 func scanCustomerChatRaw(r pgx.Row) (customerChatRaw, error) {
@@ -561,13 +649,23 @@ func (s *Server) openCustomerRow(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 		}
 	}
 	v.Phone = phone
-	if v.Name, err = s.customerName(ctx, tx, tenant, x.subject, profile, phone); err != nil {
-		return v, err
+	switch {
+	case x.light && x.bookName != "":
+		v.Name = x.bookName
+	case x.light && profile != "":
+		v.Name = profile
+	case x.light:
+		v.Name = phone
+	default:
+		if v.Name, err = s.customerName(ctx, tx, tenant, x.subject, profile, phone); err != nil {
+			return v, err
+		}
 	}
 	if v.Name == "" {
 		v.Name = "A customer"
 	}
 	if x.lastMine != nil {
+		customerHeavyRead(tenant, "last")
 		v.LastMine = *x.lastMine
 		if v.Last, err = s.openCustomerText(ctx, tx, tenant, x.lastBody); err != nil {
 			return v, err
@@ -601,23 +699,107 @@ func (s *Server) openCustomerRow(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 }
 
 // listCustomerChats lists the business's customers' threads, the latest
-// first (archived ones with ?archived=1).
+// first (archived ones with ?archived=1). With ?q= (2 to 100 characters),
+// those whose name has every word typed, or whose number has its digits
+// (four or more, a local 0 read as 234), from the latest
+// customerNameSearchDepth threads: their names are sealed, so each is
+// opened and matched here, never in SQL. A search reads lightly (only the
+// number and the name; the book once for all, no last message or unread
+// count) and is limited per person, as it runs on each pause in typing.
 func (s *Server) listCustomerChats(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	archived := r.URL.Query().Get("archived") == "1"
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q != "" && (utf8.RuneCountInString(q) < 2 || utf8.RuneCountInString(q) > 100) {
+		writeErr(w, http.StatusBadRequest, "q is 2 to 100 characters")
+		return
+	}
+	if q != "" && !s.limiter("customer-search:"+p.Actor(), 500*time.Millisecond, 20).Allow() {
+		writeErr(w, http.StatusTooManyRequests, "slow down: a moment between searches")
+		return
+	}
 	out := []customerChatView{}
 	err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		// One row per customer: a WhatsApp thread joined with an app thread
 		// is shown with it (§11).
-		var err error
-		out, _, err = s.customerThreadsTx(r.Context(), tx, p.TenantID, `AND c.archived = $2`, []any{archived}, 200)
-		return err
+		if q == "" {
+			all, _, err := s.customerThreadsTx(r.Context(), tx, p.TenantID, `AND c.archived = $2`, []any{archived}, 200)
+			out = all
+			return err
+		}
+		all, _, err := s.customerThreadsWith(r.Context(), tx, p.TenantID, `AND c.archived = $2`, []any{archived}, customerNameSearchDepth, true)
+		if err != nil {
+			return err
+		}
+		for _, v := range all {
+			if len(out) < customerNameHits && customerNamed(v, q) {
+				out = append(out, v)
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chats": out})
+}
+
+// customerNameSearchDepth is how many of the latest threads a search by
+// name reads; customerNameHits, how many it answers.
+const (
+	customerNameSearchDepth = 2000
+	customerNameHits        = 50
+)
+
+// customerNamed reports whether a thread's customer has every word of q
+// in their name (each word the start of one of theirs, or within it), or
+// q's digits (four or more) in a number of theirs: a number typed as it
+// is written at home (0803 555 6666) read as it is kept (+234…).
+func customerNamed(v customerChatView, q string) bool {
+	q = strings.ToLower(q)
+	digits := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, q)
+	if len(digits) >= 4 {
+		phones := v.Phone
+		for _, l := range v.Lines {
+			phones += " " + l.Phone
+		}
+		for _, d := range typedNumber(q, digits) {
+			if strings.Contains(phones, d) {
+				return true
+			}
+		}
+	}
+	name := strings.ToLower(v.Name)
+	words := strings.Fields(q)
+	for _, w := range words {
+		if !strings.Contains(name, w) {
+			return false
+		}
+	}
+	return len(words) > 0
+}
+
+// typedNumber is a number typed in a search as the forms it is kept in:
+// a whole number by the one rule for numbers (phone.Normalise: a leading 0
+// is 234, spaces and dashes dropped); part of one with its leading 0 as
+// 234 too; and its digits as typed.
+func typedNumber(q, digits string) []string {
+	out := []string{digits}
+	if strings.Trim(q, "0123456789+ -()") == "" {
+		if n, err := phonenum.Normalise(q); err == nil {
+			out = append(out, strings.TrimPrefix(n, "+"))
+		}
+	}
+	if rest, ok := strings.CutPrefix(digits, "0"); ok && !strings.HasPrefix(rest, "0") {
+		out = append(out, "234"+rest)
+	}
+	return out
 }
 
 // customerChatIn reads the thread a request names, opened, with its
@@ -659,22 +841,25 @@ func (s *Server) getCustomerChat(w http.ResponseWriter, r *http.Request) {
 		}
 		v = t.view
 		// What they owe, under each line's subject (one phone's, unless
-		// the number changed between them).
+		// the number changed between them): the app line's person's phone
+		// now, never a number they left.
 		var due int64
 		var n int
-		seen := map[string]bool{}
-		for _, row := range []*customerRow{t.app, t.wa} {
-			if row == nil || seen[row.subject] {
-				continue
-			}
-			seen[row.subject] = true
-			d, k, err := owedBy(r.Context(), tx, p.TenantID, row.subject)
+		subjects, err := s.ownSubjects(r.Context(), tx, p.TenantID, t)
+		if err != nil {
+			return err
+		}
+		for _, subject := range subjects {
+			d, k, err := owedBy(r.Context(), tx, p.TenantID, subject)
 			if err != nil {
 				return err
 			}
 			due, n = due+d, n+k
 		}
 		v.OwesKobo, v.Invoices = &due, &n
+		if err := tx.QueryRow(r.Context(), `SELECT max(voice_notice_at) FROM customer_conversations WHERE tenant_id = $1 AND id = ANY ($2)`, p.TenantID, t.ids()).Scan(&v.VoiceNoticeAt); err != nil {
+			return err
+		}
 		return appChatExtrasTx(r.Context(), tx, p.TenantID, &v)
 	})
 	if err != nil {
@@ -685,11 +870,13 @@ func (s *Server) getCustomerChat(w http.ResponseWriter, r *http.Request) {
 }
 
 // customerMessages is a page of a thread, the latest last: 50 before
-// ?before (a message's id), or the latest 50.
+// ?before (a message's id), or the latest 50; or ?around (a message's id):
+// it and 25 either side, more saying there are older ones and newer
+// that there are newer.
 func (s *Server) customerMessages(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	out := []customerMessageView{}
-	more := false
+	more, newerMore := false, false
 	err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		// Both lines' messages, in time order, each marked with its line.
 		t, err := s.customerThreadIn(r.Context(), tx, p.TenantID, chi.URLParam(r, "id"))
@@ -697,14 +884,34 @@ func (s *Server) customerMessages(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		lines := t.lineOfRow()
-		q := `SELECT id, mine, kind, body, sender_name, COALESCE(sent_as, ''), COALESCE(delivery, ''), COALESCE(failure, ''), read_at, created_at, card, attachment, offer, conversation_id FROM customer_messages
+		q := `SELECT id, mine, kind, body, sender_name, COALESCE(sent_as, ''), COALESCE(delivery, ''), COALESCE(failure, ''), read_at, created_at, card, attachment, offer, conversation_id, preview, edited_at, edits,
+			CASE WHEN mine THEN COALESCE(sender_id, '') ELSE '' END FROM customer_messages
 			WHERE tenant_id = $1 AND conversation_id = ANY ($2)`
 		args := []any{p.TenantID, t.ids()}
-		if b, err := uuid.Parse(r.URL.Query().Get("before")); err == nil {
+		// ?around=<message>: that message and those either side of it
+		// (a sale's step: See in chat).
+		around, aroundErr := uuid.Parse(r.URL.Query().Get("around"))
+		if aroundErr == nil {
+			var n int
+			if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM customer_messages WHERE tenant_id = $1 AND conversation_id = ANY ($2) AND id = $3`,
+				p.TenantID, t.ids(), around).Scan(&n); err != nil {
+				return err
+			}
+			if n == 0 {
+				return errCustomerChatNone
+			}
+			q = `(` + q + ` AND (created_at, id) <= (SELECT created_at, id FROM customer_messages WHERE tenant_id = $1 AND id = $3) ORDER BY created_at DESC, id DESC LIMIT 27)
+				UNION ALL (` + q + ` AND (created_at, id) > (SELECT created_at, id FROM customer_messages WHERE tenant_id = $1 AND id = $3) ORDER BY created_at, id LIMIT 26)`
+			args = append(args, around)
+		} else if b, err := uuid.Parse(r.URL.Query().Get("before")); err == nil {
 			q += ` AND (created_at, id) < (SELECT created_at, id FROM customer_messages WHERE tenant_id = $1 AND id = $3)`
 			args = append(args, b)
 		}
-		rows, err := tx.Query(r.Context(), q+` ORDER BY created_at DESC, id DESC LIMIT 51`, args...)
+		order := ` ORDER BY created_at DESC, id DESC LIMIT 51`
+		if aroundErr == nil {
+			order = ` ORDER BY 10 DESC, 1 DESC`
+		}
+		rows, err := tx.Query(r.Context(), q+order, args...)
 		if err != nil {
 			return err
 		}
@@ -712,19 +919,35 @@ func (s *Server) customerMessages(w http.ResponseWriter, r *http.Request) {
 			v    customerMessageView
 			body []byte
 			att  []byte
+			pv   []byte
 		}
 		raws, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (rawMsg, error) {
 			var x rawMsg
 			var conv uuid.UUID
 			err := r.Scan(&x.v.ID, &x.v.Mine, &x.v.Kind, &x.body, &x.v.SenderName, &x.v.SentAs, &x.v.Delivery, &x.v.Failure, &x.v.ReadAt, &x.v.CreatedAt,
-				&x.v.Card, &x.att, &x.v.Offer, &conv)
+				&x.v.Card, &x.att, &x.v.Offer, &conv, &x.pv, &x.v.EditedAt, &x.v.Edits, &x.v.Sender)
 			x.v.Line = lines[conv]
 			return x, err
 		})
 		if err != nil {
 			return err
 		}
-		if len(raws) > 50 {
+		if aroundErr == nil {
+			// 25 either side: more older ones, and newer ones past these
+			// (each side reads one more than it shows, to know).
+			var older, newer int
+			cut := slices.IndexFunc(raws, func(x rawMsg) bool { return x.v.ID == around })
+			if cut >= 0 {
+				newer, older = cut, len(raws)-cut-1
+			}
+			if newer > 25 {
+				raws, newerMore = raws[newer-25:], true
+				cut = 25
+			}
+			if older > 25 {
+				raws, more = raws[:cut+26], true
+			}
+		} else if len(raws) > 50 {
 			more, raws = true, raws[:50]
 		}
 		for i := len(raws) - 1; i >= 0; i-- {
@@ -735,19 +958,34 @@ func (s *Server) customerMessages(w http.ResponseWriter, r *http.Request) {
 			if x.v.Attachment, err = s.openAttachment(r.Context(), tx, p.TenantID, x.att); err != nil {
 				return err
 			}
+			if x.v.Preview, err = s.openCustomerPreview(r.Context(), tx, p.TenantID, x.pv); err != nil {
+				return err
+			}
 			if err := s.openCustomerCard(r.Context(), tx, p.TenantID, x.v.Card); err != nil {
 				return err
 			}
 			x.v.Card = maskCustomerCard(x.v.Mine, x.v.Card)
 			out = append(out, x.v)
 		}
-		return nil
+		// Invoice, order and receipt cards as they stand now (receipts.go).
+		cards := make([]*customerCard, len(out))
+		for i := range out {
+			cards[i] = out[i].Card
+		}
+		if err := s.liveCardsTx(r.Context(), tx, p.TenantID, cards, false); err != nil {
+			return err
+		}
+		return s.customerSaidTx(r.Context(), tx, p.TenantID, out)
 	})
 	if err != nil {
 		s.customerChatFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"messages": out, "more": more})
+	res := map[string]any{"messages": out, "more": more}
+	if r.URL.Query().Get("around") != "" {
+		res["newer"] = newerMore
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // readCustomerChat marks the customer's messages read.
@@ -884,6 +1122,8 @@ func (s *Server) replyCustomer(w http.ResponseWriter, r *http.Request) {
 		// Line: whatsapp or app, for a customer with both (§11); left
 		// out, the line they last wrote on.
 		Line string `json:"line"`
+		// Preview: the card the composer showed ({id}), or false for none.
+		Preview previewChoice `json:"preview"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -958,8 +1198,14 @@ func (s *Server) replyCustomer(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusTooManyRequests, "too many replies at once; try again in a moment")
 		return
 	}
+	// The first link's preview, kept on a message in the app (WhatsApp
+	// draws its own).
+	var pv *madePreview
+	if card == nil && !req.Offer && previewURL(text, s.previewAnyPort) != "" {
+		pv = s.previewForSend(ctx, p, "customer:"+chi.URLParam(r, "id"), "t:"+p.TenantID.String(), p.TenantID.String(), text, req.Preview)
+	}
 	m, fresh, err := s.sendCustomer(ctx, p.TenantID, chi.URLParam(r, "id"), customerSend{Text: text, ClientID: req.ClientID, SenderID: p.Actor(), SenderName: sender,
-		Card: card, Offer: req.Offer, Line: req.Line, Default: req.Line == ""})
+		Card: card, Offer: req.Offer, Line: req.Line, Default: req.Line == "", Preview: pv})
 	if err != nil {
 		s.customerSendFail(w, r, err)
 		return
@@ -985,6 +1231,12 @@ type customerSend struct {
 	Card  *customerCard
 	Offer bool
 	File  *sentFile
+	// Preview is the first link's preview (words only, in the app).
+	Preview *madePreview
+	// Buttons are WhatsApp reply buttons under the words (an order's
+	// Confirm, order_buttons.go): only inside the 24 hours, and only with
+	// words WhatsApp takes with them; else the words go alone.
+	Buttons []whatsapp.Button
 	// Line is the customer's line it goes on (§11): whatsapp or app. Left
 	// empty, the row named; with Default, the line they last wrote on.
 	// Cards, offers and files go in the app.
@@ -1021,11 +1273,12 @@ func (s *Server) customerRepeat(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		return nil, nil
 	}
 	var m customerMessageView
-	var body, att []byte
+	var body, att, pv []byte
 	err := tx.QueryRow(ctx, `SELECT m.id, m.mine, m.kind, m.body, m.sender_name, COALESCE(m.sent_as, ''), COALESCE(m.delivery, ''), COALESCE(m.failure, ''), m.read_at, m.created_at,
-		m.card, m.attachment, m.offer, c.line FROM customer_messages m JOIN customer_conversations c ON c.tenant_id = m.tenant_id AND c.id = m.conversation_id
+		m.card, m.attachment, m.offer, c.line, m.preview, m.edited_at, m.edits,
+		CASE WHEN m.mine THEN COALESCE(m.sender_id, '') ELSE '' END FROM customer_messages m JOIN customer_conversations c ON c.tenant_id = m.tenant_id AND c.id = m.conversation_id
 		WHERE m.tenant_id = $1 AND m.conversation_id = ANY ($2) AND m.client_id = $3 ORDER BY m.created_at LIMIT 1`, tenant, chats, clientID).
-		Scan(&m.ID, &m.Mine, &m.Kind, &body, &m.SenderName, &m.SentAs, &m.Delivery, &m.Failure, &m.ReadAt, &m.CreatedAt, &m.Card, &att, &m.Offer, &m.Line)
+		Scan(&m.ID, &m.Mine, &m.Kind, &body, &m.SenderName, &m.SentAs, &m.Delivery, &m.Failure, &m.ReadAt, &m.CreatedAt, &m.Card, &att, &m.Offer, &m.Line, &pv, &m.EditedAt, &m.Edits, &m.Sender)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -1036,6 +1289,9 @@ func (s *Server) customerRepeat(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		return nil, err
 	}
 	if m.Attachment, err = s.openAttachment(ctx, tx, tenant, att); err != nil {
+		return nil, err
+	}
+	if m.Preview, err = s.openCustomerPreview(ctx, tx, tenant, pv); err != nil {
 		return nil, err
 	}
 	if err := s.openCustomerCard(ctx, tx, tenant, m.Card); err != nil {
@@ -1140,7 +1396,7 @@ func (s *Server) sendCustomer(ctx context.Context, tenant uuid.UUID, threadID st
 	// Written before it goes: the thread moves to the business's number
 	// now if it changed, and a second send of the same client_id finds
 	// this one rather than going again.
-	out := customerMessageView{ID: uuid.Must(uuid.NewV7()), Mine: true, Kind: "text", Body: text, SenderName: in.SenderName, SentAs: sentAs, Delivery: "sending", Line: lineWhatsApp}
+	out := customerMessageView{ID: uuid.Must(uuid.NewV7()), Mine: true, Kind: "text", Body: text, SenderName: in.SenderName, Sender: in.SenderID, SentAs: sentAs, Delivery: "sending", Line: lineWhatsApp}
 	err = db.InTenantTx(context.WithoutCancel(ctx), s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		// The same client_id sent at the same moment on the other line:
 		// the first kept answers.
@@ -1196,7 +1452,7 @@ func (s *Server) sendCustomer(ctx context.Context, tenant uuid.UUID, threadID st
 	vars := map[string]string{"business": business, "message": oneLine}
 	var waID string
 	if open {
-		waID, err = wa.Send(unkept(ctx), number, whatsapp.Message{Tenant: tenant, Text: text})
+		waID, err = wa.Send(unkept(ctx), number, whatsapp.Message{Tenant: tenant, Text: text, Buttons: withButtons(text, in.Buttons)})
 		if errors.Is(err, whatsapp.ErrWindowClosed) && len([]rune(oneLine)) <= customerTemplateMax {
 			// WhatsApp says the 24 hours are over after all: the template.
 			sentAs = "template"
@@ -1420,78 +1676,52 @@ func (s *Server) searchCustomerChats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"chats": chats, "messages": hits})
 }
 
-// customerVoice puts a customer's voice note in words, where the business
-// has voice notes on (Settings, Languages): the recording is fetched and
-// transcribed in memory and not kept; the words replace "Voice note" in the
-// thread, sealed as the message was. "" when it is not put in words (off,
-// too long, a failure): the thread keeps "Voice note".
-func (s *Server) customerVoice(wa *whatsapp.Platform, chat, message uuid.UUID, subject string, media *whatsapp.Media) string {
-	if s.Voice == nil || s.Voice.Provider == nil || voice.Extension(media.MimeType) == "" {
-		return ""
+// customerVoice keeps a customer's voice note and puts it in words,
+// where the business has voice on (docs/spec/voice.md D24, §36): the
+// recording kept for the business's customers' keeping time, the words in
+// the thread ("Voice note: …") and in its row. Over the month's voice
+// minutes it is kept, not put in words. Its words ("" for none) and row.
+func (s *Server) customerVoice(wa *whatsapp.Platform, chat, message uuid.UUID, subject string, m *whatsapp.Media) (string, uuid.UUID) {
+	if s.Voice == nil || s.Voice.Provider == nil || voice.Extension(m.MimeType) == "" {
+		return "", uuid.Nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), voiceTranscribeTimeout+30*time.Second)
 	defer cancel()
 	tc, err := s.tenantChannel(ctx, wa.Tenant)
 	if err != nil || !s.voiceOn(tc) {
-		return ""
+		return "", uuid.Nil
 	}
 	// Transcription costs money and time: a pace per business.
 	if !s.limiter("wa-voice-tenant:"+wa.Tenant.String(), 2*time.Second, 30).Allow() {
-		return ""
+		return "", uuid.Nil
 	}
-	lim := s.Voice.Limits.WithDefaults()
-	info, err := wa.Client.MediaInfo(ctx, media.ID)
+	info, err := wa.Client.MediaInfo(ctx, m.ID)
 	if err != nil {
 		s.Logger.Warn("customer chat: a voice note's file", "tenant", wa.Tenant, "err", err)
-		return ""
+		return "", uuid.Nil
 	}
-	mime := media.MimeType
+	mime := m.MimeType
 	if info.MimeType != "" {
 		mime = info.MimeType
 	}
 	if info.SHA256 == "" {
-		info.SHA256 = media.SHA256
+		info.SHA256 = m.SHA256
 	}
-	data, err := wa.Client.Download(ctx, info, lim.MaxBytes)
+	data, err := wa.Client.Download(ctx, info, max(s.Voice.Limits.WithDefaults().MaxBytes, int64(media.MaxVoiceBytes)))
 	if err != nil {
-		return ""
+		return "", uuid.Nil
 	}
-	audio := voice.Audio{Data: data, MimeType: mime}
+	n := customerNote{tenant: wa.Tenant, chat: chat, message: message, subject: subject, records: subject, channel: lineWhatsApp, data: data, mime: mime}
 	if info, ok := lang.Lookup(tc.Default); ok {
-		audio.Language = info.Speech
+		n.language = info.Speech
 	}
-	if _, err := voice.Check(audio, lim); err != nil {
-		clear(data)
-		return ""
-	}
-	tctx, tcancel := context.WithTimeout(ctx, voiceTranscribeTimeout)
-	got, err := s.Voice.Provider.Transcribe(tctx, audio)
-	tcancel()
-	clear(data) // the recording is not kept
+	text, said, err := s.keepCustomerVoice(ctx, n)
 	if err != nil {
-		if !errors.Is(err, voice.ErrEmpty) {
-			s.Logger.Warn("customer chat: transcribing a voice note", "provider", s.Voice.Provider.Name(), "err", err)
-		}
-		return ""
+		s.Logger.Warn("customer chat: a voice note", "tenant", wa.Tenant, "err", err)
 	}
-	text := strings.TrimSpace(got.Text)
-	if utf8.RuneCountInString(text) > voiceMaxTranscript {
-		text = string([]rune(text)[:voiceMaxTranscript])
+	if text == "" && said != uuid.Nil {
+		// Kept, not put in words (or nothing heard): it comes to the business.
+		s.markSaid(ctx, customerAsk{tenant: wa.Tenant, chat: chat, message: message, subject: subject, records: subject, line: lineWhatsApp, said: said}, "to_business", "", nil)
 	}
-	if text == "" {
-		return ""
-	}
-	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{wa.Tenant}, func(tx pgx.Tx) error {
-		body, err := pii.SealText(ctx, s.Store.PII, tx, wa.Tenant, subject, "other", "Voice note: "+text)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `UPDATE customer_messages SET body = $3 WHERE tenant_id = $1 AND id = $2 AND conversation_id = $4`, wa.Tenant, message, body, chat)
-		return err
-	})
-	if err != nil {
-		s.Logger.Warn("customer chat: keeping a voice note's words", "tenant", wa.Tenant, "err", err)
-		return ""
-	}
-	return text
+	return text, said
 }

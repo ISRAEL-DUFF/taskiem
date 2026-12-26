@@ -11,12 +11,16 @@ everything. A business's pages open with a bar: back, logo, name. */}}
 
 {{define "fbody"}}</head>
 <body class="sl sl-page">
-<div class="sl-top">
+<header class="sl-top">
   <a class="sl-name" href="{{with .Home}}{{.}}{{else}}#{{end}}">{{.Business}}</a>
-  <span class="sf-top-r">{{with .Home}}<a class="btn btn-small" href="{{.}}">Back</a>{{end}}{{with .BagHref}}<a class="sf-pill" href="{{.}}?step=bag" data-bag-link data-bag-show hidden>{{template "i-bag"}}<span class="sr">{{$.Brand.Words.Your}}, </span><b data-bag-n></b><span class="sr"> items</span></a>{{end}}</span>
-</div>
+  <span class="sf-top-r">{{with .Home}}<a class="btn btn-small" href="{{.}}">Back</a>{{end}}{{with .BagHref}}<a class="sf-pill" href="{{.}}?step=bag" data-cart-open data-bag-link data-bag-show hidden>{{template "i-bag"}}<span class="sr">{{$.Brand.Words.Your}}, </span><b data-bag-n></b><span class="sr"> items</span></a>{{end}}</span>
+</header>
 <main class="page sl-narrow">
 {{end}}
+
+{{/* Where Bold closes its coloured header and opens the page: nothing
+here, so a page shared by every look (oneproduct.html) can call it. */}}
+{{define "fmain"}}{{end}}
 
 {{define "ffoot"}}</main>
 <footer class="foot sf-foot">

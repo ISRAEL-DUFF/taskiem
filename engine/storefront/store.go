@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -103,6 +104,30 @@ func (s Storefront) URL(previewDomain string) string {
 // Image is a published image's URLs by width.
 type Image map[string]string
 
+// Near is the photo's URL at the width asked for, or the nearest one it
+// has: the widest not over it, else the narrowest. A photo narrower than a
+// width is never rendered at it (engine/media), so a small one has only
+// its own width, and asking for "800" alone would find nothing.
+func (im Image) Near(width int) string {
+	best, bestW, small, smallW := "", 0, "", 0
+	for k, u := range im {
+		w, err := strconv.Atoi(k)
+		if err != nil || u == "" {
+			continue
+		}
+		if w <= width && w > bestW {
+			best, bestW = u, w
+		}
+		if small == "" || w < smallW {
+			small, smallW = u, w
+		}
+	}
+	if best != "" {
+		return best
+	}
+	return small
+}
+
 // Model is what a published snapshot holds: everything the page shows
 // but the catalogue's rows, which are read from the copy.
 type Model struct {
@@ -144,8 +169,13 @@ type Item struct {
 	// Unit is what one is (bag, carton), where the catalogue says: for a
 	// linked business ordering from the storefront, never on the page.
 	Unit string `json:"unit,omitempty"`
-	// Stock is how many are left, when the catalogue tracks it.
+	// Stock is how many are left (whole sales its stock item covers), when
+	// a stock item counts it: read with the copy, never kept in it.
 	Stock *int64 `json:"stock,omitempty"`
+	// SoldOutToday: sold out for today alone (made daily or to order, at
+	// today's limit, or out for today): back the business's next day. Read
+	// with the counts, never kept on the published copy.
+	SoldOutToday bool `json:"-"`
 	// A service's length, customers at once and time kept free after.
 	DurationMinutes int `json:"duration_minutes,omitempty"`
 	Capacity        int `json:"capacity,omitempty"`
@@ -157,6 +187,10 @@ type Item struct {
 	// when it starts.
 	Starts *time.Time `json:"starts,omitempty"`
 	Venue  string     `json:"venue,omitempty"`
+	// A service the business does at the customer's place (comes to
+	// you), and the areas it travels to.
+	ComesToYou bool     `json:"comes_to_you,omitempty"`
+	TravelsTo  []string `json:"travels_to,omitempty"`
 	// Sizes and colours: a variant's product (its row id) and its values;
 	// a product's number of variants on sale, its Stock then being theirs
 	// together.
@@ -194,7 +228,10 @@ func SizeItems(product Item) []Item {
 	out := make([]Item, 0, len(product.Sizes))
 	for _, z := range product.Sizes {
 		it := Item{ID: z.ID, Name: z.Name(product), PriceKobo: z.PriceKobo, Stock: z.Stock, Available: product.Available,
-			Category: product.Category, VariantOf: product.ID, Variant: z.Variant, Photo: z.Photo}
+			Category: product.Category, VariantOf: product.ID, Variant: z.Variant, Photo: z.Photo,
+			// The product's choices (a print, gift wrap) go with each of
+			// its sizes: a line names a size.
+			Options: product.Options}
 		if it.PriceKobo == nil {
 			it.PriceKobo = product.PriceKobo
 		}
@@ -619,6 +656,17 @@ type Rows func(ctx context.Context, tenant uuid.UUID, table string, limit int) (
 // photos through the tenant's media. Rows without a name are left out;
 // rejected or unknown photos are dropped, never the item.
 func Items(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows []map[string]any, m Columns) ([]Item, error) {
+	return mapItems(ctx, tx, tenant, rows, m, false)
+}
+
+// CatalogueItems is Items for the catalogue's own table: each product
+// counted by a stock item also says how many are left of it
+// (engine/productstock), read in tx.
+func CatalogueItems(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows []map[string]any, m Columns) ([]Item, error) {
+	return mapItems(ctx, tx, tenant, rows, m, true)
+}
+
+func mapItems(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows []map[string]any, m Columns, withCounts bool) ([]Item, error) {
 	if len(rows) > MaxItems {
 		return nil, fmt.Errorf("%w: the catalogue has more than %d items", ErrInvalid, MaxItems)
 	}
@@ -639,18 +687,9 @@ func Items(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows []map[string]a
 		if m.Category != "" {
 			it.Category = str(r[m.Category])
 		}
-		if m.Unit != "" {
-			it.Unit = str(r[m.Unit])
-		}
 		if m.Available != "" {
 			if b, ok := r[m.Available].(bool); ok {
 				it.Available = b
-			}
-		}
-		if m.Stock != "" {
-			if f, ok := num(r[m.Stock]); ok {
-				n := max(0, int64(f))
-				it.Stock = &n
 			}
 		}
 		if m.Options != "" {
@@ -661,6 +700,14 @@ func Items(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows []map[string]a
 		}
 		if m.Venue != "" {
 			it.Venue = str(r[m.Venue])
+		}
+		if m.ComesToYou != "" {
+			if b, ok := r[m.ComesToYou].(bool); ok {
+				it.ComesToYou = b
+			}
+		}
+		if m.TravelsTo != "" && it.ComesToYou {
+			it.TravelsTo = TravelAreas(str(r[m.TravelsTo]))
 		}
 		if m.VariantOf != "" {
 			it.VariantOf = str(r[m.VariantOf])
@@ -733,6 +780,12 @@ func Items(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows []map[string]a
 	items := make([]Item, len(out))
 	for i, s := range out {
 		items[i] = s.item
+	}
+	// How many are left of each product counted by a stock item.
+	if withCounts && tx != nil {
+		if err := counted(ctx, tx, tenant, items); err != nil {
+			return nil, err
+		}
 	}
 	rollUpVariants(items)
 	return items, nil
@@ -849,12 +902,19 @@ func SyncCatalogue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, items []Ite
 	if _, err := tx.Exec(ctx, `DELETE FROM storefront_catalogue WHERE storefront_id = $1 AND table_name = $2`, s.ID, table); err != nil {
 		return err
 	}
-	for i, it := range items {
+	// The copy holds no count: how many are left is read with it (LeftTx,
+	// WithLeft).
+	for i, it := range withoutCounts(items) {
 		raw, _ := json.Marshal(it)
 		if _, err := tx.Exec(ctx, `INSERT INTO storefront_catalogue (storefront_id, table_name, row_id, tenant_id, position, item) VALUES ($1, $2, $3, $4, $5, $6)
 			ON CONFLICT (storefront_id, table_name, row_id) DO NOTHING`, s.ID, table, it.ID, tenant, i, raw); err != nil {
 			return err
 		}
+	}
+	// Each price kept with its time, for an order sent at a price shown
+	// before it changed (price_history.go).
+	if err := KeepPrices(ctx, tx, tenant, items); err != nil {
+		return err
 	}
 	_, err = tx.Exec(ctx, `UPDATE storefronts SET catalogue_synced_at = now(), catalogue_error = NULL WHERE tenant_id = $1`, tenant)
 	return err
@@ -870,7 +930,10 @@ func CatalogueFailed(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, cause err
 	return err
 }
 
-// Catalogue reads the copy, for the owner's preview.
+// Catalogue reads the copy, in the business's scope, with how many are
+// left of each product read from its stock item (LeftTx): for the owner's
+// preview, their shop, the price lists a linked business is offered, and
+// the business's own chat and orders.
 func Catalogue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Item, error) {
 	// The catalogue's own copy: a front's list from another table is read
 	// with ListItems.
@@ -879,7 +942,7 @@ func Catalogue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Item, error)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Item, error) {
+	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Item, error) {
 		var raw []byte
 		var it Item
 		if err := r.Scan(&raw); err != nil {
@@ -887,6 +950,10 @@ func Catalogue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Item, error)
 		}
 		return it, json.Unmarshal(raw, &it)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return items, LeftTx(ctx, tx, tenant, items)
 }
 
 // parseStarts reads a date or a date and time cell; a date alone starts
@@ -905,6 +972,33 @@ func parseStarts(v any) *time.Time {
 		return &t
 	}
 	return nil
+}
+
+// Most areas a service travels to, and the longest one.
+const (
+	MaxTravelAreas = 20
+	maxTravelArea  = 80
+)
+
+// TravelAreas reads the areas a service travels to: separated by commas,
+// semicolons or new lines, each once (spaces made single), at most 20 of
+// up to 80 letters; one holding a link is left out.
+func TravelAreas(s string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, a := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == '\r' }) {
+		a = strings.Join(strings.Fields(a), " ")
+		k := strings.ToLower(a)
+		if a == "" || seen[k] || utf8.RuneCountInString(a) > maxTravelArea || hasLink(a) {
+			continue
+		}
+		if len(out) >= MaxTravelAreas {
+			break
+		}
+		seen[k] = true
+		out = append(out, a)
+	}
+	return out
 }
 
 func str(v any) string {
@@ -954,10 +1048,3 @@ func FormatNaira(kobo int64) string {
 	}
 	return "₦" + s
 }
-
-// CatalogueTableSQL is the name of the table a catalogue copy row c of the
-// storefront is kept by, as SyncCatalogue names it (” when the table is
-// not found): stock is kept on the catalogue's table only (fronts §5.2).
-const CatalogueTableSQL = `COALESCE((SELECT d.name FROM storefronts s JOIN data_tables d ON d.id = s.catalogue_table WHERE s.id = c.storefront_id), '')`
-
-const catalogueTableSQL = CatalogueTableSQL

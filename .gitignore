@@ -8,6 +8,8 @@ bao
 bao.tgz
 bao.log
 web/dist/
+# Copied from node_modules before dev and build (web/scripts/ocr-assets.mjs).
+web/public/ocr/
 *.tsbuildinfo
 web/test-results/
 web/playwright-report/
@@ -30,5 +32,9 @@ deploy/vm/.env
 deploy/vm/*.env
 .DS_Store
 
+# People's voices, kept outside the repository (evals/voice/recording.md).
+/evals/voice/clips/
+
 # Built by "go build ./tools/aieval" in the repository root.
 /aieval
+/voicecompare

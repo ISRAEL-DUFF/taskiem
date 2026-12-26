@@ -8,6 +8,7 @@
 
 import { dateLabel, koboInput, naira, plainMessage, toKobo } from "./invoices";
 import type { MoneyBucket } from "./moneyChart";
+import type { InByKind } from "./moneyIn";
 
 export type LeakKind =
   | "unmatched"
@@ -15,6 +16,10 @@ export type LeakKind =
   | "duplicate"
   | "overpaid"
   | "void_paid"
+  | "payout_late"
+  | "payout_missing"
+  | "not_paid_out"
+  | "sale_missing"
   | "fee"
   | "rider_owes"
   | "stock_short"
@@ -38,6 +43,9 @@ export interface MoneyLeak {
   opened_at: string;
   closed_at?: string;
   closed_by?: string;
+  /** The last time a close of it was undone (reopen), and by whom. */
+  reopened_at?: string;
+  reopened_by?: string;
 }
 
 export interface LeakTotals {
@@ -129,7 +137,7 @@ export const waitingPath = (id: string) => `${WAITING_PATH}/${encodeURIComponent
 export function waitingDecision(entryID: string | null): { decision: "same" | "different"; entry_id?: string } {
   return entryID ? { decision: "same", entry_id: entryID } : { decision: "different" };
 }
-export const leakPath = (id: string, action: "assign" | "close") => `${LEAKS_PATH}/${encodeURIComponent(id)}/${action}`;
+export const leakPath = (id: string, action: "assign" | "close" | "reopen") => `${LEAKS_PATH}/${encodeURIComponent(id)}/${action}`;
 export const statementFormatPath = (channel: string) => `/v1/money/statement-format?${new URLSearchParams({ channel })}`;
 
 /** The most a statement upload may be (engine/moneylog MaxStatementBytes). */
@@ -153,6 +161,10 @@ const LEAK_KINDS: Record<LeakKind, string> = {
   stock_short: "Sold more than the stock",
   stock_negative: "Stock below zero",
   stock_count: "Missing at a count",
+  payout_late: "Payout not on time",
+  payout_missing: "Payout you did not get",
+  not_paid_out: "Sale left out of your payouts",
+  sale_missing: "Sale you did not get",
 };
 
 /** A leak's kind in words. */
@@ -204,6 +216,13 @@ export function closedLine(l: Pick<MoneyLeak, "status" | "recovered_kobo" | "clo
   const by = whoWords(l.closed_by, names, me);
   const how = l.status === "recovered" ? `Recovered ${naira(l.recovered_kobo ?? 0)}` : leakStatus(l.status).label;
   return by ? `${how}, closed by ${by}` : how;
+}
+
+/** An open leak a person reopened: "Reopened by you". */
+export function reopenedLine(l: Pick<MoneyLeak, "status" | "reopened_at" | "reopened_by">, names: Map<string, string>, me?: string): string {
+  if (l.status !== "open" || !l.reopened_at) return "";
+  const by = whoWords(l.reopened_by, names, me);
+  return by ? `Reopened by ${by}` : "Reopened";
 }
 
 /** Close a leak, as the form holds it. */
@@ -570,6 +589,33 @@ export interface ChannelSummary {
   fees_kobo: number;
   fee_rate_bp?: number | null;
   movements: number;
+  /** Payouts of sales already counted, and cash withdrawn at its terminals: in none of the sums. */
+  payouts_kobo?: number;
+  withdrawn_kobo?: number;
+}
+
+/** One POS terminal's period (MoneySummary.terminals). */
+export interface TerminalSummary {
+  channel: string;
+  /** Its serial number. */
+  terminal: string;
+  /** What the business calls it ("Counter 1"). */
+  name?: string;
+  sales_kobo: number;
+  sales: number;
+  withdrawn_kobo: number;
+  withdrawals: number;
+  fees_kobo: number;
+}
+
+export const TERMINALS_PATH = "/v1/money/terminals";
+
+/** A terminal's line: "12 sales · 3 withdrawals, ₦20,000 cash out · fees ₦250". */
+export function terminalLine(t: TerminalSummary): string {
+  const parts = [t.sales === 1 ? "1 sale" : `${t.sales} sales`];
+  if (t.withdrawals) parts.push(`${t.withdrawals === 1 ? "1 withdrawal" : `${t.withdrawals} withdrawals`}, ${naira(t.withdrawn_kobo)} cash out`);
+  if (t.fees_kobo) parts.push(`fees ${naira(t.fees_kobo)}`);
+  return parts.join(" · ");
 }
 
 /** A period's money (MoneySummary). */
@@ -601,6 +647,18 @@ export interface MoneySummary {
   buckets?: MoneyBucket[];
   /** Each rider's period (dispatch D4), for a business with riders. */
   riders?: RiderDay[];
+  /** Money in by what it was (money in not for an invoice §8.3), adding up to in_settled_kobo. */
+  in_by_kind?: InByKind;
+  /** Money in less the owner's money, loans, own transfers and money to send back. */
+  income_kobo?: number;
+  /** Payments in To match now that could not be owed, and what is left of them. */
+  not_explained?: number;
+  not_explained_kobo?: number;
+  /** Money that moved and did not come in: payouts of sales already counted, and cash customers withdrew at terminals. */
+  payouts_kobo?: number;
+  withdrawn_kobo?: number;
+  /** Its POS terminals in the period, the most sales first. */
+  terminals?: TerminalSummary[] | null;
 }
 
 /** A rider's deliveries, money at the door and what they owe, in a period. */

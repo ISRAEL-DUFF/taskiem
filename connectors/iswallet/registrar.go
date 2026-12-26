@@ -17,7 +17,7 @@ import (
 // iswallet (registration: connection; docs/spec/iswallet-account-numbers.md
 // I7). iswallet has no page where a business pastes a URL: the
 // subscription is made through its API (POST /v1/webhooks/subscriptions
-// with endpoint_url and the event types, exactly, no wildcards), changed
+// with endpoint_url and the event types), changed
 // with PATCH, and its signing secret is returned once, at creation (27
 // October 2026). The endpoint must be https and public; iswallet retries a
 // delivery 10 times and then dead-letters it, and lists each attempt with
@@ -69,7 +69,11 @@ func registrarRequest(c connector.RemoteCall, name string) connector.Request {
 }
 
 // eventTypes are the events to subscribe to: those asked for, else every
-// event the trigger sends (iswallet takes exact names only).
+// event the trigger sends. iswallet also takes ["*"] (since 7 December
+// 2026), which Taskiem's platform subscription uses; a connection's
+// subscriptions are one per trigger, each to its own address, so each
+// names its trigger's own events rather than receive every event four
+// times.
 func (r registrar) eventTypes(spec connector.RemoteSpec) []string {
 	ev := spec.Events
 	if len(ev) == 0 {

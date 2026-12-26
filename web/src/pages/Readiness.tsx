@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { get, post, put, type ConnectorInfo } from "../api";
 import { useAdvanced, useAuth } from "../auth";
 import { fixFor, needsToShow, stepsText, variableValue, words, type ReadyNeed, type TableSpec } from "../lib/readiness";
-import { ErrorBox, useAction, useLoad } from "../ui";
+import { ErrorBox, useAction, useLoad, PasswordInput } from "../ui";
 import { NewConnection, startLink } from "./Connections";
 
 /**
@@ -79,6 +79,18 @@ function NeedItem({ need, onChanged }: { need: ReadyNeed; onChanged: () => void 
           </p>
         ))}
       {fix.kind === "give_role" && (can("member.manage") ? <RoleFix role={fix.role} onDone={onChanged} /> : <AskOwner />)}
+      {fix.kind === "save_thing" && (
+        // The message says what to save; this opens the page it is saved on.
+        <p data-testid="need-saved">
+          {can("saved.manage") ? (
+            <Link className="button small" to="/settings/saved">
+              Open Saved<span className="sr-only"> to save @{fix.name}</span>
+            </Link>
+          ) : (
+            <span className="hint">Ask the business's owner to save @{fix.name}.</span>
+          )}
+        </p>
+      )}
       {fix.kind === "ask_support" && <p className="hint">Nothing to set up here: once {fix.service} has turned it on and a customer has paid by transfer, this note goes away.</p>}
     </div>
   );
@@ -142,7 +154,11 @@ function ValueFix({ label, secret = false, onSave, onDone }: { label: string; se
         void act.run(async () => (await onSave(value), setValue(""), onDone()), "Saved");
       }}
     >
-      <input aria-label={label} placeholder={label} type={secret ? "password" : "text"} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} required />
+      {secret ? (
+        <PasswordInput what="key" aria-label={label} placeholder={label} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} required />
+      ) : (
+        <input aria-label={label} placeholder={label} type="text" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} required />
+      )}
       <button type="submit" className="small" disabled={act.busy || !value.trim()}>
         Save
       </button>

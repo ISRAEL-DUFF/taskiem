@@ -329,7 +329,7 @@ func (m *Manifest) checkCapability(name string, c CapabilityMap, add func(string
 
 	// Every capability input is used, or said to be ignored, unsupported or fixed.
 	for _, f := range capFields {
-		if !f.Leaf || slices.Contains(c.Unsupported, f.Name()) || slices.ContainsFunc(c.Ignores, func(n string) bool { return n == f.Name() || strings.HasPrefix(f.Name(), n+".") }) {
+		if !f.Leaf || f.MayIgnore || slices.Contains(c.Unsupported, f.Name()) || slices.ContainsFunc(c.Ignores, func(n string) bool { return n == f.Name() || strings.HasPrefix(f.Name(), n+".") }) {
 			continue
 		}
 		if _, ok := c.Fixed[f.Name()]; ok {
@@ -430,8 +430,9 @@ func (m *Manifest) checkSettles(p, name string, spec *capability.Spec, c Capabil
 		add("%s/settles_by: a payout that can be pending says how it settles (trigger, lookup)", p)
 		return
 	}
-	if _, ok := m.Capabilities[sb.Lookup]; !ok || sb.Lookup != "get_payout" {
-		add("%s/settles_by/lookup: must be get_payout, declared by this rail", p)
+	settle := capability.SettleOf(name)
+	if _, ok := m.Capabilities[sb.Lookup]; !ok || sb.Lookup != settle.Lookup {
+		add("%s/settles_by/lookup: must be %s, declared by this rail", p, settle.Lookup)
 	}
 	if sb.Trigger == "" {
 		return
@@ -440,7 +441,7 @@ func (m *Manifest) checkSettles(p, name string, spec *capability.Spec, c Capabil
 		add("%s/settles_by/trigger: unknown trigger %q", p, sb.Trigger)
 		return
 	}
-	for _, ev := range []string{"payout.settled", "payout.failed"} {
+	for _, ev := range []string{settle.Settled, settle.Failed} {
 		if e, ok := m.Events[ev]; !ok || e.Trigger != sb.Trigger {
 			add("%s/settles_by/trigger: %q must produce %s (events)", p, sb.Trigger, ev)
 		}

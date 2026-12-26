@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../kit/kit.dart';
 import '../chat/approve.dart' show TkTextBox;
 import '../kit/icon.dart';
 import '../kit/mobile.dart';
@@ -15,7 +14,7 @@ import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField, TkCta;
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'sign_up.dart' show KindTile, signupKinds;
+import 'sign_up.dart' show signupKinds;
 
 class StartSomethingScreen extends StatefulWidget {
   const StartSomethingScreen({super.key, required this.auth, this.kind});
@@ -97,7 +96,7 @@ class _StartSomethingScreenState extends State<StartSomethingScreen> {
           inset: 56,
           children: [
             choice('business', 'A business', 'Sell, take orders and bookings, send invoices, with your staff.', 'b-store', look.lime),
-            choice('workflows', 'Workflows', 'Automate work for yourself or a team: forms, reminders, approvals, your other apps.', 'b-flow', look.violet),
+            choice('workflows', 'Workflows', 'Forms, reminders, approvals, apps', 'b-flow', look.violet),
           ],
         ),
         if (_kind == 'business') ...[
@@ -106,18 +105,21 @@ class _StartSomethingScreenState extends State<StartSomethingScreen> {
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
             child: Semantics(header: true, child: Text('What does your business do?', style: tkDisplay(size: 20, letterSpacing: -0.4, color: t.text))),
           ),
-          LayoutBuilder(
-            builder: (context, box) {
-              final w = (box.maxWidth - 8) / 2;
-              return Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final k in signupKinds.where((k) => k.id != 'workflows'))
-                    SizedBox(width: w, child: KindTile(kind: k, on: _does == k.id, onTap: () => setState(() => _does = k.id))),
-                ],
-              );
-            },
+          // Rows with a round tick each, not a grid of tiles (the review,
+          // 22 December 2026).
+          TkSection(
+            inset: 56,
+            children: [
+              for (final k in signupKinds.where((k) => k.id != 'workflows'))
+                TkListRow(
+                  title: k.short,
+                  icon: k.icon,
+                  chevron: false,
+                  semanticsLabel: '${k.label}${_does == k.id ? ', chosen' : ''}',
+                  trailing: TkRoundTick(_does == k.id),
+                  onTap: () => setState(() => _does = k.id),
+                ),
+            ],
           ),
           Text('This sets up what you see first. Workflows, forms and chat are always there, and you can change it any time.', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
         ],
@@ -132,7 +134,7 @@ class _StartSomethingScreenState extends State<StartSomethingScreen> {
               ),
             ],
           ),
-        if (_error != null) TkErrorBox(_error!),
+        if (_error != null) Semantics(liveRegion: true, child: Text(_error!, style: tkText(size: 14, lineHeight: 1.35, color: t.danger))),
         if (_kind != null) TkCta(label: _busy ? 'Starting…' : (_kind == 'business' ? 'Start the business' : 'Start workflows'), onTap: _busy ? null : _start),
       ],
     );

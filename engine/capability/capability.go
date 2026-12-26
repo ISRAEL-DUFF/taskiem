@@ -172,6 +172,27 @@ func EventNames() []string {
 // PayoutEvents are the events that settle a payout.
 var PayoutEvents = []string{"payout.settled", "payout.failed", "payout.reversed"}
 
+// Settle is how a payout capability's pending answer is followed to its
+// end: the events that settle it, correlated on its payout_id, and the
+// capability that looks it up when no event comes.
+type Settle struct {
+	Settled, Failed, Reversed string
+	Lookup                    string
+}
+
+// Events are the settling events: settled, failed, reversed.
+func (s Settle) Events() []string { return []string{s.Settled, s.Failed, s.Reversed} }
+
+// SettleOf is how a payout made with uses settles: a bill (pay_bill) by
+// the bill_payment events and get_bill_payment (docs/spec/bills-airtime.md
+// 5); any other payout by the payout events and get_payout.
+func SettleOf(uses string) Settle {
+	if uses == "pay_bill" {
+		return Settle{Settled: "bill_payment.completed", Failed: "bill_payment.failed", Reversed: "bill_payment.reversed", Lookup: "get_bill_payment"}
+	}
+	return Settle{Settled: "payout.settled", Failed: "payout.failed", Reversed: "payout.reversed", Lookup: "get_payout"}
+}
+
 // SignalName is the signal a rail's normalised event is delivered to runs
 // as (engine/ingest), correlated on the event's Correlation field:
 // paystack@1:payout.settled. Trigger names have no dot, so it never meets
@@ -237,6 +258,11 @@ type Field struct {
 	PII string
 	// Leaf: no properties below it.
 	Leaf bool
+	// MayIgnore (x-may-ignore): a rail may leave it out of its mapping
+	// without listing it under ignores. An optional input added to a
+	// capability after rails were published is marked so, and those rails
+	// stay valid.
+	MayIgnore bool
 }
 
 // Name is the field's dotted path.
@@ -269,11 +295,12 @@ func Fields(schema json.RawMessage) []Field {
 			var p struct {
 				Default    *json.RawMessage           `json:"default"`
 				PII        string                     `json:"x-pii"`
+				MayIgnore  bool                       `json:"x-may-ignore"`
 				Properties map[string]json.RawMessage `json:"properties"`
 				Items      json.RawMessage            `json:"items"`
 			}
 			_ = json.Unmarshal(s.Properties[n], &p)
-			f := Field{Path: append(slices.Clip(path), n), Required: required && slices.Contains(s.Required, n), PII: p.PII, Leaf: p.Properties == nil && len(p.Items) == 0}
+			f := Field{Path: append(slices.Clip(path), n), Required: required && slices.Contains(s.Required, n), PII: p.PII, Leaf: p.Properties == nil && len(p.Items) == 0, MayIgnore: p.MayIgnore}
 			if p.Default != nil {
 				f.HasDefault = true
 				_ = json.Unmarshal(*p.Default, &f.Default)

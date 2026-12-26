@@ -88,6 +88,11 @@ func (s *Server) listSchoolClaims(w http.ResponseWriter, r *http.Request) {
 		if list, err = s.schoolsSvc().Claims(r.Context(), tx, p.TenantID, f); err != nil {
 			return schoolErr(err)
 		}
+		// Money someone explained that an open claim could be (docs/spec/
+		// money-in-not-for-an-invoice.md 6.9).
+		if err := schools.WithExplained(r.Context(), tx, p.TenantID, list); err != nil {
+			return err
+		}
 		if rev {
 			return auditTx(r, tx, "pii.reveal", "school_claims", map[string]any{"claims": len(list)})
 		}
@@ -132,6 +137,7 @@ func (s *Server) resolveSchoolClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maskClaim(&c)
+	c.Explained = []matching.ExplainedMoney{}
 	writeJSON(w, http.StatusOK, map[string]any{"claim": c})
 }
 

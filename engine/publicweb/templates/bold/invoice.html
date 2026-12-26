@@ -1,4 +1,5 @@
 {{template "fhead" .}}{{with .Refresh}}<meta http-equiv="refresh" content="{{.}}">
+{{end}}{{with .CopyScript}}<script src="{{.}}" defer></script>
 {{end}}{{template "fbody" .}}
 <h1>{{.Heading}}</h1>
 <p class="lede">{{.Status}}{{with .DueOn}} · {{.}}{{end}}</p>

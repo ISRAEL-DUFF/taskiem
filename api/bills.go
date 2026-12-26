@@ -23,8 +23,8 @@ import (
 	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/spend"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
-	"github.com/israel-duff/taskiem/templates"
 )
 
 // Bills, business links L1 (docs/spec/business-links.md §6): a linked
@@ -40,9 +40,15 @@ func (s *Server) billRoutes(r chi.Router) {
 	r.With(read).Get("/bills", s.listBills)
 	r.With(manage).Get("/bills/pay", s.getBillPay)
 	r.With(manage, s.tenantWide).Put("/bills/pay/setup", s.setupBillPay)
+	r.With(manage).Get("/bills/pay/settings", s.getBillPaySettings)
+	r.With(manage, s.tenantWide).Put("/bills/pay/settings", s.putBillPaySettings)
 	r.With(read).Get("/bills/{id}", s.getBill)
 	r.With(read).Get("/bills/{id}/payments", s.listBillPayments)
 	r.With(manage, s.tenantWide).Post("/bills/{id}/pay", s.payBill)
+	r.With(manage, s.tenantWide).Post("/bills/{id}/pay-now", s.payBillNow) // Pay from wallet (bill_pay_now.go)
+	r.With(manage, s.tenantWide).Post("/bills/{id}/pay-now/fingerprint", s.billFingerprintChallenge)
+	r.With(manage, s.tenantWide).Post("/bills/{id}/transfer", s.askBillTransfer)
+	r.With(manage).Get("/bills/{id}/transfer", s.getBillTransfer)
 	r.With(manage, s.tenantWide).Post("/bills/{id}/payments/{payment}/confirm-pair", s.confirmBillPair)
 	r.With(manage, s.tenantWide).Post("/bills/{id}/declare", s.declareBillPaid)
 	r.With(manage, s.tenantWide).Post("/bills/{id}/query", s.queryBill)
@@ -50,7 +56,7 @@ func (s *Server) billRoutes(r chi.Router) {
 }
 
 type billsOut struct {
-	Bills []links.Bill `json:"bills"`
+	Bills []billWithWays `json:"bills"`
 }
 
 func (s *Server) listBills(w http.ResponseWriter, r *http.Request) {
@@ -61,9 +67,19 @@ func (s *Server) listBills(w http.ResponseWriter, r *http.Request) {
 	}
 	var out billsOut
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		var err error
-		out.Bills, err = links.ListBillsTx(r.Context(), tx, status, 200)
-		return err
+		list, err := links.ListBillsTx(r.Context(), tx, status, 200)
+		if err != nil {
+			return err
+		}
+		out.Bills = make([]billWithWays, 0, len(list))
+		for _, b := range list {
+			v, err := s.billView(r.Context(), tx, principalFrom(r.Context()), b)
+			if err != nil {
+				return err
+			}
+			out.Bills = append(out.Bills, v)
+		}
+		return nil
 	}); err != nil {
 		s.fail(w, r, err)
 		return
@@ -72,14 +88,56 @@ func (s *Server) listBills(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getBill(w http.ResponseWriter, r *http.Request) {
-	var b links.Bill
+	var b billWithWays
+	var st billPaySettings
+	var approval *time.Time
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		var err error
-		b, err = links.GetBillTx(r.Context(), tx, chi.URLParam(r, "id"))
+		x, err := links.GetBillTx(r.Context(), tx, chi.URLParam(r, "id"))
+		if err != nil {
+			return err
+		}
+		if st, err = billPaySettingsTx(r.Context(), tx); err != nil {
+			return err
+		}
+		if b, err = s.billView(r.Context(), tx, principalFrom(r.Context()), x); err != nil {
+			return err
+		}
+		if b.Pending, approval, err = billPendingTx(r.Context(), tx, x); err != nil {
+			return err
+		}
+		// Paying bills waits for a second person to approve publishing it
+		// (four eyes, bill_pay_on.go): the bill says whom, and offers no
+		// way from the wallet meanwhile.
+		if b.Pending == nil && st.Waiting && x.DueKobo > 0 && x.Status != "void" && !x.Disputed {
+			wait, err := s.billSetupWaitOf(r.Context(), tx, st)
+			if err != nil || wait == nil {
+				return err
+			}
+			b.Pending = &billPending{State: "setup_approval", Approvers: wait.Approvers, Since: wait.Since}
+		}
+		// As the first payment will make it (the Taskiem wallet, the
+		// wallet shape), so pay_now tells the way it will go.
+		st, err = s.billPayAsUsed(r.Context(), tx, principalFrom(r.Context()).TenantID, st)
 		return err
 	}); err != nil {
 		s.fail(w, r, billErr(err))
 		return
+	}
+	if b.Pending != nil && approval != nil {
+		b.Pending.Approvers = s.billApprovers(r.Context(), principalFrom(r.Context()).TenantID, st)
+	}
+	// Pay from wallet: how it goes, told before the sheet asks to confirm
+	// (bill_wallet.go). The bank's fee is asked of the provider only with
+	// ?quote=true (the PIN sheet opening); otherwise one quoted in the last
+	// ten minutes is shown, or none.
+	if slices.Contains(b.WaysToPay, "wallet_now") || slices.Contains(b.WaysToPay, "wallet_approval") {
+		p := principalFrom(r.Context())
+		route := s.billRouteOf(r.Context(), p.TenantID, b.Bill, st, r.URL.Query().Get("quote") == "true")
+		route.StepUp = []string{}
+		if mayPayBillNow(p, st) {
+			route.StepUp = billStepUps(b.DueKobo)
+		}
+		b.PayNow = &route
 	}
 	writeJSON(w, http.StatusOK, b)
 }
@@ -205,6 +263,8 @@ func (s *Server) BillPaymentsTick(ctx context.Context) (int, error) {
 			s.Logger.Warn("links: settling a business's bill payments", "tenant", tenant, "err", err)
 			continue
 		}
+		// Pay from wallet paid: the bill's account number is closed now.
+		s.closeBillTransfers(ctx, tenant)
 		for _, p := range unknown {
 			s.tellHoldersWith(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, "bill-payment:"+p.ID.String(), "/bills/"+p.BillID.String(),
 				func(l lang.Tag) (string, string) {
@@ -339,6 +399,7 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 	var buyer, link uuid.UUID
 	var created bool
 	var bill links.Mirror
+	var transferTold string
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
 		clear := func() error {
 			_, err := tx.Exec(ctx, `DELETE FROM link_mirrors_due WHERE tenant_id = $1 AND invoice_id = $2`, seller, invoice)
@@ -368,12 +429,21 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, seller).Scan(&name); err != nil {
 			return err
 		}
-		lines, err := json.Marshal(x.Lines)
+		lines, err := billLines(ctx, tx, seller, x)
 		if err != nil {
 			return err
 		}
 		bill = links.Mirror{Link: link, Supplier: seller, SupplierName: name, Source: x.ID, Reference: x.Number, Lines: lines,
-			AmountKobo: x.TotalKobo, PaidKobo: x.PaidKobo, DueOn: x.DueOn, Voided: x.VoidedAt != nil, AllowParts: x.AllowPartPayments}
+			AmountKobo: x.TotalKobo, PaidKobo: x.PaidKobo, DueOn: x.DueOn, DueTime: x.DueTime, Voided: x.VoidedAt != nil, AllowParts: x.AllowPartPayments}
+		// The buyer's purchase order it was raised for, when it was (sales).
+		var purchase uuid.UUID
+		switch err := tx.QueryRow(ctx, `SELECT source_id FROM link_orders WHERE tenant_id = $1 AND link_id = $2
+			AND (invoice_id = $3 OR order_id = (SELECT order_id FROM customer_invoices WHERE tenant_id = $1 AND id = $3)) LIMIT 1`, seller, link, x.ID).Scan(&purchase); {
+		case err == nil:
+			bill.Purchase = &purchase
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
 		// The way to pay: the account number issued to this buyer (the
 		// first, when there are several), and the invoice's page.
 		accounts, err := s.Invoices.AccountsOf(ctx, tx, seller, x.CustomerID())
@@ -388,6 +458,30 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 				return err
 			}
 		}
+		// Paying by transfer: whether the seller's provider gives a number
+		// for one payment, and the newest the invoice has.
+		// (A connection that could not be read just now keeps what the bill
+		// had.)
+		if s.Invoices.Rails != nil {
+			if rl, err := invoicing.PayRail(ctx, s.Invoices.Rails, seller, x.Connection, "transfer"); err == nil {
+				on := rl.Transfer != nil
+				longer := on && rl.Transfer.MaxMinutes > invoicing.AccountMinutes
+				bill.PayByTransfer, bill.TransferLonger = &on, &longer
+			}
+		}
+		all, err := invoicing.Accounts(ctx, tx, x.ID)
+		if err != nil {
+			return err
+		}
+		for _, a := range all {
+			// The newest number given (a failed ask on the seller's own page
+			// is not the buyer's to see).
+			if a.Kind == "transfer" && a.AccountNumber != "" && (a.Status == "open" || a.Status == "paid") {
+				bill.Transfer = &links.BillTransfer{Seq: a.Seq, BankName: a.BankName, AccountNumber: a.AccountNumber, AccountName: a.AccountName,
+					AmountKobo: a.AmountKobo, Status: a.Status, ExpiresAt: a.ExpiresAt, PaidAt: x.PaidAt, CreatedAt: a.CreatedAt, ClosedAt: a.ClosedAt, ClosedBy: a.ClosedBy}
+				break
+			}
+		}
 		if err := clear(); err != nil {
 			return err
 		}
@@ -397,8 +491,31 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 		if _, err := links.EnterTx(ctx, tx, link, "link.bill", detail, links.Actor{Type: "system", ID: "link-mirror"}); err != nil {
 			return err
 		}
-		created, err = links.MirrorBillTx(ctx, tx, buyer, bill)
-		return err
+		if created, err = links.MirrorBillTx(ctx, tx, buyer, bill); err != nil {
+			return err
+		}
+		// A number paid into: both chats told once, paid in full or part.
+		if t := bill.Transfer; t != nil && !bill.Voided {
+			event := ""
+			switch {
+			case bill.PaidKobo >= bill.AmountKobo:
+				event = "transfer_paid"
+			case t.Status == "paid":
+				event = "transfer_part"
+			}
+			if event != "" {
+				told, err := links.TellTransferTx(ctx, tx, buyer, link, x.ID, fmt.Sprintf("%d:%s", t.Seq, event))
+				if err != nil {
+					return err
+				}
+				if told {
+					transferTold = event
+				}
+			}
+		}
+		// Its stock lines take Stock bought, as an order paid by hand
+		// does, so the spending report does not depend on that.
+		return spend.BillLabelsTx(ctx, tx, buyer, link, bill.Lines, "system:link-mirror")
 	})
 	if errors.As(err, new(*links.OtherOffError)) {
 		// The buyer has turned Money off: nothing crosses, and the invoice
@@ -407,6 +524,12 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 	}
 	if err != nil || link == uuid.Nil {
 		return false, err
+	}
+	if transferTold != "" {
+		s.background(ctx, "bill transfer paid", func(ctx context.Context) {
+			paid := bill.PaidKobo
+			s.billCards(ctx, link, seller, buyer, bill.Reference, transferTold, false, &paid, "")
+		})
 	}
 	if created {
 		s.background(ctx, "bill arrived", func(ctx context.Context) {
@@ -442,10 +565,18 @@ func (s *Server) tellHoldersWith(ctx context.Context, tenant uuid.UUID, perms []
 // its channel, the address and the chat app's id for it.
 func (s *Server) tellHoldersSent(ctx context.Context, tenant uuid.UUID, perms []string, group, link string, words func(lang.Tag) (string, string),
 	buttons func(lang.Tag) []whatsapp.Button, sent func(channel, addr, id string)) {
+	s.tellPeopleSent(ctx, tenant, func(tx pgx.Tx) ([]uuid.UUID, error) { return holdersTx(ctx, tx, perms...) }, group, link, words, buttons, sent)
+}
+
+// tellPeopleSent tells the people pick chooses (in their business's
+// transaction): in the bell (under group, opening link) and on each chat
+// app they are linked on, hearing of each chat message sent.
+func (s *Server) tellPeopleSent(ctx context.Context, tenant uuid.UUID, pick func(pgx.Tx) ([]uuid.UUID, error), group, link string, words func(lang.Tag) (string, string),
+	buttons func(lang.Tag) []whatsapp.Button, sent func(channel, addr, id string)) {
 	var to []linkTold
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		users, err := holdersTx(ctx, tx, perms...)
-		if err != nil {
+		users, err := pick(tx)
+		if err != nil || len(users) == 0 {
 			return err
 		}
 		title, body := words(lang.EN)
@@ -500,7 +631,12 @@ func (s *Server) tellNotice(ctx context.Context, tenant, from uuid.UUID, n links
 		if n.Kind == "resolved" {
 			seller, buyer = from, tenant
 		}
-		card := s.billCards(ctx, n.Link, seller, buyer, n.Reference, n.Kind, n.Kind == "resolved", n.AmountKobo, n.Note)
+		var card uuid.UUID
+		if n.Kind == "declared" && n.Claim != uuid.Nil {
+			card = s.claimCards(ctx, n, seller, buyer)
+		} else {
+			card = s.billCards(ctx, n.Link, seller, buyer, n.Reference, n.Kind, n.Kind == "resolved", n.AmountKobo, n.Note)
+		}
 		s.tellHoldersSent(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, "notice:"+n.ID.String(), link, func(l lang.Tag) (string, string) {
 			amount := ""
 			if n.AmountKobo != nil {
@@ -576,9 +712,7 @@ func holdingAll(perms ...string) []string {
 func billWords(l lang.Tag, b links.Mirror) (string, string) {
 	due := ""
 	if b.DueOn != "" {
-		if d, err := time.Parse("2006-01-02", b.DueOn); err == nil {
-			due = tr(l, "bill.due_on", "date", d.Format("2 Jan 2006"))
-		}
+		due = tr(l, "bill.due_on", "date", invoicing.DueWords(b.DueOn, b.DueTime, "2 Jan 2006"))
 	}
 	return tr(l, "bill.arrived_title", "supplier", b.SupplierName),
 		strings.TrimSpace(tr(l, "bill.arrived_body", "supplier", whatsapp.SafeText(b.SupplierName), "reference", b.Reference,
@@ -594,6 +728,10 @@ func billWords(l lang.Tag, b links.Mirror) (string, string) {
 // an invoice, as before: the last word is not an invoice number).
 func (s *Server) waBillCommand(ctx context.Context, c *chat, text, cmd string) (bool, error) {
 	f := strings.Fields(text)
+	// "pay INV-0042": an account number to pay the bill by transfer.
+	if len(f) >= 2 && strings.EqualFold(f[0], "pay") && billNumberRe.MatchString(f[len(f)-1]) {
+		return s.waPayBill(ctx, c, strings.Join(f[1:], " "))
+	}
 	one := len(f) >= 2 && strings.EqualFold(f[0], "bill") && (len(f) == 2 || billNumberRe.MatchString(f[len(f)-1]))
 	switch {
 	case cmd == "bills" || cmd == "my bills" || cmd == "bills due":
@@ -652,11 +790,7 @@ func billDue(l lang.Tag, b links.Bill) string {
 	if b.DueOn == "" {
 		return ""
 	}
-	d, err := time.Parse("2006-01-02", b.DueOn)
-	if err != nil {
-		return ""
-	}
-	return " " + tr(l, "bill.due_on", "date", d.Format("2 Jan 2006"))
+	return " " + tr(l, "bill.due_on", "date", invoicing.DueWords(b.DueOn, b.DueTime, "2 Jan 2006"))
 }
 
 // billDetail is one bill in chat: who sent it, its lines, what is paid and
@@ -690,18 +824,55 @@ type billPaySettings struct {
 	Connection     string     `json:"connection"`
 	FundingAccount string     `json:"funding_account"`
 	ApproverRole   string     `json:"approver_role"`
+	// Shape 2 (billWalletShape) pays Taskiem wallets wallet to wallet.
+	Shape int `json:"-"`
 	// Waiting: the workflow waits for a second person to publish it.
 	Waiting bool `json:"waiting,omitempty"`
+	// Off: paying bills from Taskiem turned off (Money › Bills); bills
+	// offer transfer only. Never set up is on.
+	Off bool `json:"off,omitempty"`
+	// What the workflow is in prod: its newest version, the version prod
+	// runs, and, while a second person is asked to publish the newest,
+	// when and by whom; rejected: the newest was turned down (or
+	// withdrawn), and the next first use asks again.
+	latest, deployed int
+	waitSince        *time.Time
+	waitBy           *uuid.UUID
+	rejected         bool
+}
+
+// live says the workflow's newest version is the one prod runs.
+func (st billPaySettings) live() bool {
+	return st.WorkflowID != nil && st.latest > 0 && st.deployed == st.latest
 }
 
 func billPaySettingsTx(ctx context.Context, tx pgx.Tx) (billPaySettings, error) {
 	var st billPaySettings
-	err := tx.QueryRow(ctx, `SELECT workflow_id, connection, funding_account, approver_role FROM bill_pay_settings`).
-		Scan(&st.WorkflowID, &st.Connection, &st.FundingAccount, &st.ApproverRole)
+	var last *string
+	err := tx.QueryRow(ctx, `SELECT s.workflow_id, s.connection, s.funding_account, s.approver_role, s.shape, s.off,
+			COALESCE((SELECT max(v.version) FROM workflow_versions v WHERE v.workflow_id = s.workflow_id), 0),
+			COALESCE((SELECT d.version FROM deployments d WHERE d.workflow_id = s.workflow_id AND d.environment = 'prod'), 0),
+			q.requested_at, q.requested_by, q.status
+		FROM bill_pay_settings s
+		LEFT JOIN LATERAL (SELECT requested_at, requested_by, status FROM publish_requests q WHERE q.workflow_id = s.workflow_id
+			ORDER BY q.version DESC LIMIT 1) q ON true`).
+		Scan(&st.WorkflowID, &st.Connection, &st.FundingAccount, &st.ApproverRole, &st.Shape, &st.Off, &st.latest, &st.deployed, &st.waitSince, &st.waitBy, &last)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return billPaySettings{ApproverRole: "owner"}, nil
 	}
-	return st, err
+	if err != nil {
+		return st, err
+	}
+	switch {
+	case last == nil || st.live():
+		st.waitSince, st.waitBy = nil, nil
+	case *last == "pending":
+		st.Waiting = true
+	default:
+		st.waitSince, st.waitBy = nil, nil
+		st.rejected = *last == "rejected" || *last == "withdrawn"
+	}
+	return st, nil
 }
 
 func (s *Server) getBillPay(w http.ResponseWriter, r *http.Request) {
@@ -723,68 +894,26 @@ type billPaySetup struct {
 	ApproverRole   string `json:"approver_role"`
 }
 
-// setupBillPay is PUT /v1/bills/pay/setup: the payments account bills are
-// paid from and who approves, written into the managed workflow made from
-// pay-linked-bill (a new version after the first), under the business's
-// governance as any payout workflow.
+// setupBillPay is PUT /v1/bills/pay/setup, for apps from before paying
+// bills was on for everyone: it makes paying bills ready as the first
+// payment does (ensureBillPay), and turns it on, with the payments account
+// and approver given (empty keeps them; never set up, the Taskiem wallet
+// and the owner).
 func (s *Server) setupBillPay(w http.ResponseWriter, r *http.Request) {
 	var in billPaySetup
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if in.ApproverRole == "" {
-		in.ApproverRole = "owner"
+	on := true
+	ch := billPayChange{On: &on, FundingAccount: in.FundingAccount}
+	if in.RailConnection != "" {
+		ch.Connection = &in.RailConnection
 	}
-	tpl, ok := templates.Default().Get(payLinkedBillTemplate)
-	if !ok {
-		s.fail(w, r, fmt.Errorf("%w: paying bills is not available here", errConflict))
-		return
+	if in.ApproverRole != "" {
+		ch.ApproverRole = &in.ApproverRole
 	}
-	p := principalFrom(r.Context())
-	var out billPaySettings
-	err := s.tx(r, func(tx pgx.Tx) error {
-		ctx := r.Context()
-		// With no payments account chosen, bills are paid from the
-		// business's Taskiem wallet.
-		if in.RailConnection == "" || in.RailConnection == secrets.PlatformName {
-			var wallet *string
-			err := tx.QueryRow(ctx, `SELECT wallet_id FROM receive_money WHERE tenant_id = $1`, p.TenantID).Scan(&wallet)
-			if errors.Is(err, pgx.ErrNoRows) || err == nil && (wallet == nil || *wallet == "") {
-				return fmt.Errorf("%w: choose the payments account bills are paid from, or turn on receiving money with Taskiem", errConflict)
-			}
-			if err != nil {
-				return err
-			}
-			in.RailConnection, in.FundingAccount = secrets.PlatformName, *wallet
-		}
-		doc, err := tpl.Instantiate(map[string]any{"rail_connection": in.RailConnection, "funding_account": in.FundingAccount, "approver_role": in.ApproverRole},
-			"Pay bills from linked suppliers")
-		if err != nil {
-			return fmt.Errorf("%w: %s", errBadRequest, err.Error())
-		}
-		have, err := billPaySettingsTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		g, err := governanceTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if out.Waiting, err = publishNeedsApproval(ctx, tx, g, nil); err != nil {
-			return err
-		}
-		wf, _, err := s.managedWorkflowTx(r, tx, managedWorkflow{Name: "Pay bills from linked suppliers", Template: payLinkedBillTemplate, What: "how bills are paid"},
-			doc, have.WorkflowID, out.Waiting)
-		if err != nil {
-			return err
-		}
-		out.WorkflowID, out.Connection, out.FundingAccount, out.ApproverRole = &wf, in.RailConnection, in.FundingAccount, in.ApproverRole
-		_, err = tx.Exec(ctx, `INSERT INTO bill_pay_settings (tenant_id, workflow_id, connection, funding_account, approver_role, updated_by)
-			VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (tenant_id) DO UPDATE SET workflow_id = $2, connection = $3, funding_account = $4,
-			approver_role = $5, updated_by = $6, updated_at = now()`, p.TenantID, wf, in.RailConnection, in.FundingAccount, in.ApproverRole, p.Actor())
-		return err
-	})
+	out, _, err := s.ensureBillPay(r, ch, false)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -817,6 +946,27 @@ func (s *Server) payBill(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := principalFrom(r.Context())
+	// Never set up: set up on first use, as Pay from wallet does
+	// (bill_pay_on.go). One set up already is used as it is.
+	var have billPaySettings
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		have, err = billPaySettingsTx(r.Context(), tx)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if have.WorkflowID == nil {
+		st, _, err := s.ensureBillPay(r, billPayChange{}, false)
+		if err == nil && st.Waiting {
+			err = fmt.Errorf("%w: paying bills waits for a second person to approve publishing it", errConflict)
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	var bill links.Bill
 	pay, err := s.startBillPay(r.Context(), p.TenantID, chi.URLParam(r, "id"), in.AmountKobo, p.ActorType()+":"+p.Actor(), p.Actor(),
 		func(tx pgx.Tx, b links.Bill, pay links.BillPayment) error {
@@ -837,6 +987,27 @@ func (s *Server) payBill(w http.ResponseWriter, r *http.Request) {
 // pay_bill. amount 0 pays what is left. by is who started it.
 func (s *Server) startBillPay(ctx context.Context, tenant uuid.UUID, bill string, amount int64, by, startedBy string,
 	audit func(tx pgx.Tx, b links.Bill, pay links.BillPayment) error) (links.BillPayment, error) {
+	return s.startBillPayVia(ctx, tenant, bill, amount, by, startedBy, billPayVia{}, audit)
+}
+
+// billPayVia is how a payment of a bill goes, when not by bank: wallet
+// to wallet (the supplier's wallet, never shown), and the step-up the
+// payer paid it at once with.
+type billPayVia struct {
+	Wallet        string
+	ConfirmedWith string
+	// Key is the Idempotency-Key that started it (bill-pay-now:<key>).
+	Key string
+	// CloseTransfer: once paid, the account number open for the bill is
+	// closed (Pay from wallet; closeBillTransfers).
+	CloseTransfer bool
+}
+
+// startBillPayVia is startBillPay, wallet to wallet when via names the
+// supplier's wallet (Pay from wallet, bill_wallet.go): no bank account is
+// needed then, and the run takes the workflow's wallet branch.
+func (s *Server) startBillPayVia(ctx context.Context, tenant uuid.UUID, bill string, amount int64, by, startedBy string, via billPayVia,
+	audit func(tx pgx.Tx, b links.Bill, pay links.BillPayment) error) (links.BillPayment, error) {
 	var st billPaySettings
 	var b links.Bill
 	var version int
@@ -850,15 +1021,18 @@ func (s *Server) startBillPay(ctx context.Context, tenant uuid.UUID, bill string
 		if st, err = billPaySettingsTx(ctx, tx); err != nil {
 			return err
 		}
+		if st.Off {
+			return errBillPayOff
+		}
 		if st.WorkflowID == nil {
 			return fmt.Errorf("%w: set up paying bills first: choose the payments account they are paid from", errConflict)
 		}
 		version, err = deployedVersion(ctx, tx, *st.WorkflowID, "prod")
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("%w: paying bills waits to be published", errConflict)
-		}
 		if err != nil {
 			return err
+		}
+		if version == 0 || st.Waiting && via.Wallet != "" {
+			return fmt.Errorf("%w: paying bills waits to be published", errConflict)
 		}
 		b, err = links.GetBillTx(ctx, tx, bill)
 		return err
@@ -866,30 +1040,45 @@ func (s *Server) startBillPay(ctx context.Context, tenant uuid.UUID, bill string
 	if err != nil {
 		return links.BillPayment{}, billErr(err)
 	}
-	if b.PayAccountNumber == "" || b.PayBankName == "" {
-		return links.BillPayment{}, fmt.Errorf("%w: %s has not given your business an account number to pay into; pay on the invoice's page instead", errConflict, b.SupplierName)
-	}
-	code, err := s.billBankCode(ctx, tenant, st.Connection, b.PayBankName)
-	if err != nil {
-		return links.BillPayment{}, err
+	code, route := "", "bank"
+	if via.Wallet != "" {
+		route = "wallet"
+	} else {
+		if b.PayAccountNumber == "" || b.PayBankName == "" {
+			return links.BillPayment{}, fmt.Errorf("%w: %s has not given your business an account number to pay into; pay on the invoice's page instead", errConflict, b.SupplierName)
+		}
+		if code, err = s.billBankCode(ctx, tenant, st.Connection, b.PayBankName); err != nil {
+			return links.BillPayment{}, err
+		}
 	}
 	if amount == 0 {
 		amount = b.DueKobo
 	}
 	var pay links.BillPayment
+	in := links.PayIn{Bill: b.ID, AmountKobo: amount, Connection: st.Connection, BankCode: code, AccountNumber: b.PayAccountNumber, By: by,
+		Route: route, ConfirmedWith: via.ConfirmedWith, Key: via.Key, CloseTransfer: via.CloseTransfer}
+	if route == "wallet" {
+		in.AccountNumber = ""
+	}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var err error
-		if pay, err = links.StartBillPaymentTx(ctx, tx, tenant, links.PayIn{Bill: b.ID, AmountKobo: amount, Connection: st.Connection,
-			BankCode: code, AccountNumber: b.PayAccountNumber, By: by}); err != nil {
+		if pay, err = links.StartBillPaymentTx(ctx, tx, tenant, in); err != nil {
 			return err
 		}
 		return audit(tx, b, pay)
 	}); err != nil {
 		return pay, billErr(err)
 	}
+	body := map[string]any{"payment_id": pay.ID.String(), "supplier": b.SupplierName, "reference": b.Reference,
+		"token": pay.Token, "bank_code": code, "account_number": b.PayAccountNumber, "amount_kobo": pay.AmountKobo}
+	if route == "wallet" {
+		// The wallet branch (billWalletSteps): no bank account.
+		delete(body, "bank_code")
+		delete(body, "account_number")
+		body["route"], body["wallet_id"] = "wallet", via.Wallet
+	}
 	ref, _, err := s.Store.StartRun(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: *st.WorkflowID, Version: version, Environment: "prod",
-		Trigger: map[string]any{"type": "manual", "body": map[string]any{"payment_id": pay.ID.String(), "supplier": b.SupplierName, "reference": b.Reference,
-			"token": pay.Token, "bank_code": code, "account_number": b.PayAccountNumber, "amount_kobo": pay.AmountKobo}},
+		Trigger:   map[string]any{"type": "manual", "body": body},
 		StartedBy: startedBy, TriggerID: "bills/pay", DedupKey: "bill-payment:" + pay.ID.String()})
 	if err != nil {
 		// Nothing will pay it: the bill is not left paying.
@@ -1125,4 +1314,65 @@ func (s *Server) settleInvoiceQuery(w http.ResponseWriter, r *http.Request) {
 		s.tellNotice(r.Context(), buyer, p.TenantID, n, "/bills")
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"number": number, "settled": true})
+}
+
+// billLines are an invoice's lines as its bill holds them. An invoice
+// raised for a linked order also says, on each line it raised from one of
+// the order's, the seller's own item (seller_item_id) and the buyer's
+// order (purchase_id), read here in the seller's scope: the buyer's
+// expense is split by them (engine/spend, what a business buys §8). A
+// line matched to none (an extra, a delivery charge, an amendment) says
+// neither and is Not labelled.
+func billLines(ctx context.Context, tx pgx.Tx, seller uuid.UUID, x invoicing.Invoice) (json.RawMessage, error) {
+	var purchase uuid.UUID
+	var raw []byte
+	var ordered []links.OrderLine
+	err := tx.QueryRow(ctx, `SELECT source_id, lines FROM link_orders WHERE tenant_id = $1 AND invoice_id = $2`, seller, x.ID).Scan(&purchase, &raw)
+	switch {
+	case err == nil:
+		if err := json.Unmarshal(raw, &ordered); err != nil {
+			return nil, err
+		}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return nil, err
+	}
+	out, err := matchBillLines(x.Lines, ordered, purchase)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(out)
+}
+
+// matchBillLines are an invoice's lines, each matched to the order line it
+// was raised from (raiseOrderInvoice: the item, with its unit, at the
+// agreed price; each order line once) naming that line's seller item and
+// the buyer's order, purchase.
+func matchBillLines(lines []invoicing.Line, ordered []links.OrderLine, purchase uuid.UUID) ([]map[string]any, error) {
+	out := make([]map[string]any, len(lines))
+	used := make([]bool, len(ordered))
+	for i, l := range lines {
+		raw, err := json.Marshal(l)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, &out[i]); err != nil {
+			return nil, err
+		}
+		if l.Kind != "" || l.Amendment != "" {
+			continue
+		}
+		for j, o := range ordered {
+			d := o.Item
+			if o.Unit != "" {
+				d += " (" + o.Unit + ")"
+			}
+			if used[j] || o.ItemID == "" || d != l.Description || o.PriceKobo != l.UnitKobo {
+				continue
+			}
+			used[j] = true
+			out[i]["seller_item_id"], out[i]["purchase_id"] = o.ItemID, purchase
+			break
+		}
+	}
+	return out, nil
 }

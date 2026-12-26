@@ -60,6 +60,8 @@ type Payments interface {
 	// Refund returns a payment in full; a second refund of the same
 	// payment reports the first.
 	Refund(ctx context.Context, tenant uuid.UUID, connection, providerRef, note string) (status string, err error)
+	// RefundPart returns part of a payment, kobo of it.
+	RefundPart(ctx context.Context, tenant uuid.UUID, connection, providerRef string, kobo int64, note string) (status string, err error)
 }
 
 // PaymentRequest is one checkout page.
@@ -78,11 +80,8 @@ type Orders struct {
 	Vault    *secrets.Vault
 	InboxKey []byte
 	Payments Payments
-	// Stock lowers the catalogue's stock on Accept (nil: not tracked).
-	Stock Stock
-	// Moves records the lowering as stock movements and sends them
-	// (engine/stock, docs/spec/stock.md §4); nil lowers through Stock
-	// alone.
+	// Moves lowers the stock items of an accepted order's products, as
+	// movements (engine/stock); nil lowers none.
 	Moves    Mover
 	Messages *sender.Queue
 	// Start starts a run (runtime.Store.Start); Signal delivers a signal
@@ -95,6 +94,11 @@ type Orders struct {
 	// Cancel cancels a run (runtime.Store.CancelRun), when a booking is
 	// moved or cancelled.
 	Cancel func(ctx context.Context, ref runtime.RunRef, by string, reverse bool) error
+	// TakesMoney says whether a form's connection can take a customer's
+	// money online now (TakesMoneyTx in production): a payment link is
+	// refused for good, said on the order, when it cannot. Nil: not
+	// checked (a stand-in provider takes anything).
+	TakesMoney func(ctx context.Context, tx pgx.Tx, connection string) (bool, error)
 	// MoneyLog, when set, records a payment the payment check finds, as
 	// the provider's event would, and the order's payment counts that
 	// entry (matched.go): one entry and one match whichever is heard first.
@@ -119,10 +123,26 @@ type Orders struct {
 	// AfterPaid hears of an order a payment moved to paid, after the
 	// payment is counted (dispatch tells the rider at the door).
 	AfterPaid func(ctx context.Context, tenant uuid.UUID, ord Order) error
+	// RefundDue hears of money of a customer's that waits to be sent back
+	// with nobody having decided it (the business is told at once,
+	// busy-day.md): an order part paid and not in full by its time, so
+	// refund_due (late 0), or a share of late kobo paid after its order
+	// could no longer take it. nil tells nothing; a failure is the hook's
+	// own.
+	RefundDue func(ctx context.Context, tenant uuid.UUID, ord Order, late int64)
+	// Started hears of an order whose run has just started (the Taskiem
+	// chat's page order card, api/chat_page_order.go); nil tells nothing.
+	// A failure is the hook's own: the order goes on.
+	Started func(ctx context.Context, tenant uuid.UUID, ord Order)
 	// PreviewDomain is where storefronts are served (<slug>.<domain>).
 	PreviewDomain string
-	Logger        *slog.Logger
-	Now           func() time.Time
+	// FormSent tells forms left half-filled that a buyer sent an order
+	// form, in the transaction that records the order
+	// (forms.Service.OrderSent), with the page it was sent from (its
+	// status hash, which the page's keeps name); nil tells nothing.
+	FormSent func(ctx context.Context, tx pgx.Tx, tenant, action uuid.UUID, phone, email string, page []byte) error
+	Logger   *slog.Logger
+	Now      func() time.Time
 }
 
 func (o *Orders) now() time.Time {
@@ -204,11 +224,42 @@ type Order struct {
 	// PaidInShares: paid only by its shares' own pay links (an order placed
 	// together, each paying their share; Submission.InShares).
 	PaidInShares bool `json:"paid_in_shares,omitempty"`
-	subject      string
-	storefront   uuid.UUID
-	action       uuid.UUID
-	paymentRef   string
-	customerEnv  map[string]any
+	// Source is the word on the link the buyer came by (?src=, e-commerce
+	// §11): the seller's own, never a tracker's.
+	Source string `json:"source,omitempty"`
+	// DiscountCode is the code the order used and DiscountKobo what came
+	// off for it; TotalKobo is after it.
+	DiscountKobo int64  `json:"discount_kobo,omitempty"`
+	DiscountCode string `json:"discount_code,omitempty"`
+	// CommitmentKobo is the part of an order paid at the door that is paid
+	// when ordering (ecommerce §9.3); nil for none.
+	CommitmentKobo *int64 `json:"commitment_kobo,omitempty"`
+	// Stage is where the order is in the business's day, the same for
+	// every kind of order (orderqueue.Stages): to_accept, awaiting,
+	// working, working2, ready, on_the_way, done or cancelled. PlaceID is
+	// the place it belongs to; TakenBy who is on it ("I'm on it"), since
+	// TakenAt, last moving it at TakenActiveAt (orderqueue.Taken reads
+	// whether that still holds).
+	Stage   string    `json:"stage,omitempty"`
+	PlaceID uuid.UUID `json:"-"`
+	// Place is PlaceID as an order's own page shows it (nil elsewhere).
+	Place         *uuid.UUID `json:"place_id,omitempty"`
+	TakenBy       *uuid.UUID `json:"-"`
+	TakenAt       *time.Time `json:"-"`
+	TakenActiveAt *time.Time `json:"-"`
+	// AcceptedByItself: its place accepts every order (auto-accept), and
+	// accepted it so.
+	AcceptedByItself bool `json:"accepted_by_itself,omitempty"`
+	// PartRefundedKobo is what was given back (or is owed back) for items
+	// taken off the order once paid (RemoveItem, "We're out for today").
+	PartRefundedKobo int64 `json:"part_refunded_kobo,omitempty"`
+	// OnIt is who is on it now, filled by the order's own page.
+	OnIt        any `json:"taken,omitempty"`
+	subject     string
+	storefront  uuid.UUID
+	action      uuid.UUID
+	paymentRef  string
+	customerEnv map[string]any
 }
 
 // CustomerID is the order's customer as matching knows customers
@@ -228,7 +279,10 @@ const orderCols = `id, reference, kind, status, customer, subject_id, basket, to
 	  WHEN EXISTS (SELECT 1 FROM storefront_order_payments p WHERE p.order_id = storefront_orders.id AND p.undoes IS NULL
 	    AND p.by NOT LIKE 'system:paystack/%' AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id)) THEN 'other'
 	  WHEN payment_ref IS NOT NULL THEN 'card'
-	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares`
+	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares, COALESCE(storefront_orders.source, ''),
+	storefront_orders.discount_kobo, COALESCE(storefront_orders.discount_code, ''), storefront_orders.commitment_kobo,
+	storefront_orders.stage, storefront_orders.place_id, storefront_orders.taken_by, storefront_orders.taken_at, storefront_orders.taken_active_at,
+	storefront_orders.accepted_by_itself, storefront_orders.part_refunded_kobo`
 
 func scanOrder(r pgx.Row) (Order, error) {
 	var x Order
@@ -236,7 +290,8 @@ func scanOrder(r pgx.Row) (Order, error) {
 	err := r.Scan(&x.ID, &x.Reference, &x.Kind, &x.Status, &x.customerEnv, &x.subject, &basket, &x.TotalKobo, &x.Fulfilment, &x.Payment, &x.PaymentURL,
 		&x.paymentRef, &x.PaidAt, &x.RunID, &x.Note, &x.DecidedBy, &x.DecidedAt, &x.ExpiresAt, &x.CreatedAt, &x.storefront,
 		&x.ServiceID, &x.ServiceName, &x.StartsAt, &x.EndsAt, &x.Version, &x.DepositKobo, &change, &x.Zone, &x.DeliveryKobo, &x.action, &x.FrontID,
-		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares)
+		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares, &x.Source, &x.DiscountKobo, &x.DiscountCode, &x.CommitmentKobo,
+		&x.Stage, &x.PlaceID, &x.TakenBy, &x.TakenAt, &x.TakenActiveAt, &x.AcceptedByItself, &x.PartRefundedKobo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, ErrNoOrder
 	}
@@ -284,6 +339,78 @@ func (o *Orders) ListOrders(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, st
 	return o.ListOrdersOn(ctx, tx, tenant, nil, status, kind, limit)
 }
 
+// ListOrdersPage is ListOrders (every status, every kind) from offset on,
+// newest first: a page of the list, for a search that reads it a page at a
+// time (chat refs).
+func (o *Orders) ListOrdersPage(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit, offset int) ([]Order, error) {
+	rows, err := tx.Query(ctx, `SELECT `+orderCols+` FROM storefront_orders WHERE tenant_id = $1
+		ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`, tenant, max(1, min(limit, 200)), max(offset, 0))
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) { return scanOrder(r) })
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if err := o.open(ctx, tx, tenant, &list[i]); err != nil {
+			return nil, err
+		}
+	}
+	return list, nil
+}
+
+// orderKinds are what is ordered, whichever way it came: not a booking, an
+// enquiry or a call asked for.
+const orderKinds = `kind IN ('order', 'chat', 'app', 'trade')`
+
+// OrdersCount is how many orders came in, those still open, and what they
+// come to.
+type OrdersCount struct {
+	N, Open   int
+	TotalKobo int64
+}
+
+// openStatuses are those of an order still needing the owner.
+const openStatuses = `('received', 'awaiting_payment', 'paid', 'accepted', 'refund_due', 'price_changed', 'dispatched', 'on_the_way', 'arrived', 'proposed', 'changed')`
+
+// OrdersBetween counts the orders that came in from from to to, but for
+// those turned down, called off or never paid, and reads the newest limit
+// of them, the customer opened. A zero from: those open now, whenever they
+// came. places narrows to those places' orders (nil: all).
+func (o *Orders) OrdersBetween(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time, places []uuid.UUID, limit int) (OrdersCount, []Order, error) {
+	where, args := `tenant_id = $1 AND `+orderKinds, []any{tenant}
+	if from.IsZero() {
+		where += ` AND status IN ` + openStatuses
+	} else {
+		args = append(args, from, to)
+		where += ` AND created_at >= $2 AND created_at < $3 AND status NOT IN ('declined', 'cancelled', 'expired')`
+	}
+	if places != nil {
+		args = append(args, places)
+		where += fmt.Sprintf(` AND (place_id IS NULL OR place_id = ANY ($%d))`, len(args))
+	}
+	var n OrdersCount
+	if err := tx.QueryRow(ctx, `SELECT count(*)::int, (count(*) FILTER (WHERE status IN `+openStatuses+`))::int, COALESCE(sum(total_kobo), 0)::bigint
+		FROM storefront_orders WHERE `+where, args...).Scan(&n.N, &n.Open, &n.TotalKobo); err != nil {
+		return n, nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT `+orderCols+` FROM storefront_orders WHERE `+where+fmt.Sprintf(` ORDER BY created_at DESC, id DESC LIMIT %d`, max(1, min(limit, 200))), args...)
+	if err != nil {
+		return n, nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) { return scanOrder(r) })
+	if err != nil {
+		return n, nil, err
+	}
+	for i := range list {
+		if err := o.open(ctx, tx, tenant, &list[i]); err != nil {
+			return n, nil, err
+		}
+	}
+	return n, list, nil
+}
+
 // ListOrdersOn is ListOrders for one front's submissions (fronts F3; nil
 // for every front's).
 func (o *Orders) ListOrdersOn(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, front *uuid.UUID, status, kind string, limit int) ([]Order, error) {
@@ -300,7 +427,7 @@ func (o *Orders) ListOrdersOn(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	switch status {
 	case "":
 	case "open":
-		q += ` AND status IN ('received', 'awaiting_payment', 'paid', 'accepted', 'refund_due', 'price_changed', 'dispatched', 'on_the_way', 'arrived', 'proposed', 'changed')`
+		q += ` AND status IN ` + openStatuses
 	default:
 		args = append(args, status)
 		q += fmt.Sprintf(` AND status = $%d`, len(args))
@@ -449,8 +576,21 @@ func (o *Orders) checkPrices(ctx context.Context, x inboxRow, sub Submission, op
 	var ids []string
 	if sub.Booking != nil {
 		ids = []string{sub.Booking.ServiceID}
+		if len(sub.Booking.Parts) > 0 {
+			ids = nil
+			for _, part := range sub.Booking.Parts {
+				ids = append(ids, part.ServiceID)
+			}
+		}
 	}
+	// A line from one of the shop's Food or Shop fronts is priced from
+	// that front's list (shopping plan P6c).
+	fronts := map[string][]string{}
 	for _, l := range sub.Basket {
+		if l.Front != "" {
+			fronts[l.Front] = append(fronts[l.Front], l.ID)
+			continue
+		}
 		ids = append(ids, l.ID)
 	}
 	from := Source{Services: sub.Booking != nil}
@@ -471,15 +611,154 @@ func (o *Orders) checkPrices(ctx context.Context, x inboxRow, sub Submission, op
 		}
 	}
 	live, err := o.Live.Items(ctx, x.tenant, from, ids)
+	for front, fids := range fronts {
+		if err != nil {
+			break
+		}
+		var src Source
+		var ok bool
+		if src, ok, err = o.frontSource(ctx, x, front); err != nil || !ok {
+			continue // no such front any more: its lines are gone
+		}
+		var got map[string]Item
+		if got, err = o.Live.Items(ctx, x.tenant, src, fids); err == nil {
+			for id, it := range got {
+				live[Line{Front: front, ID: id}.Key()] = it
+			}
+		}
+	}
+	var pf PackagesField
+	var only []string
+	if err == nil {
+		// The page as published: what a package costs, and the rows a
+		// basket offers. Unread, prices are not checked, as when the table
+		// does not answer: never every package line gone.
+		pf, only, err = o.publishedForm(ctx, x)
+	}
+	if err == nil && sub.DiscountCode != "" {
+		err = db.InTenantTx(ctx, o.Pool, []uuid.UUID{x.tenant}, func(tx pgx.Tx) (err error) {
+			pf.Discount, err = DiscountTx(ctx, tx, x.tenant, sub.DiscountCode)
+			return err
+		})
+	}
 	if err != nil {
 		if o.now().Sub(sub.Submitted) < PriceCheckGrace {
 			return PriceChange{}, false, "", fmt.Errorf("price check: %w", err)
 		}
-		o.log().Warn("storefront: prices not checked; the table did not answer", "reference", x.reference, "err", err)
+		o.log().Warn("storefront: prices not checked; the table or the published page could not be read", "reference", x.reference, "err", err)
 		return PriceChange{}, false, "Prices were not checked: the table could not be read", nil
 	}
-	pc, changed := reprice(sub, live, opts)
+	// A row the form's basket does not name is gone, as a row the table
+	// lost is: the form never offered it.
+	for id, it := range live {
+		// The form's extra is offered beside its basket, not in it.
+		if !strings.Contains(id, FrontSep) && !OnForm(it, only) && (pf.Extra == nil || pf.Extra.Item != id) {
+			delete(live, id)
+		}
+	}
+	pc, changed := reprice(sub, live, opts, pf)
 	return pc, changed, "", nil
+}
+
+// JointFronts are the fronts whose items go in the shop's one order
+// (shopping plan P6c): the Food and Shop fronts that sell from a bag of
+// every row, while the home page's order form is open and does too.
+func (m Model) JointFronts() []PublicFront {
+	act, ok := orderAction(m.Home().Actions)
+	if !ok || !Joinable(act) {
+		return nil
+	}
+	var out []PublicFront
+	for _, f := range m.Fronts {
+		if f.Slug == "" || (f.Kind != "food" && f.Kind != "shop") {
+			continue
+		}
+		if a, ok := orderAction(f.Actions); ok && Joinable(a) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func orderAction(list []PublicAction) (PublicAction, bool) {
+	for _, a := range list {
+		if a.Ref() == "order" {
+			return a, true
+		}
+	}
+	return PublicAction{}, false
+}
+
+// Joinable reports whether an order form sells from a bag of every row
+// of its list: not one product, packages or chosen rows alone.
+func Joinable(act PublicAction) bool {
+	form := EffectiveForm(act.Form, act.Kind)
+	return HasWidget(form, "basket") && !HasWidget(form, "packages") && BasketItems(form) == nil && OneItem(form) == ""
+}
+
+// frontSource is where a Food or Shop front's list is read from, by the
+// front's address on the submission's storefront; ok is false when there
+// is no such front, enabled, of those kinds, or when its items no longer
+// go in the shop's one order as published (its order form turned off,
+// or no longer a bag of every row): its lines are then gone.
+func (o *Orders) frontSource(ctx context.Context, x inboxRow, front string) (Source, bool, error) {
+	var raw []byte
+	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{x.tenant}, func(tx pgx.Tx) error {
+		m, err := PublishedModel(ctx, tx, x.tenant)
+		if errors.Is(err, ErrNotFound) {
+			return pgx.ErrNoRows
+		}
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(m.JointFronts(), func(f PublicFront) bool { return f.Slug == front }) {
+			return pgx.ErrNoRows
+		}
+		return tx.QueryRow(ctx, `SELECT b.config FROM storefront_fronts f JOIN storefront_blocks b ON b.front_id = f.id AND b.kind = 'list'
+			WHERE f.storefront_id = $1 AND f.slug = $2 AND f.slug <> '' AND f.enabled AND f.kind IN ('food', 'shop') ORDER BY b.position LIMIT 1`, x.storefront, front).Scan(&raw)
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Source{}, false, nil
+	case err != nil:
+		return Source{}, false, err
+	}
+	// A list that names no table reads as no front: its lines are gone.
+	var lc ListConfig
+	_ = json.Unmarshal(raw, &lc)
+	return Source{Table: lc.Table, Columns: lc.Columns}, lc.Table != nil, nil
+}
+
+// publishedForm reads the action a submission was sent to as the
+// storefront has it published now: its packages field (what a package
+// costs; none when it sells no packages, whose lines are then gone) and
+// the rows its basket names (nil: every row).
+func (o *Orders) publishedForm(ctx context.Context, x inboxRow) (PackagesField, []string, error) {
+	var pf PackagesField
+	var only []string
+	if x.action == nil {
+		return pf, nil, nil
+	}
+	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{x.tenant}, func(tx pgx.Tx) error {
+		m, err := PublishedModel(ctx, tx, x.tenant)
+		if errors.Is(err, ErrNotFound) {
+			return nil // never published: nothing it offers
+		}
+		if err != nil {
+			return err
+		}
+		for _, f := range m.Fronts {
+			for _, a := range f.Actions {
+				if a.ID != nil && *a.ID == *x.action {
+					pf, _ = FormPackages(a.Form)
+					pf.Extra = a.Extra
+					only = BasketItems(a.Form)
+				}
+			}
+		}
+		return nil
+	})
+	return pf, only, err
 }
 
 func priceChangedText(ord Order) string {
@@ -489,15 +768,89 @@ func priceChangedText(ord Order) string {
 	}
 	t := "Prices have changed since you sent " + ord.Reference + "."
 	if len(pc.Gone) > 0 {
-		t += " No longer available: " + strings.Join(pc.Gone, ", ") + "."
+		t += " No longer available: " + goneList(pc.Gone) + "."
 	}
 	t += " The total is now " + FormatNaira(pc.TotalKobo) + ". Confirm or cancel within a day: {link}"
 	return t
 }
 
+// goneList names at most three gone lines, each clipped, and counts the
+// rest, so the message still fits an SMS however many are gone.
+func goneList(gone []string) string {
+	const most, longest = 3, 32
+	names := make([]string, 0, most)
+	for _, g := range gone[:min(len(gone), most)] {
+		if r := []rune(g); len(r) > longest {
+			g = string(r[:longest-1]) + "…"
+		}
+		names = append(names, g)
+	}
+	t := strings.Join(names, ", ")
+	if n := len(gone) - most; n > 0 {
+		t += fmt.Sprintf(" and %d more", n)
+	}
+	return t
+}
+
+// smsText keeps a customer's SMS within the parts the sender allows. One
+// character outside GSM-7 (a naira sign, a dash in a product's name) makes
+// the whole message UCS-2, 67 characters a part; when it would not fit,
+// the naira is written N, typographic marks their plain forms, and any
+// other such character dropped, which keeps it GSM-7, 153 a part.
+func smsText(senderName, text string) string {
+	if sender.Segments(senderName+": "+text) <= sender.MaxSegments {
+		return text
+	}
+	text = strings.NewReplacer("₦", "N", "…", "...", "–", "-", "—", "-", "‘", "'", "’", "'", "“", "\"", "”", "\"").Replace(text)
+	return strings.Map(func(r rune) rune {
+		if sender.GSM7(r) {
+			return r
+		}
+		return -1
+	}, text)
+}
+
 // record seals the customer and writes the order, at the table's prices
 // when they changed. A booking keeps the slot it held.
 func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submission, pc PriceChange, changed bool, note string) (Order, error) {
+	// Where it goes (busy day phase 7): the pickup place chosen, the place
+	// serving its delivery area, else the main place.
+	var pickup *uuid.UUID
+	if id, err := uuid.Parse(sub.PickupPlace); err == nil && sub.Fulfilment != "delivery" {
+		pickup = &id
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO business_places (tenant_id, name, main) VALUES ($1, 'Main', true) ON CONFLICT (tenant_id) WHERE main DO NOTHING`, x.tenant); err != nil {
+		return Order{}, err
+	}
+	var place uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT taskiem_route_place($1, $2, $3, $4)`, x.tenant, sub.Fulfilment, sub.Zone, pickup).Scan(&place); err != nil {
+		return Order{}, err
+	}
+	if sub.Kind == "order" || sub.Kind == "app" {
+		// Today's limits at its place, checked again with their counts
+		// locked: orders sent together may each have seen the last one left
+		// (made_daily.go).
+		over, err := OverDailyTx(ctx, tx, x.tenant, place, sub.Basket)
+		if err != nil {
+			return Order{}, err
+		}
+		if len(over) > 0 {
+			pc, changed = dropOver(sub, pc, changed, over)
+		}
+	}
+	// The order's code, asked again with its row locked: orders sent
+	// together may each have seen its last use (ecommerce §9.2). One used
+	// up since takes nothing off, and the buyer is asked, as for a code
+	// the price check found gone.
+	if code := CleanCode(sub.DiscountCode); code != "" && sub.DiscountKobo > 0 {
+		usable, err := lockDiscountTx(ctx, tx, x.tenant, code)
+		if err != nil {
+			return Order{}, err
+		}
+		if !usable {
+			pc, changed = dropDiscount(sub, pc, changed)
+		}
+	}
 	envPhone, err := o.Vault.SealTx(ctx, tx, x.tenant, "phone", sub.Customer.Phone)
 	if err != nil {
 		return Order{}, err
@@ -533,6 +886,24 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 			e = o.now().Add(ShareTTL)
 		}
 		expires = &e
+	}
+	// A commitment (ecommerce §9.3): an order paid at the door pays a part
+	// when ordering, by the form's own setting, never the submission's.
+	// The order waits for it as one paid when ordering does.
+	var commitment *int64
+	if payment == "on_delivery" && sub.Kind == "order" {
+		var c int64
+		err := tx.QueryRow(ctx, `SELECT COALESCE((a.options->>'commitment_kobo')::bigint, 0) FROM storefront_actions a
+			WHERE a.storefront_id = $1 AND `+actionOf("$2", "$3"), x.storefront, x.action, x.kind).Scan(&c)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Order{}, err
+		}
+		if c >= MinDepositKobo && c < sub.TotalKobo {
+			commitment = &c
+			status = "awaiting_payment"
+			e := o.now().Add(PaymentTTL)
+			expires = &e
+		}
 	}
 	var change []byte
 	switch {
@@ -570,6 +941,19 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 	}
 	if h != nil {
 		serviceID, serviceName = &h.ItemID, &h.Item
+		// An order of several items is named by them all (shopping plan
+		// P6b); the first is its item.
+		if len(h.Lines) > 1 {
+			names := make([]string, len(h.Lines))
+			for i, l := range h.Lines {
+				names[i] = l.Item
+			}
+			all := strings.Join(names, ", ")
+			if r := []rune(all); len(r) > 200 {
+				all = string(r[:199]) + "…"
+			}
+			serviceName = &all
+		}
 		// A ticket or a place has its event's or class's start, and no end.
 		if !h.From.IsZero() {
 			starts = &h.From
@@ -620,18 +1004,44 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 	// The submission names its action and front (fronts §5.5).
 	if tag, err := tx.Exec(ctx, `INSERT INTO storefront_orders (id, tenant_id, storefront_id, kind, reference, status_hash, status, customer, subject_id, basket,
 		total_kobo, fulfilment, payment, expires_at, status_key, deposit_kobo, service_id, service_name, starts_at, ends_at, price_change, note, zone, delivery_kobo,
-		action_id, front_id, answers, instalments, waitlist, person_id, paid_in_shares)
-		SELECT $1, $2, $3, $29, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, a.id, a.front_id, $26, $27, $28, $30, $31
+		action_id, front_id, answers, instalments, waitlist, person_id, paid_in_shares, place_id)
+		SELECT $1, $2, $3, $29, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, a.id, a.front_id, $26, $27, $28, $30, $31, $32
 		  FROM storefront_actions a WHERE a.storefront_id = $3 AND `+actionOf("$25", "$4"),
 		id, x.tenant, x.storefront, x.kind, x.reference, x.statusHash, status, customer, subject, basket, sub.TotalKobo, fulfilment, payment, expires,
 		key, deposit, serviceID, serviceName, starts, ends, change, noteArg, zone, delivery, x.action, answers, max(1, min(MaxInstalments, sub.Instalments)), sub.Waitlist,
-		storedKind, person, inShares); err != nil {
+		storedKind, person, inShares, place); err != nil {
 		return Order{}, err
 	} else if tag.RowsAffected() == 0 {
 		return Order{}, fmt.Errorf("storefront: no %s action for this storefront", x.kind)
 	}
+	if src := CleanSource(sub.Source); src != "" {
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET source = $3 WHERE tenant_id = $1 AND id = $2`, x.tenant, id, src); err != nil {
+			return Order{}, err
+		}
+	}
+	if commitment != nil {
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET commitment_kobo = $3 WHERE tenant_id = $1 AND id = $2`, x.tenant, id, *commitment); err != nil {
+			return Order{}, err
+		}
+	}
+	// The code the order used and what came off; a code tied to a source
+	// names it for an order that came with none (ecommerce §9.2).
+	if code := CleanCode(sub.DiscountCode); code != "" && sub.DiscountKobo > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders o SET discount_code = $3, discount_kobo = $4,
+				source = COALESCE(o.source, (SELECT c.source FROM discount_codes c WHERE c.tenant_id = o.tenant_id AND c.code = $3))
+			WHERE o.tenant_id = $1 AND o.id = $2`, x.tenant, id, code, sub.DiscountKobo); err != nil {
+			return Order{}, err
+		}
+	}
 	if o.PhoneIndex != nil {
 		if err := o.PhoneIndex.WriteTx(ctx, tx, x.tenant, id, sub.Customer.Phone); err != nil {
+			return Order{}, err
+		}
+	}
+	if o.FormSent != nil && x.action != nil && x.kind == "order" {
+		// A form left half-filled by this buyer: forgotten, or came back
+		// after its follow-up (forms-that-sell §6.1).
+		if err := o.FormSent(ctx, tx, x.tenant, *x.action, sub.Customer.Phone, sub.Customer.Email, x.statusHash); err != nil {
 			return Order{}, err
 		}
 	}
@@ -694,9 +1104,12 @@ func keepHold(ctx context.Context, tx pgx.Tx, tenant, storefront uuid.UUID, refe
 	if err := tx.QueryRow(ctx, `SELECT taskiem_storefront_slot_free($1, $2, $3, $4, $5, $6)`, storefront, reference, b.ServiceID, b.Start, b.Until, b.Capacity).Scan(&free); err != nil || !free {
 		return false, err
 	}
+	// The lapsed hold goes, and the slot is held again.
+	if _, err := tx.Exec(ctx, `DELETE FROM storefront_claims WHERE reference = $1`, reference); err != nil {
+		return false, err
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO storefront_claims (reference, storefront_id, tenant_id, item_id, starts_at, until_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (reference) DO UPDATE SET starts_at = EXCLUDED.starts_at, until_at = EXCLUDED.until_at, expires_at = EXCLUDED.expires_at`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		reference, storefront, tenant, b.ServiceID, b.Start, b.Until, expires)
 	return err == nil, err
 }
@@ -723,6 +1136,15 @@ func (o *Orders) payerEmail(c Customer, reference string) string {
 	return "orders+" + strings.ToLower(strings.ReplaceAll(reference, "-", "")) + "@" + o.PreviewDomain
 }
 
+// payNowKobo is what an order's payment page charges: its commitment
+// while it waits for one, else its deposit or total.
+func (x Order) payNowKobo() int64 {
+	if x.Committing() {
+		return x.AskedKobo()
+	}
+	return x.Payable()
+}
+
 func (o *Orders) createPayment(ctx context.Context, tenant uuid.UUID, ord Order, c Customer, statusKey, slug, connection string) error {
 	name, card := paystackConnection(connection)
 	if !card {
@@ -733,7 +1155,7 @@ func (o *Orders) createPayment(ctx context.Context, tenant uuid.UUID, ord Order,
 	if o.Payments == nil {
 		return errors.New("storefront: no payment provider is configured")
 	}
-	url, ref, err := o.Payments.Create(ctx, tenant, name, PaymentRequest{Reference: paymentKey(ord.ID), AmountKobo: ord.Payable(),
+	url, ref, err := o.Payments.Create(ctx, tenant, name, PaymentRequest{Reference: paymentKey(ord.ID), AmountKobo: ord.payNowKobo(),
 		Email: o.payerEmail(c, ord.Reference), CallbackURL: o.statusURL(slug, ord.Reference, statusKey),
 		Metadata: map[string]any{"storefront_reference": ord.Reference}})
 	if err != nil {
@@ -746,12 +1168,14 @@ func (o *Orders) createPayment(ctx context.Context, tenant uuid.UUID, ord Order,
 	})
 }
 
-// RefundKobo is what a refund gives back: what was paid.
+// RefundKobo is what a refund gives back: what was paid, less what was
+// already given back for items taken off it.
 func (x Order) RefundKobo() int64 {
+	paid := x.Payable()
 	if x.PaidKobo > 0 {
-		return x.PaidKobo
+		paid = x.PaidKobo
 	}
-	return x.Payable()
+	return max(paid-x.PartRefundedKobo, 0)
 }
 
 // Payable is what is paid online: the deposit, or the total.
@@ -806,10 +1230,28 @@ func (x Order) AskedKobo() int64 {
 	switch {
 	case x.PayToKobo != nil:
 		return max(*x.PayToKobo-x.PaidKobo, 0)
+	case x.Committing():
+		return max(*x.CommitmentKobo-x.PaidKobo, 0)
 	case x.PaidAt == nil:
 		return max(x.Payable()-x.PaidKobo, 0)
 	}
 	return 0
+}
+
+// Committing is whether the order waits for its commitment: the part of
+// an order paid at the door that is paid when ordering (ecommerce §9.3).
+func (x Order) Committing() bool {
+	return x.CommitmentKobo != nil && x.PaidAt == nil && x.Status == "awaiting_payment" && x.PaidKobo < *x.CommitmentKobo
+}
+
+// DoorKobo is what is taken at the door for an order paid on delivery:
+// what it costs less what was paid before (a commitment); 0 when the
+// order is not paid at the door or is paid.
+func (x Order) DoorKobo() int64 {
+	if x.Payment != "on_delivery" || x.PaidAt != nil {
+		return 0
+	}
+	return max(x.Payable()-x.PaidKobo, 0)
 }
 
 // PaymentState is unpaid, part_paid or paid, from what was paid against
@@ -904,8 +1346,14 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 	if runKind == "app" {
 		runKind = "order"
 	}
-	body := map[string]any{"reference": ord.Reference, "kind": runKind, "customer": ord.Customer, "basket": ord.Basket, "total_kobo": ord.TotalKobo,
+	// lines are the basket again under the record's name, so a package's
+	// line reads the same in trigger.body and trigger.submission
+	// (forms-that-sell §5.6).
+	body := map[string]any{"reference": ord.Reference, "kind": runKind, "customer": ord.Customer, "basket": ord.Basket, "lines": ord.Basket, "total_kobo": ord.TotalKobo,
 		"total": FormatNaira(ord.TotalKobo), "summary": Summary(ord.Basket), "fulfilment": ord.Fulfilment, "payment": map[string]any{"mode": ord.Payment, "status": paymentStatus}}
+	if ord.Source != "" {
+		body["source"] = ord.Source
+	}
 	if ord.Zone != "" {
 		// The delivery area and its fee (dispatch D1), in the summary too.
 		body["zone"], body["delivery_kobo"], body["delivery_fee"] = ord.Zone, ord.DeliveryKobo, FormatNaira(ord.DeliveryKobo)
@@ -919,9 +1367,18 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 			if q, ok := v["qty"].(int); ok && q > 1 {
 				body["summary"] = fmt.Sprintf("%d × %s, %s", q, ord.ServiceName, w)
 			}
+			// Several items (shopping plan P6b): each with how many.
+			if items, ok := v["items"].([]map[string]any); ok && len(items) > 1 {
+				body["summary"] = heldSummary(items) + ", " + w
+			}
 		}
 	}
 	dedup := ord.ID.String()
+	// A hire or a space moved by its customer starts a new run, as a
+	// booking moved does (shopping plan P6d).
+	if (ord.Kind == "hire" || ord.Kind == "space") && ord.Version > 0 {
+		dedup += fmt.Sprintf(":%d", ord.Version)
+	}
 	if ord.Kind == "booking" {
 		body["booking"] = o.bookingBody(ord, autoConfirm)
 		body["summary"] = ord.ServiceName + ", " + When(*ord.StartsAt)
@@ -953,7 +1410,7 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 	if err != nil {
 		return err
 	}
-	return db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		if note != "" {
 			_, err := tx.Exec(ctx, `UPDATE storefront_orders SET note = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, note)
 			return err
@@ -962,14 +1419,22 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 		_, err := tx.Exec(ctx, `UPDATE storefront_orders SET run_id = $3, note = CASE WHEN note LIKE 'No workflow%' OR note LIKE 'Not started:%' THEN NULL ELSE note END,
 			updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, st.Ref.ID)
 		return err
-	})
+	}); err != nil {
+		return err
+	}
+	if note == "" && o.Started != nil {
+		run := st.Ref.ID
+		ord.RunID = &run
+		o.Started(ctx, tenant, ord)
+	}
+	return nil
 }
 
 // Summary is a basket in one line: "2 × Jollof rice, 1 × Zobo".
 func Summary(lines []Line) string {
 	parts := make([]string, len(lines))
 	for i, l := range lines {
-		parts[i] = fmt.Sprintf("%d × %s", l.Quantity, l.LineName())
+		parts[i] = fmt.Sprintf("%d × %s", l.Quantity, l.LineWords())
 	}
 	return strings.Join(parts, ", ")
 }
@@ -1012,7 +1477,7 @@ func (o *Orders) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 		// Orders waiting for their first payment, and later steps (fronts
 		// F5) paid by card: a step asks its own amount and never expires.
 		rows, err := tx.Query(ctx, `SELECT o.id, o.reference, COALESCE(o.payment_ref, ''), COALESCE(a.options->>'connection', ''),
-				CASE WHEN o.pay_to_kobo IS NOT NULL THEN o.pay_step_kobo ELSE COALESCE(o.deposit_kobo, o.total_kobo) END,
+				CASE WHEN o.pay_to_kobo IS NOT NULL THEN o.pay_step_kobo ELSE COALESCE(o.commitment_kobo, o.deposit_kobo, o.total_kobo) END,
 				CASE WHEN o.pay_to_kobo IS NULL THEN o.expires_at END, o.status, o.kind, o.run_id
 			FROM storefront_orders o LEFT JOIN storefront_actions a ON a.id = o.action_id
 			WHERE o.tenant_id = $1 AND (o.status = 'awaiting_payment' AND o.pay_to_kobo IS NULL OR o.pay_to_kobo IS NOT NULL AND o.payment_ref IS NOT NULL)
@@ -1050,11 +1515,11 @@ func (o *Orders) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 			}
 		case d.expires != nil && o.now().After(*d.expires):
 			var decided bool
+			var next string
 			if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 				// Part paid (a share, a part matched to it) and not in full by
 				// now: never silently expired, but refund_due, the business
 				// told to send back what was paid (as a declined paid order).
-				var next string
 				err := tx.QueryRow(ctx, `UPDATE storefront_orders SET status = CASE WHEN paid_kobo > 0 THEN 'refund_due' ELSE 'expired' END, updated_at = now()
 					WHERE tenant_id = $1 AND id = $2 AND status = 'awaiting_payment'
 					RETURNING decided_at IS NOT NULL, status`, tenant, d.id).Scan(&decided, &next)
@@ -1079,11 +1544,21 @@ func (o *Orders) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 				errs = append(errs, err)
 				continue
 			}
-			o.sendReturns(ctx, tenant, d.id)
+			// Money to send back: the customer told what they paid comes
+			// back, in place of the lapse's own words, and the business at
+			// once.
+			refund := ""
+			if next == "refund_due" {
+				refund = o.lapsedRefund(ctx, tenant, d.reference, d.kind != "booking")
+			}
 			// A booking's run is ended and the customer told: its slot is
 			// free again.
 			if d.kind == "booking" {
-				if err := o.endBooking(ctx, tenant, d.reference, d.run, "The payment link for "+d.reference+" has expired, so the booking is cancelled. You are welcome to book again.", "expired:"+d.reference); err != nil {
+				text := "The payment link for " + d.reference + " has expired, so the booking is cancelled. You are welcome to book again."
+				if refund != "" {
+					text = refund
+				}
+				if err := o.endBooking(ctx, tenant, d.reference, d.run, text, "expired:"+d.reference); err != nil {
 					errs = append(errs, err)
 				}
 				continue
@@ -1091,7 +1566,7 @@ func (o *Orders) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 			// An order confirmed from a customer's message (phase 2): they
 			// are told in their thread; nothing of its stock went.
 			if d.kind == "chat" {
-				if o.ChatNotify != nil {
+				if o.ChatNotify != nil && next != "refund_due" {
 					var ord Order
 					err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 						var err error
@@ -1176,14 +1651,42 @@ func (o *Orders) Decide(ctx context.Context, tenant uuid.UUID, reference, decisi
 	if err != nil {
 		return out, err
 	}
-	switch out["status"] {
-	case "declined", "cancelled", "refund_due":
-		o.sendReturnsOf(ctx, tenant, reference)
+	if decision == "complete" {
+		o.tellDone(ctx, tenant, reference)
 	}
 	if accepted == nil {
 		return out, nil
 	}
 	return o.afterAccept(ctx, tenant, *accepted, out)
+}
+
+// tellDone tells a customer their order is done (delivered, or collected),
+// where they hear of it (StepTold), unless a rider delivered it: the
+// rider's tap tells it, with the link to rate it.
+func (o *Orders) tellDone(ctx context.Context, tenant uuid.UUID, reference string) {
+	var ord Order
+	var rider bool
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var err error
+		if ord, err = o.GetOrder(ctx, tx, tenant, reference); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deliveries WHERE tenant_id = $1 AND order_id = $2 AND status IN ('accepted', 'picked_up', 'arrived', 'delivered'))`,
+			tenant, ord.ID).Scan(&rider)
+	}); err != nil {
+		o.log().Warn("storefront: telling a customer their order is done", "reference", reference, "err", err)
+		return
+	}
+	if rider || ord.Status != "completed" || ord.Kind == "trade" || o.Messages == nil {
+		return
+	}
+	say := "order_done_pickup"
+	if ord.Fulfilment == "delivery" {
+		say = "order_done_delivery"
+	}
+	if _, err := o.NotifySay(ctx, tenant, reference, say, "", "reference", reference); err != nil {
+		o.log().Warn("storefront: telling a customer their order is done", "reference", reference, "err", err)
+	}
 }
 
 // DecideTx is Decide's decision in the caller's transaction (a linked
@@ -1226,6 +1729,12 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 				next = ord.Status
 			case "received", "accepted", "paid", "dispatched", "on_the_way", "arrived":
 				next = "completed"
+				// Delivered only once a rider or the business took it out.
+				if !ownDelivery(actor) {
+					if err := CanFinishTx(ctx, tx, tenant, ord); err != nil {
+						return err
+					}
+				}
 			}
 		case "no_show":
 			switch ord.Status {
@@ -1419,6 +1928,28 @@ func (o *Orders) PaymentLink(ctx context.Context, tenant uuid.UUID, reference st
 	if ord.Payable() < 100 {
 		return nil, fmt.Errorf("%w: %s has nothing to pay online", ErrDecision, reference)
 	}
+	// No way to take the money (no Paystack connected, no wallet that
+	// receives money): refused for good, not tried again, and said on the
+	// order, where the business sees it, for them to cancel it or take the
+	// money another way. The customer's page says to contact them.
+	takes := true
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if o.TakesMoney == nil {
+			return nil
+		}
+		var err error
+		if takes, err = o.TakesMoney(ctx, tx, connection); err != nil || takes {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE storefront_orders SET note = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
+			tenant, ord.ID, "Your customer could not be sent a way to pay: connect Paystack, or set up your Taskiem wallet to receive money. Cancel the order, or take the money another way.")
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	if !takes {
+		return nil, fmt.Errorf("%s: %w", reference, ErrNoWayToPay)
+	}
 	if !card {
 		// Another rail's form: the link is the order's status page, where
 		// the customer gets an account number to pay into (N3).
@@ -1434,7 +1965,7 @@ func (o *Orders) PaymentLink(ctx context.Context, tenant uuid.UUID, reference st
 	if o.Payments == nil {
 		return nil, errors.New("storefront: no payment provider is configured")
 	}
-	url, ref, err := o.Payments.Create(ctx, tenant, name, PaymentRequest{Reference: paymentKey(ord.ID), AmountKobo: ord.Payable(),
+	url, ref, err := o.Payments.Create(ctx, tenant, name, PaymentRequest{Reference: paymentKey(ord.ID), AmountKobo: ord.payNowKobo(),
 		Email: o.payerEmail(ord.Customer, reference), CallbackURL: "https://" + slug + "." + o.PreviewDomain + "/",
 		Metadata: map[string]any{"storefront_reference": reference}})
 	if err != nil {
@@ -1465,7 +1996,7 @@ func (o *Orders) NotifyCustomer(ctx context.Context, tenant uuid.UUID, reference
 		return nil, fmt.Errorf("%w: no text", sender.ErrInvalid)
 	}
 	var channels []string
-	overAllowance := false
+	overAllowance, smsFallback := false, false
 	var trade, chat *Order
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		ord, err := o.GetOrder(ctx, tx, tenant, reference)
@@ -1503,29 +2034,46 @@ func (o *Orders) NotifyCustomer(ctx context.Context, tenant uuid.UUID, reference
 			}
 			text = strings.ReplaceAll(text, "{link}", link)
 		}
-		if ord.Customer.Phone != "" {
-			queued, err := o.Messages.Enqueue(ctx, tx, sender.Message{Tenant: tenant, Channel: sender.SMS, Purpose: sender.PurposeConfirmation,
-				To: ord.Customer.Phone, SenderName: c.Name, Text: text, Key: key + ":sms"})
-			switch {
-			case errors.Is(err, sender.ErrAllowance):
-				overAllowance = true // the email, if any, still goes
-			case err != nil:
-				return err
-			case queued:
-				channels = append(channels, "sms")
-			}
-		}
+		// Email first, SMS only if the email fails: an SMS to one who gave
+		// an email too is held, standing in for it, and sent only if the
+		// email's attempt fails (sender.Message.FallbackFor). An email that
+		// cannot be queued (a bad address, too many to it) leaves the SMS
+		// to go at once.
+		emailKey, emailed := key+":email", false
 		if ord.Customer.Email != "" {
 			if subject == "" {
 				subject = c.Name + ": " + reference
 			}
 			queued, err := o.Messages.Enqueue(ctx, tx, sender.Message{Tenant: tenant, Channel: sender.Email, Purpose: sender.PurposeConfirmation,
-				To: ord.Customer.Email, SenderName: c.Name, Subject: subject, Text: text, Key: key + ":email"})
-			if err != nil {
+				To: ord.Customer.Email, SenderName: c.Name, Subject: subject, Text: text, Key: emailKey})
+			switch {
+			case errors.Is(err, sender.ErrInvalid), errors.Is(err, sender.ErrRecipientLimit):
+				o.log().Warn("storefront: an email to a customer was not queued; the SMS goes", "reference", reference, "err", err)
+			case err != nil:
 				return err
+			default:
+				emailed = true
+				if queued {
+					channels = append(channels, "email")
+				}
 			}
-			if queued {
-				channels = append(channels, "email")
+		}
+		if ord.Customer.Phone != "" {
+			m := sender.Message{Tenant: tenant, Channel: sender.SMS, Purpose: sender.PurposeConfirmation,
+				To: ord.Customer.Phone, SenderName: c.Name, Text: smsText(c.Name, text), Key: key + ":sms"}
+			if emailed {
+				m.FallbackFor = emailKey
+			}
+			queued, err := o.Messages.Enqueue(ctx, tx, m)
+			switch {
+			case errors.Is(err, sender.ErrAllowance):
+				overAllowance = true // the email, if any, still goes
+			case err != nil:
+				return err
+			case queued && emailed:
+				smsFallback = true
+			case queued:
+				channels = append(channels, "sms")
 			}
 		}
 		return nil
@@ -1560,6 +2108,9 @@ func (o *Orders) NotifyCustomer(ctx context.Context, tenant uuid.UUID, reference
 	out := map[string]any{"reference": reference, "queued": channels}
 	if overAllowance {
 		out["sms_over_allowance"] = true
+	}
+	if smsFallback {
+		out["sms_if_email_fails"] = true
 	}
 	return out, err
 }

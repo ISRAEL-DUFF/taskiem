@@ -1,13 +1,24 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "../api";
 import {
   aboutOrderDraft,
+  shopPhotosVia,
+  type ShopItem,
+  confirmButtons,
+  confirmedWords,
+  theirErrorWords,
   linkChoices,
   whatsappHere,
   withoutTool,
   basketTotal,
+  orderLines,
   cardFigure,
   cardKicker,
   changeBasket,
+  firstPicks,
+  lineKey,
+  pickLimit,
+  picked,
   chatAboutWords,
   chatPreview,
   closedNote,
@@ -115,6 +126,29 @@ describe("a person's chats with businesses", () => {
     expect(b.map((l) => l.item_id)).toEqual(["s"]);
     expect(itemsWords(b)).toBe("1 item");
     expect(changeBasket([], rice, -1)).toEqual([]);
+  });
+
+  it("keeps the same item with other choices apart, and sends the picks (PR 307)", () => {
+    const size = { name: "Size", choices: [{ name: "Regular" }, { name: "Large", price_kobo: 100_000 }] };
+    const extras = { name: "Extras", any: true, most: 2, choices: [{ name: "Plantain", price_kobo: 30_000 }, { name: "Egg", price_kobo: 20_000 }, { name: "Chicken" }] };
+    const opts = [size, extras];
+    expect(firstPicks(opts)).toEqual([[0], []]);
+    expect(pickLimit(extras)).toBe(2);
+    expect(pickLimit(size)).toBe(1);
+    expect(picked(opts, [[1], [0, 1]])).toEqual({ add: 150_000, words: "Large, Plantain, Egg" });
+    const large = { item_id: "j", name: "Jollof (Large)", price_kobo: 550_000, options: [[1], []] };
+    const plain = { item_id: "j", name: "Jollof (Regular)", price_kobo: 450_000, options: [[0], []] };
+    let b = changeBasket([], large, 1);
+    b = changeBasket(b, plain, 2);
+    b = changeBasket(b, large, 1);
+    expect(b.map((l) => [lineKey(l), l.quantity])).toEqual([
+      ['j|[[1],[]]', 2],
+      ['j|[[0],[]]', 2],
+    ]);
+    expect(orderLines(b)[0]).toEqual({ item_id: "j", quantity: 2, seen_price_kobo: 550_000, options: [[1], []] });
+    expect(orderLines([{ item_id: "r", name: "Rice", price_kobo: 1, quantity: 1 }])[0]).toEqual({ item_id: "r", quantity: 1, seen_price_kobo: 1 });
+    expect(plainItem({ id: "j", name: "Jollof", available: true, options: opts })).toBe(false);
+    expect(plainItem({ id: "r", name: "Rice", available: true })).toBe(true);
   });
 
   it("names sizes and how few are left", () => {
@@ -289,5 +323,87 @@ describe("one customer across the app and WhatsApp (§11)", () => {
     // Only a wa.me link becomes the button's href.
     for (const link of ["javascript:alert(1)", "http://wa.me/2348000000001", "https://wa.me.evil.test/1", "https://example.com/wa.me/1", ""])
       expect(linkChoices({ takes_chats: true, choices: ["whatsapp", "taskiem"], whatsapp: { number: wa.number, link } })).toEqual({ taskiem: true, whatsapp: null });
+  });
+});
+
+describe("theirErrorWords", () => {
+  it("says a tool not offered to customers, one gone, too many tries, and the rest as a start", () => {
+    expect(theirErrorWords(new ApiError(409, "This can't be done from here.", [], { not_offered: true }))).toBe("This can't be done from here. Ask them here in the chat.");
+    expect(theirErrorWords(new ApiError(404, "no tool /x", []))).toBe("This isn't available any more.");
+    expect(theirErrorWords(new ApiError(429, "slow down", []))).toBe("Too many tries just now. Try again in a while.");
+    expect(theirErrorWords(new ApiError(409, "that confirmation has expired; start the tool again", [], {}))).toBe("That confirmation has expired; start the tool again");
+  });
+});
+
+describe("Confirm under an order sent to confirm", () => {
+  const confirm = { draft_id: "d1", button: "oc1.a.b", pay_button: "oc1.c.d" };
+  it("shows on the business's message that carries it, not on yours, one sending, or any other", () => {
+    expect(confirmButtons({ mine: false, confirm })).toEqual({ draft: "d1", confirm: "oc1.a.b", pay: "oc1.c.d" });
+    expect(confirmButtons({ mine: false, confirm: { draft_id: "d1", button: "oc1.a.b" } })).toEqual({ draft: "d1", confirm: "oc1.a.b", pay: undefined });
+    expect(confirmButtons({ mine: true, confirm })).toBeNull();
+    expect(confirmButtons({ mine: false, local: true, confirm })).toBeNull();
+    expect(confirmButtons({ mine: false })).toBeNull();
+  });
+  it("says what the press did", () => {
+    expect(confirmedWords({ status: "confirmed", reference: "MK-12" }, "Mama's Kitchen")).toBe("Order MK-12 confirmed");
+    expect(confirmedWords({ status: "already" }, "Mama's Kitchen")).toBe("You confirmed it already");
+    expect(confirmedWords({ status: "held" }, "Mama's Kitchen")).toBe("Mama's Kitchen changed the order. They'll get back to you");
+    expect(confirmedWords({ status: "choose_place" }, "Mama's Kitchen")).toBe("Choose the shop you'll pick it up from");
+  });
+  it("asks which shop with a button for each, in place of Confirm and Confirm and pay", () => {
+    const places = [
+      { id: "p1", name: "Ikeja kitchen", address: "12 Allen Avenue", button: "oc1.p.1" },
+      { id: "p2", name: "Lekki shop", button: "oc1.p.2" },
+    ];
+    expect(confirmButtons({ mine: false, confirm: { ...confirm, places } })).toEqual({ draft: "d1", confirm: "oc1.a.b", places });
+    // A shop with no button is left out; none left: Confirm as before.
+    expect(confirmButtons({ mine: false, confirm: { ...confirm, places: [{ id: "p3", name: "Yaba", button: "" }] } })).toEqual({ draft: "d1", confirm: "oc1.a.b", pay: "oc1.c.d" });
+    expect(confirmButtons({ mine: true, confirm: { ...confirm, places } })).toBeNull();
+  });
+});
+
+describe("a receipt and a credit note in a person's chat (§6.7)", () => {
+  it("names them and says their state", async () => {
+    const { cardKicker, cardState, personReceiptPDF } = await import("./personchat");
+    expect(cardKicker({ type: "receipt", title: "Receipt RCT-1" })).toBe("Receipt");
+    expect(cardState({ type: "receipt", status: "paid" })).toEqual({ label: "Paid", tone: "lime" });
+    expect(cardState({ type: "receipt", status: "voided" }).label).toBe("Voided");
+    expect(cardState({ type: "credit", status: "credit" }).label).toBe("Credit");
+    expect(personReceiptPDF("c 1", "r1")).toBe("/v1/me/chats/c%201/receipts/r1/pdf");
+    const { personCreditPDF } = await import("./personchat");
+    expect(personCreditPDF("c 1", "cr1")).toBe("/v1/me/chats/c%201/credit-notes/cr1/pdf");
+  });
+});
+
+describe("orderLines", () => {
+  it("sends the price shown only where there was one", () => {
+    expect(
+      orderLines([
+        { item_id: "a", name: "Jollof", price_kobo: 450000, quantity: 2 },
+        { item_id: "b", name: "Free water", price_kobo: 0, quantity: 1 },
+        { item_id: "c", name: "Odd", price_kobo: -5, quantity: 1 },
+      ]),
+    ).toEqual([
+      { item_id: "a", quantity: 2, seen_price_kobo: 450000 },
+      { item_id: "b", quantity: 1 },
+      { item_id: "c", quantity: 1 },
+    ]);
+  });
+});
+
+describe("shopPhotosVia", () => {
+  it("reads a business's photos through Taskiem's own address, and leaves the rest", () => {
+    const shop = {
+      items: [
+        { id: "a b", name: "Parfait", photo: "https://p.store.test/storage/v1/public/media/a.jpg" },
+        { id: "c", name: "Jollof", photo: "/v1/link-chats/l/photo?item=c" },
+        { id: "d", name: "Water" },
+      ],
+    } as unknown as { items: ShopItem[] };
+    expect(shopPhotosVia(shop, "/v1/me/chats/x").items.map((i) => i.photo)).toEqual([
+      "/v1/me/chats/x/photo?item=a%20b&w=640",
+      "/v1/link-chats/l/photo?item=c",
+      undefined,
+    ]);
   });
 });

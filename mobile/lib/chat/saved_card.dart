@@ -48,7 +48,7 @@ class SavedCardView extends StatefulWidget {
   /// Save this (saveSavedCard); none, no button.
   final VoidCallback? onSave;
 
-  /// The words' colour on the bubble (white on your own pine bubble).
+  /// The words' colour on the bubble; none, the theme's.
   final Color? ink;
 
   @override
@@ -81,7 +81,7 @@ class _SavedCardViewState extends State<SavedCardView> {
                 width: 36,
                 height: 36,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: look.ground, borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(10)),
                 child: TkIcon(icon, size: 19, color: t.text),
               ),
               const SizedBox(width: 10),

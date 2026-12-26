@@ -21,7 +21,13 @@ import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import '../api/api.g.dart' show Payment;
 import 'book_sheet.dart' show lagosTime, whenLabel;
+import 'menu_card.dart' show catalogueOf;
+import 'pay_many.dart' show payAllRiders, peopleWords;
+import 'pay_sheet.dart' show openPay, PaySheet, paymentSentWords, riderPayAction;
+import 'saved_fill.dart' show SavedButton, bankCodeIn, pickSavedAccount, pickSavedPhone;
+import 'step_up.dart' show withStepUp;
 import 'stock_page.dart' show feeInput, feeKobo;
 import 'words.dart' show CardTone, naira;
 import '../kit/look.dart';
@@ -75,22 +81,25 @@ String riderSub(Map<String, dynamic> r) {
   ].join(' · ');
 }
 
-/// A rider on one line: their areas, fee, how Taskiem reaches them and
-/// their rating ("Lekki · ₦1,000 a trip · WhatsApp · ★ 4.5").
+/// A rider on one line: their areas, how Taskiem reaches them and their
+/// rating ("Lekki · WhatsApp · rated 4.5"); the fee sits at the row's end
+/// ([riderFee]).
 String riderLine(Map<String, dynamic> r) {
   final zones = ((r['zones'] as List?) ?? const []).whereType<String>().toList();
   return [
     zones.isNotEmpty ? zones.join(', ') : 'All areas',
-    if (_int(r['fee_kobo']) > 0) '${naira(_int(r['fee_kobo']))} a trip',
     switch (r['reached']) {
       'whatsapp' => 'WhatsApp',
       'telegram' => 'Telegram',
       _ => 'text',
     },
-    if (r['rating'] is num && _int(r['ratings']) > 0) '★ ${(r['rating'] as num).toStringAsFixed(1)}',
+    if (r['rating'] is num && _int(r['ratings']) > 0) 'rated ${(r['rating'] as num).toStringAsFixed(1)}',
     if (r['not_answering'] == true) 'not answering today',
   ].join(' · ');
 }
+
+/// A rider's fee at their row's end: "₦1,000 a trip", or null.
+String? riderFee(Map<String, dynamic> r) => _int(r['fee_kobo']) > 0 ? '${naira(_int(r['fee_kobo']))} a trip' : null;
 
 /// riders.ts riderProblem.
 String? riderProblem({required String name, required String phone, required String fee, required bool adding}) {
@@ -151,101 +160,6 @@ String? remitProblem(String amount, int owed) {
 
 const _weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-/// stepup.tsx useStepUp: sent as it is; when the server asks the person to
-/// confirm it is them, asked for a code from their authenticator app and
-/// sent again with it. A change that takes only a passkey says so: passkeys
-/// come to the app with M4.
-Future<T> withStepUp<T>(BuildContext context, String title, Future<T> Function(Map<String, Object> proof) send) async {
-  try {
-    return await send(const {});
-  } on ApiError catch (e) {
-    if (e.status != 403 || e.body['step_up'] != 'required') rethrow;
-    final methods = ((e.body['methods'] as List?) ?? const []).whereType<String>().toList();
-    if (!methods.contains('totp')) {
-      throw ApiError(403, {
-        'error': methods.contains('passkey')
-            ? 'This change is confirmed with your passkey, which the app does not use yet. Make it on a device with your passkey.'
-            : '${e.message} Go to Account.',
-      });
-    }
-    if (!context.mounted) rethrow;
-    final out = await showTkModal<({T value})>(
-      context,
-      title: 'Confirm: $title',
-      builder: (_) => _StepUp<T>(send: send),
-    );
-    if (out == null) throw ApiError(400, {'error': 'Not confirmed: nothing was changed.'});
-    return out.value;
-  }
-}
-
-class _StepUp<T> extends StatefulWidget {
-  const _StepUp({required this.send});
-  final Future<T> Function(Map<String, Object> proof) send;
-
-  @override
-  State<_StepUp<T>> createState() => _StepUpState<T>();
-}
-
-class _StepUpState<T> extends State<_StepUp<T>> {
-  final _code = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _code.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final code = _code.text.replaceAll(RegExp(r'\D'), '');
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Confirm it is you. The confirmation is good for this change only.', style: tkText(size: 15, color: t.text)),
-        const SizedBox(height: 10),
-        TkKitField(
-          label: 'Code from your authenticator app',
-          child: TkTextBox(controller: _code, digits: 6),
-        ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            TkButton(
-              label: 'Confirm',
-              primary: true,
-              enabled: !_busy && code.length == 6,
-              onPressed: () async {
-                setState(() => (_busy = true, _error = null));
-                try {
-                  final v = await widget.send({'totp': code});
-                  if (context.mounted) Navigator.of(context).pop((value: v));
-                } on Object catch (e) {
-                  if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-                }
-              },
-            ),
-            TkButton(label: 'Cancel', onPressed: () => Navigator.of(context).pop()),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
 // --- riders ---
 
 /// The business's own riders.
@@ -265,6 +179,9 @@ class _RidersPageState extends State<RidersPage> with Polling {
   Object? _error;
   bool _busy = false;
   String? _actError;
+  // Paying people is on here (money.pay and a payments account): Pay on a
+  // rider with a bank account kept.
+  bool _pays = false;
 
   Auth get _auth => widget.auth;
 
@@ -273,6 +190,12 @@ class _RidersPageState extends State<RidersPage> with Polling {
     super.initState();
     _load();
     startPolling(const Duration(seconds: 60), _load);
+    if (_auth.can('money.pay')) {
+      catalogueOf(_auth).then((topics) {
+        final on = topics.any((t) => t.actions.any((a) => a.id == 'pay.person'));
+        if (mounted && on) setState(() => _pays = true);
+      }, onError: (Object _) {});
+    }
   }
 
   Future<void> _load() async {
@@ -334,7 +257,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
       title: 'Riders',
       titleSize: 30,
       onRefresh: _load,
-      action: v == null ? null : TkHeadButton(icon: 'b-plus', label: 'Add a rider', primary: true, onTap: () => _edit(null)),
+      action: v == null ? null : TkHeadButton(icon: 'b-plus', label: 'Add a rider', onTap: () => _edit(null)),
       under: TkChips<bool>(
         label: 'Show',
         chips: const [(false, 'Current'), (true, 'Retired')],
@@ -363,7 +286,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
                 Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(text: '$free', style: tkFigure(context, size: 40)),
+                      TextSpan(text: '$free', style: tkFigure(context, size: 30)),
                       TextSpan(text: ' free${busy > 0 ? ' · $busy out' : ''}', style: tkDisplay(size: 22, color: t.muted)),
                     ],
                   ),
@@ -412,6 +335,17 @@ class _RidersPageState extends State<RidersPage> with Polling {
                 onTap: () => openRidersPay(context, _auth),
                 semanticsLabel: 'Pay riders',
               ),
+              // Paying people is on: what each is due, as one batch to
+              // check, paid with one passkey.
+              if (_pays && (due ?? 0) > 0)
+                TkListRow(
+                  title: 'Pay all riders',
+                  sub: 'What each is due, with one passkey',
+                  icon: 'b-people',
+                  square: look.teal,
+                  onTap: _payAll,
+                  semanticsLabel: 'Pay all riders what each is due',
+                ),
             ],
           ),
         if (v != null)
@@ -423,9 +357,13 @@ class _RidersPageState extends State<RidersPage> with Polling {
                 TkListRow(
                   title: _str(r['name']),
                   sub: riderLine(r),
+                  amountSub: riderFee(r),
                   status: _retired ? null : stateLine(r),
                   statusAccent: _retired ? null : accent(r),
                   onTap: _retired ? null : () => _more(r),
+                  trailing: !_retired && _pays && _str(r['bank']).isNotEmpty
+                      ? TkSmallButton(label: 'Pay', semantics: 'Pay ${_str(r['name'])}', onPressed: () => _pay(r))
+                      : null,
                 ),
             ],
           ),
@@ -464,6 +402,24 @@ class _RidersPageState extends State<RidersPage> with Polling {
         'WhatsApp could not be opened.',
       );
     }
+  }
+
+  /// Pay all riders: a batch of what each is due, to check and pay.
+  Future<void> _payAll() async {
+    final b = await payAllRiders(context, _auth);
+    if (b != null && b.status == 'sent' && mounted) {
+      showTkToast(context, 'Sent: ${peopleWords(b.count)}, ${naira(b.totalKobo)}');
+      await _load();
+    }
+  }
+
+  /// Pay on a rider: the Pay sheet, to the bank account kept for their
+  /// payouts, for a delivery unless changed.
+  Future<void> _pay(Map<String, dynamic> r) async {
+    final name = _str(r['name']);
+    final paid = await openPay<Payment>(context, (_) => PaySheet(auth: _auth, action: riderPayAction(name), riderId: _str(r['id']), from: 'tools'),
+    );
+    if (paid != null && mounted) showTkToast(context, '${paymentSentWords(paid)}: ${naira(paid.amountKobo)} to $name');
   }
 
   /// A rider pressed: change them, send the link again, retire them.
@@ -548,6 +504,20 @@ class _RiderFormState extends State<_RiderForm> {
     super.dispose();
   }
 
+  /// A saved person's or place's phone (saved objects §6.4): the phone
+  /// only, one picker at a time.
+  bool _picking = false;
+  Future<void> _phoneFromSaved() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    try {
+      final v = await pickSavedPhone(context, widget.auth);
+      if (v != null && mounted) _phone.text = v;
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
   List<String> get _chosen => widget.zones.isNotEmpty ? _zones.toList() : _labels.text.split(',').map((z) => z.trim()).where((z) => z.isNotEmpty).toList();
 
   @override
@@ -567,7 +537,13 @@ class _RiderFormState extends State<_RiderForm> {
           TkKitField(
             label: 'Mobile number',
             hint: 'They get the link to your deliveries by SMS on this number.',
-            child: TkTextBox(controller: _phone, phone: true, hint: '0803 123 4567'),
+            child: Row(
+              children: [
+                Expanded(child: TkTextBox(controller: _phone, phone: true, hint: '0803 123 4567')),
+                const SizedBox(width: 8),
+                SavedButton(semantics: 'Pick a saved phone number', picking: _picking, busy: _busy, onPressed: _phoneFromSaved),
+              ],
+            ),
           )
         else
           Text('Mobile number: ${_r!['phone']}. To use another number, retire ${_r['name']} and add the new one.', style: tkHint(t)),
@@ -738,7 +714,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
                 if (p != null) ...[
                   TkEyebrow('Due to riders now', color: look.limeInk, trailing: '${lines.length} ${lines.length == 1 ? 'rider' : 'riders'}'),
                   const SizedBox(height: 6),
-                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(due, style: tkFigure(context, size: 40))),
+                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(due, style: tkFigure(context, size: 30))),
                   Text(
                     [
                       '$deliveries ${deliveries == 1 ? 'delivery' : 'deliveries'}',
@@ -803,7 +779,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
                       if (_int(l['owed_kobo']) > 0) 'less ${naira(_int(l['owed_kobo']))} cash',
                       bank ? _str(l['bank']) : 'no bank account',
                     ].join(' · '),
-                    amount: naira(_int(l['net_kobo'])),
+                    amountKobo: _int(l['net_kobo']),
                     status: bank ? null : 'Add bank',
                     statusAccent: (fill: look.orange, ink: look.orangeInk),
                     onTap: () => _bank(l),
@@ -820,7 +796,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
                 TkListRow(
                   title: _str(x['rider']),
                   sub: payoutSub(x),
-                  amount: naira(_int(x['amount_kobo'])),
+                  amountKobo: _int(x['amount_kobo']),
                   status: payoutStatus(_str(x['status'])).label,
                   statusAccent: tone(payoutStatus(_str(x['status'])).tone),
                   semanticsLabel: x['status'] == 'pending' ? 'Mark not paid for ${x['rider']}' : null,
@@ -1011,6 +987,32 @@ class _BankState extends State<_Bank> {
     super.dispose();
   }
 
+  /// A saved bank account (saved objects §6.4): its bank, and its number
+  /// once a passkey shows it; one picker at a time.
+  bool _picking = false;
+  Future<void> _fromSaved() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    try {
+      final a = await pickSavedAccount(context, widget.auth);
+      if (a == null || !mounted) return;
+      setState(() {
+        final banks = _banks ?? const [];
+        if (banks.isNotEmpty) {
+          final c = bankCodeIn(banks, a);
+          if (c.isNotEmpty) _code = c;
+        } else if (a.bankCode.isNotEmpty) {
+          _codeBox.text = a.bankCode;
+        }
+        _number.text = a.number;
+      });
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  Widget _savedButton() => SavedButton(label: 'A saved account', semantics: 'Fill from a saved bank account', picking: _picking, busy: _busy, onPressed: _fromSaved);
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -1034,23 +1036,33 @@ class _BankState extends State<_Bank> {
           TkKitField(
             field: false,
             label: 'Bank',
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: TkSmallButton(
-                label: banks.where((b) => b.code == _code).map((b) => b.name).firstOrNull ?? 'Choose their bank',
-                semantics: 'Bank: ${banks.where((b) => b.code == _code).map((b) => b.name).firstOrNull ?? 'none chosen'}',
-                onPressed: () async {
-                  final v = await showTkModalChoices(context, title: 'Bank', value: _code, choices: [for (final b in banks) (b.code, b.name)]);
-                  if (v != null) setState(() => _code = v);
-                },
-              ),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                TkSmallButton(
+                  label: banks.where((b) => b.code == _code).map((b) => b.name).firstOrNull ?? 'Choose their bank',
+                  semantics: 'Bank: ${banks.where((b) => b.code == _code).map((b) => b.name).firstOrNull ?? 'none chosen'}',
+                  onPressed: () async {
+                    final v = await showTkModalChoices(context, title: 'Bank', value: _code, choices: [for (final b in banks) (b.code, b.name)]);
+                    if (v != null) setState(() => _code = v);
+                  },
+                ),
+                _savedButton(),
+              ],
             ),
           )
         else
           TkKitField(
             label: 'Bank code',
             hint: 'The bank’s code, such as 058 for GTBank.',
-            child: TkTextBox(controller: _codeBox, plain: true, max: 6),
+            child: Row(
+              children: [
+                Expanded(child: TkTextBox(controller: _codeBox, plain: true, max: 6)),
+                const SizedBox(width: 8),
+                _savedButton(),
+              ],
+            ),
           ),
         const SizedBox(height: 10),
         TkKitField(
@@ -1085,6 +1097,7 @@ class _BankState extends State<_Bank> {
                     '$rider’s bank account',
                     (proof) =>
                         widget.auth.transport.send('PUT', '/v1/riders/${Uri.encodeComponent(_str(widget.line['rider_id']))}/bank', body: {...body, ...proof}),
+                    auth: widget.auth,
                   );
                   if (context.mounted) Navigator.of(context).pop(true);
                 } on Object catch (e) {

@@ -9,7 +9,11 @@ import {
   type ReactNode,
 } from "react";
 import { Icon } from "../icons";
-import { getBlob } from "../api";
+import { get, getBlob } from "../api";
+import { MenuCard, useActionRun } from "./ChatMenu";
+import { announce } from "../lib/outboxStore";
+import type { LinkMessage } from "../lib/linkchat";
+import { refSuggestion, type ChatRef } from "../lib/refs";
 import { savedFileURL } from "../lib/saved";
 import type { Suggestion } from "../lib/mentions";
 import { toast } from "../toast";
@@ -26,6 +30,7 @@ import {
 } from "./Mentions";
 import { MicButton, RecordingBar, useVoiceNote } from "./VoiceNote";
 import { PendingFile } from "./PendingFile";
+import { ComposerLinkCard, useComposerPreview, type PreviewChoice } from "./ChatLinks";
 import { AttachMenu } from "./AttachMenu";
 import { CameraSheet } from "./CameraSheet";
 import { extrasFor, ToolSheet, ToolsPanel, type ExtraTile } from "./ChatTools";
@@ -33,7 +38,11 @@ import { OrderSheet, type OrderStart } from "./ChatBuyer";
 import { BookSheet } from "./ChatBook";
 import { AvailabilitySheet } from "./ChatAvailability";
 import { HandoverSheet, SellSheet } from "./ChatStaff";
-import { toolsFor, type ToolKey } from "../lib/tools";
+import { madeToolWords, madeToolsFor, toolsFor, type ToolKey } from "../lib/tools";
+import { useMadeTools } from "../lib/useMadeTools";
+import { pageCalled, pagesFor, type PageList, type PageSummary } from "../lib/pages";
+import { PageSheet } from "./Pages";
+import { MadeToolSheet } from "./MadeToolSheet";
 import type { Prefill, Request } from "../lib/intents";
 import { RequestChip } from "./RequestChip";
 
@@ -49,6 +58,7 @@ type ToolStart = {
 import { useAuth } from "../auth";
 import { categoryTag } from "../lib/tools";
 import { useMediaQuery, usePresence } from "../kit";
+import { CHAT_DOCUMENTS_ACCEPT, CHAT_FILES_REFUSED, chatFileOK } from "../lib/chatfiles";
 
 // The composer of every conversation (a business's and Taskiem's): the box
 // that grows, emoji, a photo (and, where it is taken, a PDF), the camera,
@@ -68,6 +78,9 @@ export type FileRules = {
   max: number;
   maxWords: string;
   types: RegExp;
+  /** Whether a file may be sent, where its type alone does not say (a
+   * document, whose type a browser may not know). */
+  ok?: (f: File) => boolean;
   typesMessage: string;
   /** The clip's menu offers a document. */
   documents: boolean;
@@ -76,13 +89,14 @@ export type FileRules = {
 };
 
 export const BUSINESS_FILES: FileRules = {
-  accept: "image/jpeg,image/png,image/webp,application/pdf",
+  accept: `image/jpeg,image/png,image/webp,${CHAT_DOCUMENTS_ACCEPT}`,
   max: 25 * 1024 * 1024,
   maxWords: "25 MB",
   types: /^(image\/(jpeg|png|webp)|application\/pdf|audio\/)/,
-  typesMessage: "Send a photo (JPEG, PNG or WebP), a PDF or a voice note.",
+  ok: chatFileOK,
+  typesMessage: CHAT_FILES_REFUSED,
   documents: true,
-  dropWords: "Drop a photo or a PDF to send it",
+  dropWords: "Drop a photo or a document to send it",
   manyWords:
     "Only one file can be sent at a time: the first was taken. Send the others after it.",
 };
@@ -110,9 +124,27 @@ export type Sending<R> = {
   held: boolean;
   /** Everything picked with "@", to give back if it is not sent. */
   picked?: Suggestion[];
+  /** The link's card shown ({id}), closed with ✕ (false), or nothing
+   * said: send it as the message's `preview`. */
+  preview?: PreviewChoice;
+};
+
+/** A message of ours being edited (chat-previews-and-editing.md §3.2):
+ * its id, its words, the count of edits it had, and whether its words are
+ * a file's caption (which may be emptied). */
+export type EditTarget = {
+  id: string;
+  text: string;
+  edits: number;
+  caption?: boolean;
 };
 
 export type ComposerOptions<R> = {
+  /** An edit saved with the tick (or Enter): the page sends it. */
+  onEdit?: (t: EditTarget, text: string) => void;
+  /** The person's last message that may be edited now, for the up arrow
+   * in an empty box (as on WhatsApp Web and Slack). */
+  lastEditable?: () => EditTarget | undefined;
   /** Where the unsent words are kept (and shown in the list). */
   draftKey: string;
   sources: Parameters<typeof useMentions>[3];
@@ -134,26 +166,47 @@ export type ComposerOptions<R> = {
   placeholder?: string;
   /** Chat tools: the tools button, and "/". */
   tools?: boolean;
+  /** A row of the tools panel's menu pressed, in the Taskiem chat: said as
+   * a row of the chat's own menu. Elsewhere it is done through the Taskiem
+   * chat and answered in a sheet (menus-everywhere.md §3). */
+  onAction?: (reply: string, text: string) => void;
   /** Where the tools are open: "taskiem" or a link. */
   diaryWhere?: string;
   /** A tool saved a change: what is newer is shown. */
   onDiary?: (line: unknown) => void;
+  /** Their shop (BusinessShop.tsx): the tools panel's Their shop and the head
+   * open it; an Order sheet asked with a start (New order, a reorder, "@") stays
+   * the plain list. */
+  onShop?: () => void;
   /** A business's conversation: its orders and bills only, and, when they
    * share prices with us, ordering from them. */
   scope?: { link: string; name: string; supplies: boolean };
   /** Tiles of the tools menu that are not tools (Briefing): a tap runs it. */
   extras?: ExtraTile[];
+  /** Your tools (made tools M1): the business's own, after the built-in
+   * ones, with "/" and their command. Shown whether or not chat tools are
+   * on: when they are off, the panel holds Your tools alone. */
+  madeTools?: boolean;
+  /** One of Your tools started a run (its answer comes to the chat). */
+  onToolRun?: (run: string) => void;
+  /** The chat a typed link's card is made for (link:…, people:…,
+   * group:…, door:…, customer:…); none without it. */
+  linkChat?: string;
 };
 
 export function useComposer<R>(o: ComposerOptions<R>) {
   const enabled = o.enabled ?? true;
   const [text, setText] = useState(() => getDraft(o.draftKey));
+  // A link typed: its card above the box (chat-previews-and-editing.md §2.1).
+  const linkPreview = useComposerPreview(text, enabled ? o.linkChat : undefined);
   const textBox = useRef<HTMLTextAreaElement>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [reply, setReply] = useState<R>();
   const [file, setFile] = useState<File>();
+  // A message of ours being edited: the box holds its words.
+  const [editing, setEditing] = useState<EditTarget>();
   const [fileError, setFileError] = useState<unknown>();
   const pick = useRef<HTMLInputElement>(null);
   const snap = useRef<HTMLInputElement>(null);
@@ -161,6 +214,8 @@ export function useComposer<R>(o: ComposerOptions<R>) {
   // An unsent message is kept per conversation.
   useEffect(() => {
     // "/pro" opening the tools is not a message to keep.
+    // An edit's words are not a draft of a new message.
+    if (editing) return;
     setDraft(o.draftKey, o.tools && /^\/\S*$/.test(text) ? "" : text);
     // Only a change of the words is kept: a switch of conversation loads one.
   }, [text]);
@@ -174,6 +229,18 @@ export function useComposer<R>(o: ComposerOptions<R>) {
     // (saved objects S1): the chat's own checks and sending.
     {
       ...o.sources,
+      // Invoices, orders and customers searched on the server, every
+      // record (menus-everywhere.md §7): a business's conversation only
+      // what is between us.
+      searchRefs: o.grouped
+        ? async (words, kinds, cursor) => {
+            const qs = new URLSearchParams({ q: words, kind: kinds, limit: "20" });
+            if (cursor) qs.set("cursor", cursor);
+            const path = o.scope ? `/v1/link-chats/${encodeURIComponent(o.scope.link)}/refs` : "/v1/chat-refs";
+            const r = await get<{ refs: ChatRef[]; cursor?: string }>(`${path}?${qs}`);
+            return { list: r.refs.map((x) => refSuggestion(x)), cursor: r.cursor ?? "" };
+          }
+        : undefined,
       attachSaved: (s: Suggestion) =>
         void getBlob(savedFileURL(s.savedOwner ?? "mine", s.id)).then(
           (b) => void choose(new File([b], s.savedFile?.name ?? s.name, { type: s.savedFile?.type || b.type })),
@@ -193,15 +260,34 @@ export function useComposer<R>(o: ComposerOptions<R>) {
     start?: ToolStart;
   }>();
   const { can, me } = useAuth();
+  // Your tools: read for whoever may start runs, where they are offered.
+  const made = useMadeTools(!!o.madeTools && can("run.start"));
+  const [madeTool, setMadeTool] = useState<{
+    command: string;
+    from?: DOMRect;
+    /** Words typed after its command: read into its form. */
+    words?: string;
+  }>();
+  // The business's pages (pages G3), where Your tools are offered: a tile
+  // for each pinned one, and "/" and a page's name opens it over the chat.
+  const pages = usePagesForChat(!!o.madeTools);
+  const [pageOpen, setPageOpen] = useState<string>();
+  // The panel: the built-in tools when chat tools are on, Your tools when
+  // the person has any, and their pages.
+  const panelOn = !!o.tools || made.length > 0 || pages.length > 0;
   // "/invoice/" and the like pick a thing to tag, not a tool; "/" and a
   // saved thing's name pick that thing, when one has it (else "/" searches tools).
   const tagging = mentions.q?.mark === "/" && (!!mentions.q.kind || mentions.shown.length > 0);
-  const slash = o.tools && !tagging ? /^\/(\S*)$/.exec(text) : null;
-  const toolsShown = !!o.tools && (toolsOpen || !!slash);
+  const slash = panelOn && !tagging ? /^\/(\S*)$/.exec(text) : null;
+  const toolsShown = panelOn && (toolsOpen || !!slash);
   // How many tools what follows "/" names: none, and Enter sends it.
+  const madeShown = madeToolsFor(made, slash?.[1] ?? "");
+  const pagesShown = pagesFor(pages, slash?.[1] ?? "");
   const toolMatches = toolsShown
-    ? toolsFor(can, slash?.[1] ?? "", me?.roles, me?.delivers).length +
-      extrasFor(o.extras, slash?.[1] ?? "").length
+    ? (o.tools
+        ? toolsFor(can, slash?.[1] ?? "", me?.roles, me?.delivers).length +
+          extrasFor(o.extras, slash?.[1] ?? "").length
+        : 0) + madeShown.length + pagesShown.length
     : 0;
   const closeTools = () => {
     setToolsOpen(false);
@@ -209,7 +295,29 @@ export function useComposer<R>(o: ComposerOptions<R>) {
   };
   const openTool = (k: ToolKey, from?: DOMRect, start?: ToolStart) => {
     closeTools();
+    if (k === "order" && !start && o.onShop) {
+      o.onShop();
+      return;
+    }
     setTool({ key: k, from, start });
+  };
+  const openMade = (command: string, from?: DOMRect, words?: string) => {
+    closeTools();
+    setMadeTool({ command, from, words });
+  };
+  const openPage = (name: string) => {
+    closeTools();
+    setPageOpen(name);
+  };
+  // Words that reach one of Your tools: the command expense with "4500 diesel" opens its
+  // form filled in from them when sent (made tools §6); a sentence that
+  // starts with a phrase it says offers it as a chip, and is otherwise
+  // sent to Taskiem, which reads it as the chat does.
+  const madeReach = made.length > 0 ? madeToolWords(made, text) : undefined;
+  const openMadeWords = (r: NonNullable<typeof madeReach>) => {
+    setText("");
+    mentions.reset();
+    openMade(r.tool.command, undefined, r.words || undefined);
   };
   // A supplier's category opens their list, to order from; ours, our
   // products.
@@ -247,14 +355,58 @@ export function useComposer<R>(o: ComposerOptions<R>) {
       !!reply,
       voice.secs !== undefined,
       !!tool,
+      !!madeTool,
       ...(o.closes ?? []),
     ],
     [!!reply, !!file],
   );
+  /** Edit one of our messages: its words in the box, the strip above it. */
+  const startEdit = (t: EditTarget) => {
+    setEditing(t);
+    setReply(undefined);
+    setFile(undefined);
+    setText(t.text);
+    requestAnimationFrame(() => {
+      const box = textBox.current;
+      if (!box) return;
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    });
+  };
+  /** Stop editing (✕, Esc): the box is emptied, nothing is saved. */
+  const stopEdit = () => {
+    setEditing(undefined);
+    setText(getDraft(o.draftKey));
+  };
+  /** Words given back to the box (an edit refused after its time), so they
+   * can be sent as a new message; kept unless something was typed. */
+  const keepWords = (words: string) =>
+    setText((cur) => (cur.trim() === "" ? words : cur));
   const send = (held?: File) => {
+    if (editing && !held) {
+      const body = text.trim();
+      if (!body && !editing.caption) return;
+      setEditing(undefined);
+      setText(getDraft(o.draftKey));
+      if (body !== editing.text.trim()) o.onEdit?.(editing, body);
+      requestAnimationFrame(() => textBox.current?.focus());
+      return;
+    }
     const f = held ?? file;
     const body = held ? "" : text.trim();
     if (!body && !f) return;
+    const page = !f ? pageCalled(pages, body) : undefined;
+    if (page && !madeReach) {
+      // "/" and a page's name: the page opens over the chat; nothing is sent.
+      setText("");
+      openPage(page.name);
+      return;
+    }
+    if (!f && madeReach?.by === "command") {
+      // Nothing starts from the words: its form opens, filled in.
+      openMadeWords(madeReach);
+      return;
+    }
     requestAnimationFrame(() => textBox.current?.focus());
     const s: Sending<R> = {
       text: body,
@@ -264,11 +416,13 @@ export function useComposer<R>(o: ComposerOptions<R>) {
       picks: mentions.pickedPeople(),
       picked: mentions.picked(),
       held: !!held,
+      preview: f ? undefined : linkPreview.choice(body),
     };
     if (!held) {
       setText("");
       setFile(undefined);
       mentions.reset();
+      linkPreview.reset();
     }
     setReply(undefined);
     o.onSend(s);
@@ -299,10 +453,10 @@ export function useComposer<R>(o: ComposerOptions<R>) {
       }
     }
     if (f.size > o.rules.max) {
-      setFileError(new Error(`${f.name} is larger than ${o.rules.maxWords}.`));
+      setFileError(new Error(`This file is larger than ${o.rules.maxWords}.`));
       return;
     }
-    if (!o.rules.types.test(f.type)) {
+    if (!(o.rules.ok ? o.rules.ok(f) : o.rules.types.test(f.type))) {
       setFileError(new Error(o.rules.typesMessage));
       return;
     }
@@ -321,7 +475,7 @@ export function useComposer<R>(o: ComposerOptions<R>) {
     const el = pick.current;
     if (!el) return;
     el.accept =
-      what === "photo" ? "image/jpeg,image/png,image/webp" : "application/pdf";
+      what === "photo" ? "image/jpeg,image/png,image/webp" : CHAT_DOCUMENTS_ACCEPT;
     el.click();
   };
   const addEmoji = (c: string) => {
@@ -381,7 +535,21 @@ export function useComposer<R>(o: ComposerOptions<R>) {
         setFileError(new Error(o.rules.manyWords));
     },
   };
+  // A row of the tools panel's menu (menus-everywhere.md §3, §4): said in
+  // the Taskiem chat, or done through it, answered in a sheet, and in a
+  // business's conversation left as a note only we see.
+  const action = useActionRun(o.scope?.link, (m) => o.scope && announce(o.scope.link, m as LinkMessage));
+  useEffect(() => {
+    if (action.error) toast(action.error, "error");
+  }, [action.error]);
+  const runAction = (reply: string, text: string) => {
+    closeTools();
+    if (o.onAction) return o.onAction(reply, text);
+    action.run(reply, text);
+  };
   return {
+    runAction,
+    answerSheet: action.sheet,
     o,
     text,
     setText,
@@ -411,6 +579,7 @@ export function useComposer<R>(o: ComposerOptions<R>) {
     dropProps,
     toolsShown,
     toolsQuery: slash?.[1] ?? "",
+    slashed: !!slash,
     setToolsOpen,
     closeTools,
     toolMatches,
@@ -418,6 +587,24 @@ export function useComposer<R>(o: ComposerOptions<R>) {
     tool,
     setTool,
     openTool,
+    panelOn,
+    madeShown,
+    madeTool,
+    setMadeTool,
+    pagesShown,
+    // "/" and a page's whole name: Enter opens it, past the panel's tiles.
+    pageExact: !!pageCalled(pages, text) && madeReach?.by !== "command",
+    pageOpen,
+    setPageOpen,
+    openPage,
+    openMade,
+    madeReach,
+    openMadeWords,
+    linkPreview,
+    editing,
+    startEdit,
+    stopEdit,
+    keepWords,
   };
 }
 
@@ -445,8 +632,30 @@ export function ComposerView<R>({
   const { voice, file, text, reply } = c;
   const toolsP = usePresence(c.toolsShown);
   const roomy = useMediaQuery("(min-width: 600px)");
+  const editing = c.editing;
   return (
     <>
+      {editing && (
+        <div
+          className="composer-reply composer-editing"
+          data-testid={`${prefix}-editing`}
+        >
+          <Icon name="pencil" />
+          <span className="quote">
+            <strong>Editing message</strong>
+            <span className="was">{editing.text}</span>
+          </span>
+          <button
+            type="button"
+            className="icon-button small"
+            onClick={c.stopEdit}
+            title="Cancel the edit"
+          >
+            <Icon name="close" />
+            <span className="sr-only">Cancel the edit</span>
+          </button>
+        </div>
+      )}
       {reply && c.o.replyLine && (
         <div
           className="composer-reply"
@@ -475,6 +684,7 @@ export function ComposerView<R>({
           onRemove={() => c.setFile(undefined)}
         />
       )}
+      {!file && <ComposerLinkCard s={c.linkPreview} />}
       <input
         ref={c.pick}
         type="file"
@@ -529,6 +739,7 @@ export function ComposerView<R>({
       {c.tool?.key === "sell" && (
         <SellSheet
           from={c.tool.from}
+          inChat={c.o.diaryWhere === "taskiem"}
           onClose={() => c.setTool(undefined)}
           onSold={() => c.o.onDiary?.(undefined)}
         />
@@ -562,7 +773,9 @@ export function ComposerView<R>({
                 : undefined
             }
             onNewOrder={
-              c.o.scope?.supplies ? () => c.openTool("order") : undefined
+              c.o.scope?.supplies
+                ? () => c.openTool("order", undefined, { order: {} })
+                : undefined
             }
             onClose={() => c.setTool(undefined)}
             onTools={() => {
@@ -582,6 +795,20 @@ export function ComposerView<R>({
             }}
           />
         )}
+      {c.pageOpen && <PageSheet name={c.pageOpen} onClose={() => c.setPageOpen(undefined)} />}
+      {c.madeTool && (
+        <MadeToolSheet
+          command={c.madeTool.command}
+          words={c.madeTool.words}
+          from={c.madeTool.from}
+          onClose={() => c.setMadeTool(undefined)}
+          onStarted={c.o.onToolRun}
+          onTools={() => {
+            c.setMadeTool(undefined);
+            c.setToolsOpen(true);
+          }}
+        />
+      )}
       {voice.secs !== undefined || voice.holding ? (
         <RecordingBar voice={voice} />
       ) : (
@@ -596,6 +823,19 @@ export function ComposerView<R>({
           {c.o.tools && !c.toolsShown && !c.mentions.q && (
             <RequestChip text={c.text} onOpen={c.openRequest} />
           )}
+          {c.madeReach?.by === "phrase" && !c.toolsShown && !c.mentions.q && (
+            <div className="tk-request" data-testid="made-tool-chip">
+              <button type="button" className="tk-request-btn" onClick={() => c.madeReach && c.openMadeWords(c.madeReach)}>
+                <span className="tk-request-icon" aria-hidden="true">
+                  <Icon name="bolt" />
+                </span>
+                <span className="tk-request-words">
+                  <span className="tk-request-kicker">Open {c.madeReach.tool.name}, filled in</span>
+                  <span>{c.madeReach.words || `/${c.madeReach.tool.command}`}</span>
+                </span>
+              </button>
+            </div>
+          )}
           {toolsP.mounted && (
             <ToolsPanel
               query={c.toolsQuery}
@@ -606,9 +846,26 @@ export function ComposerView<R>({
               supplier={c.o.scope?.supplies ? c.o.scope.name : undefined}
               business={c.o.scope?.name}
               extras={c.o.extras}
+              builtIns={!!c.o.tools}
+              made={c.madeShown}
+              onOpenMade={c.openMade}
+              pages={c.pagesShown}
+              onOpenPage={c.openPage}
+              slashed={c.slashed}
+              menu={
+                <MenuCard
+                  menu={{}}
+                  open
+                  head={false}
+                  busy={false}
+                  onReply={c.runAction}
+                  openTool={(k, from, start) => c.openTool(k, from, start)}
+                />
+              }
             />
           )}
-          {c.o.tools && (
+          {c.answerSheet}
+          {c.panelOn && (
             <button
               type="button"
               className={`composer-tools${c.toolsShown ? " open" : ""}`}
@@ -680,7 +937,8 @@ export function ComposerView<R>({
                   c.toolsShown &&
                   (e.key === "Escape" ||
                     ((e.key === "Enter" || e.key === "ArrowUp") &&
-                      c.toolMatches > 0))
+                      c.toolMatches > 0 &&
+                      !(e.key === "Enter" && c.pageExact)))
                 ) {
                   // The tools panel takes the keys: Esc closes it, Enter
                   // or the up arrow goes to its first tile. With no tool
@@ -694,6 +952,27 @@ export function ComposerView<R>({
                       ) as HTMLButtonElement | null
                     )?.focus();
                   return;
+                }
+                if (e.key === "Escape" && editing && !c.emojiOpen) {
+                  // Esc cancels an edit; nothing is saved.
+                  e.preventDefault();
+                  c.stopEdit();
+                  return;
+                }
+                if (
+                  e.key === "ArrowUp" &&
+                  !editing &&
+                  !file &&
+                  text === "" &&
+                  c.o.lastEditable
+                ) {
+                  // The up arrow in an empty box edits our last message.
+                  const last = c.o.lastEditable();
+                  if (last) {
+                    e.preventDefault();
+                    c.startEdit(last);
+                    return;
+                  }
                 }
                 if (e.key === "Escape") {
                   // Esc gives up what is being prepared: the panel, a photo
@@ -724,7 +1003,17 @@ export function ComposerView<R>({
               </button>
             )}
           </div>
-          {!text.trim() && !file && voice.can ? (
+          {editing ? (
+            <button
+              type="submit"
+              className="primary icon-button send-button"
+              data-testid={`${prefix}-save-edit`}
+              disabled={busy || (!text.trim() && !editing.caption)}
+            >
+              <Icon name="check" />
+              <span className="sr-only">Save the edit</span>
+            </button>
+          ) : !text.trim() && !file && voice.can ? (
             <MicButton
               voice={voice}
               onStart={() => c.setFileError(undefined)}
@@ -769,4 +1058,21 @@ export function ComposerView<R>({
  * ("Ask Taskiem", "Message"); with room, all of it. */
 export function hint(words: string, roomy: boolean): string {
   return roomy ? words : (words.split(",")[0] ?? words).trim();
+}
+
+/** The published pages the person may open (GET /v1/pages), for the chat's
+ * tools panel and "/" with a page's name (pages G3); none until read. */
+function usePagesForChat(on: boolean): PageSummary[] {
+  const [pages, setPages] = useState<PageSummary[]>([]);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    get<PageList>("/v1/pages")
+      .then((l) => live && setPages(l.pages.filter((p) => p.published)))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [on]);
+  return pages;
 }

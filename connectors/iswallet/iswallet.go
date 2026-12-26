@@ -77,6 +77,12 @@ func New(o Options) *connector.Connector {
 		"list_providers":         connector.ActionFunc(c.listProviders),
 		"create_wallet":          connector.ActionFunc(c.createWallet),
 		"list_transactions":      connector.ActionFunc(c.listTransactions),
+
+		"list_billers":     connector.ActionFunc(c.listBillers),
+		"list_bill_plans":  connector.ActionFunc(c.listBillPlans),
+		"validate_bill":    connector.ActionFunc(c.validateBill),
+		"pay_bill":         connector.ActionFunc(c.payBill),
+		"get_bill_payment": connector.ActionFunc(c.getBillPayment),
 	}, CheckCredentials: CheckCredentials}
 }
 
@@ -179,7 +185,29 @@ func (c *client) doID(ctx context.Context, req connector.Request, method, path s
 	if code == "KYC_REQUIRED" {
 		desc = fmt.Sprintf("iswallet needs %s before it can issue account numbers (%s: %s%s)", kycField(msg), code, msg, quote)
 	}
-	return id, c.classify(he, code, desc)
+	return id, codeError{code: code, status: he.Status, msg: msg, err: c.classify(he, code, desc)}
+}
+
+// codeError carries iswallet's error code, its HTTP status and message
+// with the classified failure.
+type codeError struct {
+	code   string
+	status int
+	msg    string
+	err    error
+}
+
+func (e codeError) Error() string { return e.err.Error() }
+func (e codeError) Unwrap() error { return e.err }
+
+// ErrorCode is iswallet's error code for a failed call ("BILLER_INACTIVE");
+// "" when err is not iswallet's refusal.
+func ErrorCode(err error) string {
+	var ce codeError
+	if errors.As(err, &ce) {
+		return ce.code
+	}
+	return ""
 }
 
 // kycField says in plain words what KYC_REQUIRED's message names: an email
@@ -204,7 +232,9 @@ func (c *client) classify(he *connector.HTTPError, code, desc string) error {
 		// The bank partner refused and nothing was created (27 October
 		// 2026): final, and sending it again unchanged fails the same way.
 		return fmt.Errorf("%s: %w", desc, effects.ErrFatal)
-	case code == "IDEMPOTENCY_KEY_REUSED":
+	case code == "IDEMPOTENCY_KEY_REUSED" || code == "DUPLICATE_REFERENCE":
+		// DUPLICATE_REFERENCE: a bill payment's key already made a payment
+		// with another body (docs/spec/bills-airtime.md §4).
 		// This key was already used for a request: the payment it carried
 		// may have happened. Only a ledger check can say.
 		return fmt.Errorf("%s: %w", desc, effects.ErrIndeterminate)
@@ -333,9 +363,11 @@ func (c *client) transfer(ctx context.Context, req connector.Request) (connector
 	}
 	if rec != nil {
 		// A transfer is synchronous, so a record not yet terminal is
-		// still being posted: wait for it rather than send again.
+		// still being posted: its outcome is not known, so it is never
+		// taken as failed (a payment's fallback to the bank would pay twice):
+		// it is looked up again and, if it stays so, parks.
 		if !rec.Terminal {
-			return connector.Response{}, fmt.Errorf("iswallet: transfer %s is still %s: %w", rec.ResourceID, rec.Status, effects.ErrRetryable)
+			return connector.Response{}, fmt.Errorf("iswallet: transfer %s is still %s: %w", rec.ResourceID, rec.Status, effects.ErrUnknownOutcome)
 		}
 		return connector.Response{Output: map[string]any{"transfer_id": rec.ResourceID, "status": rec.Status, "amount": rec.Amount, "currency": rec.Currency}}, nil
 	}

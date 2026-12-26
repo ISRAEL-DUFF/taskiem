@@ -1,11 +1,20 @@
+import { AreaPageTabs } from "./AreaPageTabs";
+import { thingsOnly } from "../lib/things";
 import { useId, useMemo, useState } from "react";
 import { ReceiveMoneyCard } from "./ReceiveMoney";
+import { SavedFill } from "./SavedFill";
 import { Link, NavLink, Navigate, useSearchParams } from "react-router-dom";
 import { ApiError, get, post, postOnce, put } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Items, PageHeader, Row, Skeleton, useAction, useLiveRefresh, useLoad } from "../ui";
 import { Icon } from "../icons";
-import { MoneyBars, MoneySources } from "./MoneyParts";
+import { MoneyBars, MoneyMoved, MoneySources, MoneyTerminals } from "./MoneyParts";
+import { LastPayoutLine } from "./MoneyPayouts";
+import { LastTerminalDayLine } from "./MoneyTerminals";
+import { SpendingCard } from "./MoneySpending";
+import { MoneyInByKind, ReasonPicker, useReasons } from "./MoneyIn";
+import { explainProblem, explainRequest, kindLink, newExplainForm, refusedPlainly, type CountedTwice, type ExplainForm, type MoneyExplanation, type ToSendBack } from "../lib/moneyIn";
+import { transactionsLink } from "../lib/transactions";
 import { UNMATCHED_PATH, channelWords, dateLabel, naira, newRequestKey, plainMessage, type UnmatchedMoney } from "../lib/invoices";
 import {
   CLOSE_CHOICES,
@@ -61,6 +70,7 @@ import {
   leakSentence,
   leakStatus,
   leaksPath,
+  reopenedLine,
   moneyAccess,
   onlyOptionalMissing,
   rateWords,
@@ -83,6 +93,7 @@ import {
   type WaitingLine,
   otherCurrenciesLine,
 } from "../lib/money";
+import { VoiceTextarea } from "../voiceType";
 
 /** Runs a request and words the server's refusal as a sentence. */
 async function plainly<T>(p: Promise<T>): Promise<T> {
@@ -97,17 +108,34 @@ async function plainly<T>(p: Promise<T>): Promise<T> {
 /** The periods one press away; the rest are under "Other". */
 const QUICK_PERIODS = PERIOD_CHOICES.filter((c) => c.value === "today" || c.value === "week" || c.value === "month");
 
-/** Overview, Leaks, Upload statement, Cash and expenses, Fees. */
-function MoneyTabs() {
+/** Overview, Leaks, Upload statement, Cash and expenses, Fees; Things we
+ * have for those who may see stock; Labels for those who manage money. */
+export function MoneyTabs() {
+  const { can } = useAuth();
+  // Someone who may see stock but not the money: Things we have only.
+  if (thingsOnly(can))
+    return (
+      <nav className="tabs" aria-label="Money">
+        <NavLink to="/money/things">Things we have</NavLink>
+      </nav>
+    );
   return (
     <nav className="tabs" aria-label="Money">
       <NavLink to="/money" end>
         Overview
       </NavLink>
+      <NavLink to="/money/wallet">Wallet</NavLink>
+      <NavLink to="/money/transactions">Transactions</NavLink>
+      <NavLink to="/money/payouts">Paid to your bank</NavLink>
       <NavLink to="/money/leaks">Leaks</NavLink>
       <NavLink to="/money/statements">Upload statement</NavLink>
       <NavLink to="/money/entries">Cash and expenses</NavLink>
       <NavLink to="/money/fees">Fees</NavLink>
+      {(can("invoice.read") || can("invoice.manage")) && <NavLink to="/money/owed">Who owes you</NavLink>}
+      <AreaPageTabs areas={["money"]} />
+      {can("table.read") && <NavLink to="/money/things">Things we have</NavLink>}
+      {moneyAccess(can).manage && <NavLink to="/money/labels">Labels</NavLink>}
+      {(can("invoice.read") || can("invoice.manage")) && <NavLink to="/money/settings">Settings</NavLink>}
     </nav>
   );
 }
@@ -155,12 +183,14 @@ export function MoneyOverview() {
   const problem = choice === "custom" ? periodProblem(p) : null;
   const key = problem ? "" : summaryPath(p);
   const sum = useLoad(() => (key ? get<MoneySummary>(key) : Promise.resolve(undefined)), [key]);
-  const unmatched = useLoad(() => get<{ payments: UnmatchedMoney[] | null }>(UNMATCHED_PATH).catch(() => ({ payments: [] })), []);
+  const unmatched = useLoad(() => get<{ payments: UnmatchedMoney[] | null; to_send_back?: ToSendBack[] | null; counted_twice?: CountedTwice }>(UNMATCHED_PATH).catch(() => ({ payments: [], to_send_back: [], counted_twice: undefined })), []);
   useLiveRefresh(sum.reload);
   const [reveal, setReveal] = useState(false);
   const fromId = useId();
   const toId = useId();
   if (oldLeaks !== null) return <Navigate to={`/money/leaks?${new URLSearchParams({ status: oldLeaks })}`} replace />;
+  // Money is only Things we have for those who may see stock, not money.
+  if (thingsOnly(can)) return <Navigate to="/money/things" replace />;
   const choose = (v: PeriodChoice) => {
     if (v === "today") setParams({}, { replace: true });
     else if (v === "custom") setParams({ period: v, from: custom.from || p.from, to: custom.to || p.to }, { replace: true });
@@ -171,6 +201,8 @@ export function MoneyOverview() {
   const channels = s?.channels ?? [];
   const rate = feeRatePercent(s?.fee_rate_bp);
   const waiting = unmatched.data?.payments ?? [];
+  const sendBack = unmatched.data?.to_send_back ?? [];
+  const twice = unmatched.data?.counted_twice;
   return (
     <>
       <PageHeader title="Money" description="Your business's money for a period: what came in and went out, settled and pending, the fees taken, invoices paid and leaks." />
@@ -226,6 +258,11 @@ export function MoneyOverview() {
                 </dt>
                 <dd>
                   {naira(s.in_settled_kobo)}
+                  {s.income_kobo !== undefined && s.income_kobo !== s.in_settled_kobo && (
+                    <span className="pending" data-testid="money-income">
+                      Income {naira(s.income_kobo)}
+                    </span>
+                  )}
                   {!!s.in_pending_kobo && <span className="pending">{naira(s.in_pending_kobo)} more pending</span>}
                 </dd>
               </div>
@@ -239,16 +276,31 @@ export function MoneyOverview() {
                   {!!s.out_pending_kobo && <span className="pending">{naira(s.out_pending_kobo)} more pending</span>}
                 </dd>
               </div>
-              <div className="kept">
-                <dt>Kept</dt>
+              <div className="net">
+                <dt>Net</dt>
                 <dd>{naira(s.in_settled_kobo - s.out_settled_kobo)}</dd>
               </div>
             </dl>
             {s.unit && s.buckets && s.buckets.length > 1 && <MoneyBars key={key} buckets={s.buckets} unit={s.unit} caption={`Money in and out, ${periodWords(p)}`} />}
           </section>
+          <MoneyInByKind kinds={s.in_by_kind} total={s.in_settled_kobo} income={s.income_kobo} transactions={transactionsLink(choice, p)} />
+          <MoneyMoved payoutsKobo={s.payouts_kobo} withdrawnKobo={s.withdrawn_kobo} payoutsLink={kindLink(transactionsLink(choice, p), { direction: "in", matched: "explained", reason: "settlement" })} />
           <MoneySources channels={channels} total={s.in_settled_kobo} />
+          <SpendingCard period={p} />
           <section className="money-panel to-look" aria-labelledby="look-h" data-testid="overview-leaks">
             <h2 id="look-h">To look at</h2>
+            {twice && (
+              <Link className="list-row" to="/invoices/match" data-testid="overview-counted-twice">
+                <span className="list-icon warn">
+                  <Icon name="money" />
+                </span>
+                <span className="grow">
+                  <span className="title">Counted twice?</span>
+                  <span className="sub">{naira(twice.amount_kobo)} in</span>
+                </span>
+                <span className="button">Answer</span>
+              </Link>
+            )}
             {waiting.length > 0 && (
               <Link className="list-row" to="/invoices/match">
                 <span className="list-icon warn">
@@ -256,11 +308,35 @@ export function MoneyOverview() {
                 </span>
                 <span className="grow">
                   <span className="title">{waiting.length === 1 ? "1 payment not matched" : `${waiting.length} payments not matched`}</span>
-                  <span className="sub">{naira(waiting.reduce((n, w) => n + (w.left_kobo ?? w.amount_kobo ?? 0), 0))} with no invoice yet</span>
+                  <span className="sub">{toMatchLine(waiting)}</span>
                 </span>
                 <span className="button">Match</span>
               </Link>
             )}
+            {sendBack.length > 0 && (
+              <Link className="list-row" to="/invoices/match#to-send-back" data-testid="overview-send-back">
+                <span className="list-icon warn">
+                  <Icon name="send" />
+                </span>
+                <span className="grow">
+                  <span className="title">To send back: {naira(sendBack.reduce((n, x) => n + x.amount_kobo, 0))}</span>
+                  <span className="sub">{sendBack.length === 1 ? "1 payment" : `${sendBack.length} payments`} sent to us by mistake</span>
+                </span>
+                <Icon name="chevron" className="go" />
+              </Link>
+            )}
+            <LastPayoutLine />
+            <LastTerminalDayLine />
+            <Link className="list-row" to={transactionsLink(choice, p)} data-testid="money-transactions">
+              <span className="list-icon">
+                <Icon name="transactions" />
+              </span>
+              <span className="grow">
+                <span className="title">Transactions</span>
+                <span className="sub">Every payment in and out, {periodWords(p)}</span>
+              </span>
+              <Icon name="chevron" className="go" />
+            </Link>
             <Link className="list-row" to="/money/leaks">
               <span className={s.leaks_open > 0 ? "list-icon warn" : "list-icon"}>
                 <Icon name="alerts" />
@@ -359,6 +435,7 @@ export function MoneyOverview() {
               </tbody>
             </table>
           )}
+          <MoneyTerminals terminals={s.terminals} period={periodWords(p)} manage={can("invoice.manage")} onNamed={() => sum.reload()} />
           {s.riders && s.riders.length > 0 && (
             <>
               <h2>Riders</h2>
@@ -508,10 +585,15 @@ function LeakCard({
   const [closing, setClosing] = useState(false);
   const [form, setForm] = useState<CloseForm>(emptyClose);
   const [tried, setTried] = useState(false);
+  // Not a leak on money in asks what the money was (§5.3); "I don't know yet" closes without.
+  const moneyIn = l.kind === "unmatched" && !!l.entry_id;
+  const [what, setWhat] = useState<ExplainForm>(() => newExplainForm(0));
+  const [dontKnow, setDontKnow] = useState(false);
+  const asking = moneyIn && form.status === "not_a_leak";
   const s = leakStatus(l.status);
   const open = l.status === "open";
   const kind = leakKindWords(l.kind);
-  const problem = closeProblem(form);
+  const problem = closeProblem(form) || (asking && !dontKnow ? explainProblem(what, 0, false).replace("Choose what the money was.", "Say what the money was, or choose I don't know yet.") || null : null);
   // Whom a leak can be given to: the members listed, else the signed-in person.
   const choices = people.length > 0 ? people.map((m) => ({ id: m.user_id, name: m.name || m.email })) : me ? [me] : [];
   if (l.assigned_to && !choices.some((c) => c.id === l.assigned_to)) choices.push({ id: l.assigned_to, name: whoWords(l.assigned_to, names, me?.id) });
@@ -537,6 +619,15 @@ function LeakCard({
           <>
             <dt>Assigned to</dt>
             <dd data-testid="assigned">{l.assigned_to ? whoWords(l.assigned_to, names, me?.id) : <span className="hint">No one</span>}</dd>
+          </>
+        )}
+        {open && l.reopened_at && (
+          <>
+            <dt>Reopened</dt>
+            <dd data-testid="reopened">
+              {reopenedLine(l, names, me?.id)}
+              <span className="hint"> on {dateLabel(l.reopened_at)}</span>
+            </dd>
           </>
         )}
         {!open && (
@@ -600,6 +691,10 @@ function LeakCard({
                 setTried(true);
                 if (problem) return;
                 void act.run(async () => {
+                  if (asking && !dontKnow) {
+                    const r = await refusedPlainly(plainly(post<{ explanation?: MoneyExplanation }>(leakPath(l.id, "close"), { ...closeRequest(form), explain: explainRequest(what, 0, false) })));
+                    return onDone(`${kind} closed as not a leak${r.explanation ? `: ${r.explanation.what_it_was}. The money has left To match` : ""}.`);
+                  }
                   await plainly(post(leakPath(l.id, "close"), closeRequest(form)));
                   onDone(form.status === "recovered" ? `${kind} closed: recovered ${naira(closeRequest(form).recovered_kobo ?? 0)}.` : `${kind} closed as ${leakStatus(form.status).label.toLowerCase()}.`);
                 }, false);
@@ -616,13 +711,14 @@ function LeakCard({
                   </label>
                 ))}
               </fieldset>
+              {asking && <LeakReason what={what} setWhat={setWhat} dontKnow={dontKnow} setDontKnow={setDontKnow} />}
               {form.status === "recovered" && (
                 <Field label="Amount recovered (₦)" hint={`The leak is ${naira(l.amount_kobo)}.`}>
                   <input inputMode="decimal" value={form.recovered} onChange={(e) => setForm((f) => ({ ...f, recovered: e.target.value }))} />
                 </Field>
               )}
               <Field label="Note (optional)">
-                <textarea rows={2} maxLength={NOTE_LIMIT} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+                <VoiceTextarea rows={2} maxLength={NOTE_LIMIT} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
               </Field>
               <Problem shown={tried} problem={problem} />
               <div className="toolbar">
@@ -647,6 +743,34 @@ function LeakCard({
       <ErrorBox error={act.error} />
     </section>
   );
+}
+
+/** What the money of a leak closed as Not a leak was: the same reasons as To match's sheet. */
+function LeakReason({ what, setWhat, dontKnow, setDontKnow }: { what: ExplainForm; setWhat: (f: ExplainForm) => void; dontKnow: boolean; setDontKnow: (v: boolean) => void }) {
+  const reasons = useReasons();
+  return (
+    <div data-testid="leak-reason">
+      <ErrorBox error={reasons.error} />
+      <ReasonPicker
+        reasons={reasons.data}
+        form={what}
+        legend="What was the money?"
+        onChange={(f) => {
+          setDontKnow(false);
+          setWhat(f);
+        }}
+        unknown={{ checked: dontKnow, onPick: () => setDontKnow(true) }}
+      />
+    </div>
+  );
+}
+
+/** To match's line on Money: how much could be owed, how much is not explained yet. */
+function toMatchLine(list: UnmatchedMoney[]): string {
+  const left = (w: UnmatchedMoney) => w.left_kobo ?? w.amount_kobo ?? 0;
+  const owed = list.filter((w) => w.could_be_owed).reduce((n, w) => n + left(w), 0);
+  const not = list.filter((w) => !w.could_be_owed).reduce((n, w) => n + left(w), 0);
+  return [owed ? `${naira(owed)} could be owed` : "", not ? `${naira(not)} not explained yet` : ""].filter(Boolean).join(" · ") || "Nothing left to match";
 }
 
 // --- statements ---
@@ -956,6 +1080,9 @@ export function MoneyEntries() {
             </label>
           ))}
         </fieldset>
+        <div className="saved-fill-line">
+          <SavedFill kind="date" label="the date" onPick={(_, d) => set({ date: d })} />
+        </div>
         <div className="row">
           <Field label="Amount (₦)">
             <input inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="12000" />

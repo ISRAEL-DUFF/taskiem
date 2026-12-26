@@ -87,7 +87,11 @@ void main() {
       attachment: const LinkMessageAttachment(kind: 'pdf', size: 4, type: 'application/pdf'),
     );
     expect((await ChatFiles(transport).fetch(m))!.bytes, [1, 2, 3, 4]);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    // The phone's copy is written behind the answer (not awaited): wait
+    // until it is there, not a fixed time a slow machine can outrun.
+    for (var i = 0; i < 200 && await keptMedia(ChatFiles.path(m)) == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
     online = false;
     // The app opened again: nothing in memory, no connection.
     expect((await ChatFiles(transport).fetch(m))!.bytes, [1, 2, 3, 4]);
@@ -222,6 +226,44 @@ void main() {
     expect(store.outbox(), isEmpty);
     expect(sent.single['text'], 'Are you open tomorrow?');
     expect(sent.single['client_id'], isNotEmpty);
+    store.close();
+  });
+
+  test('kept offline, an answer that cannot be read is not sent again and again (the "@Taskiem" loop of 21 November 2026)', () async {
+    final f = Fixture('chat-tunde');
+    final store = await LocalStore.open('t_u', keys);
+    var online = true;
+    var sends = 0;
+    final s = signedIn(
+      f,
+      () => online,
+      also: (req) async {
+        if (req.method == 'POST' && req.url.path == '/v1/link-chats/$_link/messages') {
+          sends++;
+          // The old answer to "@Taskiem": Taskiem's words, no message.
+          return http.Response(jsonEncode({'messages': []}), 202, headers: {'content-type': 'application/json'});
+        }
+        return null;
+      },
+    );
+    s.auth.local = store;
+    final chats = ChatsData(s.auth, now: () => f.at);
+    await chats.load();
+    final conv = chats.conversations.firstWhere((c) => c.link == _link);
+    online = false;
+    final c = ConversationData(chats, conv, follow: false);
+    await c.open();
+    await c.send('@Taskiem sold 5 butter');
+    c.dispose();
+    online = true;
+    for (var n = 0; n < 3; n++) {
+      await chats.load();
+      for (var i = 0; i < 10; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
+    expect(sends, 1);
+    expect(store.outbox(), isEmpty);
     store.close();
   });
 

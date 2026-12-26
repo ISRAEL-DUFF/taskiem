@@ -150,6 +150,8 @@ export interface TenantRow {
   plan: string | null;
   subscription_status: string | null;
   pool: string;
+  /** business, workflows, or personal: a person's own wallet on You. */
+  kind: string;
 }
 
 export interface AuditEntry {
@@ -222,6 +224,8 @@ export interface OpsStorefrontReviewDetail {
   items: Item[];
   photos: { id: string; urls: Image | null; moderation: string }[];
   reports: { id: string; reason: string; message: string; has_contact: boolean; status: string; created_at: string }[];
+  /** A ratings review only: the ratings reported, with the business's reason. */
+  ratings?: { id: string; business_stars: number | null; words: string; reason: string; reported_by: string; reported_at: string; review: string }[];
   verification: Verification;
 }
 

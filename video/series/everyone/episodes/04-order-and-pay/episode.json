@@ -1,0 +1,113 @@
+{
+  "number": 4,
+  "slug": "order-and-pay",
+  "title": "Order and pay",
+  "headline": "Order *and pay*",
+  "sub": "Build the order in Their shop, then pay Ada by transfer or from your wallet.",
+  "mood": "build",
+  "films": [
+    "you-order-pay",
+    "you-order-pay-wallet"
+  ],
+  "recap": {
+    "en": "You asked Ada a question.",
+    "pcm": "You don ask Ada question."
+  },
+  "bridge": {
+    "en": "The order is placed. Where is it now?",
+    "pcm": "The order don go. Where e dey now?"
+  },
+  "next": {
+    "number": 5,
+    "title": "Follow your orders",
+    "headline": "Follow *your orders*"
+  },
+  "flow": [
+    {
+      "id": "E4-C1",
+      "who": "Chioma Nnadi",
+      "purpose": "a regular customer shows how",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Shows a colleague her phone across the desk, points with one finger, both smile",
+      "setting": "Tobi's desk at a logistics office in Yaba, Lagos: a laptop, a paper cup of zobo, a window on the street",
+      "camera": "medium two-shot, eye-level"
+    },
+    {
+      "id": "E4-C2",
+      "who": "Ada Obi",
+      "purpose": "she packs the order",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Packs foil boxes of jollof rice into a delivery bag and zips it shut",
+      "setting": "Ada's Kitchen in Yaba, Lagos: white tiles, steel counters, big steaming pots, a bright window on a yellow-painted wall",
+      "camera": "medium close-up, warm light"
+    }
+  ],
+  "narration": {
+    "you-order-pay": {
+      "en": [
+        "Open your chat with Ada's Kitchen.",
+        "Tap the button by the box for chat tools.",
+        "Tap Their shop to see her prices.",
+        "Tap plus twice on jollof, once on zobo.",
+        "Three items, eight thousand five hundred naira. View bag.",
+        "Tap Check out.",
+        "Choose Deliver it to me.",
+        "Pick your area, Yaba.",
+        "Tap the Address box and type it.",
+        "Total ten thousand naira. Place order.",
+        "The order goes to Ada. Now wait for her.",
+        "Ada accepts. Her card offers two ways to pay.",
+        "Pay by transfer gives an account number.",
+        "The card shows bank, number and name.",
+        "It shows the exact amount and time.",
+        "Copy it, then send.",
+        "The card follows the payment by itself while you transfer.",
+        "The transfer arrives. The card shows Paid.",
+        "The pay buttons are gone. The order is paid."
+      ],
+      "pcm": [
+        "Open your chat with Ada's Kitchen.",
+        "Tap the button by the box for chat tools.",
+        "Tap Their shop to see her prices.",
+        "Tap plus twice for jollof, once for zobo.",
+        "Three items, eight thousand five hundred naira. View bag.",
+        "Tap Check out.",
+        "Choose Deliver it to me.",
+        "Pick your area, Yaba.",
+        "Tap the Address box and type am.",
+        "Total na ten thousand naira. Place order.",
+        "The order go to Ada. Now wait for her.",
+        "Ada accept. Her card get two ways to pay.",
+        "Pay by transfer give account number.",
+        "The card show bank, number and name.",
+        "E show the exact amount and time.",
+        "Copy am, then send.",
+        "The card dey follow the payment by itself as you transfer.",
+        "The transfer don land. Card show Paid.",
+        "The pay buttons don go. The order don pay."
+      ]
+    },
+    "you-order-pay-wallet": {
+      "en": [
+        "Open your chat with Ada's Kitchen from You.",
+        "Two ways to pay ten thousand.",
+        "Tap Pay from wallet.",
+        "Confirm shows ten thousand naira, arriving at once.",
+        "Tap Pay, then type your PIN on the keypad.",
+        "The receipt says Transfer successful. Tap Done.",
+        "The card shows Paid. Pay buttons gone."
+      ],
+      "pcm": [
+        "Open your chat with Ada's Kitchen from You.",
+        "Two ways to pay ten thousand.",
+        "Tap Pay from wallet.",
+        "Confirm show ten thousand naira, e land now.",
+        "Tap Pay, then type your PIN for the keypad.",
+        "Receipt talk say Transfer successful. Tap Done.",
+        "The card show Paid. Pay buttons don go."
+      ]
+    }
+  }
+}

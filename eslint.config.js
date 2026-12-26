@@ -3,8 +3,9 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   // .claude/ holds agent worktrees (other checkouts of this repository);
-  // site/ is the built docs site (make docs).
-  { ignores: ["**/dist/**", "**/node_modules/**", "web/test-results/**", "web/playwright-report/**", ".claude/**", "site/**", "web/e2e/demo/**"] },
+  // site/ is the built docs site (make docs); web/public/ocr/ is Tesseract.js,
+  // copied from node_modules before dev and build (web/scripts/ocr-assets.mjs).
+  { ignores: ["**/dist/**", "**/node_modules/**", "web/test-results/**", "web/playwright-report/**", ".claude/**", "site/**", "web/e2e/demo/**", "web/public/ocr/**"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   // Plain scripts the public host serves to browsers (docs/public-host.md).
@@ -12,12 +13,19 @@ export default tseslint.config(
     files: ["engine/**/*.js"],
     languageOptions: {
       sourceType: "script",
-      globals: { window: "readonly", document: "readonly", crypto: "readonly", TextEncoder: "readonly", setTimeout: "readonly", URLSearchParams: "readonly" },
+      // navigator to Blob: the family page's Ask by voice (family-ask.js, docs/spec/voice.md §36).
+      globals: { window: "readonly", document: "readonly", crypto: "readonly", TextEncoder: "readonly", setTimeout: "readonly", URLSearchParams: "readonly", navigator: "readonly", fetch: "readonly", clearTimeout: "readonly", MediaRecorder: "readonly", Blob: "readonly" },
     },
+  },
+  // The spec's drawing scripts (docs/spec/voice/shot.cjs) run on Node with Playwright.
+  {
+    files: ["docs/spec/**/*.cjs"],
+    languageOptions: { sourceType: "commonjs", globals: { require: "readonly", process: "readonly", console: "readonly" } },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   // The phone app's fixture recorder (mobile/tool/capture.mjs) runs on Node.
   {
-    files: ["mobile/tool/*.mjs", "docs/store/*/*.mjs"],
+    files: ["mobile/tool/*.mjs", "docs/store/*/*.mjs", "web/scripts/ocr-assets.mjs"],
     languageOptions: { globals: { process: "readonly", console: "readonly", URL: "readonly" } },
   },
   // The explainer's renderer, the recordings and the how-to videos
@@ -26,6 +34,14 @@ export default tseslint.config(
   {
     files: ["video/*.mjs", "video/recording/*.mjs", "video/howto/*.mjs"],
     languageOptions: { globals: { process: "readonly", console: "readonly", window: "readonly", document: "readonly" } },
+  },
+  // The Berrybowl film, the ad's renderer and the characters' assembler: as above, with a server of
+  // its own standing in for others (video/berrybowl/fakes-bb.mjs).
+  {
+    files: ["video/berrybowl/*.mjs", "video/ads/*/*.mjs", "video/characters/*.mjs"],
+    languageOptions: {
+      globals: { process: "readonly", console: "readonly", window: "readonly", document: "readonly", fetch: "readonly", URL: "readonly", Buffer: "readonly", setTimeout: "readonly" },
+    },
   },
   {
     files: ["video/kit/kit.js"],
@@ -48,7 +64,7 @@ export default tseslint.config(
   },
   // The card maker's Node script, whose callbacks also run in the browser (docs/strategy/marketing/cards).
   {
-    files: ["docs/strategy/marketing/cards/*.mjs"],
+    files: ["docs/strategy/marketing/cards/*.mjs", "docs/strategy/marketing/social/images/*.mjs", "docs/strategy/marketing/social/intro/*.mjs", "docs/strategy/marketing/guides/*.mjs"],
     languageOptions: {
       globals: { process: "readonly", console: "readonly", window: "readonly", document: "readonly" },
     },
@@ -66,6 +82,18 @@ export default tseslint.config(
     languageOptions: {
       sourceType: "script",
       globals: { window: "readonly", document: "readonly", setTimeout: "readonly", performance: "readonly", requestAnimationFrame: "readonly", IntersectionObserver: "readonly", ResizeObserver: "readonly" },
+    },
+  },
+  // The website (website/site/README.md) and experiment 3's preview: the builds run on Node, the scripts in browsers.
+  {
+    files: ["website/site/*.mjs", "website/experiment-3/*.mjs"],
+    languageOptions: { globals: { process: "readonly", console: "readonly" } },
+  },
+  {
+    files: ["website/site/assets/*.js"],
+    languageOptions: {
+      sourceType: "script",
+      globals: { window: "readonly", document: "readonly", localStorage: "readonly", addEventListener: "readonly", matchMedia: "readonly", IntersectionObserver: "readonly", CustomEvent: "readonly", innerHeight: "readonly" },
     },
   },
   // The engineering atlas (docs/atlas/README.md): its build runs on Node,

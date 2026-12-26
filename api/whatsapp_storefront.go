@@ -16,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/media"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -39,7 +40,7 @@ import (
 type chatShop struct {
 	// Action is what is being done: setup (the questions), publish,
 	// product, price, hide, show, stock, service, hours, close, open,
-	// ready or delivered.
+	// ready, delivered, paid_cash or paid_transfer (chat_order_paid.go).
 	Action string `json:"action"`
 	// Step is the set-up question being answered: name, tagline, area,
 	// hours or photo; Card holds the answers so far.
@@ -81,6 +82,9 @@ type chatShop struct {
 	Kind      string              `json:"kind,omitempty"`
 	Table     string              `json:"table,omitempty"`
 	Columns   *storefront.Columns `json:"columns,omitempty"`
+	// Packages are a One product page's packages being confirmed
+	// (chat_oneproduct.go).
+	Packages []storefront.Package `json:"packages,omitempty"`
 }
 
 type shopChoice struct {
@@ -106,26 +110,22 @@ var (
 		{Name: "price", Title: "Price (₦)", Type: "number"},
 		{Name: "photo", Title: "Photo", Type: "text"},
 		{Name: "available", Title: "Available", Type: "boolean"},
-		{Name: "stock", Title: "Stock", Type: "integer"},
-		{Name: "unit", Title: "Unit", Type: "text"},
-		{Name: "cost_price", Title: "Cost price (₦)", Type: "number"},
-		{Name: "reorder_level", Title: "Reorder at", Type: "integer"},
-		{Name: "target_level", Title: "Order up to", Type: "integer"},
-		{Name: "supplier", Title: "Supplier", Type: "text"},
 	}
-	productMapping = storefront.Columns{Name: "name", Price: "price", PriceUnit: "naira", Photo: "photo", Available: "available", Stock: "stock",
-		Unit: "unit", CostPrice: "cost_price", ReorderLevel: "reorder_level", TargetLevel: "target_level", Supplier: "supplier"}
+	productMapping = storefront.Columns{Name: "name", Price: "price", PriceUnit: "naira", Photo: "photo", Available: "available"}
 	serviceColumns = []datatables.Column{
 		{Name: "name", Title: "Name", Type: "text", Required: true},
 		{Name: "price", Title: "Price (₦)", Type: "number"},
 		{Name: "duration_minutes", Title: "Minutes", Type: "integer", Required: true},
 		{Name: "capacity", Title: "Customers at once", Type: "integer"},
+		{Name: "comes_to_you", Title: "Comes to you", Type: "boolean"},
+		{Name: "travels_to", Title: "Travels to", Type: "text"},
 	}
-	serviceMapping = storefront.Columns{Name: "name", Price: "price", PriceUnit: "naira", Duration: "duration_minutes", Capacity: "capacity"}
+	serviceMapping = storefront.Columns{Name: "name", Price: "price", PriceUnit: "naira", Duration: "duration_minutes", Capacity: "capacity",
+		ComesToYou: "comes_to_you", TravelsTo: "travels_to"}
 )
 
 var (
-	orderCmd  = regexp.MustCompile(`^order ` + bookingRef + `(?: (ready|delivered|collected|done|complete|completed))?$`)
+	orderCmd  = regexp.MustCompile(`^order ` + bookingRef + `(?: (ready|on the way|delivered|collected|done|complete|completed))?$`)
 	closeShop = regexp.MustCompile(`(?i)^\s*close (?:my )?shop\b\s*(.*)$`)
 )
 
@@ -176,6 +176,11 @@ func (s *Server) waShopCommand(ctx context.Context, c *chat, text, cmd string) (
 		do = func() error { return s.waShopProduct(ctx, c, args(2), nil) }
 	case len(words) >= 2 && words[0] == "add" && words[1] == "service":
 		do = func() error { return s.waShopService(ctx, c, args(2)) }
+	case words[0] == "show" && showMeRe.MatchString(cmd) && !s.shopNames(ctx, c, args(1)):
+		// "show me the people owing me", "show my invoices": a request,
+		// not a product shown again; the words go on to what they ask
+		// (chat-understanding-plan.md, the tester's).
+		return false, nil
 	case words[0] == "price" || words[0] == "hide" || words[0] == "stock" || words[0] == "show" && cmd != "show tables":
 		do = func() error { return s.waShopChange(ctx, c, words[0], args(1)) }
 	case words[0] == "hours" || cmd == "opening hours" || strings.HasPrefix(cmd, "opening hours "):
@@ -191,11 +196,48 @@ func (s *Server) waShopCommand(ctx context.Context, c *chat, text, cmd string) (
 			return false, nil
 		}
 		return true, s.shopAsk(ctx, c, &chatShop{Action: "orders_on"}, c.t("wa.shop.turn_on_orders"))
+	case followupsCmd.MatchString(text):
+		// An order form's follow-ups (forms-that-sell §7, chat_followups.go).
+		m := followupsCmd.FindStringSubmatch(text)
+		do = func() error { return s.waFollowups(ctx, c, strings.EqualFold(m[1], "on"), m[2]) }
 	case cmd == "open shop" || cmd == "open my shop" || cmd == "reopen shop" || cmd == "reopen":
 		do = func() error { return s.waShopOpen(ctx, c) }
 	case s.Orders != nil && (cmd == "orders" || cmd == "my orders" || cmd == "open orders"):
 		need = PermOrders
 		do = func() error { return s.waShopOrders(ctx, c) }
+	case s.Orders != nil && ordersOfCmd.MatchString(cmd):
+		need = PermOrders
+		do = func() error { return s.waOrdersOf(ctx, c, ordersOfCmd.FindStringSubmatch(cmd)[1]) }
+	case s.Orders != nil && orderStepCmd.MatchString(cmd):
+		// Taken, turned down, called off, picked up (chat_order_steps.go).
+		need = PermOrders
+		m := orderStepCmd.FindStringSubmatch(cmd)
+		do = func() error { return s.waOrderStep(ctx, c, m[1], strings.ToUpper(m[2])) }
+	case s.Orders != nil && orderGotCmd.MatchString(cmd):
+		need = PermOrders
+		do = func() error {
+			return s.waOrderStep(ctx, c, "got", strings.ToUpper(orderGotCmd.FindStringSubmatch(cmd)[1]))
+		}
+	case s.Orders != nil && noShowCmd.MatchString(cmd):
+		do = func() error {
+			return s.waOrderStep(ctx, c, "noshow", strings.ToUpper(noShowCmd.FindStringSubmatch(cmd)[1]))
+		}
+	case s.Orders != nil && orderPaidCmd.MatchString(cmd):
+		// "mark order TK-A1B2C3 as paid" (chat_order_paid.go); asked ("is
+		// TK-A1B2C3 paid?"), the order shown, nothing recorded.
+		need = PermOrders
+		m := orderPaidCmd.FindStringSubmatch(cmd)
+		ref := strings.ToUpper(m[1])
+		if isQuestion(text) {
+			do = func() error { return s.waShopOrder(ctx, c, ref) }
+			break
+		}
+		do = func() error { return s.waOrderPaid(ctx, c, ref, m[2]) }
+	case s.Orders != nil && orderCashUndoCmd.MatchString(cmd):
+		need = PermOrders
+		m := orderCashUndoCmd.FindStringSubmatch(cmd)
+		ref := strings.ToUpper(m[1])
+		do = func() error { return s.waOrderCashUndo(ctx, c, ref, m[2]) }
 	case s.Orders != nil && orderCmd.MatchString(cmd):
 		need = PermOrders
 		m := orderCmd.FindStringSubmatch(cmd)
@@ -205,6 +247,8 @@ func (s *Server) waShopCommand(ctx context.Context, c *chat, text, cmd string) (
 			do = func() error { return s.waShopOrder(ctx, c, ref) }
 		case "ready":
 			do = func() error { return s.waShopOrderMove(ctx, c, ref, "ready") }
+		case "on the way":
+			do = func() error { return s.waShopOrderMove(ctx, c, ref, "on_the_way") }
 		default:
 			do = func() error { return s.waShopOrderMove(ctx, c, ref, "delivered") }
 		}
@@ -223,6 +267,10 @@ func (s *Server) waShopReply(ctx context.Context, c *chat, text, cmd string) err
 	sh := c.data.Shop
 	switch c.state {
 	case stateCollecting:
+		if sh.Action == "stock_treat" && sh.StockChat != nil && sh.StockChat.Purchase != nil && sh.StockChat.Purchase.Treat != nil {
+			// The question on an order's lines (chat_purchase_treat.go).
+			return s.waTreatReply(ctx, c, text, cmd)
+		}
 		if sh.Action == "setup" {
 			return s.waShopSetup(ctx, c, text)
 		}
@@ -247,6 +295,9 @@ func (s *Server) waShopReply(ctx context.Context, c *chat, text, cmd string) err
 			return s.waShopPick(ctx, c, text)
 		}
 	case stateConfirming:
+		if sh.Action == "stock_new" {
+			return s.waStockSellReply(ctx, c, cmd)
+		}
 		switch cmd {
 		case "yes", "y", "confirm":
 			if strings.HasPrefix(sh.Action, "stock_") {
@@ -794,6 +845,16 @@ func (s *Server) shopCatalogue(ctx context.Context, c *chat, create bool) (store
 	return sf, t, err == nil, err
 }
 
+// countColumn stands for where a product's count is kept, for the chat's
+// "stock <item> <n>": on stock items, not a column of the catalogue, so
+// it is there whenever stock can be kept ("" when it cannot).
+func (s *Server) countColumn() string {
+	if s.Stock.Ready() {
+		return "stock"
+	}
+	return ""
+}
+
 // shopColumn says the catalogue has no column for what (ok false).
 func (s *Server) shopColumn(ctx context.Context, c *chat, col, what string) (bool, error) {
 	if col != "" {
@@ -951,7 +1012,8 @@ func (s *Server) shopItems(ctx context.Context, c *chat) ([]storefront.Item, err
 }
 
 // matchItems finds items by name, case-insensitively: the exact ones,
-// else those the words start, else those containing them.
+// else those the words start, else those with a word they start ("ice" is
+// not rice).
 func matchItems(items []storefront.Item, name string) []storefront.Item {
 	key := matchKey(name)
 	if key == "" {
@@ -965,7 +1027,7 @@ func matchItems(items []storefront.Item, name string) []storefront.Item {
 			exact = append(exact, it)
 		case strings.HasPrefix(n, key):
 			prefix = append(prefix, it)
-		case strings.Contains(n, key):
+		case strings.Contains(n, " "+key):
 			part = append(part, it)
 		}
 	}
@@ -1071,7 +1133,7 @@ func (s *Server) waShopChange(ctx context.Context, c *chat, action, args string)
 		return err
 	}
 	col := map[string]string{"price": sf.CatalogueColumns.Price, "hide": sf.CatalogueColumns.Available, "show": sf.CatalogueColumns.Available,
-		"stock": sf.CatalogueColumns.Stock}[action]
+		"stock": s.countColumn()}[action]
 	what := map[string]string{"price": "price", "hide": "available", "show": "available", "stock": "stock"}[action]
 	if ok, err := s.shopColumn(ctx, c, col, what); !ok || err != nil {
 		return err
@@ -1305,10 +1367,18 @@ func (s *Server) waShopClose(ctx context.Context, c *chat, rest string) error {
 	switch strings.ToLower(strings.Trim(rest, " .!")) {
 	case "today", "for today":
 		msg = closedToday
-		t := storefront.TomorrowMorning(time.Now())
+		t := storefront.TomorrowMorning(s.chatNow(c))
 		reopen = &t
 	case "", "now":
 		msg = ""
+	default:
+		// "till Monday": it opens by itself then, and the page says so.
+		if said, at, ok := closedUntil(rest, s.chatNow(c)); ok {
+			if !at.After(s.staffNow()) {
+				return c.say(ctx, s, c.t("wa.own.till_when")) // tapped once it had passed
+			}
+			msg, reopen = said, &at
+		}
 	}
 	if len([]rune(msg)) > 200 || storefront.CheckClosedMessage(msg) != nil {
 		return c.say(ctx, s, c.t("wa.shop.close_how"))
@@ -1319,9 +1389,15 @@ func (s *Server) waShopClose(ctx context.Context, c *chat, rest string) error {
 	}
 	ask := c.t("wa.shop.confirm_close", "message", whatsapp.SafeText(shown))
 	if reopen != nil {
-		ask += "\n" + c.t("wa.shop.reopens", "time", reopen.Format("Monday 3pm"))
+		ask += "\n" + c.t("wa.shop.reopens", "time", reopensWhen(reopen.In(storefront.Lagos)))
 	}
 	return s.shopAsk(ctx, c, &chatShop{Action: "close", Message: msg, ReopenAt: reopen}, ask)
+}
+
+// reopensWhen is when a closed page opens again, as it is said: the day
+// with its date, and the time to the minute.
+func reopensWhen(at time.Time) string {
+	return at.Format("Monday 2 January, ") + strings.Replace(at.Format("3:04pm"), ":00", "", 1)
 }
 
 func (s *Server) waShopOpen(ctx context.Context, c *chat) error {
@@ -1418,10 +1494,14 @@ func (s *Server) shopGetOrder(ctx context.Context, c *chat, ref string) (storefr
 	var o storefront.Order
 	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		var err error
-		o, err = s.Orders.GetOrder(ctx, tx, c.tenant.ID, ref)
-		return err
+		if o, err = s.Orders.GetOrder(ctx, tx, c.tenant.ID, ref); err != nil {
+			return err
+		}
+		// One limited to places finds only their places' orders (phase 7).
+		place := o.PlaceID
+		return orderInMyPlacesTx(ctx, tx, c.p, &place)
 	})
-	if errors.Is(err, storefront.ErrNoOrder) {
+	if errors.Is(err, storefront.ErrNoOrder) || errors.Is(err, errNotYourPlace) {
 		return o, false, c.say(ctx, s, c.t("wa.shop.no_order", "ref", ref))
 	}
 	return o, err == nil, err
@@ -1450,6 +1530,11 @@ func (s *Server) waShopOrder(ctx context.Context, c *chat, ref string) error {
 	if o.Fulfilment != "" {
 		items = append(items, whatsapp.SafeText(o.Fulfilment))
 	}
+	if x, held, err := s.heldBy(ctx, c, o); err != nil {
+		return err
+	} else if held {
+		items = append(items, c.t("wa.named.with_rider", "name", whatsapp.SafeText(x.Rider), "state", c.t("wa.dispatch.state."+x.Status)))
+	}
 	cust := o.Customer
 	maskCustomer(&cust)
 	return c.say(ctx, s, c.t("wa.shop.order_detail", "ref", o.Reference, "status", c.t("wa.shop.status."+o.Status), "items", strings.Join(items, "\n"),
@@ -1471,15 +1556,40 @@ func (s *Server) waShopOrderMove(ctx context.Context, c *chat, ref, move string)
 	}
 	status := c.t("wa.shop.status." + o.Status)
 	if move == "ready" {
-		if o.Kind != "order" && o.Kind != "app" && o.Kind != "trade" || o.Status != "accepted" && o.Status != "paid" {
+		if !isOrder(o) || o.Status != "accepted" && o.Status != "paid" {
 			return c.say(ctx, s, c.t("wa.shop.not_ready_now", "ref", ref, "status", status))
 		}
-		return s.shopAsk(ctx, c, &chatShop{Action: "ready", Reference: ref}, c.t("wa.shop.confirm_ready", "ref", ref))
+		ask := "wa.shop.confirm_ready"
+		if !storefront.StepTold(o, storefront.StepReady) {
+			ask = "wa.shop.confirm_ready_quiet" // for delivery: told once it is on its way
+		}
+		return s.shopAsk(ctx, c, &chatShop{Action: "ready", Reference: ref}, c.t(ask, "ref", ref))
+	}
+	if move == "on_the_way" {
+		return s.shopAsk(ctx, c, &chatShop{Action: "on_the_way", Reference: ref}, c.t("wa.shop.confirm_on_way", "ref", ref))
 	}
 	switch o.Status {
-	case "received", "accepted", "paid":
+	case "received", "accepted", "paid", "dispatched", "on_the_way", "arrived":
 	default:
 		return c.say(ctx, s, c.t("wa.shop.cannot_complete", "ref", ref, "status", status))
+	}
+	// Nobody took it out yet: said now, not after a yes.
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		return s.nameRiderTx(ctx, tx, c.tenant.ID, o.ID, storefront.CanFinishTx(ctx, tx, c.tenant.ID, o))
+	}); err != nil {
+		var no *storefront.NotOutError
+		if errors.As(err, &no) {
+			return c.say(ctx, s, notOutSay(c.lang.Tag, no))
+		}
+		return err
+	}
+	// With a rider: theirs to deliver, told for them once they have it.
+	if x, held, err := s.heldBy(ctx, c, o); err != nil {
+		return err
+	} else if held {
+		if why := s.notDelivered(c, o, x); why != "" {
+			return c.say(ctx, s, why)
+		}
 	}
 	return s.shopAsk(ctx, c, &chatShop{Action: "delivered", Reference: ref}, c.t("wa.shop.confirm_complete", "ref", ref))
 }
@@ -1492,7 +1602,7 @@ func (s *Server) waShopApply(ctx context.Context, c *chat) error {
 	// Readying and completing an order are working the orders (a
 	// cashier's too); the rest is the storefront's.
 	need := PermStorefrontManage
-	if sh != nil && (sh.Action == "ready" || sh.Action == "delivered") {
+	if sh != nil && (sh.Action == "ready" || sh.Action == "on_the_way" || sh.Action == "delivered" || orderStepsSaid[sh.Action] || sh.Action == "paid_cash" || sh.Action == "paid_transfer") {
 		need = PermOrders
 	}
 	if !c.p.Can(need) {
@@ -1537,6 +1647,8 @@ func (s *Server) waShopApply(ctx context.Context, c *chat) error {
 		return s.shopSwitchFront(ctx, c)
 	case "front_action_on":
 		return s.shopTurnOnFrontAction(ctx, c)
+	case "sell_page":
+		return s.shopSellOnPage(ctx, c)
 	case "front_deliveries_on":
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 			return err
@@ -1557,8 +1669,16 @@ func (s *Server) waShopApply(ctx context.Context, c *chat) error {
 		return s.shopCloseOpen(ctx, c, sh.Action, sh.Message, sh.ReopenAt)
 	case "ready":
 		return s.shopReady(ctx, c, sh.Reference)
+	case "on_the_way":
+		return s.shopOnTheWay(ctx, c, sh.Reference)
 	case "delivered":
 		return s.shopComplete(ctx, c, sh.Reference)
+	case "accept", "decline", "cancel", "got", "noshow":
+		return s.shopOrderStep(ctx, c, sh.Action, sh.Reference)
+	case "paid_cash":
+		return s.shopOrderPaidCash(ctx, c, sh)
+	case "paid_transfer":
+		return s.shopOrderPaidTransfer(ctx, c, sh)
 	case "orders_on":
 		return s.shopTurnOnOrders(ctx, c)
 	case "deliveries_on":
@@ -1615,7 +1735,7 @@ func (s *Server) shopChangeItem(ctx context.Context, c *chat) error {
 		return err
 	}
 	m := sf.CatalogueColumns
-	if sh.Action == "stock" && s.Stock.Ready() && m.Stock != "" {
+	if sh.Action == "stock" && s.Stock.Ready() {
 		return s.shopCountItem(ctx, c, sf)
 	}
 	set := map[string]any{}
@@ -1624,8 +1744,6 @@ func (s *Server) shopChangeItem(ctx context.Context, c *chat) error {
 		set[m.Price] = priceCell(*sh.PriceKobo, m)
 	case "hide", "show":
 		set[m.Available] = sh.Action == "show"
-	case "stock":
-		set[m.Stock] = *sh.Stock
 	}
 	for col := range set {
 		if col == "" {
@@ -1654,7 +1772,7 @@ func (s *Server) shopChangeItem(ctx context.Context, c *chat) error {
 		return err
 	}
 	if product.HasSizes() {
-		s.sizesFollow(ctx, c.tenant.ID, ssh, product, "", "wa-"+sh.Nonce, set)
+		s.sizesFollow(ctx, c.tenant.ID, ssh, product, "", "wa-"+sh.Nonce, set, stockDetails{})
 	}
 	if product.VariantOf != "" {
 		s.markOwnPrice(ctx, c.tenant.ID, ssh, product)
@@ -1667,10 +1785,19 @@ func (s *Server) shopChangeItem(ctx context.Context, c *chat) error {
 	}); err != nil {
 		return err
 	}
-	if err := s.SyncStorefront(ctx, c.tenant.ID); err != nil {
+	// The shop's copy last; a price that could not reach it is said.
+	if sh.Action == "price" {
+		if note := s.syncShopPrices(ctx, c.tenant.ID); note != "" {
+			return c.say(ctx, s, c.t("wa.shop.changed", "name", whatsapp.SafeText(sh.Name))+" "+c.t("wa.shop.price_late"))
+		}
+	} else if err := s.SyncStorefront(ctx, c.tenant.ID); err != nil {
 		s.Logger.Warn("chat: refreshing the catalogue", "tenant", c.tenant.ID, "err", err)
 	}
-	return c.say(ctx, s, c.t("wa.shop.changed", "name", whatsapp.SafeText(sh.Name))+" "+s.shopPublishedNote(c, sf))
+	note := s.shopPublishedNote(c, sf)
+	if sh.Action == "hide" && sf.PublishedVersion > 0 {
+		note = c.t("wa.shop.hidden_now")
+	}
+	return c.say(ctx, s, c.t("wa.shop.changed", "name", whatsapp.SafeText(sh.Name))+" "+note)
 }
 
 func (s *Server) shopAddService(ctx context.Context, c *chat) error {
@@ -1821,7 +1948,7 @@ func (s *Server) shopCloseOpen(ctx context.Context, c *chat, action, message str
 	case err != nil:
 		return err
 	case action == "close" && reopen != nil:
-		return c.say(ctx, s, c.t("wa.shop.closed")+" "+c.t("wa.shop.reopens", "time", reopen.Format("Monday 3pm")))
+		return c.say(ctx, s, c.t("wa.shop.closed")+" "+c.t("wa.shop.reopens", "time", reopensWhen(reopen.In(storefront.Lagos))))
 	case action == "close":
 		return c.say(ctx, s, c.t("wa.shop.closed"))
 	}
@@ -1833,7 +1960,7 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 	if !ok || err != nil {
 		return err
 	}
-	if o.Kind != "order" && o.Kind != "app" && o.Kind != "trade" || o.Status != "accepted" && o.Status != "paid" {
+	if !isOrder(o) || o.Status != "accepted" && o.Status != "paid" {
 		return c.say(ctx, s, c.t("wa.shop.not_ready_now", "ref", ref, "status", c.t("wa.shop.status."+o.Status)))
 	}
 	sf, err := s.shopOf(ctx, c)
@@ -1843,26 +1970,48 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 	// To the customer, in the page's words: the business's name and the
 	// reference, nothing else.
 	// In the business's language for its customers (N6).
-	text := tr(s.Orders.CustomerLanguage(ctx, c.tenant.ID), "customer.order_ready", "name", sf.Draft.Name, "reference", ref)
-	out, err := s.Orders.NotifyCustomer(ctx, c.tenant.ID, ref, text, "", "ready:"+ref)
+	text := s.readyWords(ctx, c.tenant.ID, ref, sf.Draft.Name)
+	out, err := s.Orders.NotifyStep(ctx, c.tenant.ID, ref, storefront.StepReady, text, "", "ready:"+ref)
 	if err != nil {
 		s.Logger.Warn("chat: telling a customer", "tenant", c.tenant.ID, "err", err)
 		return c.say(ctx, s, c.t("wa.shop.ready_failed", "ref", ref, "reason", whatsapp.SafeText(plainError(err))))
 	}
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		// The queue's stage moves with it (busy day): ready, as the
+		// Orders tab's Mark ready does. Already ready or further on,
+		// or someone else on it, it stays where it is.
+		if _, err := orderqueue.MoveTx(ctx, tx, c.tenant.ID, ref, orderqueue.Ready, c.p.UserID, false); err != nil &&
+			!errors.Is(err, orderqueue.ErrMove) && !errors.Is(err, orderqueue.ErrClosed) && !errors.Is(err, orderqueue.ErrNotYours) {
+			return err
+		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "storefront.order_ready", ref, map[string]any{"queued": out["queued"]})
 	}); err != nil {
 		return err
+	}
+	if !storefront.StepTold(o, storefront.StepReady) {
+		return c.say(ctx, s, c.t("wa.shop.ready_quiet", "ref", ref))
 	}
 	return c.say(ctx, s, c.t("wa.shop.ready_sent", "ref", ref))
 }
 
 func (s *Server) shopComplete(ctx context.Context, c *chat, ref string) error {
-	_, err := s.Orders.Decide(ctx, c.tenant.ID, ref, "complete", "", c.p.Actor())
+	was, ok, err := s.shopGetOrder(ctx, c, ref)
+	if !ok || err != nil {
+		return err
+	}
+	if x, held, err := s.heldBy(ctx, c, was); err != nil {
+		return err
+	} else if held {
+		return s.shopDelivered(ctx, c, was, x)
+	}
+	_, err = s.Orders.Decide(ctx, c.tenant.ID, ref, "complete", "", c.p.Actor())
 	switch {
 	case errors.Is(err, storefront.ErrNoOrder):
 		return c.say(ctx, s, c.t("wa.shop.no_order", "ref", ref))
 	case errors.Is(err, storefront.ErrDecision):
+		if no := s.nameRider(ctx, c.tenant.ID, ref, err); no != nil {
+			return c.say(ctx, s, notOutSay(c.lang.Tag, no))
+		}
 		// Moved on meanwhile.
 		o, ok, err := s.shopGetOrder(ctx, c, ref)
 		if !ok || err != nil {
@@ -1872,7 +2021,43 @@ func (s *Server) shopComplete(ctx context.Context, c *chat, ref string) error {
 	case err != nil:
 		return err
 	}
+	s.finishedOrder(ctx, c.tenant.ID, ref, c.p.Actor())
 	return c.say(ctx, s, c.t("wa.shop.completed", "ref", ref))
+}
+
+// shopOnTheWay takes an order out with the business itself ("order <ref>
+// on the way"), as the card's "I'll deliver it myself" does.
+func (s *Server) shopOnTheWay(ctx context.Context, c *chat, ref string) error {
+	o, ok, err := s.shopGetOrder(ctx, c, ref)
+	if !ok || err != nil {
+		return err
+	}
+	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		if err := s.deliverSelfTx(ctx, tx, c.p, ref); err != nil {
+			return err
+		}
+		return waAudit(ctx, tx, c.ch.Name(), c.p, "storefront.order_out", ref, map[string]any{"by": "business"})
+	})
+	var self *selfError
+	var taken *orderqueue.TakenError
+	switch {
+	case errors.As(err, &self) && (self.why == "asked" || self.why == "held"):
+		rider := whatsapp.SafeText(self.rider)
+		if rider == "" {
+			rider = c.t("wa.finish.the_rider")
+		}
+		return c.say(ctx, s, c.t("wa.finish.rider_has", "ref", ref, "rider", rider))
+	case errors.As(err, &self) && self.why == "out":
+		return c.say(ctx, s, c.t("wa.shop.on_way_sent", "ref", ref))
+	case errors.As(err, &self) && self.why == "pickup":
+		return c.say(ctx, s, c.t("wa.finish.is_pickup", "ref", ref))
+	case errors.As(err, &self), errors.As(err, &taken), errors.Is(err, orderqueue.ErrMove), errors.Is(err, orderqueue.ErrClosed), errors.Is(err, orderqueue.ErrNotYours):
+		return c.say(ctx, s, c.t("wa.finish.cannot_go", "ref", ref, "status", c.t("wa.shop.status."+o.Status)))
+	case err != nil:
+		return err
+	}
+	s.tellMoved(ctx, c.tenant.ID, ref, orderqueue.OnTheWay)
+	return c.say(ctx, s, c.t("wa.shop.on_way_sent", "ref", ref))
 }
 
 // waShopAppeal answers "appeal <message>": a suspended page, or a first
@@ -1900,4 +2085,23 @@ func (s *Server) waShopAppeal(ctx context.Context, c *chat, message string) erro
 		return err
 	}
 	return c.say(ctx, s, c.t("wa.shop.appeal_sent"))
+}
+
+// showMeRe is "show" asking to be shown something, not a product's name
+// after it: "show me …", "show my …", "show all …", "show the …".
+var showMeRe = regexp.MustCompile(`^show\s+(?:me|us|my|our|all|the|what|who|which)\b`)
+
+// shopNames reports whether words name one of the shop's products (or a
+// category's): "show the jollof rice" is the product shown again.
+func (s *Server) shopNames(ctx context.Context, c *chat, words string) bool {
+	items, err := s.shopItems(ctx, c)
+	if err != nil {
+		return false
+	}
+	for _, w := range []string{words, strings.TrimSpace(strings.TrimPrefix(strings.ToLower(words), "the "))} {
+		if w != "" && len(matchItems(items, w)) > 0 {
+			return true
+		}
+	}
+	return false
 }

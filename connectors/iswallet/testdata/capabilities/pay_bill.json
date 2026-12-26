@@ -1,0 +1,58 @@
+{
+  "capability": "pay_bill",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "BIL119",
+    "customer": "45012345678",
+    "amount_kobo": 1000000,
+    "product_code": "UB157",
+    "meter_type": "prepaid",
+    "source": "6f1e"
+  },
+  "keys": {
+    "pay_bill": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+  },
+  "exchanges": [
+    {
+      "name": "bill_delivered",
+      "request": {
+        "method": "POST",
+        "path": "/v1/bills/payments",
+        "headers": {
+          "Authorization": "Bearer isw_test_key",
+          "Idempotency-Key": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+        },
+        "body": {
+          "wallet_id": "6f1e",
+          "biller_code": "BIL119",
+          "customer_ref": "45012345678",
+          "amount": 1000000,
+          "plan_code": "UB157"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "X-Request-ID": "req_bill_1"
+        },
+        "body": {
+          "bill_payment_id": "bp_1",
+          "wallet_id": "6f1e",
+          "biller_code": "BIL119",
+          "plan_code": "UB157",
+          "amount": 1000000,
+          "payment_status": "success",
+          "fulfillment_status": "delivered",
+          "fulfillment_token": "1234-5678-9012-3456-7890"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "payout_id": "bp_1",
+    "status": "settled",
+    "token": "1234-5678-9012-3456-7890"
+  }
+}

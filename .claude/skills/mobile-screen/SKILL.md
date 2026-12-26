@@ -1,6 +1,6 @@
 ---
 name: mobile-screen
-description: Build, redesign or change a screen, page, sheet or chat in the Taskiem phone app (mobile/, Flutter) so it looks as drawn in the app's own look ("Direction B"), in light and dark. Use for any work that changes what a mobile screen shows, and to review a PR's mobile screens against the design.
+description: Build, redesign or change a screen, page, sheet or chat in the Taskiem phone app (mobile/, Flutter) so it looks as drawn in the app's own calm look (as WhatsApp's), in light and dark. Use for any work that changes what a mobile screen shows, and to review a PR's mobile screens against the design.
 ---
 
 # Building a phone screen that looks right
@@ -68,11 +68,22 @@ behaviour, unless asked.
    python3 ../.claude/skills/mobile-screen/scripts/sheet.py $SCRATCH/sheet.png $SCRATCH/after
    ```
 3. Check each picture against the drawing and the screens around it:
-   - the head: Back as "‹ Page", the title large, no paragraph under it;
-   - spacing, rounded panels, rows of one or two lines, nothing cut off;
-   - **dark**: every word readable (your own pine bubble's words white in
-     light; nothing dark on dark), panels visible against the ground, code
-     boxes and fields visible;
+   - calm ("The look" in `docs/spec/mobile-app-look.md`, side by side
+     with `test/looks/today-light.webp` and `you-settings-light.webp`): the
+     head one row (back arrow, title 20, grey icons), no paragraph under it;
+     rows flat on the page with grey line icons and a hairline under the
+     words; small grey labels, no capitals; one green accent, red only for
+     danger; no figure over 30, no title over 22; nothing coloured that a
+     calm screen next to it shows grey;
+   - simple ("Simple pages"): one figure on top, every other figure a
+     row, one filled button, states as words, nothing the page showed
+     before left out;
+   - large figures ("Large figures"): draw it with billions too; a total
+     short only when it does not fit, a record whole, no "…" on money;
+   - rows of one or two lines, nothing cut off;
+   - **dark**: every word readable (nothing dark on dark; in a chat, the
+     words, names and ticks in your own green bubble), panels visible
+     against the ground, code boxes and fields visible;
    - scrolled down (`-1.png`): the end of the page looks finished;
    - no "Something went wrong" (if there is, it is the preview's stand-in
      server missing an answer or a required field: fix `answer`).
@@ -104,6 +115,10 @@ fails, open `build/looks/NAME-kept.png`, `NAME-new.png` and
   flutter test --update-goldens test/<the test that takes it>_test.dart
   ```
 
+  They are lossless WebP, a third of the size of PNG. Never add a PNG to
+  `test/looks/`, and commit only the pictures you meant to change: every
+  version stays in the repository's history.
+
 For a new screen, add `await looks(t, 'name');` (from `test/looks.dart`)
 in one of its tests, where the screen shows real data, then write its
 pictures with `--update-goldens` and look at them. The test's root widget
@@ -113,6 +128,10 @@ end of the test instead.
 
 ## 5. Finish
 
+- `flutter test test/calm_test.dart`: it fails on a coloured square, a
+  label in capitals, a figure over 30, a title over 22, a weight over 700,
+  Inter Tight or a new `Color(0x…)` in a screen's file. Fix the screen;
+  never raise its limits to pass.
 - `flutter analyze` clean; `flutter test` passes (about 12 minutes; the
   screen's own test file first).
 - Large text: `test/sizes_test.dart`; what can be pressed:

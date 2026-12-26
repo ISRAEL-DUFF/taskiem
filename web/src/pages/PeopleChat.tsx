@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { WalletPay } from "./WalletPay";
+import { showWalletPay } from "../lib/walletPay";
 import { useSavedPicks } from "./SavedPicks";
 import { sendSaved } from "./SavedCard";
 import { SaveAsItem, useSaveAs } from "./SaveAs";
@@ -27,6 +29,7 @@ import {
   mergePeople,
   messageLine,
   peopleFileURL,
+  peoplePreviewURL,
   PEOPLE_TRANSFER_WARNING,
   phoneWords,
   photoOf,
@@ -50,7 +53,7 @@ import {
   type PeopleChatList,
   type PeopleMessage,
 } from "../lib/people";
-import { clientFor, mayHaveArrived, REPORT_REASONS, type KeptSend, type ShopItem } from "../lib/personchat";
+import { clientFor, mayHaveArrived, shopPhotosVia, REPORT_REASONS, type KeptSend, type ShopItem } from "../lib/personchat";
 import { usePagedList } from "../lib/usePagedList";
 import { AT_FIND_WORDS, atFindState, chatWithPresence, typingWords, checkPlace, FIND_PAGES, type AtFind, mapURL, placeFigures, placeProblem, threadWithGone, threadWithLive, TypingGate, type Place } from "../lib/peoplelive";
 import { livePoll, usePeopleLive } from "./PeopleLive";
@@ -60,14 +63,17 @@ import type { PersonOrderDetail, PersonOrders } from "../lib/youorders";
 import { EmptyState, ErrorBox, fmtTime, Items, Modal, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppAttachmentView } from "./AppCards";
 import { BasketCardBody } from "./Basket";
-import { BubbleShell, CopyItem, PopItem } from "./BubbleShell";
+import { BubbleShell, CopyItem, EditedMark, EditItem, PopItem } from "./BubbleShell";
+import { canEdit, editTarget, lastEditable, saveEdit } from "../lib/edits";
 import { ChatAvatar } from "./ChatAvatar";
 import { BUSINESS_FILES, ComposerView, useComposer } from "./ChatComposer";
+import { LinkCard, LinkedWords, type PreviewChoice } from "./ChatLinks";
 import { ChatHead } from "./ChatHead";
 import { ChatStream } from "./ChatStream";
 import { useConfirm } from "./ConfirmSheet";
 import { MoreRows } from "./MoreRows";
 import { TellMe } from "./PersonChats";
+import { VoiceTextarea } from "../voiceType";
 
 // A chat with a person on You (docs/spec/people-chatting.md §7, §8, §10.1,
 // §11): the messages with their ticks, replies, reactions, stars, forwards,
@@ -303,7 +309,7 @@ export function PeopleChatPage() {
       .finally(() => (loadingOlder.current = false));
   };
 
-  const send = async (text: string, file?: File, reply?: PeopleMessage) => {
+  const send = async (text: string, file?: File, reply?: PeopleMessage, linkPreview?: PreviewChoice) => {
     setProblem(undefined);
     gate.current.sent();
     const client = file ? `${Date.now()}-${++localN}` : clientFor(kept.current, text, () => `${Date.now()}-${++localN}`);
@@ -332,7 +338,7 @@ export function PeopleChatPage() {
         form.append("client_id", client);
         if (reply) form.append("reply_to", reply.id);
         out = await upload<PeopleMessage>(`${base}/files`, form);
-      } else out = await post<PeopleMessage>(`${base}/messages`, { text, client_id: client, reply_to: reply?.id });
+      } else out = await post<PeopleMessage>(`${base}/messages`, { text, client_id: client, reply_to: reply?.id, preview: linkPreview });
       setMessages((cur) => mergePeople((cur ?? []).filter((m) => m.id !== mine.id), [out]));
       setSendError(undefined);
       // The first message to someone (a request now waiting for them), or
@@ -413,6 +419,10 @@ export function PeopleChatPage() {
       }
     })();
   const composer = useComposer<PeopleMessage>({
+    // Editing a sent message (chat-previews-and-editing.md §3.2).
+    onEdit: (t, text) =>
+      void saveEdit({ url: `${base}/messages/${t.id}`, t, text, set: setMessages, keepWords: (w) => composer.keepWords(w) }),
+    lastEditable: () => (c?.blocked || c?.gone ? undefined : lastEditable(messages)),
     draftKey: draftKey(id),
     rules: BUSINESS_FILES,
     // Saved texts (saved objects S1): their words into the box.
@@ -426,9 +436,10 @@ export function PeopleChatPage() {
     },
     onSend: (s) => {
       setSendError(undefined);
-      void send(s.text, s.file, s.reply);
+      void send(s.text, s.file, s.reply, s.preview);
     },
     enabled: !!c && !c.blocked && !c.gone && !c.suspended && !c.request,
+    linkChat: `people:${id}`,
     closes: [!!sheet],
   });
 
@@ -490,6 +501,9 @@ export function PeopleChatPage() {
       const out = await put<PeopleMessage>(`${base}/messages/${encodeURIComponent(m.id)}`, { starred: !m.starred });
       setMessages((cur) => mergePeople(cur ?? [], [out]));
     }, m.starred ? "Unstarred" : "Starred");
+  // Paid from the wallet: the card (marked paid) and the line the server
+  // put in the chat are read again.
+  const walletPaid = () => void pull(false).catch(setPollError);
   const markPaid = (m: PeopleMessage, paid: boolean) =>
     act.run(async () => {
       const out = await post<PeopleMessage>(`${base}/messages/${encodeURIComponent(m.id)}/paid`, { paid });
@@ -666,6 +680,7 @@ export function PeopleChatPage() {
                             </PopItem>
                           )}
                           {!card && m.body && <CopyItem text={m.body} />}
+                          {!c?.blocked && !c?.gone && canEdit(m) && <EditItem onClick={() => (close(), composer.startEdit(editTarget(m)))} />}
                           {!card && m.body && <SaveAsItem text={m.body} onSave={saveAs.fromWords} close={close} />}
                           {card?.type !== "split" && card?.type !== "basket" && !c?.request && (
                             <PopItem icon="forward" onClick={() => (close(), setSheet({ k: "forward", m }))}>
@@ -692,6 +707,7 @@ export function PeopleChatPage() {
                         <Icon name="star" />
                       </span>
                     )}
+                    <EditedMark at={m.edited_at} />
                     <time dateTime={m.created_at} title={fmtTime(m.created_at)}>
                       {clock(m.created_at)}
                     </time>
@@ -733,14 +749,26 @@ export function PeopleChatPage() {
                   mine={m.mine}
                   onPaid={card.type === "split" && live && !c?.gone && !c?.request ? (paid) => void markPaid(m, paid) : undefined}
                   busy={act.busy}
+                  wallet={
+                    card.type === "split" && live && !m.mine && !c?.gone && !c?.request && showWalletPay(card) ? (
+                      <WalletPay
+                        pays={{ share: { chat_id: id, message_id: m.id } }}
+                        amountKobo={card.amount_kobo}
+                        what={splitTitle(card, naira)}
+                        onPaid={walletPaid}
+                        onChanged={walletPaid}
+                      />
+                    ) : undefined
+                  }
                 />
               )}
-              {m.attachment && !m.deleted && <AppAttachmentView a={m.attachment} src={m.local ? undefined : peopleFileURL(id, m.id)} preview={m.localPreview} who={name} mine={m.mine} />}
+              {m.attachment && !m.deleted && <AppAttachmentView a={m.attachment} at={m.created_at} src={m.local ? undefined : peopleFileURL(id, m.id)} preview={m.localPreview} who={name} mine={m.mine} />}
               {m.location && !m.deleted && <PlaceView place={m.location} />}
+              {m.preview && !m.deleted && !m.local && <LinkCard p={m.preview} src={peoplePreviewURL(id, m.id)} />}
               {caption && (
                 <span className="text">
-                  {caption}
-                  {inline && <span className={`stamp-gap${m.mine ? " mine" : ""}`} aria-hidden="true" />}
+                  <LinkedWords text={caption} />
+                  {inline && <span className={`stamp-gap${m.mine ? " mine" : ""}${m.edited_at ? " edited" : ""}`} aria-hidden="true" />}
                 </span>
               )}
               {warnTransfer && (
@@ -856,6 +884,7 @@ export function PeopleCardView({
   onOpen,
   onPaid,
   busy,
+  wallet,
 }: {
   card: PeopleCard;
   /** Ours: a share we asked for (no Copy number). */
@@ -863,6 +892,9 @@ export function PeopleCardView({
   onOpen?: () => void;
   onPaid?: (paid: boolean) => void;
   busy?: boolean;
+  /** A share theirs to pay that their wallet can pay: Pay from my wallet
+   * (personal-money.md phase 5), beside Copy number and Mark as paid. */
+  wallet?: ReactNode;
 }) {
   // A saved thing shared (saved objects S1): its own card, with Copy and Save this.
   if (card.type === "saved" && card.saved) return <SavedCardView card={card.saved} mine={mine} />;
@@ -898,9 +930,14 @@ export function PeopleCardView({
           </span>
         )}
       </span>
-      {split && <span className="tk-ref-sub people-split-note">Taskiem moves no money: pay with your bank app, then mark it paid.</span>}
-      {(onOpen || onPaid || (split && !mine && card.pay_to)) && (
+      {split && (
+        <span className="tk-ref-sub people-split-note">
+          {wallet ? "Pay from your Taskiem wallet, or with your bank app and then mark it paid." : "Taskiem moves no money: pay with your bank app, then mark it paid."}
+        </span>
+      )}
+      {(onOpen || onPaid || wallet || (split && !mine && card.pay_to)) && (
         <span className="tk-ref-foot">
+          {wallet}
           {split && !mine && card.pay_to && (
             <button
               type="button"
@@ -1117,7 +1154,7 @@ export function PeopleReportSheet({
             ))}
           </fieldset>
           <KitField label="Tell us more" hint="Optional">
-            <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+            <VoiceTextarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
           </KitField>
           {!blocked && (
             <label className="switch-line">
@@ -1348,7 +1385,7 @@ export function ShareSheet({
     [order?.business_id, order?.reference],
   );
   const items = useLoad(
-    () => (typeof step === "object" ? get<{ items: ShopItem[] }>(`/v1/me/chats/${encodeURIComponent(step.items)}/shop`) : Promise.resolve(undefined)),
+    () => (typeof step === "object" ? get<{ items: ShopItem[] }>(`/v1/me/chats/${encodeURIComponent(step.items)}/shop`).then((s) => shopPhotosVia(s, `/v1/me/chats/${encodeURIComponent(step.items)}`)) : Promise.resolve(undefined)),
     [typeof step === "object" ? step.items : ""],
   );
   const businesses = (chats.data?.chats ?? []).filter((x) => x.kind === "business" && x.business_id);

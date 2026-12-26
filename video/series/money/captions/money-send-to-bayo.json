@@ -1,0 +1,39 @@
+[
+  {
+    "t": 0.0,
+    "text": "Ada pays Bayo Rice Mills for two bags of rice.",
+    "who": "Ada · Ada's Kitchen"
+  },
+  {
+    "t": 3.0,
+    "text": "On the Wallet tab, tap the round Send button."
+  },
+  {
+    "t": 5.8,
+    "text": "Tap Saved person, for someone you have paid before."
+  },
+  {
+    "t": 8.8,
+    "text": "Pick @bayo from your saved people, then type ₦65,000."
+  },
+  {
+    "t": 12.667,
+    "text": "Say what it is for: stock bought. Then tap Continue."
+  },
+  {
+    "t": 15.667,
+    "text": "The bank names the owner and warns this is a first payment."
+  },
+  {
+    "t": 19.633,
+    "text": "Tap Pay ₦65,000, then type your PIN. It pays up to ₦100,000."
+  },
+  {
+    "t": 25.667,
+    "text": "The receipt says Transfer successful. Share it or tap Done."
+  },
+  {
+    "t": 30.067,
+    "text": "Back on the Wallet, the payment shows in Recent transactions."
+  }
+]

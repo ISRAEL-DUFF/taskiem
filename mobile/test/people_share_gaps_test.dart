@@ -51,7 +51,7 @@ void friend(Api api) {
 
 Future<Map<String, dynamic>> shareTo(WidgetTester t, Api api) async {
   await press(t, find.text('Friend 1'));
-  await press(t, find.text('Send'));
+  await press(t, find.bySemanticsLabel('Send').last);
   await t.pump(const Duration(seconds: 5));
   return api.body(api.sent('POST', '/v1/me/people/f1/messages').single)['card'] as Map<String, dynamic>;
 }
@@ -85,7 +85,7 @@ void main() {
     expect(find.text('Old street'), findsNothing, reason: 'left');
     expect(find.text('Closed one'), findsNothing, reason: 'closed');
     await press(t, find.text('Book club'));
-    await press(t, find.text('Send'));
+    await press(t, find.bySemanticsLabel('Send').last);
     await t.pump(const Duration(seconds: 5));
     expect(api.body(api.sent('POST', '/v1/me/groups/g1/messages').single)['card'], {'type': 'business', 'business_id': 'b1'});
     await drain(t);
@@ -104,6 +104,8 @@ void main() {
     await openChat(t, api);
     await press(t, find.bySemanticsLabel('Chat tools'));
     await press(t, find.text('Their shop'));
+    // On the item's own screen (shop.dart).
+    await press(t, find.bySemanticsLabel('Jollof rice, ₦2,500'));
     await press(t, find.bySemanticsLabel('Share Jollof rice with someone'));
     expect(await shareTo(t, api), {'type': 'product', 'business_id': 'b1', 'item_id': 'i1'});
     await drain(t);

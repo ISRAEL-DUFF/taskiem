@@ -46,6 +46,13 @@ export interface Suggestion {
   savedSensitive?: boolean;
   /** A saved file's name and type: picked, it is attached as itself. */
   savedFile?: { name: string; type: string };
+  /** A Smarto's parts (saved-smart-objects §12): each to pick directly,
+   * written as the Smarto's name and the part's label. */
+  parts?: Suggestion[];
+  /** What a pick writes after the "@" in place of its name: a part picked
+   * under its Smarto as "adeyemi opay", the Smarto's name with the part's
+   * label said after it, which the server reads as that part. */
+  said?: string;
 }
 
 /** A mention as a message stores it. */
@@ -153,6 +160,20 @@ export function mentionQuery(text: string, caret: number): MentionQuery | null {
   return null;
 }
 
+/** The words after a name picked before ("@ade for groceries" once ade was
+ * picked): the message going on, not a search. The name itself changed
+ * ("@ad") is one again. */
+export function alreadyPicked(q: MentionQuery, names: Iterable<string>): boolean {
+  if (q.mark === "/") return false;
+  const said = q.query.toLowerCase();
+  return [...names].some((n) => said.startsWith(`${n.toLowerCase()} `));
+}
+
+/** Two words or more after "@" that nothing offered has (the Taskiem row,
+ * always offered, aside): the message ran on past a name typed by hand. */
+export const ranPast = (q: MentionQuery, groups: SuggestionGroup[]): boolean =>
+  q.mark === "@" && /\S\s+\S/.test(q.query) && groups.every((g) => g.items.every((s) => s.kind === "taskiem"));
+
 /** Whether a word of the text starts with q. */
 const wordStarts = (text: string, q: string) =>
   text.startsWith(q) || text.split(/\s+/).some((w) => w.startsWith(q));
@@ -160,7 +181,7 @@ const wordStarts = (text: string, q: string) =>
 /** The suggestions a query fits: a word of the name starting with it
  * first, then the name holding it, then those whose category or words
  * hold it ("nike" finds a shoe whose description says Nike); six at most. */
-export function suggest(list: Suggestion[], query: string): Suggestion[] {
+export function suggest(list: Suggestion[], query: string, limit: number | null = 6): Suggestion[] {
   const q = query.trim().toLowerCase();
   const starts: Suggestion[] = [];
   const holds: Suggestion[] = [];
@@ -175,7 +196,8 @@ export function suggest(list: Suggestion[], query: string): Suggestion[] {
     )
       about.push(s);
   }
-  return [...starts, ...holds, ...about].slice(0, 6);
+  const all = [...starts, ...holds, ...about];
+  return limit === null ? all : all.slice(0, limit);
 }
 
 /** The categories of a list with how many items each has, the most used
@@ -223,10 +245,24 @@ export function insertMention(
   q: MentionQuery,
   caret: number,
   name: string,
+  kind?: string,
 ): { text: string; caret: number } {
   // A thing picked with "/" is written as "#" writes an item: "#INV-0104";
-  // a saved thing found with "/mum" as its "@mum".
-  const head = text.slice(0, q.start) + (q.mark === "/" ? (q.kind ? "#" : "@") : q.mark) + name + " ";
+  // a saved thing found with "/mum" as its "@mum". Picked under another
+  // chip of the picker (menus-everywhere.md §7): a business or a saved
+  // thing as "@", an invoice or an order as "#" (a customer as typed: in a
+  // group "@" names a member).
+  const mark =
+    kind === "business" || kind === "saved"
+      ? "@"
+      : kind === "invoice" || kind === "bill" || kind === "order" || kind === "purchase"
+        ? "#"
+        : q.mark === "/"
+          ? q.kind
+            ? "#"
+            : "@"
+          : q.mark;
+  const head = text.slice(0, q.start) + mark + name + " ";
   return { text: head + text.slice(caret), caret: head.length };
 }
 
@@ -243,14 +279,14 @@ export function insertWords(
 }
 
 /** The mentions still named in the text (a name typed over is gone). */
-export function stillNamed<T extends { kind: string; name: string }>(
+export function stillNamed<T extends { kind: string; name: string; said?: string }>(
   text: string,
   picked: T[],
 ): T[] {
   const lower = text.toLowerCase();
   const out: T[] = [];
   for (const p of picked) {
-    const name = p.name.toLowerCase();
+    const name = (p.said ?? p.name).toLowerCase();
     // An item may be written "#Rice" or, from the picker, "@Rice".
     const named =
       lower.includes("@" + name) ||
@@ -368,3 +404,31 @@ export function unlinkedSuggestion(c: ExploreCard): Suggestion | null {
       return null;
   }
 }
+
+/** The picker's chips (menus-everywhere.md §7), in its order. */
+export const CHIPS = {
+  all: "All",
+  product: "Products",
+  service: "Services",
+  invoice: "Invoices",
+  order: "Orders",
+  customer: "Customers",
+  business: "Businesses",
+  saved: "Saved",
+} as const;
+export type Chip = keyof typeof CHIPS;
+
+/** The chip "/invoice" and the like open on. */
+export function chipOf(kind?: RefKind): Chip {
+  if (!kind) return "all";
+  if (kind === "bill") return "invoice";
+  if (kind === "purchase") return "order";
+  return kind;
+}
+
+/** The kinds a chip searches on the server. */
+export const CHIP_KINDS: Partial<Record<Chip, string>> = {
+  invoice: "invoice,bill",
+  order: "order,purchase",
+  customer: "customer",
+};

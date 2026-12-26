@@ -7,12 +7,14 @@
 # /iwallet/docs/doc.json): "Bulk-issue virtual accounts" and "List
 # transactions" (docs/spec/schools-rail-facts.md). Issuing, wallets,
 # providers and the credit webhook's fields follow iswallet's guide of 27
-# October 2026 (docs/spec/iswallet-account-numbers.md).
+# October 2026 (docs/spec/iswallet-account-numbers.md). Bills follow
+# iswallet's answers of 5 December 2026
+# (docs/integrations/iswallet-answers-2026-12-05-bills.md).
 manifest: connector/v1
 id: iswallet
-version: 1.5.0
+version: 1.7.0
 name: iswallet
-description: Wallet-to-wallet transfers, bank payouts, balances, wallets, customers' account numbers and wallet events on iswallet.
+description: Wallet-to-wallet transfers, bank payouts, balances, wallets, customers' account numbers, bills (airtime, data, electricity, TV) and wallet events on iswallet.
 category: payments
 kind: rail
 regions: [NG]
@@ -399,7 +401,171 @@ actions:
         truncated:    { type: boolean }
     pii:
       - { field: output.transactions, category: other }
+  # Bills (docs/spec/bills-airtime.md §4): airtime, data, electricity and
+  # TV paid from a wallet, in iswallet's own names (answers of 5 December
+  # 2026): biller_code, plans and plan_code, customer_ref, amount (kobo,
+  # whole naira), cable_tv, two statuses. Unknown fields are refused, so
+  # meter_type, reference, category and currency_code are never sent.
+  list_billers:
+    title: List billers
+    description: >-
+      The networks, electricity companies and TV providers of a category
+      (GET /v1/bills/billers?category=, tv asked as cable_tv), in Taskiem's
+      words: biller_code as id, customer_field from the category.
+    class: read
+    input:
+      type: object
+      required: [category]
+      properties:
+        category: { type: string, enum: [airtime, data, electricity, tv] }
+    output:
+      type: object
+      properties:
+        billers: { type: array, items: { type: object }, description: "id (iswallet's biller_code), name, short_name, category, customer_field (phone, meter_number, smartcard_number), customer_ref_label, requires_validation, fee_kobo when iswallet says it" }
+  list_bill_plans:
+    title: List a biller's plans
+    description: >-
+      A network's data plans, a TV provider's bouquets, an electricity
+      company's prepaid and postpaid sides (GET /v1/bills/billers/{biller_code}/plans).
+    class: read
+    input:
+      type: object
+      required: [biller_code]
+      properties:
+        biller_code: { type: string }
+    output:
+      type: object
+      properties:
+        plans: { type: array, items: { type: object }, description: "code (iswallet's plan_code), name, amount_kobo (none for a plan bought at any amount), validity_days, fee_kobo when iswallet says them" }
+  validate_bill:
+    title: Check a bill's customer
+    description: >-
+      POST /v1/bills/validate (biller_code, customer_ref, plan_code): the
+      name (and a meter's address) on a phone, meter or smartcard before it
+      is paid. A customer the biller does not know (a 400 with a message)
+      answers valid false; BILLER_INACTIVE and PLAN_REQUIRED fail with
+      their code. A biller that checks no customer (requires_validation
+      false) is not asked.
+    class: read
+    input:
+      type: object
+      required: [biller_code, customer_ref]
+      properties:
+        biller_code:  { type: string }
+        customer_ref: { type: string, description: The phone, meter or smartcard number }
+        plan_code:    { type: string, description: "Needed when the biller has more than one plan (a meter's prepaid or postpaid side)" }
+        requires_validation: { type: boolean, description: "false for a biller that checks no customer: nothing is sent and it answers valid" }
+    output:
+      type: object
+      properties:
+        valid:            { type: boolean }
+        customer_name:    { type: string }
+        address:          { type: string }
+        current_product:  { type: string }
+        min_amount_kobo:  { type: integer }
+        outstanding_kobo: { type: integer }
+    pii:
+      - { field: customer_ref, category: account_number }
+      - { field: output.customer_name, category: name }
+      - { field: output.address, category: other }
+  pay_bill:
+    title: Pay a bill
+    description: >-
+      POST /v1/bills/payments from a wallet (wallet_id, biller_code,
+      customer_ref, amount, plan_code), under the step's Idempotency-Key.
+      iswallet answers two statuses, payment_status and fulfillment_status,
+      read as one: delivered, failed, or pending (HTTP 202) until a
+      wallet.bill event (get_bill_payment reads it). A refusal after which no
+      money left the wallet (an unknown customer, the biller withdrawn, a
+      plan not said, an amount not in whole naira, not enough money, a
+      limit, a wallet not the client's) answers failed with why. A prepaid
+      meter's token is the payment's fulfillment_token.
+    class: idempotent_write
+    idempotency:
+      field: header:Idempotency-Key
+      encoding: base32_lower
+      length: 32
+      prefix: "tsk_"
+      limits: { max_length: 255 }
+    compensate: null
+    input:
+      type: object
+      required: [wallet_id, biller_code, customer_ref, amount]
+      properties:
+        wallet_id:    { type: string }
+        biller_code:  { type: string }
+        customer_ref: { type: string }
+        amount:       { type: integer, minimum: 100, description: "Kobo, in whole naira (divisible by 100)" }
+        plan_code:    { type: string }
+    output:
+      type: object
+      properties:
+        bill_payment_id:    { type: string, description: "iswallet's id for the payment: for get_bill_payment and the wallet.bill events" }
+        wallet_id:          { type: string }
+        status:             { type: string, enum: [pending, delivered, failed], description: "payment_status and fulfillment_status as one" }
+        payment_status:     { type: string }
+        fulfillment_status: { type: string }
+        amount:             { type: integer }
+        fee_kobo:           { type: integer, description: "The provider's fee taken on top, once iswallet says it" }
+        fulfillment_token:  { type: string, description: A prepaid meter's token }
+        failure_type:       { type: string }
+        failure_reason:     { type: string }
+        completed_at:       { type: string }
+        reason:             { type: string, description: Why it failed, in words }
+        request_id:         { type: string }
+    pii:
+      - { field: customer_ref, category: account_number }
+      - { field: output.fulfillment_token, category: other }
+  get_bill_payment:
+    title: Get a bill payment
+    class: read
+    input:
+      type: object
+      required: [bill_payment_id]
+      properties:
+        bill_payment_id: { type: string }
+    output:
+      type: object
+      properties:
+        bill_payment_id:    { type: string }
+        wallet_id:          { type: string }
+        status:             { type: string, enum: [pending, delivered, failed] }
+        payment_status:     { type: string }
+        fulfillment_status: { type: string }
+        amount:             { type: integer }
+        fee_kobo:           { type: integer }
+        fulfillment_token:  { type: string }
+        failure_type:       { type: string }
+        failure_reason:     { type: string }
+        reason:             { type: string }
+        completed_at:       { type: string }
+    pii:
+      - { field: output.fulfillment_token, category: other }
 triggers:
+  bill_payment_event:
+    type: webhook
+    title: Bills
+    where: "Taskiem subscribes this connection itself; a subscription made by hand instead needs its signing secret on this connection"
+    registration: connection
+    verify: { scheme: hmac_sha256_timestamped, header: X-iSpend-Signature, timestamp_header: X-iSpend-Timestamp, tolerance: 5m, secret_field: webhook_secret }
+    # No reversed: iswallet has no such state (5 December 2026).
+    events: [wallet.bill.completed, wallet.bill.failed]
+    # Read for every event the platform's subscription (event_types ["*"])
+    # brings, those of no trigger too (this trigger is the first a platform
+    # delivery is read with): one with no event_type, id, wallet_id or data
+    # must still be read, then acknowledged as ignored, never refused (a
+    # refusal is retried ten times and dead-lettered by iswallet).
+    event_type: "=string(body.?event_type.orValue(''))"
+    dedup: "=string(body.?id.orValue(''))"
+    # The payment's id (data.bill_payment_id; data.id or data.payment's
+    # once iswallet puts the payment on the event); an event of another
+    # kind names its wallet.
+    correlation: >-
+      =!has(body.data) || type(body.data) != map ? string(body.?wallet_id.orValue(''))
+      : has(body.data.bill_payment_id) ? string(body.data.bill_payment_id)
+      : has(body.data.payment) && type(body.data.payment) == map && has(body.data.payment.bill_payment_id) ? string(body.data.payment.bill_payment_id)
+      : has(body.data.id) ? string(body.data.id) : string(body.?wallet_id.orValue(''))
+    route: { key: =body.wallet_id, field: wallet_ids }
   outflow_event:
     type: webhook
     title: Payouts
@@ -438,6 +604,10 @@ triggers:
       : body.event_type == 'wallet.credit.reversed' && !string(body.data.virtual_account.reference).startsWith('tot_') ? (has(body.data.provider_reference) && body.data.provider_reference != '' ? string(body.data.provider_reference) : body.wallet_id)
       : string(body.data.virtual_account.reference)
     route: { key: =body.wallet_id, field: wallet_ids }
+  # Not mapped to the money log (events, below): Taskiem writes the line
+  # of money in for a transfer between its wallets itself, keyed
+  # transfer:<id> (engine/moneylog WalletTransferIn). A mapping added later
+  # must use that key, or the same money is in twice (TestNoTransferEventIsMoney).
   transfer_event:
     type: webhook
     registration: connection
@@ -526,7 +696,7 @@ capabilities:
     action: create_dynamic_account
     input:
       amount: =input.amount_kobo
-      account_name: =input.customer.?name
+      account_name: =input.?account_name
       expires_minutes: =input.?expires_minutes
     output:
       payment_id: =output.reference
@@ -535,7 +705,7 @@ capabilities:
       account_name: =output.?account_name
       amount_kobo: =output.amount
       expires_at: =output.expires_at
-    ignores: [customer.email, customer.phone, customer.bvn, customer.nin, description]
+    ignores: [customer.name, customer.email, customer.phone, customer.bvn, customer.nin, description]
     fixed: { currency: NGN }
     unsafe: true
     transfer: { on_late: credited, on_wrong_amount: unknown, min_minutes: 1, max_minutes: 1440, default_minutes: 60 }
@@ -569,7 +739,94 @@ capabilities:
         ?'event': string(t.virtual_account.reference).startsWith('tot_') ? optional.of('payment.received') : optional.none()})
       truncated: "=output.?truncated"
     requires: [account]
+  # Bills (docs/spec/bills-airtime.md §4, §5). buy_airtime, as the chat
+  # first asked it, is pay_bill for the airtime and data billers. Taskiem's
+  # words map to iswallet's here: biller_id is biller_code, product_code
+  # plan_code, customer customer_ref, amount_kobo amount. A meter's prepaid
+  # or postpaid side is a plan, so meter_type is never sent.
+  list_billers:
+    action: list_billers
+    input: { category: "=input.category" }
+    output: { billers: "=output.billers" }
+  list_bill_products:
+    action: list_bill_plans
+    input: { biller_code: "=input.biller_id" }
+    output: { products: "=output.plans" }
+  validate_bill_customer:
+    action: validate_bill
+    input:
+      biller_code: "=input.biller_id"
+      customer_ref: "=input.customer"
+      plan_code: "=input.?product_code.orValue('') != '' ? input.?product_code : optional.none()"
+      requires_validation: "=input.?requires_validation"
+    output:
+      valid: "=output.valid"
+      customer_name: "=output.?customer_name"
+      address: "=output.?address"
+      current_product: "=output.?current_product"
+      min_amount_kobo: "=output.?min_amount_kobo"
+      outstanding_kobo: "=output.?outstanding_kobo"
+    ignores: [meter_type]
+  pay_bill:
+    # From a named wallet; pending until the wallet.bill event, or the
+    # lookup, says. A refusal before any money moved answers failed.
+    action: pay_bill
+    input:
+      wallet_id: "=input.source"
+      biller_code: "=input.biller_id"
+      customer_ref: "=input.customer"
+      amount: "=input.amount_kobo"
+      plan_code: "=input.?product_code.orValue('') != '' ? input.?product_code : optional.none()"
+    output:
+      payout_id: "=output.?bill_payment_id.orValue(output.?request_id.orValue('refused'))"
+      status: "=output.status == 'delivered' ? 'settled' : output.status == 'failed' ? 'failed' : 'pending'"
+      fee_kobo: "=output.?fee_kobo"
+      token: "=output.?fulfillment_token"
+      reason: "=output.?reason"
+    ignores: [meter_type]
+    requires: [source]
+    fixed: { currency: NGN }
+    settles_by: { trigger: bill_payment_event, lookup: get_bill_payment }
+  get_bill_payment:
+    action: get_bill_payment
+    input: { bill_payment_id: "=input.payout_id" }
+    output:
+      status: "=output.status == 'delivered' ? 'settled' : output.status == 'failed' ? 'failed' : 'pending'"
+      settled_at: "=output.?completed_at"
+      fee_kobo: "=output.?fee_kobo"
+      token: "=output.?fulfillment_token"
+      reason: "=output.?reason"
 events:
+  bill_payment.completed:
+    # A bill delivered. iswallet's event carries four fields
+    # (bill_payment_id, wallet_id, biller_code, amount) and no token: the
+    # wait looks the payment up for it (engine/expansion). Once iswallet
+    # puts the payment on the event (its 5 December proposal), its token
+    # and fee are read from it, as data or data.payment.
+    trigger: bill_payment_event
+    when: "=body.event_type == 'wallet.bill.completed'"
+    fields:
+      payout_id: >-
+        =has(body.data.bill_payment_id) ? string(body.data.bill_payment_id)
+        : has(body.data.payment) && has(body.data.payment.bill_payment_id) ? string(body.data.payment.bill_payment_id) : string(body.data.id)
+      amount_kobo: "=has(body.data.amount) ? optional.of(int(body.data.amount)) : has(body.data.payment) && has(body.data.payment.amount) ? optional.of(int(body.data.payment.amount)) : optional.none()"
+      fee_kobo: "=has(body.data.fee_kobo) ? optional.of(int(body.data.fee_kobo)) : has(body.data.payment) && has(body.data.payment.fee_kobo) ? optional.of(int(body.data.payment.fee_kobo)) : optional.none()"
+      token: >-
+        =has(body.data.fulfillment_token) && body.data.fulfillment_token != '' ? optional.of(string(body.data.fulfillment_token))
+        : has(body.data.payment) && has(body.data.payment.fulfillment_token) && body.data.payment.fulfillment_token != '' ? optional.of(string(body.data.payment.fulfillment_token))
+        : optional.none()
+      settled_at: "=body.data.?completed_at.orValue(body.?occurred_at.orValue(''))"
+  bill_payment.failed:
+    # Not delivered: iswallet refunds the wallet before it says so. data:
+    # bill_payment_id, wallet_id, failure_type, reason.
+    trigger: bill_payment_event
+    when: "=body.event_type == 'wallet.bill.failed'"
+    fields:
+      payout_id: >-
+        =has(body.data.bill_payment_id) ? string(body.data.bill_payment_id)
+        : has(body.data.payment) && has(body.data.payment.bill_payment_id) ? string(body.data.payment.bill_payment_id) : string(body.data.id)
+      amount_kobo: "=has(body.data.amount) ? optional.of(int(body.data.amount)) : optional.none()"
+      reason: "=body.data.?failure_reason.or(body.data.?reason).or(body.data.?failure_type)"
   virtual_account.credited:
     # A transfer into a customer's permanent number (27 October 2026):
     # data.virtual_account.reference is ours, data.amount what the payer

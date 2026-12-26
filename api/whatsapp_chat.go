@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/ai/understand"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
@@ -28,6 +29,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/wdcheck"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -145,6 +147,7 @@ func (s *Server) waReceive(w http.ResponseWriter, r *http.Request) {
 	// for the numbers this app speaks for (customer_chat.go).
 	if sts, err := whatsapp.ParseStatuses(body); err == nil && len(sts) > 0 {
 		s.customerStatuses(ctx, hook, sts)
+		s.followupStatuses(ctx, hook, sts)
 	}
 	for _, m := range msgs {
 		if m.ID == "" {
@@ -215,6 +218,52 @@ type chat struct {
 	// upload is a file sent on the web (a voice note or a photo), held in
 	// memory while the message is read: fetchMedia answers it.
 	upload []byte
+	// heardID is the history's row of what the person sent, once kept
+	// (recordHeard): a voice note's recording is kept on it
+	// (chat_voice_note.go).
+	heardID uuid.UUID
+	// made is told of the record a confirmed action made (a sale), for a
+	// voice command to know its record (voice_commands.go); nil elsewhere.
+	made func(kind string, id uuid.UUID)
+	// holdSend makes a confirmed action that would message someone make
+	// its record only, the message held for a tap (a voice command, D12):
+	// an invoice is made, not sent.
+	holdSend bool
+	// on is the day a sale, money spent or cash confirmed now was of, when
+	// said to be another day's (a voice command's, voice_said.go); zero
+	// for today.
+	on time.Time
+	// askWho is who a sale on credit was said to be to, when that is no
+	// customer's own name: no one's, one only close to it, or more than
+	// one's. A voice command asks who before it records the debt; newWho is
+	// its answer Someone new: no one is looked for. whoLater: of several
+	// the name fits, which is asked by the caller, from askWho, once the
+	// sale is worked out.
+	// creditTo: said to be on credit, with no one named.
+	askWho           string
+	creditTo         bool
+	askNames         []string // the customers it is close to, best first
+	newWho, whoLater bool
+	// said is a voice command's words, not typed ones; tapped, that the
+	// person tapped Yes to them. tapFirst is what to ask of a command that
+	// acts with no question, not done until tapped; actedNow, that one was
+	// done, tapped (chat_said.go).
+	said, tapped, actedNow bool
+	tapFirst               string
+	// saidAt is when a voice command was said: a day or an hour in it is
+	// told from then, however late it is tapped (chatNow). Zero for typed.
+	saidAt time.Time
+	// refused: what was confirmed could not be done, and the chat said why.
+	refused bool
+	// guessed: nothing read what was said, and a topic its words point to
+	// was shown instead (topicByWords).
+	guessed bool
+	// tables: said, and read by nothing (voice_ai.go), so it may be a
+	// question over the business's tables.
+	tables bool
+	// plain is that its words are already the chat's own, made of what was
+	// typed (chat_everyday.go): never read so again.
+	plain bool
 	// letGo is the list of found rows this message let go, so *change 2*
 	// in another language, by its words or the model's routing, still
 	// finds it (R6).
@@ -222,6 +271,50 @@ type chat struct {
 	// tools is the business's chat tools switch (chat_tools.go), and
 	// toTaskiem that this message called Taskiem with "@Taskiem".
 	tools, toTaskiem bool
+	// savedChoice is which of two saved things of one name the person
+	// picked, "mine" or "business", while the command waiting for it is
+	// read again (saved_pick.go).
+	savedChoice string
+	// smartChoice is the part of a Smarto the person picked, while the
+	// command waiting for it is read again; mainOffer the part to offer as
+	// its kind's main one once the command is done (saved_smart_chat.go).
+	smartChoice uuid.UUID
+	mainOffer   *smartMainOffer
+	// smartAll: "all of them" was answered to a share's which part.
+	smartAll bool
+	// riderPhone is which of a Smarto's phones the rider calls ("MTN
+	// ••4567"), said when it has several and the place none of its own.
+	riderPhone string
+	// smartPrefer is the part a request points to among those that fit
+	// (an MTN recharge: the MTN number; airtime_chat.go).
+	smartPrefer func(smartPart) bool
+	// understood is that this message is a command the model gave
+	// (chat_understand.go): read once, never put to the model again.
+	understood bool
+	// modelTried: the model was given this message before the commands
+	// read it (waUnderstandFirst), and is not asked again; modelCannot is
+	// what it said when it could not help, said if nothing else does.
+	modelTried  bool
+	modelCannot string
+	// waitingWas is what was waiting when this message let it go (a long
+	// message under a card's question), for the model to be told.
+	waitingWas string
+	// typedSeen: the message was looked at as a typed command (chat_typed.go),
+	// once, whatever reads it again; unread: nothing read it as a command.
+	typedSeen, unread bool
+	// uses are the person's uses of the menus' actions, read once for a
+	// message (chat_menus.go).
+	uses map[string]int
+	// engine is the understanding engine's reading of a message no command
+	// recognised (chat_engine.go), for the model's answer to stand beside.
+	engine *engineReading
+	// engineText is the words engine was read from (waUnderstandFirst),
+	// so it is read again only for other words.
+	engineText string
+	// ownApp: a voice command said (or sorted) on a business's own
+	// WhatsApp app, read in its own conversation: its rights are capped
+	// as they are on that number (capOwnAppPrincipal).
+	ownApp bool
 }
 
 // t is a message in the conversation's language.
@@ -229,6 +322,7 @@ func (c *chat) t(id string, kv ...string) string { return tr(c.lang.Tag, id, kv.
 
 // chatData is a session's tenant-scoped state.
 type chatData struct {
+	RemindAll   *chatRemindAll `json:"remind_all,omitempty"`
 	Workflow    uuid.UUID      `json:"workflow,omitempty"`
 	Name        string         `json:"name,omitempty"`
 	Version     int            `json:"version,omitempty"`
@@ -236,6 +330,12 @@ type chatData struct {
 	Index       int            `json:"index,omitempty"`
 	Inputs      map[string]any `json:"inputs,omitempty"` // personal fields sealed
 	Nonce       string         `json:"nonce,omitempty"`  // the start's idempotency key
+	// Tool is the command of the tool being called (tools_chat.go): the
+	// run is the tool's, at its care.
+	Tool string `json:"tool,omitempty"`
+	// Button is the button pressed to open the tool (tools_buttons.go): a
+	// once button is spent by the run it starts.
+	Button uuid.UUID `json:"button,omitempty"`
 	// Ask names what is waiting for an answer, new each time the session
 	// is saved: a Yes button carries it (yesButton), so a Yes shown under
 	// an earlier summary confirms nothing.
@@ -259,6 +359,20 @@ type chatData struct {
 	Booking *chatBooking `json:"booking,omitempty"`
 	// Save is a saved thing said in words, waiting for Save (saved_words.go).
 	Save *chatSave `json:"save,omitempty"`
+	// PayWho is a payment to a name no saved account has, waiting for who
+	// they are (payments_who.go).
+	PayWho *chatPayWho `json:"pay_who,omitempty"`
+	// PayAsk is a payment or a purchase waiting for the one thing it
+	// needs (pay_ask.go).
+	PayAsk *payAsk `json:"pay_ask,omitempty"`
+	// Void is an invoice to void, waiting for Yes (invoice_words.go).
+	Void *chatVoid `json:"void,omitempty"`
+	// NameBack is a Smarto left with one part, waiting for whether the
+	// part takes its name (saved_smart_chat.go).
+	NameBack *chatNameBack `json:"name_back,omitempty"`
+	// SmartPick is a command waiting for which part of a Smarto
+	// (saved_smart_chat.go).
+	SmartPick *chatSmartPick `json:"smart_pick,omitempty"`
 	// Share is a saved thing to share, waiting for Share (saved_chat_share.go).
 	Share *chatShare `json:"share,omitempty"`
 	// Shop is the storefront being set up, or a change to it being
@@ -273,6 +387,8 @@ type chatData struct {
 	// Task is a task said in chat, waiting for the giver's yes
 	// (staff_tasks.go).
 	Task *chatTask `json:"task,omitempty"`
+	// Message is words to a customer, waiting for Send (chat_office_do.go).
+	Message *chatMessage `json:"message,omitempty"`
 	// Link is a link to another business being asked for (chat_links.go).
 	Link *chatLink `json:"link,omitempty"`
 	// TableMake is a data table being made, or a column added
@@ -287,14 +403,37 @@ type chatData struct {
 	// Debt is a notebook debt or a customer's payment being recorded
 	// (chat_debtors.go).
 	Debt *chatDebt `json:"debt,omitempty"`
+	// School is a school word waiting: a pick among students, how a fees
+	// payment was made, or a reminder or payment read back
+	// (chat_school_words.go).
+	School *chatSchool `json:"school,omitempty"`
 	// Direct is when a lone "..." was sent: the next message goes to the
 	// linked businesses it mentions (chat_direct.go).
 	Direct *time.Time `json:"direct,omitempty"`
+	// SavedPick is a command waiting for which of two saved things of one
+	// name (saved_pick.go).
+	SavedPick *chatSavedPick `json:"saved_pick,omitempty"`
+	// SupplierPick is things to deliver to a saved place, waiting for which
+	// supplier (deliver_words.go).
+	SupplierPick *chatSupplierPick `json:"supplier_pick,omitempty"`
+	// ToolPick is two of the business's tools that fit a message, waiting
+	// for a number (tools_read.go).
+	ToolPick *chatToolPick `json:"tool_pick,omitempty"`
+	// Understand is the model's help waiting on the person: a command to
+	// confirm, or a question it asked (chat_understand.go).
+	Understand *chatUnderstand `json:"understand,omitempty"`
+	// Menu is a numbered menu waiting for a number, and Steps an action
+	// asking for its values (chat_menus.go).
+	Menu  *chatMenuState `json:"menu,omitempty"`
+	Steps *chatSteps     `json:"steps,omitempty"`
+	// Payroll is a change to the team or this month's payroll said in
+	// words, waiting for yes or its reason (payroll_chat_words.go).
+	Payroll *chatPayroll `json:"payroll,omitempty"`
 }
 
 // WhatsAppPublic, when set, answers a message to the shared number from a
 // number bound to no one. It reports whether it handled the message.
-// Tenants' own numbers have their public menus built in
+// Tenants' own numbers have their customer menus built in
 // (whatsapp_public.go).
 type WhatsAppPublic func(ctx context.Context, number string, in whatsapp.Inbound) (bool, error)
 
@@ -320,6 +459,12 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 	if m := reachCodeRe.FindStringSubmatch(in.Text); m != nil && in.Type == "text" {
 		return s.reachStart(ctx, wa, reach.WhatsApp, number, m[1])
 	}
+	// A follow-up's Stop, on the business's own number (forms that sell
+	// L4, forms_followup_wa.go).
+	if in.Reply == whatsapp.FollowupStopPayload {
+		_, _, err := s.followupStop(ctx, wa, number, in)
+		return err
+	}
 	// An invoice's buttons, which its customer may use (invoice_chat.go).
 	if in.Reply != "" {
 		if done, err := s.invoicePress(ctx, wa, reach.WhatsApp, number, in.Reply); done || err != nil {
@@ -327,6 +472,10 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 		}
 		// A rider's buttons (dispatch.go).
 		if done, err := s.riderPress(ctx, wa, reach.WhatsApp, number, in.Reply); done || err != nil {
+			return err
+		}
+		// A rider's answer to a question asked of a voice note (VF8).
+		if done, err := s.riderWordsPress(ctx, wa, reach.WhatsApp, number, in.Reply); done || err != nil {
 			return err
 		}
 		// A supplier's Confirm and Change (whatsapp_purchases.go).
@@ -403,7 +552,7 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	// chose, so the sender it names is only as sure as that secret (F2):
 	// nothing said there brings anyone in, makes a business, or changes
 	// who holds which rights.
-	ownApp := c.wa != nil && c.wa.OwnApp
+	ownApp := c.wa != nil && c.wa.OwnApp || c.ownApp
 	if !ownApp && (strings.HasPrefix(in.Reply, invPrefix) || normalizeCommand(text) == "join") {
 		if done, err := s.chatInviteMessage(ctx, &inviteChat{ch: ch, addr: number, user: user, lang: c.lang.Tag}, text, in.Reply); done || err != nil {
 			return err
@@ -481,9 +630,21 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	if strings.HasPrefix(in.Reply, "tk1.") {
 		return s.waDecide(ctx, c, in.Reply)
 	}
-	// So does a payment's Yes, match or No (whatsapp_matching.go).
+	// So does a payment's Yes, match or No (whatsapp_matching.go), and
+	// its Not for an invoice and the reasons (chat_money_in.go).
 	if strings.HasPrefix(in.Reply, matchButtonPrefix) {
 		return s.matchPress(ctx, c, in.Reply)
+	}
+	if strings.HasPrefix(in.Reply, explainButtonPrefix) {
+		return s.explainPress(ctx, c, in.Reply)
+	}
+	// Taskiem's voice questions (voice_chat.go): a tapped answer, or a
+	// reply to the question in words or a voice note.
+	if strings.HasPrefix(in.Reply, voiceButtonPrefix) {
+		return s.waVoicePress(ctx, c, in.Reply)
+	}
+	if done, err := s.waVoiceQuoted(ctx, c); done || err != nil {
+		return err
 	}
 	if err := s.loadSession(ctx, c); err != nil {
 		return err
@@ -535,6 +696,22 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 			}
 		}
 	}
+	// A location or a photo for the tool input being asked
+	// (tools_device_chat.go).
+	if done, err := s.toolDeviceAnswer(ctx, c); done || err != nil {
+		return err
+	}
+	// A run's question of one choice answered by its button or its words
+	// (forms_starter.go): before a code asked for, so a choice's word is
+	// never taken as a code.
+	if done, err := s.formChoiceAnswer(ctx, c, in.Text); done || err != nil {
+		return err
+	}
+	// A location or a photo answering a form step, a code asked for, or
+	// "send" for one waiting on its require_source (forms_chat.go).
+	if done, err := s.formChatAnswer(ctx, c); done || err != nil {
+		return err
+	}
 	// A completed WhatsApp form carries its flow token.
 	if in.Flow != "" {
 		return s.waFlowCompleted(ctx, c)
@@ -558,15 +735,19 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	if in.Document != nil {
 		return s.waDocument(ctx, c)
 	}
-	// A voice note is transcribed (a beta) and then read as if typed.
+	// A voice note is a voice command where the business has voice on
+	// (voice_chat.go); else transcribed (a beta) and read as if typed.
 	if in.Media != nil {
+		if done, err := s.waVoiceCommand(ctx, c); done || err != nil {
+			return err
+		}
 		return s.waVoice(ctx, c)
 	}
 	return s.waCommand(ctx, c)
 }
 
 // waUnbound answers a number bound to no one: the code it was sent, if it
-// sends that back; a tenant's public menu on its own number; or how to
+// sends that back; a tenant's customer menu on its own number; or how to
 // link it. guest is a number that is bound, writing to the own number of
 // a business its person is not on the team of: a customer, a rider or a
 // supplier there like any other number, never linked or signed up again.
@@ -592,6 +773,10 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 	if done, err := s.riderMedia(ctx, &chat{ch: wa, wa: wa, addr: number, in: in}, reach.WhatsApp); done || err != nil {
 		return err
 	}
+	// A rider's voice note: their step words (voice_riders.go).
+	if done, err := s.riderVoiceNote(ctx, wa, wa, reach.WhatsApp, number, in); done || err != nil {
+		return err
+	}
 	// "Stop" typed to an invitation declines it, as its button does
 	// (chat_invites.go); the reach book's STOP would otherwise answer
 	// first and leave it waiting. The latest business's updates stop too,
@@ -612,9 +797,24 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 			return s.waSay(ctx, wa, number, "", tr(l, "reach.stopped", "business", name))
 		}
 	}
+	// STOP on the business's own number stops its follow-ups of forms
+	// left half-filled (forms that sell L4), whatever else it stops.
+	_, followed, err := s.followupStop(ctx, wa, number, in)
+	if err != nil {
+		return err
+	}
 	// A customer's STOP or START on the business's own number
 	// (customer_chat.go), before the reach book's.
 	if done, err := s.customerStopStart(ctx, wa, number, text); done || err != nil {
+		return err
+	}
+	if followed {
+		// Followed up, and no thread of theirs: told so, never a thread.
+		return s.followupStopped(ctx, wa, number)
+	}
+	// DELETE: the recording of their latest kept voice note goes
+	// (voice_customers.go).
+	if done, err := s.customerDeleteWord(ctx, wa, number, text); done || err != nil {
 		return err
 	}
 	if done, err := s.reachStopStart(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
@@ -626,6 +826,9 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 		return err
 	}
 	if done, err := s.riderJobsWord(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
+		return err
+	}
+	if done, err := s.riderWrongWord(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
 		return err
 	}
 	if done, err := s.riderDeliveryWord(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
@@ -658,7 +861,7 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 		}
 	}
 	if wa.Own() {
-		// The public menu answers a customer who asks for it (its word,
+		// The customer menu answers a customer who asks for it (its word,
 		// or a choice of it under way); anything else a customer writes
 		// to the business's own number is their conversation with it.
 		if s.waPublicAsked(ctx, wa, number, in) {
@@ -666,11 +869,22 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 				return err
 			}
 		}
+		// "my orders": the customer's own orders link (orders_link.go);
+		// the words stay in their thread.
+		if err := s.ordersLinkOwn(ctx, wa, number, in); err != nil {
+			s.Logger.Warn("customer chat: the orders link", "err", err)
+		}
 		if done, err := s.customerInbound(ctx, wa, number, in); done || err != nil {
 			return err
 		}
 	} else if s.WhatsAppPublic != nil {
 		if done, err := s.WhatsAppPublic(ctx, number, in); done || err != nil {
+			return err
+		}
+	}
+	// "my orders" from someone businesses reach here (orders_link.go).
+	if !wa.Own() {
+		if done, err := s.ordersLinkReach(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
 			return err
 		}
 	}
@@ -785,15 +999,86 @@ func normalizeCommand(s string) string {
 	return strings.Trim(strings.ToLower(strings.Join(strings.Fields(s), " ")), " ?!.")
 }
 
-func (s *Server) waCommand(ctx context.Context, c *chat) error {
+func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
+	// A payment asked about, its question answered (pay_ask.go).
+	if p, ok := payGoOf(ctx); ok {
+		return s.payAskGo(ctx, c, p)
+	}
+	if done, err := s.payAnsStale(ctx, c); done || err != nil {
+		return err
+	}
+	if c.p != nil && c.p.you {
+		// The Taskiem chat on You reads only what You has (you_chat.go).
+		return s.waYouCommand(ctx, c)
+	}
 	text := c.in.Text
 	if c.in.Reply != "" {
 		text = c.in.Reply
 	}
+	// Said in people's own words ("I buy fuel 5k"): read as the command it
+	// is (chat_everyday.go). When no command of theirs is one, the model is
+	// given what they typed, not that.
+	typed := text
+	if n, ok, err := s.namedTyped(ctx, c); err != nil {
+		return err
+	} else if ok && n.Cmd == "" && n.More && n.Values != nil {
+		// Something is missing: the chat's own questions ask for it, what
+		// was given taken, and the answer typed is read as theirs.
+		return s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: n.Action, Values: n.Values})
+	} else if ok && n.Cmd == "" {
+		return s.namedSays(ctx, c, n)
+	} else if ok {
+		// An order, a rider or a booking by name (chat_named.go): its own
+		// command, under which one it is.
+		c.note = n.About
+		if n.Values != nil {
+			// Its command acts there and then: asked first.
+			return s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: n.Action, Values: n.Values})
+		}
+		c.in.Text, text = n.Cmd, n.Cmd
+	} else if say, ok := s.everydayTyped(ctx, c, false); ok {
+		c.in.Text, text = say, say
+	} else if evMakeBill.MatchString(strings.TrimSpace(text)) {
+		// "create an invoice for 60k": who it is for is asked, not taken for
+		// something to build.
+		if say, ok := s.everydayTyped(ctx, c, true); ok && invoiceNoOne.MatchString(say) {
+			c.in.Text, text = say, say
+		}
+	}
 	cmd := normalizeCommand(text)
+	// A part of a Smarto offered as its main one: its buttons.
+	if done, err := s.waSmartMainReply(ctx, c, c.in.Reply); done || err != nil {
+		return err
+	}
+	// An account paid offered to a saved person: its buttons.
+	if done, err := s.waAddToReply(ctx, c, c.in.Reply); done || err != nil {
+		return err
+	}
+	// A part chosen twice that is not the main one: offered as it, once
+	// the command is done.
+	defer func() {
+		if err == nil && c.mainOffer != nil {
+			m := c.mainOffer
+			c.mainOffer = nil
+			err = s.sayMainOffer(ctx, c, m)
+		}
+	}()
+	// Said, not typed, and it would act there and then: a tap first.
+	if s.saidWaits(ctx, c, strings.TrimSpace(text), cmd) {
+		return nil
+	}
 	// Commands in the person's language and in English (engine/lang);
 	// yes, no and cancel are only ever matched from the word lists.
 	m, matched := lang.MatchIntent(text, c.lang.Match())
+	// A catalogue's command typed in full is a use of its action (most
+	// used first, chat-menus.md §6.1), once it was read as that command.
+	if id, ok := s.typedUse(ctx, c, text, m, matched); ok {
+		defer func() {
+			if err == nil && !c.unread {
+				s.actionUsed(ctx, c, id)
+			}
+		}()
+	}
 	if matched {
 		switch m.Intent {
 		case lang.IntentCancel:
@@ -804,7 +1089,24 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 			cmd = "no"
 		}
 	}
+	// This month's payroll: its words, its card's buttons, and a code
+	// typed while one waits (payroll_runs_chat.go), before anything else
+	// reads the message.
+	if done, err := s.waPayroll(ctx, c, text, cmd); done || err != nil {
+		return err
+	}
+	// Its settings and schedules (payroll_reports_chat.go; P4b-5).
+	if done, err := s.waPayrollReports(ctx, c, text); done || err != nil {
+		return err
+	}
+	// Something waiting for Yes or No, answered: the subject is closed, and
+	// what was said before is not given to the model again (chat_window.go).
+	if c.state == stateConfirming && answersConfirm[cmd] {
+		defer s.clearWindow(ctx, c)
+	}
 	if cmd == "cancel" || cmd == "stop" {
+		// Cancelled: the conversation starts afresh for the model too.
+		s.clearWindow(ctx, c)
 		if c.state == stateIdle {
 			return c.say(ctx, s, c.t("wa.nothing_to_cancel"))
 		}
@@ -813,11 +1115,35 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 		}
 		return c.say(ctx, s, c.t("wa.cancelled"))
 	}
+	// A reply quoting a money-in message: what the money was
+	// (chat_money_in.go), whatever else the conversation is in the middle
+	// of.
+	if done, err := s.waMoneyInReply(ctx, c); done || err != nil {
+		return err
+	}
+	// The school's words: who owes, a student's balance, today's
+	// collections, reminders, cash for school fees and the head's results
+	// words, and what one of them waits for (chat_school_words.go).
+	if done, err := s.waSchoolWords(ctx, c, text, cmd); done || err != nil {
+		return err
+	}
 	// An offer's Link button (chat_links.go), whatever else the
 	// conversation is in the middle of. Accept, Decline and Block on a
 	// link request are signed tokens, taken by waDecide before this.
 	if code, ok := strings.CutPrefix(text, linkOfferPrefix); ok {
 		return s.waLinkOffer(ctx, c, code)
+	}
+	// A button on a tool's answer or a Tell me message (tools_buttons.go).
+	if id, ok := strings.CutPrefix(text, buttonReplyPrefix); ok {
+		return s.waToolButton(ctx, c, id)
+	}
+	// A Tell me message's button that opens a page (pages_notice.go).
+	if id, ok := strings.CutPrefix(text, pageButtonPrefix); ok {
+		return s.waPageButton(ctx, c, id)
+	}
+	// A row chosen from a tool's list answer (tools_rows.go).
+	if ref, ok := strings.CutPrefix(text, rowReplyPrefix); ok {
+		return s.waToolRow(ctx, c, ref)
 	}
 	// Pay on a bill's reminder (link_credit.go).
 	if ref, ok := strings.CutPrefix(text, billPayPrefix); ok {
@@ -827,12 +1153,47 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 	if strings.HasPrefix(text, billPairPrefix) {
 		return s.waBillPairPress(ctx, c, text)
 	}
+	// An order card's answers, from the order desk (desk_work.go).
+	if strings.HasPrefix(text, deskBtn) {
+		return s.waDeskPress(ctx, c, text)
+	}
 	// A task's Done, Can't, I'll do it and Remind (staff_tasks.go).
 	if strings.HasPrefix(text, taskPrefix) {
 		return s.waTaskPress(ctx, c, text)
 	}
 	if c.data.Task != nil && c.state != stateIdle {
 		return s.waTaskReply(ctx, c, cmd)
+	}
+	// A save offered after an action: words that answer none of it let it
+	// go (saved_offer.go).
+	if c.data.Save != nil && c.data.Save.Offer && c.state != stateIdle {
+		switch {
+		case c.in.Reply == offerSave:
+			cmd = "yes"
+		case c.in.Reply == offerMine:
+			cmd = "mine"
+		case c.in.Reply != "" && cmd != "cancel":
+			// Another card's button (an earlier invoice's Send): not this.
+			cmd = ""
+		}
+		if !saveOfferWord(cmd) {
+			if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+				return err
+			}
+			c.state, c.data = stateIdle, chatData{}
+		}
+	}
+	// A menu's row pressed, a number for a numbered menu, an answer to a
+	// question, and help (chat_menus.go).
+	// A forwarded message with account details, or a reply of "pay"
+	// quoting one: the name checked and "how much, and for what?"
+	// (payments_forward.go), whatever the conversation was in the middle
+	// of.
+	if done, err := s.waPayForward(ctx, c); done || err != nil {
+		return err
+	}
+	if done, err := s.waMenuWords(ctx, c, text, cmd); done || err != nil {
+		return err
 	}
 	// DONE, CAN'T, "my tasks", and "@Tunde count the float by 7am" from
 	// those who give tasks, before "@" is read as a business; not in the
@@ -852,25 +1213,64 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 	// A reply quoting a linked business's message, into its conversation
 	// (link_chat.go), whatever else the conversation is in the middle of.
 	if done, err := s.waQuotedReply(ctx, c); done || err != nil {
+		c.unread = true // not a command of Taskiem's (chat_typed.go)
 		return err
 	}
 	// "..." first: a message straight to the linked businesses it
 	// mentions (chat_direct.go), read by no command and no model.
 	if done, err := s.waDirect(ctx, c); done || err != nil {
+		c.unread = true // not a command of Taskiem's (chat_typed.go)
 		return err
+	}
+	// A question about a saved thing ("what's @generator's last service
+	// date?"): read before the words to linked businesses, since it starts
+	// with its question word, not a business (saved_question.go).
+	if c.state == stateIdle && c.in.Reply == "" {
+		if done, err := s.waSavedQuestion(ctx, c, c.in.Text); done || err != nil {
+			return err
+		}
 	}
 	// With chat tools, a message naming linked businesses is for them,
 	// unless it calls Taskiem (chat_tools.go).
 	if done, err := s.toolsDirect(ctx, c); done || err != nil {
+		c.unread = true // not a command of Taskiem's (chat_typed.go)
 		return err
 	}
+	// A business's own tool by "/command" (tools_chat.go), before the
+	// built-in tools' "/" links.
+	if strings.HasPrefix(strings.TrimSpace(text), "/") {
+		if done, err := s.waMadeTool(ctx, c, text); done || err != nil {
+			c.unread = true // not a command of Taskiem's (chat_typed.go)
+			return err
+		}
+		// A business's page by "/name": its short form (pages_chat.go).
+		if done, err := s.waPage(ctx, c, text); done || err != nil {
+			c.unread = true // not a command of Taskiem's (chat_typed.go)
+			return err
+		}
+	}
 	// "tools", "/products": links to the tools on the web (chat_tool_requests.go).
+	// "/invoices", "my invoices": the invoices not paid, in the chat
+	// (chat_invoices_list.go), before the tools' links.
+	if c.state == stateIdle && c.p != nil && s.Invoices != nil && invoicesWords[cmd] && c.p.Can(PermInvoiceRead) && s.chatAreas(ctx, c).On(areas.Money) {
+		return s.waInvoicesShow(ctx, c)
+	}
 	if done, err := s.waToolsCommand(ctx, c, cmd); done || err != nil {
 		return err
 	}
 	// "how did we do this week?": the numbers, and a chart card in the
 	// Taskiem conversation (chat_briefing.go).
 	if done, err := s.waHowDidWeDo(ctx, c, cmd); done || err != nil {
+		return err
+	}
+	// What sold, what came in, who paid; everyone who owes reminded; a
+	// meter or an amount not said (chat_everyday_answers.go).
+	if done, err := s.waEverydayAnswers(ctx, c, text, cmd); done || err != nil {
+		return err
+	}
+	// "what did I spend this month?": the spending, and a spending card
+	// in the Taskiem conversation (chat_spending.go).
+	if done, err := s.waSpending(ctx, c, cmd); done || err != nil {
 		return err
 	}
 	// "counter 750k": a price on the order waiting on them (trade_deals.go).
@@ -881,6 +1281,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 	// delivery (link_orders.go).
 	if strings.HasPrefix(text, orderPrefix) {
 		return s.waOrderPress(ctx, c, text)
+	}
+	if c.data.Understand != nil && c.state != stateIdle {
+		return s.waUnderstandReply(ctx, c, text, cmd)
 	}
 	if c.data.Build != nil && c.state != stateIdle {
 		return s.waBuildReply(ctx, c, text, cmd)
@@ -899,7 +1302,7 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 		return s.waInvoiceReply(ctx, c, text, cmd)
 	}
 	if c.data.Money != nil && c.state != stateIdle {
-		return s.waMoneyReply(ctx, c, cmd)
+		return s.waMoneyReply(ctx, c, text, cmd)
 	}
 	if c.data.Invite != nil && c.state != stateIdle {
 		return s.waInviteReply(ctx, c, cmd)
@@ -913,8 +1316,36 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 	if c.data.Debt != nil && c.state != stateIdle {
 		return s.waDebtReply(ctx, c, text, cmd)
 	}
+	if c.data.PayAsk != nil && c.state != stateIdle {
+		return s.waPayAskReply(ctx, c, text, cmd)
+	}
+	if c.data.PayWho != nil && c.state != stateIdle {
+		return s.waPayWhoReply(ctx, c, text, cmd)
+	}
 	if c.data.File != nil && c.state != stateIdle {
 		return s.waFileReply(ctx, c, text, cmd)
+	}
+	if c.data.SmartPick != nil && c.state != stateIdle {
+		if done, err := s.waSmartPickReply(ctx, c, cmd); done || err != nil {
+			return err
+		}
+	}
+	if c.data.SavedPick != nil && c.state != stateIdle {
+		if done, err := s.waSavedPickReply(ctx, c, cmd); done || err != nil {
+			return err
+		}
+	}
+	if c.data.SupplierPick != nil && c.state != stateIdle {
+		if done, err := s.waSupplierPickReply(ctx, c, cmd); done || err != nil {
+			return err
+		}
+	}
+	if c.data.ToolPick != nil && c.state != stateIdle {
+		// A number picks a tool; anything else lets the pick go
+		// (tools_read.go).
+		if done, err := s.waToolPickReply(ctx, c, cmd); done || err != nil {
+			return err
+		}
 	}
 	if c.data.Found != nil && c.state != stateIdle {
 		// A message that is not about the rows found lets them go and is
@@ -931,11 +1362,23 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 		}
 		return s.waCollect(ctx, c, text)
 	case stateConfirming:
+		if c.data.Void != nil {
+			return s.waVoidReply(ctx, c, cmd)
+		}
+		if c.data.RemindAll != nil {
+			return s.waRemindAllReply(ctx, c, cmd)
+		}
 		if c.data.Save != nil {
 			return s.waSaveReply(ctx, c, cmd)
 		}
+		if c.data.NameBack != nil {
+			return s.waNameBackReply(ctx, c, cmd)
+		}
 		if c.data.Share != nil {
 			return s.waShareReply(ctx, c, cmd)
+		}
+		if c.data.Message != nil {
+			return s.waMessageReply(ctx, c, cmd)
 		}
 		if c.data.Booking != nil {
 			switch cmd {
@@ -970,11 +1413,24 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 		return c.say(ctx, s, c.t("wa.confirm_reminder", "workflow", c.data.Name), confirmButtons(c)...)
 	}
 	if c.state == stateIdle {
+		// The person's own words go to the model first; a command in its
+		// own form is read by the commands below (chat_understand.go).
+		// Said, the model comes last, and shows what it read (voice_ai.go);
+		// but what it read of a number to pay or buy for is done here.
+		if v, _ := c.ch.(*voiceChannel); !c.said || v != nil && v.meant {
+			if done, err := s.waUnderstandFirst(ctx, c, typed); done || err != nil {
+				return err
+			}
+		}
 		// What the business turned off is not a command here: its words pass
 		// on as ordinary chat (docs/spec/business-areas.md).
 		on := s.chatAreas(ctx, c)
 		// A saved thing by its name alone (saved_chat.go): "@mum"; one
 		// saved in words (saved_words.go): "save mum: GTBank 0123456789".
+		// "group @a and @b as @name", "ungroup @name" (saved_smart_chat.go).
+		if done, err := s.waSmartWords(ctx, c, text); done || err != nil {
+			return err
+		}
 		if done, err := s.waSavedName(ctx, c, text); done || err != nil {
 			return err
 		}
@@ -985,13 +1441,64 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 		if done, err := s.waShareSaved(ctx, c, text); done || err != nil {
 			return err
 		}
+		// "remind me when @car insurance is due", "my reminders": before a
+		// workflow is built from "remind me" (saved_reminders.go).
+		if done, err := s.waSavedReminders(ctx, c, text); done || err != nil {
+			return err
+		}
+		// "pay my list", and a list pasted under "pay these": a batch
+		// prepared, to check and pay with a passkey (payments_chat_list.go).
+		if done, err := s.waPayList(ctx, c, text); done || err != nil {
+			return err
+		}
+		// "send 45k to @bayo for a delivery": a payment prepared, to
+		// confirm with a passkey (payments_chat.go).
+		if done, err := s.waPayCommand(ctx, c, text); done || err != nil {
+			return err
+		}
+		// Account details sent with nothing else ("9128940507 / Monie point
+		// / Folami Aliat"): the name checked, and how much asked, or kept
+		// in Saved (payments_pasted.go).
+		if done, err := s.waPayPastedAccount(ctx, c, text); done || err != nil {
+			return err
+		}
+		// "recharge N500 MTN airtime to @adeyemi" (airtime_chat.go).
+		if done, err := s.waAirtimeCommand(ctx, c, text); done || err != nil {
+			return err
+		}
+		// "pay light bill for @shop 10k", "renew DStv compact for @home"
+		// (bills_chat.go).
+		if done, err := s.waBuyBillCommand(ctx, c, text); done || err != nil {
+			return err
+		}
 		// "save this as @name" with no message replied to: said how.
 		if done, err := s.waSaveQuoted(ctx, c, text); done || err != nil {
 			return err
 		}
+		// "deliver order P-7QX4KD to @warehouse": a saved place, whichever
+		// areas the business uses, since a purchase from a linked supplier
+		// is made from the links too (saved_deliver.go).
+		if s.Purchases.Ready() && s.Stock.Ready() {
+			if done, err := s.waDeliverToSaved(ctx, c, text); done || err != nil {
+				return err
+			}
+			// "deliver 2 bags of rice to @ade" (deliver_words.go).
+			if done, err := s.waDeliverItems(ctx, c, text); done || err != nil {
+				return err
+			}
+		}
 		if !on.On(areas.Storefront) {
 			// no booking words
 		} else if done, err := s.waBookingCommand(ctx, c, cmd); done || err != nil {
+			return err
+		}
+		// "my prices", "what do i owe Dangote" (chat_shop_find.go).
+		if done, err := s.waShopSaidCommand(ctx, c, text, cmd); done || err != nil {
+			return err
+		}
+		// "payroll team", "voice minutes", "stop automation …"
+		// (chat_office_do.go).
+		if done, err := s.waOfficeSaidCommand(ctx, c, text, cmd); done || err != nil {
 			return err
 		}
 		// A message to a linked business (link_chat.go): "ask Dangote …",
@@ -1008,6 +1515,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 			return err
 		}
 		if on.On(areas.Storefront) || on.On(areas.Stock) {
+			// How a thing comes: "1 carton of Indomie is 40 pieces" (item_units.go).
+			if done, err := s.waUnitCommand(ctx, c, text); done || err != nil {
+				return err
+			}
 			if done, err := s.waShopCommand(ctx, c, text, cmd); done || err != nil {
 				return err
 			}
@@ -1017,10 +1528,19 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 				return err
 			}
 		}
+		// What automations ran (VC5, automation_words.go).
+		if done, err := s.waAutomationWords(ctx, c, text); done || err != nil {
+			return err
+		}
 		if on.On(areas.Money) {
 			// A linked supplier's bills (bills.go): "bill INV-0042" before the
 			// invoice words, which need a name and an amount.
 			if done, err := s.waBillCommand(ctx, c, text, cmd); done || err != nil {
+				return err
+			}
+			// Sending, paying, voiding and asking about invoices in words
+			// (VC3, invoice_words.go), before a new invoice is read.
+			if done, err := s.waInvoiceWordsCommand(ctx, c, text); done || err != nil {
 				return err
 			}
 			if done, err := s.waInvoiceCommand(ctx, c, text, cmd); done || err != nil {
@@ -1161,36 +1681,138 @@ func (s *Server) waCommand(ctx context.Context, c *chat) error {
 			return err
 		}
 	}
+	if u, ok := readVoiceUndo(text); ok && !matched && !c.said && c.state == stateIdle && u.of == "" && u.kind != "invoice" {
+		// Undone by a tap where it is kept, or said by voice (VT4).
+		return c.say(ctx, s, c.t("wa.undo.how"))
+	}
 	if goal, ok := waBuildGoal(text, cmd); ok && c.state == stateIdle {
 		return s.waStartBuild(ctx, c, goal)
 	}
+	// A business's own tool by its plain command or a phrase it says,
+	// after Taskiem's own words, building included, which always win
+	// (tools_chat.go).
+	if !matched {
+		if done, err := s.waMadeTool(ctx, c, text); done || err != nil {
+			c.unread = true // not a command of Taskiem's (chat_typed.go)
+			return err
+		}
+		// A business's page by its name ("tickets"): its short form, after
+		// Taskiem's own words and the business's tools (pages_chat.go).
+		if done, err := s.waPage(ctx, c, text); done || err != nil {
+			c.unread = true // not a command of Taskiem's (chat_typed.go)
+			return err
+		}
+	}
 	if c.state == stateStepUp {
+		c.unread = true
 		return c.say(ctx, s, c.t("wa.stepup_waiting", "step", c.data.Step))
 	}
+	// Nothing below reads it as a command typed (chat_typed.go).
+	c.unread = true
 	// Not recognised: a typed request for a tool, read by the model, is
 	// answered with its form, filled in (chat_tool_requests.go).
-	if c.state == stateIdle && !matched {
+	if c.state == stateIdle && !matched && !c.understood && !c.said {
 		if done, err := s.waToolRequest(ctx, c, text); done || err != nil {
 			return err
 		}
 	}
 	// Not recognised: in English, a question naming a table goes to the
-	// model as one (chat_tables_ask.go).
-	if c.state == stateIdle && !matched {
+	// model as one (chat_tables_ask.go). Said, everything voice's rules read
+	// comes first: they answer what a table of the business's cannot.
+	if c.state == stateIdle && !matched && !c.said {
 		if done, err := s.waAskFallback(ctx, c, text, cmd); done || err != nil {
 			return err
 		}
 	}
 	// In a language other than English, the model may route it
-	// (engine/ai/intent); it never confirms anything.
-	if c.state == stateIdle && !matched {
-		if m := s.waModelIntent(ctx, c, text); m.Intent != lang.IntentNone {
+	// (engine/ai/intent); it never confirms anything. With tools of the
+	// business's own, the model below, which is told them beside every
+	// command, reads it instead (tools_read.go).
+	if c.state == stateIdle && !matched && !c.understood && !c.said && !s.hasModelTools(ctx, c) {
+		if m := s.waModelIntent(ctx, c, typed); m.Intent != lang.IntentNone {
 			if done, err := s.waIntent(ctx, c, m); done || err != nil {
 				return err
 			}
 		}
 	}
-	return c.say(ctx, s, c.t("wa.not_understood")+" "+s.waHelp(c))
+	// Still not recognised: the model reads the commands this person may
+	// send and helps with the message (chat_understand.go). The whole list
+	// comes only when they ask for help.
+	// A topic's word alone, which nothing above read: its menu.
+	if !c.understood {
+		if done, err := s.menuTopicWord(ctx, c, cmd); done || err != nil {
+			return err
+		}
+	}
+	// The understanding engine first: an action the words say, every
+	// value read, with no model (chat_engine.go).
+	if c.state == stateIdle && !c.understood {
+		if done, err := s.waEngine(ctx, c, text); done || err != nil {
+			return err
+		}
+	}
+	if c.state == stateIdle && !c.understood && !c.modelTried && !c.said {
+		if done, err := s.waUnderstand(ctx, c, typed); done || err != nil {
+			return err
+		}
+	}
+	// Said in no command's shape, but with the parts of one: a thing
+	// stocked, how many, the money (chat_everyday_loose.go). Shown for Yes,
+	// as every record typed is. It guesses, so all that reads for sure, and
+	// the model, come first.
+	if c.state == stateIdle && !matched && !c.understood && c.modelCannot == "" {
+		if say, ok := s.everydayTyped(ctx, c, true); ok {
+			c.in.Text, c.plain = say, true
+			return s.waCommand(ctx, c)
+		}
+	}
+	// No model: the engine's action, asking for what the words left out.
+	// Not when the model read the message and could not help: its words
+	// are said, never the engine's unsure guess ("How much does Show
+	// owe?").
+	if c.state == stateIdle && !c.understood && c.modelCannot == "" {
+		if done, err := s.waEngineRest(ctx, c); done || err != nil {
+			return err
+		}
+	}
+	// Asked for, and not something Taskiem can tell yet (chat_said.go).
+	if c.state == stateIdle && !c.understood && c.modelCannot == "" {
+		if done, err := s.waCannotYet(ctx, c, text); done || err != nil {
+			return err
+		}
+	}
+	// Said, and nothing else read it: a question over the tables.
+	if c.tables && c.state == stateIdle && !matched && !c.understood {
+		if done, err := s.waAskFallback(ctx, c, text, cmd); done || err != nil {
+			return err
+		}
+	}
+	// No model could read it: a topic its words point to, as its menu
+	// (chat-menus.md §8.3).
+	if c.state == stateIdle && !c.understood && c.modelCannot == "" {
+		if t, ok := s.topicByWords(ctx, c, text); ok {
+			c.guessed = true
+			return s.sayMenu(ctx, c, chatMenuMsg{Topic: t.ID, Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(t), t.Name))})
+		}
+	}
+	// In the Taskiem chat, the topics to choose from with the short answer.
+	if c.modelCannot != "" && c.state == stateIdle {
+		// The model's own words for what it could not help with.
+		if c.cards() {
+			if err := c.say(ctx, s, whatsapp.SafeText(c.modelCannot)); err != nil {
+				return err
+			}
+			return s.sayMenu(ctx, c, chatMenuMsg{Line: c.t("menu.here_help")})
+		}
+		return c.say(ctx, s, whatsapp.SafeText(c.modelCannot)+"\n\n"+c.t("wa.not_understood_help"))
+	}
+	if c.cards() && c.state == stateIdle {
+		if err := c.say(ctx, s, c.t("wa.not_understood")); err != nil {
+			return err
+		}
+		return s.sayMenu(ctx, c, chatMenuMsg{Line: c.t("menu.say_another")})
+	}
+	return c.say(ctx, s, notUnderstood(c))
 }
 
 // waIntent does what a recognised command asks; false when it is not one
@@ -1204,6 +1826,9 @@ func (s *Server) waIntent(ctx context.Context, c *chat, m lang.Match) (bool, err
 	arg := strings.TrimSpace(m.Arg)
 	switch m.Intent {
 	case lang.IntentHelp:
+		if arg == "" {
+			return true, s.sayMenu(ctx, c, chatMenuMsg{Line: c.t("menu.pick_topic")})
+		}
 		return true, c.say(ctx, s, s.waHelp(c))
 	case lang.IntentStatus:
 		return true, s.waStatus(ctx, c)
@@ -1239,7 +1864,7 @@ func (s *Server) waIntent(ctx context.Context, c *chat, m lang.Match) (bool, err
 		}
 		return true, s.waStartBuild(ctx, c, arg)
 	case lang.IntentMakePage, lang.IntentMyPage, lang.IntentOrders, lang.IntentOpenShop, lang.IntentCloseShop, lang.IntentQR, lang.IntentReady, lang.IntentDelivered,
-		lang.IntentFronts, lang.IntentAddFront, lang.IntentFrontOn, lang.IntentFrontOff:
+		lang.IntentFronts, lang.IntentAddFront, lang.IntentFrontOn, lang.IntentFrontOff, lang.IntentSellOnPage:
 		// The storefront commands in any language: answered as their
 		// English command (N6).
 		if c.state != stateIdle {
@@ -1354,6 +1979,14 @@ func (s *Server) waHelp(c *chat) string {
 	if c.p.Can(PermChatTrade) {
 		lines = append(lines, c.t("wa.help.direct"))
 	}
+	// Airtime, data and bills in words (airtime_chat.go, bills_chat.go):
+	// the model's list too, so a recharge is read as one, never as Pay
+	// someone (the founder, 22 December 2026).
+	if c.p.Can(PermMoneyPay) {
+		lines = append(lines, c.t("wa.help.buy"))
+	}
+	// Saved things by @name, for everyone (saved objects S1, S2).
+	lines = append(lines, c.t("wa.help.saved"))
 	if c.p.Can(PermInvoiceManage) {
 		lines = append(lines, c.t("wa.help.money"))
 	}
@@ -1488,7 +2121,7 @@ func (s *Server) waStatus(ctx context.Context, c *chat) error {
 			if f.status == "needs_reconciliation" {
 				what = c.t("run.status.needs_reconciliation")
 			}
-			b.WriteString("\n" + c.t("wa.status.failed_line", "workflow", whatsapp.SafeText(f.wf), "env", f.env, "what", what, "time", f.at.UTC().Format("15:04")))
+			b.WriteString("\n" + c.t("wa.status.failed_line", "workflow", whatsapp.SafeText(f.wf), "env", f.env, "what", what, "time", f.at.In(lagos()).Format("15:04")))
 		}
 	} else if total > 0 {
 		b.WriteString("\n" + c.t("wa.status.nothing_failed"))
@@ -1573,10 +2206,33 @@ func (s *Server) waTrigger(ctx context.Context, c *chat, name string) error {
 			partial = append(partial, x)
 		}
 	}
+	// Only workflows the person may start (decision 0073); one they may
+	// not, when nothing else matches, is said with who may.
+	var refused *runnable
+	mine := func(list []runnable) []runnable {
+		var out []runnable
+		for _, x := range list {
+			if roles, _ := startRolesOf(x.def); mayStart(c.p, roles) {
+				out = append(out, x)
+			} else if refused == nil {
+				refused = &x
+			}
+		}
+		return out
+	}
+	exact, partial = mine(exact), mine(partial)
 	if len(exact) == 0 {
 		exact = partial
 	}
 	switch {
+	case len(exact) == 0 && refused != nil:
+		roles, _ := startRolesOf(refused.def)
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+			return auditStartRefused(ctx, tx, c.ch.Name(), c.p, refused.id.String(), roles)
+		}); err != nil {
+			return err
+		}
+		return c.say(ctx, s, c.t("wa.run.not_yours", "workflow", refused.name, "roles", startRolesWords(roles)))
 	case len(exact) == 0:
 		return c.say(ctx, s, c.t("wa.run.no_match", "env", env, "name", fmt.Sprintf("%q", name)))
 	case len(exact) > 1:
@@ -1624,6 +2280,17 @@ func (s *Server) waFields(ctx context.Context, c *chat) ([]whatsapp.Field, error
 
 // waFieldsOf are the required inputs of a workflow version.
 func (s *Server) waFieldsOf(ctx context.Context, tenant, wf uuid.UUID, version int) ([]whatsapp.Field, error) {
+	return s.fieldsOf(ctx, tenant, wf, version, whatsapp.InputFields)
+}
+
+// toolFieldsOf are a version's inputs the reader may fill from words: its
+// required fields, then its optional ones a chat can carry
+// (whatsapp.ToolFields).
+func (s *Server) toolFieldsOf(ctx context.Context, tenant, wf uuid.UUID, version int) ([]whatsapp.Field, error) {
+	return s.fieldsOf(ctx, tenant, wf, version, whatsapp.ToolFields)
+}
+
+func (s *Server) fieldsOf(ctx context.Context, tenant, wf uuid.UUID, version int, read func(json.RawMessage, map[string]json.RawMessage) ([]whatsapp.Field, error)) ([]whatsapp.Field, error) {
 	var def []byte
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT definition FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, wf, version).Scan(&def)
@@ -1638,7 +2305,7 @@ func (s *Server) waFieldsOf(ctx context.Context, tenant, wf uuid.UUID, version i
 	if d.RawInputs != nil {
 		raw = d.RawInputs.Schema
 	}
-	return whatsapp.InputFields(raw, d.RawTypes)
+	return read(raw, d.RawTypes)
 }
 
 // waCollect takes the answer for the next input field.
@@ -1662,13 +2329,25 @@ func (s *Server) waCollect(ctx context.Context, c *chat, text string) error {
 		return s.waAskConfirm(ctx, c, c.data)
 	}
 	f := fields[c.data.Index]
-	v, perr := f.ParseIn(text, c.lang.Tag)
-	if perr != nil {
-		return c.say(ctx, s, c.t("wa.run.does_not_fit", "reason", perr.Error(), "prompt", f.PromptIn(c.lang.Tag)))
-	}
 	data := c.data
 	if data.Inputs == nil {
 		data.Inputs = map[string]any{}
+	}
+	if data.Tool != "" && savedRef(text) != "" {
+		// A tool's input answered with a saved thing's @name: its own
+		// words for it, looked up here (tools_read.go).
+		v, note, err := s.toolValueOf(ctx, c.tenant.ID, c.p, c.lang.Tag, f, text)
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			return c.say(ctx, s, note+"\n\n"+f.PromptIn(c.lang.Tag))
+		}
+		return s.waCollected(ctx, c, data, fields, v)
+	}
+	v, perr := f.ParseIn(text, c.lang.Tag)
+	if perr != nil {
+		return c.say(ctx, s, c.t("wa.run.does_not_fit", "reason", perr.Error(), "prompt", f.PromptIn(c.lang.Tag)))
 	}
 	// Personal data waits sealed, like run history.
 	if f.PII != "" {
@@ -1681,8 +2360,22 @@ func (s *Server) waCollect(ctx context.Context, c *chat, text string) error {
 			return err
 		}
 	}
-	data.Inputs[f.Name] = v
+	return s.waCollected(ctx, c, data, fields, v)
+}
+
+// waCollected keeps the answer for the field being asked and asks the next
+// one not yet given (a tool's reader may have filled some), or shows what
+// will run.
+func (s *Server) waCollected(ctx context.Context, c *chat, data chatData, fields []whatsapp.Field, v any) error {
+	data.Inputs[fields[data.Index].Name] = v
 	data.Index++
+	// Fields a button filled in are not asked again.
+	for data.Index < len(fields) {
+		if _, filled := data.Inputs[fields[data.Index].Name]; !filled {
+			break
+		}
+		data.Index++
+	}
 	if data.Index < len(fields) {
 		if err := s.saveSession(ctx, c, stateCollecting, data, waPendingTTL); err != nil {
 			return err
@@ -1701,11 +2394,17 @@ func confirmButtonsIn(l lang.Tag) []whatsapp.Button {
 // waAskConfirm summarises exactly what will run (spec 11.5) and waits for
 // an explicit yes.
 func (s *Server) waAskConfirm(ctx context.Context, c *chat, data chatData) error {
+	if data.Tool != "" {
+		// A tool that only reads starts at once, with the echo.
+		if done, err := s.waToolReady(ctx, c, data); done || err != nil {
+			return err
+		}
+	}
 	data.Nonce = uuid.NewString()
 	if err := s.saveSession(ctx, c, stateConfirming, data, waPendingTTL); err != nil {
 		return err
 	}
-	lines, err := s.maskedLines(ctx, c.tenant.ID, data.Inputs, 12)
+	lines, err := s.maskedLines(ctx, c.tenant.ID, chatInputWords(data.Inputs), 12)
 	if err != nil {
 		return err
 	}
@@ -1738,6 +2437,18 @@ func (s *Server) waConfirm(ctx context.Context, c *chat) error {
 	if !c.p.Can(PermRunStart) {
 		return c.say(ctx, s, c.t("wa.run.denied_now", "org", c.tenant.Name))
 	}
+	if data.Tool != "" {
+		// A tool's run, held to its care and the workflow's roles as it is
+		// deployed now (tools_chat.go).
+		t, err := s.chatToolNow(ctx, c, data)
+		if err != nil || t == nil {
+			return err
+		}
+		if t.Asks() == wdcheck.CareStepUp {
+			return c.say(ctx, s, c.t("wa.tool.step_up", "tool", t.Name))
+		}
+		return s.waToolRun(ctx, c, *t, data)
+	}
 	if !s.limiter("wa-run:"+c.addr, 20*time.Second, 3).Allow() {
 		return c.say(ctx, s, c.t("wa.run.too_many"))
 	}
@@ -1764,6 +2475,15 @@ func (s *Server) waConfirm(ctx context.Context, c *chat) error {
 	}
 	if input == nil {
 		input = map[string]any{}
+	}
+	if roles, _ := startRolesOf(def); !mayStart(c.p, roles) {
+		// The person's roles changed while they were asked.
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+			return auditStartRefused(ctx, tx, c.ch.Name(), c.p, data.Workflow.String(), roles)
+		}); err != nil {
+			return err
+		}
+		return c.say(ctx, s, c.t("wa.run.not_yours", "workflow", data.Name, "roles", startRolesWords(roles)))
 	}
 	raw, _ := json.Marshal(input)
 	if probs := s.inputProblems(data.Workflow, data.Version, def, raw); len(probs) > 0 {
@@ -1816,6 +2536,11 @@ func shopCommandOf(i lang.Intent, arg string) string {
 			return ""
 		}
 		return "add front " + strings.TrimSpace(arg)
+	case lang.IntentSellOnPage:
+		if strings.TrimSpace(arg) == "" {
+			return ""
+		}
+		return "add a page for " + strings.TrimSpace(arg)
 	case lang.IntentFrontOn, lang.IntentFrontOff:
 		if strings.TrimSpace(arg) == "" {
 			return ""

@@ -30,6 +30,15 @@ const (
 	// ChatPayLater: staff arrange it; money that comes in is matched to
 	// the order as to any order waiting for its payment.
 	ChatPayLater = "later"
+	// ChatPayCash: paid in cash, in front of staff, as the order is
+	// confirmed (the app's "They've already agreed"): placed as one paid
+	// later, and the caller counts the cash towards it at once.
+	ChatPayCash = "cash"
+	// ChatPayBankTransfer: the customer pays into the business's own
+	// account by transfer, as agreed: placed as one paid later, so the
+	// money that comes in is matched to it (To match) by its amount and
+	// the customer.
+	ChatPayBankTransfer = "bank_transfer"
 )
 
 // ChatHold is how long a chat order waits for its payment by transfer
@@ -49,6 +58,54 @@ type ChatOrder struct {
 	// PersonID: confirmed in a person's app conversation, whose order it
 	// is (told there, and listed on their side).
 	PersonID *uuid.UUID
+	// PickupPlace is the business's place a pickup order is collected
+	// from (busy day phase 7): one of its live pickup places. Left nil, a
+	// pickup goes to the business's one pickup place when it has exactly
+	// one, else to the main place; a delivery goes to the place serving
+	// its area (taskiem_route_place), whatever is set here.
+	PickupPlace *uuid.UUID
+}
+
+// ErrPickupPlace is a pickup place that is not one of the business's live
+// pickup places.
+var ErrPickupPlace = fmt.Errorf("%w: that shop does not take pickups now; choose another", ErrInvalid)
+
+// LivePickupPlace reports whether place is one of the business's places
+// customers may collect from now (pickup, not taken off).
+func LivePickupPlace(ctx context.Context, tx pgx.Tx, tenant, place uuid.UUID) (bool, error) {
+	var ok bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM business_places WHERE tenant_id = $1 AND id = $2 AND pickup AND retired_at IS NULL)`,
+		tenant, place).Scan(&ok)
+	return ok, err
+}
+
+// chatPlace is where a chat order goes: its pickup place, checked, or the
+// business's only pickup place; nil (the new-order trigger routes it: a
+// delivery by its area, else the main place) otherwise.
+func chatPlace(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in ChatOrder) (*uuid.UUID, error) {
+	if in.Fulfilment != "pickup" {
+		return nil, nil
+	}
+	if in.PickupPlace != nil {
+		ok, err := LivePickupPlace(ctx, tx, tenant, *in.PickupPlace)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrPickupPlace
+		}
+		p := *in.PickupPlace
+		return &p, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT id FROM business_places WHERE tenant_id = $1 AND pickup AND retired_at IS NULL LIMIT 2`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil || len(ids) != 1 {
+		return nil, err
+	}
+	return &ids[0], nil
 }
 
 // ErrNoPage is a chat order to be paid on a page the business does not
@@ -68,8 +125,11 @@ func (o *Orders) PlaceChatTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, i
 	}
 	var total int64
 	for i, l := range in.Lines {
-		if l.ID == "" || l.Quantity < 1 || l.PriceKobo < 1 {
-			return Order{}, fmt.Errorf("%w: every line is an item, with a quantity and a price", ErrInvalid)
+		// A line with no item is a one-off staff put on this order only
+		// (as a linked business's order holds lines not ours): named, never
+		// counted in stock.
+		if (l.ID == "" && strings.TrimSpace(l.Name) == "") || l.Quantity < 1 || l.PriceKobo < 1 {
+			return Order{}, fmt.Errorf("%w: every line is an item or named, with a quantity and a price", ErrInvalid)
 		}
 		in.Lines[i].LineKobo = int64(l.Quantity) * l.PriceKobo
 		total += in.Lines[i].LineKobo
@@ -84,6 +144,10 @@ func (o *Orders) PlaceChatTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, i
 		return Order{}, fmt.Errorf("%w: a delivery fee up to %s", ErrInvalid, FormatNaira(MaxZoneFeeKobo))
 	}
 	total += in.DeliveryKobo
+	place, err := chatPlace(ctx, tx, tenant, in)
+	if err != nil {
+		return Order{}, err
+	}
 	var sf *uuid.UUID
 	var slug string
 	if err := tx.QueryRow(ctx, `SELECT id, COALESCE(published_slug, slug) FROM storefronts WHERE tenant_id = $1`, tenant).Scan(&sf, &slug); err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -104,9 +168,9 @@ func (o *Orders) PlaceChatTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, i
 			return Order{}, fmt.Errorf("%w: paying when it arrives is for a delivery", ErrInvalid)
 		}
 		payment = "on_delivery"
-	case ChatPayLater:
+	case ChatPayLater, ChatPayCash, ChatPayBankTransfer:
 	default:
-		return Order{}, fmt.Errorf("%w: paid by transfer, when it arrives, or later", ErrInvalid)
+		return Order{}, fmt.Errorf("%w: paid by transfer, when it arrives, in cash, by bank transfer, or later", ErrInvalid)
 	}
 	envPhone, err := o.Vault.SealTx(ctx, tx, tenant, "phone", in.Customer.Phone)
 	if err != nil {
@@ -148,10 +212,10 @@ func (o *Orders) PlaceChatTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, i
 	for try := 0; ; try++ {
 		ref = NewReference(slug)
 		tag, err := tx.Exec(ctx, `INSERT INTO storefront_orders (id, tenant_id, storefront_id, kind, reference, status_hash, status, customer, subject_id, basket,
-			total_kobo, fulfilment, payment, expires_at, status_key, note, zone, delivery_kobo, decided_by, decided_at, person_id)
-			VALUES ($1, $2, $3, 'chat', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, now(), $19)
+			total_kobo, fulfilment, payment, expires_at, status_key, note, zone, delivery_kobo, decided_by, decided_at, person_id, place_id)
+			VALUES ($1, $2, $3, 'chat', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, now(), $19, $20)
 			ON CONFLICT (reference) DO NOTHING`,
-			id, tenant, sf, ref, hash, status, customer, subject, basket, total, in.Fulfilment, payment, expires, sealedKey, note, zone, delivery, in.By, in.PersonID)
+			id, tenant, sf, ref, hash, status, customer, subject, basket, total, in.Fulfilment, payment, expires, sealedKey, note, zone, delivery, in.By, in.PersonID, place)
 		if err != nil {
 			return Order{}, err
 		}

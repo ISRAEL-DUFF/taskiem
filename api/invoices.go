@@ -16,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/leaks"
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/sender"
 )
 
@@ -37,6 +38,7 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(read).Get("/invoices", s.listInvoices)
 	r.With(manage, s.tenantWide).Post("/invoices", s.createInvoice)
 	r.With(read).Get("/invoices/{id}", s.getCustomerInvoice)
+	r.With(read).Get("/invoices/{id}/pdf", s.getInvoicePDF)
 	r.With(manage, s.tenantWide).Put("/invoices/{id}", s.updateInvoice)
 	r.With(manage, s.tenantWide).Post("/invoices/{id}/send", s.sendInvoice)
 	r.With(manage, s.tenantWide).Post("/invoices/{id}/void", s.voidInvoice)
@@ -44,10 +46,20 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Post("/invoices/{id}/payments/{payment}/undo", s.undoInvoicePayment)
 	r.With(read).Get("/invoice-settings", s.getInvoiceSettings)
 	r.With(manage, s.tenantWide).Put("/invoice-settings", s.putInvoiceSettings)
+	r.With(read).Get("/invoice-settings/bank-account", s.getBankAccount)                 // invoice_bank.go
+	r.With(manage, s.tenantWide).Put("/invoice-settings/bank-account", s.putBankAccount) // owners, with a passkey
+	r.With(manage, s.tenantWide).Delete("/invoice-settings/bank-account", s.deleteBankAccount)
 	r.With(manage, s.tenantWide).Put("/invoice-settings/credit-terms", s.putCreditTerms)
+	s.debtorRoutes(r) // who owes you (debtors.go)
 	s.matchingRoutes(r)
+	s.paymentClaimRoutes(r) // payments made outside Taskiem, confirmed (payment_claims.go)
+	s.receiptRoutes(r)      // receipts and credit notes (receipts.go)
+	s.salesRoutes(r)        // sales between two parties (sales.go)
+	s.ordersLinkRoutes(r)   // a customer's "Your orders" link, on or off (orders_link.go)
+	s.moneyExplainRoutes(r)
 	s.moneyRoutes(r)
 	s.moneyReportRoutes(r)
+	s.moneyLabelRoutes(r)
 }
 
 func invoiceErr(err error) error {
@@ -125,8 +137,14 @@ func (s *Server) getCustomerInvoice(w http.ResponseWriter, r *http.Request) {
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		x, err = s.Invoices.Get(r.Context(), tx, principalFrom(r.Context()).TenantID, chi.URLParam(r, "id"))
-		if err != nil || !reveal {
+		if err != nil {
 			return invoiceErr(err)
+		}
+		if err := s.namePaymentsTx(r.Context(), tx, principalFrom(r.Context()).TenantID, &x, reveal); err != nil {
+			return err
+		}
+		if !reveal {
+			return nil
 		}
 		return auditTx(r, tx, "pii.reveal", "customer_invoice:"+x.Number, nil)
 	}); err != nil {
@@ -137,6 +155,93 @@ func (s *Server) getCustomerInvoice(w http.ResponseWriter, r *http.Request) {
 		maskInvoice(&x)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"invoice": x, "revealed": reveal})
+}
+
+// namePaymentsTx fills in an invoice's payments as a person reads them:
+// who counted each by name (never their id), and the payer's name on the
+// money, masked as the customer's is unless revealed.
+func (s *Server) namePaymentsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x *invoicing.Invoice, reveal bool) error {
+	m := s.matcher()
+	names := map[string]string{}
+	for i := range x.Payments {
+		p := &x.Payments[i]
+		if p.By != "" {
+			if _, ok := names[p.By]; !ok {
+				names[p.By] = matching.ActorName(ctx, tx, tenant, p.By)
+			}
+			p.ByName = names[p.By]
+		}
+		if p.EntryID == nil || m.PII == nil {
+			continue
+		}
+		name, err := m.PayerName(ctx, tx, tenant, *p.EntryID)
+		if err != nil {
+			return err
+		}
+		if p.Payer = strings.TrimSpace(name); !reveal {
+			p.Payer = maskName(p.Payer)
+		}
+	}
+	return nil
+}
+
+// getInvoicePDF is an invoice as a PDF (build plan H6): its business, who
+// it is to with their address, its lines and what is due, and the
+// business's own bank account while nothing else takes its invoices. The customer's
+// details are masked unless the caller holds pii.reveal and asks with
+// ?reveal=true, which is audited, as the invoice itself is.
+func (s *Server) getInvoicePDF(w http.ResponseWriter, r *http.Request) {
+	if !s.invoicesOn(w, r) {
+		return
+	}
+	p := principalFrom(r.Context())
+	reveal := r.URL.Query().Get("reveal") == "true"
+	if reveal && !p.Can(PermPIIReveal) {
+		writeErr(w, http.StatusForbidden, "requires "+PermPIIReveal)
+		return
+	}
+	var x invoicing.Invoice
+	var business string
+	var bank *invoicing.BankAccount
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if x, err = s.Invoices.Get(r.Context(), tx, p.TenantID, chi.URLParam(r, "id")); err != nil {
+			return invoiceErr(err)
+		}
+		if err := tx.QueryRow(r.Context(), `SELECT name FROM tenants WHERE id = $1`, p.TenantID).Scan(&business); err != nil {
+			return err
+		}
+		// The business's own bank account, printed to pay into while no
+		// payments connection takes its invoices (invoice_bank.go).
+		b, err := s.cardBankAccountTx(r.Context(), tx, p.TenantID)
+		if err != nil {
+			return err
+		}
+		if b != nil {
+			bank = &invoicing.BankAccount{BankName: b.BankName, AccountNumber: b.AccountNumber, AccountName: b.AccountName}
+		}
+		if !reveal {
+			return nil
+		}
+		return auditTx(r, tx, "pii.reveal", "customer_invoice:"+x.Number, map[string]any{"as": "pdf"})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !reveal {
+		maskInvoice(&x)
+	}
+	out, err := invoicing.PDF(business, x, time.Now(), bank)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", `inline; filename="`+x.Number+`.pdf"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Length", strconv.Itoa(len(out)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(out) //nolint:gosec // a PDF made here from the business's own record, sent as application/pdf with nosniff
 }
 
 // maskInvoice leaves enough to recognise the customer, as for orders.
@@ -150,6 +255,20 @@ func maskInvoice(x *invoicing.Invoice) {
 	if at := strings.IndexByte(x.Customer.Email, '@'); at > 0 {
 		x.Customer.Email = x.Customer.Email[:1] + "•••" + x.Customer.Email[at:]
 	}
+	x.Customer.Address = maskPlace(x.Customer.Address)
+}
+
+// maskPlace leaves an address's last part (the area, the town) to
+// recognise it by: "4 Creek Road, Apapa" is "••• Apapa".
+func maskPlace(a string) string {
+	a = strings.TrimSpace(a)
+	if a == "" {
+		return ""
+	}
+	if i := strings.LastIndexAny(a, ",\n"); i >= 0 && strings.TrimSpace(a[i+1:]) != "" {
+		return "••• " + strings.TrimSpace(a[i+1:])
+	}
+	return "•••"
 }
 
 func (s *Server) createInvoice(w http.ResponseWriter, r *http.Request) {
@@ -199,15 +318,32 @@ func (s *Server) updateInvoice(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, x)
 }
 
-// sendInvoice sends (or sends again) an invoice by SMS and email. An
-// Idempotency-Key makes a repeated request send nothing more.
+// sendInvoice sends (or sends again: Remind on a sale, Send on an order's
+// invoice not sent yet) an invoice by SMS and email. An Idempotency-Key
+// makes a repeated request send nothing more: the key is held while the
+// first is answered (a double tap's second waits for it), the messages
+// are keyed by it, and a repeat that queued nothing is not written to
+// the diary again.
 func (s *Server) sendInvoice(w http.ResponseWriter, r *http.Request) {
 	if !s.invoicesOn(w, r) {
 		return
 	}
 	p := principalFrom(r.Context())
-	key := r.Header.Get("Idempotency-Key")
-	if key == "" {
+	// Any key the clients send (theirs carry a colon), within reason.
+	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if len(key) > 255 {
+		s.fail(w, r, fmt.Errorf("%w: Idempotency-Key is at most 255 characters", errBadRequest))
+		return
+	}
+	given := key != ""
+	if given {
+		release, err := s.holdKey(r.Context(), "invoice-send:"+p.TenantID.String()+":"+chi.URLParam(r, "id")+":"+key)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		defer release()
+	} else {
 		key = "api:" + uuid.NewString()
 	}
 	// Sent before: this send is a reminder (the diary says which).
@@ -222,9 +358,12 @@ func (s *Server) sendInvoice(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, invoiceErr(err))
 		return
 	}
-	if again {
+	switch {
+	case again && given && len(out.Queued) == 0:
+		// The same key again: nothing more went.
+	case again:
 		s.diaryChange(r.Context(), p, "Sent a reminder for invoice "+out.Invoice.Number)
-	} else {
+	default:
 		s.diaryChange(r.Context(), p, "Sent invoice "+out.Invoice.Number)
 	}
 	maskInvoice(&out.Invoice)
@@ -324,8 +463,9 @@ func (s *Server) putInvoiceSettings(w http.ResponseWriter, r *http.Request) {
 // recorded (decision 0060, R5).
 func (s *Server) putCreditTerms(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		CreditDays *int `json:"credit_days"`
-		ApplyOpen  bool `json:"apply_open"`
+		CreditDays *int   `json:"credit_days"`
+		CreditTime string `json:"credit_time"`
+		ApplyOpen  bool   `json:"apply_open"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -335,7 +475,7 @@ func (s *Server) putCreditTerms(w http.ResponseWriter, r *http.Request) {
 	var st invoicing.Settings
 	applied := 0
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		if err := invoicing.SetCreditTerms(r.Context(), tx, p.TenantID, req.CreditDays, p.Actor()); err != nil {
+		if err := invoicing.SetCreditTerms(r.Context(), tx, p.TenantID, req.CreditDays, req.CreditTime, p.Actor()); err != nil {
 			return invoiceErr(err)
 		}
 		if req.ApplyOpen {
@@ -354,16 +494,44 @@ func (s *Server) putCreditTerms(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"settings": st, "applied": applied})
 }
 
-// RunInvoices moves invoices past their due date to overdue, hourly (the
-// check is cheap and the date turns at midnight in Lagos).
+// runOverdue moves invoices and debts past their due date, or its time of
+// day, to overdue, every minute: some are due at 5:00 pm, and the check
+// reads only the open ones due by today (customer_invoices_due).
+func (s *Server) runOverdue(ctx context.Context) {
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	for {
+		if _, err := s.Invoices.Overdue(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: overdue", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// RunInvoices runs what invoices need in the background: the overdue check
+// (runOverdue), payments, the schools' hourly checks.
 func (s *Server) RunInvoices(ctx context.Context) error {
 	s.chatHooks()
 	// Explore's scores (explore.go), whatever else runs here.
 	go s.runExploreScores(ctx)
 	// The queued pushes (push.go), to browsers and the app.
 	go s.RunPush(ctx)
+	// Money in on You, told on the person's devices (you_money_push.go).
+	go s.runMoneyInPushes(ctx)
+	// Orders at places that accept by themselves, accepted (order_auto_accept.go).
+	go s.runAutoAccept(ctx)
 	// Approvals waiting, in the bell (whatsapp_approvals.go).
 	go s.RunApprovalBell(ctx)
+	// Payroll's morning check of Payrolla's wallet (payroll_payment_chat.go).
+	go s.runPayrollFunds(ctx)
+	// Monday's weekly money card in the Taskiem chat (chat_money_week.go).
+	go s.runMoneyWeek(ctx)
+	// The day's order card, its record at day end and the busy summaries (order_days.go).
+	go s.runOrderDays(ctx)
 	if s.Invoices == nil {
 		<-ctx.Done()
 		return nil
@@ -371,13 +539,12 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.runInvoicePayments(ctx)
 	go s.runLinkMirrors(ctx) // linked invoices into their buyers' bills (bills.go)
 	go s.runSchoolAccounts(ctx)
+	go s.runSettlements(ctx) // money_payouts.go
 	go s.runSchoolFamilyInbox(ctx)
+	go s.runOverdue(ctx)
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
 	for {
-		if _, err := s.Invoices.Overdue(ctx); err != nil && ctx.Err() == nil {
-			s.Logger.Error("invoices: overdue", "err", err)
-		}
 		// Schools' promises past their date and plans' instalments missed
 		// (docs/schools.md#promises), each decided once.
 		if _, err := s.schoolsSvc().CheckAllChasing(ctx); err != nil && ctx.Err() == nil {
@@ -402,7 +569,7 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 // a while, and must not hold back a customer waiting for an account
 // number or a paid invoice's run.
 func (s *Server) runInvoicePayments(ctx context.Context) {
-	detector := &leaks.Detector{Pool: s.Invoices.Pool, Logger: s.Logger}
+	detector := &leaks.Detector{Pool: s.Invoices.Pool, Logger: s.Logger, Opened: s.LeakOpened, Calendar: s.Payouts}
 	if s.Invoices.LinkReceived == nil {
 		// A payment through a customer's link is the customer's money.
 		s.Invoices.LinkReceived = func(ctx context.Context, tenant, link uuid.UUID, r invoicing.Received) error {
@@ -419,6 +586,14 @@ func (s *Server) runInvoicePayments(ctx context.Context) {
 			s.Logger.Error("invoices: matching", "err", err)
 		}
 	})
+	go every(ctx, 3*time.Second, func() {
+		// Receipts and credit notes into the chats (receipts.go).
+		if _, err := s.TellReceipts(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: receipts", "err", err)
+		}
+	})
+	// Receipts for payments counted before receipts were issued (sales_backfill.go).
+	go s.runReceiptBackfill(ctx)
 	go every(ctx, 15*time.Minute, func() {
 		if err := detector.Tick(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("invoices: leaks", "err", err)

@@ -220,16 +220,17 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 	}
 	in := whatsapp.Inbound{ID: strconv.FormatInt(u.ID, 10), Type: "text", Text: strings.TrimSpace(u.Text)}
 	if u.ReplyTo != 0 {
-		in.Quoted = strconv.FormatInt(u.ReplyTo, 10)
+		in.Quoted, in.QuotedText = strconv.FormatInt(u.ReplyTo, 10), u.ReplyText
 	}
+	in.Forwarded = u.Forwarded
 	user, err := tg.UserOf(ctx, u.FromID)
 	if err != nil {
 		return err
 	}
 	// Updates from a business for someone outside it (reach.go): its
 	// link's code, then the phone the bot asked for.
-	if code, ok := strings.CutPrefix(in.Text, "/start u_"); ok && u.Kind == "message" {
-		return s.reachStart(ctx, tg, reach.Telegram, addr, strings.TrimSpace(code))
+	if code, ok := reachStartCode(in.Text); ok && u.Kind == "message" {
+		return s.reachStart(ctx, tg, reach.Telegram, addr, code)
 	}
 	if u.Kind == "message" && u.Contact != nil {
 		if done, err := s.reachContact(ctx, u); done || err != nil {
@@ -301,6 +302,13 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 				return err
 			}
 		}
+		// A rider's voice note: their step words (voice_riders.go).
+		if u.Voice != nil {
+			vin := whatsapp.Inbound{Type: "audio", Media: &whatsapp.Media{ID: u.Voice.FileID, MimeType: u.Voice.MimeType, Voice: u.Voice.Voice}}
+			if done, err := s.riderVoiceNote(ctx, tg, nil, reach.Telegram, addr, vin); done || err != nil {
+				return err
+			}
+		}
 		if done, err := s.reachStopStart(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
 			return err
 		}
@@ -308,6 +316,9 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 			return err
 		}
 		if done, err := s.riderJobsWord(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
+			return err
+		}
+		if done, err := s.riderWrongWord(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
 			return err
 		}
 		if done, err := s.riderDeliveryWord(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
@@ -323,6 +334,9 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 			return err
 		}
 		if done, err := s.chatSignupMessage(ctx, sc, in.Text, payload); done || err != nil {
+			return err
+		}
+		if done, err := s.ordersLinkReach(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
 			return err
 		}
 		if done, err := s.reachAbout(ctx, tg, reach.Telegram, addr); done || err != nil {
@@ -513,13 +527,13 @@ func (s *Server) tgSendAlertItem(ctx context.Context, it whatsapp.OutboxItem) er
 		return fmt.Errorf("%w: no alert", whatsapp.ErrNothingToSend)
 	}
 	var name, kind, title, body string
-	var link *string
+	var link, dedup *string
 	var detail map[string]any
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, it.Tenant).Scan(&name); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT kind, title, body, link, detail FROM alerts WHERE id = $1`, *it.Alert).Scan(&kind, &title, &body, &link, &detail)
+		return tx.QueryRow(ctx, `SELECT kind, title, body, link, detail, dedup_key FROM alerts WHERE id = $1`, *it.Alert).Scan(&kind, &title, &body, &link, &detail, &dedup)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("%w: the alert is gone", whatsapp.ErrNothingToSend)
@@ -536,6 +550,31 @@ func (s *Server) tgSendAlertItem(ctx context.Context, it whatsapp.OutboxItem) er
 		l = *link
 	}
 	m := whatsapp.AlertMessage(name, kind, title, body, l, detail)
-	_, err = s.Telegram.Send(ctx, addr, whatsapp.Message{Text: m.Text})
+	// An account change waiting (payroll_team_heard.go): Approve, for an
+	// approver, and the message kept to be changed in place once it is
+	// decided (payroll_bank_cards_live.go).
+	d := ""
+	if dedup != nil {
+		d = *dedup
+	}
+	change, buttons := s.bankAlertButtons(ctx, it.Tenant, it.User, addr, kind, d, detail)
+	id, err := s.Telegram.Send(ctx, addr, whatsapp.Message{Text: m.Text, Buttons: buttons})
+	if err == nil && change.Change != "" {
+		s.keepBankCards(ctx, it.Tenant, it.User, "telegram", addr, id, []bankShown{change})
+	}
 	return err
+}
+
+// reachStartCode is the code of a business's updates link opened in
+// Telegram: "/start u_" and then the code, nothing else. A link code of
+// one's own account (IssueLinkCode) is 32 random base64url characters and
+// may itself begin "u_" (one in 4,096), so the prefix alone is not enough:
+// only "u_" and a whole updates code is one.
+func reachStartCode(text string) (string, bool) {
+	code, ok := strings.CutPrefix(text, "/start u_")
+	code = strings.TrimSpace(code)
+	if !ok || !reach.CodeRe.MatchString(code) {
+		return "", false
+	}
+	return code, true
 }

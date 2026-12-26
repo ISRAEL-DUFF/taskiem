@@ -1,0 +1,19 @@
+{{template "fhead" .}}{{template "fbody" .}}
+<h1>{{if .Found}}{{.Heading}}{{else}}Check a report card{{end}}</h1>
+{{template "fmain" .}}
+{{if .Found}}<p class="facts"><span class="badge">{{if eq .Found "genuine"}}✓ Genuine{{else if eq .Found "erased"}}Published{{else}}Replaced{{end}}</span></p>
+<p class="notice" role="status">{{.Message}}</p>
+<div class="panel"><dl class="inv-sums">
+{{range .Facts}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>
+{{end}}</dl></div>
+{{with .Note}}<p class="hint">{{.}}</p>{{end}}
+<p class="hint center"><a href="/rc">Check another card</a></p>
+{{else}}<p class="hint">Type the code at the foot of the card.</p>
+{{with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+<form method="get" action="/rc" class="fields">
+<div class="field"><label for="rc-code">Code</label>
+<input id="rc-code" type="text" name="code" value="{{.Code}}" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="7KQ4 29XM" required></div>
+<button class="btn btn-primary btn-block" type="submit">Check</button>
+</form>
+<p class="hint center">Too many tries from one place are slowed down.</p>
+{{end}}{{template "ffoot" .}}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   classLabel,
+  endsSessionWords,
   classProblem,
   classRequest,
   currentTerm,
@@ -148,5 +149,15 @@ describe("promotion", () => {
     const sessions = [{ id: "s", label: "2026/2027", promoted_at: null, created_at: "", terms: [{ id: "t", state: "current", name: "First term" }] }] as unknown as SchoolSession[];
     expect(currentTerm(sessions)?.id).toBe("t");
     expect(currentTerm([])).toBeUndefined();
+  });
+});
+
+describe("endsSessionWords", () => {
+  it("says a term ends its session, and offers to undo it", () => {
+    expect(endsSessionWords({ name: "Third term", last_of_session: true, ends_session: null })).toEqual({
+      line: "ends the session",
+      button: "Third term doesn't end the session",
+    });
+    expect(endsSessionWords({ name: "Second term", last_of_session: false, ends_session: null })).toEqual({ line: "", button: "Second term ends the session" });
   });
 });

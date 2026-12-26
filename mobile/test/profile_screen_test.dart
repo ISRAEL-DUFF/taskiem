@@ -17,6 +17,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'support.dart';
+import 'looks.dart';
 
 class _Picks extends Pickers {
   const _Picks();
@@ -89,10 +90,11 @@ void main() {
     await settle(t);
 
     expect(find.text('Your business in Explore'), findsOneWidget);
-    expect(find.text('HOW OTHER BUSINESSES SEE YOU'), findsOneWidget);
+    expect(find.text('How other businesses see you'), findsOneWidget);
     expect(find.text('Soups and swallows · Yaba'), findsOneWidget);
     expect(find.text('2 of 12'), findsOneWidget);
     expect(find.text('First'), findsOneWidget);
+    await looks(t, 'business-profile');
 
     // Typed: the card says it at once; Save sends it.
     // The fields in order: Name, One line about you, ...
@@ -123,10 +125,10 @@ void main() {
 
     // Being found.
     sent.clear();
-    await t.tap(find.byType(TkSwitch));
+    await t.tap(find.byType(TkSwitch).first);
     await settle(t);
     expect(sent.single, 'PUT /v1/link-settings {"findable":true}');
-    expect(find.text('Businesses near you can find you and connect.'), findsOneWidget);
+    expect(find.text('Found nearby and in Discover'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
     await t.pumpAndSettle();
 

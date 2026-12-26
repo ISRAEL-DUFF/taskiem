@@ -3,16 +3,37 @@ package main
 import (
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 )
 
+// TestPhoneCodesToChatConfig: staging's test mode for phone codes is off
+// unless set to exactly "staging"; any other value refuses to start.
+func TestPhoneCodesToChatConfig(t *testing.T) {
+	t.Setenv("TASKIEM_PHONE_CODES_TO_CHAT", "")
+	if c, err := messagesConfigFromEnv(); err != nil || c.PhoneCodesToChat {
+		t.Fatalf("unset: %v %v", c.PhoneCodesToChat, err)
+	}
+	t.Setenv("TASKIEM_PHONE_CODES_TO_CHAT", "staging")
+	if c, err := messagesConfigFromEnv(); err != nil || !c.PhoneCodesToChat {
+		t.Fatalf("staging: %v %v", c.PhoneCodesToChat, err)
+	}
+	for _, v := range []string{"true", "1", "on", "Staging", "production", "yes"} {
+		t.Setenv("TASKIEM_PHONE_CODES_TO_CHAT", v)
+		c, err := messagesConfigFromEnv()
+		if err == nil || c.PhoneCodesToChat || !strings.Contains(err.Error(), "TASKIEM_PHONE_CODES_TO_CHAT") {
+			t.Errorf("%q: on=%v err=%v", v, c.PhoneCodesToChat, err)
+		}
+	}
+}
+
 func TestMessagesConfig(t *testing.T) {
 	for _, k := range []string{"TASKIEM_SMS_TERMII_API_KEY", "TASKIEM_SMS_TERMII_SENDER_ID", "TASKIEM_SMS_AT_USERNAME", "TASKIEM_SMS_AT_API_KEY",
-		"TASKIEM_SMS_TERMII_CHANNEL", "TASKIEM_SMS_RATE", "TASKIEM_SMS_COUNTRIES", "TASKIEM_MESSAGE_HASH_KEY", "TASKIEM_MESSAGE_FROM", "TASKIEM_ALERT_FROM"} {
+		"TASKIEM_SMS_TERMII_CHANNEL", "TASKIEM_SMS_RATE", "TASKIEM_SMS_COUNTRIES", "TASKIEM_MESSAGE_HASH_KEY", "TASKIEM_MESSAGE_FROM", "TASKIEM_ALERT_FROM", "TASKIEM_PHONE_CODES_TO_CHAT"} {
 		t.Setenv(k, "")
 	}
 	c, err := messagesConfigFromEnv()
-	if err != nil || len(c.Countries) != 1 || c.Countries[0] != "234" || c.Rate != 10 || len(c.smsProviders(slog.New(slog.NewTextHandler(io.Discard, nil)))) != 0 {
+	if err != nil || len(c.Countries) != 1 || c.Countries[0] != "234" || c.Rate != 10 || c.PhoneCodesToChat || len(c.smsProviders(slog.New(slog.NewTextHandler(io.Discard, nil)))) != 0 {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
 

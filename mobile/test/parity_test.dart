@@ -42,6 +42,7 @@ import 'package:taskiem/screens/sign_in.dart';
 import 'package:taskiem/screens/welcome.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'made_tools_stub.dart';
 import 'support.dart';
 
 /// How much may differ: under 1% of the screen.
@@ -122,7 +123,7 @@ final screens = <String, Screen>{
   'chats': (
     build: () {
       final f = Fixture('chats');
-      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at));
+      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at), onSearchAll: () {});
     },
     drive: (t) async {
       // The logos: fetched and decoded for real, outside the test's clock.
@@ -136,7 +137,7 @@ final screens = <String, Screen>{
   'chats-starred': (
     build: () {
       final f = Fixture('chats-starred');
-      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at));
+      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at), onSearchAll: () {});
     },
     drive: (t) async {
       await _loaded(t);
@@ -147,7 +148,7 @@ final screens = <String, Screen>{
   'chats-search': (
     build: () {
       final f = Fixture('chats-search');
-      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at));
+      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at), onSearchAll: () {});
     },
     drive: (t) async {
       await _loaded(t);
@@ -162,7 +163,7 @@ final screens = <String, Screen>{
   'explore': (
     build: () {
       final f = Fixture('explore');
-      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at));
+      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at), onSearchAll: () {});
     },
     drive: (t) async {
       await _loaded(t);
@@ -174,7 +175,7 @@ final screens = <String, Screen>{
   'explore-start': (
     build: () {
       final f = Fixture('explore-start');
-      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at));
+      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at), onSearchAll: () {});
     },
     drive: (t) async {
       await _loaded(t);
@@ -186,7 +187,7 @@ final screens = <String, Screen>{
   'explore-search': (
     build: () {
       final f = Fixture('explore');
-      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at));
+      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at), onSearchAll: () {});
     },
     drive: (t) async {
       await _loaded(t);
@@ -237,7 +238,7 @@ final screens = <String, Screen>{
     drive: (t) async {
       await _loaded(t);
       // As the web half scrolls the thread to its end.
-      final s = t.widget<SingleChildScrollView>(find.byType(SingleChildScrollView)).controller!;
+      final s = t.state<ThreadViewState<ThreadMessage>>(find.byType(ThreadView<ThreadMessage>)).scroll;
       s.jumpTo(s.position.maxScrollExtent);
       await t.pumpAndSettle();
     },
@@ -295,6 +296,55 @@ final screens = <String, Screen>{
       await _loaded(t);
     },
   ),
+  // Your tools (made tools M1): their tiles after the built-in ones, a
+  // tool's sheet and its Yes, its card and a list answered, every row.
+  'made-tools': (build: _made, drive: (t) => _madeOpen(t, null)),
+  'made-tool-sheet': (build: _made, drive: (t) => _madeOpen(t, 'Log an expense')),
+  'made-tool-yes': (
+    build: _made,
+    drive: (t) async {
+      await _madeOpen(t, 'Log an expense');
+      await _madeFill(t);
+      await t.tap(find.bySemanticsLabel('Next'));
+      await _loaded(t);
+    },
+  ),
+  'made-tool-answers': (
+    build: _made,
+    drive: (t) async {
+      await _madeOpen(t, 'Log an expense');
+      await _madeFill(t);
+      await t.tap(find.bySemanticsLabel('Next'));
+      await _loaded(t);
+      await t.tap(find.bySemanticsLabel('Yes, run it'));
+      await _loaded(t);
+      await _madeOpen(t, 'Open tickets');
+      await t.tap(find.bySemanticsLabel('Run it'));
+      await _loaded(t);
+    },
+  ),
+  'made-tool-list': (
+    build: _made,
+    drive: (t) async {
+      await _madeOpen(t, 'Open tickets');
+      await t.tap(find.bySemanticsLabel('Run it'));
+      await _loaded(t);
+      final all = find.bySemanticsLabel('See all of Open tickets');
+      // Built as the thread comes near it, then read (large text: further
+      // up from the end).
+      final thread = t.state<ThreadViewState<TaskiemLine>>(find.byType(ThreadView<TaskiemLine>));
+      thread.scroll.jumpTo(thread.scroll.position.maxScrollExtent);
+      await _loaded(t);
+      for (var i = 0; i < 40 && all.evaluate().isEmpty; i++) {
+        thread.scroll.jumpTo(thread.scroll.position.pixels - 300);
+        await _loaded(t);
+      }
+      await t.ensureVisible(all);
+      await t.pumpAndSettle();
+      await t.tap(all);
+      await _loaded(t);
+    },
+  ),
   'chat-product': (
     build: () {
       final f = Fixture('chat-product');
@@ -339,10 +389,29 @@ final screens = <String, Screen>{
       await _loaded(t);
       // As the web half: the thread alone scrolled, the briefing at its top.
       final thread = t.state<ThreadViewState<TaskiemLine>>(find.byType(ThreadView<TaskiemLine>));
-      final view = t.renderObject<RenderBox>(find.byType(SingleChildScrollView));
+      final view = t.renderObject<RenderBox>(find.descendant(of: find.byType(ThreadView<TaskiemLine>), matching: find.byType(CustomScrollView)));
       final card = t.renderObject<RenderBox>(find.byType(BriefingCard));
       final top = card.localToGlobal(Offset.zero, ancestor: view).dy;
       thread.scroll.jumpTo(thread.scroll.offset + top);
+      await t.pumpAndSettle();
+    },
+  ),
+  // A One product page made from chat (forms-that-sell L2), the owner's
+  // message at the thread's top, as the web half scrolls it.
+  'chat-taskiem-page': (
+    build: () {
+      final f = Fixture('chat-taskiem-page');
+      final chats = ChatsData(f.auth(), now: () => f.at)..load();
+      return TaskiemScreen(data: TaskiemData(chats, follow: false));
+    },
+    drive: (t) async {
+      await _loaded(t);
+      final thread = t.state<ThreadViewState<TaskiemLine>>(find.byType(ThreadView<TaskiemLine>));
+      final view = t.renderObject<RenderBox>(find.descendant(of: find.byType(ThreadView<TaskiemLine>), matching: find.byType(CustomScrollView)));
+      final saidFinder = find.textContaining('sell Smart Ear Cleaner on a page', findRichText: true);
+      await seeInThread(t, saidFinder);
+      final said = t.renderObject<RenderBox>(saidFinder.first);
+      thread.scroll.jumpTo(thread.scroll.offset + said.localToGlobal(Offset.zero, ancestor: view).dy);
       await t.pumpAndSettle();
     },
   ),
@@ -355,7 +424,7 @@ final screens = <String, Screen>{
     drive: (t) async {
       await _loaded(t);
       final thread = t.state<ThreadViewState<TaskiemLine>>(find.byType(ThreadView<TaskiemLine>));
-      final view = t.renderObject<RenderBox>(find.byType(SingleChildScrollView));
+      final view = t.renderObject<RenderBox>(find.descendant(of: find.byType(ThreadView<TaskiemLine>), matching: find.byType(CustomScrollView)));
       final card = t.renderObject<RenderBox>(find.bySemanticsLabel(RegExp('^Needs your OK')));
       final top = card.localToGlobal(Offset.zero, ancestor: view).dy;
       thread.scroll.jumpTo(thread.scroll.offset + top);
@@ -372,7 +441,7 @@ final screens = <String, Screen>{
       await _loaded(t);
       // As the web half: the approval at the thread's top, then Approve.
       final thread = t.state<ThreadViewState<TaskiemLine>>(find.byType(ThreadView<TaskiemLine>));
-      final view = t.renderObject<RenderBox>(find.byType(SingleChildScrollView));
+      final view = t.renderObject<RenderBox>(find.descendant(of: find.byType(ThreadView<TaskiemLine>), matching: find.byType(CustomScrollView)));
       final card = t.renderObject<RenderBox>(find.bySemanticsLabel(RegExp('^Needs your OK')));
       thread.scroll.jumpTo(thread.scroll.offset + card.localToGlobal(Offset.zero, ancestor: view).dy);
       await t.pumpAndSettle();
@@ -383,7 +452,7 @@ final screens = <String, Screen>{
   'chats-customers': (
     build: () {
       final f = Fixture('customers');
-      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at));
+      return ChatsScreen(data: ChatsData(f.auth(), now: () => f.at), onSearchAll: () {});
     },
     drive: _loaded,
   ),
@@ -484,7 +553,7 @@ final screens = <String, Screen>{
     build: () => _conversation('chat-tunde', "Mama Tunde's Market"),
     drive: (t) async {
       await _hold(t);
-      await t.tap(find.bySemanticsLabel('Reply'));
+      await chooseHeld(t, 'Reply');
       await t.pumpAndSettle();
     },
   ),
@@ -492,7 +561,7 @@ final screens = <String, Screen>{
     build: () => _conversation('chat-tunde', "Mama Tunde's Market"),
     drive: (t) async {
       await _hold(t);
-      await t.tap(find.bySemanticsLabel('Delete for me'));
+      await chooseHeld(t, 'Delete');
       await t.pumpAndSettle();
     },
   ),
@@ -514,7 +583,7 @@ const appsOwnLook = {
   // The chat in the app's own look (docs/spec/mobile-app-look.md, "The chat").
   'chat-attach', 'chat-caption', 'chat-delete', 'chat-files', 'chat-files-end', 'chat-head-menu', 'chat-info-media', 'chat-long',
   'chat-menu', 'chat-order', 'chat-order-review', 'chat-pick', 'chat-product', 'chat-reply', 'chat-sell', 'chat-taskiem',
-  'chat-taskiem-approval', 'chat-taskiem-approve', 'chat-taskiem-cards', 'chat-tool-sheet', 'chat-tools', 'chat-tunde',
+  'chat-taskiem-approval', 'chat-taskiem-approve', 'chat-taskiem-cards', 'chat-taskiem-page', 'chat-tool-sheet', 'chat-tools', 'chat-tunde',
   'chats', 'chats-customers', 'chats-search', 'chats-starred', 'customer-chidi',
   // Signing in, as drawn (docs/spec/mobile-app-look.md, "Signing in").
   'sign-in', 'sign-in-chat', 'sign-in-chat-code', 'sign-in-wrong', 'sign-up',
@@ -657,6 +726,37 @@ Future<void> _contact(WidgetTester t) async {
 
 /// Waits for what is fetched and decoded for real (logos, photos), outside
 /// the test's clock.
+/// Taskiem's conversation with the business's own tools (made_tools_stub.dart).
+Widget _made() {
+  final f = Fixture('chat-tools');
+  final server = MadeServer();
+  final chats = ChatsData(f.auth(also: server.call), now: () => f.at)..load();
+  return TaskiemScreen(data: TaskiemData(chats, follow: false));
+}
+
+/// The tools panel opened, and a tile of Your tools pressed.
+Future<void> _madeOpen(WidgetTester t, String? tool) async {
+  await _loaded(t);
+  await t.tap(find.bySemanticsLabel('Open tools'));
+  await _loaded(t);
+  if (tool == null) return;
+  final tile = find.bySemanticsLabel(RegExp('^$tool, '));
+  await t.ensureVisible(tile);
+  await t.pumpAndSettle();
+  await t.tap(tile);
+  await _loaded(t);
+}
+
+/// An expense's form filled in.
+Future<void> _madeFill(WidgetTester t) async {
+  Finder box(String label) => find.descendant(of: find.bySemanticsLabel(RegExp('^$label')), matching: find.byType(EditableText));
+  await t.enterText(box('Amount'), '4,500');
+  await t.enterText(box('What for'), 'Diesel for the generator');
+  await t.tap(find.bySemanticsLabel('Cash'));
+  FocusManager.instance.primaryFocus?.unfocus();
+  await _loaded(t);
+}
+
 Future<void> _loaded(WidgetTester t) async {
   for (var i = 0; i < 8; i++) {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
@@ -670,18 +770,19 @@ Future<void> _hold(WidgetTester t) async {
   await _loaded(t);
   await t.longPress(find.textContaining('Good morning ma', findRichText: true));
   await t.pumpAndSettle();
-  // The reactions' pill is placed once the menu is measured.
-  await t.pump(const Duration(milliseconds: 50));
-  await t.pumpAndSettle();
 }
 
-/// Their shop from the tools panel, the first item it can add in the bag;
+/// The plain list of their prices (the order sheet: Your orders, New order;
+/// the tools panel's Their shop opens the shop now), the first item it can
+/// add in the bag;
 /// with [review], its review.
 Future<void> _shop(WidgetTester t, {bool review = false}) async {
   await _loaded(t);
   await t.tap(find.bySemanticsLabel('Open tools'));
   await _loaded(t);
-  await t.tap(find.bySemanticsLabel(RegExp('^Their shop')));
+  await t.tap(find.bySemanticsLabel(RegExp('^Your orders, ')));
+  await _loaded(t);
+  await t.tap(find.bySemanticsLabel('New order'));
   await _loaded(t);
   // At large text the head can fill the sheet: the first row scrolled to.
   final more = find.bySemanticsLabel(RegExp('^One more '));

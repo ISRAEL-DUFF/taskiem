@@ -15,6 +15,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -104,6 +105,10 @@ func clockOutTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, how stri
 		at = open.In
 	}
 	if _, err := tx.Exec(ctx, `UPDATE staff_clock SET out_at = $2, out_how = $3 WHERE id = $1`, open.ID, at, how); err != nil {
+		return nil, err
+	}
+	// The shift over, the orders they were on are let go (busy day).
+	if _, err := orderqueue.ReleaseAllTx(ctx, tx, tenant, user); err != nil {
 		return nil, err
 	}
 	open.Out, open.OutHow = &at, how
@@ -373,6 +378,16 @@ func (s *Server) staffNow() time.Time {
 	return time.Now()
 }
 
+// chatNow is the time a message is read against: now, or, of a voice
+// command, when it was said ("close the shop till 9pm", tapped after 9).
+func (s *Server) chatNow(c *chat) time.Time {
+	now := s.staffNow()
+	if c.saidAt.IsZero() {
+		return now
+	}
+	return now.Add(-max(0, time.Since(c.saidAt)))
+}
+
 // StaffTick does the staff job once: tells who is late, closes shifts left
 // open. Run every minute.
 func (s *Server) StaffTick(ctx context.Context) error {
@@ -469,7 +484,10 @@ func (s *Server) staffTickTenant(ctx context.Context, tenant uuid.UUID, now time
 // --- the web ---
 
 // staffClockDay is GET /v1/staff/clock?day=YYYY-MM-DD: the shifts of a
-// day (Lagos; today when none), who is in now and who is late.
+// day (Lagos; today when none), who is in now and who is late. A day's
+// shifts are those that overlap it: begun that day, or begun before and
+// still open or ended after midnight (an evening shift stays on the new
+// day's list, "In now", past 00:00).
 func (s *Server) staffClockDay(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	now := s.staffNow()
@@ -492,7 +510,7 @@ func (s *Server) staffClockDay(w http.ResponseWriter, r *http.Request) {
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT c.id, c.user_id, CASE WHEN u.name = '' THEN 'Someone' ELSE u.name END, c.in_at, c.out_at, COALESCE(c.out_how, ''), COALESCE(c.in_where, '')
 			FROM staff_clock c JOIN users u ON u.id = c.user_id
-			WHERE c.tenant_id = $1 AND c.in_at >= $2 AND c.in_at < $3 ORDER BY c.in_at`, p.TenantID, from, from.AddDate(0, 0, 1))
+			WHERE c.tenant_id = $1 AND c.in_at < $3 AND (c.in_at >= $2 OR c.out_at IS NULL OR c.out_at > $2) ORDER BY c.in_at`, p.TenantID, from, from.AddDate(0, 0, 1))
 		if err != nil {
 			return err
 		}

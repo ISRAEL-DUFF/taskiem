@@ -200,10 +200,14 @@ func (s *Server) sendMatchItem(ctx context.Context, it whatsapp.OutboxItem) erro
 	// facts and the same signed buttons as quick replies, once approved.
 	tpl := whatsapp.TplMatchQuestion
 	ask.Vars["tenant"] = business
-	_, err = ch.Send(ctx, addr, whatsapp.Message{Text: ch.Prefix(business) + ask.Text, Buttons: ask.Buttons, Tenant: it.Tenant,
+	// The template has the two quick replies it was approved with; a
+	// reply quoting the message still says what the money was.
+	id, err := ch.Send(ctx, addr, whatsapp.Message{Text: ch.Prefix(business) + ask.Text, Buttons: ask.Buttons, Tenant: it.Tenant,
 		Template: &tpl, Vars: ask.Vars, Payloads: []string{ask.Buttons[0].ID, ask.Buttons[1].ID}})
 	switch {
 	case err == nil:
+		// A reply quoting it says what the money was (chat_money_in.go).
+		s.keepMoneySent(ctx, it.Tenant, it.User, ch.Name(), id, *it.Entry)
 		return nil
 	case errors.Is(err, whatsapp.ErrWindowClosed), whatsapp.TemplateUnusable(err):
 		return fmt.Errorf("%w: outside WhatsApp's 24-hour window; the suggestion waits in the web app: %w", whatsapp.ErrNothingToSend, err)
@@ -307,7 +311,10 @@ func (s *Server) matchAsk(ctx context.Context, tenant, user uuid.UUID, l lang.Ta
 	if split.Over {
 		yes.Action = matchSplit
 	}
-	buttons := []whatsapp.Button{{ID: signMatchButton(key, yes), Title: tr(l, "button.match_yes")}, {ID: signMatchButton(key, no), Title: tr(l, "button.match_no")}}
+	// The third: Not for an invoice, offering the reasons (docs/spec/
+	// money-in-not-for-an-invoice.md §3.5; chat_money_in.go).
+	buttons := []whatsapp.Button{{ID: signMatchButton(key, yes), Title: tr(l, "button.match_yes")}, {ID: signMatchButton(key, no), Title: tr(l, "button.match_no")},
+		s.notForInvoiceButton(l, tenant, entryID, user)}
 	return matchQuestion{Text: text, Buttons: buttons, Vars: vars}, true, nil
 }
 

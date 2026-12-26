@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -38,6 +39,8 @@ const (
 	maxArea       = 40
 	maxLandmark   = 120
 	maxOrderNote  = 500
+	maxLineNote   = 80   // a line's note ("no pepper"; shopping plan P7)
+	noteField     = "n." // + the line's key
 	maxEnquiry    = 1000
 	maxBestTime   = 60
 	maxQuantity   = 20
@@ -89,6 +92,21 @@ type formData struct {
 	// size sold out, or none of those values): kept so a submission is
 	// refused with it rather than sent without the line.
 	pickError string
+	// basketOnly are the rows the form's basket names (nil: every row):
+	// the only ones a submission may order, whatever the browser posts.
+	basketOnly []string
+	// joint are the fronts whose items the shop's order takes too
+	// (shopping plan P6c); later says, of each closed now by its own
+	// hours, when its items are made (F10), by its slug.
+	joint []storefront.PublicFront
+	later map[string]string
+	// catalogue is the name of the table the home page's catalogue lists,
+	// "" for none: a joint front of it offers the same rows (rowOf).
+	catalogue string
+	// notes is whether the form's own lines take a note, jointNotes the
+	// joint fronts' (shopping plan P7), by slug.
+	notes      bool
+	jointNotes map[string]bool
 	pageData
 	Business string
 	Kind     string
@@ -99,9 +117,11 @@ type formData struct {
 	Home     string // the storefront page; empty when embedded
 	Token    string
 	Honeypot string
-	Error    string
-	Purpose  string // why the business gets the details
-	form     string // the formguard form id
+	// Src is the link's source word (?src=), sent back with the form.
+	Src     string
+	Error   string
+	Purpose string // why the business gets the details
+	form    string // the formguard form id
 
 	Name, Phone, Email, Message, BestTime, Address, Fulfilment string
 
@@ -113,6 +133,10 @@ type formData struct {
 	// one chosen (dispatch D1).
 	Zones []zoneItem
 	Zone  string
+	// PickupPlaces are the pickup points to choose from, when there are
+	// two or more (phase 7); PickupPlace the one chosen.
+	PickupPlaces []pickupItem
+	PickupPlace  string
 	// Area (no areas set), Landmark and Pin say where a delivery goes;
 	// PayOnDelivery offers paying at the door, PayLater is it chosen
 	// (dispatch D2, D4).
@@ -141,6 +165,45 @@ type formData struct {
 	// step's button says how much); Whats is the business's WhatsApp.
 	PayNow bool
 	Whats  string
+	// PayFirst: the form is paid for once sent (its button says so, not
+	// Send); Wait is a note that the form was sent a moment too soon.
+	PayFirst bool
+	Wait     string
+	// Forms that sell (forms-that-sell §5): One is the product a form
+	// sells, drawn at the top; Packages its packages field (pkgField as
+	// published, which prices it); Notice the warning line above the
+	// button.
+	One      *oneView
+	Packages *packagesView
+	pkgField storefront.PackagesField
+	// More on the form (ecommerce §9): the extra offered under the
+	// packages, the code a buyer typed, and what paying on delivery pays
+	// when ordering.
+	Extra      *extraView
+	Codes      bool
+	Code       string
+	Commitment string
+	Notice     string
+	// Embed and Origins: a frame on the business's verified websites,
+	// which is told the page's height and, once sent, the action and the
+	// reference (storefront:height, storefront:submitted).
+	Embed   bool
+	Origins string
+	Ref     string
+	// Forms left half-filled (forms-that-sell §6): the consent line under
+	// the contact, and where and with what token the page sends a keep;
+	// both only on an order form that follows up.
+	Consent string
+	Keep    *keepView
+	// WAOptIn is the box a buyer ticks to have the follow-up on WhatsApp,
+	// where its template is a marketing one (L4); "" offers none.
+	WAOptIn string
+}
+
+type keepView struct {
+	URL, Token string
+	// WhatsApp: the form names WhatsApp, and its keeps say so.
+	WhatsApp bool
 }
 
 type zoneItem struct {
@@ -168,10 +231,17 @@ type formItem struct {
 	Max       int // the most one order may take: maxQuantity, or the stock left
 	Orderable bool
 	SoldOut   bool
+	// SoldOutToday: sold out for today alone (back tomorrow).
+	SoldOutToday bool
 	// Small is the item's thumbnail, for the bag.
 	Small string
-	// Options are a Food dish's groups, a choice each (fronts F3).
+	// Options are a Food dish's groups, a choice each (fronts F3), or in a
+	// group of any several or none (shopping plan P7).
 	Options []formOption
+	// NoteOK is whether the line takes the buyer's note, Note the note
+	// (shopping plan P7).
+	NoteOK bool
+	Note   string
 	// More are the bag's other lines of this item, each with its own
 	// choices (Key <id>~2 and on).
 	More []formItem
@@ -189,10 +259,35 @@ func lineKey(id string, k int) string {
 	return id + "~" + strconv.Itoa(k)
 }
 
-// formOption is one group of a dish's choices as the form asks it.
+// formOption is one group of a dish's choices as the form asks it: one,
+// or with Any up to Most of them, or none (shopping plan P7).
 type formOption struct {
 	Input, Name string
 	Choices     []formChoice
+	Any         bool
+	Most        int
+}
+
+// Pick says what a group of any asks: "Choose up to 2", "Choose any".
+func (o formOption) Pick() string {
+	if o.Most > 0 && o.Most < len(o.Choices) {
+		return "Choose up to " + strconv.Itoa(o.Most)
+	}
+	return "Choose any"
+}
+
+// pickedValues are a group's choices sent: each field of its name, each
+// split at commas (a group of any carries "0,2" as one field).
+func pickedValues(v url.Values, input string) []string {
+	var out []string
+	for _, raw := range v[input] {
+		for _, x := range strings.Split(raw, ",") {
+			if x = strings.TrimSpace(x); x != "" {
+				out = append(out, x)
+			}
+		}
+	}
+	return out
 }
 
 type formChoice struct {
@@ -201,6 +296,8 @@ type formChoice struct {
 	Name      string
 	PriceKobo int64
 	Selected  bool
+	// Plus is what the choice adds, "+₦500" ("" for nothing), for its chip.
+	Plus string
 }
 
 // optionInput is the name of a dish's choice in one of its groups.
@@ -211,13 +308,20 @@ func optionInput(id string, group int) string { return fmt.Sprintf("o.%s.%d", id
 func formOptions(it storefront.Item, key string) []formOption {
 	var out []formOption
 	for gi, g := range it.Options {
-		o := formOption{Input: optionInput(key, gi), Name: g.Name}
+		o := formOption{Input: optionInput(key, gi), Name: g.Name, Any: g.Any}
+		if g.Any {
+			o.Most = g.Limit()
+		}
 		for ci, c := range g.Choices {
 			label := c.Name
 			if c.PriceKobo > 0 {
 				label += " (+" + storefront.FormatNaira(c.PriceKobo) + ")"
 			}
-			o.Choices = append(o.Choices, formChoice{Value: strconv.Itoa(ci), Label: label, Name: c.Name, PriceKobo: c.PriceKobo, Selected: ci == 0})
+			plus := ""
+			if c.PriceKobo > 0 {
+				plus = "+" + storefront.FormatNaira(c.PriceKobo)
+			}
+			o.Choices = append(o.Choices, formChoice{Value: strconv.Itoa(ci), Label: label, Name: c.Name, PriceKobo: c.PriceKobo, Selected: ci == 0 && !g.Any, Plus: plus})
 		}
 		out = append(out, o)
 	}
@@ -272,7 +376,7 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		s.page(w, r, http.StatusMethodNotAllowed, "notfound", pageData{Title: "Page not found"})
 		return
 	}
-	p, ok, err := s.storefrontPage(r.Context(), site.ID)
+	p, ok, err := s.storefrontPage(r.Context(), site)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			s.Logger.Error("public host: storefront", "storefront", site.ID, "err", err)
@@ -281,6 +385,7 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		return
 	}
 	actions, base := p.Model.Home().Actions, ""
+	notes := p.Model.Home().Notes
 	var cal *storefront.Calendar
 	if frontSlug != "" {
 		f, found := frontOf(p, frontSlug)
@@ -290,6 +395,7 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		}
 		// A front's basket draws on its own list.
 		actions, base = f.Actions, "/"+f.Slug
+		notes = f.Notes
 		cal = f.ListCalendar()
 		p.Items = p.Lists[f.ListTable()]
 		p.Model.HasServices = false
@@ -300,14 +406,73 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
 		return
 	}
-	f := formView(p, act, site, embed, base)
+	// One order across the shop and its Food and Shop fronts (shopping
+	// plan P6c): a front's bag is the shop's, and the shop's order form
+	// offers the fronts' items too.
+	var joint []storefront.PublicFront
+	if kind == "order" && frontSlug != "" && !embed && r.Method != http.MethodPost {
+		if _, isJoint := jointFront(p, frontSlug); isJoint {
+			to := homeOrder
+			if q := jointQuery(frontSlug, r.URL.Query()).Encode(); q != "" {
+				to += "?" + q
+			}
+			http.Redirect(w, r, to, http.StatusSeeOther)
+			return
+		}
+	}
+	if kind == "order" && frontSlug == "" {
+		joint = jointFronts(p)
+		p.Items = withJoint(p, joint)
+	}
+	f := formView(p, act, site, embed, base, s.now())
+	f.joint = joint
+	f.catalogue = catalogueTable(p.Model)
+	// Which lines take the buyer's note (shopping plan P7): the form's own
+	// list's, and each joint front's by its own setting.
+	f.notes = notes
+	for _, fr := range joint {
+		if f.jointNotes == nil {
+			f.jointNotes = map[string]bool{}
+		}
+		f.jointNotes[fr.Slug] = fr.Notes
+	}
+	f.allowNotes()
+	for _, fr := range joint {
+		if fr.Hours == nil {
+			continue
+		}
+		if w := laterWords(*fr.Hours, s.now()); w != "" {
+			if f.later == nil {
+				f.later = map[string]string{}
+			}
+			f.later[fr.Slug] = fr.Name + ": w" + strings.TrimPrefix(w, "W")
+		}
+	}
+	s.withPickups(r.Context(), &f, site)
 	switch act.Kind {
 	case "hire":
 		f.Hire = hireField(p.Items, s.now(), act.DepositPercent)
+		if act.ID != nil && s.Taken != nil {
+			f.Hire.action, f.Hire.Free = *act.ID, f.Action
+		}
+		// What is free for the dates being chosen (shopping plan F8),
+		// asked by the form's script.
+		if r.Method == http.MethodGet && r.URL.Query().Get("free") == "1" {
+			s.serveFree(w, r, f.Hire)
+			return
+		}
 	case "space":
 		f.Hire = spaceField(p.Items, *cal, s.now(), act.DepositPercent)
 	case "tickets", "class":
-		f.Hire = countField(p.Items, act, s.now())
+		f.Hire = countField(p.Items, act, s.now(), s.taken(r.Context(), act, alwaysFrom, alwaysUntil), f.Action)
+		// Free events and classes are not paid for: the button says Send.
+		free := true
+		for _, it := range p.Items {
+			if it.PriceKobo != nil && *it.PriceKobo > 0 {
+				free = false
+			}
+		}
+		f.PayFirst = f.PayFirst && !free
 	}
 	f.Look = s.lookFor(r.Context(), site.Tenant, f.Business)
 	refuse := http.StatusOK
@@ -341,9 +506,51 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		s.serveBooking(w, r, site, p, act, embed)
 		return
 	}
+	if embed {
+		// A frame is told where it may post its height and its reference.
+		origins, err := s.embedOrigins(r.Context(), site.Tenant)
+		if err == nil {
+			f.Embed, f.Origins = true, strings.Join(origins, " ")
+		}
+	}
+	follows := act.ID != nil && p.Followups[*act.ID] && act.Kind == "order" && s.FormKeys != nil && s.Keeps != nil
+	if follows {
+		var named bool
+		f.Consent, f.WAOptIn, named = s.followupWords(p, f.Lang)
+		s.keepFor(&f, named)
+	}
 	if r.Method != http.MethodPost {
 		f.stepFor(r.URL.Query())
-		if item := r.URL.Query().Get("item"); item != "" {
+		f.Packages.choose(r.URL.Query())
+		// Opened from an item's page or card (fronts F4): that item chosen,
+		// one of it; a full class's, its waiting list.
+		if item := r.URL.Query().Get(oneItemQuery); item != "" && f.Hire != nil {
+			if r.URL.Query().Get("waitlist") == "1" && act.WaitingList && f.Hire.waitFor(item) {
+				f.PayFirst = false
+			}
+			for i := range f.Hire.Items {
+				x := &f.Hire.Items[i]
+				x.Selected = x.ID == item
+				if x.Selected && !x.Full && x.Max > 0 {
+					x.Qty = 1
+				}
+			}
+		}
+		// A hire's dates, kept in the link: what is free for them.
+		if f.Hire != nil && act.Kind == "hire" {
+			f.Hire.From, f.Hire.To = r.URL.Query().Get("from"), r.URL.Query().Get("to")
+		}
+		if z := r.URL.Query().Get("zone"); z != "" {
+			for i := range f.Zones {
+				f.Zones[i].Selected = f.Zones[i].Name == z
+			}
+		}
+
+		f.Src = storefront.CleanSource(r.URL.Query().Get("src"))
+		if visitStep(r, f.Action) {
+			s.countVisit(r, site, act, f.Src)
+		}
+		if item := r.URL.Query().Get(oneItemQuery); item != "" && f.One == nil {
 			for i := range f.Items {
 				if f.Items[i].ID == item && f.Items[i].Orderable {
 					f.Items[i].Qty = 1
@@ -361,10 +568,44 @@ func (s *Server) formsOpen() bool {
 	return s.guard != nil && len(s.InboxKey) == 32 && s.Submit != nil
 }
 
-func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bool, base string) formData {
+// ways sets how an order or a hire is had: pickup, delivery to the
+// business's areas with their fees, or both to choose from.
+func (f *formData) ways(act storefront.PublicAction) {
+	f.Pickup, f.Delivery, f.DeliveryNote = act.Pickup, act.Delivery, act.DeliveryNote
+	if act.Delivery {
+		for _, z := range act.Zones {
+			fee := "free delivery"
+			if z.FeeKobo > 0 {
+				fee = storefront.FormatNaira(z.FeeKobo) + " delivery"
+			}
+			f.Zones = append(f.Zones, zoneItem{Name: z.Name, Fee: fee, FeeKobo: z.FeeKobo})
+		}
+	}
+	switch {
+	case f.Pickup && !f.Delivery:
+		f.Fulfilment = "pickup"
+	case f.Delivery && !f.Pickup:
+		f.Fulfilment = "delivery"
+	}
+}
+
+// laterWords say a Food front is closed now and when its orders are made;
+// "" while it is open, or its hours are not set.
+func laterWords(h storefront.Hours, now time.Time) string {
+	open, known := h.OpenNow(now)
+	if !known || open {
+		return ""
+	}
+	if at, ok := h.NextOpen(now); ok {
+		return "We are closed now. Orders sent now are made when we open, " + storefront.OpensWords(at, now) + "."
+	}
+	return "We are closed now. Orders sent now are made when we open."
+}
+
+func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bool, base string, now time.Time) formData {
 	c := p.Model.Card
 	f := formData{pageData: pageData{Title: act.Label, Lang: c.Language}, Business: c.Name, Kind: act.Kind, Label: act.Label,
-		Action: base + "/a/" + act.Ref(), Home: "/", Honeypot: formguard.HoneypotField, Purpose: purposes[act.Kind],
+		Action: base + "/a/" + act.Ref(), Home: "/", Honeypot: formguard.HoneypotField, Purpose: purposes[act.Kind], Ref: act.Ref(),
 		form: formID(site.ID, strings.TrimPrefix(base+"/"+act.Ref(), "/"))}
 	if base != "" {
 		f.Home = base
@@ -377,10 +618,14 @@ func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bo
 	}
 	// The page is drawn from the action's form (fronts F1): the basket
 	// where it has one, then its questions.
+	f.PayFirst = act.Payment == "at_order" && act.Kind != "order"
 	form := storefront.EffectiveForm(act.Form, act.Kind)
 	f.Questions = questions(form)
+	if act.Kind == "hire" {
+		f.ways(act)
+	}
 	if act.Kind == "order" {
-		f.Pickup, f.Delivery, f.DeliveryNote = act.Pickup, act.Delivery, act.DeliveryNote
+		f.ways(act)
 		f.PayOnDelivery = act.Delivery && act.PayOnDelivery && act.Payment != "none"
 		f.PayNow, f.Whats = act.Payment == "at_order", p.Model.WhatsLink
 		if !embed {
@@ -389,25 +634,36 @@ func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bo
 		if act.Payment != "none" && act.DepositPercent > 0 && act.DepositPercent < 100 {
 			f.DepositPercent = act.DepositPercent
 		}
-		if act.Delivery {
-			for _, z := range act.Zones {
-				fee := "free delivery"
-				if z.FeeKobo > 0 {
-					fee = storefront.FormatNaira(z.FeeKobo) + " delivery"
-				}
-				f.Zones = append(f.Zones, zoneItem{Name: z.Name, Fee: fee, FeeKobo: z.FeeKobo})
+		if storefront.HasWidget(form, "packages") {
+			f.Packages, f.pkgField = packagesFieldView(form, storefront.WithSizes(p.Items))
+		}
+		if f.Packages != nil {
+			f.Extra = extraOfferView(act.Extra, p.Items)
+		}
+		f.Codes = act.Codes
+		if act.PayOnDelivery && act.CommitmentKobo >= storefront.MinDepositKobo {
+			f.Commitment = storefront.FormatNaira(act.CommitmentKobo)
+		}
+		// One product, pre-chosen at the top (§5.3), with Secure checkout
+		// where it is paid through the payment page.
+		if one := storefront.OneItem(form); one != "" {
+			if it, ok := findItem(p.Items, one); ok {
+				f.One = oneItemView(it, act.Checkout)
 			}
 		}
-		switch {
-		case f.Pickup && !f.Delivery:
-			f.Fulfilment = "pickup"
-		case f.Delivery && !f.Pickup:
-			f.Fulfilment = "delivery"
+		f.Notice = storefront.NoticeFor(storefront.ActionOptions{Notice: act.Notice}, f.One != nil)
+		// A Food front closed now by its own hours takes orders to make
+		// when it opens (shopping plan F10), and says so.
+		if fr, ok := frontOf(p, strings.TrimPrefix(base, "/")); ok && base != "" && fr.Hours != nil {
+			if later := laterWords(*fr.Hours, now); later != "" {
+				f.Notice = strings.TrimSpace(later + " " + f.Notice)
+			}
 		}
 		if storefront.HasWidget(form, "basket") {
-			f.Items = basketItems(storefront.WithSizes(p.Items))
+			f.basketOnly = storefront.BasketItems(form)
+			f.Items = onlyItems(basketItems(storefront.WithSizes(p.Items)), f.basketOnly)
 			for _, it := range p.Items {
-				if len(it.Sizes) > 0 {
+				if len(it.Sizes) > 0 && storefront.OnForm(it, f.basketOnly) {
 					f.products = append(f.products, it)
 				}
 			}
@@ -435,9 +691,22 @@ func (s *Server) showForm(w http.ResponseWriter, r *http.Request, status int, f 
 		token = string(t)
 	}
 	f.Token = token
+	if f.Hire != nil {
+		s.hireFree(r.Context(), f.Hire)
+	}
+	if f.Keep != nil {
+		// The page's keep token is its submit token's twin (§6.1).
+		k, err := s.guard.Twin(formguard.Token(token), f.form+keepSuffix)
+		if err != nil {
+			f.Keep = nil
+		} else {
+			f.Keep.Token = string(k)
+		}
+	}
 	if r.Method == http.MethodPost {
 		f.detailsAgain()
 	}
+	f.laterNotice()
 	s.renderPrivate(w, r, status, "form.html", f)
 }
 
@@ -450,6 +719,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 	}
 	v := r.PostForm
 	f.keep(v)
+	f.Src = storefront.CleanSource(v.Get("src"))
 	ip := formguard.HashIP(s.ipHashKey(), s.ClientIP(r), s.now())
 	if !s.Submissions.Allow(hex.EncodeToString(ip[:])) {
 		w.Header().Set("Retry-After", "60")
@@ -466,8 +736,9 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 	switch {
 	case errors.Is(err, formguard.ErrTooFast):
 		// A fast typist must not lose an order: the same token works in a
-		// moment.
-		f.Error = "Please check your details and send again."
+		// moment. Nothing is wrong with what they typed, so it is said as
+		// a note, not an error (shopping plan C8).
+		f.Wait = "Just a moment, then send again."
 		s.showForm(w, r, http.StatusUnprocessableEntity, f, v.Get(tokenField))
 		return
 	case errors.Is(err, formguard.ErrExpired):
@@ -480,6 +751,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 		return
 	}
 	sub, msg := f.check(v, storefront.WithSizes(p.Items))
+	splitJoint(sub.Basket, f.joint)
 	switch {
 	case msg != "":
 	case act.Kind == "hire":
@@ -488,8 +760,24 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 		msg = checkSpace(v, p.Items, act, f.Hire.cal, s.now(), &sub)
 	case act.Kind == "tickets" || act.Kind == "class":
 		msg = checkCount(v, p.Items, act, s.now(), &sub)
+		// A waiting list is for a class that is full, as the counts say
+		// (keep took it only then): one with places left is booked.
+		if msg == "" && sub.Waitlist && (f.Hire == nil || !f.Hire.Waitlist) {
+			msg = "That class still has places. Book a place instead of joining its waiting list."
+		}
 	}
 	if msg != "" {
+		f.Error = msg
+		s.showForm(w, r, http.StatusUnprocessableEntity, f, v.Get(tokenField))
+		return
+	}
+	// The buyer's code comes off before anything is asked for the order.
+	if msg, err := s.useCode(r.Context(), site.ID, &f, &sub); err != nil {
+		s.Logger.Error("public: a discount code could not be checked", "err", err)
+		f.Error = "Your code could not be checked just now. Please send again."
+		s.showForm(w, r, http.StatusServiceUnavailable, f, v.Get(tokenField))
+		return
+	} else if msg != "" {
 		f.Error = msg
 		s.showForm(w, r, http.StatusUnprocessableEntity, f, v.Get(tokenField))
 		return
@@ -505,6 +793,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 	if act.Kind == "order" && sub.Payment != "on_delivery" && sub.Payment != "none" {
 		sub.DepositKobo = storefront.ActionOptions{DepositPercent: act.DepositPercent}.OrderDeposit(sub.TotalKobo)
 	}
+	sub.Source = f.Src
 	sub.Channel = "direct"
 	if embed {
 		sub.Channel = "embed"
@@ -518,6 +807,8 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 	}
 	ref, ok, err := record(r.Context(), site.ID, p.Model.Slug, act, idem, sub)
 	if errors.Is(err, ErrNotFree) {
+		// The whole order is refused, nothing taken; the line that is
+		// short is named (shopping plan P6b).
 		f.Error = "Not that many are free for those days. Choose other days, or fewer."
 		switch act.Kind {
 		case "space":
@@ -526,10 +817,17 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 			f.Error = "Not that many tickets are left. Choose fewer, or another event."
 		case "class":
 			f.Error = "Not that many places are left in that class. Choose fewer, or another class."
-			if act.WaitingList && f.Hire != nil {
-				f.Error = "That class is full. You can join its waiting list, and we will tell you when a place is free."
-				f.Hire.Waitlist = true
-			}
+		}
+		var nf NotFree
+		if errors.As(err, &nf) && act.Kind != "space" {
+			f.Error = notFreeMsg(nf, p.Items, act.Kind)
+		}
+		// A class of its own that is full (none free, not merely fewer
+		// than asked): its waiting list, sent again.
+		if act.Kind == "class" && act.WaitingList && f.Hire != nil && sub.Hire != nil && len(sub.Hire.Claims()) == 1 &&
+			errors.As(err, &nf) && nf.Free == 0 {
+			f.Error = "That class is full. You can join its waiting list, and we will tell you when a place is free."
+			f.Hire.Waitlist, f.PayFirst = true, false
 		}
 		s.showForm(w, r, http.StatusConflict, f, v.Get(tokenField))
 		return
@@ -548,11 +846,13 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 			Message: f.Business + " is not taking this form right now.", Home: f.Home})
 		return
 	}
-	prefix := ""
+	prefix, sent := "", ""
 	if embed {
-		prefix = "/embed"
+		// The frame's status page tells the website once which action
+		// was sent, and the reference.
+		prefix, sent = "/embed", "&sent="+url.QueryEscape(act.Ref())
 	}
-	http.Redirect(w, r, prefix+"/o/"+url.PathEscape(ref)+"?k="+url.QueryEscape(sub.StatusKey), http.StatusSeeOther)
+	http.Redirect(w, r, prefix+"/o/"+url.PathEscape(ref)+"?k="+url.QueryEscape(sub.StatusKey)+sent, http.StatusSeeOther)
 }
 
 // record seals a submission and records it, with a new reference if the
@@ -577,6 +877,18 @@ func (s *Server) record(ctx context.Context, sf uuid.UUID, slug string, act stor
 // keep copies what was sent back into the form, so a refusal loses
 // nothing the customer typed.
 func (f *formData) keep(v url.Values) {
+	// A full class's waiting list sent and shown again: still that list,
+	// that class alone, nothing paid (shopping plan F8).
+	if f.Hire != nil && v.Get("waitlist") == "1" {
+		for _, x := range f.Hire.Items {
+			if x.Full && x.Waitlist != "" && (strings.TrimSpace(v.Get(hireQty+x.ID)) != "" || v.Get("hire_item") == x.ID) {
+				if f.Hire.waitFor(x.ID) {
+					f.PayFirst = false
+				}
+				break
+			}
+		}
+	}
 	if f.Hire != nil {
 		f.Hire.keep(v)
 		f.Hire.keepCount(v)
@@ -587,10 +899,18 @@ func (f *formData) keep(v url.Values) {
 		f.Fulfilment = fl
 	}
 	f.chooseZone(v.Get("zone"))
+	f.choosePickup(v.Get("pickup_place"))
 	f.Area, f.Landmark, f.Pin = v.Get("area"), v.Get("landmark"), v.Get("pin")
 	f.PayLater = f.PayOnDelivery && v.Get("pay") == "on_delivery"
 	for _, q := range f.Questions {
 		q.show(v)
+	}
+	f.Packages.choose(v)
+	if f.Extra != nil {
+		f.Extra.Checked = !f.Extra.Short && v.Get(extraField) == "1"
+	}
+	if f.Codes {
+		f.Code = strings.TrimSpace(v.Get(codeField))
 	}
 	f.keepBasket(v)
 }
@@ -621,9 +941,9 @@ func (f *formData) keepBasket(v url.Values) {
 			x.Key = key
 			x.Options = make([]formOption, len(base.Options))
 			for gi, o := range base.Options {
-				x.Options[gi] = formOption{Input: optionInput(key, gi), Name: o.Name, Choices: append([]formChoice(nil), o.Choices...)}
+				x.Options[gi] = formOption{Input: optionInput(key, gi), Name: o.Name, Choices: append([]formChoice(nil), o.Choices...), Any: o.Any, Most: o.Most}
 				for c := range x.Options[gi].Choices {
-					x.Options[gi].Choices[c].Selected = c == 0
+					x.Options[gi].Choices[c].Selected = c == 0 && !o.Any
 				}
 			}
 			if f.keepLine(&x, v) {
@@ -650,26 +970,110 @@ func (f *formData) keepLine(x *formItem, v url.Values) bool {
 		n = x.Max
 	}
 	for _, o := range x.Options {
-		picked := v.Get(o.Input)
-		if picked == "" {
+		picked := pickedValues(v, o.Input)
+		if len(picked) == 0 {
 			continue
 		}
-		found := false
+		if !o.Any {
+			picked = picked[:1]
+		}
+		on := map[string]bool{}
+		for _, p := range picked {
+			found := false
+			for c := range o.Choices {
+				if o.Choices[c].Value == p {
+					found = true
+				}
+			}
+			if !found {
+				f.Error = "The choices for " + x.Name + " have changed. Please choose again."
+				return false
+			}
+			on[p] = true
+		}
 		for c := range o.Choices {
-			if o.Choices[c].Value == picked {
-				found = true
+			o.Choices[c].Selected = on[o.Choices[c].Value]
+		}
+	}
+	if x.NoteOK {
+		raw := v.Get(noteField + x.Key)
+		if note, bad := text(raw, maxLineNote, false); !bad {
+			x.Note = note
+		} else {
+			// A note too long or with hidden characters (an edited link)
+			// stays in its box, cleaned, with what to fix: sent as it is,
+			// it is refused again (basket).
+			x.Note = shownNote(raw)
+			if f.Error == "" {
+				f.Error = noteProblem(raw, x.Name)
 			}
 		}
-		if !found {
-			f.Error = "The choices for " + x.Name + " have changed. Please choose again."
-			return false
-		}
-		for c := range o.Choices {
-			o.Choices[c].Selected = o.Choices[c].Value == picked
+		// A card number, BVN or NIN is never kept, shown again or put in
+		// the page's links: cleared, as the form's other fields are.
+		if sensitive(x.Note) {
+			x.Note = ""
+			if f.Error == "" || !strings.HasPrefix(f.Error, "Please do not put") {
+				f.Error = "Please do not put card numbers, BVNs or NINs in this form. " + f.Business + " will never ask for them here."
+			}
 		}
 	}
 	x.Qty = n
 	return true
+}
+
+// fulfilment reads how an order or a hire is had: pickup (from which
+// place) or delivery (to which area, with its fee added to the total, and
+// where); msg says what to fix.
+func (f *formData) fulfilment(v url.Values, sub *storefront.Submission) string {
+	c := &sub.Customer
+	var bad bool
+	switch {
+	case f.Pickup && f.Delivery:
+		sub.Fulfilment = v.Get("fulfilment")
+		if sub.Fulfilment != "pickup" && sub.Fulfilment != "delivery" {
+			return "Please choose pickup or delivery."
+		}
+	default:
+		sub.Fulfilment = f.Fulfilment
+	}
+	if sub.Fulfilment == "pickup" && len(f.PickupPlaces) > 0 {
+		if !f.choosePickup(v.Get("pickup_place")) {
+			return "Please choose where you will pick it up."
+		}
+		sub.PickupPlace = f.PickupPlace
+	}
+	if sub.Fulfilment == "delivery" {
+		if len(f.Zones) > 0 {
+			z, ok := f.chooseZone(v.Get("zone"))
+			if !ok {
+				return "Please choose the area you want it delivered to."
+			}
+			sub.Zone, sub.DeliveryKobo = z.Name, z.FeeKobo
+			sub.TotalKobo += z.FeeKobo
+		}
+		if c.Address, bad = text(v.Get("address"), maxAddress, true); bad || c.Address == "" {
+			f.Address = ""
+			return "Please enter the delivery address (up to 200 characters)."
+		}
+		if len(f.Zones) == 0 {
+			if sub.Zone, bad = text(v.Get("area"), maxArea, false); bad {
+				f.Area = ""
+				return "Please keep the area to 40 characters."
+			}
+		}
+		if c.Landmark, bad = text(v.Get("landmark"), maxLandmark, false); bad {
+			f.Landmark = ""
+			return "Please keep the landmark to 120 characters."
+		}
+		if c.Pin, bad = mapsPin(v.Get("pin")); bad {
+			f.Pin = ""
+			return "Please paste a link from your maps app, or leave the map pin empty."
+		}
+		if f.PayOnDelivery && v.Get("pay") == "on_delivery" {
+			sub.Payment = "on_delivery"
+		}
+	}
+	return ""
 }
 
 // check validates a submission and builds it, pricing the basket from the
@@ -706,48 +1110,28 @@ func (f *formData) check(v url.Values, items []storefront.Item) (sub storefront.
 		if f.pickError != "" {
 			return sub, f.pickError
 		}
-		if msg := f.basket(v, items, &sub); msg != "" {
+		if f.Packages != nil {
+			if msg := f.packageLines(v, items, &sub); msg != "" {
+				return sub, msg
+			}
+			if msg := f.extraLine(v, items, &sub); msg != "" {
+				return sub, msg
+			}
+		} else if msg := f.basket(v, items, &sub); msg != "" {
 			return sub, msg
 		}
-		switch {
-		case f.Pickup && f.Delivery:
-			sub.Fulfilment = v.Get("fulfilment")
-			if sub.Fulfilment != "pickup" && sub.Fulfilment != "delivery" {
-				return sub, "Please choose pickup or delivery."
-			}
-		default:
-			sub.Fulfilment = f.Fulfilment
+		if msg := f.fulfilment(v, &sub); msg != "" {
+			return sub, msg
 		}
-		if sub.Fulfilment == "delivery" {
-			if len(f.Zones) > 0 {
-				z, ok := f.chooseZone(v.Get("zone"))
-				if !ok {
-					return sub, "Please choose the area you want it delivered to."
-				}
-				sub.Zone, sub.DeliveryKobo = z.Name, z.FeeKobo
-				sub.TotalKobo += z.FeeKobo
-			}
-			if c.Address, bad = text(v.Get("address"), maxAddress, true); bad || c.Address == "" {
-				f.Address = ""
-				return sub, "Please enter the delivery address (up to 200 characters)."
-			}
-			if len(f.Zones) == 0 {
-				if sub.Zone, bad = text(v.Get("area"), maxArea, false); bad {
-					f.Area = ""
-					return sub, "Please keep the area to 40 characters."
-				}
-			}
-			if c.Landmark, bad = text(v.Get("landmark"), maxLandmark, false); bad {
-				f.Landmark = ""
-				return sub, "Please keep the landmark to 120 characters."
-			}
-			if c.Pin, bad = mapsPin(v.Get("pin")); bad {
-				f.Pin = ""
-				return sub, "Please paste a link from your maps app, or leave the map pin empty."
-			}
-			if f.PayOnDelivery && v.Get("pay") == "on_delivery" {
-				sub.Payment = "on_delivery"
-			}
+	case "hire":
+		// A hire is picked up or delivered, as an order is (shopping plan
+		// F6), with a message.
+		if c.Message, bad = text(v.Get("message"), maxOrderNote, true); bad {
+			f.Message = ""
+			return sub, "Please keep your message to 500 characters."
+		}
+		if msg := f.fulfilment(v, &sub); msg != "" {
+			return sub, msg
 		}
 	case "enquiry":
 		// A form with questions of its own (a blank form, fronts F7) asks
@@ -828,12 +1212,16 @@ func readAnswers(qs []*field, v url.Values) (map[string]any, string) {
 // quantities together are held to what is left.
 func (f *formData) basket(v url.Values, items []storefront.Item, sub *storefront.Submission) string {
 	seen := map[string]bool{}
+	// What is taken of each row: a front listing the catalogue's own
+	// table offers the shop's products again under its own keys, and one
+	// order holds to what is left of the row, whichever way it came.
+	taken := map[string]int{}
 	for _, it := range items {
-		if seen[it.ID] {
+		if seen[it.ID] || !storefront.OnForm(it, f.basketOnly) {
 			continue
 		}
 		seen[it.ID] = true
-		taken := 0
+		row := f.rowOf(it.ID)
 		for k := 1; k <= maxVariants; k++ {
 			key := lineKey(it.ID, k)
 			raw := strings.TrimSpace(v.Get(quantityField + key))
@@ -850,34 +1238,62 @@ func (f *formData) basket(v url.Values, items []storefront.Item, sub *storefront
 			}
 			if it.SoldOut() {
 				f.clearQty(it.ID)
+				if it.SoldOutToday {
+					return it.Name + " is sold out today. Please choose something else."
+				}
 				return it.Name + " is sold out. Please choose something else."
 			}
 			if !orderable(it) {
 				f.clearQty(it.ID)
 				return it.Name + " is not available right now. Please choose something else."
 			}
-			if taken += n; taken > most(it) {
+			if taken[row] += n; taken[row] > most(it) {
 				f.clearQty(it.ID)
 				return tooMany(most(it), it.Name)
 			}
 			if len(sub.Basket) == maxLines {
 				return fmt.Sprintf("An order can have up to %d different items.", maxLines)
 			}
-			// A dish's choices, one per group, priced from the copy.
-			picked := make([]int, len(it.Options))
-			for gi := range it.Options {
-				if raw := v.Get(optionInput(key, gi)); raw != "" {
-					if picked[gi], err = strconv.Atoi(raw); err != nil {
-						picked[gi] = -1
+			// A dish's choices, one per group or several in a group of any
+			// (shopping plan P7), priced from the copy.
+			picked := make([][]int, len(it.Options))
+			for gi, g := range it.Options {
+				vals := pickedValues(v, optionInput(key, gi))
+				if !g.Any && len(vals) > 1 {
+					vals = vals[:1]
+				}
+				for _, raw := range vals {
+					i, err := strconv.Atoi(raw)
+					if err != nil {
+						i = -1
 					}
+					picked[gi] = append(picked[gi], i)
 				}
 			}
-			opts, add, ok := it.Choose(picked)
+			opts, add, ok := it.ChooseAll(picked)
 			if !ok {
+				// Too many of a group of any is said as its limit; any other
+				// refusal (a choice gone, one twice) as choosing again.
+				for gi, g := range it.Options {
+					if g.Any && len(picked[gi]) > g.Limit() {
+						return fmt.Sprintf("Please choose up to %d of %s for %s.", g.Limit(), strings.ToLower(g.Name), it.Name)
+					}
+				}
 				return "Please choose from the options for " + it.Name + "."
 			}
+			// The buyer's note on the line, where its list asks for one.
+			note := ""
+			if f.noteOK(it.ID) {
+				var bad bool
+				if note, bad = text(v.Get(noteField+key), maxLineNote, false); bad {
+					return noteProblem(v.Get(noteField+key), it.Name)
+				}
+				if sensitive(note) {
+					return "Please do not put card numbers, BVNs or NINs in this form. " + f.Business + " will never ask for them here."
+				}
+			}
 			unit := *it.PriceKobo + add
-			line := storefront.Line{ID: it.ID, Name: it.Name, Quantity: n, PriceKobo: unit, LineKobo: unit * int64(n), Options: opts}
+			line := storefront.Line{ID: it.ID, Name: it.Name, Quantity: n, PriceKobo: unit, LineKobo: unit * int64(n), Options: opts, Note: note}
 			sub.Basket = append(sub.Basket, line)
 			sub.TotalKobo += line.LineKobo
 		}
@@ -1000,6 +1416,27 @@ func text(s string, max int, multiline bool) (string, bool) {
 	return s, false
 }
 
+// noteProblem says what is wrong with a line's note that text refused:
+// too long, or not plain words.
+func noteProblem(raw, name string) string {
+	if utf8.ValidString(raw) && utf8.RuneCountInString(strings.TrimSpace(raw)) > maxLineNote {
+		return fmt.Sprintf("Please keep the note for %s to %d characters.", name, maxLineNote)
+	}
+	return "Please write the note for " + name + " as plain words."
+}
+
+// shownNote is a refused note as its box shows it again: valid text,
+// hidden characters made spaces, so the buyer can put it right.
+func shownNote(raw string) string {
+	raw = strings.ToValidUTF8(raw, "")
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, raw))
+}
+
 // sensitive reports whether free text holds what a storefront never
 // collects (storefronts 6.3, 7.3): a card number or an 11-digit BVN or NIN
 // that is not a phone, by the PII detector's own rules.
@@ -1025,7 +1462,7 @@ func basketItems(items []storefront.Item) []formItem {
 			continue
 		}
 		seen[it.ID] = true
-		x := formItem{N: len(out), ID: it.ID, Key: it.ID, Name: it.Name, Max: most(it), Orderable: orderable(it), SoldOut: it.SoldOut(), Options: formOptions(it, it.ID), Small: it.Photo["320"],
+		x := formItem{N: len(out), ID: it.ID, Key: it.ID, Name: it.Name, Max: most(it), Orderable: orderable(it), SoldOut: it.SoldOut(), SoldOutToday: it.SoldOutToday, Options: formOptions(it, it.ID), Small: it.Photo.Near(320),
 			Size: it.VariantOf != ""}
 		if len(it.Sizes) > 0 && it.Available && !it.SoldOut() {
 			x.Choose = it.ID
@@ -1036,4 +1473,55 @@ func basketItems(items []storefront.Item) []formItem {
 		out = append(out, x)
 	}
 	return out
+}
+
+// laterNotice says, in the shop's one order, when the items of a Food
+// front closed now by its own hours are made (shopping plan F10), once the
+// bag holds one of them.
+func (f *formData) laterNotice() {
+	for slug, words := range f.later {
+		has := false
+		for _, x := range f.Items {
+			for _, y := range append([]formItem{x}, x.More...) {
+				if y.Qty > 0 && strings.HasPrefix(y.Key, slug+storefront.FrontSep) {
+					has = true
+				}
+			}
+		}
+		if has && !strings.Contains(f.Notice, words) {
+			f.Notice = strings.TrimSpace(words + " " + f.Notice)
+		}
+	}
+}
+
+// rowOf is the catalogue row an item's key names: a front's item of the
+// catalogue's own table ("shoes:20") is the shop's product 20; any other
+// key is its own.
+func (f *formData) rowOf(id string) string {
+	if slug, base, ok := strings.Cut(id, storefront.FrontSep); ok && f.catalogue != "" {
+		for _, fr := range f.joint {
+			if fr.Slug == slug && fr.ListTable() == f.catalogue {
+				return base
+			}
+		}
+	}
+	return id
+}
+
+// noteOK reports whether a line of the item with this id takes the
+// buyer's note: its front's setting (shopping plan P7).
+func (f *formData) noteOK(id string) bool {
+	if slug, _, ok := strings.Cut(id, storefront.FrontSep); ok {
+		if n, joint := f.jointNotes[slug]; joint {
+			return n
+		}
+	}
+	return f.notes
+}
+
+// allowNotes marks the lines that take a note.
+func (f *formData) allowNotes() {
+	for i := range f.Items {
+		f.Items[i].NoteOK = f.noteOK(f.Items[i].ID)
+	}
 }
