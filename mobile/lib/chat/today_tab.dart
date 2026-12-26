@@ -41,7 +41,7 @@ import 'team_pages.dart' show StaffPage, TasksPage;
 import 'transactions_page.dart' show MoneyTransactionsPage;
 import 'wallet_page.dart' show WalletPage;
 import 'words.dart' show naira;
-import 'form_request.dart' show FormRequestScreen, sendKeptFormAnswers;
+import 'form_request.dart' show FormRequestScreen, sendKeptFormAnswers, tellRefusedFormAnswers;
 import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkScreen, TkSection, tkAmountFits, tkInitials;
 import '../kit/open_money.dart' show showTkOpenSheet;
 import '../theme/look.dart';
@@ -426,6 +426,7 @@ class _TodayTabState extends State<_Today> with Polling {
       () async {
         try {
           await sendKeptFormAnswers(_auth);
+          if (mounted) tellRefusedFormAnswers(context, _auth);
           final f = await _get('/v1/form-requests');
           if (mounted) setState(() => (_forms = _maps(f?['requests']), _needsWhy['forms'] = null));
         } on Object catch (e) {

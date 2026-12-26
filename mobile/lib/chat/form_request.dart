@@ -20,11 +20,13 @@ import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError, Offline;
 import '../app/auth.dart';
 import '../app/lock.dart' show stepOut;
+import '../app/store.dart' show LocalStore;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart' show TkFormGroup, TkSkeleton, tkInitials;
+import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
 import '../kit/open_pages.dart' show TkMadePicture, TkPhoneAsks, tkShot;
 import '../kit/open_settings.dart' show TkNotLoaded;
@@ -68,49 +70,81 @@ String _label(String name, Map<String, dynamic> p) {
 
 String _now(DateTime t) => '${t.toUtc().toIso8601String().split('.').first}Z';
 
+/// The key the words of answers the server refused are kept under, until
+/// the person is told ([tellRefusedFormAnswers]).
+const refusedFormAnswersKey = 'form-answers-refused';
+
+/// What a store is sending now: Today and a form's own page both ask, and
+/// one answer must not go twice.
+final _going = Expando<Future<int>>();
+
+/// Whether the server will never take the answer (the question closed, the
+/// answers refused), rather than cannot now (busy, down, signed out).
+bool _refusedForGood(ApiError e) => const {400, 403, 404, 409, 410, 413, 415, 422}.contains(e.status);
+
 /// Sends the answers made offline, oldest first, now that there is a
-/// connection; stops at the first that cannot go yet. An answer the server
-/// will never take (the question closed, answers refused) is dropped.
-/// Answers how many went.
-Future<int> sendKeptFormAnswers(Auth auth) async {
+/// connection; stops at the first that cannot go yet, which stays with those
+/// after it. An answer the server will never take is dropped, and why is
+/// kept for the person. Answers how many went.
+Future<int> sendKeptFormAnswers(Auth auth) {
   final store = auth.local;
-  if (store == null) return 0;
-  final kept = store.read(keptFormAnswersKey);
-  if (kept is! List || kept.isEmpty) return 0;
-  final left = <Object?>[...kept];
+  if (store == null) return Future.value(0);
+  return _going[store] ??= _sendKept(auth, store).whenComplete(() => _going[store] = null);
+}
+
+Future<int> _sendKept(Auth auth, LocalStore store) async {
+  List<Object?> kept() => switch (store.read(keptFormAnswersKey)) {
+    final List<Object?> l => l,
+    _ => const [],
+  };
   var sent = 0;
-  while (left.isNotEmpty) {
-    final k = left.first;
-    if (k is! Map) {
-      left.removeAt(0);
-      continue;
-    }
-    final id = k['id'] as String? ?? '';
-    final photoKey = k['photo'] as String?;
-    final signKey = k['signature'] as String?;
-    try {
-      final files = <_Part>[];
-      if (photoKey != null) {
-        final photo = await store.media(photoKey);
-        if (photo != null && k['field'] is String) files.add(_photoPart(k['field'] as String, photo));
+  // Another business or person signed in meanwhile: theirs are not these.
+  while (identical(auth.local, store)) {
+    final k = kept().firstOrNull;
+    if (k == null && kept().isEmpty) break;
+    String? photoKey, signKey;
+    if (k is Map) {
+      final id = k['id'] as String? ?? '';
+      photoKey = k['photo'] as String?;
+      signKey = k['signature'] as String?;
+      try {
+        final files = <_Part>[];
+        if (photoKey != null) {
+          final photo = await store.media(photoKey);
+          if (photo != null && k['field'] is String) files.add(_photoPart(k['field'] as String, photo));
+        }
+        if (signKey != null) {
+          final png = await store.media(signKey);
+          if (png != null && k['signature_field'] is String) files.add(_signaturePart(k['signature_field'] as String, png));
+        }
+        await _sendAnswer(auth, id, (k['answers'] as Map).cast<String, dynamic>(), (k['device'] as Map).cast<String, dynamic>(), files);
+        sent++;
+      } on Offline {
+        break;
+      } on ApiError catch (e) {
+        if (!_refusedForGood(e) || !identical(auth.local, store)) break;
+        final title = k['title'] as String? ?? '';
+        final was = store.read(refusedFormAnswersKey);
+        store.write(refusedFormAnswersKey, [if (was is List) ...was, 'Your answer${title.isEmpty ? '' : ' to “$title”'} was not taken: ${e.message}']);
       }
-      if (signKey != null) {
-        final png = await store.media(signKey);
-        if (png != null && k['signature_field'] is String) files.add(_signaturePart(k['signature_field'] as String, png));
-      }
-      await _sendAnswer(auth, id, (k['answers'] as Map).cast<String, dynamic>(), (k['device'] as Map).cast<String, dynamic>(), files);
-    } on Offline {
-      break;
-    } on ApiError {
-      // Closed, or refused: it cannot go, now or later.
     }
-    if (photoKey != null) store.dropMedia(photoKey);
-    if (signKey != null) store.dropMedia(signKey);
-    left.removeAt(0);
-    sent++;
+    // Read again: another may have been kept while this one went.
+    final left = kept().skip(1).toList();
     store.write(keptFormAnswersKey, left.isEmpty ? null : left);
+    for (final key in [photoKey, signKey]) {
+      if (key != null && !left.any((x) => x is Map && (x['photo'] == key || x['signature'] == key))) store.dropMedia(key);
+    }
   }
   return sent;
+}
+
+/// Says, once, which kept answers were refused and why.
+void tellRefusedFormAnswers(BuildContext context, Auth auth) {
+  final store = auth.local;
+  final words = store?.read(refusedFormAnswersKey);
+  if (store == null || words is! List || words.isEmpty) return;
+  store.write(refusedFormAnswersKey, null);
+  showTkToast(context, words.join('\n'), error: true);
 }
 
 /// A file sent with an answer, as a part named by its question.
@@ -188,6 +222,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
     } on Object {
       // Tried again next time.
     }
+    if (mounted) tellRefusedFormAnswers(context, widget.auth);
     try {
       final r = await widget.auth.api.getFormRequest(id: widget.id);
       if (!mounted) return;
@@ -372,6 +407,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
           if (kept is List) ...kept,
           {
             'id': r.id,
+            'title': r.title,
             'answers': answers,
             'device': {...device, 'online': false},
             'field': _photoField,
