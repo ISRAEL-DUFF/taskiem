@@ -1467,7 +1467,8 @@ class TkSlipField extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(label, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+            // None where the question is right over it.
+            if (label.isNotEmpty) Text(label, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
             if (hint.isNotEmpty) Text(hint, style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),
             // The box is a finger's height, its words nearer the question.
             if (!lined)

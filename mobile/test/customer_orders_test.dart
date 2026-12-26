@@ -10,7 +10,9 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/customer.dart' show CustomerData, CustomerScreen;
 import 'package:taskiem/chat/customer_orders.dart';
 import 'package:taskiem/chat/words.dart' show CardTone;
+import 'package:taskiem/kit/paper_sheet.dart' show TkPaperSheet;
 import 'package:taskiem/main.dart';
+import 'package:taskiem/theme/look.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
@@ -43,6 +45,11 @@ Map<String, dynamic> _draft({String status = 'open', int questions = 1, bool rea
   ...more,
 };
 
+/// Nothing left to answer.
+const _all = [
+  {'id': 'L1', 'said': 'jollof x2', 'item_id': 'jr', 'name': 'Jollof rice', 'quantity': 2, 'price_kobo': 500000},
+];
+
 void main() {
   setUpAll(loadFonts);
 
@@ -57,7 +64,7 @@ void main() {
     expect(lineWords({'item_id': 'x', 'name': 'Jollof', 'quantity': 2}), '2 × Jollof');
     expect(lineWords({'said': 'small chops'}), '“small chops”');
     expect(lineKobo({'item_id': 'x', 'quantity': 2, 'price_kobo': 500}), 1000);
-    expect(lineNote({'said': 'x'}), 'Not in your products yet: pick the item, add it, or say you don’t sell it.');
+    expect(lineNote({'said': 'x'}), 'Not in your products yet.');
     expect(lineNote({'item_id': 'x', 'out': true, 'left': 2}), 'Only 2 left.');
     expect(workingOn([_draft(status: 'confirmed'), _draft(status: 'asked')])?['status'], 'asked');
     expect(newProductName('3 crates of malt'), 'Malt');
@@ -150,14 +157,30 @@ void main() {
   testWidgets('the order read from their message: each answer sent on the version shown', (t) async {
     final sent = await open(t, [_draft()]);
     expect(find.text('Order from their message'), findsOneWidget);
-    expect(find.text('4 items · ₦11,000'), findsOneWidget);
-    expect(find.text('They wrote “jollof x2”'), findsOneWidget);
-    expect(find.text('Not in your products yet: pick the item, add it, or say you don’t sell it.'), findsOneWidget);
-    expect(find.text('tomorrow'), findsOneWidget);
+    expect(find.textContaining('₦11,000 · 4 items', findRichText: true), findsOneWidget);
+    // One question at a time, on the small slip; Next goes round them.
+    expect(find.text('They wrote “drink”'), findsOneWidget);
+    expect(find.text('Which drink?'), findsOneWidget);
+    expect(find.text('Not in your products yet.'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Next question'));
+    await settle(t);
+    expect(find.text('They wrote “small chops”'), findsOneWidget);
+    expect(find.text('Not in your products yet.'), findsOneWidget);
+    expect(find.text('Which drink?'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Next question'));
+    await settle(t);
+    // Written here, and there in the whole order.
+    await t.enterText(find.descendant(of: find.bySemanticsLabel('How many moi moi'), matching: find.byType(EditableText)), '3');
+    await t.tap(find.bySemanticsLabel('Next question'));
+    await settle(t);
     // Answered: a choice, an item picked, how many, one more.
-    await t.tap(find.bySemanticsLabel('Chapman · ₦1,500'));
+    await t.tap(find.bySemanticsLabel('Chapman  ₦1,500'));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"choose","line":1,"item_id":"ch"}');
+    await see(t);
+    expect(on(find.text('4 items · ₦11,000')), findsOneWidget);
+    expect(on(find.text('They wrote “jollof x2”')), findsOneWidget);
+    expect(on(find.text('tomorrow')), findsOneWidget);
     await t.tap(find.bySemanticsLabel('The item for “small chops”'));
     await t.pumpAndSettle();
     expect(find.text('Which item is it?'), findsOneWidget);
@@ -170,9 +193,8 @@ void main() {
     await t.tap(find.bySemanticsLabel('Small chops, ₦3,000'));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"choose","line":2,"item_id":"sc"}');
-    await t.enterText(find.descendant(of: find.bySemanticsLabel('How many moi moi'), matching: find.byType(EditableText)), '3');
-    await t.pump();
-    await t.tap(find.bySemanticsLabel('Set how many moi moi'));
+    expect(on(find.text('3')), findsOneWidget, reason: 'as written on the small slip');
+    await t.tap(on(find.bySemanticsLabel('Set how many moi moi')));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"quantity","line":3,"quantity":3}');
     await t.tap(find.bySemanticsLabel('One more Jollof rice'));
@@ -193,10 +215,11 @@ void main() {
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"details","pay":"on_delivery"}');
     // Not ready: Confirm waits, and says why; Ask them sends the questions.
-    expect(find.text('Answer the questions first.'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Ask them'));
+    expect(on(find.text('Answer the questions first.')), findsOneWidget);
+    await t.tap(on(find.bySemanticsLabel('Ask them')));
     await settle(t);
     expect(sent.last, 'POST /v1/order-drafts/OD1/ask {"version":3}');
+    expect(find.byType(TkPaperSheet), findsNothing, reason: 'asked: back to the chat');
     await t.pump(const Duration(seconds: 5));
   });
 
@@ -204,21 +227,21 @@ void main() {
     final sent = await open(t, [
       _draft(more: {'not_sold': ['2 bottles of zobo']}),
     ]);
-    expect(find.text('Not sold here, they will be told: 2 bottles of zobo'), findsOneWidget);
-    await t.ensureVisible(find.bySemanticsLabel('Add “small chops” to your products'));
-    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Next question'));
+    await settle(t);
     await t.tap(find.bySemanticsLabel('Add “small chops” to your products'));
     await t.pumpAndSettle();
     // The name from their words; Add waits for a price.
     expect(find.text('Small chops'), findsWidgets);
-    await t.enterText(find.descendant(of: find.bySemanticsLabel('Price for one, in naira'), matching: find.byType(EditableText)), '3000');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Price for one, ₦')), matching: find.byType(EditableText)), '3000');
     await t.pump();
+    await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Add Small chops to your products'));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"new_product","line":2,"name":"Small chops","price_kobo":300000}');
-    await t.ensureVisible(find.bySemanticsLabel('We don’t sell “small chops”: take it off and tell them'));
-    await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('We don’t sell “small chops”: take it off and tell them'));
+    await see(t);
+    expect(find.text('Not sold here, they will be told: 2 bottles of zobo'), findsOneWidget);
+    await t.tap(on(find.bySemanticsLabel('We don’t sell “small chops”: take it off and tell them')));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"not_sold","line":2}');
     await t.pump(const Duration(seconds: 5));
@@ -232,15 +255,18 @@ void main() {
     var sent = await open(t, [asked], name: 'Bola');
     expect(find.text('Sent to Bola. Their yes confirms it'), findsOneWidget);
     expect(find.text('Waiting for them'), findsOneWidget);
-    expect(find.text('tomorrow · Note to them: Ring at the gate'), findsOneWidget);
     expect(find.bySemanticsLabel('Send again'), findsNothing);
+    await see(t);
+    expect(on(find.text('tomorrow')), findsOneWidget);
+    expect(on(find.text('Note to them: Ring at the gate')), findsOneWidget);
+    expect(on(find.text('Sent to Bola. Their yes confirms it')), findsOneWidget);
 
     final changed = {...asked, 'changed_since_sent': true};
     expect(orderPill(changed), (word: 'Changed', tone: CardTone.warn));
     sent = await open(t, [changed], name: 'Bola');
     final words = find.text('Changed since you sent it');
     expect(words, findsOneWidget);
-    expect(t.widget<Text>(words).style?.color, TkTheme.tokens(t.element(words)).tkWarnInk);
+    expect(t.widget<Text>(words).style?.color, TkLook.of(t.element(words)).orangeInk);
     await t.tap(find.bySemanticsLabel('Send again'));
     await settle(t);
     expect(sent.last, 'POST /v1/order-drafts/OD1/ask {"version":3}');
@@ -260,16 +286,17 @@ void main() {
   ];
 
   testWidgets('picked up, two pickup places: Pick up from saved on the order; Confirm asks for one first and sends it', (t) async {
-    final sent = await open(t, [_draft(questions: 0, ready: true, more: {'fulfilment': 'pickup'})], shops: shops);
+    final sent = await open(t, [_draft(questions: 0, ready: true, more: {'lines': _all, 'fulfilment': 'pickup'})], shops: shops);
+    expect(find.text('They pick it up'), findsOneWidget);
+    await see(t);
     expect(find.text('Pick up from'), findsOneWidget);
-    await t.ensureVisible(find.bySemanticsLabel('Pick up from: none picked'));
     await t.tap(find.bySemanticsLabel('Pick up from: none picked'));
     await settle(t);
     await t.tap(find.bySemanticsLabel('Lekki shop, 4 Admiralty Way'));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"details","pickup_place_id":"p1"}');
     // None on the order (the stand-in kept none): Confirm asks which first.
-    await t.tap(find.bySemanticsLabel('Confirm'));
+    await t.tap(on(find.bySemanticsLabel('Confirm')));
     await settle(t);
     expect(find.text('Where will they pick it up?'), findsOneWidget);
     expect(sent.where((x) => x.contains('/confirm')), isEmpty);
@@ -286,24 +313,24 @@ void main() {
 
   for (final mode in [TkMode.light, TkMode.dark]) {
     testWidgets('the pickup shop on the order card (${mode.name})', (t) async {
-      await open(t, [_draft(questions: 0, ready: true, more: {'fulfilment': 'pickup', 'pickup_place_id': 'p2', 'pickup_place': 'Ikeja branch'})], shops: shops, mode: mode);
-      await t.ensureVisible(find.text('Pick up from'));
-      await settle(t);
+      await open(t, [_draft(questions: 0, ready: true, more: {'lines': _all, 'fulfilment': 'pickup', 'pickup_place_id': 'p2', 'pickup_place': 'Ikeja branch'})], shops: shops, mode: mode);
+      await see(t);
       await snap(t, 'chat-order-pickup-${mode.name}');
       expect(find.bySemanticsLabel('Pick up from: Ikeja branch'), findsOneWidget);
     });
   }
 
   testWidgets('picked up, the shop on the order already: Confirm sends it without asking; one pickup place: nothing asked', (t) async {
-    final sent = await open(t, [_draft(questions: 0, ready: true, more: {'fulfilment': 'pickup', 'pickup_place_id': 'p2', 'pickup_place': 'Ikeja branch'})], shops: shops);
-    expect(find.text('Ikeja branch'), findsOneWidget);
+    final sent = await open(t, [_draft(questions: 0, ready: true, more: {'lines': _all, 'fulfilment': 'pickup', 'pickup_place_id': 'p2', 'pickup_place': 'Ikeja branch'})], shops: shops);
+    expect(find.text('They pick it up · Ikeja branch'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Confirm'));
     await settle(t);
     expect(sent.last, 'POST /v1/order-drafts/OD1/confirm {"version":3,"pickup_place_id":"p2"}');
     await t.pump(const Duration(seconds: 5));
-    final one = await open(t, [_draft(questions: 0, ready: true, more: {'fulfilment': 'pickup'})], shops: shops.take(1).toList());
+    final one = await open(t, [_draft(questions: 0, ready: true, more: {'lines': _all, 'fulfilment': 'pickup'})], shops: shops.take(1).toList());
+    await see(t);
     expect(find.text('Pick up from'), findsNothing);
-    await t.tap(find.bySemanticsLabel('Confirm'));
+    await t.tap(on(find.bySemanticsLabel('Confirm')));
     await settle(t);
     expect(one.last, 'POST /v1/order-drafts/OD1/confirm {"version":3}');
     await t.pump(const Duration(seconds: 5));
@@ -339,6 +366,7 @@ void main() {
         return null;
       },
     );
+    await see(t);
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Deliver to')), matching: find.byType(EditableText)), '9 Broad Street');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Delivery area: none picked'));
@@ -346,11 +374,12 @@ void main() {
     await t.tap(find.bySemanticsLabel('Lekki, ₦2,500'));
     await settle(t);
     expect(find.text('9 Broad Street'), findsOneWidget, reason: 'typed, not saved: kept');
-    expect(find.text('2500'), findsOneWidget, reason: 'the fee saved: shown');
+    expect(find.text('2,500'), findsOneWidget, reason: 'the fee saved: shown');
   });
 
   testWidgets('the address and a fee typed “1,500” saved; not money said', (t) async {
     final sent = await open(t, [_draft()]);
+    await see(t);
     final fee = find.descendant(of: find.bySemanticsLabel(RegExp('^Delivery fee')), matching: find.byType(EditableText));
     await t.enterText(fee, 'abc');
     await t.pump();
@@ -377,13 +406,13 @@ void main() {
         return null;
       },
     );
-    await t.ensureVisible(find.text('They pick it up'));
-    await t.tap(find.text('They pick it up'));
+    await see(t);
+    await t.tap(on(find.text('They pick it up')));
     await settle(t);
     final h = t.ensureSemantics();
     // With a pay page, the first it offers (customerorders.ts payNow).
-    final now = t.getSemantics(find.text('They pay now, by bank transfer (we send them the page)'));
-    expect(now.flagsCollection.isChecked.toString(), 'CheckedState.isTrue');
+    final now = t.getSemantics(on(find.bySemanticsLabel('They pay now, by bank transfer (we send them the page)')));
+    expect(now.getSemanticsData().flagsCollection.isSelected.toString(), 'Tristate.isTrue');
     expect(find.text('They pay when it arrives'), findsNothing);
     h.dispose();
   });
@@ -399,19 +428,20 @@ void main() {
       },
     );
     final before = reads;
-    await t.ensureVisible(find.text('They pick it up'));
+    await see(t);
     await t.tap(find.text('They pick it up'));
     await settle(t);
-    expect(find.text('Someone changed this order. Look again.'), findsOneWidget);
+    expect(on(find.text('Someone changed this order. Look again.')), findsOneWidget);
     expect(reads, greaterThan(before));
     final h = t.ensureSemantics();
     // Put back as it was: Delivered still the one chosen.
-    expect(t.getSemantics(find.bySemanticsLabel('Delivered')).flagsCollection.isSelected.toString(), 'Tristate.isTrue');
+    expect(t.getSemantics(on(find.bySemanticsLabel('Delivered'))).getSemanticsData().flagsCollection.isSelected.toString(), 'Tristate.isTrue');
     h.dispose();
   });
 
   testWidgets('Delivery area: the one on the order ticked', (t) async {
     await open(t, [_draft(more: {'zone': 'Yaba'})]);
+    await see(t);
     await t.tap(find.bySemanticsLabel('Delivery area: Yaba'));
     await t.pumpAndSettle();
     expect(t.getSemantics(find.bySemanticsLabel('Yaba, ₦1,000')).flagsCollection.isSelected.toString(), 'Tristate.isTrue');
@@ -435,12 +465,13 @@ void main() {
     await t.tap(find.bySemanticsLabel('Set the price of Suya'));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"price","line":0,"price_kobo":250000}');
+    await see(t);
     await t.tap(find.bySemanticsLabel('Add an item'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Small chops, ₦3,000'));
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"add","item_id":"sc","quantity":1}');
-    await t.tap(find.bySemanticsLabel('Drop'));
+    await t.tap(on(find.bySemanticsLabel('Drop')));
     await settle(t);
     expect(sent.last, 'POST /v1/order-drafts/OD1/drop {"version":3}');
     await t.pump(const Duration(seconds: 5));
@@ -520,6 +551,16 @@ void main() {
     );
   });
 }
+
+/// See the order: the whole of it, up over the chat.
+Future<void> see(WidgetTester t) async {
+  await t.tap(find.bySemanticsLabel('See the order'));
+  await settle(t);
+  await settle(t);
+}
+
+/// On the whole order, not on the small slip under it.
+Finder on(Finder f) => find.descendant(of: find.byType(TkPaperSheet), matching: f);
 
 Future<void> settle(WidgetTester t) async {
   for (var i = 0; i < 6; i++) {

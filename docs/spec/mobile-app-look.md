@@ -70,9 +70,8 @@ tab. **What stays as it is, on purpose**: what is drawn inside a conversation
 deliveries pages, a shop with its photos and an item's page, and the camera that
 scans a code. **The small pop-ups** (26 December 2026) are "Small pop-ups"
 below; the few still on `showTkModal` are Linked businesses', How orders are
-offered, and a delivery that needs its photo. **Not moved over yet**: the order
-card in a customer's chat and the Asks to link page. Nothing new should be
-built in the calm look below.
+offered, and a delivery that needs its photo. **Not moved over yet**: the Asks to
+link page. Nothing new should be built in the calm look below.
 
 **How it is built.** `TkOpen` (`mobile/lib/kit/open.dart`) above a screen
 puts it in force; the kit's own parts (`TkScreen`, `TkPageScreen`,
@@ -1452,6 +1451,36 @@ order made together. A booking also has its day as a page of a calendar.
   it (not on your own). **A saved thing** is folded to its name; pressed, its
   details each with Copy. In a linked business's chat it is clipped under the
   message, no longer inside it.
+
+### The order read from their message (26 December 2026)
+
+What Taskiem read from a customer's message, above the message box in their
+chat (`chat/customer_orders.dart`). Two slips:
+
+- **The small one, always there while an order is worked on.** What it comes
+  to and how many items, its stamp (2 questions, Needs you, Ready to confirm,
+  Waiting for them, Changed), then **one question at a time**, its answer right
+  there: boxes to tick (a drink), a number or a price written on a line with
+  **Set**, or, for a thing not in the products, **Pick the item**, **Add as a
+  product**, **We don't sell it** in words. **Next** goes round what waits; an
+  answer is ticked at once and the next question takes its place. Nothing left
+  to answer: where it goes and how they pay, or why it still waits. Sent: "Sent
+  to Chidi. Their yes confirms it" with a live dot. Torn off at its foot:
+  **Drop**, **See the order**, and **Ask them** (questions wait) or **Confirm**,
+  with **Send again** when it changed since it was sent.
+- **The whole order**, up over the chat (`TkPaperSheet`), × to put it away:
+  when, and the note to them, over the lines; each line its price on dots, what
+  they wrote, how many between − and + (the number rolls), the bin; what waits
+  answered on the line itself (what is written on one slip is on the other);
+  Not sold here; Add an item; How they get it, with the shop to pick up from or
+  the address, area and fee (**Save** once one is changed); How they pay; Items,
+  Delivery, Total; why it waits and the same answers always in sight. It goes by
+  itself once the order is asked, confirmed or dropped, here or by someone else.
+
+A confirmed order is a slip with its number, stamp and how it is paid; one that
+did not reach them says why in red, with **Send it again**. **Start an order**
+is a small tab of paper with its +. With the keyboard up, or in large text, the
+small slip scrolls in its half of the chat.
 
 ## A tool in the message box (25 December 2026)
 

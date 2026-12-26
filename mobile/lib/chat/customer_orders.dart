@@ -1,31 +1,35 @@
 // Orders from customers' messages (web CustomerOrders.tsx,
-// lib/customerorders.ts; docs/spec/chat-five-more-flows.md phase 2): the
-// card above a customer's reply box. What Taskiem read from their message,
-// with its questions; staff answer them, change it, ask the customer, and
-// confirm it. Nothing goes to the customer until a person presses Ask them
-// or Confirm.
+// lib/customerorders.ts; docs/spec/chat-five-more-flows.md phase 2), on
+// paper (docs/spec/mobile-app-look.md, "The order read from their message").
+// A small slip above a customer's reply box: what the order comes to, where
+// it stands, and what it waits for one question at a time. See the order
+// brings the whole of it up over the chat, to change. Nothing goes to the
+// customer until a person presses Ask them, Send again or Confirm.
 
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../kit/boxes.dart' show TkBoxesWait;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkPill;
-import '../kit/mobile.dart' show TkChips;
-import '../kit/modal.dart';
-import '../kit/paper_sheet.dart' show TkPaperChoice, showTkPaperPick;
+import '../kit/modal.dart' show showTkToast;
+import '../kit/motion.dart';
+import '../kit/open.dart' show TkOpen;
+import '../kit/paper_sheet.dart';
 import '../kit/polling.dart';
+import '../kit/sheet.dart' show showTkSheet;
+import '../kit/slip.dart';
 import '../kit/tap_area.dart';
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'stock_page.dart' as stock show feeInput, feeKobo;
-import '../kit/sheet.dart' show TkKitField;
+import 'stock_page.dart' as stock show feeKobo;
 import 'words.dart' show CardTone, naira;
-import '../kit/boxes.dart' show TkBoxesWait;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -196,9 +200,10 @@ int? lineKobo(Map<String, dynamic> l) {
   return _int(l['price_kobo']) * _int(l['quantity']);
 }
 
-/// customerorders.ts lineNote: why a line waits, or what is short.
+/// customerorders.ts lineNote: why a line waits, or what is short. The web
+/// goes on to say what to do about it; here the answers are right under it.
 String lineNote(Map<String, dynamic> l) {
-  if (!lineIsItem(l) && l['ask'] == null) return 'Not in your products yet: pick the item, add it, or say you don’t sell it.';
+  if (!lineIsItem(l) && l['ask'] == null) return 'Not in your products yet.';
   if (l['no_price'] == true) return 'No price in your catalogue: give one.';
   if (l['out'] == true) return l['left'] != null && _int(l['left']) > 0 ? 'Only ${_int(l['left'])} left.' : 'Out of stock.';
   return '';
@@ -210,6 +215,30 @@ String orderSource(Map<String, dynamic> d) => d['by_reader'] == true ? 'Order fr
 /// What the business sells, and its pickup places, as a pick's lines.
 List<TkPaperChoice> _itemChoices(List<Map<String, dynamic>> items) => [for (final it in items) (id: _str(it['id']), name: _str(it['name']), sub: '', price: it['price_kobo'] == null ? '' : naira(_int(it['price_kobo'])))];
 List<TkPaperChoice> _shopChoices(List<Map<String, dynamic>> shops) => [for (final p in shops) (id: _str(p['id']), name: _str(p['name']), sub: _str(p['address']).trim(), price: '')];
+
+/// A line that waits for an answer: a question to the customer, a thing not
+/// in the products, a price to give.
+bool _waiting(Map<String, dynamic> l) => l['ask'] != null || !lineIsItem(l) || l['no_price'] == true;
+
+/// What a waiting line asks.
+String _question(Map<String, dynamic> l) => l['ask'] is Map ? _str((l['ask'] as Map)['text']) : lineNote(l);
+
+/// What a line is called to a screen reader.
+String _what(Map<String, dynamic> l) => _str(l['name']).isNotEmpty ? _str(l['name']) : (_str(l['said']).isNotEmpty ? _str(l['said']) : 'this line');
+
+String _lineKey(Map<String, dynamic> l, int i) => '${l['id'] ?? '$i ${l['item_id'] ?? l['said']}'}';
+
+String _count(Map<String, dynamic> d) {
+  final n = _maps(d['lines']).length;
+  return '$n item${n == 1 ? '' : 's'}';
+}
+
+TkStampTone _tone(CardTone c) => switch (c) {
+  CardTone.warn => TkStampTone.warn,
+  CardTone.lime => TkStampTone.good,
+  CardTone.danger => TkStampTone.bad,
+  _ => TkStampTone.quiet,
+};
 
 /// The orders of one customer's conversation, followed as the thread is.
 class CustomerOrders extends StatefulWidget {
@@ -230,8 +259,8 @@ class CustomerOrders extends StatefulWidget {
   /// Read again every 4 seconds: a customer's answer lands on the card.
   final bool follow;
 
-  /// The most it takes of the conversation (the rest is the thread's): its
-  /// body gives way, then the whole card scrolls (see [_Frame]).
+  /// The most it takes of the conversation (the rest is the thread's); past
+  /// it (large text, the keyboard up) it scrolls.
   final double maxHeight;
 
   @override
@@ -244,6 +273,9 @@ class _CustomerOrdersState extends State<CustomerOrders> with Polling {
   bool _busy = false;
   ({String id, String error})? _told;
   int _asked = 0;
+
+  /// The order being worked on, if there is one.
+  _Work? _work;
 
   Transport get _t => widget.auth.transport;
 
@@ -258,14 +290,48 @@ class _CustomerOrdersState extends State<CustomerOrders> with Polling {
   @override
   void dispose() {
     widget.reload?.removeListener(_load);
+    _work
+      ?..finish()
+      ..letGo();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(CustomerOrders old) {
+    super.didUpdateWidget(old);
+    _work?.about(widget.name, widget.canSend);
+  }
+
+  /// What was read, before it is drawn.
+  void _read(Map<String, dynamic> data) {
+    final d = workingOn(_maps(data['orders']));
+    final now = _work;
+    if (now != null && d != null && now.d['id'] == d['id']) return now.read(d, data);
+    now
+      ?..finish()
+      ..letGo();
+    _work = d == null
+        ? null
+        : _Work(
+            auth: widget.auth,
+            d: d,
+            data: data,
+            name: widget.name,
+            canSend: widget.canSend,
+            onChanged: _load,
+            onTold: (id, error) {
+              if (mounted) setState(() => _told = error == null ? null : (id: id, error: error));
+            },
+          );
   }
 
   Future<void> _load() async {
     final asked = ++_asked;
     try {
       final r = (await _t.send('GET', '/v1/customer-chats/${Uri.encodeComponent(widget.chatId)}/orders') as Map).cast<String, dynamic>();
-      if (mounted && asked == _asked) setState(() => (_data = r, _error = null));
+      if (!mounted || asked != _asked) return;
+      _read(r);
+      setState(() => (_data = r, _error = null));
     } on Object catch (e) {
       if (mounted && asked == _asked && _data == null) setState(() => _error = errorWords(e));
     }
@@ -288,871 +354,993 @@ class _CustomerOrdersState extends State<CustomerOrders> with Polling {
   @override
   Widget build(BuildContext context) {
     final data = _data;
-    if (data == null) {
-      return _error == null ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: TkErrorBox(_error!));
-    }
-    final orders = _maps(data['orders']);
-    final working = workingOn(orders);
-    final confirmed = lastConfirmed(orders);
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: widget.maxHeight),
-      child: Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: TkErrorBox(_error!)),
-          if (working != null)
-            Flexible(child: _OrderCard(
-              key: ValueKey(working['id']),
-              auth: widget.auth,
-              d: working,
-              data: data,
-              name: widget.name,
-              canSend: widget.canSend,
-              onChanged: _load,
-              onTold: (id, error) {
-                if (mounted) setState(() => _told = error == null ? null : (id: id, error: error));
-              },
-            ))
-          else ...[
-            if (confirmed != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _ConfirmedCard(
-                  d: confirmed,
-                  told: _told?.id == confirmed['id'] ? _told!.error : null,
-                  busy: _busy,
-                  onAgain: () => _run(() async {
+    final orders = _maps(data?['orders']);
+    final working = _work;
+    final confirmed = working == null ? lastConfirmed(orders) : null;
+    final slips = [
+      if (_error != null) TkIn(key: const ValueKey('error'), duration: const Duration(milliseconds: 240), dy: 4, child: TkSlip(top: 12, child: _Wrong(_error!))),
+      if (working != null) TkIn(key: ValueKey(working.d['id']), duration: const Duration(milliseconds: 320), dy: 10, child: _WorkingSlip(working)),
+      if (confirmed != null)
+        TkIn(
+          key: ValueKey('done ${confirmed['id']}'),
+          duration: const Duration(milliseconds: 320),
+          dy: 10,
+          child: _ConfirmedSlip(
+            d: confirmed,
+            told: _told?.id == confirmed['id'] ? _told!.error : null,
+            onAgain: _busy
+                ? null
+                : () => _run(() async {
                     await _t.send('POST', '/v1/order-drafts/${Uri.encodeComponent(_str(confirmed['id']))}/tell', body: const {});
                     if (mounted) setState(() => _told = null);
                   }, 'Sent to them'),
-                ),
-              ),
-            if (widget.canSend)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: StartOrderButton(
-                  onTap: _busy ? null : () => _run(() => _t.send('POST', '/v1/customer-chats/${Uri.encodeComponent(widget.chatId)}/orders', body: const {})),
-                ),
-              ),
-          ],
-        ],
+          ),
+        ),
+      if (data != null && working == null && widget.canSend)
+        StartOrderButton(
+          key: const ValueKey('start'),
+          onTap: _busy ? null : () => _run(() => _t.send('POST', '/v1/customer-chats/${Uri.encodeComponent(widget.chatId)}/orders', body: const {})),
+        ),
+    ];
+    final body = SingleChildScrollView(
+      padding: slips.isEmpty ? EdgeInsets.zero : const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      child: TkOpen(
+        child: TkOnPaper(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, s) in slips.indexed) Padding(key: s.key, padding: EdgeInsets.only(top: i == 0 ? 0 : 8), child: s),
+            ],
+          ),
+        ),
       ),
-      ),
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: widget.maxHeight),
+      // Its top moves smoothly as a question is answered or it is confirmed.
+      child: tkStill(context) ? body : AnimatedSize(duration: const Duration(milliseconds: 260), curve: Tk.ease, alignment: Alignment.topCenter, child: body),
     );
   }
 }
 
-/// `.tk-chatcard.customer-order`: the panel, its kicker and pill, the line.
-class _Frame extends StatelessWidget {
-  const _Frame({required this.kicker, required this.pill, required this.title, required this.children, this.fold, this.label, this.body});
-  final String kicker;
-  final ({String word, CardTone tone}) pill;
-  final String title;
-
-  /// Under the body: the card's buttons and why it waits.
-  final List<Widget> children;
-  final Widget? fold;
-  final String? label;
-
-  /// What gives way when there is little room (`.customer-order-body
-  /// { overflow-y: auto }`): it scrolls inside the card, the head and the
-  /// buttons staying.
-  final Widget? body;
+/// What went wrong, in red on the paper.
+class _Wrong extends StatelessWidget {
+  const _Wrong(this.words);
+  final String words;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Semantics(
-      container: true,
-      label: label,
-      explicitChildNodes: true,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(
-          color: t.panel,
-          border: Border.all(color: t.border),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final head = [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(kicker, style: tkText(size: 13, weight: 600, color: t.muted)),
-                  ),
-                  TkPill(pill.word, tone: pill.tone),
-                  ?fold,
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(title, style: tkText(size: 15, weight: 700, color: t.text)),
-            ];
-            // Room for the head and buttons with some body: the body scrolls
-            // inside. Less (the keyboard up, large text): the whole card
-            // scrolls, so nothing is cut off and the box typed in stays seen.
-            final roomy = box.maxHeight == double.infinity || box.maxHeight >= 200 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
-            if (roomy) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ...head,
-                  if (body != null) Flexible(child: SingleChildScrollView(child: body)),
-                  ...children,
-                ],
-              );
-            }
-            return SingleChildScrollView(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...head, ?body, ...children]),
-            );
-          },
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => TkSlipSays('b-warn', words, ink: TkPaperLook.of(context).bad, live: true, size: 14);
 }
 
-String _items(Map<String, dynamic> d) {
-  final n = _maps(d['lines']).length;
-  return '$n item${n == 1 ? '' : 's'} · ${naira(_int(d['total_kobo']))}';
-}
-
-/// ConfirmedCard: a confirmed order, where it stands, and a send that failed.
-class _ConfirmedCard extends StatelessWidget {
-  const _ConfirmedCard({required this.d, required this.told, required this.busy, required this.onAgain});
+/// A confirmed order, where it stands, and a send that failed.
+class _ConfirmedSlip extends StatelessWidget {
+  const _ConfirmedSlip({required this.d, required this.told, required this.onAgain});
   final Map<String, dynamic> d;
   final String? told;
-  final bool busy;
-  final VoidCallback onAgain;
+  final VoidCallback? onAgain;
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return _Frame(
-      kicker: 'Order ${_str(d['reference'])}',
+    final pill = orderPill(d);
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
       label: 'Order ${_str(d['reference'])}',
-      pill: orderPill(d),
-      title: _items(d),
-      children: [
-        if (confirmedPayWords[d['pay']] case final how?) ...[
-          const SizedBox(height: 4),
-          Text(how, style: tkText(size: 13.5, color: t.muted)),
-        ],
-        if (told != null) ...[
-          const SizedBox(height: 8),
-          Semantics(
-            liveRegion: true,
-            child: Text('Not sent to them: $told', style: tkText(size: 13, weight: 600, color: t.danger)),
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TkSmallButton(label: 'Send it again', onPressed: busy ? null : onAgain),
-          ),
-        ],
-      ],
+      child: TkSlip(
+        strips: [if (told != null) TkPaperStrip(answers: true, child: TkSlipAnswers([slipAnswer('Send it again', onAgain)]))],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TkSlipTop(label: 'Order ${_str(d['reference'])}', figure: naira(_int(d['total_kobo'])), after: '· ${_count(d)}', stamp: pill.word, tone: _tone(pill.tone), under: confirmedPayWords[d['pay']] ?? ''),
+            if (told != null) Padding(padding: const EdgeInsets.only(top: 5), child: _Wrong('Not sent to them: $told')),
+          ],
+        ),
+      ),
     );
   }
 }
 
-/// OrderCard: the order being worked on.
-class _OrderCard extends StatefulWidget {
-  const _OrderCard({super.key, required this.auth, required this.d, required this.data, required this.canSend, required this.onChanged, required this.onTold, this.name});
+/// What is written for one line and not sent yet: how many, its price, a new
+/// product. The same on the small slip and in the whole order.
+class _Written {
+  _Written(String said, VoidCallback changed) : name = TextEditingController(text: newProductName(said)) {
+    for (final c in _all) {
+      c.addListener(changed);
+    }
+  }
+  final howMany = TextEditingController(), price = TextEditingController(), newPrice = TextEditingController();
+  final TextEditingController name;
+  bool adding = false;
+
+  List<TextEditingController> get _all => [howMany, price, name, newPrice];
+
+  void dispose() {
+    for (final c in _all) {
+      c.dispose();
+    }
+  }
+}
+
+/// The order being worked on: what is saved, what is written and not saved,
+/// and what changes it. Held by its small slip, and by the whole order while
+/// that is up.
+class _Work extends ChangeNotifier {
+  _Work({required this.auth, required this.d, required this.data, required this.name, required this.canSend, required this.onChanged, required this.onTold}) {
+    address.text = _str(d['address']);
+    fee.text = _feeOf(d);
+    address.addListener(_say);
+    fee.addListener(_say);
+  }
+
   final Auth auth;
-  final String? name;
-  final Map<String, dynamic> d;
-  final Map<String, dynamic> data;
-  final bool canSend;
+  Map<String, dynamic> d, data;
+  String? name;
+  bool canSend;
   final Future<void> Function() onChanged;
   final void Function(String id, String? error) onTold;
 
-  @override
-  State<_OrderCard> createState() => _OrderCardState();
-}
+  bool busy = false;
 
-class _OrderCardState extends State<_OrderCard> {
-  bool _open = true;
-  bool _busy = false;
-  String? _error;
+  /// It is no longer the order being worked on (confirmed, dropped).
+  bool over = false;
+  String? error;
+
   // The choices show at once; the saved order follows.
-  String? _pay;
-  String? _getBy;
-  final _address = TextEditingController();
-  final _fee = TextEditingController();
+  String? _pay, _getBy;
+  final address = TextEditingController(), fee = TextEditingController();
+  final _written = <String, _Written>{};
+  int _holders = 1;
+  bool _gone = false;
 
-  Map<String, dynamic> get _d => widget.d;
-  String get _base => '/v1/order-drafts/${Uri.encodeComponent(_str(_d['id']))}';
-  bool get _payPage => widget.data['pay_page'] == true;
+  static String _feeOf(Map<String, dynamic> d) => _int(d['delivery_kobo']) > 0 ? naira(_int(d['delivery_kobo'])).replaceFirst('₦', '') : '';
 
-  @override
-  void initState() {
-    super.initState();
-    _fill();
-    _address.addListener(() => setState(() {}));
-    _fee.addListener(() => setState(() {}));
+  void hold() => _holders++;
+
+  void letGo() {
+    if (--_holders > 0) return;
+    _gone = true;
+    address.dispose();
+    fee.dispose();
+    for (final w in _written.values) {
+      w.dispose();
+    }
+    dispose();
   }
 
-  @override
-  void didUpdateWidget(_OrderCard old) {
-    super.didUpdateWidget(old);
-    // What was saved since, each box on its own: an area picked (its fee
-    // saved) leaves an address typed and not saved as it is (the web's
-    // separate effects, CustomerOrders.tsx).
-    if (old.d['address'] != _d['address']) _address.text = _str(_d['address']);
-    if (old.d['delivery_kobo'] != _d['delivery_kobo']) _fee.text = _feeOf(_d);
-    if (old.d['fulfilment'] != _d['fulfilment']) _getBy = null;
-    if (old.d['pay'] != _d['pay'] || old.d['fulfilment'] != _d['fulfilment']) _pay = null;
+  /// Drawn again: after the frame, when it changed while one was being drawn.
+  void _say() {
+    if (_gone) return;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _say());
+      SchedulerBinding.instance.ensureVisualUpdate();
+    } else {
+      notifyListeners();
+    }
   }
 
-  void _fill() {
-    _address.text = _str(_d['address']);
-    _fee.text = _feeOf(_d);
+  void about(String? name, bool canSend) {
+    if (this.name == name && this.canSend == canSend) return;
+    this.name = name;
+    this.canSend = canSend;
+    _say();
   }
 
-  static String _feeOf(Map<String, dynamic> d) => _int(d['delivery_kobo']) > 0 ? stock.feeInput(_int(d['delivery_kobo'])) : '';
-
-  @override
-  void dispose() {
-    _address.dispose();
-    _fee.dispose();
-    super.dispose();
+  void finish() {
+    over = true;
+    _say();
   }
+
+  /// Read again. What was saved since, each box on its own: an area picked
+  /// (its fee saved) leaves an address typed and not saved as it is (the
+  /// web's separate effects, CustomerOrders.tsx).
+  void read(Map<String, dynamic> now, Map<String, dynamic> data) {
+    final old = d;
+    d = now;
+    this.data = data;
+    if (old['address'] != d['address']) address.text = _str(d['address']);
+    if (old['delivery_kobo'] != d['delivery_kobo']) fee.text = _feeOf(d);
+    if (old['fulfilment'] != d['fulfilment']) _getBy = null;
+    if (old['pay'] != d['pay'] || old['fulfilment'] != d['fulfilment']) _pay = null;
+    _say();
+  }
+
+  _Written written(Map<String, dynamic> l, int i) => _written[_lineKey(l, i)] ??= _Written(_str(l['said']), _say);
+
+  void adding(_Written w, bool on) {
+    w.adding = on;
+    _say();
+  }
+
+  List<Map<String, dynamic>> get lines => _maps(d['lines']);
+  List<Map<String, dynamic>> get items => _maps(data['items']);
+  List<Map<String, dynamic>> get zones => _maps(data['zones']);
+  List<Map<String, dynamic>> get shops => _maps(data['pickup_places']);
+  bool get ready => d['ready'] == true;
+  bool get pickup => getBy == 'pickup';
+  String get getBy => _getBy ?? _str(d['fulfilment']);
+  bool get _payPage => data['pay_page'] == true;
+  Map<String, dynamic> get _now => {...d, 'fulfilment': getBy};
+  List<String> get payWays => payChoices(_now, _payPage);
+
+  /// A way to pay this order no longer offers (at the door, then picked up):
+  /// the first it offers, as the web's payNow.
+  String get pay => payWays.contains(_pay) ? _pay! : payNow(_now, _payPage);
+  String get waits => ready ? '' : _str(d['waits']);
+
+  /// As typed: "1,500" and "₦1500" are amounts (orders.ts feeKobo); empty,
+  /// none; not one, -1.
+  int get feeKobo => fee.text.trim().isEmpty ? 0 : (stock.feeKobo(fee.text) ?? -1);
+  bool get dirty => address.text != _str(d['address']) || feeKobo != _int(d['delivery_kobo']);
+
+  String get _base => '/v1/order-drafts/${Uri.encodeComponent(_str(d['id']))}';
 
   /// One change on the version shown; a change someone made since reloads.
-  Future<void> _change(Map<String, Object?> body) async {
-    setState(() => (_busy = true, _error = null));
+  Future<void> change(Map<String, Object?> body) async {
+    if (busy || over) return;
+    busy = true;
+    error = null;
+    _say();
     try {
-      await widget.auth.transport.send('PUT', _base, body: {'version': _d['version'], ...body});
+      await auth.transport.send('PUT', _base, body: {'version': d['version'], ...body});
     } on Object catch (e) {
       // Refused (a change made since, say): the choices go back to what is
       // saved, not left showing what was not.
-      if (mounted) setState(() => (_error = errorWords(e), _getBy = null, _pay = null));
+      error = errorWords(e);
+      _getBy = null;
+      _pay = null;
     }
-    await widget.onChanged();
-    if (mounted) setState(() => _busy = false);
+    await onChanged();
+    busy = false;
+    _say();
   }
 
-  /// Confirm: a pickup from a business with two or more pickup places
-  /// needs its shop first (the server refuses it without): chosen here
-  /// when none is on the order, then sent with it.
-  Future<void> _confirm(String getBy, List<Map<String, dynamic>> shops) async {
-    var shop = _str(_d['pickup_place_id']);
-    if (getBy == 'pickup' && shops.length > 1 && shop.isEmpty) {
-      final pick = await showTkPaperPick(context, title: 'Where will they pick it up?', over: orderSource(_d), choices: _shopChoices(shops));
-      if (pick == null || !mounted) return;
+  void pickGetBy(String f) {
+    if (busy || f == getBy) return;
+    _getBy = f;
+    unawaited(change({'op': 'details', 'fulfilment': f}));
+  }
+
+  void pickPay(String p) {
+    if (busy) return;
+    _pay = p;
+    unawaited(change({'op': 'details', 'pay': p}));
+  }
+
+  /// Confirm: a pickup from a business with two or more pickup places needs
+  /// its shop first (the server refuses it without): chosen here when none
+  /// is on the order, then sent with it.
+  Future<void> confirm(BuildContext context, {VoidCallback? sent}) async {
+    var shop = _str(d['pickup_place_id']);
+    final asks = pickup && shops.length > 1;
+    if (asks && shop.isEmpty) {
+      final pick = await showTkPaperPick(context, title: 'Where will they pick it up?', over: orderSource(d), choices: _shopChoices(shops));
+      if (pick == null || !context.mounted) return;
       shop = pick;
     }
-    await _step('confirm', 'Order confirmed', extra: {if (getBy == 'pickup' && shops.length > 1 && shop.isNotEmpty) 'pickup_place_id': shop});
+    await step(context, 'confirm', 'Order confirmed', extra: {if (asks && shop.isNotEmpty) 'pickup_place_id': shop}, sent: sent);
   }
 
-  Future<void> _step(String path, String done, {Map<String, Object?> extra = const {}}) async {
-    setState(() => (_busy = true, _error = null));
+  /// Ask them, Confirm, Drop; [sent] once the server has it.
+  Future<void> step(BuildContext context, String path, String done, {Map<String, Object?> extra = const {}, VoidCallback? sent}) async {
+    if (busy || over) return;
+    busy = true;
+    error = null;
+    _say();
     try {
-      final out = (await widget.auth.transport.send('POST', '$_base/$path', body: {'version': _d['version'], ...extra}) as Map?)?.cast<String, dynamic>() ?? const {};
-      if (path == 'confirm') widget.onTold(_str(_d['id']), out['told'] == false ? _str(out['told_error']) : null);
-      if (mounted) showTkToast(context, done);
+      final out = (await auth.transport.send('POST', '$_base/$path', body: {'version': d['version'], ...extra}) as Map?)?.cast<String, dynamic>() ?? const {};
+      if (path == 'confirm') onTold(_str(d['id']), out['told'] == false ? _str(out['told_error']) : null);
+      if (context.mounted) showTkToast(context, done);
+      sent?.call();
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      error = errorWords(e);
     }
-    await widget.onChanged();
-    if (mounted) setState(() => _busy = false);
+    await onChanged();
+    busy = false;
+    _say();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final d = _d;
-    final data = widget.data;
-    final lines = _maps(d['lines']);
-    final items = _maps(data['items']);
-    final zones = _maps(data['zones']);
-    final shops = _maps(data['pickup_places']);
-    final getBy = _getBy ?? _str(d['fulfilment']);
-    // A way to pay this order no longer offers (at the door, then picked
-    // up): the first it offers, as the web's payNow.
-    final choices = payChoices({...d, 'fulfilment': getBy}, _payPage);
-    final shown = _pay ?? payNow({...d, 'fulfilment': getBy}, _payPage);
-    final pay = choices.contains(shown) ? shown : choices.first;
-    final waits = d['ready'] == true ? '' : _str(d['waits']);
-    // As typed: "1,500" and "₦1500" are amounts (orders.ts feeKobo); empty, none.
-    final feeKobo = _fee.text.trim().isEmpty ? 0 : (stock.feeKobo(_fee.text) ?? -1);
-    final dirty = _address.text != _str(d['address']) || feeKobo != _int(d['delivery_kobo']);
-    final said = saidWords(d);
-    final busy = _busy;
-    // Sent to them to confirm: their yes confirms it; changed since, sent
-    // again as it is now.
-    final sent = sentState(d, widget.name);
-    final changed = sent?.changed == true;
-    return _Frame(
-      kicker: orderSource(d),
-      label: '${orderSource(d)}, ${orderPill(d).word}',
-      pill: orderPill(d),
-      title: _items(d),
-      fold: TapArea(
-        child: Semantics(
-          button: true,
-          expanded: _open,
-          label: _open ? 'Fold the order' : 'Open the order',
-          onTap: () => setState(() => _open = !_open),
-          excludeSemantics: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _open = !_open),
-            child: Padding(
-              padding: const EdgeInsets.only(left: 6),
-              child: RotatedBox(
-                quarterTurns: _open ? 2 : 0,
-                child: TkIcon('chevron', size: 18, color: t.muted),
-              ),
-            ),
-          ),
-        ),
-      ),
-      body: !_open
-          ? null
-          : Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: TkErrorBox(_error!)),
-                  for (var i = 0; i < lines.length; i++)
-                    _LineRow(
-                      key: ValueKey(lines[i]['id'] ?? '$i ${lines[i]['item_id'] ?? lines[i]['said']}'),
-                      l: lines[i],
-                      i: i,
-                      items: items,
-                      busy: busy,
-                      change: _change,
-                    ),
-                  if ((d['not_sold'] as List?)?.isNotEmpty ?? false)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        'Not sold here, they will be told: ${(d['not_sold'] as List).join(', ')}',
-                        style: tkText(size: 13, color: t.muted),
-                      ),
-                    ),
-                  if (items.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: TkSmallButton(
-                          label: 'Add an item…',
-                          semantics: 'Add an item',
-                          onPressed: busy
-                              ? null
-                              : () async {
-                                  final pick = await showTkPaperPick(context, title: 'Add an item', over: orderSource(d), choices: _itemChoices(items));
-                                  if (pick != null) await _change({'op': 'add', 'item_id': pick, 'quantity': 1});
-                                },
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 10),
-                  _legend(t, 'How they get it'),
-                  // As drawn: a switch of the two.
-                  TkChips<String>(
-                    label: 'How they get it',
-                    padding: EdgeInsets.zero,
-                    chips: const [('delivery', 'Delivered'), ('pickup', 'They pick it up')],
-                    on: getBy,
-                    onPick: (f) {
-                      if (busy || f == getBy) return;
-                      setState(() => _getBy = f);
-                      _change({'op': 'details', 'fulfilment': f});
-                    },
-                  ),
-                  // Two or more pickup places (phase 7): which shop, chosen
-                  // here or by the customer as they say yes.
-                  if (getBy == 'pickup' && shops.length > 1) ...[
-                    const SizedBox(height: 6),
-                    _label(t, 'Pick up from'),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TkSmallButton(
-                        label: _str(d['pickup_place']).isEmpty ? 'Pick the shop…' : _str(d['pickup_place']),
-                        semantics: 'Pick up from: ${_str(d['pickup_place']).isEmpty ? 'none picked' : d['pickup_place']}',
-                        onPressed: busy
-                            ? null
-                            : () async {
-                                final pick = await showTkPaperPick(context, title: 'Pick up from', over: orderSource(d), value: _str(d['pickup_place_id']), choices: _shopChoices(shops));
-                                if (pick == null) return;
-                                await _change({'op': 'details', 'pickup_place_id': pick});
-                              },
-                      ),
-                    ),
-                  ],
-                  if (getBy == 'delivery') ...[
-                    const SizedBox(height: 6),
-                    TkKitField(label: 'Deliver to', child: TkTextBox(controller: _address, height: 44, size: 15, max: 300)),
-                    if (zones.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      _label(t, 'Delivery area'),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TkSmallButton(
-                          label: _str(d['zone']).isEmpty ? 'Pick the area…' : _str(d['zone']),
-                          semantics: 'Delivery area: ${_str(d['zone']).isEmpty ? 'none picked' : d['zone']}',
-                          onPressed: busy
-                              ? null
-                              : () async {
-                                  final pick = await showTkPaperPick(
-                                    context,
-                                    title: 'Delivery area',
-                                    over: orderSource(d),
-                                    value: _str(d['zone']),
-                                    choices: [for (final z in zones) (id: _str(z['name']), name: _str(z['name']), sub: '', price: naira(_int(z['fee_kobo'])))],
-                                  );
-                                  if (pick == null) return;
-                                  final z = zones.where((x) => x['name'] == pick).firstOrNull;
-                                  await _change({'op': 'details', 'zone': pick, 'delivery_kobo': _int(z?['fee_kobo'])});
-                                },
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 6),
-                    TkKitField(
-                      label: 'Delivery fee, ₦',
-                      error: feeKobo < 0 ? 'Enter an amount, like 1500.' : null,
-                      child: TkTextBox(controller: _fee, money: true, height: 44, size: 15),
-                    ),
-                    if (dirty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: TkBoxesWait(
-                            onTap: busy || feeKobo < 0 ? null : () => _change({'op': 'details', 'address': _address.text, 'delivery_kobo': feeKobo}),
-                            builder: (go) => TkSmallButton(label: 'Save', semantics: 'Save the address and fee', onPressed: go),
-                          ),
-                        ),
-                      ),
-                  ],
-                  const SizedBox(height: 10),
-                  _legend(t, 'How they pay'),
-                  for (final p in payChoices({...d, 'fulfilment': getBy}, _payPage))
-                    TkChoiceRow(
-                      radio: true,
-                      control: TkRadio(checked: pay == p),
-                      label: Text(payWords[p] ?? p, style: tkText(size: 14, color: t.text)),
-                      onTap: busy
-                          ? null
-                          : () {
-                              setState(() => _pay = p);
-                              _change({'op': 'details', 'pay': p});
-                            },
-                    ),
-                  if (said.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(said, style: tkText(size: 13, color: t.muted)),
-                    ),
-                  const SizedBox(height: 8),
-                  _sum(t, 'Items', naira(_int(d['items_kobo']))),
-                  if (getBy == 'delivery') _sum(t, 'Delivery', naira(_int(d['delivery_kobo']))),
-                  _sum(t, 'Total', naira(_int(d['total_kobo'])), bold: true),
-                ],
-              ),
-            ),
-      children: [
-        const SizedBox(height: 10),
-        // As drawn: Ask them while questions wait, else Confirm; Drop as a
-        // bin beside them.
-        Row(
-          children: [
-            if (_int(d['questions']) > 0 && widget.canSend)
-              Expanded(child: TkSmallButton(label: 'Ask them', onPressed: busy ? null : () => _step('ask', 'Asked them')))
-            else ...[
-              if (changed && widget.canSend) ...[
-                Expanded(
-                  child: TkSmallButton(label: 'Send again', primary: true, onPressed: busy || d['ready'] != true ? null : () => _step('ask', 'Sent again')),
-                ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: TkSmallButton(
-                  label: 'Confirm',
-                  primary: !changed,
-                  semantics: waits.isEmpty ? null : 'Confirm. $waits',
-                  onPressed: busy || d['ready'] != true || !widget.canSend ? null : () => unawaited(_confirm(getBy, shops)),
-                ),
-              ),
-            ],
-            const SizedBox(width: 8),
-            TapArea(
-              child: Semantics(
-                button: true,
-                label: 'Drop',
-                onTap: busy ? null : () => _step('drop', 'Order dropped'),
-                excludeSemantics: true,
-                child: TkPress(
-                  onTap: busy ? null : () => _step('drop', 'Order dropped'),
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: t.tkSoft, shape: BoxShape.circle),
-                    child: TkIcon('trash', size: 18, color: t.text),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (waits.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(waits, style: tkText(size: 13, color: t.muted)),
-          ),
-        if (sent != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(sent.words, style: tkText(size: 13, color: changed ? t.tkWarnInk : t.muted)),
-          ),
+  /// What the order is answered with, at the foot of both slips: Ask them
+  /// while questions wait, else Confirm (and Send again when it changed
+  /// since it was sent). [sent] closes the whole order.
+  List<TkSlipAnswer> answers(BuildContext context, {VoidCallback? see, VoidCallback? sent}) {
+    VoidCallback? go(String path, String done, [bool can = true]) => busy || over || !can ? null : () => unawaited(step(context, path, done, sent: sent));
+    return [
+      slipAnswer('Drop', go('drop', 'Order dropped'), quiet: true),
+      if (see != null) slipAnswer('See the order', see),
+      if (_int(d['questions']) > 0 && canSend)
+        slipAnswer('Ask them', go('ask', 'Asked them'))
+      else ...[
+        if (sentState(d, name)?.changed == true && canSend) slipAnswer('Send again', go('ask', 'Sent again', ready)),
+        slipAnswer('Confirm', busy || over || !ready || !canSend ? null : () => unawaited(confirm(context, sent: sent)), said: waits.isEmpty ? null : 'Confirm. $waits'),
       ],
-    );
+    ];
   }
-
-  Widget _legend(TkTokens t, String s) => Padding(
-    padding: const EdgeInsets.only(bottom: 4),
-    child: Semantics(
-      header: true,
-      child: Text(s, style: tkText(size: 13, weight: 700, color: t.text)),
-    ),
-  );
-
-  Widget _label(TkTokens t, String s) => Padding(
-    padding: const EdgeInsets.only(bottom: 4),
-    child: Text(s, style: tkText(size: 13, color: t.muted)),
-  );
-
-  Widget _sum(TkTokens t, String k, String v, {bool bold = false}) => Padding(
-    padding: const EdgeInsets.only(top: 2),
-    child: MergeSemantics(
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(k, style: tkText(size: 14, color: t.text)),
-          ),
-          Text(
-            v,
-            style: tkText(size: 14, weight: bold ? 700 : 400, color: t.text),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
-/// LineRow: a line, its price, what they wrote, why it waits, a question
-/// to answer, the item to pick or price to give, and − + and remove.
-class _LineRow extends StatefulWidget {
-  const _LineRow({super.key, required this.l, required this.i, required this.items, required this.busy, required this.change});
-  final Map<String, dynamic> l;
-  final int i;
-  final List<Map<String, dynamic>> items;
-  final bool busy;
-  final Future<void> Function(Map<String, Object?> body) change;
+/// The order being worked on, small, above the message box.
+class _WorkingSlip extends StatefulWidget {
+  const _WorkingSlip(this.work);
+  final _Work work;
 
   @override
-  State<_LineRow> createState() => _LineRowState();
+  State<_WorkingSlip> createState() => _WorkingSlipState();
 }
 
-class _LineRowState extends State<_LineRow> {
-  final _howMany = TextEditingController();
-  final _price = TextEditingController();
-  // A line that names nothing in the catalogue, added as a new product.
-  bool _adding = false;
-  late final _newName = TextEditingController(text: newProductName(_str(widget.l['said'])));
-  final _newPrice = TextEditingController();
+class _WorkingSlipState extends State<_WorkingSlip> {
+  _Work get _work => widget.work;
 
-  @override
-  void initState() {
-    super.initState();
-    _howMany.addListener(() => setState(() {}));
-    _price.addListener(() => setState(() {}));
-    _newName.addListener(() => setState(() {}));
-    _newPrice.addListener(() => setState(() {}));
+  /// The line asked about, and where it was among those that wait: once it
+  /// is answered, the next one takes its place.
+  String? _on;
+  int _at = 0;
+  bool _up = false;
+
+  Future<void> _see() async {
+    if (_up) return;
+    _up = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    await showTkSheet<void>(context, (_) => TkAppLook(child: TkOpen(child: _WholeOrder(_work))));
+    _up = false;
   }
 
   @override
-  void dispose() {
-    _howMany.dispose();
-    _price.dispose();
-    _newName.dispose();
-    _newPrice.dispose();
-    super.dispose();
-  }
+  Widget build(BuildContext context) => ListenableBuilder(listenable: _work, builder: (context, _) => _slip(context));
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _slip(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final l = widget.l;
-    final i = widget.i;
-    final busy = widget.busy;
-    final kobo = lineKobo(l);
-    final note = lineNote(l);
-    final what = _str(l['name']).isNotEmpty ? _str(l['name']) : (_str(l['said']).isNotEmpty ? _str(l['said']) : 'this line');
-    final ask = (l['ask'] as Map?)?.cast<String, dynamic>();
-    // A one-off line counts as an item here: how many and its price.
-    final item = lineIsItem(l);
-    final qty = _int(l['quantity']);
-    final n = int.tryParse(_howMany.text) ?? 0;
-    final price = priceKobo(_price.text) ?? 0;
-    final newPrice = priceKobo(_newPrice.text) ?? 0;
-    Widget round(String icon, String label, VoidCallback? go) => TapArea(
-      child: Semantics(
-        button: true,
-        enabled: go != null,
-        label: label,
-        onTap: go,
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: go,
-          child: Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              border: Border.all(color: t.borderStrong),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: TkIcon(icon, size: 14, color: go == null ? t.muted : t.text),
-          ),
-        ),
-      ),
-    );
-    return Container(
-      padding: const EdgeInsets.only(bottom: 8, top: 8),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.border)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          MergeSemantics(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(lineWords(l), style: tkText(size: 14, weight: 600, color: t.text)),
+    final orange = TkLook.of(context).orangeInk;
+    final w = _work;
+    final d = w.d;
+    final pill = orderPill(d);
+    final sent = sentState(d, w.name);
+    final wait = [for (final (i, l) in w.lines.indexed) if (_waiting(l)) (i: i, l: l, key: _lineKey(l, i))];
+    if (wait.isNotEmpty) {
+      final at = wait.indexWhere((x) => x.key == _on);
+      _at = at >= 0 ? at : _at.clamp(0, wait.length - 1);
+      _on = wait[_at].key;
+    }
+    final now = wait.isEmpty ? null : wait[_at];
+    final address = _str(d['address']);
+    final where = w.pickup ? ['They pick it up', if (_str(d['pickup_place']).isNotEmpty) _str(d['pickup_place'])].join(' · ') : (address.isEmpty ? '' : 'To $address');
+    void next() => setState(() => _on = wait[(_at + 1) % wait.length].key);
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: '${orderSource(d)}, ${pill.word}',
+      child: TkSlip(
+        strips: [
+          if (now != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(17, 12, 17, 10),
+              child: AnimatedSwitcher(
+                duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 300),
+                reverseDuration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 120),
+                // The next question takes the last one's place at once; the
+                // slip's height follows.
+                layoutBuilder: (now, before) => Stack(
+                  children: [
+                    for (final b in before) Positioned(left: 0, right: 0, top: 0, child: IgnorePointer(child: ExcludeSemantics(child: b))),
+                    ?now,
+                  ],
                 ),
-                if (kobo != null) Text(naira(kobo), style: tkText(size: 14, color: t.text)),
-              ],
-            ),
-          ),
-          if (_str(l['said']).isNotEmpty && item) Text('They wrote “${l['said']}”', style: tkText(size: 13, color: t.muted)),
-          if (askedFor(l).isNotEmpty) Text(askedFor(l), style: tkText(size: 13, color: t.muted)),
-          if (l['own'] == true) Text('On this order only', style: tkText(size: 13, color: t.muted)),
-          if (note.isNotEmpty) Text(note, style: tkText(size: 13, color: t.tkWarnInk)),
-          if (ask != null)
-            Container(
-              margin: const EdgeInsets.only(top: 4),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(color: t.tkWarnBg, borderRadius: BorderRadius.circular(8)),
-              child: Semantics(
-                container: true,
-                label: _str(ask['text']),
-                explicitChildNodes: true,
+                transitionBuilder: (child, a) => FadeTransition(
+                  opacity: CurvedAnimation(parent: a, curve: const Interval(0.15, 1)),
+                  child: SlideTransition(position: Tween(begin: const Offset(0.05, 0), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Tk.ease)), child: child),
+                ),
                 child: Column(
+                  key: ValueKey(now.key),
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(_str(ask['text']), style: tkText(size: 13, color: t.tkWarnInk)),
-                    const SizedBox(height: 6),
-                    if (ask['kind'] == 'how_many')
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Semantics(
-                              label: 'How many $what',
-                              child: TkTextBox(controller: _howMany, digits: 6, height: 40, size: 15),
-                            ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_str(now.l['said']).isNotEmpty) Text('They wrote “${_str(now.l['said'])}”', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)) else if (_str(now.l['name']).isNotEmpty) Text(_str(now.l['name']), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                              Semantics(liveRegion: true, child: Text(_question(now.l), style: tkText(size: 16, weight: 620, lineHeight: 1.35, color: orange))),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          TkSmallButton(
-                            label: 'Set',
-                            semantics: 'Set how many $what',
-                            onPressed: busy || n <= 0 ? null : () => widget.change({'op': 'quantity', 'line': i, 'quantity': n}),
-                          ),
-                        ],
-                      )
-                    else
-                      // As drawn: the choices two to a row.
-                      LayoutBuilder(
-                        builder: (context, box) => Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final c in _maps(ask['choices']))
-                              SizedBox(
-                                width: (box.maxWidth - 8) / 2,
-                                child: TkSmallButton(
-                                  label: '${_str(c['name'])}${c['price_kobo'] != null ? ' · ${naira(_int(c['price_kobo']))}' : ''}',
-                                  onPressed: busy ? null : () => widget.change({'op': 'choose', 'line': i, 'item_id': c['item_id']}),
-                                ),
-                              ),
-                          ],
                         ),
-                      ),
+                        if (wait.length > 1) Padding(padding: const EdgeInsets.only(left: 12, top: 1), child: _Next(onTap: next)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    _Settle(w, now.l, now.i),
                   ],
                 ),
               ),
             ),
-          if (!item && ask == null && !_adding)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  TkSmallButton(
-                    label: 'Pick the item…',
-                    semantics: 'The item for “${_str(l['said'])}”',
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            final pick = await showTkPaperPick(context, title: 'Which item is it?', over: 'They wrote “${_str(l['said'])}”', choices: _itemChoices(widget.items));
-                            if (pick != null) await widget.change({'op': 'choose', 'line': i, 'item_id': pick});
-                          },
-                  ),
-                  TkSmallButton(
-                    label: 'Add as a product',
-                    semantics: 'Add “${_str(l['said'])}” to your products',
-                    onPressed: busy ? null : () => setState(() => _adding = true),
-                  ),
-                  TkSmallButton(
-                    label: 'We don’t sell it',
-                    semantics: 'We don’t sell “${_str(l['said'])}”: take it off and tell them',
-                    onPressed: busy ? null : () => widget.change({'op': 'not_sold', 'line': i}),
-                  ),
-                ],
-              ),
-            ),
-          if (!item && ask == null && _adding)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Semantics(
-                    label: 'Product name',
-                    child: TkTextBox(controller: _newName, height: 40, size: 15, hint: 'Product name'),
-                  ),
-                  const SizedBox(height: 8),
-                  Semantics(
-                    label: 'Price for one, in naira',
-                    child: TkTextBox(controller: _newPrice, money: true, height: 40, size: 15, hint: 'Price for one, ₦'),
-                  ),
-                  if (priceProblem(_newPrice.text).isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(priceProblem(_newPrice.text), style: tkText(size: 13, color: t.tkWarnInk)),
-                    ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      TkSmallButton(
-                        label: 'Add',
-                        primary: true,
-                        semantics: 'Add ${_newName.text.trim()} to your products',
-                        onPressed: busy || _newName.text.trim().isEmpty || newPrice <= 0
-                            ? null
-                            : () async {
-                                await widget.change({
-                                  'op': 'new_product',
-                                  'line': i,
-                                  'name': _newName.text.trim(),
-                                  'price_kobo': newPrice,
-                                });
-                                if (mounted) setState(() => _adding = false);
-                              },
-                      ),
-                      const SizedBox(width: 8),
-                      TkSmallButton(label: 'Cancel', onPressed: busy ? null : () => setState(() => _adding = false)),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          if (item && l['no_price'] == true)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      label: 'Price of $what, in naira',
-                      child: TkTextBox(controller: _price, money: true, height: 40, size: 15, hint: 'Price, ₦'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  TkSmallButton(
-                    label: 'Set',
-                    semantics: 'Set the price of $what',
-                    onPressed: busy || price <= 0 ? null : () => widget.change({'op': 'price', 'line': i, 'price_kobo': price}),
-                  ),
-                ],
-              ),
-            ),
-          if (item && l['no_price'] == true && priceProblem(_price.text).isNotEmpty)
-            Text(priceProblem(_price.text), style: tkText(size: 13, color: t.tkWarnInk)),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (item && qty > 0) ...[
-                round('minus', 'One fewer $what', busy || qty <= 1 ? null : () => widget.change({'op': 'quantity', 'line': i, 'quantity': qty - 1})),
-                const SizedBox(width: 8),
-                round('plus', 'One more $what', busy ? null : () => widget.change({'op': 'quantity', 'line': i, 'quantity': qty + 1})),
-                const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(17, 4, 17, 3),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (w.error != null) Padding(padding: const EdgeInsets.only(top: 8), child: _Wrong(w.error!)),
+                TkSlipAnswers(w.answers(context, see: () => unawaited(_see())), spacing: 12, size: sent?.changed == true ? 14.2 : 15),
               ],
-              round('trash', 'Remove $what', busy ? null : () => widget.change({'op': 'remove', 'line': i})),
-            ],
+            ),
           ),
         ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TkSlipTop(label: orderSource(d), figure: naira(_int(d['total_kobo'])), after: '· ${_count(d)}', stamp: pill.word, tone: _tone(pill.tone)),
+            if (sent != null && !sent.changed)
+              Padding(padding: const EdgeInsets.only(top: 7), child: TkSlipWaits(sent.words))
+            else if (sent != null)
+              Padding(padding: const EdgeInsets.only(top: 6), child: TkSlipSays('b-clock', sent.words, ink: orange))
+            else if (now == null) ...[
+              const SizedBox(height: 6),
+              if (where.isNotEmpty) TkSlipSays('b-pin', where),
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: w.waits.isNotEmpty ? TkSlipSays('b-warn', w.waits, ink: orange) : TkSlipSays('b-cash', payWords[w.pay] ?? ''),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// `.customer-order-start`: Start an order, a small button with its +.
-class StartOrderButton extends StatelessWidget {
-  const StartOrderButton({super.key, required this.onTap});
-  final VoidCallback? onTap;
+/// The next thing it waits for.
+class _Next extends StatelessWidget {
+  const _Next({required this.onTap});
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     return TapArea(
       child: Semantics(
+        container: true,
         button: true,
-        enabled: onTap != null,
-        label: 'Start an order',
+        label: 'Next question',
         onTap: onTap,
         excludeSemantics: true,
         child: TkPress(
           onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 40),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: t.panel,
-              border: Border.all(color: t.borderStrong),
-              borderRadius: BorderRadius.circular(8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Next', style: tkText(size: 14.5, weight: 560, color: t.muted)),
+              const SizedBox(width: 3),
+              TkIcon('chevron', size: 15, stroke: 2.2, color: t.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What answers a line that waits: boxes to tick, a number or a price to
+/// write, or what to do with a thing not in the products.
+class _Settle extends StatefulWidget {
+  const _Settle(this.work, this.l, this.i);
+  final _Work work;
+  final Map<String, dynamic> l;
+  final int i;
+
+  @override
+  State<_Settle> createState() => _SettleState();
+}
+
+class _SettleState extends State<_Settle> {
+  /// Ticked and being saved: shown at once.
+  String? _picked;
+
+  Future<void> _choose(String id) async {
+    final w = widget.work;
+    if (w.busy) return;
+    setState(() => _picked = id);
+    await w.change({'op': 'choose', 'line': widget.i, 'item_id': id});
+    if (mounted) setState(() => _picked = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget.work;
+    final l = widget.l;
+    final i = widget.i;
+    final what = _what(l);
+    final said = _str(l['said']);
+    final typed = w.written(l, i);
+    final ask = (l['ask'] as Map?)?.cast<String, dynamic>();
+    Widget field(TextEditingController c, {required String label, required String hint, required String set, int? digits, String problem = '', VoidCallback? go}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: label,
+                child: TkSlipField(label: '', child: TkTextBox(controller: c, bare: true, digits: digits, money: digits == null, hint: hint)),
+              ),
             ),
+            const SizedBox(width: 18),
+            TkSlipWord(slipAnswer('Set', go, said: set)),
+          ],
+        ),
+        if (problem.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 6), child: _Wrong(problem)),
+      ],
+    );
+    if (ask?['kind'] == 'how_many') {
+      final n = int.tryParse(typed.howMany.text) ?? 0;
+      return field(typed.howMany, label: 'How many $what', hint: 'How many', set: 'Set how many $what', digits: 6, go: w.busy || n <= 0 ? null : () => unawaited(w.change({'op': 'quantity', 'line': i, 'quantity': n})));
+    }
+    if (ask != null) {
+      return TkSlipBoxes<String>(
+        label: _str(ask['text']),
+        choices: [for (final c in _maps(ask['choices'])) (_str(c['item_id']), '${_str(c['name'])}${c['price_kobo'] != null ? '  ${naira(_int(c['price_kobo']))}' : ''}')],
+        on: (id) => id == _picked,
+        onPick: (id) => unawaited(_choose(id)),
+      );
+    }
+    if (lineIsItem(l)) {
+      final price = priceKobo(typed.price.text) ?? 0;
+      final problem = priceProblem(typed.price.text);
+      return field(typed.price, label: 'Price of $what, in naira', hint: 'Price for one, ₦', set: 'Set the price of $what', problem: problem, go: w.busy || problem.isNotEmpty || price <= 0 ? null : () => unawaited(w.change({'op': 'price', 'line': i, 'price_kobo': price})));
+    }
+    if (typed.adding) {
+      final name = typed.name.text.trim();
+      final price = priceKobo(typed.newPrice.text) ?? 0;
+      final problem = priceProblem(typed.newPrice.text);
+      return TkIn(
+        key: const ValueKey('adding'),
+        duration: const Duration(milliseconds: 240),
+        dy: 5,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 4),
+            TkSlipField(label: 'Product name', child: TkTextBox(controller: typed.name, bare: true)),
+            TkSlipField(label: 'Price for one, ₦', error: problem, child: TkTextBox(controller: typed.newPrice, money: true, bare: true)),
+            TkSlipAnswers([
+              slipAnswer('Cancel', w.busy ? null : () => w.adding(typed, false), quiet: true),
+              slipAnswer(
+                'Add',
+                w.busy || name.isEmpty || price <= 0 || problem.isNotEmpty
+                    ? null
+                    : () async {
+                        await w.change({'op': 'new_product', 'line': i, 'name': name, 'price_kobo': price});
+                        if (w.error == null) w.adding(typed, false);
+                      },
+                said: 'Add $name to your products',
+              ),
+            ]),
+          ],
+        ),
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 12,
+        children: [
+          TkSlipWord(
+            slipAnswer(
+              'Pick the item',
+              w.busy
+                  ? null
+                  : () async {
+                      final pick = await showTkPaperPick(context, title: 'Which item is it?', over: 'They wrote “$said”', choices: _itemChoices(w.items));
+                      if (pick != null) await w.change({'op': 'choose', 'line': i, 'item_id': pick});
+                    },
+              said: 'The item for “$said”',
+            ),
+            size: 14.2,
+          ),
+          TkSlipWord(slipAnswer('Add as a product', w.busy ? null : () => w.adding(typed, true), said: 'Add “$said” to your products'), size: 14.2),
+          TkSlipWord(slipAnswer('We don’t sell it', w.busy ? null : () => unawaited(w.change({'op': 'not_sold', 'line': i})), said: 'We don’t sell “$said”: take it off and tell them'), size: 14.2),
+        ],
+      ),
+    );
+  }
+}
+
+/// The whole order, up over the chat: its lines to change, how they get it
+/// and pay, what it comes to. It goes once the order is asked, confirmed or
+/// dropped, here or by someone else.
+class _WholeOrder extends StatefulWidget {
+  const _WholeOrder(this.work);
+  final _Work work;
+
+  @override
+  State<_WholeOrder> createState() => _WholeOrderState();
+}
+
+class _WholeOrderState extends State<_WholeOrder> {
+  _Work get _w => widget.work;
+
+  /// The lines on it as it came up: one added since comes in.
+  late final _first = {for (final (i, l) in _w.lines.indexed) _lineKey(l, i)};
+  ModalRoute<Object?>? _route;
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _w
+      ..hold()
+      ..addListener(_changed);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
+  @override
+  void dispose() {
+    _w
+      ..removeListener(_changed)
+      ..letGo();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    if (_w.over) return _close();
+    setState(() {});
+  }
+
+  /// Put away, and any list it has open over it first.
+  void _close() {
+    final route = _route;
+    if (_closing || !mounted || route == null || !route.isActive) return;
+    _closing = true;
+    Navigator.of(context)
+      ..popUntil((r) => r == route)
+      ..pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final orange = TkLook.of(context).orangeInk;
+    final w = _w;
+    final d = w.d;
+    final pill = orderPill(d);
+    final sent = sentState(d, w.name);
+    final notSold = (d['not_sold'] as List? ?? const []).join(', ');
+    final when = _str(d['when']), note = _str(d['note']);
+    final still = tkStill(context);
+    Widget head(String s) => Padding(
+      padding: const EdgeInsets.only(top: 20, bottom: 3),
+      child: Semantics(
+        header: true,
+        child: Text(s, style: tkText(size: 15.5, weight: 660, lineHeight: 1.3, color: t.text)),
+      ),
+    );
+    final rule = Container(height: 1, color: TkPaperLook.of(context).rule);
+    return TkPaperSheet(
+      over: orderSource(d),
+      title: '${_count(d)} · ${naira(_int(d['total_kobo']))}',
+      strips: [
+        TkPaperStrip(
+          answers: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (w.error != null) Padding(padding: const EdgeInsets.only(top: 7), child: _Wrong(w.error!)),
+              if (sent != null && !sent.changed)
+                Padding(padding: const EdgeInsets.only(top: 7), child: TkSlipWaits(sent.words))
+              else if (sent != null || w.waits.isNotEmpty)
+                Padding(padding: const EdgeInsets.only(top: 7), child: TkSlipSays('b-warn', [?sent?.words, if (w.waits.isNotEmpty) w.waits].join(' · '), ink: orange, size: 14)),
+              TkSlipAnswers(w.answers(context, sent: _close), size: 15.5),
+            ],
+          ),
+        ),
+      ],
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [if (when.isNotEmpty) TkSlipSays('b-clock', when), if (note.isNotEmpty) TkSlipSays('b-note', 'Note to them: $note')],
+              ),
+            ),
+            const SizedBox(width: 8),
+            TkSlipStamp(pill.word, tone: _tone(pill.tone)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        TkSlipGrow(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, l) in w.lines.indexed)
+                KeyedSubtree(
+                  key: ValueKey(_lineKey(l, i)),
+                  child: _first.contains(_lineKey(l, i)) ? _line(l, i, rule) : TkIn(duration: const Duration(milliseconds: 300), dy: 8, child: _line(l, i, rule)),
+                ),
+            ],
+          ),
+        ),
+        if (notSold.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: TkSlipSmall('Not sold here, they will be told: $notSold')),
+        if (w.items.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: TkSlipWord(
+                slipAnswer(
+                  'Add an item',
+                  w.busy
+                      ? null
+                      : () async {
+                          final pick = await showTkPaperPick(context, title: 'Add an item', over: orderSource(d), choices: _itemChoices(w.items));
+                          if (pick != null) await w.change({'op': 'add', 'item_id': pick, 'quantity': 1});
+                        },
+                  icon: 'b-plus',
+                ),
+              ),
+            ),
+          ),
+        head('How they get it'),
+        TkSlipBoxes<String>(label: 'How they get it', choices: const [('delivery', 'Delivered'), ('pickup', 'They pick it up')], on: (f) => f == w.getBy, onPick: w.pickGetBy),
+        TkSlipGrow(child: TkIn(key: ValueKey(w.getBy), duration: still ? Duration.zero : const Duration(milliseconds: 260), dy: 5, child: w.pickup ? _pickup() : _delivery())),
+        head('How they pay'),
+        TkSlipBoxes<String>(label: 'How they pay', choices: [for (final p in w.payWays) (p, payWords[p] ?? p)], on: (p) => p == w.pay, onPick: w.pickPay),
+        const SizedBox(height: 12),
+        rule,
+        const SizedBox(height: 8),
+        TkSlipLine('Items', naira(_int(d['items_kobo']))),
+        if (!w.pickup) TkSlipLine('Delivery', naira(_int(d['delivery_kobo']))),
+        TkSlipLine('Total', naira(_int(d['total_kobo'])), strong: true),
+      ],
+    );
+  }
+
+  /// Two or more pickup places (phase 7): which shop, chosen here or by the
+  /// customer as they say yes.
+  Widget _pickup() {
+    final w = _w;
+    final d = w.d;
+    if (w.shops.length < 2) return const SizedBox(width: double.infinity);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: _PickField(
+        label: 'Pick up from',
+        value: _str(d['pickup_place']),
+        none: 'Pick the shop',
+        onTap: w.busy
+            ? null
+            : () async {
+                final pick = await showTkPaperPick(context, title: 'Pick up from', over: orderSource(d), value: _str(d['pickup_place_id']), choices: _shopChoices(w.shops));
+                if (pick != null) await w.change({'op': 'details', 'pickup_place_id': pick});
+              },
+      ),
+    );
+  }
+
+  Widget _delivery() {
+    final w = _w;
+    final d = w.d;
+    final zones = w.zones;
+    final area = _PickField(
+      label: 'Delivery area',
+      value: _str(d['zone']),
+      none: 'Pick the area',
+      onTap: w.busy
+          ? null
+          : () async {
+              final pick = await showTkPaperPick(
+                context,
+                title: 'Delivery area',
+                over: orderSource(d),
+                value: _str(d['zone']),
+                choices: [for (final z in zones) (id: _str(z['name']), name: _str(z['name']), sub: '', price: naira(_int(z['fee_kobo'])))],
+              );
+              if (pick == null) return;
+              final z = zones.where((x) => x['name'] == pick).firstOrNull;
+              await w.change({'op': 'details', 'zone': pick, 'delivery_kobo': _int(z?['fee_kobo'])});
+            },
+    );
+    final fee = TkSlipField(
+      label: 'Delivery fee, ₦',
+      error: w.feeKobo < 0 ? 'Enter an amount, like 1500.' : '',
+      child: TkTextBox(controller: w.fee, money: true, bare: true),
+    );
+    // Side by side, one over the other in large text.
+    final narrow = MediaQuery.textScalerOf(context).scale(10) > 13;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TkSlipField(label: 'Deliver to', child: TkTextBox(controller: w.address, max: 300, bare: true)),
+          if (zones.isEmpty || narrow) ...[
+            if (zones.isNotEmpty) area,
+            fee,
+          ] else
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: area), const SizedBox(width: 22), Expanded(child: fee)]),
+          if (w.dirty)
+            TkIn(
+              duration: const Duration(milliseconds: 220),
+              dy: 4,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: TkBoxesWait(
+                  onTap: w.busy || w.feeKobo < 0 ? null : () => unawaited(w.change({'op': 'details', 'address': w.address.text, 'delivery_kobo': w.feeKobo})),
+                  builder: (go) => TkSlipWord(slipAnswer('Save', go, said: 'Save the address and fee')),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// A line, its price, what they wrote, why it waits and what answers it;
+  /// how many between − and +, and the bin.
+  Widget _line(Map<String, dynamic> l, int i, Widget rule) {
+    final t = TkTheme.tokens(context);
+    final orange = TkLook.of(context).orangeInk;
+    final w = _w;
+    final item = lineIsItem(l);
+    final waits = _waiting(l);
+    final kobo = lineKobo(l);
+    final what = _what(l);
+    final qty = _int(l['quantity']);
+    final note = l['ask'] != null || !waits ? lineNote(l) : '';
+    final quiet = tkText(size: 13.5, lineHeight: 1.38, color: t.muted);
+    final name = tkText(size: 16.5, weight: 600, lineHeight: 1.35, color: t.text);
+    void change(String op, [Map<String, Object?> more = const {}]) => unawaited(w.change({'op': op, 'line': i, ...more}));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                label: [lineWords(l), if (kobo != null) naira(kobo)].join(', '),
+                excludeSemantics: true,
+                child: kobo != null ? TkSlipDots(TextSpan(text: _str(l['name']), style: name), TextSpan(text: naira(kobo), style: name)) : Text(item ? _str(l['name']) : '“${_str(l['said'])}”', style: name),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_str(l['said']).isNotEmpty && item) Text('They wrote “${l['said']}”', style: quiet),
+                        if (askedFor(l).isNotEmpty) Text(askedFor(l), style: quiet),
+                        if (l['own'] == true) Text('On this order only', style: quiet),
+                        if (note.isNotEmpty) Text(note, style: tkText(size: 13.5, weight: 600, lineHeight: 1.38, color: orange)),
+                        if (waits) Text(_question(l), style: tkText(size: 14.5, weight: 600, lineHeight: 1.35, color: orange)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  if (item && qty > 0) ...[
+                    _Round('minus', 'One fewer $what', qty <= 1 ? null : () => change('quantity', {'quantity': qty - 1})),
+                    _HowMany(qty),
+                    _Round('plus', 'One more $what', () => change('quantity', {'quantity': qty + 1})),
+                    const SizedBox(width: 12),
+                  ],
+                  _Round('trash', 'Remove $what', () => change('remove'), bare: true),
+                ],
+              ),
+              if (waits) _Settle(w, l, i),
+            ],
+          ),
+        ),
+        rule,
+      ],
+    );
+  }
+}
+
+/// How many, between − and +: the new number rolls in from the side it came.
+class _HowMany extends StatefulWidget {
+  const _HowMany(this.n);
+  final int n;
+
+  @override
+  State<_HowMany> createState() => _HowManyState();
+}
+
+class _HowManyState extends State<_HowMany> {
+  double _from = 1;
+
+  @override
+  void didUpdateWidget(_HowMany old) {
+    super.didUpdateWidget(old);
+    if (old.n != widget.n) _from = widget.n > old.n ? 1 : -1;
+  }
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minWidth: 32),
+    child: AnimatedSwitcher(
+      duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 220),
+      transitionBuilder: (child, a) {
+        final coming = child.key == ValueKey(widget.n);
+        return FadeTransition(
+          opacity: a,
+          child: SlideTransition(position: Tween(begin: Offset(0, coming ? 0.5 * _from : -0.5 * _from), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Tk.ease)), child: child),
+        );
+      },
+      child: Text('${widget.n}', key: ValueKey(widget.n), textAlign: TextAlign.center, style: tkText(size: 16, weight: 650, color: TkTheme.tokens(context).text)),
+    ),
+  );
+}
+
+/// A round of the counter, or the bin ([bare]).
+class _Round extends StatelessWidget {
+  const _Round(this.icon, this.label, this.onTap, {this.bare = false});
+  final String icon, label;
+  final VoidCallback? onTap;
+  final bool bare;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return TapArea(
+      child: Semantics(
+        container: true,
+        button: true,
+        enabled: onTap != null,
+        label: label,
+        onTap: onTap,
+        excludeSemantics: true,
+        child: TkPress(
+          scale: 0.9,
+          onTap: onTap,
+          child: Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: bare ? null : BoxDecoration(shape: BoxShape.circle, border: Border.all(color: TkPaperLook.of(context).seam, width: 1.2)),
+            child: TkIcon(icon, size: bare ? 18 : 15, stroke: 2, color: onTap == null || bare ? t.muted : t.text),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A place on the paper filled in from a list: its words, a caret, and the
+/// dots a written one has.
+class _PickField extends StatelessWidget {
+  const _PickField({required this.label, required this.value, required this.none, required this.onTap});
+  final String label, value, none;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: onTap != null,
+      label: '$label: ${value.isEmpty ? 'none picked' : value}',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        scale: 0.98,
+        onTap: onTap,
+        child: TkSlipField(
+          label: label,
+          // A written one's height; with its label, a finger's.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 42),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                TkIcon('plus', size: 14, color: t.text),
+                Expanded(child: Text(value.isEmpty ? none : value, style: tkText(size: 16.5, weight: 550, lineHeight: 1.35, color: value.isEmpty ? t.muted : t.text))),
                 const SizedBox(width: 6),
-                Text('Start an order', style: tkText(size: 11.9, weight: 500, lineHeight: 1.2, color: t.text)),
+                TkIcon('b-caret', size: 16, stroke: 2, color: t.text),
               ],
             ),
           ),
@@ -1160,4 +1348,16 @@ class StartOrderButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Start an order: a small tab of paper with its +.
+class StartOrderButton extends StatelessWidget {
+  const StartOrderButton({super.key, required this.onTap});
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: IntrinsicWidth(child: TkSlip(top: 0, answers: true, child: TkSlipWord(slipAnswer('Start an order', onTap, icon: 'b-plus')))),
+  );
 }
