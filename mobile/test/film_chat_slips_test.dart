@@ -177,8 +177,8 @@ void main() {
     await f.tap(find.bySemanticsLabel('Accept ₦760,000 P-9XTV54'), then: 0.2);
     await _answer(t, f, seconds: 1.8);
     await f.tap(find.bySemanticsLabel(RegExp(r'^Accept (order|delivery)$')).last, then: 0.2);
-    await _answer(t, f);
     f.say('The stamp changes to Accepted.');
+    await _answer(t, f);
     await f.hold(3);
     await f.finish();
   }, skip: !filming);
@@ -202,22 +202,22 @@ void main() {
     await f.tap(find.bySemanticsLabel('Accept AK-3MWP7R'), then: 0.2);
     await _answer(t, f, seconds: 1.8);
     await f.tap(find.bySemanticsLabel(RegExp(r'^Accept (order|delivery)$')).last, then: 0.2);
-    await _answer(t, f);
     f.say('Just accepted: the next step is Picked up.');
+    await _answer(t, f);
     await f.hold(2.6);
     c.later(const Duration(minutes: 9));
     await f.tap(find.bySemanticsLabel('Picked up AK-3MWP7R'), then: 0.2);
-    await _answer(t, f);
     f.say('On the way.');
+    await _answer(t, f);
     await f.hold(1.8);
     c.later(const Duration(minutes: 22));
     await f.tap(find.bySemanticsLabel('Arrived AK-3MWP7R'), then: 0.2);
-    await _answer(t, f);
     f.say('Just arrived, at their door.');
+    await _answer(t, f);
     await f.hold(2.6);
     await f.tap(find.bySemanticsLabel('Delivered AK-3MWP7R'), then: 0.2);
-    await _answer(t, f);
     f.say('Delivered.');
+    await _answer(t, f);
     await f.hold(2.4);
     await f.finish();
   }, skip: !filming);
@@ -239,8 +239,8 @@ void main() {
     f.say('You tap Pay by transfer.', who: 'Paying by transfer');
     await f.hold(2);
     await f.tap(find.bySemanticsLabel(RegExp('^Pay by transfer, ₦1,400')), then: 0.2);
-    await _answer(t, f);
     f.say('First it gets you an account number.');
+    await _answer(t, f);
     await f.hold(2.4);
     c.bills['B1'] = billJson(transfer: number(const Duration(minutes: 30)));
     // The card asks again every few seconds.
@@ -254,8 +254,8 @@ void main() {
     c.bills['B1'] = billJson(due: 0, transfer: {...openTransfer(), 'state': 'paid', 'paid_at': c.now().toUtc().toIso8601String(), 'next': 'B2'});
     // Read again every ten seconds while it waits.
     await t.pump(const Duration(seconds: 7));
-    await _answer(t, f, seconds: 3.5);
     f.say('It landed. The slip becomes a receipt, with Pay the next one.');
+    await _answer(t, f, seconds: 3.5);
     await f.hold(3.4);
     await f.finish();
   }, skip: !filming);
@@ -275,8 +275,8 @@ void main() {
     f.say('Staff who can’t pay by themselves see Ask to pay from wallet.', who: 'For staff');
     await f.hold(3);
     await f.tap(find.bySemanticsLabel(RegExp('^Ask to pay from wallet')), then: 0.2);
-    await _answer(t, f);
     f.say('It is sent to Tunde to approve.');
+    await _answer(t, f);
     await f.hold(3);
     await f.finish();
   }, skip: !filming);
@@ -294,8 +294,8 @@ void main() {
     f.say('This business takes transfers into its own bank account.', who: 'Their own bank');
     await f.hold(2.6);
     await f.tap(find.bySemanticsLabel(RegExp('^Pay by transfer')), then: 0.2);
-    await _answer(t, f);
     f.say('Its account slides out under the invoice.');
+    await _answer(t, f);
     await f.hold(4);
     await f.finish();
   }, skip: !filming);
