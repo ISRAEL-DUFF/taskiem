@@ -22,7 +22,7 @@ import '../app/auth.dart';
 import '../app/links.dart';
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkEmpty;
+import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart';
 import '../kit/modal.dart' show openOrSay;
 import '../kit/open.dart';
@@ -308,6 +308,21 @@ class _TodayTabState extends State<_Today> with Polling {
   List<Map<String, dynamic>>? _approvals;
   String? _approvalsError;
   List<Map<String, dynamic>> _forms = const [];
+
+  /// What Needs you is read from, by part (approvals say their own): null
+  /// once read, else why it could not be; a part not here is still being
+  /// read. "Nothing needs you" is said only when every part has answered.
+  final _needsWhy = <String, String?>{};
+
+  /// A part of Needs you that did not answer: kept as it was when it had
+  /// been read before. One this business or person does not have (a 403, a
+  /// 404) has nothing waiting.
+  void _needsNot(String part, Object e) {
+    if (!mounted) return;
+    final none = e is ApiError && (e.status == 403 || e.status == 404);
+    setState(() => _needsWhy.update(part, (was) => was == null || none ? null : errorWords(e), ifAbsent: () => none ? null : errorWords(e)));
+  }
+
   List<Map<String, dynamic>>? _workflows;
   Map<String, dynamic>? _setup;
   Map<String, dynamic>? _clock;
@@ -365,21 +380,23 @@ class _TodayTabState extends State<_Today> with Polling {
           if (_usualFor != today) await _loadUsual(today);
           try {
             final u = await _get(unmatchedPath);
-            if (mounted) setState(() => _toMatch = _maps(u?['payments']));
-          } on Object {
-            if (mounted) setState(() => _toMatch = const []);
+            if (mounted) setState(() => (_toMatch = _maps(u?['payments']), _needsWhy['match'] = null));
+          } on Object catch (e) {
+            _needsNot('match', e);
           }
         }(),
       if (_shop)
         () async {
           try {
             final o = await _get('/v1/storefront/orders', {'limit': '200'});
-            if (mounted) setState(() => _orders = _maps(o?['orders']));
+            if (mounted) setState(() => (_orders = _maps(o?['orders']), _needsWhy['orders'] = null));
           } on ApiError catch (e) {
             // A 404 is a storefront not turned on: no orders.
             if (mounted && e.status == 404) setState(() => _orders = null);
-          } on Object {
+            _needsNot('orders', e);
+          } on Object catch (e) {
             // Shown without them.
+            _needsNot('orders', e);
           }
         }(),
       if (_runsOK)
@@ -410,9 +427,9 @@ class _TodayTabState extends State<_Today> with Polling {
         try {
           await sendKeptFormAnswers(_auth);
           final f = await _get('/v1/form-requests');
-          if (mounted) setState(() => _forms = _maps(f?['requests']));
-        } on Object {
-          // None to fill.
+          if (mounted) setState(() => (_forms = _maps(f?['requests']), _needsWhy['forms'] = null));
+        } on Object catch (e) {
+          _needsNot('forms', e);
         }
       }(),
       if (_auth.can('workflow.read'))
@@ -620,6 +637,9 @@ class _TodayTabState extends State<_Today> with Polling {
     final back = [for (final m in _maps(_voiceToday?['back'])) VoiceCommand(m)];
     final lastWeek = _voiceToday?['last_week'] as Map<String, dynamic>?;
     final needs = back.length + approvals.length + _forms.length + waitingOrders.length + toMatch.length + (voiceToSort > 0 ? 1 : 0);
+    // Not "nothing" until every part has answered, nor when one could not.
+    final unread = _approvalsError ?? _needsWhy.values.nonNulls.firstOrNull;
+    final reading = unread == null && ((_decides && _approvals == null) || {'forms', if (_money) 'match', if (_shop) 'orders'}.any((x) => !_needsWhy.containsKey(x)));
     final payments = day == null ? 0 : _maps(day['buckets']).fold(0, (n, b) => n + _int(b['payments']));
     final live = (_workflows ?? const <Map<String, dynamic>>[]).where((w) => w['active_version'] != null && w['active_version'] != '' && w['active_version'] != 0).toList();
     final setup = _toSetUp;
@@ -884,8 +904,9 @@ class _TodayTabState extends State<_Today> with Polling {
           title: 'Needs you',
           inset: 56,
           count: needs,
-          empty: _approvalsError == null ? 'Nothing needs you right now.' : null,
+          empty: unread == null ? 'Nothing needs you right now.' : null,
           children: [
+            if (reading && needs == 0) const TkLoading(rows: 2, label: 'Loading what needs you…'),
             if (voiceToSort > 0)
               TkListRow(
                 title: voiceToSort == 1 ? 'Taskiem has 1 question' : 'Taskiem has $voiceToSort questions',
@@ -905,7 +926,7 @@ class _TodayTabState extends State<_Today> with Polling {
                 semanticsLabel: 'Your note: ${n.words}. Open it',
                 onTap: () => _go(VoiceCommandPage(auth: _auth, command: n, now: _tab.now ?? DateTime.now)),
               ),
-            if (_approvalsError != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(_approvalsError!)),
+            if (unread != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(unread)),
             for (final a in approvals.take(5))
               () {
                 final w = subjectWords(a['subject']);

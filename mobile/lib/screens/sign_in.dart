@@ -412,7 +412,7 @@ class _ChatSignInState extends State<_ChatSignIn> with AuthActing {
     if (a == null || busy) return;
     act(() async {
       final s = await a.sendCode(_phone.text.trim());
-      setState(() => _sent = s);
+      if (mounted) setState(() => _sent = s);
     });
   }
 

@@ -1,6 +1,7 @@
 // A sales person's app (docs/ecommerce.md): the orders given to them, and
 // nothing else of the business.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -198,6 +199,38 @@ void main() {
     expect(sent.last, {'answer': 'confirmed'});
     // The last toast leaves.
     await t.pump(const Duration(seconds: 8));
+  });
+
+  testWidgets('a list answered after another tab was opened is not shown under it, nor the last tab’s problem', (t) async {
+    t.view.physicalSize = const Size(390, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final toCall = Completer<http.Response>(), aside = Completer<http.Response>();
+    final auth = Fixture('chats').auth(
+      also: (req) async {
+        if (req.url.path != '/v1/desk/orders') return null;
+        if (req.url.queryParameters['only'] == 'failed') return http.Response('{"error":"Not read just now."}', 500);
+        return req.url.queryParameters['waiting'] == 'false' ? toCall.future : aside.future;
+      },
+    );
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SalesDeskScreen(auth: auth, onSignOut: () {})));
+    await t.pump();
+    await t.tap(find.text('Not delivered'));
+    await settle(t);
+    expect(find.text('Your orders could not be read'), findsOneWidget);
+    await t.tap(find.text('Call back'));
+    await t.pump();
+    expect(find.text('Your orders could not be read'), findsNothing);
+    toCall.complete(_ok({
+      'orders': [
+        {'reference': 'DE-7', 'summary': 'One to call', 'total_kobo': 100},
+      ],
+    }));
+    await settle(t);
+    expect(find.text('One to call'), findsNothing);
+    aside.complete(_ok({'orders': <Object>[]}));
+    await settle(t);
+    expect(find.text('No order is put aside'), findsOneWidget);
   });
 }
 

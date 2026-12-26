@@ -156,7 +156,7 @@ class _MyPhotoCardState extends State<MyPhotoCard> {
             children: [
               if (widget.name != null) ...[
                 Text(widget.name!, maxLines: 2, overflow: TextOverflow.ellipsis, style: open ? tkOpenType(widget.name!, size: 25, color: t.text) : tkText(size: 20, weight: 500, lineHeight: 1.25, color: t.text)),
-                for (final l in widget.lines) Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14.5, color: t.muted)),
+                for (final l in widget.lines) Text(l, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14.5, color: t.muted)),
                 links,
               ] else ...[
                 links,
@@ -548,6 +548,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
 
   void _sendCode({bool sms = false}) => _run(() async {
     final r = await widget.auth.api.deleteAccountStart(body: DeleteAccountStartRequest(via: sms ? 'sms' : null));
+    if (!mounted) return;
     _code.clear();
     setState(() => (_way = _Proof.code, _sentVia = r.sentVia, _testCode = r.testCode));
   });
@@ -626,23 +627,25 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final way = _blocked == null ? _way : null;
+    // Large text: at the page's end, as the foot would leave no room for
+    // what is typed over the keyboard.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final acts = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TkCta(
+          label: _busy ? 'Deleting…' : 'Delete my account',
+          danger: true,
+          onTap: _busy || (way == _Proof.code && _code.text.trim().length != 6) ? null : (way == _Proof.code ? _withCode : _withPassword),
+        ),
+        TkMiddleWords('Another way', onTap: _busy ? null : () => setState(() => (_way = null, _error = null))),
+      ],
+    );
     return TkPageScreen(
       title: 'Delete your account',
       backLabel: 'Back to Settings',
-      foot: way == null
-          ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TkCta(
-                  label: _busy ? 'Deleting…' : 'Delete my account',
-                  danger: true,
-                  onTap: _busy || (way == _Proof.code && _code.text.trim().length != 6) ? null : (way == _Proof.code ? _withCode : _withPassword),
-                ),
-                TkMiddleWords('Another way', onTap: _busy ? null : () => setState(() => (_way = null, _error = null))),
-              ],
-            ),
+      foot: way == null || large ? null : acts,
       children: switch (way) {
         null => [
           if (_blocked != null)
@@ -685,12 +688,14 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           if (_sentVia != 'sms' && !testModeVia(_sentVia))
             TkWordsLine(tkOnLine(TkInWords(label: 'Send by SMS instead', size: 15.5, flush: true, onTap: _busy ? null : () => _sendCode(sms: true)))),
           _onceMore(context),
+          if (large) acts,
         ],
         _Proof.password => [
           const TkPageSays('Your password'),
           TkFormGroup(children: [TkKitField(label: 'Password', child: TkTextBox(key: const ValueKey('delete-password'), controller: _password, secret: true))]),
           if (_error != null) TkErrorBox(_error!),
           _onceMore(context),
+          if (large) acts,
         ],
       },
     );

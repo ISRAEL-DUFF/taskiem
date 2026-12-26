@@ -127,17 +127,19 @@ class _SalesDeskScreenState extends State<SalesDeskScreen> {
   }
 
   Future<void> _load() async {
+    final view = _view;
     try {
-      final r = mapOf(await widget.auth.transport.send('GET', '/v1/desk/orders', query: _queries[_view]));
-      if (mounted) setState(() => (_orders = maps(r?['orders']), _error = null));
+      final r = mapOf(await widget.auth.transport.send('GET', '/v1/desk/orders', query: _queries[view]));
+      // Answered after another tab was opened: not that tab's orders.
+      if (mounted && view == _view) setState(() => (_orders = maps(r?['orders']), _error = null));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted && view == _view) setState(() => _error = errorWords(e));
     }
   }
 
   void _show(String view) {
     if (view == _view) return;
-    setState(() => (_view = view, _orders = null));
+    setState(() => (_view = view, _orders = null, _error = null));
     _load();
   }
 

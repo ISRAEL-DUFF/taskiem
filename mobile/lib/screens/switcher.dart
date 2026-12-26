@@ -22,13 +22,13 @@ import '../kit/icon.dart';
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import '../voice/voice_sign_out.dart' show signOutAsking, switchAsking;
+import '../voice/voice_sign_out.dart' show switchAsking;
 import 'second_proof.dart';
 import 'start_something.dart';
 
 /// What a lock asks, in a few words under the business's name.
 String lockWords(Object? lock) => switch (lock) {
-      'sso_required' => 'Opens with your organisation\'s sign-in',
+      'sso_required' => 'Opens on the web, with your organisation\'s sign-in',
       'passkey_required' => 'Opens with your passkey',
       'second_proof_required' => 'New device: prove it\'s you to open it',
       _ => '',
@@ -174,14 +174,6 @@ class _SwitcherSheetState extends State<SwitcherSheet> {
     unawaited(nav.push<void>(TkRoute<void>(pageBuilder: (_, _, _) => StartSomethingScreen(auth: widget.auth))));
   }
 
-  /// Out of Taskiem, to come back with the organisation's sign-in.
-  void _signOut() {
-    final nav = Navigator.of(context);
-    final under = nav.context;
-    nav.pop();
-    unawaited(signOutAsking(under, widget.auth));
-  }
-
   void _back() {
     // Opened on the step (an invitation): back closes it.
     if (widget.to != null) {
@@ -268,11 +260,13 @@ class _SwitcherSheetState extends State<SwitcherSheet> {
           TkAsks(
             icon: sso ? 'b-lock' : 'fingerprint',
             words: sso
-                ? '${b.name} asks for your organisation\'s sign-in. Sign out, then sign in to Taskiem with your organisation\'s email.'
+                // The app has no organisation's sign-in: signing out here
+                // would lead nowhere.
+                ? '${b.name} asks for your organisation\'s sign-in, which is on the web. Open Taskiem in your browser and sign in with your organisation\'s email.'
                 : '${b.name} opens with your passkey: your phone\'s fingerprint, face or PIN.',
           ),
           if (_error != null) TkWrong(_error!),
-          sso ? TkCta(label: 'Sign out', waits: false, onTap: _busy ? null : _signOut) : TkCta(label: 'Use your passkey', waits: false, onTap: _busy ? null : _passkey),
+          if (!sso) TkCta(label: 'Use your passkey', waits: false, onTap: _busy ? null : _passkey),
           TkMiddleWords('Not now', onTap: _busy ? null : _back),
         ],
       ),

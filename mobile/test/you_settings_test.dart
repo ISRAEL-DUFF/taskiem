@@ -251,4 +251,24 @@ void main() {
     await expectPressable(t);
     await drain(t);
   });
+
+  testWidgets('delete with the password, large text on a small phone with the keyboard up: the password can be seen and typed', (t) async {
+    t.view.physicalSize = const Size(340, 640);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: DeleteAccountScreen(auth: you().auth())));
+    await settle(t);
+    await press(t, find.text('Use my password'));
+    t.view.viewInsets = const FakeViewPadding(bottom: 270);
+    await settle(t);
+    // Of the 640: the head and the keyboard aside, all of it is the page's.
+    final page = t.getSize(find.ancestor(of: find.byKey(const ValueKey('delete-password')), matching: find.byType(Scrollable)).first);
+    expect(page.height, greaterThan(200));
+    await t.scrollUntilVisible(find.text('Another way'), 120, scrollable: find.ancestor(of: find.byKey(const ValueKey('delete-password')), matching: find.byType(Scrollable)).first);
+    expect(find.text('Delete my account').hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await drain(t);
+  });
 }

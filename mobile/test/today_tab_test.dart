@@ -3,6 +3,7 @@
 // runs, the set-up left, the workflows running; each leading to its screen,
 // the web's in the browser.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/rendering.dart';
@@ -430,6 +431,49 @@ void main() {
       ),
       drive: settle,
     );
+  });
+
+  testWidgets('"Nothing needs you" is said only once everything has answered, never for what could not be read', (t) async {
+    t.view.physicalSize = const Size(390, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    const nothing = 'Nothing needs you right now.';
+    http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
+    final held = Completer<void>();
+    var broken = true;
+    final auth = Fixture('chats').auth(
+      also: (req) async {
+        switch (req.url.path) {
+          case '/v1/form-requests':
+            await held.future;
+            return ok({'requests': []});
+          case '/v1/storefront/orders':
+            await held.future;
+            return broken ? http.Response('{"error":"The orders could not be read."}', 500) : ok({'orders': []});
+          case '/v1/money/unmatched':
+            return ok({'payments': []});
+          case '/v1/approvals':
+            return ok({'approvals': []});
+        }
+        return null;
+      },
+    );
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TodayTab(auth: auth, now: () => _now)));
+    await t.pump();
+    expect(find.text('Needs you'), findsOneWidget);
+    expect(find.text(nothing), findsNothing, reason: 'nothing is read yet');
+    expect(find.bySemanticsLabel('Loading what needs you…'), findsOneWidget);
+    held.complete();
+    await settle(t);
+    expect(find.text(nothing), findsNothing);
+    expect(find.text('The orders could not be read.'), findsOneWidget);
+    // Read again (every 30 seconds): all answered.
+    broken = false;
+    await t.pump(const Duration(seconds: 31));
+    await settle(t);
+    expect(find.text('The orders could not be read.'), findsNothing);
+    expect(find.text(nothing), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 }
 

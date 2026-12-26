@@ -419,6 +419,8 @@ void main() {
     await settle(t);
     await press(t, 'Grace School');
     expect(find.text('Open Grace School'), findsOneWidget);
+    expect(find.textContaining('Open Taskiem in your browser'), findsOneWidget);
+    expect(find.text('Sign out'), findsNothing, reason: 'the app has no organisation’s sign-in to come back with');
     await looks(t, 'switcher-sso');
     await press(t, 'Not now');
     await press(t, 'Bola Catering');
