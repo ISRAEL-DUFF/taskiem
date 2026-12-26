@@ -14,6 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:just_audio/just_audio.dart' show AudioPlayer, PlayerState;
+import 'package:taskiem/app/now_playing.dart';
+import 'package:taskiem/chat/composer.dart' show Recorder;
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
@@ -2646,6 +2648,45 @@ void main() {
     }
   });
 
+  testWidgets('the player: one plays at a time; another starting pauses the first, and so does the microphone', (t) async {
+    final a = _auth(_Server());
+    final dir = Directory.systemTemp.createTempSync('voiceplay');
+    final made = <_StandInPlayer>[];
+    Widget one(String id, String label) => VoiceRecording(auth: a, id: id, label: label, seconds: 12, folder: () async => dir, player: () => _StandInPlayer()..also(made));
+    Future<void> play(String label) async {
+      await t.tap(find.bySemanticsLabel('$label, 0:12'));
+      for (var i = 0; i < 25; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump();
+      }
+    }
+
+    try {
+      await t.pumpWidget(
+        TaskiemApp(
+          mode: TkMode.light,
+          home: Column(children: [one('99999999-0000-4000-8000-000000000011', 'First'), one('99999999-0000-4000-8000-000000000012', 'Second')]),
+        ),
+      );
+      await play('First');
+      await play('Second');
+      expect(made.map((p) => p.playing), [false, true]);
+      await NowPlaying.pause();
+      expect(made.map((p) => p.playing), [false, false]);
+      await t.pumpWidget(const SizedBox());
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
+
+  testWidgets('the player: what plays is paused before the chat’s microphone starts', (t) async {
+    final p = _StandInPlayer();
+    NowPlaying.play(p);
+    final mic = _MicAfter(p);
+    await mic.start();
+    expect(mic.heard, isFalse, reason: 'it would be recorded over what is said');
+  });
+
   // --- The list (§7, A8) ---
 
   testWidgets('the list: an older answer never overwrites a newer tab\'s; a full page ends in Show older', (t) async {
@@ -2844,6 +2885,19 @@ class _LoudMic extends _Mic {
 }
 
 /// A player that plays nothing: counts its plays.
+/// The chat's microphone: whether [player] still played as it began.
+class _MicAfter extends Recorder {
+  _MicAfter(this.player);
+  final AudioPlayer player;
+  bool? heard;
+  @override
+  Future<bool> mayRecord() async => true;
+  @override
+  Future<String> place() async => '/tmp/voice.m4a';
+  @override
+  Future<void> begin(String path) async => heard = player.playing;
+}
+
 class _StandInPlayer implements AudioPlayer {
   int plays = 0;
   bool _on = false;

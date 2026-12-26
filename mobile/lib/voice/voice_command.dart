@@ -280,6 +280,8 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     try {
       final res = await widget.auth.transport.send('POST', '$voiceApi/${_c.id}/$what', body: body ?? const {});
       if (!mounted) return;
+      // Answered another way: the spoken one that did not go is not needed.
+      if (what == 'answer' && _spokenFailed) setState(() => (_spoken = null, _spokenFailed = false));
       if (res is Map) {
         final now = VoiceCommand(res.cast<String, dynamic>());
         setState(() => _c = now);
@@ -833,6 +835,8 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                       letters: l.kind == 'product' ? null : l.name,
                       icon: l.kind == 'product' ? voiceLinkIcon(l.kind) : null,
                       onTap: () => unawaited(_about(l)),
+                      // Remove is heard and pressed on its own.
+                      merge: !(sorts && (l.kind == 'customer' || l.kind == 'product')),
                       trailing: sorts && (l.kind == 'customer' || l.kind == 'product')
                           ? TkInWords(label: 'Remove', semantics: 'Remove ${l.name}', size: 15, danger: true, room: const EdgeInsets.symmetric(vertical: 8), onTap: _busy ? null : () => unawaited(_link(l, remove: true)))
                           : const TkGoes(),

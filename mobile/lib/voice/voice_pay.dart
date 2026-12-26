@@ -75,6 +75,11 @@ bool voicePayNow(BuildContext context, VoiceQueue queue, VoiceCommand c, String 
 Future<void> openVoicePay(BuildContext context, Auth auth, VoiceCommand command, {void Function(String path)? onOpenPath, VoiceRecorder Function()? recorder}) async {
   VoiceCommand? c = command;
   for (var asked = 0; c != null && c.state != 'ready_to_pay'; asked++) {
+    if (asked > 0 && c.reading) {
+      // Taken, and still being read: not said again.
+      if (context.mounted) showTkToast(context, 'Your answer is still being read. It is in your voice notes.');
+      return;
+    }
     if (voicePayChoices(c).isEmpty && payAskOf(c) == null || asked > 7) {
       if (!context.mounted) return;
       if (c.answerable) {

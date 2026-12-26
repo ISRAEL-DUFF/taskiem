@@ -206,7 +206,9 @@ class _VoiceListPageState extends State<VoiceListPage> {
     final tap = [for (final c in rows) if (c.toSort) c];
     final kept = <VoiceCommand>[];
     final times = <String, int>{};
-    String same(VoiceCommand c) => '${c.state}|${c.words.trim().toLowerCase()}';
+    // Of one day: what was said again on another has its own row there, to
+    // open, play and undo.
+    String same(VoiceCommand c) => '${voiceDay(c.saidAt, now)}|${c.state}|${c.words.trim().toLowerCase()}';
     for (final c in rows) {
       if (c.toSort) continue;
       if (c.words.trim().isEmpty) {

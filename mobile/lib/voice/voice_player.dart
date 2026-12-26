@@ -19,6 +19,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../app/auth.dart';
+import '../app/now_playing.dart';
 import '../chat/attachments.dart' show VoiceBars;
 import '../kit/icon.dart';
 import '../kit/open.dart' show TkOpen, TkPine;
@@ -122,6 +123,7 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
     _subs.clear();
     final p = _player;
     _player = null;
+    NowPlaying.gone(p);
     _ready = false;
     _fetching = null;
     _opening = null;
@@ -206,7 +208,7 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
         if (ready.playing) {
           await ready.pause();
         } else {
-          unawaited(ready.play());
+          NowPlaying.play(ready);
         }
       } on Object {
         // The player let go: the next tap opens it again.
@@ -220,7 +222,7 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
     try {
       final p = await _open();
       if (!mounted || ask != _ask) return;
-      unawaited(p.play());
+      NowPlaying.play(p);
     } on Object {
       if (mounted && ask == _ask) setState(() => _failed = true);
     } finally {

@@ -20,6 +20,7 @@ import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
+import '../app/now_playing.dart';
 import '../app/prefs.dart';
 import '../chat/pick_problem.dart' show openPhoneSettings;
 import '../kit/icon.dart';
@@ -82,6 +83,7 @@ class PhoneRecorder implements VoiceRecorder {
     if (!await _rec.hasPermission()) return false;
     final p = '${(await getTemporaryDirectory()).path}/command-${DateTime.now().microsecondsSinceEpoch}.m4a';
     _path = p;
+    await NowPlaying.pause();
     await _rec.start(const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 48000, numChannels: 1), path: p);
     return true;
   }

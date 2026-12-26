@@ -25,6 +25,7 @@ import 'package:record/record.dart';
 
 import '../api/api.g.dart' show MadeTool;
 import '../app/lock.dart' show stepOut;
+import '../app/now_playing.dart';
 import '../kit/icon.dart';
 import '../kit/keyboard.dart' show KeyboardRoom;
 import '../kit/kit.dart';
@@ -129,6 +130,7 @@ class Recorder {
       if (!await mayRecord()) return false;
       final p = await place();
       _path = p;
+      await NowPlaying.pause();
       await begin(p);
       _began = true;
       return true;
