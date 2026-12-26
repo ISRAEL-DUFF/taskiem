@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -401,6 +402,11 @@ func (s *Server) payBankNamed(ctx context.Context, tenant uuid.UUID, words strin
 		}
 	}
 	if name == "" {
+		if known == "" {
+			// Misspelt or misheard: the bank it is nearest to, when it
+			// stands out.
+			known = understanding.BankMeant(words).Name
+		}
 		return known
 	}
 	if _, same := matchBank([]bankItem{{Code: "-", Name: name}}, known); same {
@@ -448,6 +454,14 @@ func sameBankName(a, b string) bool {
 	return ok
 }
 
+// oneBank reports whether two names of a provider's list are one bank by
+// Taskiem's own directory.
+func oneBank(a, b string) bool {
+	x, okX := understanding.DirectoryBank(a)
+	y, okY := understanding.DirectoryBank(b)
+	return okX && okY && x.Name == y.Name || sameBankName(a, b)
+}
+
 // payLikelyBanks are the banks an account number can be at, the ones the
 // business pays most first, four at most.
 func (s *Server) payLikelyBanks(ctx context.Context, tenant uuid.UUID, number string) []string {
@@ -455,7 +469,9 @@ func (s *Server) payLikelyBanks(ctx context.Context, tenant uuid.UUID, number st
 	if rl, err := s.payRail(ctx, tenant); err == nil && rl != nil {
 		if items, err := s.payBanks(ctx, tenant, *rl, number); err == nil {
 			for _, b := range items {
-				if b.Likely && len(out) < 4 {
+				// A list may have one bank twice (OPay as "OPay" and by its
+				// full name): offered once.
+				if b.Likely && len(out) < 4 && !slices.ContainsFunc(out, func(x string) bool { return oneBank(x, b.Name) }) {
 					out = append(out, b.Name)
 				}
 			}
@@ -482,8 +498,14 @@ func (s *Server) payAskWords(ctx context.Context, c *chat, p payAsk) (string, []
 	case payNeedBank:
 		var out []VoiceChoice
 		banks := p.Banks
-		if len(banks) == 0 {
-			banks = s.payLikelyBanks(ctx, c.tenant.ID, p.Number)
+		if len(banks) < 2 {
+			// None like what was said, or one that may not be it: those the
+			// number can be at too.
+			for _, b := range s.payLikelyBanks(ctx, c.tenant.ID, p.Number) {
+				if len(banks) < 4 && !slices.ContainsFunc(banks, func(x string) bool { return oneBank(x, b) }) {
+					banks = append(slices.Clone(banks), b)
+				}
+			}
 		}
 		for _, b := range banks {
 			out = append(out, VoiceChoice{Label: b, Value: b})
@@ -717,8 +739,9 @@ func (s *Server) payAskLetGo(ctx context.Context, c *chat) error {
 }
 
 // payAskFromAction is a transfer an action's values and the words say in
-// part (the engine's or the model's reading): what is there kept, the rest
-// to ask. ok false when the words hold nothing of one yet.
+// part (the engine's or the model's reading): what is there kept, Need the
+// first thing to ask, "" when nothing is. ok false when the words hold
+// nothing of one yet.
 func payAskFromAction(text string, values map[string]string) (payAsk, bool) {
 	p := payAsk{Number: digitsOf(values["number"]), Bank: saved.BankNamed(values["bank"]), For: payForWords(values)}
 	if p.Bank == "" {
@@ -733,7 +756,49 @@ func payAskFromAction(text string, values map[string]string) (payAsk, bool) {
 	if p.Number == "" {
 		return payAsk{}, false
 	}
-	return payAskOf(p)
+	if p.Bank == "" {
+		// Named, but not as it is written: the bank it is nearest to, or
+		// the few nearest, to pick from.
+		g := understanding.BankMeant(payBankPlace(understanding.SpokenNumbers(text), p.Number))
+		p.Bank, p.Banks = g.Name, g.Near
+	}
+	p, _ = payAskOf(p)
+	return p, true
+}
+
+// payAskOrGo asks for what a payment still needs, or prepares it.
+func (s *Server) payAskOrGo(ctx context.Context, c *chat, p payAsk) error {
+	if p.Need != "" {
+		return s.askPay(ctx, c, p)
+	}
+	return s.payAskGo(ctx, c, p)
+}
+
+// payForWord starts what a payment is for.
+var payForWord = regexp.MustCompile(`(?i)\s+for\s`)
+
+// payBankPlace are the words where the bank is said: those after the
+// account number, up to what the payment is for; or, with none, those
+// between "to" and the number ("to my OPay account 0123456789").
+func payBankPlace(text, number string) string {
+	for _, at := range payRun.FindAllStringIndex(text, -1) {
+		if digitsOf(text[at[0]:at[1]]) != number {
+			continue
+		}
+		after := text[at[1]:]
+		if i := payForWord.FindStringIndex(after); i != nil {
+			after = after[:i[0]]
+		}
+		if strings.IndexFunc(after, unicode.IsLetter) >= 0 {
+			return after
+		}
+		before := strings.ToLower(text[:at[0]])
+		if i := strings.LastIndex(before, " to "); i >= 0 {
+			return before[i+4:]
+		}
+		return ""
+	}
+	return ""
 }
 
 // payNumberAsk is the question for an account the bank does not have: its

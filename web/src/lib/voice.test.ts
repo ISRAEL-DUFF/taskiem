@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupedNumber, numberProblem, nameWritten, payAskOf, payAskWords, voicePayChoices, voicePayOpens, voicePayRanOut, heldWords, toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFirstOf, type VoiceCommand } from "./voice";
+import { groupedNumber, numberProblem, nameWritten, payAskOf, payAskWords, voicePayChoices, voicePayOpens, voicePayRanOut, heldWords, toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFileName, voiceFirstOf, type VoiceCommand } from "./voice";
 
 const cmd = (over: Partial<VoiceCommand> = {}): VoiceCommand => ({
   id: "c1",
@@ -172,5 +172,14 @@ describe("paying by voice (§38)", () => {
     expect(voiceNotice(pay)).toEqual({ text: "Ready to pay ₦2,000 to Mum.", kind: "info", linkText: "Pay" });
     expect(voicePayRanOut(pay)).toBe(false);
     expect(voicePayRanOut({ ...pay, payment: { status: "prepared", amount_kobo: 200000, ran_out: true } })).toBe(true);
+  });
+});
+
+describe("voiceFileName", () => {
+  it("is when it was said, with the ending its type plays by", () => {
+    const said = new Date(2026, 11, 26, 9, 5).toISOString();
+    expect(voiceFileName(said, "audio/webm;codecs=opus")).toBe("voice-2026-12-26-0905.webm");
+    expect(voiceFileName(said, "audio/mp4")).toBe("voice-2026-12-26-0905.m4a");
+    expect(voiceFileName(said, "")).toBe("voice-2026-12-26-0905.m4a");
   });
 });

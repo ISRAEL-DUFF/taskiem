@@ -507,8 +507,8 @@ class _ChatToolsCardState extends _Section<ChatToolsCard> {
 // --- reading photos with AI ---
 
 /// Reading photos with AI (I3; GET/PUT /v1/settings/ai-photo-reading): an
-/// owner lets a photo the phone cannot read (handwriting) be sent to
-/// Taskiem's AI. Shown where this Taskiem can do it ([start] read by the
+/// owner may stop a photo the phone cannot read (handwriting) being sent
+/// to Taskiem's AI. Shown where this Taskiem can do it ([start] read by the
 /// page); others see it, not to change. [heading] when it is the first of
 /// "For everyone here" (chat tools not shown).
 class AIPhotoReadingCard extends StatefulWidget {
@@ -575,7 +575,7 @@ class _AIPhotoReadingCardState extends State<AIPhotoReadingCard> {
         ),
         const SizedBox(height: 10),
         const SettingsNote(
-          'A photo a phone cannot read, like handwriting, may be sent to Taskiem’s AI to read. The photo is not kept, and its words go back only to whoever asked. It uses this month’s AI allowance. Only owners can change it.',
+          'A photo a phone cannot read, like handwriting, is sent to Taskiem’s AI to read, unless this is off. The photo is not kept, and its words go back only to whoever asked. It uses this month’s AI allowance. Only owners can change it.',
         ),
       ],
     );

@@ -1906,11 +1906,12 @@ Settings is one list on the ground (`lib/screens/signed_in.dart`):
   change this"), what it sends in the note under it.
 - Sign out of this phone.
 
-A photo the phone could not read (no account, no line of a list): where
-reading with AI is on, a violet `PhotoAICallout` under "From a photo"
-("No account number found", "Read it with AI", "Sends this photo to
-Taskiem's AI. It is not kept."); from a chat photo's menu, the same as a
-`pickAction` sheet.
+A photo the phone could not read (no account, no line of a list) is read
+by Taskiem's AI by itself, with nothing to tap: a grey `PhotoReadingLine`
+("Reading the photo…") at the top of the form meanwhile, or the same words
+in a notice for a chat's photo. The sheet that takes the photo says who may
+read it ("What this phone can't read, Taskiem's AI may. The photo is not
+kept.").
 
 Every row that has more opens its own page (`SettingsPage`, Back to
 Settings), with its groups as headings over cards (`SettingsCard`).
