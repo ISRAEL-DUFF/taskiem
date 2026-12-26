@@ -27,7 +27,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart';
 import 'link_preview.dart' show ComposerPreview, LinkPreviewCard, LinkTapsOwner, linkSpans;
-import 'claims.dart' show ClaimButtons, claimButtons, claimLine, claimPill, openConfirmClaim, openDeclineClaim;
+import 'claims.dart' show claimAnswers, claimLines, claimPill, openConfirmClaim, openDeclineClaim;
 import 'cards.dart';
 import 'menu_card.dart' show MenuCard, MenuMessage, formOf, runActionHere;
 import 'chat_link_page.dart' show showCustomersSheet;
@@ -53,6 +53,8 @@ import 'statement_page.dart' show openStatement;
 import 'tool_forms.dart' show toolDetail;
 import '../app/store.dart' show KeptOut;
 import '../kit/sheet.dart' show TkCta, TkSheet;
+import '../kit/slip.dart' show TkSlipFrame;
+import 'doc_slip.dart';
 import 'composer.dart';
 import 'edits.dart';
 import 'sell_sheet.dart' show showHandoverSheet, showSellSheet;
@@ -66,7 +68,6 @@ import 'live.dart';
 import 'menu.dart';
 import 'ref_card.dart';
 import 'contact.dart';
-import 'deal.dart';
 import 'live_card.dart';
 import 'explore.dart' show showExploreCard;
 import 'saved_card.dart' show SavedCardView, askShare, saveSavedCard;
@@ -1293,7 +1294,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   /// A receipt's or a credit note's card (invoices-and-money-log.md §6.7):
   /// drawn whole, any of them, not only the newest; [voided] when its
   /// newest card says so.
-  Widget? _docCard(LinkDocCard card, bool mine, {bool voided = false}) {
+  Widget? _docCard(LinkDocCard card, bool mine, Widget time, {bool voided = false}) {
     final chats = widget.data.chats;
     final name = widget.data.conv.name;
     final r = card.receipt;
@@ -1305,6 +1306,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       final business = mine ? (chats.auth.me?.tenantName ?? '') : name;
       final from = mine ? name : (chats.auth.me?.tenantName ?? 'You');
       return ReceiptCardView(
+        time: time,
         receipt: r,
         voided: voided ? true : null,
         who: mine ? '$name paid you · Taskiem sent this for you' : 'You paid $name',
@@ -1316,6 +1318,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (card.doc == 'credit' && c != null) {
       final pdf = mine ? '/v1/credit-notes/${Uri.encodeComponent(c.id)}/pdf' : '$link/credit-notes/${Uri.encodeComponent(c.id)}/pdf';
       return CreditCardView(
+        time: time,
         credit: c,
         words: card.note ?? '',
         business: mine ? '' : name,
@@ -1327,7 +1330,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   /// The newest transfer card of a bill, kept up to date: the account
   /// number, the countdown, then Paid (only for those who may pay bills).
-  Widget? _transfer(LinkDocCard card) {
+  Widget? _transfer(LinkDocCard card, Widget time) {
     final chats = widget.data.chats;
     if (card.doc != 'bill' || card.event != 'transfer' || !chats.auth.can('invoice.manage')) return null;
     final id = card.id ?? card.reference;
@@ -1335,6 +1338,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
       key: ValueKey('transfer $id $_transferEpoch'),
       source: BillTransferSource(chats.auth, id, number: card.reference),
       now: chats.now,
+      time: time,
+      amountKobo: card.amountKobo ?? 0,
       sound: chats.soundOn,
       onNext: (next) => unawaited(_pay(next)),
       others: [('Other ways to pay', () => unawaited(_pay(id)))],
@@ -2124,15 +2129,23 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // nearest after it says so.
     final paidLater = <String, LinkDocCard>{};
     final paidAfter = <String, LinkDocCard>{};
+    // A delivery whose newest step is ours, a line and no card: its last
+    // card drawn keeps the next step (Picked up, once accepted).
+    final carried = <String>{};
     for (final x in (items ?? const <ThreadMessage>[]).reversed) {
       final card = x.m.card;
       if (x.m.kind != 'card' || card == null) continue;
       final key = '${card.doc}:${card.reference}';
+      if (carried.contains(key) && !diary(x.m)) {
+        newest.add(x.id);
+        carried.remove(key);
+      }
       if (card.event == 'transfer_paid' || card.event == 'transfer_part') paidLater[key] = card;
       if (card.event == 'transfer' && paidLater[key] != null) paidAfter[x.id] = paidLater[key]!;
       if (current.containsKey(key)) continue;
       current[key] = card;
       newest.add(x.id);
+      if (isDelivery(card) && diary(x.m)) carried.add(key);
     }
     // A bill's own card keeps its two buttons while a transfer card is
     // newer (Pay from wallet stays while a number is open); the bills paid
@@ -2214,7 +2227,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             time: clock(m.m.createdAt),
           );
         }
-        final doc = card == null ? null : _docCard(card, m.m.mine, voided: current['${card.doc}:${card.reference}']?.event == 'voided');
+        final doc = card == null ? null : (Widget time) => _docCard(card, m.m.mine, time, voided: current['${card.doc}:${card.reference}']?.event == 'voided');
         final billId = card == null ? '' : card.id ?? card.reference;
         // A bill's own card reads its bill (its buttons, its state), even
         // while a transfer card is newer.
@@ -2250,7 +2263,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             current: card == null ? null : paidAfter[m.id] ?? current['${card.doc}:${card.reference}'],
             paid: paidAfter[m.id],
             pill: pill,
-            transfer: doc ?? (card != null && newest.contains(m.id) ? _transfer(card) : null),
+            own: card == null ? null : (time) => doc!(time) ?? (newest.contains(m.id) ? _transfer(card, time) : null),
             acts: _acts,
             changed: () {
               if (mounted) setState(() {});
@@ -2357,7 +2370,7 @@ class _Bubble extends StatelessWidget {
     this.current,
     this.paid,
     this.pill,
-    this.transfer,
+    this.own,
     this.onRetry,
     this.onDiscard,
     this.onHold,
@@ -2423,18 +2436,18 @@ class _Bubble extends StatelessWidget {
   /// The state read live (a bill paid, paying), over what the cards say.
   final CardStatus? pill;
 
-  /// A bill's newest transfer card, kept up to date, in place of the
-  /// card's frame.
-  final Widget? transfer;
+  /// A card that draws its own slip, given the time to show on it: a
+  /// receipt, a credit note, a bill's newest transfer card, kept up to date.
+  final Widget? Function(Widget time)? own;
   final VoidCallback? onRetry;
   final VoidCallback? onDiscard;
 
   /// A payment they say they made outside Taskiem (invoices-and-money-
   /// log.md §6.10): on our invoice's card (theirs), Confirm and I didn't
   /// get it, whichever card of it this is; on our bill's, nothing.
-  List<Widget> _claimActions(BuildContext context, LinkDocCard card, bool mine) {
+  CardAnswers _claimActions(BuildContext context, LinkDocCard card, bool mine) {
     final c = card.claim!;
-    if (mine || !acts.auth.can('invoice.manage')) return const [];
+    if (mine || !acts.auth.can('invoice.manage')) return noAnswers;
     final invoice = card.id ?? card.reference;
     Future<void> after(bool done) async {
       if (!done) return;
@@ -2444,14 +2457,13 @@ class _Bubble extends StatelessWidget {
         // Asked again on the next turn.
       }
     }
-    final buttons = claimButtons(
+    return claimAnswers(
       status: c.status,
       amountKobo: c.amountKobo,
       reference: card.reference,
       onConfirm: () async => after(await openConfirmClaim(context, acts.auth, invoice: invoice, claim: c.id, from: other, now: acts.now)),
       onDecline: () async => after(await openDeclineClaim(context, acts.auth, invoice: invoice, claim: c.id, from: other, amountKobo: c.amountKobo, reference: card.reference)),
     );
-    return buttons.isEmpty ? const [] : [ClaimButtons(children: buttons)];
   }
 
   @override
@@ -2461,7 +2473,8 @@ class _Bubble extends StatelessWidget {
     final mine = msg.mine;
     final out = m.out;
     final failed = out?.failed ?? false;
-    final meta = mine ? t.chatOutMeta : t.muted;
+    // On a card's paper the time is grey on both sides.
+    final meta = mine && msg.card == null ? t.chatOutMeta : t.muted;
     final body = msg.body ?? '';
     final card = msg.kind == 'card' ? msg.card : null;
     // A saved thing's card under the words: the time goes under it.
@@ -2578,12 +2591,13 @@ class _Bubble extends StatelessWidget {
     );
     final bubble = LayoutBuilder(
       builder: (context, box) {
-        // `max-width: min(84%, 560px)`; a card's bubble is `min(86%, 420px)` wide.
-        final max = card != null ? (box.maxWidth * 0.86).clamp(0.0, 420.0) : (box.maxWidth * 0.86).clamp(0.0, 560.0);
+        // `max-width: min(84%, 560px)`; a card is a slip of paper, as wide
+        // as slips are.
+        final max = card != null ? box.maxWidth : (box.maxWidth * 0.86).clamp(0.0, 560.0);
         return Align(
           alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
           child: ConstrainedBox(
-            constraints: card != null ? BoxConstraints.tightFor(width: max) : BoxConstraints(maxWidth: max),
+            constraints: BoxConstraints(maxWidth: max),
             // CSS sizes a bubble to what it holds (shrink to fit): as wide as
             // its widest line or photo, up to the most it may be.
             child: _maybeIntrinsic(
@@ -2597,10 +2611,10 @@ class _Bubble extends StatelessWidget {
                 child: Semantics(
                   label: mine ? null : (first && msg.senderName != null ? '${msg.senderName}: ' : null),
                   child: Container(
-                    // A card is its own message, on the card's frame, not
-                    // a bubble's (docs/spec/mobile-app-look.md).
+                    // A card is its own message, a paper slip, not a
+                    // bubble's box (docs/spec/mobile-app-look.md).
                     decoration: card != null
-                        ? cardDecoration(context, mine: mine, first: first)
+                        ? null
                         : BoxDecoration(
                             color: mine ? t.chatOut : t.chatIn,
                             borderRadius: radius,
@@ -2610,38 +2624,31 @@ class _Bubble extends StatelessWidget {
                       clipBehavior: Clip.none,
                       children: [
                         if (card != null)
-                          // The card, then the time.
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-                            child: onChatCard(context, Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                transfer ??
-                                CardFrame(
+                          TkSlipFrame(
+                            width: card.claim != null ? claimSlipWidth : docSlipWidth,
+                            mine: mine,
+                            child:
+                                own?.call(stamp) ??
+                                DocSlip(
                                   card: card,
                                   current: current,
                                   pill: pill,
                                   mine: mine,
                                   now: now,
-                                  title: card.claim != null
-                                      ? claimLine(theirs: !mine, who: other, seller: other, how: card.claim!.how, status: card.claim!.status)
-                                      : cardLine(card, mine, other, paid: paid, now: now),
-                                  view: viewButton(card, acts),
-                                  actions: card.claim != null
+                                  acts: acts,
+                                  time: stamp,
+                                  lines: card.claim != null
+                                      ? claimLines(theirs: !mine, who: other, seller: other, how: card.claim!.how, status: card.claim!.status)
+                                      : [slipLine(card, mine, other, paid: paid, now: now)],
+                                  view: viewAnswer(card, acts),
+                                  answers: card.claim != null
                                       ? _claimActions(context, card, mine)
-                                      : [if (latest && (!mine || isDelivery(card))) ...cardActions(card, acts, changed)],
+                                      : latest && (!mine || isDelivery(card))
+                                      ? cardAnswers(isDelivery(card) ? current ?? card : card, acts, changed)
+                                      : noAnswers,
                                   // A deal to answer (theirs, the newest of its order).
-                                  deal: latest && !mine && dealSide(card) != null
-                                      ? DealActions(key: ValueKey('deal-${msg.id}'), card: card, side: dealSide(card)!, acts: acts, now: now)
-                                      : null,
+                                  dealing: latest && !mine,
                                 ),
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 1),
-                                  child: Align(alignment: Alignment.centerRight, child: stamp),
-                                ),
-                              ],
-                            )),
                           )
                         else
                           Padding(
@@ -2727,28 +2734,14 @@ class _Bubble extends StatelessWidget {
       onReply: out == null ? onReply : null,
       child: bubble,
     );
-    // A product or service tagged: its card on its own, over the message
-    // (docs/spec/mobile-app-look.md, "Cards in a conversation").
+    // A product or service tagged: its slip clipped under the message
+    // (docs/spec/mobile-app-look.md, "Paper slips").
     final tagged = live != null ? liveTag(msg.mentions) : null;
     final placed = tagged == null
         ? held
         : Column(
-            crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-            children: [
-              LayoutBuilder(
-                builder: (context, box) => Align(
-                  alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Container(
-                    width: (box.maxWidth * 0.86).clamp(0.0, 420.0),
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                    decoration: cardDecoration(context, mine: mine, first: first),
-                    child: onChatCard(context, LiveCard(m: tagged, items: live!.items, whose: live!.whose, stock: live!.stock, onOrder: onOrder)),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              held,
-            ],
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [held, LiveCard(m: tagged, mine: mine, items: live!.items, whose: live!.whose, stock: live!.stock, onOrder: onOrder)],
           );
     if (!failed) return placed;
     if (out?.editOf != null) {

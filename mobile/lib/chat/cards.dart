@@ -18,7 +18,7 @@ import '../kit/look.dart' show tkTabular;
 import '../kit/motion.dart';
 import '../kit/tap_area.dart';
 import '../kit/open.dart';
-import '../kit/slip.dart' show TkSlipGrow;
+import '../kit/slip.dart' show TkSlipAnswer, TkSlipGrow, slipAnswer;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bill_pay_now.dart' show BillsLive;
@@ -28,33 +28,18 @@ import 'words.dart';
 
 /// `.tk-chatcard`: the frame, inside its bubble.
 class CardFrame extends StatelessWidget {
-  const CardFrame({super.key, required this.card, required this.title, required this.mine, required this.now, this.current, this.view, required this.actions, this.deal, this.pill});
-
-  /// The state as read live (a bill's: Paid once paid, whichever way),
-  /// over what the cards say.
-  final CardStatus? pill;
+  const CardFrame({super.key, required this.card, required this.title, required this.mine, required this.now});
 
   final LinkDocCard card;
-
-  /// The document's newest card, when this one is older: its state shows.
-  final LinkDocCard? current;
   final String title;
   final bool mine;
   final DateTime now;
-  final List<Widget> actions;
-
-  /// The card's own button to its document (View order, View invoice): on a
-  /// row of its own under [actions], the whole width (`.tk-chatcard-actions .view`).
-  final Widget? view;
-
-  /// A deal's answers (ChatDeal.tsx DealActions), under the buttons.
-  final Widget? deal;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final open = TkOpen.on(context);
-    final st = pill ?? cardStatus(current ?? card, now);
+    final st = cardStatus(card, now);
     final steps = stepsFor(card);
     final step = st.step;
     final amount = card.amountKobo;
@@ -89,11 +74,6 @@ class CardFrame extends StatelessWidget {
       if (line.isNotEmpty) Text(line, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
       if (card.deal != null) DealHistory(card: card, now: now),
       if (step != null) Padding(padding: const EdgeInsets.only(top: 4), child: CardProgress(steps: steps, step: step)),
-      if (actions.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: CardActionRows(children: actions)),
-      // `.tk-deal-form { margin-top: 6px }`, on a line of its own.
-      if (deal != null) Padding(padding: const EdgeInsets.only(top: 6), child: deal),
-      // Last: its document, as a quiet row.
-      ?view,
     ];
     return Semantics(
       container: true,
@@ -485,19 +465,22 @@ class CardActs {
   }
 }
 
+/// What a document's slip is answered with ([answers], the one that only
+/// puts it off first); [apart]: its way to the document on a row of its own
+/// under them, there being no room beside.
+typedef CardAnswers = ({List<TkSlipAnswer> answers, bool apart});
+
+const CardAnswers noAnswers = (answers: [], apart: false);
+
 /// The card's own steps (Conversation.tsx CardActions): what the person may
 /// do next from the card, by its document and event and their permissions.
-List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) {
+CardAnswers cardAnswers(LinkDocCard card, CardActs acts, VoidCallback changed) {
   final can = acts.auth.can;
   final id = Uri.encodeComponent(card.id ?? card.reference);
   final ref = card.reference;
   // Each says what it did, as the web's do; Decline asks first.
-  Widget step(String label, String path, String done, {bool primary = true, Map<String, dynamic>? body, String? askFirst, bool accepts = false}) => CardButton(
-    label: label,
-    primary: primary,
-    busy: acts.busy,
-    semantics: '$label $ref',
-    onTap: () async {
+  TkSlipAnswer step(String label, String path, String done, {bool quiet = false, Map<String, dynamic>? body, String? askFirst, bool accepts = false}) {
+    Future<void> go() async {
       if (accepts && acts.askAccept != null) {
         acts.busy = true;
         changed();
@@ -513,51 +496,53 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
       changed();
       await f;
       changed();
-    },
-  );
+    }
+
+    return slipAnswer(label, acts.busy ? null : go, said: '$label $ref', quiet: quiet);
+  }
+
+  CardAnswers all(List<TkSlipAnswer> answers, {bool apart = false}) => (answers: answers, apart: apart);
   if (card.doc == 'delivery' && can('storefront.manage|order.handle')) {
     switch (card.event) {
       case 'offered':
-        return [step('Accept', '/v1/trade-orders/$id/accept', 'Accept', accepts: true), step('Can’t', '/v1/trade-orders/$id/cant', 'Passed on $ref', primary: false)];
+        return all([step('Can’t', '/v1/trade-orders/$id/cant', 'Passed on $ref', quiet: true), step('Accept', '/v1/trade-orders/$id/accept', '$ref accepted', accepts: true)]);
       case 'accepted':
-        return [step('Picked up', '/v1/trade-orders/$id/picked_up', 'Picked up')];
+        return all([step('Picked up', '/v1/trade-orders/$id/picked_up', 'Picked up')]);
       case 'picked_up':
-        return [step('Arrived', '/v1/trade-orders/$id/arrived', 'Arrived')];
+        return all([step('Arrived', '/v1/trade-orders/$id/arrived', 'Arrived')]);
       case 'arrived':
-        return [step('Delivered', '/v1/trade-orders/$id/delivered', 'Delivered')];
+        return all([step('Delivered', '/v1/trade-orders/$id/delivered', 'Delivered')]);
     }
   }
   if (card.doc == 'dispatch' && card.event == 'delivered' && can('storefront.manage')) {
     final r = Uri.encodeComponent(ref);
-    return [
+    return all([
+      step('Paid in cash', '/v1/storefront/orders/$r/confirm', '$ref paid in cash', quiet: true, body: {'how': 'cash'}),
       step('Confirm, pay the fee', '/v1/storefront/orders/$r/confirm', 'Confirmed $ref'),
-      step('Paid in cash', '/v1/storefront/orders/$r/confirm', '$ref paid in cash', primary: false, body: {'how': 'cash'}),
-    ];
+    ], apart: true);
   }
   switch ('${card.doc}:${card.event}') {
     case 'order:ordered':
       if (can('storefront.manage|order.handle')) {
-        return [
+        return all([
+          step('Decline', '/v1/trade-orders/$id/decline', '$ref declined', quiet: true, askFirst: 'Decline $ref?'),
           step('Accept', '/v1/trade-orders/$id/accept', '$ref accepted', accepts: true),
-          step('Decline', '/v1/trade-orders/$id/decline', '$ref declined', primary: false, askFirst: 'Decline $ref?'),
-        ];
+        ]);
       }
     case 'purchase:change':
-      if (card.wasKobo == null && can('storefront.manage')) return [step('Accept the change', '/v1/stock/purchases/$id/accept-change', 'Change accepted')];
+      if (card.wasKobo == null && can('storefront.manage')) return all([step('Accept the change', '/v1/stock/purchases/$id/accept-change', 'Change accepted')]);
     case 'purchase:delivered':
-      if (can('table.edit')) return [step('All came', '/v1/stock/purchases/$id/all-came', 'Received, and your stock is up')];
+      if (can('table.edit')) return all([step('All came', '/v1/stock/purchases/$id/all-came', 'Received, and your stock is up')]);
     case 'invoice:queried':
       // The buyer queried our invoice: settled on its screen.
-      if (can('invoice.manage')) {
-        return [CardButton(label: 'Settle the query', primary: true, semantics: 'Settle the query $ref', onTap: acts.onOpen == null ? null : () => acts.onOpen!(card))];
-      }
+      if (can('invoice.manage')) return all([slipAnswer('Settle the query', acts.onOpen == null ? null : () => acts.onOpen!(card), said: 'Settle the query $ref')]);
     case 'bill:bill':
       if (can('invoice.manage')) {
         // Read live: Pay by transfer and Pay from wallet, as the bill says
         // it can be paid now; nothing once paid; the old Pay where the
         // bill cannot be read.
         final b = acts.bills?.of(card.id ?? ref);
-        if (acts.paid.contains(ref) || b?.status == 'paid') return const [];
+        if (acts.paid.contains(ref) || b?.status == 'paid') return noAnswers;
         if (b != null) {
           final ways = b.waysToPay ?? const <String>[];
           final transfer = ways.contains('transfer');
@@ -568,45 +553,40 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
           // approve it (four eyes): Pay from wallet shown, and off; the
           // line under the card says whom it waits for.
           final waits = b.pending?.state == 'setup_approval';
-          if (b.dueKobo <= 0 || acts.bills!.paying(card.id ?? ref)) return const [];
+          if (b.dueKobo <= 0 || acts.bills!.paying(card.id ?? ref)) return noAnswers;
           if (transfer || wallet || waits) {
-            return [
-              PayButtons(
-                reference: ref,
-                amountKobo: b.dueKobo,
-                busy: acts.busy,
-                transferOff: const ['asking', 'open', 'expired', 'part'].contains(b.transfer?.state),
-                onTransfer: transfer && acts.onTransfer != null ? () => acts.onTransfer!(card) : null,
-                onWallet: (wallet || waits) && acts.onWallet != null ? () => acts.onWallet!(card) : null,
-                walletOff: waits,
-                walletLabel: ways.contains('wallet_approval') ? 'Ask to pay from wallet' : 'Pay from wallet',
-              ),
-            ];
+            // Off while a number is open for it: its own slip holds it.
+            final open = const ['asking', 'open', 'expired', 'part'].contains(b.transfer?.state);
+            final from = ways.contains('wallet_approval') ? 'Ask to pay from wallet' : 'Pay from wallet';
+            final tail = ', ${naira(b.dueKobo)}, $ref';
+            return all([
+              if (transfer && acts.onTransfer != null) slipAnswer('Pay by transfer', acts.busy || open ? null : () => acts.onTransfer!(card), said: 'Pay by transfer$tail'),
+              if ((wallet || waits) && acts.onWallet != null) slipAnswer(from, acts.busy || waits ? null : () => acts.onWallet!(card), said: '$from$tail'),
+            ], apart: true);
           }
         } else if (acts.bills != null && !acts.bills!.failed(card.id ?? ref)) {
-          return const [];
+          return noAnswers;
         }
-        return [
-          CardButton(
-            label: 'Pay${card.amountKobo != null ? ' ${naira(card.amountKobo!)}' : ''}',
-            primary: true,
-            semantics: 'Pay $ref',
-            onTap: acts.onPay != null ? () => acts.onPay!(card) : (acts.onOpen == null ? null : () => acts.onOpen!(card)),
+        return all([
+          slipAnswer(
+            'Pay${card.amountKobo != null ? ' ${naira(card.amountKobo!)}' : ''}',
+            acts.onPay != null ? () => acts.onPay!(card) : (acts.onOpen == null ? null : () => acts.onOpen!(card)),
+            said: 'Pay $ref',
           ),
-        ];
+        ]);
       }
   }
-  return const [];
+  return noAnswers;
 }
 
-/// The card's own button to its document: View order, View invoice, View delivery.
-Widget viewButton(LinkDocCard card, CardActs acts) {
+/// The card's own way to its document: View order, View invoice, View delivery.
+TkSlipAnswer viewAnswer(LinkDocCard card, CardActs acts) {
   final label = isDelivery(card)
       ? 'View delivery'
       : card.doc == 'order' || card.doc == 'purchase'
       ? 'View order'
       : 'View invoice';
-  return CardViewRow(label: label, semantics: '$label ${card.reference}', onTap: acts.onOpen == null ? null : () => acts.onOpen!(card));
+  return slipAnswer(label, acts.onOpen == null ? null : () => acts.onOpen!(card), said: '$label ${card.reference}', quiet: true);
 }
 
 /// A card's way to its document, at its foot: a hairline, the words, a

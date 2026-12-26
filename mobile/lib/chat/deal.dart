@@ -1,5 +1,5 @@
-// A deal on its card (web/src/pages/ChatDeal.tsx, lib/deals.ts; kit.css
-// .tk-deal, .tk-deal-form, .tk-deal-row): the back and forth so far and
+// A deal on its card (web/src/pages/ChatDeal.tsx, lib/deals.ts), an
+// offer's paper slip (docs/spec/mobile-app-look.md, "Paper slips"): the back and forth so far and
 // when the offer lapses; and the answers. The seller, on the buyer's offer
 // or counter: Accept (for those who set prices, keeping the price for this
 // buyer a while), Counter with a total, Decline. The buyer, on the seller's
@@ -10,12 +10,14 @@ import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../api/transport.dart';
-import '../kit/kit.dart';
-import '../kit/modal.dart';
-import '../kit/sheet.dart';
+import '../kit/motion.dart' show TkIn;
+import '../kit/open.dart' show TkOpen;
+import '../kit/slip.dart';
+import '../theme/look.dart' show TkPaperLook;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'cards.dart';
+import 'cards.dart' show CardActs;
+import 'groups.dart' show pickOneOf;
 import 'words.dart';
 
 /// deals.ts cardSide: whose card it is (the seller's order, the buyer's
@@ -56,10 +58,10 @@ String offWords(int amount, int? was) {
 }
 
 /// deals.ts stepWords: "They offered ₦740,000", "Tunde countered ₦770,000".
-String stepWords(LinkDocCardDealStepsItem s, int index, String mine) {
-  final who = s.by == mine ? (s.who ?? 'You') : 'They';
-  return '$who ${index == 0 ? 'offered' : 'countered'} ${naira(s.totalKobo)}';
-}
+String stepWords(LinkDocCardDealStepsItem s, int index, String mine) => '${stepWho(s, index, mine)} ${naira(s.totalKobo)}';
+
+/// Who said a price, and how: "They offered".
+String stepWho(LinkDocCardDealStepsItem s, int index, String mine) => '${s.by == mine ? (s.who ?? 'You') : 'They'} ${index == 0 ? 'offered' : 'countered'}';
 
 /// deals.ts lapseWords: "Lapses in 47 hours", "Lapses in 20 minutes",
 /// "Lapsed".
@@ -128,21 +130,71 @@ class DealHistory extends StatelessWidget {
   }
 }
 
-/// ChatDeal.tsx DealActions.
-class DealActions extends StatefulWidget {
-  const DealActions({super.key, required this.card, required this.side, required this.acts, required this.now});
+/// How the price of an offer was agreed so far on its slip: the last four
+/// prices, dots to each, the newest bold; then when it lapses.
+class DealLines extends StatelessWidget {
+  const DealLines({super.key, required this.card, required this.now, this.over = false});
   final LinkDocCard card;
 
-  /// "seller" or "buyer".
-  final String side;
-  final CardActs acts;
+  /// Agreed or called off since: it no longer lapses.
+  final bool over;
   final DateTime now;
 
   @override
-  State<DealActions> createState() => _DealActionsState();
+  Widget build(BuildContext context) {
+    final deal = card.deal!;
+    final side = cardSide(card.doc);
+    final lapse = over ? '' : lapseWords(deal.until, now);
+    final steps = deal.steps.length > 4 ? deal.steps.sublist(deal.steps.length - 4) : deal.steps;
+    final skipped = deal.steps.length - steps.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (deal.steps.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: 7),
+            child: Semantics(
+              container: true,
+              label: 'How ${card.reference} was agreed so far',
+              explicitChildNodes: true,
+              child: Column(
+                children: [
+                  for (final (i, s) in steps.indexed) MergeSemantics(child: TkSlipLine(stepWho(s, skipped + i, side), naira(s.totalKobo), grey: i < steps.length - 1, strong: i == steps.length - 1)),
+                ],
+              ),
+            ),
+          ),
+        if (lapse.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 7),
+            child: lapse == 'Lapsed' ? TkSlipSays('b-clock', 'This offer lapsed: nothing to answer', ink: TkPaperLook.of(context).bad, size: 13.8) : TkSlipSays('b-clock', lapse, size: 13.8),
+          ),
+      ],
+    );
+  }
 }
 
-class _DealActionsState extends State<DealActions> {
+/// ChatDeal.tsx DealActions, on the offer's slip: how long to keep the
+/// price, then Accept, Counter and Decline under the seam; Counter opens a
+/// price and a word on the slip itself.
+class DealSlip extends StatefulWidget {
+  const DealSlip({super.key, required this.card, required this.side, required this.acts, required this.now, required this.top, this.view});
+  final LinkDocCard card;
+
+  /// "seller" or "buyer"; null: not to be answered (ours, or answered).
+  final String? side;
+  final CardActs acts;
+  final DateTime now;
+
+  /// The slip over its answers.
+  final List<Widget> top;
+  final TkSlipAnswer? view;
+
+  @override
+  State<DealSlip> createState() => _DealSlipState();
+}
+
+class _DealSlipState extends State<DealSlip> {
   final _text = TextEditingController();
   final _note = TextEditingController();
   bool _countering = false;
@@ -178,10 +230,12 @@ class _DealActionsState extends State<DealActions> {
   }
 
   Future<void> _run(Future<String?> Function() f) async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+    if (mounted) {
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+    }
     try {
       final said = await f();
       if (said != null) widget.acts.said?.call(said);
@@ -213,7 +267,8 @@ class _DealActionsState extends State<DealActions> {
           if (mounted) setState(() => _busy = false);
         },
       );
-      if (!yes || !mounted) return;
+      // Said yes: sent, even if the slip was scrolled away meanwhile.
+      if (!yes) return;
     }
     await _agree();
   }
@@ -249,181 +304,92 @@ class _DealActionsState extends State<DealActions> {
   }
 
   Future<void> _pickKeep() async {
-    final days = await showTkModal<int>(
-      context,
-      title: 'Keep this price for them',
-      builder: (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (d, label) in keepChoices)
-            Semantics(
-              button: true,
-              selected: d == _keep,
-              label: label,
-              onTap: () => Navigator.of(context).pop(d),
-              excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(context).pop(d),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(label, style: tkText(size: 16, weight: d == _keep ? 700 : 500, color: TkTheme.tokens(context).text)),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-    if (days != null && mounted) setState(() => _keep = days);
+    final picked = await pickOneOf(context, title: 'Keep this price for them', value: '$_keep', choices: [for (final (d, label) in keepChoices) ('$d', label, '')]);
+    if (picked != null && mounted) setState(() => _keep = int.parse(picked));
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final can = widget.acts.auth.can;
-    final mayAct = _seller ? can('storefront.manage|order.handle') : can('storefront.manage');
-    final mayCounter = _seller ? can('storefront.manage|order.handle') : can('table.edit');
-    final setsPrices = _seller && can('storefront.manage');
-    if (!mayAct && !mayCounter) return const SizedBox.shrink();
     // Lapsed: nothing to answer (the server refuses it too).
-    if (!dealOpen(widget.card.deal, widget.now)) return const SizedBox.shrink();
+    final live = widget.side != null && dealOpen(widget.card.deal, widget.now);
+    final mayAct = live && (_seller ? can('storefront.manage|order.handle') : can('storefront.manage'));
+    final mayCounter = live && (_seller ? can('storefront.manage|order.handle') : can('table.edit'));
+    final setsPrices = live && _seller && can('storefront.manage');
+    final countering = _countering && mayCounter;
     final kobo = dealKobo(_text.text);
     final problem = _problem(kobo);
     final ref = widget.card.reference;
     final was = widget.card.wasKobo;
-    final buttons = <(String label, String semantics, bool primary, VoidCallback? onTap)>[
-      if (_countering) ...[
-        ('Send counter', 'Send counter $ref', true, _busy || kobo == null || kobo <= 0 || problem.isNotEmpty ? null : () => _counter(kobo)),
-        ('Back', 'Back', false, _busy ? null : () => setState(() => _countering = false)),
+    final off = kobo != null && kobo > 0 && problem.isEmpty && was != null
+        ? '${offWords(kobo, was).isEmpty ? 'Their full price' : offWords(kobo, was)}${_seller ? ' your price' : ' their price'}'
+        : '';
+    final answers = [
+      if (countering) ...[
+        slipAnswer('Back', _busy ? null : () => setState(() => _countering = false), quiet: true),
+        slipAnswer('Send counter', _busy || kobo == null || kobo <= 0 || problem.isNotEmpty ? null : () => _counter(kobo), said: 'Send counter $ref'),
       ] else ...[
-        if (mayAct) ('Accept ${naira(_amount)}', 'Accept ${naira(_amount)} $ref', true, _busy ? null : _accept),
-        if (mayCounter) ('Counter', 'Counter $ref', false, _busy ? null : () => setState(() => _countering = true)),
-        if (mayAct) (_seller ? 'Decline' : 'Cancel', '${_seller ? 'Decline' : 'Cancel'} $ref', false, _busy ? null : _decline),
+        if (mayAct) slipAnswer(_seller ? 'Decline' : 'Cancel', _busy ? null : _decline, said: '${_seller ? 'Decline' : 'Cancel'} $ref', quiet: true),
+        if (mayCounter) slipAnswer('Counter', _busy ? null : () => setState(() => _countering = true), said: 'Counter $ref'),
+        if (mayAct) slipAnswer('Accept ${naira(_amount)}', _busy ? null : _accept, said: 'Accept ${naira(_amount)} $ref'),
       ],
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!_countering && setsPrices) ...[
-          TkKitField(
-            field: false,
-            label: 'Keep this price for them',
-            child: Semantics(
-              container: true,
-              button: true,
-              label: 'Keep this price for them: ${keepChoices.firstWhere((c) => c.$1 == _keep).$2}',
-              onTap: _pickKeep,
-              excludeSemantics: true,
-              child: GestureDetector(
-                onTap: _pickKeep,
-                child: Container(
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  alignment: Alignment.centerLeft,
-                  decoration: tkFieldBox(context),
-                  child: Text(keepChoices.firstWhere((c) => c.$1 == _keep).$2, style: tkText(size: 16, weight: 600, color: t.text)),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
-        if (_countering) ...[
-          TkKitField(
-            label: _seller ? 'Your price for the whole order' : 'Your counter',
-            error: problem.isEmpty ? null : problem,
-            hint: kobo != null && kobo > 0 && problem.isEmpty && was != null
-                ? '${offWords(kobo, was).isEmpty ? 'Their full price' : offWords(kobo, was)}${_seller ? ' your price' : ' their price'}'
-                : null,
-            child: TkTextBox(controller: _text, height: 44, size: 16, money: true, hint: _seller ? '770,000' : '760,000'),
-          ),
-          const SizedBox(height: 8),
-          TkKitField(
-            label: 'A word with it (optional)',
-            child: TkTextBox(controller: _note, height: 44, size: 16, hint: 'Best I can do'),
-          ),
-          const SizedBox(height: 8),
-        ],
-        _FlexRow(
-          children: [
-            for (final (label, semantics, primary, onTap) in buttons)
-              (label, CardButton(label: label, primary: primary, busy: _busy, semantics: semantics, onTap: onTap)),
-          ],
-        ),
-        if (_error != null) ...[const SizedBox(height: 8), TkErrorBox(_error!)],
-      ],
-    );
-  }
-}
-
-/// `.tk-deal-row`: buttons 8 px apart, each `flex: 1 1 0` and never
-/// narrower than its words; what does not fit goes to the next line.
-class _FlexRow extends StatelessWidget {
-  const _FlexRow({required this.children});
-  final List<(String, Widget)> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        const gap = 8.0;
-        // A button's own width: its words (14 px, 700) and 16 px each side.
-        double own(String label) {
-          final p = TextPainter(text: TextSpan(text: label, style: tkText(size: 14, weight: 700)), textDirection: TextDirection.ltr)..layout();
-          return p.width + 32 + 2;
-        }
-
-        final lines = <List<(String, Widget, double)>>[[]];
-        var used = 0.0;
-        for (final (label, w) in children) {
-          final o = own(label);
-          final need = lines.last.isEmpty ? o : used + gap + o;
-          if (lines.last.isNotEmpty && need > box.maxWidth) {
-            lines.add([]);
-            used = 0;
-          }
-          used = lines.last.isEmpty ? o : used + gap + o;
-          lines.last.add((label, w, o));
-        }
-        Widget line(List<(String, Widget, double)> items) {
-          // flex: 1 1 0 with each at least its own width: an equal share,
-          // those wider than it at their own, the rest sharing what is left.
-          var room = box.maxWidth - gap * (items.length - 1);
-          final fixed = <int>{};
-          while (true) {
-            final free = items.length - fixed.length;
-            if (free == 0) break;
-            final share = room / free;
-            var changed = false;
-            for (var i = 0; i < items.length; i++) {
-              if (!fixed.contains(i) && items[i].$3 > share) {
-                fixed.add(i);
-                room -= items[i].$3;
-                changed = true;
-              }
-            }
-            if (!changed) break;
-          }
-          final free = items.length - fixed.length;
-          final share = free == 0 ? 0.0 : room / free;
-          return Row(
-            children: [
-              for (var i = 0; i < items.length; i++) ...[
-                if (i > 0) const SizedBox(width: gap),
-                SizedBox(width: fixed.contains(i) ? items[i].$3 : share, child: items[i].$2),
-              ],
-            ],
-          );
-        }
-
-        return Column(
+    final view = widget.view;
+    return TkSlipGrow(
+      child: TkSlip(
+        under: answers.isEmpty && view == null
+            ? null
+            : answers.isEmpty
+            ? TkSlipFoot(answers: [view!])
+            : TkSlipFoot(answers: answers, more: view, spacing: 10),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var i = 0; i < lines.length; i++) ...[if (i > 0) const SizedBox(height: gap), line(lines[i])],
+            ...widget.top,
+            if (!countering && setsPrices)
+              Padding(
+                key: const ValueKey('keep'),
+                padding: const EdgeInsets.only(top: 3),
+                child: Transform.translate(
+                  offset: const Offset(0, 5),
+                  child: TkSlipPick(label: 'Keep this price for them', value: keepChoices.firstWhere((c) => c.$1 == _keep).$2, onTap: _busy ? null : _pickKeep),
+                ),
+              ),
+            if (countering)
+              TkIn(
+                key: const ValueKey('counter'),
+                duration: const Duration(milliseconds: 280),
+                dy: 6,
+                child: TkOpen(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TkSlipField(
+                          label: _seller ? 'Your price for the whole order' : 'Your counter',
+                          error: problem,
+                          child: TkTextBox(
+                            controller: _text,
+                            bare: true,
+                            money: true,
+                            prefix: '₦',
+                            autofocus: true,
+                            hint: _seller ? '770,000' : '760,000',
+                            end: off.isEmpty ? null : TkIn(key: const ValueKey('off'), duration: const Duration(milliseconds: 200), child: Text(off, style: tkText(size: 13.5, lineHeight: 1.35, color: TkTheme.tokens(context).muted))),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        TkSlipField(label: 'A word with it (optional)', child: TkTextBox(controller: _note, bare: true, hint: 'Best I can do')),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkSlipSays('b-warn', _error!, ink: TkPaperLook.of(context).bad, live: true, size: 14)),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
 }

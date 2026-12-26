@@ -446,7 +446,8 @@ void main() {
     await t.tap(find.bySemanticsLabel('Pay these 2 to pay'));
     await settle(t);
     expect(find.byType(PayManySheet), findsOneWidget);
-    expect(find.text('Chidi Okafor'), findsOneWidget);
+    // The slip under their message names it too.
+    expect(find.descendant(of: find.byType(PayManySheet), matching: find.text('Chidi Okafor')), findsOneWidget);
     expect(find.text('from Funke’s message · Guaranty Trust Bank ••6789'), findsOneWidget);
     expect(find.text('from a customer’s message · Opay ••2223'), findsOneWidget);
     // Only the list: no other ways to add.

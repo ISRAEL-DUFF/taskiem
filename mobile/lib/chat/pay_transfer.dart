@@ -23,18 +23,19 @@ import '../app/links.dart' show openInBrowser;
 import '../app/prefs.dart';
 import '../app/sound.dart' show chime;
 import '../kit/forms.dart' show errorWords;
-import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkHeadButton, TkListRow, TkSection;
+import '../kit/mobile.dart' show TkListRow, TkSection;
 import '../kit/modal.dart' show openOrSay, showTkToast;
-import '../kit/motion.dart' show TkPulse;
+import '../kit/motion.dart' show TkIn, TkPulse;
 import '../kit/open.dart';
 import '../kit/sheet.dart';
+import '../kit/slip.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bill_pay_now.dart' show payBillFromWallet;
-import 'cards.dart' show CardActionRows, CardButton, CardPill, CardStands;
+import 'cards.dart' show CardStands;
+import 'doc_slip.dart' show SlipWords, stampTone;
 import 'words.dart' show CardTone, clock, naira;
 
 /// An account number to pay into, as the card shows it: a bill's or a
@@ -203,7 +204,13 @@ String clockLeft(Duration left) {
 /// The transfer card: what it shows in each state, and its buttons. Drawn
 /// on a card (the chat's, or the sheet's).
 class TransferCard extends StatelessWidget {
-  const TransferCard({super.key, required this.s, required this.now, required this.number, this.busy = false, this.onAgain, this.onLonger, this.onNext, this.others = const [], this.onWallet, this.head = ''});
+  const TransferCard({super.key, required this.s, required this.now, required this.number, this.busy = false, this.onAgain, this.onLonger, this.onNext, this.others = const [], this.onWallet, this.head = '', this.time, this.amountKobo = 0});
+
+  /// In a chat: when it was asked for, at the slip's top.
+  final Widget? time;
+
+  /// What it is for, shown until the number's own amount is known.
+  final int amountKobo;
 
   /// The open look: its heading on a page (By transfer), how it stands at
   /// its end; none in a sheet, whose title says it.
@@ -358,150 +365,114 @@ class TransferCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final state = busy && (s.state == 'none' || s.state == 'failed') ? 'asking' : s.at(now);
     final good = goodFor(s.expiresAt, now);
     final pill = transferPill(state, good.warn);
     final kicker = number.isEmpty ? 'Pay by transfer' : 'Pay by transfer · $number';
     if (TkOpen.on(context)) return Semantics(container: true, explicitChildNodes: true, label: kicker, child: _open(context, state, good, pill));
-    Widget line(String words, {Color? color, double size = 13, double weight = 400}) => Text(
-      words,
-      style: tkText(size: size, weight: weight, lineHeight: 1.4, color: color ?? t.muted),
-    );
-    final body = <Widget>[
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              kicker,
-              semanticsLabel: kicker,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tkText(size: 13, weight: 600, color: t.muted),
-            ),
-          ),
-          const SizedBox(width: 8),
-          CardPill(pill.word, pill.tone),
-        ],
-      ),
-      ...switch (state) {
-        'asking' || 'none' => [_Waiting(words: 'Getting an account number…')],
-        'open' => [
-          line('Send exactly'),
-          Semantics(
-            label: 'Send exactly ${naira(s.amountKobo)}',
-            excludeSemantics: true,
-            child: Text(naira(s.amountKobo), style: tkDisplay(size: 22, lineHeight: 1.1, letterSpacing: -1, color: t.text)),
-          ),
-          const SizedBox(height: 6),
-          _Account.of(s),
-          const SizedBox(height: 4),
-          if (good.words.isNotEmpty)
-            Semantics(
-              liveRegion: good.warn,
-              child: Row(
-                children: [
-                  ExcludeSemantics(child: TkIcon('clock', size: 16, stroke: 2, color: good.warn ? look.orangeInk : t.muted)),
-                  const SizedBox(width: 6),
-                  Expanded(child: line(good.words, size: 14, weight: 600, color: good.warn ? look.orangeInk : t.text)),
-                ],
-              ),
-            ),
-          _Waiting(words: 'Waiting for your transfer'),
-          line('We’ll mark it paid here as soon as it lands.'),
-          if (onLonger != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TkLink(label: 'I need longer', bold: true, onTap: busy ? null : onLonger),
-            ),
-        ],
-        'paid' => [
-          Row(
+    return _slip(context, state, good, pill, kicker);
+  }
+
+  /// In a chat, a paper slip (docs/spec/mobile-app-look.md, "Paper slips"):
+  /// what to send and the account to send it to, how long it is good for;
+  /// a till's receipt once paid.
+  Widget _slip(BuildContext context, String state, ({String words, bool warn}) good, ({String word, CardTone tone}) pill, String kicker) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context), paper = TkPaperLook.of(context);
+    final paid = state == 'paid', part = state == 'part';
+    var figure = switch (state) {
+      'part' => s.receivedKobo,
+      'asking' || 'none' || 'open' || 'paid' || 'expired' || 'closed' => s.amountKobo > 0 ? s.amountKobo : s.leftKobo,
+      _ => s.leftKobo > 0 ? s.leftKobo : s.amountKobo,
+    };
+    if (figure <= 0) figure = amountKobo;
+    Widget room(double top, Widget child) => Padding(padding: EdgeInsets.only(top: top), child: child);
+    Widget small(String words) => Text(words, style: tkText(size: 13.6, lineHeight: 1.4, color: t.muted));
+    Widget bold(String words) => Semantics(liveRegion: true, child: Text(words, style: tkText(size: 15, weight: 600, lineHeight: 1.38, color: t.text)));
+    final body = switch (state) {
+      'asking' || 'none' => [room(9, const TkSlipWaits('Getting an account number…'))],
+      'open' => [
+        // The account comes in as it is given.
+        TkIn(
+          key: const ValueKey('account'),
+          duration: const Duration(milliseconds: 320),
+          dy: 6,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkSquare('b-check', color: look.lime, size: 30),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(['Paid ${naira(s.amountKobo)}', if (s.paidAt != null) clock(s.paidAt!)].join(' · '), style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -0.5, color: t.text)),
-              ),
+              const TkSlipRule(),
+              _Account.of(s),
+              const TkSlipRule(),
+              if (good.words.isNotEmpty) TkSlipSays('b-clock', good.words, bold: true, live: good.warn, ink: good.warn ? look.orangeInk : null),
+              room(6, const TkSlipWaits('Waiting for your transfer')),
+              room(3, small('We’ll mark it paid here as soon as it lands.')),
             ],
           ),
-          if (onNext != null) ...[
-            const SizedBox(height: 4),
-            CardActionRows(
-              children: [CardButton(label: 'Pay the next one', primary: true, busy: busy, onTap: onNext)],
-            ),
-          ],
-        ],
-        'part' => [
-          Text('Received ${naira(s.receivedKobo)} of ${naira(s.amountKobo)}', style: tkDisplay(size: 20, lineHeight: 1.25, letterSpacing: -0.4, color: t.text)),
-          line('${naira(s.leftKobo)} left'),
-          if (onAgain != null) ...[
-            const SizedBox(height: 4),
-            CardActionRows(
-              children: [CardButton(label: 'Pay the rest', primary: true, busy: busy, semantics: 'Pay the rest, ${naira(s.leftKobo)}', onTap: onAgain)],
-            ),
-          ],
-        ],
-        'expired' => [
-          _Struck(kobo: s.amountKobo),
-          Semantics(
-            liveRegion: true,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: ExcludeSemantics(child: TkIcon('b-warn', size: 18, stroke: 2, color: look.orangeInk)),
-                ),
-                const SizedBox(width: 8),
-                Expanded(child: line('This number has expired. Don’t send to it.', size: 15, weight: 600, color: t.text)),
-              ],
-            ),
-          ),
-          line('A transfer that was already on its way still counts.'),
-          if (onAgain != null) ...[
-            const SizedBox(height: 4),
-            CardActionRows(
-              children: [CardButton(label: 'Get a new number', primary: true, busy: busy, onTap: onAgain)],
-            ),
-          ],
-        ],
-        // Paid another way while it was open (from the wallet): its
-        // countdown stopped, the number not to be sent to.
-        'closed' => [
-          _Struck(kobo: s.amountKobo),
-          Semantics(
-            liveRegion: true,
-            child: line(transferClosedWords(s), size: 15, weight: 600, color: t.text),
-          ),
-        ],
-        _ => [
-          Semantics(liveRegion: true, child: line(s.problem.isEmpty ? 'Their bank did not give a number just now. Try again, or pay another way.' : s.problem, size: 15, weight: 600, color: t.text)),
-          if (onAgain != null || others.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            CardActionRows(
-              children: [
-                for (final (i, (label, tap)) in others.indexed) CardButton(label: label, primary: i == 0, busy: busy, onTap: tap),
-                if (onAgain != null) CardButton(label: 'Try again', primary: others.isEmpty, busy: busy, onTap: onAgain),
-              ],
-            ),
-          ],
-        ],
-      },
+        ),
+      ],
+      'paid' => [
+        SlipWords([if (s.paidAt != null) 'Paid at ${clock(s.paidAt!)}' else 'Paid by transfer']),
+        if (onNext == null) const SizedBox(height: 7),
+      ],
+      'part' => [
+        room(9, TkSlipLeft(s.amountKobo <= 0 ? 0 : s.receivedKobo / s.amountKobo, color: paper.linked, from: 0)),
+        room(5, TkSlipLine('Left', naira(s.leftKobo))),
+      ],
+      'expired' => [
+        room(6, TkSlipSays('b-warn', 'This number has expired. Don’t send to it.', bold: true, live: true, size: 15, iconInk: look.orangeInk)),
+        room(3, small('A transfer that was already on its way still counts.')),
+      ],
+      // Paid another way while it was open (from the wallet): its
+      // countdown stopped, the number not to be sent to.
+      'closed' => [room(6, bold(transferClosedWords(s)))],
+      _ => [room(6, bold(s.problem.isEmpty ? 'Their bank did not give a number just now. Try again, or pay another way.' : s.problem))],
+    };
+    VoidCallback? on(VoidCallback? f) => busy ? null : f;
+    final failed = state == 'failed';
+    final answers = [
+      if (state == 'open' && onLonger != null) slipAnswer('I need longer', on(onLonger)),
+      if (paid && onNext != null) slipAnswer('Pay the next one', on(onNext)),
+      if (part && onAgain != null) slipAnswer('Pay the rest', on(onAgain), said: 'Pay the rest, ${naira(s.leftKobo)}'),
+      if (state == 'expired' && onAgain != null) slipAnswer('Get a new number', on(onAgain)),
+      if (failed && onAgain != null) slipAnswer('Try again', on(onAgain), quiet: others.isNotEmpty),
+      if (failed)
+        for (final (label, tap) in others) slipAnswer(label, on(tap)),
       // From the person's own wallet, beside the number: while something
       // is due on it.
-      if (onWallet != null && s.wallet && state != 'paid' && state != 'closed' && state != 'asking' && state != 'none')
-        CardActionRows(children: [CardButton(label: 'Pay from my wallet', semantics: 'Pay ${naira(s.leftKobo)} from my wallet', busy: busy, onTap: onWallet)]),
+      if (onWallet != null && s.wallet && !paid && !const ['closed', 'asking', 'none'].contains(state)) slipAnswer('Pay from my wallet', on(onWallet), said: 'Pay ${naira(s.leftKobo)} from my wallet'),
     ];
     return Semantics(
       container: true,
+      explicitChildNodes: true,
       label: kicker,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < body.length; i++) ...[if (i > 0) SizedBox(height: i == 1 ? 8 : 6), body[i]],
-        ],
+      child: TkSlipGrow(
+        child: TkSlip(
+          torn: paid,
+          under: paid || answers.isEmpty ? null : TkSlipFoot(answers: answers),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkSlipTop(
+                label: kicker,
+                time: time,
+                over: state == 'open' ? 'Send exactly' : (part ? 'Received' : ''),
+                figure: figure > 0 ? naira(figure) : '',
+                under: part ? 'of ${naira(s.amountKobo)}' : '',
+                says: switch (state) {
+                  'open' => 'Send exactly ${naira(figure)}',
+                  'expired' || 'closed' => 'Was ${naira(figure)}',
+                  'part' => 'Received ${naira(figure)} of ${naira(s.amountKobo)}',
+                  _ => null,
+                },
+                struck: state == 'expired' || state == 'closed',
+                stamp: pill.word,
+                tone: stampTone(pill.tone),
+              ),
+              ...body,
+              if (paid && answers.isNotEmpty) ...[const TkSlipRule(), Transform.translate(offset: const Offset(0, -3), child: TkSlipAnswers(answers, start: true))],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -516,7 +487,6 @@ class _Struck extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final open = TkOpen.on(context);
     if (kobo <= 0) return const SizedBox.shrink();
     return Semantics(
       label: 'Was ${naira(kobo)}',
@@ -527,7 +497,7 @@ class _Struck extends StatelessWidget {
         child: Text(
           naira(kobo),
           maxLines: 1,
-          style: (open ? tkOpenFigure(size: 34, color: t.muted) : tkDisplay(size: 22, lineHeight: 1.1, letterSpacing: -1, color: t.muted)).copyWith(decoration: TextDecoration.lineThrough, decorationColor: t.muted),
+          style: tkOpenFigure(size: 34, color: t.muted).copyWith(decoration: TextDecoration.lineThrough, decorationColor: t.muted),
         ),
       ),
     );
@@ -584,59 +554,28 @@ class _Account extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     Future<void> copied(String copy, String what) async {
       await Clipboard.setData(ClipboardData(text: copy));
       if (context.mounted) showTkToast(context, '${what[0].toUpperCase()}${what.substring(1)} copied');
     }
 
     final open = TkOpen.on(context);
-    Widget row(String label, String shown, String copy, String what, {bool big = false}) => open ? Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      child: TkCopyLine(label: label, words: shown, copy: 'Copy the $what', figure: big ? 27 : 0, spoken: big ? copy.split('').join(' ') : null, onCopy: () => copied(copy, what)),
-    ) : Padding(
-      padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: MergeSemantics(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: tkText(size: 12, color: t.muted)),
-                  Text(
-                    shown,
-                    semanticsLabel: big ? copy.split('').join(' ') : null,
-                    style: big ? tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: 0.6, color: t.text) : tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          TkHeadButton(
-            icon: 'copy',
-            label: 'Copy the $what',
-            onTap: () => copied(copy, what),
-          ),
-        ],
-      ),
-    );
-    final rows = [
-      if (bank.isNotEmpty) row('Bank', bank, bank, 'bank'),
-      row('Account number', spacedNumber(number), number.replaceAll(RegExp(r'\s'), ''), 'account number', big: true),
-      if (name.isNotEmpty) row('Account name', name, name, 'account name'),
-    ];
-    if (open) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
-    return Container(
-      decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < rows.length; i++) ...[if (i > 0) Container(height: 1, margin: const EdgeInsets.only(left: 14), color: look.line), rows[i]],
-        ],
-      ),
+    Widget row(String label, String shown, String copy, String what, {bool big = false}) {
+      final spoken = big ? copy.split('').join(' ') : null;
+      if (!open) return TkSlipCopy(label: label, words: shown, copy: 'Copy the $what', big: big, spoken: spoken, onCopy: () => copied(copy, what));
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        child: TkCopyLine(label: label, words: shown, copy: 'Copy the $what', figure: big ? 27 : 0, spoken: spoken, onCopy: () => copied(copy, what)),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (bank.isNotEmpty) row('Bank', bank, bank, 'bank'),
+        row('Account number', spacedNumber(number), number.replaceAll(RegExp(r'\s'), ''), 'account number', big: true),
+        if (name.isNotEmpty) row('Account name', name, name, 'account name'),
+      ],
     );
   }
 }
@@ -666,29 +605,23 @@ class BankDetailsCard extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final kicker = reference.isEmpty ? 'Pay by bank transfer' : 'Pay by bank transfer · $reference';
     final amount = amountKobo ?? 0;
-    Widget line(String words, {double size = 13, double weight = 400, Color? color}) => Text(words, style: tkText(size: size, weight: weight, lineHeight: 1.4, color: color ?? t.muted));
-    final body = <Widget>[
-      Text(kicker, maxLines: 2, style: tkText(size: 13, weight: 600, lineHeight: 1.3, color: t.muted)),
-      if (amount > 0) ...[
-        line('Send'),
-        Semantics(
-          label: 'Send ${naira(amount)}',
-          excludeSemantics: true,
-          child: Text(naira(amount), style: tkDisplay(size: 22, lineHeight: 1.1, letterSpacing: -1, color: t.text)),
-        ),
-      ],
-      _Account(bank: bank, number: number, name: name),
-      line(bankDescriptionLine(reference, business), size: 14, weight: 600, color: t.text),
-      line('They mark it paid once they see it in their account. Paid from your wallet, it is marked paid at once.'),
-    ];
     return Semantics(
       container: true,
+      explicitChildNodes: true,
       label: kicker,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < body.length; i++) ...[if (i > 0) const SizedBox(height: 6), body[i]],
-        ],
+      child: TkSlip(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TkSlipTop(label: kicker, over: amount > 0 ? 'Send' : '', figure: amount > 0 ? naira(amount) : '', says: amount > 0 ? 'Send ${naira(amount)}' : null),
+            const TkSlipRule(),
+            _Account(bank: bank, number: number, name: name),
+            const TkSlipRule(),
+            Text(bankDescriptionLine(reference, business), style: tkText(size: 14.5, weight: 580, lineHeight: 1.38, color: t.text)),
+            const SizedBox(height: 4),
+            Text('They mark it paid once they see it in their account. Paid from your wallet, it is marked paid at once.', style: tkText(size: 13.6, lineHeight: 1.4, color: t.muted)),
+          ],
+        ),
       ),
     );
   }
@@ -795,10 +728,14 @@ Duration? pollEvery(String state) => switch (state) {
 /// The transfer card, kept up to date: asks for a number when [ask] (Pay
 /// by transfer), else reads the one there is (the card in the chat).
 class TransferLive extends StatefulWidget {
-  const TransferLive({super.key, required this.source, this.ask = false, this.now = DateTime.now, this.sound = true, this.onNext, this.others = const [], this.onWallet, this.hideNone = false, this.wrap, this.onState, this.head = ''});
+  const TransferLive({super.key, required this.source, this.ask = false, this.now = DateTime.now, this.sound = true, this.onNext, this.others = const [], this.onWallet, this.hideNone = false, this.wrap, this.onState, this.head = '', this.time, this.amountKobo = 0});
 
-  /// [TransferCard.head].
+  /// [TransferCard.head], and its [TransferCard.time].
   final String head;
+  final Widget? time;
+
+  /// [TransferCard.amountKobo].
+  final int amountKobo;
 
   /// Nothing asked for yet (state none): nothing drawn (a card in a
   /// person's chat, read to see whether a number is open for it).
@@ -928,6 +865,8 @@ class _TransferLiveState extends State<TransferLive> {
       now: widget.now(),
       number: widget.source.number,
       head: widget.head,
+      time: widget.time,
+      amountKobo: widget.amountKobo,
       busy: _busy,
       onAgain: state == 'part' || state == 'expired' || state == 'failed' ? () => _ask() : null,
       onLonger: state == 'open' && s.longer ? () => _ask(longer: true) : null,

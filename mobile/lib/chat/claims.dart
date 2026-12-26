@@ -22,9 +22,10 @@ import '../kit/notice.dart' show showTkToast;
 import '../kit/open.dart';
 import '../kit/open_money.dart';
 import '../kit/sheet.dart';
+import '../kit/slip.dart' show slipAnswer;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'cards.dart' show CardButton;
+import 'cards.dart' show CardAnswers, noAnswers;
 import 'groups.dart' show pickOneOf;
 import 'words.dart';
 
@@ -50,53 +51,41 @@ CardStatus claimPill(String status) => switch (status) {
   _ => (word: 'Paid, they say', tone: CardTone.warn, step: null),
 };
 
-/// The card's line under the amount. [theirs]: the seller's side, who said
-/// it is [who]; else the buyer's own, the seller [seller].
-String claimLine({required bool theirs, required String who, required String seller, required String how, required String status}) {
+/// The card's lines under the amount: who said it, and what came of it.
+/// [theirs]: the seller's side, who said it is [who]; else the buyer's own,
+/// the seller [seller].
+List<String> claimLines({required bool theirs, required String who, required String seller, required String how, required String status}) {
   final paid = claimHowWords(how);
   if (theirs) {
     return switch (status) {
-      'confirmed' => '$who said it paid $paid · you confirmed it',
-      'not_received' => '$who said it paid $paid · you said you didn’t get it',
-      _ => '$who says it paid $paid',
+      'confirmed' => ['$who said it paid $paid', 'You confirmed it'],
+      'not_received' => ['$who said it paid $paid', 'You said you didn’t get it'],
+      _ => ['$who says it paid $paid'],
     };
   }
   return switch (status) {
-    'confirmed' => 'You said you paid $paid · $seller confirmed it',
-    'not_received' => 'You said you paid $paid · $seller hasn’t got it yet',
-    _ => 'You said you paid $paid',
+    'confirmed' => ['You said you paid $paid', '$seller confirmed it'],
+    'not_received' => ['You said you paid $paid', '$seller hasn’t got it yet'],
+    _ => ['You said you paid $paid'],
   };
 }
 
-/// The seller's buttons on a claim's card: Confirm ₦8,000 received and I
-/// didn't get it while it is open; It came after all: confirm once said
+/// The seller's answers on a claim's slip: I didn't get it and Confirm
+/// ₦8,000 received while it is open; It came after all: confirm once said
 /// not received; none once counted.
-List<Widget> claimButtons({required String status, required int amountKobo, required String reference, VoidCallback? onConfirm, VoidCallback? onDecline, bool busy = false}) {
-  if (onConfirm == null) return const [];
+CardAnswers claimAnswers({required String status, required int amountKobo, required String reference, VoidCallback? onConfirm, VoidCallback? onDecline}) {
+  if (onConfirm == null) return noAnswers;
   return switch (status) {
-    'open' => [
-      CardButton(label: 'Confirm ${naira(amountKobo)} received', primary: true, lines: 2, busy: busy, semantics: 'Confirm ${naira(amountKobo)} received for $reference', onTap: onConfirm),
-      if (onDecline != null) CardButton(label: 'I didn’t get it', lines: 2, busy: busy, semantics: 'I didn’t get ${naira(amountKobo)} for $reference', onTap: onDecline),
-    ],
-    'not_received' => [CardButton(label: 'It came after all: confirm', lines: 2, busy: busy, semantics: 'It came after all: confirm ${naira(amountKobo)} for $reference', onTap: onConfirm)],
-    _ => const [],
+    'open' => (
+      answers: [
+        if (onDecline != null) slipAnswer('I didn’t get it', onDecline, said: 'I didn’t get ${naira(amountKobo)} for $reference', quiet: true),
+        slipAnswer('Confirm ${naira(amountKobo)} received', onConfirm, said: 'Confirm ${naira(amountKobo)} received for $reference'),
+      ],
+      apart: true,
+    ),
+    'not_received' => (answers: [slipAnswer('It came after all: confirm', onConfirm, said: 'It came after all: confirm ${naira(amountKobo)} for $reference')], apart: true),
+    _ => noAnswers,
   };
-}
-
-/// The buttons stacked, the card's width, as Pay by transfer over Pay from
-/// wallet.
-class ClaimButtons extends StatelessWidget {
-  const ClaimButtons({super.key, required this.children});
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 6), children[i]],
-    ],
-  );
 }
 
 String _invoicePath(String invoice, [String tail = '']) => '/v1/invoices/${Uri.encodeComponent(invoice)}$tail';

@@ -220,7 +220,7 @@ class _OpenLine extends StatelessWidget {
               if (card != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
-                  child: CardFrame(card: card, title: cardLine(card, m.mine, 'They'), mine: m.mine, now: now, actions: const []),
+                  child: CardFrame(card: card, title: cardLine(card, m.mine, 'They'), mine: m.mine, now: now),
                 )
               else
                 ..._said(t, m, 15.5),
@@ -247,7 +247,7 @@ class _Line extends StatelessWidget {
     final card = m.card;
     final stamp = Text(clock(m.createdAt), style: tkText(size: 11, color: t.muted));
     final Widget inside = card != null
-        ? CardFrame(card: card, title: cardLine(card, mine, 'They'), mine: mine, now: now, actions: const [])
+        ? CardFrame(card: card, title: cardLine(card, mine, 'They'), mine: mine, now: now)
         : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

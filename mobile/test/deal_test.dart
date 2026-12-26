@@ -63,8 +63,9 @@ void main() {
     setUpAll(loadFonts);
 
     /// Bayo's conversation with a deal at its end: by default Bayo's counter
-    /// on our order; [card] puts another in its place.
-    Future<List<(String, String, Object?)>> open(WidgetTester t, {Map<String, Object?>? card, Map<String, Object?>? answer}) async {
+    /// on our order; [card] puts another in its place, and [then] is our
+    /// own step after it.
+    Future<List<(String, String, Object?)>> open(WidgetTester t, {Map<String, Object?>? card, Map<String, Object?>? then, Map<String, Object?>? answer}) async {
       t.view.physicalSize = const Size(390, 844);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -76,6 +77,10 @@ void main() {
             final page = f.json(req.url.path);
             final list = page['messages'] as List;
             (list.last as Map)['card'] = card;
+            if (then != null) {
+              final at = DateTime.parse((list.last as Map)['created_at'] as String).add(const Duration(seconds: 30));
+              list.add({...(list.last as Map).cast<String, dynamic>(), 'id': 'then', 'mine': true, 'created_at': at.toIso8601String(), 'card': then});
+            }
             return http.Response(jsonEncode(page), 200, headers: {'content-type': 'application/json'});
           }
           if (req.method == 'GET') return null;
@@ -106,8 +111,11 @@ void main() {
 
     testWidgets('the buyer accepts the counter', (t) async {
       final sent = await open(t);
-      expect(find.text('Ada offered ₦740,000'), findsOneWidget);
-      expect(find.text('They countered ₦770,000'), findsOneWidget);
+      // Each price a line of its own, the newest in ink; and the slip's figure.
+      expect(find.text('Ada offered'), findsOneWidget);
+      expect(find.text('₦740,000'), findsOneWidget);
+      expect(find.text('They countered'), findsOneWidget);
+      expect(find.text('₦770,000'), findsNWidgets(2));
       expect(find.text('Lapses in 47 hours'), findsOneWidget);
       await t.tap(find.bySemanticsLabel('Accept ₦770,000 P-9XTV54'));
       await settle(t);
@@ -119,30 +127,40 @@ void main() {
     testWidgets('the buyer counters: a price that makes no sense first', (t) async {
       final sent = await open(t);
       await t.tap(find.bySemanticsLabel('Counter P-9XTV54'));
-      await t.pump();
-      final boxes = find.descendant(of: find.byType(DealActions), matching: find.byType(EditableText));
+      await t.pump(const Duration(milliseconds: 400));
+      final boxes = find.descendant(of: find.byType(DealSlip), matching: find.byType(EditableText));
       await t.enterText(boxes.first, 'lots');
-      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
       expect(find.text('A price in naira, like 770,000 or 770k.'), findsOneWidget);
       await t.enterText(boxes.first, '800k');
-      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
       expect(find.text('A counter is under their ₦770,000.'), findsOneWidget);
       await t.ensureVisible(find.bySemanticsLabel('Send counter P-9XTV54'));
-      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
       await t.tap(find.bySemanticsLabel('Send counter P-9XTV54'));
-      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
       expect(sent, isEmpty, reason: 'not sent while it makes no sense');
       await t.enterText(boxes.first, '755k');
       await t.enterText(boxes.last, 'Meet me halfway');
-      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
       expect(find.text('4% off their price'), findsOneWidget);
       await t.ensureVisible(find.bySemanticsLabel('Send counter P-9XTV54'));
-      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
       await t.tap(find.bySemanticsLabel('Send counter P-9XTV54'));
       await settle(t);
       expect((sent.single.$1, sent.single.$2), ('POST', '/v1/stock/purchases/$_order/counter'));
       expect(sent.single.$3, {'total_kobo': 75500000, 'note': 'Meet me halfway'});
       expect(find.text('Counter sent: ₦755,000'), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a delivery we took keeps its next step on its slip: Picked up, under the line that says so', (t) async {
+      Map<String, Object?> step(String event) => {'doc': 'delivery', 'event': event, 'reference': 'AK-3MWP7R', 'id': 'o5', 'amount_kobo': 350000};
+      final sent = await open(t, card: step('offered'), then: step('accepted'));
+      expect(find.bySemanticsLabel('Accept AK-3MWP7R'), findsNothing);
+      await t.tap(find.bySemanticsLabel('Picked up AK-3MWP7R'));
+      await settle(t);
+      expect(sent.single.$2, '/v1/trade-orders/o5/picked_up');
       await t.pump(const Duration(seconds: 5));
     });
 
@@ -173,6 +191,14 @@ void main() {
         'until': '2026-11-13T12:20:00Z',
       },
     };
+
+    testWidgets('an offer agreed since no longer says when it lapses', (t) async {
+      final sent = await open(t, card: offer, then: {'doc': 'order', 'event': 'accept', 'reference': 'O-77QK2D', 'id': 'o77', 'amount_kobo': 74000000});
+      expect(find.text('₦740,000'), findsWidgets);
+      expect(find.textContaining('Lapses in'), findsNothing);
+      expect(find.bySemanticsLabel('Counter O-77QK2D'), findsNothing);
+      expect(sent, isEmpty);
+    });
 
     testWidgets('the seller accepts an offer, keeping the price 14 days', (t) async {
       final sent = await open(t, card: offer);

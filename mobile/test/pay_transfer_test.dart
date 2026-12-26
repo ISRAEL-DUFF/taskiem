@@ -27,7 +27,6 @@ import 'package:taskiem/kit/kit.dart' show TkAppLook, TkSmallButton;
 import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/page.dart';
 import 'package:taskiem/main.dart';
-import 'package:taskiem/theme/look.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
@@ -103,13 +102,11 @@ class _Gallery extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final now = _at;
     final onPage = this.open;
     const open = TransferNow(state: 'open', bank: 'Wema Bank', number: '0123456789', name: 'Bayo Rice Mills / Taskiem', amountKobo: 8300000);
-    Widget card(TransferNow s, {VoidCallback? again, VoidCallback? longer, VoidCallback? next, List<(String, VoidCallback)> others = const []}) => onPage ? TransferCard(s: s, now: now, number: 'INV-0042', head: 'By transfer', onAgain: again, onLonger: longer, onNext: next, others: others) : Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
+    Widget card(TransferNow s, {VoidCallback? again, VoidCallback? longer, VoidCallback? next, List<(String, VoidCallback)> others = const []}) => onPage ? TransferCard(s: s, now: now, number: 'INV-0042', head: 'By transfer', onAgain: again, onLonger: longer, onNext: next, others: others) : Padding(
+      padding: const EdgeInsets.only(bottom: 14),
       child: TransferCard(s: s, now: now, number: 'INV-0042', onAgain: again, onLonger: longer, onNext: next, others: others),
     );
     void none() {}
@@ -223,13 +220,16 @@ void main() {
     await t.pumpWidget(const TaskiemApp(mode: TkMode.light, home: _Gallery()));
     await t.pumpAndSettle();
     await looks(t, 'pay-transfer-states');
+    // The amount, its stamp, and the words under it.
+    expect(find.text('Paid'), findsOneWidget);
     expect(find.text('Getting an account number…'), findsOneWidget);
     expect(find.text('Good for 29:12'), findsOneWidget);
     expect(find.text('Expires in 4:05'), findsOneWidget);
     expect(find.text('0123 456 789'), findsNWidgets(2));
-    expect(find.text('Paid ₦83,000 · 14:52'), findsOneWidget);
-    expect(find.text('Received ₦50,000 of ₦83,000'), findsOneWidget);
-    expect(find.text('₦33,000 left'), findsOneWidget);
+    expect(find.text('Paid at 14:52'), findsOneWidget);
+    expect(find.bySemanticsLabel('Received ₦50,000 of ₦83,000'), findsOneWidget);
+    expect(find.text('Left'), findsOneWidget);
+    expect(find.text('₦33,000'), findsOneWidget);
     expect(find.text('This number has expired. Don’t send to it.'), findsOneWidget);
     for (final b in ['I need longer', 'Pay the next one', 'Pay the rest, ₦33,000', 'Get a new number', 'Pay on their checkout', 'Try again']) {
       expect(find.bySemanticsLabel(b), findsOneWidget, reason: b);
@@ -608,7 +608,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ConversationScreen(data: ConversationData(chats, conv, follow: false))));
     await _settle(t);
     const them = 'Mama Tunde\'s Market';
-    expect(find.text(breakAfterHyphens('You paid INV-0042 by transfer')), findsOneWidget, reason: 'the number asked for, paid');
+    expect(find.text('You paid it by transfer'), findsOneWidget, reason: 'the number asked for, paid');
     expect(find.text('Paid ₦83,000 by transfer'), findsOneWidget);
     expect(find.text('$them paid part by transfer'), findsNWidgets(2), reason: 'the paying card and the part paid card');
     expect(find.text('The number $them was paying by transfer expired'), findsOneWidget);

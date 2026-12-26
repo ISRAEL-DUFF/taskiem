@@ -4,6 +4,7 @@
 // dotted lines, a debt book's page, a sticky note, a stamp, a red pen's
 // ring. No filled button: a slip's answers are green words at its foot.
 
+import 'dart:async' show Timer;
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -117,7 +118,7 @@ class TkSlip extends StatelessWidget {
               children: [
                 CustomPaint(
                   painter: _Paper(look.paper, dark: dark, above: true, seam: look.seam),
-                  child: Padding(padding: EdgeInsets.fromLTRB(_side, joined != null ? 22 : (under is TkSlipAnswers || under is TkSlipYesNo ? 4 : 13), _side, 3), child: SizedBox(width: double.infinity, child: under)),
+                  child: Padding(padding: EdgeInsets.fromLTRB(_side, joined != null ? 22 : (under is TkSlipAnswers || under is TkSlipYesNo || under is TkSlipFoot ? 4 : 13), _side, 3), child: SizedBox(width: double.infinity, child: under)),
                 ),
                 if (joined != null)
                   Positioned(
@@ -340,8 +341,11 @@ class TkSlipHead extends StatelessWidget {
 /// A receipt's line: what, dots, how much. Words too long for one line go
 /// one over the other.
 class TkSlipLine extends StatelessWidget {
-  const TkSlipLine(this.label, this.value, {super.key, this.count = '', this.quiet = false, this.ink, this.ringed = false, this.ringNow = true, this.dot, this.inkAll = false, this.strong = false});
+  const TkSlipLine(this.label, this.value, {super.key, this.count = '', this.quiet = false, this.ink, this.ringed = false, this.ringNow = true, this.dot, this.inkAll = false, this.strong = false, this.grey = false});
   final String label, value;
+
+  /// Both grey, no smaller (a price since changed).
+  final bool grey;
 
   /// A small round before the words: their colour in the bar over them.
   final Color? dot;
@@ -364,8 +368,8 @@ class TkSlipLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final a = tkText(size: quiet ? 13.5 : 14.8, weight: strong ? 660 : (inkAll ? 580 : 400), lineHeight: 1.32, color: inkAll && ink != null ? ink! : (quiet ? t.muted : t.text));
-    final b = tkText(size: quiet ? 13.5 : 14.8, weight: quiet ? 500 : (strong || inkAll ? 680 : 620), lineHeight: 1.32, color: ink ?? (quiet ? t.muted : t.text)).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    final a = tkText(size: quiet ? 13.5 : 14.8, weight: strong ? 660 : (inkAll ? 580 : 400), lineHeight: 1.32, color: inkAll && ink != null ? ink! : (quiet || grey ? t.muted : t.text));
+    final b = tkText(size: quiet ? 13.5 : 14.8, weight: quiet || grey ? 500 : (strong || inkAll ? 680 : 620), lineHeight: 1.32, color: ink ?? (quiet || grey ? t.muted : t.text)).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
     final words = TextSpan(style: a, text: label, children: [if (count.isNotEmpty) TextSpan(text: ' $count', style: a.copyWith(fontSize: 13, color: t.muted))]);
     final scaler = MediaQuery.textScalerOf(context);
     double wide(InlineSpan s) {
@@ -500,7 +504,10 @@ enum TkStampTone { good, warn, bad, quiet, blue }
 /// just been stamped, and comes down on the paper. A long one is on two
 /// lines ("Returned by", "the bank").
 class TkStamp extends StatelessWidget {
-  const TkStamp(this.words, {super.key, this.tone = TkStampTone.good, this.lands = false});
+  const TkStamp(this.words, {super.key, this.tone = TkStampTone.good, this.lands = false, this.small = false});
+
+  /// Under a document's time: smaller, and less askew.
+  final bool small;
   final String words;
   final TkStampTone tone;
   final bool lands;
@@ -513,17 +520,17 @@ class TkStamp extends StatelessWidget {
     final stamp = Padding(
       padding: const EdgeInsets.only(top: 5),
       child: Transform.rotate(
-        angle: -9 * math.pi / 180,
+        angle: (small ? -6 : -9) * math.pi / 180,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-          decoration: BoxDecoration(border: Border.all(color: ink, width: 2), borderRadius: BorderRadius.circular(7)),
+          padding: EdgeInsets.symmetric(horizontal: small ? 8 : 9, vertical: 4),
+          decoration: BoxDecoration(border: Border.all(color: ink, width: small ? 1.8 : 2), borderRadius: BorderRadius.circular(small ? 6 : 7)),
           child: Text(
             words,
             maxLines: two ? 2 : 1,
             textAlign: TextAlign.center,
             semanticsLabel: words.replaceAll('\n', ' '),
             textScaler: TextScaler.linear(_textScale(context, 1.2)),
-            style: tkText(size: two ? 13 : (words.length > 7 ? 14 : 16.5), weight: 680, lineHeight: 1.15, color: ink),
+            style: tkText(size: small ? 12.5 : (two ? 13 : (words.length > 7 ? 14 : 16.5)), weight: 680, lineHeight: 1.15, color: ink),
           ),
         ),
       ),
@@ -555,7 +562,12 @@ TkSlipAnswer slipAnswer(String label, VoidCallback? onTap, {String? said, bool q
 /// A slip's answers, in words at its two ends (one alone: in the middle
 /// when [centre], else at the end). [named] is the slip they are for.
 class TkSlipAnswers extends StatelessWidget {
-  const TkSlipAnswers(this.answers, {super.key, this.named = '', this.centre = false, this.start = false, this.spacing = 18});
+  const TkSlipAnswers(this.answers, {super.key, this.named = '', this.centre = false, this.start = false, this.spacing = 18, this.size = 15, this.lead});
+
+  final double size;
+
+  /// Words before them, at the start.
+  final Widget? lead;
   final List<TkSlipAnswer> answers;
   final String named;
   final bool centre;
@@ -570,10 +582,10 @@ class TkSlipAnswers extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
     child: Wrap(
-      alignment: centre ? WrapAlignment.center : (answers.length == 1 ? (start ? WrapAlignment.start : WrapAlignment.end) : WrapAlignment.spaceBetween),
+      alignment: centre ? WrapAlignment.center : (answers.length == 1 && lead == null ? (start ? WrapAlignment.start : WrapAlignment.end) : WrapAlignment.spaceBetween),
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: spacing,
-      children: [for (final a in answers) TkSlipWord(a, named: named)],
+      children: [?lead, for (final a in answers) TkSlipWord(a, named: named, size: size)],
     ),
   );
 }
@@ -592,7 +604,8 @@ class TkSlipPairs extends StatelessWidget {
 }
 
 class TkSlipWord extends StatelessWidget {
-  const TkSlipWord(this.answer, {super.key, this.named = '', this.fill = false, this.close = false});
+  const TkSlipWord(this.answer, {super.key, this.named = '', this.fill = false, this.close = false, this.size = 15});
+  final double size;
 
   /// Under a small line: drawn no taller than its words, a finger's room
   /// round it all the same.
@@ -632,7 +645,7 @@ class TkSlipWord extends StatelessWidget {
                     // Room over and under a long answer on two lines.
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 5),
-                      child: Text(a.label, textAlign: fill ? TextAlign.center : TextAlign.start, style: tkText(size: 15, weight: a.quiet ? 530 : 600, lineHeight: 1.25, color: ink)),
+                      child: Text(a.label, textAlign: fill ? TextAlign.center : TextAlign.start, style: tkText(size: size, weight: a.quiet ? 530 : 600, lineHeight: 1.25, letterSpacing: size < 14.5 ? -0.15 : 0, color: ink)),
                     ),
                   ),
                 ],
@@ -937,8 +950,11 @@ class TkSlipBar extends StatelessWidget {
 /// How far an order is, thin on its slip: a line with a round for each of
 /// [steps], done and here in green, the words under them.
 class TkSlipSteps extends StatelessWidget {
-  const TkSlipSteps({super.key, required this.steps, required this.at});
+  const TkSlipSteps({super.key, required this.steps, required this.at, this.ahead = false});
   final List<String> steps;
+
+  /// The line goes on, half the way to the next step.
+  final bool ahead;
   final int at;
 
   @override
@@ -954,7 +970,7 @@ class TkSlipSteps extends StatelessWidget {
         tween: Tween(end: at.toDouble()),
         duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 520),
         curve: Curves.easeInOutCubic,
-        builder: (context, now, words) => CustomPaint(painter: _Steps(n, now, look.linked, look.track, look.seam, look.paper), child: words),
+        builder: (context, now, words) => CustomPaint(painter: _Steps(n, now, look.linked, look.track, look.seam, look.paper, ahead: ahead), child: words),
         child: Padding(
           padding: const EdgeInsets.only(top: 21),
           child: Row(
@@ -965,9 +981,10 @@ class TkSlipSteps extends StatelessWidget {
                   child: Text(
                     s,
                     textAlign: TextAlign.center,
-                    // A quarter of the slip each: past this a word would break.
-                    textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-                    style: tkText(size: 11.5, weight: i == at ? 640 : 400, lineHeight: 1.2, color: i <= at ? t.text : t.muted),
+                    // A quarter of the slip each, or a fifth: past this a
+                    // word would break.
+                    textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: n > 4 ? 1.08 : 1.3),
+                    style: tkText(size: n > 4 ? 10.8 : 11.5, weight: i == at ? 640 : 400, lineHeight: 1.2, color: i <= at ? t.text : t.muted),
                   ),
                 ),
             ],
@@ -979,7 +996,8 @@ class TkSlipSteps extends StatelessWidget {
 }
 
 class _Steps extends CustomPainter {
-  const _Steps(this.n, this.at, this.on, this.off, this.edge, this.paper);
+  const _Steps(this.n, this.at, this.on, this.off, this.edge, this.paper, {this.ahead = false});
+  final bool ahead;
   final int n;
   final double at;
   final Color on, off, edge, paper;
@@ -991,7 +1009,7 @@ class _Steps extends CustomPainter {
     double x(double i) => step * (i + 0.5);
     final line = Paint()..strokeWidth = 2;
     canvas.drawLine(Offset(x(0), y), Offset(x(n - 1), y), line..color = off);
-    canvas.drawLine(Offset(x(0), y), Offset(x(at), y), line..color = on);
+    canvas.drawLine(Offset(x(0), y), Offset(x(ahead ? math.min(at + 0.5, n - 1) : at), y), line..color = on);
     canvas.drawCircle(Offset(x(at), y), 9, Paint()..color = on.withValues(alpha: 0.18));
     for (var i = 0; i < n; i++) {
       final c = Offset(x(i.toDouble()), y);
@@ -1012,7 +1030,7 @@ class _Steps extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Steps old) => old.at != at || old.n != n || old.on != on || old.off != off || old.edge != edge || old.paper != paper;
+  bool shouldRepaint(_Steps old) => old.at != at || old.ahead != ahead || old.n != n || old.on != on || old.off != off || old.edge != edge || old.paper != paper;
 }
 
 /// Who has approved: a box for each that is needed, ticked for each given.
@@ -1373,8 +1391,11 @@ class TkBookPairs extends StatelessWidget {
 
 /// A question on a paper form with its answer written on a dotted line.
 class TkSlipField extends StatelessWidget {
-  const TkSlipField({super.key, required this.label, required this.child, this.hint = '', this.lined = true});
+  const TkSlipField({super.key, required this.label, required this.child, this.hint = '', this.lined = true, this.error = ''});
   final String label, hint;
+
+  /// What is wrong with what was written, under its line.
+  final String error;
   final Widget child;
 
   /// False: what answers it draws itself (choices).
@@ -1399,6 +1420,11 @@ class TkSlipField extends StatelessWidget {
               Transform.translate(
                 offset: const Offset(0, -7),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [child, CustomPaint(painter: _Dots(TkPaperLook.of(context).dots), size: const Size(double.infinity, 3))]),
+              ),
+            if (error.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 6),
+                child: Semantics(liveRegion: true, child: Text(error, style: tkText(size: 13, weight: 550, lineHeight: 1.35, color: t.danger))),
               ),
           ],
         ),
@@ -1531,4 +1557,379 @@ class TkSlipYesNo extends StatelessWidget {
     constraints: const BoxConstraints(minHeight: 44),
     child: Align(alignment: Alignment.centerLeft, widthFactor: 1, heightFactor: 1, child: Text(label, style: tkText(size: 15, weight: 600, lineHeight: 1.25, color: ink))),
   );
+}
+
+// --- a document's slip (an order, an offer, an invoice, a receipt) ---
+
+/// The top of a document's slip: what it is and its number, the [time] at
+/// the end; its [figure], quiet words [over] and [under] it, and its state
+/// as a small stamp beside it. Money is never cut: it shrinks to fit.
+class TkSlipTop extends StatelessWidget {
+  const TkSlipTop({super.key, required this.label, this.time, this.figure = '', this.title = '', this.over = '', this.under = '', this.stamp = '', this.tone = TkStampTone.quiet, this.struck = false, this.says});
+  final String label, figure, over, under, stamp;
+
+  /// Words in the figure's place (no amount known).
+  final String title;
+  final Widget? time;
+  final TkStampTone tone;
+
+  /// Over with (expired, closed, voided): the figure crossed out.
+  final bool struck;
+
+  /// The figure with its words, to a screen reader ("Send exactly ₦1,400").
+  final String? says;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final quiet = tkText(size: 13.5, lineHeight: 1.35, color: t.muted);
+    final money = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (over.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5), child: Text(over, style: quiet)),
+        if (title.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.35, color: t.text))),
+        if (figure.isNotEmpty)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              figure,
+              maxLines: 1,
+              softWrap: false,
+              style: tkText(size: 23, weight: 680, lineHeight: 1.25, letterSpacing: -0.55, color: struck ? t.muted : t.text, decoration: struck ? TextDecoration.lineThrough : null).copyWith(decorationThickness: struck ? 1.2 : null),
+            ),
+          ),
+        if (under.isNotEmpty) Text(under, style: quiet),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: Text(label, semanticsLabel: label, style: tkText(size: 13, lineHeight: 1.35, color: t.muted))),
+            if (time != null) ...[const SizedBox(width: 10), Padding(padding: const EdgeInsets.only(top: 0.5), child: time)],
+          ],
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: says == null ? money : Semantics(label: says, excludeSemantics: true, child: money)),
+            if (stamp.isNotEmpty) ...[
+              const SizedBox(width: 10),
+              // A little past the words' edge, as a hand stamps.
+              Transform.translate(offset: const Offset(3, 0), child: TkSlipStamp(stamp, tone: tone)),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A document's state as a small stamp: one that changes as you look comes
+/// down on the paper.
+class TkSlipStamp extends StatefulWidget {
+  const TkSlipStamp(this.words, {super.key, required this.tone});
+  final String words;
+  final TkStampTone tone;
+
+  @override
+  State<TkSlipStamp> createState() => _TkSlipStampState();
+}
+
+class _TkSlipStampState extends State<TkSlipStamp> {
+  bool _changed = false;
+
+  @override
+  void didUpdateWidget(TkSlipStamp old) {
+    super.didUpdateWidget(old);
+    if (old.words != widget.words) _changed = true;
+  }
+
+  @override
+  Widget build(BuildContext context) => TkStamp(key: ValueKey(widget.words), widget.words, tone: widget.tone, small: true, lands: _changed);
+}
+
+/// What a document's slip is answered with: its [answers] in words, one
+/// alone at the start, and [more] (View order), on a grey row of its own
+/// under a hairline.
+class TkSlipFoot extends StatelessWidget {
+  const TkSlipFoot({super.key, this.answers = const [], this.more, this.spacing = 14, this.size = 15, this.lead});
+  final List<TkSlipAnswer> answers;
+
+  /// The answers' words: smaller where three are long.
+  final double size;
+
+  /// Said before the answers, at the start ("Paid ₦28,000 on 11 Nov").
+  final Widget? lead;
+  final TkSlipAnswer? more;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (answers.isNotEmpty) TkSlipAnswers(answers, start: true, spacing: spacing, size: size, lead: lead),
+      if (more != null) ...[
+        if (answers.isNotEmpty) Container(height: 1, color: TkPaperLook.of(context).rule),
+        TkSlipMore(more!),
+      ],
+    ],
+  );
+}
+
+/// A slip's way to its document: grey words, a chevron at the end.
+class TkSlipMore extends StatelessWidget {
+  const TkSlipMore(this.answer, {super.key});
+  final TkSlipAnswer answer;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final a = answer;
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: a.onTap != null,
+      label: a.said ?? a.label,
+      onTap: a.onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        scale: 0.98,
+        onTap: a.onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Row(
+            children: [
+              Expanded(child: Text(a.label, style: tkText(size: 14.5, weight: 530, lineHeight: 1.25, color: t.muted))),
+              TkIcon('chevron', size: 16, color: t.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A small icon and what it says: how long an offer or a number is good
+/// for, that a number has expired.
+class TkSlipSays extends StatelessWidget {
+  const TkSlipSays(this.icon, this.words, {super.key, this.ink, this.iconInk, this.bold = false, this.live = false, this.size = 14.5});
+  final String icon, words;
+
+  /// Quiet, unless given (or [bold]: the words' own).
+  final Color? ink, iconInk;
+  final bool bold;
+
+  /// Said to a screen reader as it changes.
+  final bool live;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final c = ink ?? (bold ? t.text : t.muted);
+    final line = size * 1.38;
+    return Semantics(
+      liveRegion: live,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 17, height: MediaQuery.textScalerOf(context).scale(line), child: Center(child: TkIcon(icon, size: 16, stroke: 1.9, color: iconInk ?? c))),
+          const SizedBox(width: 7),
+          Expanded(child: Text(words, style: tkText(size: size, weight: bold || ink != null ? 580 : 400, lineHeight: 1.38, color: c).copyWith(fontFeatures: const [FontFeature.tabularFigures()]))),
+        ],
+      ),
+    );
+  }
+}
+
+/// A green dot that breathes and what is waited for.
+class TkSlipWaits extends StatelessWidget {
+  const TkSlipWaits(this.words, {super.key});
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkPaperLook.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 17,
+            height: 17,
+            child: Center(
+              child: TkPulse(
+                color: look.linked.withValues(alpha: 0.5),
+                spread: 5,
+                period: const Duration(milliseconds: 1800),
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(color: look.linked, shape: BoxShape.circle, boxShadow: [BoxShadow(color: look.linked.withValues(alpha: 0.17), spreadRadius: 4)]),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 7),
+          Expanded(child: Text(words, style: tkText(size: 14.5, weight: 580, lineHeight: 1.38, color: TkTheme.tokens(context).text))),
+        ],
+      ),
+    );
+  }
+}
+
+/// A part of an account written on a slip (its bank, its number), copied at
+/// its end; the icon a tick for a moment once it is.
+class TkSlipCopy extends StatefulWidget {
+  const TkSlipCopy({super.key, required this.label, required this.words, required this.copy, required this.onCopy, this.spoken, this.big = false});
+  final String label, words;
+
+  /// The button, to a screen reader ("Copy the bank").
+  final String copy;
+
+  /// The words as a screen reader says them (a number digit by digit).
+  final String? spoken;
+  final bool big;
+  final Future<void> Function() onCopy;
+
+  @override
+  State<TkSlipCopy> createState() => _TkSlipCopyState();
+}
+
+class _TkSlipCopyState extends State<TkSlipCopy> {
+  Timer? _back;
+
+  @override
+  void dispose() {
+    _back?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await widget.onCopy();
+    if (!mounted) return;
+    _back?.cancel();
+    setState(() => _back = Timer(const Duration(milliseconds: 1500), () => setState(() => _back = null)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final w = widget;
+    final done = _back != null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(w.label, style: tkText(size: 12.3, lineHeight: 1.35, color: t.muted)),
+                  if (w.big)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(w.words, semanticsLabel: w.spoken, maxLines: 1, style: tkText(size: 22, weight: 680, lineHeight: 1.3, letterSpacing: 0.6, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                    )
+                  else
+                    Text(w.words, semanticsLabel: w.spoken, style: tkText(size: 15.3, weight: 580, lineHeight: 1.3, color: t.text)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          TapArea(
+            child: Semantics(
+              container: true,
+              button: true,
+              label: w.copy,
+              onTap: _copy,
+              excludeSemantics: true,
+              child: TkPress(
+                scale: 0.9,
+                onTap: _copy,
+                child: SizedBox(
+                  width: 26,
+                  height: 36,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: AnimatedSwitcher(
+                      duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 260),
+                      switchInCurve: Tk.springBounce,
+                      transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
+                      child: TkIcon(key: ValueKey(done), done ? 'b-check' : 'copy', size: 18, stroke: done ? 2.4 : 1.8, color: done ? TkPaperLook.of(context).good : t.muted),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One line of a slip with a choice at its end, on a dotted line: tapped,
+/// it opens the choices.
+class TkSlipPick extends StatelessWidget {
+  const TkSlipPick({super.key, required this.label, required this.value, required this.onTap});
+  final String label, value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: onTap != null,
+      label: '$label: $value',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        scale: 0.98,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          alignment: Alignment.center,
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 2,
+              children: [
+                Text(label, style: tkText(size: 13.7, lineHeight: 1.35, letterSpacing: -0.1, color: t.muted)),
+                IntrinsicWidth(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(value, style: tkText(size: 13.7, weight: 600, lineHeight: 1.35, letterSpacing: -0.1, color: t.text)),
+                          const SizedBox(width: 5),
+                          TkIcon('b-caret', size: 14, stroke: 2, color: t.text),
+                        ],
+                      ),
+                      CustomPaint(painter: _Dots(TkPaperLook.of(context).dots), size: const Size(double.infinity, 5)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

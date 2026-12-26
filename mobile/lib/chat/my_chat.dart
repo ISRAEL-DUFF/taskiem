@@ -36,16 +36,19 @@ import '../kit/list.dart' show TkEmpty;
 import '../kit/load_more.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../kit/motion.dart' show TkIn;
 import '../kit/open_chats.dart' show TkMiddleSheet;
 import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/polling.dart';
 import '../kit/sheet.dart';
+import '../kit/slip.dart' show TkSlipFrame;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart';
 import 'book_sheet.dart' show showBookSheet;
-import 'cards.dart' show CardButton, DiaryLine, PayButtons, PayingNote, cardDecoration, chatCardColor, onChatCard;
+import 'doc_slip.dart' show docSlipWidth;
+import 'cards.dart' show CardButton, DiaryLine, PayButtons, PayingNote, chatCardColor, onChatCard;
 import 'chats.dart' show ChatRow, ChatRowsCard, unreadGreen;
 import 'claims.dart' show openPaidAnotherWay;
 import 'composer.dart';
@@ -1304,20 +1307,16 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   /// The account under [c]'s card, once Pay by transfer was pressed.
   Widget _bankUnder(CustomerCard c, CardBankAccount a) {
     final due = (c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo;
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: LayoutBuilder(
-        builder: (context, box) => Align(
-          alignment: Alignment.centerRight,
-          child: Container(
-            width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            decoration: cardDecoration(context, mine: true, first: true),
-            child: onChatCard(
-              context,
-              BankDetailsCard(bank: a.bankName, number: a.accountNumber, name: a.accountName, reference: c.reference ?? '', amountKobo: due, business: d.name),
-            ),
-          ),
+    // It slides out from under the invoice.
+    return TkIn(
+      duration: const Duration(milliseconds: 280),
+      dy: -8,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 7),
+        child: TkSlipFrame(
+          width: docSlipWidth,
+          mine: true,
+          child: BankDetailsCard(bank: a.bankName, number: a.accountNumber, name: a.accountName, reference: c.reference ?? '', amountKobo: due, business: d.name),
         ),
       ),
     );
@@ -1342,21 +1341,9 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
       ask: ask,
       hideNone: !ask,
       now: d.now,
+      amountKobo: ((c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo) ?? 0,
       onState: (s) => _transferState(key, s),
-      wrap: (context, card) => Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: LayoutBuilder(
-          builder: (context, box) => Align(
-            alignment: Alignment.centerRight,
-            child: Container(
-              width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              decoration: cardDecoration(context, mine: true, first: true),
-              child: onChatCard(context, card),
-            ),
-          ),
-        ),
-      ),
+      wrap: (context, card) => Padding(padding: const EdgeInsets.only(top: 7), child: TkSlipFrame(width: docSlipWidth, mine: true, child: card)),
     );
   }
 
@@ -1798,7 +1785,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             // While a rider has it: Call beside "On the way with Bayo" (phase 6).
                             onCallRider: m.card?.type == 'order' && !x.local ? (phone) => unawaited(openOrSay(context, () => callPhone(phone), 'That number could not be called.')) : null,
                             // I paid another way (invoices-and-money-log.md §6.10): the claim's card, and on an invoice still due its button.
-                            claim: m.card?.type == 'claim' ? ClaimDoorCard(card: m.card!, theirs: false, who: '', seller: name) : null,
+                            claim: m.card?.type == 'claim' ? (time) => ClaimDoorCard(card: m.card!, theirs: false, who: '', seller: name, time: time) : null,
                             onDeclare: card != null && !m.mine && !x.local && card.type == 'invoice' && card.canDeclare == true && (card.invoiceId ?? '').isNotEmpty
                                 ? () => unawaited(_declare(card))
                                 : null,

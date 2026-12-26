@@ -70,7 +70,7 @@ void main() {
   // Phone feedback: on a phone with large text the three buttons squeezed
   // into one row, "Accept" broken over two lines or cut to "Acc…".
   for (final scale in [1.0, 1.3, 2.0]) {
-    testWidgets('a new order on a small phone, text ×$scale: Accept and Decline side by side, View order the whole width under them', (t) async {
+    testWidgets('a new order on a small phone, text ×$scale: Decline and Accept on one line, View order with them or under them, no word cut', (t) async {
       t.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
       await open(t, size: const Size(360, 640));
@@ -81,18 +81,18 @@ void main() {
       await t.ensureVisible(view);
       await t.pumpAndSettle();
       final a = t.getRect(accept), d = t.getRect(decline), v = t.getRect(view);
-      if (scale < 2) {
-        expect(a.top, moreOrLessEquals(d.top, epsilon: 1), reason: 'one row');
-        expect(a.width, moreOrLessEquals(d.width, epsilon: 1), reason: 'as wide as each other');
-        expect(v.width, moreOrLessEquals(d.right - a.left, epsilon: 1), reason: 'the whole width');
+      // Words at the slip's foot, the one meant at the end; View order on
+      // their line where all three fit, else a row under them.
+      expect(a.top, moreOrLessEquals(d.top, epsilon: 1), reason: 'one row');
+      expect(a.left, greaterThanOrEqualTo(d.right));
+      if (scale == 1) {
+        expect(v.right, lessThanOrEqualTo(d.left), reason: 'on their line');
       } else {
-        // Twice the size, the two do not fit side by side in the bubble:
-        // each the whole width, one under the other, rather than cut.
-        expect(d.top, greaterThan(a.bottom));
-        expect(a.width, moreOrLessEquals(v.width, epsilon: 1));
-        expect(d.width, moreOrLessEquals(v.width, epsilon: 1));
+        expect(v.center.dy, greaterThan(a.center.dy), reason: 'View order under them');
       }
-      expect(v.top, greaterThan(d.bottom), reason: 'View order under them');
+      for (final r in [a, d, v]) {
+        expect(r.height, greaterThanOrEqualTo(44), reason: 'room for a finger');
+      }
       // Each word whole, on one line.
       for (final w in ['Accept', 'Decline', 'View order']) {
         final text = t.renderObject<RenderParagraph>(find.text(w));

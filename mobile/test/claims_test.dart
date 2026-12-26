@@ -161,7 +161,8 @@ void main() {
   testWidgets('counted: the card says so, no buttons; not received keeps It came after all', (t) async {
     await open(t, 'confirmed');
     await seeInThread(t, find.text('Counted'));
-    expect(find.text('Mama Tunde\'s Market said it paid by transfer · you confirmed it'), findsOneWidget);
+    expect(find.text('Mama Tunde\'s Market said it paid by transfer'), findsOneWidget);
+    expect(find.text('You confirmed it'), findsOneWidget);
     expect(find.bySemanticsLabel('Confirm ₦8,000 received for INV-0001'), findsNothing);
     await looks(t, 'claim-counted');
     await t.pumpWidget(const SizedBox());
@@ -169,7 +170,8 @@ void main() {
     final again = find.bySemanticsLabel('It came after all: confirm ₦8,000 for INV-0001');
     await seeInThread(t, again);
     expect(find.text('Not received'), findsOneWidget);
-    expect(find.text('Mama Tunde\'s Market said it paid by transfer · you said you didn’t get it'), findsOneWidget);
+    expect(find.text('Mama Tunde\'s Market said it paid by transfer'), findsOneWidget);
+    expect(find.text('You said you didn’t get it'), findsOneWidget);
     await looks(t, 'claim-not-received');
   });
 
@@ -194,7 +196,8 @@ void main() {
     };
     api.routes['POST /v1/me/chats/c1/invoices/inv1/declare'] = (_) => door.answer({'id': 'k3', 'mine': true, 'kind': 'card', 'created_at': '2026-11-16T10:00:00Z'}, 201);
     await door.openChat(t, api);
-    expect(find.text('You said you paid in cash · Mama’s Kitchen confirmed it'), findsOneWidget);
+    expect(find.text('You said you paid in cash'), findsOneWidget);
+    expect(find.text('Mama’s Kitchen confirmed it'), findsOneWidget);
     expect(find.text('Counted'), findsOneWidget);
     await looks(t, 'claim-person');
     await door.press(t, find.bySemanticsLabel('I paid INV-0007 another way'));

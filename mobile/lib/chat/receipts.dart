@@ -20,20 +20,19 @@ import '../app/links.dart' show openInBrowser;
 import '../app/lock.dart' show stepOut;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
-import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show openOrSay, showTkToast;
 import '../kit/open.dart';
 import '../kit/open_money.dart' show TkWordsFoot;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkCta, TkLines;
-import '../kit/tap_area.dart';
+import '../kit/sheet.dart' show TkCta;
+import '../kit/slip.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart' show handOffFile;
-import 'cards.dart' show CardPill, CardViewRow;
+import 'doc_slip.dart' show SlipWords;
 import 'file_card.dart' show PdfViewerScreen;
-import 'words.dart' show CardTone, naira;
+import 'words.dart' show naira;
 
 // --- words ---
 
@@ -130,73 +129,23 @@ Future<void> shareDoc(BuildContext context, Auth auth, {String? pdfPath, require
 
 // --- the cards ---
 
-/// The kicker over a card: small, its state as a pill at the end.
-class _Kicker extends StatelessWidget {
-  const _Kicker({required this.words, required this.pill, required this.tone});
-  final String words, pill;
-  final CardTone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Row(
-      children: [
-        Expanded(
-          // As drawn: in sentence case, small and grey.
-          child: Text(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, color: t.muted)),
-        ),
-        const SizedBox(width: 8),
-        CardPill(pill, tone),
-      ],
-    );
-  }
-}
-
-/// Download PDF at a card's foot, in the accent.
-class _PdfRow extends StatelessWidget {
-  const _PdfRow({required this.number, required this.onTap});
-  final String number;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
-    return TapArea(
-      child: Semantics(
-        button: true,
-        label: 'Download PDF of $number',
-        onTap: onTap,
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            margin: const EdgeInsets.only(top: 6),
-            padding: const EdgeInsets.only(top: 10, bottom: 2),
-            decoration: BoxDecoration(border: Border(top: BorderSide(color: look.line))),
-            child: Row(
-              children: [
-                TkIcon('b-download', size: 16, stroke: 2, color: look.accent),
-                const SizedBox(width: 8),
-                Expanded(child: Text('Download PDF', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, color: look.accent))),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A receipt's card in a chat: "Receipt · RCT-2026-0042" with Paid (or
-/// Voided), the amount, [who] ("You paid Kola Supplies", "Vedhub paid you ·
-/// Taskiem sent this for you"), For, Paid by and Still to pay, then View
-/// receipt and, where its PDF can be read, Download PDF.
+/// A receipt's slip in a chat, a till's (docs/spec/mobile-app-look.md,
+/// "Paper slips"): "Receipt · RCT-2026-0042" stamped Paid (or Voided), the
+/// amount, [who] ("You paid Kola Supplies", "Vedhub paid you · Taskiem sent
+/// this for you"), dots to what it was for, how it was paid and what is
+/// still to pay, then View receipt and, where its PDF can be read, Download
+/// PDF.
 class ReceiptCardView extends StatelessWidget {
-  const ReceiptCardView({super.key, required this.receipt, required this.who, this.voided, this.onView, this.onPdf});
+  const ReceiptCardView({super.key, required this.receipt, required this.who, this.voided, this.onView, this.onPdf, this.time, this.words = ''});
 
   final ReceiptCard receipt;
   final String who;
+
+  /// The message's time, at the slip's top.
+  final Widget? time;
+
+  /// Words sent with it.
+  final String words;
 
   /// Voided since the card was sent (its newest card says so); the card's
   /// own `voided` otherwise.
@@ -206,49 +155,41 @@ class ReceiptCardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final r = receipt;
     final off = voided ?? r.voided;
     final what = receiptFor(r);
-    final rows = <(String, String)>[
-      if (what.isNotEmpty) ('For', what),
-      ('Paid by', receiptMethodWords(r.method, r.methodDetail)),
-      ('Still to pay', naira(r.leftKobo)),
+    final answers = [
+      if (onView != null) slipAnswer('View receipt', onView, said: 'View receipt ${r.number}', quiet: true),
+      if (onPdf != null && !off) slipAnswer('Download PDF', onPdf, said: 'Download PDF of ${r.number}'),
     ];
-    final amount = Text(
-      naira(r.amountKobo),
-      style: tkDisplay(size: 22, lineHeight: 1.15, letterSpacing: -0.6, color: off ? t.muted : t.text).copyWith(
-        decoration: off ? TextDecoration.lineThrough : null,
-        decorationColor: t.muted,
-        fontFeatures: tkTabular,
-      ),
-    );
     return Semantics(
       container: true,
+      explicitChildNodes: true,
       label: 'Receipt ${r.number}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _Kicker(words: 'Receipt · ${r.number}', pill: off ? 'Voided' : 'Paid', tone: off ? CardTone.plain : CardTone.lime),
-          const SizedBox(height: 6),
-          amount,
-          const SizedBox(height: 2),
-          Text(off ? 'Voided: ${(r.voidReason ?? '').isEmpty ? 'the payment was undone' : r.voidReason}' : who, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-          const SizedBox(height: 8),
-          TkLines(rows),
-          if (onView != null) CardViewRow(label: 'View receipt', semantics: 'View receipt ${r.number}', onTap: onView),
-          if (onPdf != null && !off) _PdfRow(number: r.number, onTap: onPdf!),
-        ],
+      child: TkSlip(
+        torn: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TkSlipTop(label: 'Receipt · ${r.number}', time: time, figure: naira(r.amountKobo), struck: off, stamp: off ? 'Voided' : 'Paid', tone: off ? TkStampTone.quiet : TkStampTone.good),
+            SlipWords([off ? 'Voided: ${(r.voidReason ?? '').isEmpty ? 'the payment was undone' : r.voidReason}' : who, if (words.isNotEmpty) words]),
+            const TkSlipRule(),
+            if (what.isNotEmpty) TkSlipLine('For', what),
+            TkSlipLine('Paid by', receiptMethodWords(r.method, r.methodDetail)),
+            TkSlipLine('Still to pay', naira(r.leftKobo)),
+            if (answers.isNotEmpty) ...[const TkSlipRule(), Transform.translate(offset: const Offset(0, -3), child: TkSlipAnswers(answers, start: true))],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// A credit note's card: its words (what happened to the money), "Credit
-/// with" the business and the amount, and View credit note.
+/// A credit note's slip: the amount, "Credit with" the business, its words
+/// (what happened to the money), and View credit note.
 class CreditCardView extends StatelessWidget {
-  const CreditCardView({super.key, required this.credit, required this.words, required this.business, this.onView});
+  const CreditCardView({super.key, required this.credit, required this.words, required this.business, this.onView, this.time});
 
   final CreditNoteCard credit;
   final String words;
@@ -257,6 +198,7 @@ class CreditCardView extends StatelessWidget {
   /// own copy says "Kept as their credit".
   final String business;
   final VoidCallback? onView;
+  final Widget? time;
 
   @override
   Widget build(BuildContext context) {
@@ -265,28 +207,20 @@ class CreditCardView extends StatelessWidget {
     final shown = creditWords(words).isEmpty ? creditReasonWords(c.reason, c.amountKobo, business) : creditWords(words);
     return Semantics(
       container: true,
+      explicitChildNodes: true,
       label: 'Credit note ${c.number}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _Kicker(words: 'Credit note · ${c.number}', pill: 'Credit', tone: CardTone.plain),
-          const SizedBox(height: 6),
-          Text(shown, style: tkText(size: 14, lineHeight: 1.4, color: t.text)),
-          const SizedBox(height: 8),
-          // The label takes what the figure leaves; the figure whole.
-          MergeSemantics(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: Text(business.isEmpty ? 'Kept as their credit' : 'Credit with $business', style: tkText(size: 13.5, color: t.muted))),
-                const SizedBox(width: 12),
-                Text(naira(c.amountKobo), style: tkText(size: 13.5, weight: 600, color: t.text).copyWith(fontFeatures: tkTabular)),
-              ],
-            ),
-          ),
-          if (onView != null) CardViewRow(label: 'View credit note', semantics: 'View credit note ${c.number}', onTap: onView),
-        ],
+      child: TkSlip(
+        under: onView == null ? null : TkSlipFoot(answers: [slipAnswer('View credit note', onView, said: 'View credit note ${c.number}', quiet: true)]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TkSlipTop(label: 'Credit note · ${c.number}', time: time, figure: naira(c.amountKobo), stamp: 'Credit'),
+            SlipWords([business.isEmpty ? 'Kept as their credit' : 'Credit with $business']),
+            const SizedBox(height: 8),
+            Text(shown, style: tkText(size: 14, lineHeight: 1.42, color: t.text)),
+          ],
+        ),
       ),
     );
   }

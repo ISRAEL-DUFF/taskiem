@@ -573,7 +573,7 @@ final screens = <String, Screen>{
       await _toEnd(t);
       await t.tap(find.bySemanticsLabel('Counter P-9XTV54'));
       await t.pump();
-      final boxes = find.descendant(of: find.byType(DealActions), matching: find.byType(EditableText));
+      final boxes = find.descendant(of: find.byType(DealSlip), matching: find.byType(EditableText));
       await t.enterText(boxes.first, '755k');
       await t.enterText(boxes.last, 'Meet me halfway');
       FocusManager.instance.primaryFocus?.unfocus();

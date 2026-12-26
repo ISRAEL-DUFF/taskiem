@@ -1400,6 +1400,35 @@ week's money and the sales chart keep their cards.
   its name). "Needs you" is a small centred line over the alerts, as a day
   is in a chat.
 
+### In a business's chat (26 December 2026)
+
+The founder chose the same paper for what passes between two linked
+businesses: orders and deliveries, an offer and its counters, bills, an
+account to transfer to, receipts, credit notes, a payment they say they
+made, a product mentioned and an account to pay. A customer's chat draws the
+transfer account, receipts, credit notes and claims the same way.
+
+- **One slip** (`DocSlip`, `chat/doc_slip.dart`): its kind and number, the
+  time at the top's end (it was at the foot), the figure, the state as a
+  stamp, what happened, then its steps as dots on a line. View order (or
+  delivery, invoice) is under the seam, beside its answers where they fit one
+  line, else a row of its own with "›".
+- **An offer** (`DealSlip`): each price so far a dotted line, the newest in
+  ink; when it lapses, until it is agreed. **Counter** opens its two lines on
+  the slip itself, Back and Send counter in the answers' place. "Keep this
+  price for them" is one line, pressed to choose.
+- **A delivery** keeps its next step (Picked up, Arrived, Delivered) on its
+  slip after one of ours, which is a small line under it.
+- **An account to transfer to**: while the number is asked for, a small slip
+  with the amount; then bank, number and name, each with Copy; the last five
+  minutes amber, the stamp "Expiring"; paid, a torn receipt with Pay the next
+  one. A business's own bank account slides out under the invoice.
+- **Clipped under the message**: a product or service it mentions (its
+  Order; what is left of ours) and Pay this account (name, bank and amount;
+  Add to the list; "Paid ₦45,000 on 3 Nov" with Pay again).
+- **What came in while you look** keeps what was opened or typed in it when
+  the chat is drawn again (`MessageArrive`).
+
 ## A tool in the message box (25 December 2026)
 
 The founder's choice, for the Taskiem chat and a business's: a tool pressed

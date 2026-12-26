@@ -125,6 +125,57 @@ String cardLine(LinkDocCard card, bool mine, String other, {LinkDocCard? paid, D
   return '$who $verb ${card.reference}';
 }
 
+/// [cardLine] as the card itself says it, its number over it already:
+/// "Dangote Stores sent it", "You asked to pay it by transfer".
+String slipLine(LinkDocCard card, bool mine, String other, {LinkDocCard? paid, DateTime? now}) {
+  final who = mine ? 'You' : other;
+  if (isDelivery(card)) return '$who ${_slipDelivery[card.event] ?? card.event.replaceAll('_', ' ')}';
+  if (const ['transfer', 'transfer_paid', 'transfer_part'].contains(card.event)) return cardLine(card, mine, other, paid: paid, now: now).replaceFirst(' ${card.reference}', ' it');
+  return '$who ${_slipVerbs[card.event] ?? card.event.replaceAll('_', ' ')}';
+}
+
+const _slipVerbs = {
+  'ordered': 'sent it',
+  'offered': 'made an offer',
+  'countered': 'countered',
+  'auto_accepted': 'sent it (accepted by itself)',
+  'auto_changed': 'sent it (changed to our prices by itself)',
+  'proposed': 'drafted it',
+  'confirmed': 'confirmed it',
+  'accept': 'accepted it',
+  'decline': 'declined it',
+  'change': 'asked to change it',
+  'change_accepted': 'accepted the change',
+  'ready': 'prepared it',
+  'dispatched': 'sent it out',
+  'delivered': 'delivered it',
+  'cancel': 'cancelled it',
+  'cancel_agreed': 'agreed to cancel it',
+  'cancelled_by_buyer': 'cancelled it',
+  'cancel_asked': 'asked to cancel it',
+  'keep': 'kept it',
+  'received': 'received all of it',
+  'short': 'said some is missing',
+  'agree': 'agreed the count',
+  'bill': 'sent it',
+  'declared': 'said it paid',
+  'queried': 'queried it',
+  'resolved': 'settled the query',
+  'reminder': 'sent a reminder',
+};
+
+const _slipDelivery = {
+  'offered': 'offered it to you',
+  'accepted': 'took it',
+  'cant': 'passed on it',
+  'picked_up': 'picked it up',
+  'arrived': 'arrived with it',
+  'delivered': 'delivered it',
+  'passed': 'let the offer run out',
+  'withdrawn': 'withdrew the offer',
+  'released': 'took it back',
+};
+
 /// linkchat.ts attachmentLabel.
 String attachmentLabel(LinkMessageAttachment a) {
   if (a.kind == 'photo') return 'Photo';

@@ -126,7 +126,7 @@ void main() {
     await _linked(t, linkedChat(extra: [billCard(), transferCard()], bill: () => billJson(transfer: transfer), calls: calls));
     expect(find.text('7821 004 963'), findsOneWidget);
     expect(find.text('Good for 29:12'), findsOneWidget);
-    final off = t.getSemantics(_label('Pay by transfer').first);
+    final off = t.getSemantics(_label('Pay by transfer').first).getSemanticsData();
     expect(off.flagsCollection.isEnabled, Tristate.isFalse, reason: 'its card holds the number');
     expect(_label('Pay from wallet'), findsOneWidget);
     await _drain(t);
@@ -305,9 +305,9 @@ void main() {
       expect(find.text(waits), findsOneWidget);
       final wallet = _label('Pay from wallet');
       expect(wallet, findsOneWidget);
-      expect(t.getSemantics(wallet).flagsCollection.isEnabled.toString(), 'Tristate.isFalse');
+      expect(t.getSemantics(wallet).getSemanticsData().flagsCollection.isEnabled.toString(), 'Tristate.isFalse');
       final transfer = _label('Pay by transfer');
-      expect(t.getSemantics(transfer).flagsCollection.isEnabled.toString(), 'Tristate.isTrue');
+      expect(t.getSemantics(transfer).getSemanticsData().flagsCollection.isEnabled.toString(), 'Tristate.isTrue');
       await _drain(t);
     });
 
@@ -482,7 +482,7 @@ void main() {
       expect(api.sent('POST', '/v1/me/chats/c1/invoices/I31/transfer'), hasLength(1));
       expect(find.text('7821 004 963'), findsOneWidget, reason: 'in the thread, not a sheet');
       expect(find.text('Good for 58:40'), findsOneWidget);
-      expect(t.getSemantics(_label('Pay by transfer').first).flagsCollection.isEnabled, Tristate.isFalse);
+      expect(t.getSemantics(_label('Pay by transfer').first).getSemanticsData().flagsCollection.isEnabled, Tristate.isFalse);
       await _drain(t);
     });
 

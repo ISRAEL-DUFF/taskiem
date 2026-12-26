@@ -15,6 +15,7 @@ import '../kit/api_image.dart' show NetImage;
 import '../kit/icon.dart';
 import '../kit/kit.dart' show TkTextButton;
 import '../kit/look.dart' show tkTabular;
+import '../kit/slip.dart';
 import '../kit/stars.dart' show TkStars, tkStarCount;
 import '../kit/timeline.dart' show TkStageBar;
 import '../kit/tap_area.dart';
@@ -25,8 +26,9 @@ import 'bookings_page.dart' show orderStatus;
 import 'link_preview.dart' show LinkPreviewCard, LinkedText;
 import 'rating.dart' show RateCard;
 import 'receipts.dart' show CreditCardView, ReceiptCardView;
-import 'claims.dart' show ClaimButtons, claimLine, claimPill;
-import 'cards.dart' show CardActionRows, CardButton, CardPill, CardProgress, CardViewRow, cardDecoration, onChatCard;
+import 'claims.dart' show claimLines, claimPill;
+import 'doc_slip.dart';
+import 'cards.dart' show CardActionRows, CardAnswers, CardButton, CardPill, CardProgress, CardViewRow, cardDecoration, noAnswers, onChatCard;
 import 'chats.dart' show ChatAvatar;
 import 'saved_card.dart' show SavedCardView;
 import 'thread.dart';
@@ -510,7 +512,7 @@ class DoorBubble extends StatelessWidget {
   final ValueChanged<String>? onCallRider;
 
   /// A claim card's view (claims.dart), drawn by the side reading it.
-  final Widget? claim;
+  final Widget Function(Widget time)? claim;
 
   /// An invoice card's "I paid another way" (DoorCard.onDeclare).
   final VoidCallback? onDeclare;
@@ -580,7 +582,35 @@ class DoorBubble extends StatelessWidget {
     final name = (sender ?? '').isNotEmpty && first ? Text(sender!, style: tkText(size: 12, weight: 600, color: t.tintText)) : null;
     final ink = t.text;
     final Widget shown;
-    if (c != null && a == null) {
+    if (c != null && a == null && (c.type == 'receipt' && c.receipt != null || c.type == 'credit' && c.credit != null || c.type == 'claim' && claim != null)) {
+      // A receipt, a credit note, a payment they say they made: a slip of
+      // paper, as in a business's chat.
+      shown = TkSlipFrame(
+        width: c.type == 'claim' ? claimSlipWidth : docSlipWidth,
+        mine: mine,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (name != null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 3), child: name),
+            if (c.type == 'receipt')
+              ReceiptCardView(
+                time: stamp,
+                words: words,
+                receipt: c.receipt!,
+                voided: c.status == 'voided' ? true : null,
+                who: mine ? '$other paid you · Taskiem sent this for you' : 'You paid $other',
+                onView: onCard,
+                onPdf: onPdf,
+              )
+            else if (c.type == 'credit')
+              CreditCardView(time: stamp, credit: c.credit!, words: c.line ?? '', business: mine ? '' : other, onView: onCard)
+            else
+              claim!(stamp),
+          ],
+        ),
+      );
+    } else if (c != null && a == null) {
       // A card is its own message, on the card's frame, not a bubble's.
       shown = LayoutBuilder(
         builder: (context, box) => Align(
@@ -599,18 +629,6 @@ class DoorBubble extends StatelessWidget {
                   SavedCardView(card: c.saved!, mine: mine, onSave: onCard)
                 else if (c.type == 'rate' && onRate != null)
                   RateCard(card: c, rated: rated ?? c.rated, onRate: onRate, onChange: onRateChange)
-                else if (c.type == 'receipt' && c.receipt != null)
-                  ReceiptCardView(
-                    receipt: c.receipt!,
-                    voided: c.status == 'voided' ? true : null,
-                    who: mine ? '$other paid you · Taskiem sent this for you' : 'You paid $other',
-                    onView: onCard,
-                    onPdf: onPdf,
-                  )
-                else if (c.type == 'credit' && c.credit != null)
-                  CreditCardView(credit: c.credit!, words: c.line ?? '', business: mine ? '' : other, onView: onCard)
-                else if (c.type == 'claim' && claim != null)
-                  claim!
                 else
                   DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, pay: pay, onInvoice: onInvoice, onDeclare: onDeclare, onRate: onRateOrder, rated: c.type == 'order' ? rated : null, onCallRider: onCallRider),
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: LinkedText(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
@@ -823,49 +841,40 @@ class OrderConfirmButtons extends StatelessWidget {
 /// invoice's number with the state as a pill, the amount, its line, and,
 /// on the business's side, its buttons.
 class ClaimDoorCard extends StatelessWidget {
-  const ClaimDoorCard({super.key, required this.card, required this.theirs, required this.who, required this.seller, this.buttons = const []});
+  const ClaimDoorCard({super.key, required this.card, required this.theirs, required this.who, required this.seller, this.answers = noAnswers, this.time});
   final CustomerCard card;
 
   /// The business's side: who said it is [who].
   final bool theirs;
   final String who;
   final String seller;
-  final List<Widget> buttons;
+  final CardAnswers answers;
+  final Widget? time;
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final cl = card.claim;
     final status = cl?.status ?? card.status ?? 'open';
     final pill = claimPill(status);
     final amount = cl?.countedKobo ?? cl?.amountKobo ?? card.totalKobo ?? 0;
     final ref = cl?.invoiceNumber ?? card.reference ?? '';
     final kicker = ['Invoice', if (ref.isNotEmpty) ref].join(' · ');
-    final line = claimLine(theirs: theirs, who: who, seller: seller, how: cl?.how ?? 'transfer', status: status);
-    final note = cl?.note ?? '';
     return Semantics(
       container: true,
+      explicitChildNodes: true,
       label: '$kicker: ${pill.word}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+      child: TkSlipGrow(
+        child: TkSlip(
+          under: docFoot(context, answers, null),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: Text(kicker, semanticsLabel: kicker, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 600, color: t.muted)),
-              ),
-              const SizedBox(width: 8),
-              CardPill(pill.word, pill.tone),
+              TkSlipTop(label: kicker, time: time, figure: naira(amount), stamp: pill.word, tone: stampTone(pill.tone)),
+              SlipWords(claimLines(theirs: theirs, who: who, seller: seller, how: cl?.how ?? 'transfer', status: status), note: cl?.note ?? ''),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(naira(amount), style: tkDisplay(size: 24, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
-          const SizedBox(height: 2),
-          Text(line, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-          if (note.isNotEmpty) Text('“$note”', style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-          if (buttons.isNotEmpty) ...[const SizedBox(height: 10), ClaimButtons(children: buttons)],
-        ],
+        ),
       ),
     );
   }

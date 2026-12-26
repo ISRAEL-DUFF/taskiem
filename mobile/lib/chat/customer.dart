@@ -48,9 +48,9 @@ import 'edits.dart';
 import 'customer_app.dart';
 import 'customer_orders.dart' show CustomerOrders;
 import 'groups.dart' show askSure, pickOneOf;
-import 'claims.dart' show claimButtons, openConfirmClaim, openDeclineClaim;
+import 'claims.dart' show claimAnswers, openConfirmClaim, openDeclineClaim;
 import 'door.dart';
-import 'cards.dart' show chatCardColor, onChatCard;
+import 'cards.dart' show chatCardColor, noAnswers, onChatCard;
 import '../voice/voice_customers.dart';
 import 'link_preview.dart' show ComposerLinkCard, ComposerPreview;
 import 'thread.dart';
@@ -1162,7 +1162,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
   /// A customer's "I paid another way" (invoices-and-money-log.md §6.10):
   /// its card, with Confirm and I didn't get it for who may change
   /// invoices.
-  Widget _claimCard(CustomerCard card, String who) {
+  Widget _claimCard(CustomerCard card, String who, Widget time) {
     final c = card.claim;
     final auth = widget.data.chats.auth;
     final invoice = c?.invoiceId ?? card.invoiceId ?? '';
@@ -1176,9 +1176,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
       theirs: true,
       who: who,
       seller: '',
-      buttons: !may
-          ? const []
-          : claimButtons(
+      time: time,
+      answers: !may
+          ? noAnswers
+          : claimAnswers(
               status: c.status,
               amountKobo: c.amountKobo,
               reference: ref,
@@ -1390,7 +1391,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                     onInvoice: m.m.card?.invoice != null && d.chats.auth.can('invoice.read')
                                         ? () => unawaited(openInvoice(context, d.chats.auth, m.m.card!.invoice!.id).then((_) => d.readSales()))
                                         : null,
-                                    claim: m.m.card?.type == 'claim' ? _claimCard(m.m.card!, title) : null,
+                                    claim: m.m.card?.type == 'claim' ? (time) => _claimCard(m.m.card!, title, time) : null,
                                     attachment: m.m.attachment,
                                     offer: m.m.offer == true,
                                     local: m.file,

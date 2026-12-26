@@ -21,12 +21,13 @@ import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/icon.dart' show TkIcon;
-import '../kit/kit.dart' show TkPress;
+import '../kit/motion.dart' show TkIn;
 import '../kit/open_money.dart' show showTkOpenSheet;
-import '../kit/tap_area.dart' show TapArea;
+import '../kit/slip.dart';
 import '../kit/modal.dart' show showTkToast;
-import '../theme/look.dart';
+import '../theme/look.dart' show TkPaperLook;
 import '../theme/theme.dart';
+import 'invoice_bank.dart' show bankShort;
 import 'menu_card.dart' show catalogueOf;
 import 'my_chat.dart' show sayFailure;
 import 'pay_collect.dart' show MessageFrom, addReadingToList;
@@ -201,8 +202,9 @@ Future<bool> _payFromPhotoWords(BuildContext context, Auth auth, String words, F
   return true;
 }
 
-/// The chip under a message that holds an account number: nothing until
-/// Taskiem has read one in it.
+/// The slip clipped under a message that holds an account number (whose it
+/// is, its bank and last four digits, the amount, and Pay this account):
+/// nothing until Taskiem has read one in it.
 class PayChip extends StatefulWidget {
   const PayChip({super.key, required this.auth, required this.id, required this.text, this.mine = false, this.from});
   final Auth auth;
@@ -311,164 +313,70 @@ class _PayChipState extends State<PayChip> {
     final r = _r;
     if (r == null) return const SizedBox.shrink();
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final paid = r.paid;
     final staffAsk = _account == null && (r.payee ?? '').trim().isEmpty;
     final payee = (r.payee ?? '').trim();
     final who = payee.isEmpty ? 'this account' : '@$payee';
-    final words = paid != null ? paidWords(paid) : 'Pay $who';
-    final more = paid != null ? 'Pay again' : null;
+    final number = r.accountNumber ?? '';
     final semantics = [
       if (paid != null) '${paidWords(paid)}.',
       paid != null ? 'Pay $who again' : 'Pay $who',
-      if ((r.accountNumber ?? '').length == 10) 'ending ${r.accountNumber!.substring(6)}',
+      if (number.length == 10) 'ending ${number.substring(6)}',
     ].join(' ');
-    final chip = Container(
-      padding: const EdgeInsets.fromLTRB(5, 5, 14, 5),
-      decoration: BoxDecoration(
-        color: t.chatIn,
-        borderRadius: BorderRadius.circular(999),
-        boxShadow: [BoxShadow(color: const Color(0xFF000000).withValues(alpha: 0.08), blurRadius: 2, offset: const Offset(0, 1))],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 26,
-            height: 26,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: paid != null ? look.lime : look.teal, shape: BoxShape.circle),
-            child: TkIcon(paid != null ? 'b-check' : 'b-bank', size: 15, stroke: 2.3, color: const Color(0xFFFFFFFF)),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: words,
-                    style: tkText(size: 14, weight: paid != null ? 500 : 650, lineHeight: 1.3, color: t.text),
-                  ),
-                  if (more != null) ...[
-                    TextSpan(
-                      text: ' · ',
-                      style: tkText(size: 14, lineHeight: 1.3, color: t.muted),
-                    ),
-                    TextSpan(
-                      text: more,
-                      style: tkText(size: 14, weight: 650, lineHeight: 1.3, color: t.accent),
-                    ),
-                  ],
-                ],
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
+    final name = (r.name ?? '').trim();
+    final title = name.isNotEmpty ? name : (payee.isNotEmpty ? '@$payee' : 'An account number');
+    final bank = bankShort(r.bankName ?? '', number);
+    final amount = (r.amountKobo ?? 0) > 0 ? Text(naira(r.amountKobo!), style: tkText(size: 17, weight: 660, lineHeight: 1.3, letterSpacing: -0.3, color: t.text)) : null;
+    final large = MediaQuery.textScalerOf(context).scale(10) > 12;
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: tkText(size: 15.5, weight: 620, lineHeight: 1.3, color: t.text)),
+        if (bank.isNotEmpty) Text(bank, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+        if (large && amount != null) amount,
+      ],
     );
-    final pay = TapArea(
-      child: Semantics(
-        button: true,
-        label: staffAsk ? '$semantics. Ask an owner to save it first' : semantics,
-        excludeSemantics: true,
-        onTap: () => unawaited(_open()),
-        child: TkPress(
-          onTap: () => unawaited(_open()),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Center(widthFactor: 1, child: chip),
+    final pay = slipAnswer(paid != null ? 'Pay again' : 'Pay $who', () => unawaited(_open()), said: staffAsk ? '$semantics. Ask an owner to save it first' : semantics);
+    final answers = [
+      if (maySaveFromMessages(widget.auth, r)) slipAnswer('Save as…', () => unawaited(_save()), said: 'Save as… this account, to pay it by a name', quiet: true),
+      // Add to the list, where Pay could pay it (not for staff with an
+      // account not saved yet), and not once paid.
+      if (widget.from != null && !staffAsk && paid == null) slipAnswer('Add to the list', () => unawaited(_collect()), said: 'Add $who to your list of people to pay', quiet: true),
+      pay,
+    ];
+    final slip = TkSlipFrame(
+      width: 330,
+      mine: widget.mine,
+      child: Padding(
+        padding: EdgeInsets.only(left: widget.mine ? 0 : 8, bottom: 5),
+        child: TkSlipClip(
+          child: TkSlip(
+            top: 12,
+            under: paid == null
+                ? TkSlipFoot(answers: answers, spacing: 8, size: answers.length > 2 ? 13.9 : 15)
+                : TkSlipFoot(
+                    lead: ExcludeSemantics(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TkIcon('b-check', size: 17, stroke: 2.4, color: TkPaperLook.of(context).good),
+                          const SizedBox(width: 6),
+                          Flexible(child: Text(paidWords(paid), style: tkText(size: 14.6, weight: 500, lineHeight: 1.3, color: t.text))),
+                        ],
+                      ),
+                    ),
+                    answers: answers,
+                    spacing: 8,
+                  ),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 23),
+              child: Row(children: [Expanded(child: words), if (!large && amount != null) ...[const SizedBox(width: 10), amount]]),
+            ),
           ),
         ),
       ),
     );
-    // Add to the list, where Pay could pay it (not for staff with an
-    // account not saved yet), and not once paid.
-    final collect = widget.from != null && !staffAsk && paid == null
-        ? TapArea(
-            child: Semantics(
-              button: true,
-              label: 'Add $who to your list of people to pay',
-              excludeSemantics: true,
-              onTap: () => unawaited(_collect()),
-              child: TkPress(
-                onTap: () => unawaited(_collect()),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Center(
-                    widthFactor: 1,
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(10, 5, 14, 5),
-                      decoration: BoxDecoration(
-                        color: t.chatIn,
-                        borderRadius: BorderRadius.circular(999),
-                        boxShadow: [BoxShadow(color: const Color(0xFF000000).withValues(alpha: 0.08), blurRadius: 2, offset: const Offset(0, 1))],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            height: 26,
-                            child: Center(child: TkIcon('b-people', size: 15, stroke: 2.3, color: t.accent)),
-                          ),
-                          const SizedBox(width: 6),
-                          Text('Add to the list', style: tkText(size: 14, weight: 650, lineHeight: 1.3, color: t.accent)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          )
-        : null;
-    final save = maySaveFromMessages(widget.auth, r)
-        ? TapArea(
-            child: Semantics(
-              button: true,
-              label: 'Save as… this account, to pay it by a name',
-              excludeSemantics: true,
-              onTap: () => unawaited(_save()),
-              child: TkPress(
-                onTap: () => unawaited(_save()),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Center(
-                    widthFactor: 1,
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(10, 5, 14, 5),
-                      decoration: BoxDecoration(
-                        color: t.chatIn,
-                        borderRadius: BorderRadius.circular(999),
-                        boxShadow: [BoxShadow(color: const Color(0xFF000000).withValues(alpha: 0.08), blurRadius: 2, offset: const Offset(0, 1))],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            height: 26,
-                            child: Center(child: TkIcon('b-plus', size: 15, stroke: 2.3, color: t.accent)),
-                          ),
-                          const SizedBox(width: 6),
-                          Text('Save as…', style: tkText(size: 14, weight: 650, lineHeight: 1.3, color: t.accent)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          )
-        : null;
-    return Align(
-      alignment: widget.mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 2, bottom: 4),
-        child: save == null && collect == null
-            ? pay
-            : Wrap(spacing: 6, alignment: widget.mine ? WrapAlignment.end : WrapAlignment.start, children: [pay, ?collect, ?save]),
-      ),
-    );
+    // Clipped on once it is read, a moment after the message.
+    return TkIn(duration: const Duration(milliseconds: 260), dy: -4, child: slip);
   }
 }
