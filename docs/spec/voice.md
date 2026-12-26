@@ -527,7 +527,9 @@ Rush hour in a market is often where the network is worst (D7):
 - **Names**: Nigerian names are the hardest part to hear. The business's
   **products and its staff's and riders' first names** are passed to the
   speech service as a prompt where it takes one (D16); **customers' and
-  students' names never leave Taskiem**: the engine matches what was heard
+  students' names never leave Taskiem** (one who may pay also has the
+  banks most paid listened for: OPay, PalmPay, GTBank and the like, no
+  one's name): the engine matches what was heard
   to them on Taskiem's own servers, one letter off as it does for typing. A
   name never matched is not sure (§6).
 - **Numbers are never guessed.** An account number heard with nine or eleven
@@ -2935,3 +2937,14 @@ Reviewed and fixed 25 December 2026. About 75 faults were found and 23 were seri
 - "Remind parents owing on Friday morning by 8" is not understood. Reminders go when Send is tapped.
 
 **Not tried yet:** recordings of real people, the AI reader with a real model, and the apps on a real phone.
+
+## 53. Paying an account number: what the founder's recordings changed
+
+Two recordings of 26 December 2026, both "send ₦2,000 to this account number … OPay". The sound was clear. "OPay" came back as "OP" and "OK", so the bank was asked for, and OPay was not among the banks offered.
+
+- **The speech service is told of the banks most paid** (OPay, PalmPay, Moniepoint, Kuda, GTBank, Access, Zenith, UBA, First Bank) with each recording of someone who may pay (`voicePrompt`, `api/voice_v2.go`).
+- **"OP", "O.P.", "Ope" or "oh pay" right after a ten-digit account number is OPay** (`voiceOPay`, `api/voice_said.go`), and as the whole answer to "Which bank?". Ope with a surname, or with no account number before it, stays a name. "OK" is not read as OPay: people say it.
+- **A number shaped like a phone without its 0** (80, 81, 70, 71, 90, 91) has OPay and PalmPay offered first (`understanding.WalletBanks`): these wallets have no check digit to fit. A bank the provider lists twice is offered once.
+- Nothing is paid on this reading: the bank's name for the account and the whole number are shown, and the PIN is asked for, as before.
+
+**Not fixed by this:** a digit heard wrong. A wallet's number has no check digit, so Taskiem cannot tell. The number shown before paying is the check.

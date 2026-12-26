@@ -416,6 +416,9 @@ var notThatBank = regexp.MustCompile(`(?i)\b(?:not|no|never|none|or|don'?t|donâ€
 // payBankAnswer is the bank an answer to "which bank?" names: one, and
 // said as an answer, not in passing.
 func (s *Server) payBankAnswer(ctx context.Context, tenant uuid.UUID, answer string) string {
+	if opayAlone.MatchString(answer) {
+		answer = "OPay"
+	}
 	b := s.payBankNamed(ctx, tenant, answer)
 	if b == "" || strings.EqualFold(strings.TrimSpace(answer), b) {
 		return b
@@ -448,6 +451,14 @@ func sameBankName(a, b string) bool {
 	return ok
 }
 
+// oneBank reports whether two names of a provider's list are one bank by
+// Taskiem's own directory.
+func oneBank(a, b string) bool {
+	x, okX := understanding.DirectoryBank(a)
+	y, okY := understanding.DirectoryBank(b)
+	return okX && okY && x.Name == y.Name || sameBankName(a, b)
+}
+
 // payLikelyBanks are the banks an account number can be at, the ones the
 // business pays most first, four at most.
 func (s *Server) payLikelyBanks(ctx context.Context, tenant uuid.UUID, number string) []string {
@@ -455,7 +466,9 @@ func (s *Server) payLikelyBanks(ctx context.Context, tenant uuid.UUID, number st
 	if rl, err := s.payRail(ctx, tenant); err == nil && rl != nil {
 		if items, err := s.payBanks(ctx, tenant, *rl, number); err == nil {
 			for _, b := range items {
-				if b.Likely && len(out) < 4 {
+				// A list may have one bank twice (OPay as "OPay" and by its
+				// full name): offered once.
+				if b.Likely && len(out) < 4 && !slices.ContainsFunc(out, func(x string) bool { return oneBank(x, b.Name) }) {
 					out = append(out, b.Name)
 				}
 			}
