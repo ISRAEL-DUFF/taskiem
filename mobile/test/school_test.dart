@@ -101,12 +101,15 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('cash corrected after an answer that was lost: a new key, and what the server posted is said', (t) async {
+  testWidgets('cash corrected after an answer that was lost: never recorded twice, and what the server posted is said', (t) async {
     final keys = <String?>[];
     await open(t, (c) => StudentPage(auth: c.auth, id: 'S1'), also: (r) async {
       if (r.method != 'POST' || r.url.path != '/v1/schools/payments') return null;
       keys.add(r.headers['Idempotency-Key'] ?? r.headers['idempotency-key']);
-      return keys.length < 3 ? _json({'error': 'no answer'}, 504) : _json({'posting': {'status': 'posted', 'amount_kobo': 499900}}, 201);
+      if (keys.length < 3) return _json({'error': 'no answer'}, 504);
+      return keys.length == 3
+          ? _json({'error': 'this payment was already recorded as ₦50,000'}, 409)
+          : _json({'posting': {'status': 'posted', 'amount_kobo': 499900}}, 201);
     });
     await t.tap(find.text('Record cash'));
     await settle(t);
@@ -122,7 +125,11 @@ void main() {
     await settle(t);
     expect(keys, hasLength(3));
     expect(keys[1], keys[0], reason: 'the same payment tried again');
-    expect(keys[2], isNot(keys[0]), reason: 'another amount is another payment');
+    expect(keys[2], keys[0], reason: 'the first may be recorded: the server says so, and records no second');
+    expect(find.textContaining('already recorded as ₦50,000'), findsOneWidget);
+    await t.tap(find.text('Post the payment'));
+    await settle(t);
+    expect(keys[3], isNot(keys[0]), reason: 'told, and posted all the same: another payment');
     expect(find.text('Posted ₦4,999; the receipt goes to the family'), findsOneWidget);
     await t.pump(const Duration(seconds: 6));
   });

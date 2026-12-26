@@ -131,7 +131,10 @@ export function SchoolPaymentsPage() {
 function PostPayment({ student, onPosted }: { student: string; onPosted: () => void }) {
   const [f, setF] = useState<PaymentForm>(() => emptyPayment(student));
   // The same payment tried again keeps its key; one corrected is another.
+  // One whose answer never came may be recorded: the next try goes with its
+  // key even corrected, and the server says what was recorded.
   const key = useRef<{ body: string; key: string }>(undefined);
+  const unsure = useRef(false);
   const [tried, setTried] = useState(false);
   const [said, setSaid] = useState<{ text: string; pending?: Posting }>();
   const act = useAction();
@@ -155,9 +158,13 @@ function PostPayment({ student, onPosted }: { student: string; onPosted: () => v
             let out: unknown;
             try {
               const body = paymentRequest(f);
-              key.current = keyFor(key.current, body, newRequestKey);
+              if (!unsure.current || !key.current) key.current = keyFor(key.current, body, newRequestKey);
               out = await postOnce<unknown>("/v1/schools/payments", key.current.key, body);
+              unsure.current = false;
             } catch (err) {
+              const status = err instanceof ApiError ? err.status : 0;
+              if (status === 0 || status >= 500) unsure.current = true;
+              if (status === 409) unsure.current = false;
               if (err instanceof ApiError && (err.status === 400 || err.status === 409 || err.status === 404)) err.message = plainMessage(err.message);
               throw err;
             }

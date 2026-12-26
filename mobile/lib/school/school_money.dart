@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
+import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/passkey.dart' show PasskeyCancelled;
 import '../chat/approve.dart' show TkTextBox;
@@ -55,6 +56,11 @@ class _CashSheetState extends State<CashSheet> with TkSending {
   int? _threshold;
   final _key = SaveKey();
 
+  /// The key of a try whose answer never came: the money may be recorded.
+  /// The next try goes with it, even corrected, so the server says what was
+  /// recorded and never records a second one.
+  String? _unsure;
+
   @override
   void initState() {
     super.initState();
@@ -85,7 +91,15 @@ class _CashSheetState extends State<CashSheet> with TkSending {
       if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
     };
     await sending(() async {
-      final r = mapOf(await widget.auth.transport.send('POST', '$schoolApi/payments', body: body, headers: {'Idempotency-Key': _key.of(body)}));
+      final key = _unsure ?? _key.of(body);
+      final Map<String, dynamic>? r;
+      try {
+        r = mapOf(await widget.auth.transport.send('POST', '$schoolApi/payments', body: body, headers: {'Idempotency-Key': key}));
+      } on Object catch (e) {
+        if (e is! ApiError || e.status >= 500) _unsure = key;
+        if (e is ApiError && e.status == 409) _unsure = null;
+        rethrow;
+      }
       if (str(r?['code']) == 'needs_approval') return 'Sent for a second person to approve';
       // What the server posted, not what was typed.
       return 'Posted ${naira(kobo(mapOf(r?['posting'])?['amount_kobo'] ?? k))}; the receipt goes to the family';
