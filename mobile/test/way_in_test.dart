@@ -18,6 +18,8 @@ import 'package:taskiem/screens/forgot_password.dart';
 import 'package:taskiem/screens/sign_in.dart';
 import 'package:taskiem/screens/sign_up.dart';
 import 'package:taskiem/screens/welcome.dart';
+import 'package:taskiem/kit/motion.dart' show tkRepeatingMotion;
+import 'package:taskiem/kit/way_in.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'auth_test.dart' show FakeServer;
@@ -76,6 +78,8 @@ void main() {
     return server;
   }
 
+  double art(WidgetTester t) => t.getSize(find.byType(TkLifeArt)).height;
+
   Future<void> press(WidgetTester t, String words) async {
     await t.ensureVisible(find.bySemanticsLabel(words).last);
     await t.pump();
@@ -113,6 +117,65 @@ void main() {
     await t.pump();
     expect(find.text('That code is not right. Check it, or ask for a new one.'), findsNothing);
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('life on Taskiem: floats, folds away for the keyboard, stands still for who asks', (t) async {
+    tkRepeatingMotion = true;
+    addTearDown(() => tkRepeatingMotion = false);
+    await open(t, (a) => WelcomeScreen(auth: a, onEmail: () {}, onSignUp: () {}), tall: 700, answers: (s) => s.answers['POST /v1/auth/phone/start'] = () => _json({'sent_via': 'whatsapp', 'expires_in': 600}, 202));
+    await t.pump(const Duration(seconds: 3));
+    Offset order() => t.getTopLeft(find.text('Two plates of jollof, please'));
+    final was = order();
+    await t.pump(const Duration(milliseconds: 900));
+    expect((order() - was).distance, inExclusiveRange(0.3, 12));
+    expect(find.bySemanticsLabel(RegExp('jollof')), findsNothing, reason: 'a picture: a screen reader is not told of it');
+
+    // The keyboard: it folds, and the number and its button are in view.
+    await t.tap(find.byType(EditableText));
+    t.view.viewInsets = const FakeViewPadding(bottom: 290);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(art(t), 0);
+    expect(t.getBottomLeft(find.text('Continue')).dy, lessThan(700 - 290));
+    await t.enterText(find.byType(EditableText), '0803 123 4567');
+
+    // Down again, it is back, and what was typed is kept.
+    t.view.viewInsets = FakeViewPadding.zero;
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(art(t), greaterThan(100));
+    expect(find.text('0803 123 4567'), findsWidgets);
+
+    // Sent from the keyboard: still folded while it is sent, not back for a
+    // moment before the code's page.
+    t.view.viewInsets = const FakeViewPadding(bottom: 290);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.text('Continue'));
+    t.view.viewInsets = FakeViewPadding.zero;
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    if (find.byType(TkLifeArt).evaluate().isNotEmpty) expect(art(t), 0);
+    await settle(t);
+    expect(find.text('Enter the code'), findsOneWidget);
+    expect(find.byType(TkLifeArt), findsNothing);
+    await t.pumpWidget(const SizedBox());
+
+    // Less motion asked for: it is simply there, and does not move.
+    t.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await open(t, (a) => WelcomeScreen(key: const ValueKey(2), auth: a, onEmail: () {}));
+    final still = order();
+    await t.pump(const Duration(seconds: 2));
+    expect(order(), still);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no passkeys on the server: the two apps alone', (t) async {
+    await open(t, (a) => SignInScreen(auth: a, passkeys: false, onPhone: () {}));
+    expect(find.bySemanticsLabel('Sign in with a passkey'), findsNothing);
+    expect(find.text('A code on WhatsApp or Telegram'), findsOneWidget);
   });
 
   testWidgets('from a chat link: who it opens a chat with; taking no chats here; a link that stopped', (t) async {

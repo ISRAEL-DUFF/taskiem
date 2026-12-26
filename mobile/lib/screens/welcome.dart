@@ -231,6 +231,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
       line: chat ? '' : 'Chat with the businesses you buy from, and run your own.',
       small: away,
       bare: away,
+      // Come by a business's link, the page is about the business.
+      art: widget.chatCode == null,
+      busy: busy,
       children: [
         if (card != null) ...[
           ChatLinkCardView(card: card),

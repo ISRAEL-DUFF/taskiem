@@ -215,7 +215,7 @@ pushed from an open screen is not under its `TkOpen`.
 | A business's tools in a chat with it | Their face and name, then Their shop, Book, Your orders with them, Pay, then **Their tools**. One of them: its fields, then who is asked and what is sent, **Yes, ask them** |
 | To fill in, signing | Who asks and until when at the top. Signing: drawn on the page itself over a line, in its own ink (kept as dark ink on white paper), Clear at the end of the line under it. Sent, or kept on the phone until it is online |
 | Find a business | The search with where it looks past a thin line and a cross once typed; eight kinds as bare icons; Supplies and Services for your business; the categories in words over a line with Filters; Near you and Featured as covers, the rest as rows, with Connect, Requested and Withdraw, Accept and Not now, or Message in words. A search says how many it found. A number: **Ask … to link?** with Send request. One kind: those where it looks as covers, then Across Nigeria. Nothing found: Look anywhere in Nigeria. No other business yet: the switch to be found, and Your business in Explore |
-| The way in (welcome, a code, sign in, sign up, a forgotten password) | The green from the top with Taskiem's mark pale and large behind the words, the brand's own file; then one question on white, its answer typed large over a line. The second way is softer under the button (`TkSoftCta`). What is wrong is said over the button, which does not move |
+| The way in (welcome, a code, sign in, sign up, a forgotten password) | No green: Taskiem's mark in the middle at the top, the title and its line under it, then one question on the page, its answer typed large over a line; the first page has life on Taskiem over its title ("Signing in", below). One filled button. What is wrong is said over the button, which does not move |
 | Opened from a chat's link | Whose chat it is, its hours, **Chat on Taskiem** with Chat on WhatsApp softer under it; a number asked for first when it needs one |
 | The lock | Green from edge to edge, the mark, Unlock at the thumb |
 | Switching, proving it is you | You and each business a row, the one open ticked, one that must be opened with proof locked; **Start a business or workflows** last. The ways to prove it as rows |
@@ -2778,17 +2778,40 @@ badge ("12+", three and more; read as "Linked with 12+ businesses"), its
 categories small chips under its line, its photos swiping, its words, and
 its action; a hairline round it, no shadow.
 
-Signing in (`lib/screens/sign_in.dart`) keeps the brand on pine with one
-card over its edge. Under Sign in, Forgot password? and the passkey are
-the WhatsApp and Telegram logos, round in their own colours, with "A code
-on WhatsApp or Telegram" under them. Either one asks for the number, and
-the code is typed into six boxes. These screens are no longer compared
-with the web's pictures.
+Signing in (`WayIn`, `lib/screens/sign_in.dart`; redrawn 26 December 2026)
+has no green head: the founder found it a dashboard's. Every page of the way in
+is the page's own white (near-black in the dark), with Taskiem's mark in
+the middle at the top (`TkWayMark`, `lib/kit/way_in.dart`), the title and its
+line in the middle under it, then what is asked.
+
+- **Life on Taskiem** (`TkLifeArt`; `WayIn(art: true)`): only over the first
+  page's title (Welcome, Get started). "Two plates of jollof, please", then
+  ₦9,000 to Mama's Kitchen, whose Paid stamp lands on it, then the bike riding
+  in, then "On its way": they come one after another, then each floats a few
+  points in its own time (7 seconds round). It is a picture: a screen reader
+  is not told of it, large text does not make it larger, and with less motion
+  it is simply there. Smaller on a short phone. When the keyboard comes up it
+  fades and folds, so the number, Continue and the other ways are in view;
+  it stays folded while the number is sent (`busy:`).
+- **Come by a business's link**, the page is about the business: no picture.
+- **The pages after the first** are quiet: the mark alone, the title at 28.
+  Check your email and Password saved have the mark with its name, and their
+  round over the title.
+- **Sign in** has one filled button. Under "or", the other ways are three
+  rounds with their names: Passkey (the page's green), WhatsApp and
+  Telegram (their own colours), "A passkey, or a code in your chat app" under
+  them; the two apps alone where the server has no passkeys. Either app asks
+  for the number, and the code is typed over six lines.
+- **From one step to the next** the words and fields fade in and rise 10
+  points; what was typed is kept.
+
+These screens are no longer compared with the web's pictures. The lock keeps
+its green.
 
 A forgotten password is done in the app (`lib/screens/forgot_password.dart`):
 
 1. **Reset your password:** the email, starting from what was typed on
-   the card. Email me a link sends POST /v1/auth/password/forgot.
+   Sign in. Email me a link sends POST /v1/auth/password/forgot.
 2. **Check your email:** the server's answer is the same for any email.
    Below it are Open your email app (the inbox, not a new email), Send it
    again, and Back to sign in.

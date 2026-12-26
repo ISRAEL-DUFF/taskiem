@@ -82,6 +82,8 @@ class _AppSignUpScreenState extends State<AppSignUpScreen> {
     final code = _s.step == AppSignupStep.code;
     return WayIn(
       small: code,
+      art: _s.step == AppSignupStep.phone,
+      busy: _s.busy,
       title: code ? 'Enter the code' : 'Get started',
       line: code ? _s.sent ?? 'We sent a code to your WhatsApp.' : 'Your business on Taskiem in a few minutes, as on WhatsApp. First, your WhatsApp number: we send a code to it.',
       live: code,
@@ -113,15 +115,16 @@ class _AppSignUpScreenState extends State<AppSignUpScreen> {
     final pad = MediaQuery.paddingOf(context);
     final ended = _s.step == AppSignupStep.ended;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: TkTheme.of(context).mode == TkMode.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: ColoredBox(
         color: t.chatWallpaper,
         child: Column(
           children: [
             Container(
-              color: t.brand,
+              // A bar of its own, as Taskiem's conversation has once they are in.
+              color: t.panel,
               padding: EdgeInsets.fromLTRB(16, pad.top + 12, 16, 12),
-              // As drawn: Taskiem's mark on lime, its name, and what this is.
+              // As drawn: Taskiem's mark, its name, and what this is.
               child: Row(
                 children: [
                   ClipOval(child: SvgPicture.asset('assets/brand/mark.svg', width: 36, height: 36)),
@@ -130,8 +133,8 @@ class _AppSignUpScreenState extends State<AppSignUpScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Semantics(header: true, child: Text('Taskiem', style: tkText(size: 16, weight: 700, color: t.tkOnPine))),
-                        if (!ended) Text('Setting up your business', style: tkText(size: 12.5, color: t.tkOnPine.withValues(alpha: 0.75))),
+                        Semantics(header: true, child: Text('Taskiem', style: tkText(size: 16, weight: 700, color: t.text))),
+                        if (!ended) Text('Setting up your business', style: tkText(size: 12.5, color: t.muted)),
                       ],
                     ),
                   ),
