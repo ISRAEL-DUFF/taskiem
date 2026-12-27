@@ -187,8 +187,9 @@ test("the business: each voice note with Play and its words, an order in their w
 
   // A customer asks for it to be deleted: the recording goes, the words stay.
   const first = pane.getByTestId("customer-message").filter({ hasText: "Send me two jollof" });
-  await first.hover();
-  await first.locator(".bubble-chevron").click({ force: true });
+  // Its menu, whatever lies over the bubble (the passkey line makes the
+  // thread short enough for the orders and the day to cover it).
+  await first.locator(".bubble-chevron").dispatchEvent("click");
   await page.getByTestId("chat-more").getByRole("button", { name: "Delete the recording" }).click();
   await page.getByTestId("confirm-ok").click();
   await expect(notes.nth(0).getByTestId("customer-voice-sub")).toHaveText("Voice note · not kept");
