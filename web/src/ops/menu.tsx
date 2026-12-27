@@ -5,6 +5,7 @@
 // person can use.
 
 import type { ReactElement } from "react";
+import { matchPath } from "react-router-dom";
 import { Agents } from "./Agents";
 import { Audit } from "./Audit";
 import type { OpsMe } from "./client";
@@ -103,6 +104,14 @@ export const PAGES: readonly OpsPage[] = [
 ];
 
 export const opens = (can: readonly string[], p: OpsPage) => p.needs.some((n) => can.includes(n));
+
+/** Where signing in leads: the page they came for (an email's link, or where
+ * the session ended) when they may open it, or the start. */
+export function landing(from: unknown, can: readonly string[]): string {
+  if (typeof from !== "string") return "/ops";
+  const path = from.split("?")[0] ?? "";
+  return PAGES.some((p) => opens(can, p) && matchPath(p.path, path)) ? from : "/ops";
+}
 
 /** The menu for someone with these permissions: no empty group. */
 export function menuFor(can: readonly string[]): { group: Group; pages: OpsPage[] }[] {

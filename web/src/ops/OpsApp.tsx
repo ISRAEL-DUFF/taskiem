@@ -10,10 +10,13 @@ import { passkeysSupported } from "../passkeys";
 import { ErrorBox, Field, useAction, useFocusTrap, useScrollableTables } from "../ui";
 import { opsEnrol, opsGet, opsPasskeySignIn, opsPost, type OpsMe } from "./client";
 import { CanContext } from "./can";
-import { menuFor, opens, PAGES } from "./menu";
+import { landing, menuFor, opens, PAGES } from "./menu";
 import { roleNames } from "./roles";
 import { Toaster } from "../toast";
 import { brandFile } from "../brand";
+
+/** The page to open once single sign-on, which leaves the console, is back. */
+const AFTER_SSO = "taskiem-ops-after-sso";
 
 export function OpsApp() {
   return (
@@ -26,10 +29,14 @@ export function OpsApp() {
 
 function OpsShell() {
   const loc = useLocation();
+  const navigate = useNavigate();
+  const from: unknown = (loc.state as { from?: unknown } | null)?.from;
   const [me, setMe] = useState<OpsMe | null | undefined>(undefined);
+  const [failed, setFailed] = useState<unknown>();
   const refresh = useCallback(async () => {
     try {
       setMe(await opsGet<OpsMe>("/me"));
+      setFailed(undefined);
     } catch (e) {
       if (e instanceof ApiError && (e.status === 401 || e.status === 404)) setMe(null);
       else throw e;
@@ -38,8 +45,14 @@ function OpsShell() {
   // Again with each page: a role changed since, or an account turned off,
   // shows with the next click.
   useEffect(() => {
-    refresh().catch(() => undefined);
+    refresh().catch(setFailed);
   }, [refresh, loc.pathname]);
+  useEffect(() => {
+    const next = sessionStorage.getItem(AFTER_SSO);
+    if (!me || !next) return;
+    sessionStorage.removeItem(AFTER_SSO);
+    if (loc.pathname === "/ops") void navigate(landing(next, me.can), { replace: true });
+  }, [me, loc.pathname, navigate]);
   useEffect(() => {
     const onOut = () => setMe(null);
     window.addEventListener("taskiem:ops-unauthorised", onOut);
@@ -47,11 +60,22 @@ function OpsShell() {
   }, []);
 
   if (loc.pathname === "/ops/enrol") return <Enrol onDone={refresh} />;
+  if (me === undefined && failed) {
+    return (
+      <main className="login card">
+        <h1>The console did not open</h1>
+        <ErrorBox error={failed} />
+        <button className="primary" onClick={() => (setFailed(undefined), void refresh().catch(setFailed))}>
+          Try again
+        </button>
+      </main>
+    );
+  }
   if (me === undefined) return <div className="empty">Loading…</div>;
   if (me === null) {
-    return loc.pathname === "/ops/login" ? <OpsLogin onDone={refresh} /> : <Navigate to="/ops/login" replace />;
+    return loc.pathname === "/ops/login" ? <OpsLogin onDone={refresh} from={from} /> : <Navigate to="/ops/login" replace state={{ from: loc.pathname + loc.search }} />;
   }
-  if (loc.pathname === "/ops/login") return <Navigate to="/ops" replace />;
+  if (loc.pathname === "/ops/login") return <Navigate to={landing(from, me.can)} replace />;
   return <SignedIn me={me} onSignOut={() => setMe(null)} />;
 }
 
@@ -61,7 +85,7 @@ export function stay(minutes: number): string {
   return Number.isInteger(h) ? `${h} ${h === 1 ? "hour" : "hours"}` : `${minutes} minutes`;
 }
 
-function OpsLogin({ onDone }: { onDone: () => Promise<void> }) {
+function OpsLogin({ onDone, from }: { onDone: () => Promise<void>; from: unknown }) {
   const act = useAction();
   const [config, setConfig] = useState<{ passkeys: boolean; sso: boolean; sso_name?: string; session_minutes: number } | null>(null);
   const ssoError = new URLSearchParams(window.location.search).get("sso_error");
@@ -69,7 +93,7 @@ function OpsLogin({ onDone }: { onDone: () => Promise<void> }) {
     opsGet<{ passkeys: boolean; sso: boolean; sso_name?: string; session_minutes: number }>("/auth/config").then(setConfig, () => setConfig(null));
   }, []);
   return (
-    <div className="login card">
+    <main className="login card">
       <h1>Taskiem operator console</h1>
       <p className="hint">For Taskiem's own operators. Organisations sign in at <a href="/login">/login</a>.</p>
       {ssoError && <div className="error">{ssoError}</div>}
@@ -91,7 +115,10 @@ function OpsLogin({ onDone }: { onDone: () => Promise<void> }) {
       )}
       {config?.sso && (
         <p>
-          <button style={{ width: "100%" }} onClick={() => window.location.assign("/v1/ops/auth/sso/start")}>
+          <button style={{ width: "100%" }} onClick={() => {
+              if (typeof from === "string") sessionStorage.setItem(AFTER_SSO, from);
+              window.location.assign("/v1/ops/auth/sso/start");
+            }}>
             Continue with {config.sso_name || "single sign-on"}
           </button>
         </p>
@@ -99,7 +126,7 @@ function OpsLogin({ onDone }: { onDone: () => Promise<void> }) {
       {config && (
         <p className="hint">You stay signed in for {stay(config.session_minutes)}. Every change asks for your passkey again.</p>
       )}
-    </div>
+    </main>
   );
 }
 
@@ -115,7 +142,7 @@ function Enrol({ onDone }: { onDone: () => Promise<void> }) {
     if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
   }, []);
   return (
-    <div className="login card">
+    <main className="login card">
       <h1>Enrol your passkey</h1>
       <p>This link adds a passkey to your Taskiem operator account. It works once.</p>
       {!token && <div className="error">This page needs the link from your enrolment message (it ends with #…).</div>}
@@ -137,7 +164,7 @@ function Enrol({ onDone }: { onDone: () => Promise<void> }) {
           Create passkey
         </button>
       </form>
-    </div>
+    </main>
   );
 }
 

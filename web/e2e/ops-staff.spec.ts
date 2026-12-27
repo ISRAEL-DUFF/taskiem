@@ -246,3 +246,25 @@ test("the menu shows what a role may use, in groups, and nothing else opens", as
   await gozie.goto(`${base}/ops`);
   await expect(gozie.getByRole("heading", { name: "Featured in Explore" }).first()).toBeVisible();
 });
+
+test("signing in opens the page an email linked to, and a server that does not answer is said", async () => {
+  await support.context().clearCookies();
+  await support.goto(`${base}/ops/requests?state=waiting`);
+  await expect(support.getByRole("button", { name: "Sign in with your passkey" })).toBeVisible();
+  await check(support, "sign-in", 390);
+  await support.getByRole("button", { name: "Sign in with your passkey" }).click();
+  await expect(support.getByRole("heading", { name: "Requests", level: 1 })).toBeVisible();
+  // A page their role has not is not where they land.
+  await support.context().clearCookies();
+  await support.goto(`${base}/ops/staff`);
+  await support.getByRole("button", { name: "Sign in with your passkey" }).click();
+  await expect(support.getByRole("heading", { name: "Businesses", level: 1 })).toBeVisible();
+
+  await support.route("**/v1/ops/me", (r) => r.fulfill({ status: 503, contentType: "application/json", body: '{"error":"not now"}' }));
+  await support.goto(`${base}/ops/requests`);
+  await expect(support.getByRole("heading", { name: "The console did not open" })).toBeVisible();
+  await check(support, "did-not-open", 390);
+  await support.unroute("**/v1/ops/me");
+  await support.getByRole("button", { name: "Try again" }).click();
+  await expect(support.getByRole("heading", { name: "Requests", level: 1 })).toBeVisible();
+});

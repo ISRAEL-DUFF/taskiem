@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { GROUPS, menuFor, PAGES } from "./menu";
+import { GROUPS, landing, menuFor, PAGES } from "./menu";
 
 const roles = readFileSync(new URL("../../../engine/ops/roles.go", import.meta.url), "utf8");
 const permissions = new Set([...roles.matchAll(/Permission\s*=\s*"([a-z.]+)"/g)].map((m) => m[1]));
@@ -31,4 +31,11 @@ test("the menu shows what a role may use, and no empty group", () => {
   expect(labels(["signed", "featured"])).toEqual(["Growth and content: Featured in Explore"]);
   expect(labels(["signed"])).toEqual([]);
   expect(menuFor([...permissions] as string[]).map((g) => g.group)).toEqual([...GROUPS]);
+});
+
+test("signing in leads to the page they came for, if their role has it", () => {
+  const support = ["signed", "business.view", "business.suspend.ask"];
+  expect(landing("/ops/requests", support)).toBe("/ops/requests");
+  expect(landing("/ops/tenants/b1?x=1", support)).toBe("/ops/tenants/b1?x=1");
+  for (const no of ["/ops/staff", "/ops/nowhere", "/ops", "//evil.test", "https://evil.test/ops/requests", undefined, 3]) expect(landing(no, support)).toBe("/ops");
 });
