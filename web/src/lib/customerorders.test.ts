@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  lastConfirmed,
+  emptyOrder,
+  emptyWords,
   lineKobo,
   lineNote,
   lineWords,
   orderPill,
   payChoices,
   payNow,
+  unsentOrder,
   workingOn,
   type OrderDraft,
   newProductName,
@@ -62,7 +64,7 @@ describe("customer orders", () => {
     expect(saidWords(draft({}))).toBe("");
   });
 
-  it("finds the one being worked on, and the last confirmed", () => {
+  it("finds the one being worked on, and a confirmed one that did not reach them", () => {
     const list = [
       draft({ id: "a", status: "confirmed" }),
       draft({ id: "b", status: "dropped" }),
@@ -70,16 +72,33 @@ describe("customer orders", () => {
       draft({ id: "d", status: "asked" }),
     ];
     expect(workingOn(list)?.id).toBe("d");
-    expect(lastConfirmed(list)?.id).toBe("c");
+    expect(unsentOrder(list, "c")?.id).toBe("c");
+    // Every other confirmed order is in Orders, not over the reply box.
+    expect(unsentOrder(list)).toBeUndefined();
+    expect(unsentOrder(list, "d")).toBeUndefined();
     expect(workingOn([])).toBeUndefined();
   });
 
+  it("says what to do with an order just started, with no warning", () => {
+    const d = draft({ waits: "The order has no items." });
+    expect(emptyOrder(d)).toBe(true);
+    expect(orderPill(d)).toEqual({ word: "New", tone: "" });
+    expect(emptyWords(3)).toBe("Add items to the order");
+    expect(emptyWords(0)).toBe(
+      "You have no products yet. Add one in Products first",
+    );
+    const one = draft({ lines: [{ item_id: "jr", quantity: 1 }] as never });
+    expect(emptyOrder(one)).toBe(false);
+    expect(orderPill(one).word).toBe("Needs you");
+  });
+
   it("says where an order stands", () => {
-    expect(orderPill(draft({ questions: 2 }))).toEqual({
+    const lines = [{ item_id: "jr", quantity: 1 }] as never;
+    expect(orderPill(draft({ lines, questions: 2 }))).toEqual({
       word: "2 questions",
       tone: "warn",
     });
-    expect(orderPill(draft({ ready: true })).word).toBe("Ready to confirm");
+    expect(orderPill(draft({ lines, ready: true })).word).toBe("Ready to confirm");
     expect(orderPill(draft({ status: "asked" })).word).toBe("Waiting for them");
     expect(
       orderPill(

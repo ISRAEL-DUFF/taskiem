@@ -507,6 +507,8 @@ img.tk-live-tile { object-fit: cover; }
 .customer-order-sums { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 0; }
 .customer-order-sums dd { margin: 0; text-align: right; }
 .customer-order-start { align-self: flex-start; }
+.customer-order-start-with { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.customer-order-start-with svg { flex: none; width: 18px; height: 18px; }
 
 /* A thing tagged in a message (phase 2 additions): an invoice, a bill, an
    order, an order to a supplier or a customer, read now. */
