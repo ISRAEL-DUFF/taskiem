@@ -124,7 +124,7 @@ int? payBalanceAfter(Payment p) {
   'paid' when bill => (words: 'Bought', again: false),
   'failed' when bill => (words: 'Not bought: refunded to your balance', again: true),
   'sending' || 'unknown' when bill => (words: 'Buying…', again: false),
-  'paid' => (words: 'Received by the bank', again: false),
+  'paid' => (words: 'Received', again: false),
   'failed' => (words: 'Failed: refunded to your balance', again: true),
   'reversed' => (words: 'Came back: refunded to your balance', again: true),
   'waiting_ok' => (words: 'Waiting for the owner’s OK', again: false),

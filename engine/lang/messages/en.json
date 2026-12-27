@@ -11335,7 +11335,7 @@
       "context": "A list pasted in the chat where no line could be prepared; why follows"
     },
     "wa.pay.result.paid": {
-      "text": "Paid {to} {amount}. Received by the bank.",
+      "text": "Paid {to} {amount}. Received.",
       "reviewed": true,
       "context": "A payment prepared from the chat was paid: who and how much"
     },

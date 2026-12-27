@@ -152,7 +152,7 @@ export function balanceAfter(
   return x.balance_kobo - x.amount_kobo - (x.fee_quote_kobo ?? 0);
 }
 
-/** A payment's diary line's state: "Received by the bank", "Failed:
+/** A payment's diary line's state: "Received", "Failed:
  * refunded to your balance" (with Try again), or on its way. */
 export function diaryState(x: Pick<Payment, "status">): {
   words: string;
@@ -161,7 +161,7 @@ export function diaryState(x: Pick<Payment, "status">): {
 } {
   switch (x.status) {
     case "paid":
-      return { words: "Received by the bank", tone: "ok", again: false };
+      return { words: "Received", tone: "ok", again: false };
     case "failed":
       return { words: "Failed: refunded to your balance", tone: "danger", again: true };
     case "reversed":
@@ -423,8 +423,8 @@ export function outcomeWords(x: Payment): string {
       return "Sent. The bank has not said yet whether it arrived; Taskiem keeps asking.";
     case "paid":
       return x.fee_kobo
-        ? `Received by the bank. The fee was ${naira(x.fee_kobo)}.`
-        : "Received by the bank.";
+        ? `Received. The fee was ${naira(x.fee_kobo)}.`
+        : "Received.";
     case "failed":
       return x.reason
         ? `Not paid: ${x.reason}. Any money taken is returned to your balance.`

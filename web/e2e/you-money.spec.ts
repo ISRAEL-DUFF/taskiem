@@ -337,7 +337,7 @@ test("a friend's share card is paid from the wallet, wallet to wallet", async ({
   await sheet.getByTestId("pay-confirm").click();
   await sheet.getByTestId("pay-pin").fill("4829");
   await sheet.getByTestId("pay-pin-confirm").click();
-  await expect(sheet.getByTestId("pay-sent")).toContainText("Received by the bank", { timeout: 60_000 });
+  await expect(sheet.getByTestId("pay-sent")).toContainText("Received", { timeout: 60_000 });
   await look(page, "a share paid from the wallet", "10-share-paid");
   await sheet.getByTestId("wallet-pay-done").click();
   expect(keyed).toHaveLength(1);

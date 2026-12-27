@@ -9608,7 +9608,7 @@
       "context": "Draft, not reviewed: A list pasted in the chat where no line could be prepared; why follows"
     },
     "wa.pay.result.paid": {
-      "text": "Akwụọla {to} {amount}. Bank anatala ya.",
+      "text": "Akwụọla {to} {amount}. Anatala ya.",
       "reviewed": false,
       "context": "Draft, not reviewed: A payment prepared from the chat was paid: who and how much"
     },

@@ -2190,7 +2190,7 @@ is a **notice**: a small quiet pill in the middle.
   hears). A new value after "→" is bold, and a fresh line
   lands lit in lime, as before. What a line adds (a fold's link, Try
   again, Add to saved) sits inside the box under its words. A payment's
-  line (`PayDiaryLine`) is the same, with how it stands: Received by the bank
+  line (`PayDiaryLine`) is the same, with how it stands: Received
   in bold green, a failure in red. Add this account to @name is plain words
   under a hairline in it.
 - **One order, one line** (`chat/diary_fold.dart`): the lines about one

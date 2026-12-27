@@ -9902,7 +9902,7 @@
       "context": "Draft, not reviewed: A list pasted in the chat where no line could be prepared; why follows"
     },
     "wa.pay.result.paid": {
-      "text": "We don pay {to} {amount}. Bank don receive am.",
+      "text": "We don pay {to} {amount}. E don enter.",
       "reviewed": false,
       "context": "Draft, not reviewed: A payment prepared from the chat was paid: who and how much"
     },

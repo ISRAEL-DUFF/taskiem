@@ -9609,7 +9609,7 @@
       "context": "Draft, not reviewed: A list pasted in the chat where no line could be prepared; why follows"
     },
     "wa.pay.result.paid": {
-      "text": "An biya {to} {amount}. Banki ya karɓa.",
+      "text": "An biya {to} {amount}. An karɓa.",
       "reviewed": false,
       "context": "Draft, not reviewed: A payment prepared from the chat was paid: who and how much"
     },

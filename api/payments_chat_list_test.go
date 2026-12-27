@@ -178,7 +178,7 @@ func TestPayListFromWhatsApp(t *testing.T) {
 		t.Fatalf("the batch's result: %+v", got)
 	}
 
-	// One payment from the chat: "Paid … Received by the bank."
+	// One payment from the chat: "Paid … Received."
 	if said := w.say(t, on, "send 2,500 to @bayo for a delivery"); !strings.Contains(said, "Ready to pay") {
 		t.Fatalf("one: %q", said)
 	}
@@ -192,7 +192,7 @@ func TestPayListFromWhatsApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.tick(t)
-	if got := w.graph.Sent(on)[sentBefore:]; len(got) != 1 || !strings.Contains(got[0].Text, "Paid BAYO RICE MILLS ₦2,500. Received by the bank.") ||
+	if got := w.graph.Sent(on)[sentBefore:]; len(got) != 1 || !strings.Contains(got[0].Text, "Paid BAYO RICE MILLS ₦2,500. Received.") ||
 		strings.Contains(got[0].Text, "\n\n\n") {
 		t.Fatalf("one's result: %+v", got)
 	}
@@ -200,7 +200,7 @@ func TestPayListFromWhatsApp(t *testing.T) {
 	// chat app's copy, "[Ada Foods] Paid …" with its link under a gap, is
 	// not kept there too (the founder, 6 December 2026).
 	for _, x := range owner.must(200, "GET", "/v1/taskiem-chat", nil)["messages"].([]any) {
-		if m := x.(map[string]any); strings.Contains(fmt.Sprint(m["text"]), "Received by the bank") || strings.HasPrefix(fmt.Sprint(m["text"]), "[Ada Foods]") {
+		if m := x.(map[string]any); strings.Contains(fmt.Sprint(m["text"]), "Received") || strings.HasPrefix(fmt.Sprint(m["text"]), "[Ada Foods]") {
 			t.Fatalf("the chat app's copy in the Taskiem chat: %v", m)
 		}
 	}

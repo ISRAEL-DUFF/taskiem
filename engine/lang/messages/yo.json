@@ -9610,7 +9610,7 @@
       "context": "Draft, not reviewed: A list pasted in the chat where no line could be prepared; why follows"
     },
     "wa.pay.result.paid": {
-      "text": "A ti san {amount} fún {to}. Báǹkì ti gbà á.",
+      "text": "A ti san {amount} fún {to}. Ó ti wọlé.",
       "reviewed": false,
       "context": "Draft, not reviewed: A payment prepared from the chat was paid: who and how much"
     },
