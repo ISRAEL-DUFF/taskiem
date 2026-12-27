@@ -569,6 +569,11 @@ class _ProductPhotosState extends State<ProductPhotos> {
         _item = _maps(r['items']).where((x) => x['id'] == widget.row).firstOrNull;
       }
       if (mounted) setState(() => (_read = true, _lost = false));
+    } on ApiError catch (e) {
+      // No storefront set up yet, or not theirs to manage: an answer, that
+      // there are none to show.
+      final none = e.status == 403 || e.status == 404;
+      if (mounted) setState(() => (_read = none, _lost = !none));
     } on Object {
       if (mounted) setState(() => (_read = false, _lost = true));
     }

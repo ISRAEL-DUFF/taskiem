@@ -98,6 +98,9 @@ class _Server {
   /// GET …/orders refused this many times more.
   int ordersFail = 0;
 
+  /// GET /v1/storefront/catalogue answers with this.
+  int catalogue = 200;
+
   /// POST …/out waits for this.
   Completer<void>? hold;
 
@@ -209,6 +212,8 @@ class _Server {
         return ok({'purchases': []});
       case ('GET', '/v1/order-drafts'):
         return ok({'orders': []});
+      case ('GET', '/v1/storefront/catalogue'):
+        return catalogue == 200 ? ok({'items': <Object>[]}) : ok({'error': 'Not now.'}, catalogue);
     }
     if (req.method == 'POST' && p.startsWith('/v1/storefront/part-refunds/')) {
       final id = p.split('/')[4];
@@ -332,6 +337,22 @@ void main() {
     await tap(t, find.bySemanticsLabel('One more').last);
     await tap(t, find.bySemanticsLabel('Save'));
     expect(s.sent.last, 'PUT /v1/order-items/parfait/kind {"kind":"to_order","day_cap":1}');
+  });
+
+  testWidgets('no storefront set up: no photos yet, and one can be added; not read: said, and Try again', (t) async {
+    final s = _Server()..catalogue = 404;
+    await show(t, item(auth(s)), height: 1700);
+    expect(find.text('Its photos did not load.'), findsNothing);
+    expect(find.text('Camera'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    s.catalogue = 500;
+    await show(t, item(auth(s)), height: 1700);
+    expect(find.text('Its photos did not load.'), findsOneWidget);
+    expect(find.text('Camera'), findsNothing);
+    s.catalogue = 200;
+    await tap(t, find.text('Try again'));
+    expect(find.text('Its photos did not load.'), findsNothing);
+    expect(find.text('Camera'), findsOneWidget);
   });
 
   testWidgets('several places: a limit for each; the limit changed on its sheet', (t) async {
