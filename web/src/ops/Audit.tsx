@@ -9,7 +9,7 @@ import { useCan } from "./can";
 import { opsGet, type AuditEntry } from "./client";
 
 /** What can be asked for, and how those entries begin. */
-const KINDS: { label: string; action: string; money?: boolean }[] = [
+export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Everything", action: "", money: true },
   { label: "Businesses suspended or resumed", action: "ops.tenant." },
   { label: "Requests between two people", action: "ops.request." },
@@ -20,6 +20,7 @@ const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "People's safety", action: "ops.people.,ops.customer,people." },
   { label: "Lawful requests", action: "ops.lawful." },
   { label: "Accounts and data requests", action: "data_request.,account.,person." },
+  { label: "Bank accounts, wallets and limits people set themselves", action: "you." },
   { label: "Field agents", action: "ops.agent." },
   { label: "Connectors", action: "catalogue." },
   { label: "Status page", action: "status." },
@@ -86,7 +87,7 @@ export function Audit() {
       <h1>Platform audit</h1>
       <p className="hint">
         {whole
-          ? "Everything Taskiem's staff did or looked at. Each entry is chained to the one before, and signed outside the database, so a change to one would show."
+          ? "Everything Taskiem's staff did or looked at, and what people changed in their own accounts. Each entry is chained to the one before, and signed outside the database, so a change to one would show."
           : "Your role includes money changes only."}
       </p>
       {whole && <Chain />}
