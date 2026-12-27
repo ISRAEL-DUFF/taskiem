@@ -1573,9 +1573,16 @@ in the tray (or found with "/") does not cover the chat. `HeldBox`,
 The founder's choices of three drawings each, for every chat that is typed
 in, a business's replies to its customers among them.
 
-- **One box.** What goes with the message sits inside the box, over its
-  words, a hairline between them, never as a card above it: what it answers
-  or the message being edited (a green bar, what it is, its words, ×), the
+- **One box, its tools inside it** (27 December 2026, as WhatsApp's). The
+  tools button is the first thing in the oval, grey as Attach and the camera,
+  before the words; only the round microphone or Send is outside. It opens
+  what it always did, lit by a soft green round while the tools are up. A
+  business's reply to its customer has its + there. As the words grow, the
+  buttons stay by the last line. What rises from the words (a shortcut, the
+  tools "/" finds) starts by them (`boxWordsAt`).
+- What goes with the message sits inside the box, over its words, a hairline
+  between them, never as a card above it: what it answers or the message
+  being edited ("A quoted message", below, no hairline under it), the
   photo, document or voice note waiting (its name and size, **Remove** as a
   word), what the phone or the file refuses (in red), a link's card. It
   opens and closes as one; the words typed stay.
@@ -1605,6 +1612,23 @@ in, a business's replies to its customers among them.
   comes up in its place: the amount, the rest on dotted lines, why it asks,
   **Change** and **Yes, run it**. With large text or on a short phone the
   switch and the reasons scroll with the rest, so the answers stay in sight.
+
+## A quoted message (27 December 2026)
+
+One panel (`QuotePanel`, `chat/quote.dart`), in the message box while it is
+answered (`BoxQuote`) and in the bubble once it is sent, in every chat where
+a message is answered.
+
+- A soft panel, a shade under what it is on (`TkQuoteLook`), a straight bar
+  down its left end, whose it is in the bar's colour, and two lines of what
+  they said. In the box, a small × at its corner. No "Replying to" is
+  written; a screen reader still says it.
+- **Colours.** Yours is "You", in the green. Anyone else's is their own
+  (`senderInk`: the same name, the same colour, and never the green), the
+  one their name has over their messages in a group.
+- **A photo** quoted shows its picture at the panel's end; a photo, a voice
+  note and a file have a small icon before their line.
+- "Editing message" is the same panel, with the words being edited.
 
 ## Small pop-ups
 

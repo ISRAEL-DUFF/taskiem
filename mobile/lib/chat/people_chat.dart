@@ -42,7 +42,7 @@ import '../kit/page.dart';
 import '../kit/modal.dart';
 import '../kit/polling.dart';
 import '../kit/slip.dart' show TkSlipFrame;
-import '../theme/look.dart';
+import '../theme/look.dart' show TkQuoteLook;
 import '../theme/theme.dart';
 import 'attachments.dart';
 import 'cards.dart' show CardButton, chatCardColor, onChatCard;
@@ -58,6 +58,7 @@ import 'groups.dart' show ChatsAndGroups, askSure, forwardWords, pickAction, pic
 import 'people.dart';
 import 'basket.dart';
 import 'people_cards.dart';
+import 'quote.dart';
 import 'people_live.dart';
 import 'people_place.dart';
 import 'people_search.dart';
@@ -1399,7 +1400,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                       label: 'Message $name',
                       pickers: widget.pickers,
                       recorder: widget.recorder,
-                      replying: _reply == null ? null : (who: _reply!.mine ? 'your message' : name, words: peopleLine(_reply!)),
+                      replying: _reply == null ? null : (who: _reply!.mine ? 'You' : name, words: peopleLine(_reply!), ink: quoteInk(context, mine: _reply!.mine, name: name), icon: quoteIcon(_reply!.attachment?.kind), photo: peopleQuotePhoto(_reply!, d.files)),
                       onCancelReply: () => setState(() => _reply = null),
                       editing: _editing,
                       onSaveEdit: _saveEdit,
@@ -1523,7 +1524,7 @@ class PeopleBubble extends StatelessWidget {
     final forwarded = m.forwarded == true && !deleted
         ? Text(m.forwardedMany == true ? 'Forwarded many times' : 'Forwarded', style: tkText(size: 12, color: meta).copyWith(fontStyle: FontStyle.italic))
         : null;
-    final q = quote == null && !quoteMissing ? null : _Quote(m: quote, mine: mine, other: quoteName ?? other);
+    final q = quote == null && !quoteMissing ? null : _Quote(m: quote, mine: mine, other: quoteName ?? other, files: files);
     final a = deleted ? null : m.attachment;
     final words = deleted ? '' : (a != null && const {'Photo', 'Voice note', 'File'}.contains(m.body) ? '' : (c != null && m.body == c.title ? '' : m.body));
     final place = deleted ? null : m.location;
@@ -1533,7 +1534,7 @@ class PeopleBubble extends StatelessWidget {
       // and Forwarded are on it.
       final over = [
         if (forwarded != null) Padding(padding: const EdgeInsets.only(bottom: 4), child: forwarded),
-        if (quote != null || quoteMissing) _Quote(m: quote, mine: false, other: quoteName ?? other),
+        if (quote != null || quoteMissing) _Quote(m: quote, mine: false, other: quoteName ?? other, files: files),
       ];
       shown = TkSlipFrame(
         width: docSlipWidth,
@@ -1616,9 +1617,14 @@ class PeopleBubble extends StatelessWidget {
   }
 }
 
+/// The photo quoted, when it is one.
+Widget? peopleQuotePhoto(PeopleMessage m, ChatFiles files) =>
+    m.deleted != true && m.attachment?.kind == 'photo' ? QuotePhoto(m: doorFileMessage(id: m.id, mine: m.mine, a: m.attachment!, at: m.createdAt), files: files) : null;
+
 /// The message answered: who wrote it and its first line.
 class _Quote extends StatelessWidget {
-  const _Quote({required this.m, required this.mine, required this.other});
+  const _Quote({required this.m, required this.mine, required this.other, required this.files});
+  final ChatFiles files;
   final PeopleMessage? m;
   final bool mine;
   final String other;
@@ -1626,29 +1632,16 @@ class _Quote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     final q = m;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(9, 5, 9, 5),
-      decoration: BoxDecoration(
-        color: mine ? const Color(0x1AFFFFFF) : t.tkSoft,
-        border: Border(left: BorderSide(color: look.lime, width: 3)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (q != null) Text(q.mine ? 'You' : other, style: tkText(size: 12.5, weight: 700, color: mine || dark ? look.lime : look.limeInk)),
-          Text(
-            q == null ? 'An earlier message' : peopleLine(q),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tkText(size: 13, color: mine ? t.chatOutMeta : t.muted),
-          ),
-        ],
-      ),
+    return QuotePanel(
+      margin: const EdgeInsets.only(bottom: 5),
+      who: q == null ? '' : (q.mine ? 'You' : other),
+      line: q == null ? 'An earlier message' : peopleLine(q),
+      icon: quoteIcon(q?.attachment?.kind),
+      photo: q == null ? null : peopleQuotePhoto(q, files),
+      ink: quoteInk(context, mine: q?.mine ?? false, name: other, onGreen: mine),
+      ground: mine ? TkQuoteLook.of(context).mine : TkQuoteLook.of(context).theirs,
+      lineInk: mine ? t.chatOutMeta : t.muted,
     );
   }
 }

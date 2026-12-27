@@ -70,6 +70,7 @@ import 'thread.dart';
 import 'unsent.dart' show NotSent, NotSentMark;
 import 'live.dart';
 import 'menu.dart';
+import 'quote.dart';
 import 'ref_card.dart';
 import 'contact.dart';
 import 'live_card.dart';
@@ -1937,7 +1938,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     attachMore: _attachMore,
                     text: _text,
                     ghost: _tags.ghost,
-                    replying: _reply == null ? null : (who: _reply!.kind == 'taskiem' ? 'Taskiem' : (_reply!.mine ? 'your message' : c.name), words: replyLine(_reply!, c.name)),
+                    replying: _reply == null ? null : (who: _reply!.kind == 'taskiem' ? 'Taskiem' : (_reply!.mine ? 'You' : c.name), words: replyLine(_reply!, c.name), ink: quoteInk(context, mine: _reply!.mine || _reply!.kind == 'taskiem', name: c.name), icon: quoteIcon(_reply!.attachment?.kind), photo: _reply!.attachment?.kind == 'photo' ? QuotePhoto(m: _reply!, files: d.chats.files) : null),
                     onCancelReply: () => setState(() => _reply = null),
                     editing: _editing,
                     onCancelEdit: () {
@@ -2487,7 +2488,7 @@ class _Bubble extends StatelessWidget {
               'Forwarded',
               style: tkText(size: 12, color: t.muted).copyWith(fontStyle: FontStyle.italic),
             ),
-          if (msg.reply != null) _Quote(reply: msg.reply!, mine: mine, other: other),
+          if (msg.reply != null) _Quote(reply: msg.reply!, mine: mine, other: other, link: msg.link, files: files),
           // The first link's card, at the top as on WhatsApp.
           if (msg.preview != null && out == null)
             LinkPreviewCard(
@@ -2688,45 +2689,40 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-/// `.bubble .quote`: the message answered, who wrote it, three lines at most.
+/// The message answered: who wrote it, two lines of it, its photo.
 class _Quote extends StatelessWidget {
-  const _Quote({required this.reply, required this.mine, required this.other});
+  const _Quote({required this.reply, required this.mine, required this.other, required this.link, required this.files});
   final LinkMessageReply reply;
+  final String link;
+  final ChatFiles files;
   final bool mine;
   final String other;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    // Whose it is is said over it: never "You" twice.
-    final line = listPreview(
-      LinkMessage(id: reply.pairId, link: '', mine: reply.mine, kind: reply.kind, body: reply.body, card: reply.card, createdAt: DateTime(2000)),
-      other,
+    final a = reply.attachment;
+    final whole = LinkMessage(
+      id: reply.pairId,
+      link: link,
+      mine: reply.mine,
+      kind: reply.kind,
+      body: reply.body,
+      card: reply.card,
+      attachment: a == null ? null : LinkMessageAttachment(kind: a.kind, type: a.type, size: a.size, name: a.name, w: a.w, h: a.h),
+      createdAt: DateTime(2000),
     );
-    final look = TkLook.of(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    // A lime bar and the sender's name; on your own bubble, a light veil.
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(9, 5, 9, 5),
-      decoration: BoxDecoration(
-        color: mine ? const Color(0x1AFFFFFF) : t.tkSoft,
-        border: Border(left: BorderSide(color: look.lime, width: 3)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(reply.mine ? 'You' : other, style: tkText(size: 12.5, weight: 700, color: mine || dark ? look.lime : look.limeInk)),
-          const SizedBox(height: 1),
-          Text(
-            line,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tkText(size: 13, color: mine ? t.chatOutMeta : cssMix(t.text, t.muted, 0.75)),
-          ),
-        ],
-      ),
+    final taskiem = reply.kind == 'taskiem';
+    return QuotePanel(
+      margin: const EdgeInsets.only(bottom: 5),
+      who: taskiem ? 'Taskiem' : (reply.mine ? 'You' : other),
+      // Whose it is is said over it: never "You" twice.
+      line: replyLine(whole, other),
+      icon: quoteIcon(a?.kind),
+      photo: a?.kind == 'photo' ? QuotePhoto(m: whole, files: files) : null,
+      ink: quoteInk(context, mine: reply.mine || taskiem, name: other, onGreen: mine),
+      ground: mine ? TkQuoteLook.of(context).mine : TkQuoteLook.of(context).theirs,
+      lineInk: mine ? t.chatOutMeta : t.muted,
     );
   }
 }

@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -18,6 +19,7 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/composer.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/file_card.dart' show PdfViewerScreen, pdfPages;
+import 'package:taskiem/chat/quote.dart' show QuotePanel;
 import 'package:taskiem/kit/photo_bubble.dart' show PhotoStamp;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -329,6 +331,72 @@ void main() {
     expect(fileSize(13050), '13 KB');
     expect(fileSize(1500000), '1.4 MB');
     expect(fileSize(10), '1 KB');
+  });
+
+  testWidgets('the message box: its tools inside it; a quoted message on its panel, in the box and in the bubble, a photo with its picture', (t) async {
+    final rice = File('test/samples/rice.webp').readAsBytesSync();
+    const long = 'No, the 100k left is for coming back. I sent this to you as evidence';
+    const photo = {'kind': 'photo', 'type': 'image/webp', 'size': 90000, 'name': 'rice.webp', 'w': 720, 'h': 480};
+    Map<String, dynamic> msg(String id, bool mine, int min, {String? body, bool pic = false, Map<String, dynamic>? reply}) => {
+      'id': id, 'link': _link, 'mine': mine, 'kind': 'text', 'body': ?body, 'sender_name': mine ? 'Ada' : 'Funke', 'reply': ?reply,
+      if (pic) 'attachment': photo,
+      if (mine) 'read_at': '2026-11-11T12:58:00Z',
+      'created_at': '2026-11-11T12:$min:00Z',
+    };
+    final asked = <String>[];
+    await open(t, also: (req) async {
+      if (req.method != 'GET') return null;
+      final p = req.url.path;
+      if (p.endsWith('/messages')) {
+        return http.Response(jsonEncode({'messages': [
+          msg('m1', false, 40, pic: true),
+          msg('m2', false, 41, body: long),
+          msg('m3', true, 44, body: 'Okay, I have seen it. Thank you.', reply: {'pair_id': 'm2', 'mine': false, 'kind': 'text', 'body': long}),
+          msg('m4', true, 45, body: 'Three of these', reply: {'pair_id': 'm1', 'mine': false, 'kind': 'text', 'attachment': photo}),
+          msg('m5', false, 46, body: 'Before Friday please', reply: {'pair_id': 'm0', 'mine': true, 'kind': 'text', 'body': 'We have the 50 kg'}),
+        ]}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }
+      if (p.contains('/files/')) {
+        asked.add(p);
+        return http.Response.bytes(rice, 200, headers: {'content-type': 'image/webp'});
+      }
+      return null;
+    });
+    await settle(t);
+    await t.pumpAndSettle();
+    // The tools, the words, Attach and the camera in one box.
+    final box = t.getRect(find.descendant(of: find.byType(Composer), matching: find.byType(TextField)));
+    final tools = t.getRect(find.bySemanticsLabel(RegExp('^(Open|Chat) tools')));
+    expect(tools.left, lessThan(14));
+    expect(box.left - tools.right, inInclusiveRange(0, 12), reason: 'beside the words');
+    expect(box.width, greaterThan(185), reason: 'the room for words');
+    // In the bubbles: whose each is, once, and the photo's own picture.
+    expect(find.byType(QuotePanel), findsNWidgets(3));
+    expect(find.descendant(of: find.byType(QuotePanel), matching: find.byType(Image)), findsOneWidget);
+    expect(asked.toSet(), {'/v1/link-chats/$_link/files/m1'}, reason: 'the same file, asked for once');
+    expect(asked, hasLength(1));
+
+    Future<void> swipe(Finder f) async {
+      await t.drag(f, const Offset(90, 0));
+      await settle(t);
+      await t.pumpAndSettle();
+    }
+
+    await swipe(find.textContaining('No, the 100k left', findRichText: true).first);
+    final quote = find.descendant(of: find.byType(Composer), matching: find.byType(QuotePanel));
+    expect(quote, findsOneWidget);
+    expect(find.descendant(of: quote, matching: find.textContaining(long, findRichText: true)), findsOneWidget);
+    expect(find.descendant(of: find.byType(Composer), matching: find.bySemanticsLabel(RegExp('^Replying to '))), findsOneWidget);
+    await looks(t, 'quoted-message');
+    await swipe(find.textContaining('Okay, I have seen', findRichText: true));
+    expect(find.descendant(of: quote, matching: find.text('You')), findsOneWidget);
+    expect(find.descendant(of: find.byType(Composer), matching: find.bySemanticsLabel(RegExp('^Replying to your message'))), findsOneWidget);
+    await swipe(find.byType(ChatPhoto).first);
+    expect(find.descendant(of: quote, matching: find.byType(Image)), findsOneWidget);
+    await looks(t, 'quoted-photo');
+    await t.tap(find.bySemanticsLabel('Cancel the reply'));
+    await t.pumpAndSettle();
+    expect(quote, findsNothing);
   });
 
   testWidgets('a photo fills its bubble: its words under it as wide, the time on it with none, a tall one from its top; an answer says You once', (t) async {

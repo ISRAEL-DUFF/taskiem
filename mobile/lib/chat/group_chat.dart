@@ -53,11 +53,12 @@ import 'group_info.dart';
 import 'groups.dart';
 import 'menu.dart';
 import 'my_chat.dart' show OpenMyChat, sayFailure;
+import 'quote.dart';
 import 'people.dart';
 import 'basket.dart';
 import 'people_cards.dart';
 import 'link_preview.dart' show ComposerPreview;
-import 'people_chat.dart' show PeopleBubble, PeopleLine, deleteForEveryoneNote, deleteForEveryoneWithin, sendFailure, typingBeat;
+import 'people_chat.dart' show peopleQuotePhoto, PeopleBubble, PeopleLine, deleteForEveryoneNote, deleteForEveryoneWithin, sendFailure, typingBeat;
 import 'people_find.dart' show OpenPeopleChat;
 import 'people_live.dart';
 import 'people_place.dart';
@@ -880,14 +881,6 @@ class GroupChatData extends ChangeNotifier {
   }
 }
 
-/// A member's name's colour over their messages: the same name, the same
-/// accent's ink.
-Color senderInk(BuildContext context, String name) {
-  final look = TkLook.of(context);
-  final inks = [look.tealInk, look.orangeInk, look.blueInk, look.violetInk, look.limeInk, look.redInk];
-  return inks[name.codeUnits.fold<int>(0, (a, c) => (a * 31 + c) & 0x7fffffff) % inks.length];
-}
-
 /// The words with each @name of a member picked out (and yours on lime).
 InlineSpan mentionSpans(String words, TextStyle style, {required List<String> names, required List<String> mine, required Color ink, required Color mark}) {
   final all = {...names, ...mine}.where((n) => n.trim().isNotEmpty).toList()..sort((a, b) => b.length.compareTo(a.length));
@@ -1546,7 +1539,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
                       label: 'Message $name',
                       pickers: widget.pickers,
                       recorder: widget.recorder,
-                      replying: _reply == null ? null : (who: _reply!.mine ? 'your message' : _reply!.sender, words: groupLine(_reply!)),
+                      replying: _reply == null ? null : (who: _reply!.mine ? 'You' : _reply!.sender, words: groupLine(_reply!), ink: quoteInk(context, mine: _reply!.mine, name: _reply!.sender), icon: quoteIcon(_reply!.attachment?.kind), photo: peopleQuotePhoto(asPeopleMessage(_reply!), d.files)),
                       onCancelReply: () => setState(() => _reply = null),
                       editing: _editing,
                       onSaveEdit: _saveEdit,

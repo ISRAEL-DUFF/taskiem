@@ -217,6 +217,21 @@ const tkPaperDark = TkPaperLook(
   tabs: Color(0xFF141D19),
 );
 
+/// The message answered's panel (docs/spec/mobile-app-look.md, "A quoted
+/// message"): a shade under what it is on: the message box, a bubble of
+/// yours, one of theirs; and the round behind × on a photo.
+class TkQuoteLook {
+  const TkQuoteLook({required this.box, required this.mine, required this.theirs});
+  final Color box, mine, theirs;
+
+  static const scrim = Color(0x99000000), onScrim = Color(0xFFFFFFFF);
+
+  static TkQuoteLook of(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? _dark : _light;
+
+  static const _light = TkQuoteLook(box: Color(0xFFF1F4EF), mine: Color(0x0F0B3B2A), theirs: Color(0xFFF1F4EF));
+  static const _dark = TkQuoteLook(box: Color(0x47000000), mine: Color(0x38000000), theirs: Color(0x38000000));
+}
+
 /// The Tools tray's colours (docs/spec/mobile-app-look.md, "The Tools
 /// tray"): its ground where the keyboard sits, a tool's square, the chosen
 /// tab's pill, the page dots, the count at a tool's corner, and one colour

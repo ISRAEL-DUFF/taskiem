@@ -39,6 +39,7 @@ import 'attachments.dart';
 import 'file_card.dart' show FileTypeTile, documentTypeGroups, documentTypeOf, fileFamily, fileLine;
 import 'link_preview.dart' show ComposerLinkCard, ComposerPreview;
 import 'tag_box.dart' show putWords;
+import 'quote.dart';
 import 'tool_in_box.dart' show HeldBox;
 import 'tools_panel.dart';
 import 'pick_problem.dart';
@@ -244,8 +245,9 @@ class Composer extends StatefulWidget {
   final void Function(EditDraft d, String text)? onSaveEdit;
   final VoidCallback? onCancelEdit;
 
-  /// The message being answered: whose it is, and its words in a line.
-  final ({String who, String words})? replying;
+  /// The message being answered: whose it is ("You", a name) and their
+  /// colour, its words, its kind's icon, and its photo.
+  final ({String who, String words, Color ink, String? icon, Widget? photo})? replying;
   final VoidCallback? onCancelReply;
 
   /// The tools panel this composer's button opens (with chat tools).
@@ -632,11 +634,10 @@ class ComposerState extends State<Composer> {
               // On the chat's wallpaper, as WhatsApp's (`.chat-pane .composer` on a
               // phone): no strip of its own.
               // `.chat-pane .composer { padding: 8px 10px 12px; gap: 8px }`
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  ComposerFold(shown: !recording, child: Padding(padding: const EdgeInsets.only(right: 8), child: _toolsButton(t))),
                   Expanded(
                     child: Stack(
                       children: [
@@ -647,7 +648,7 @@ class ComposerState extends State<Composer> {
                       ],
                     ),
                   ),
-                  ComposerFold(shown: !recording || _holding, child: Padding(padding: const EdgeInsets.only(left: 8), child: _go(t, file, words))),
+                  ComposerFold(shown: !recording || _holding, child: Padding(padding: const EdgeInsets.only(left: 6), child: _go(t, file, words))),
                 ],
               ),
             ),
@@ -661,7 +662,6 @@ class ComposerState extends State<Composer> {
   Widget _toolsButton(TkTokens t) => ListenableBuilder(
     listenable: widget.tools ?? const _Still(),
     builder: (context, _) {
-      final dark = TkTheme.of(context).mode == TkMode.dark;
       // `.composer-tools.open { background: var(--brand); color: var(--brand-dark) }`
       final open = widget.tools?.lit ?? false;
       final time = tkStill(context) ? Duration.zero : const Duration(milliseconds: 260);
@@ -679,16 +679,18 @@ class ComposerState extends State<Composer> {
             child: AnimatedContainer(
               duration: time,
               curve: Tk.easeOut,
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(color: open ? t.brand : boxColor(context), shape: BoxShape.circle, boxShadow: _lift),
+              width: 38,
+              height: 38,
+              margin: const EdgeInsets.symmetric(vertical: 2),
+              // Lit while its tray is up: a soft round behind it.
+              decoration: BoxDecoration(color: open ? TkTrayLook.of(context).held : TkTrayLook.of(context).held.withValues(alpha: 0), shape: BoxShape.circle),
               alignment: Alignment.center,
               // Its four squares turn a quarter as the tools come.
               child: AnimatedRotation(
                 turns: open ? 0.25 : 0,
                 duration: time,
                 curve: Tk.ease,
-                child: TkIcon('grid', size: 22, stroke: 2, color: open ? t.brandDark : (dark ? t.text : t.brand)),
+                child: TkIcon('grid', size: 21, stroke: 2, color: open ? TkTrayLook.of(context).heldInk : t.muted),
               ),
             ),
           ),
@@ -707,7 +709,7 @@ class ComposerState extends State<Composer> {
         label: label,
         child: TkPress(
           onTap: onTap,
-          child: SizedBox(width: 40, height: 40, child: Center(child: icon)),
+          child: SizedBox(width: 38, height: 42, child: Center(child: icon)),
         ),
       ),
     );
@@ -729,10 +731,13 @@ class ComposerState extends State<Composer> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Row(
+                // The box growing, its buttons stay by its last line.
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
+                  _toolsButton(t),
                   Expanded(
                     child: HeldBox(tools: widget.tools, onLetGo: _letGo, child: TapField(child: Padding(
-                      padding: const EdgeInsets.fromLTRB(9, 10, 6, 10),
+                      padding: const EdgeInsets.fromLTRB(6, 10, 4, 10),
                       child: Material(
                         type: MaterialType.transparency,
                         // Its own box, not the kit's TkTextBox: a chat keeps its
@@ -816,9 +821,9 @@ class ComposerState extends State<Composer> {
   List<Widget> _with(PickedFile? file) => [
     if (_error != null) _Wrong(_error!, mic: _micError),
     if (widget.editing != null)
-      BoxNote(title: 'Editing message', line: widget.editing!.text, close: 'Cancel the edit', onClose: widget.onCancelEdit)
+      BoxQuote.editing(line: widget.editing!.text, onClose: widget.onCancelEdit)
     else if (widget.replying case final r?)
-      BoxNote(title: 'Replying to ${r.who}', line: r.words, close: 'Cancel the reply', onClose: widget.onCancelReply),
+      BoxQuote(who: r.who, said: 'Replying to ${r.who == 'You' ? 'your message' : r.who}', line: r.words, ink: r.ink, icon: r.icon, photo: r.photo, close: 'Cancel the reply', onClose: widget.onCancelReply),
     if (file == null && widget.tools?.held == null && widget.linkPreview != null && widget.linkPreview!.shows) ComposerLinkCard(preview: widget.linkPreview!),
     if (file != null) _Pending(key: ObjectKey(file), file: file, onRemove: () => setState(() => _file = null)),
   ];
@@ -1108,7 +1113,8 @@ class _BoxWord extends StatelessWidget {
   );
 }
 
-/// What the message is with, in the top of its box, a hairline under it;
+/// What the message is with, in the top of its box, a hairline under it (a
+/// quoted message has its own panel, and none);
 /// the box grows and shrinks as they come and go.
 class BoxTop extends StatelessWidget {
   const BoxTop({super.key, required this.children});
@@ -1123,7 +1129,7 @@ class BoxTop extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final x in children) TkIn(key: ValueKey(x.key ?? x.runtimeType), duration: const Duration(milliseconds: 240), dy: 8, child: x),
-              Container(height: 1, color: TkPaperLook.of(context).rule),
+              if (children.last is! BoxQuote) Container(height: 1, color: TkPaperLook.of(context).rule),
             ],
           );
     return ClipRRect(
@@ -1133,52 +1139,26 @@ class BoxTop extends StatelessWidget {
   }
 }
 
-/// What the message answers, or the one being edited: a green bar, what it
-/// is, its words, and ×.
-class BoxNote extends StatelessWidget {
-  const BoxNote({super.key, required this.title, required this.line, required this.close, this.onClose});
-  final String title, line;
+/// What the message answers, or the one being edited, in the box's top.
+class BoxQuote extends StatelessWidget {
+  const BoxQuote({super.key, required this.who, this.said, required this.line, this.ink, this.icon, this.photo, required this.close, this.onClose});
 
-  /// What × says to a screen reader.
-  final String close;
+  /// The message of ours being edited.
+  const BoxQuote.editing({super.key, required this.line, this.onClose}) : who = 'Editing message', said = null, ink = null, icon = null, photo = null, close = 'Cancel the edit';
+
+  final String who, line, close;
+  final String? said, icon;
+
+  /// Whose it is, in their colour; the green by default.
+  final Color? ink;
+  final Widget? photo;
   final VoidCallback? onClose;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 9, 6, 9),
-      child: Row(
-        children: [
-          Expanded(
-            child: MergeSemantics(
-              child: Container(
-                padding: const EdgeInsets.only(left: 11),
-                decoration: BoxDecoration(border: Border(left: BorderSide(color: TkLook.of(context).lime, width: 3))),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, lineHeight: 1.32, color: t.text)),
-                    if (line.isNotEmpty) Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14, lineHeight: 1.32, color: t.muted)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          TapArea(
-            child: Semantics(
-              button: true,
-              label: close,
-              onTap: onClose,
-              excludeSemantics: true,
-              child: TkPress(onTap: onClose, child: SizedBox(width: 36, height: 36, child: Center(child: TkIcon('b-x', size: 18, stroke: 2, color: t.muted)))),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+    child: QuotePanel(who: who, said: said, line: line, ink: ink ?? TkLook.of(context).limeInk, icon: icon, photo: photo, ground: TkQuoteLook.of(context).box, close: close, onClose: onClose),
+  );
 }
 
 /// What went wrong, in red.

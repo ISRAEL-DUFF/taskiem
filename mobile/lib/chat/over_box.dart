@@ -9,6 +9,10 @@ import '../kit/keyboard.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 
+/// Where the words start in the message box, past its tools button: what
+/// rises from them (a shortcut, the tools "/" finds) starts by them.
+const boxWordsAt = 56.0;
+
 class OverBox extends StatefulWidget {
   const OverBox({super.key, this.left = 8, this.width, this.gap = 0, required this.child});
 
