@@ -755,7 +755,10 @@ class _StudentPageState extends State<_StudentPageOpen> {
                 // Each clearance given by hand, taken back here.
                 foot: held.isEmpty || !_auth.schoolApprove
                     ? null
-                    : Column(
+                    : Padding(
+                        // In line with the row's words.
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           for (final o in held)
@@ -772,6 +775,7 @@ class _StudentPageState extends State<_StudentPageOpen> {
                               );
                             }(),
                         ],
+                      ),
                       ),
               );
             }(),
