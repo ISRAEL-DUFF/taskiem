@@ -79,7 +79,7 @@ void main() {
   http.Response json(Object body) => http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json'});
 
   /// [orders] as the server has them: read again after every change.
-  ChatsData chats(List<_M> orders, {bool shops = false, Future<void> Function(http.Request req)? change}) {
+  ChatsData chats(List<_M> orders, {bool shops = false, String? told, Future<void> Function(http.Request req)? change}) {
     final f = Fixture('customer-chidi');
     return ChatsData(
       f.auth(also: (req) async {
@@ -105,7 +105,7 @@ void main() {
         }
         if (p.startsWith('/v1/order-drafts/')) {
           await change?.call(req);
-          return json(const <String, Object?>{});
+          return json({if (told != null) ...{'told': false, 'told_error': told}});
         }
         return null;
       }),
@@ -114,11 +114,11 @@ void main() {
   }
 
   /// The slip on the chat's wallpaper, the picture as tall as it is.
-  Future<void> slip(WidgetTester t, List<_M> orders, {bool shops = false, Future<void> Function(http.Request req)? change}) async {
+  Future<void> slip(WidgetTester t, List<_M> orders, {bool shops = false, String? told, Future<void> Function(http.Request req)? change}) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(390, 1500);
     addTearDown(t.view.reset);
-    final auth = chats(orders, shops: shops, change: change).auth;
+    final auth = chats(orders, shops: shops, told: told, change: change).auth;
     final key = GlobalKey();
     await t.pumpWidget(const SizedBox());
     await t.pumpWidget(
@@ -238,8 +238,27 @@ void main() {
     await looks(t, 'order-slip-sent');
     await slip(t, [_order(status: 'asked', questions: 0, ready: true, lines: _all, items: 1290000, more: {'changed_since_sent': true})]);
     await looks(t, 'order-slip-changed');
-    await slip(t, [_order(status: 'confirmed', questions: 0, ready: true, lines: _all, items: 1290000, more: {'reference': 'OR-5K2Q', 'order_status': 'paid', 'pay': 'cash'})]);
-    await looks(t, 'order-slip-confirmed');
+  });
+
+  testWidgets('confirmed but it did not reach them: why, and Send it again', (t) async {
+    final orders = [_order(questions: 0, ready: true, lines: _all, items: 1290000)];
+    await slip(
+      t,
+      orders,
+      told: 'Outside the 24 hours',
+      change: (req) async {
+        if (req.url.path.endsWith('/confirm')) orders[0] = _order(status: 'confirmed', questions: 0, ready: true, lines: _all, items: 1290000, more: {'reference': 'OR-5K2Q', 'order_status': 'accepted', 'pay': 'cash'});
+      },
+    );
+    await t.tap(find.bySemanticsLabel('Confirm'));
+    await _settle(t);
+    expect(find.text('Not sent to them: Outside the 24 hours'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    await _settle(t);
+    // Taller now: Start an order is back under it.
+    t.view.physicalSize = const Size(390, 276);
+    await _settle(t);
+    await looks(t, 'order-slip-not-sent');
   });
 
   testWidgets('the whole order', (t) async {
@@ -287,7 +306,7 @@ void main() {
     await _settle(t);
     await _settle(t);
     expect(find.byType(TkPaperSheet), findsNothing);
-    expect(find.text('Order OR-5K2Q'), findsOneWidget);
+    expect(find.text('Order OR-5K2Q'), findsNothing, reason: 'it is in Orders and their Sales');
     expect(find.bySemanticsLabel('Start an order'), findsOneWidget);
   });
 }

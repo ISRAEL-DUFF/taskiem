@@ -38,9 +38,6 @@ String _str(Object? v) => v as String? ?? '';
 /// customerorders.ts workingOn: the order being worked on, one at a time.
 Map<String, dynamic>? workingOn(List<Map<String, dynamic>> list) => list.where((d) => d['status'] == 'open' || d['status'] == 'asked').firstOrNull;
 
-/// customerorders.ts lastConfirmed.
-Map<String, dynamic>? lastConfirmed(List<Map<String, dynamic>> list) => list.reversed.where((d) => d['status'] == 'confirmed').firstOrNull;
-
 /// An order with nothing on it yet (Start an order): what to do is said,
 /// not a warning (the founder, 27 December 2026).
 bool _empty(Map<String, dynamic> d) => d['status'] == 'open' && _maps(d['lines']).isEmpty;
@@ -362,22 +359,25 @@ class _CustomerOrdersState extends State<CustomerOrders> with Polling {
     final data = _data;
     final orders = _maps(data?['orders']);
     final working = _work;
-    final confirmed = working == null ? lastConfirmed(orders) : null;
+    // A confirmed order is in Orders and the customer's Sales; here only when
+    // it did not reach them (the founder, 27 December 2026).
+    final told = _told;
+    final unsent = working != null || told == null ? null : orders.where((d) => d['id'] == told.id && d['status'] == 'confirmed').firstOrNull;
     final slips = [
       if (_error != null) TkIn(key: const ValueKey('error'), duration: const Duration(milliseconds: 240), dy: 4, child: TkSlip(top: 12, child: _Wrong(_error!))),
       if (working != null) TkIn(key: ValueKey(working.d['id']), duration: const Duration(milliseconds: 320), dy: 10, child: _WorkingSlip(working)),
-      if (confirmed != null)
+      if (told != null && unsent != null)
         TkIn(
-          key: ValueKey('done ${confirmed['id']}'),
+          key: ValueKey('unsent ${unsent['id']}'),
           duration: const Duration(milliseconds: 320),
           dy: 10,
-          child: _ConfirmedSlip(
-            d: confirmed,
-            told: _told?.id == confirmed['id'] ? _told!.error : null,
+          child: _UnsentSlip(
+            d: unsent,
+            told: told.error,
             onAgain: _busy
                 ? null
                 : () => _run(() async {
-                    await _t.send('POST', '/v1/order-drafts/${Uri.encodeComponent(_str(confirmed['id']))}/tell', body: const {});
+                    await _t.send('POST', '/v1/order-drafts/${Uri.encodeComponent(_str(unsent['id']))}/tell', body: const {});
                     if (mounted) setState(() => _told = null);
                   }, 'Sent to them'),
           ),
@@ -418,11 +418,11 @@ class _Wrong extends StatelessWidget {
   Widget build(BuildContext context) => TkSlipSays('b-warn', words, ink: TkPaperLook.of(context).bad, live: true, size: 14);
 }
 
-/// A confirmed order, where it stands, and a send that failed.
-class _ConfirmedSlip extends StatelessWidget {
-  const _ConfirmedSlip({required this.d, required this.told, required this.onAgain});
+/// A confirmed order that did not reach the customer: why, and Send it again.
+class _UnsentSlip extends StatelessWidget {
+  const _UnsentSlip({required this.d, required this.told, required this.onAgain});
   final Map<String, dynamic> d;
-  final String? told;
+  final String told;
   final VoidCallback? onAgain;
 
   @override
@@ -433,12 +433,12 @@ class _ConfirmedSlip extends StatelessWidget {
       explicitChildNodes: true,
       label: 'Order ${_str(d['reference'])}',
       child: TkSlip(
-        strips: [if (told != null) TkPaperStrip(answers: true, child: TkSlipAnswers([slipAnswer('Send it again', onAgain)]))],
+        strips: [TkPaperStrip(answers: true, child: TkSlipAnswers([slipAnswer('Send it again', onAgain)]))],
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TkSlipTop(label: 'Order ${_str(d['reference'])}', figure: naira(_int(d['total_kobo'])), after: '· ${_count(d)}', stamp: pill.word, tone: _tone(pill.tone), under: confirmedPayWords[d['pay']] ?? ''),
-            if (told != null) Padding(padding: const EdgeInsets.only(top: 5), child: _Wrong('Not sent to them: $told')),
+            Padding(padding: const EdgeInsets.only(top: 5), child: _Wrong('Not sent to them: $told')),
           ],
         ),
       ),

@@ -1537,8 +1537,9 @@ chat (`chat/customer_orders.dart`). Two slips:
   Delivery, Total; why it waits and the same answers always in sight. It goes by
   itself once the order is asked, confirmed or dropped, here or by someone else.
 
-A confirmed order is a slip with its number, stamp and how it is paid; one that
-did not reach them says why in red, with **Send it again**. **Start an order**
+A confirmed order leaves the chat's foot (the founder, 27 December 2026): it is
+in Orders and in the customer's Sales. Only one that did not reach them stays,
+a slip saying why in red, with **Send it again**. **Start an order**
 is a small tab of paper with its +. With the keyboard up, or in large text, the
 small slip scrolls in its half of the chat.
 
