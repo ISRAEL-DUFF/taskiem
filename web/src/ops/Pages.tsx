@@ -296,8 +296,8 @@ export function Tenants() {
   }
   return (
     <>
-      <h1>Tenants</h1>
-      <p className="hint">Read-only: plan, subscription state, limits and worker pool. Changes stay in the CLI (taskiem tenants, billing, pools).</p>
+      <h1>Businesses</h1>
+      <p className="hint">Every business and personal wallet on Taskiem, newest first. Open one for its plan, limits and usage.</p>
       <form
         className="toolbar"
         onSubmit={(e) => {
@@ -315,7 +315,7 @@ export function Tenants() {
         <table>
           <thead>
             <tr>
-              <th>Tenant</th>
+              <th>Business</th>
               <th>Status</th>
               <th>Plan</th>
               <th>Subscription</th>
@@ -382,7 +382,7 @@ export function Tenant() {
   return (
     <>
       <p className="hint">
-        <Link to="/ops/tenants">Tenants</Link>
+        <Link to="/ops/tenants">Businesses</Link>
       </p>
       <h1>{data.tenant.name}</h1>
       <dl className="kv">
@@ -432,7 +432,7 @@ export function Tenant() {
       <h2>Subscription</h2>
       {data.subscription ? <Json value={data.subscription} /> : <p className="hint">No subscription (billing off, or never set up).</p>}
       <h2>Limits</h2>
-      <table tabIndex={0} aria-label="Limits">
+      <table aria-label="Limits">
         <thead>
           <tr>
             <th>Limit</th>

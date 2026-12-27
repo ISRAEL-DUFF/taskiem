@@ -128,7 +128,7 @@ export function Audit() {
         <div className="empty">{q.about && !q.about.includes("@") && !data.businesses.length ? "No business has that name or id." : "Nothing on record matches."}</div>
       )}
       {data && !error && entries.length > 0 && (
-        <table tabIndex={0} aria-label="Entries">
+        <table aria-label="Entries">
           <thead>
             <tr>
               <th>When</th>

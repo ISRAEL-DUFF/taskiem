@@ -14,7 +14,7 @@ export function Queue() {
   const { data, error } = useLoad(() => opsGet<{ submissions: QueueItem[] }>(`/catalogue/queue${all ? "?state=all" : ""}`), [all]);
   return (
     <>
-      <h1>Review queue</h1>
+      <h1>Connector reviews</h1>
       <p className="hint">Connector versions that passed the automated checks and wait for a person. Open one to review it.</p>
       <div className="tabs">
         <button className={all ? "" : "active"} onClick={() => setAll(false)}>
@@ -96,7 +96,7 @@ export function Submission({ me }: { me: OpsMe }) {
   return (
     <>
       <p className="hint">
-        <Link to="/ops/catalogue">Review queue</Link>
+        <Link to="/ops/catalogue">Connector reviews</Link>
       </p>
       <h1>
         {s.connector} {s.version}

@@ -28,14 +28,15 @@ test("an operator signs in with a passkey and approves a catalogue submission", 
   await expect(page.getByRole("heading", { name: "Enrol your passkey" })).toBeVisible();
   await page.getByLabel("Name for this passkey").fill("Virtual key");
   await page.getByRole("button", { name: "Create passkey" }).click();
-  await expect(page.getByRole("heading", { name: "Review queue" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Businesses", level: 1 })).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/ops\/login/);
   await page.getByRole("button", { name: "Sign in with your passkey" }).click();
-  await expect(page.getByRole("heading", { name: "Review queue" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Businesses", level: 1 })).toBeVisible();
   await expect(page.getByText("ops@taskiem.test")).toBeVisible();
 
+  await page.getByRole("link", { name: "Connector reviews" }).click();
   await page.getByRole("link", { name: "p_e2e_ledger 1.1.0" }).click();
   await expect(page.getByRole("heading", { name: "p_e2e_ledger 1.1.0" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Automated checks" })).toContainText("signature");

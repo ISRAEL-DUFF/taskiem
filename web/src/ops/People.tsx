@@ -525,7 +525,7 @@ function CustomerReportOpened({ id, why, again }: { id: string; why: string; aga
         <p className="hint">
           Reported {fmtTime(r.created_at)}
           {r.reporter_id ? "" : ". The reporter has since deleted their account"}. To act on the business, open it under{" "}
-          <Link to={`/ops/tenants/${r.tenant_id}`}>Tenants</Link>.
+          <Link to={`/ops/tenants/${r.tenant_id}`}>Businesses</Link>.
         </p>
       </section>
       <ul className="items" aria-label="The report's messages">

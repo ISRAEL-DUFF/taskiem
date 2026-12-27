@@ -1377,7 +1377,7 @@ for (const scheme of ["light", "dark"] as const)
       const later = new Date(Date.now() + 7 * 864e5).toISOString();
       const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
       const ops = (path: string, body: unknown) => page.route(`**/v1/ops${path}`, (r) => r.fulfill(json(body)));
-      await ops("/me", { operator: { id: "o1", email: "mod@taskiem.test", name: "Mod", auth_method: "passkey", expires_at: later }, reviewer: false });
+      await ops("/me", { operator: { id: "o1", email: "mod@taskiem.test", name: "Mod", auth_method: "passkey", expires_at: later, roles: ["owner"] }, reviewer: false, can: ["trust", "lawful", "health.view", "business.view"] });
       await ops("/people/overview", {
         open: { people_reports: 2, customer_reports: 1, held: 3, appeals: 1, lawful_requests: 1 },
         closures_waiting: [

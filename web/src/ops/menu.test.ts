@@ -1,0 +1,34 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { GROUPS, menuFor, PAGES } from "./menu";
+
+const roles = readFileSync(new URL("../../../engine/ops/roles.go", import.meta.url), "utf8");
+const permissions = new Set([...roles.matchAll(/Permission\s*=\s*"([a-z.]+)"/g)].map((m) => m[1]));
+
+test("every page needs a permission the server has", () => {
+  expect(permissions.size).toBeGreaterThan(10);
+  for (const p of PAGES) {
+    expect(p.needs.length, p.path).toBeGreaterThan(0);
+    for (const n of p.needs) expect(permissions, p.path).toContain(n);
+  }
+  expect(new Set(PAGES.map((p) => p.path)).size).toBe(PAGES.length);
+});
+
+test("a page opened from another needs no less than it", () => {
+  for (const p of PAGES.filter((x) => x.path.endsWith("/:id"))) {
+    const list = PAGES.find((x) => x.path === p.path.replace(/\/:id$/, ""));
+    if (list) expect(p.needs, p.path).toEqual(list.needs);
+  }
+});
+
+test("the menu shows what a role may use, and no empty group", () => {
+  const labels = (can: string[]) => menuFor(can).map((g) => `${g.group}: ${g.pages.map((p) => p.menu?.label).join(", ")}`);
+  expect(labels(["signed", "business.view", "business.suspend.ask", "health.view", "status.view"])).toEqual([
+    "Businesses: All businesses",
+    "Platform health: Status page, Voice",
+    "Staff and audit: Requests",
+  ]);
+  expect(labels(["signed", "featured"])).toEqual(["Growth and content: Featured in Explore"]);
+  expect(labels(["signed"])).toEqual([]);
+  expect(menuFor([...permissions] as string[]).map((g) => g.group)).toEqual([...GROUPS]);
+});

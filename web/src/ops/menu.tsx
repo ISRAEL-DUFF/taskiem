@@ -1,0 +1,110 @@
+// Every page of the operator console: where it is in the menu, and what
+// someone needs to open it. A page is here or it does not exist, and it
+// cannot be here without saying what it needs (docs/operator-console.md#roles).
+// The server checks each request itself; this keeps the menu to what a
+// person can use.
+
+import type { ReactElement } from "react";
+import { Agents } from "./Agents";
+import { Audit } from "./Audit";
+import type { OpsMe } from "./client";
+import { Featured } from "./Featured";
+import { LawfulRequest, LawfulRequests } from "./Lawful";
+import { Publishers, Reviewers, Status, Tenant, Tenants } from "./Pages";
+import { Appeals, CustomerReport, GroupSafety, HeldMessage, HeldQueue, PeopleReport, PeopleReports, PeopleSafety, PersonStanding } from "./People";
+import { Requests } from "./Requests";
+import { Queue, Submission } from "./Review";
+import { Staff } from "./Staff";
+import { Reports, StorefrontReview, StorefrontReviews } from "./Trust";
+import { Voice } from "./Voice";
+
+/** The permissions a page can need (engine/ops/roles.go). */
+export type Permission =
+  | "audit"
+  | "audit.money"
+  | "business.suspend"
+  | "business.suspend.ask"
+  | "business.view"
+  | "connectors.manage"
+  | "connectors.view"
+  | "featured"
+  | "health.view"
+  | "lawful"
+  | "staff"
+  | "status.manage"
+  | "status.view"
+  | "trust";
+
+export interface OpsPage {
+  path: string;
+  /** Any one of these opens it. */
+  needs: readonly [Permission, ...Permission[]];
+  element: (me: OpsMe) => ReactElement;
+  /** Its place in the menu; a page opened from another has none. */
+  menu?: { group: Group; label: string; icon: string };
+}
+
+/** The menu's groups, in order. */
+export const GROUPS = ["Businesses", "Trust and safety", "Platform health", "Growth and content", "Staff and audit"] as const;
+export type Group = (typeof GROUPS)[number];
+
+export const PAGES: readonly OpsPage[] = [
+  { path: "/ops/tenants", needs: ["business.view"], element: () => <Tenants />, menu: { group: "Businesses", label: "All businesses", icon: "store" } },
+  { path: "/ops/tenants/:id", needs: ["business.view"], element: () => <Tenant /> },
+
+  {
+    path: "/ops/storefront-reviews",
+    needs: ["trust"],
+    element: () => <StorefrontReviews />,
+    menu: { group: "Trust and safety", label: "Storefront reviews", icon: "storefront" },
+  },
+  { path: "/ops/storefront-reviews/:id", needs: ["trust"], element: () => <StorefrontReview /> },
+  { path: "/ops/reports", needs: ["trust"], element: () => <Reports />, menu: { group: "Trust and safety", label: "Reports", icon: "inbox" } },
+  { path: "/ops/people", needs: ["trust"], element: () => <PeopleSafety />, menu: { group: "Trust and safety", label: "People safety", icon: "chat" } },
+  { path: "/ops/people/reports", needs: ["trust"], element: () => <PeopleReports /> },
+  { path: "/ops/people/reports/:id", needs: ["trust"], element: () => <PeopleReport /> },
+  { path: "/ops/customer-reports/:id", needs: ["trust"], element: () => <CustomerReport /> },
+  { path: "/ops/people/held", needs: ["trust"], element: () => <HeldQueue /> },
+  { path: "/ops/people/held/:id", needs: ["trust"], element: () => <HeldMessage /> },
+  { path: "/ops/people/persons/:id", needs: ["trust"], element: () => <PersonStanding /> },
+  { path: "/ops/people/groups/:id", needs: ["trust"], element: () => <GroupSafety /> },
+  { path: "/ops/people/appeals", needs: ["trust"], element: () => <Appeals /> },
+  { path: "/ops/lawful", needs: ["lawful"], element: () => <LawfulRequests />, menu: { group: "Trust and safety", label: "Lawful requests", icon: "policies" } },
+  { path: "/ops/lawful/:id", needs: ["lawful"], element: (me) => <LawfulRequest me={me} /> },
+  { path: "/ops/agents", needs: ["trust"], element: () => <Agents />, menu: { group: "Trust and safety", label: "Field agents", icon: "place" } },
+  { path: "/ops/catalogue", needs: ["connectors.view"], element: () => <Queue />, menu: { group: "Trust and safety", label: "Connector reviews", icon: "catalogue" } },
+  { path: "/ops/catalogue/:id", needs: ["connectors.view"], element: (me) => <Submission me={me} /> },
+  {
+    path: "/ops/publishers",
+    needs: ["connectors.manage"],
+    element: () => <Publishers />,
+    menu: { group: "Trust and safety", label: "Connector publishers", icon: "connections" },
+  },
+  {
+    path: "/ops/reviewers",
+    needs: ["connectors.view"],
+    element: (me) => <Reviewers me={me} />,
+    menu: { group: "Trust and safety", label: "Connector reviewers", icon: "eye" },
+  },
+
+  { path: "/ops/status", needs: ["status.view"], element: () => <Status />, menu: { group: "Platform health", label: "Status page", icon: "activity" } },
+  { path: "/ops/voice", needs: ["health.view"], element: () => <Voice />, menu: { group: "Platform health", label: "Voice", icon: "mic" } },
+
+  { path: "/ops/featured", needs: ["featured"], element: () => <Featured />, menu: { group: "Growth and content", label: "Featured in Explore", icon: "star" } },
+
+  {
+    path: "/ops/requests",
+    needs: ["staff", "business.suspend", "business.suspend.ask"],
+    element: () => <Requests />,
+    menu: { group: "Staff and audit", label: "Requests", icon: "approvals" },
+  },
+  { path: "/ops/staff", needs: ["staff"], element: (me) => <Staff me={me} />, menu: { group: "Staff and audit", label: "Staff", icon: "members" } },
+  { path: "/ops/audit", needs: ["audit", "audit.money"], element: () => <Audit />, menu: { group: "Staff and audit", label: "Platform audit", icon: "audit" } },
+];
+
+export const opens = (can: readonly string[], p: OpsPage) => p.needs.some((n) => can.includes(n));
+
+/** The menu for someone with these permissions: no empty group. */
+export function menuFor(can: readonly string[]): { group: Group; pages: OpsPage[] }[] {
+  return GROUPS.map((group) => ({ group, pages: PAGES.filter((p) => p.menu?.group === group && opens(can, p)) })).filter((g) => g.pages.length > 0);
+}

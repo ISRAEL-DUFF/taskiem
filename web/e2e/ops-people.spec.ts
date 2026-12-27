@@ -46,9 +46,17 @@ async function moderator(browser: Browser, who: "mod1" | "mod2", width = 390): P
   await page.goto(link);
   await page.getByLabel("Name for this passkey").fill("Virtual key");
   await page.getByRole("button", { name: "Create passkey" }).click();
-  await expect(page.getByRole("heading", { name: "Review queue" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Businesses", level: 1 })).toBeVisible();
   signedIn[who] = page;
   return page;
+}
+
+/** Opens a page from the menu, which is a drawer on a phone. */
+async function fromMenu(page: Page, name: string) {
+  await expect(page.getByRole("main")).toBeVisible();
+  const open = page.getByRole("button", { name: "Open menu" });
+  if (await open.isVisible()) await open.click();
+  await page.getByRole("navigation", { name: "Operator console" }).getByRole("link", { name }).click();
 }
 
 async function check(page: Page, where: string, width = 390) {
@@ -82,7 +90,7 @@ test.beforeAll(() => {
 
 test("a moderator handles a report: opened with a reason, reviewed, the person warned, suspended and their appeal overturned", async ({ browser }) => {
   const page = await moderator(browser, "mod1");
-  await page.getByRole("link", { name: "People safety" }).click();
+  await fromMenu(page, "People safety");
   await expect(page.getByRole("heading", { name: "People safety" })).toBeVisible();
   await expect(page.getByTestId("ops-people-storage")).toContainText("people_messages");
   await check(page, "/ops/people");
@@ -176,7 +184,7 @@ test("a moderator handles a report: opened with a reason, reviewed, the person w
 
 test("a lawful request: recorded by one moderator, approved by a second, exported, and counted in public", async ({ browser }) => {
   const mod1 = await moderator(browser, "mod1");
-  await mod1.getByRole("link", { name: "Lawful requests" }).click();
+  await fromMenu(mod1, "Lawful requests");
   await mod1.getByRole("button", { name: "Record a request" }).click();
   const form = mod1.getByTestId("ops-lawful-record");
   await form.getByLabel("Who asked (the authority)").fill("Nigeria Police Force");

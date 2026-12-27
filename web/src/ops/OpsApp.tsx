@@ -2,25 +2,16 @@
 // operators, signed in with a passkey (or single sign-on) to a session of
 // their own. Its own minimal layout over the same design tokens.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api";
 import { Icon } from "../icons";
 import { passkeysSupported } from "../passkeys";
-import { ErrorBox, Field, useAction } from "../ui";
+import { ErrorBox, Field, useAction, useFocusTrap, useScrollableTables } from "../ui";
 import { opsEnrol, opsGet, opsPasskeySignIn, opsPost, type OpsMe } from "./client";
-import { Queue, Submission } from "./Review";
-import { Agents } from "./Agents";
-import { Featured } from "./Featured";
-import { Appeals, CustomerReport, HeldMessage, HeldQueue, PeopleReport, PeopleReports, PeopleSafety, PersonStanding, GroupSafety } from "./People";
-import { LawfulRequest, LawfulRequests } from "./Lawful";
-import { Reports, StorefrontReview, StorefrontReviews } from "./Trust";
-import { Audit } from "./Audit";
-import { Publishers, Reviewers, Status, Tenant, Tenants } from "./Pages";
 import { CanContext } from "./can";
-import { Staff } from "./Staff";
-import { Requests } from "./Requests";
-import { Voice } from "./Voice";
+import { menuFor, opens, PAGES } from "./menu";
+import { roleNames } from "./roles";
 import { Toaster } from "../toast";
 import { brandFile } from "../brand";
 
@@ -44,12 +35,16 @@ function OpsShell() {
       else throw e;
     }
   }, []);
+  // Again with each page: a role changed since, or an account turned off,
+  // shows with the next click.
   useEffect(() => {
-    void refresh();
+    refresh().catch(() => undefined);
+  }, [refresh, loc.pathname]);
+  useEffect(() => {
     const onOut = () => setMe(null);
     window.addEventListener("taskiem:ops-unauthorised", onOut);
     return () => window.removeEventListener("taskiem:ops-unauthorised", onOut);
-  }, [refresh]);
+  }, []);
 
   if (loc.pathname === "/ops/enrol") return <Enrol onDone={refresh} />;
   if (me === undefined) return <div className="empty">Loading…</div>;
@@ -147,23 +142,21 @@ function Enrol({ onDone }: { onDone: () => Promise<void> }) {
 }
 
 function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
-  const links: [string, string, string][] = [
-    ["/ops/catalogue", "Review queue", "catalogue"],
-    ["/ops/publishers", "Publishers", "approvals"],
-    ["/ops/reviewers", "Reviewers", "members"],
-    ["/ops/status", "Status page", "alerts"],
-    ["/ops/tenants", "Tenants", "dashboard"],
-    ["/ops/requests", "Requests", "approvals"],
-    ["/ops/staff", "Staff", "team"],
-    ["/ops/storefront-reviews", "Storefront reviews", "approvals"],
-    ["/ops/reports", "Reports", "inbox"],
-    ["/ops/people", "People safety", "lock"],
-    ["/ops/lawful", "Lawful requests", "policies"],
-    ["/ops/agents", "Field agents", "storefront"],
-    ["/ops/featured", "Featured in Explore", "catalogue"],
-    ["/ops/voice", "Voice", "mic"],
-    ["/ops/audit", "Platform audit", "audit"],
-  ];
+  const { pathname } = useLocation();
+  // On a phone the menu is a drawer, as in the app: it closes on navigation
+  // and on Escape, and keeps Tab inside while open.
+  const [drawer, setDrawer] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  useScrollableTables(mainRef);
+  useFocusTrap(navRef, drawer, () => setDrawer(false));
+  useEffect(() => setDrawer(false), [pathname]);
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 861px)");
+    const close = () => wide.matches && setDrawer(false);
+    wide.addEventListener("change", close);
+    return () => wide.removeEventListener("change", close);
+  }, []);
   const signOut = async () => {
     try {
       await opsPost("/auth/logout");
@@ -171,74 +164,86 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
       onSignOut();
     }
   };
+  const menu = menuFor(me.can);
+  const first = menu[0]?.pages[0]?.path;
+  const start = first ? <Navigate to={first} replace /> : <Closed />;
   const who = me.operator.email;
   return (
     <CanContext.Provider value={me.can}>
-    <div className="shell">
-      <nav className="nav" aria-label="Operator console">
-        <div className="brand">
-          <img className="brand-mark" src={brandFile("mark.svg")} alt="" width={26} height={26} />
-          Operator console
-        </div>
-        <div className="section" aria-hidden="true">
-          Platform
-        </div>
-        {links.map(([to, label, icon]) => (
-          <NavLink key={to} to={to}>
-            <Icon name={icon} />
-            {label}
-          </NavLink>
-        ))}
-        <div className="spacer" />
-        <div className="who">
-          <span className="avatar" aria-hidden="true">
-            {who.slice(0, 2)}
+      <div className="shell">
+        <a className="skip-link" href="#main">
+          Skip to content
+        </a>
+        <header className="topbar" inert={drawer || undefined}>
+          <button type="button" className="icon-button" aria-label="Open menu" aria-expanded={drawer} aria-controls="ops-nav" onClick={() => setDrawer(true)}>
+            <Icon name="menu" />
+          </button>
+          <span className="brand">
+            <img className="brand-mark" src={brandFile("mark.svg")} alt="" width={26} height={26} />
+            <span>Operator console</span>
           </span>
-          <div>
-            <span style={{ color: "var(--text)", fontWeight: 500 }}>{who}</span>
-            <div className="roles">
-              {me.reviewer ? "reviewer · " : ""}until {new Date(me.operator.expires_at).toLocaleTimeString()}
+        </header>
+        {drawer && <div className="nav-scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
+        <nav id="ops-nav" ref={navRef} className={`nav drawer${drawer ? " open" : ""}`} aria-label="Operator console" tabIndex={-1}>
+          <div className="brand">
+            <img className="brand-mark" src={brandFile("mark.svg")} alt="" width={26} height={26} />
+            Operator console
+            <button type="button" className="nav-close" aria-label="Close menu" onClick={() => setDrawer(false)}>
+              <Icon name="close" />
+            </button>
+          </div>
+          {menu.map((g) => (
+            <div key={g.group} role="group" aria-label={g.group} style={{ display: "contents" }}>
+              <div className="section" aria-hidden="true">
+                {g.group}
+              </div>
+              {g.pages.map((p) => (
+                <NavLink key={p.path} to={p.path}>
+                  <Icon name={p.menu?.icon ?? ""} />
+                  {p.menu?.label}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+          <div className="spacer" />
+          <div className="who">
+            <span className="avatar" aria-hidden="true">
+              {who.slice(0, 2)}
+            </span>
+            <div>
+              <span style={{ color: "var(--text)", fontWeight: 500, overflowWrap: "anywhere" }}>{who}</span>
+              <div>{[roleNames(me.operator.roles), me.reviewer ? "Connector reviewer" : ""].filter(Boolean).join(", ")}</div>
+              <div>Signed in until {new Date(me.operator.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
             </div>
           </div>
-        </div>
-        <button className="signout" onClick={() => void signOut()}>
-          Sign out
-        </button>
-      </nav>
-      <main className="main">
-        <Routes>
-          <Route path="/ops" element={<Navigate to="/ops/catalogue" replace />} />
-          <Route path="/ops/catalogue" element={<Queue />} />
-          <Route path="/ops/catalogue/:id" element={<Submission me={me} />} />
-          <Route path="/ops/publishers" element={<Publishers />} />
-          <Route path="/ops/reviewers" element={<Reviewers me={me} />} />
-          <Route path="/ops/status" element={<Status />} />
-          <Route path="/ops/tenants" element={<Tenants />} />
-          <Route path="/ops/tenants/:id" element={<Tenant />} />
-          <Route path="/ops/staff" element={<Staff me={me} />} />
-          <Route path="/ops/requests" element={<Requests />} />
-          <Route path="/ops/storefront-reviews" element={<StorefrontReviews />} />
-          <Route path="/ops/storefront-reviews/:id" element={<StorefrontReview />} />
-          <Route path="/ops/reports" element={<Reports />} />
-          <Route path="/ops/people" element={<PeopleSafety />} />
-          <Route path="/ops/people/reports" element={<PeopleReports />} />
-          <Route path="/ops/people/reports/:id" element={<PeopleReport />} />
-          <Route path="/ops/customer-reports/:id" element={<CustomerReport />} />
-          <Route path="/ops/people/held" element={<HeldQueue />} />
-          <Route path="/ops/people/held/:id" element={<HeldMessage />} />
-          <Route path="/ops/people/persons/:id" element={<PersonStanding />} />
-          <Route path="/ops/people/groups/:id" element={<GroupSafety />} />
-          <Route path="/ops/people/appeals" element={<Appeals />} />
-          <Route path="/ops/lawful" element={<LawfulRequests />} />
-          <Route path="/ops/lawful/:id" element={<LawfulRequest me={me} />} />
-          <Route path="/ops/agents" element={<Agents />} />
-          <Route path="/ops/featured" element={<Featured />} />
-          <Route path="/ops/voice" element={<Voice />} />
-          <Route path="/ops/audit" element={<Audit />} />
-          <Route path="*" element={<Navigate to="/ops/catalogue" replace />} />
-        </Routes>
-      </main>
-    </div>
+          <button className="signout" onClick={() => void signOut()}>
+            Sign out
+          </button>
+        </nav>
+        <main id="main" className="main" ref={mainRef} tabIndex={-1} inert={drawer || undefined}>
+          <Routes>
+            {PAGES.map((p) => (
+              <Route key={p.path} path={p.path} element={opens(me.can, p) ? p.element(me) : <Closed />} />
+            ))}
+            <Route path="*" element={start} />
+          </Routes>
+        </main>
+      </div>
     </CanContext.Provider>
+  );
+}
+
+/** A page the person's role does not include, or a role with no page yet. */
+function Closed() {
+  const some = menuFor(useContext(CanContext)).length > 0;
+  return (
+    <>
+      <h1>{some ? "Not in your role" : "Nothing to open yet"}</h1>
+      <p className="hint">
+        {some
+          ? "Your role does not include this page. An Owner can change your role."
+          : "Your role is for totals, and those are not here yet. An Owner can give you another role."}
+      </p>
+    </>
   );
 }
