@@ -54,9 +54,15 @@ Future<void> passkeyProof(Auth auth) async {
 
 /// The ways, and what each asks, as the body of a sheet.
 class SecondProof extends StatefulWidget {
-  const SecondProof({super.key, required this.auth, required this.ways, required this.onProved, this.business});
+  const SecondProof({super.key, required this.auth, required this.ways, required this.onProved, this.business, this.why, this.inCard = false});
   final Auth auth;
   final ProofWays ways;
+
+  /// Why it is asked, when not for a new device (a long unused number).
+  final String? why;
+
+  /// On the way in's card, which has its own edges, not in a sheet.
+  final bool inCard;
 
   /// The business that opens after (its name in the words), if any.
   final String? business;
@@ -137,8 +143,7 @@ class _SecondProofState extends State<SecondProof> with WidgetsBindingObserver {
 
   /// Whether the link was opened: the server says (GET /v1/me).
   void _opened({bool quiet = false}) => _run(() async {
-        await widget.auth.refreshMe();
-        if (widget.auth.me?.secondProof?.deviceProved != true) {
+        if (!await widget.auth.deviceProved()) {
           if (quiet) return;
           throw ApiError(400, {'error': 'The link has not been opened yet. Open it from the email, then try again.'});
         }
@@ -185,7 +190,7 @@ class _SecondProofState extends State<SecondProof> with WidgetsBindingObserver {
           ]
         : [
             Text(
-              'This is a new device for your account. $what, prove it\'s you another way. This keeps your businesses safe if your number ever goes to someone else.',
+              widget.why ?? 'This is a new device for your account. $what, prove it\'s you another way. This keeps your businesses safe if your number ever goes to someone else.',
               style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
             ),
             if (ways.passkey || ways.email)
@@ -211,7 +216,8 @@ class _SecondProofState extends State<SecondProof> with WidgetsBindingObserver {
                 color: look.orange,
               ),
           ];
-    return TkFormBody(children: [...body, if (_error != null) TkErrorBox(_error!)]);
+    final all = [...body, if (_error != null) TkErrorBox(_error!)];
+    return widget.inCard ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: all) : TkFormBody(children: all);
   }
 }
 

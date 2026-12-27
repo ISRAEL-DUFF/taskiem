@@ -331,6 +331,17 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "you belong to no organisation yet: accept an invitation first", "invitations_only": true})
 			return
 		}
+		if p.AuthMethod == heldSession && !heldAllowed(r.Method, r.URL.Path) {
+			// Waiting for a second proof on a number unused for long
+			// (reissued.go).
+			ways, err := s.secondProofsOf(r.Context(), p.UserID)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			secondProofRequiredOut(w, ways)
+			return
+		}
 		if p.Personal && !personalAllowed(r.Method, r.URL.Path) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "this is your own side: switch to a business for this", "personal_only": true})
 			return

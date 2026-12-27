@@ -26,6 +26,7 @@ startSomething
 phoneStart
 phoneVerify
 phoneCreate
+phoneStillMine
 secondProofEmailStart
 secondProofEmailVerify
 secondProofPassword

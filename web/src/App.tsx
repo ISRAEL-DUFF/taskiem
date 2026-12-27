@@ -67,6 +67,7 @@ import {
 } from "./ui";
 import { Reports } from "./pages/Reports";
 import { ForgotPassword, ResetPassword } from "./pages/Password";
+import { AccountBack, HeldPage } from "./pages/Reissued";
 import { SignInLink } from "./pages/SignInLink";
 import { AcceptInvitation } from "./pages/AcceptInvitation";
 import { Handoff } from "./pages/Handoff";
@@ -341,6 +342,8 @@ function Shell() {
   if (loc.pathname === "/slack/added") return alone(<SlackAdded />);
   // An email added from chat, confirmed signed in or not.
   if (loc.pathname === "/confirm-email") return alone(<ConfirmEmail />);
+  // An account whose number went to someone else, taken back.
+  if (loc.pathname === "/account-back") return alone(<AccountBack />);
   // A deleted account (You's settings): said signed in or, after it, out.
   if (loc.pathname === "/account-deleted") return alone(<AccountDeleted />);
   // The published count of lawful requests (people-chatting §8.5), for anyone.
@@ -414,6 +417,8 @@ function Shell() {
       />
     );
   }
+  // "It's still mine", not proved yet: the proofs, whatever the address.
+  if (me.held) return alone(<HeldPage ways={me.second_proof?.ways ?? { passkey: false, email: false }} />);
   // The person's own side (You): a session in no business, invitations
   // waiting or not (taskiem-for-everyone §7).
   if (me.personal || (me.tenant_id === null && !me.gate_only)) {

@@ -372,6 +372,9 @@ export interface Me {
   tenant_id: string | null;
   /** A personal session: the person's own side, in no business. */
   personal?: boolean;
+  /** Waiting for a second proof on a long unused number (Reissued.tsx):
+   * nothing else is open, and nothing of the account is told. */
+  held?: boolean;
   /** The person's businesses, each with what it asks first (the switcher). */
   businesses?: Business[];
   /** Whether this device must prove itself before a business opens. */

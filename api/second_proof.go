@@ -82,9 +82,13 @@ func (s *Server) secondProofEmailStart(w http.ResponseWriter, r *http.Request) {
 	}
 	link := strings.TrimRight(s.PublicURL, "/") + "/second-proof#token=" + token
 	device := uaSummary(r.UserAgent())
+	reach := "reach your businesses"
+	if p.AuthMethod == heldSession {
+		reach = "open your account"
+	}
 	body := fmt.Sprintf("Someone signing in to your Taskiem account on %s asked to prove it is you.\n\n"+
 		"If that is you, open this link on that device within 15 minutes:\n\n%s\n\n"+
-		"If it is not you, do nothing: without this link they cannot reach your businesses. Consider changing your phone number in Settings.", device, link)
+		"If it is not you, do nothing: without this link they cannot %s. Consider changing your phone number in Settings.", device, link, reach)
 	if err := s.sendMail(ctx, email, "Confirm it is you signing in to Taskiem", body); err != nil {
 		s.Logger.Warn("second proof: the email not sent", "err", err)
 		writeErr(w, http.StatusBadGateway, "The email could not be sent just now. Try again in a moment.")
@@ -130,15 +134,23 @@ func (s *Server) secondProofEmailVerify(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusBadRequest, "This link has been used, has expired, or was asked for on another device. Open it on the device you are signing in on, or ask for a new one.")
 		return
 	}
+	if err := s.unhold(r, p, key); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	_ = s.auditEverywhere(r.Context(), p.UserID, "auth.second_proof", map[string]any{"how": "email", "ip": clientIP(r)})
 	writeJSON(w, http.StatusOK, map[string]any{"device_proved": true})
 }
 
 // deviceProved records a second proof for the device and answers 200
-// {device_proved: true}.
-func (s *Server) deviceProved(w http.ResponseWriter, r *http.Request, user uuid.UUID, key []byte, how string) {
-	ctx := r.Context()
+// {device_proved: true}. A session held for it is let go (reissued.go).
+func (s *Server) deviceProved(w http.ResponseWriter, r *http.Request, p *Principal, key []byte, how string) {
+	ctx, user := r.Context(), p.UserID
 	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_device_prove($1, $2, $3)`, user, key, how); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.unhold(r, p, key); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -188,7 +200,7 @@ func (s *Server) secondProofPassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "That password is not right.", "password_wrong": true})
 		return
 	}
-	s.deviceProved(w, r, p.UserID, key, "password")
+	s.deviceProved(w, r, p, key, "password")
 }
 
 // secondProofPasskeyOptions is POST /v1/auth/second-proof/passkey/options:
@@ -258,7 +270,7 @@ func (s *Server) secondProofPasskey(w http.ResponseWriter, r *http.Request) {
 		s.passkeyFail(w, r, err)
 		return
 	}
-	s.deviceProved(w, r, p.UserID, key, "passkey")
+	s.deviceProved(w, r, p, key, "passkey")
 }
 
 // firstWayDevice is the device of this session when it was let in without

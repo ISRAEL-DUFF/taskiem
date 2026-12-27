@@ -32,6 +32,8 @@ Deploy publishes to every environment not gated on another; `promote` carries a 
 
 `taskiem payments stuck|check|settle` is for payments out of people's own wallets that nobody knows the end of: `stuck` lists them, `check RUN` asks iswallet and changes nothing, `settle RUN --note WHY` settles one with iswallet's answer and tells the person (audited; [runbook](runbooks/stuck-withdrawals.md)).
 
+`taskiem people keep-number PHONE --note WHY` says a number unused for 180 days is still its owner's, once support is sure of the person: they sign in with a code without being asked "Is this a new number for you?" (audited; [runbook](runbooks/reissued-numbers.md)).
+
 ## Local development
 
 `taskiem dev` runs every engine role in one process with the web app (when `web/dist` is built) and watches a directory:

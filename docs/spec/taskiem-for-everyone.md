@@ -616,8 +616,16 @@ Built on branch `stage1-accounts`: the server side of §5 and the personal sessi
 - A new account on a number still bound to another account's WhatsApp is refused (409), even when that account has changed its phone.
 - People in no business have no audit chain of their own; phone sign-ins, second proofs and phone changes are audited in each business the person belongs to.
 
+**"Is this a new number for you?"** (§5.4), as built on 27 December 2026 (migration `01870_reissued_numbers.sql`, `api/reissued.go`):
+- **Who is asked.** A person in no business whose account was used last 180 days ago or more, on a device they never signed in on. "Used" is the last sign-in or the last use of any session (`user_phones.last_used_at` keeps it once old sessions are cleared). `POST /v1/auth/phone/verify` answers `{status: ask_new, ticket}` and nothing of the account. A device signed in on before is not asked. A business's people are held to second proofs instead, and a chat app silent for 90 days signs in no one, so neither is asked.
+- **"No, it's still mine"** (`POST /v1/auth/phone/mine`): `prove` with the ways and a **held** session (`auth_method` `phone_held`), which reaches only `GET /v1/me` (it says `held`, and no name, email or business), the second proofs and signing out. A proof makes it an ordinary personal session. With no way to prove it, `no_way`, no session, and the support address. Support, once sure of the person, has an engineer run `taskiem people keep-number` ([runbook](../runbooks/reissued-numbers.md)).
+- **"Yes, it's new to me"** (`POST /v1/auth/phone/create` with `new_to_me`): in one step the old account is set aside (`accounts_set_aside`), its sessions end, its number goes to the new account. The owner takes it back by signing in with a passkey, or with the link sent to their **confirmed** email (`/account-back`, `POST /v1/auth/set-aside/claim`), and adds the number they use now. An unconfirmed email is sent nothing.
+- **After 90 days** the hourly sweep deletes it as a person deleting their account would. One whose wallet holds money, or cannot say, is kept and said in the log.
+- **The apps** ask in the way in (web `pages/Reissued.tsx`, phone `screens/welcome.dart`). An older phone app does not know the answer and says something went wrong; the browser works.
+- Recorded on the platform's audit chain: `person.set_aside`, `person.set_aside_claimed`, `person.keep_number`, the number masked.
+- Tests: `api/reissued_test.go` (`TestReissuedNumberWhoIsAsked`, `TestReissuedNumberStillMine`, `TestReissuedNumberNewToMe`, `TestSetAsideSweep`, `TestKeepNumber`), `web/e2e/reissued-number.spec.ts`, `mobile/test/everyone_test.dart` ("a long unused number…").
+
 **Left for later:**
-- the 180-day "Is this a new number for you?" question and set-aside accounts (§5.4);
 - asking existing accounts (email, Slack, Telegram owners) to add a phone (§5.3), and telling a person of a new phone sign-in on their chat or email;
 - listing a phone's personal session under **Your phones** (`/v1/me/devices` is a business route and lists business sessions; signing a phone out there, a password reset, a passkey reset and "sign out everywhere" end personal sessions too);
 - limits per device on sending codes; counting codes' costs (§24 point 2);

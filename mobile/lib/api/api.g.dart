@@ -119,6 +119,12 @@ class TaskiemApi {
     return PhoneSignin.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Say a long unused number is still yours (`POST /v1/auth/phone/mine`)
+  Future<PhoneSignin> phoneStillMine({required PhoneStillMineRequest body}) async {
+    final j = await _t.send('POST', '/v1/auth/phone/mine', body: body.toJson());
+    return PhoneSignin.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Prove it is you by email (`POST /v1/auth/second-proof/email/start`)
   Future<SecondProofEmailStartResponse> secondProofEmailStart() async {
     final j = await _t.send('POST', '/v1/auth/second-proof/email/start');
@@ -3915,7 +3921,7 @@ class SignupResult {
 }
 
 class Me {
-  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.salesOnly, this.schools, this.secondProof, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
+  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.held, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.salesOnly, this.schools, this.secondProof, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
 
   /// Whether the business sees the web app's technical parts (the Advanced
   /// switch).
@@ -3925,8 +3931,9 @@ class Me {
   /// (docs/spec/business-areas.md). GET /v1/settings/areas has them in plain
   /// words.
   final Map<String, dynamic>? areas;
-  /// How the session signed in (`password`, `passkey`, `sso`, `chat`, `phone`);
-  /// empty for an API key.
+  /// How the session signed in (`password`, `passkey`, `sso`, `chat`, `phone`;
+  /// `phone_held`, a personal session that waits for a second proof on a long
+  /// unused number); empty for an API key.
   final String authMethod;
   /// The person's businesses, for the switcher, each with what locks it for
   /// this session.
@@ -3945,6 +3952,9 @@ class Me {
   /// A gate session: the gate role's school.gate and nothing else. Every route
   /// but GET /v1/me and sign-out answers 403 with gate_only.
   final bool? gateOnly;
+  /// A held session (POST /v1/auth/phone/mine): only the second proofs are
+  /// open, and nothing of the account is answered.
+  final bool? held;
   /// Someone in no organisation, with invitations waiting.
   final bool? invitationsOnly;
   final List<String> permissions;
@@ -3990,6 +4000,7 @@ class Me {
         factors: j['factors'],
         fieldAgent: j['field_agent'] == null ? null : j['field_agent'] as bool,
         gateOnly: j['gate_only'] == null ? null : j['gate_only'] as bool,
+        held: j['held'] == null ? null : j['held'] as bool,
         invitationsOnly: j['invitations_only'] == null ? null : j['invitations_only'] as bool,
         permissions: (j['permissions'] as List).map((e) => e as String).toList(),
         personal: j['personal'] == null ? null : j['personal'] as bool,
@@ -4016,6 +4027,7 @@ class Me {
         'factors': ?factors,
         'field_agent': ?fieldAgent,
         'gate_only': ?gateOnly,
+        'held': ?held,
         'invitations_only': ?invitationsOnly,
         'permissions': permissions.map((e) => e).toList(),
         'personal': ?personal,
@@ -4372,30 +4384,38 @@ class PhoneVerifyRequest {
 }
 
 /// What the phone way in answers: `signed_in` or `created` with a personal
-/// session (as Session), or `new` with a ticket for POST /v1/auth/phone/create.
+/// session (as Session), or `new` with a ticket for POST /v1/auth/phone/create;
+/// `ask_new`, a ticket and the question whether the number is new to the
+/// person; `prove` with `ways` and a held session, or `no_way` (POST
+/// /v1/auth/phone/mine).
 class PhoneSignin {
-  const PhoneSignin({this.expiresIn, this.invitationsOnly, this.personal, required this.status, this.tenantId, this.tenants, this.ticket, this.token, this.userId});
+  const PhoneSignin({this.expiresIn, this.invitationsOnly, this.personal, required this.status, this.supportEmail, this.tenantId, this.tenants, this.ticket, this.token, this.userId, this.ways});
 
   final int? expiresIn;
   final bool? invitationsOnly;
   final bool? personal;
   final String status;
+  /// Where to write for help, when `no_way`.
+  final String? supportEmail;
   final Object? tenantId;
   final List<String>? tenants;
   final String? ticket;
   final String? token;
   final String? userId;
+  final SecondProofWays? ways;
 
   factory PhoneSignin.fromJson(Map<String, dynamic> j) => PhoneSignin(
         expiresIn: j['expires_in'] == null ? null : (j['expires_in'] as num).toInt(),
         invitationsOnly: j['invitations_only'] == null ? null : j['invitations_only'] as bool,
         personal: j['personal'] == null ? null : j['personal'] as bool,
         status: j['status'] as String,
+        supportEmail: j['support_email'] == null ? null : j['support_email'] as String,
         tenantId: j['tenant_id'],
         tenants: j['tenants'] == null ? null : (j['tenants'] as List).map((e) => e as String).toList(),
         ticket: j['ticket'] == null ? null : j['ticket'] as String,
         token: j['token'] == null ? null : j['token'] as String,
         userId: j['user_id'] == null ? null : j['user_id'] as String,
+        ways: j['ways'] == null ? null : SecondProofWays.fromJson(j['ways'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
@@ -4403,21 +4423,51 @@ class PhoneSignin {
         'invitations_only': ?invitationsOnly,
         'personal': ?personal,
         'status': status,
+        'support_email': ?supportEmail,
         'tenant_id': ?tenantId,
         'tenants': ?tenants?.map((e) => e).toList(),
         'ticket': ?ticket,
         'token': ?token,
         'user_id': ?userId,
+        'ways': ?ways?.toJson(),
+      };
+}
+
+/// The second proofs a person could give (docs/spec/taskiem-for-everyone.md
+/// §5.4): `passkey` (POST /v1/auth/second-proof/passkey), `email` (a link to
+/// their real email, confirmed or not), and `password` (POST
+/// /v1/auth/second-proof/password: set, usable in a business of theirs, and
+/// chosen by the person or on a confirmed email where this server sends email).
+/// The PIN is for paying and approving only, never a second proof.
+class SecondProofWays {
+  const SecondProofWays({required this.email, required this.passkey, required this.password});
+
+  final bool email;
+  final bool passkey;
+  final bool password;
+
+  factory SecondProofWays.fromJson(Map<String, dynamic> j) => SecondProofWays(
+        email: j['email'] as bool,
+        passkey: j['passkey'] as bool,
+        password: j['password'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'email': email,
+        'passkey': passkey,
+        'password': password,
       };
 }
 
 class PhoneCreateRequest {
-  const PhoneCreateRequest({required this.adult, this.bearer, this.device, required this.name, required this.terms, required this.ticket});
+  const PhoneCreateRequest({required this.adult, this.bearer, this.device, required this.name, this.newToMe, required this.terms, required this.ticket});
 
   final bool adult;
   final bool? bearer;
   final DeviceRequest? device;
   final String name;
+  /// The answer "Yes, it's new to me" to `ask_new`.
+  final bool? newToMe;
   final bool terms;
   final String ticket;
 
@@ -4426,6 +4476,7 @@ class PhoneCreateRequest {
         bearer: j['bearer'] == null ? null : j['bearer'] as bool,
         device: j['device'] == null ? null : DeviceRequest.fromJson(j['device'] as Map<String, dynamic>),
         name: j['name'] as String,
+        newToMe: j['new_to_me'] == null ? null : j['new_to_me'] as bool,
         terms: j['terms'] as bool,
         ticket: j['ticket'] as String,
       );
@@ -4435,7 +4486,28 @@ class PhoneCreateRequest {
         'bearer': ?bearer,
         'device': ?device?.toJson(),
         'name': name,
+        'new_to_me': ?newToMe,
         'terms': terms,
+        'ticket': ticket,
+      };
+}
+
+class PhoneStillMineRequest {
+  const PhoneStillMineRequest({this.bearer, this.device, required this.ticket});
+
+  final bool? bearer;
+  final DeviceRequest? device;
+  final String ticket;
+
+  factory PhoneStillMineRequest.fromJson(Map<String, dynamic> j) => PhoneStillMineRequest(
+        bearer: j['bearer'] == null ? null : j['bearer'] as bool,
+        device: j['device'] == null ? null : DeviceRequest.fromJson(j['device'] as Map<String, dynamic>),
+        ticket: j['ticket'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bearer': ?bearer,
+        'device': ?device?.toJson(),
         'ticket': ticket,
       };
 }
@@ -4695,32 +4767,6 @@ class InvitationAccepted {
         'tenants': ?tenants?.map((e) => e).toList(),
         'token': ?token,
         'ways': ?ways?.toJson(),
-      };
-}
-
-/// The second proofs a person could give (docs/spec/taskiem-for-everyone.md
-/// §5.4): `passkey` (POST /v1/auth/second-proof/passkey), `email` (a link to
-/// their real email, confirmed or not), and `password` (POST
-/// /v1/auth/second-proof/password: set, usable in a business of theirs, and
-/// chosen by the person or on a confirmed email where this server sends email).
-/// The PIN is for paying and approving only, never a second proof.
-class SecondProofWays {
-  const SecondProofWays({required this.email, required this.passkey, required this.password});
-
-  final bool email;
-  final bool passkey;
-  final bool password;
-
-  factory SecondProofWays.fromJson(Map<String, dynamic> j) => SecondProofWays(
-        email: j['email'] as bool,
-        passkey: j['passkey'] as bool,
-        password: j['password'] as bool,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'email': email,
-        'passkey': passkey,
-        'password': password,
       };
 }
 

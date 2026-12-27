@@ -1,12 +1,13 @@
 import { businessesOnly } from "../auth";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ApiError, get, post, type Business, type Me, type TermsAsked } from "../api";
+import { ApiError, get, post, type Business, type Me, type ProofWays, type TermsAsked } from "../api";
 import { afterPhone, codeDigits, codeProblem, countdown, NOT_A_PHONE, plainly, sentWords, signedInTo, testModeVia, toE164 } from "../lib/phone";
 import { safeNext } from "../lib/safePath";
 import { ErrorBox, Field, useAction } from "../ui";
 import { EmailSignup } from "./EmailSignup";
-import { SwitchList, SwitchStep, useSwitch } from "./Switch";
+import { AskNew, HELD_WHY, NoWay } from "./Reissued";
+import { ProofStep, SwitchList, SwitchStep, useSwitch } from "./Switch";
 
 // The way in (docs/spec/taskiem-for-everyone.md §5.1): one screen for
 // signing in and making an account. A phone number, the 6-digit code sent
@@ -144,13 +145,18 @@ function OpenIn({ me, business, next }: { me: Me; business: Business; next: stri
 }
 
 export function WayIn() {
-  const [step, setStep] = useState<"phone" | "code" | "new" | "business">("phone");
+  const [step, setStep] = useState<"phone" | "code" | "ask" | "no-way" | "new" | "business">("phone");
   const [typed, setTyped] = useState("");
   const [phone, setPhone] = useState("");
   const [via, setVia] = useState("whatsapp");
   const [testCode, setTestCode] = useState<string>();
   const [code, setCode] = useState("");
   const [ticket, setTicket] = useState("");
+  // "Is this a new number for you?" (Reissued.tsx): answered yes; the
+  // proofs a no asks for; where to write with none.
+  const [newToMe, setNewToMe] = useState(false);
+  const [proving, setProving] = useState<ProofWays | null>(null);
+  const [support, setSupport] = useState<string>();
   const [name, setName] = useState("");
   const [adult, setAdult] = useState(false);
   const [agree, setAgree] = useState(false);
@@ -243,6 +249,7 @@ export function WayIn() {
   const again = (why: string | null) => {
     act.clear();
     setCode("");
+    setNewToMe(false);
     setNote(why);
     setStep("phone");
   };
@@ -345,9 +352,10 @@ export function WayIn() {
                 if (err instanceof ApiError && err.body.ticket_expired) return again("Your code has expired: ask for a new one.");
                 throw new Error(codeProblem(err), { cause: err });
               }
-              if (r.status === "new" && r.ticket) {
+              if ((r.status === "new" || r.status === "ask_new") && r.ticket) {
                 setTicket(r.ticket);
-                setStep("new");
+                setNewToMe(false);
+                setStep(r.status === "new" ? "new" : "ask");
                 return;
               }
               await plainly(land);
@@ -368,10 +376,53 @@ export function WayIn() {
       </div>
     );
 
+  if (step === "ask")
+    return (
+      <>
+        <AskNew
+          phone={phone}
+          busy={act.busy || done}
+          error={act.error}
+          onNew={() => (act.clear(), setNewToMe(true), setStep("new"))}
+          onMine={() =>
+            once(async () => {
+              let r: { status: string; ways?: ProofWays; support_email?: string };
+              try {
+                r = await post("/v1/auth/phone/mine", { ticket });
+              } catch (err) {
+                if (err instanceof ApiError && err.body.ticket_expired) return again("Your code has expired: ask for a new one.");
+                throw new Error(codeProblem(err), { cause: err });
+              }
+              if (r.status === "prove" && r.ways) return setProving(r.ways);
+              setSupport(r.support_email);
+              setStep("no-way");
+            })
+          }
+          onBack={() => again(null)}
+        />
+        {proving && (
+          <ProofStep
+            ways={proving}
+            why={HELD_WHY}
+            onProved={land}
+            onClose={() => {
+              setProving(null);
+              // The session held for the proof goes too.
+              void post("/v1/auth/logout").catch(() => undefined);
+            }}
+          />
+        )}
+      </>
+    );
+
+  if (step === "no-way") return <NoWay support={support} onAsk={() => setStep("ask")} />;
+
   return (
     <div className="login card way-in">
       <h1>Make your account</h1>
-      <p className="way-in-line">This number is new to Taskiem. Tell us your name to finish.</p>
+      <p className="way-in-line">
+        {newToMe ? "A new account of your own, on this number. Tell us your name to finish." : "This number is new to Taskiem. Tell us your name to finish."}
+      </p>
       <form
         key="new"
         onSubmit={(e) => {
@@ -379,7 +430,7 @@ export function WayIn() {
           if (done) return;
           once(async () => {
             try {
-              await post("/v1/auth/phone/create", { ticket, name: name.trim(), adult, terms: agree });
+              await post("/v1/auth/phone/create", { ticket, name: name.trim(), adult, terms: agree, ...(newToMe ? { new_to_me: true } : {}) });
             } catch (err) {
               // The code ran out while the name was typed: a new code, from the number.
               if (err instanceof ApiError && err.status === 401) return again("Your code has expired: ask for a new one.");

@@ -321,22 +321,76 @@ class Auth extends ChangeNotifier {
       api.phoneStart(body: PhoneStartRequest(phone: phone, via: sms ? 'sms' : null, chatCode: chatCode));
 
   /// Checks the code: a number with an account signs in to it (null comes
-  /// back); a new number answers the ticket that makes its account.
-  Future<String?> verifyPhoneCode(String phone, String code) async {
+  /// back); a new number answers the ticket that makes its account, and one
+  /// whose account was long unused the same with `ask` (§5.4: "Is this a
+  /// new number for you?").
+  Future<({String ticket, bool ask})?> verifyPhoneCode(String phone, String code) async {
     final r = await api.phoneVerify(body: PhoneVerifyRequest(phone: phone, code: code, bearer: true, device: await store.device()));
-    if (r.status == 'new') {
+    if (r.status == 'new' || r.status == 'ask_new') {
       final ticket = r.ticket;
       if (ticket == null) throw ApiError(500, {'error': 'Something went wrong. Try again.'});
-      return ticket;
+      return (ticket: ticket, ask: r.status == 'ask_new');
     }
     await _signedIn(r.token, personal: r.personal ?? true);
     return null;
   }
 
+  /// The session of a long unused number said to be still theirs: it opens
+  /// nothing until a second proof (POST /v1/auth/phone/mine), so the app is
+  /// not signed in with it, and it is never kept on the phone.
+  ({String token, bool personal})? _held;
+  bool get holding => _held != null;
+
+  /// "It's still mine": the ways to prove it as the server names them (the
+  /// held session waiting for one), or none and where to write for help.
+  Future<({Map<String, dynamic>? ways, String? support})> phoneStillMine(String ticket) async {
+    final r = await api.phoneStillMine(body: PhoneStillMineRequest(ticket: ticket, bearer: true, device: await store.device()));
+    final token = r.token;
+    if (r.status != 'prove' || token == null) return (ways: null, support: r.supportEmail);
+    transport.token = token;
+    _held = (token: token, personal: r.personal ?? true);
+    return (ways: r.ways?.toJson() ?? const <String, dynamic>{}, support: null);
+  }
+
+  /// Proved: the held session is an ordinary one, and the app opens.
+  Future<void> openHeld() async {
+    final h = _held;
+    if (h == null) return;
+    _held = null;
+    await _signedIn(h.token, personal: h.personal);
+  }
+
+  /// The email's link opened in the app while the proof waits.
+  Future<void> proveHeldByLink(String token) async {
+    await api.secondProofEmailVerify(body: SecondProofEmailVerifyRequest(token: token));
+    await openHeld();
+  }
+
+  /// Not proving it now: the held session ends.
+  Future<void> letHeldGo() async {
+    if (_held == null) return;
+    _held = null;
+    try {
+      await api.logout();
+    } on Object {
+      // It opens nothing, and ends by itself.
+    }
+    if (state == AuthState.signedOut) transport.token = null;
+  }
+
+  /// Whether this phone has been proved, by an email's link opened
+  /// somewhere: the server says (GET /v1/me).
+  Future<bool> deviceProved() async {
+    if (_held != null) return (await api.me()).secondProof?.deviceProved == true;
+    await refreshMe();
+    return me?.secondProof?.deviceProved == true;
+  }
+
   /// A personal account on a new number: its name, 18 or over, the terms.
-  Future<void> createPersonal(String ticket, String name) async {
+  /// [newToMe] answers "Is this a new number for you?" with yes.
+  Future<void> createPersonal(String ticket, String name, {bool newToMe = false}) async {
     final r = await api.phoneCreate(
-      body: PhoneCreateRequest(ticket: ticket, name: name, adult: true, terms: true, bearer: true, device: await store.device()),
+      body: PhoneCreateRequest(ticket: ticket, name: name, adult: true, terms: true, newToMe: newToMe ? true : null, bearer: true, device: await store.device()),
     );
     // A new account: Set your PIN is offered before the app opens.
     offerPin = true;

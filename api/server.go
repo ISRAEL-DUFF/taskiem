@@ -488,6 +488,8 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/auth/phone/start", s.phoneStart) // the phone way in (phone_signin.go)
 		r.Post("/auth/phone/verify", s.phoneVerify)
 		r.Post("/auth/phone/create", s.phoneCreate)
+		r.Post("/auth/phone/mine", s.phoneStillMine) // "Is this a new number for you?": no (reissued.go)
+		r.Post("/auth/set-aside/claim", s.claimSetAside)
 		r.Post("/signup/app/code", s.appSignupCode) // signing up in the app as on WhatsApp (app_signup.go)
 		r.Post("/signup/app/verify", s.appSignupVerify)
 		r.Post("/signup/app/turn", s.appSignupTurn)

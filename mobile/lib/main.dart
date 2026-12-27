@@ -11,6 +11,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'api/transport.dart';
 import 'app/auth.dart';
 import 'app/openers.dart';
+import 'app/phone.dart' show sentence;
 import 'app/config.dart';
 import 'kit/keyboard.dart';
 import 'app/lock.dart';
@@ -324,6 +325,14 @@ class _SignedOutState extends State<_SignedOut> {
 
   void _linked() {
     if (!mounted) return;
+    // The email's link while a long unused number is being proved: used
+    // here, for nobody is signed in yet.
+    final page = widget.links?.peek;
+    if (widget.auth.holding && page != null && page.startsWith('/second-proof')) {
+      widget.links!.take();
+      unawaited(_prove(Uri.parse(page).queryParameters['token'] ?? ''));
+      return;
+    }
     final token = widget.links?.takeReset();
     setState(() {
       if (token != null) {
@@ -331,6 +340,14 @@ class _SignedOutState extends State<_SignedOut> {
         _at = 'reset';
       }
     });
+  }
+
+  Future<void> _prove(String token) async {
+    try {
+      await widget.auth.proveHeldByLink(token);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, e is ApiError ? sentence(e.message) : 'Something went wrong. Try again.', error: true);
+    }
   }
 
   @override

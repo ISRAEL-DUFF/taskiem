@@ -247,7 +247,8 @@ func (s *Server) checkPhoneCode(w http.ResponseWriter, r *http.Request, number, 
 // phoneVerify is POST /v1/auth/phone/verify ({phone, code, bearer?,
 // device?}): signed in to the account the number belongs to, on the
 // person's own side ({status: signed_in}), or a ticket to make one
-// ({status: new, ticket}).
+// ({status: new, ticket}). A number whose account was long unused is asked
+// about first ({status: ask_new, ticket}; reissued.go).
 func (s *Server) phoneVerify(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
@@ -299,12 +300,20 @@ func (s *Server) phoneVerify(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, errAccountOff.Error())
 		return
 	}
+	// An account long unused: the number may be someone else's now, so it
+	// is asked about before anything is opened (reissued.go).
+	if ask, err := s.asksNewNumber(ctx, user, knownDevice(r, req.Bearer)); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if ask {
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ask_new", "ticket": ticket, "expires_in": int(phoneTicketTTL.Seconds())})
+		return
+	}
 	if !on {
 		// The person closed the doors a number someone else may now hold
 		// opens (chat_signin.go): sign-in by code included.
 		s.chatSigninRefused(ctx, user, "phone", "code", "off", clientIP(r), r.UserAgent())
-		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "signing in with a code to your phone is off for this account: sign in with your email",
-			"phone_signin_off": true})
+		s.phoneSigninOffOut(w)
 		return
 	}
 	if !hasPhone {
@@ -355,8 +364,10 @@ func personPlaceholderEmail(user uuid.UUID) string {
 }
 
 // phoneCreate is POST /v1/auth/phone/create ({ticket, name, adult, terms,
-// bearer?, device?}): a personal account on the number the ticket proved,
-// signed in to its own side.
+// new_to_me?, bearer?, device?}): a personal account on the number the
+// ticket proved, signed in to its own side. new_to_me is the answer "Yes,
+// it's new to me" (reissued.go): the account that had the number is set
+// aside with it.
 func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
@@ -366,12 +377,13 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Ticket string     `json:"ticket"`
-		Name   string     `json:"name"`
-		Adult  bool       `json:"adult"`
-		Terms  bool       `json:"terms"`
-		Bearer bool       `json:"bearer"`
-		Device *deviceReq `json:"device"`
+		Ticket  string     `json:"ticket"`
+		Name    string     `json:"name"`
+		Adult   bool       `json:"adult"`
+		Terms   bool       `json:"terms"`
+		NewToMe bool       `json:"new_to_me"`
+		Bearer  bool       `json:"bearer"`
+		Device  *deviceReq `json:"device"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -400,9 +412,16 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		channel = "app"
 	}
 	var number string
+	var aside setAside
 	err := db.InPersonTx(ctx, s.Store.Pool, user, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT taskiem_auth_phone_ticket_use($1)`, hashToken(strings.TrimSpace(req.Ticket))).Scan(&number); err != nil {
 			return errTicket
+		}
+		if req.NewToMe {
+			var err error
+			if aside, err = setAsideTx(ctx, tx, number, knownDevice(r, req.Bearer)); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name, adult_confirmed_at) VALUES ($1, $2, $3, now())`,
 			user, personPlaceholderEmail(user), name); err != nil {
@@ -427,7 +446,7 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		return nil
+		return aside.auditTx(ctx, tx, number, clientIP(r))
 	})
 	switch {
 	case errors.Is(err, errTicket):
@@ -440,6 +459,7 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellSetAside(ctx, aside)
 	s.phoneSignedIn(w, r, user, req.Bearer, map[string]any{"status": "created"})
 }
 

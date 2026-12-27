@@ -12,6 +12,7 @@ import 'package:taskiem/app/phone.dart' show keepPhonesWhole;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/applinks.dart';
+import 'package:taskiem/app/config.dart' show taskiemUrl;
 import 'package:taskiem/app/passkey.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
@@ -665,5 +666,106 @@ void main() {
     await press(t, 'Create');
     expect(find.text('Your code has expired: ask for a new one.'), findsOneWidget);
     expect(find.text('Welcome to Taskiem'), findsOneWidget);
+  });
+
+  // "Is this a new number for you?" (§5.4), against a stand-in server
+  // (api/reissued_test.go tests the real one).
+  Future<Auth> asked(WidgetTester t, FakeServer server, {LinkInbox? links}) async {
+    phone(t);
+    server.answers['POST /v1/auth/phone/start'] = () => _json({'sent_via': 'sms', 'expires_in': 600}, 202);
+    server.answers['POST /v1/auth/phone/verify'] = () => _json({'status': 'ask_new', 'ticket': 'tk-1', 'expires_in': 900});
+    final auth = _auth(server)..state = AuthState.signedOut;
+    await t.pumpWidget(TaskiemApp(auth: auth, links: links));
+    await settle(t);
+    await typeIn(t, labelled('Your phone number'), '0803 123 0000');
+    await press(t, 'Continue');
+    await typeIn(t, find.byKey(const ValueKey('code')), '123456');
+    await press(t, 'Continue');
+    expect(find.text('Is this a new number for you?'), findsOneWidget);
+    expect(find.textContaining('+234 803 123 0000 is on a Taskiem account'), findsOneWidget);
+    expect(auth.state, AuthState.signedOut);
+    return auth;
+  }
+
+  testWidgets('a long unused number: it is new to me makes a new account, and says so to the server', (t) async {
+    final server = FakeServer();
+    server.answers['GET /v1/me'] = () => _json(personalMe());
+    server.answers['POST /v1/auth/phone/create'] = () => _json({'status': 'created', 'token': 'tok-n', 'personal': true, 'tenant_id': null}, 201);
+    final auth = await asked(t, server);
+    await looks(t, 'welcome-ask-new');
+    await press(t, 'Yes, it\'s new to me');
+    expect(find.text('A new account of your own, on this number. Tell us your name to finish.'), findsOneWidget);
+    await typeIn(t, find.byKey(const ValueKey('name')), 'Kemi Bello');
+    await press(t, 'I\'m 18 or over');
+    await t.tap(find.textContaining('I agree to Taskiem\'s'));
+    await settle(t);
+    await press(t, 'Create');
+    final body = server.calls.lastWhere((c) => c.path == '/v1/auth/phone/create').body!;
+    expect(body['new_to_me'], isTrue);
+    expect(auth.transport.token, 'tok-n');
+  });
+
+  testWidgets('a long unused number: it is still mine opens nothing until a second proof', (t) async {
+    final server = FakeServer();
+    server.answers['GET /v1/me'] = () => _json(personalMe());
+    server.answers['POST /v1/auth/phone/mine'] = () => _json({'status': 'prove', 'token': 'tok-h', 'personal': true, 'tenant_id': null, 'ways': {'passkey': false, 'email': true, 'password': true}});
+    server.answers['POST /v1/auth/logout'] = () => http.Response('', 204);
+    server.answers['POST /v1/auth/second-proof/password'] = () => _json({'device_proved': true});
+    final auth = await asked(t, server);
+    await press(t, 'No, it\'s still mine');
+    expect(find.text('Prove it\'s you'), findsOneWidget);
+    expect(find.textContaining('Your account has not been used for a long time'), findsOneWidget);
+    expect(find.textContaining('your businesses'), findsNothing, reason: 'nothing of the account is told');
+    expect(auth.state, AuthState.signedOut);
+    expect(auth.me, isNull);
+    await looks(t, 'welcome-prove');
+    // Not now: the held session ends, and the question is asked again.
+    await press(t, 'Not now');
+    expect(server.calls.where((c) => c.path == '/v1/auth/logout').single.auth, 'Bearer tok-h');
+    expect(auth.transport.token, isNull);
+    expect(find.text('Is this a new number for you?'), findsOneWidget);
+    await press(t, 'No, it\'s still mine');
+    await typeIn(t, labelled('Your password'), 'my long password');
+    await press(t, 'Confirm with my password');
+    expect(server.calls.lastWhere((c) => c.path == '/v1/auth/second-proof/password').auth, 'Bearer tok-h');
+    expect(auth.state, AuthState.signedIn);
+    expect(find.byType(YouHome), findsOneWidget);
+  });
+
+  testWidgets('a long unused number: the email link opened on this phone proves it', (t) async {
+    final server = FakeServer();
+    var opened = false;
+    server.answers['GET /v1/me'] = () => _json(personalMe());
+    server.answers['POST /v1/auth/phone/mine'] = () => _json({'status': 'prove', 'token': 'tok-h', 'personal': true, 'tenant_id': null, 'ways': {'passkey': false, 'email': true, 'password': false}});
+    server.answers['POST /v1/auth/second-proof/email/start'] = () => _json({'sent_to': 't•••@mail.test', 'expires_in': 900}, 202);
+    server.answers['POST /v1/auth/second-proof/email/verify'] = () {
+      opened = true;
+      return _json({'device_proved': true});
+    };
+    final links = LinkInbox(links: const Stream.empty(), first: () async => null);
+    final auth = await asked(t, server, links: links);
+    await press(t, 'No, it\'s still mine');
+    await press(t, 'Email me a link');
+    expect(find.text('We sent a link to t•••@mail.test'), findsOneWidget);
+    links.receive(Uri.parse('$taskiemUrl/second-proof#token=abcdefghijkl'));
+    await settle(t);
+    expect(opened, isTrue);
+    expect(links.waiting, isFalse, reason: 'used once');
+    expect(auth.state, AuthState.signedIn);
+    expect(auth.transport.token, 'tok-h');
+    expect(find.byType(YouHome), findsOneWidget);
+  });
+
+  testWidgets('a long unused number with no way to prove it: what to do, and back', (t) async {
+    final server = FakeServer();
+    server.answers['POST /v1/auth/phone/mine'] = () => _json({'status': 'no_way', 'support_email': 'help@taskiem.test'});
+    final auth = await asked(t, server);
+    await press(t, 'No, it\'s still mine');
+    expect(find.text('We can\'t open it from here yet'), findsOneWidget);
+    expect(find.text('If not, write to help@taskiem.test and we\'ll help you.'), findsOneWidget);
+    expect(auth.transport.token, isNull);
+    await looks(t, 'welcome-no-way');
+    await press(t, 'Back');
+    expect(find.text('Is this a new number for you?'), findsOneWidget);
   });
 }

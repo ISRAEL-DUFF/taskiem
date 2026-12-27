@@ -124,20 +124,30 @@ func (s *Server) deleteBlockers(w http.ResponseWriter, r *http.Request, person u
 }
 
 // walletBlocks answers 409 {wallet_money: true, code} and reports true
-// while the person's own Taskiem wallet holds money (what can be spent,
-// or its whole ledger with what is still pending), while a withdrawal of
-// theirs has not ended, or while the wallet cannot say what it holds
-// (docs/spec/personal-money.md §4: the balance is withdrawn first; the
-// money log is kept as the law asks).
+// while the person's wallet keeps their account open (walletHolds).
 func (s *Server) walletBlocks(w http.ResponseWriter, r *http.Request, person uuid.UUID) bool {
-	ctx := r.Context()
-	space, err := s.moneySpaceOf(ctx, person)
+	code, words, err := s.walletHolds(r.Context(), person)
 	if err != nil {
 		s.fail(w, r, err)
 		return true
 	}
-	if space == uuid.Nil {
+	if code == "" {
 		return false
+	}
+	writeJSON(w, http.StatusConflict, map[string]any{"wallet_money": true, "code": code, "error": words})
+	return true
+}
+
+// walletHolds is why the person's account cannot be deleted yet, "" when
+// it can: their own Taskiem wallet holds money (what can be spent, or its
+// whole ledger with what is still pending), a withdrawal of theirs has not
+// ended, or the wallet cannot say what it holds
+// (docs/spec/personal-money.md §4: the balance is withdrawn first; the
+// money log is kept as the law asks).
+func (s *Server) walletHolds(ctx context.Context, person uuid.UUID) (code, words string, err error) {
+	space, err := s.moneySpaceOf(ctx, person)
+	if err != nil || space == uuid.Nil {
+		return "", "", err
 	}
 	var open, sending bool
 	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
@@ -146,27 +156,19 @@ func (s *Server) walletBlocks(w http.ResponseWriter, r *http.Request, person uui
 			         AND (s.run_id IS NULL AND s.at > now() - make_interval(secs => $2)
 			              OR s.run_id IS NOT NULL AND r.status IN ('queued', 'running', 'waiting', 'needs_reconciliation')))`,
 			space, youStaleSpend.Seconds()).Scan(&open, &sending)
-	}); err != nil {
-		s.fail(w, r, err)
-		return true
-	}
-	if !open {
-		return false
-	}
-	blocked := func(code, words string) bool {
-		writeJSON(w, http.StatusConflict, map[string]any{"wallet_money": true, "code": code, "error": words})
-		return true
+	}); err != nil || !open {
+		return "", "", err
 	}
 	if sending {
-		return blocked("wallet_sending", "A withdrawal from your Taskiem wallet has not finished yet. Wait for it to end, then delete your account.")
+		return "wallet_sending", "A withdrawal from your Taskiem wallet has not finished yet. Wait for it to end, then delete your account.", nil
 	}
 	switch available, total, ok := s.receiveBalances(ctx, space); {
 	case !ok:
-		return blocked("wallet_unknown", "We could not see what your Taskiem wallet holds just now. Try again in a minute.")
+		return "wallet_unknown", "We could not see what your Taskiem wallet holds just now. Try again in a minute.", nil
 	case available > 0 || total > 0:
-		return blocked("wallet_money", "Your Taskiem wallet holds money (some may still be on its way in). Withdraw it to your bank first, then delete your account.")
+		return "wallet_money", "Your Taskiem wallet holds money (some may still be on its way in). Withdraw it to your bank first, then delete your account.", nil
 	}
-	return false
+	return "", "", nil
 }
 
 // moneySpaceOfTx is the person's money space in tx; uuid.Nil without

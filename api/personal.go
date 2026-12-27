@@ -357,6 +357,10 @@ func (s *Server) businessesWithLocks(r *http.Request, p *Principal, proof proofS
 
 // personalMe is GET /v1/me for a personal session.
 func (s *Server) personalMe(w http.ResponseWriter, r *http.Request, p *Principal) {
+	if p.AuthMethod == heldSession {
+		s.heldMe(w, r, p)
+		return
+	}
 	ctx := r.Context()
 	var email, name string
 	var verified, chatSignin, passkeyOnly bool

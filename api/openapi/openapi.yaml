@@ -32534,7 +32534,10 @@ paths:
       description: 'Takes only `application/json`. A number that belongs to an account (its phone, or a WhatsApp or Telegram
         binding) signs in to it, on the person''s own side: a personal session (`tenant_id` null, `auth_method` `phone`),
         delivered as signing in is (`status: signed_in`). A new number answers `status: new` with a `ticket` for
-        POST /v1/auth/phone/create, good for 15 minutes, once. 401 `code_wrong` for a wrong or expired code, or
+        POST /v1/auth/phone/create, good for 15 minutes, once. A number whose personal account was unused for 180 days,
+        on a device not used with it before, answers `status: ask_new` with such a ticket and nothing of the account: ask "Is
+        this a new number for you?", then POST /v1/auth/phone/create with `new_to_me` (yes) or POST
+        /v1/auth/phone/mine (no). 401 `code_wrong` for a wrong or expired code, or
         `phone_signin_off` when the person turned signing in by code off; 429 `locked` after five wrong codes; 400
         `phone_invalid` for a number that is not one.'
       security: []
@@ -32572,7 +32575,8 @@ paths:
       description: 'Takes only `application/json`. Uses the ticket a new number''s code gave. The person gives their name and
         confirms they are 18 or over and agree to the terms and privacy notice (400 without either). The account has no
         password and no email yet (its sign-in name is a placeholder that receives no mail); the number is its phone. It is
-        signed in to its own side (`status: created`). 401 `ticket_expired` for a ticket used or expired; 409 when the number
+        signed in to its own side (`status: created`). With `new_to_me` (after `ask_new`), the account that had the number is
+        set aside in the same step: it waits 90 days for its owner, then is deleted. 401 `ticket_expired` for a ticket used or expired; 409 when the number
         belongs to an account by now.'
       security: []
       requestBody:
@@ -32591,6 +32595,9 @@ paths:
                   type: boolean
                 terms:
                   type: boolean
+                new_to_me:
+                  type: boolean
+                  description: The answer "Yes, it's new to me" to `ask_new`.
                 bearer:
                   type: boolean
                 device:
@@ -32598,6 +32605,75 @@ paths:
       responses:
         '201':
           description: Made and signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhoneSignin'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/auth/phone/mine:
+    post:
+      operationId: phoneStillMine
+      tags:
+      - Authentication
+      summary: Say a long unused number is still yours
+      description: 'Takes only `application/json`. The answer "No, it''s still mine" to `ask_new`, with its ticket, which it does
+        not use up. `status: prove` with `ways` and a held session (delivered as signing in is), which reaches only GET /v1/me,
+        /v1/auth/second-proof/* and signing out until one of the ways proves this device; then it is an ordinary personal
+        session. `status: no_way` with no session when the account has no way to prove it (add one on the old phone, or
+        write to `support_email`). 401 `ticket_expired`.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticket]
+              properties:
+                ticket:
+                  type: string
+                bearer:
+                  type: boolean
+                device:
+                  $ref: '#/components/schemas/DeviceRequest'
+      responses:
+        '200':
+          description: How to prove it, or that there is no way to here
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhoneSignin'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/auth/set-aside/claim:
+    post:
+      operationId: claimSetAside
+      tags:
+      - Authentication
+      summary: Take back an account whose number went to someone else
+      description: 'Takes only `application/json`. An account set aside (POST /v1/auth/phone/create with `new_to_me`) is kept 90
+        days for its owner, whose confirmed email is sent a link with a token. It signs them in to the account once, on
+        their own side, and proves the device; the account has no phone until they add one (POST /v1/me/phone/start). 401
+        for a link used or expired.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                bearer:
+                  type: boolean
+                device:
+                  $ref: '#/components/schemas/DeviceRequest'
+      responses:
+        '200':
+          description: Signed in
           content:
             application/json:
               schema:
@@ -64527,13 +64603,19 @@ components:
       type: object
       required: [status]
       description: 'What the phone way in answers: `signed_in` or `created` with a personal session (as Session), or `new`
-        with a ticket for POST /v1/auth/phone/create.'
+        with a ticket for POST /v1/auth/phone/create; `ask_new`, a ticket and the question whether the number is new to the
+        person; `prove` with `ways` and a held session, or `no_way` (POST /v1/auth/phone/mine).'
       properties:
         status:
           type: string
-          enum: [signed_in, created, new]
+          enum: [signed_in, created, new, ask_new, prove, no_way]
         ticket:
           type: string
+        ways:
+          $ref: '#/components/schemas/SecondProofWays'
+        support_email:
+          type: string
+          description: Where to write for help, when `no_way`.
         expires_in:
           type: integer
         token:
@@ -64621,7 +64703,8 @@ components:
             type: string
         auth_method:
           type: string
-          description: How the session signed in (`password`, `passkey`, `sso`, `chat`, `phone`); empty for an API key.
+          description: How the session signed in (`password`, `passkey`, `sso`, `chat`, `phone`; `phone_held`, a personal session that
+            waits for a second proof on a long unused number); empty for an API key.
         enrol_passkey:
           type: boolean
           description: An administrator signed in with a password who must add a passkey before anything else.
@@ -64631,6 +64714,10 @@ components:
         personal:
           type: boolean
           description: A personal session, on the person's own side (tenant_id null, no roles); false for a business session.
+        held:
+          type: boolean
+          description: 'A held session (POST /v1/auth/phone/mine): only the second proofs are open, and nothing of the account
+            is answered.'
         businesses:
           type: array
           description: The person's businesses, for the switcher, each with what locks it for this session.

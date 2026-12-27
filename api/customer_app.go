@@ -1638,7 +1638,10 @@ func (s *Server) CustomerChatsTick(ctx context.Context) error {
 	// Orders delivered and bookings that took place a day ago: their
 	// persons asked, once, to rate them (ratings.go).
 	rateErr := s.RatingAsksTick(ctx)
-	return errors.Join(joinErr, staleErr, rateErr, s.ownersTick(ctx))
+	// Accounts whose number went to someone else, unclaimed for 90 days
+	// (reissued.go): deleted.
+	asideErr := s.setAsideSweep(ctx)
+	return errors.Join(joinErr, staleErr, rateErr, asideErr, s.ownersTick(ctx))
 }
 
 // ownersTick tells the owners of customers waiting 2 hours (CustomerChatsTick).
