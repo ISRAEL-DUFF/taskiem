@@ -50,7 +50,8 @@ test("revealing personal data on a live run fetches it once, and again on Refres
     if (r.url().includes(`/v1/runs/${run}?reveal=true`)) reveals.push(r.url());
   });
   await page.goto(`/runs/${run}`);
-  await expect(page.getByTestId("step-w").or(page.getByTestId("node-w")).first()).toBeVisible();
+  // The canvas reads the workflow, then draws it: seconds on a busy runner.
+  await expect(page.getByTestId("node-w")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("live", { exact: true })).toBeVisible();
 
   await page.getByLabel("Reveal personal data").check();
