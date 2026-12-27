@@ -2786,12 +2786,12 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **Not me
 
 | | Names sent as hints | Says how sure | Price published | Languages |
 | --- | --- | --- | --- | --- |
-| OpenAI `gpt-transcribe` | yes, one by one | yes | $0.0045 a minute | hints for Yoruba, Hausa, Igbo; no figures given |
-| OpenAI `whisper-1` (today's default) | yes, as a sentence | no | $0.006 a minute | the same |
+| OpenAI `gpt-transcribe` (the default at OpenAI) | yes, one by one | yes | $0.0045 a minute | hints for Yoruba, Hausa, Igbo; no figures given |
+| OpenAI `whisper-1` (the default until December 2026) | yes, as a sentence | no | $0.006 a minute | the same |
 | ElevenLabs `scribe_v2` | yes, one by one | yes | $0.25 an hour with names | Hausa good, Igbo and Yoruba moderate, by its own account; Pidgin not listed |
 | Intron Sahara | no | no | none found | English, Pidgin, Yoruba, Hausa, Igbo |
 
-- **OpenAI turns `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` off on 26 February 2027.** A deployment that uses OpenAI itself must set another (`gpt-transcribe`) before then, or voice stops. The server warns in its log when it starts. The default stays, since self-hosted servers use that name.
+- **OpenAI turns `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` off on 26 February 2027.** With OpenAI itself the default is `gpt-transcribe` since 27 December 2026; a deployment that set one of the three must change it before then, or voice stops (the server warns in its log when it starts). At any other base URL the default stays `whisper-1`, the name self-hosted servers use.
 - Their stated formats cover the phone's M4A, the browser's WebM and WhatsApp's Ogg. AMR, from some old phones, is not listed by any.
 - ElevenLabs keeps recordings unless the account has zero retention, which it sells to enterprises only. The terms are to be read before any business's voice is sent (needs-people L5).
 - Spitch's documentation could not be read, so it is left out.

@@ -74,7 +74,7 @@ func channelLanguages(c LanguagesConfig, model ai.Config, log *slog.Logger) (*ap
 	if err != nil {
 		return nil, nil, err
 	}
-	if c.Voice.Provider == "openai" && c.Voice.BaseURL == "" && voice.OpenAIEnds(c.Voice.Model) {
+	if c.Voice.Provider == "openai" && voice.AtOpenAI(c.Voice.BaseURL) && voice.OpenAIEnds(c.Voice.Model) {
 		log.Warn("OpenAI turns this transcription model off on 26 February 2027: choose another (TASKIEM_TRANSCRIBE_MODEL)", "model", c.Voice.Model)
 	}
 	log.Info("voice-note transcription on (beta)", "provider", o.Name(), "host", o.Host(), "model", c.Voice.Model,

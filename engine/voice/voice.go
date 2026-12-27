@@ -394,7 +394,7 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 			return c, errors.New("TASKIEM_TRANSCRIBE_PROVIDER=openai needs TASKIEM_TRANSCRIBE_API_KEY")
 		}
 		if c.Model == "" {
-			c.Model = DefaultOpenAIModel
+			c.Model = OpenAIModelAt(c.BaseURL)
 		}
 	case "elevenlabs", "intron":
 		if c.APIKey == "" {

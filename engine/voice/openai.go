@@ -20,7 +20,7 @@ import (
 //
 //	POST {base}/v1/audio/transcriptions   multipart/form-data
 //	  file             the recording (up to 25 MB)
-//	  model            e.g. whisper-1
+//	  model            e.g. gpt-transcribe
 //	  language         an ISO 639-1 hint, for models that take one
 //	  languages[]      hints for gpt-transcribe, which replaces language
 //	  response_format  json -> {"text": "...", "languages": [{"code": "fr"}]}
@@ -28,10 +28,27 @@ import (
 // Self-hosted speech servers commonly speak the same API, so BaseURL may
 // point at one inside the operator's network.
 
-// DefaultOpenAIModel takes a single language hint and is widely served by
-// compatible self-hosted servers. At OpenAI itself it ends on 26 February
-// 2027 (OpenAIEnds).
-const DefaultOpenAIModel = "whisper-1"
+// The model used when none is set: OpenAI's own current one at OpenAI
+// itself, and whisper-1 elsewhere, the name compatible self-hosted servers
+// widely serve. At OpenAI whisper-1 ends on 26 February 2027 (OpenAIEnds).
+const (
+	DefaultOpenAIModel     = "gpt-transcribe"
+	DefaultCompatibleModel = "whisper-1"
+)
+
+// AtOpenAI reports whether a base URL is OpenAI's own API, not a server or
+// gateway that speaks the same.
+func AtOpenAI(baseURL string) bool {
+	return hostOf(baseOf(baseURL, DefaultOpenAIURL)) == hostOf(DefaultOpenAIURL)
+}
+
+// OpenAIModelAt is the model used at a base URL when none is set.
+func OpenAIModelAt(baseURL string) string {
+	if AtOpenAI(baseURL) {
+		return DefaultOpenAIModel
+	}
+	return DefaultCompatibleModel
+}
 
 // OpenAIEnds reports whether OpenAI turns a model off on 26 February 2027
 // (its deprecations page, read 24 December 2026).
@@ -51,7 +68,7 @@ type HTTPClient interface {
 type OpenAI struct {
 	BaseURL string // DefaultOpenAIURL when empty
 	APIKey  string
-	Model   string
+	Model   string     // OpenAIModelAt(BaseURL) when empty
 	HTTP    HTTPClient // nil: http.DefaultClient (tests only)
 }
 
@@ -66,18 +83,18 @@ func (o *OpenAI) base() string {
 	return baseOf(o.BaseURL, DefaultOpenAIURL)
 }
 
-// newer reports whether the model is one of OpenAI's that say how sure
-// they are of each piece of a word (include[]=logprobs); whisper-1 and the
-// servers that copy it do not.
-func (o *OpenAI) newer() bool {
-	return strings.HasPrefix(o.Model, "gpt-") && strings.Contains(o.Model, "transcribe") && !strings.Contains(o.Model, "diarize")
+// saysHowSure reports whether the model is one of OpenAI's that say how
+// sure they are of each piece of a word (include[]=logprobs); whisper-1 and
+// the servers that copy it do not.
+func saysHowSure(model string) bool {
+	return strings.HasPrefix(model, "gpt-") && strings.Contains(model, "transcribe") && !strings.Contains(model, "diarize")
 }
 
 // Transcribe sends the recording and returns its text.
 func (o *OpenAI) Transcribe(ctx context.Context, a Audio) (Transcript, error) {
 	model := o.Model
 	if model == "" {
-		model = DefaultOpenAIModel
+		model = OpenAIModelAt(o.BaseURL)
 	}
 	fields := [][2]string{{"model", model}, {"response_format", "json"}}
 	latest := strings.HasPrefix(model, "gpt-transcribe")
@@ -97,7 +114,7 @@ func (o *OpenAI) Transcribe(ctx context.Context, a Audio) (Transcript, error) {
 	case a.Prompt != "":
 		fields = append(fields, [2]string{"prompt", a.Prompt})
 	}
-	if o.newer() {
+	if saysHowSure(model) {
 		fields = append(fields, [2]string{"include[]", "logprobs"})
 	}
 	raw, err := send(ctx, o.HTTP, o.base()+"/v1/audio/transcriptions", "Authorization", "Bearer "+o.APIKey, "file", a, fields, func(raw []byte) string {

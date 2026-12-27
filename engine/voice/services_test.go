@@ -83,6 +83,25 @@ func TestOpenAIModels(t *testing.T) {
 	}
 }
 
+// With no model set, OpenAI itself is asked for the one it keeps, not for
+// one it turns off on 26 February 2027; another server for the name such
+// servers use.
+func TestOpenAIDefaultModel(t *testing.T) {
+	for base, want := range map[string]string{"": "gpt-transcribe", "https://api.openai.com": "gpt-transcribe", "https://api.openai.com/": "gpt-transcribe",
+		"https://speech.example.test": "whisper-1", "https://openrouter.ai/api": "whisper-1"} {
+		c, err := voice.ConfigFromEnv(func(k string) (string, bool) {
+			v, ok := map[string]string{"TASKIEM_TRANSCRIBE_PROVIDER": "openai", "TASKIEM_TRANSCRIBE_API_KEY": "k", "TASKIEM_TRANSCRIBE_BASE_URL": base}[k]
+			return v, ok
+		})
+		if err != nil || c.Model != want {
+			t.Errorf("%q: %q %v, want %q", base, c.Model, err, want)
+		}
+		if voice.AtOpenAI(base) && voice.OpenAIEnds(c.Model) {
+			t.Errorf("%q: the default ends", base)
+		}
+	}
+}
+
 func TestElevenLabs(t *testing.T) {
 	ogg := ogg
 	ogg.Data = voice.TestOgg(3, 0)
