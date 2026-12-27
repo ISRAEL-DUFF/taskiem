@@ -140,6 +140,23 @@ REVOKE EXECUTE ON FUNCTION taskiem_ops_requests_end() FROM PUBLIC;
 CREATE TRIGGER operators_off_requests AFTER UPDATE OF status ON operators
   FOR EACH ROW WHEN (OLD.status = 'active' AND NEW.status <> 'active') EXECUTE FUNCTION taskiem_ops_requests_end();
 
+-- Suspending or resuming a business settles what waits about it: an old
+-- request does not lift a newer suspension. Called before the business is
+-- changed, with the lock every decision takes, so neither waits on the other.
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_ops_requests_settle(p_tenant uuid) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('taskiem_operators'));
+  UPDATE operator_requests q SET state = 'lapsed'
+   WHERE q.state = 'waiting' AND q.kind IN ('business.suspend', 'business.resume') AND q.target = p_tenant::text;
+END
+$$;
+-- +goose StatementEnd
+ALTER FUNCTION taskiem_ops_requests_settle(uuid) OWNER TO taskiem_dispatch;
+REVOKE EXECUTE ON FUNCTION taskiem_ops_requests_settle(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION taskiem_ops_requests_settle(uuid) TO taskiem_app;
+
 ALTER FUNCTION taskiem_ops_request_add(text, text, text, jsonb, text, uuid) OWNER TO taskiem_dispatch;
 ALTER FUNCTION taskiem_ops_requests(boolean, uuid) OWNER TO taskiem_dispatch;
 ALTER FUNCTION taskiem_ops_request_decide(uuid, text, uuid, text) OWNER TO taskiem_dispatch;
@@ -151,6 +168,7 @@ GRANT EXECUTE ON FUNCTION taskiem_ops_request_add(text, text, text, jsonb, text,
 -- +goose Down
 DROP TRIGGER operators_off_requests ON operators;
 DROP FUNCTION taskiem_ops_requests_end();
+DROP FUNCTION taskiem_ops_requests_settle(uuid);
 DROP FUNCTION taskiem_ops_request_decide(uuid, text, uuid, text);
 DROP FUNCTION taskiem_ops_requests(boolean, uuid);
 DROP FUNCTION taskiem_ops_request_add(text, text, text, jsonb, text, uuid);

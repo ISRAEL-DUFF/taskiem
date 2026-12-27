@@ -165,12 +165,28 @@ func TestRequestsThatEndOtherwise(t *testing.T) {
 
 	// Done meanwhile: approving says so, and nothing is half done.
 	q = ask()
-	mod.must(200, "POST", "/v1/ops/tenants/"+id+"/suspend", map[string]any{"reason": "faster", "step_up": mod.stepUp(mk, "ops.tenant.suspend", id)})
+	setStatus := func(status string) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE tenants SET status = $2 WHERE id = $1`, id, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setStatus("deleted")
 	mod.decide(mk, 409, q, "approve", "")
 	if n := mod.requests("waiting"); len(n) != 1 {
-		t.Errorf("a request that could not be done is gone: %v", n)
+		t.Errorf("one that could not be done is not waiting still: %v", n)
+	}
+	setStatus("active")
+
+	// Done from the business's page: what waited about it is settled, so an
+	// old request never undoes a newer change.
+	mod.must(200, "POST", "/v1/ops/tenants/"+id+"/suspend", map[string]any{"reason": "faster", "step_up": mod.stepUp(mk, "ops.tenant.suspend", id)})
+	mod.decide(mk, 409, q, "approve", "")
+	if n := mod.requests("waiting"); len(n) != 0 {
+		t.Errorf("settled, and waiting still: %v", n)
 	}
 	mod.must(200, "POST", "/v1/ops/tenants/"+id+"/resume", map[string]any{"reason": "again", "step_up": mod.stepUp(mk, "ops.tenant.resume", id)})
+	q = ask()
 	if err := ops.Disable(ctx, w.env.Store.Pool, "fin@taskiem.test", "cli:test"); err != nil {
 		t.Fatal(err)
 	}

@@ -624,6 +624,7 @@ taskiem_ops_data_requests_due(date,integer)	@ISRAEL-DUFF (operator-console; to r
 taskiem_ops_request_add(text,text,text,jsonb,text,uuid)	@ISRAEL-DUFF (operator-console; to review)	Records what one operator asks a second to approve, lapsing after 7 days; the same thing waits once (01940)
 taskiem_ops_request_decide(uuid,text,uuid,text)	@ISRAEL-DUFF (operator-console; to review)	Decides a request once: never by who asked for it, nor after it lapsed, and staff changes by an Owner only (01940)
 taskiem_ops_requests(boolean,uuid)	@ISRAEL-DUFF (operator-console; to review)	Requests of Taskiem's own staff, with who asked and who decided; the API shows each to those it concerns (01940)
+taskiem_ops_requests_settle(uuid)	@ISRAEL-DUFF (operator-console; to review)	Ends what waits about one business when an operator suspends or resumes it (01940)
 taskiem_ops_people_in_business(uuid)	@ISRAEL-DUFF (people; to review)	Moderators: whether a person owns a business or has a role in one, which keeps their account from being closed; not which (01910)
 taskiem_people_closure_wait(uuid,boolean)	@ISRAEL-DUFF (people; to review)	The safety job: writes down why a due closure cannot be carried out, and whether that is new (01910)
 taskiem_ops_people_closure_waits(uuid)	@ISRAEL-DUFF (people; to review)	Moderators: the closures that could not be carried out, with why and the businesses' names (01910)

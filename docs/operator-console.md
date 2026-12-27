@@ -51,7 +51,7 @@ Some changes take two people: one asks, another approves, each with their passke
 
 - **Nobody approves their own request**, whatever their role. The person who asked can take it back.
 - The approver reads who asked, for what and why. Approving does it at once, in the same transaction: if it can no longer be done, it says so and nothing changes. Refusing needs a reason.
-- A request **lapses after 7 days**, and ends when the person who asked is turned off. It cannot be approved once they may not ask for it any more. The same thing waits only once.
+- A request **lapses after 7 days**, and ends when the person who asked is turned off. It cannot be approved once they may not ask for it any more. The same thing waits only once. Suspending or resuming a business from its page ends what waits about it.
 - It is refused at once when nobody else could approve it.
 - Everyone who may decide is told by email that a request waits, with who asked and what kind; whom it is about is in the console only. The person who asked is told what was decided.
 - Both steps are in the platform audit chain (`ops.request.ask`, `ops.request.approved`, `ops.request.refused`, `ops.request.withdrawn`), and the business's own log says who asked for what was done to it.

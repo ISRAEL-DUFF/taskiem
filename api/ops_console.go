@@ -579,6 +579,10 @@ var opsTenantStatus = map[string]string{"suspend": "suspended", "resume": "activ
 func opsSuspendTx(r *http.Request, tx pgx.Tx, widen func(uuid.UUID) error, tenant uuid.UUID, action string, detail map[string]any) error {
 	status, o := opsTenantStatus[action], operatorFrom(r.Context())
 	ctx := r.Context()
+	// What else waits about this business is settled by this.
+	if _, err := tx.Exec(ctx, `SELECT taskiem_ops_requests_settle($1)`, tenant); err != nil {
+		return err
+	}
 	if err := widen(tenant); err != nil {
 		return err
 	}
