@@ -76,6 +76,8 @@ export interface DebtPaidCard {
   parts: { invoice_id: string; number: string; amount_kobo: number; paid: boolean }[];
   owed_kobo: number;
   credit_kobo: number;
+  /** Taken back since, as the chat was read. */
+  undone?: boolean;
 }
 
 export function parseDebtors(text: string): DebtorsCard | null {

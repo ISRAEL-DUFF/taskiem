@@ -7,7 +7,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taskiem/school/school_setup.dart' show ClassFeesSheet;
+import 'package:taskiem/school/school_setup.dart' show ClassFeesPage;
 
 import 'film.dart';
 import 'film_bh_ep34_world.dart';
@@ -20,7 +20,7 @@ void main() {
     final world = BrightHill(fresh: false);
     await world.open(t);
     final f = Film.start(t, 'school-fees');
-    Finder amounts() => find.descendant(of: find.byType(ClassFeesSheet), matching: find.byType(EditableText));
+    Finder amounts() => find.descendant(of: find.byType(ClassFeesPage), matching: find.byType(EditableText));
 
     f.say('First term needs its fees. Mr Ibe starts from the School tab.', who: 'Mr Ibe · Bright Hill Academy');
     await f.play(2.4);

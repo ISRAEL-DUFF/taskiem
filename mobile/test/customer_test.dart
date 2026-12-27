@@ -128,7 +128,7 @@ void main() {
     expect(find.bySemanticsLabel('Sent'), findsOneWidget, reason: 'one tick: WhatsApp has it');
   });
 
-  testWidgets('a reply that could not go comes back to the box', (t) async {
+  testWidgets('a reply that could not go stays in the thread, to retry', (t) async {
     final (_, gate) = await open(t, fail: 502);
     gate.complete();
     await t.enterText(find.byType(EditableText), 'Hello again');
@@ -136,7 +136,36 @@ void main() {
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
     expect(find.text('WhatsApp did not take it.'), findsOneWidget);
-    expect(t.widget<EditableText>(find.byType(EditableText)).controller.text, 'Hello again');
+    expect(t.widget<EditableText>(find.byType(EditableText)).controller.text, isEmpty);
+    expect(find.text('Hello again'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Not sent. WhatsApp did not take it.')), findsOneWidget);
+    expect(find.bySemanticsLabel('Retry'), findsOneWidget);
+  });
+
+  testWidgets('a reply sent while the thread was being read again stays in it', (t) async {
+    phone(t);
+    final f = Fixture('customer-chidi');
+    Future<void>? slow;
+    final chats = ChatsData(
+      f.auth(also: (req) async {
+        if (req.method == 'GET' && req.url.path == '/v1/customer-chats/$_chidi/messages') await slow;
+        if (req.method != 'POST' || req.url.path != '/v1/customer-chats/$_chidi/messages') return null;
+        return http.Response(jsonEncode({'id': 'r1', 'mine': true, 'kind': 'text', 'body': 'On its way', 'sent_as': 'text', 'delivery': 'sent', 'read_at': null, 'created_at': '2026-11-11T14:11:00Z'}), 201);
+      }),
+      now: () => f.at,
+    );
+    final d = CustomerData(chats, _chidi, follow: false);
+    await t.runAsync(() async {
+      await d.open();
+      final gate = Completer<void>();
+      slow = gate.future;
+      final read = d.refreshMessages();
+      await d.send('On its way');
+      gate.complete();
+      await read;
+    });
+    expect(d.messages!.map((x) => x.id), contains('r1'));
+    d.dispose();
   });
 
   testWidgets('a customer who sent STOP: said, and no box to reply in', (t) async {

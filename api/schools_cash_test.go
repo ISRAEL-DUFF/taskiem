@@ -194,9 +194,13 @@ func TestSchoolCashApprovalsAndReceipts(t *testing.T) {
 	if ds := owner.must(200, "GET", "/v1/schools/students/"+ebube+"/discounts", nil)["discounts"].([]any); len(ds) != 1 || ds[0].(map[string]any)["reason"] != "Hard year" {
 		t.Fatalf("after approval %v", ds)
 	}
-	code, out = admin.do("POST", "/v1/invoices/"+inv["number"].(string)+"/amendments", map[string]any{"kind": "discount", "amount_kobo": 2_000_000, "reason": "Hardship"})
+	code, out = admin.do("POST", "/v1/invoices/"+inv["number"].(string)+"/amendments", map[string]any{"kind": "discount", "amount_kobo": 2_000_000, "reason": "Hardship"}, "Idempotency-Key", "hardship-1")
 	if code != 202 || out["request"].(map[string]any)["kind"] != "discount_amendment" || out["request"].(map[string]any)["invoice_number"] != inv["number"] {
 		t.Fatalf("amendment at the threshold: %d %v", code, out)
+	}
+	// Sent again with its key: the same request, not a second one to approve.
+	if c, twice := admin.do("POST", "/v1/invoices/"+inv["number"].(string)+"/amendments", map[string]any{"kind": "discount", "amount_kobo": 2_000_000, "reason": "Hardship"}, "Idempotency-Key", "hardship-1"); c != 202 || twice["request"].(map[string]any)["id"] != out["request"].(map[string]any)["id"] {
+		t.Fatalf("the same key asked twice: %d %v", c, twice)
 	}
 	second.must(200, "POST", "/v1/schools/approvals/"+out["request"].(map[string]any)["id"].(string), map[string]any{"decision": "approved"})
 	if x := owner.must(200, "GET", "/v1/invoices/"+inv["number"].(string), nil)["invoice"].(map[string]any); len(x["amendments"].([]any)) != 1 || x["total_kobo"] != float64(8_000_000) {

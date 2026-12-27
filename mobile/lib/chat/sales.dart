@@ -18,19 +18,17 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart';
-import '../kit/list.dart' show TkEmpty, TkSearchBox, TkSoftButton;
-import '../kit/market.dart' show TkSegments;
-import '../kit/look.dart';
+import '../kit/list.dart' show TkEmpty, TkSearchBox;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart';
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta;
 import '../kit/timeline.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bills_page.dart' show openBill;
-import 'cards.dart' show CardPill;
 import 'groups.dart' show askSure;
 import 'invoices_page.dart' show openInvoice;
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
@@ -38,7 +36,7 @@ import 'pay_transfer.dart' show InvoiceTransferSource, OrderTransferSource, payB
 import 'purchases_page.dart' show openPurchase;
 import 'receipts.dart' show openCreditPage, openDocPdf, openReceiptPage;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
-import 'words.dart' show CardTone, naira;
+import 'words.dart' show naira;
 
 /// Whose sales: a customer's thread (`customer`, its id), a customer with
 /// no thread (`doc`, `order:<reference>`), a linked business (`link`, the
@@ -234,17 +232,27 @@ String _empty(String filter, String q) {
 
 // --- the list ---
 
-class SalesListPage extends StatefulWidget {
+class SalesListPage extends StatelessWidget {
   const SalesListPage({super.key, required this.rel, this.onSeeInChat, this.backLabel = 'Back to the chat'});
   final SalesWith rel;
   final ValueChanged<String>? onSeeInChat;
   final String backLabel;
 
+  // 
   @override
-  State<SalesListPage> createState() => _SalesListPageState();
+  Widget build(BuildContext context) => TkOpen(child: _SalesListPageOpen(this));
 }
 
-class _SalesListPageState extends State<SalesListPage> {
+class _SalesListPageOpen extends StatefulWidget {
+  const _SalesListPageOpen(this.page);
+  final SalesListPage page;
+
+  @override
+  State<_SalesListPageOpen> createState() => _SalesListPageState();
+}
+
+class _SalesListPageState extends State<_SalesListPageOpen> {
+  SalesListPage get _page => widget.page;
   final _q = TextEditingController();
   Timer? _typed;
   String _filter = 'all';
@@ -263,8 +271,8 @@ class _SalesListPageState extends State<SalesListPage> {
   final _firsts = <String, SalesList>{};
   String? _side;
 
-  bool get _two => widget.rel.twoWay;
-  SalesWith get _rel => _two ? widget.rel.onSide(_side ?? widget.rel.side ?? 'seller') : widget.rel;
+  bool get _two => _page.rel.twoWay;
+  SalesWith get _rel => _two ? _page.rel.onSide(_side ?? _page.rel.side ?? 'seller') : _page.rel;
 
   @override
   void initState() {
@@ -278,7 +286,7 @@ class _SalesListPageState extends State<SalesListPage> {
     final asked = ++_asked;
     setState(() => _loading = true);
     Object? failed;
-    Future<SalesList?> read(String side) => widget.rel.onSide(side).list(filter: _filter, q: _q.text).then<SalesList?>((r) => r, onError: (Object e) {
+    Future<SalesList?> read(String side) => _page.rel.onSide(side).list(filter: _filter, q: _q.text).then<SalesList?>((r) => r, onError: (Object e) {
       failed = e;
       return null;
     });
@@ -290,7 +298,7 @@ class _SalesListPageState extends State<SalesListPage> {
         if (got[i] != null) _firsts[side] = got[i]!;
       }
     }
-    final side = _side ?? widget.rel.side ?? landingSide(got[0], got[1]);
+    final side = _side ?? _page.rel.side ?? landingSide(got[0], got[1]);
     final r = got[side == 'buyer' ? 1 : 0];
     setState(() {
       _side = side;
@@ -309,9 +317,11 @@ class _SalesListPageState extends State<SalesListPage> {
   void _pickSide(String side) {
     if (side == _side) return;
     final kept = _filter == 'all' && _q.text.trim().isEmpty ? _firsts[side] : null;
+    // The other side's page still on its way is not shown on this one.
+    _asked++;
     setState(() {
       _side = side;
-      if (kept != null) (_head = kept, _sales = kept.sales, _next = kept.next, _more = kept.more, _error = null);
+      if (kept != null) (_loading = false, _head = kept, _sales = kept.sales, _next = kept.next, _more = kept.more, _error = null);
     });
     if (kept == null) _load();
   }
@@ -347,8 +357,7 @@ class _SalesListPageState extends State<SalesListPage> {
     setState(() => _paging = true);
     try {
       final r = await _rel.list(filter: _filter, q: _q.text, cursor: _next);
-      if (!mounted || asked != _asked) return;
-      setState(() => (_sales = [..._sales, ...r.sales], _next = r.next, _more = r.more));
+      if (asked == _asked && mounted) setState(() => (_sales = [..._sales, ...r.sales], _next = r.next, _more = r.more));
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     }
@@ -361,7 +370,7 @@ class _SalesListPageState extends State<SalesListPage> {
   }
 
   Future<void> _open(Sale s) async {
-    await tkPush<void>(context, SaleDetailPage(rel: _rel, sale: s.id, onSeeInChat: widget.onSeeInChat, backLabel: 'Back to ${_title ?? 'Sales'}'));
+    await tkPush<void>(context, SaleDetailPage(rel: _rel, sale: s.id, onSeeInChat: _page.onSeeInChat, backLabel: 'Back to ${_title ?? 'Sales'}'));
     // Paid, invoiced or reminded there: read again.
     if (mounted) unawaited(_two ? _land() : _load());
   }
@@ -372,7 +381,6 @@ class _SalesListPageState extends State<SalesListPage> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final h = _head;
     final side = h?.side ?? 'seller';
     final seller = side == 'seller';
@@ -398,122 +406,152 @@ class _SalesListPageState extends State<SalesListPage> {
     for (final s in _sales) {
       (months[saleMonth(s.at)] ??= []).add(s);
     }
+    // On the page's green: what was sold, how much of it is paid and still
+    // owed; for a link both ways, the switch over them.
+    final tabs = two && !none
+        ? TkChips<String>(
+            label: 'Sales or purchases',
+            chips: const [('seller', 'Sales'), ('buyer', 'Purchases')],
+            on: side,
+            onPick: _pickSide,
+          )
+        : null;
+    final what = seller ? 'Sold' : (side == 'person' ? 'Ordered' : 'Bought');
+    final paid = buyer ? 'You paid' : 'Paid';
+    final owed = seller ? 'Still owed' : (buyer ? 'You still owe' : 'Still to pay');
+    final Widget? hero = none || (h == null && _error != null)
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?tabs,
+              if (emptySide)
+                const SizedBox(height: 26)
+              else
+                TkMoneyTop(
+                  label: tt == null ? 'Reading the sales…' : (two ? '$what · ${_things(side, tt.sales)}' : what),
+                  kobo: tt?.soldKobo,
+                  semanticsLabel: tt == null ? 'Reading the sales' : '$what: ${naira(tt.soldKobo)}, ${_things(side, tt.sales)}',
+                  children: [
+                    if (tt != null)
+                      TkMoneyShares(whole: true, [
+                        (color: tkLookOpenPine.limeInk, words: '$paid · ${_n(tt.receipts, 'receipt')}', kobo: tt.paidKobo, amount: naira(tt.paidKobo)),
+                        (color: TkPine.late, words: '$owed · ${buyer ? _n(tt.owedSales, 'bill') : _things(side, tt.owedSales)}', kobo: tt.owedKobo, amount: naira(tt.owedKobo)),
+                      ]),
+                  ],
+                ),
+            ],
+          );
     return TkPageScreen(
       title: _title ?? 'Sales',
       sub: sub,
-      backLabel: widget.backLabel,
+      backLabel: _page.backLabel,
       onRefresh: _two ? _land : _load,
+      hero: hero,
       children: [
         if (none)
           TkEmpty(icon: 'b-bag', title: 'No sales or purchases with $party yet')
-        else ...[
-        if (two)
-          TkSegments<String>(
-            label: 'Sales or purchases',
-            segments: const [('seller', 'Sales'), ('buyer', 'Purchases')],
-            on: side,
-            onPick: _pickSide,
-            padding: EdgeInsets.zero,
-          ),
-        if (emptySide)
+        else if (emptySide)
           TkEmpty(icon: buyer ? 'b-truck' : 'b-bag', title: buyer ? 'No purchases from $party yet' : 'No sales to $party yet')
         else ...[
-        if (tt != null)
-          TkStatTiles(
-            [
-              (label: seller ? 'Sold' : (side == 'person' ? 'Ordered' : 'Bought'), ink: t.text, value: naira(tt.soldKobo), line: _things(side, tt.sales)),
-              (label: buyer ? 'You paid' : 'Paid', ink: t.text, value: naira(tt.paidKobo), line: _n(tt.receipts, 'receipt')),
-              (label: seller ? 'Still owed' : (buyer ? 'You still owe' : 'Still to pay'), ink: t.text, value: naira(tt.owedKobo), line: buyer ? _n(tt.owedSales, 'bill') : _things(side, tt.owedSales)),
-              (label: seller ? 'Their credit with you' : 'Your credit with them', ink: t.text, value: naira(tt.creditKobo), line: _n(tt.creditNotes, 'credit note')),
-            ],
-            warn: {if (tt.owedKobo > 0) 2},
-          ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TkSearchBox(controller: _q, hint: 'Search a reference, item or amount', margin: const EdgeInsets.only(bottom: 10), onChanged: _typing),
-            TkChips<String>(
-              label: 'Show',
-              padding: EdgeInsets.zero,
-              chips: _filters,
-              on: _filter,
-              onPick: (f) {
-                if (f == _filter) return;
-                setState(() => _filter = f);
-                _load();
-              },
-            ),
-          ],
-        ),
-        if (_error != null && _sales.isEmpty)
-          TkEmpty(icon: 'b-alert', title: _error!)
-        else if (_loading && h == null)
-          Text('Reading the sales…', style: tkHint(t))
-        else if (_sales.isEmpty)
-          TkEmpty(icon: 'b-bag', title: _empty(_filter, _q.text))
-        else ...[
-          for (final m in months.entries)
-            TkSection(
-              title: m.key,
+          if (tt != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final s in m.value)
-                  Builder(
-                    builder: (context) {
-                      final st = saleState(context, s);
-                      // A purchase: our order's number, then theirs ("their INV-0001").
-                      final refs = [
-                        for (final (i, r) in s.references.indexed) buyer && (s.kind != 'order' || i > 0) ? 'their $r' : r,
-                      ].join(' · ');
-                      return TkListRow(
-                        title: s.what,
-                        sub: refs.isEmpty ? saleDay(s.at) : '$refs · ${saleDay(s.at)}',
-                        titleLines: 6,
-                        subLines: 6,
-                        icon: s.kind == 'order' ? (buyer ? 'b-truck' : 'b-bag') : 'b-file',
-                        amountKobo: s.amountKobo,
-                        amountStruck: s.state == 'cancelled',
-                        amountSub: st.words,
-                        amountSubColor: st.ink,
-                        chevron: false,
-                        semanticsLabel: '${s.what}, $refs, ${saleDay(s.at)}, ${naira(s.amountKobo)}, ${st.words}',
-                        onTap: () => _open(s),
-                      );
+                TkListRow(
+                  title: seller ? 'Their credit with you' : 'Your credit with them',
+                  titleLines: 2,
+                  sub: _n(tt.creditNotes, 'credit note'),
+                  icon: 'b-card',
+                  amountKobo: tt.creditKobo,
+                  chevron: false,
+                ),
+                const SizedBox(height: 8),
+                tkOnLine(TkSearchBox(controller: _q, hint: 'Search a reference, item or amount', margin: EdgeInsets.zero, onChanged: _typing)),
+                const SizedBox(height: 8),
+                TkWide(
+                  child: TkChips<String>(
+                    label: 'Show',
+                    chips: _filters,
+                    on: _filter,
+                    onPick: (f) {
+                      if (f == _filter) return;
+                      setState(() => _filter = f);
+                      _load();
                     },
                   ),
+                ),
               ],
             ),
-          if (_more)
-            Align(
-              alignment: Alignment.center,
-              child: TkSmallButton(label: _paging ? 'Reading…' : 'Show more', onPressed: _paging ? null : _showMore),
-            ),
-        ],
-        ],
+          if (_error != null && _sales.isEmpty)
+            TkEmpty(icon: 'b-alert', title: _error!)
+          else if (_loading && h == null)
+            const TkSkeleton(rows: 4, label: 'Reading the sales…')
+          else if (_sales.isEmpty)
+            TkEmpty(icon: 'b-bag', title: _empty(_filter, _q.text))
+          else ...[
+            for (final m in months.entries) TkSection(title: m.key, inset: 56, children: [for (final s in m.value) _row(s, buyer: buyer)]),
+            if (_more) Center(child: TkInWords(label: _paging ? 'Reading…' : 'Show more', size: 16, room: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), onTap: _paging ? null : _showMore)),
+          ],
         ],
       ],
+    );
+  }
+
+  Widget _row(Sale s, {required bool buyer}) {
+    final st = saleState(context, s);
+    // A purchase: our order's number, then theirs ("their INV-0001").
+    final refs = [
+      for (final (i, r) in s.references.indexed) buyer && (s.kind != 'order' || i > 0) ? 'their $r' : r,
+    ].join(' · ');
+    return TkListRow(
+      title: s.what,
+      sub: refs.isEmpty ? saleDay(s.at) : '$refs · ${saleDay(s.at)}',
+      titleLines: 6,
+      subLines: 6,
+      icon: s.kind == 'order' ? (buyer ? 'b-truck' : 'b-bag') : 'b-file',
+      amountKobo: s.amountKobo,
+      amountStruck: s.state == 'cancelled',
+      amountSub: st.words,
+      amountSubColor: st.ink,
+      chevron: false,
+      semanticsLabel: '${s.what}, $refs, ${saleDay(s.at)}, ${naira(s.amountKobo)}, ${st.words}',
+      onTap: () => _open(s),
     );
   }
 }
 
 // --- one sale ---
 
-class SaleDetailPage extends StatefulWidget {
+/// One sale: what it was, its bar, and what happened in order.
+class SaleDetailPage extends StatelessWidget {
   const SaleDetailPage({super.key, required this.rel, required this.sale, this.onSeeInChat, this.backLabel = 'Back to Sales'});
   final SalesWith rel;
   final String sale;
   final ValueChanged<String>? onSeeInChat;
   final String backLabel;
 
+  // The open look (docs/spec/mobile-app-look.md): the page is under it,
+  // whatever opens it.
   @override
-  State<SaleDetailPage> createState() => _SaleDetailPageState();
+  Widget build(BuildContext context) => TkOpen(child: _SaleOpen(this));
 }
 
-class _SaleDetailPageState extends State<SaleDetailPage> {
+class _SaleOpen extends StatefulWidget {
+  const _SaleOpen(this.of);
+  final SaleDetailPage of;
+
+  @override
+  State<_SaleOpen> createState() => _SaleDetailPageState();
+}
+
+class _SaleDetailPageState extends State<_SaleOpen> {
+  SaleDetailPage get _of => widget.of;
   SalePage? _page;
   String? _error;
   bool _busy = false;
 
-  Auth get _auth => widget.rel.auth;
+  Auth get _auth => _of.rel.auth;
 
   @override
   void initState() {
@@ -523,7 +561,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
 
   Future<void> _load() async {
     try {
-      final p = await widget.rel.sale(widget.sale);
+      final p = await _of.rel.sale(_of.sale);
       if (mounted) setState(() => (_page = p, _error = null));
     } on Object catch (e) {
       if (!mounted) return;
@@ -569,12 +607,15 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
   /// The invoice's number, from the sale's steps.
   String _numberOf(String invoice) => _page?.steps.where((s) => s.doc?.type == 'invoice' && s.doc?.id == invoice).lastOrNull?.doc?.number ?? 'the invoice';
 
+  /// What is left to pay, on a line of its own where a sheet asks first.
+  (String, String)? get _leftSum => (_page?.leftKobo ?? 0) > 0 ? ('Left to pay', naira(_page!.leftKobo)) : null;
+
   /// Remind them: asked first, then the invoice sent again.
   Future<void> _remind(SalePageActionsRemind r) async {
     if (_busy) return;
     final who = _page?.titleParty ?? 'them';
     final number = _numberOf(r.invoiceId);
-    final yes = await askSure(context, title: 'Send $number to $who again?', ok: 'Send again');
+    final yes = await askSure(context, title: 'Send $number to $who again?', ok: 'Send again', face: _page?.titleParty, icon: 'b-receipt', sum: _leftSum);
     if (!yes || !mounted) return;
     await _sendInvoice(r.path, r.invoiceId, 'Sent again to $who');
   }
@@ -584,7 +625,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     if (_busy) return;
     final who = _page?.titleParty ?? 'them';
     final number = _numberOf(a.invoiceId);
-    final yes = await askSure(context, title: 'Send $number to $who?', ok: 'Send invoice');
+    final yes = await askSure(context, title: 'Send $number to $who?', ok: 'Send invoice', face: _page?.titleParty, icon: 'b-receipt', sum: _leftSum);
     if (!yes || !mounted) return;
     await _sendInvoice(a.path, a.invoiceId, '$number sent to $who');
   }
@@ -595,8 +636,11 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     final yes = await askSure(
       context,
       title: 'Invoice order ${o.orderReference}?',
-      body: 'An invoice of what is left to pay${p == null ? '' : ', ${naira(p.leftKobo)}'}, sent to ${p?.titleParty ?? 'the customer'}.',
+      body: 'An invoice of what is left to pay, sent to ${p?.titleParty ?? 'the customer'}.',
       ok: 'Send the invoice',
+      face: _page?.titleParty,
+      icon: 'b-receipt',
+      sum: _leftSum,
     );
     if (!yes || !mounted) return;
     await _run(() async {
@@ -611,7 +655,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
   /// its card's two ways.
   Future<void> _pay(SalePageActionsPay pay) async {
     final p = _page!;
-    final rel = widget.rel;
+    final rel = _of.rel;
     if (pay.billId != null) {
       await payBill(context, auth: _auth, bill: pay.billId!, onSent: _load, onHowToPay: (c, id) => openBill(c, _auth, id));
       if (mounted) await _load();
@@ -622,7 +666,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     final wallet = invoice != null
         ? WalletPays.invoice(chat: rel.id, invoice: invoice, what: p.title)
         : (rel.business.isEmpty ? null : WalletPays.order(business: rel.business, reference: order!, what: p.title));
-    final way = wallet == null ? 'transfer' : await pickPayWay(context, title: 'Pay ${naira(pay.amountKobo)}', ways: const ['transfer', 'wallet'], customer: true);
+    final way = wallet == null ? 'transfer' : await pickPayWay(context, title: 'Pay ${naira(pay.amountKobo)}', sub: p.titleParty.isEmpty ? '' : 'To ${p.titleParty}', ways: const ['transfer', 'wallet'], customer: true);
     if (way == null || !mounted) return;
     if (way == 'wallet') {
       await payFromWallet(context, _auth, wallet!, amountKobo: pay.amountKobo);
@@ -641,7 +685,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
   Future<void> _openDoc(SaleStep st, SaleStepDoc d) async {
     final p = _page!;
     final side = p.side;
-    final rel = widget.rel;
+    final rel = _of.rel;
     Future<void> pdf() async {
       final path = d.pdfPath;
       if (path == null || path.isEmpty) return;
@@ -683,13 +727,13 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     if (p == null) {
       return TkPageScreen(
         title: 'Sale',
-        backLabel: widget.backLabel,
+        backLabel: _of.backLabel,
         onRefresh: _load,
-        children: [_error != null ? TkEmpty(icon: 'b-alert', title: _error!) : Text('Reading the sale…', style: tkHint(t))],
+        children: [_error != null ? TkEmpty(icon: 'b-alert', title: _error!) : const TkSkeleton(rows: 4, label: 'Reading the sale…')],
       );
     }
     final a = p.actions;
-    final seeInChat = widget.onSeeInChat != null && (p.chat?.id ?? '').isNotEmpty;
+    final seeInChat = _of.onSeeInChat != null && (p.chat?.id ?? '').isNotEmpty;
     final message = _message;
     final Widget primary = a.pay != null
         ? TkCta(label: 'Pay ${naira(a.pay!.amountKobo)}', icon: 'b-wallet', waits: false, onTap: _busy ? null : () => unawaited(_pay(a.pay!)))
@@ -702,22 +746,14 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
         : TkCta(label: 'Download all', icon: 'b-download', waits: false, onTap: _download);
     final downloadInMenu = a.pay != null || a.send != null || a.remind != null || a.invoiceOrder != null;
     final foot = seeInChat
-        ? TkButtonRow([
-            // Off (dimmed) when no step of it came in a message.
-            Opacity(
-              opacity: message == null ? 0.45 : 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 56),
-                child: TkSoftButton(
-                  label: 'See in chat',
-                  icon: 'b-chat',
-                  semanticsLabel: message == null ? 'See in chat: not in the chat' : 'See in chat',
-                  onTap: message == null ? null : () => widget.onSeeInChat!(message),
-                ),
-              ),
-            ),
-            primary,
-          ])
+        // Off when no step of it came in a message.
+        ? TkWordsFoot(
+            label: 'See in chat',
+            icon: 'b-chat',
+            semantics: message == null ? 'See in chat: not in the chat' : 'See in chat',
+            onTap: message == null ? null : () => _of.onSeeInChat!(message),
+            cta: primary,
+          )
         : primary;
     final whereWords = switch (p.side) {
       'buyer' => 'Purchase from ${p.titleParty}',
@@ -727,7 +763,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     return TkPageScreen(
       title: p.title,
       sub: '$whereWords · ${saleDay(p.at)}',
-      backLabel: widget.backLabel,
+      backLabel: _of.backLabel,
       onRefresh: _load,
       menu: [if (downloadInMenu) ('Download all', () => unawaited(_download()))],
       foot: foot,
@@ -735,14 +771,29 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
         _top(context, p),
         TkSection(
           title: 'What happened',
-          children: [
-            TkTimeline(steps: [for (final s in p.steps) _step(context, p, s)]),
-          ],
+          lead: Padding(padding: const EdgeInsets.only(top: 10), child: TkTimeline(steps: [for (final s in p.steps) _step(context, p, s)])),
         ),
+        // What is left, once more at the foot of what happened.
         if (p.leftKobo > 0 && p.state != 'cancelled')
-          TkSection(
-            inset: 56,
-            children: [TkListRow(title: p.side == 'buyer' ? 'You still owe' : 'Still to pay', titleLines: 2, icon: 'b-wallet', amountKobo: p.leftKobo, chevron: false)],
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const TkOpenLine(),
+              const SizedBox(height: 16),
+              MergeSemantics(
+                child: tkOnLine(
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    children: [
+                      Text(p.side == 'buyer' ? 'You still owe' : 'Still to pay', style: tkText(size: 16, lineHeight: 1.35, color: t.muted)),
+                      FittedBox(fit: BoxFit.scaleDown, child: Text(naira(p.leftKobo), maxLines: 1, style: tkOpenFigure(size: 26, color: t.text))),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
       ],
     );
@@ -752,10 +803,11 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
   Widget _top(BuildContext context, SalePage p) {
     final t = TkTheme.tokens(context);
     final cancelled = p.state == 'cancelled';
-    final (pill, tone) = switch (p.state) {
-      'paid' => ('Paid in full', CardTone.lime),
-      'cancelled' => ('Cancelled', CardTone.plain),
-      _ => (p.side == 'buyer' ? 'You still owe ${naira(p.leftKobo)}' : '${naira(p.leftKobo)} still to pay', CardTone.warn),
+    final look = TkLook.of(context);
+    final (state, ink) = switch (p.state) {
+      'paid' => ('Paid in full', look.accent),
+      'cancelled' => ('Cancelled', t.muted),
+      _ => (p.side == 'buyer' ? 'You still owe ${naira(p.leftKobo)}' : '${naira(p.leftKobo)} still to pay', look.orangeInk),
     };
     // The buyer was billed; the seller invoiced.
     final billed = p.side == 'buyer';
@@ -771,38 +823,41 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
       p.invoiced ? (label: billed ? 'Billed' : 'Invoiced', fill: 1.0, faint: false) : (label: billed ? 'Not billed' : 'Not invoiced', fill: 0.0, faint: false),
       paidStage,
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(p.what, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-        const SizedBox(height: 2),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            naira(p.amountKobo),
-            maxLines: 1,
-            style: tkFigure(context, color: cancelled ? t.muted : null).copyWith(decoration: cancelled ? TextDecoration.lineThrough : null, decorationColor: t.muted),
+    return tkOnLine(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 8),
+          Text(p.what, style: tkText(size: 15, lineHeight: 1.35, color: t.muted)),
+          const SizedBox(height: 2),
+          // How it stands at the figure's end; under it where both do not fit.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: 14,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  naira(p.amountKobo),
+                  maxLines: 1,
+                  style: tkOpenFigure(size: 38, color: cancelled ? t.muted : t.text).copyWith(decoration: cancelled ? TextDecoration.lineThrough : null, decorationColor: t.muted),
+                ),
+              ),
+              Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(state, style: tkText(size: 15.5, weight: 650, lineHeight: 1.3, color: ink))),
+            ],
           ),
-        ),
-        const SizedBox(height: 6),
-        CardPill(pill, tone),
-        const SizedBox(height: 14),
-        TkStageBar(stages: stages, label: [for (final s in stages) s.label].join(', ')),
-      ],
+          const SizedBox(height: 14),
+          TkStageBar(stages: stages, label: [for (final s in stages) s.label].join(', ')),
+        ],
+      ),
     );
   }
 
   TkTimelineStep _step(BuildContext context, SalePage p, SaleStep s) {
     final d = s.doc;
     final voided = d?.voided == true;
-    final icon = switch (s.kind) {
-      'order' => 'b-bag',
-      'invoice' => 'b-file',
-      'payment' => 'b-receipt',
-      'credit' => 'b-card',
-      _ => 'b-x',
-    };
     // The order's invoice made and not sent yet: not done, said so.
     final notSent = s.kind == 'invoice' && s.state == 'not_sent';
     final done = !voided && !notSent && (s.kind == 'order' || s.kind == 'invoice' || s.kind == 'payment');
@@ -824,16 +879,15 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
             _ => 'View',
           };
     return (
-      icon: icon,
       done: done,
       title: s.title,
       time: saleWhen(s.at),
       body: [
         if (notSent) TkStepWords('Not sent yet', color: TkLook.of(context).orangeInk),
         if ((s.words ?? '').isNotEmpty) TkStepWords(s.words!),
-        if ((s.progress ?? const []).isNotEmpty) TkProgressChips(chips: [for (final (i, x) in s.progress!.indexed) (words: _progressWords(x, first: i == 0), on: !const {'cancelled', 'refund_due', 'refunded', 'declined'}.contains(x.status))]),
+if ((s.progress ?? const []).isNotEmpty) TkStepWords([for (final (i, x) in s.progress!.indexed) _progressWords(x, first: i == 0)].join(' · ')),
         if (d != null || rows.isNotEmpty)
-          TkDocBox(
+          TkStepDoc(
             rows: rows,
             head: d == null || (d.label ?? '').isEmpty ? null : (label: d.label!, value: d.number),
             voided: voided,

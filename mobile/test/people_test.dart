@@ -19,6 +19,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mobile_scanner/mobile_scanner.dart' as ms;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/applinks.dart';
@@ -32,6 +33,7 @@ import 'package:taskiem/chat/people_cards.dart';
 import 'package:taskiem/chat/people_chat.dart';
 import 'package:taskiem/chat/people_contacts.dart';
 import 'package:taskiem/chat/people_find.dart';
+import 'package:taskiem/chat/people_scan.dart' show ScanView;
 import 'package:taskiem/chat/people_settings.dart';
 import 'package:taskiem/chat/words.dart' show clock;
 import 'package:taskiem/main.dart';
@@ -41,7 +43,7 @@ import 'package:taskiem/theme/theme.dart';
 import 'looks.dart';
 import 'passkey_test.dart' show FakePasskeys;
 import 'saved_stub.dart' show savedThing;
-import 'support.dart' show loadFonts, typePin;
+import 'support.dart' show heldActions, loadFonts, typePin;
 
 /// A stand-in server: answers by "METHOD /path", every request kept.
 class Api {
@@ -212,6 +214,11 @@ const _png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAA
 /// The key of engine/people's TestContactHashVector.
 const vectorKey = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
 
+Map<String, dynamic> bizChat(String id, String name) => {
+  'id': id, 'business': 'b-$id', 'name': name, 'last': 'Good morning', 'last_at': '2026-11-17T09:00:00Z', 'last_mine': false, 'unread': 0,
+  'archived': false, 'muted': false, 'ask_offers': false, 'blocked': false, 'blocked_you': false, 'offers': 'off',
+};
+
 void main() {
   setUpAll(loadFonts);
 
@@ -276,7 +283,7 @@ void main() {
     expect(peopleKeptWords, contains('not end-to-end encrypted'));
     expect(peopleKeptWords, contains('when you report a chat'));
     expect(peopleKeptWords, contains('when the law requires it'));
-    expect(contactsAskWords.join(' '), contains('Taskiem holds the key'));
+    expect(contactsAskPoints.map((p) => p.$3).join(' '), contains('Taskiem holds the key'));
     // Every mention of encryption in the people chats' code says it is not.
     for (final f in Directory('lib/chat').listSync().whereType<File>().where((f) => f.path.contains('people'))) {
       final text = f.readAsStringSync().toLowerCase();
@@ -343,7 +350,7 @@ void main() {
     await drain(t);
   });
 
-  testWidgets('sending: a client id and the reply; held by the checks, the words come back and the server says why', (t) async {
+  testWidgets('sending: a client id and the reply; held by the checks, it stays not sent and the server says why', (t) async {
     phone(t);
     final api = adaChat();
     var hold = false;
@@ -366,7 +373,13 @@ void main() {
     await d.send('Send me your code');
     await settle(t);
     expect(find.text('This message was not sent: it looks like a scam.'), findsOneWidget);
-    expect((t.widget(find.byType(EditableText).last) as EditableText).controller.text, 'Send me your code', reason: 'the words come back to the box');
+    expect(find.text('Send me your code'), findsOneWidget, reason: 'the words stay in the chat');
+    expect(find.bySemanticsLabel(RegExp('^Not sent. This message was not sent: it looks like a scam.')), findsOneWidget);
+    // Its words can be taken, to put right.
+    await t.longPress(find.text('Send me your code'));
+    await settle(t);
+    expect(heldActions(t), contains('Copy'));
+    expect(heldActions(t), isNot(contains('Edit')));
     await drain(t);
   });
 
@@ -461,6 +474,7 @@ void main() {
     await press(t, find.text('Block and report'));
     expect(find.textContaining('last 20 messages'), findsOneWidget);
     await press(t, find.text('A scam or fraud'));
+    await looks(t, 'people-block-and-report');
     await press(t, find.bySemanticsLabel('Block and report').last);
     expect(find.text('Agree to send the last 20 messages, so the moderators can see what happened.'), findsOneWidget);
     await press(t, find.textContaining('Send the last 20 messages'));
@@ -478,7 +492,7 @@ void main() {
     await press(t, find.text('Delete'));
     expect(find.text('Delete this request?'), findsOneWidget);
     expect(find.textContaining('is not told'), findsOneWidget);
-    await press(t, find.text('Delete').last);
+    await press(t, find.text('Delete request'));
     expect(api.sent('POST', '/v1/me/people/pc1/decline'), hasLength(1));
     await drain(t);
   });
@@ -622,13 +636,13 @@ void main() {
     api.routes['GET /v1/me/link/qr'] = (_) => http.Response.bytes(base64.decode(_png), 200, headers: {'content-type': 'image/png'});
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyPersonLinkScreen(auth: api.auth())));
     await settle(t);
-    expect(find.text('https://taskiem.app/p/code0'), findsOneWidget);
+    expect(find.text('taskiem.app/p/code0'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Your QR code')), findsOneWidget);
     expect(api.sent('GET', '/v1/me/link/qr').single.url.queryParameters['format'], 'png');
     await press(t, find.text('Replace the link'));
-    await press(t, find.text('Replace'));
+    await press(t, find.text('Replace link'));
     expect(api.sent('POST', '/v1/me/link'), hasLength(1));
-    expect(find.text('https://taskiem.app/p/code1'), findsOneWidget);
+    expect(find.text('taskiem.app/p/code1'), findsOneWidget);
     await drain(t);
   });
 
@@ -700,7 +714,7 @@ void main() {
     expect(find.text('Ada O.'), findsOneWidget);
     await press(t, find.text('Ada O.'));
     await press(t, find.text('Remove from contacts'));
-    await press(t, find.text('Remove'));
+    await press(t, find.text('Remove contact'));
     expect(api.sent('DELETE', '/v1/me/contacts/p1'), hasLength(1));
     await drain(t);
   });
@@ -778,16 +792,19 @@ void main() {
     };
     await openPeople(t, api);
     expect(find.text('₦3,000'), findsOneWidget);
-    expect(find.text('GTBank · 0123456789 · Ada Obi'), findsOneWidget);
+    expect(find.text('0123 456 789'), findsOneWidget);
+    expect(find.text('GTBank · Ada Obi'), findsOneWidget);
     expect(find.text('Not paid yet'), findsOneWidget);
     await press(t, find.text('Mark as paid'));
     expect(api.body(api.sent('POST', '/v1/me/people/pc1/messages/s1/paid').single), {'paid': true});
     expect(find.text('Paid'), findsOneWidget);
 
     await press(t, find.text('Open'));
-    expect(find.text('₦2,800 now (it was ₦2,500 when shared)'), findsOneWidget);
+    expect(find.text('₦2,800'), findsOneWidget);
+    expect(find.text('It was ₦2,500 when shared'), findsOneWidget);
     expect(find.text('Only 3 left'), findsOneWidget);
     expect(find.text('Order from their shop'), findsOneWidget);
+    await looks(t, 'shared-product');
     await drain(t);
   });
 
@@ -808,6 +825,7 @@ void main() {
     await typeIn(t, find.bySemanticsLabel('What it is for'), 'Suya');
     await press(t, find.bySemanticsLabel('Send').last);
     expect(find.text('Write the bank, the 10-digit account number and the name on the account.'), findsOneWidget);
+    await looks(t, 'your-share');
     await typeIn(t, find.bySemanticsLabel('Bank'), 'GTBank');
     await typeIn(t, find.bySemanticsLabel('Account number'), '0123456789');
     await typeIn(t, find.bySemanticsLabel('Name on the account'), 'Tolu Ade');
@@ -824,6 +842,111 @@ void main() {
     await press(t, find.text('Save'));
     expect(api.body(api.sent('PUT', '/v1/me/payout-account').single), {'bank': 'Opay', 'account_number': '8031230000', 'account_name': 'Tolu Ade'});
     expect(find.text('Remove it'), findsOneWidget);
+    await looks(t, 'your-bank-account');
+    await drain(t);
+  });
+
+  testWidgets('cards opened: a product no longer sold, a business, your order and its delivery, one that is not yours', (t) async {
+    phone(t, 860);
+    Future<void> open(Map<String, dynamic> c, Map<String, dynamic> live) async {
+      final api = Api();
+      api.routes['GET /v1/me/people/pc1/messages/k1/card'] = (_) => {'card': {'business': 'Mama’s Kitchen', 'business_id': 'b1', ...c}, 'live': live};
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: const SizedBox()));
+      final at = t.element(find.byType(SizedBox).first);
+      unawaited(showPeopleCard(at, auth: api.auth(), chat: 'pc1', message: 'k1', openBusiness: (_, {notice, draft = '', tool}) async {}, openOrder: (_, _) {}));
+      await settle(t);
+    }
+
+    Future<void> shut() async {
+      await press(t, find.bySemanticsLabel('Close').first);
+      await settle(t);
+    }
+
+    final order = {'business_id': 'b1', 'business': 'Mama’s Kitchen', 'reference': 'MK-1042', 'state': 'accepted', 'summary': '2 × Jollof rice', 'total_kobo': 500000, 'due_kobo': 0, 'kind': 'order', 'made_at': '2026-11-17T09:00:00Z', 'pay': false};
+    await open({'type': 'product', 'title': 'Jollof rice', 'price_kobo': 250000}, {'yours': false});
+    expect(find.text('₦2,500 when shared'), findsOneWidget);
+    expect(find.text('They no longer sell this'), findsOneWidget);
+    await looks(t, 'shared-product-gone');
+    await shut();
+    await open({'type': 'business', 'title': 'Mama’s Kitchen'}, {'yours': false, 'business': {'id': 'b1', 'name': 'Mama’s Kitchen', 'tagline': 'Home cooking, ready by noon.', 'area': 'Yaba', 'open_now': true, 'takes_chats': true}});
+    expect(find.text('Open now'), findsOneWidget);
+    expect(find.text('Chat with them'), findsOneWidget);
+    await looks(t, 'shared-business');
+    await shut();
+    await open({'type': 'order', 'title': 'Order MK-1042', 'reference': 'MK-1042'}, {'yours': true, 'order': order});
+    expect(find.text('₦5,000'), findsOneWidget);
+    expect(find.text('2 × Jollof rice'), findsOneWidget);
+    expect(find.text('See your order'), findsOneWidget);
+    await looks(t, 'shared-order');
+    await shut();
+    await open({'type': 'delivery', 'title': 'Delivery of MK-1042', 'reference': 'MK-1042'}, {'yours': true, 'order': order, 'delivery': {'status': 'picked_up', 'line': 'Musa is on the way', 'at': '2026-11-17T09:00:00Z'}});
+    expect(find.text('Musa is on the way'), findsOneWidget);
+    expect(find.text('At your door'), findsOneWidget);
+    await looks(t, 'shared-delivery');
+    await shut();
+    await open({'type': 'order', 'title': 'Order BS-0311', 'business': 'Bola Stores', 'state': 'paid'}, {'yours': false});
+    expect(find.text('This order is not yours'), findsOneWidget);
+    expect(find.text('Close'), findsOneWidget, reason: 'nothing to do with it');
+    await looks(t, 'shared-not-yours');
+    await shut();
+    await drain(t);
+  });
+
+  testWidgets('what to send, and choosing it: a business, a product of its shop, an order, none yet', (t) async {
+    phone(t, 860);
+    final api = Api();
+    api.routes['GET /v1/me/chats'] = (_) => {'chats': [for (final (i, n) in ['Mama’s Kitchen', 'Bola Stores', 'Zainab Cakes'].indexed) bizChat('m$i', n)], 'unread': 0};
+    api.routes['GET /v1/me/chats/m0/shop'] = (_) => {
+      'open': true, 'payment': 'none', 'pickup': true, 'delivery': false, 'zones': <Object>[],
+      'items': [
+        {'id': 'i1', 'name': 'Jollof rice', 'price_kobo': 250000, 'available': true, 'category': 'Rice'},
+        {'id': 'i2', 'name': 'Moi moi', 'price_kobo': 80000, 'available': true},
+        {'id': 'i3', 'name': 'Pepper soup', 'price_kobo': 300000, 'available': false},
+      ],
+    };
+    api.routes['GET /v1/me/orders'] = (_) => {'orders': <Object>[], 'waiting_count': 0};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: const SizedBox()));
+    final at = t.element(find.byType(SizedBox).first);
+    final auth = api.auth();
+    PeopleShare? kind;
+    unawaited(showPeopleShareMenu(at, together: true).then((k) => kind = k));
+    await settle(t);
+    expect(find.text('Order together'), findsOneWidget);
+    await looks(t, 'what-to-send');
+    await press(t, find.text('A product'));
+    expect(kind, PeopleShare.product);
+    SendPeopleMessageRequestCard? picked;
+    unawaited(pickShareCard(at, auth, PeopleShare.product).then((c) => picked = c));
+    await settle(t);
+    await looks(t, 'share-from-a-business');
+    await press(t, find.text('Mama’s Kitchen'));
+    expect(find.text('Pepper soup'), findsNothing, reason: 'sold out');
+    await looks(t, 'share-a-product');
+    await press(t, find.text('Jollof rice'));
+    expect(picked?.toJson(), {'type': 'product', 'business_id': 'b-m0', 'item_id': 'i1'});
+    unawaited(pickShareCard(at, auth, PeopleShare.order));
+    await settle(t);
+    expect(find.text('No orders yet'), findsOneWidget);
+    await looks(t, 'share-no-orders');
+    await press(t, find.bySemanticsLabel('Close').first);
+    await drain(t);
+  });
+
+  testWidgets('scanning: over the camera, a code that is no one’s, the camera not allowed', (t) async {
+    phone(t, 844);
+    var left = 0;
+    const seen = ColoredBox(color: Color(0xFF6E7F78));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ScanView(camera: seen, onLink: () => left++, said: 'That QR code isn’t a Taskiem link to a person or a group.')));
+    await settle(t);
+    await looks(t, 'scan-a-code');
+    await press(t, find.text('Type or paste their link instead'));
+    expect(left, 1);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ScanView(camera: seen, onLink: () => left++, problem: ms.MobileScannerErrorCode.permissionDenied)));
+    await settle(t);
+    expect(find.text('The camera is not allowed'), findsOneWidget);
+    await looks(t, 'scan-not-allowed');
+    await press(t, find.text('Type or paste their link instead'));
+    expect(left, 2);
     await drain(t);
   });
 
@@ -857,6 +980,23 @@ void main() {
     // No PIN to give: the server's own words.
     await press(t, find.text('Remove it'));
     expect(find.text('Set a PIN, or add a passkey under Account, first: the change to your bank account needs one.'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('another number written over the saved account: the bank’s name for the old one is not said of it', (t) async {
+    phone(t);
+    final api = adaChat();
+    api.routes['GET /v1/me/wallet/banks'] = (_) => {'banks': [{'code': '058', 'name': 'GTBank'}]};
+    api.routes['GET /v1/me/payout-account'] = (_) => {
+      'account': {'bank': 'GTBank', 'bank_code': '058', 'account_number': '0123456789', 'account_name': 'TOLU ADE'}, 'checked': true, 'words': 'The bank named this account.',
+    };
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayoutAccountPage(auth: api.auth())));
+    await settle(t);
+    expect(find.text('TOLU ADE'), findsOneWidget);
+    await typeIn(t, find.bySemanticsLabel('Account number'), '8031230000');
+    expect(find.text('TOLU ADE'), findsNothing);
+    await typeIn(t, find.bySemanticsLabel('Account number'), '0123456789');
+    expect(find.text('TOLU ADE'), findsOneWidget);
     await drain(t);
   });
 

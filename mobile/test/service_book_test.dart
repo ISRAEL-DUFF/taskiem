@@ -10,10 +10,13 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/book_sheet.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/service_form.dart';
+import 'package:taskiem/kit/kit.dart' show TkAppLook;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/sheet.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 void main() {
@@ -88,18 +91,20 @@ void main() {
 
   testWidgets('add a service: its row, then the page read again', (t) async {
     final said = <String?>[];
-    final sent = await open(t, (chats) => TkSheet(title: 'Add service', body: ServiceForm(auth: chats.auth, onSaved: said.add)));
+    final sent = await open(t, (chats) => TkOpen(child: TkSheet(title: 'Add service', body: ServiceForm(auth: chats.auth, onSaved: said.add))));
     await t.enterText(find.byType(EditableText).first, 'Rice milling');
-    await t.tap(find.bySemanticsLabel('One more'));
+    await t.tap(find.text('1 hour 30'));
     await t.pump();
     await t.enterText(find.bySemanticsLabel(RegExp('^Price in naira')), '2,500');
+    await t.pump();
+    await looks(t, 'service-add');
     await t.tap(find.widgetWithText(TkCta, 'Add service'));
     await settle(t);
     expect(sent, [
-      'POST /v1/tables/T1/rows {"row":{"Name":"Rice milling","Price":2500,"Minutes":31}}',
+      'POST /v1/tables/T1/rows {"row":{"Name":"Rice milling","Price":2500,"Minutes":90}}',
       'POST /v1/storefront/catalogue/refresh {}',
     ]);
-    expect(said.single, 'New service: Rice milling, 31 min, ₦2,500');
+    expect(said.single, 'New service: Rice milling, 90 min, ₦2,500');
   });
 
   testWidgets('a price list: only a list with a change is sent', (t) async {
@@ -111,19 +116,45 @@ void main() {
         {'item_id': 'rice', 'name': 'Rice', 'unit': 'bag', 'price_kobo': 4000000, 'min_quantity': 2, 'available': true},
       ],
     };
-    final sent = await open(t, (chats) => TkSheet(title: 'Trade', body: PriceListForm(auth: chats.auth, list: list, onSaved: said.add)));
-    expect(find.text('Rice'), findsOneWidget);
-    expect(find.text('a bag'), findsOneWidget);
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Rice, a bag')), matching: find.byType(EditableText)), '41,000');
+    final sent = await open(t, (chats) => TkOpen(child: TkSheet(title: 'Trade', body: PriceListForm(auth: chats.auth, list: list, onSaved: said.add))));
+    expect(find.text('Rice · a bag'), findsOneWidget);
+    await t.enterText(find.byType(EditableText), '41,000');
     await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
     expect(sent.single, 'PUT /v1/price-lists/PL1/items {"items":[{"item_id":"rice","price_kobo":4100000,"min_quantity":2,"available":true}]}');
     expect(said.single, 'Trade: saved');
   });
 
+  testWidgets('a price list: an item’s prices by quantity stay when its price changes', (t) async {
+    final list = {
+      'id': 'PL1',
+      'name': 'Trade',
+      'items': [
+        {
+          'item_id': 'rice',
+          'name': 'Rice',
+          'price_kobo': 4000000,
+          'min_quantity': 1,
+          'available': true,
+          'breaks': [
+            {'min_quantity': 10, 'price_kobo': 3900000},
+            {'min_quantity': 50, 'price_kobo': 3700000},
+          ],
+        },
+      ],
+    };
+    final sent = await open(t, (chats) => TkOpen(child: TkSheet(title: 'Trade', body: PriceListForm(auth: chats.auth, list: list, onSaved: (_) {}))));
+    await t.enterText(find.byType(EditableText), '38,000');
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    // One no longer under the price goes; the others are kept.
+    expect(sent.single, contains('"breaks":[{"min_quantity":50,"price_kobo":3700000}]'));
+  });
+
   testWidgets('book: a service, a day, a time; taken since, chosen again', (t) async {
-    final sent = await open(t, (chats) => BookSheet(auth: chats.auth, link: 'L1', business: 'Bayo Rice Mills'), bookRefusal: {'error': 'Taken', 'code': 'slot_taken'});
+    final sent = await open(t, (chats) => TkAppLook(child: TkOpen(child: BookSheet(auth: chats.auth, link: 'L1', business: 'Bayo Rice Mills'))), bookRefusal: {'error': 'Taken', 'code': 'slot_taken'});
     expect(find.text('Book with Bayo Rice Mills'), findsOneWidget);
+    await looks(t, 'book-with');
     await t.tap(find.text('Rice milling'));
     await settle(t);
     expect(find.text('30 min · ₦2,500'), findsOneWidget);
@@ -132,12 +163,16 @@ void main() {
     await settle(t);
     await t.tap(find.bySemanticsLabel('09:00'));
     await t.pump();
+    await looks(t, 'book-with-time');
     await t.tap(find.bySemanticsLabel('Sat 14 Nov at 09:00'));
     await t.pumpAndSettle();
     expect(find.text('Check your booking'), findsOneWidget);
+    await looks(t, 'book-with-check');
     await t.tap(find.bySemanticsLabel('Book'));
     await settle(t);
-    expect(find.text('That time was just taken. Please choose another.'), findsOneWidget);
+    expect(find.text('That time was just taken'), findsOneWidget);
+    expect(find.text('Please choose another.'), findsOneWidget);
+    await looks(t, 'book-with-taken');
     await t.tap(find.bySemanticsLabel('09:00'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Sat 14 Nov at 09:00'));

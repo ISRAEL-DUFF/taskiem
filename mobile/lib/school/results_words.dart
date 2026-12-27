@@ -447,7 +447,8 @@ String scaleProblem(List<Map<String, String>> rows, String? pass) {
     if (!grades.add(grade.toLowerCase())) return 'Two bands are graded $grade.';
     final from = _whole(b['from']);
     final to = _whole(b['to']);
-    if (from == null || to == null || from > to || to > 100) return 'Grade $grade needs marks from a lower to a higher number, 0 to 100.';
+    if (from == null || from > 100) return 'Say where grade $grade starts: a whole number from 0 to 100.';
+    if (to == null || from > to || to > 100) return 'Grade $grade starts where the grade above it does.';
     if (to > top) return 'Grade $grade overlaps the grade above it.';
     if (to < top) return 'Totals ${to + 1} to $top have no grade.';
     top = from - 1;
@@ -456,6 +457,25 @@ String scaleProblem(List<Map<String, String>> rows, String? pass) {
   final p = _whole(pass);
   if (p == null || p > 100) return 'The pass mark is a whole number from 0 to 100.';
   return '';
+}
+
+/// Grades typed by where each starts, as the server keeps them: from the
+/// highest down, each running up to the one above it.
+List<Map<String, String>> scaleWhole(List<Map<String, String>> rows) {
+  final typed = [...rows];
+  // Those not typed yet stay last, for the check to name.
+  int at(Map<String, String> r) => _whole(r['from']) ?? -1;
+  typed.sort((a, b) => at(b).compareTo(at(a)));
+  var top = 100;
+  return [
+    for (final r in typed)
+      () {
+        final to = top;
+        final from = _whole(r['from']);
+        if (from != null) top = from - 1;
+        return {...r, 'to': '$to'};
+      }(),
+  ];
 }
 
 /// What teachers rate: up to 12, each once.

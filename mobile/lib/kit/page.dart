@@ -13,8 +13,10 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
-import 'mobile.dart' show TkEnter, TkHeadButton;
-import 'modal.dart' show showTkModal;
+import 'mobile.dart' show TkEnter, TkHeadButton, tkWordsWide;
+import 'open.dart';
+import 'open_money.dart' show showTkOpenSheet;
+import 'sheet.dart' show TkSheet;
 
 /// A page as a screen, in the app's own look (mobile.dart): the head
 /// (Back, the title, its buttons; on a tab the title large), and its parts
@@ -36,7 +38,22 @@ class TkPageScreen extends StatelessWidget {
     this.foot,
     this.onBack,
     this.sub,
+    this.hero,
+    this.closes = false,
+    this.panel,
+    this.lead,
   });
+
+  /// Before the title in the open look: whose page it is (a face of 46).
+  final Widget? lead;
+
+  /// Opened over what was there, as a sheet (Hand the shift over): a ×
+  /// at the head's end puts it away, no back arrow.
+  final bool closes;
+
+  /// The open look's green top (`kit/open.dart`): the head is on it, and it
+  /// scrolls away under the head. Null, or in the calm look: none.
+  final Widget? hero;
 
   /// One short grey line under the title (a sales list's "14 sales since
   /// March 2026"), never cut with "…" where it fits.
@@ -59,6 +76,10 @@ class TkPageScreen extends StatelessWidget {
   /// bank app's Continue, Pay).
   final Widget? foot;
 
+  /// In place of [foot] in the open look: edge to edge over the page's end,
+  /// its own ground and room (what is being recorded, on the green).
+  final Widget? panel;
+
   /// The back arrow's own step (a page with steps of its own); the route
   /// is popped when null.
   final VoidCallback? onBack;
@@ -80,38 +101,46 @@ class TkPageScreen extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final pad = MediaQuery.paddingOf(context);
+    final open = TkOpen.on(context);
+    final green = open && hero != null;
     // All built, none dropped when scrolled away: a card keeps what was
     // typed in it (a page is a few cards, not a long list).
-    Widget list = SingleChildScrollView(
-      physics: onRefresh == null ? const BouncingScrollPhysics() : const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(16, 8, 16, foot == null ? 28 + pad.bottom : 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const SizedBox(height: 18),
-            TkEnter(index: i, child: children[i]),
-          ],
-        ],
-      ),
-    );
+    final parts = [
+      for (var i = 0; i < children.length; i++) ...[
+        if (i > 0) const SizedBox(height: 18),
+        // A part with a key keeps what was typed in it as notices over it
+        // come and go.
+        TkEnter(key: children[i].key == null ? null : ValueKey(('part', children[i].key)), index: i, child: children[i]),
+      ],
+    ];
+    Widget list = open
+        ? tkOpenList(context, hero: hero, bottom: foot == null && panel == null ? 28 + pad.bottom : 20, pulls: onRefresh != null, children: parts)
+        : SingleChildScrollView(
+            physics: onRefresh == null ? const BouncingScrollPhysics() : const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(16, 8, 16, foot == null ? 28 + pad.bottom : 20),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: parts),
+          );
     if (onRefresh != null) list = RefreshIndicator(onRefresh: onRefresh!, color: t.brand, child: list);
+    Widget on(Widget head) => green ? TkPine(child: head) : head;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      value: dark || green ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: TkAppLook(
         child: ColoredBox(
         color: TkLook.of(context).ground,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(back ? 6 : 20, 8 + pad.top, 12, back ? 6 : 4),
-              child: Row(
+            on(Padding(
+              padding: EdgeInsets.fromLTRB(back && !closes ? 6 : 20, (open ? 14 : 8) + pad.top, open ? 14 : 12, back ? 6 : 4),
+              child: Builder(builder: (context) {
+                final t = TkTheme.tokens(context);
+                return Row(
                 children: [
-                  if (back) ...[
+                  if (back && !closes) ...[
                     ChatHeadBar.iconButton(backLabel, TkIcon('back', size: 22, color: t.text), onBack ?? () => Navigator.of(context).maybePop()),
                     const SizedBox(width: 4),
                   ],
+                  if (lead != null && open) ...[ExcludeSemantics(child: lead!), const SizedBox(width: 13)],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -119,12 +148,9 @@ class TkPageScreen extends StatelessWidget {
                       children: [
                         Semantics(
                           header: true,
-                          child: Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: tkDisplay(size: back ? 20 : 22, color: t.text),
-                          ),
+                          child: open
+                              ? _OpenTitle(title, style: tkOpenType(title, size: lead != null ? 21 : (back ? 24 : 34), color: t.text))
+                              : Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkDisplay(size: back ? 20 : 22, color: t.text)),
                         ),
                         if (sub != null && sub!.isNotEmpty) Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13.5, lineHeight: 1.3, color: t.muted)),
                       ],
@@ -142,16 +168,13 @@ class TkPageScreen extends StatelessWidget {
                             if (description != null)
                               (
                                 'About this page',
-                                () => showTkModal<void>(
-                                  context,
-                                  title: title,
-                                  builder: (context) => Text(description!, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
-                                ),
+                                () => showAboutPage(context, title, description!),
                               ),
                           ]));
                         },
                       ),
                     ),
+                  if (closes) TkHeadButton(icon: 'b-x', label: 'Close', onTap: onBack ?? () => Navigator.of(context).maybePop()),
                   // Its own width, up to two fifths of the head: the title keeps
                   // the rest (it used to share it half and half).
                   if (action != null) ...[
@@ -159,11 +182,22 @@ class TkPageScreen extends StatelessWidget {
                     ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4), child: action!),
                   ],
                 ],
-              ),
-            ),
-            ?under,
+              );
+              }),
+            )),
+            // On the green with the head, where the page has one.
+            if (under != null) on(under!),
             Expanded(child: list),
-            if (foot != null) Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + pad.bottom), child: foot),
+            ?panel,
+            // The open look: a line over it, in line with the page's words.
+            if (foot != null && open)
+              Container(
+                padding: EdgeInsets.fromLTRB(20, 12, 20, 14 + pad.bottom),
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))),
+                child: foot,
+              )
+            else if (foot != null)
+              Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + pad.bottom), child: foot),
           ],
         ),
       ),
@@ -311,3 +345,40 @@ class TkModalForm extends StatelessWidget {
     );
   }
 }
+
+/// A page's title in the open look: with large text, a little smaller where
+/// its longest word would not fit the line, so no word is broken or cut.
+class _OpenTitle extends StatelessWidget {
+  const _OpenTitle(this.title, {required this.style});
+  final String title;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = MediaQuery.textScalerOf(context);
+    if (text.scale(10) <= 12) return Text(title, maxLines: 3, overflow: TextOverflow.ellipsis, style: style);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = tkWordsWide(context, title, style, word: true) + 1;
+        final fits = wide > box.maxWidth ? box.maxWidth / wide : 1.0;
+        return Text(title, maxLines: 4, overflow: TextOverflow.ellipsis, style: style.copyWith(fontSize: style.fontSize! * fits));
+      },
+    );
+  }
+}
+
+/// What a page is for, from its ⋯ (About this page): the page's name over the
+/// title, the words under it.
+Future<void> showAboutPage(BuildContext context, String page, String words) => showTkOpenSheet<void>(
+  context,
+  (context) => TkSheet(
+    title: 'About this page',
+    crumb: page,
+    fit: true,
+    body: ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.fromLTRB(20, 2, 20, 30 + MediaQuery.paddingOf(context).bottom),
+      children: [Text(words, style: tkText(size: 16, lineHeight: 1.5, color: TkTheme.tokens(context).text))],
+    ),
+  ),
+);

@@ -347,6 +347,57 @@ func TestCashPostingNeedsASecondPerson(t *testing.T) {
 // standing discount is given on approval, a discount amendment is made
 // then, and a student held out of the term's plan gets their invoice when
 // a second person approves.
+// A key sent again answers what it posted; with another amount or student
+// it is refused, saying what was recorded.
+func TestCashKeySentAgainWithSomethingElse(t *testing.T) {
+	w := newCashWorld(t)
+	tn := w.env.Tenant
+	in := schools.PostingIn{Student: "GCA/001", AmountKobo: 5_000_000, How: "cash", Note: "At the desk", Key: "desk-1"}
+	p, _, err := w.s.PostPayment(ctx, tn, in, "user:ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A retry, by the admission number or the id: the same posting.
+	for _, student := range []string{"GCA/001", "gca/001", w.a.ID.String()} {
+		in.Student = student
+		again, parts, err := w.s.PostPayment(ctx, tn, in, "user:ada")
+		if err != nil || again.ID != p.ID || again.Created || len(parts) != 0 {
+			t.Fatalf("retried as %s: %v %+v", student, err, again)
+		}
+	}
+	in.AmountKobo = 500_000
+	if _, _, err := w.s.PostPayment(ctx, tn, in, "user:ada"); !errors.Is(err, schools.ErrState) || !strings.Contains(err.Error(), "already recorded as ₦50,000 for admission no. GCA/001") {
+		t.Fatalf("another amount: %v", err)
+	}
+	in.AmountKobo, in.Student = 5_000_000, "GCA/002"
+	if _, _, err := w.s.PostPayment(ctx, tn, in, "user:ada"); !errors.Is(err, schools.ErrState) {
+		t.Fatalf("another student: %v", err)
+	}
+	if n := w.count(`SELECT count(*) FROM money_entries WHERE kind = 'cash'`); n != 1 {
+		t.Fatalf("%d cash entries", n)
+	}
+	// One still waiting for a second person is refused the same way.
+	fifty := int64(5_000_000)
+	w.setCashThreshold(&fifty)
+	in = schools.PostingIn{Student: "GCA/002", AmountKobo: 6_000_000, How: "cash", Key: "desk-2"}
+	var needs *schools.ApprovalNeeded
+	if _, _, err := w.s.PostPayment(ctx, tn, in, "user:ada"); !errors.As(err, &needs) {
+		t.Fatalf("over the threshold: %v", err)
+	}
+	in.AmountKobo = 600_000
+	if _, _, err := w.s.PostPayment(ctx, tn, in, "user:ada"); !errors.Is(err, schools.ErrState) || !strings.Contains(err.Error(), "already sent for approval as ₦60,000") {
+		t.Fatalf("another amount while it waits: %v", err)
+	}
+	// 200 characters of a note are 200, however many bytes they take.
+	w.setCashThreshold(nil)
+	if _, _, err := w.s.PostPayment(ctx, tn, schools.PostingIn{Student: "GCA/001", AmountKobo: 100_000, How: "cash", Note: strings.Repeat("ọ", 200)}, "user:ada"); err != nil {
+		t.Fatalf("a note of 200 letters: %v", err)
+	}
+	if _, _, err := w.s.PostPayment(ctx, tn, schools.PostingIn{Student: "GCA/001", AmountKobo: 100_000, How: "cash", Note: strings.Repeat("ọ", 201)}, "user:ada"); !errors.Is(err, schools.ErrInvalid) {
+		t.Fatalf("a note of 201 letters: %v", err)
+	}
+}
+
 func TestDiscountsNeedASecondPerson(t *testing.T) {
 	w := newCashWorld(t)
 	tn := w.env.Tenant

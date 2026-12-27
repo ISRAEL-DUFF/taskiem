@@ -18,11 +18,11 @@ import '../app/lock.dart' show stepOut;
 import '../kit/forms.dart' show errorWords;
 import '../kit/mobile.dart' show tkPush;
 import '../kit/modal.dart' show showTkToast;
-import '../theme/look.dart';
+import '../kit/slip.dart';
+import '../theme/look.dart' show TkPaperLook;
 import '../theme/theme.dart';
-import 'cards.dart' show CardButton, CardPill;
 import 'sale_page.dart';
-import 'words.dart' show CardTone, naira;
+import 'words.dart' show naira;
 
 /// A line of the card: what was sold.
 typedef SaleCardLine = ({String name, int quantity, String unit, int priceKobo, int lineKobo});
@@ -162,75 +162,78 @@ class _SaleChatCardState extends State<SaleChatCard> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
+    final paper = TkPaperLook.of(context);
     final c = widget.card;
     final how = paidHowWords(c.paidHow);
-    final low = lowWords(c.left);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 420),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: t.panel,
-          borderRadius: BorderRadius.circular(22),
-          border: dark ? Border.all(color: t.border) : null,
-          boxShadow: dark ? null : [BoxShadow(color: t.brand.withValues(alpha: 0.45), offset: const Offset(0, 10), blurRadius: 30, spreadRadius: -18)],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              container: true,
-              label: 'Sale ${c.reference}: ${naira(c.amountKobo)}, $how. ${soldWords(c.lines)}${low.isEmpty ? '' : '. ${low.join('. ')}'}',
-              excludeSemantics: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+    final low = [for (final x in c.left) if (x.reorderLevel != null && x.left <= x.reorderLevel!) x];
+    final one = c.lines.length == 1 ? c.lines.first : null;
+    final sold = soldWords(c.lines);
+    final note = tkText(size: 14, lineHeight: 1.4, color: paper.noteInk);
+    return TkSlipFrame(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TkSlip(
+            torn: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  container: true,
+                  label: 'Sale ${c.reference}: ${naira(c.amountKobo)}, $how. $sold${low.isEmpty ? '' : '. ${lowWords(c.left).join('. ')}'}',
+                  excludeSemantics: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Text('Sale · ${c.reference}', style: tkText(size: 13, weight: 600, color: t.muted)),
+                      TkSlipHead(
+                        label: 'Sale ${c.reference}',
+                        figure: naira(c.amountKobo),
+                        end: how.isEmpty ? null : TkStamp(how, tone: switch (c.paidHow) { 'transfer' || 'pos' => TkStampTone.blue, 'credit' => TkStampTone.warn, _ => TkStampTone.good }),
                       ),
-                      const SizedBox(width: 8),
-                      CardPill(how, CardTone.plain),
+                      const TkSlipRule(),
+                      if (one != null)
+                        TkSlipLine('${one.quantity} ${one.name}', 'at ${naira(one.priceKobo)}')
+                      else if (sold.isNotEmpty)
+                        Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(sold, style: tkText(size: 14.8, lineHeight: 1.35, color: t.text))),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(naira(c.amountKobo), style: tkText(size: 28, weight: 700, letterSpacing: -0.5, color: t.text)),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(soldWords(c.lines), style: tkText(size: 15, lineHeight: 1.35, color: t.text)),
-                  for (final l in low) ...[
-                    const SizedBox(height: 4),
-                    Text(l, style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: look.orangeInk)),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: CardButton(label: 'See the sale', semantics: 'See the sale ${c.reference}', busy: _busy, onTap: _seeSale),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: CardButton(label: 'Send receipt', semantics: 'Send the receipt for ${c.reference}', primary: true, busy: _busy, onTap: _sendReceipt),
-                ),
+                Align(alignment: Alignment.centerRight, child: Text(widget.when, style: tkText(size: 11.5, lineHeight: 1.35, color: t.muted))),
+                TkSlipAnswers([
+                  slipAnswer('See the sale', _busy ? null : _seeSale, said: 'See the sale ${c.reference}'),
+                  slipAnswer('Send receipt', _busy ? null : _sendReceipt, said: 'Send the receipt for ${c.reference}'),
+                ]),
+                if (low.isNotEmpty) const SizedBox(height: 4),
               ],
             ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Text(widget.when, style: tkText(size: 12, color: t.muted)),
+          ),
+          // Running low now: a note stuck to the receipt's foot.
+          if (low.isNotEmpty)
+            Transform.translate(
+              offset: const Offset(0, -5),
+              child: Padding(
+                padding: const EdgeInsets.only(left: 54, right: 10),
+                child: ExcludeSemantics(
+                  child: TkSlipNote(
+                    answers: false,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final x in low)
+                          Text.rich(
+                            TextSpan(
+                              text: '${x.name}:',
+                              style: note.copyWith(fontWeight: FontWeight.w600, fontVariations: const [FontVariation('wght', 640)]),
+                              children: [TextSpan(text: ' ${x.left} left. You reorder at ${x.reorderLevel}', style: note)],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }

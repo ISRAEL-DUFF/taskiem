@@ -13,14 +13,16 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkAppLook;
+import '../kit/kit.dart' show TkErrorBox;
 import '../kit/list.dart' show TkEmpty;
-import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
-import '../theme/look.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/open_pages.dart';
+import '../kit/open_settings.dart' show TkNotLoaded;
+import '../kit/sheet.dart' show TkKitField;
 import '../theme/look_icons.dart' show tkLookIcons;
 import 'approve.dart' show TkTextBox;
 
@@ -69,7 +71,7 @@ String recipeIcon(TemplateTool t) {
   final n = 'b-${t.icon ?? ''}';
   if (tkLookIcons.containsKey(n)) return n;
   return switch (t.icon) {
-    'list' => 'b-table',
+    'list' => 'b-list',
     'chart' => 'b-bars',
     'wrench' => 'b-tools',
     'server' => 'b-flow',
@@ -108,13 +110,14 @@ class _RecipesPageState extends State<RecipesPage> {
   }
 
   Future<void> _open(Template t) async {
-    final got = await showTkSheet<TemplateInstantiatedTool>(context, (_) => TkAppLook(child: _InstallSheet(auth: widget.auth, template: t)));
+    final got = await showTkOpenSheet<TemplateInstantiatedTool>(context, (_) => _InstallSheet(auth: widget.auth, template: t));
     if (got != null && mounted) setState(() => _done = (title: t.tool!.name, tool: got));
   }
 
   @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _screen));
+
+  Widget _screen(BuildContext context) {
     final list = _list;
     final can = widget.auth.can('workflow.edit');
     return TkPageScreen(
@@ -124,20 +127,12 @@ class _RecipesPageState extends State<RecipesPage> {
       description: 'Tools your team uses from the chat, ready to add: choose the word it is called by. Each is saved as a draft; publish it and it is in everyone’s tools.',
       onRefresh: _load,
       children: [
-        if (_done case final d?)
-          TkCallout(
-            leading: TkSquare('b-check', color: look.teal),
-            title: '${d.title}: saved as a draft',
-            sub: installedWords(d.tool).isEmpty ? null : installedWords(d.tool),
-            subLines: 4,
-            color: look.teal,
-          ),
-        if (!can)
-          TkCallout(leading: TkSquare('b-lock', color: look.violet), title: 'Adding a tool needs a builder', sub: 'Ask an owner to add one for you.', color: look.violet),
+        if (_done case final d?) TkDone('${d.title} is saved as a draft', line: installedWords(d.tool)),
+        if (!can) const TkLocked('Ask an owner to add one for you.', title: 'Adding a tool needs a builder', loud: true),
         if (_error != null)
-          TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'The tools did not load', sub: errorWords(_error!), subLines: 4, color: look.red),
+          if (list == null) TkNotLoaded('The tools did not load', why: errorWords(_error!), onTry: _load) else TkErrorBox(errorWords(_error!)),
         if (list == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading the tools…'),
-        if (list != null && list.isEmpty) const TkEmpty(icon: 'b-tools', title: 'No ready-made tools', line: 'Describe one in this chat instead: build, then what it should do.'),
+        if (list != null && list.isEmpty) const TkEmpty(mark: 'b-tools', ring: true, title: 'No ready-made tools', line: 'Describe one in this chat instead: build, then what it should do.'),
         if (list != null && list.isNotEmpty)
           TkSection(
             title: 'For the chat',
@@ -151,8 +146,8 @@ class _RecipesPageState extends State<RecipesPage> {
                     // Short, so the line fits; the sheet says why (it only reads).
                     sub: '/${tool.command} · ${tool.care == 'answers' ? 'Answers at once' : recipeWords(tool)[1]}',
                     icon: recipeIcon(tool),
-                    square: tool.care == 'answers' ? look.teal : look.violet,
                     semanticsLabel: '${t.title}, /${tool.command}. ${recipeWords(tool).join('. ')}. Add it',
+                    trailing: can ? const TkGoes() : null,
                     onTap: can ? () => unawaited(_open(t)) : null,
                   ),
             ],
@@ -240,19 +235,38 @@ class _InstallSheetState extends State<_InstallSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final tool = widget.template.tool!;
     return TkFormSheet(
       title: tool.name,
       crumb: 'Ready-made tools',
+      fit: true,
       action: _busy ? 'Adding…' : 'Add it as a draft',
       onAction: _busy ? null : () => unawaited(_add()),
-      foot: 'It does nothing until it is published.',
+      footUnder: 'It does nothing until it is published.',
       children: [
-        TkFormGroup(
-          title: 'What it does',
+        TkSheetWords(tool.about, loud: true),
+        TkPanel(
+          inset: 56,
           children: [
-            TkListRow(title: tool.about, titleLines: 3, sub: recipeWords(tool).join(' · '), subLines: 4, icon: recipeIcon(tool), square: look.teal, chevron: false),
+            for (final (i, w) in recipeWords(tool).indexed)
+              () {
+                // "Answers at once: it only reads" on two lines.
+                final (words, why) = switch (w.split(': ')) {
+                  [final a, final b] => (a, '${b[0].toUpperCase()}${b.substring(1)}'),
+                  _ => (w, ''),
+                };
+                return TkListRow(
+                  title: words,
+                  titleLines: 3,
+                  sub: why,
+                  icon: switch (i) {
+                    0 => tool.for_ == 'customers' ? 'b-people' : 'b-person',
+                    1 => tool.care == 'answers' ? 'b-bolt' : (tool.care == 'step_up' ? 'b-key' : 'b-check-ring'),
+                    2 => 'b-chat',
+                    _ => 'b-clock',
+                  },
+                );
+              }(),
           ],
         ),
         TkFormGroup(
@@ -264,12 +278,13 @@ class _InstallSheetState extends State<_InstallSheet> {
                   'roles' => 'Who can use it',
                   _ => p.title,
                 },
-                hint: p.description,
-                child: TkTextBox(controller: _fields[p.name]!, max: p.maxLength ?? 300),
+                // Its "/" is drawn before the word: not said again.
+                hint: p.type == 'command' ? p.description.replaceFirst(RegExp(r',? after /\.?$'), '.') : p.description,
+                child: TkTextBox(controller: _fields[p.name]!, max: p.maxLength ?? 300, prefix: p.type == 'command' ? '/' : null),
               ),
           ],
         ),
-        if (_error case final e?) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Not added', sub: e, subLines: 4, color: look.red),
+        if (_error case final e?) TkErrorBox(e),
       ],
     );
   }

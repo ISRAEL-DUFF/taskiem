@@ -16,11 +16,18 @@ import '../app/auth.dart';
 import '../app/prefs.dart';
 import '../app/sound.dart';
 import '../app/store.dart';
-import '../kit/look.dart' show tkFaceTint;
+import '../kit/look.dart' show TkFace, tkFaceTint;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
-import '../kit/mobile.dart' show TkChips, TkCoveredBuilder, TkHeadButton, TkPanel, TkRoute;
+import '../kit/motion.dart' show tkStill;
+import 'groups.dart' show askSure;
+import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/open_money.dart' show TkCtaWords, TkQuiet, TkSending, TkWrong, showTkOpenSheet;
+import '../kit/open_saved.dart' show showTkActs;
+import '../kit/open_settings.dart' show TkPickRow;
+import '../kit/sheet.dart' show TkCta, TkSheet;
+import '../kit/mobile.dart' show TkChips, TkCoveredBuilder, TkHeadButton, TkPanel, TkRoute, tkInitials;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -34,7 +41,7 @@ import 'words.dart';
 
 /// What the list shows, loaded as the web's page loads it.
 class ChatsData extends ChangeNotifier {
-  ChatsData(this.auth, {DateTime Function()? now, this.live, this.prefs}) : now = now ?? DateTime.now {
+  ChatsData(this.auth, {DateTime Function()? now, this.live, this.prefs}) : now = now ?? DateTime.now, _session = auth.session {
     // What the phone kept of the list: drawn at once, the server's answer
     // then taking its place.
     _restore();
@@ -138,13 +145,27 @@ class ChatsData extends ChangeNotifier {
   /// useLiveRefresh), besides what the stream tells.
   void follow(bool on) {
     _every?.cancel();
-    _every = on ? Timer.periodic(const Duration(seconds: 30), (_) => load()) : null;
+    _every = on
+        ? Timer.periodic(const Duration(seconds: 30), (_) {
+            // Who is signed in could not be read (a weak connection on moving
+            // to another business): asked again, the tabs and buttons then come.
+            if (auth.me == null) unawaited(auth.refreshMe());
+            unawaited(load());
+          })
+        : null;
   }
 
   /// Let go (signed out, another business): a screen still closing may
   /// ask it for things for a moment; it answers nothing more.
-  bool get disposed => _disposed;
+  bool get disposed => _disposed || auth.session != _session;
   bool _disposed = false;
+
+  /// The session these chats are of.
+  final int _session;
+
+  /// What the phone keeps of these chats; none once another session is in
+  /// place (what is still being written or answered here is not its).
+  LocalStore? get local => disposed ? null : auth.local;
 
   @override
   void notifyListeners() {
@@ -205,7 +226,7 @@ class ChatsData extends ChangeNotifier {
 
   /// The list as the phone kept it, last time it was read whole.
   void _restore() {
-    final j = auth.local?.read('chats');
+    final j = local?.read('chats');
     if (j is! Map) return;
     try {
       List<Map<String, dynamic>> maps(Object? v) => [for (final x in (v as List? ?? const [])) (x as Map).cast<String, dynamic>()];
@@ -227,7 +248,7 @@ class ChatsData extends ChangeNotifier {
   }
 
   void _keep() {
-    auth.local?.write('chats', {
+    local?.write('chats', {
       'conversations': [for (final c in conversations) c.toJson()],
       'links': [for (final l in links) l.toJson()],
       'sent': [for (final b in sent) b.toJson()],
@@ -249,12 +270,12 @@ class ChatsData extends ChangeNotifier {
   /// its own client id, so the server takes it once however often it is
   /// tried. One the server refuses stays, to be seen in its conversation.
   Future<void> flushOutbox() async {
-    final local = auth.local;
+    final local = this.local;
     if (local == null || _flushing || !linksOn) return;
     _flushing = true;
     try {
       for (final k in local.outbox()) {
-        if (openOutboxes.contains(k.conv) || _disposed) continue;
+        if (openOutboxes.contains(k.conv) || disposed) continue;
         final j = k.json;
         final text = j['text'] as String? ?? '';
         final reply = j['reply'] is Map ? '${(j['reply'] as Map)['id']}' : null;
@@ -306,11 +327,11 @@ class ChatsData extends ChangeNotifier {
   /// conversation opened offline, or before its page comes, is as it is
   /// now, not as it was when last opened.
   Future<void> syncChanges() async {
-    final local = auth.local;
+    final local = this.local;
     if (local == null || _syncing || !linksOn) return;
     _syncing = true;
     try {
-      for (var round = 0; round < 10 && !_disposed; round++) {
+      for (var round = 0; round < 10 && !disposed; round++) {
         final since = local.read('changes_until');
         final r = await auth.transport.send('GET', '/v1/link-chats/changes', query: {if (since is String) 'since': since});
         if (r is! Map) return;
@@ -342,42 +363,58 @@ class ChatsData extends ChangeNotifier {
   /// The last read found no connection: what shows is what was kept.
   bool offline = false;
 
+  int _loads = 0;
+
+  /// The newest load each part of the list was last told by.
+  final _told = <String, int>{};
+
   Future<void> load() async {
-    if (_disposed) return;
+    if (disposed) return;
+    final turn = ++_loads;
     error = null;
     offline = false;
     await Future.wait([
-      _try(() async {
-        conversations = linksOn ? (await api.listLinkChats()).conversations : const [];
+      _try('conversations', turn, () async {
+        final r = linksOn ? (await api.listLinkChats()).conversations : const <LinkConversation>[];
+        return () => conversations = r;
       }),
-      _try(() async {
+      _try('links', turn, () async {
         final r = linksOn ? await api.listLinks() : null;
-        links = r?.links ?? const [];
-        sent = r?.sent ?? const [];
+        return () {
+          links = r?.links ?? const [];
+          sent = r?.sent ?? const [];
+        };
       }),
-      _try(() async {
-        chatTools = (await api.getChatTools()).chatTools;
-        final alerts = chatTools ? (await api.getChatAlerts()).alerts : const <ChatAlert>[];
-        waiting = alerts.length;
-        // ChatAlerts.tsx loadAlerts: a card new since the last read comes
-        // with the sound the owner can turn off; the first read is quiet.
-        final seen = _seenAlerts;
-        if (seen != null && soundOn && alerts.any((a) => alertNews.contains(a.kind) && !seen.contains(a.key))) unawaited(chime());
-        _seenAlerts = {for (final a in alerts) a.key};
+      _try('alerts', turn, () async {
+        final on = (await api.getChatTools()).chatTools;
+        final alerts = on ? (await api.getChatAlerts()).alerts : const <ChatAlert>[];
+        return () {
+          chatTools = on;
+          waiting = alerts.length;
+          // ChatAlerts.tsx loadAlerts: a card new since the last read comes
+          // with the sound the owner can turn off; the first read is quiet.
+          final seen = _seenAlerts;
+          if (seen != null && soundOn && alerts.any((a) => alertNews.contains(a.kind) && !seen.contains(a.key))) unawaited(chime());
+          _seenAlerts = {for (final a in alerts) a.key};
+        };
       }),
-      _try(() async {
+      _try('archived', turn, () async {
         final archived = customersOn ? (await api.listCustomerChats(archived: '1')).chats : const <CustomerChat>[];
-        archivedCustomers = archived.length;
-        archivedCustomerChats = archived;
+        return () {
+          archivedCustomers = archived.length;
+          archivedCustomerChats = archived;
+        };
       }),
-      _try(() async {
-        customers = customersOn ? (await api.listCustomerChats()).chats : const [];
+      _try('customers', turn, () async {
+        final r = customersOn ? (await api.listCustomerChats()).chats : const <CustomerChat>[];
+        return () => customers = r;
       }),
-      _try(() async {
-        linkSettings = manage ? await api.getLinkSettings() : null;
+      _try('settings', turn, () async {
+        final r = manage ? await api.getLinkSettings() : null;
+        return () => linkSettings = r;
       }),
     ]);
-    if (_disposed) return;
+    if (disposed) return;
     loaded = true;
     // Read whole: kept for next time.
     if (error == null) {
@@ -395,12 +432,20 @@ class ChatsData extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _try(Future<void> Function() f) async {
+  /// One part of the list read, then put in place; not when a load asked
+  /// after it has answered already (its answer is the older of the two).
+  Future<void> _try(String part, int turn, Future<void Function()> Function() read) async {
+    bool late() => (_told[part] ?? 0) > turn;
     try {
-      await f();
+      final put = await read();
+      if (late()) return;
+      _told[part] = turn;
+      put();
     } on ApiError catch (e) {
+      if (late()) return;
       error ??= e.message;
     } on Offline {
+      if (late()) return;
       offline = true;
       error ??= 'You’re offline. Your chats show when you’re back online.';
     }
@@ -418,7 +463,7 @@ class ChatsData extends ChangeNotifier {
     // The one kept on the phone at once (offline too); the server's then
     // takes its place, in case it changed.
     keptMedia(path).then((b) {
-      if (b != null && logos[business] == null && !_disposed) {
+      if (b != null && logos[business] == null && !disposed) {
         logos[business] = b;
         notifyListeners();
       }
@@ -497,7 +542,7 @@ class ChatsData extends ChangeNotifier {
 
 enum ChatFilter { all, unread, starred, archived }
 
-class ChatsScreen extends StatefulWidget {
+class ChatsScreen extends StatelessWidget {
   const ChatsScreen({
     super.key,
     required this.data,
@@ -540,13 +585,24 @@ class ChatsScreen extends StatefulWidget {
   /// starred message, a search's hit).
   final void Function(LinkConversation c, String message)? onOpenAt;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<ChatsScreen> createState() => _ChatsScreenState();
+  Widget build(BuildContext context) => TkOpen(child: _Chats(this));
 }
 
-class _ChatsScreenState extends State<ChatsScreen> {
+class _Chats extends StatefulWidget {
+  const _Chats(this.screen);
+  final ChatsScreen screen;
+
+  @override
+  State<_Chats> createState() => _ChatsScreenState();
+}
+
+class _ChatsScreenState extends State<_Chats> {
+  ChatsScreen get _w => widget.screen;
   ChatFilter _filter = ChatFilter.all;
-  bool _answering = false;
+  /// The ask to link being answered (its id), one at a time.
+  final _answering = ValueNotifier<String?>(null);
 
   // The search (Links.tsx): from the first letter the list narrows to what
   // matches; from two, other businesses, messages and customers are
@@ -563,6 +619,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
   void dispose() {
     _searchSoon?.cancel();
     _q.dispose();
+    _answering.dispose();
     super.dispose();
   }
 
@@ -574,10 +631,12 @@ class _ChatsScreenState extends State<ChatsScreen> {
     _was = _q.text;
     setState(() {});
     _searchSoon?.cancel();
+    // What went wrong, and what was found, was for the words before.
+    _searchError = null;
+    _foundMessages = const [];
     final q = _query;
     if (q.length < 2) {
       _found = null;
-      _foundMessages = const [];
       _foundCustomers = null;
       return;
     }
@@ -585,7 +644,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
   }
 
   Future<void> _search(String q) async {
-    final d = widget.data;
+    final d = _w.data;
     _found = null;
     if (d.linksOn) {
       d.api
@@ -611,19 +670,15 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
   /// RequestSheet: how we trade with them, then Send request.
   Future<void> _ask({required String title, required String hint, required Map<String, dynamic> to, required String done}) async {
-    final sent = await showTkModal<bool>(
-      context,
-      title: title,
-      builder: (context) => _RequestForm(data: widget.data, hint: hint, to: to),
-    );
+    final sent = await showTkOpenSheet<bool>(context, (_) => _RequestForm(data: _w.data, title: title, hint: hint, to: to));
     if (sent != true || !mounted) return;
     showTkToast(context, done);
     _q.clear();
-    await widget.data.load();
+    await _w.data.load();
   }
 
   Future<void> _cancel(BusinessLink pending) async {
-    final why = await widget.data.answer(pending, 'cancel');
+    final why = await _w.data.answer(pending, 'cancel');
     if (!mounted) return;
     showTkToast(context, why ?? 'Request withdrawn', error: why != null);
     if (_query.length >= 2) _search(_query);
@@ -631,12 +686,12 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
   /// The asks to link, on a page over the chats; it closes when none is left.
   void _openAsked(ChatsData d) => unawaited(Navigator.of(context).push(TkRoute<void>(
-    pageBuilder: (_, _, _) => TkPageScreen(
+    pageBuilder: (_, _, _) => TkOpen(child: TkPageScreen(
       title: 'Asks to link',
       backLabel: 'Back to Chats',
       children: [
         ListenableBuilder(
-          listenable: d,
+          listenable: Listenable.merge([d, _answering]),
           builder: (context, _) {
             if (d.asked.isEmpty) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -644,19 +699,19 @@ class _ChatsScreenState extends State<ChatsScreen> {
               });
               return const SizedBox.shrink();
             }
-            return _Asked(links: d.asked, manage: d.manage, now: d.now(), onAnswer: _answer, titled: false);
+            return _Asked(links: d.asked, manage: d.manage, now: d.now(), onAnswer: _answer, answering: _answering.value);
           },
         ),
       ],
-    ),
+    )),
   )));
 
   Future<void> _answer(BusinessLink l, String a, String done) async {
-    if (_answering) return;
-    _answering = true;
-    final why = await widget.data.answer(l, a);
-    _answering = false;
+    if (_answering.value != null) return;
+    _answering.value = l.id;
+    final why = await _w.data.answer(l, a);
     if (!mounted) return;
+    _answering.value = null;
     showTkToast(context, why ?? done, error: why != null);
   }
 
@@ -664,7 +719,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
   void initState() {
     super.initState();
     _q.addListener(_typed);
-    if (!widget.data.loaded) widget.data.load();
+    if (!_w.data.loaded) _w.data.load();
   }
 
   @override
@@ -681,9 +736,9 @@ class _ChatsScreenState extends State<ChatsScreen> {
         color: TkLook.of(context).ground,
         // Not rebuilt under a chat sliding in or out over it.
         child: TkCoveredBuilder(
-          listenable: widget.data,
+          listenable: _w.data,
           builder: (context) {
-            final d = widget.data;
+            final d = _w.data;
             final archived = _filter == ChatFilter.archived;
             final query = _query;
             final searching = d.linksOn && query.length >= 2;
@@ -701,9 +756,9 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 ChatsHead(
                   name: d.auth.me?.tenantName,
                   onMenu: (at) => _menu(d, at),
-                  onSearch: widget.onSearchAll,
+                  onSearch: _w.onSearchAll,
                   // Find a business: Explore, over the chats.
-                  onPrimary: d.linksOn ? (widget.onFind ?? () => showExplore(context, chats: d, onOpen: (c) => widget.onOpen?.call(c))) : null,
+                  onPrimary: d.linksOn ? (_w.onFind ?? () => showExplore(context, chats: d, onOpen: (c) => _w.onOpen?.call(c))) : null,
                 ),
                 if (d.linksOn || d.customers.isNotEmpty || d.archivedCustomers > 0) ChatsSearch(controller: _q),
                 Expanded(
@@ -726,7 +781,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       // Calm (21 December 2026): a quiet line with Try again,
                       // never the server's words in a pink box.
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
+                        padding: const EdgeInsets.fromLTRB(20, 10, 16, 4),
                         child: Semantics(
                           liveRegion: true,
                           child: Row(
@@ -741,12 +796,12 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       ),
                     if (_searchError != null)
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: TkErrorBox(_searchError is ApiError ? (_searchError as ApiError).message : 'You’re offline. Try again when you’re back online.'),
                       ),
                     if (!searching && !archived && _filter != ChatFilter.starred && (query.isEmpty || 'taskiem'.startsWith(query.toLowerCase())))
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 16, 10),
+                        padding: const EdgeInsets.fromLTRB(20, 0, 16, 0),
                         child: ChatRowsCard(
                           children: [
                           ChatRow(
@@ -756,7 +811,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                           need: d.waiting,
                           title: 'Taskiem',
                           unread: d.taskiemUnread,
-                          onTap: widget.onOpenTaskiem,
+                          onTap: _w.onOpenTaskiem,
                           preview: d.draft('taskiem').isNotEmpty
                               ? _previewText(context, '', draft: d.draft('taskiem'))
                               : d.waiting > 0
@@ -773,11 +828,11 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       ),
                     if (d.customersOn && _filter != ChatFilter.starred)
                       query.length >= 2
-                          ? _CustomersFound(found: _foundCustomers, data: d, onOpen: widget.onOpenCustomer)
-                          : _Customers(chats: customers, archived: archived, now: d.now(), drafts: d.drafts, onOpen: widget.onOpenCustomer),
+                          ? _CustomersFound(found: _foundCustomers, data: d, onOpen: _w.onOpenCustomer)
+                          : _Customers(chats: customers, archived: archived, now: d.now(), drafts: d.drafts, onOpen: _w.onOpenCustomer),
                     if (searching)
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.only(left: 20, right: 16),
                         child: _Results(
                           data: d,
                           query: query,
@@ -786,8 +841,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
                           // Under the search box (its 16 px margin collapsing
                           // into the heading's 32), or under customers found.
                           first: (_foundCustomers?.chats.isEmpty ?? true) && (_foundCustomers?.messages.isEmpty ?? true),
-                          onOpen: widget.onOpen,
-                          onOpenAt: widget.onOpenAt,
+                          onOpen: _w.onOpen,
+                          onOpenAt: _w.onOpenAt,
                           onAsk: (c) => _ask(
                             title: 'Ask ${c.name} to link',
                             hint: 'Linked, your invoices and orders reach each other by themselves. Nothing is shared until they accept.',
@@ -806,23 +861,23 @@ class _ChatsScreenState extends State<ChatsScreen> {
                     else if (d.linksOn && d.loaded && d.noLinks && _filter != ChatFilter.starred)
                       _GetStarted(
                         data: d,
-                        onFind: widget.onFind ?? () => showExplore(context, chats: d, onOpen: (c) => widget.onOpen?.call(c)),
+                        onFind: _w.onFind ?? () => showExplore(context, chats: d, onOpen: (c) => _w.onOpen?.call(c)),
                       )
                     else if (d.asked.isNotEmpty)
                       // Calm: one row, as WhatsApp's Archived: who asks and
                       // how many; their answers on a page of their own.
                       Padding(
-                        padding: const EdgeInsets.only(left: 12, right: 16),
+                        padding: const EdgeInsets.only(left: 20, right: 16),
                         child: ChatRowsCard(children: [_AskedRow(links: d.asked, onTap: () => _openAsked(d))]),
                       ),
                     if (!searching && _filter == ChatFilter.starred && !d.noLinks)
                       Padding(
-                        padding: const EdgeInsets.only(left: 12, right: 16),
-                        child: _Starred(data: d, onOpenAt: widget.onOpenAt, afterCard: d.asked.isNotEmpty),
+                        padding: const EdgeInsets.only(left: 20, right: 16),
+                        child: _Starred(data: d, onOpenAt: _w.onOpenAt, afterCard: d.asked.isNotEmpty),
                       ),
                     if (!searching && _filter != ChatFilter.starred && d.conversations.isNotEmpty && !d.noLinks)
                       Padding(
-                        padding: const EdgeInsets.only(left: 12, right: 16),
+                        padding: const EdgeInsets.only(left: 20, right: 16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -865,7 +920,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                                 unread: c.unread,
                                 pinned: c.pinned,
                                 muted: c.muted,
-                                onTap: widget.onOpen == null ? null : () => widget.onOpen!(c),
+                                onTap: _w.onOpen == null ? null : () => _w.onOpen!(c),
                               ),
                             ]),
                           ],
@@ -873,7 +928,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       ),
                     if (!searching && d.linksOn && !d.noLinks && (d.waitingLinks.isNotEmpty || d.sent.isNotEmpty))
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.only(left: 20, right: 16),
                         child: _Waiting(links: d.waitingLinks, sent: d.sent, now: d.now()),
                       ),
                     if (!searching && d.manage && d.linkSettings != null && d.linkSettings!.askedAt == null && _filter != ChatFilter.starred)
@@ -898,10 +953,10 @@ class _ChatsScreenState extends State<ChatsScreen> {
       context,
       at: at,
       items: [
-        if (widget.onLinks != null) ('Linked businesses', widget.onLinks!),
-        if (widget.onProfile != null) ('Your business in Explore', widget.onProfile!),
-        if (widget.onSwitch != null) ('Switch to You or a business', widget.onSwitch!),
-        if (widget.onMenu != null) ('Settings', widget.onMenu!),
+        if (_w.onLinks != null) ('Linked businesses', _w.onLinks!),
+        if (_w.onProfile != null) ('Your business in Explore', _w.onProfile!),
+        if (_w.onSwitch != null) ('Switch to You or a business', _w.onSwitch!),
+        if (_w.onMenu != null) ('Settings', _w.onMenu!),
         if (d.chatTools && p != null) ('Sound for new orders and payments: ${p.sound ? 'on' : 'off'}', () => p.setSound(!p.sound)),
       ],
     );
@@ -967,16 +1022,25 @@ class ChatsHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final open = TkOpen.on(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      padding: open ? const EdgeInsets.fromLTRB(20, 14, 16, 14) : const EdgeInsets.fromLTRB(16, 10, 16, 10),
       child: Row(
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Semantics(header: true, child: Text('Chats', style: tkDisplay(size: 22, color: t.text))),
-                if (name != null) Text(name!, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+                Semantics(
+                  header: true,
+                  // One word: too wide beside the buttons (large text), it shrinks.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text('Chats', maxLines: 1, softWrap: false, style: open ? tkOpenType('Chats', size: 34, lineHeight: 1.15, color: t.text) : tkDisplay(size: 22, color: t.text)),
+                  ),
+                ),
+                if (name != null) Text(name!, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: open ? 15 : 13, lineHeight: 1.35, color: t.muted)),
               ],
             ),
           ),
@@ -1012,14 +1076,14 @@ class ChatsSearch extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: TkOpen.on(context) ? const EdgeInsets.fromLTRB(20, 0, 20, 4) : const EdgeInsets.fromLTRB(16, 0, 16, 10),
       // The field's name, with what is typed in it or its hint.
       child: TapField(
         child: Semantics(
           label: label,
           child: Container(
             // Calm: WhatsApp's grey pill (docs/spec/mobile-app-look.md).
-            height: 44,
+            height: TkOpen.on(context) ? 48 : 44,
             decoration: tkFieldBox(context, radius: 999),
             padding: const EdgeInsets.only(left: 16, right: 16),
             child: Row(
@@ -1084,7 +1148,7 @@ class ChatRowsCard extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => TkPanel(inset: 68, children: children);  // the hairline under the words: 48 + 12, as WhatsApp's
+  Widget build(BuildContext context) => TkPanel(inset: TkOpen.on(context) ? 78 : 68, children: children);  // the hairline under the words: 48 + 12, as WhatsApp's
 }
 
 /// ChatRow.tsx: one conversation, as WhatsApp's row.
@@ -1143,6 +1207,9 @@ class ChatRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
+    // The open look: a face of 54, the words 16 after it.
+    final open = TkOpen.on(context);
+    final face = open ? 54.0 : 48.0;
     final dark = TkTheme.of(context).mode == TkMode.dark;
     return ChatRowMotion(
       child: GestureDetector(
@@ -1154,8 +1221,8 @@ class ChatRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(0, 14, 4, 14),
         child: Row(
           children: [
-            accent ? const _AccentAvatar() : (avatar ?? ChatAvatar(name: letter, logo: logo, size: 48)),
-            const SizedBox(width: 12),
+            accent ? _AccentAvatar(size: face) : (avatar ?? ChatAvatar(name: letter, logo: logo, size: face)),
+            SizedBox(width: open ? 16 : 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1173,10 +1240,10 @@ class ChatRow extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 softWrap: false,
-                                style: tkText(size: 17, weight: 500, color: t.text),
+                                style: tkText(size: 17, weight: open && (unread > 0 || need > 0) ? 600 : 500, color: t.text),
                               ),
                             ),
-                            if (shield) ...[const SizedBox(width: 5), ExcludeSemantics(child: TkIcon('b-shield', size: 15, stroke: 2, color: unreadGreen(context)))],
+                            if (shield) ...[const SizedBox(width: 5), ExcludeSemantics(child: TkIcon('b-shield', size: 15, stroke: 2, color: look.accent))],
                           ],
                         ),
                       ),
@@ -1187,7 +1254,7 @@ class ChatRow extends StatelessWidget {
                           excludeSemantics: true,
                           // Calm (21 December 2026): the line a small grey
                           // icon (WhatsApp's, the app's phone), red when stopped.
-                          child: TkIcon(m.label == 'WhatsApp' ? 'b-whatsapp' : 'b-device', size: 15, stroke: 1.9, color: m.off ? TkTheme.tokens(context).danger : TkLook.of(context).icon),
+                          child: m.label == 'Group' ? Text('Group', style: tkText(size: 13.5, lineHeight: 1.3, color: t.muted)) : TkIcon(m.label == 'WhatsApp' ? 'b-whatsapp' : 'b-device', size: 15, stroke: 1.9, color: m.off ? TkTheme.tokens(context).danger : TkLook.of(context).icon),
                         ),
                       ],
                       if (time != null) ...[
@@ -1234,8 +1301,11 @@ class ChatRow extends StatelessWidget {
 /// message takes it to the top) glides to its new place; pressed, it
 /// gives a little. Still when the phone asks for less motion.
 class ChatRowMotion extends StatefulWidget {
-  const ChatRowMotion({super.key, required this.child});
+  const ChatRowMotion({super.key, required this.child, this.gives = true});
   final Widget child;
+
+  /// Gives under a finger: a row that opens something.
+  final bool gives;
 
   @override
   State<ChatRowMotion> createState() => _ChatRowMotionState();
@@ -1316,7 +1386,7 @@ class _ChatRowMotionState extends State<ChatRowMotion> with TickerProviderStateM
   Widget build(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     return Listener(
-      onPointerDown: (_) => setState(() => _down = true),
+      onPointerDown: (_) => setState(() => _down = widget.gives),
       onPointerUp: (_) => setState(() => _down = false),
       onPointerCancel: (_) => setState(() => _down = false),
       child: AnimatedScale(
@@ -1338,12 +1408,13 @@ class _ChatRowMotionState extends State<ChatRowMotion> with TickerProviderStateM
 
 /// Taskiem's avatar: the spark, lime on pine.
 class _AccentAvatar extends StatelessWidget {
-  const _AccentAvatar();
+  const _AccentAvatar({this.size = 48});
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     // Taskiem's mark, the brand's own file, round.
-    return ClipOval(child: SvgPicture.asset('assets/brand/mark.svg', width: 48, height: 48));
+    return ClipOval(child: SvgPicture.asset('assets/brand/mark.svg', width: size, height: size));
   }
 }
 
@@ -1394,207 +1465,218 @@ class ChatAvatar extends StatelessWidget {
   _ => (t.toneSandBg, t.toneSandInk),
 };
 
-/// Links.tsx: the businesses asking to link, each with its answers.
-/// One row of a section of links (ui.tsx Row): a tinted letter or icon,
-/// the name and its state's badge, a line under them, and its buttons.
-typedef LinkRowData = ({String? letter, String? icon, Tone? tone, String title, String? badge, Tone? badgeTone, String sub, Widget? actions});
+/// One row of a section of links: a face or an icon, the name and, in quiet
+/// words, its state, a line or two under them, and what can be done about it.
+typedef LinkRowData = ({Key? key, String? name, String? icon, String title, String? state, String sub, Widget? actions});
 
-/// Links.tsx's sections of links (Asks to link, Waiting for an answer): a
-/// heading, then the rows in a card.
+/// Businesses not linked yet (Asks to link, Waiting for an answer, Businesses
+/// on Taskiem): rows as the chats', under their small grey label.
 class LinkSection extends StatelessWidget {
-  const LinkSection({super.key, this.title, required this.rows, this.top = 32});
+  const LinkSection({super.key, this.title, required this.rows, this.top = 32, this.inset = 0});
   final String? title;
   final List<LinkRowData> rows;
 
-  /// The heading's room above (CSS's 32, less a margin it collapses into).
+  /// The heading's room above.
   final double top;
+
+  /// In from the edge, on a page of their own: under its back arrow.
+  final double inset;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    Color ink(Tone? tone) => switch (tone) {
-      Tone.warn => t.warn,
-      Tone.info => t.info,
-      Tone.ok => t.ok,
-      Tone.danger => t.danger,
-      _ => t.muted,
-    };
-    // `.list-icon`, `.list-icon.warn`, `.list-icon.info`.
-    (Color, Color) tinted(Tone? tone) => switch (tone) {
-      Tone.warn => (t.tintWarn, t.tintWarnText),
-      Tone.info => (cssMix(t.info, t.panel, 0.12), cssMix(t.info, t.text, 0.85)),
-      _ => (t.tint, t.tintText),
-    };
+    final wraps = MediaQuery.textScalerOf(context).scale(10) > 12;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (title != null) _Heading(title!, top: top),
-        Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(20)),
-          child: Column(
-            children: [
-              for (final r in rows)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        TkPanel(
+          // Under the words: the face 54, 16 after it (the panel takes 8 off).
+          inset: inset + 78,
+          children: [
+            for (final r in rows)
+              ChatRowMotion(
+                key: r.key,
+                // Not a way in: only its words are pressed.
+                gives: false,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(inset, 16, 4, r.actions == null ? 16 : 10),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(color: tinted(r.tone).$1, borderRadius: BorderRadius.circular(12)),
-                        alignment: Alignment.center,
-                        child: r.icon != null
-                            ? TkIcon(r.icon!, size: 20, color: tinted(r.tone).$2)
-                            : Text(
-                                r.letter!.isEmpty ? '' : String.fromCharCode(r.letter!.runes.first).toUpperCase(),
-                                style: tkText(size: 16, weight: 700, color: tinted(r.tone).$2),
-                              ),
-                      ),
-                      const SizedBox(width: 12),
+                      if (r.icon != null)
+                        SizedBox(width: 54, height: 48, child: Center(child: TkIcon(r.icon!, size: 28, stroke: 1.7, duo: true, color: TkLook.of(context).icon)))
+                      else
+                        TkFace(tkInitials(r.name!), size: 54, name: r.name!),
+                      const SizedBox(width: 16),
                       Expanded(
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            SizedBox(
-                              // `.item-top`: as tall as the badge, else the name's line.
-                              height: r.badge != null ? 25 : 23.25,
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      r.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: tkText(size: 15, weight: 600, color: t.text),
-                                    ),
-                                  ),
-                                  if (r.badge != null) ...[
-                                    const SizedBox(width: 12),
-                                    // A capsule in the badge's colour.
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-                                      decoration: BoxDecoration(color: ink(r.badgeTone).withValues(alpha: 0.14), borderRadius: BorderRadius.circular(999)),
-                                      child: Text(r.badge!, style: tkText(size: 11.5, weight: 700, color: r.badgeTone == Tone.warn ? TkLook.of(context).orangeInk : ink(r.badgeTone))),
-                                    ),
-                                  ],
-                                ],
-                              ),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Expanded(child: Text(r.title, maxLines: wraps ? 6 : 3, overflow: TextOverflow.ellipsis, style: tkText(size: 17, weight: 500, color: t.text))),
+                                if (r.state != null && !wraps) ...[const SizedBox(width: 12), Text(r.state!, style: tkText(size: 13.5, color: t.muted))],
+                              ],
                             ),
-                            SizedBox(height: r.badge != null ? 3 : 2),
-                            Text(r.sub, style: tkHint(t)),
-                            if (r.actions != null) ...[const SizedBox(height: 3), r.actions!],
+                            const SizedBox(height: 2),
+                            // With large words the state goes under the name.
+                            if (r.state != null && wraps) Text(r.state!, style: tkText(size: 13.5, color: t.muted)),
+                            Text(r.sub, style: tkText(size: 15, color: t.muted)),
+                            ?r.actions,
                           ],
                         ),
                       ),
                     ],
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ],
     );
   }
 }
 
-/// Links.tsx's Asks to link: who asks, and Accept, Decline or Block for
-/// those who may answer (an owner or admin answers it, for the others).
-class _Asked extends StatelessWidget {
-  const _Asked({required this.links, required this.manage, required this.now, this.onAnswer, this.titled = true});
-  final List<BusinessLink> links;
+/// What can be done about a business found, in green words under it.
+class _LinkDo extends StatelessWidget {
+  const _LinkDo(this.label, {this.semantics, required this.onTap, this.quiet = false});
+  final String label;
+  final String? semantics;
+  final VoidCallback onTap;
+  final bool quiet;
 
-  /// Under its own heading; not on its own page, whose title says it.
-  final bool titled;
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: TkInWords(label: label, semantics: semantics, size: 15, flush: true, quiet: quiet, room: const EdgeInsets.only(top: 12, bottom: 12, right: 16), onTap: onTap),
+  );
+}
+
+/// The Asks to link page's rows: who asks, what they are to you and when,
+/// and Accept, Decline or Block for those who may answer; what that means,
+/// or who answers, said once under them.
+class _Asked extends StatelessWidget {
+  const _Asked({required this.links, required this.manage, required this.now, required this.onAnswer, this.answering});
+  final List<BusinessLink> links;
   final bool manage;
   final DateTime now;
 
+  /// The one being answered: its answers faint until it is done.
+  final String? answering;
+
   /// A request answered: the answer, and what is said once it is done.
-  final void Function(BusinessLink l, String answer, String done)? onAnswer;
+  final void Function(BusinessLink l, String answer, String done) onAnswer;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final badge = stateWords('asked_us')!;
-    return LinkSection(
-      title: titled ? 'Asks to link' : null,
-      top: titled ? 32 : 0,
-      rows: [
-        for (final l in links)
-          (
-            letter: l.name,
-            icon: null,
-            tone: Tone.warn,
-            title: l.name,
-            badge: badge.label,
-            badgeTone: badge.tone,
-            sub: '${roleLine(l.role)} · asked ${whenWords(l.requestedAt, now)}',
-            actions: manage
-                ? Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Wrap(
-                      // `.row` wraps: three buttons do not fit large words.
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        IntrinsicWidth(
-                          child: TkSmallButton(
-                            label: 'Accept',
-                            semantics: 'Accept ${l.name}',
-                            primary: true,
-                            onPressed: onAnswer == null ? null : () => onAnswer!(l, 'accept', 'Linked with ${l.name}'),
-                          ),
-                        ),
-                        IntrinsicWidth(
-                          child: TkSmallButton(
-                            label: 'Decline',
-                            semantics: 'Decline ${l.name}',
-                            onPressed: onAnswer == null ? null : () => onAnswer!(l, 'decline', 'Declined. They are not told.'),
-                          ),
-                        ),
-                        // Block, rarely wanted, under ⋯.
-                        TapArea(
-                          child: Semantics(
-                            button: true,
-                            label: 'More for ${l.name}',
-                            excludeSemantics: true,
-                            onTap: onAnswer == null ? null : () => _more(context, l),
-                            child: TkPress(
-                              onTap: onAnswer == null ? null : () => _more(context, l),
-                              child: Container(
-                                width: 44,
-                                height: 36,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                                child: TkIcon('b-more', size: 18, stroke: 2.4, color: t.text),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                : Text('An owner or admin answers this.', style: tkHint(t)),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      LinkSection(
+        inset: 4,
+        rows: [
+          for (final l in links)
+            (
+              key: ValueKey('asks ${l.id}'),
+              name: l.name,
+              icon: null,
+              title: l.name,
+              state: null,
+              sub: '${roleLine(l.role)}\nAsked ${whenInWords(l.requestedAt, now)}',
+              actions: manage
+                  ? AnimatedOpacity(
+                      opacity: answering == l.id ? 0.4 : 1,
+                      duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 180),
+                      child: IgnorePointer(ignoring: answering != null, child: _answers(context, l)),
+                    )
+                  : null,
+            ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      ChatRowMotion(
+        gives: false,
+        child: TkQuiet(
+          manage
+              ? 'Accept to message, share price lists and order. Nothing is shared until you accept, and they are not told if you decline.'
+              : links.length == 1
+              ? 'An owner or admin answers this.'
+              : 'An owner or admin answers these.',
+        ),
+      ),
+    ],
+  );
+
+  Widget _answers(BuildContext context, BusinessLink l) {
+    final wraps = MediaQuery.textScalerOf(context).scale(10) > 12;
+    return Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Row(
+      children: [
+        Expanded(
+          // They wrap: both do not fit large words.
+          child: Wrap(
+            spacing: wraps ? 22 : 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TkSmallButton(label: 'Accept', semantics: 'Accept ${l.name}', primary: true, roomy: true, onPressed: () => onAnswer(l, 'accept', 'Linked with ${l.name}')),
+              TkInWords(
+                label: 'Decline',
+                semantics: 'Decline ${l.name}',
+                size: 15,
+                // Under Accept, in line with it, once they wrap.
+                flush: wraps,
+                room: EdgeInsets.fromLTRB(wraps ? 0 : 12, 13, 12, 13),
+                onTap: () => onAnswer(l, 'decline', 'Declined. They are not told.'),
+              ),
+            ],
           ),
+        ),
+        // Block, rarely wanted, under ⋯.
+        TapArea(
+          child: Semantics(
+            button: true,
+            label: 'More for ${l.name}',
+            excludeSemantics: true,
+            onTap: () => _more(context, l),
+            child: TkPress(
+              onTap: () => _more(context, l),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Align(alignment: Alignment.centerRight, child: TkIcon('b-more', size: 20, stroke: 2.4, color: TkLook.of(context).icon)),
+              ),
+            ),
+          ),
+        ),
       ],
-    );
+    ),
+  );
   }
 }
 
 extension on _Asked {
   /// ⋯ on a request: Block, after yes.
   Future<void> _more(BuildContext context, BusinessLink l) async {
-    final pick = await showTkModalChoices(context, title: l.name, choices: [('block', 'Block ${l.name}')]);
+    final pick = await showTkActs(
+      context,
+      title: l.name,
+      sub: roleLine(l.role),
+      lead: TkFace(tkInitials(l.name), size: 48, name: l.name),
+      rows: [(key: 'block', words: 'Block ${l.name}', sub: 'Their requests will not reach you, and they are not told', icon: 'b-x-ring', danger: true)],
+    );
     if (pick != 'block' || !context.mounted) return;
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Block ${l.name}?',
       body: 'Their requests will not reach you, and they are not told.',
       ok: 'Block',
       danger: true,
+      face: l.name,
     );
-    if (yes) onAnswer!(l, 'block', 'Blocked');
+    if (yes) onAnswer(l, 'block', 'Blocked');
   }
 }
 
@@ -1607,13 +1689,30 @@ class _AskedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final who = links.length == 1 ? links.first.name : '${links.first.name} and ${links.length - 1} more';
+    return ChatIconRow(icon: 'b-hand', title: 'Asks to link', sub: who, semantics: 'Asks to link: $who', count: links.length, onTap: onTap);
+  }
+}
+
+/// A row among the chats that is a place to go, not a chat (Asks to link,
+/// Message requests, Start something): its line icon where a face would be,
+/// its words, how many wait.
+class ChatIconRow extends StatelessWidget {
+  const ChatIconRow({super.key, required this.icon, required this.title, required this.sub, required this.onTap, this.semantics, this.count = 0});
+  final String icon, title, sub;
+  final String? semantics;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final who = links.length == 1 ? links.first.name : '${links.first.name} and ${links.length - 1} more';
+    final wraps = MediaQuery.textScalerOf(context).scale(10) > 12;
     return TapArea(
       child: Semantics(
         button: true,
-        label: 'Asks to link: $who',
+        label: semantics ?? '$title, $sub${count > 0 ? ', $count' : ''}',
         excludeSemantics: true,
         onTap: onTap,
         child: GestureDetector(
@@ -1623,13 +1722,19 @@ class _AskedRow extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(0, 14, 4, 14),
             child: Row(
               children: [
-                SizedBox(width: 48, child: Center(child: TkIcon('b-hand', size: 23, stroke: 1.9, color: look.icon))),
-                const SizedBox(width: 12),
-                Expanded(child: Text('Asks to link', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 17, weight: 500, color: t.text))),
-                const SizedBox(width: 8),
-                Flexible(child: Text(who, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.end, style: tkText(size: 14, color: t.muted))),
-                const SizedBox(width: 8),
-                UnreadCount(links.length),
+                SizedBox(width: 54, height: 48, child: Center(child: TkIcon(icon, size: 28, stroke: 1.7, duo: true, color: look.icon))),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(title, maxLines: wraps ? 4 : 2, overflow: TextOverflow.ellipsis, style: tkText(size: 17, weight: count > 0 ? 600 : 500, color: t.text)),
+                      const SizedBox(height: 2),
+                      Text(sub, maxLines: wraps ? 4 : 2, overflow: TextOverflow.ellipsis, style: tkText(size: 15, color: t.muted)),
+                    ],
+                  ),
+                ),
+                if (count > 0) ...[const SizedBox(width: 8), UnreadCount(count)],
               ],
             ),
           ),
@@ -1756,6 +1861,8 @@ class _Results extends StatelessWidget {
       return v;
     }
 
+    // Why there is nothing to press, under a business found.
+    Widget hint(String s) => Padding(padding: const EdgeInsets.only(top: 4, bottom: 6), child: Text(s, style: tkText(size: 15, color: t.muted)));
     Widget preview(String s) => Text(
       s,
       maxLines: 1,
@@ -1802,21 +1909,13 @@ class _Results extends StatelessWidget {
               top: next(),
               rows: [
                 (
-                  letter: null,
+                  key: const ValueKey('blind'),
+                  name: null,
                   icon: 'chat',
-                  tone: null,
                   title: 'Send a link request to ${blind.shown}',
-                  badge: null,
-                  badgeTone: null,
+                  state: null,
                   sub: blindRowLine(blind.kind),
-                  actions: d.manage
-                      ? Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Row(
-                            children: [TkSmallButton(label: 'Send request', onPressed: () => onBlind(blind))],
-                          ),
-                        )
-                      : null,
+                  actions: d.manage ? _LinkDo('Send request', onTap: () => onBlind(blind)) : null,
                 ),
               ],
             )
@@ -1825,7 +1924,10 @@ class _Results extends StatelessWidget {
             Semantics(label: 'Searching businesses…', child: const SizedBox(height: 96)),
           ] else if (others.isEmpty) ...[
             _Heading('Businesses on Taskiem', top: next()),
-            _Empty(icon: 'search', words: 'No business found for “$query”. Only businesses that chose to be found are listed.'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+              child: Text('No business found for “$query”. Only businesses that chose to be found are listed.', style: tkText(size: 15, lineHeight: 1.42, color: t.muted)),
+            ),
           ] else
             LinkSection(
               title: 'Businesses on Taskiem',
@@ -1838,74 +1940,25 @@ class _Results extends StatelessWidget {
                     final pending = requestTo(d.links, c.business);
                     final Widget? actions = action == 'request'
                         ? (d.manage
-                              ? Padding(
-                                  padding: const EdgeInsets.only(top: 8),
-                                  child: Row(
-                                    children: [TkSmallButton(label: 'Request link', semantics: 'Request link with ${c.name}', onPressed: () => onAsk(c))],
-                                  ),
-                                )
-                              : Text('An owner or admin can link with this business.', style: tkHint(t)))
+                              ? _LinkDo('Request link', semantics: 'Request link with ${c.name}', onTap: () => onAsk(c))
+                              : hint('An owner or admin can link with this business.'))
                         : c.state == 'requested' && d.manage && pending != null
-                        ? Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Row(
-                              children: [TkSmallButton(label: 'Cancel request', semantics: 'Cancel request to ${c.name}', onPressed: () => onCancel(pending))],
-                            ),
-                          )
+                        ? _LinkDo('Cancel request', semantics: 'Cancel request to ${c.name}', quiet: true, onTap: () => onCancel(pending))
                         : action == 'answer'
-                        ? Text('They asked you: answer under Asks to link.', style: tkHint(t))
+                        ? hint('They asked you: answer under Asks to link.')
                         : null;
                     return (
-                      letter: c.name,
+                      key: ValueKey('found ${c.business}'),
+                      name: c.name,
                       icon: null,
-                      tone: null,
                       title: c.name,
-                      badge: state?.label,
-                      badgeTone: state?.tone,
+                      state: state?.label,
                       sub: foundSub(c),
                       actions: actions,
                     );
                   }(),
               ],
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// ui.tsx EmptyState in a card: an icon on its tint, then the words.
-class _Empty extends StatelessWidget {
-  const _Empty({required this.icon, required this.words});
-  final String icon;
-  final String words;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 56),
-      decoration: BoxDecoration(
-        color: t.panel,
-        border: Border.all(color: t.border),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(color: t.tint, borderRadius: BorderRadius.circular(16)),
-            alignment: Alignment.center,
-            child: TkIcon(icon, size: 26, color: TkTheme.of(context).mode == TkMode.dark ? t.brandDark : t.brand),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            words,
-            textAlign: TextAlign.center,
-            style: tkText(size: 14, color: t.muted),
-          ),
         ],
       ),
     );
@@ -1979,8 +2032,9 @@ class _CustomersFound extends StatelessWidget {
 /// Links.tsx RequestSheet's form: what the request means, how we trade
 /// with them, Send request or Not now; closes with true once sent.
 class _RequestForm extends StatefulWidget {
-  const _RequestForm({required this.data, required this.hint, required this.to});
+  const _RequestForm({required this.data, required this.title, required this.hint, required this.to});
   final ChatsData data;
+  final String title;
   final String hint;
   final Map<String, dynamic> to;
 
@@ -1988,89 +2042,51 @@ class _RequestForm extends StatefulWidget {
   State<_RequestForm> createState() => _RequestFormState();
 }
 
-class _RequestFormState extends State<_RequestForm> {
+class _RequestFormState extends State<_RequestForm> with TkSending {
   String _role = 'supplier';
-  bool _busy = false;
-  String? _error;
-
-  Future<void> _send() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await widget.data.auth.transport.send('POST', '/v1/links', body: {...widget.to, 'role': _role});
-      if (mounted) Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      setState(() => _error = e.message);
-    } on Offline {
-      setState(() => _error = 'You’re offline. Try again when you’re back online.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  /// Put away while it is asked, whoever opened it still says what came of it.
+  Future<void> _send() => sending(() async {
+    await widget.data.auth.transport.send('POST', '/v1/links', body: {...widget.to, 'role': _role});
+    return true;
+  });
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(widget.hint, style: tkHint(t)),
-        const SizedBox(height: 12),
-        Semantics(
-          container: true,
-          label: 'How do you trade with them?',
-          explicitChildNodes: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('How do you trade with them?', style: tkText(size: 13, weight: 600, color: t.text)),
-              const SizedBox(height: 6),
-              for (final (role, label) in roleChoices)
-                Semantics(
-                  inMutuallyExclusiveGroup: true,
-                  checked: _role == role,
-                  label: label,
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _role = role),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 16,
-                            height: 16,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: _role == role ? t.primary : t.borderStrong, width: _role == role ? 5 : 1),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(label, style: tkText(size: 14, color: t.text)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+    return TkSheet(
+      title: widget.title,
+      fit: true,
+      bareFooter: true,
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (error case final e?) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(e)),
+          TkCtaWords(
+            cta: TkCta(label: busy ? 'Sending…' : 'Send request', onTap: busy ? null : _send),
+            label: 'Not now',
+            onTap: busy ? null : () => Navigator.of(context).pop(false),
           ),
-        ),
-        if (_error != null) ...[const SizedBox(height: 8), TkErrorBox(_error!)],
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            TkPlainButton(label: 'Send request', primary: true, onTap: _busy ? null : _send),
-            TkPlainButton(label: 'Not now', onTap: () => Navigator.of(context).pop(false)),
-          ],
-        ),
-      ],
+        ],
+      ),
+      body: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 18),
+            child: Text(widget.hint, style: tkText(size: 15, lineHeight: 1.45, color: t.muted)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
+            child: Semantics(header: true, child: Text('How do you trade with them?', style: tkText(size: 16.5, weight: 600, lineHeight: 1.35, color: t.text))),
+          ),
+          TkPanel(
+            inset: 12,
+            children: [for (final (role, label) in roleChoices) TkPickRow(title: label, on: _role == role, ring: true, onTap: () => setState(() => _role = role))],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -2091,24 +2107,22 @@ class _Waiting extends StatelessWidget {
       rows: [
         for (final l in links)
           (
-            letter: l.name,
+            key: ValueKey('waits ${l.id}'),
+            name: l.name,
             icon: null,
-            tone: Tone.info,
             title: l.name,
-            badge: stateWords(l.state)!.label,
-            badgeTone: stateWords(l.state)!.tone,
-            sub: 'Asked ${whenWords(l.requestedAt, now)}',
+            state: stateWords(l.state)!.label,
+            sub: 'Asked ${whenInWords(l.requestedAt, now)}',
             actions: null,
           ),
         for (final b in sent)
           (
-            letter: null,
+            key: ValueKey('sent ${b.id}'),
+            name: null,
             icon: 'chat',
-            tone: Tone.info,
             title: b.shown,
-            badge: sentWords.label,
-            badgeTone: sentWords.tone,
-            sub: 'Sent ${whenWords(b.createdAt, now)}',
+            state: sentWords.label,
+            sub: 'Sent ${whenInWords(b.createdAt, now)}',
             actions: null,
           ),
       ],
@@ -2116,8 +2130,9 @@ class _Waiting extends StatelessWidget {
   }
 }
 
-/// How many unread: a pine pill with lime figures (lime and pine in the
-/// dark); grey when the chat is muted, orange for what needs you.
+/// How many unread, as WhatsApp's: a green round with white figures (lime
+/// with dark ones in the dark); grey when the chat is muted. The same green
+/// in the open look as in the calm one (the founder, 24 December 2026).
 class UnreadCount extends StatelessWidget {
   const UnreadCount(this.count, {super.key, this.muted = false, this.alert = false});
   final int count;
@@ -2127,14 +2142,13 @@ class UnreadCount extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     // Calm, as WhatsApp's: one green for what is unread and what needs
     // you ([alert] no longer orange); grey when muted.
     final (bg, ink) = muted && !alert
         ? (t.tkSoft, t.muted)
         : dark
-        ? (look.lime, const Color(0xFF0D3B2E))
+        ? (unreadGreen(context), const Color(0xFF0D3B2E))
         : (unreadGreen(context), const Color(0xFFFFFFFF));
     return Container(
       constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
@@ -2147,8 +2161,9 @@ class UnreadCount extends StatelessWidget {
 }
 
 /// The green of an unread count and its time (calm): WhatsApp's, a shade
-/// darker so white words keep 4.5:1; lime in the dark.
-Color unreadGreen(BuildContext context) => TkLook.of(context).accent;
+/// darker so white words keep 4.5:1; lime in the dark. The calm look's own
+/// on every page, the open look's darker green never.
+Color unreadGreen(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? tkLookDark.lime : tkLookLight.accent;
 
 /// CustomerChat.tsx CustomerRows: the Customers section, how many wait.
 class _Customers extends StatelessWidget {
@@ -2168,7 +2183,7 @@ class _Customers extends StatelessWidget {
     final waiting = chats.where((c) => c.unread > 0).length;
     final head = archived ? 'Archived customers' : 'Customers';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 16, 10),
+      padding: const EdgeInsets.fromLTRB(20, 4, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2182,7 +2197,7 @@ class _Customers extends StatelessWidget {
               children: [
                 // Calm: the small grey label, how many wait after it.
                 Padding(
-                  padding: const EdgeInsets.only(left: 8),
+                  padding: EdgeInsets.only(left: TkOpen.on(context) ? 0 : 8),
                   child: Text(
                     waiting > 0 && !archived ? '$head · ${waiting == 1 ? '1 waiting' : '$waiting waiting'}' : head,
                     style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted),

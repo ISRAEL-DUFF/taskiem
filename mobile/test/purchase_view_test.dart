@@ -3,11 +3,14 @@
 
 import 'dart:convert';
 
+import 'looks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/purchase_view.dart';
+import 'package:taskiem/kit/kit.dart' show TkAppLook;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/sheet.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -75,9 +78,13 @@ void main() {
     await t.pumpWidget(
       TaskiemApp(
         mode: TkMode.light,
-        home: TkSheet(
-          title: 'PO-0007',
-          body: PurchaseView(auth: chats.auth, purchase: p, onSaved: said.add, onReorder: reorders.add),
+        home: TkAppLook(
+          child: TkOpen(
+            child: TkSheet(
+              title: 'PO-0007',
+              body: PurchaseView(auth: chats.auth, purchase: p, onSaved: said.add, onReorder: reorders.add),
+            ),
+          ),
         ),
       ),
     );
@@ -95,15 +102,15 @@ void main() {
 
   testWidgets('sent: its steps; cancel asks first; reorder', (t) async {
     final r = await open(t, _order({}));
-    expect(find.text('Sent'), findsOneWidget);
-    expect(find.bySemanticsLabel('Placed: step 1 of 4'), findsOneWidget);
+    expect(find.text('Bayo Rice Mills · Sent'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Placed, done; Accepted, not yet')), findsOneWidget);
     expect(find.text('2 × Ofada rice'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Reorder'));
     expect(r.reorders.single['id'], 'P1');
-    await t.tap(find.bySemanticsLabel('Cancel'));
+    await t.tap(find.bySemanticsLabel('Cancel the order'));
     await t.pumpAndSettle();
     expect(find.text('Cancel PO-0007?'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Cancel the order'));
+    await t.tap(find.bySemanticsLabel('Cancel the order').last);
     await settle(t);
     expect(r.sent.single, startsWith('POST /v1/stock/purchases/P1/cancel'));
     expect(r.said.single, 'Cancelled PO-0007');
@@ -133,7 +140,8 @@ void main() {
         ],
       }),
     );
-    expect(find.text('Their quote: confirm it'), findsOneWidget);
+    expect(find.textContaining('Their quote: confirm it'), findsOneWidget);
+    await looks(t, 'purchase-in-chat');
     expect(find.bySemanticsLabel('Decline'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Confirm their quote'));
     await settle(t);
@@ -154,9 +162,9 @@ void main() {
     expect(find.bySemanticsLabel('Reorder'), findsNothing);
     await t.tap(find.bySemanticsLabel('Not all came'));
     await t.pumpAndSettle();
-    await t.enterText(find.bySemanticsLabel(RegExp('Ofada rice: of 2')), '1');
+    await t.enterText(find.bySemanticsLabel(RegExp('^Ofada rice .delivered 2')), '1');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Tell Bayo Rice Mills'));
+    await t.tap(find.bySemanticsLabel('Record what came'));
     await settle(t);
     expect(r.sent.single, 'POST /v1/stock/purchases/P1/not-all-came {"counts":[1]}');
     expect(r.said.single, 'Told Bayo Rice Mills what came of PO-0007');

@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, get, postOnce } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, PageHeader, Skeleton, fmtTime, useAction, useLoad, Row } from "../ui";
 import { naira, newRequestKey } from "../lib/invoices";
 import { plainMessage, schoolAccess } from "../lib/schools";
+import { keyFor } from "../lib/things";
 import {
   HOWS,
   decisionLine,
@@ -129,7 +130,11 @@ export function SchoolPaymentsPage() {
 /** The form: a student, an amount, how it was paid, the date and a note. */
 function PostPayment({ student, onPosted }: { student: string; onPosted: () => void }) {
   const [f, setF] = useState<PaymentForm>(() => emptyPayment(student));
-  const [key, setKey] = useState(newRequestKey);
+  // The same payment tried again keeps its key; one corrected is another.
+  // One whose answer never came may be recorded: the next try goes with its
+  // key even corrected, and the server says what was recorded.
+  const key = useRef<{ body: string; key: string }>(undefined);
+  const unsure = useRef(false);
   const [tried, setTried] = useState(false);
   const [said, setSaid] = useState<{ text: string; pending?: Posting }>();
   const act = useAction();
@@ -152,8 +157,14 @@ function PostPayment({ student, onPosted }: { student: string; onPosted: () => v
           void act.run(async () => {
             let out: unknown;
             try {
-              out = await postOnce<unknown>("/v1/schools/payments", key, paymentRequest(f));
+              const body = paymentRequest(f);
+              if (!unsure.current || !key.current) key.current = keyFor(key.current, body, newRequestKey);
+              out = await postOnce<unknown>("/v1/schools/payments", key.current.key, body);
+              unsure.current = false;
             } catch (err) {
+              const status = err instanceof ApiError ? err.status : 0;
+              if (status === 0 || status >= 500) unsure.current = true;
+              if (status === 409) unsure.current = false;
               if (err instanceof ApiError && (err.status === 400 || err.status === 409 || err.status === 404)) err.message = plainMessage(err.message);
               throw err;
             }
@@ -164,7 +175,7 @@ function PostPayment({ student, onPosted }: { student: string; onPosted: () => v
               setSaid({ text: postedLine(p) });
             }
             setF(emptyPayment());
-            setKey(newRequestKey());
+            key.current = undefined;
             setTried(false);
             onPosted();
           }, false);

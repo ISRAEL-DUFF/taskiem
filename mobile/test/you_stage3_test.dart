@@ -165,7 +165,7 @@ void main() {
     await press(t, find.text('Orders').first);
     expect(find.textContaining('We found an order made with your number'), findsOneWidget);
     expect(find.text('Tunde Kicks'), findsNothing, reason: 'nothing of a waiting order shows');
-    expect(find.text('₦4,500 due'), findsOneWidget);
+    expect(find.text('₦4,500 to pay'), findsOneWidget);
     await press(t, find.text('It’s mine'));
     expect(api.sent('POST', '/v1/me/storefront-orders/confirm'), hasLength(1));
     expect(find.text('Tunde Kicks'), findsOneWidget);
@@ -178,7 +178,7 @@ void main() {
 
     // One order: its lines, the rider's progress, the address; Pay and Chat.
     await press(t, find.text('Mama’s Kitchen'));
-    expect(find.text('2 × Jollof rice'), findsOneWidget);
+    expect(find.text('Jollof rice × 2'), findsOneWidget);
     expect(find.text('On its way to you'), findsOneWidget);
     expect(find.text('12 Herbert Macaulay Way, Yaba'), findsOneWidget);
     expect(find.text('By the filling station'), findsOneWidget);
@@ -534,6 +534,7 @@ void main() {
     await typeIn(t, field('Phone for delivery'), '123');
     await press(t, find.text('Save'));
     expect(find.text('The phone for delivery doesn\'t look like a phone number.'), findsOneWidget);
+    await looks(t, 'saved-address-add');
     await typeIn(t, field('Phone for delivery'), '08031234567');
     await press(t, find.bySemanticsLabel('Make this my default').last);
     await press(t, find.text('Save'));
@@ -543,10 +544,23 @@ void main() {
     await looks(t, 'saved-addresses');
 
     await press(t, find.text('Work'));
+    await looks(t, 'saved-address-change');
     await press(t, find.text('Delete'));
-    await press(t, find.text('Delete').last);
+    await press(t, find.text('Delete address'));
     expect(api.sent('DELETE', '/v1/me/addresses/a2'), hasLength(1));
     expect(find.text('Work'), findsNothing);
+    await drain(t);
+  });
+
+  testWidgets('no addresses yet', (t) async {
+    phone(t);
+    final api = you();
+    api.routes['GET /v1/me/addresses'] = (_) => {'addresses': <Object>[]};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAddressesPage(auth: api.auth())));
+    await settle(t);
+    expect(find.text('No saved addresses yet'), findsOneWidget);
+    expect(find.text('Only you see this list. A business sees only the address on your order with it.'), findsOneWidget);
+    await looks(t, 'saved-addresses-none');
     await drain(t);
   });
 
@@ -623,7 +637,7 @@ void main() {
     await press(t, find.text('Another address'));
     Finder field(String label) => find.ancestor(of: find.text(label), matching: find.byType(TkKitField));
     await typeIn(t, field('Address'), '7 Allen Avenue, Ikeja');
-    await typeIn(t, field('Landmark'), 'Blue gate');
+    await typeIn(t, field('Landmark (optional)'), 'Blue gate');
     await press(t, find.byType(TkSwitch));
     await typeIn(t, field('Name it'), 'Mum');
     await press(t, find.text('Use this address'));
@@ -683,18 +697,32 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: DiscoverSettingsPage(auth: api.auth(permissions: ['storefront.manage'], personal: false))));
     await settle(t);
-    expect(find.text('Add your category so customers can see more.'), findsOneWidget);
-    expect(find.text('Your Orders area is off, so your listing shows without Chat.'), findsOneWidget);
+    expect(find.text('Add your category'), findsOneWidget);
+    expect(find.text('So customers can see more.'), findsOneWidget);
+    expect(find.text('Shows without Chat'), findsOneWidget);
+    expect(find.text('Your Orders area is off.'), findsOneWidget);
     expect(find.text('Their shop'), findsOneWidget, reason: 'the listing\'s preview');
     await looks(t, 'discover-settings');
 
     await press(t, find.text('Category'));
+    await looks(t, 'discover-category');
     await press(t, find.text('Food and drinks'));
     expect(api.body(api.sent('PUT', '/v1/settings/discover').last), {'category': 'food'});
     expect(find.text('Your listing is hidden while Taskiem’s moderators look at reports about it.'), findsOneWidget);
+    await looks(t, 'discover-settings-hidden');
 
+    await press(t, find.text('Area'));
+    await looks(t, 'discover-area');
+    await press(t, find.text('Cancel'));
     await press(t, find.text('Opening hours'));
     await press(t, find.bySemanticsLabel('Tuesday open'));
+    // A time that is none, said over Save; then put right.
+    final tuesday = find.descendant(of: find.bySemanticsLabel('Tuesday opens'), matching: find.byType(EditableText));
+    await t.enterText(tuesday, '9am');
+    await press(t, find.text('Save').last);
+    expect(find.textContaining('(Tuesday)'), findsOneWidget);
+    await looks(t, 'discover-hours');
+    await t.enterText(tuesday, '09:00');
     await press(t, find.text('Save').last);
     final hours = api.body(api.sent('PUT', '/v1/settings/discover').last)['hours'] as Map<String, dynamic>;
     expect((hours['days'] as List)[1], [
@@ -759,7 +787,7 @@ void main() {
     expect(hoursAfterMark('Closed now. Opens tomorrow at 09:00', false), 'Opens tomorrow at 09:00');
     expect(hoursAfterMark('Open 24 hours', true), 'Open 24 hours');
     expect(discoverHiddenWords('removed'), 'Taskiem’s moderators took your listing out of Discover.');
-    expect(discoverChatOffWords('chats_off'), 'You aren’t taking chats in the app, so your listing shows without Chat.');
+    expect(discoverChatOffWords('chats_off'), 'You aren’t taking chats in the app.');
     expect(discoverHiddenWords(null), isNull);
   });
 }

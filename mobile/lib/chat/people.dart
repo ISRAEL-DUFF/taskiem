@@ -14,8 +14,12 @@ import '../app/session.dart' show uuid4;
 import '../kit/api_image.dart';
 import '../kit/icon.dart';
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection;
-import '../kit/kit.dart' show TkAppLook;
-import '../kit/sheet.dart' show TkKitField, TkSheet, showTkSheet;
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_chats.dart' show TkAgree;
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_saved.dart' show showTkAboutWords;
+import '../kit/open_settings.dart' show TkPickRow;
+import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -25,32 +29,24 @@ import 'words.dart';
 /// How chats are kept, as a row on a chat's info (the review, 22 December
 /// 2026): the short line on the row, the whole words a tap away.
 class ChatsKeptRow extends StatelessWidget {
-  const ChatsKeptRow({super.key, required this.title, required this.words});
+  const ChatsKeptRow({super.key, required this.title, required this.words, this.bare = false});
   final String title;
   final String words;
 
+  /// Among a section's other rows.
+  final bool bare;
+
   @override
-  Widget build(BuildContext context) => TkSection(
-        inset: 56,
-        children: [
-          TkListRow(
-            title: title,
-            sub: 'Sealed on Taskiem’s servers, not end-to-end encrypted',
-            subLines: 2,
-            icon: 'b-lock',
-            onTap: () => showTkSheet<void>(
-              context,
-              (context) => TkAppLook(
-                child: TkSheet(
-                  title: title,
-                  fit: true,
-                  body: Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), child: Text(words, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text))),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
+  Widget build(BuildContext context) {
+    final row = TkListRow(
+      title: title,
+      sub: 'Sealed on Taskiem’s servers, not end-to-end encrypted',
+      subLines: 2,
+      icon: 'b-lock',
+      onTap: () => showTkAboutWords(context, title: title, words: [words], done: 'Done'),
+    );
+    return bare ? row : TkSection(inset: 56, children: [row]);
+  }
 }
 
 /// Where people chats are kept and who reads them (§6.2, §6.3), as a
@@ -213,10 +209,46 @@ class PeopleWarning extends StatelessWidget {
 /// The reasons a person can give for reporting someone (§8.3).
 const peopleReportReasons = [('spam', 'Spam'), ('scam', 'A scam or fraud'), ('abuse', 'Abuse or threats'), ('other', 'Something else')];
 
+/// What a report asks, of a person or a group: why (one of
+/// [peopleReportReasons]), what happened, and to agree to what is sent;
+/// [more] under it.
+class PeopleReportFields extends StatelessWidget {
+  const PeopleReportFields({super.key, required this.reason, required this.onReason, required this.note, this.agree = '', this.agreed = false, this.onAgree, this.reasons = peopleReportReasons, this.max = 1000, this.more = const []});
+  final String? reason;
+  final ValueChanged<String> onReason;
+  final TextEditingController note;
+  /// What they agree to send with it; empty where nothing more is sent.
+  final String agree;
+  final bool agreed;
+  final VoidCallback? onAgree;
+
+  /// Why, as (what is sent, the words); how long the note may be.
+  final List<(String, String)> reasons;
+  final int max;
+  final List<Widget> more;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TkSection(
+        title: 'Why',
+        inset: 12,
+        children: [for (final (k, words) in reasons) TkPickRow(title: words, on: reason == k, ring: true, onTap: () => onReason(k))],
+      ),
+      const SizedBox(height: 14),
+      TkFormGroup(children: [TkKitField(label: 'What happened', child: TkTextBox(controller: note, lines: 3, max: max, hint: 'Optional'))]),
+      if (agree.isNotEmpty) ...[const SizedBox(height: 6), TkAgree(agree, on: agreed, onTap: onAgree ?? () {})],
+      ...more,
+    ],
+  );
+}
+
 /// The name you give someone in your contacts (only you see it): asked in
 /// a modal; empty for their own name; null when put away.
-Future<String?> askContactName(BuildContext context, {required String initial, required String theirs}) =>
-    showTkSheet<String>(context, (_) => _NameForm(initial: initial, theirs: theirs));
+/// [open]: over a page in the open look, in the same look.
+Future<String?> askContactName(BuildContext context, {required String initial, required String theirs, bool open = false}) =>
+    open ? showTkOpenSheet<String>(context, (_) => _NameForm(initial: initial, theirs: theirs)) : showTkSheet<String>(context, (_) => _NameForm(initial: initial, theirs: theirs));
 
 class _NameForm extends StatefulWidget {
   const _NameForm({required this.initial, required this.theirs});
@@ -245,9 +277,19 @@ class _NameFormState extends State<_NameForm> {
     action: 'Save',
     onAction: () => Navigator.of(context).pop(_box.text.trim()),
     second: 'Cancel',
+    secondUnder: TkOpen.on(context),
+    fit: TkOpen.on(context),
     onSecond: () => Navigator.of(context).pop(),
     children: [
-      TkFormGroup(children: [TkKitField(label: 'Name', hint: 'Leave it empty for their own name.', child: TkTextBox(controller: _box, hint: widget.theirs, max: 80, size: 15, height: 46))]),
+      TkFormGroup(
+        children: [
+          TkKitField(
+            label: 'Name',
+            hint: 'Leave it empty for their own name.',
+            child: TkOpen.on(context) ? TkTextBox(controller: _box, hint: widget.theirs, max: 80, title: 25) : TkTextBox(controller: _box, hint: widget.theirs, max: 80, size: 15, height: 46),
+          ),
+        ],
+      ),
     ],
   );
 }

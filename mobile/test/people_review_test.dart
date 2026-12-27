@@ -7,11 +7,13 @@
 // card; sends again with the same client id; the lists a page at a time; a
 // suspended account; a chat just started; a share card's warning.
 
+import 'dart:async';
 import 'dart:convert' show base64Decode;
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart' show ApiError;
 import 'package:taskiem/app/phone.dart';
@@ -341,6 +343,31 @@ void main() {
   });
 
   group('9. sent again with the same client id', () {
+    testWidgets('a message starred, and one sent, while the chat was being read again', (t) async {
+      phone(t);
+      final api = adaChat();
+      final first = (api.routes['GET /v1/me/people/pc1/messages']!(http.Request('GET', Uri.parse('http://localhost/'))) as Map)['messages'] as List;
+      final m = (first.first as Map).cast<String, dynamic>();
+      api.routes['PUT /v1/me/people/pc1/messages/${m['id']}'] = (_) => {...m, 'starred': true};
+      api.routes['POST /v1/me/people/pc1/messages'] = (_) => answer({'id': 'k1', 'mine': true, 'kind': 'text', 'body': 'Hi', 'status': 'sent', 'read_at': null, 'created_at': '2026-11-17T10:29:00Z'}, 201);
+      final d = await openPeople(t, api);
+      late final Completer<void> slow;
+      final page = api.routes['GET /v1/me/people/pc1/messages']!;
+      api.routes['GET /v1/me/people/pc1/messages'] = (r) => slow.future.then((_) => page(r));
+      await t.runAsync(() async {
+        slow = Completer<void>();
+        final read = d.refresh();
+        await d.star(d.messages!.firstWhere((x) => x.id == m['id']).m);
+        await d.send('Hi');
+        slow.complete();
+        await read;
+      });
+      expect(d.error, isNull);
+      expect(d.messages!.firstWhere((x) => x.id == m['id']).m.starred, isTrue);
+      expect(d.messages!.map((x) => x.id), contains('k1'));
+      await drain(t);
+    });
+
     testWidgets('a photo and a card whose answer never came', (t) async {
       phone(t);
       final api = adaChat();
@@ -355,7 +382,8 @@ void main() {
       final d = await openPeople(t, api);
       final photo = PickedFile(bytes: Uint8List.fromList(List.filled(64, 7)), name: 'cake.png', type: 'image/png');
       await t.runAsync(() => d.send('', file: photo));
-      await t.runAsync(() => d.send('', file: photo));
+      await t.runAsync(() => d.retry(d.messages!.singleWhere((x) => x.failed).unsent!));
+      expect(d.messages!.where((x) => x.local), isEmpty);
       final ups = api.sent('POST', '/v1/me/people/pc1/files');
       expect(ups, hasLength(2));
       expect(clientOfUpload(ups[0].body), isNotNull);

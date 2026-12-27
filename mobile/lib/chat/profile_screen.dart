@@ -5,27 +5,30 @@
 // (added from the phone, removed, moved, captioned). Opened from the
 // chats' ⋯ menu and from Linked businesses.
 
+import 'approve.dart' show TkTextBox;
 import 'dart:async';
 
-import 'package:flutter/material.dart' show InputDecoration, Material, MaterialType, TextField;
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart';
 import '../kit/api_image.dart';
-import '../kit/forms.dart' show RuneLimit, TkSwitch;
-import '../kit/icon.dart';
+import '../kit/forms.dart' show TkSwitchRow;
 import '../kit/kit.dart';
-import '../kit/mobile.dart' show TkListRow, TkSection;
+import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkPanel, TkSection;
 import '../kit/page.dart' show TkPageScreen;
 import '../theme/look.dart';
-import '../kit/list.dart' show TkSoftButton;
+import '../kit/list.dart' show TkLoading;
+import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/modal.dart';
-import '../kit/tap_area.dart';
+import '../kit/open.dart' show TkInWords, TkOpen, tkStandOut;
+import '../kit/open_money.dart' show showTkOpenSheet, tkOnLine;
+import '../kit/open_settings.dart' show TkNotLoaded;
+import '../kit/sheet.dart' show TkCta, TkKitField;
 import '../theme/theme.dart';
 import 'chats.dart';
 import 'attachments.dart' show PickedFile;
 import 'composer.dart' show Pickers;
+import 'door.dart' show BusinessFace;
 import 'explore.dart' show CategoryPicker;
 
 const maxName = 80, maxTagline = 140, maxArea = 80, maxAbout = 1000, maxCaption = 120, maxVehicle = 40, maxDeliveryAreas = 20;
@@ -107,6 +110,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     for (final c in [_name, _tagline, _area, _about, _vehicle, _areas]) {
       c.dispose();
     }
+    _changes.dispose();
     super.dispose();
   }
 
@@ -265,11 +269,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (mounted) setState(() => _uploading = 0);
   }
 
-  void _remove(String id) => _act(() async => _apply(await _t.send('DELETE', '/v1/business-profile/gallery/${Uri.encodeComponent(id)}')), 'Photo removed');
+  Future<bool> _remove(String id) => _act(() async => _apply(await _t.send('DELETE', '/v1/business-profile/gallery/${Uri.encodeComponent(id)}')), 'Photo removed');
 
-  void _move(List<String> ids, int i, int by) {
-    final to = i + by;
-    if (to < 0 || to >= ids.length) return;
+  /// The photo at [i] goes to place [to].
+  void _move(List<String> ids, int i, int to) {
+    if (to < 0 || to >= ids.length || to == i) return;
     final next = [...ids];
     final x = next.removeAt(i);
     next.insert(to, x);
@@ -296,543 +300,343 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
+  /// What an open photo's sheet redraws by.
+  final _changes = ValueNotifier(0);
+
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _changes.value++;
+  }
+
+  List<Map<String, dynamic>> get _gallery => ((_data?['gallery'] as List?) ?? const []).whereType<Map<String, dynamic>>().toList();
+  int get _most => (_data?['max_gallery'] as num?)?.toInt() ?? 12;
+
+  @override
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  // As drawn (docs/spec/mobile-app-look.md, "The open look"): you as others
+  // see you, being found, your card's words, then the photos.
+  Widget _page(BuildContext context) {
     final d = _data;
-    // As drawn (docs/spec/mobile-app-look.md, "Settings"): your card as
-    // others see it, being found, the card's words, then the photos.
     return TkPageScreen(
       title: 'Your business in Explore',
-      titleSize: 26,
       backLabel: widget.backLabel,
       children: [
-        if (_error != null) TkErrorBox(_error!),
+        if (_error != null && d != null) TkErrorBox(_error!),
         if (d == null && _error != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TkSoftButton(
-              label: 'Try again',
-              onTap: () {
-                setState(() => _error = null);
-                _load();
-              },
-            ),
+          TkNotLoaded(
+            'Your profile did not load',
+            why: _error!,
+            onTry: () async {
+              setState(() => _error = null);
+              await _load();
+            },
           )
         else if (d == null)
-          Text('Loading your profile…', style: tkHint(t))
+          const TkLoading(label: 'Loading your profile…')
         else ...[
-          _ProfileCard(
+          _AsSeen(
             transport: _t,
             name: _name.text.isNotEmpty ? _name.text : (widget.chats.auth.me?.tenantName ?? ''),
             tagline: _tagline.text,
             area: _area.text,
             logo: photoPath(d['logo'] as Map<String, dynamic>?),
             photos: [
-              for (final g in ((d['gallery'] as List?) ?? const []).whereType<Map<String, dynamic>>())
-                if (photoPath(g['photo'] as Map<String, dynamic>?) != null)
-                  (src: photoPath(g['photo'] as Map<String, dynamic>?)!, caption: g['caption'] as String? ?? ''),
+              for (final g in _gallery)
+                ?photoPath(g['photo'] as Map<String, dynamic>?, '800'),
             ],
           ),
-          _found(t, dark),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-            child: Semantics(header: true, child: Text('Your card', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted))),
-          ),
-          _form(t, dark, d),
-          _photos(t, dark, d),
+          _found(),
+          ..._card(d),
+          _photos(context),
         ],
       ],
     );
   }
 
-  /// `.tk-p-found`: Be found in Explore, its line, and the switch; in pine
-  /// while it is on.
-  Widget _found(TkTokens t, bool dark) {
-    final on = _settings?['findable_now'] == true;
-    return Semantics(
-      container: true,
-      label: 'Being found',
-      explicitChildNodes: true,
-      child: TkSection(
-        inset: 56,
-        children: [
-          TkListRow(
-            title: 'Be found in Explore',
-            sub: _settings == null ? 'Checking…' : foundLine(_settings!),
-            icon: 'b-eye',
-            square: TkLook.of(context).teal,
-            trailing: TkSwitch(label: 'Be found in Explore', on: on, onChanged: !_manage || _busy || _settings == null ? null : _findable),
-          ),
-        ],
+  /// Be found in Explore, what it means in a line, and its switch.
+  Widget _found() => Semantics(
+    container: true,
+    label: 'Being found',
+    explicitChildNodes: true,
+    child: TkSwitchRow(
+      label: 'Be found in Explore',
+      hint: _settings == null ? 'Checking…' : foundLine(_settings!),
+      on: _settings?['findable_now'] == true,
+      onChanged: !_manage || _busy || _settings == null ? null : _findable,
+    ),
+  );
+
+  List<Widget> _card(Map<String, dynamic> d) {
+    final logo = photoPath(d['logo'] as Map<String, dynamic>?);
+    final name = _name.text.trim();
+    Widget face(double size) => logo != null ? ClipOval(child: ApiImage(transport: _t, path: logo, width: size, height: size)) : BusinessFace(name: name.isEmpty ? '?' : name, size: size);
+    Widget field(String label, TextEditingController c, {int? max, String? hint, String? like, int lines = 1, bool count = false}) => tkOnLine(
+      TkKitField(
+        label: label,
+        hint: hint,
+        count: count ? '${c.text.runes.length} of ${max == 1000 ? '1,000' : max}' : null,
+        child: TkTextBox(controller: c, max: max, hint: like, lines: lines, enabled: _manage),
       ),
     );
-  }
-
-  Widget _card({required Widget child, EdgeInsets padding = const EdgeInsets.all(16)}) {
-    // `.tk-p-card`: the panel, 24 px round, its soft shadow (a line in dark).
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(20)),
-      child: child,
-    );
-  }
-
-  Widget _form(TkTokens t, bool dark, Map<String, dynamic> d) {
-    final logo = photoPath(d['logo'] as Map<String, dynamic>?);
-    final letter = profileLetter(_name.text);
-    Widget field(String label, TextEditingController c, {int? max, String? hint, int lines = 1, bool count = false}) =>
-        _Field(label: label, controller: c, max: max, hint: hint, lines: lines, count: count, enabled: _manage);
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return [
+      TkSection(
+        title: 'Your card',
+        inset: 66,
         children: [
-          // `.tk-p-logo-row`: the logo (pressed to change it), what it is.
-          Row(
-            children: [
-              TapArea(
-                child: Semantics(
-                  button: _manage,
-                  // A letter, not to be changed: nothing to say (`aria-hidden`).
-                  label: _manage ? (logo != null ? 'Change logo' : 'Add a logo') : (logo != null ? 'Your logo' : null),
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    onTap: _manage && !_busy ? _logo : null,
-                    child: SizedBox(
-                      width: 64,
-                      height: 64,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          ClipOval(
-                            child: logo != null
-                                ? ApiImage(transport: _t, path: logo, width: 64, height: 64)
-                                : Container(
-                                    width: 64,
-                                    height: 64,
-                                    // Grey, as WhatsApp's empty photo.
-                                    color: TkLook.of(context).soft,
-                                    alignment: Alignment.center,
-                                    child: Text(letter, style: tkText(size: 20, weight: 600, color: t.muted)),
-                                  ),
-                          ),
-                          if (_manage)
-                            Positioned(
-                              right: -2,
-                              bottom: -2,
-                              child: Container(
-                                width: 26,
-                                height: 26,
-                                decoration: BoxDecoration(
-                                  color: t.brand,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: t.panel, width: 2),
-                                ),
-                                alignment: Alignment.center,
-                                child: TkIcon(logo != null ? 'pencil' : 'plus', size: 12, color: t.tkOnPine),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Logo', style: tkText(size: 16.5, color: t.text)),
-                    Text(logo != null ? 'Shown on your card and in chats' : 'A letter shows until you add one', style: tkText(size: 13, color: t.muted)),
-                    if (_manage && logo != null) TkLink(label: 'Remove logo', onTap: _busy ? null : _dropLogo),
-                  ],
-                ),
-              ),
-            ],
+          TkListRow(
+            leading: ExcludeSemantics(child: face(46)),
+            title: 'Logo',
+            sub: logo != null ? 'Shown on your card and in chats' : 'A letter shows until you add one',
+            subLines: 2,
+            semanticsLabel: _manage ? (logo != null ? 'Change logo' : 'Add a logo') : (logo != null ? 'Your logo' : null),
+            chevron: false,
+            trailing: _manage ? ExcludeSemantics(child: TkInWords(label: logo != null ? 'Change' : 'Add', size: 15.5, onTap: _busy ? null : _logo)) : null,
+            onTap: _manage && !_busy ? _logo : null,
           ),
-          const SizedBox(height: 12),
-          field('Name', _name, max: maxName, hint: 'Your storefront’s name, or your business’s'),
-          const SizedBox(height: 12),
-          field('One line about you', _tagline, max: maxTagline, hint: 'Cement and sand, delivered', count: true),
-          const SizedBox(height: 12),
-          field('Area', _area, max: maxArea, hint: 'Where you are, such as Ikeja or Wuse 2'),
-          const SizedBox(height: 12),
-          field('About', _about, max: maxAbout, lines: 3, count: true),
-          const SizedBox(height: 14),
-          CategoryPicker(
-            chosen: _cats,
-            asked: _cats.isEmpty && (_settings?['findable_now'] == true),
-            onChanged: _manage && !_busy ? (v) => setState(() => _cats = v) : null,
-          ),
-          const SizedBox(height: 14),
-          // A rider: a business whose service is delivery.
-          // A row with a switch, as the page's Be found in Explore (the
-          // review, 22 December 2026), not a square tick box.
-          TkSection(
-            inset: 56,
-            children: [
-              TkListRow(
-                title: 'I deliver for other businesses',
-                icon: 'b-bike',
-                chevron: false,
-                trailing: TkSwitch(label: 'I deliver for other businesses', on: _delivers, onChanged: _manage ? (v) => setState(() => _delivers = v) : null),
-                onTap: _manage ? () => setState(() => _delivers = !_delivers) : null,
-              ),
-            ],
-          ),
-          if (_delivers) ...[
-            field('What you deliver with', _vehicle, max: maxVehicle, hint: 'Bike, van, on foot'),
-            const SizedBox(height: 12),
-            field('Areas you deliver to', _areas, hint: 'Lekki, Ajah, Victoria Island'),
-            const SizedBox(height: 12),
-          ],
-          if (_manage)
+          if (_manage && logo != null)
             Align(
               alignment: Alignment.centerLeft,
-              child: Opacity(
-                opacity: _busy || !_dirty ? 0.45 : 1,
-                child: _PrimaryButton(label: 'Save', onTap: _busy || !_dirty ? null : _save),
+              child: Padding(
+                padding: const EdgeInsets.only(left: 66),
+                child: TkInWords(label: 'Remove logo', danger: true, size: 15.5, room: const EdgeInsets.symmetric(vertical: 12), onTap: _busy ? null : _dropLogo),
               ),
             ),
         ],
       ),
-    );
+      field('Name', _name, max: maxName, hint: 'Your storefront’s name, or your business’s'),
+      field('One line about you', _tagline, max: maxTagline, like: 'Cement and sand, delivered', count: true),
+      field('Area', _area, max: maxArea, like: 'Such as Ikeja or Wuse 2'),
+      field('About', _about, max: maxAbout, lines: 3, count: true),
+      tkOnLine(
+        CategoryPicker(
+          chosen: _cats,
+          asked: _cats.isEmpty && (_settings?['findable_now'] == true),
+          onChanged: _manage && !_busy ? (v) => setState(() => _cats = v) : null,
+        ),
+      ),
+      // A rider: a business whose service is delivery.
+      TkSwitchRow(label: 'I deliver for other businesses', on: _delivers, onChanged: _manage ? (v) => setState(() => _delivers = v) : null),
+      if (_delivers) ...[
+        field('What you deliver with', _vehicle, max: maxVehicle, like: 'Bike, van, on foot'),
+        field('Areas you deliver to', _areas, like: 'Lekki, Ajah, Victoria Island'),
+      ],
+      if (_manage) tkOnLine(TkCta(label: 'Save', waits: false, onTap: _busy || !_dirty ? null : _save)),
+    ];
   }
 
-  Widget _photos(TkTokens t, bool dark, Map<String, dynamic> d) {
-    final gallery = ((d['gallery'] as List?) ?? const []).whereType<Map<String, dynamic>>().toList();
-    final max = (d['max_gallery'] as num?)?.toInt() ?? 12;
-    final ids = [for (final g in gallery) g['id'] as String];
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// The photos three across, the words under each; one tapped opens on
+  /// its own, where it is moved, named and removed.
+  Widget _photos(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final gallery = _gallery;
+    final full = gallery.length >= _most;
+    final add = _busy || _uploading > 0 || full ? null : _addPhotos;
+    final quiet = tkText(size: 15, lineHeight: 1.42, color: t.muted);
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: TkSection(
+        title: 'Photos',
+        countWords: '${gallery.length} of $_most',
+        inset: 0,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Semantics(
-                    container: true,
-                    header: true,
-                    child: Text('Photos', style: tkText(size: 13.5, weight: 500, color: t.muted)),
+                if (gallery.isNotEmpty)
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      final across = MediaQuery.textScalerOf(context).scale(10) > 13 ? 2 : 3;
+                      final w = (box.maxWidth - 12 * (across - 1)) / across;
+                      return Wrap(
+                        spacing: 12,
+                        runSpacing: 16,
+                        children: [
+                          for (final (i, g) in gallery.indexed) SizedBox(key: ValueKey(g['id']), width: w, child: _tile(context, g, i, w)),
+                        ],
+                      );
+                    },
+                  )
+                else if (_uploading == 0)
+                  Text('Show your shop, your products and your team. Other businesses see a letter until you add one.', style: quiet),
+                if (_uploading > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Semantics(liveRegion: true, child: Text('Adding $_uploading ${_uploading == 1 ? 'photo' : 'photos'}…', style: quiet)),
                   ),
-                ),
-                Semantics(
-                  container: true,
-                  liveRegion: true,
-                  label: '${gallery.length} of $max photos',
-                  excludeSemantics: true,
-                  child: Text('${gallery.length} of $max', style: tkText(size: 13, weight: 600, color: t.muted)),
-                ),
+                if (_manage && full) Padding(padding: const EdgeInsets.only(top: 14), child: Text('That is the most photos.', style: quiet)),
+                if (_manage && !full) TkInWords(label: 'Add a photo', icon: 'b-camera', worded: true, size: 16, room: const EdgeInsets.symmetric(vertical: 12), onTap: add),
               ],
             ),
           ),
-          LayoutBuilder(
-            builder: (context, box) {
-              final w = (box.maxWidth - 12) / 2;
-              return Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (var i = 0; i < gallery.length; i++)
-                    SizedBox(
-                      // Its state (the caption typed) follows the photo, not the place.
-                      key: ValueKey(ids[i]),
-                      width: w,
-                      child: _PhotoTile(
-                        transport: _t,
-                        g: gallery[i],
-                        index: i,
-                        count: gallery.length,
-                        manage: _manage,
-                        busy: _busy,
-                        onRemove: () => _remove(ids[i]),
-                        onMove: (by) => _move(ids, i, by),
-                        onCaption: (text) => _caption(ids[i], text),
-                      ),
-                    ),
-                  if (_uploading > 0)
-                    SizedBox(
-                      width: w,
-                      child: Container(
-                        height: 120,
-                        decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(16)),
-                        alignment: Alignment.center,
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text('Adding $_uploading ${_uploading == 1 ? 'photo' : 'photos'}…', style: tkText(size: 13, color: t.muted)),
-                        ),
-                      ),
-                    ),
-                  if (_manage)
-                    SizedBox(
-                      width: w,
-                      child: Opacity(
-                        opacity: _busy || _uploading > 0 || gallery.length >= max ? 0.55 : 1,
-                        child: Semantics(
-                          container: true,
-                          button: true,
-                          label: 'Add a photo',
-                          onTap: _busy || _uploading > 0 || gallery.length >= max ? null : _addPhotos,
-                          excludeSemantics: true,
-                          child: TkPress(
-                            onTap: _busy || _uploading > 0 || gallery.length >= max ? null : _addPhotos,
-                            child: CustomPaint(
-                              painter: _Dashed(t.borderStrong),
-                              child: Container(
-                                height: 120,
-                                decoration: BoxDecoration(color: t.tkTile, borderRadius: BorderRadius.circular(16)),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    TkIcon('plus', size: 24, color: dark ? t.brandDark : t.brand),
-                                    const SizedBox(height: 6),
-                                    Text('Add a photo', style: tkText(size: 14, weight: 700, color: dark ? t.brandDark : t.brand)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-          if (gallery.isEmpty && _uploading == 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(
-                'Show your shop, your products and your team. Other businesses see a letter until you add one.',
-                style: tkText(size: 13, color: t.muted),
-              ),
-            ),
-          if (_manage && gallery.length >= max)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text('That is the most photos.', style: tkText(size: 13, color: t.muted)),
-            ),
         ],
       ),
     );
   }
-}
 
-/// `.tk-p-field`: the label (and its count) over a tall soft box.
-class _Field extends StatelessWidget {
-  const _Field({required this.label, required this.controller, this.max, this.hint, this.lines = 1, this.count = false, this.enabled = true});
-  final String label;
-  final TextEditingController controller;
-  final int? max;
-  final String? hint;
-  final int lines;
-  final bool count;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _tile(BuildContext context, Map<String, dynamic> g, int i, double side) {
     final t = TkTheme.tokens(context);
-    return TapField(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(label, style: tkText(size: 13, weight: 600, color: t.muted)),
-              ),
-              if (count && max != null) Text('${controller.text.runes.length} / $max', style: tkText(size: 13, weight: 500, color: t.muted)),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Container(
-            constraints: const BoxConstraints(minHeight: 50),
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: lines > 1 ? 12 : 0),
-            alignment: Alignment.centerLeft,
-            decoration: tkFieldBox(context),
-            child: Material(
-              type: MaterialType.transparency,
-              child: TextField(
-                controller: controller,
-                enabled: enabled,
-                minLines: lines,
-                maxLines: lines == 1 ? 1 : null,
-                cursorColor: t.text,
-                showCursor: !TkField.debugHideCaret,
-                inputFormatters: [if (max != null) RuneLimit(max!)],
-                style: tkText(size: 15, weight: 500, lineHeight: lines > 1 ? 1.5 : 1.3, color: t.text),
-                decoration: InputDecoration.collapsed(
-                  hintText: hint,
-                  hintStyle: tkText(size: 15, weight: 500, color: t.muted),
+    final caption = g['caption'] as String? ?? '';
+    final path = photoPath(g['photo'] as Map<String, dynamic>?);
+    final refused = _refused(g);
+    void open() => unawaited(showTkOpenSheet<void>(context, (_) => _PhotoSheet(page: this, id: g['id'] as String)));
+    return Semantics(
+      container: true,
+      button: true,
+      image: true,
+      label: ['Photo ${i + 1}', if (caption.isNotEmpty) caption, if (refused) _notAccepted].join(': '),
+      onTap: open,
+      excludeSemantics: true,
+      child: TkPress(
+        onTap: open,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: SizedBox(
+                width: side,
+                height: side,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(color: TkLook.of(context).soft),
+                    if (path != null) ApiImage(transport: _t, path: path),
+                    if (i == 0)
+                      Positioned(
+                        left: 8,
+                        top: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(color: t.primary, borderRadius: BorderRadius.circular(999)),
+                          child: Text('First', style: tkText(size: 12.5, weight: 650, lineHeight: 1.2, color: t.primaryText)),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// `.tk-btn.primary`: a pine pill, white words.
-class _PrimaryButton extends StatelessWidget {
-  const _PrimaryButton({required this.label, this.onTap});
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return TapArea(
-      child: Semantics(
-        button: true,
-        enabled: onTap != null,
-        label: label,
-        onTap: onTap,
-        excludeSemantics: true,
-        child: TkPress(
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 44),
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: t.brand, borderRadius: BorderRadius.circular(999)),
-            child: Text(label, style: tkText(size: 15, weight: 700, color: const Color(0xFFFFFFFF))),
-          ),
+            const SizedBox(height: 7),
+            if (refused)
+              Text('Not accepted', style: tkText(size: 14.5, lineHeight: 1.35, color: t.text).merge(tkStandOut(TkLook.of(context).redInk)))
+            else
+              Text(caption.isEmpty ? (_manage ? 'Add words' : '') : caption, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14.5, lineHeight: 1.35, color: caption.isEmpty ? t.muted : t.text)),
+          ],
         ),
       ),
     );
   }
 }
 
-/// `.tk-p-card` with the card as another business sees it (design 11): the
-/// logo, the name and line, Connect as they would see it, the photos.
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.transport, required this.name, required this.tagline, required this.area, this.logo, required this.photos});
+const _notAccepted = 'Not accepted for a public page. Remove it.';
+bool _refused(Map<String, dynamic> g) => (g['photo'] as Map?)?['moderation'] == 'rejected';
+
+/// Your business as another sees it in Explore: its first photos wide, its
+/// face over them, Connect as they have it, the name and the line under it.
+class _AsSeen extends StatelessWidget {
+  const _AsSeen({required this.transport, required this.name, required this.tagline, required this.area, this.logo, required this.photos});
   final Transport transport;
   final String name;
   final String tagline;
   final String area;
   final String? logo;
-  final List<({String src, String caption})> photos;
+  final List<String> photos;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     final line = [tagline, area].where((s) => s.isNotEmpty).join(' · ');
-    final more = photos.length - 2;
-    Widget tile(int i, double radius, {Widget? over}) => ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: Container(
-        color: t.tkSoft,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (photos.length > i) ApiImage(transport: transport, path: photos[i].src),
-            ?over,
-          ],
-        ),
-      ),
-    );
+    final shown = photos.take(3).toList();
+    final more = photos.length - shown.length;
+    final called = name.isEmpty ? 'Your business' : name;
+    const face = 72.0;
     return Semantics(
       container: true,
       label: 'How your card looks',
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
-              child: Text('How other businesses see you', style: tkText(size: 13.5, weight: 500, color: t.muted)),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-              child: Row(
+            Text('How other businesses see you', style: tkText(size: 15, lineHeight: 1.42, color: t.muted)),
+            const SizedBox(height: 10),
+            ExcludeSemantics(
+              child: Stack(
                 children: [
-                  ClipOval(
-                    child: logo != null
-                        ? ApiImage(transport: transport, path: logo!, width: 48, height: 48)
-                        : Container(
-                            width: 48,
-                            height: 48,
-                            color: TkLook.of(context).soft,
-                            alignment: Alignment.center,
-                            child: Text(profileLetter(name), style: tkText(size: 18, weight: 600, color: t.muted)),
-                          ),
+                  Column(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: Container(
+                          height: 148,
+                          color: look.soft,
+                          alignment: Alignment.center,
+                          child: shown.isEmpty
+                              ? Text('Add your first photo', style: tkText(size: 15, weight: 550, color: t.muted))
+                              : Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final (i, src) in shown.indexed) ...[
+                                      if (i > 0) const SizedBox(width: 3),
+                                      Expanded(
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            ApiImage(transport: transport, path: src),
+                                            if (more > 0 && i == 2)
+                                              Positioned(
+                                                right: 10,
+                                                top: 10,
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                                  decoration: BoxDecoration(color: t.tkPhotoChip, borderRadius: BorderRadius.circular(999)),
+                                                  child: Text('+$more', style: tkText(size: 13, weight: 650, lineHeight: 1.2, color: t.tkPhotoInk)),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 46),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(name.isEmpty ? 'Your business' : name, style: tkText(size: 16.5, weight: 500, color: t.text)),
-                        Text(line.isEmpty ? 'A line about what you do' : line, style: tkText(size: 13, color: t.muted)),
-                      ],
+                  Positioned(
+                    left: 8,
+                    bottom: 2,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(color: look.ground, shape: BoxShape.circle),
+                      child: logo != null
+                          ? ClipOval(child: ApiImage(transport: transport, path: logo!, width: face, height: face))
+                          : BusinessFace(name: called, size: face, letterSize: 24),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  // Connect as they see it: green words, as a row's action.
-                  ExcludeSemantics(
-                    child: Text('Connect', style: tkText(size: 15, weight: 600, color: TkLook.of(context).accent)),
+                  // Connect as they have it: a picture of it, not a button.
+                  Positioned(
+                    right: 0,
+                    bottom: 2,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+                      decoration: BoxDecoration(color: t.primary, borderRadius: BorderRadius.circular(999)),
+                      child: Text('Connect', textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4), style: tkText(size: 15, weight: 650, lineHeight: 1.2, color: t.primaryText)),
+                    ),
                   ),
                 ],
               ),
             ),
-            ExcludeSemantics(
-              child: SizedBox(
-                height: 150,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      flex: 2,
-                      child: tile(
-                        0,
-                        16,
-                        over: Positioned(
-                          left: 10,
-                          bottom: 10,
-                          child: _Caption(photos.isNotEmpty ? (photos[0].caption.isEmpty ? 'Your first photo' : photos[0].caption) : 'Add your first photo'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: tile(1, 14)),
-                          const SizedBox(height: 6),
-                          Expanded(
-                            child: tile(
-                              2,
-                              14,
-                              over: more > 0
-                                  ? Center(
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                        decoration: BoxDecoration(color: t.panel.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(8)),
-                                        child: Text('+$more', style: tkText(size: 13, weight: 700, color: t.text)),
-                                      ),
-                                    )
-                                  : null,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            const SizedBox(height: 10),
+            Text(called, style: tkOpenType(called, size: 24, lineHeight: 1.2, color: t.text)),
+            const SizedBox(height: 3),
+            Text(line.isEmpty ? 'A line about what you do' : line, style: tkText(size: 15.5, lineHeight: 1.42, color: t.muted)),
           ],
         ),
       ),
@@ -840,245 +644,118 @@ class _ProfileCard extends StatelessWidget {
   }
 }
 
-/// `.tk-x-cap` on a photo: its words on a frosted chip.
-class _Caption extends StatelessWidget {
-  const _Caption(this.text);
-  final String text;
+/// One photo on its own: the words under it (saved as they are typed),
+/// where it stands among them, and taking it away.
+class _PhotoSheet extends StatefulWidget {
+  const _PhotoSheet({required this.page, required this.id});
+  final _ProfileScreenState page;
+  final String id;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 200),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(color: t.tkPhotoChip, borderRadius: BorderRadius.circular(9)),
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: tkText(size: 12, weight: 600, color: t.tkPhotoInk),
-        ),
-      ),
-    );
-  }
+  State<_PhotoSheet> createState() => _PhotoSheetState();
 }
 
-/// `.tk-p-photo`: the picture (First, Not accepted, remove, move), and its
-/// caption under it, saved when the box is left.
-class _PhotoTile extends StatefulWidget {
-  const _PhotoTile({
-    required this.transport,
-    required this.g,
-    required this.index,
-    required this.count,
-    required this.manage,
-    required this.busy,
-    required this.onRemove,
-    required this.onMove,
-    required this.onCaption,
-  });
-  final Transport transport;
-  final Map<String, dynamic> g;
-  final int index;
-  final int count;
-  final bool manage;
-  final bool busy;
-  final VoidCallback onRemove;
-  final ValueChanged<int> onMove;
-  final ValueChanged<String> onCaption;
-
-  @override
-  State<_PhotoTile> createState() => _PhotoTileState();
-}
-
-class _PhotoTileState extends State<_PhotoTile> {
-  late final _text = TextEditingController(text: widget.g['caption'] as String? ?? '');
-  final _focus = FocusNode();
+class _PhotoSheetState extends State<_PhotoSheet> {
+  _ProfileScreenState get _p => widget.page;
+  late final _text = TextEditingController(text: _mine?['caption'] as String? ?? '');
+  late String _was = _text.text;
   Timer? _wait;
 
-  // Saved as the web does on leaving the box, and on a phone, where the box
-  // is not left by a tap elsewhere, after a pause in typing too, and when
-  // the screen goes.
+  Map<String, dynamic>? get _mine => _p._gallery.where((g) => g['id'] == widget.id).firstOrNull;
+
+  /// Saved after a pause in typing, and when the sheet goes.
   void _save() {
     _wait?.cancel();
     _wait = null;
-    widget.onCaption(_text.text.trim());
+    unawaited(_p._caption(widget.id, _text.text.trim()));
   }
 
   @override
   void initState() {
     super.initState();
-    _focus.addListener(() {
-      if (!_focus.hasFocus) _save();
-    });
     _text.addListener(() {
-      if (!_focus.hasFocus) return;
+      if (_text.text == _was) return;
+      _was = _text.text;
       _wait?.cancel();
       _wait = Timer(const Duration(milliseconds: 1200), _save);
     });
   }
 
   @override
-  void didUpdateWidget(_PhotoTile oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Its caption changed elsewhere, while not being typed: the box says so.
-    final now = widget.g['caption'] as String? ?? '';
-    if (!_focus.hasFocus && now != (oldWidget.g['caption'] as String? ?? '') && now != _text.text) _text.text = now;
-  }
-
-  @override
   void dispose() {
-    if (_wait != null) _save();
+    // After this frame: the page redraws when it is saved.
+    if (_wait != null) {
+      _wait!.cancel();
+      final page = _p, id = widget.id, words = _text.text.trim();
+      scheduleMicrotask(() => unawaited(page._caption(id, words)));
+    }
     _text.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
-  Widget _round(String icon, String label, Color bg, Color ink, VoidCallback? onTap) => TapArea(
-    child: Semantics(
-      button: true,
-      enabled: onTap != null,
-      label: label,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Opacity(
-          opacity: onTap == null ? 0.45 : 1,
-          child: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-            alignment: Alignment.center,
-            child: TkIcon(icon, size: 14, color: ink),
-          ),
-        ),
-      ),
-    ),
-  );
+  Future<void> _remove() async {
+    _wait?.cancel();
+    _wait = null;
+    if (await _p._remove(widget.id) && mounted) Navigator.of(context).pop();
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final i = widget.index;
-    final n = i + 1;
-    final path = photoPath(widget.g['photo'] as Map<String, dynamic>?);
-    final refused = (widget.g['photo'] as Map?)?['moderation'] == 'rejected';
-    final caption = widget.g['caption'] as String? ?? '';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: 120,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Semantics(
-                  image: true,
-                  label: caption.isEmpty ? 'Photo $n' : caption,
-                  child: path == null ? ColoredBox(color: t.tkSoft) : ApiImage(transport: widget.transport, path: path),
-                ),
-                if (i == 0)
-                  Positioned(
-                    left: 8,
-                    top: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(999)),
-                      child: Text('First', style: tkText(size: 11.5, weight: 600, color: t.text)),
-                    ),
-                  ),
-                if (refused)
-                  Positioned(
-                    left: 6,
-                    right: 6,
-                    top: 40,
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(color: t.tkPhotoNotice, borderRadius: BorderRadius.circular(8)),
-                        child: Text('Not accepted for a public page. Remove it.', style: tkText(size: 12, weight: 600, color: t.tkPhotoOnDark)),
-                      ),
-                    ),
-                  ),
-                if (widget.manage) ...[
-                  Positioned(right: 6, top: 6, child: _round('close', 'Remove photo $n', t.tkPhotoDark, t.tkPhotoOnDark, widget.busy ? null : widget.onRemove)),
-                  Positioned(
-                    right: 6,
-                    bottom: 6,
-                    child: Row(
-                      children: [
-                        _round('back', 'Move photo $n earlier', t.tkPhotoBtn, t.tkPhotoInk, widget.busy || i == 0 ? null : () => widget.onMove(-1)),
-                        const SizedBox(width: 4),
-                        _round(
-                          'chevron',
-                          'Move photo $n later',
-                          t.tkPhotoBtn,
-                          t.tkPhotoInk,
-                          widget.busy || i == widget.count - 1 ? null : () => widget.onMove(1),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        if (widget.manage)
-          TapField(
-            child: Semantics(
-              label: 'Caption for photo $n',
-              child: Material(
-                type: MaterialType.transparency,
-                child: TextField(
-                  controller: _text,
-                  focusNode: _focus,
-                  inputFormatters: [RuneLimit(maxCaption)],
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _save(),
-                  cursorColor: t.text,
-                  showCursor: !TkField.debugHideCaret,
-                  style: tkText(size: 13, lineHeight: 1.35, color: t.text),
-                  decoration: InputDecoration.collapsed(
-                    hintText: 'Add a caption',
-                    hintStyle: tkText(size: 13, color: t.muted),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: _p._changes,
+    builder: (context, _, _) {
+      final g = _mine;
+      final ids = [for (final x in _p._gallery) x['id'] as String];
+      final i = ids.indexOf(widget.id);
+      // Gone meanwhile: the sheet is closing.
+      if (g == null) return const SizedBox.shrink();
+      final t = TkTheme.tokens(context);
+      final look = TkLook.of(context);
+      final path = photoPath(g['photo'] as Map<String, dynamic>?, '800');
+      final caption = g['caption'] as String? ?? '';
+      final free = !_p._busy;
+      return TkFormSheet(
+        fit: true,
+        title: 'Photo ${i + 1} of ${ids.length}',
+        wrong: _p._error,
+        action: 'Done',
+        onAction: () => Navigator.of(context).pop(),
+        children: [
+          tkOnLine(
+            Semantics(
+              image: true,
+              label: caption.isEmpty ? 'Photo ${i + 1}' : caption,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: SizedBox(
+                  height: 210,
+                  width: double.infinity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ColoredBox(color: look.soft),
+                      if (path != null) ApiImage(transport: _p._t, path: path),
+                    ],
                   ),
                 ),
               ),
             ),
-          )
-        else if (caption.isNotEmpty)
-          Text(caption, style: tkText(size: 13, lineHeight: 1.35, color: t.text)),
-      ],
-    );
-  }
-}
-
-/// `border: 1.5px dashed var(--border-strong)`, round as its box.
-class _Dashed extends CustomPainter {
-  _Dashed(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(16)).deflate(0.75));
-    for (final m in path.computeMetrics()) {
-      for (var d = 0.0; d < m.length; d += 9) {
-        canvas.drawPath(m.extractPath(d, d + 5), p);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Dashed old) => old.color != color;
+          ),
+          if (_refused(g)) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Not accepted for a public page', sub: _p._manage ? 'Remove it.' : null, color: look.red),
+          if (_p._manage) ...[
+            tkOnLine(TkKitField(label: 'Words under it', child: TkTextBox(controller: _text, max: maxCaption, hint: 'Add words'))),
+            TkPanel(
+              inset: 56,
+              children: [
+                if (i > 0) TkListRow(title: 'Move earlier', icon: 'b-up', chevron: false, onTap: free ? () => _p._move(ids, i, i - 1) : null),
+                if (i < ids.length - 1) TkListRow(title: 'Move later', icon: 'b-down', chevron: false, onTap: free ? () => _p._move(ids, i, i + 1) : null),
+                if (i > 0) TkListRow(title: 'Make it the first', icon: 'b-star', chevron: false, onTap: free ? () => _p._move(ids, i, 0) : null),
+                TkListRow(title: 'Remove this photo', icon: 'b-trash', danger: true, chevron: false, onTap: free ? () => unawaited(_remove()) : null),
+              ],
+            ),
+          ] else if (caption.isNotEmpty)
+            tkOnLine(Text(caption, style: tkText(size: 16, lineHeight: 1.45, color: t.text))),
+        ],
+      );
+    },
+  );
 }

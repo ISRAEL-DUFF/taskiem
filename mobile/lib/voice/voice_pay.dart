@@ -26,9 +26,12 @@ import '../chat/words.dart' show clock, naira;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/open.dart';
 import '../kit/look.dart' show tkFigure;
-import '../kit/mobile.dart' show tkPush;
-import '../kit/modal.dart' show showTkToast;
+import '../kit/mobile.dart' show TkFormSheet, tkPush;
+import '../kit/modal.dart' show showTkToast, showTkToastOn;
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_settings.dart' show TkAsks;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -72,6 +75,11 @@ bool voicePayNow(BuildContext context, VoiceQueue queue, VoiceCommand c, String 
 Future<void> openVoicePay(BuildContext context, Auth auth, VoiceCommand command, {void Function(String path)? onOpenPath, VoiceRecorder Function()? recorder}) async {
   VoiceCommand? c = command;
   for (var asked = 0; c != null && c.state != 'ready_to_pay'; asked++) {
+    if (asked > 0 && c.reading) {
+      // Taken, and still being read: not said again.
+      if (context.mounted) showTkToast(context, 'Your answer is still being read. It is in your voice notes.');
+      return;
+    }
     if (voicePayChoices(c).isEmpty && payAskOf(c) == null || asked > 7) {
       if (!context.mounted) return;
       if (c.answerable) {
@@ -156,6 +164,7 @@ Future<String?> _pickAccount(BuildContext context, VoiceCommand c) {
     title: c.question,
     icon: 'b-bank',
     icons: const {_sayIt: 'b-mic'},
+    open: true,
     choices: [
       for (final x in voicePayChoices(c))
         // "Opay: OPay ••5678": its label, then the account.
@@ -193,26 +202,29 @@ Future<void> _payIt(BuildContext context, Auth auth, String id, void Function(St
       return;
     }
     if (p.ranOut == true) {
-      final next = await showTkSheet<Payment>(context, (_) => TkAppLook(child: RanOutSheet(auth: auth, payment: p)));
+      final next = await showTkOpenSheet<Payment>(context, (_) => RanOutSheet(auth: auth, payment: p));
       if (next == null) return;
       p = next;
       continue;
     }
-    final (:paid, :ranOut) = await _sheet(context, auth, p, balance);
+    // The page may be left while the PIN is checked: what came of it is
+    // said all the same.
+    final over = Overlay.of(context, rootOverlay: true);
+    final (:paid, :ranOut) = await _sheet(context, auth, p, balance, over);
     if (ranOut != null) {
       p = ranOut;
       continue;
     }
-    if (paid != null && context.mounted) {
+    if (paid != null) {
       final account = p.voice?.account ?? '', name = p.voice?.saveAs ?? '';
-      if (account.isNotEmpty && name.isNotEmpty && !const {'waiting_ok', 'failed', 'rejected', 'reversed', 'cancelled'}.contains(paid.status)) {
+      if (context.mounted && account.isNotEmpty && name.isNotEmpty && !const {'waiting_ok', 'failed', 'rejected', 'reversed', 'cancelled'}.contains(paid.status)) {
         final sent = '${naira(paid.amountKobo)} sent to ${nameWritten(paid.payee)}';
-        final kept = await showTkSheet<String>(context, (_) => TkAppLook(child: SaveAccountSheet(auth: auth, payment: p, account: account, name: name, sent: sent)));
+        final kept = await showTkOpenSheet<String>(context, (_) => SaveAccountSheet(auth: auth, payment: p, account: account, name: name, sent: sent));
         if (kept != null && context.mounted) showTkToast(context, 'Saved as @$kept');
         return;
       }
       final what = p.bill == null ? '${naira(paid.amountKobo)} to ${nameWritten(paid.payee)}' : '${naira(paid.amountKobo)} ${billWhatShort(paid)}';
-      showTkToast(context, '$what. ${paymentSentWords(paid)}', action: onOpenPath == null ? null : 'See', onAction: onOpenPath == null ? null : () => onOpenPath('/payments/${paid.id}'));
+      showTkToastOn(over, '$what. ${paymentSentWords(paid)}', action: onOpenPath == null ? null : 'See', onAction: onOpenPath == null ? null : () => onOpenPath('/payments/${paid.id}'));
     }
     return;
   }
@@ -220,7 +232,7 @@ Future<void> _payIt(BuildContext context, Auth auth, String id, void Function(St
 
 /// The sheet, again after a way that could not pay it (its words shown),
 /// until it is paid or put away. [ranOut] when its hour ended meanwhile.
-Future<({Payment? paid, Payment? ranOut})> _sheet(BuildContext context, Auth auth, Payment p, GetPayBalanceResponse? balance) async {
+Future<({Payment? paid, Payment? ranOut})> _sheet(BuildContext context, Auth auth, Payment p, GetPayBalanceResponse? balance, OverlayState over) async {
   const nothing = (paid: null, ranOut: null);
   final c = PayConfirm(auth, p);
   try {
@@ -262,8 +274,8 @@ Future<({Payment? paid, Payment? ranOut})> _sheet(BuildContext context, Auth aut
               title: what,
               line: line,
               head: head(said),
-              tight: (p.voice?.account ?? '').isNotEmpty,
-              note: ask.fingerprint ? 'Enter your PIN, or use your fingerprint' : 'Enter your PIN',
+              tight: true,
+              note: ask.fingerprint ? 'Or use your fingerprint' : null,
               fingerprint: ask.fingerprint,
               passkey: ask.passkey,
               passkeyWords: 'Use passkey',
@@ -288,7 +300,9 @@ Future<({Payment? paid, Payment? ranOut})> _sheet(BuildContext context, Auth aut
         how = await showTkSheet<PinOutcome>(
           context,
           (_) => TkAppLook(
-            child: BillProofSheet(title: what, line: line, head: head(problem ?? (c.fingerprintFits ? null : c.passkeyWhy)), passkey: passkey, fingerprint: c.fingerprintFits),
+            child: TkOpen(
+              child: BillProofSheet(title: what, line: line, head: head(problem ?? (c.fingerprintFits ? null : c.passkeyWhy)), passkey: passkey, fingerprint: c.fingerprintFits),
+            ),
           ),
         );
         if (how == PinOutcome.fingerprint || how == PinOutcome.passkey) {
@@ -298,9 +312,19 @@ Future<({Payment? paid, Payment? ranOut})> _sheet(BuildContext context, Auth aut
           paid = null;
         }
       }
+      // Found failed (its answer had been lost): its own page says so.
+      if (paid != null && const {'failed', 'rejected', 'reversed'}.contains(paid.status)) return (paid: null, ranOut: paid);
       if (paid != null) return (paid: paid, ranOut: null);
-      if (!context.mounted) return nothing;
-      if (change) {
+      if (!context.mounted) {
+        if (c.error != null) showTkToastOn(over, '${c.errorTitle}: ${c.error}', error: true);
+        return nothing;
+      }
+      if (change && c.unknown && !stopped) {
+        // It may have gone: the form would pay it a second time.
+        showTkToast(context, payNotKnown, error: true);
+        return nothing;
+      }
+      if (change && !c.unknown) {
         await _change(context, auth, c.payment);
         return nothing;
       }
@@ -497,24 +521,17 @@ class _RanOutSheetState extends State<RanOutSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final p = widget.payment;
     final what = p.bill == null ? '${naira(p.amountKobo)} to ${p.payee}' : '${naira(p.amountKobo)} ${billWhatShort(p)}';
-    return TkSheet(
-      title: 'This payment ran out',
+    return TkFormSheet(
       fit: true,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('$what, said at ${clock(p.voice?.saidAt ?? p.createdAt)}. A payment you say waits 1 hour. Nothing was sent.', style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
-            const SizedBox(height: 18),
-            TkCta(label: _busy ? 'Preparing…' : 'Prepare it again', waits: false, onTap: _busy ? null : () => unawaited(_again())),
-          ],
-        ),
-      ),
+      secondUnder: true,
+      title: 'This payment ran out',
+      action: _busy ? 'Preparing…' : 'Prepare it again',
+      onAction: _busy ? null : () => unawaited(_again()),
+      second: 'Not now',
+      onSecond: () => Navigator.of(context).pop(),
+      children: [TkAsks(icon: 'b-clock', title: what, words: 'Said at ${clock(p.voice?.saidAt ?? p.createdAt)}. A payment you say waits 1 hour. Nothing was sent.')],
     );
   }
 }

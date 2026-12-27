@@ -17,9 +17,11 @@ import 'package:taskiem/app/route.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/signed_in.dart';
+import 'package:taskiem/chat/pick_problem.dart' show openPhoneSettings;
 import 'package:taskiem/theme/theme.dart';
 
 import 'auth_test.dart' show FakeServer;
+import 'looks.dart';
 import 'support.dart' show loadFonts;
 
 class FakeFirebase implements PushPlatform {
@@ -561,8 +563,8 @@ void main() {
         n = nn;
         await n.start();
       });
-      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ListView(children: [NotificationsCard(notify: n)])));
-      expect(find.text('Notifications on this phone'), findsOneWidget);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: NotificationsPage(notify: n)));
+      expect(find.text('Notify me on this phone'), findsOneWidget);
       expect(find.text('Show what the message says'), findsNothing);
       await t.runAsync(n.turnOn);
       await t.pump();
@@ -571,6 +573,41 @@ void main() {
       for (final k in pushKinds) {
         expect(find.text(kindWords[k]!.$1), findsOneWidget);
       }
+      server.devices.add({'id': 'd90', 'token': 'x', 'kind': 'web', 'platform': 'web', 'label': 'Chrome on Windows', 'preview': true, 'kinds': pushKinds, 'created_at': '2026-11-10T10:00:00Z'});
+      server.youDevices.add({'id': 'd91', 'token': 'y', 'kind': 'fcm', 'platform': 'ios', 'label': 'Ada’s iPhone', 'preview': true, 'kinds': ['you'], 'created_at': '2026-11-10T10:00:00Z'});
+      await t.runAsync(() async {
+        await n.setPreview(false);
+        await n.setYou(true);
+      });
+      await t.pump();
+      expect(find.text('Your other devices here'), findsOneWidget);
+      expect(find.text('Your devices for You'), findsOneWidget);
+      await looks(t, 'settings-notifications');
+    });
+
+    testWidgets('blocked in the phone’s settings: said, with a button that opens them', (t) async {
+      t.view.physicalSize = const Size(390, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      late PhoneNotifications n;
+      await t.runAsync(() async {
+        final (_, nn, fb, _) = await signedIn(PushServer());
+        fb.allowed = PushPermission.denied;
+        n = nn;
+        await n.start();
+        await n.turnOn();
+      });
+      var opened = 0;
+      final was = openPhoneSettings;
+      openPhoneSettings = () async => opened++;
+      addTearDown(() => openPhoneSettings = was);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: NotificationsPage(notify: n)));
+      await t.pump();
+      expect(find.text('Blocked in the phone’s settings'), findsOneWidget);
+      await looks(t, 'settings-notifications-blocked');
+      await t.tap(find.text('Open the phone’s settings'));
+      await t.pump();
+      expect(opened, 1);
     });
   });
 }

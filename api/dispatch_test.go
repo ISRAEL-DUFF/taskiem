@@ -438,7 +438,7 @@ func TestRidersPay(t *testing.T) {
 	if again := ada.must(200, "PUT", "/v1/riders/pay/setup", map[string]any{"pay_day": 1, "pay_time": "09:00"}); again["workflow_id"] != wf || again["version"] != float64(2) {
 		t.Fatalf("again %v", again)
 	}
-	if v := ada.must(200, "GET", "/v1/riders/pay", nil); v["workflow_id"] != wf {
+	if v := ada.must(200, "GET", "/v1/riders/pay", nil); v["workflow_id"] != wf || v["pay_day"] != float64(1) || v["pay_time"] != "09:00" {
 		t.Fatalf("view %v", v)
 	}
 	run := ada.must(202, "POST", "/v1/riders/pay", nil, "Idempotency-Key", "pay-1")

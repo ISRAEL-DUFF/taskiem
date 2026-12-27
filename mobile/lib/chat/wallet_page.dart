@@ -28,13 +28,15 @@ import '../app/auth.dart';
 import '../app/links.dart' show openInBrowser;
 import '../kit/balance.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkSmallButton;
+import '../kit/kit.dart' show TkAppLook, TkSmallButton;
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart' show TkButtonRow, TkCallout, TkEyebrow, TkSquare, TkTopCard;
-import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkRoute, TkSection;
+import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkRoute, TkSection;
 import '../kit/modal.dart' show openOrSay, showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/page.dart' show TkPageScreen;
-import '../kit/sheet.dart' show TkLines, showTkSheet;
+import '../kit/sheet.dart' show showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bills.dart' show buyBills;
@@ -161,32 +163,70 @@ Future<void> showAddMoney(BuildContext context, WalletRead w) {
     showTkToast(context, (w.receive?.accountProblem ?? '').isNotEmpty ? w.receive!.accountProblem! : 'Your account number is on its way. Try again in a minute.');
     return Future.value();
   }
-  return showTkSheet<void>(context, (sheet) {
-    final look = TkLook.of(sheet);
+  return showAddMoneyTo(context, a, then: 'It shows in Transactions. Customers can pay into it too.');
+}
+
+/// The sheet of an account number to transfer to, a business's or a
+/// person's own; [then] is what happens once the money comes.
+Future<void> showAddMoneyTo(BuildContext context, TkAccount account, {required String then}) =>
+    showTkSheet<void>(context, (_) => TkAppLook(child: TkOpen(child: _AddMoney(account, then))));
+
+class _AddMoney extends StatelessWidget {
+  const _AddMoney(this.account, this.then);
+  final TkAccount account;
+  final String then;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = account;
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     return TkFormSheet(
+      fit: true,
       title: 'Add money',
-      crumb: 'To your Taskiem wallet',
-      second: 'Copy',
-      onSecond: () => copyAccount(sheet, a),
+      sub: 'Transfer to it from any bank',
       action: 'Share details',
       actionIcon: 'b-share',
       onAction: () => shareWords(accountWords(a)),
       children: [
-        TkFormGroup(
-          title: 'Transfer to it from any bank',
-          children: [
-            TkLines([('Bank', a.bank), ('Account number', tkSpacedNumber(a.number)), if (a.name.isNotEmpty) ('Name', a.name)]),
-          ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 14, 4, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      label: 'Account number ${a.number.split('').join(' ')}',
+                      excludeSemantics: true,
+                      child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tkSpacedNumber(a.number), style: tkOpenFigure(size: 34, color: t.text))),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  TkInWords(label: 'Copy', semantics: 'Copy the account number', icon: 'b-copy', worded: true, size: 15, onTap: () => copyAccount(context, a)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text([a.bank, if (a.name.isNotEmpty) a.name].join(' · '), style: tkText(size: 16.5, weight: 500, lineHeight: 1.35, color: t.text)),
+              const SizedBox(height: 2),
+              Text('Your Taskiem wallet', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+            ],
+          ),
         ),
-        TkCallout(
-          leading: TkSquare('b-clock', color: look.teal),
-          title: 'It arrives in a minute or two',
-          sub: 'It shows in Transactions. Customers can pay into it too.',
-          color: look.teal,
+        const TkOpenLine(dashed: true),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: TkCallout(
+            leading: TkSquare('b-clock', color: look.teal),
+            title: 'It arrives in a minute or two',
+            sub: then,
+            color: look.teal,
+          ),
         ),
       ],
     );
-  });
+  }
 }
 
 /// Send: the Pay sheet, by account number for an owner, by a saved account
@@ -238,7 +278,7 @@ Future<bool> openWalletSend(BuildContext context, Auth auth, {String? first}) as
   }
   final now = ways.where((w) => w.label == first).firstOrNull ?? (ways.length == 1 ? ways.single : null);
   if (now != null) return now.open(context);
-  final k = await pickOneOf(context, title: 'Send money', choices: [for (final w in ways) (w.label, w.label, w.line)], icons: {for (final w in ways) w.label: w.icon});
+  final k = await pickOneOf(context, title: 'Send money', choices: [for (final w in ways) (w.label, w.label, w.line)], icons: {for (final w in ways) w.label: w.icon}, open: true);
   if (k == null || !context.mounted) return false;
   return ways.firstWhere((w) => w.label == k).open(context);
 }
@@ -283,7 +323,7 @@ class _WalletCardState extends State<WalletCard> {
   }
 
   Future<void> _open() async {
-    final opened = await showTkSheet<bool>(context, (_) => OpenWalletSheet(auth: widget.auth));
+    final opened = await showTkOpenSheet<bool>(context, (_) => OpenWalletSheet(auth: widget.auth));
     if (opened == true && mounted) {
       showTkToast(context, 'Your Taskiem wallet is open');
       widget.onChanged?.call();
@@ -450,7 +490,7 @@ class _NoWallet extends StatelessWidget {
 void openWallet(BuildContext context, Auth auth, {String backLabel = 'Back', DateTime Function()? now}) =>
     Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => WalletPage(auth: auth, backLabel: backLabel, now: now)));
 
-class WalletPage extends StatefulWidget {
+class WalletPage extends StatelessWidget {
   const WalletPage({super.key, required this.auth, this.backLabel = 'Back', this.now, this.tab = false});
   final Auth auth;
   final String backLabel;
@@ -459,11 +499,21 @@ class WalletPage extends StatefulWidget {
   final bool tab;
   final DateTime Function()? now;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<WalletPage> createState() => _WalletPageState();
+  Widget build(BuildContext context) => TkOpen(child: _WalletBody(this));
 }
 
-class _WalletPageState extends State<WalletPage> {
+class _WalletBody extends StatefulWidget {
+  const _WalletBody(this.page);
+  final WalletPage page;
+
+  @override
+  State<_WalletBody> createState() => _WalletPageState();
+}
+
+class _WalletPageState extends State<_WalletBody> {
+  WalletPage get _page => widget.page;
   WalletRead? _w;
   List<Movement>? _recent;
   String? _error;
@@ -471,7 +521,7 @@ class _WalletPageState extends State<WalletPage> {
   /// Someone who may see stock but not the money (table.read without
   /// invoice.read): only Things we have, as on the web, and nothing of the
   /// money is read.
-  bool get _thingsOnly => thingsOnly(widget.auth);
+  bool get _thingsOnly => thingsOnly(_page.auth);
 
   @override
   void initState() {
@@ -481,11 +531,11 @@ class _WalletPageState extends State<WalletPage> {
   }
 
   Future<void> _load() async {
-    final w = await readWallet(widget.auth);
+    final w = await readWallet(_page.auth);
     if (!mounted) return;
     setState(() => _w = w);
     try {
-      final r = await widget.auth.api.listMoneyEntries(movements: 'true', limit: '8', channel: w.hasWallet ? walletChannel : null);
+      final r = await _page.auth.api.listMoneyEntries(movements: 'true', limit: '8', channel: w.hasWallet ? walletChannel : null);
       if (mounted) setState(() => (_recent = r.entries, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
@@ -494,7 +544,7 @@ class _WalletPageState extends State<WalletPage> {
 
 
   /// An owner changes where withdrawals go and automatic transfers.
-  bool get _owner => (widget.auth.me?.roles as List?)?.contains('owner') ?? false;
+  bool get _owner => (_page.auth.me?.roles as List?)?.contains('owner') ?? false;
 
   @override
   Widget build(BuildContext context) {
@@ -504,19 +554,20 @@ class _WalletPageState extends State<WalletPage> {
     final r = w?.receive;
     final to = r?.withdrawTo;
     final channel = w?.hasWallet ?? false ? walletChannel : '';
+    final none = w != null && !w.hasWallet && !w.otherAccount;
     if (_thingsOnly) {
       final t = TkTheme.tokens(context);
       return TkPageScreen(
         title: 'Wallet',
         titleSize: 30,
-        back: !widget.tab,
-        backLabel: widget.backLabel,
+        back: !_page.tab,
+        backLabel: _page.backLabel,
         children: [
           TkSection(
             title: 'Go to',
             inset: 56,
             children: [
-              TkListRow(title: 'Things we have', sub: 'What the business bought to keep', icon: 'b-hash', square: look.violet, onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => ThingsPage(auth: widget.auth)))),
+              TkListRow(title: 'Things we have', sub: 'What the business bought to keep', icon: 'b-hash', square: look.violet, onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => ThingsPage(auth: _page.auth)))),
             ],
           ),
           Text('The money itself is for those who manage it.', style: tkText(size: 13, color: t.muted)),
@@ -526,22 +577,25 @@ class _WalletPageState extends State<WalletPage> {
     return TkPageScreen(
       title: 'Wallet',
       titleSize: 30,
-      back: !widget.tab,
-      backLabel: widget.backLabel,
+      back: !_page.tab,
+      backLabel: _page.backLabel,
       description: 'The business’s Taskiem wallet: what it holds, its own account number for customers and for adding money, and what moved in and out of it; Money, for the period’s money in and out, invoices, bills, statements and fees. Withdraw sends the wallet’s money to the business’s own bank account, after an owner’s OK; automatic transfers send it there on their own.',
       onRefresh: _load,
+      // The balance on the page's green, edge to edge; with no wallet yet, the
+      // offer of one on the page.
+      hero: none ? null : WalletCard(auth: _page.auth, read: w, onChanged: _load, now: _page.now),
       children: [
-        WalletCard(auth: widget.auth, read: w, onChanged: _load, now: widget.now),
+        if (none) WalletCard(auth: _page.auth, read: w, onChanged: _load, now: _page.now),
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
         if (recent == null && _error == null) const TkLoading(rows: 3, label: 'Loading the transactions…'),
         if (recent != null)
           TkSection(
             title: 'Recent transactions',
             inset: 56,
-            onSeeAll: () => openTransactions(context, widget.auth, channel: channel, backLabel: 'Back to Wallet', now: widget.now),
+            onSeeAll: () => openTransactions(context, _page.auth, channel: channel, backLabel: 'Back to Wallet', now: _page.now),
             seeAllLabel: 'See all transactions',
             empty: 'No money has moved yet. It shows here as it comes in and goes out.',
-            children: [for (final m in recent.take(8)) txRow(context, m, now: (widget.now ?? DateTime.now)(), onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
+            children: [for (final m in recent.take(8)) txRow(context, m, now: (_page.now ?? DateTime.now)(), onTap: () => openTransaction(context, _page.auth, m, now: _page.now))],
           ),
         if (w != null && w.hasWallet && r != null)
           TkSection(
@@ -557,7 +611,7 @@ class _WalletPageState extends State<WalletPage> {
                 square: look.violet,
                 onTap: _owner
                     ? () async {
-                        final saved = await openPay<ReceiveMoney>(context, (_) => WithdrawalAccountPage(auth: widget.auth, setting: r));
+                        final saved = await openPay<ReceiveMoney>(context, (_) => WithdrawalAccountPage(auth: _page.auth, setting: r));
                         if (saved != null) await _load();
                       }
                     : null,
@@ -569,7 +623,7 @@ class _WalletPageState extends State<WalletPage> {
                 square: look.blue,
                 onTap: _owner
                     ? () async {
-                        final saved = await openPay<ReceiveMoney>(context, (_) => AutoTransfersPage(auth: widget.auth, setting: r));
+                        final saved = await openPay<ReceiveMoney>(context, (_) => AutoTransfersPage(auth: _page.auth, setting: r));
                         if (saved != null) await _load();
                       }
                     : null,
@@ -579,7 +633,7 @@ class _WalletPageState extends State<WalletPage> {
                 sub: 'A PDF or CSV of the wallet, for any period',
                 icon: 'b-download',
                 square: look.teal,
-                onTap: () => showTxExport(context, widget.auth, const TxFilter(period: 'month', channel: walletChannel), now: (widget.now ?? DateTime.now)()),
+                onTap: () => showTxExport(context, _page.auth, const TxFilter(period: 'month', channel: walletChannel), now: (_page.now ?? DateTime.now)()),
               ),
             ],
           ),

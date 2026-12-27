@@ -225,7 +225,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Document'));
     await settle(t);
-    expect(find.text('List.pdf · PDF · 10 B'), findsOneWidget);
+    expect(find.text('List.pdf'), findsOneWidget);
+    expect(find.text('PDF · 10 B'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
     expect(sent.uploads.single.type, 'application/pdf');
@@ -239,7 +240,7 @@ void main() {
     final g = await t.startGesture(t.getCenter(mic));
     await settle(t);
     expect(rec.on, isTrue);
-    expect(find.textContaining('release to send, slide left to cancel', findRichText: true), findsOneWidget);
+    expect(find.textContaining('release to send,\nslide left to cancel', findRichText: true), findsOneWidget);
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 450)));
     await g.up();
     await settle(t);
@@ -287,6 +288,25 @@ void main() {
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
     expect(sent.uploads.single.type, 'audio/mp4');
+  });
+
+  testWidgets('recording: the bars live beside the time; Cancel leaves nothing', (t) async {
+    final rec = _Recorder();
+    final (sent, _) = await open(t, recorder: rec);
+    await t.tap(find.bySemanticsLabel('Record a voice note'));
+    await settle(t);
+    await t.pump(const Duration(milliseconds: 700)); // the box as wide as it gets
+    expect(find.byType(LiveBars), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Cancel the voice note'));
+    await settle(t);
+    await t.pump(const Duration(milliseconds: 700));
+    await t.pump();
+    expect(rec.on, isFalse);
+    expect(sent.uploads, isEmpty);
+    expect(find.byType(LiveBars), findsNothing);
+    expect(find.textContaining('Voice note ·'), findsNothing);
+    expect(find.bySemanticsLabel('Record a voice note'), findsOneWidget);
   });
 
   testWidgets('a microphone the phone refuses says so', (t) async {

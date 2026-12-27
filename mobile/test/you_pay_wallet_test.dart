@@ -447,7 +447,7 @@ void main() {
     expect(find.text(_wallet), findsNothing);
     expect(find.text('Invoiced as INV-0032'), findsOneWidget);
     expect(find.text('Chat about this'), findsOneWidget, reason: 'the one filled button, with nothing to pay here');
-    await press(t, find.bySemanticsLabel('Invoiced as INV-0032, To pay'));
+    await press(t, find.text('Invoiced as INV-0032'));
     await t.pumpAndSettle();
     expect(api.sent('GET', '/v1/me/chats/c1/sales').single.url.queryParameters['q'], 'INV-0032');
     expect(find.byType(SaleDetailPage), findsOneWidget);
@@ -763,7 +763,7 @@ void main() {
       'amount_kobo': 500000,
       'from': 'card',
     }, reason: 'what is left, never amount_changed for a part paid');
-    expect(find.text('₦5,000'), findsOneWidget);
+    expect(find.textContaining('₦5,000'), findsOneWidget);
     await drain(t);
   });
 

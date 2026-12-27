@@ -1506,21 +1506,13 @@ func (s *Server) riderPhotoSweep(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// riderOrdersFill fills what the rider business's delivery orders show
-// beyond the order itself, in the list and on one: the cash to collect at
-// the door while held, and the command waiting for a photo (needs_photo).
-func (s *Server) riderOrdersFill(ctx context.Context, tenant uuid.UUID, orders []links.Order) error {
-	var ids []uuid.UUID
-	for _, o := range orders {
-		if o.Delivery != nil && o.Held() {
-			ids = append(ids, o.ID)
-		}
-	}
-	if len(ids) == 0 || s.Store == nil {
+// riderPhotosWaited reads, for each held order of ids, the command that
+// waits for a photo.
+func (s *Server) riderPhotosWaited(ctx context.Context, tenant uuid.UUID, ids []uuid.UUID, waiting map[uuid.UUID]uuid.UUID) error {
+	if len(ids) == 0 {
 		return nil
 	}
-	waiting := map[uuid.UUID]uuid.UUID{}
-	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT DISTINCT ON (made_id) made_id, id FROM voice_commands WHERE tenant_id = $1 AND made_kind = $2 AND made_id = ANY ($3)
 			AND state = 'needs_photo' ORDER BY made_id, said_at`, tenant, voiceRiderKind, ids)
 		if err != nil {
@@ -1536,12 +1528,29 @@ func (s *Server) riderOrdersFill(ctx context.Context, tenant uuid.UUID, orders [
 		}
 		return rows.Err()
 	})
-	if err != nil {
+}
+
+// riderOrdersFill fills what the rider business's delivery orders show
+// beyond the order itself, in the list and on one: the cash to collect at
+// the door while on offer (what they are asked to carry, before they
+// accept) and while held, and the command waiting for a photo (needs_photo).
+func (s *Server) riderOrdersFill(ctx context.Context, tenant uuid.UUID, orders []links.Order) error {
+	var ids []uuid.UUID
+	for _, o := range orders {
+		if o.Delivery != nil && o.Held() {
+			ids = append(ids, o.ID)
+		}
+	}
+	if s.Store == nil {
+		return nil
+	}
+	waiting := map[uuid.UUID]uuid.UUID{}
+	if err := s.riderPhotosWaited(ctx, tenant, ids, waiting); err != nil {
 		return err
 	}
 	for i := range orders {
 		o := &orders[i]
-		if o.Delivery == nil || !o.Held() {
+		if o.Delivery == nil || !o.Held() && o.OrderStatus != "received" {
 			continue
 		}
 		if id, ok := waiting[o.ID]; ok {

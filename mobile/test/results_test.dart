@@ -78,7 +78,8 @@ void main() {
   testWidgets('the term: published so far, what needs a look, the classes', (t) async {
     final sent = await open(t, (c) => ResultsPage(auth: c.auth));
     await looks(t, 'results');
-    expect(find.text('1 of 5 published'), findsOneWidget);
+    expect(find.textContaining('of 5 classes published'), findsOneWidget);
+    expect(find.text('30 students · Mrs Adeyemi approved, 3 Dec'), findsOneWidget);
     expect(find.text('Needs a look'), findsOneWidget);
     expect(find.text('SS 1 Science'), findsOneWidget);
     expect(find.text('JSS 2A'), findsOneWidget);
@@ -99,6 +100,7 @@ void main() {
     await looks(t, 'results-class');
     expect(find.text('Chidinma Okafor'), findsWidgets, reason: 'the top, and in Students');
     expect(find.text('Mathematics'), findsWidgets);
+    expect(find.text('3 of 3 subjects in · 1 passed all · 1 missed an exam'), findsOneWidget);
     expect(find.text('What stands out'), findsOneWidget);
     expect(find.text('4 of 4 failed · pass mark 40'), findsOneWidget);
     expect(find.text('Missed the Mathematics exam'), findsOneWidget);
@@ -123,10 +125,12 @@ void main() {
     expect(find.textContaining('grade B → A · moves from 2nd to 1st'), findsNothing, reason: 'the change shows in Decide');
     await t.tap(find.text('Decide'));
     await settle(t);
-    expect(find.textContaining('grade B → A · moves from 2nd to 1st (tied)'), findsOneWidget);
+    expect(find.text('B · 2nd'), findsOneWidget);
+    expect(find.text('A · 1st (tied)'), findsOneWidget);
+    expect(find.textContaining('Exam 45 → 54'), findsOneWidget);
     await t.tap(find.text('Decline').last);
     await settle(t);
-    expect(find.text('0 / 500'), findsOneWidget);
+    expect(find.text('0 of 500'), findsOneWidget);
     Navigator.of(t.element(find.text('Decide'))).pop();
     await settle(t);
     expect(find.text('Decide'), findsOneWidget);
@@ -135,29 +139,56 @@ void main() {
     expect(find.textContaining('Held'), findsWidgets);
   });
 
+  testWidgets('a class still collecting: sent back, what is not in, what is', (t) async {
+    await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c4', title: 'JSS 2A', said: 'approve JSS 2 results'));
+    await looks(t, 'results-collecting');
+    expect(find.text('3 subjects are not in yet, so it can’t be approved.'), findsOneWidget);
+    expect(find.text('“Check the Mathematics exam column.”'), findsOneWidget);
+    expect(find.text('Not in yet'), findsOneWidget);
+    expect(find.text('Mr Okon · CA3 and Exam missing'), findsOneWidget);
+    expect(find.text('Subjects in'), findsOneWidget);
+    expect(find.text('Approve'), findsNothing);
+  });
+
+  testWidgets('the whole session: its averages, a subject’s too, promotion', (t) async {
+    await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c6', title: 'JSS 1A'));
+    expect(find.text('Families'), findsOneWidget, reason: 'this term first');
+    await t.tap(find.text('The session'));
+    await settle(t);
+    await looks(t, 'results-session');
+    expect(find.textContaining('session average'), findsOneWidget);
+    expect(find.text('First 76.0 · Second 78.1 · Third 81.7'), findsOneWidget);
+    expect(find.text('Second 40.0 · Third 41.7 · joined in Second term'), findsOneWidget);
+    expect(find.textContaining('64.2 this term'), findsOneWidget);
+    expect(find.text('Promote the classes'), findsOneWidget);
+  });
+
   testWidgets('one student: the average, the subjects, the record', (t) async {
     await open(t, (c) => StudentResultPage(auth: c.auth, term: 't1', cls: 'c1', student: 'a'));
     await looks(t, 'results-student');
     expect(find.text('Amina Yusuf'), findsWidgets);
     expect(find.textContaining('72.4'), findsWidgets);
-    expect(find.text('A careful, steady worker. (Mrs Bello)'), findsOneWidget);
-    expect(find.text('A 70–100 · B 0–69 · pass mark 40'), findsOneWidget);
+    expect(find.text('“A careful, steady worker.”'), findsOneWidget);
+    expect(find.text('Mrs Bello, class teacher'), findsOneWidget);
+    expect(find.text('A 70 to 100 · B 0 to 69 · pass mark 40, the small line on each bar'), findsOneWidget);
+    expect(find.bySemanticsLabel('Neatness, 4 of 5'), findsOneWidget);
     expect(find.text('Report card'), findsNothing, reason: 'no card made yet');
   });
 
   testWidgets('a held student: ABS explained, the template, the cards, Clear', (t) async {
     final sent = await open(t, (c) => StudentResultPage(auth: c.auth, term: 't1', cls: 'c1', student: 'k'), perms: const ['school.read', 'school.approve', 'school.results.approve']);
     await looks(t, 'results-student-held');
-    expect(find.text('ABS: missed the exam'), findsOneWidget);
+    expect(find.text('Absent'), findsOneWidget);
     expect(find.textContaining('Mathematics is left out of this term’s average'), findsOneWidget);
-    expect(find.text('Keep working hard · from the template'), findsOneWidget);
+    expect(find.text('“Keep working hard.”'), findsOneWidget);
+    expect(find.text('The head, from the template'), findsOneWidget);
     expect(find.textContaining('Current · made'), findsOneWidget);
     expect(find.text('Replaced on 3 Dec · checks say so'), findsOneWidget, reason: 'one short line');
     expect(find.textContaining('₦45,000 left to pay · told 2 Dec'), findsOneWidget);
     expect(find.text('Report card'), findsWidgets, reason: 'a current card');
-    expect(find.text('Held: fees not cleared'), findsOneWidget);
+    expect(find.text('Held for fees'), findsOneWidget);
     expect(find.text('Change a score'), findsNothing);
-    await t.tap(find.text('Clear'));
+    await t.tap(find.text('Clear them'));
     await settle(t);
     expect(find.textContaining('Kelechi'), findsWidgets);
     expect(sent, isEmpty);
@@ -207,7 +238,7 @@ void main() {
     expect(find.text('No scores yet'), findsNothing, reason: 'each student shows their Mathematics scores');
     expect(find.textContaining('CA1 8'), findsWidgets);
     // Read the scores beside the sheet's links (voice.md §29, drawing 5).
-    expect(find.text('Read the scores'), findsOneWidget);
+    expect(find.text('Read the scores aloud'), findsOneWidget);
     expect(find.text('Upload a sheet'), findsOneWidget);
     expect(find.text('What stands out'), findsNothing);
   });
@@ -217,7 +248,7 @@ void main() {
     expect(find.textContaining('You aren’t named'), findsNothing);
     expect(find.textContaining('CA1 8'), findsWidgets);
     expect(find.text('Upload a sheet'), findsNothing);
-    expect(find.text('Read the scores'), findsNothing, reason: 'sheets closed: nothing to read');
+    expect(find.textContaining('Read the scores'), findsNothing, reason: 'sheets closed: nothing to read');
     expect(find.text('Download template'), findsNothing);
   });
 
@@ -271,28 +302,30 @@ void main() {
     String typed() => t.widget<EditableText>(boxes).controller.text;
     // One box: the first student with no comment typed; the others are rows.
     expect(boxes, findsOneWidget);
-    expect(find.text('SS 1 Science · 3 students'), findsOneWidget);
-    expect(find.text('Chidinma Okafor · 78.6'), findsOneWidget);
-    expect(find.text('0 / 500'), findsOneWidget);
+    expect(find.text('SS 1 Science'), findsOneWidget);
+    expect(find.textContaining('of 3 written'), findsOneWidget);
+    expect(find.text('78.6'), findsOneWidget);
+    expect(find.text('Class teacher: “Good”'), findsOneWidget, reason: 'the open one’s');
+    expect(find.text('0 of 500'), findsOneWidget);
     expect(find.text('Amina Yusuf'), findsOneWidget);
-    expect(find.text('Well done.'), findsOneWidget, reason: 'her comment, in her row');
+    expect(find.text('“Well done.”'), findsOneWidget, reason: 'her comment, in her row');
     expect(find.text('72.4'), findsOneWidget);
-    expect(find.text('from the template when you approve'), findsOneWidget, reason: 'Kelechi’s row');
+    expect(find.text('From the template: “A fair term. Aim higher.”'), findsOneWidget, reason: 'Kelechi’s row');
     expect(find.text('Use the template'), findsOneWidget);
     // Typed, then Next: the next student's box, focused; the draft kept in a row.
     await t.enterText(boxes, 'A fine term.');
     await t.pump();
     await t.tap(find.text('Next: Amina'));
     await t.pump();
-    expect(find.text('Amina Yusuf · 72.4'), findsOneWidget);
+    expect(find.text('Next: Kelechi'), findsOneWidget, reason: 'Amina’s box');
     expect(typed(), 'Well done.');
     expect(t.widget<EditableText>(boxes).focusNode.hasFocus, isTrue, reason: 'ready to type or say the next one');
     expect(find.text('Chidinma Okafor'), findsOneWidget);
-    expect(find.text('A fine term.'), findsOneWidget, reason: 'the draft, in her row');
+    expect(find.text('“A fine term.”'), findsOneWidget, reason: 'the draft, in her row');
     // Use the template: Amina's comment cleared, and on to Kelechi.
     await t.tap(find.text('Use the template'));
     await t.pump();
-    expect(find.text('Kelechi Umeh · 49.6'), findsOneWidget);
+    expect(find.text('Class teacher: “Tries hard”'), findsOneWidget);
     expect(find.text('Done'), findsOneWidget, reason: 'the last student');
     expect(find.text('Save 2 changes'), findsOneWidget);
     // Over 500 (words typed by voice go in whole): Save waits.
@@ -307,7 +340,7 @@ void main() {
     await t.tap(find.text('Done'));
     await t.pump();
     expect(boxes, findsNothing);
-    expect(find.text('Aim higher.'), findsOneWidget);
+    expect(find.text('“Aim higher.”'), findsOneWidget);
     await t.tap(find.text('Chidinma Okafor'));
     await t.pump();
     expect(typed(), 'A fine term.');
@@ -327,7 +360,7 @@ void main() {
     // Waiting for you: only the class whose sheet is theirs to bring in.
     expect(find.text('Waiting for you'), findsOneWidget);
     expect(find.text('Your sheet'), findsOneWidget);
-    expect(find.text('Your Mathematics waiting'), findsOneWidget);
+    expect(find.text('30 students · Your Mathematics waiting'), findsOneWidget);
     expect(find.text('Results set-up'), findsNothing);
   });
 

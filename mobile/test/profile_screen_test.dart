@@ -3,6 +3,7 @@
 // being found switches; a photo is added, moved and removed.
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -32,6 +33,18 @@ Map<String, dynamic> _photo(String id) => {
   'id': id,
   'caption': 'Caption $id',
   'photo': {'id': 'p$id', 'width': 10, 'height': 10, 'urls': <String, String>{}, 'moderation': 'approved'},
+};
+
+/// Pictures for the photos: the shop's own drawings of dishes.
+http.Response? _picture(http.Request req) {
+  if (req.url.path != '/v1/business-profile/image') return null;
+  return http.Response.bytes(File('test/film_assets/dish_${req.url.queryParameters['src']}.png').readAsBytesSync(), 200, headers: {'content-type': 'image/png'});
+}
+
+Map<String, dynamic> _dish(String id, String src, String caption, {String moderation = 'approved'}) => {
+  'id': id,
+  'caption': caption,
+  'photo': {'id': 'p$id', 'width': 300, 'height': 300, 'urls': {'800': src, '320': src}, 'moderation': moderation},
 };
 
 void main() {
@@ -77,7 +90,7 @@ void main() {
         final p = req.url.path;
         if (req.method == 'GET' && p == '/v1/business-profile') return ok(profile);
         if (req.method == 'GET' && p == '/v1/link-settings') return ok({'findable': found, 'findable_now': found});
-        if (req.method == 'GET') return null;
+        if (req.method == 'GET') return _picture(req);
         sent.add('${req.method} $p ${req.headers['content-type']?.startsWith('image') == true ? '<photo>' : req.body}');
         if (p == '/v1/link-settings') found = (jsonDecode(req.body) as Map)['findable'] == true;
         if (p == '/v1/business-profile') profile = {...profile, ...(jsonDecode(req.body) as Map<String, dynamic>)};
@@ -101,7 +114,7 @@ void main() {
     await t.enterText(find.byType(EditableText).at(1), 'Pepper soup daily');
     await t.pump();
     expect(find.text('Pepper soup daily · Yaba'), findsOneWidget);
-    expect(find.text('17 / 140'), findsOneWidget);
+    expect(find.text('17 of 140'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
     expect(sent.single, startsWith('PUT /v1/business-profile '));
@@ -134,7 +147,11 @@ void main() {
 
     // Moved, added, removed.
     sent.clear();
-    await t.tap(find.bySemanticsLabel('Move photo 1 later'));
+    await t.tap(find.bySemanticsLabel('Photo 1: Caption a'));
+    await settle(t);
+    await t.tap(find.text('Move later'));
+    await settle(t);
+    await t.tap(find.text('Done'));
     await settle(t);
     expect(sent.single, 'PUT /v1/business-profile/gallery/order {"ids":["b","a"]}');
     sent.clear();
@@ -143,20 +160,22 @@ void main() {
     expect(sent.single, 'POST /v1/business-profile/gallery <photo>');
     expect(find.text('3 of 12'), findsOneWidget);
     sent.clear();
-    await t.tap(find.bySemanticsLabel('Remove photo 3'));
+    await t.tap(find.bySemanticsLabel('Photo 3: Caption c'));
+    await settle(t);
+    await t.tap(find.text('Remove this photo'));
     await settle(t);
     expect(sent.single, startsWith('DELETE /v1/business-profile/gallery/c'));
     await t.pump(const Duration(seconds: 5));
     await t.pumpAndSettle();
   });
 
-  Future<List<String>> serve(WidgetTester t, {Pickers pickers = const _Picks()}) async {
-    t.view.physicalSize = const Size(390, 4000);
+  Future<List<String>> serve(WidgetTester t, {Pickers pickers = const _Picks(), List<Map<String, dynamic>>? photos, double height = 4000}) async {
+    t.view.physicalSize = Size(390, height);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final f = Fixture('chats');
     final sent = <String>[];
-    var gallery = [_photo('a'), _photo('b')];
+    var gallery = photos ?? [_photo('a'), _photo('b')];
     Map<String, dynamic> profile() => {
       'name': 'Mama Nkechi Kitchen',
       'tagline': '',
@@ -175,7 +194,7 @@ void main() {
         final p = req.url.path;
         if (req.method == 'GET' && p == '/v1/business-profile') return ok(profile());
         if (req.method == 'GET' && p == '/v1/link-settings') return ok({'findable': true, 'findable_now': true});
-        if (req.method == 'GET') return null;
+        if (req.method == 'GET') return _picture(req);
         sent.add('${req.method} $p ${req.body}');
         if (p == '/v1/business-profile/gallery/order') {
           final ids = ((jsonDecode(req.body) as Map)['ids'] as List).cast<String>();
@@ -193,16 +212,46 @@ void main() {
   testWidgets('a caption stays with its photo when the photos move; typed, it is saved after a pause', (t) async {
     final sent = await serve(t);
     expect(find.text('Caption a'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Move photo 1 later'));
+    await t.tap(find.bySemanticsLabel('Photo 1: Caption a'));
     await settle(t);
-    // Photo b first now, with its own caption; a's with a.
-    final first = t.widget<EditableText>(find.descendant(of: find.bySemanticsLabel('Caption for photo 1'), matching: find.byType(EditableText)));
-    expect(first.controller.text, 'Caption b');
+    await t.tap(find.text('Move later'));
+    await settle(t);
+    expect(find.text('Photo 2 of 2'), findsOneWidget, reason: 'the sheet stays, and says where it is now');
+    EditableText words() => t.widget<EditableText>(find.byType(EditableText).last);
+    expect(words().controller.text, 'Caption a');
     sent.clear();
-    await t.enterText(find.descendant(of: find.bySemanticsLabel('Caption for photo 2'), matching: find.byType(EditableText)), 'Our kitchen');
+    await t.enterText(find.byType(EditableText).last, 'Our kitchen');
     await t.pump(const Duration(seconds: 2));
     await settle(t);
     expect(sent.single, 'PATCH /v1/business-profile/gallery/a {"caption":"Our kitchen"}');
+    // Closed before the pause is over: saved all the same.
+    sent.clear();
+    await t.enterText(find.byType(EditableText).last, 'Our kitchen, Yaba');
+    await t.pump();
+    await t.tap(find.text('Done'));
+    await settle(t);
+    expect(sent.single, 'PATCH /v1/business-profile/gallery/a {"caption":"Our kitchen, Yaba"}');
+    expect(find.text('Our kitchen, Yaba'), findsOneWidget);
+    // Photo b is first now, with its own words.
+    expect(find.bySemanticsLabel('Photo 1: Caption b'), findsOneWidget);
+  });
+
+  testWidgets('with photos: the page, and one of them on its own', (t) async {
+    final sent = await serve(
+      t,
+      photos: [_dish('a', 'jollof', 'Party jollof'), _dish('b', 'fried_rice', 'Fried rice'), _dish('c', 'soup', ''), _dish('d', 'soup', 'Egusi', moderation: 'rejected')],
+      height: 2180,
+    );
+    await looks(t, 'business-profile-photos');
+    await t.tap(find.bySemanticsLabel('Photo 3'));
+    await settle(t);
+    await looks(t, 'business-profile-photo');
+    sent.clear();
+    await t.tap(find.text('Make it the first'));
+    await settle(t);
+    expect(sent.single, 'PUT /v1/business-profile/gallery/order {"ids":["c","a","b","d"]}');
+    expect(find.text('Photo 1 of 4'), findsOneWidget);
+    expect(find.text('Move earlier'), findsNothing);
   });
 
   testWidgets('photos the phone will not open: said, not silent', (t) async {

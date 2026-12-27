@@ -108,6 +108,11 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SearchEverywhere(chats: chats, onPath: opened.add, debounce: Duration.zero)));
     await settle(t);
     expect(find.textContaining('Search what Taskiem can do'), findsOneWidget);
+    await looks(t, 'search-everywhere-start');
+    await t.enterText(find.byType(EditableText), 'xylophone');
+    await settle(t);
+    expect(find.text('Nothing found for "xylophone"'), findsOneWidget);
+    await looks(t, 'search-everywhere-none');
 
     // "rider": the actions, three, and Show more; nothing on the server.
     await t.enterText(find.byType(EditableText), 'rider');

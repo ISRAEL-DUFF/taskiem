@@ -74,7 +74,7 @@ void main() {
 
     await end();
     expect(find.text('End the link with Bayo Rice Mills?'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Cancel'));
+    await t.tap(find.bySemanticsLabel('Keep it'));
     await t.pumpAndSettle();
     expect(sent, isEmpty);
     await end();

@@ -8,16 +8,23 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show PutCountedByRequest, StockItemRow, StockItemRowSoldAsItem;
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../app/session.dart' show uuid4;
-import '../kit/forms.dart' show TkFormRow, TkMoneyField, nairaKobo;
+import '../kit/forms.dart' show TkFormRow, TkMoneyField, TkStepper, nairaKobo;
 import '../kit/list.dart' show TkSoftButton;
 import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkTick;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkRoundTick, TkSection;
+import '../kit/modal.dart' show showTkToast;
+import '../kit/open_stock.dart' show TkFieldNote, TkTwoFields;
 import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
 import '../theme/look.dart' show TkLook;
+import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/open_money.dart' show TkQuiet, TkSending, TkWrong, showTkOpenSheet, tkOnLine;
+import '../kit/shop_art.dart' show TkGoodsArt;
+import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'groups.dart' show pickOneOf;
+import 'product_form.dart' show SaveKey;
 import 'stock_page.dart' show stockQuantity;
+import 'tools.dart' show tileLetters;
 import 'words.dart' show naira;
 
 int? _int(Object? v) => (v as num?)?.toInt();
@@ -115,7 +122,7 @@ class AddToCountSheet extends StatefulWidget {
   State<AddToCountSheet> createState() => _AddToCountSheetState();
 }
 
-class _AddToCountSheetState extends State<AddToCountSheet> {
+class _AddToCountSheetState extends State<AddToCountSheet> with TkSending {
   bool? _sell;
   final _name = TextEditingController();
   final _quantity = TextEditingController();
@@ -125,9 +132,7 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
   final _low = TextEditingController();
   final _target = TextEditingController();
   final _supplier = TextEditingController();
-  late final _key = uuid4();
-  bool _busy = false;
-  String? _error;
+  final _key = SaveKey();
 
   List<TextEditingController> get _all => [_name, _quantity, _unit, _price, _cost, _low, _target, _supplier];
 
@@ -162,30 +167,23 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
     return null;
   }
 
-  Future<void> _save() async {
-    setState(() => (_busy = true, _error = null));
+  Future<void> _save() {
     final name = _name.text.trim();
-    try {
-      await widget.auth.transport.send(
-        'POST',
-        '/v1/stock/items',
-        body: {
-          'name': name,
-          'quantity': _quantity.text.trim().isEmpty ? 0 : _whole(_quantity.text),
-          'unit': _unit.text.trim(),
-          if (_sell! && _price.text.trim().isNotEmpty) 'price_kobo': nairaKobo(_price.text),
-          if (_cost.text.trim().isNotEmpty) 'cost_kobo': nairaKobo(_cost.text),
-          if (_low.text.trim().isNotEmpty) 'reorder_level': _whole(_low.text),
-          if (_target.text.trim().isNotEmpty) 'target_level': _whole(_target.text),
-          if (_supplier.text.trim().isNotEmpty) 'supplier': _supplier.text.trim(),
-          if (!_sell!) 'material': true,
-        },
-        headers: {'Idempotency-Key': _key},
-      );
-      if (mounted) Navigator.of(context).pop(name);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = _why(e), _busy = false));
-    }
+    final body = {
+      'name': name,
+      'quantity': _quantity.text.trim().isEmpty ? 0 : _whole(_quantity.text),
+      'unit': _unit.text.trim(),
+      if (_sell! && _price.text.trim().isNotEmpty) 'price_kobo': nairaKobo(_price.text),
+      if (_cost.text.trim().isNotEmpty) 'cost_kobo': nairaKobo(_cost.text),
+      if (_low.text.trim().isNotEmpty) 'reorder_level': _whole(_low.text),
+      if (_target.text.trim().isNotEmpty) 'target_level': _whole(_target.text),
+      if (_supplier.text.trim().isNotEmpty) 'supplier': _supplier.text.trim(),
+      if (!_sell!) 'material': true,
+    };
+    return sending(() async {
+      await widget.auth.transport.send('POST', '/v1/stock/items', body: body, headers: {'Idempotency-Key': _key.of(body)});
+      return name;
+    });
   }
 
   Widget _choice(bool yes, String title, String sub) => Semantics(
@@ -194,34 +192,34 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
       title: title,
       sub: sub,
       icon: yes ? 'b-store' : 'b-box',
-      square: yes ? TkLook.of(context).teal : TkLook.of(context).orange,
       chevron: false,
-      trailing: TkTick(_sell == yes),
+      trailing: TkRoundTick(_sell == yes),
       onTap: () => setState(() => _sell = yes),
     ),
   );
 
   Widget _field(String label, TextEditingController c, {String? hint, bool number = false, int? max}) => TkKitField(
     label: label,
-    hint: hint,
-    child: TkTextBox(controller: c, digits: number ? 7 : null, max: max, size: 15, height: 46),
+    child: TkTextBox(controller: c, digits: number ? 7 : null, max: max, hint: hint ?? (number ? '0' : null)),
   );
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final problem = _problem;
     final unit = _unit.text.trim();
+    final cost = TkMoneyField(label: unit.isEmpty ? 'Cost of one' : 'Cost of one $unit', controller: _cost, hint: '0');
     return TkFormSheet(
       title: 'Add something to count',
       crumb: 'Stock',
-      action: _busy ? 'Adding…' : 'Add it',
-      onAction: _busy || problem != null ? null : _save,
+      action: busy ? 'Adding…' : 'Add it',
+      onAction: busy || problem != null ? null : _save,
       second: 'Cancel',
+      secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkFormGroup(
-          title: 'Do you sell it?',
+        TkSection(
+          inset: 56,
+          lead: tkOnLine(Text('Do you sell it?', style: tkText(size: 14, color: TkTheme.tokens(context).muted))),
           children: [
             _choice(true, 'Yes, I sell it', 'It goes in your products too'),
             _choice(false, 'No, I don’t', 'Counted only, as fabric or packaging'),
@@ -229,38 +227,69 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
         ),
         TkFormGroup(
           children: [
-            _field('Name', _name, max: 120, hint: _sell == false ? 'Ankara fabric, nylon bags' : null),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _field('How many you have', _quantity, number: true)),
-                const SizedBox(width: 10),
-                Expanded(child: _field('Unit', _unit, max: 30, hint: 'yard, carton')),
-              ],
-            ),
-            if (_sell == true) TkMoneyField(label: 'Selling price', controller: _price, hint: 'Without one, it is not on your page.'),
+            _field('Name', _name, max: 120, hint: _sell == false ? 'Ankara fabric, nylon bags' : 'What you call it'),
+            TkTwoFields(_field('How many you have', _quantity, number: true), _field('Unit', _unit, max: 30, hint: 'yard, carton')),
+            if (_sell == true) TkTwoFields(TkMoneyField(label: 'Selling price', controller: _price, hint: '0'), cost) else cost,
+            if (_sell == true) const TkFieldNote('Without a selling price, it is not on your page.'),
+            TkTwoFields(_field('Low at', _low, number: true), _field('Order up to', _target, number: true)),
+            TkKitField(label: 'Supplier', child: SupplierBox(auth: widget.auth, controller: _supplier)),
           ],
         ),
-        TkFormGroup(
-          title: 'Cost and levels',
-          children: [
-            TkMoneyField(label: unit.isEmpty ? 'Cost of one' : 'Cost of one $unit', controller: _cost),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _field('Low at', _low, number: true)),
-                const SizedBox(width: 10),
-                Expanded(child: _field('Order up to', _target, number: true)),
-              ],
-            ),
-            _field('Supplier', _supplier, max: 120, hint: 'One of your suppliers'),
-          ],
-        ),
-        if (_error != null || (problem != null && _sell != null && _name.text.trim().isNotEmpty))
-          TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error ?? problem!, color: look.red, subLines: 3),
+        if (error != null || (problem != null && _sell != null && _name.text.trim().isNotEmpty)) TkWrong(error ?? problem!),
       ],
     );
   }
+}
+
+/// Who a thing is bought from: typed, or picked from the business's
+/// suppliers with the arrow at its end.
+class SupplierBox extends StatefulWidget {
+  const SupplierBox({super.key, required this.auth, required this.controller});
+  final Auth auth;
+  final TextEditingController controller;
+
+  @override
+  State<SupplierBox> createState() => _SupplierBoxState();
+}
+
+class _SupplierBoxState extends State<SupplierBox> {
+  bool _picking = false;
+
+  Future<void> _pick() async {
+    if (_picking) return;
+    _picking = true;
+    try {
+      final r = (await widget.auth.transport.send('GET', '/v1/stock/suppliers') as Map).cast<String, dynamic>();
+      final names = {for (final s in (r['suppliers'] as List? ?? const []).whereType<Map<String, dynamic>>()) if ('${s['name'] ?? ''}'.isNotEmpty) '${s['name']}'}.toList();
+      if (!mounted) return;
+      if (names.isEmpty) {
+        showTkToast(context, 'No suppliers yet. Type their name.');
+        return;
+      }
+      final name = await pickOneOf(
+        context,
+        title: 'Supplier',
+        value: widget.controller.text.trim(),
+        searchHint: names.length > 8 ? 'Search your suppliers' : null,
+        open: true,
+        choices: [for (final n in names) (n, n, '')],
+      );
+      if (name != null) widget.controller.text = name;
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, _why(e), error: true);
+    } finally {
+      _picking = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TkTextBox(
+    controller: widget.controller,
+    max: 120,
+    // Shorter where large text would cut it.
+    hint: MediaQuery.textScalerOf(context).scale(10) > 16 ? 'A supplier' : 'One of your suppliers',
+    end: TkInWords(label: 'Choose', semantics: 'Choose one of your suppliers', icon: 'chevron', onTap: _pick),
+  );
 }
 
 /// Counted by on a product's page (§4.5): the stock item a sale lowers,
@@ -309,7 +338,7 @@ class _CountedByRowState extends State<CountedByRow> {
     final items = _items;
     if (items == null) return;
     final by = _by;
-    final done = await showTkSheet<bool>(
+    final done = await (TkOpen.on(context) ? showTkOpenSheet<bool> : showTkSheet<bool>)(
       context,
       (_) => CountedBySheet(auth: widget.auth, product: widget.product, name: widget.name, items: items, by: by, uses: _uses),
     );
@@ -361,11 +390,9 @@ class CountedBySheet extends StatefulWidget {
   State<CountedBySheet> createState() => _CountedBySheetState();
 }
 
-class _CountedBySheetState extends State<CountedBySheet> {
+class _CountedBySheetState extends State<CountedBySheet> with TkSending {
   late String? _chosen = widget.by?.id;
   late final _uses = TextEditingController(text: '${widget.uses}')..addListener(() => setState(() {}));
-  bool _busy = false;
-  String? _error;
 
   @override
   void dispose() {
@@ -387,21 +414,17 @@ class _CountedBySheetState extends State<CountedBySheet> {
       context,
       title: 'Counted by',
       value: _chosen,
+      open: true,
       searchHint: _choices.length > 8 ? 'Search your stock items' : null,
       choices: [for (final r in _choices) (r.id, r.name, '${stockQuantity(r.count, r.unit)} · ${soldAsLine(r)}')],
     );
     if (id != null) setState(() => _chosen = id);
   }
 
-  Future<void> _send(Future<void> Function() call) async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      await call();
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = _why(e), _busy = false));
-    }
-  }
+  Future<void> _send(Future<void> Function() call) => sending(() async {
+    await call();
+    return true;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -409,16 +432,17 @@ class _CountedBySheetState extends State<CountedBySheet> {
     final item = _item;
     final n = _n;
     final changed = _chosen != widget.by?.id || n != widget.uses;
+    if (TkOpen.on(context)) return _open(context, item, n, changed: changed);
     return TkFormSheet(
       title: 'Counted by',
       crumb: widget.name,
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy || _chosen == null || n == null || !changed
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy || _chosen == null || n == null || !changed
           ? null
           : () => _send(() => widget.auth.api.putCountedBy(id: widget.product, body: PutCountedByRequest(stockItemId: _chosen!, uses: n))),
       second: widget.by != null ? 'Count by none' : null,
       secondDanger: true,
-      onSecond: _busy ? null : () => _send(() => widget.auth.api.deleteCountedBy(id: widget.product)),
+      onSecond: busy ? null : () => _send(() => widget.auth.api.deleteCountedBy(id: widget.product)),
       children: [
         TkFormGroup(
           children: [
@@ -436,7 +460,55 @@ class _CountedBySheetState extends State<CountedBySheet> {
             ),
           ],
         ),
-        if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+        if (error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: error!, color: look.red, subLines: 3),
+      ],
+    );
+  }
+
+  /// The open look: the item a sale lowers, then how many, large.
+  Widget _open(BuildContext context, StockItemRow? item, int? n, {required bool changed}) {
+    final t = TkTheme.tokens(context);
+    return TkFormSheet(
+      title: 'Counted by',
+      crumb: widget.name,
+      fit: true,
+      secondUnder: true,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy || _chosen == null || n == null || !changed
+          ? null
+          : () => _send(() => widget.auth.api.putCountedBy(id: widget.product, body: PutCountedByRequest(stockItemId: _chosen!, uses: n))),
+      second: widget.by != null ? 'Count by none' : null,
+      secondDanger: true,
+      onSecond: busy ? null : () => _send(() => widget.auth.api.deleteCountedBy(id: widget.product)),
+      children: [
+        TkQuiet('What a sale of ${widget.name} lowers'),
+        TkListRow(
+          title: item?.name ?? 'No item yet',
+          sub: item == null ? 'Choose what counts it' : '${stockQuantity(item.count, item.unit)} now',
+          leading: item == null ? const SizedBox(width: 0) : TkGoodsArt(item.name, letters: tileLetters(item.name), side: 46),
+          chevron: false,
+          semanticsLabel: 'Stock item: ${item?.name ?? 'none yet'}. ${item == null ? 'Choose' : 'Change'}',
+          trailing: TkInWords(label: item == null ? 'Choose' : 'Change', size: 15, onTap: _pick),
+          onTap: _pick,
+        ),
+        const SizedBox(height: 4),
+        Text('How many one sale uses', textAlign: TextAlign.center, style: tkText(size: 15, color: t.muted)),
+        TkStepper(
+          label: 'How many one sale uses',
+          big: true,
+          value: n ?? 0,
+          onChanged: (v) => _uses.text = '$v',
+          under: Text(
+            n == null
+                ? 'A whole number, 1 or more'
+                : item == null
+                ? 'A pack of 6 uses 6'
+                : 'One sale of ${widget.name} uses ${stockQuantity(n, item.unit)}',
+            textAlign: TextAlign.center,
+            style: tkText(size: 15, color: n == null ? t.danger : t.muted),
+          ),
+        ),
+        if (error != null) TkWrong(error!),
       ],
     );
   }

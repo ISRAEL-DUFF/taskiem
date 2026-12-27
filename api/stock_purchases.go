@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -329,13 +330,28 @@ func (s *Server) listPurchases(w http.ResponseWriter, r *http.Request) {
 		}
 		f.Supplier = &id
 	}
+	page := f.Limit
+	f.Limit++
+	f.Offset, _ = strconv.Atoi(r.URL.Query().Get("offset"))
+	f.Offset = max(f.Offset, 0)
+	next := 0
 	p := principalFrom(r.Context())
 	var list []stock.Purchase
+	var totals stock.PurchaseTotals
 	linkedSuppliers := map[uuid.UUID]bool{}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		if list, err = stock.PurchasesTx(r.Context(), tx, p.TenantID, f); err != nil || !linkedBuyingOnly(r.Context()) {
+		if totals, err = stock.PurchaseTotalsTx(r.Context(), tx, p.TenantID, linkedBuyingOnly(r.Context())); err != nil {
 			return err
+		}
+		if list, err = stock.PurchasesTx(r.Context(), tx, p.TenantID, f); err != nil {
+			return err
+		}
+		if len(list) > page {
+			list, next = list[:page], f.Offset+page
+		}
+		if !linkedBuyingOnly(r.Context()) {
+			return nil
 		}
 		rows, err := tx.Query(r.Context(), `SELECT id FROM suppliers WHERE tenant_id = $1 AND link_id IS NOT NULL`, p.TenantID)
 		if err != nil {
@@ -357,7 +373,11 @@ func (s *Server) listPurchases(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []stock.Purchase{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"purchases": list})
+	out := map[string]any{"purchases": list, "totals": totals}
+	if next > 0 {
+		out["next_offset"] = next
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // draftLineIn is a line of a purchase order to draft (what a business

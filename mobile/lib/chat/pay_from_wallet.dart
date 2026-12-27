@@ -23,11 +23,10 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show errorWords;
-import '../kit/list.dart' show TkLoading;
-import '../kit/look.dart';
+import '../kit/open.dart';
+import '../kit/open_settings.dart' show TkAsks, TkMiddleWords, TkWorking;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
-import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'pay_sheet.dart' show PaymentSheet, openPay;
 import 'words.dart' show naira;
@@ -220,56 +219,76 @@ class _WalletPayPageState extends State<WalletPayPage> {
   Widget build(BuildContext context) {
     final p = _payment;
     if (p != null) return PaymentSheet(key: ValueKey(p.id), auth: widget.auth, payment: p, fresh: true);
+    return TkOpen(child: Builder(builder: _page));
+  }
+
+  Widget _page(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final amount = _amount;
     final changedTo = _changedTo;
+    void back() => Navigator.of(context).pop();
     return TkPageScreen(
       title: payFromWalletWords,
       backLabel: 'Back',
       foot: _error == null
           ? null
-          : changedTo != null
-          // The new amount, paid only once the person says so: prepared
-          // again at it (another request, so a new key).
-          ? TkCta(
-              label: _busy ? 'Getting it ready…' : 'Pay ${naira(changedTo)}',
-              onTap: _busy
-                  ? null
-                  : () {
-                      setState(() => _amount = changedTo);
-                      unawaited(_prepare());
-                    },
+          : changedTo != null || _again
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The new amount, paid only once the person says so: prepared
+                // again at it (another request, so a new key).
+                changedTo != null
+                    ? TkCta(
+                        label: _busy ? 'Getting it ready…' : 'Pay ${naira(changedTo)}',
+                        onTap: _busy
+                            ? null
+                            : () {
+                                setState(() => _amount = changedTo);
+                                unawaited(_prepare());
+                              },
+                      )
+                    : TkCta(label: _busy ? 'Getting it ready…' : 'Try again', onTap: _busy ? null : _prepare),
+                const SizedBox(height: 4),
+                TkMiddleWords('Back', onTap: back),
+              ],
             )
-          : (_again ? TkCta(label: _busy ? 'Getting it ready…' : 'Try again', onTap: _busy ? null : _prepare) : TkCta(label: 'Back', onTap: () => Navigator.of(context).pop())),
+          : TkCta(label: 'Back', onTap: back),
       children: [
+        // Refused: why, in the middle; what is being paid stays under it.
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 20),
+            child: TkAsks(
+              icon: changedTo != null ? 'b-money' : 'b-alert',
+              amber: changedTo == null,
+              title: _title ?? 'Not ready to pay',
+              words: changedTo != null ? 'It is ${naira(changedTo)} now, not ${amount == null ? 'what you saw' : naira(amount)}. Pay ${naira(changedTo)}, or go back.' : _error!,
+            ),
+          ),
         Semantics(
           container: true,
           label: 'You are paying ${amount == null ? '' : '${naira(amount)} for '}${widget.what.what} from your wallet',
           excludeSemantics: true,
-          child: Column(
-            children: [
-              Text('You are paying', style: tkText(size: 14, weight: 500, color: t.muted)),
-              const SizedBox(height: 4),
-              if (amount != null) FittedBox(fit: BoxFit.scaleDown, child: Text(naira(amount), maxLines: 1, style: tkFigure(context, size: 30))),
-              const SizedBox(height: 4),
-              Text(widget.what.what, textAlign: TextAlign.center, style: tkText(size: 16, weight: 600, lineHeight: 1.35, color: t.text)),
-              Text('From your Taskiem wallet', textAlign: TextAlign.center, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-            ],
-          ),
-        ),
-        if (_busy && _error == null) const TkLoading(rows: 2, label: 'Getting it ready…'),
-        if (_error != null)
-          Semantics(
-            liveRegion: true,
-            child: TkCallout(
-              leading: TkSquare('b-x', color: look.red),
-              title: _title ?? 'Not ready to pay',
-              sub: changedTo != null ? 'It is ${naira(changedTo)} now, not ${amount == null ? 'what you saw' : naira(amount)}. Pay ${naira(changedTo)}, or go back.' : _error,
-              subLines: 5,
-              color: look.red,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(4, _error == null ? 44 : 6, 4, 0),
+            child: Column(
+              children: [
+                if (_error == null) ...[
+                  Text('You are paying', style: tkText(size: 16.5, lineHeight: 1.35, color: t.muted)),
+                  const SizedBox(height: 4),
+                  if (amount != null) FittedBox(fit: BoxFit.scaleDown, child: Text(naira(amount), maxLines: 1, style: tkOpenFigure(size: 46, color: t.text))),
+                  const SizedBox(height: 6),
+                ],
+                Text(_error != null && amount != null && changedTo == null ? '${widget.what.what} · ${naira(amount)}' : widget.what.what, textAlign: TextAlign.center, style: tkText(size: 16, weight: 550, lineHeight: 1.4, color: t.text)),
+                const SizedBox(height: 2),
+                Text('From your Taskiem wallet', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+              ],
             ),
           ),
+        ),
+        if (_busy && _error == null) const Padding(padding: EdgeInsets.only(top: 44), child: TkWorking('Getting it ready…')),
       ],
     );
   }

@@ -11,9 +11,11 @@ import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/mobile.dart' show TkListRow, TkSection;
+import '../kit/mobile.dart' show TkListRow, TkPanel, TkSection;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet;
+import '../kit/open_settings.dart' show TkPickRow;
+import '../kit/sheet.dart' show TkSheet;
 import '../kit/modal.dart' show showTkToast;
-import 'groups.dart' show pickOneOf;
 import 'order_day_card.dart' show worksOrders;
 
 const orderNoticesApi = '/v1/order-notices';
@@ -67,14 +69,7 @@ class _OrderNoticesSectionState extends State<OrderNoticesSection> {
   Future<void> _pick() async {
     final now = _mode;
     if (_busy) return;
-    final pick = await pickOneOf(
-      context,
-      title: 'Order notifications',
-      value: now,
-      subLines: 3,
-      note: 'Just for you. Others here choose their own',
-      choices: orderNoticeModes,
-    );
+    final pick = await showTkOpenSheet<String>(context, (_) => _NoticesSheet(now));
     if (pick == null || pick == now || !mounted) return;
     setState(() => (_busy = true, _mode = pick));
     try {
@@ -100,11 +95,37 @@ class _OrderNoticesSectionState extends State<OrderNoticesSection> {
         TkListRow(
           title: 'Order notifications',
           sub: orderNoticeWords(mode),
-          icon: 'b-bell',
+          icon: 'b-receipt',
+          trailing: const TkGoes(),
           semanticsLabel: 'Order notifications: ${orderNoticeWords(mode)}. Change it',
           onTap: _busy ? null : () => unawaited(_pick()),
         ),
       ],
     );
   }
+}
+
+/// The three ways to hear of orders, the one in force ticked.
+class _NoticesSheet extends StatelessWidget {
+  const _NoticesSheet(this.now);
+  final String now;
+
+  @override
+  Widget build(BuildContext context) => TkSheet(
+    title: 'Order notifications',
+    crumb: 'Just for you',
+    fit: true,
+    body: ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 22 + MediaQuery.paddingOf(context).bottom),
+      children: [
+        TkPanel(
+          inset: 12,
+          children: [for (final (v, words, what) in orderNoticeModes) TkPickRow(title: words, sub: what, on: v == now, onTap: () => Navigator.of(context).pop(v))],
+        ),
+        const SizedBox(height: 14),
+        const TkQuiet('Just for you. Others here choose their own.'),
+      ],
+    ),
+  );
 }

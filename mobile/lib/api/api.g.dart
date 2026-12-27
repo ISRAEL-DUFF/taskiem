@@ -2020,8 +2020,8 @@ class TaskiemApi {
   }
 
   /// Payments to people, the newest first (`GET /v1/payments`)
-  Future<ListPaymentsResponse> listPayments({String? status}) async {
-    final j = await _t.send('GET', '/v1/payments', query: {'status': ?status});
+  Future<ListPaymentsResponse> listPayments({String? status, String? offset}) async {
+    final j = await _t.send('GET', '/v1/payments', query: {'status': ?status, 'offset': ?offset});
     return ListPaymentsResponse.fromJson(j as Map<String, dynamic>);
   }
 
@@ -7819,17 +7819,18 @@ class TaskiemMessage {
   /// it was asked, the list read live with GET /v1/debtors; debt_paid a payment
   /// recorded in the chat, its text JSON with `entry_id`, `customer_id`,
   /// `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`,
-  /// `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe) and
-  /// `credit_kobo` (what of this payment was kept as their credit); smarto what
-  /// `/smarto` shows, its text JSON as it stands when the chat is read: `view`
-  /// list (`count`, and `smartos`, each `id`, `owner` mine or business, `name`,
-  /// `title`, `hint`, `count`), one (`id`, `owner`, `name`, `title`,
-  /// `to_change`, `parts`, each `id`, `name`, `kind`, `group` account, phone,
-  /// email, address or other, `label`, `hint` masked and `main`; `can`, of pay,
-  /// airtime, deliver and invoice; `words`, the same in words; `gone` once
-  /// removed), new (make one, its `name` and `title` when said) or add (a saved
-  /// thing by `id` and `name`, a Smarto once something is added to it); `open`
-  /// is the sheet the answer opens, new, edit or add.
+  /// `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe),
+  /// `credit_kobo` (what of this payment was kept as their credit) and `undone`
+  /// (true once the payment was taken back, as it stands when the chat is
+  /// read); smarto what `/smarto` shows, its text JSON as it stands when the
+  /// chat is read: `view` list (`count`, and `smartos`, each `id`, `owner` mine
+  /// or business, `name`, `title`, `hint`, `count`), one (`id`, `owner`,
+  /// `name`, `title`, `to_change`, `parts`, each `id`, `name`, `kind`, `group`
+  /// account, phone, email, address or other, `label`, `hint` masked and
+  /// `main`; `can`, of pay, airtime, deliver and invoice; `words`, the same in
+  /// words; `gone` once removed), new (make one, its `name` and `title` when
+  /// said) or add (a saved thing by `id` and `name`, a Smarto once something is
+  /// added to it); `open` is the sheet the answer opens, new, edit or add.
   final String kind;
   /// On a diary line about an order's step, the order's reference, so one
   /// order's lines fold into one line that opens to show each step
@@ -12952,7 +12953,7 @@ class LinkChatItemsResponse {
 }
 
 class PriceItem {
-  const PriceItem({required this.available, this.breaks, this.category, this.choices, this.description, required this.itemId, this.left, required this.minQuantity, required this.name, this.overridden, this.photo, required this.priceKobo, this.sizes, this.unit, this.variant, this.variantOf});
+  const PriceItem({required this.available, this.breaks, this.category, this.choices, this.description, required this.itemId, this.left, this.listPriceKobo, required this.minQuantity, required this.name, this.overridden, this.photo, required this.priceKobo, this.sizes, this.unit, this.variant, this.variantOf});
 
   final bool available;
   /// Lower prices from a quantity up (from 10 bags ₦39,500), quantity going
@@ -12970,6 +12971,9 @@ class PriceItem {
   /// On a storefront offered to a linked business, how many are left where the
   /// storefront counts them
   final int? left;
+  /// The list's price of one with this link's own, on the seller's view of one
+  /// link
+  final int? listPriceKobo;
   final int minQuantity;
   final String name;
   /// This link's own price, not the list's
@@ -12995,6 +12999,7 @@ class PriceItem {
         description: j['description'] == null ? null : j['description'] as String,
         itemId: j['item_id'] as String,
         left: j['left'] == null ? null : (j['left'] as num).toInt(),
+        listPriceKobo: j['list_price_kobo'] == null ? null : (j['list_price_kobo'] as num).toInt(),
         minQuantity: (j['min_quantity'] as num).toInt(),
         name: j['name'] as String,
         overridden: j['overridden'] == null ? null : j['overridden'] as bool,
@@ -13014,6 +13019,7 @@ class PriceItem {
         'description': ?description,
         'item_id': itemId,
         'left': ?left,
+        'list_price_kobo': ?listPriceKobo,
         'min_quantity': minQuantity,
         'name': name,
         'overridden': ?overridden,
@@ -20804,15 +20810,19 @@ class ListMyBanksResponseBanksItem {
 }
 
 class ListPaymentsResponse {
-  const ListPaymentsResponse({required this.payments});
+  const ListPaymentsResponse({this.nextOffset, required this.payments});
 
+  /// Where the next page starts; absent on the last
+  final int? nextOffset;
   final List<Payment> payments;
 
   factory ListPaymentsResponse.fromJson(Map<String, dynamic> j) => ListPaymentsResponse(
+        nextOffset: j['next_offset'] == null ? null : (j['next_offset'] as num).toInt(),
         payments: (j['payments'] as List).map((e) => Payment.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
   Map<String, dynamic> toJson() => {
+        'next_offset': ?nextOffset,
         'payments': payments.map((e) => e.toJson()).toList(),
       };
 }
@@ -22511,7 +22521,7 @@ class PayPayCollectionResponse {
 }
 
 class PaymentBatch {
-  const PaymentBatch({this.balanceKobo, this.confirmedAt, required this.count, required this.createdAt, required this.createdBy, required this.failed, this.feesKobo, this.feesUnknown, this.fit, this.held, required this.id, required this.kind, required this.paidKobo, required this.payments, this.results, this.shortKobo, required this.status, required this.title, required this.totalKobo, required this.waiting});
+  const PaymentBatch({this.balanceKobo, this.confirmedAt, required this.count, required this.createdAt, required this.createdBy, required this.failed, this.feesKobo, this.feesUnknown, this.fit, this.held, required this.id, required this.kind, required this.paidKobo, required this.payments, this.rejected, this.results, this.shortKobo, required this.status, required this.title, required this.totalKobo, required this.waiting});
 
   /// The balance, where the payments account says it
   final Object? balanceKobo;
@@ -22532,6 +22542,9 @@ class PaymentBatch {
   final String kind;
   final int paidKobo;
   final List<Payment> payments;
+  /// Rows refused as it was sent, or by an owner; count and total_kobo leave
+  /// them out
+  final int? rejected;
   /// What became of each row when it was sent or approved
   final List<PaymentBatchResultsItem>? results;
   /// How much the balance is short of the rows and their fees, while the batch
@@ -22557,6 +22570,7 @@ class PaymentBatch {
         kind: j['kind'] as String,
         paidKobo: (j['paid_kobo'] as num).toInt(),
         payments: (j['payments'] as List).map((e) => Payment.fromJson(e as Map<String, dynamic>)).toList(),
+        rejected: j['rejected'] == null ? null : (j['rejected'] as num).toInt(),
         results: j['results'] == null ? null : (j['results'] as List).map((e) => PaymentBatchResultsItem.fromJson(e as Map<String, dynamic>)).toList(),
         shortKobo: j['short_kobo'] == null ? null : (j['short_kobo'] as num).toInt(),
         status: j['status'] as String,
@@ -22580,6 +22594,7 @@ class PaymentBatch {
         'kind': kind,
         'paid_kobo': paidKobo,
         'payments': payments.map((e) => e.toJson()).toList(),
+        'rejected': ?rejected,
         'results': ?results?.map((e) => e.toJson()).toList(),
         'short_kobo': ?shortKobo,
         'status': status,
@@ -29411,7 +29426,7 @@ class GetPayrollBankChangesResponse {
 }
 
 class PayrollBankChange {
-  const PayrollBankChange({required this.accountName, this.askedBy, required this.bank, this.employee, required this.employeeId, required this.id, required this.last4, required this.mine, required this.requestedAt, required this.via});
+  const PayrollBankChange({required this.accountName, this.askedBy, required this.bank, this.employee, required this.employeeId, required this.id, required this.last4, required this.mine, this.onlyApprover, required this.requestedAt, required this.via});
 
   final String accountName;
   final String? askedBy;
@@ -29421,6 +29436,7 @@ class PayrollBankChange {
   final String id;
   final String last4;
   final bool mine;
+  final bool? onlyApprover;
   final String requestedAt;
   final String via;
 
@@ -29433,6 +29449,7 @@ class PayrollBankChange {
         id: j['id'] as String,
         last4: j['last4'] as String,
         mine: j['mine'] as bool,
+        onlyApprover: j['only_approver'] == null ? null : j['only_approver'] as bool,
         requestedAt: j['requested_at'] as String,
         via: j['via'] as String,
       );
@@ -29446,6 +29463,7 @@ class PayrollBankChange {
         'id': id,
         'last4': last4,
         'mine': mine,
+        'only_approver': ?onlyApprover,
         'requested_at': requestedAt,
         'via': via,
       };

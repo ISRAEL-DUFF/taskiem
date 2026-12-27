@@ -49,6 +49,9 @@ type AmendmentIn struct {
 	Line *int `json:"line,omitempty"`
 	// Reason says why; required.
 	Reason string `json:"reason"`
+	// Key is the Idempotency-Key it was asked for with, if any: asked for
+	// again with it, the invoice is amended once.
+	Key string `json:"-"`
 }
 
 // Amendment is an amendment made.
@@ -148,6 +151,28 @@ func (in AmendmentIn) Plan(x Invoice) (Line, error) {
 
 const removedPrefix = "Taken out: "
 
+// AmendmentKeyed is the id of the amendment asked for with an
+// Idempotency-Key: the same invoice and key, the same id.
+func AmendmentKeyed(invoice uuid.UUID, key string) uuid.UUID {
+	return uuid.NewSHA1(invoice, []byte("amendment:"+key))
+}
+
+// AmendedWith is the amendment made with key already, and the invoice as it
+// is now; false when there is none.
+func (s *Invoices) AmendedWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOrNumber, key string) (Amended, bool, error) {
+	x, err := s.Get(ctx, tx, tenant, idOrNumber)
+	if err != nil {
+		return Amended{}, false, err
+	}
+	id := AmendmentKeyed(x.ID, key)
+	for _, a := range x.Amendments {
+		if a.ID == id {
+			return Amended{Invoice: x, Amendment: a}, true, nil
+		}
+	}
+	return Amended{}, false, nil
+}
+
 // Amend records an amendment of a sent (or part-paid, overdue or paid)
 // invoice and adds its line. A discount that makes the invoice paid
 // queues the workflows that start on it, as a payment does.
@@ -163,11 +188,19 @@ func (s *Invoices) Amend(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOrN
 	if cur, err = s.Get(ctx, tx, tenant, cur.ID.String()); err != nil {
 		return Amended{}, err
 	}
+	if in.Key != "" {
+		if out, ok, err := s.AmendedWith(ctx, tx, tenant, cur.ID.String(), in.Key); err != nil || ok {
+			return out, err
+		}
+	}
 	l, err := in.Plan(cur)
 	if err != nil {
 		return Amended{}, err
 	}
 	id := uuid.New()
+	if in.Key != "" {
+		id = AmendmentKeyed(cur.ID, in.Key)
+	}
 	l.Amendment = id.String()
 	raw, _ := json.Marshal(l)
 	var removes *int

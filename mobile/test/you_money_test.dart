@@ -546,7 +546,7 @@ void main() {
       await press(t, find.text('Continue'));
       await press(t, find.text('Withdraw ₦10,000'));
       expect(find.byType(PinPadSheet), findsOneWidget, reason: 'the PIN, not "Try again" on the fingerprint');
-      expect(find.text('Use passkey instead'), findsOneWidget);
+      expect(find.text('Use passkey'), findsOneWidget);
       if (note != null) {
         expect(find.text(note), findsOneWidget);
         await snap(t, 'you-withdraw-fingerprint-locked');
@@ -911,7 +911,7 @@ void main() {
     api.routes['POST /v1/me/saved/m1/ungroup'] = (_) => http.Response('', 204);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(), mine: true)));
     await settle(t);
-    await press(t, find.text('@adeyemi · GTB · Opay · MTN'));
+    await press(t, find.text('@adeyemi · GTB, Opay, MTN'));
     await press(t, find.text('Opay'));
     await press(t, find.text('Make main'));
     expect(api.body(api.sent('PUT', '/v1/me/saved/m1/parts').last)['parts'], [
@@ -919,6 +919,8 @@ void main() {
       {'id': 'a2', 'label': 'Opay', 'main': true},
       {'id': 'p1', 'label': 'MTN', 'main': true},
     ]);
+    await t.pump(const Duration(seconds: 7)); // the notice over the sheet's end gone
+    await settle(t);
     await press(t, find.text('Ungroup'));
     await press(t, find.text('Ungroup').last);
     expect(api.sent('POST', '/v1/me/saved/m1/ungroup'), hasLength(1));

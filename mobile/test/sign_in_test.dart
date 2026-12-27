@@ -21,13 +21,14 @@ void main() {
         'Password',
         'Sign in',
         'Forgot password?',
-        'Sign in with a passkey',
-        'A code on WhatsApp or Telegram',
+        'Passkey',
+        'A passkey, or a code in your chat app',
         'Create an account',
       ]) {
         expect(find.text(words), findsOneWidget, reason: words);
       }
-      // The two apps' logos, not a long button.
+      // The other ways as rounds, not long buttons, said in full.
+      expect(find.bySemanticsLabel('Sign in with a passkey'), findsOneWidget);
       expect(find.bySemanticsLabel('Sign in with a code on WhatsApp'), findsOneWidget);
       expect(find.bySemanticsLabel('Sign in with a code on Telegram'), findsOneWidget);
     });

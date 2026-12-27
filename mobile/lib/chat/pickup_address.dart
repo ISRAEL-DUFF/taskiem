@@ -12,9 +12,9 @@ import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkPanel, tkPush;
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
-import '../theme/theme.dart';
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkPanel, tkPush;
+import '../kit/open_money.dart' show TkGoes, showTkOpenSheet;
+import '../kit/sheet.dart' show TkKitField;
 import 'approve.dart' show TkTextBox;
 import 'order_places.dart' show PlacesPage;
 
@@ -26,7 +26,7 @@ String pickupSavedWords(int told) => told == 0 ? 'Address saved' : 'Address save
 /// The sheet; what to say once saved, null when put away. [place] is the
 /// place an order is collected from (none: the main place).
 Future<String?> askPickupAddress(BuildContext context, Auth auth, {String place = ''}) =>
-    showTkSheet<String>(context, (_) => PickupAddressSheet(auth: auth, place: place));
+    showTkOpenSheet<String>(context, (_) => PickupAddressSheet(auth: auth, place: place));
 
 class PickupAddressSheet extends StatefulWidget {
   const PickupAddressSheet({super.key, required this.auth, this.place = ''});
@@ -91,20 +91,20 @@ class _PickupAddressSheetState extends State<PickupAddressSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     return TkFormSheet(
+      fit: true,
+      wrong: _error,
       title: 'Where customers collect',
       action: _busy ? 'Saving…' : (_waiting == 0 ? 'Save' : 'Save and tell $_waiting ${_waiting == 1 ? 'customer' : 'customers'}'),
       onAction: _busy || _address.text.trim().isEmpty ? null : () => unawaited(_save()),
       children: [
-        TkKitField(
+        TkFormGroup(children: [TkKitField(
           label: 'Address',
           hint: _shop.isNotEmpty && _address.text == _shop ? 'From your shop page. Change it if they collect somewhere else.' : 'Customers see this before they order.',
           child: TkTextBox(controller: _address, lines: 2, max: 300, hint: '14 Allen Avenue, Ikeja'),
-        ),
-        if (_error != null) Semantics(liveRegion: true, child: Text(_error!, style: tkText(size: 14, color: t.danger))),
+        )]),
         TkPanel(
-          children: [TkListRow(title: 'I have more than one place', titleLines: 2, sub: 'Customers choose one', icon: 'b-store', onTap: _busy ? null : () => unawaited(_places()))],
+          children: [TkListRow(title: 'I have more than one place', titleLines: 2, sub: 'Customers choose one', icon: 'b-store', trailing: const TkGoes(), onTap: _busy ? null : () => unawaited(_places()))],
         ),
       ],
     );

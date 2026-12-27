@@ -17,6 +17,7 @@ import 'package:share_plus/share_plus.dart';
 import '../app/lock.dart' show stepOut;
 import '../api/api.g.dart';
 import '../api/transport.dart';
+import '../app/now_playing.dart';
 import '../app/store.dart' show keepMediaBytes, keptMedia;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
@@ -548,6 +549,7 @@ class _VoicePlayerState extends State<VoicePlayer> {
     for (final s in _subs) {
       s.cancel();
     }
+    NowPlaying.gone(_player);
     _player?.dispose();
     super.dispose();
   }
@@ -580,7 +582,7 @@ class _VoicePlayerState extends State<VoicePlayer> {
     if (p.playing) {
       await p.pause();
     } else {
-      unawaited(p.play());
+      NowPlaying.play(p);
     }
   }
 
