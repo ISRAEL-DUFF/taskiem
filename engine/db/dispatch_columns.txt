@@ -668,6 +668,13 @@ invoice_payment_starts.workflow_id
 key_parked_steps.tenant_id
 key_rewrap_due.not_before
 key_rewrap_due.tenant_id
+limit_raises.before
+limit_raises.ended_at
+limit_raises.id
+limit_raises.limit_key
+limit_raises.tenant_id
+limit_raises.until
+limit_raises.value
 link_mirrors_due.due_at
 link_mirrors_due.invoice_id
 link_mirrors_due.tenant_id

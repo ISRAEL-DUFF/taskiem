@@ -1566,7 +1566,9 @@ func serve(ctx context.Context, args []string) error {
 		watch := &stock.Watch{Stock: e.stock, Pool: e.pool, Logger: log.With("component", "stock")}
 		// Taskiem's own totals, a row a day (docs/operator-console.md#totals).
 		counter := &totals.Counter{Pool: e.pool, Logger: log.With("component", "totals")}
-		tasks = append(tasks, counter.Run, s.Run, cron.Run, alerter.Run, digests.Run, hooks.Run, bill.Run, domains.Run, sites.Run, sfDomains.Run, e.remote().Run, keys.Run, e.tables().RunRenewals, poller.Run, reopener.Run, mirror.Run, schoolCopies.Run, money.Run, stockSweep.Run, evening.Run, watch.Run)
+		// Limits staff raised until a date go back on it.
+		raises := &runtime.RaiseEnder{Store: e.store, Logger: log.With("component", "limits")}
+		tasks = append(tasks, counter.Run, raises.Run, s.Run, cron.Run, alerter.Run, digests.Run, hooks.Run, bill.Run, domains.Run, sites.Run, sfDomains.Run, e.remote().Run, keys.Run, e.tables().RunRenewals, poller.Run, reopener.Run, mirror.Run, schoolCopies.Run, money.Run, stockSweep.Run, evening.Run, watch.Run)
 		if cfg.Canary.On() {
 			// The synthetic end-to-end probe (docs/reliability.md).
 			p := cfg.Canary.prober(log)

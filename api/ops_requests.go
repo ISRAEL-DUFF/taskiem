@@ -38,7 +38,8 @@ type opsRequestKind struct {
 var opsRequestKinds = map[string]opsRequestKind{
 	"business.suspend": businessRequest("Suspend a business", "suspend"),
 	"business.resume":  businessRequest("Resume a business", "resume"),
-	"staff.invite":     opsStaffInvite, // ops_staff.go
+	"business.limit":   opsLimitRequest, // ops_plans.go
+	"staff.invite":     opsStaffInvite,  // ops_staff.go
 	"staff.roles":      opsStaffRoles,
 }
 
@@ -275,7 +276,7 @@ func (s *Server) opsRequestFail(w http.ResponseWriter, r *http.Request, err erro
 	case errors.Is(err, ops.ErrRolesChanged):
 		writeErr(w, http.StatusConflict, err.Error()+": refuse it, and ask again if it is still needed")
 	default:
-		s.opsDBFail(w, r, err)
+		s.opsPlanFail(w, r, err)
 	}
 }
 

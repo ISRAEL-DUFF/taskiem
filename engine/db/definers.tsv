@@ -633,3 +633,6 @@ taskiem_totals_people(date)	@ISRAEL-DUFF (operator-console; to review)	The total
 taskiem_totals_put(date,jsonb,jsonb,integer,integer)	@ISRAEL-DUFF (operator-console; to review)	The totals job: writes one day of Taskiem's own totals; sums only (01960)
 taskiem_ops_totals(date,date)	@ISRAEL-DUFF (operator-console; to review)	The operator console: Taskiem's own totals by day; sums only, nothing of one business (01960)
 taskiem_ops_find_businesses(text,text[],text[],text,text,text,integer,integer)	@ISRAEL-DUFF (operator-console; to review)	The operator console's list: a business by its name, id, page address, website, WhatsApp number or account number; people's own money spaces by id only (01970)
+taskiem_ops_raise_limit(uuid,uuid,text,double precision,timestamp with time zone,text,text)	@ISRAEL-DUFF (operator-console; to review)	Staff raise a limit of the tenant in the caller's scope until a date, in tables the app role may not write; remembers what it goes back to (01980)
+taskiem_ops_end_raise(uuid,uuid,text,text)	@ISRAEL-DUFF (operator-console; to review)	Ends a raise of the tenant in the caller's scope and puts the limit back (01980)
+taskiem_open_raises()	@ISRAEL-DUFF (operator-console; to review)	The ids of raises still open, for the scheduler that ends them in each tenant's own scope (01980)

@@ -46,6 +46,12 @@ var opsPermissions = map[string]ops.Permission{
 	"GET /tenants/{id}":           ops.BusinessView,
 	"POST /tenants/{id}/{action}": ops.BusinessSuspend,
 
+	"POST /tenants/{id}/trial":              ops.TrialExtend,
+	"POST /tenants/{id}/plan/free":          ops.PlanChange,
+	"POST /tenants/{id}/plan/next":          ops.PlanChange,
+	"POST /tenants/{id}/limits":             ops.LimitRaise, // a large raise is asked for (opsRequestKinds)
+	"POST /tenants/{id}/limits/{raise}/end": ops.LimitRaise,
+
 	"GET /storefront-reviews":                  ops.Trust,
 	"GET /storefront-reviews/{id}":             ops.Trust,
 	"GET /storefront-reviews/{id}/image":       ops.Trust,

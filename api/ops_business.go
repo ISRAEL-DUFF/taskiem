@@ -17,7 +17,6 @@ import (
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/ops"
 	phones "github.com/israel-duff/taskiem/engine/phone"
-	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/totals"
 )
@@ -472,13 +471,4 @@ func opsList[T any](ctx context.Context, tx pgx.Tx, sql string, args ...any) ([]
 	}
 	out, err := pgx.CollectRows(rows, pgx.RowTo[T])
 	return nonNil(out), err
-}
-
-// opsLimitKeys is every limit there is, with what it is in plain words.
-func opsLimitKeys() []map[string]string {
-	out := make([]map[string]string, len(runtime.LimitKeys))
-	for i, k := range runtime.LimitKeys {
-		out[i] = map[string]string{"key": k.Key, "what": k.Help}
-	}
-	return out
 }

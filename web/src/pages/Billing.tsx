@@ -113,7 +113,7 @@ export function Billing() {
                 </dd>
               </>
             )}
-            {data.pending_plan && (
+            {data.pending_plan && !sub.cancel_at_period_end && (
               <>
                 <dt>From {day(sub.period_end)}</dt>
                 <dd>{data.pending_plan.name}</dd>

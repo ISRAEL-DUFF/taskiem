@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tenantKind } from "./Business";
-import { against, foundBy, limitName, limitValue, pausedWords, planWords, toLookAt, waiting } from "./business";
+import { against, foundBy, limitName, limitValue, nextWords, pausedWords, planWords, raiseWords, smallRaise, toLookAt, waiting } from "./business";
 import type { BusinessCards, BusinessView, OpsSubscription } from "./client";
 
 const sub = (over: Partial<OpsSubscription>): OpsSubscription => ({
@@ -75,5 +75,28 @@ describe("a business's page", () => {
     expect(limitValue(12000, "runs (0: no limit)")).toBe("12,000");
     expect(foundBy("name")).toBe("");
     expect(foundBy("account")).toMatch(/paid into/);
+  });
+});
+
+describe("raising a limit", () => {
+  const small = { times: 2, days: 31 };
+  const today = new Date("2026-12-27T10:00:00Z");
+  it("takes one person up to twice as much for a month", () => {
+    expect(smallRaise(100, 200, "2027-01-26", small, today)).toBe(true);
+    expect(smallRaise(100, 201, "2026-12-30", small, today)).toBe(false);
+    expect(smallRaise(100, 0, "2026-12-30", small, today)).toBe(false);
+    expect(smallRaise(100, 150, "2027-01-28", small, today)).toBe(false);
+  });
+  it("says what follows a plan", () => {
+    const at = "1 February";
+    expect(nextWords({ plan: "starter", free: false, at }, at)).toBe("starter, from 1 February");
+    expect(nextWords({ plan: "self_hosted", free: true, at }, at)).toBe("Back to self_hosted, free, from 1 February");
+    expect(nextWords({ plan: "", free: false, at }, at)).toBe("Ends, 1 February");
+  });
+  it("says that container steps are off, not without a limit", () => {
+    expect(raiseWords({ key: "container_minutes_monthly", was: 0, value: 600, until: "2027-01-31" })).toContain("from off to 600");
+  });
+  it("says what a request asks for", () => {
+    expect(raiseWords({ key: "max_queued_runs", was: 10000, value: 0, until: "2027-01-31" })).toMatch(/: from 10,000 to no limit, until the end of 31 January 2027\.$/);
   });
 });

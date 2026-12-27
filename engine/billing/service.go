@@ -217,61 +217,6 @@ func (s *Service) ensureTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by 
 	return audit(ctx, tx, tenant, at, actor, "billing.trial.start", planID, map[string]any{"plan": planID, "trial_end": end})
 }
 
-// Grant puts a tenant on a plan without payment (design partners, comps),
-// until a time or indefinitely. Operators only (taskiem billing grant).
-func (s *Service) Grant(ctx context.Context, tenant uuid.UUID, planID string, until *time.Time, by string) error {
-	if s.Config == nil {
-		return errors.New("billing: no plans config loaded")
-	}
-	return s.tx(ctx, tenant, func(tx pgx.Tx) error {
-		var parent *uuid.UUID
-		if err := tx.QueryRow(ctx, `SELECT parent_id FROM tenants WHERE id = $1`, tenant).Scan(&parent); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return fmt.Errorf("tenant %s: %w", tenant, ErrNotFound)
-			}
-			return err
-		}
-		if parent != nil {
-			return fmt.Errorf("%w: a sub-tenant runs on its partner's plan", ErrInvalid)
-		}
-		p, err := PlanByID(ctx, tx, planID)
-		if err != nil {
-			return err
-		}
-		now := s.now()
-		if until != nil && !until.After(now) {
-			return fmt.Errorf("%w: --until must be in the future", ErrInvalid)
-		}
-		sub, err := loadSub(ctx, tx, tenant, true)
-		if err != nil {
-			return err
-		}
-		if sub == nil {
-			sub = &Subscription{TenantID: tenant, Interval: IntervalMonthly}
-		}
-		end := PeriodEnd(now, IntervalMonthly)
-		if until != nil {
-			end = *until
-		}
-		sub.PlanID, sub.Status, sub.PeriodStart, sub.PeriodEnd, sub.CompUntil = p.ID, StatusComped, now, end, until
-		sub.PastDueSince, sub.DunningAttempts, sub.CancelAtPeriodEnd, sub.PendingPlanID, sub.PendingInterval = nil, 0, false, "", ""
-		sub.Schedule(s.Config)
-		if err := saveSub(ctx, tx, sub, by); err != nil {
-			return err
-		}
-		// Open invoices are forgiven: the operator decided.
-		if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'comped by the operator' WHERE tenant_id = $1 AND status = 'open'`, tenant); err != nil {
-			return err
-		}
-		s.Store.ForgetLimits(tenant)
-		detail := map[string]any{"plan": p.ID}
-		if until != nil {
-			detail["until"] = *until
-		}
-		return audit(ctx, tx, tenant, "system", by, "billing.grant", p.ID, detail)
-	})
-}
-
 // ---- invoices ----
 
 // Invoice is an issued invoice.
@@ -436,7 +381,11 @@ func (s *Service) overageLines(ctx context.Context, tx pgx.Tx, sub *Subscription
 				sub.TenantID, m, m.AddDate(0, 1, 0)).Scan(&used); err != nil {
 				return nil, err
 			}
-			if over := used - lim.AIMonthlyTokens; lim.AIMonthlyTokens > 0 && over > 0 {
+			allowed, err := runtime.RaisedIn(ctx, tx, sub.TenantID, "ai_monthly_tokens", lim.AIMonthlyTokens, m, m.AddDate(0, 1, 0))
+			if err != nil {
+				return nil, err
+			}
+			if over := used - allowed; allowed > 0 && over > 0 {
 				amount := (over*rate + 999_999) / 1_000_000
 				lines = append(lines, Line{Kind: "ai_overage", Quantity: over, UnitKobo: rate, AmountKobo: amount,
 					Description: fmt.Sprintf("AI tokens beyond the budget, %s (per million tokens)", m.Format("Jan 2006"))})
@@ -539,11 +488,12 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 		pay.ID, t.Channel, t.ProviderID, now); err != nil {
 		return false, err
 	}
-	in, err := InvoiceByID(ctx, tx, tenant, pay.InvoiceID)
+	// The subscription is locked first: whoever voids its invoices holds it.
+	sub, err := loadSub(ctx, tx, tenant, true)
 	if err != nil {
 		return false, err
 	}
-	sub, err := loadSub(ctx, tx, tenant, true)
+	in, err := InvoiceByID(ctx, tx, tenant, pay.InvoiceID)
 	if err != nil {
 		return false, err
 	}

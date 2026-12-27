@@ -222,6 +222,8 @@ func TestOperatorLimitsCallers(t *testing.T) {
 	root := filepath.Join("..", "..")
 	want := map[string]*regexp.Regexp{
 		"taskiem_ops_set_tenant_limits": regexp.MustCompile(`^engine/runtime/limits\.go$`),
+		"taskiem_ops_raise_limit":       regexp.MustCompile(`^engine/runtime/raises\.go$`),
+		".RaiseLimitTx(":                regexp.MustCompile(`^api/ops_plans\.go$`),
 		".SetLimits(":                   regexp.MustCompile(`^cmd/taskiem/`),
 	}
 	err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {

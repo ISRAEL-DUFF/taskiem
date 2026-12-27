@@ -33,6 +33,10 @@ export type Permission =
   | "health.view"
   | "lawful"
   | "revenue.view"
+  | "trial.extend"
+  | "plan.change"
+  | "limit.raise"
+  | "limit.approve"
   | "staff"
   | "status.manage"
   | "status.view"
@@ -97,7 +101,7 @@ export const PAGES: readonly OpsPage[] = [
 
   {
     path: "/ops/requests",
-    needs: ["staff", "business.suspend", "business.suspend.ask"],
+    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve"],
     element: () => <Requests />,
     menu: { group: "Staff and audit", label: "Requests", icon: "approvals" },
   },

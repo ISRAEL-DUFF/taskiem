@@ -61,7 +61,9 @@ taskiem billing grant TENANT PLAN [--until YYYY-MM-DD]      # a plan without pay
 taskiem tenants limits TENANT                               # effective limits (plan and overrides) and usage
 ```
 
-A grant forgives open invoices (voided) and is audited (`billing.grant`) in the tenant's chain. At `--until` the comp ends like a trial: an invoice, then past due if unpaid.
+A grant forgives open invoices (voided) and is audited (`billing.grant`) in the tenant's chain. It is refused while a saved card is being charged, and `--until` may not be before what the business has paid for, or its trial, runs out. Credit an unpaid renewal had used is given back.
+
+At `--until` the business goes back to what it had: the plan it chose (or was on, for a trial) and an invoice for that one; its plan free with no end, still free; or, if it had cancelled, nothing. To give a plan that is free with no end an end, grant the same plan with `--until`: that one, and one given to a business that never had a plan, ends like a trial, with an invoice for it. Meanwhile the owner can cancel what comes after, or undo that, on the Billing page. Staff do the same from the [operator console](operator-console.md#plans-trials-and-limits).
 
 ### What runs where
 

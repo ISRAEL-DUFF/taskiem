@@ -106,6 +106,10 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 			sub.Schedule(s.Config)
 			return saveSub(ctx, tx, sub, "billing")
 		case ActCancel:
+			if sub.Status == StatusComped && sub.PendingPlanID != "" {
+				// The plan it was given ends with it: what it chose is its own.
+				sub.PlanID, sub.Interval, sub.PendingPlanID, sub.PendingInterval, sub.CompUntil = sub.PendingPlanID, sub.PendingInterval, "", "", nil
+			}
 			sub.Status = StatusCancelled
 			sub.CancelAtPeriodEnd = false
 			note = &notice{kind: "cancelled", ref: sub.PeriodEnd.Format("2006-01-02"), subject: "Your Taskiem subscription has ended",
@@ -160,6 +164,13 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 					ref, sub.graceEnd(s.Config).Format("2 Jan 2006"))}
 			sub.DunningAttempts++
 		case ActRenew:
+			if sub.Status == StatusComped && sub.CompThenFree && sub.PendingPlanID != "" {
+				// Back to the plan it had free with no end.
+				sub.PlanID, sub.PendingPlanID, sub.PendingInterval = sub.PendingPlanID, "", ""
+				sub.PeriodStart, sub.PeriodEnd = now, PeriodEnd(now, IntervalMonthly)
+				sub.CompUntil, sub.PaidUntil, sub.CompThenFree = nil, nil, false
+				break
+			}
 			if chargeRef, err = s.renew(ctx, tx, sub, now); err != nil {
 				return err
 			}

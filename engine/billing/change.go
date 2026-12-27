@@ -224,20 +224,14 @@ func (s *Service) blockers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p P
 	if err != nil {
 		return nil, err
 	}
-	// Operator overrides stay with the tenant whatever the plan.
-	var raw []byte
-	err = tx.QueryRow(ctx, `SELECT jsonb_strip_nulls(to_jsonb(l) - 'tenant_id' - 'updated_by' - 'updated_at') FROM tenant_limits l WHERE tenant_id = $1`, tenant).Scan(&raw)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	// Operator overrides stay with the tenant whatever the plan; a limit
+	// raised only until a date does not count.
+	over, _, err := runtime.OwnLimits(ctx, tx, tenant)
+	if err != nil {
 		return nil, err
 	}
-	if len(raw) > 0 {
-		over := map[string]any{}
-		if err := jsonUnmarshal(raw, &over); err != nil {
-			return nil, err
-		}
-		if target, err = target.With(over); err != nil {
-			return nil, err
-		}
+	if target, err = target.With(over); err != nil {
+		return nil, err
 	}
 	var out []Blocker
 	count := func(limit string, allowed int64, q, noun string) error {
@@ -515,14 +509,17 @@ func (s *Service) Cancel(ctx context.Context, tenant uuid.UUID, resume bool, by 
 		switch sub.Status {
 		case StatusActive, StatusTrial, StatusPastDue:
 		case StatusComped:
-			return fmt.Errorf("%w: this plan was granted by the operator; ask them to end it", ErrConflict)
+			// Free until a day: whether it is paid for after that is theirs.
+			if sub.CompUntil == nil || sub.CompThenFree {
+				return fmt.Errorf("%w: this plan was granted by the operator; ask them to end it", ErrConflict)
+			}
 		default:
 			return fmt.Errorf("%w: the subscription is %s", ErrConflict, sub.Status)
 		}
 		if sub.Status == StatusPastDue && !resume {
 			// Unpaid: cancelling now ends it (the open invoice is voided).
 			sub.Status = StatusCancelled
-			if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'subscription cancelled' WHERE tenant_id = $1 AND status = 'open'`, tenant); err != nil {
+			if err := s.voidOpen(ctx, tx, sub, "subscription cancelled"); err != nil {
 				return err
 			}
 		}

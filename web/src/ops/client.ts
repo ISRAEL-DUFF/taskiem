@@ -302,12 +302,28 @@ export interface BusinessCards {
   bills: OpsBill[] | null;
 }
 
+/** What the page needs to change a plan, a trial or a limit (api/ops_plans.go). */
+export interface PlanSide {
+  billing: boolean;
+  /** On a plan free until a day. */
+  given: boolean;
+  /** How many more days its trial may get; null when it is not on one. */
+  trial_days: number | null;
+  plans: { id: string; name: string; monthly_kobo: number; public: boolean }[];
+  limits: { key: string; what: string; now: number; lift: boolean }[];
+  raises: { id: string; key: string; value: number; was: number; until: string; reason: string; raised_by: string; raised_at: string }[];
+  /** What follows, and when; no plan: it ends. Free: back to its own plan, free with no end. */
+  next: { plan: string; free: boolean; at: string } | null;
+  /** What one person may raise alone: so many times as much, for so many days. */
+  small: { times: number; days: number };
+}
+
 /** A business's page. A person's own money space has the row alone. */
 export interface BusinessView {
   tenant: TenantRow;
   subscription?: OpsSubscription | null;
   limits?: { limits: Record<string, number | null>; overrides: Record<string, unknown>; usage: Record<string, unknown>; recent_hits: { limit: string; day: string; hits: number; last_at: string }[] };
-  limit_keys?: { key: string; what: string }[];
+  plans?: PlanSide;
   areas?: { area: string; name: string; enabled: boolean }[];
   verified?: boolean;
   verification?: OpsVerification;

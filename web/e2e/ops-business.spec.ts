@@ -109,3 +109,72 @@ test("the page on a computer", async () => {
   await expect(finance.getByRole("table", { name: "Limits" }).getByRole("row").filter({ hasText: "Runs per day" })).toBeVisible();
   await check(finance, "business-limits", 1280);
 });
+
+test("Support raises a limit until a date, asks for more, and ends it early", async () => {
+  await support.goto(`${base}/ops/tenants/${shop}`);
+  await support.getByRole("button", { name: "Raise a limit" }).click();
+  const form = support.getByRole("form", { name: "Raise a limit" });
+  await form.getByLabel(/^Limit/).selectOption("max_queued_runs");
+  await form.getByLabel(/^Raise it to/).fill("15,000");
+  await form.getByLabel(/^Why/).fill("A sale on Friday");
+  await check(support, "limit-raise", 390);
+  await form.getByRole("button", { name: "Raise it with passkey" }).click();
+  const raised = support.getByRole("list", { name: "Raised until a date" });
+  await expect(raised).toContainText("raised from 10,000 to 15,000, until the end of");
+  await expect(form).toHaveCount(0);
+
+  // Much more is asked for.
+  await support.getByRole("button", { name: "Raise a limit" }).click();
+  await form.getByLabel(/^Limit/).selectOption("max_queued_runs");
+  await form.getByLabel(/^Raise it to/).fill("90000");
+  await form.getByLabel(/^Why/).fill("A sale all month");
+  await form.getByRole("button", { name: "Ask with passkey" }).click();
+  await expect(form).toHaveCount(0);
+  await support.goto(`${base}/ops/requests`);
+  await expect(support.getByText(/from 10,000 to 90,000, until the end of/)).toBeVisible();
+  await check(support, "limit-request", 390);
+
+  await support.goto(`${base}/ops/tenants/${shop}`);
+  await raised.getByRole("button", { name: "End it now" }).click();
+  await raised.getByLabel(/^Why/).fill("The sale is off");
+  await check(support, "limit-end", 390);
+  await raised.getByRole("button", { name: "End it with passkey" }).click();
+  await expect(raised).toHaveCount(0);
+});
+
+// This server has billing off, so what the page is told is changed here;
+// the changes themselves are tested in api/ops_plans_test.go.
+test("Finance is offered a business's trial and plan", async () => {
+  let sent: unknown;
+  await finance.route(`**/v1/ops/tenants/${shop}`, async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    Object.assign(body.plans, {
+      billing: true,
+      trial_days: 9,
+      plans: [
+        { id: "growth", name: "Growth", monthly_kobo: 4_500_000, public: true },
+        { id: "partner", name: "Partner", monthly_kobo: 0, public: false },
+      ],
+    });
+    await route.fulfill({ response: res, json: body });
+  });
+  await finance.route(`**/v1/ops/tenants/${shop}/plan/free`, async (route) => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({ json: {} });
+  });
+  await finance.goto(`${base}/ops/tenants/${shop}`);
+  const card = finance.getByRole("region", { name: "Change its plan or limits" });
+  await expect(card.getByRole("button", { name: "Raise a limit" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Extend its trial" }).click();
+  await expect(card.getByText(/^Up to 9 more days/)).toBeVisible();
+  await check(finance, "trial-extend", 1280);
+  await card.getByRole("button", { name: "Change its plan" }).click();
+  await check(finance, "plan-change", 1280);
+  await card.getByRole("button", { name: "Give it a plan free" }).click();
+  await card.getByLabel(/^Plan/).selectOption("growth");
+  await card.getByLabel(/^Why/).fill("A design partner");
+  await check(finance, "plan-free", 1280);
+  await card.getByRole("button", { name: "Give it with passkey" }).click();
+  await expect.poll(() => sent).toMatchObject({ plan: "growth", reason: "A design partner" });
+});

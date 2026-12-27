@@ -32,6 +32,9 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Find and view a business | Yes | Yes | Yes | Yes | Yes | — | — |
 | Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
+| Extend a trial | Yes | Yes | Yes | — | — | — | — |
+| Give a plan free, or change a plan | Yes | — | Yes | — | — | — | — |
+| Raise a limit until a date | Yes | A little; ask for more | — | — | A little; ask for more, and approve | — | — |
 | Suspend or resume a business | Yes | Ask | Ask | Yes | — | — | — |
 | Storefront reviews, reports, forms, badges, people's safety, field agents | Yes | — | — | Yes | — | — | — |
 | Lawful requests | Yes | — | — | — | — | — | — |
@@ -60,6 +63,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | Request | Who asks | Who approves |
 | --- | --- | --- |
 | Suspend or resume a business | Support, Finance | Moderator, Owner (who can also do it themselves) |
+| Raise a limit a lot ([limits](#plans-trials-and-limits)) | Support, Engineer, Owner | Another Engineer or Owner |
 | Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about |
 
 Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful requests keep [their own flow](moderation.md).
@@ -113,6 +117,11 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.agent.add` | the agent's email, in lower case |
 | `ops.agent.suspend`, `ops.agent.reactivate`, `ops.agent.retire` | the agent id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
+| `ops.plan.trial` | `<tenant id>/<days>` |
+| `ops.plan.give` | `<tenant id>/<plan>/<last day>` |
+| `ops.plan.change` | `<tenant id>/<plan>` |
+| `ops.limit.raise` | `<tenant id>/<limit>/<value>/<last day>` |
+| `ops.limit.end` | the raise's id |
 
 An operator signed in with single sign-on who has no passkey can read but not change anything.
 
@@ -159,6 +168,23 @@ First, what is wrong or waiting, in a sentence each: its plan is unpaid, its pag
 Figures are the last 30 days, today included, against the 30 before, by the same code as [Totals](#totals) and the business's own pages. Under the cards are the limits it reached in 30 days, and every limit with what it has used.
 
 **What the console shows about a business** is states, dates, counts, sums, kinds of error, its public addresses and its owners' names ([decision 0079](decisions/0079-what-staff-see-of-a-business.md)). Never what is in a message, an order, an invoice to a customer, a run or a workflow; never a customer's, a member's or a pupil's name; never a secret, a card or an account number. For trust and safety it adds verification records and public forms' titles, addresses and state. A person's own money space shows its status alone. Opening a business's page is recorded in the platform audit chain.
+
+## Plans, trials and limits
+
+**Change its plan or limits**, on a business's page, does what the person's role allows. Each change has a reason, is recorded in the platform's audit chain and the business's own with what it was before, and asks for the passkey. None of them charges anyone. The owners are emailed about a trial or a plan.
+
+| Change | What happens |
+| --- | --- |
+| Extend its trial | 1 to 14 more days, 14 in all however many times. A trial that ended with nothing ever paid starts again for those days, and its unpaid invoice is dropped |
+| Give it a plan free | Until the end of a day at most a year away, not before what it has paid for runs out, nor before its trial ends. An unpaid invoice is dropped, and credit it had used comes back. After it, the business goes back to the plan it had chosen and is billed for that one; to a plan it had free with no end, still free; or, if it had cancelled, it ends. Only a business that never had a plan is billed for the one it was given |
+| Change its plan | At once on a trial, else from its next invoice. Refused while the business uses more than the plan allows, with what to remove; while its plan is unpaid; and once its owner has cancelled. Choosing the plan it is on undoes a change that waits. For a business on a plan given free, this sets what it pays for after it |
+| Raise a limit | Until the end of a day. Then it goes back by itself, within a minute or so, to what it was: the business's own limit if it had one, else its plan's |
+
+**How much one person may raise:** at most twice what the business has without the raise, for at most 31 days. More, longer (a year at most) or no limit at all takes [two people](#two-people). Raising it again never counts from the raised number, and a smaller raise never replaces a bigger one: end that first. Container steps at once and the two bursts cannot be raised to no limit, as 0 is a small default there.
+
+A raise also ends when the plan allows as much (a business that moves up is not held to it; the raise does not come back if it moves down again), when `taskiem tenants limits --set` or its partner sets that limit for good, and when someone who may raise it ends it early. What is raised now, until when, why and by whom is on the page under **Limits**. A raised limit does not count when a smaller plan is checked. AI used within a raised budget is not billed as overage. A trial is not extended, nor a plan given, while a saved card is being charged; a bank transfer already sent for a dropped invoice raises a [money alarm](runbooks/money-alarms.md) for a refund. A sub-tenant is never raised above its partner, and has no plan of its own.
+
+The same from the CLI, for good and without a date: `taskiem billing grant` ([billing](billing.md)) and `taskiem tenants limits` ([plan limits](operations.md#plan-limits)).
 
 ## Totals
 

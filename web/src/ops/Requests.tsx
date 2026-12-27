@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
+import { raiseWords } from "./business";
 import { useCan } from "./can";
 import { opsGet, withStepUp, type OpsRequest } from "./client";
 import { roleNames } from "./roles";
@@ -27,7 +28,7 @@ export function timeLeft(expires: string, now = Date.now()): string {
 function Target({ q }: { q: OpsRequest }) {
   const can = useCan();
   const name = q.target_name || q.target;
-  return q.kind.startsWith("business.") && can("business.view") ? <Link to={`/ops/tenants/${q.target}`}>{name}</Link> : <>{name}</>;
+  return q.kind.startsWith("business.") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
 }
 
 export function Requests() {
@@ -94,6 +95,7 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
           <strong>{roleNames(roles)}</strong>
         </p>
       )}
+      {q.kind === "business.limit" && <p>{raiseWords(q.detail)}</p>}
       <p style={{ whiteSpace: "pre-wrap" }}>{q.reason}</p>
       <p className="hint">
         Asked by {q.mine ? "you" : q.asked_by}, {fmtTime(q.asked_at)}

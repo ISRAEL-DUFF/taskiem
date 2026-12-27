@@ -642,6 +642,7 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 	var parts areas.State
 	var checked opsVerification
 	var cards *opsCards
+	var plans *opsPlanSide
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{id}, func(tx pgx.Tx) error {
 		// Which parts of Taskiem the business uses (docs/spec/business-areas.md).
 		var err error
@@ -652,6 +653,9 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if cards, err = opsBusinessCards(ctx, tx, id, parts, o.Roles, s.previewDomain(), time.Now()); err != nil {
+			return err
+		}
+		if plans, err = s.opsPlanSideTx(ctx, tx, id, o.Roles); err != nil {
 			return err
 		}
 		var x subscription
@@ -677,7 +681,7 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out := map[string]any{"tenant": row, "subscription": sub, "limits": limits, "areas": areaRows(parts), "cards": cards, "verified": checked.Business, "limit_keys": opsLimitKeys()}
+	out := map[string]any{"tenant": row, "subscription": sub, "limits": limits, "areas": areaRows(parts), "cards": cards, "verified": checked.Business, "plans": plans}
 	if ops.Can(o.Roles, ops.Trust) { // who gave a badge, who took it away and why
 		out["verification"] = checked
 	}

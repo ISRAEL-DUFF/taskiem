@@ -56,6 +56,14 @@ const (
 	BusinessSuspendAsk Permission = "business.suspend.ask"
 	// Revenue is what businesses pay Taskiem: its invoices to them.
 	Revenue Permission = "revenue.view"
+	// TrialExtend is giving a trial more days, PlanChange giving a plan free
+	// or changing the one a business is on.
+	TrialExtend Permission = "trial.extend"
+	PlanChange  Permission = "plan.change"
+	// LimitRaise is raising a limit a little, until a date, and asking for
+	// more; LimitApprove agreeing to that.
+	LimitRaise   Permission = "limit.raise"
+	LimitApprove Permission = "limit.approve"
 	// Trust is reviews, reports, forms, badges, people's safety and field
 	// agents.
 	Trust       Permission = "trust"
@@ -81,6 +89,10 @@ var grants = map[Permission][]Role{
 	BusinessSuspend:    {Moderator},
 	BusinessSuspendAsk: {Support, Finance},
 	Revenue:            {Support, Finance},
+	TrialExtend:        {Support, Finance},
+	PlanChange:         {Finance},
+	LimitRaise:         {Support, Engineer},
+	LimitApprove:       {Engineer},
 	Trust:              {Moderator},
 	Lawful:             {},
 	FeaturedRow:        {Content},
@@ -92,7 +104,7 @@ var grants = map[Permission][]Role{
 // MoneyActions is how the platform chain's money changes begin: what
 // Finance may search of it. A new action that moves or settles money starts
 // with one of these.
-var MoneyActions = []string{"money.", "payment."}
+var MoneyActions = []string{"money.", "payment.", "ops.plan."}
 
 // Can reports whether someone with these roles may do p. A permission not
 // in grants, or none at all, is Owners' only.

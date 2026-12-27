@@ -65,6 +65,32 @@ export function limitValue(value: number | null | undefined, what: string): stri
   return n(value);
 }
 
+/** A limit's number: 0 is no limit, or off for container minutes. */
+const limitNumber = (key: string, x: unknown) => (x === 0 ? (key === "container_minutes_monthly" ? "off" : "no limit") : typeof x === "number" ? n(x) : "?");
+
+/** A day typed or kept as 2026-01-31, as "31 January 2026". */
+export const dayWords = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+/** What a request to raise a limit asks for. */
+export function raiseWords(d: Record<string, unknown>): string {
+  return `${limitName(String(d.key))}: from ${limitNumber(String(d.key), d.was)} to ${limitNumber(String(d.key), d.value)}, until the end of ${dayWords(String(d.until))}.`;
+}
+
+/** Whether a raise is small enough for one person (runtime.SmallRaise). */
+export function smallRaise(now: number, value: number, until: string, small: { times: number; days: number }, today = new Date()): boolean {
+  const lasts = new Date(`${until}T00:00:00+01:00`).getTime() + 86_400_000 - today.getTime();
+  return now > 0 && value > 0 && value <= now * small.times && lasts <= small.days * 86_400_000;
+}
+
+/** The day so many days from now in Lagos, as a date field has it. */
+export const dayFrom = (days: number, today = new Date()) => new Date(today.getTime() + days * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
+
+/** What follows a business's plan. */
+export function nextWords(x: { plan: string; free: boolean; at: string }, at: string): string {
+  if (!x.plan) return `Ends, ${at}`;
+  return x.free ? `Back to ${x.plan}, free, from ${at}` : `${x.plan}, from ${at}`;
+}
+
 export interface Look {
   about: "Plan" | "Selling" | "Money" | "Schools" | "Automation" | "Channels" | "Team";
   text: string;

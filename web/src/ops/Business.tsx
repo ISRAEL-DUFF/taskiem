@@ -6,9 +6,10 @@ import { useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { naira } from "../lib/invoices";
 import { Badge, ErrorBox, fmtTime, useLoad } from "../ui";
-import { against, FILTERS, foundBy, limitName, limitValue, many, pausedWords, planWords, toLookAt, waiting } from "./business";
+import { against, FILTERS, foundBy, limitName, limitValue, nextWords, many, pausedWords, planWords, toLookAt, waiting } from "./business";
 import { useCan } from "./can";
 import { opsGet, type BusinessCards, type BusinessView, type FoundRow } from "./client";
+import { ChangeCard, Raises } from "./Plans";
 import { SuspendCard } from "./Requests";
 import { FormsFound, VerificationCard } from "./Trust";
 
@@ -174,7 +175,8 @@ function OneBusiness({ id }: { id: string }) {
         </section>
       )}
       {data.cards && <Cards view={data} cards={data.cards} />}
-      {data.limits && <Limits view={data} />}
+      {data.limits && <Limits view={data} onDone={reload} />}
+      {data.plans && t.status !== "deleted" && <ChangeCard tenant={t.id} name={t.name} side={data.plans} onDone={reload} />}
       {!personal && can("trust") && data.verification && <VerificationCard tenant={t.id} business={t.name} v={data.verification} onDone={reload} />}
       {!personal && can("trust") && (
         <>
@@ -248,7 +250,7 @@ function Cards({ view, cards: c }: { view: BusinessView; cards: BusinessCards })
             rows={[
               ["Plan", s?.plan ?? view.tenant.plan ?? "—"],
               ["State", planWords(s)],
-              ["Changes to", s?.pending_plan],
+              ["Then", view.plans?.next && nextWords(view.plans.next, fmtTime(view.plans.next.at))],
               ["Paid", s && s.status !== "trial" && s.status !== "comped" ? (s.interval === "annual" ? "Every year" : "Every month") : null],
               ["Uses", on.length ? on.join(", ") : "No part of Taskiem yet"],
             ]}
@@ -387,16 +389,18 @@ const USED: Record<string, string> = {
   ai_monthly_tokens: "ai_tokens_this_month",
 };
 
-function Limits({ view }: { view: BusinessView }) {
+function Limits({ view, onDone }: { view: BusinessView; onDone: () => void }) {
   const limits = view.limits;
   if (!limits) return null;
   const own = limits.overrides ?? {};
+  const raised = new Set(view.plans?.raises.map((x) => x.key));
   const hits = new Map<string, number>();
   for (const h of limits.recent_hits) hits.set(h.limit, (hits.get(h.limit) ?? 0) + 1);
   return (
     <section className="card" aria-labelledby="ops-limits">
       <h2 id="ops-limits">Limits and use</h2>
       <p className="hint">{hits.size ? `Reached in the last 30 days: ${[...hits].map(([k, days]) => `${limitName(k)} (${many(days, "day")})`).join(", ")}.` : "None reached in the last 30 days."}</p>
+      {view.plans && <Raises tenant={view.tenant.id} side={view.plans} onDone={onDone} />}
       <details>
         <summary>Every limit</summary>
         <table aria-label="Limits" className="cards">
@@ -409,7 +413,7 @@ function Limits({ view }: { view: BusinessView }) {
             </tr>
           </thead>
           <tbody>
-            {(view.limit_keys ?? []).map(({ key, what }) => {
+            {(view.plans?.limits ?? []).map(({ key, what }) => {
               const used = limits.usage[USED[key] ?? ""];
               return (
                 <tr key={key}>
@@ -419,7 +423,7 @@ function Limits({ view }: { view: BusinessView }) {
                   </td>
                   <td data-label="Allowed">{limitValue(limits.limits[key], what)}</td>
                   <td data-label="Used">{typeof used === "number" ? used.toLocaleString("en-NG") : "—"}</td>
-                  <td data-label="From">{key in own ? "Set for this business" : "Its plan, or the default"}</td>
+                  <td data-label="From">{raised.has(key) ? "Raised until a date" : key in own ? "Set for this business" : "Its plan, or the default"}</td>
                 </tr>
               );
             })}

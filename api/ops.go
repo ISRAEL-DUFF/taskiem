@@ -136,6 +136,11 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Get("/tenants", s.opsTenants)
 		r.Get("/tenants/{id}", s.opsTenant)
 		r.Post("/tenants/{id}/{action}", s.opsTenantAction)
+		r.Post("/tenants/{id}/trial", s.opsTrialExtend)
+		r.Post("/tenants/{id}/plan/free", s.opsPlanGive)
+		r.Post("/tenants/{id}/plan/next", s.opsPlanNext)
+		r.Post("/tenants/{id}/limits", s.opsLimitRaise)
+		r.Post("/tenants/{id}/limits/{raise}/end", s.opsLimitEnd)
 		s.opsFeaturedRoutes(r)                                     // Explore's Featured row (explore_ops.go)
 		r.Post("/discover/{tenant}/{action}", s.opsDiscoverAction) // Discover's listings (discover.go)
 		s.opsPeopleRoutes(r)                                       // people chats' safety and lawful requests (ops_people.go, lawful.go)
@@ -580,6 +585,11 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.status.update        <incident id>/<status>
 //	ops.tenant.suspend, ops.tenant.resume
 //	                         <tenant id>
+//	ops.plan.trial           <tenant id>/<days>
+//	ops.plan.give            <tenant id>/<plan>/<last day>
+//	ops.plan.change          <tenant id>/<plan>
+//	ops.limit.raise          <tenant id>/<limit>/<value>/<last day>
+//	ops.limit.end            <raise id>
 //	ops.storefront.review    <review id>/<approve|reject>
 //	ops.storefront.suspend, ops.storefront.restore
 //	                         <tenant id>
@@ -603,6 +613,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.agent.add": true, "ops.agent.suspend": true, "ops.agent.reactivate": true, "ops.agent.retire": true,
 	"ops.explore.feature": true, "ops.explore.unfeature": true,
 	"ops.tenant.suspend": true, "ops.tenant.resume": true,
+	"ops.plan.trial": true, "ops.plan.give": true, "ops.plan.change": true, "ops.limit.raise": true, "ops.limit.end": true,
 	"ops.request.ask": true, "ops.request.approve": true, "ops.request.refuse": true, "ops.request.withdraw": true,
 	"ops.staff.off": true, "ops.staff.link": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
