@@ -212,11 +212,13 @@ void main() {
     await looks(t, 'pick-give');
     await t.tap(find.text('Tunde Bakare'));
     await _settle(t);
-    // The fee and the rating on a line of their own.
-    expect(find.text('Free · 3 deliveries today · covers Yaba\n₦1,500 · Rated 4.8'), findsOneWidget);
+    // The rating by the name, the fee at the end, the rest on the line under.
+    expect(find.text('Free · 3 today · Yaba'), findsOneWidget);
+    expect(find.text('4.8'), findsOneWidget);
+    expect(find.text('₦1,500'), findsOneWidget);
     expect(find.text('Add a rider'), findsOneWidget);
-    expect(find.text('Busy till 11:40 · 1 delivery today · covers Ikeja'), findsOneWidget);
-    expect(find.text('Off now · any area'), findsOneWidget);
+    expect(find.text('Busy till 11:40 · 1 today · Ikeja'), findsOneWidget);
+    expect(find.text('Off now · Any area'), findsOneWidget);
     // Bayo covers Yaba and is free: first, with his fee and rating; Emeka
     // (Ikeja only) and Kemi (off) after him.
     final ys = [for (final n in ['Bayo', 'Emeka', 'Kemi']) t.getTopLeft(find.text(n)).dy];

@@ -33,7 +33,7 @@ import 'groups.dart' show askSure, pickOneOf;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'bills_page.dart' show openBills;
-import 'book_sheet.dart' show whenLabel;
+import 'book_sheet.dart' show lagosDay, whenLabel;
 import 'doc_thread.dart' show DocThread;
 import 'product_form.dart' show SaveKey, formKey;
 import 'saved_fill.dart' show SavedButton, pickSavedPhone, pickSavedPlace;
@@ -47,7 +47,7 @@ import 'supplier_items.dart' show SupplierItemsPage;
 import 'treat_line.dart';
 import 'words.dart' show CardTone, naira;
 import '../kit/look.dart';
-import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkPanel, TkRoundTick, TkRoute, TkSection, TkSkeleton, tkInitials;
+import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkPanel, TkRoundTick, TkRoute, TkSection, TkSkeleton, TkTwoLines, tkInitials;
 import '../theme/look.dart';
 import 'invoices_page.dart' show shortDay;
 import 'orders_tab.dart' show purchaseWaiting;
@@ -121,21 +121,26 @@ bool linkedOrder(Map<String, dynamic> p) => _str(p['link_id']).isNotEmpty && _st
   );
 }
 
-/// purchases.ts purchaseSub: its items, when, what the supplier said, owed.
-String purchaseSub(Map<String, dynamic> p, [Map<String, String> parents = const {}]) {
+/// When an order last moved: received, confirmed, sent, else drafted.
+String _movedAt(Map<String, dynamic> p) => [p['received_at'], p['confirmed_at'], p['sent_at'], p['created_at']].whereType<String>().where((x) => x.isNotEmpty).firstOrNull ?? '';
+
+/// How an order stands, on its own page: when it last moved, to the
+/// minute, whether the supplier confirmed it, what is still to come, and
+/// that it is paid (what is owed is on the green).
+String purchaseStands(Map<String, dynamic> p) {
   final lines = _maps(p['lines']);
-  final when = [p['received_at'], p['confirmed_at'], p['sent_at'], p['created_at']].whereType<String>().where((x) => x.isNotEmpty).firstOrNull ?? '';
+  final when = _movedAt(p);
   final s = _str(p['status']);
+  final moved = _str(p['received_at']).isNotEmpty ? 'Received' : (_str(p['confirmed_at']).isNotEmpty ? 'Confirmed' : (_str(p['sent_at']).isNotEmpty ? 'Sent' : 'Drafted'));
   return [
-    linesWords(lines, parents),
-    if (when.isNotEmpty) whenLabel(when),
+    if (when.isNotEmpty) '$moved ${whenLabel(when)}',
     if (s == 'confirmed' || _str(p['confirmed_how']).isNotEmpty) p['confirmed_how'] == 'supplier' ? 'the supplier confirmed' : 'marked confirmed',
     if (s == 'part_received')
       () {
         final left = lines.where((l) => _int(l['received']) < _int(l['quantity'])).length;
         return left == 1 ? '1 item still to come' : '$left items to come';
       }(),
-    if (_int(p['owed_kobo']) > 0) 'owed ${naira(_int(p['owed_kobo']))}' else if (_int(p['paid_kobo']) > 0) 'paid',
+    if (_int(p['owed_kobo']) <= 0 && _int(p['paid_kobo']) > 0) 'paid',
   ].join(' · ');
 }
 
@@ -400,6 +405,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
             : null,
       ),
       if (_str(p['cancel_asked_at']).isNotEmpty) TkQuiet('You asked $supplier to cancel it; they cancel it or keep it.'),
+      if (purchaseStands(p).isNotEmpty) TkQuiet(purchaseStands(p)),
       // What they can supply comes first: it is what is asked.
       if (change.isNotEmpty && p['seller_status'] == 'changed')
         TkSection(
@@ -1172,7 +1178,6 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
 
   Widget _row(Map<String, dynamic> p, Map<String, String> parents) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final can = purchaseActions(p);
     final ref = _str(p['reference']);
     final supplier = _str(p['supplier']);
@@ -1204,20 +1209,18 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
     ];
     return TkListRow(
       title: supplier,
-      titleLines: 2,
       letters: supplier,
-      sub: '$ref · ${purchaseSub(p, parents)}',
-      subLines: 12,
       under: note.isEmpty ? null : Text(note, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
       amountKobo: _int(p['total_kobo']),
-      status: purchaseStatus(status).label,
-      statusAccent: switch (status) {
-        'cancelled' => null,
-        'part_received' => (fill: look.orange, ink: look.orangeInk),
-        _ => (fill: look.lime, ink: look.limeInk),
-      },
+      // Its number, the time and how it stands in full are on its page.
+      two: TkTwoLines(
+        state: purchaseStatus(status).label,
+        tone: switch (status) { 'cancelled' => CardTone.plain, 'part_received' => CardTone.warn, _ => CardTone.lime },
+        line: linesWords(_maps(p['lines']), parents),
+        end: _int(p['owed_kobo']) > 0 ? '${naira(_int(p['owed_kobo']))} owed' : (_movedAt(p).isEmpty ? '' : shortDay(lagosDay(_movedAt(p)))),
+      ),
       waiting: purchaseWaiting(p),
-      onTap: linked ? () => _open(_str(p['id'])) : null,
+      onTap: () => _open(_str(p['id'])),
       foot: actions.isEmpty
           ? null
           : Padding(

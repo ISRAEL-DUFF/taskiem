@@ -246,45 +246,160 @@ class _PaymentsPageState extends State<_PaymentsPageOpen> {
     );
   }
 
+  /// Two lines; who recorded it, its invoice, who decided and why are on
+  /// the sheet it opens.
   Widget _posting(Map<String, dynamic> p) {
     final st = str(p['status']);
-    final d = mapOf(p['details']) ?? const {};
-    final how = str(d['how']);
-    final kind = str(p['kind']);
-    final what = [
-      [
-        // Cash at the desk may be a transfer or a POS slip: what it was.
-        kind == 'cash_posting' && how.isNotEmpty ? deskWay(how) : _kindWords(kind),
-        if (str(d['kind']).isNotEmpty) str(d['kind']).replaceAll('_', ' '),
-        if (kind != 'cash_posting' && how.isNotEmpty) deskWay(how).toLowerCase(),
-      ].join(', '),
-      str(p['class']),
-      str(p['invoice_number']),
-    ].where((x) => x.isNotEmpty).join(' · ');
-    final reason = str(d['reason']);
-    final lines = [
-      what,
-      if (reason.isNotEmpty && reason != str(d['kind']).replaceAll('_', ' ')) reason,
-      'By ${_asker(p)}, ${dayWords(str(p['requested_at']), weekday: false)} ${lagosClock(str(p['requested_at']))}',
-      if (st == 'declined' && str(p['decision_reason']).isNotEmpty) 'Declined: ${str(p['decision_reason'])}',
-      if (st == 'posted' && str(p['decided_email']).isNotEmpty) 'Approved by ${str(p['decided_email'])}',
-    ];
+    final why = str(p['decision_reason']);
     final canDecide = st == 'pending' && _auth.schoolApprove && p['yours'] != true;
     return TkListRow(
       title: nameOr(p),
-      // Who asked, when and who decided: a line each, none cut.
-      sub: lines.join('\n'),
-      subLines: 8,
       letters: nameOr(p),
       amountKobo: kobo(p['amount_kobo']),
-      status: st == 'pending' ? 'Waiting' : (st == 'posted' ? 'Posted' : 'Declined'),
-      statusTone: st == 'pending' ? CardTone.warn : (st == 'posted' ? CardTone.plain : CardTone.danger),
+      two: TkTwoLines(
+        state: st == 'pending' ? 'Waiting' : (st == 'posted' ? '' : 'Declined'),
+        tone: st == 'pending' ? CardTone.warn : CardTone.danger,
+        line: st == 'declined' && why.isNotEmpty ? _upper(why) : [_whatPaid(p), str(p['class'])].where((x) => x.isNotEmpty).join(' · '),
+        end: _dayTime(str(p['requested_at'])),
+      ),
       onTap: canDecide
           ? () async {
               final done = await showTkOpenSheet<bool>(context, (_) => SchoolApproveSheet(auth: _auth, request: p));
               if (done == true) await _load();
             }
-          : (str(p['student_id']).isEmpty ? null : () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(p['student_id'])))),
+          : () => unawaited(showTkOpenSheet<void>(context, (_) => SchoolPaymentSheet(auth: _auth, request: p))),
+    );
+  }
+}
+
+/// What was paid or asked for, in a word or two: cash at the desk may be a
+/// transfer or a POS slip.
+String _whatPaid(Map<String, dynamic> p) {
+  final kind = str(p['kind']);
+  final how = str(mapOf(p['details'])?['how']);
+  return kind == 'cash_posting' && how.isNotEmpty ? deskWay(how) : _kindWords(kind);
+}
+
+/// "17 Nov 15:40", at a row's end.
+String _dayTime(String at) => at.isEmpty ? '' : '${dayWords(at, weekday: false)} ${lagosClock(at)}';
+
+String _upper(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
+
+/// All that is known of a request, a line each: what it is for, who asked
+/// and when, then, once decided, who decided, when and why.
+List<(String, String)> _paymentFacts(Map<String, dynamic> p) {
+  final d = mapOf(p['details']) ?? const {};
+  final how = str(d['how']);
+  final st = str(p['status']);
+  final numbers = {for (final x in maps(mapOf(p['result'])?['parts'])) if (str(x['receipt_number']).isNotEmpty) str(x['receipt_number'])};
+  final by = [str(p['decided_email']), str(p['decided_by'])].where((v) => v.isNotEmpty && !v.startsWith('user:') && !RegExp(r'^[0-9a-f-]{36}$').hasMatch(v)).firstOrNull ?? '';
+  final said = st == 'declined' ? 'Declined' : 'Approved';
+  return [
+    if (str(p['invoice_number']).isNotEmpty) ('Invoice', str(p['invoice_number'])),
+    if (numbers.isNotEmpty) (numbers.length == 1 ? 'Receipt' : 'Receipts', numbers.join(', ')),
+    if (str(d['kind']).isNotEmpty) ('Discount', '${str(d['kind']).replaceAll('_', ' ')}${d['percent'] != null ? ' ${kobo(d['percent'])}%' : ''}'),
+    if (how.isNotEmpty) ('Paid', '${deskWay(how)}${str(d['date']).isEmpty ? '' : ', ${nearDayWords(str(d['date']))}'}'),
+    if (str(d['reason']).isNotEmpty) ('Why', str(d['reason'])),
+    (str(p['kind']).startsWith('cash') ? 'Recorded by' : 'Asked by', _asker(p)),
+    if (str(p['requested_at']).isNotEmpty) ('When', '${dayWords(str(p['requested_at']), weekday: false)}, ${lagosClock(str(p['requested_at']))}'),
+    if (str(d['note']).isNotEmpty) ('Note', str(d['note'])),
+    if (st != 'pending' && by.isNotEmpty) ('$said by', by),
+    if (st != 'pending' && str(p['decided_at']).isNotEmpty) (said, '${dayWords(str(p['decided_at']), weekday: false)}, ${lagosClock(str(p['decided_at']))}'),
+    if (st == 'declined' && str(p['decision_reason']).isNotEmpty) ('Why declined', str(p['decision_reason'])),
+  ];
+}
+
+/// The top of a request's sheet: whose, how much, and their class.
+class _PaymentTop extends StatelessWidget {
+  const _PaymentTop({required this.request});
+  final Map<String, dynamic> request;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final p = request;
+    final cash = str(p['kind']).startsWith('cash');
+    final amount = naira(kobo(p['amount_kobo']));
+    final name = nameOr(p);
+    final who = [if (name != str(p['admission_number'])) str(p['admission_number']), str(p['class'])].where((x) => x.isNotEmpty).join(' · ');
+    final words = '${_whatPaid(p)} ${cash ? 'from' : 'for'} $name';
+    return Stack(
+      children: [
+        Semantics(
+          container: true,
+          label: '$words, $amount${who.isEmpty ? '' : ', $who'}',
+          excludeSemantics: true,
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.only(top: 14),
+            child: TkReceiptTop(
+              mark: TkFace(tkInitials(name), size: 64, name: name),
+              words: words,
+              amount: amount,
+              children: [if (who.isNotEmpty) Text(who, textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted))],
+            ),
+          ),
+        ),
+        Positioned(top: 0, right: -4, child: ChatHeadBar.iconButton('Close', TkIcon('b-x', size: 24, color: t.muted), () => Navigator.of(context).pop())),
+      ],
+    );
+  }
+}
+
+// --- One payment, as it stands ---
+
+/// A payment or a discount decided, or waiting for someone else: how it
+/// stands and all that is known of it; the student's page from here.
+class SchoolPaymentSheet extends StatelessWidget {
+  const SchoolPaymentSheet({super.key, required this.auth, required this.request});
+  final Auth auth;
+  final Map<String, dynamic> request;
+
+  @override
+  Widget build(BuildContext context) => TkAppLook(child: TkOpen(child: Builder(builder: _sheet)));
+
+  Widget _sheet(BuildContext context) {
+    final look = TkLook.of(context);
+    final p = request;
+    final st = str(p['status']);
+    final student = str(p['student_id']);
+    final (state, ink) = switch (st) {
+      'pending' => ('Waiting for ${str(p['approver']).isEmpty ? 'a second person' : str(p['approver'])}', look.orangeInk),
+      'declined' => ('Declined', look.redInk),
+      _ => ('Posted', look.accent),
+    };
+    return TkSheet(
+      title: '${_whatPaid(p)}, ${nameOr(p)}',
+      head: false,
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        children: [
+          _PaymentTop(request: p),
+          const SizedBox(height: 4),
+          Text(state, textAlign: TextAlign.center, style: tkText(size: 15, weight: 600, lineHeight: 1.4, color: ink)),
+          const SizedBox(height: 14),
+          const TkOpenLine(dashed: true),
+          const SizedBox(height: 7),
+          TkLines(_paymentFacts(p)),
+          if (student.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: TkInWords(
+                label: 'Open the student’s page',
+                semantics: 'Open ${nameOr(p)}’s page',
+                size: 15,
+                onTap: () {
+                  final nav = Navigator.of(context);
+                  nav.pop();
+                  unawaited(pushSchool<void>(nav.context, StudentPage(auth: auth, id: student)));
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -353,26 +468,11 @@ class _SchoolApproveSheetState extends State<SchoolApproveSheet> with TkSending 
   Widget build(BuildContext context) => TkAppLook(child: TkOpen(child: Builder(builder: _sheet)));
 
   Widget _sheet(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final p = widget.request;
-    final d = mapOf(p['details']) ?? const {};
     final kind = str(p['kind']);
-    final how = str(d['how']);
     final cash = kind.startsWith('cash');
     final amount = naira(kobo(p['amount_kobo']));
-    final name = nameOr(p);
-    final who = [if (name != str(p['admission_number'])) str(p['admission_number']), str(p['class'])].where((x) => x.isNotEmpty).join(' · ');
-    final what = kind == 'cash_posting' && how.isNotEmpty ? deskWay(how) : _kindWords(kind);
-    final rows = <(String, String)>[
-      if (str(p['invoice_number']).isNotEmpty) ('Invoice', str(p['invoice_number'])),
-      if (str(d['kind']).isNotEmpty) ('Discount', '${str(d['kind']).replaceAll('_', ' ')}${d['percent'] != null ? ' ${kobo(d['percent'])}%' : ''}'),
-      if (how.isNotEmpty) ('Paid', '${deskWay(how)}${str(d['date']).isEmpty ? '' : ', ${nearDayWords(str(d['date']))}'}'),
-      if (str(d['reason']).isNotEmpty) ('Why', str(d['reason'])),
-      (cash ? 'Recorded by' : 'Asked by', _asker(p)),
-      if (str(p['requested_at']).isNotEmpty) ('When', '${dayWords(str(p['requested_at']), weekday: false)}, ${lagosClock(str(p['requested_at']))}'),
-      if (str(d['note']).isNotEmpty) ('Note', str(d['note'])),
-    ];
     void close() => Navigator.of(context).pop();
     return TkSheet(
       title: 'Approve ${_kindWords(kind).toLowerCase()}?',
@@ -384,30 +484,11 @@ class _SchoolApproveSheetState extends State<SchoolApproveSheet> with TkSending 
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
-          Stack(
-            children: [
-              Semantics(
-                container: true,
-                label: '$what ${cash ? 'from' : 'for'} $name, $amount${who.isEmpty ? '' : ', $who'}',
-                excludeSemantics: true,
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.only(top: 14),
-                  child: TkReceiptTop(
-                    mark: TkFace(tkInitials(name), size: 64, name: name),
-                    words: '$what ${cash ? 'from' : 'for'} $name',
-                    amount: amount,
-                    children: [if (who.isNotEmpty) Text(who, textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted))],
-                  ),
-                ),
-              ),
-              Positioned(top: 0, right: -4, child: ChatHeadBar.iconButton('Close', TkIcon('b-x', size: 24, color: t.muted), close)),
-            ],
-          ),
+          _PaymentTop(request: p),
           const SizedBox(height: 14),
           const TkOpenLine(dashed: true),
           const SizedBox(height: 7),
-          TkLines(rows),
+          TkLines(_paymentFacts(p)),
           const SizedBox(height: 10),
           TkCallout(
             leading: TkIcon('b-shield', size: 26, stroke: 1.7, color: look.accent),
@@ -540,27 +621,19 @@ class _ReceiptsPageState extends State<_ReceiptsPageOpen> {
 
   Widget _receipt(Map<String, dynamic> r) {
     final void_ = r['voided'] == true;
-    final how = str(r['how']) == 'account' ? 'into their account' : (str(r['how']) == 'pos' ? 'POS' : deskWay(str(r['how'])).toLowerCase());
-    final when = '${dayWords(str(r['paid_at']), weekday: false)}, ${lagosClock(str(r['paid_at']))}';
+    final left = kobo(r['balance_after_kobo']);
     return TkListRow(
       title: nameOr(r),
-      sub: [
-        [str(r['number']), str(r['invoice_number'])].where((x) => x.isNotEmpty).join(' · '),
-        [
-          str(r['class']),
-          how,
-          if (!void_) kobo(r['balance_after_kobo']) <= 0 ? 'paid in full' : '${naira(kobo(r['balance_after_kobo']))} left',
-        ].where((x) => x.isNotEmpty).join(' · '),
-        // Voided takes the day's place at the end.
-        if (void_) when,
-      ].join('\n'),
-      subLines: 6,
       letters: nameOr(r),
       amountKobo: kobo(r['amount_kobo']),
       amountStruck: void_,
-      amountSub: void_ ? null : when,
-      status: void_ ? 'Voided' : null,
-      statusTone: CardTone.danger,
+      // Its class, how it was paid and the invoice are on the receipt.
+      two: TkTwoLines(
+        state: void_ ? 'Voided' : '',
+        tone: CardTone.danger,
+        line: [str(r['number']), if (!void_) left <= 0 ? 'Paid in full' : '${naira(left)} left'].join(' · '),
+        end: _dayTime(str(r['paid_at'])),
+      ),
       semanticsLabel: 'Receipt ${str(r['number'])}, ${nameOr(r)}, ${naira(kobo(r['amount_kobo']))}${void_ ? ', voided' : ''}: open its PDF',
       onTap: () => _pdf(r),
     );

@@ -376,6 +376,33 @@ and agreed, calm still:
   has all of it whole, and large text wraps instead of cutting. This
   replaces "whole, in as many lines as they need" (22 December 2026) for
   money rows. No chevrons, no pills.
+- **Two lines a row** (`TkListRow(two: TkTwoLines(...))`; agreed as drawn,
+  27 December 2026), the same way on nine other lists. The title on one
+  line, "…" when long, the amount at its end; then the state in coloured
+  words, a few facts, and when (or what is owed) at the end. A fact that
+  does not fit is left out whole, except a rider's areas, whose line ends
+  in "…" (`cut:`). Large text, or an amount too long for the row, wraps
+  with nothing cut. What a row does not say is on what it opens:
+  - Give to a rider: a star and the rating by the name, the fee at the
+    end, "Free · 3 today · Yaba"; every area is on the rider's own page.
+  - School payments and cash: "Waiting · Cash · JSS 1A", "Declined · No
+    slip". One decided, or waiting for someone else, opens a slip
+    (`SchoolPaymentSheet`): the invoice and receipt, who recorded it, who
+    decided, when and why, and the student's page in words.
+  - School receipts: "R-00433 · ₦46,000 left"; the class, how it was paid
+    and the invoice are on the receipt.
+  - Payroll runs: "Partly paid · 11 people", the pay day at the end.
+  - Payroll account changes: the bank and last four digits, then who
+    asked. Every row opens the whole of the new account, also for one who
+    cannot approve (`PayrollHeldChangeSheet`) and for who asked.
+  - Orders to suppliers: "Sent · 2 bags Rice 50kg", what is owed at the
+    end, else the day. Every order opens its page, on Taskiem or not; its
+    number, the time, who confirmed it and that it is paid are there.
+  - Who owes you: the name on one line, whole on the page it opens.
+  - Results' classes: "Ready to check · 30 students"; who approved or
+    published is on the class's page.
+  - School clearance: "By override · Primary 4", "until 4 Dec". The reason
+    and **Withdraw the clearance** (asked first) are on the student's page.
 - **Transactions**: the search, All / Money in / Money out chips, money in
   and out on one soft panel split in two (`txInOut`), "Net … · N
   transactions" and what is pending under it, then the rows in **one
@@ -432,8 +459,8 @@ off a page are in its ⋯ About.
 over a page's chips (`TkPickChip` opening `pickOneOf`: Debtors,
 Clearance), never a second row of chips. Families to remind are chosen by
 a round tick at the row's end (`TkRoundTick`), the face first, never a
-square box. Withdrawing a clearance is red words under its row
-("Withdraw the clearance"). A class is a group: a grey icon (`b-group`),
+square box. Withdrawing a clearance is red words ("Withdraw the
+clearance") under Clearance on the student's page. A class is a group: a grey icon (`b-group`),
 never letters that look like a face. The payments rail an account number
 is issued on is "the bank" (`bankWords`). A page's + in the head is a
 plain grey icon.
@@ -470,7 +497,7 @@ above, this wins. **Nothing a page shows is left out**: only fewer words
 around it.
 
 - **One short line under a row**, two or three facts joined by "·",
-  **never cut with "…"** (`TkListRow`'s `subLines` is 1 by default; the
+  **never cut with "…"** (but "Two lines a row", in "Money pages"; `TkListRow`'s `subLines` is 1 by default; the
   screenshot tests list a cut line, `test/looks.dart`). What does not fit
   goes at the row's end, under its figure (`amountSub:` "1st" under 78.6, "3 entries"
   under ₦300,000, "ran 2 times" under 1); an action the row's tap does

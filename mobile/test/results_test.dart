@@ -79,7 +79,7 @@ void main() {
     final sent = await open(t, (c) => ResultsPage(auth: c.auth));
     await looks(t, 'results');
     expect(find.textContaining('of 5 classes published'), findsOneWidget);
-    expect(find.text('30 students · Mrs Adeyemi approved, 3 Dec'), findsOneWidget);
+    expect(find.text('To publish · 30 students'), findsOneWidget, reason: 'who approved it is on its page');
     expect(find.text('Needs a look'), findsOneWidget);
     expect(find.text('SS 1 Science'), findsOneWidget);
     expect(find.text('JSS 2A'), findsOneWidget);
@@ -359,8 +359,7 @@ void main() {
     await open(t, (c) => ResultsPage(auth: c.auth, tab: true), perms: const [], teaches: true);
     // Waiting for you: only the class whose sheet is theirs to bring in.
     expect(find.text('Waiting for you'), findsOneWidget);
-    expect(find.text('Your sheet'), findsOneWidget);
-    expect(find.text('30 students · Your Mathematics waiting'), findsOneWidget);
+    expect(find.text('Your sheet · Mathematics · 30 students'), findsOneWidget);
     expect(find.text('Results set-up'), findsNothing);
   });
 

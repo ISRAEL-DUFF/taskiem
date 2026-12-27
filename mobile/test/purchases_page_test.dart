@@ -96,7 +96,8 @@ void main() {
     final linked = purchaseActions(_purchase(seller: 'accepted'));
     expect((linked.confirm, linked.receive), (false, false), reason: 'a linked supplier’s order is received by its own steps');
     expect(purchaseActions(_purchase(seller: 'delivered')).answerDelivery, isTrue);
-    expect(purchaseSub(_purchase(link: '', owed: 100000)), contains('owed ₦1,000'));
+    expect(purchaseStands({..._purchase(link: ''), 'paid_kobo': 15600000}), 'Sent Tue 10 Nov, 10:05 · paid');
+    expect(purchaseStands({..._purchase(link: '', status: 'confirmed', owed: 100000), 'confirmed_at': '2026-11-11T09:00:00Z', 'confirmed_how': 'supplier'}), 'Confirmed Wed 11 Nov, 10:00 · the supplier confirmed');
     expect(receiveProblem(['', 'x']), 'How many came is a whole number, like 20.');
     expect(receiveProblem(['0']), 'Say how many came of at least one item.');
     expect(receiveProblem(['3']), isNull);
@@ -848,6 +849,15 @@ void main() {
     expect(find.textContaining('You are not linked'), findsNothing);
   });
 
+  testWidgets('an order to a supplier not on Taskiem opens too: its number, when it was sent and how it stands', (t) async {
+    await open(t, (c) => SuppliesPage(auth: c.auth, items: const []), purchase: {..._purchase(link: '', status: 'confirmed', owed: 100000), 'confirmed_at': '2026-11-11T09:00:00Z', 'confirmed_how': 'us'});
+    expect(find.textContaining('PO-0012'), findsNothing, reason: 'on its page');
+    await tapOn(t, find.text('₦1,000 owed'));
+    expect(find.byType(PurchasePage), findsOneWidget);
+    expect(find.textContaining('PO-0012'), findsWidgets);
+    expect(find.text('Confirmed Wed 11 Nov, 10:00 · marked confirmed'), findsOneWidget);
+  });
+
   testWidgets('M8 fixes 2: Supplies read again on return from an order', (t) async {
     final p = _purchase(seller: 'accepted');
     await open(t, (c) => SuppliesPage(auth: c.auth, items: const []), purchase: p);
@@ -855,7 +865,7 @@ void main() {
     await tapOn(t, find.bySemanticsLabel('Open PO-0012'));
     p['status'] = 'confirmed';
     await tapOn(t, find.bySemanticsLabel(RegExp('^Back')).first);
-    expect(find.text('Confirmed'), findsNWidgets(2), reason: 'the list is read again');
+    expect(find.textContaining(RegExp(r'^Confirmed · ')), findsOneWidget, reason: 'the list is read again');
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
@@ -1082,11 +1092,11 @@ void main() {
     );
     expect(find.text('130 orders'), findsOneWidget);
     expect(find.bySemanticsLabel('On order: ₦9,000,000'), findsOneWidget);
-    expect(find.textContaining('PO-0001'), findsNothing);
+    expect(find.text('₦5,000 owed'), findsNothing);
     await t.ensureVisible(find.text('Show more'));
     await t.tap(find.text('Show more'));
     await settle(t);
-    expect(find.textContaining('PO-0001'), findsWidgets);
+    expect(find.text('₦5,000 owed'), findsOneWidget);
     expect(find.text('Show more'), findsNothing);
   });
 

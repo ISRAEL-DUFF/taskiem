@@ -101,20 +101,9 @@ const stateWords = {'not_started': 'Not started', 'collecting': 'Collecting', 'r
   return (words: kobo(c['subjects']) == 0 ? 'No subjects' : 'No sheet yet', todo: false);
 }
 
-/// A class row's line: "Mathematics and Civic waiting", "Mrs Adeyemi
-/// approved, 3 Dec"; its count of students goes at the row's end.
-String classLine(Map<String, dynamic> c) {
-  final a = mapOf(c['approval']);
-  final s = str(c['state']);
-  if (s == 'approved') {
-    return '${str(a?['approved_by'])} approved${str(a?['approved_at']).isEmpty ? '' : ', ${dayShort(str(a?['approved_at']))}'}';
-  } else if (s == 'published') {
-    return 'Published by ${str(a?['published_by'])}';
-  } else if (s == 'ready') {
-    return 'All ${count(kobo(c['subjects']), 'subject')} in';
-  } else if (kobo(c['subjects']) == 0) {
-    return 'No subjects yet';
-  }
+/// What a class still collecting waits for: "Mathematics and Civic
+/// waiting".
+String classWaits(Map<String, dynamic> c) {
   final w = strs(c['waiting']);
   return w.isEmpty ? '' : '${namesLine(w)} waiting';
 }

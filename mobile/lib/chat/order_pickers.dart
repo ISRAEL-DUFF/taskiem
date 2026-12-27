@@ -524,8 +524,9 @@ List<Map<String, dynamic>> ridersInOrder(List<Map<String, dynamic>> list, String
   return [for (final x in at) x.r];
 }
 
-/// "Free · 3 deliveries today · covers Yaba, Ikeja".
-String riderRowLine(Map<String, dynamic> r) {
+/// "Free · 3 deliveries today · covers Yaba, Ikeja"; [short], as a row says
+/// it: "Free · 3 today · Yaba, Ikeja".
+String riderRowLine(Map<String, dynamic> r, {bool short = false}) {
   final p = _map(r['presence']);
   final until = _str(p['until']);
   final zones = [for (final z in (r['zones'] as List? ?? const [])) '$z'];
@@ -537,16 +538,16 @@ String riderRowLine(Map<String, dynamic> r) {
       _ => 'Free',
     },
     if (r['not_answering'] == true) 'not answering today',
-    if (today > 0) today == 1 ? '1 delivery today' : '$today deliveries today',
-    if (zones.isEmpty) 'any area' else 'covers ${zones.join(', ')}',
+    if (today > 0) short ? '$today today' : today == 1 ? '1 delivery today' : '$today deliveries today',
+    if (zones.isEmpty) short ? 'Any area' : 'any area' else '${short ? '' : 'covers '}${zones.join(', ')}',
   ].join(' · ');
 }
 
-/// The row's end: the rider's fee and rating ("★ 4.8"), each when known.
+/// The rider's fee and rating ("4.8"), each when known.
 ({String fee, String rating}) riderEnd(Map<String, dynamic> r) {
   final fee = _int(r['fee_kobo']);
   final rating = r['rating'];
-  return (fee: fee > 0 ? naira(fee) : '', rating: rating is num && _int(r['ratings']) > 0 ? 'Rated ${rating.toStringAsFixed(1)}' : '');
+  return (fee: fee > 0 ? naira(fee) : '', rating: rating is num && _int(r['ratings']) > 0 ? rating.toStringAsFixed(1) : '');
 }
 
 /// Give an order to a rider (as drawn): the order on top, the riders with
@@ -609,21 +610,21 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> with TkSending {
     final riders = _riders;
     final chosen = riders?.where((r) => _str(r['id']) == _on).firstOrNull;
     final look = TkLook.of(context);
-    Widget row(String id, String name, String sub, {bool faded = false, Widget? face, ({String fee, String rating})? end}) {
-      final under = [end?.fee ?? '', end?.rating ?? ''].where((x) => x.isNotEmpty).join(' · ');
+    Widget row(String id, String name, String sub, {bool faded = false, Widget? face, ({String fee, String rating, String line})? end}) {
       return Semantics(
         checked: _on == id,
         child: Opacity(
           opacity: faded ? 0.55 : 1,
           child: TkListRow(
             title: name,
-            // Their fee and rating on a line of their own.
-            sub: under.isEmpty ? sub : '$sub\n$under',
+            sub: end == null ? sub : '',
+            // A rider: their fee and rating on the name's own line.
+            amount: end == null || end.fee.isEmpty ? null : end.fee,
+            two: end == null ? null : TkTwoLines(rated: end.rating, line: end.line, cut: true),
             face: face ?? _face(name),
             chevron: false,
-            subLines: 4,
             trailing: TkTaskRing(done: _on == id),
-            semanticsLabel: '$name, $sub${end == null || end.fee.isEmpty ? '' : ', ${end.fee}'}${end == null || end.rating.isEmpty ? '' : ', ${end.rating.toLowerCase()} of 5'}${_on == id ? ', chosen' : ''}',
+            semanticsLabel: '$name, $sub${end == null || end.fee.isEmpty ? '' : ', ${end.fee}'}${end == null || end.rating.isEmpty ? '' : ', rated ${end.rating} of 5'}${_on == id ? ', chosen' : ''}',
             onTap: () => setState(() => _on = id),
           ),
         ),
@@ -658,7 +659,7 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> with TkSending {
             inset: 66,
             children: [
               if (riders.isNotEmpty) row('', 'Next free rider', 'Asked one after another', face: _bikeRound(look)),
-              for (final r in riders) row(_str(r['id']), _str(r['name']), riderRowLine(r), faded: riderAside(r, _str(o['zone'])), end: riderEnd(r)),
+              for (final r in riders) row(_str(r['id']), _str(r['name']), riderRowLine(r), faded: riderAside(r, _str(o['zone'])), end: (fee: riderEnd(r).fee, rating: riderEnd(r).rating, line: riderRowLine(r, short: true))),
               add,
             ],
           ),

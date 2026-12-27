@@ -226,11 +226,11 @@ void main() {
     expect(find.text('₦4,825,000'), findsWidgets);
     expect(find.text('November 2026'), findsNWidgets(2), reason: 'the green and its row');
     expect(find.text('October 2026'), findsOneWidget);
-    expect(find.text('Waiting for approval'), findsOneWidget);
+    expect(find.textContaining('Waiting for approval'), findsOneWidget);
     expect(find.text('4.82m'), findsOneWidget, reason: 'the months side by side');
-    expect(find.text('Paid'), findsOneWidget);
-    expect(find.text('Partly paid'), findsOneWidget);
-    expect(find.text('Pay day 28 Nov · 12 people'), findsOneWidget);
+    expect(find.text('Paid · 11 people'), findsOneWidget);
+    expect(find.text('Partly paid · 11 people'), findsOneWidget);
+    expect(find.text('28 Nov'), findsOneWidget);
     await looks(t, 'payroll');
     await snap(t, 'payroll');
 
@@ -239,7 +239,7 @@ void main() {
     await settle(t);
     expect(api.calls.where((c) => c.url.path == '/v1/payroll').last.url.queryParameters['cursor'], 'c2');
     expect(find.text('1 – 15 August 2026'), findsOneWidget);
-    expect(find.text('Cancelled'), findsOneWidget);
+    expect(find.textContaining(RegExp('^Cancelled · ')), findsOneWidget);
     expect(find.text('Show more'), findsNothing);
     await snap(t, 'payroll-1');
 

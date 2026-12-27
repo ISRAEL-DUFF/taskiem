@@ -12,7 +12,7 @@ import 'package:flutter/widgets.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
-import '../chat/groups.dart' show pickOneOf;
+import '../chat/groups.dart' show askSure, pickOneOf;
 import '../chat/invoices_page.dart' show openInvoice;
 import '../chat/saved_fill.dart' show SavedButton, pickSavedPhone;
 import '../chat/words.dart' show naira;
@@ -506,6 +506,13 @@ class _StudentPageState extends State<_StudentPageOpen> {
     }
   }
 
+  /// A clearance given by hand taken back, asked first.
+  Future<void> _withdraw(Map<String, dynamic> o) async {
+    final name = nameOr(_s!);
+    if (!await askSure(context, title: 'Withdraw the clearance?', body: '$name goes back to where the fees say.', ok: 'Withdraw it', cancel: 'Keep it', danger: true, icon: 'b-shield') || !mounted) return;
+    await _run(() => _auth.transport.send('POST', '$schoolApi/clearance-overrides/${str(o['id'])}/withdraw', body: const {}), 'Clearance withdrawn');
+  }
+
   Future<void> _run(Future<void> Function() f, String done) async {
     setState(() => _busy = true);
     try {
@@ -734,16 +741,38 @@ class _StudentPageState extends State<_StudentPageOpen> {
           children: [
             () {
               final clear = status != 'cleared' && _auth.schoolApprove ? () => _sheet(OverrideSheet(auth: _auth, student: s)) : null;
+              final held = _overrides.where((o) => o['in_force'] == true).toList();
               return TkListRow(
                 title: clearanceWords[status] ?? status,
                 sub: [
                   clearanceReasons[str(_clearance!['reason'])] ?? str(_clearance!['reason']),
-                  for (final o in _overrides.where((o) => o['in_force'] == true)) 'override until ${dayWords(str(o['ends_on']))}: ${str(o['reason'])}',
+                  for (final o in held) 'override until ${dayWords(str(o['ends_on']))}: ${str(o['reason'])}',
                 ].join(' · '),
                 subLines: 4,
                 icon: 'b-shield',
                 trailing: clear == null ? null : TkInWords(label: 'Clear', semantics: 'Clear by override', size: 15, onTap: clear),
                 alsoTaps: clear,
+                // Each clearance given by hand, taken back here.
+                foot: held.isEmpty || !_auth.schoolApprove
+                    ? null
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final o in held)
+                            () {
+                              final words = held.length == 1 ? 'Withdraw the clearance' : 'Withdraw the one until ${dayWords(str(o['ends_on']), weekday: false)}';
+                              return TkInWords(
+                                label: words,
+                                semantics: held.length == 1 ? 'Withdraw the clearance of ${nameOr(s)}' : words,
+                                size: 15,
+                                danger: true,
+                                flush: true,
+                                room: const EdgeInsets.symmetric(vertical: 13),
+                                onTap: _busy ? null : () => unawaited(_withdraw(o)),
+                              );
+                            }(),
+                        ],
+                      ),
               );
             }(),
           ],

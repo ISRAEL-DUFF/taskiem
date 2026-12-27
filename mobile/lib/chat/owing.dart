@@ -125,8 +125,9 @@ Widget debtorRow(BuildContext context, Debtor d, {VoidCallback? onTap, bool amou
     face: open ? null : TkFace(initialsOf(d.name), size: 40),
     letters: open ? d.name : null,
     title: title ?? d.name,
-    // A long name said whole, never cut (the review, 22 December 2026).
-    titleLines: 4,
+    // On a list one line, "…" when long, whole on what it opens (the
+    // founder, 27 December 2026); where one is picked, whole.
+    titleLines: amount ? 1 : 4,
     sub: amount ? _rowLine(d, at) : owesLine(d, at),
     subColor: !open || isLate(d) || d.dueSoon ? owesColor(context, d) : null,
     amountKobo: amount ? d.owedKobo : null,

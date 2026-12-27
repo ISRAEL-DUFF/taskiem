@@ -114,6 +114,42 @@ void main() {
     }
   });
 
+  testWidgets('a list row of two lines is two whatever its words; with large text all of them are there', (t) async {
+    const long = 'OGUNLEYE OLUWADAMILOLA ABIGAIL and Sons Trading Company';
+    Widget row(String name, TkTwoLines two, double k, {String amount = '₦156,000'}) => _on(Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkListRow(title: name, letters: name, amount: amount, two: two)), k);
+    for (final w in [320.0, 390.0]) {
+      _phone(t, w);
+      double? tall;
+      for (final name in ['Ada', long]) {
+        for (final two in const [
+          TkTwoLines(line: 'Cash', end: '17 Nov 15:40'),
+          TkTwoLines(state: 'Partly paid', tone: CardTone.warn, line: 'JSS 1A · Left the school · JSS1A/014', end: 'until 4 Dec'),
+          TkTwoLines(rated: '4.8', line: 'Free · 3 today · Yaba, Ikeja, Surulere, Mushin, Oshodi', cut: true),
+        ]) {
+          final about = '$name, ${two.line}, $w wide';
+          await t.pumpWidget(row(name, two, 1));
+          await t.pumpAndSettle();
+          tall ??= t.getSize(find.byType(TkListRow)).height;
+          expect(t.getSize(find.byType(TkListRow)).height, tall, reason: about);
+          expect(t.takeException(), isNull, reason: about);
+          for (final whole in ['₦156,000', if (two.end.isNotEmpty) two.end, if (two.rated.isNotEmpty) two.rated]) {
+            expect(_words(t, whole).didExceedMaxLines, isFalse, reason: '$whole: $about');
+          }
+          // A rider's areas all stay on the line, which ends in "…".
+          if (two.cut) expect(find.text(two.line), findsOneWidget, reason: about);
+
+          await t.pumpWidget(row(name, two, 1.5));
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull, reason: 'large: $about');
+          expect(_words(t, name).didExceedMaxLines, isFalse, reason: 'large: $about');
+          for (final part in [two.state, two.line, two.end, if (two.rated.isNotEmpty) 'Rated ${two.rated}']) {
+            expect(find.textContaining(part), findsWidgets, reason: 'large, $part: $about');
+          }
+        }
+      }
+    }
+  });
+
   testWidgets('with large text a name in a money row is whole beside its amount and date', (t) async {
     for (final w in [340.0, 390.0]) {
       _phone(t, w);
