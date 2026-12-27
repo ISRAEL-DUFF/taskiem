@@ -103,6 +103,9 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Get("/me", s.opsMe)
 		r.Post("/auth/logout", s.opsLogout)
 		r.Post("/step-up/options", s.opsStepUpOptions)
+		r.Get("/requests", s.opsRequests) // what takes two people (ops_requests.go)
+		r.Post("/requests", s.opsAsk)
+		r.Post("/requests/{id}/{decision}", s.opsDecide)
 		r.Get("/catalogue/queue", s.opsQueue)
 		r.Get("/catalogue/submissions/{id}", s.opsSubmission)
 		r.Post("/catalogue/submissions/{id}/review", s.opsReview)
@@ -579,6 +582,9 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	                         <tenant id>
 //	ops.report.dismiss, ops.report.action, ops.report.contact
 //	                         <report id>
+//	ops.request.ask          <kind>/<target>
+//	ops.request.approve, ops.request.refuse, ops.request.withdraw
+//	                         <request id>
 //	ops.agent.add            <email, lower case>
 //	ops.agent.suspend, ops.agent.reactivate, ops.agent.retire
 //	                         <agent id>
@@ -592,6 +598,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.agent.add": true, "ops.agent.suspend": true, "ops.agent.reactivate": true, "ops.agent.retire": true,
 	"ops.explore.feature": true, "ops.explore.unfeature": true,
 	"ops.tenant.suspend": true, "ops.tenant.resume": true,
+	"ops.request.ask": true, "ops.request.approve": true, "ops.request.refuse": true, "ops.request.withdraw": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }
 

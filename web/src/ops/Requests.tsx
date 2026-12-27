@@ -1,0 +1,145 @@
+// What takes two of Taskiem's staff (docs/operator-console.md#two-people):
+// what waits for a second person, what was decided, and asking.
+
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
+import { useCan } from "./can";
+import { opsGet, withStepUp, type OpsRequest } from "./client";
+
+const STATES: Record<OpsRequest["state"], { label: string; tone: string }> = {
+  waiting: { label: "Waiting", tone: "warn" },
+  approved: { label: "Approved", tone: "ok" },
+  refused: { label: "Refused", tone: "danger" },
+  withdrawn: { label: "Taken back", tone: "" },
+  lapsed: { label: "Lapsed", tone: "" },
+};
+
+/** How long a request still waits: "6 days left", "3 hours left". */
+export function timeLeft(expires: string, now = Date.now()): string {
+  const hours = Math.max(0, (new Date(expires).getTime() - now) / 3_600_000);
+  const [n, unit] = hours > 47 ? [Math.round(hours / 24), "day"] : [Math.floor(hours), "hour"];
+  return n === 0 ? "less than an hour left" : `${n} ${unit}${n === 1 ? "" : "s"} left`;
+}
+
+/** What a request is about: a link where the console has a page for it. */
+function Target({ q }: { q: OpsRequest }) {
+  const can = useCan();
+  const name = q.target_name || q.target;
+  return q.kind.startsWith("business.") && can("business.view") ? <Link to={`/ops/tenants/${q.target}`}>{name}</Link> : <>{name}</>;
+}
+
+export function Requests() {
+  const [state, setState] = useState<"waiting" | "decided">("waiting");
+  const { data, error, reload } = useLoad(() => opsGet<{ requests: OpsRequest[] }>(`/requests?state=${state}`), [state]);
+  return (
+    <>
+      <h1>Requests</h1>
+      <p className="hint">Some changes take two people: one asks, another approves. Nobody approves their own, and a request lapses after 7 days.</p>
+      <div className="tabs" role="group" aria-label="Which requests">
+        {(["waiting", "decided"] as const).map((s) => (
+          <button key={s} className={state === s ? "active" : ""} aria-pressed={state === s} onClick={() => setState(s)}>
+            {s === "waiting" ? "Waiting" : "Decided"}
+          </button>
+        ))}
+      </div>
+      <ErrorBox error={error} />
+      {!data && !error && <div className="empty">Loading…</div>}
+      {data?.requests.length === 0 && <div className="empty">{state === "waiting" ? "Nothing is waiting for a second person." : "Nothing decided yet."}</div>}
+      {data?.requests.map((q) => <RequestCard key={q.id} q={q} onDone={reload} />)}
+    </>
+  );
+}
+
+function RequestCard({ q, onDone }: { q: OpsRequest; onDone: () => void }) {
+  const [note, setNote] = useState("");
+  const act = useAction();
+  const decide = (decision: "approve" | "refuse" | "withdraw", done: string) =>
+    void act.run(async () => {
+      await withStepUp(`ops.request.${decision}`, q.id, `/requests/${q.id}/${decision}`, { note: note.trim() });
+      onDone();
+    }, done);
+  const s = STATES[q.state];
+  return (
+    <article className="card" style={{ marginTop: 16 }} data-testid="ops-request" aria-label={`${q.title}: ${q.target_name || q.target}`}>
+      <h2 style={{ marginTop: 0 }}>
+        {q.title}: <Target q={q} /> <span className={`badge sf-status ${s.tone}`}>{s.label}</span>
+      </h2>
+      <p style={{ whiteSpace: "pre-wrap" }}>{q.reason}</p>
+      <p className="hint">
+        Asked by {q.mine ? "you" : q.asked_by}, {fmtTime(q.asked_at)}
+        {q.state === "waiting" && ` · ${timeLeft(q.expires_at)}`}
+        {!q.asked_by_active && " · their account is turned off"}
+      </p>
+      {q.decided_by && (
+        <p>
+          {s.label} by {q.decided_by}
+          {q.decided_at && `, ${fmtTime(q.decided_at)}`}
+          {q.note && `: ${q.note}`}
+        </p>
+      )}
+      <ErrorBox error={act.error} />
+      {q.state === "waiting" && q.mine && (
+        <button disabled={act.busy} onClick={() => decide("withdraw", "Taken back.")}>
+          Take it back with passkey
+        </button>
+      )}
+      {q.state === "waiting" && q.decides && (
+        <>
+          <Field label="Note" hint="Needed to refuse: the person who asked reads it.">
+            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+          </Field>
+          <div className="row">
+            <button className="primary" disabled={act.busy} onClick={() => decide("approve", "Approved and done.")}>
+              Approve with passkey
+            </button>
+            <button className="danger" disabled={act.busy || !note.trim()} onClick={() => decide("refuse", "Refused.")}>
+              Refuse with passkey
+            </button>
+          </div>
+        </>
+      )}
+    </article>
+  );
+}
+
+/** Suspends or resumes a business, or asks someone who may. */
+export function SuspendCard({ tenant, name, status, onDone }: { tenant: string; name: string; status: string; onDone: () => void }) {
+  const can = useCan();
+  const [reason, setReason] = useState("");
+  const act = useAction();
+  const direct = can("business.suspend");
+  if ((!direct && !can("business.suspend.ask")) || (status !== "active" && status !== "suspended")) return null;
+  const action = status === "suspended" ? "resume" : "suspend";
+  const word = action === "resume" ? "Resume" : "Suspend";
+  const run = () => {
+    if (direct && !confirm(`${word} ${name}?`)) return;
+    return act.run(
+      async () => {
+        if (direct) await withStepUp(`ops.tenant.${action}`, tenant, `/tenants/${tenant}/${action}`, { reason: reason.trim() });
+        else await withStepUp("ops.request.ask", `business.${action}/${tenant}`, "/requests", { kind: `business.${action}`, target: tenant, reason: reason.trim() });
+        setReason("");
+        onDone();
+      },
+      direct ? (action === "resume" ? "Resumed." : "Suspended. Everyone in it is signed out.") : "Asked. A Moderator or an Owner decides.",
+    );
+  };
+  return (
+    <div className="card" style={{ marginTop: 20 }} data-testid="ops-suspend">
+      <h2 style={{ marginTop: 0 }}>{direct ? `${word} this business` : `Ask to ${action} this business`}</h2>
+      <p className="hint">
+        {action === "suspend"
+          ? "Everyone in it is signed out and nothing new starts. What is already running carries on."
+          : "People can sign in again and its workflows start again."}
+        {!direct && " A Moderator or an Owner decides."}
+      </p>
+      <Field label={direct ? "Reason (the business can read it in its audit log)" : "Why (the business can read it in its audit log, once approved)"}>
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      </Field>
+      <ErrorBox error={act.error} />
+      <button className={action === "suspend" ? "danger" : "primary"} disabled={act.busy || !reason.trim()} onClick={() => void run()}>
+        {direct ? `${word} with passkey` : "Ask with passkey"}
+      </button>
+    </div>
+  );
+}

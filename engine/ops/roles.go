@@ -50,6 +50,8 @@ const (
 	HealthView       Permission = "health.view"
 	BusinessView     Permission = "business.view"
 	BusinessSuspend  Permission = "business.suspend"
+	// BusinessSuspendAsk is asking someone who may (api/ops_requests.go).
+	BusinessSuspendAsk Permission = "business.suspend.ask"
 	// Trust is reviews, reports, forms, badges, people's safety and field
 	// agents.
 	Trust       Permission = "trust"
@@ -60,18 +62,19 @@ const (
 
 // grants is who has each permission besides Owners, who have every one.
 var grants = map[Permission][]Role{
-	Signed:           Roles,
-	ConnectorsView:   {Moderator},
-	ConnectorsManage: {Moderator},
-	StatusView:       {Support, Finance, Moderator, Engineer},
-	StatusManage:     {Engineer},
-	HealthView:       {Support, Finance, Moderator, Engineer},
-	BusinessView:     {Support, Finance, Moderator, Engineer},
-	BusinessSuspend:  {Moderator},
-	Trust:            {Moderator},
-	Lawful:           {},
-	FeaturedRow:      {Content},
-	AuditView:        {},
+	Signed:             Roles,
+	ConnectorsView:     {Moderator},
+	ConnectorsManage:   {Moderator},
+	StatusView:         {Support, Finance, Moderator, Engineer},
+	StatusManage:       {Engineer},
+	HealthView:         {Support, Finance, Moderator, Engineer},
+	BusinessView:       {Support, Finance, Moderator, Engineer},
+	BusinessSuspend:    {Moderator},
+	BusinessSuspendAsk: {Support, Finance},
+	Trust:              {Moderator},
+	Lawful:             {},
+	FeaturedRow:        {Content},
+	AuditView:          {},
 }
 
 // Can reports whether someone with these roles may do p. A permission not

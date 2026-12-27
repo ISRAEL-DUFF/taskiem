@@ -6,6 +6,8 @@ import { Link, useParams } from "react-router-dom";
 import { actorLabel, impacts, isClosed, statusesFor, toRFC3339, updateTarget } from "../lib/ops";
 import { Badge, ErrorBox, Field, fmtTime, Json, useAction, useLoad } from "../ui";
 import { opsGet, withStepUp, type AuditEntry, type Incident, type OpsMe, type OpsVerification, type Publisher, type TenantRow } from "./client";
+import { useCan } from "./can";
+import { SuspendCard } from "./Requests";
 import { FormsFound, VerificationCard } from "./Trust";
 
 export function Publishers() {
@@ -369,6 +371,7 @@ export function tenantKind(kind: string | undefined): string {
 
 export function Tenant() {
   const { id = "" } = useParams();
+  const can = useCan();
   const { data, error, reload } = useLoad(
     () => opsGet<{ tenant: TenantRow; verification?: OpsVerification; subscription: Record<string, unknown> | null; limits: { limits: Record<string, unknown>; overrides: Record<string, unknown>; usage: Record<string, unknown> }; areas?: { area: string; name: string; enabled: boolean }[] }>(`/tenants/${id}`),
     [id],
@@ -390,7 +393,7 @@ export function Tenant() {
         <dt>Kind</dt>
         <dd>{tenantKind(data.tenant.kind)}</dd>
         <dt>Status</dt>
-        <dd>{data.tenant.status}</dd>
+        <dd data-testid="ops-tenant-status">{data.tenant.status}</dd>
         <dt>Worker pool</dt>
         <dd>{data.tenant.pool}</dd>
       </dl>
@@ -400,10 +403,11 @@ export function Tenant() {
           it is resumed.
         </p>
       )}
-      {data.tenant.kind !== "personal" && data.verification && (
+      <SuspendCard tenant={data.tenant.id} name={data.tenant.name} status={data.tenant.status} onDone={reload} />
+      {data.tenant.kind !== "personal" && can("trust") && data.verification && (
         <VerificationCard tenant={data.tenant.id} business={data.tenant.name} v={data.verification} onDone={reload} />
       )}
-      {data.tenant.kind !== "personal" && (
+      {data.tenant.kind !== "personal" && can("trust") && (
         <>
           <h2>Public forms</h2>
           <p className="hint">Forms anyone can open. Stop one that harms people; the business's own forms for its staff are not shown.</p>
@@ -423,7 +427,7 @@ export function Tenant() {
       <h2>Subscription</h2>
       {data.subscription ? <Json value={data.subscription} /> : <p className="hint">No subscription (billing off, or never set up).</p>}
       <h2>Limits</h2>
-      <table>
+      <table tabIndex={0} aria-label="Limits">
         <thead>
           <tr>
             <th>Limit</th>

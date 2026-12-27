@@ -61,6 +61,29 @@ export interface OpsMe {
   can: string[];
 }
 
+/** Something one operator asks for and another approves (api/ops_requests.go). */
+export interface OpsRequest {
+  id: string;
+  kind: string;
+  title: string;
+  target: string;
+  target_name: string;
+  detail: Record<string, unknown>;
+  reason: string;
+  asked_by: string;
+  asked_by_active: boolean;
+  asked_at: string;
+  expires_at: string;
+  state: "waiting" | "approved" | "refused" | "withdrawn" | "lapsed";
+  decided_by: string | null;
+  decided_at: string | null;
+  note: string;
+  /** They asked for it: they can take it back, never decide it. */
+  mine: boolean;
+  /** Their role decides it. */
+  decides: boolean;
+}
+
 export interface QueueItem {
   id: string;
   publisher: string;

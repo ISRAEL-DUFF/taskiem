@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -550,40 +551,8 @@ func (s *Server) opsTenantAction(w http.ResponseWriter, r *http.Request) {
 	if !s.checkOpsStepUp(w, r, req.StepUp, "ops.tenant."+action, tenant.String()) {
 		return
 	}
-	status := map[string]string{"suspend": "suspended", "resume": "active"}[action]
-	o := operatorFrom(r.Context())
 	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) error {
-		ctx := r.Context()
-		if err := widen(tenant); err != nil {
-			return err
-		}
-		var was string
-		var by *string
-		if err := tx.QueryRow(ctx, `SELECT status, suspended_by FROM tenants WHERE id = $1 FOR UPDATE`, tenant).Scan(&was, &by); errors.Is(err, pgx.ErrNoRows) {
-			return errNotFoundTenant
-		} else if err != nil {
-			return err
-		}
-		// A suspension the partner made can be taken over: it then holds
-		// against the partner too (migration 00322).
-		if was == status && (status != "suspended" || by != nil && *by == "operator") || was != "active" && was != "suspended" {
-			return fmt.Errorf("%w: the organisation is %s", errConflict, was)
-		}
-		if _, err := tx.Exec(ctx, `UPDATE tenants SET status = $2, suspended_by = CASE WHEN $2 = 'suspended' THEN 'operator' END WHERE id = $1`, tenant, status); err != nil {
-			return err
-		}
-		if status == "suspended" {
-			if _, err := tx.Exec(ctx, `UPDATE end_user_tokens SET revoked_at = now() WHERE tenant_id = $1 AND revoked_at IS NULL`, tenant); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `UPDATE sessions SET revoked_at = now() WHERE tenant_id = $1 AND revoked_at IS NULL`, tenant); err != nil {
-				return err
-			}
-		}
-		if err := tenantAudit(r, tx, tenant, o.Actor(), "tenant."+action, tenant.String(), map[string]any{"reason": req.Reason}); err != nil {
-			return err
-		}
-		return ops.AuditTx(ctx, tx, o.Actor(), "ops.tenant."+action, tenant.String(), map[string]any{"reason": req.Reason})
+		return opsSuspendTx(r, tx, widen, tenant, action, map[string]any{"reason": req.Reason})
 	})
 	switch {
 	case errors.Is(err, errNotFoundTenant):
@@ -591,11 +560,68 @@ func (s *Server) opsTenantAction(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.fail(w, r, err)
 	default:
-		writeJSON(w, http.StatusOK, map[string]any{"id": tenant, "status": status})
+		writeJSON(w, http.StatusOK, map[string]any{"id": tenant, "status": opsTenantStatus[action]})
 	}
 }
 
+// opsTenantStatus is a tenant's status after each action.
+var opsTenantStatus = map[string]string{"suspend": "suspended", "resume": "active"}
+
+// opsSuspendTx suspends or resumes a tenant in the platform chain's
+// transaction, for the operator of the request, recording detail (why, and
+// who asked) in both chains.
+func opsSuspendTx(r *http.Request, tx pgx.Tx, widen func(uuid.UUID) error, tenant uuid.UUID, action string, detail map[string]any) error {
+	status, o := opsTenantStatus[action], operatorFrom(r.Context())
+	ctx := r.Context()
+	if err := widen(tenant); err != nil {
+		return err
+	}
+	var was string
+	var by *string
+	if err := tx.QueryRow(ctx, `SELECT status, suspended_by FROM tenants WHERE id = $1 FOR UPDATE`, tenant).Scan(&was, &by); errors.Is(err, pgx.ErrNoRows) {
+		return errNotFoundTenant
+	} else if err != nil {
+		return err
+	}
+	// A suspension the partner made can be taken over: it then holds
+	// against the partner too (migration 00322).
+	if was == status && (status != "suspended" || by != nil && *by == "operator") || was != "active" && was != "suspended" {
+		return fmt.Errorf("%w: the organisation is %s", errConflict, was)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE tenants SET status = $2, suspended_by = CASE WHEN $2 = 'suspended' THEN 'operator' END WHERE id = $1`, tenant, status); err != nil {
+		return err
+	}
+	if status == "suspended" {
+		if _, err := tx.Exec(ctx, `UPDATE end_user_tokens SET revoked_at = now() WHERE tenant_id = $1 AND revoked_at IS NULL`, tenant); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE sessions SET revoked_at = now() WHERE tenant_id = $1 AND revoked_at IS NULL`, tenant); err != nil {
+			return err
+		}
+	}
+	if err := tenantAudit(r, tx, tenant, o.Actor(), "tenant."+action, tenant.String(), detail); err != nil {
+		return err
+	}
+	return ops.AuditTx(ctx, tx, o.Actor(), "ops.tenant."+action, tenant.String(), detail)
+}
+
 var errNotFoundTenant = errors.New("no such organisation")
+
+// opsTenantRow is one tenant as the list shows it, or errNotFoundTenant.
+func (s *Server) opsTenantRow(ctx context.Context, id uuid.UUID) (opsTenantRow, error) {
+	rows, err := s.Store.Pool.Query(ctx, `SELECT * FROM taskiem_ops_tenants($1, 1, 0)`, id.String())
+	if err != nil {
+		return opsTenantRow{}, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[opsTenantRow])
+	if err != nil {
+		return opsTenantRow{}, err
+	}
+	if len(list) == 0 || list[0].ID != id {
+		return opsTenantRow{}, errNotFoundTenant
+	}
+	return list[0], nil
+}
 
 // opsTenant is one tenant's plan, subscription state, limits, usage and
 // pool: what `taskiem tenants limits` and `taskiem pools` show, and no
@@ -607,18 +633,13 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	rows, err := s.Store.Pool.Query(ctx, `SELECT * FROM taskiem_ops_tenants($1, 1, 0)`, id.String())
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[opsTenantRow])
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if len(list) == 0 || list[0].ID != id {
+	row, err := s.opsTenantRow(ctx, id)
+	if errors.Is(err, errNotFoundTenant) {
 		writeErr(w, http.StatusNotFound, "no such tenant")
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	type subscription struct {
@@ -669,7 +690,7 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tenant": list[0], "subscription": sub, "limits": limits, "areas": areaRows(parts), "verification": checked})
+	writeJSON(w, http.StatusOK, map[string]any{"tenant": row, "subscription": sub, "limits": limits, "areas": areaRows(parts), "verification": checked})
 }
 
 // --- the platform audit chain ---

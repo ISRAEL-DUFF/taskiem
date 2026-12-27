@@ -45,6 +45,22 @@ The connector review queue is for Owners, Moderators and anyone on the reviewer 
 
 Everyone who had an account before roles is an Owner. Give each the role they need with `taskiem operators role`, and keep at least two Owners: some things need a second one.
 
+## Two people
+
+Some changes take two people: one asks, another approves, each with their passkey. **Requests** lists what waits for you, what you asked for, and what was decided.
+
+- **Nobody approves their own request**, whatever their role. The person who asked can take it back.
+- The approver reads who asked, for what and why. Approving does it at once, in the same transaction: if it can no longer be done, it says so and nothing changes. Refusing needs a reason.
+- A request **lapses after 7 days**, and cannot be approved once the person who asked has been turned off. The same thing waits only once.
+- Everyone who may decide is told by email that a request waits, with who asked and what kind; whom it is about is in the console only. The person who asked is told what was decided.
+- Both steps are in the platform audit chain (`ops.request.ask`, `ops.request.approved`, `ops.request.refused`, `ops.request.withdrawn`), and the business's own log says who asked for what was done to it.
+
+| Request | Who asks | Who approves |
+| --- | --- | --- |
+| Suspend or resume a business | Support, Finance | Moderator, Owner (who can also do it themselves) |
+
+Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful requests keep [their own flow](moderation.md).
+
 ## Signing in
 
 | Way | How |

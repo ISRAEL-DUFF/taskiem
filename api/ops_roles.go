@@ -19,6 +19,12 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /auth/logout":     ops.Signed,
 	"POST /step-up/options": ops.Signed, // a challenge changes nothing: the write it is for is checked itself
 
+	// The kind of request says who may ask and who may decide
+	// (opsRequestKinds); the list shows only those.
+	"GET /requests":                  ops.Signed,
+	"POST /requests":                 ops.Signed,
+	"POST /requests/{id}/{decision}": ops.Signed,
+
 	"GET /catalogue/queue":                       ops.ConnectorsView,
 	"GET /catalogue/submissions/{id}":            ops.ConnectorsView,
 	"POST /catalogue/submissions/{id}/review":    ops.ConnectorsView, // the reviewer list decides who
@@ -108,15 +114,20 @@ func (s *Server) opsAllowed(next http.Handler) http.Handler {
 			}
 		}
 		if !ok {
-			if err := ops.Audit(r.Context(), s.Store.Pool, o.Actor(), "ops.refused", r.URL.Path, map[string]any{"method": r.Method, "needs": p}); err != nil {
-				s.fail(w, r, err)
-				return
-			}
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "Your role does not include this. An Owner can change it.", "needs": p})
+			s.opsRefuse(w, r, p)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// opsRefuse answers someone whose roles do not include p, and records it.
+func (s *Server) opsRefuse(w http.ResponseWriter, r *http.Request, p ops.Permission) {
+	if err := ops.Audit(r.Context(), s.Store.Pool, operatorFrom(r.Context()).Actor(), "ops.refused", r.URL.Path, map[string]any{"method": r.Method, "needs": p}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusForbidden, map[string]any{"error": "Your role does not include this. An Owner can change it.", "needs": p})
 }
 
 // opsReviewer reports whether email is on the connector reviewer list.
