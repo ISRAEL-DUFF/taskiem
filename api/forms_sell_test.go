@@ -385,6 +385,19 @@ func TestSellSomethingWithThisForm(t *testing.T) {
 	}
 	ada.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]any{"storefront": true}, "confirm": true})
 
+	// Stopped by Taskiem: it cannot come back as an order form.
+	stop := func(status string) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE form_endpoints SET status = $2 WHERE id = $1`, id, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop("suspended")
+	if e := ada.must(409, "POST", "/v1/forms/"+id+"/sell", sell); !strings.Contains(e["error"].(string), "Taskiem stopped this form") {
+		t.Fatalf("selling with a stopped form: %v", e)
+	}
+	stop("live")
+
 	out := ada.must(201, "POST", "/v1/forms/"+id+"/sell", sell)
 	act := out["action"].(map[string]any)
 	slug := act["slug"].(string)

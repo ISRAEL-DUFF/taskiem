@@ -10,6 +10,8 @@ Storefronts are public pages made by businesses Taskiem has often never met, so 
 | **Business verified** | The owner asks (`POST /v1/storefront/verification`: legal name, address, a CAC number if any) and a person at Taskiem checks it | The **Verified business** badge; payment when customers order (`payment: at_order`); more than 50 orders and bookings a day; a first publish without waiting |
 | **Agent onboarded** | A field agent recorded their visit: a photo of the place and where it is | Counts as business verified |
 
+Taskiem can **take the badge away** (`POST /v1/ops/tenants/{id}/verification/remove`, with a reason the owner is told). The business and field agent levels go; a proved phone stays proved. What the badge allowed ends with it, on the published page too: a form paid when ordering is paid after the business accepts, an order's commitment fee is dropped, ticket and class forms (only ever paid at once) are turned off, and the page is back to 50 orders and bookings a day. The page itself stays up, and changes the owner has not published stay unpublished. The record moves to `tenant_verifications_removed` with who took it away, when and why. The owner can ask to be checked again.
+
 Each verification is a record (who, how, when) in `tenant_verifications` and in the audit chain. `GET /v1/storefront/trust` shows them, with what waits for Taskiem.
 
 ## The checks
@@ -40,11 +42,17 @@ Every page's footer has **Report this page**: a reason (a scam, pretending to be
 
 When **three different people** have open reports on a page in the last 30 days, it is **suspended pending review** within a few minutes, and the owner is told.
 
+Three such reports, on a business's page or its forms together, also take it out of Explore's sections, Featured, Recently viewed and the market until they are dismissed or acted on (`taskiem_page_reported`, migration 01890). Fewer change nothing: one person cannot take a business out. Staff still cannot feature a business while any report on it is open.
+
 **Listings in Discover** ([taskiem-for-everyone §10](spec/taskiem-for-everyone.md#10-discover-finding-businesses)) are reported the same way, by people signed in to the Taskiem app (`POST /v1/discover/{business}/report`): a report of the kind `discover` in the same list, three a day from one person for one listing. Three different people with open reports in 30 days hide the listing until a moderator looks; dismissing the reports shows it again. Operators take a listing out of Discover, with a reason the owner is told, and put it back (`POST /v1/ops/discover/{tenant}/{remove,restore}`); a listing taken out stays out whatever the business's switch says.
 
 ## Suspension
 
 A suspended page answers "This page is unavailable" on every address, and its forms take nothing. The owner is told on WhatsApp or Telegram, and **appeals** by replying `APPEAL` and their message (or `POST /v1/storefront/appeal`). A suspended page cannot be published, closed or reopened until it is restored.
+
+Restored by hand, a page's open reports are dismissed, and a review still waiting on the suspension (reports or an appeal) is approved with it, so the automatic check does not suspend it again for the same reports.
+
+**A hosted form** is stopped by a person only, never by reports alone (`POST /v1/ops/forms/{id}/suspend`, with a reason the owner is told). Its address answers that there is no such form, it takes no answers, and the business cannot reopen it, sell with it, or bring it back by publishing its workflow again; the owner sees the reason on the Forms page and is told how to write to Taskiem. Its open reports are marked acted on. Restoring it (`/restore`) puts it back as it was (open, paused or closed; closed if its workflow is no longer live) and dismisses its open reports. Operators find a form by its address, or on its business's page in the console; a form only a business's own members open is not listed.
 
 ## Paused orders
 
@@ -79,6 +87,8 @@ A decision can also reject single photos (`reject_photos`). Operators suspend an
 | `GET /v1/ops/storefront-reviews`, `GET /v1/ops/storefront-reviews/{id}`, `GET /v1/ops/storefront-reviews/{id}/image?src=`, `POST /v1/ops/storefront-reviews/{id}/{approve,reject}` | The review queue (the image route shows the business's own stored photos to the console) |
 | `GET /v1/ops/reports`, `POST /v1/ops/reports/{id}/{dismiss,action,contact}` | Reports |
 | `POST /v1/ops/storefronts/{tenant}/{suspend,restore}` | Suspension by hand |
+| `GET /v1/ops/forms?q=`, `POST /v1/ops/forms/{id}/{suspend,restore}` | Hosted forms: found by address, id or business; stopped and restored |
+| `POST /v1/ops/tenants/{id}/verification/remove` | Take the Verified badge away |
 | `POST /v1/ops/discover/{tenant}/{remove,restore}` | A listing in Discover taken out or put back |
 
 ## Plans

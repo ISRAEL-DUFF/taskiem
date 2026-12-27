@@ -69,3 +69,65 @@ func SetOrdersPaused(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, why strin
 		tenant, why)
 	return tag.RowsAffected() > 0, err
 }
+
+// StopPayOnOrder ends payment when ordering on a business's page, for one
+// that is no longer verified (docs/moderation.md#verification): a form
+// paid when ordering is paid after the business accepts, an order's
+// commitment fee is dropped, and ticket and class forms, which are only
+// ever paid at once, are turned off. The published page changes with
+// them: a copy of its snapshot as the next version, never the owner's
+// draft. It reports whether anything changed.
+func StopPayOnOrder(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, actor string) (bool, error) {
+	tag, err := tx.Exec(ctx, `UPDATE storefront_actions SET enabled = enabled AND kind NOT IN ('tickets', 'class'),
+		payment = CASE WHEN payment = 'at_order' AND kind NOT IN ('tickets', 'class') THEN 'after_accept' ELSE payment END,
+		options = options - 'commitment_kobo', updated_at = now()
+		WHERE tenant_id = $1 AND (enabled AND kind IN ('tickets', 'class') OR payment = 'at_order' AND kind NOT IN ('tickets', 'class')
+			OR COALESCE((options->>'commitment_kobo')::bigint, 0) > 0)`, tenant)
+	if err != nil {
+		return false, err
+	}
+	changed := tag.RowsAffected() > 0
+	s, err := Get(ctx, tx, tenant)
+	if errors.Is(err, ErrNotFound) {
+		return changed, nil
+	}
+	if err != nil || s.PublishedVersion == 0 {
+		return changed, err
+	}
+	m, err := PublishedModel(ctx, tx, tenant)
+	if err != nil {
+		return false, err
+	}
+	page := false
+	stop := func(list []PublicAction) []PublicAction {
+		var out []PublicAction
+		for _, a := range list {
+			if a.Kind == "tickets" || a.Kind == "class" {
+				page = true
+				continue
+			}
+			if a.Payment == "at_order" {
+				a.Payment, page = "after_accept", true
+			}
+			if a.CommitmentKobo > 0 {
+				a.CommitmentKobo, page = 0, true
+			}
+			out = append(out, a)
+		}
+		return out
+	}
+	m.Actions = stop(m.Actions)
+	for i := range m.Fronts {
+		m.Fronts[i].Actions = stop(m.Fronts[i].Actions)
+	}
+	if !page {
+		return changed, nil
+	}
+	// Whatever its state: a page closed, suspended or waiting comes back
+	// as it now is.
+	if m.Version, err = addSnapshot(ctx, tx, tenant, s.ID, m, actor); err != nil {
+		return false, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE storefronts SET published_version = $2, updated_at = now() WHERE tenant_id = $1`, tenant, m.Version)
+	return err == nil, err
+}

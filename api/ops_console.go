@@ -635,10 +635,14 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 	}
 	var sub *subscription
 	var parts areas.State
+	var checked opsVerification
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{id}, func(tx pgx.Tx) error {
 		// Which parts of Taskiem the business uses (docs/spec/business-areas.md).
 		var err error
 		if parts, err = areas.Load(ctx, tx, id); err != nil {
+			return err
+		}
+		if checked, err = opsVerificationTx(r, tx, id); err != nil {
 			return err
 		}
 		var x subscription
@@ -665,7 +669,7 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tenant": list[0], "subscription": sub, "limits": limits, "areas": areaRows(parts)})
+	writeJSON(w, http.StatusOK, map[string]any{"tenant": list[0], "subscription": sub, "limits": limits, "areas": areaRows(parts), "verification": checked})
 }
 
 // --- the platform audit chain ---

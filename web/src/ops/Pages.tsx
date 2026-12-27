@@ -5,7 +5,8 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { actorLabel, impacts, isClosed, statusesFor, toRFC3339, updateTarget } from "../lib/ops";
 import { Badge, ErrorBox, Field, fmtTime, Json, useAction, useLoad } from "../ui";
-import { opsGet, withStepUp, type AuditEntry, type Incident, type OpsMe, type Publisher, type TenantRow } from "./client";
+import { opsGet, withStepUp, type AuditEntry, type Incident, type OpsMe, type OpsVerification, type Publisher, type TenantRow } from "./client";
+import { FormsFound, VerificationCard } from "./Trust";
 
 export function Publishers() {
   const { data, error, reload } = useLoad(() => opsGet<{ publishers: Publisher[] }>("/catalogue/publishers"), []);
@@ -368,8 +369,8 @@ export function tenantKind(kind: string | undefined): string {
 
 export function Tenant() {
   const { id = "" } = useParams();
-  const { data, error } = useLoad(
-    () => opsGet<{ tenant: TenantRow; subscription: Record<string, unknown> | null; limits: { limits: Record<string, unknown>; overrides: Record<string, unknown>; usage: Record<string, unknown> }; areas?: { area: string; name: string; enabled: boolean }[] }>(`/tenants/${id}`),
+  const { data, error, reload } = useLoad(
+    () => opsGet<{ tenant: TenantRow; verification?: OpsVerification; subscription: Record<string, unknown> | null; limits: { limits: Record<string, unknown>; overrides: Record<string, unknown>; usage: Record<string, unknown> }; areas?: { area: string; name: string; enabled: boolean }[] }>(`/tenants/${id}`),
     [id],
   );
   if (error) return <ErrorBox error={error} />;
@@ -398,6 +399,16 @@ export function Tenant() {
           A person's own wallet on You, not a business: suspending it holds their money (no withdrawals, no deposits told, their wallet pages refuse) until
           it is resumed.
         </p>
+      )}
+      {data.tenant.kind !== "personal" && data.verification && (
+        <VerificationCard tenant={data.tenant.id} business={data.tenant.name} v={data.verification} onDone={reload} />
+      )}
+      {data.tenant.kind !== "personal" && (
+        <>
+          <h2>Public forms</h2>
+          <p className="hint">Forms anyone can open. Stop one that harms people; the business's own forms for its staff are not shown.</p>
+          <FormsFound q={data.tenant.id} />
+        </>
       )}
       <h2>Parts of Taskiem it uses</h2>
       <p className="hint">Read-only. The business's owner turns these on and off (What your business uses).</p>

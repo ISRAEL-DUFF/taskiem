@@ -246,6 +246,44 @@ export interface OpsReport {
   handled_at: string | null;
   reporters_on_site: number;
   agent_code: string | null;
+  /** The hosted form a report is about, and the page's or form's state now. */
+  form_title: string | null;
+  form_public_id: string | null;
+  site_status: string | null;
+}
+
+/** A hosted form as staff see it (GET /v1/ops/forms). */
+export interface OpsForm {
+  id: string;
+  tenant_id: string;
+  business: string;
+  public_id: string;
+  title: string;
+  environment: string;
+  status: string;
+  suspended_reason: string | null;
+  suspended_at: string | null;
+  reporters: number;
+  url: string;
+}
+
+export interface OpsVerified {
+  level: string;
+  method: string;
+  by: string;
+  at: string;
+  removed_by: string | null;
+  removed_at: string | null;
+  reason: string | null;
+}
+
+/** A business's verification on its page in the console. */
+export interface OpsVerification {
+  phone: boolean;
+  business: boolean;
+  agent_onboarded: boolean;
+  given: OpsVerified[];
+  removed: OpsVerified[];
 }
 
 // --- people chats' safety (api/ops_people.go, api/lawful.go) ---

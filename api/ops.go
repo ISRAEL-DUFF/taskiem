@@ -117,6 +117,9 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Get("/reports", s.opsReports)
 		r.Post("/reports/{id}/{action}", s.opsReportAction)
 		r.Post("/storefronts/{tenant}/{action}", s.opsStorefrontAction)
+		r.Get("/forms", s.opsForms) // hosted forms, stopped and restored (trust_forms.go)
+		r.Post("/forms/{id}/{action}", s.opsFormAction)
+		r.Post("/tenants/{id}/verification/remove", s.opsUnverify)
 		r.Get("/agents", s.opsAgents) // field agents (agents.go)
 		r.Post("/agents", s.opsAddAgent)
 		r.Get("/agents/{id}/businesses", s.opsAgentBusinesses)
@@ -576,7 +579,8 @@ var opsStepUpOps = map[string]bool{
 	"ops.catalogue.review": true, "ops.catalogue.revoke": true,
 	"ops.publisher.verify": true, "ops.publisher.suspend": true, "ops.publisher.reinstate": true,
 	"ops.status.open": true, "ops.status.update": true,
-	"ops.storefront.review": true, "ops.storefront.suspend": true, "ops.storefront.restore": true,
+	"ops.storefront.review": true, "ops.form.suspend": true, "ops.form.restore": true, "ops.verification.remove": true,
+	"ops.storefront.suspend": true, "ops.storefront.restore": true,
 	"ops.report.dismiss": true, "ops.report.action": true, "ops.report.contact": true,
 	"ops.agent.add": true, "ops.agent.suspend": true, "ops.agent.reactivate": true, "ops.agent.retire": true,
 	"ops.explore.feature": true, "ops.explore.unfeature": true,

@@ -2161,3 +2161,7 @@ money_jobs.error_at
 money_jobs.job
 money_jobs.last_error
 money_jobs.last_ok_at
+form_endpoints.suspended_at
+form_endpoints.suspended_reason
+form_endpoints.suspended_by
+form_endpoints.suspended_from

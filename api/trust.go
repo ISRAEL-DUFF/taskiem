@@ -541,15 +541,13 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 				if _, err := storefront.Restore(ctx, tx, rev.TenantID); err != nil {
 					return err
 				}
-				if _, err := tx.Exec(ctx, `UPDATE page_reports SET status = 'dismissed', handled_by = $2, handled_at = now() WHERE site_id = $1 AND status = 'open'`,
-					rev.StorefrontID, o.Actor()); err != nil {
+				if err := closeReportsTx(ctx, tx, rev.StorefrontID, "dismissed", o.Actor()); err != nil {
 					return err
 				}
 				tell = [2]string{"Your page is back", "Taskiem checked your page and it is live again."}
 			}
 		case rev.Kind == "reports":
-			if _, err := tx.Exec(ctx, `UPDATE page_reports SET status = 'actioned', handled_by = $2, handled_at = now() WHERE site_id = $1 AND status = 'open'`,
-				rev.StorefrontID, o.Actor()); err != nil {
+			if err := closeReportsTx(ctx, tx, rev.StorefrontID, "actioned", o.Actor()); err != nil {
 				return err
 			}
 			tell = [2]string{"Your page stays suspended", "Taskiem checked the reports about your page: " + req.Note + " Reply APPEAL and your message to explain."}
@@ -651,6 +649,11 @@ func (s *Server) opsReports(w http.ResponseWriter, r *http.Request) {
 		HandledAt     *time.Time `json:"handled_at"`
 		ReportsOnSite int64      `json:"reporters_on_site"`
 		AgentCode     *string    `json:"agent_code"`
+		// The hosted form a report is about, and the page's or form's
+		// state now (null for a listing in Discover).
+		FormTitle    *string `json:"form_title"`
+		FormPublicID *string `json:"form_public_id"`
+		SiteStatus   *string `json:"site_status"`
 	}
 	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_page_reports($1)`, status)
 	if err != nil {
@@ -737,6 +740,31 @@ func (s *Server) opsReportAction(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// closeReportsTx closes the open reports on a page or a form: dismissed,
+// or acted on.
+func closeReportsTx(ctx context.Context, tx pgx.Tx, site uuid.UUID, status, by string) error {
+	_, err := tx.Exec(ctx, `UPDATE page_reports SET status = $2, handled_by = $3, handled_at = now() WHERE site_id = $1 AND status = 'open'`, site, status, by)
+	return err
+}
+
+// restorePageTx puts a suspended page back by hand. Its open reports are
+// dismissed, as when a review restores it: left open, they would suspend
+// it again within minutes (TrustTick). A review still waiting on the
+// suspension is decided with it, or a later one would answer for a page
+// that is back.
+func restorePageTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by string, sf *storefront.Storefront) error {
+	var err error
+	if *sf, err = storefront.Restore(ctx, tx, tenant); err != nil {
+		return err
+	}
+	if err := closeReportsTx(ctx, tx, sf.ID, "dismissed", by); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE storefront_reviews SET status = 'approved', decided_by = $2, decision_note = 'The page was restored.', decided_at = now()
+		WHERE storefront_id = $1 AND kind IN ('reports', 'appeal') AND status = 'pending'`, sf.ID, by)
+	return err
+}
+
 // opsStorefrontAction suspends a business's page, or restores it.
 func (s *Server) opsStorefrontAction(w http.ResponseWriter, r *http.Request) {
 	tenant, err := uuid.Parse(chi.URLParam(r, "tenant"))
@@ -775,7 +803,7 @@ func (s *Server) opsStorefrontAction(w http.ResponseWriter, r *http.Request) {
 			} else if !ok {
 				return fmt.Errorf("%w: only a live page can be suspended", errConflict)
 			}
-		} else if sf, err = storefront.Restore(ctx, tx, tenant); err != nil {
+		} else if err := restorePageTx(ctx, tx, tenant, o.Actor(), &sf); err != nil {
 			return err
 		}
 		if err := tenantAudit(r, tx, tenant, o.Actor(), "storefront."+action, sf.ID.String(), map[string]any{"reason": req.Reason}); err != nil {

@@ -44,6 +44,8 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.status.update` | `<incident id>/<new status>` |
 | `ops.storefront.review` | `<review id>/approve` or `/reject` |
 | `ops.storefront.suspend`, `ops.storefront.restore` | the tenant id |
+| `ops.form.suspend`, `ops.form.restore` | the form id |
+| `ops.verification.remove` | the tenant id |
 | `ops.report.dismiss`, `ops.report.action`, `ops.report.contact` | the report id |
 | `ops.agent.add` | the agent's email, in lower case |
 | `ops.agent.suspend`, `ops.agent.reactivate`, `ops.agent.retire` | the agent id |
@@ -59,18 +61,18 @@ An operator signed in with single sign-on who has no passkey can read but not ch
 | Publishers | Namespaces and their status; verify, suspend (with a note the publisher sees: every version stops loading at once), reinstate | `taskiem catalogue publishers` |
 | Reviewers | Who may review (read-only) | `taskiem catalogue reviewers` |
 | Status page | Open an incident or schedule maintenance, post updates, resolve; the last 90 days with who posted each update (never shown on the public page) | `taskiem status` |
-| Tenants | Search by name or id, newest first, 50 at a time with a Load more button (`GET /v1/ops/tenants?q=&limit=&offset=`): status, plan, subscription state, worker pool; on one tenant's page, which parts of Taskiem it uses (read-only, [what your business uses](guide/what-your-business-uses.md)); one tenant's subscription dates, effective limits (and which are the tenant's own) and usage. Suspend or resume a tenant, with a reason, recorded in the platform chain and the tenant's (`POST /v1/ops/tenants/{id}/suspend` or `/resume`); a suspension made here holds against a sub-tenant's partner, which cannot resume it, and it can take over one the partner made; otherwise read-only. | `taskiem tenants limits`, `taskiem pools` |
+| Tenants | Search by name or id, newest first, 50 at a time with a Load more button (`GET /v1/ops/tenants?q=&limit=&offset=`): status, plan, subscription state, worker pool; on one tenant's page, which parts of Taskiem it uses (read-only, [what your business uses](guide/what-your-business-uses.md)); one tenant's subscription dates, effective limits (and which are the tenant's own) and usage. Suspend or resume a tenant, with a reason, recorded in the platform chain and the tenant's (`POST /v1/ops/tenants/{id}/suspend` or `/resume`); a suspension made here holds against a sub-tenant's partner, which cannot resume it, and it can take over one the partner made. Its verification: what was given, what was taken away and why, and taking the Verified badge away. Its public forms: stop one, or restore it ([trust and safety](moderation.md#suspension)). Otherwise read-only. | `taskiem tenants limits`, `taskiem pools` |
 | Voice | How voice commands do in real use, over 7, 30 or 90 days: how long from the end of speaking to the line on screen, in parts, and how many were recorded, asked about, not read, undone or put right, by area and by language. Counts and times only, never words or names ([voice §50](spec/voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). Read-only. | — |
 | Platform audit | The platform audit chain, whether it verifies, and an export | — |
 | Storefront reviews | Pages waiting for a person: first publishes, flagged changes and catalogue items, pages suspended for reports, appeals, requests to verify a business. Each with the page, its catalogue and photos, what the checks found, its verification, agent and reports. Approve or reject (with a note the owner is told), rejecting single photos ([trust and safety](moderation.md#the-review-queue-operators)) | — |
-| Reports | Reports from pages' and hosted forms' footers, with how many people reported the same page; dismiss, mark acted on, or reveal the reporter's contact (audited) | — |
+| Reports | Reports from pages' and hosted forms' footers, with how many people reported the same page and which form it is; dismiss, mark acted on, or reveal the reporter's contact (audited); suspend or restore the page, stop or restore the form, or find a form by its address | — |
 | Field agents | Register checked agents, their businesses and reports; suspend, reactivate, retire ([field agents](agents.md)) | — |
 
 **The reviewer is who signed in.** In the console the reviewer is the signed-in operator's email, not an email typed in (`--as` in the CLI). The database still decides: the reviewer must be on the list, must not be the submitter or a member of the publisher's organisation, and needs a note; approving needs every checklist item confirmed, which the database now checks too (migration 00143), for the CLI as well. A revocation from the console alerts every installing organisation, as from the CLI.
 
 **Storefront reviews open a business's page,** its catalogue, photos and reports, and nothing else of it: the review needs them, and every decision is recorded in the platform chain and the business's.
 
-**What the console shows about tenants** is what the CLI already shows: a tenant's id, name, status, plan, subscription state and dates, limits, usage counts and worker pool. Never its members, workflows, runs, secrets, invoices or card details. Opening a tenant is recorded in the platform audit chain.
+**What the console shows about tenants** is what the CLI already shows: a tenant's id, name, status, plan, subscription state and dates, limits, usage counts and worker pool, and, for trust and safety, its verification records (levels, dates, who gave them) and its public forms' titles, addresses and state. Never its members, workflows, what people answered, runs, secrets, invoices or card details. Opening a tenant is recorded in the platform audit chain.
 
 ## The platform audit chain
 

@@ -466,18 +466,24 @@ func RepublishChat(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, actor strin
 	if m.ChatLink == before.ChatLink && m.WhatsLink == before.WhatsLink {
 		return false, nil
 	}
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(max(version), 0) + 1 FROM storefront_snapshots WHERE storefront_id = $1`, s.ID).Scan(&m.Version); err != nil {
-		return false, err
-	}
-	raw, _ := json.Marshal(m)
-	sum := sha256.Sum256(raw)
-	if _, err := tx.Exec(ctx, `INSERT INTO storefront_snapshots (storefront_id, version, tenant_id, model, hash, created_by) VALUES ($1, $2, $3, $4, $5, $6)`,
-		s.ID, m.Version, tenant, raw, sum[:], actor); err != nil {
+	if m.Version, err = addSnapshot(ctx, tx, tenant, s.ID, m, actor); err != nil {
 		return false, err
 	}
 	// The page's own published time and status stay: only its version moves.
 	_, err = tx.Exec(ctx, `UPDATE storefronts SET published_version = $2, updated_at = now() WHERE tenant_id = $1 AND status = 'published'`, tenant, m.Version)
 	return err == nil, err
+}
+
+// addSnapshot keeps m as the page's next version, which it answers.
+func addSnapshot(ctx context.Context, tx pgx.Tx, tenant, page uuid.UUID, m Model, actor string) (int, error) {
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(max(version), 0) + 1 FROM storefront_snapshots WHERE storefront_id = $1`, page).Scan(&m.Version); err != nil {
+		return 0, err
+	}
+	raw, _ := json.Marshal(m)
+	sum := sha256.Sum256(raw)
+	_, err := tx.Exec(ctx, `INSERT INTO storefront_snapshots (storefront_id, version, tenant_id, model, hash, created_by) VALUES ($1, $2, $3, $4, $5, $6)`,
+		page, m.Version, tenant, raw, sum[:], actor)
+	return m.Version, err
 }
 
 // PublishedModel is the published page's snapshot; ErrNotFound before

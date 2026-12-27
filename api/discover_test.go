@@ -612,13 +612,19 @@ func TestDiscoverReportsAndNotice(t *testing.T) {
 		t.Fatalf("the twelfth report: %v", out)
 	}
 
-	// A report on Mama's page still takes it out of Explore.
-	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO page_reports (id, tenant_id, kind, site_id, reason, ip_hash)
-		SELECT gen_random_uuid(), $1, 'storefront', s.id, 'other', decode(repeat('cd', 32), 'hex') FROM storefronts s WHERE s.tenant_id = $1`, w.biz); err != nil {
-		t.Fatal(err)
+	// Reports on Mama's page take it out of Explore once three different
+	// people have made them.
+	for n, person := range []string{"cd", "ce", "cf"} {
+		if !inExplore() {
+			t.Fatalf("%d people's reports on a page took it out of Explore", n)
+		}
+		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO page_reports (id, tenant_id, kind, site_id, reason, ip_hash)
+			SELECT gen_random_uuid(), $1, 'storefront', s.id, 'other', decode(repeat($2, 32), 'hex') FROM storefronts s WHERE s.tenant_id = $1`, w.biz, person); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if inExplore() {
-		t.Fatal("a report on a page no longer takes it out of Explore")
+		t.Fatal("three people's reports on a page do not take it out of Explore")
 	}
 }
 

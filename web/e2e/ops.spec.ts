@@ -94,6 +94,49 @@ test("an operator signs in with a passkey and approves a catalogue submission", 
   await page.getByTestId("ops-discover-action").getByRole("button", { name: "Restore with passkey" }).click();
   await expect(page.getByTestId("ops-reports-decided")).toHaveText(/^E2E: its open reports are dismissed\./);
   expect(sql(`SELECT removed_at IS NULL FROM discover_settings WHERE tenant_id = '${tenant}'`)).toBe("t");
+
+  // A reported form: stopped from its report, with a reason and the
+  // passkey, found by its address and restored.
+  const form = "00000000-0000-4000-8000-0000000000f0";
+  sql(
+    `INSERT INTO workflows (id, tenant_id, name, created_by) VALUES ('${form}', '${tenant}', 'Win a phone', gen_random_uuid());
+     INSERT INTO form_endpoints (id, tenant_id, workflow_id, environment, version, public_id, form, status)
+       VALUES ('${form}', '${tenant}', '${form}', 'prod', 1, 'e2eharmform1', '{"trigger": {"type": "form", "config": {"title": "Win a phone", "access": "public"}}}', 'live');
+     INSERT INTO page_reports (id, tenant_id, kind, site_id, reason, message, ip_hash) VALUES (gen_random_uuid(), '${tenant}', 'form', '${form}', 'scam', 'It asks for my PIN', decode(repeat('cd', 32), 'hex'))`,
+  );
+  const state = () => sql(`SELECT status || ' ' || COALESCE(suspended_reason, '-') FROM form_endpoints WHERE id = '${form}'`);
+  await page.goto(`${base}/ops/reports`);
+  const harmful = page.getByRole("row").filter({ hasText: "It asks for my PIN" });
+  await expect(harmful).toContainText("Win a phone");
+  await harmful.getByRole("button", { name: /Stop or restore/ }).click();
+  const stop = page.getByTestId("ops-form").filter({ hasText: "Win a phone" });
+  await expect(stop.getByRole("button", { name: "Stop form with passkey" })).toBeDisabled();
+  await stop.getByLabel(/Reason/).fill("It asks people for their PIN");
+  page.once("dialog", (d) => void d.accept());
+  await stop.getByRole("button", { name: "Stop form with passkey" }).click();
+  await expect(harmful).toHaveCount(0);
+  expect(state()).toBe("suspended It asks people for their PIN");
+  await page.getByLabel("The form's web address").fill("https://forms.example.test/f/e2eharmform1");
+  await page.getByRole("button", { name: "Find form" }).click();
+  await expect(stop).toContainText("Stopped by Taskiem");
+  await expect(stop).toContainText("It asks people for their PIN");
+  await stop.getByRole("button", { name: "Restore form with passkey" }).click();
+  await expect(stop.getByRole("status")).toContainText("its open reports are dismissed");
+  // Its workflow was never published: it comes back closed.
+  expect(state()).toBe("closed -");
+
+  // The Verified badge, taken away on the business's page.
+  sql(
+    `INSERT INTO tenant_verifications (id, tenant_id, level, method, actor) VALUES (gen_random_uuid(), '${tenant}', 'business', 'manual', 'operator:ops@taskiem.test')`,
+  );
+  await page.goto(`${base}/ops/tenants/${tenant}`);
+  const badge = page.getByTestId("ops-unverify");
+  await badge.getByLabel(/Reason/).fill("The CAC number is another company's");
+  page.once("dialog", (d) => void d.accept());
+  await badge.getByRole("button", { name: "Take the badge away with passkey" }).click();
+  await expect(page.getByText("No badge", { exact: true })).toBeVisible();
+  await expect(page.getByText("The CAC number is another company's")).toBeVisible();
+  await expect(badge).toHaveCount(0);
 });
 
 function sql(text: string): string {

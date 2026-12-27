@@ -82387,6 +82387,11 @@ components:
           - 'null'
           format: uuid
           description: The storefront's order form this form became (Sell something with this form); its address leads there
+        suspended_reason:
+          type:
+          - string
+          - 'null'
+          description: Why Taskiem stopped this form, while its status is suspended
     FormSubmission:
       type: object
       required: [id, reference, answers, respondent, channel, status, created_at]

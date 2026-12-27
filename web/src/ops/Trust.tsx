@@ -23,7 +23,16 @@ import {
 } from "../lib/trust";
 import { actorLabel } from "../lib/ops";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
-import { opsGet, withStepUp, type OpsReport, type OpsStorefrontReview, type OpsStorefrontReviewDetail } from "./client";
+import {
+  opsGet,
+  withStepUp,
+  type OpsForm,
+  type OpsReport,
+  type OpsStorefrontReview,
+  type OpsStorefrontReviewDetail,
+  type OpsVerification,
+  type OpsVerified,
+} from "./client";
 
 function Tone({ label, tone }: { label: string; tone: string }) {
   return <span className={`badge sf-status ${tone}`}>{label}</span>;
@@ -426,6 +435,7 @@ export function StorefrontReview() {
           <dt>Field agent</dt>
           <dd>{data.verification.agent_onboarded ? `Onboarded${r.agent_code ? ` by ${r.agent_code}` : ""}` : "No"}</dd>
         </dl>
+        {data.verification.business && <RemoveVerification tenant={r.tenant_id} business={r.business} onDone={reload} />}
       </div>
 
       <PageAction tenant={r.tenant_id} business={r.business} status={data.storefront.status} onDone={reload} />
@@ -469,7 +479,7 @@ export function PageAction({ tenant, business, status, onDone }: { tenant: strin
       <h2>{suspended ? "Restore the page" : "Suspend the page"}</h2>
       <p className="hint">
         {suspended
-          ? "Puts the page back on the web. Use a review's decision instead when one waits."
+          ? "Puts the page back on the web and dismisses its open reports. A review waiting on the suspension is approved with it."
           : "Hides the page on every address and stops its forms. Only a live page can be suspended."}
       </p>
       {done && (
@@ -509,8 +519,10 @@ export function Reports() {
       <h1>Reports</h1>
       <p className="hint">
         Visitors' reports from every page's and hosted form's footer. Three different people's open reports in 30 days suspend a page pending review. Reveal a
-        reporter's contact only to ask them more: it is audited, and shown once. A report on a Discover listing is decided with Remove or Restore.
+        reporter's contact only to ask them more: it is audited, and shown once. A report on a Discover listing is decided with Remove or Restore; a form is
+        never stopped by itself.
       </p>
+      <FindForm />
       <StatusTabs
         label="Show reports"
         value={status}
@@ -559,6 +571,8 @@ export function Reports() {
                           <code>{rep.slug}</code>
                         </>
                       )}
+                      {rep.form_title && ` “${rep.form_title}”`}
+                      {rep.site_status === "suspended" && ", stopped now"}
                     </div>
                   </td>
                   <td>{reportReason(rep.reason)}</td>
@@ -597,6 +611,10 @@ export function Reports() {
                         <>
                           Remove or restore<span className="sr-only"> {rep.business}'s listing in Discover</span>
                         </>
+                      ) : rep.kind === "form" ? (
+                        <>
+                          Stop or restore<span className="sr-only"> {rep.business}'s form</span>
+                        </>
                       ) : (
                         <>
                           Suspend or restore<span className="sr-only"> {rep.business}'s page</span>
@@ -610,8 +628,10 @@ export function Reports() {
                     <td colSpan={8}>
                       {rep.kind === "discover" ? (
                         <DiscoverAction tenant={rep.tenant_id} business={rep.business} onDone={(words) => (setDecided(words), setOpen(null), reload())} />
+                      ) : rep.kind === "form" ? (
+                        <FormsFound q={rep.site_id} onDone={reload} />
                       ) : (
-                        <SuspendRestore tenant={rep.tenant_id} business={rep.business} />
+                        <SuspendRestore tenant={rep.tenant_id} business={rep.business} status={rep.site_status} onDone={reload} />
                       )}
                     </td>
                   </tr>
@@ -625,20 +645,182 @@ export function Reports() {
   );
 }
 
-/** Suspend or restore from a report row: the page's status is not in the list, so both are offered. */
-function SuspendRestore({ tenant, business }: { tenant: string; business: string }) {
-  const [restore, setRestore] = useState(false);
+/** Suspend or restore a reported page, from its report's row. */
+function SuspendRestore({ tenant, business, status, onDone }: { tenant: string; business: string; status: string | null; onDone: () => void }) {
+  return <PageAction tenant={tenant} business={business} status={status ?? undefined} onDone={onDone} />;
+}
+
+/** A hosted form's state, in staff's words. */
+function formState(status: string): [string, string] {
+  switch (status) {
+    case "live":
+      return ["Open", "ok"];
+    case "suspended":
+      return ["Stopped by Taskiem", "danger"];
+    case "paused":
+      return ["Paused by the business", "warn"];
+    default:
+      return ["Closed", ""];
+  }
+}
+
+/** Stops a hosted form, or puts a stopped one back. */
+function FormAction({ form, onDone }: { form: OpsForm; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const [done, setDone] = useState("");
+  const act = useAction();
+  const stopped = form.status === "suspended";
+  const name = form.title || form.public_id;
+  const [state, tone] = formState(form.status);
+  const run = () => {
+    if (!stopped && !confirm(`Stop “${name}”? Its address says the page is not found and it takes no answers until it is restored.`)) return;
+    return act.run(
+      async () => {
+        const action = stopped ? "restore" : "suspend";
+        const out = await withStepUp<{ status: string }>(`ops.form.${action}`, form.id, `/forms/${form.id}/${action}`, { reason: reason.trim() });
+        setReason("");
+        setDone(
+          stopped
+            ? `“${name}” is back (${formState(out.status)[0].toLowerCase()}), and its open reports are dismissed. The owner is told.`
+            : `“${name}” is stopped, and its open reports are acted on. The owner is told, with your reason.`,
+        );
+        onDone();
+      },
+      stopped ? "Form restored" : "Form stopped",
+    );
+  };
+  return (
+    <div className="card" data-testid="ops-form">
+      <h3>
+        {name} <Tone label={state} tone={tone} />
+      </h3>
+      <p className="hint">
+        {form.business} · <code>{form.url || form.public_id}</code>
+        {form.environment !== "prod" && ` · ${form.environment}`}
+        {form.reporters > 0 && ` · reported by ${form.reporters === 1 ? "1 person" : `${form.reporters} people`}`}
+      </p>
+      {stopped && (
+        <p>
+          Stopped {fmtTime(form.suspended_at)}: {form.suspended_reason}
+        </p>
+      )}
+      {done && (
+        <div className="notice" role="status">
+          {done}
+        </div>
+      )}
+      <Field label={stopped ? "Reason (optional, for the audit)" : "Reason (the owner is told)"}>
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      </Field>
+      <ErrorBox error={act.error} />
+      <button className={stopped ? "" : "danger"} disabled={act.busy || (!stopped && !reason.trim())} onClick={() => void run()}>
+        {stopped ? "Restore form with passkey" : "Stop form with passkey"}
+      </button>
+    </div>
+  );
+}
+
+/** The forms q finds: a business's (its id), or one (its address or id). */
+export function FormsFound({ q, onDone }: { q: string; onDone?: () => void }) {
+  const { data, error, reload } = useLoad(() => opsGet<{ forms: OpsForm[] }>(`/forms?q=${encodeURIComponent(q)}`), [q]);
+  if (error) return <ErrorBox error={error} />;
+  if (!data) return <div className="empty">Loading…</div>;
+  if (data.forms.length === 0) return <p className="hint">No public form.</p>;
   return (
     <>
-      <label className="inline" style={{ marginBottom: 8 }}>
-        <input type="checkbox" checked={restore} onChange={(e) => setRestore(e.target.checked)} />
-        The page is suspended: restore it
-      </label>
-      <PageAction tenant={tenant} business={business} status={restore ? "suspended" : "published"} onDone={() => undefined} />
+      {data.forms.map((f) => (
+        <FormAction key={f.id} form={f} onDone={() => (reload(), onDone?.())} />
+      ))}
     </>
   );
 }
 
+/** Finds a form someone wrote to Taskiem about, by its address. */
+function FindForm() {
+  const [text, setText] = useState("");
+  const [q, setQ] = useState("");
+  return (
+    <div className="card">
+      <h2>Find a form</h2>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setQ(text.trim());
+        }}
+      >
+        <Field label="The form's web address" hint="For a form someone told you about without reporting it on the page.">
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="https://…/f/abc123def456" maxLength={300} />
+        </Field>
+        <button disabled={!text.trim()}>Find form</button>
+      </form>
+      {q && (
+        <div style={{ marginTop: 16 }}>
+          <FormsFound q={q} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Takes a business's Verified badge away. */
+export function RemoveVerification({ tenant, business, onDone }: { tenant: string; business: string; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const act = useAction();
+  const run = () => {
+    if (!confirm(`Take the Verified badge away from ${business}?`)) return;
+    return act.run(async () => {
+      await withStepUp("ops.verification.remove", tenant, `/tenants/${tenant}/verification/remove`, { reason: reason.trim() });
+      setReason("");
+      onDone();
+    }, "Badge removed. The owner is told, with your reason.");
+  };
+  return (
+    <div data-testid="ops-unverify">
+      <h3>Take the badge away</h3>
+      <p className="hint">
+        The page stays up without the badge. Customers no longer pay when they order, ticket and class forms are turned off, and the page takes up to 50 orders
+        a day. The business can ask to be checked again.
+      </p>
+      <Field label="Reason (the owner is told)">
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      </Field>
+      <ErrorBox error={act.error} />
+      <button className="danger" disabled={act.busy || !reason.trim()} onClick={() => void run()}>
+        Take the badge away with passkey
+      </button>
+    </div>
+  );
+}
+
+const LEVELS: Record<string, string> = { phone: "Phone", business: "Business checked by Taskiem", agent_onboarded: "Visited by a field agent" };
+
+/** A business's verification on its page: what it has, what was taken
+ * away and why, and taking the badge away. */
+export function VerificationCard({ tenant, business, v, onDone }: { tenant: string; business: string; v: OpsVerification; onDone: () => void }) {
+  const line = (x: OpsVerified) => `${LEVELS[x.level] ?? x.level}, ${fmtTime(x.at)}, by ${actorLabel(x.by)}`;
+  return (
+    <div className="card" style={{ marginTop: 20 }}>
+      <h2>
+        Verification <Tone label={v.business ? "Verified badge" : "No badge"} tone={v.business ? "ok" : ""} />
+      </h2>
+      {v.given.length + v.removed.length === 0 && <p className="hint">Nothing on record{v.phone ? " but a linked chat account, which proves a phone" : ""}.</p>}
+      <ul>
+        {v.given.map((x, i) => (
+          <li key={`g${i}`}>{line(x)}</li>
+        ))}
+        {v.removed.map((x, i) => (
+          <li key={`r${i}`}>
+            <s>{line(x)}</s>
+            <div>
+              Taken away {fmtTime(x.removed_at)} by {actorLabel(x.removed_by ?? "")}: {x.reason}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {v.business && <RemoveVerification tenant={tenant} business={business} onDone={onDone} />}
+    </div>
+  );
+}
 /** Take a business's listing out of Discover, or put it back
  * (taskiem-for-everyone §10): a passkey step-up; removing needs a reason,
  * which the owners are told. Its open reports are acted on, or dismissed. */

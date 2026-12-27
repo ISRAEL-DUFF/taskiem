@@ -28,11 +28,11 @@ Settled by the founder, 13 November 2026: every suggestion in §4 is taken, and 
   - **Kept pages are named**, not every read: Today's, Money's and Orders' lists, the tools' lists and Explore's start page. Who is signed in, the app's settings, forms, a section's next page and searches are never kept. Of the kept ones, only the screens that redraw in place are drawn at once; the lists a form also reads (the stock a sale is taken from) ask the server first.
   - **A slow answer never wins**: an answer to an earlier ask arriving after a newer one is not kept. A write ends any "just brought up to date" answer from the phone, and another business starts afresh.
   - **"No connection"** only when there is none; a slow answer is not offline.
-  - **Reported businesses** (reports not yet looked at) leave every section and cannot be featured. A pick may start on a later date.
+  - **Reported businesses** (open reports on their page or forms from three different people in 30 days, migration 01890; before that, any one report) leave every section. Staff cannot feature one while any report on it is open. A pick may start on a later date.
   - **Popular's count** is rounded below ten too: "3+", "5+", then tens, and the section is ordered by what is shown.
   - **Trusted** counts the activity of those who run a business (owner, admin, operator).
   - **Scores kept**: whether a business is Trusted, and its count of links, are worked out every ten minutes (`explore_scores`), not for every business on every opening of Explore. What may be shown at all is still read live.
-  - **Recently viewed** shows each business's link as it is now, and is kept per person and business on the web. Each time Explore opens it is checked with the server (`section=known`, migration 00431): a business that stopped being findable, or was suspended or reported, goes; the rest are shown as they are now.
+  - **Recently viewed** shows each business's link as it is now, and is kept per person and business on the web. Each time Explore opens it is checked with the server (`section=known`, migration 00431): a business that stopped being findable, or was suspended or reported by three people, goes; the rest are shown as they are now.
   - **Attachments** are kept by a browser for a day, not 30, so a deleted message's file does not linger there; on the phone, deleting a message deletes its kept file too. Business photos asked for by their version are still kept 30 days.
 
 ## 1. Where things stand
@@ -92,7 +92,7 @@ The rule that matters most: **the page is never blank**.
 **Suggested: Taskiem picks, and the page fills in by itself until it has.**
 - Taskiem's team marks a business as featured, until a date, from the operators' console. That needs a small new table: `explore_featured(business, from, until, note)`, with the operator, recorded.
 - Until there are picks, or to fill the row to its six, the best of *Trusted on Taskiem* fill in, chosen at random each day, so it is not always the same few.
-- A business is featured only while it is still findable and in good standing. One suspended or reported falls out at once.
+- A business is featured only while it is still findable and in good standing. One suspended, or reported by three people, falls out at once.
 - A business cannot pay to be featured for now. That could come later, as a plan feature.
 
 ### 2.3 Chats with no links

@@ -162,18 +162,42 @@ func TestExploreSections(t *testing.T) {
 		t.Fatalf("a linked business in Popular: %v", got)
 	}
 
-	// Reported, not yet looked at: out of Trusted and Featured at once.
-	report := uuid.New()
-	if _, err := admin.Exec(ctx, `INSERT INTO page_reports (id, tenant_id, kind, site_id, reason, ip_hash) VALUES ($1, $2, 'storefront', $3, 'scam', $4)`,
-		report, dangoteID, uuid.New(), make([]byte, 32)); err != nil {
+	// One stranger's reports, however many, take nobody out; nor do three
+	// people's that are over 30 days old. Three people's now do: out of
+	// Trusted and Featured at once, and back once they are dismissed.
+	report := func(person int, days int) {
+		t.Helper()
+		who := make([]byte, 32)
+		who[0] = byte(person)
+		if _, err := admin.Exec(ctx, `INSERT INTO page_reports (id, tenant_id, kind, site_id, reason, ip_hash, created_at)
+			VALUES (gen_random_uuid(), $1, 'storefront', gen_random_uuid(), 'scam', $2, now() - make_interval(days => $3))`, dangoteID, who, days); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shown := func(what string, want bool) {
+		t.Helper()
+		p := browse(ada, "/v1/explore")
+		p["known"] = browse(ada, "/v1/explore?section=known&ids="+dangoteID)["known"]
+		for _, section := range []string{"trusted", "featured", "known"} {
+			if list, _ := p[section].([]any); (len(list) == 1) != want {
+				t.Fatalf("%s: %s is %v", what, section, list)
+			}
+		}
+	}
+	report(1, 0)
+	report(1, 0)
+	report(1, 0)
+	report(2, 31)
+	report(3, 31)
+	shown("one person's reports and two old ones", true)
+	report(2, 0)
+	shown("two people's", true)
+	report(3, 0)
+	shown("three people's", false)
+	if _, err := admin.Exec(ctx, `UPDATE page_reports SET status = 'dismissed' WHERE tenant_id = $1`, dangoteID); err != nil {
 		t.Fatal(err)
 	}
-	if p := browse(ada, "/v1/explore"); len(p["trusted"].([]any)) != 0 || len(p["featured"].([]any)) != 0 {
-		t.Fatalf("a reported business shown: %v %v", names(p["trusted"]), names(p["featured"]))
-	}
-	if _, err := admin.Exec(ctx, `UPDATE page_reports SET status = 'dismissed' WHERE id = $1`, report); err != nil {
-		t.Fatal(err)
-	}
+	shown("dismissed", true)
 
 	// Featured: a pick comes first, before the Trusted that fill in.
 	if _, err := admin.Exec(ctx, `INSERT INTO explore_featured (id, business, until, created_by) VALUES ($1, $2, now() + interval '7 days', 'operator:test')`, uuid.New(), cherryID); err != nil {
