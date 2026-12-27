@@ -863,7 +863,7 @@ class ThreadViewState<T> extends State<ThreadView<T>> with SingleTickerProviderS
   /// [_ThreadPosition]: where the view must be now, in the layout, given
   /// the ends it is about to take: where it opens, the first time; the
   /// bottom while the reader is held there.
-  double? _wanted(double min, double max, {required double view, required bool dragging, required bool grew}) {
+  double? _wanted(double min, double max, {required double view, required bool dragging, required bool grew, bool less = false}) {
     if (!_placed) {
       if (widget.items == null) return null;
       _placed = true;
@@ -906,6 +906,9 @@ class ThreadViewState<T> extends State<ThreadView<T>> with SingleTickerProviderS
     // a message with Taskiem's cards after it is brought into sight by
     // [_follow] instead, the cards left below it.
     if (grew && !dragging && (_follows || (_keep && _atEnd && !(_arrived && widget.tail != null)))) return max;
+    // The view got shorter under a reader at the end (the message box
+    // growing with a quote, the keyboard): the newest message stays over it.
+    if (less && !dragging && _atEnd) return max;
     return null;
   }
 
@@ -1145,6 +1148,9 @@ class _ThreadPosition extends ScrollPositionWithSingleContext {
   /// The bottom as last laid out.
   double? _lastEnd;
 
+  /// The view's height as last laid out.
+  double? _lastView;
+
   /// A finger on it: not fought.
   bool get _dragging => activity is DragScrollActivity;
 
@@ -1153,7 +1159,9 @@ class _ThreadPosition extends ScrollPositionWithSingleContext {
     final (lo, hi) = _thread._extents(viewportDimension, minScrollExtent, maxScrollExtent);
     final last = _lastEnd;
     _lastEnd = hi;
-    var want = _thread._wanted(lo, hi, view: viewportDimension, dragging: _dragging, grew: last != null && (hi - last).abs() > 0.5);
+    final less = _lastView != null && viewportDimension < _lastView! - 0.5;
+    _lastView = viewportDimension;
+    var want = _thread._wanted(lo, hi, view: viewportDimension, dragging: _dragging, grew: last != null && (hi - last).abs() > 0.5, less: less);
     // Its ends moved past it (a page gone): back within them, at once
     // rather than sprung back.
     if (want == null && !_dragging && (pixels < lo - 0.5 || pixels > hi + 0.5)) want = pixels.clamp(lo, hi);

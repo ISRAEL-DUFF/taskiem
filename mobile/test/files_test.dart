@@ -387,6 +387,9 @@ void main() {
     expect(quote, findsOneWidget);
     expect(find.descendant(of: quote, matching: find.textContaining(long, findRichText: true)), findsOneWidget);
     expect(find.descendant(of: find.byType(Composer), matching: find.bySemanticsLabel(RegExp('^Replying to '))), findsOneWidget);
+    // Opened at the unread mark, read to its end: the box growing leaves the
+    // newest message whole over it.
+    expect(t.getRect(find.textContaining('Before Friday', findRichText: true)).bottom, lessThan(t.getRect(quote).top - 12));
     await looks(t, 'quoted-message');
     await swipe(find.textContaining('Okay, I have seen', findRichText: true));
     expect(find.descendant(of: quote, matching: find.text('You')), findsOneWidget);
