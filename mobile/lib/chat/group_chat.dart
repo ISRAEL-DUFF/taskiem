@@ -1646,7 +1646,6 @@ class GroupReactionChips extends StatelessWidget {
             PopIn(
               key: ValueKey('react ${r.reaction}'),
               child: TapArea(child: Semantics(
-                container: true,
                 button: onReact != null,
                 label: '${reactionNames[r.reaction] ?? r.reaction}, ${r.count}${r.reaction == mine ? ', yours. Tap to take it back.' : '. Tap to react the same.'}',
                 onTap: onReact == null ? null : () => onReact!(r.reaction),

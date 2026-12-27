@@ -224,9 +224,9 @@ class _HeldBoxState extends State<HeldBox> with TickerProviderStateMixin {
       textScaler: scaler,
       maxLines: 1,
     )..layout();
-    // The message box with nothing else in it: the buttons either side taken
+    // The message box with its tools button in it: that and the round taken
     // off the screen.
-    final room = MediaQuery.sizeOf(context).width - 146;
+    final room = MediaQuery.sizeOf(context).width - 124;
     final wide = math.min(room, p.width.ceilToDouble() + _iconSide + 14 + 12 + 17);
     p.dispose();
     final over = x?.made != null || room - wide < scaler.scale(98);

@@ -462,7 +462,6 @@ class TkAddRound extends StatelessWidget {
     final ink = onPressed == null ? look.line : look.accent;
     return TapArea(child: Semantics(
       button: true,
-      container: true,
       enabled: onPressed != null,
       label: semantics,
       excludeSemantics: true,

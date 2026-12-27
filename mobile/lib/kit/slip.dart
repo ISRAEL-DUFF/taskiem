@@ -668,7 +668,6 @@ class TkSlipWord extends StatelessWidget {
     final ink = a.quiet ? TkTheme.tokens(context).muted : TkLook.of(context).accent;
     return TapArea(
       child: Semantics(
-        container: true,
         button: true,
         enabled: a.onTap != null,
         label: named.isEmpty ? (a.said ?? a.label) : '${a.said ?? a.label}: $named',
@@ -717,7 +716,6 @@ class TkSlipChip extends StatelessWidget {
     final look = TkTrayLook.of(context);
     return TapArea(
       child: Semantics(
-        container: true,
         button: true,
         enabled: onTap != null,
         label: semantics ?? label,
@@ -753,7 +751,6 @@ class TkSlipClose extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TapArea(
     child: Semantics(
-      container: true,
       button: true,
       enabled: onTap != null,
       label: semantics,
@@ -1511,7 +1508,6 @@ class TkSlipPicks extends StatelessWidget {
             for (final c in choices)
               TapArea(
                 child: Semantics(
-                  container: true,
                   button: true,
                   selected: c == on,
                   label: c,
@@ -1567,7 +1563,6 @@ class TkSlipBoxes<T> extends StatelessWidget {
           for (final (v, words) in choices)
             TapArea(
               child: Semantics(
-                container: true,
                 button: several ? null : true,
                 selected: several ? null : on(v),
                 checked: several ? on(v) : null,
@@ -2091,7 +2086,6 @@ class _TkSlipCopyState extends State<TkSlipCopy> {
           if (w.onCopy != null) const SizedBox(width: 10),
           if (w.onCopy != null) TapArea(
             child: Semantics(
-              container: true,
               button: true,
               label: w.copy,
               onTap: _copy,

@@ -107,19 +107,25 @@ class QuotePanel extends StatelessWidget {
                       excludeSemantics: true,
                       child: TkPress(
                         onTap: onClose,
-                        child: SizedBox(
-                          width: 32,
-                          height: 32,
-                          child: Center(
-                            child: photo == null
-                                ? TkIcon('b-x', size: 16, stroke: 2, color: t.muted)
-                                : Container(
-                                    width: 20,
-                                    height: 20,
-                                    alignment: Alignment.center,
-                                    decoration: const BoxDecoration(color: TkQuoteLook.scrim, shape: BoxShape.circle),
-                                    child: const TkIcon('b-x', size: 12, stroke: 2.4, color: TkQuoteLook.onScrim),
-                                  ),
+                        // A finger's room, inside the panel; drawn in its corner.
+                        child: Container(
+                          width: tapMin,
+                          height: tapMin,
+                          alignment: Alignment.topRight,
+                          child: SizedBox(
+                            width: 32,
+                            height: 32,
+                            child: Center(
+                              child: photo == null
+                                  ? TkIcon('b-x', size: 16, stroke: 2, color: t.muted)
+                                  : Container(
+                                      width: 20,
+                                      height: 20,
+                                      alignment: Alignment.center,
+                                      decoration: const BoxDecoration(color: TkQuoteLook.scrim, shape: BoxShape.circle),
+                                      child: const TkIcon('b-x', size: 12, stroke: 2.4, color: TkQuoteLook.onScrim),
+                                    ),
+                            ),
                           ),
                         ),
                       ),

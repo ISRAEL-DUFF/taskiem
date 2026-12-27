@@ -460,7 +460,6 @@ class _Reactions extends StatelessWidget {
               // "+": every emoji.
               TapArea(
                 child: Semantics(
-                  container: true,
                   button: true,
                   label: 'More reactions',
                   onTap: onMore,

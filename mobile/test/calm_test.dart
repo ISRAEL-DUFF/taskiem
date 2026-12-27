@@ -126,6 +126,18 @@ void main() {
     expect(bad, isEmpty, reason: 'draw the box with tkFieldBox (kit/kit.dart)');
   });
 
+  test('nothing said twice to a screen reader: no container straight under a TapArea (kit/tap_area.dart)', () {
+    // Scrolled out of sight as a sheet comes over the page, the second one
+    // stops Flutter's semantics with an error.
+    final bad = [
+      for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
+        if (f.path.endsWith('.dart'))
+          for (final m in RegExp(r'Tap(?:Area|Field)\(\s*child: Semantics\((?:(?!child:).)*?container: true', dotAll: true).allMatches(f.readAsStringSync()))
+            '${f.path}: ${m.start}',
+    ];
+    expect(bad, isEmpty);
+  });
+
   test('no more colours typed in than when calm was done', () {
     final n = pages.values.fold(0, (a, s) => a + RegExp(r'Color\(0x').allMatches(s).length);
     expect(n, lessThanOrEqualTo(_typedColoursAtMost), reason: 'a colour for a page belongs in the theme (TkLook, the tokens)');

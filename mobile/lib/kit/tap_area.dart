@@ -14,6 +14,10 @@ const tapMin = 48.0;
 /// Makes [child] at least [tapMin] each way to a finger and a screen
 /// reader, drawn as it is. Its semantics (a button and its words below it)
 /// are one node with that room.
+///
+/// The [Semantics] straight under it is never a `container: true`: this is
+/// the node already, and a second one inside it, scrolled out of sight as a
+/// sheet comes over the page, stops Flutter's semantics with an error.
 class TapArea extends SingleChildRenderObjectWidget {
   const TapArea({super.key, required super.child});
 

@@ -815,7 +815,6 @@ class _Next extends StatelessWidget {
     final t = TkTheme.tokens(context);
     return TapArea(
       child: Semantics(
-        container: true,
         button: true,
         label: 'Next question',
         onTap: onTap,
@@ -1311,7 +1310,6 @@ class _Round extends StatelessWidget {
     final t = TkTheme.tokens(context);
     return TapArea(
       child: Semantics(
-        container: true,
         button: true,
         enabled: onTap != null,
         label: label,
