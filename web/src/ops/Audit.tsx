@@ -1,7 +1,7 @@
 // The platform's record: everything Taskiem's staff did, searched by who,
 // what, and which business (docs/operator-console.md#the-record).
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { actorLabel } from "../lib/ops";
 import { Badge, ErrorBox, Field, fmtTime, Json, useLoad } from "../ui";
@@ -53,6 +53,7 @@ export function Audit() {
   const q = { by: params.get("by") ?? "", action: params.get("action") ?? "", about: params.get("about") ?? "" };
   const query = new URLSearchParams({ ...q, limit: "100" }).toString();
   const [f, setF] = useState(q);
+  const set = (field: Partial<typeof q>) => setF((now) => ({ ...now, ...field }));
   const { data, error } = useLoad(async () => ({ ...(await opsGet<Found>(`/audit?${query}`)), query }), [query]);
   // Until a new search answers, the list is still the last one's.
   const settled = data?.query === query;
@@ -62,10 +63,20 @@ export function Audit() {
   const [failed, setFailed] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const address = JSON.stringify(q);
+  // The form follows the address when a link or Back changes it, and never
+  // when this page did: by then more may have been typed.
+  const own = useRef(address);
   useEffect(() => {
     setFailed(undefined);
-    setF(JSON.parse(address) as typeof q);
+    if (own.current !== address) setF(JSON.parse(address) as typeof q);
+    own.current = address;
   }, [address]);
+  const search = (to: typeof q) => {
+    const next = { by: to.by.trim(), action: to.action, about: to.about.trim() };
+    own.current = JSON.stringify(next);
+    setF(next);
+    setParams(Object.fromEntries(Object.entries(next).filter(([, v]) => v)));
+  };
   const entries = [...(data?.entries ?? []), ...(older?.entries ?? [])];
   const more = older ? older.more : !!data?.has_more;
   const next = async () => {
@@ -96,14 +107,14 @@ export function Audit() {
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
-          setParams(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)));
+          search(f);
         }}
       >
         <Field label="Who did it" hint="Any part of their email.">
-          <input value={f.by} onChange={(e) => setF({ ...f, by: e.target.value })} maxLength={254} autoComplete="off" />
+          <input value={f.by} onChange={(e) => set({ by: e.target.value })} maxLength={254} autoComplete="off" />
         </Field>
         <Field label="What was done">
-          <select value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })}>
+          <select value={f.action} onChange={(e) => set({ action: e.target.value })}>
             {kinds.map((k) => (
               <option key={k.action} value={k.action}>
                 {k.label}
@@ -113,12 +124,12 @@ export function Audit() {
           </select>
         </Field>
         <Field label="Which business or staff member" hint="A business's name or id, or a staff member's whole email.">
-          <input value={f.about} onChange={(e) => setF({ ...f, about: e.target.value })} maxLength={254} autoComplete="off" />
+          <input value={f.about} onChange={(e) => set({ about: e.target.value })} maxLength={254} autoComplete="off" />
         </Field>
         <div className="row">
           <button className="primary">Search</button>
           {searched && (
-            <button type="button" onClick={() => setParams({})}>
+            <button type="button" onClick={() => search({ by: "", action: "", about: "" })}>
               Clear
             </button>
           )}

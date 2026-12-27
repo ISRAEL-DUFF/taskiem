@@ -207,8 +207,16 @@ test("the record says who did what, by person and by business", async () => {
   await expect(rows.filter({ hasText: "ops.request.ask" })).toHaveCount(0);
   await expect(rows.filter({ hasText: "ops.tenant.resume" })).toHaveCount(1);
   await check(owner, "audit", 1280);
-  await owner.getByRole("button", { name: "Clear" }).click();
-  await owner.getByLabel("Who did it").fill(`bola-${stamp}`);
+  // Typed straight after clearing, before the page has caught up: it stays.
+  await owner.getByRole("button", { name: "Clear" }).evaluate((clear: HTMLElement, who) => {
+    const by = clear.closest("form")?.querySelector("input");
+    clear.click();
+    if (!by) return;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(by, who);
+    by.dispatchEvent(new Event("input", { bubbles: true }));
+  }, `bola-${stamp}`);
+  await expect(owner.getByRole("button", { name: "Clear" })).toHaveCount(0);
+  await expect(owner.getByLabel("Who did it")).toHaveValue(`bola-${stamp}`);
   await owner.getByRole("button", { name: "Search" }).click();
   await expect(rows.filter({ hasText: "ops.tenant.resume" })).toHaveCount(0);
   await expect(rows.filter({ hasText: "operator.sign_in" }).first()).toBeVisible();

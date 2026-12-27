@@ -371,7 +371,7 @@ test("You's settings on the real server: a photo, notifications, privacy, and de
   expect((await putting).headers()["content-type"]).toMatch(/^multipart\/form-data/);
   await expect(photo.getByText("Only you see it.")).toBeVisible();
   await expect(photo.locator("img")).toHaveAttribute("src", /^\/v1\/me\/photo\?v=\d+$/);
-  expect(await photo.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect.poll(() => photo.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
   // A file that is not a photo is said plainly, before it is sent.
   await page.getByTestId("you-photo-file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
   await expect(page.getByTestId("you-photo-problem")).toHaveText("Choose a JPEG, PNG or WebP photo.");
