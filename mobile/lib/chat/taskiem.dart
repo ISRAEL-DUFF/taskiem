@@ -25,6 +25,7 @@ import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
 import '../kit/polling.dart' show Polling;
+import '../kit/slip.dart';
 import '../theme/theme.dart';
 import '../theme/look.dart' show TkLook;
 import 'alerts.dart';
@@ -94,8 +95,10 @@ import 'tools_panel.dart';
 import 'words.dart';
 import 'save_as.dart' show saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
+import 'tool_in_box.dart' show ToolFindsUnder, ToolOpens;
+import 'tools_tray.dart' show ToolsFind, ToolsTray, ToolsTrayState, TrayTools;
 import '../kit/mobile.dart' show TkRoute, afterSlideIn;
-import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
+import 'attach_tray.dart' show AttachColour, AttachItem;
 import '../school/school_chasing.dart' show DebtorsPage;
 import '../school/school_clearance.dart' show ClearancePage;
 import '../school/school_money.dart' show PaymentsPage;
@@ -296,7 +299,7 @@ class TaskiemData extends ChangeNotifier {
     if (!chats.chatTools) return;
     try {
       alerts = (await api.getChatAlerts()).alerts;
-      chats.auth.local?.write('taskiem_alerts', [for (final a in alerts) a.toJson()]);
+      chats.local?.write('taskiem_alerts', [for (final a in alerts) a.toJson()]);
       if (briefs) briefing = await api.getChatBriefing();
     } on Object {
       // The conversation stands without them.
@@ -338,7 +341,7 @@ class TaskiemData extends ChangeNotifier {
 
   /// Taskiem's conversation as the phone kept it: shown at once.
   void _restore() {
-    final local = chats.auth.local;
+    final local = chats.local;
     if (local == null) return;
     try {
       final kept = [for (final j in local.messages('taskiem')) TaskiemMessage.fromJson(j)];
@@ -357,7 +360,7 @@ class TaskiemData extends ChangeNotifier {
   }
 
   void _keep() {
-    final local = chats.auth.local;
+    final local = chats.local;
     final list = messages?.where((x) => !x.local).toList();
     if (local == null || list == null) return;
     try {
@@ -604,7 +607,11 @@ class TaskiemScreen extends StatefulWidget {
 }
 
 class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
-  final _text = TextEditingController();
+  late final _text = MarkedWords((_) => _shortcut?.mark ?? 0);
+
+  /// The tool the words in the box start a phrase of: the phrase is
+  /// highlighted and its form offered over it.
+  ({MadeTool tool, String words, int mark})? get _shortcut => _tools.shown || _tools.held != null || _tags.tagging ? null : madeByPhrase(_tools.made, _text.text);
   StreamSubscription<String>? _back;
 
   // The day of orders (order_day_card.dart): the pinned bar's counts, read
@@ -629,11 +636,19 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => OrdersPickPage(auth: widget.data.chats.auth, does: OrdersDo.give))).then((_) => _today.read()),
   );
 
+  /// The saved things came, or one was picked: the tools' "/" list goes or
+  /// comes with the tags'.
+  void _tagsChanged() {
+    if (!mounted) return;
+    _tools.typed(_tags.tagging ? '' : _text.text);
+    setState(() {});
+  }
+
   // TaskiemChat.tsx: with chat tools "@" tags things and businesses in
   // groups and finds businesses not yet linked; Taskiem is who is being
   // talked to, so it is not offered. "#" the business's own products, then
   // what suppliers sell; "/invoice" and the like what the person may see.
-  late final _tags = TagBox(
+  late final TagBox _tags = TagBox(
     text: _text,
     sources: _tagSources,
     // Invoices, orders and customers searched on the server, every record
@@ -645,18 +660,15 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     },
     grouped: () => widget.data.chats.chatTools,
     taskiem: false,
-    onChange: () {
-      if (mounted) setState(() {});
-    },
+    onChange: _tagsChanged,
+    toolCalled: (q) => _trayTools(widget.data).calls(q),
     explore: (q) async => (await widget.data.chats.api.explore(q: q)).results,
     onExplore: (c) => showExploreCard(context, widget.data.chats, c, onOpen: widget.onOpenLink),
     // Saved things by @name (saved objects S1): Taskiem reads any of them.
     saved: SavedPicks(
       auth: widget.data.chats.auth,
       textsOnly: false,
-      onChange: () {
-        if (mounted) setState(() {});
-      },
+      onChange: _tagsChanged,
     ),
     // "/smarto": a row picked is said; New Smarto opens its sheet at once.
     onSmarto: (words) => words == '/smarto new' ? unawaited(_newSmarto()) : unawaited(widget.data.say(text: words)),
@@ -692,25 +704,25 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   /// money (the ways the Wallet's Send offers, for who may pay people; the
   /// person's own wallet on You) and Pay a bill (airtime, data, electricity
   /// and TV, `buyBills`, for the same people).
-  List<TkGridItem> _attachMore() {
+  List<AttachItem> _attachMore() {
     final auth = widget.data.chats.auth;
     return [
-      TkGridItem(
+      AttachItem(
         label: 'Saved',
         icon: 'b-bookmark',
-        colour: TkGridColour.saved,
+        colour: AttachColour.saved,
         onTap: () {
           _tags.beginSaved();
           _composer.currentState?.focusBox();
         },
       ),
-      if (auth.isYou || auth.can('money.pay')) TkGridItem(label: 'Send money', icon: 'b-send', colour: TkGridColour.send, onTap: () => unawaited(openWalletSend(context, auth))),
-      if (auth.isYou || auth.can('money.pay')) TkGridItem(label: 'Pay a bill', icon: 'b-bolt', colour: TkGridColour.bill, onTap: () => unawaited(buyBills(context, auth, from: 'chat'))),
+      if (auth.isYou || auth.can('money.pay')) AttachItem(label: 'Send money', icon: 'b-send', colour: AttachColour.send, onTap: () => unawaited(openWalletSend(context, auth))),
+      if (auth.isYou || auth.can('money.pay')) AttachItem(label: 'Pay a bill', icon: 'b-bolt', colour: AttachColour.bill, onTap: () => unawaited(buyBills(context, auth, from: 'chat'))),
     ];
   }
 
   // The tools panel (ChatTools.tsx): every tool the person may open.
-  late final _tools = ToolsController(chats: widget.data.chats)..clearSlash = _text.clear;
+  late final _tools = ToolsController(chats: widget.data.chats)..box = _text;
 
   // Your tools' runs from here (made tools M1), each read until it ends.
   late final _runs = MadeRuns(widget.data.chats.auth, now: widget.data.chats.now);
@@ -817,6 +829,45 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   /// A menu row's page, where the app has it as a screen.
   bool _openPage(String path) => openAppPage(context, widget.data.chats.auth, path, backLabel: 'Back to Taskiem', live: widget.data.chats.live);
 
+  /// A tool into the message box, highlighted (tool_in_box.dart); false when
+  /// the box is not free for it.
+  bool _holdTool(HeldTool x) {
+    if (!(_composer.currentState?.free ?? false)) return false;
+    // One of the business's own is said something at once: the keyboard
+    // comes up over the tray.
+    if (x.made != null) _tray.currentState?.typing();
+    _tools.hold(x);
+    if (x.made != null) _composer.currentState?.focusBox();
+    return true;
+  }
+
+  late final _opens = ToolOpens(
+    row: (tool, row) => _openTool(tool, openId: row.id),
+    all: (tool) {
+      _tools.letGo();
+      _openTool(tool);
+    },
+    add: (tool) => tool.add == null || !mayEdit(tool.key, _tools.can)
+        ? null
+        : (
+            label: tool.add!,
+            onTap: () {
+              _tools.letGo();
+              _openTool(tool, add: true);
+            },
+          ),
+    form: () {
+      final made = _tools.held?.made;
+      if (made != null) unawaited(_sayTool(made, null));
+    },
+  );
+
+  /// The form of the tool in the box, filled in from the words; the tool
+  /// stays there, with them, until its run starts.
+  Future<void> _sayTool(MadeTool made, String? words) async {
+    if (await _openMade(made, words: words)) _tools.letGo(used: true);
+  }
+
   void _openTool(Tool tool, {String? openId, bool add = false}) {
     _tools.close();
     // Sell, the handover and availability have sheets of their own: not a
@@ -824,6 +875,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     // Sell, Handover and Availability have sheets of their own; what they
     // record lands here as a diary line.
     void landed() {
+      _tools.letGo();
       unawaited(widget.data.pull().catchError((Object _) {}));
       unawaited(widget.data.chats.load());
     }
@@ -849,7 +901,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
       return;
     }
     if (tool.key == 'sell') {
-      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed, inChat: true));
+      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed, inChat: true, first: openId));
       return;
     }
     if (tool.key == 'handover') {
@@ -865,6 +917,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
       add: add,
       // Saved: its diary line here at once, and the alerts read again.
       onSaved: (_) {
+        _tools.letGo();
         unawaited(widget.data.pull().catchError((Object _) {}));
         unawaited(widget.data.chats.load());
       },
@@ -949,7 +1002,8 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     super.initState();
     // The words left unsent here, back in the box, and kept as they change.
     _text.text = widget.data.chats.draft('taskiem');
-    _text.addListener(() => widget.data.chats.setDraft('taskiem', _text.text));
+    // (A message a card's sentence took the place of is the one kept.)
+    _text.addListener(() => widget.data.chats.setDraft('taskiem', _tags.waiting ?? _text.text));
     _text.addListener(_tags.typed);
     // "/" and a word as the whole message: the panel, filtered by it.
     _text.addListener(() => _tools.typed(_tags.tagging ? '' : _text.text));
@@ -979,7 +1033,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     // A payment recorded from its sheet: its card lands here.
     owingChanged.addListener(_owing);
     _back = widget.data.givenBack.listen((words) {
-      if (_text.text.isEmpty) _text.text = words;
+      if (_text.text.isEmpty || _tags.waitAgain()) putWords(_text, words);
     });
   }
 
@@ -1037,83 +1091,65 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                   ),
                 ),
                 OrdersTodayBar(today: _today, onOpen: _openOrders, onRider: _openNeedRider),
-                Expanded(child: _thread(context, d)),
-                _tags.plain(),
-                _tags.anchor(context),
-                ToolsAnchor(
-                  tools: _tools,
-                  panel: (context, room) =>
-                      ToolsPanel(
-                        tools: _tools,
-                        onOpen: _openTool,
-                        onMade: (x) => unawaited(_openMade(x)),
-                        onPage: (p) => _openOnePage(p.name),
-                        // Taskiem's own tiles come with the built-in tools.
-                        lead: d.chats.chatTools ? _schoolTiles(d) : const [],
-                        extras: d.chats.chatTools ? _extras(d) : const [],
-                        recent: d.chats.prefs?.recentTools ?? const [],
-                        maxHeight: room,
-                        // The topics' menu (menus-everywhere.md §4): a row
-                        // pressed here is as pressed in a menu of the chat.
-                        menu: (context) => MenuCard(
-                          auth: d.chats.auth,
-                          menu: const MenuMessage(),
-                          open: true,
-                          head: false,
-                          busy: d.busy,
-                          onAct: (a) {
-                            _tools.close();
-                            unawaited(d.say(reply: 'act:${a.id}', text: a.title));
-                          },
-                          onTool: (key, add) {
-                            final tool = tools.where((t) => t.key == key).firstOrNull;
-                            if (tool == null) return false;
-                            _openTool(tool, add: add);
-                            return true;
-                          },
-                          onPage: (path) {
-                            _tools.close();
-                            return _openPage(path);
-                          },
-                          onForm: (reply, text) {
-                            _tools.close();
-                            unawaited(d.say(reply: reply, text: text));
-                          },
-                        ),
-                      ),
+                Expanded(
+                  // The tray up: a press on the chat puts it away; what is in
+                  // the chat still answers its own press.
+                  child: ToolFindsUnder(tools: _tools, opens: _opens, child: ListenableBuilder(
+                    listenable: _tools,
+                    child: _thread(context, d),
+                    builder: (context, child) => GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      excludeFromSemantics: true,
+                      onTap: _tools.opened ? _tools.close : (_tools.held != null && _tools.find.text.isEmpty ? _tools.letGo : null),
+                      child: child,
+                    ),
+                  )),
                 ),
+                // The message waits while a tool is in the box.
+                ListenableBuilder(
+                  listenable: _tools,
+                  builder: (context, _) => _tags.anchor(context, shown: _tools.held == null),
+                ),
+                // "/" and a word: the tools it finds, over the box.
+                ToolsFind(of: _trayTools(d)),
                 // A sentence starting with a phrase one of the person's
                 // tools says: "Open X, filled in" over the box (the web's
                 // chip). Sent instead, the words go to the chat.
                 ListenableBuilder(
                   listenable: Listenable.merge([_tools, _text]),
-                  builder: (context, _) {
-                    final r = _tools.shown || _tags.tagging ? null : madeByPhrase(_tools.made, _text.text);
-                    if (r == null) return const SizedBox.shrink();
-                    return MadeToolChip(
-                      tool: r.tool,
-                      words: r.words,
-                      onOpen: () {
-                        _text.clear();
-                        unawaited(_openMade(r.tool, words: r.words.isEmpty ? null : r.words));
-                      },
-                    );
-                  },
+                  builder: (context, _) => MadeToolBubble(
+                    found: _shortcut,
+                    onOpen: (tool, words) {
+                      _text.clear();
+                      unawaited(_openMade(tool, words: words.isEmpty ? null : words));
+                    },
+                  ),
                 ),
-                ListenableBuilder(
+                Focus(
+                  // The caret in the box: the keyboard, in the tray's place.
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  includeSemantics: false,
+                  onFocusChange: (on) {
+                    if (on) _tray.currentState?.typing();
+                  },
+                  child: ListenableBuilder(
                   listenable: _tools,
                   builder: (context, _) => Composer(
                     key: _composer,
                     attachMore: _attachMore,
+                    onSayTool: (made, words) => unawaited(_sayTool(made, words)),
                     tools: d.chats.chatTools || _tools.made.isNotEmpty || _tools.pages.isNotEmpty ? _tools : null,
                     text: _text,
+                    ghost: _tags.ghost,
                     // TaskiemChat.tsx: with chat tools "Ask Taskiem, or @ to
                     // tag"; a phone shows the words before the comma.
                     hint: 'Ask Taskiem',
                     label: 'Message to Taskiem',
                     rules: taskiemFiles,
                     busy: d.busy,
-                    bottom: pad.bottom,
+                    // The room under it is the tray's.
+                    bottom: 0,
                     pickers: widget.pickers,
                     recorder: widget.recorder,
                     onSend: (words, file) {
@@ -1141,12 +1177,51 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                       }
                     },
                   ),
+                  ),
                 ),
+                ToolsTray(key: _tray, of: _trayTools(d), auth: d.chats.auth, topic: _topicRows),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  final _tray = GlobalKey<ToolsTrayState>();
+
+  TrayTools _trayTools(TaskiemData d) => TrayTools(
+    tools: _tools,
+    onOpen: _openTool,
+    // Taskiem's own come with the built-in tools.
+    lead: d.chats.chatTools ? _schoolTiles(d) : const [],
+    extras: d.chats.chatTools ? _extras(d) : const [],
+    recent: d.chats.prefs?.recentTools ?? const [],
+    onMade: (x) => unawaited(_openMade(x)),
+    onPage: (p) => _openOnePage(p.name),
+    onHold: _holdTool,
+  );
+
+  /// A topic's choices in the tray (menus-everywhere.md §4): one pressed is
+  /// as pressed in a menu of the chat.
+  Widget _topicRows(BuildContext context, ChatTopic topic, VoidCallback done) {
+    final d = widget.data;
+    return MenuCard(
+      auth: d.chats.auth,
+      menu: MenuMessage(topic: topic.id),
+      open: true,
+      tray: true,
+      onDone: done,
+      busy: d.busy,
+      onAct: (a) => unawaited(d.say(reply: 'act:${a.id}', text: a.title)),
+      onTool: (key, add) {
+        final tool = tools.where((t) => t.key == key).firstOrNull;
+        if (tool == null) return false;
+        _openTool(tool, add: add);
+        return true;
+      },
+      onPage: _openPage,
+      onForm: (reply, text) => unawaited(d.say(reply: reply, text: text)),
     );
   }
 
@@ -1584,7 +1659,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
           if (m.kind == 'matched') {
             final card = MatchedData.parse(m.text);
             if (card != null) {
-              return MatchedMessage(key: ValueKey('matched-${x.id}'), auth: d.chats.auth, m: m, card: card, first: prev == null || prev.m.inbound, onSaid: d.merge);
+              return MatchedMessage(key: ValueKey('matched-${x.id}'), auth: d.chats.auth, m: m, card: card, first: prev == null || prev.m.inbound, under: prev?.m.kind == 'money_in' && MoneyInData.parse(prev!.m.text)?.entryId == card.entryId, onSaid: d.merge);
             }
           }
           // Who owes you, and a payment recorded (owing.dart).
@@ -1819,7 +1894,7 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
     final heard = heardOf(m);
     // The time sits in the corner of the last line when there are no
     // buttons and it came from here (under a note's bars, or the beta line).
-    final inline = m.channel == 'web' && buttons.isEmpty && note == VoiceNoteState.words && (heard?.note?.trim() ?? '').isEmpty;
+    final inline = m.channel == 'web' && note == VoiceNoteState.words && (heard?.note?.trim() ?? '').isEmpty;
     final meta = mine ? t.chatOutMeta : t.muted;
     final fold = reveal(m.text, _taps);
     final stamp = Row(
@@ -1941,114 +2016,119 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
     // TaskiemChat.tsx: a message's menu holds Copy (not one still going);
     // a voice note's, Delete the recording while it is kept.
     final copyable = !widget.x.local && m.text.isNotEmpty && widget.onHold != null && note != VoiceNoteState.gone;
+    final said = [
+      // As drawn: no name over Taskiem's words; this is its own
+      // conversation (a screen reader hears "Message from Taskiem").
+      if (heard != null) HeardQuote(heard: heard),
+      if (note != VoiceNoteState.words)
+        TaskiemVoiceNote(auth: widget.auth, id: m.id, voice: m.voice!)
+      else if (fold.folded)
+        Semantics(
+          button: true,
+          label: 'Read more',
+          child: GestureDetector(onTap: () => setState(() => _taps++), child: words),
+        )
+      else
+        words,
+      if (heard != null) HeardNote(heard: heard),
+    ];
+    // The documents it names, as slips clipped under it, read now.
+    final refs = widget.auth == null ? const <KnownRef>[] : cardRefs(m.text, widget.known);
+    final bubble = buttons.isEmpty
+        ? BubbleFrame(mine: mine, first: widget.first, stamp: stamp, inline: inline, children: said)
+        // A question with choices: a slip, each choice a strip of it.
+        : _ReplySlip(words: said, stamp: stamp, inline: inline, buttons: buttons, choice: widget.choice, pressable: widget.pressable, onPress: widget.onPress);
     return BubbleHold(
       label: note != VoiceNoteState.words ? 'Your voice note' : (mine ? 'Your message' : 'Message from Taskiem'),
       onHold: copyable ? (_) => widget.onHold!() : null,
-      child: BubbleFrame(
-        mine: mine,
-        first: widget.first,
-        stamp: stamp,
-        inline: inline,
-        children: [
-          // As drawn: no name over Taskiem's words; this is its own
-          // conversation (a screen reader hears "Message from Taskiem").
-          if (heard != null) HeardQuote(heard: heard),
-          if (note != VoiceNoteState.words)
-            TaskiemVoiceNote(auth: widget.auth, id: m.id, voice: m.voice!)
-          else if (fold.folded)
-            Semantics(
-              button: true,
-              label: 'Read more',
-              child: GestureDetector(onTap: () => setState(() => _taps++), child: words),
-            )
-          else
-            words,
-          if (heard != null) HeardNote(heard: heard),
-          // The documents it names, each as its card, read now.
-          for (final r in cardRefs(m.text, widget.known))
-            RefCard(
-              key: ValueKey('${r.kind}:${r.id}'),
-              auth: widget.auth!,
-              now: widget.now ?? DateTime.now(),
-              load: () => widget.auth!.api.chatCard(kind: r.kind, id: r.id),
-              onMessage: widget.onCustomer,
+      child: refs.isEmpty
+          ? bubble
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                bubble,
+                RefSlips(
+                  auth: widget.auth!,
+                  now: widget.now ?? DateTime.now(),
+                  refs: refs,
+                  mine: mine,
+                  load: (r) => widget.auth!.api.chatCard(kind: r.kind, id: r.id),
+                  onMessage: widget.onCustomer,
+                ),
+              ],
             ),
-          if (buttons.isNotEmpty) _ReplyButtons(buttons: buttons, choice: widget.choice, pressable: widget.pressable, onPress: widget.onPress),
-        ],
-      ),
     );
   }
 }
 
-/// `.reply-buttons`: Taskiem's choices under its words, one a row, lines
-/// between; pressable on its newest answer, else the one chosen ticked.
-class _ReplyButtons extends StatelessWidget {
-  const _ReplyButtons({required this.buttons, required this.choice, required this.pressable, required this.onPress});
+/// Taskiem's question with its choices, as a slip (kit/slip.dart): its
+/// words, then each choice a strip to tear off, or a yes and a no in words
+/// at its foot; pressable on its newest answer, else the one chosen ticked
+/// and the rest faint.
+class _ReplySlip extends StatelessWidget {
+  const _ReplySlip({required this.words, required this.stamp, required this.inline, required this.buttons, required this.choice, required this.pressable, required this.onPress});
+  final List<Widget> words;
+  final Widget stamp;
+  final bool inline;
   final List<TaskiemMessageButtonsItem> buttons;
   final String? choice;
   final bool pressable;
   final void Function(TaskiemMessageButtonsItem b) onPress;
 
+  /// The one that says no: by what it sends back (in any language), else by
+  /// its English words.
+  static bool _no(TaskiemMessageButtonsItem b) =>
+      RegExp(r'(^|[:.])(no|cancel|cant)([:.]|$)').hasMatch(b.id ?? '') || RegExp("^(no|cancel|reject|can['’]t|not now)\\b", caseSensitive: false).hasMatch(b.title);
+
+  /// "BILL-0021 · ₦340,000": the amount apart, at the strip's end.
+  static (String, String) _amount(String title) {
+    final m = RegExp(r'^(.+?) · (₦[\d,]+(?:\.\d+)?)$').firstMatch(title);
+    return m == null ? (title, '') : (m[1]!, m[2]!);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Semantics(
-      container: true,
-      label: 'Replies',
-      // `margin: 8px -6px -2px; border-top: 1px solid var(--border)`
-      child: Bleed(
-        top: 8,
-        side: 6,
-        bottom: 2,
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: t.border)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < buttons.length; i++)
-                Builder(
-                  builder: (context) {
-                    final b = buttons[i];
-                    final live = pressable && b.id != null;
-                    final chosen = choice == b.title;
-                    final row = Container(
-                      constraints: const BoxConstraints(minHeight: 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        border: i < buttons.length - 1 ? Border(bottom: BorderSide(color: t.border)) : null,
-                      ),
-                      alignment: Alignment.center,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (chosen) ...[TkIcon('tick', size: 16, stroke: 2.2, color: t.text), const SizedBox(width: 6)],
-                          Flexible(
-                            child: Text(
-                              b.title,
-                              textAlign: TextAlign.center,
-                              style: tkText(size: 14, weight: live || chosen ? 600 : 500, color: live ? t.accent : (chosen ? t.text : t.muted)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                    return live
-                        ? Semantics(
-                            button: true,
-                            label: b.title,
-                            onTap: () => onPress(b),
-                            excludeSemantics: true,
-                            child: TkPress(onTap: () => onPress(b), child: row),
-                          )
-                        : Semantics(label: chosen ? 'You chose ${b.title}' : b.title, excludeSemantics: true, child: row);
-                  },
-                ),
-            ],
-          ),
+    final top = Stack(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [...words, if (!inline) Padding(padding: const EdgeInsets.only(top: 1), child: Align(alignment: Alignment.centerRight, child: stamp))],
         ),
-      ),
+        if (inline) Positioned(right: 0, bottom: 0, child: stamp),
+      ],
+    );
+    final no = buttons.where(_no).firstOrNull;
+    final two = buttons.length == 2 && buttons.where(_no).length == 1 && buttons.every((b) => b.title.length <= 24);
+    final Widget slip;
+    if (two) {
+      final yes = buttons.firstWhere((b) => !identical(b, no));
+      slip = TkSlip(
+        under: TkSlipYesNo(
+          yes: yes.title,
+          no: no!.title,
+          chosen: choice == yes.title ? true : (choice == no.title ? false : null),
+          onAnswer: pressable && yes.id != null && no.id != null ? (y) => onPress(y ? yes : no) : null,
+        ),
+        child: top,
+      );
+    } else {
+      slip = TkSlip(
+        stripsLabel: 'Replies',
+        strips: [
+          for (final b in buttons)
+            () {
+              final (label, end) = _amount(b.title);
+              return TkSlipChoice(label: label, end: end, semantics: b.title, chosen: choice == b.title, onTap: pressable && b.id != null ? () => onPress(b) : null);
+            }(),
+        ],
+        child: top,
+      );
+    }
+    return TkSlipFrame(
+      width: 312,
+      // What a held message is lifted by (thread.dart heldBubble).
+      child: DecoratedBox(decoration: const BoxDecoration(), child: slip),
     );
   }
 }
@@ -2134,11 +2214,11 @@ class ChartCard extends StatelessWidget {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
-                              // `height: N%` of the 120 px column, the label's
-                              // 14 px and the 4 px gap kept below it.
+                              // The day's part of the largest: 102 px, the
+                              // label's 14 and the 4 px gap kept below it.
                               Container(
                                 width: 28,
-                                height: ((heights[i] * 100).round() / 100 * 120).clamp(0.0, 102.0),
+                                height: (heights[i] * 100).round() / 100 * 102,
                                 decoration: BoxDecoration(
                                   color: i == chart.highlight || chart.highlight < 0
                                       // The accent: lime in the dark, not white.

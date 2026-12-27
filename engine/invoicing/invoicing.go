@@ -520,50 +520,46 @@ func (s *Invoices) List(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, status
 // ListPage is ListOf from offset on, newest first: a page of the list,
 // for a search that reads it a page at a time (chat refs).
 func (s *Invoices) ListPage(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, kind string, limit, offset int) ([]Invoice, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	rows, err := tx.Query(ctx, `SELECT `+cols+` FROM customer_invoices WHERE tenant_id = $1 AND ($2 = '' OR kind = $2)
-		ORDER BY created_at DESC, id LIMIT $3 OFFSET $4`, tenant, kind, limit, max(offset, 0))
-	if err != nil {
-		return nil, err
-	}
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Invoice, error) { return scan(r) })
-	if err != nil {
-		return nil, err
-	}
-	for i := range list {
-		if err := s.open(ctx, tx, tenant, &list[i]); err != nil {
-			return nil, err
-		}
-	}
-	return list, nil
+	list, _, err := s.ListFrom(ctx, tx, tenant, "", kind, limit, offset)
+	return list, err
 }
 
-// ListOf is List, optionally of one kind too (invoice, or credit: the
-// debtor book's notebook debts).
-func (s *Invoices) ListOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, status, kind string, limit int) ([]Invoice, error) {
+// ListFrom is ListOf from offset on, and where the next page starts (0
+// when there is none).
+func (s *Invoices) ListFrom(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, status, kind string, limit, offset int) ([]Invoice, int, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
+	offset = max(offset, 0)
 	rows, err := tx.Query(ctx, `SELECT `+cols+` FROM customer_invoices WHERE tenant_id = $1 AND ($2 = '' OR status = $2) AND ($4 = '' OR kind = $4)
-		ORDER BY created_at DESC, id LIMIT $3`, tenant, status, limit, kind)
+		ORDER BY created_at DESC, id LIMIT $3 OFFSET $5`, tenant, status, limit+1, kind, offset)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Invoice, error) { return scan(r) })
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	next := 0
+	if len(list) > limit {
+		list, next = list[:limit], offset+limit
 	}
 	for i := range list {
 		if err := s.open(ctx, tx, tenant, &list[i]); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
 	if list == nil {
 		list = []Invoice{}
 	}
-	return list, nil
+	return list, next, nil
+}
+
+// ListOf is List, optionally of one kind too (invoice, or credit: the
+// debtor book's notebook debts).
+func (s *Invoices) ListOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, status, kind string, limit int) ([]Invoice, error) {
+	list, _, err := s.ListFrom(ctx, tx, tenant, status, kind, limit, 0)
+	return list, err
 }
 
 // --- writing ---

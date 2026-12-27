@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -178,7 +179,7 @@ void main() {
   testWidgets('the list: each order in words; filtered by status; one opened', (t) async {
     final r = await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now));
     expect(find.text('Ngozi'), findsOneWidget);
-    expect(find.text('2 × Jollof rice, 1 × Chapman · Pays when ordering · paid · 5 min ago'), findsOneWidget);
+    expect(find.text('2 × Jollof rice, 1 × Chapman\nPaid · 5 min ago'), findsOneWidget);
     expect(find.text('₦6,500'), findsOneWidget, reason: 'the amount at the row’s end');
     expect(r.sent.last, 'GET /v1/storefront/orders status=open');
     expect(find.bySemanticsLabel('Open'), findsWidgets);
@@ -189,6 +190,66 @@ void main() {
     await t.tap(find.text('Ngozi'));
     await settle(t);
     expect(find.text('Order OR-5K2Q'), findsOneWidget);
+  });
+
+  testWidgets('an order whole on a narrow phone: the name, each line’s money, the rider’s fee and rating', (t) async {
+    bool whole(String words) {
+      final p = t.renderObject<RenderParagraph>(find.descendant(of: find.text(words).first, matching: find.byType(RichText)));
+      return !p.didExceedMaxLines && p.getMinIntrinsicWidth(double.infinity) <= p.size.width + 0.5;
+    }
+
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final (w, k) in [(340.0, 1.0), (360.0, 1.4), (340.0, 2.0)]) {
+      t.platformDispatcher.textScaleFactorTestValue = k;
+      for (final name in ['Adebayo Okonkwo', 'Oluwaseunfunmi Adebayo-Ogunleye Catering']) {
+        await serve(
+          t,
+          (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+          size: Size(w, 4000),
+          order: _order(status: 'completed', more: {
+            'customer': {'name': name, 'phone': '08031234567'},
+            'total_kobo': 4250000,
+            'basket': [
+              {'name': 'Generator', 'quantity': 1, 'line_kobo': 250000000000},
+              {'name': 'Chapman', 'quantity': 1, 'line_kobo': 150000},
+            ],
+          }),
+          deliveries: [
+            {'id': 'D1', 'rider': 'Bayo', 'rider_phone': '•••4567', 'status': 'delivered', 'fee_kobo': 150000, 'zone': 'Victoria Island and Ikoyi', 'rating': 5, 'offered_at': '2026-11-12T10:00:00Z', 'delivered_at': '2026-11-12T10:44:00Z', 'confirmed_at': '2026-11-12T10:50:00Z', 'fee_paid': 'bank'},
+          ],
+        );
+        final about = '$name, $w wide, text $k';
+        expect(whole(name), isTrue, reason: about);
+        expect(find.text('₦2,500,000,000'), findsOneWidget, reason: about);
+        expect(whole('Generator'), isTrue, reason: about);
+        expect(whole('Chapman'), isTrue, reason: about);
+        final rider = t.renderObject<RenderParagraph>(find.descendant(of: find.textContaining('rated 5 of 5'), matching: find.byType(RichText)));
+        expect(rider.didExceedMaxLines, isFalse, reason: about);
+      }
+    }
+  });
+
+  testWidgets('a delivery fee with no area picked is still a line, so the lines add up', (t) async {
+    await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now), order: _order(more: {'zone': '', 'delivery_kobo': 150000}));
+    expect(find.text('Delivery'), findsWidgets);
+    expect(find.text('₦1,500'), findsWidgets);
+  });
+
+  testWidgets('no total or steps: how it was paid and when it was ordered are in About; a masked email is said', (t) async {
+    await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      order: _order(kind: 'tickets', more: {'paid_by': 'transfer', 'fulfilment': null, 'basket': const <Object>[]}),
+    );
+    expect(find.text('Paid by transfer'), findsOneWidget);
+    expect(find.text('Ordered'), findsOneWidget);
+    await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      order: _order(status: 'price_changed', more: {'customer': {'name': 'N•••', 'phone': '•••4567', 'email': 'n•••@x'}, 'paid_at': null, 'created_at': '2026-11-09T09:15:00Z'}),
+    );
+    expect(find.textContaining('10:15'), findsOneWidget);
+    expect(find.text('Email: n•••@x'), findsOneWidget);
   });
 
   testWidgets('an order: its details; offered to a free rider; the match undone; the customer shown', (t) async {
@@ -210,7 +271,8 @@ void main() {
     // Free first; those not working now left out.
     expect(t.getTopLeft(find.text('Bayo').last).dy, lessThan(t.getTopLeft(find.text('Tunde')).dy));
     expect(find.text('Gone'), findsNothing);
-    await t.tap(find.bySemanticsLabel('Offer to Tunde'));
+    await looks(t, 'choose-rider');
+    await t.tap(find.bySemanticsLabel(RegExp('^Offer to Tunde, ')));
     await settle(t);
     expect(r.sent.single, 'POST /v1/storefront/orders/OR-5K2Q/offer {"rider_id":"R2"}');
     r.sent.clear();
@@ -254,7 +316,8 @@ void main() {
       await settle(t);
       expect(find.text('Main'), findsNothing, reason: 'the place it is at is not a choice');
       expect(find.text('12 Allen Avenue'), findsOneWidget);
-      await snap(t, 'order-move-place-picker-${mode.name}');
+      expect(find.text('Now at Main'), findsNWidgets(2), reason: 'the row under it, and over the sheet’s title');
+      if (mode == TkMode.light) await looks(t, 'order-move-place');
       await t.tap(find.text('Ikeja branch'));
       await settle(t);
       expect(r.sent, contains('POST /v1/orders/OR-5K2Q/place {"place_id":"$ikeja"}'));
@@ -310,8 +373,8 @@ void main() {
         },
       ],
     );
-    expect(find.text('Bayo · delivered 11:44'), findsOneWidget);
-    expect(find.text('said by voice · fee ₦1,500'), findsOneWidget);
+    expect(find.text('Bayo'), findsOneWidget);
+    expect(find.text('Delivered 11:44 · said by voice · fee ₦1,500'), findsOneWidget);
     expect(find.text('The rider said'), findsOneWidget);
     expect(find.text('“I’m at the door”'), findsOneWidget);
     expect(find.text('11:40 · by voice'), findsOneWidget);
@@ -348,7 +411,7 @@ void main() {
         },
       ],
     );
-    expect(find.text('said by voice · fee ₦1,500'), findsOneWidget);
+    expect(find.text('Delivered 11:44 · said by voice · fee ₦1,500'), findsOneWidget);
     expect(find.text('11:44 · by voice · Ngozi told'), findsOneWidget);
     expect(find.textContaining('Their voice is kept'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('^What was said')), findsNothing);
@@ -467,14 +530,14 @@ void main() {
       ],
     );
     await looks(t, 'storefront-order-rider');
-    expect(find.text('Bayo · picked up 11:20'), findsOneWidget);
-    expect(find.text('fee ₦1,500'), findsOneWidget);
+    expect(find.text('Bayo'), findsOneWidget);
+    expect(find.text('Picked up 11:20 · fee ₦1,500'), findsOneWidget);
     expect(find.bySemanticsLabel('Offer to a free rider'), findsNothing);
     await t.tap(find.bySemanticsLabel('Show earlier offers (1)'));
     await t.pump();
     expect(find.text('Said they can’t'), findsOneWidget);
     // Taken back from the head's ⋯, after yes.
-    await t.tap(find.bySemanticsLabel('More about this order'));
+    await t.tap(find.bySemanticsLabel('More'));
     await t.pumpAndSettle();
     await t.tap(find.text('Take it back from Bayo'));
     await t.pumpAndSettle();
@@ -649,7 +712,7 @@ void main() {
             })
           : null,
     );
-    expect(find.textContaining('Bayo · offered'), findsOneWidget);
+    expect(find.textContaining('Offered'), findsOneWidget);
     status = 'delivered';
     await t.pump(const Duration(seconds: 30));
     await settle(t);
@@ -676,13 +739,14 @@ void main() {
         {'id': 'D1', 'rider': 'Bayo', 'rider_phone': '•••0000', 'status': 'picked_up', 'fee_kobo': 0, 'offered_at': '2026-11-12T10:00:00Z'},
       ],
     );
+    await looks(t, 'storefront-order-shown');
     final call = t.getSemantics(find.bySemanticsLabel('Call 08031234567'));
     final wa = t.getSemantics(find.bySemanticsLabel('WhatsApp'));
     expect(call.isMergedIntoParent, isFalse);
     expect(wa.isMergedIntoParent, isFalse);
     expect(identical(call, wa), isFalse);
     expect(find.bySemanticsLabel('ngozi@example.com'), findsOneWidget);
-    expect(find.textContaining('Bayo · •••0000'), findsOneWidget);
+    expect(find.textContaining('· •••0000'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^Call •••')), findsNothing);
     await t.tap(find.bySemanticsLabel('Call 08031234567'));
     await t.pump();
@@ -787,11 +851,11 @@ void main() {
     await t.fling(find.byType(Scrollable).last, const Offset(0, 400), 1000);
     await settle(t);
     expect(find.text('Try again.'), findsNothing);
-    expect(find.text('This Taskiem does not take storefront orders yet.'), findsOneWidget);
+    expect(find.text('This Taskiem does not take storefront orders yet'), findsOneWidget);
     await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now), order: _order(status: 'received'));
     expect(t.widget<TkListRow>(find.byType(TkListRow).last).waiting, isTrue);
     await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now), order: _order(status: 'refund_due'));
-    expect(t.widget<TkListRow>(find.byType(TkListRow).last).tone, CardTone.danger);
+    expect(t.widget<TkListRow>(find.byType(TkListRow).last).statusTone, CardTone.danger);
   });
 
   testWidgets('from more than one front: the From filter asks for that front', (t) async {
@@ -839,7 +903,7 @@ void main() {
 
   testWidgets('Orders from linked businesses leads to all your orders; one opened from it says Back to Orders', (t) async {
     await serve(t, (c) => TradeOrdersPage(auth: c.auth));
-    await t.tap(find.bySemanticsLabel('All your orders'));
+    await t.tap(find.text('All your orders'));
     await settle(t);
     expect(find.text('Orders'), findsWidgets);
     await t.tap(find.text('Ngozi'));
@@ -1008,8 +1072,9 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Another name'), findsOneWidget);
     expect(find.text('@ngozi is taken'), findsOneWidget);
-    expect(find.text('@ngozi'), findsOneWidget, reason: 'the field, filled in to change');
     final field = find.descendant(of: find.bySemanticsLabel(RegExp('^Name to call it up by')), matching: find.byType(EditableText));
+    expect(t.widget<EditableText>(field).controller.text, 'ngozi', reason: 'the field, filled in to change');
+    await looks(t, 'save-another-name');
     await t.enterText(field, '@ngozi eze');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save').last);
@@ -1123,7 +1188,7 @@ void main() {
     expect(asked, ['list q=OR-5K2Q', 'sale']);
     expect(find.text('Sales to Ngozi'), findsOneWidget);
     expect(find.text('14 sales · ₦486,500'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('More about this order'));
+    await t.tap(find.bySemanticsLabel('More'));
     await t.pumpAndSettle();
     await t.tap(find.text('Invoice this order'));
     await t.pumpAndSettle();
@@ -1165,7 +1230,7 @@ void main() {
         return null;
       },
     );
-    await t.tap(find.bySemanticsLabel('More about this order'));
+    await t.tap(find.bySemanticsLabel('More'));
     await t.pumpAndSettle();
     await t.tap(find.text('Invoice this order'));
     await t.pumpAndSettle();
@@ -1174,7 +1239,7 @@ void main() {
     await settle(t);
     expect(find.text('Invoice INV-0012 made but not sent: Ngozi has no phone number we can reach. Send it from the sale.'), findsOneWidget);
     await t.pump(const Duration(seconds: 7));
-    await t.tap(find.bySemanticsLabel('More about this order'));
+    await t.tap(find.bySemanticsLabel('More'));
     await t.pumpAndSettle();
     expect(find.text('Invoice this order'), findsNothing);
     await t.tap(find.text('Send invoice'));
@@ -1190,8 +1255,18 @@ void main() {
 
   testWidgets('an order with nothing to invoice: no ⋯ for it, no sales row without sales', (t) async {
     await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now));
-    expect(find.bySemanticsLabel('More about this order'), findsNothing);
+    await t.tap(find.bySemanticsLabel('More'));
+    await t.pumpAndSettle();
+    expect(find.text('About this page'), findsOneWidget);
+    expect(find.text('Invoice this order'), findsNothing);
     expect(find.text('Sales to Ngozi'), findsNothing);
+    await t.tap(find.text('About this page'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('You accept or decline each one'), findsOneWidget);
+    await looks(t, 'about-page');
+    await t.tap(find.bySemanticsLabel('Close').last);
+    await t.pumpAndSettle();
+    expect(find.textContaining('You accept or decline each one'), findsNothing);
   });
 }
 

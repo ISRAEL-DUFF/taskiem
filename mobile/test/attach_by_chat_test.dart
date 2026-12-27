@@ -27,7 +27,7 @@ import 'package:taskiem/chat/people_chat.dart';
 import 'package:taskiem/chat/shop.dart' show ShopScreen;
 import 'package:taskiem/chat/taskiem.dart' show TaskiemData, TaskiemScreen;
 import 'package:taskiem/chat/you_taskiem.dart' show YouTaskiemScreen;
-import 'package:taskiem/kit/grid_sheet.dart' show TkGridSheet;
+import 'package:taskiem/chat/attach_tray.dart' show AttachTray;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -105,14 +105,14 @@ void main() {
 
   /// The sheet's items, in order.
   List<String> items(WidgetTester t) => [
-    for (final e in find.descendant(of: find.byType(TkGridSheet), matching: find.byType(Text)).evaluate()) (e.widget as Text).data!,
+    for (final e in find.descendant(of: find.byType(AttachTray), matching: find.byType(Text)).evaluate()) (e.widget as Text).data!,
   ];
 
   /// Closed by back, then the sheet gone.
   Future<void> closeByBack(WidgetTester t) async {
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
-    expect(find.byType(TkGridSheet), findsNothing);
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing);
   }
 
   /// Every item on the screen, apart: no disc or words over another's.
@@ -177,7 +177,7 @@ void main() {
     await openAttach(t);
     await t.tap(find.text('Order'));
     await settle(t);
-    expect(find.byType(TkGridSheet), findsNothing, reason: 'the sheet closed first');
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing, reason: 'the sheet closed first');
     expect(find.byType(ShopScreen), findsOneWidget, reason: 'their shop');
     await t.binding.handlePopRoute();
     await settle(t);
@@ -206,7 +206,7 @@ void main() {
     expect(t.widget<EditableText>(box).controller.text, '@', reason: 'as typing "@" does');
     expect(t.widget<EditableText>(box).focusNode.hasFocus, isTrue, reason: 'the caret after it');
     // The tools' picker floats over the thread, on its Saved chip.
-    expect(find.text('Search saved'), findsOneWidget, reason: 'the picker on the saved things');
+    expect(find.bySemanticsLabel('Tag something'), findsOneWidget, reason: 'the picker on the saved things');
     expect(find.text('home'), findsOneWidget, reason: 'the saved things offered');
     await t.pumpWidget(const SizedBox());
   });
@@ -227,7 +227,7 @@ void main() {
     expect(t.binding.testTextInput.isVisible, isFalse, reason: 'the keyboard closed first');
     await t.tapAt(const Offset(195, 100));
     await t.pumpAndSettle();
-    expect(find.byType(TkGridSheet), findsNothing, reason: 'closed by a tap outside');
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing, reason: 'closed by a tap outside');
     expect(t.binding.testTextInput.isVisible, isFalse);
   });
 
@@ -315,7 +315,7 @@ void main() {
   testWidgets('the Taskiem chat: a saved name picked, and the words after it, leave the picker shut', (t) async {
     await taskiem(t, saved: [thing('a1', 'mine', 'bank_account', 'ade', 'Ade', 'GTBank ••5432', {'bank_name': 'Guaranty Trust Bank'})]);
     final box = find.descendant(of: find.byType(Composer), matching: find.byType(EditableText)).last;
-    final picker = find.bySemanticsLabel('Search what to tag');
+    final picker = find.bySemanticsLabel('Tag something');
     await t.enterText(box, 'send 20k to @ad');
     await settle(t);
     expect(picker, findsOneWidget);
@@ -399,7 +399,7 @@ void main() {
     await onScreenApart(t, items(t), 390);
     await t.tap(find.text('Saved'));
     await settle(t);
-    expect(find.byType(TkGridSheet), findsNothing);
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing);
     expect(t.widget<EditableText>(find.byType(EditableText).last).controller.text, '@');
     await t.pumpWidget(const SizedBox());
   });

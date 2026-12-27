@@ -15,23 +15,33 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
-import '../kit/kit.dart';
 import '../kit/market.dart' show TkItemPhoto;
 import '../kit/mobile.dart';
 import '../kit/notice.dart';
+import '../kit/open_chats.dart' show TkMiddleSheet;
+import '../kit/open_money.dart' show TkQuiet, showTkOpenSheet;
+import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/sheet.dart';
+import '../kit/slip.dart';
 import '../kit/stars.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'door.dart' show BusinessFace;
 import 'my_chat.dart' show sayFailure;
 
-/// The card that asks to rate, in the person's chat: the question, the
-/// order and what it held, five stars ("Tap a star to rate"); or, once
-/// rated, "You rated it" with the stars and Change while it may be changed.
-class RateCard extends StatelessWidget {
-  const RateCard({super.key, required this.card, this.rated, this.onRate, this.onChange});
+/// The card that asks to rate, in the person's chat, a slip of paper: the
+/// order's number and the time, the question, what it held, five stars to
+/// tap ("Tap a star to rate"); or, once rated, "You rated it" with the
+/// stars, popping in as they are given, and Change while it may be changed.
+class RateCard extends StatefulWidget {
+  const RateCard({super.key, required this.card, this.rated, this.onRate, this.onChange, this.time, this.words = ''});
   final CustomerCard card;
+
+  /// The time, at the top's end.
+  final Widget? time;
+
+  /// Words sent with it.
+  final String words;
 
   /// The person's rating of it, as last read or just sent.
   final CustomerCardRated? rated;
@@ -43,43 +53,62 @@ class RateCard extends StatelessWidget {
   final VoidCallback? onChange;
 
   @override
+  State<RateCard> createState() => _RateCardState();
+}
+
+class _RateCardState extends State<RateCard> {
+  /// Given (or changed) in front of us: the stars pop in.
+  bool _lands = false;
+
+  @override
+  void didUpdateWidget(RateCard old) {
+    super.didUpdateWidget(old);
+    if (widget.rated != null && old.rated?.stars != widget.rated!.stars) _lands = true;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final r = rated;
-    final line = (card.line ?? '').isNotEmpty ? card.line! : (card.reference ?? '');
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Semantics(header: true, child: Text(card.title, textAlign: TextAlign.center, style: tkText(size: 17, weight: 600, lineHeight: 1.3, color: t.text))),
-          if (line.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(line, textAlign: TextAlign.center, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-            ),
-          const SizedBox(height: 6),
-          if (r == null) ...[
-            FittedBox(fit: BoxFit.scaleDown, child: TkStarPick(value: 0, onPick: onRate, size: 32, center: true)),
-            Text('Tap a star to rate', textAlign: TextAlign.center, style: tkText(size: 13.5, color: t.muted)),
-          ] else ...[
-            Text('You rated it', textAlign: TextAlign.center, style: tkText(size: 14.5, weight: 600, color: t.text)),
-            const SizedBox(height: 4),
-            Semantics(label: tkStarCount(r.stars), child: TkStars(value: r.stars.toDouble(), size: 22, gap: 3)),
-            if (r.removed ?? false)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
-                child: Text('Taskiem removed this rating', textAlign: TextAlign.center, style: tkText(size: 13.5, color: t.muted)),
-              )
-            else if (r.change && onChange != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: TkTextButton(label: 'Change', semantics: 'Change your rating', onTap: onChange),
-              )
-            else
-              const SizedBox(height: 8),
-          ],
-        ],
+    final card = widget.card;
+    final r = widget.rated;
+    final ref = card.reference ?? '';
+    // "P-F8N6E3 · Jollof rice, Zobo": its number is on top already.
+    final line = (card.line ?? '').split(' · ').where((w) => w.trim().isNotEmpty && w.trim() != ref).join(' · ');
+    final change = r != null && r.removed != true && r.change && widget.onChange != null;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: card.title,
+      child: TkSlipGrow(
+        child: TkSlip(
+          under: change ? TkSlipStub([TkSlipAnswers([slipAnswer('Change', widget.onChange, said: 'Change your rating')], start: true)]) : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TkSlipTop(
+                label: [card.title.toLowerCase().contains('booking') ? 'Booking' : 'Order', if (ref.isNotEmpty) ref].join(' · '),
+                time: widget.time,
+                title: r == null ? card.title : 'You rated it',
+                big: true,
+                under: line,
+              ),
+              if (r == null) ...[
+                const SizedBox(height: 6),
+                TkStarPick(value: 0, onPick: widget.onRate, size: 32, outline: true, spread: true),
+                Text('Tap a star to rate', textAlign: TextAlign.center, style: tkText(size: 13.7, lineHeight: 1.35, color: t.muted)),
+              ] else ...[
+                const SizedBox(height: 10),
+                Semantics(
+                  label: tkStarCount(r.stars),
+                  child: Align(alignment: Alignment.centerLeft, child: TkStars(key: ValueKey(r.stars), value: r.stars.toDouble(), size: 25, gap: 9, line: true, lands: _lands)),
+                ),
+                if (r.removed ?? false) Padding(padding: const EdgeInsets.only(top: 8), child: TkSlipSmall('Taskiem removed this rating')),
+              ],
+              if (widget.words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 9), child: Text(widget.words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -90,7 +119,7 @@ class RateCard extends StatelessWidget {
 /// card), else what was given before. Answers the rating once sent (a
 /// toast says so), or null.
 Future<PersonRating?> openRateSheet(BuildContext context, {required TaskiemApi api, required String chat, required String reference, int stars = 0}) async {
-  final out = await showTkSheet<PersonRating>(context, (_) => RateSheet(api: api, chat: chat, reference: reference, stars: stars));
+  final out = await showTkOpenSheet<PersonRating>(context, (_) => RateSheet(api: api, chat: chat, reference: reference, stars: stars));
   if (out != null && context.mounted) showTkToast(context, 'Thanks. Your rating is sent');
   return out;
 }
@@ -134,6 +163,7 @@ class _RateSheetState extends State<RateSheet> {
       if (!mounted) return;
       setState(() {
         _r = r;
+        _error = null;
         final given = r.ratedAt != null;
         for (final it in r.items) {
           _items[it.itemId] = given ? (it.stars ?? 0) : widget.stars;
@@ -172,58 +202,59 @@ class _RateSheetState extends State<RateSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final r = _r;
     final title = r?.booking == true ? 'Rate your booking' : 'Rate your order';
     if (r == null) {
       return TkFormSheet(
         title: title,
+        crumb: widget.reference,
+        fit: true,
         action: 'Send',
-        children: [
-          if (_error != null)
-            Semantics(liveRegion: true, child: Text(_error!, style: tkText(size: 15, lineHeight: 1.4, color: t.text)))
-          else
-            const TkSkeleton(rows: 3, label: 'Loading…'),
-        ],
+        children: [if (_error != null) TkNotLoaded('Couldn’t load your order', why: _error!, onTry: _load) else const TkSkeleton(rows: 3, label: 'Loading…')],
       );
     }
+    final crumb = '${r.business} · ${widget.reference}';
     if (!r.canRate) {
-      return TkFormSheet(
-        title: title,
-        action: 'OK',
-        onAction: () => Navigator.of(context).maybePop(),
-        children: [Semantics(liveRegion: true, child: Text(r.closed ?? 'This can’t be rated now.', style: tkText(size: 15, lineHeight: 1.4, color: t.text)))],
+      return TkMiddleSheet(
+        crumb: crumb,
+        icon: 'b-clock',
+        title: 'This can’t be rated now',
+        line: r.closed ?? '',
+        footer: TkCta(label: 'OK', waits: false, onTap: () => Navigator.of(context).maybePop()),
       );
     }
     return TkFormSheet(
       title: title,
+      crumb: crumb,
+      fit: true,
       action: _busy ? 'Sending…' : 'Send',
       onAction: _any && !_busy ? _send : null,
       children: [
-        for (final it in r.items)
-          _RateRow(
-            lead: SizedBox(
-              width: 48,
-              height: 48,
-              child: TkItemPhoto(name: it.name, image: (it.photo ?? '').isEmpty ? null : NetworkImage(it.photo!), radius: 12, letterSize: 20),
+        TkPanel(
+          inset: 72,
+          children: [
+            for (final it in r.items)
+              _RateRow(
+                lead: SizedBox(
+                  width: 52,
+                  height: 52,
+                  child: TkItemPhoto(name: it.name, image: (it.photo ?? '').isEmpty ? null : NetworkImage(it.photo!), radius: 13, letterSize: 20),
+                ),
+                name: it.name,
+                stars: _items[it.itemId] ?? 0,
+                onPick: _busy ? null : (n) => setState(() => _items[it.itemId] = n),
+              ),
+            _RateRow(
+              lead: BusinessFace(name: r.business, size: 52, letterSize: 18),
+              name: r.business,
+              line: r.booking ? 'Their service and how they treated you' : 'Their service, packing and delivery',
+              stars: _business,
+              onPick: _busy ? null : (n) => setState(() => _business = n),
             ),
-            name: it.name,
-            stars: _items[it.itemId] ?? 0,
-            onPick: _busy ? null : (n) => setState(() => _items[it.itemId] = n),
-          ),
-        _RateRow(
-          lead: BusinessFace(name: r.business, size: 48, letterSize: 18),
-          name: r.business,
-          line: r.booking ? 'Their service and how they treated you' : 'Their service, packing and delivery',
-          stars: _business,
-          onPick: _busy ? null : (n) => setState(() => _business = n),
+          ],
         ),
-        const SizedBox(height: 4),
-        TkKitField(label: 'Your words (optional)', child: TkTextBox(controller: _words, lines: 3, max: 500)),
-        Text(
-          'Shown as ${r.shownAs}${r.shownAs.endsWith('.') ? '' : '.'} Stars without words show no name, not even to ${r.business}.',
-          style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
-        ),
+        TkFormGroup(children: [TkKitField(label: 'Your words (optional)', child: TkTextBox(controller: _words, lines: 2, max: 500, grip: false, hint: 'What was good, or what was not'))]),
+        TkQuiet('Shown as ${r.shownAs}${r.shownAs.endsWith('.') ? '' : '.'} Stars without words show no name, not even to ${r.business}.'),
       ],
     );
   }
@@ -242,27 +273,30 @@ class _RateRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return Row(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 9, 4, 1),
+      child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(padding: const EdgeInsets.only(top: 2), child: lead),
-        const SizedBox(width: 12),
+        const SizedBox(width: 16),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 16, weight: 500, lineHeight: 1.3, color: t.text)),
-              if (line != null) Text(line!, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+              Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text)),
+              if (line != null) Text(line!, style: tkText(size: 14.5, lineHeight: 1.35, color: t.muted)),
               // Each star its own 48 px button, pulled in to the words'
               // edge; at large text the row shrinks, never wraps.
               Transform.translate(
                 offset: const Offset(-10, 0),
-                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkStarPick(value: stars, onPick: onPick, what: name, size: 28)),
+                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkStarPick(value: stars, onPick: onPick, what: name, size: 28, outline: true)),
               ),
             ],
           ),
         ),
       ],
+      ),
     );
   }
 }

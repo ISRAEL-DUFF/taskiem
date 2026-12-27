@@ -253,7 +253,7 @@ void main() {
     await _press(t, 'Your bank account');
     await _press(t, 'Save with passkey');
     // Closed the passkey: the server also takes a code, so it is asked.
-    expect(find.text('Confirm: Your bank account'), findsOneWidget);
+    expect(find.text('Confirm it is you'), findsOneWidget);
     await t.enterText(find.descendant(of: _label('Code from your authenticator'), matching: find.byType(EditableText)), '123456');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Confirm'));

@@ -37,10 +37,19 @@ String dayWords(DateTime d, DateTime now) {
   return date;
 }
 
+/// [dayWords] inside a sentence: "Asked today", "Invited yesterday".
+String dayInWords(DateTime d, DateTime now) => switch (dayWords(d, now)) { 'Today' => 'today', 'Yesterday' => 'yesterday', final w => w };
+
 /// time.ts whenWords: "Today, 09:41".
 String whenWords(DateTime d, DateTime now) {
   final l = d.toLocal();
   return '${dayWords(d, now)}, ${_pad(l.hour)}:${_pad(l.minute)}';
+}
+
+/// [whenWords] inside a sentence: "Asked today, 09:41".
+String whenInWords(DateTime d, DateTime now) {
+  final w = whenWords(d, now);
+  return RegExp(r'^(Today|Tomorrow|Yesterday)\b').hasMatch(w) ? w[0].toLowerCase() + w.substring(1) : w;
 }
 
 /// linkchat.ts clock: a message's time, 09:41.
@@ -122,6 +131,57 @@ String cardLine(LinkDocCard card, bool mine, String other, {LinkDocCard? paid, D
   return '$who $verb ${card.reference}';
 }
 
+/// [cardLine] as the card itself says it, its number over it already:
+/// "Dangote Stores sent it", "You asked to pay it by transfer".
+String slipLine(LinkDocCard card, bool mine, String other, {LinkDocCard? paid, DateTime? now}) {
+  final who = mine ? 'You' : other;
+  if (isDelivery(card)) return '$who ${_slipDelivery[card.event] ?? card.event.replaceAll('_', ' ')}';
+  if (const ['transfer', 'transfer_paid', 'transfer_part'].contains(card.event)) return cardLine(card, mine, other, paid: paid, now: now).replaceFirst(' ${card.reference}', ' it');
+  return '$who ${_slipVerbs[card.event] ?? card.event.replaceAll('_', ' ')}';
+}
+
+const _slipVerbs = {
+  'ordered': 'sent it',
+  'offered': 'made an offer',
+  'countered': 'countered',
+  'auto_accepted': 'sent it (accepted by itself)',
+  'auto_changed': 'sent it (changed to our prices by itself)',
+  'proposed': 'drafted it',
+  'confirmed': 'confirmed it',
+  'accept': 'accepted it',
+  'decline': 'declined it',
+  'change': 'asked to change it',
+  'change_accepted': 'accepted the change',
+  'ready': 'prepared it',
+  'dispatched': 'sent it out',
+  'delivered': 'delivered it',
+  'cancel': 'cancelled it',
+  'cancel_agreed': 'agreed to cancel it',
+  'cancelled_by_buyer': 'cancelled it',
+  'cancel_asked': 'asked to cancel it',
+  'keep': 'kept it',
+  'received': 'received all of it',
+  'short': 'said some is missing',
+  'agree': 'agreed the count',
+  'bill': 'sent it',
+  'declared': 'said it paid',
+  'queried': 'queried it',
+  'resolved': 'settled the query',
+  'reminder': 'sent a reminder',
+};
+
+const _slipDelivery = {
+  'offered': 'offered it to you',
+  'accepted': 'took it',
+  'cant': 'passed on it',
+  'picked_up': 'picked it up',
+  'arrived': 'arrived with it',
+  'delivered': 'delivered it',
+  'passed': 'let the offer run out',
+  'withdrawn': 'withdrew the offer',
+  'released': 'took it back',
+};
+
 /// linkchat.ts attachmentLabel.
 String attachmentLabel(LinkMessageAttachment a) {
   if (a.kind == 'photo') return 'Photo';
@@ -138,6 +198,14 @@ String previewLine(LinkMessage m, String other) {
   final a = m.attachment;
   final words = a != null ? [attachmentLabel(a), m.body ?? ''].where((s) => s.isNotEmpty).join(': ') : (m.body ?? '');
   return (m.mine ? 'You: ' : '') + words;
+}
+
+/// A message answered, over the box: its words, whose they are said beside
+/// them.
+String replyLine(LinkMessage m, String other) {
+  final line = previewLine(m, other);
+  final said = m.kind == 'taskiem' ? 'Taskiem: ' : (m.mine && m.kind != 'card' ? 'You: ' : '');
+  return line.startsWith(said) ? line.substring(said.length) : line;
 }
 
 /// The list's preview of a conversation's last message (Links.tsx): ours

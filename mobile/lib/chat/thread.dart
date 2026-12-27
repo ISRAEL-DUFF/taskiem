@@ -1238,7 +1238,11 @@ class _PickRow extends StatelessWidget {
 /// one's own), a card arrives with a bounce (`tkd-bounce`), a diary line
 /// lands itself ([TkLand], told it is fresh). Drawn as it is when it was
 /// already there, or when the phone asks for less motion.
-class MessageArrive extends StatelessWidget {
+///
+/// What it came in with stays round it: taken off at the next draw, the
+/// message would be built anew, and what was open in it lost (a counter half
+/// typed, an answer waiting on its "Are you sure?").
+class MessageArrive extends StatefulWidget {
   const MessageArrive({super.key, required this.child, required this.animate, required this.mine, this.kind = TkArrival.bubble});
   final Widget child;
   final bool animate;
@@ -1246,9 +1250,19 @@ class MessageArrive extends StatelessWidget {
   final TkArrival kind;
 
   @override
+  State<MessageArrive> createState() => _MessageArriveState();
+}
+
+class _MessageArriveState extends State<MessageArrive> {
+  /// How it came in; null: it was there, or lands by itself.
+  late final TkArrival? _kind = widget.animate && widget.kind != TkArrival.diary ? widget.kind : null;
+  late final bool _mine = widget.mine;
+
+  @override
   Widget build(BuildContext context) {
-    final w = TkFresh(fresh: animate, child: child);
-    if (!animate || kind == TkArrival.diary) return w;
+    final w = TkFresh(fresh: widget.animate, child: widget.child);
+    final kind = _kind, mine = _mine;
+    if (kind == null) return w;
     if (kind == TkArrival.card) return TkIn.card(child: w);
     return TkIn(
       duration: Duration(milliseconds: mine ? 450 : 400),

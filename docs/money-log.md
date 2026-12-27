@@ -76,7 +76,7 @@ API: `GET /v1/money/settlements` (`before` for older), `GET /v1/money/settlement
 
 ### Terminals paid sale by sale
 
-OPay and Moniepoint pay each terminal sale into the business's own account with them, so there is no payout. The same page shows each **day of sales** under **Into your OPay account**, read from the log:
+OPay and Moniepoint pay each terminal sale into the business's own account with them, so there is no payout. The same page shows each **day of sales** under **Into your OPay account** (**OPay terminals** in the phone app), read from the log:
 
 - **A day** is what customers paid, cash given out, the charges, and what reached the account. Sales not finished are counted apart. Moniepoint does not tell its charges, so its days say **Before charges**.
 - **I didn't get this** is said of one sale, by someone with `invoice.manage`. It is a [leak](leaks.md) until they take it back or the company reverses the sale.

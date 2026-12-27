@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'icon.dart';
+import 'open.dart' show TkOpen, tkOpenEdge;
 import 'motion.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -25,12 +26,26 @@ class TkAppLook extends InheritedWidget {
   bool updateShouldNotify(TkAppLook old) => false;
 }
 
+/// Under it is a slip of paper: its fields' words and lines are nearer each
+/// other, and an amount's ₦ is in the figure's own colour (a tool's form).
+class TkOnPaper extends InheritedWidget {
+  const TkOnPaper({super.key, required super.child});
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<TkOnPaper>() != null;
+
+  @override
+  bool updateShouldNotify(TkOnPaper old) => false;
+}
+
 class TkPress extends StatefulWidget {
-  const TkPress({super.key, required this.child, this.onTap, this.scale = Tk.pressScale});
+  const TkPress({super.key, required this.child, this.onTap, this.scale = Tk.pressScale, this.said = true});
 
   final Widget child;
   final VoidCallback? onTap;
   final double scale;
+
+  /// Heard by a screen reader; false where a part inside it says the same.
+  final bool said;
 
   @override
   State<TkPress> createState() => _TkPressState();
@@ -49,6 +64,7 @@ class _TkPressState extends State<TkPress> {
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: !widget.said,
       onTapDown: (_) => _set(true),
       onTapUp: (_) => _set(false),
       onTapCancel: () => _set(false),
@@ -145,6 +161,15 @@ class TkButton extends StatelessWidget {
 BoxDecoration tkFieldBox(BuildContext context, {double radius = 14}) =>
     BoxDecoration(color: TkLook.of(context).soft, borderRadius: BorderRadius.circular(radius));
 
+/// The open look's field: what is typed or chosen on a line of the page,
+/// the line in the page's own mark while it is typed in ([on]), red when
+/// it is wrong.
+BoxDecoration tkFieldLine(BuildContext context, {bool on = false, Color? ink}) {
+  final look = TkLook.of(context);
+  final paper = TkOnPaper.of(context);
+  return BoxDecoration(border: Border(bottom: BorderSide(color: ink ?? (on ? look.on : (paper ? TkTheme.tokens(context).muted.withValues(alpha: 0.42) : look.line)), width: on || ink != null ? 2 : (paper ? 1 : 1.5))));
+}
+
 /// A field's hint: its own words' size and line, in the Chats search box's
 /// muted grey at the regular weight, so it never reads as something typed.
 TextStyle tkFieldHint(BuildContext context, TextStyle style) => style.copyWith(
@@ -211,9 +236,12 @@ class _TkFieldState extends State<TkField> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    // In the app's own look (the sign-in card), as drawn: the words small
-    // and muted over the box, its corners rounder.
+    // In the app's own look: the words small and muted over the box, its
+    // corners rounder. In the open look what is typed is on a line of the
+    // page, as TkTextBox's.
     final own = TkAppLook.on(context);
+    final open = TkOpen.on(context);
+    final typed = open ? tkText(size: 19, weight: 550, lineHeight: 1.4, color: t.text) : tkText(size: own ? 15 : 14, color: t.text);
     final field = Material(
       type: MaterialType.transparency,
       child: TextField(
@@ -225,15 +253,40 @@ class _TkFieldState extends State<TkField> {
         autofillHints: widget.autofill,
         onSubmitted: widget.onSubmitted,
         onChanged: widget.onChanged,
-        cursorColor: t.text,
+        cursorColor: open ? TkLook.of(context).on : t.text,
         showCursor: !TkField.debugHideCaret,
-        style: tkText(size: own ? 15 : 14, color: t.text),
-        decoration: InputDecoration.collapsed(hintText: widget.hint, hintStyle: tkFieldHint(context, tkText(size: own ? 15 : 14))),
+        style: typed,
+        decoration: InputDecoration.collapsed(hintText: widget.hint, hintStyle: tkFieldHint(context, open ? tkText(size: 17, lineHeight: 1.4) : tkText(size: own ? 15 : 14))),
         inputFormatters: widget.digits == null
             ? const <TextInputFormatter>[]
             : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.digits)],
       ),
     );
+    final row = Row(children: [
+      Expanded(child: field),
+      if (widget.obscure) TkSecretEye(shown: _shown, onTap: () => setState(() => _shown = !_shown)),
+    ]);
+    if (open) {
+      return TapField(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.label, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+            ListenableBuilder(
+              listenable: _focus,
+              builder: (context, child) => Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: EdgeInsets.fromLTRB(0, 6, 0, _focus.hasFocus ? 10.5 : 11),
+                alignment: Alignment.centerLeft,
+                decoration: tkFieldLine(context, on: _focus.hasFocus),
+                child: child,
+              ),
+              child: row,
+            ),
+          ],
+        ),
+      );
+    }
     // The words and the field are one to a screen reader and a finger.
     return TapField(child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -247,10 +300,7 @@ class _TkFieldState extends State<TkField> {
           padding: EdgeInsets.only(left: 12, right: widget.obscure ? 4 : 12),
           alignment: Alignment.centerLeft,
           decoration: tkFieldBox(context, radius: own ? 12 : Tk.radiusSm),
-          child: Row(children: [
-            Expanded(child: field),
-            if (widget.obscure) TkSecretEye(shown: _shown, onTap: () => setState(() => _shown = !_shown)),
-          ]),
+          child: row,
         ),
       ],
     ));
@@ -339,7 +389,10 @@ class TkLink extends StatelessWidget {
 /// button (`TkCta`); its other actions are these (Say, Order them, Count
 /// the shelf).
 class TkTextButton extends StatelessWidget {
-  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false, this.quiet = false, this.lines = 1, this.align = TextAlign.center});
+  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false, this.quiet = false, this.lines = 1, this.align = TextAlign.center, this.icon});
+
+  /// A small line icon before the words (Filter).
+  final String? icon;
 
   /// Grey words: an answer that is not the way forward (a form's Can't).
   final bool quiet;
@@ -378,7 +431,11 @@ class TkTextButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Center(
                 widthFactor: 1,
-                child: Text(label, maxLines: lines, textAlign: align, style: tkText(size: 15, weight: 600, color: onTap == null ? t.muted : ink)),
+                child: () {
+                  final words = Text(label, maxLines: lines, textAlign: align, style: tkText(size: 15, weight: 600, color: onTap == null ? t.muted : ink));
+                  if (icon == null) return words;
+                  return Row(mainAxisSize: MainAxisSize.min, children: [TkIcon(icon!, size: 18, stroke: 2, color: onTap == null ? t.muted : ink), const SizedBox(width: 6), Flexible(child: words)]);
+                }(),
               ),
             ),
           ),
@@ -401,6 +458,7 @@ class TkAddRound extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
+    final open = TkOpen.on(context);
     final ink = onPressed == null ? look.line : look.accent;
     return TapArea(child: Semantics(
       button: true,
@@ -413,14 +471,16 @@ class TkAddRound extends StatelessWidget {
         onTap: onPressed,
         scale: 0.92,
         child: SizedBox(
-          width: 48,
+          width: open ? 44 : 48,
           height: 48,
-          child: Center(
+          child: Align(
+            alignment: open ? Alignment.centerRight : Alignment.center,
             child: Container(
-              width: 34,
-              height: 34,
+              // As wide as a stepper's + in the open look, under it.
+              width: open ? 40 : 34,
+              height: open ? 40 : 34,
               decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: ink, width: 1.5)),
-              child: Center(child: TkIcon('b-plus', size: 18, color: ink)),
+              child: Center(child: TkIcon('b-plus', size: open ? 20 : 18, color: ink)),
             ),
           ),
         ),
@@ -429,7 +489,9 @@ class TkAddRound extends StatelessWidget {
   }
 }
 
-/// (faint), each said with [what] ("Move Lekki shop up").
+/// Up and down at a row's end, to put a list in order: the first cannot go
+/// up nor the last down (faint), each said with [what] ("Move Lekki shop up").
+/// In the open look each has a round of its own.
 class TkUpDown extends StatelessWidget {
   const TkUpDown({super.key, required this.what, this.onUp, this.onDown});
 
@@ -456,7 +518,18 @@ class TkUpDown extends StatelessWidget {
             width: 48,
             height: 48,
             child: Center(
-              child: RotatedBox(quarterTurns: up ? 0 : 2, child: TkIcon('b-up', size: 20, color: onTap == null ? look.line : t.muted)),
+              child: TkOpen.on(context)
+                  ? Opacity(
+                      opacity: onTap == null ? 0.35 : 1,
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: tkOpenEdge(context), width: 1.5)),
+                        child: RotatedBox(quarterTurns: up ? 3 : 1, child: TkIcon('chevron', size: 21, color: look.icon)),
+                      ),
+                    )
+                  : RotatedBox(quarterTurns: up ? 0 : 2, child: TkIcon('b-up', size: 20, color: onTap == null ? look.line : t.muted)),
             ),
           ),
         ),
@@ -476,6 +549,26 @@ class TkErrorBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    // The open look: on the page itself, no box.
+    if (TkOpen.on(context)) {
+      final ink = TkLook.of(context).redInk;
+      return TkIn.notice(
+        child: Semantics(
+          liveRegion: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExcludeSemantics(child: SizedBox(width: 28, child: Center(child: TkIcon('b-alert', size: 24, stroke: 1.8, color: ink)))),
+                const SizedBox(width: 16),
+                Expanded(child: Text(message, style: tkText(size: 15.5, weight: 500, lineHeight: 1.42, color: ink))),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     // styles.css `.error { animation: rise-in 0.24s }`.
     return TkIn.notice(
       child: Padding(
@@ -588,8 +681,11 @@ class _RadioPainter extends CustomPainter {
 /// A yes-or-no, as Chrome draws a checkbox with the web's accent: 16 px, a
 /// 1 px border and 2 px corners, filled with the accent and ticked when on.
 class TkCheckbox extends StatelessWidget {
-  const TkCheckbox({super.key, required this.checked});
+  const TkCheckbox({super.key, required this.checked, this.deep = false});
   final bool checked;
+
+  /// Filled in the app's main colour, at a row's end in the open look.
+  final bool deep;
 
   @override
   Widget build(BuildContext context) {
@@ -603,11 +699,11 @@ class TkCheckbox extends StatelessWidget {
         height: 26,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: checked ? const Color(0xFF7ED321) : const Color(0x00000000),
+          color: checked ? (deep ? t.primary : const Color(0xFF7ED321)) : const Color(0x00000000),
           borderRadius: BorderRadius.circular(7),
           border: checked ? null : Border.all(color: t.muted, width: 1.8),
         ),
-        child: checked ? const TkIcon('b-check', size: 16, stroke: 2.6, color: Color(0xFFFFFFFF)) : null,
+        child: checked ? TkIcon('b-check', size: 16, stroke: 2.6, color: deep ? t.primaryText : const Color(0xFFFFFFFF)) : null,
       );
     }
     return SizedBox(width: 16, height: 16, child: CustomPaint(painter: _CheckPainter(checked: checked, dark: dark)));
@@ -668,8 +764,10 @@ class TkChoiceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = control;
     final on = checked ?? (c is TkRadio ? c.checked : (c is TkCheckbox ? c.checked : null));
+    // The open look: from the page's edge, its words beside the box's top.
+    final open = TkOpen.on(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.only(bottom: open ? 14 : 16),
       child: TapArea(
         child: Semantics(
           inMutuallyExclusiveGroup: radio,
@@ -679,10 +777,11 @@ class TkChoiceRow extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
             child: Row(
+              crossAxisAlignment: open ? CrossAxisAlignment.start : CrossAxisAlignment.center,
               children: [
-                Padding(padding: const EdgeInsets.fromLTRB(5, 3, 3, 0), child: control),
-                const SizedBox(width: 8),
-                Expanded(child: label),
+                Padding(padding: open ? EdgeInsets.zero : const EdgeInsets.fromLTRB(5, 3, 3, 0), child: control),
+                SizedBox(width: open ? 14 : 8),
+                Expanded(child: open ? Padding(padding: const EdgeInsets.only(top: 2), child: label) : label),
               ],
             ),
           ),
@@ -721,8 +820,12 @@ class TkBadge extends StatelessWidget {
 /// The web's `button.small` in a list's row: a pill 36 px tall, 11.9 px words;
 /// pine (lime on dark) when [primary], the danger colour's words when [danger].
 class TkSmallButton extends StatelessWidget {
-  const TkSmallButton({super.key, required this.label, this.onPressed, this.primary = false, this.danger = false, this.semantics, this.icon, this.badge = 0, this.raised = false});
+  const TkSmallButton({super.key, required this.label, this.onPressed, this.primary = false, this.danger = false, this.semantics, this.icon, this.badge = 0, this.raised = false, this.roomy = false});
   final String label;
+
+  /// The open look: a row's own main action (Match, Confirm received), a
+  /// little larger, as drawn.
+  final bool roomy;
 
   /// A count after the words (how many filters are on), when more than 0
   /// (the app's own look only).
@@ -763,8 +866,8 @@ class TkSmallButton extends StatelessWidget {
         onTap: onPressed ?? () {},
         child: Container(
           // 40 tall, and room above and below words on two lines (as drawn).
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          constraints: BoxConstraints(minHeight: roomy ? 42 : 40),
+          padding: EdgeInsets.symmetric(horizontal: roomy ? 20 : 14, vertical: 8),
           decoration: BoxDecoration(
             color: primary ? t.primary : (danger ? t.tkDangerBg : (raised ? t.panel : t.tkSoft)),
             borderRadius: BorderRadius.circular(999),
@@ -775,7 +878,7 @@ class TkSmallButton extends StatelessWidget {
             heightFactor: 1,
             child: () {
               final ink = primary ? t.primaryText : (danger ? t.tkDangerInk : t.text);
-              final words = Text(label, textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 600, lineHeight: 1.2, color: ink));
+              final words = Text(label, textAlign: TextAlign.center, style: tkText(size: roomy ? 15 : 13.5, weight: roomy ? 650 : 600, lineHeight: 1.2, color: ink));
               if (icon == null && badge <= 0) return words;
               return Row(
                 mainAxisSize: MainAxisSize.min,

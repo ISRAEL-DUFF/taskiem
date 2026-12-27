@@ -1,8 +1,8 @@
 // The phone way in (docs/spec/taskiem-for-everyone.md §5.1): the app's
 // first screen. A phone number, the 6-digit code sent to it, and for a new
-// number a name, 18 or over and the terms. Drawn as signing in is: the brand
-// on pine above, one card over its edge. A number whose account was long
-// unused is first asked "Is this a new number for you?" (§5.4). Email, passkeys and the chat code
+// number a name, 18 or over and the terms. A number whose account was long
+// unused is first asked "Is this a new number for you?" (§5.4). Drawn as signing in is ([WayIn]):
+// the brand on the page's green above, the fields on the page. Email, passkeys and the chat code
 // stay behind **Sign in with email**.
 
 import 'dart:async';
@@ -14,8 +14,8 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart';
 import '../app/phone.dart';
-import '../theme/look.dart';
 import '../kit/kit.dart';
+import '../kit/open_pages.dart' show TkGroupHead;
 import '../theme/theme.dart';
 import 'chat_link.dart';
 import 'second_proof.dart';
@@ -30,7 +30,7 @@ const heldWhy =
     'Your account has not been used for a long time, and phone networks give unused numbers to new people. Prove it\'s you another way, and it opens.';
 
 class WelcomeScreen extends StatefulWidget {
-  const WelcomeScreen({super.key, this.auth, this.onEmail, this.onSignUp, this.step = WelcomeStep.phone, this.phone = '', this.sentVia = 'whatsapp', this.testCode, this.chatCode, this.ways = const ProofWays(), this.support});
+  const WelcomeScreen({super.key, this.auth, this.onEmail, this.onSignUp, this.step = WelcomeStep.phone, this.phone = '', this.sentVia = 'whatsapp', this.testCode, this.chatCode});
 
   /// A business's chat link opened while signed out (taskiem-for-everyone
   /// §8.2): its card shows over the way in, the code goes with the phone
@@ -57,11 +57,6 @@ class WelcomeScreen extends StatefulWidget {
   /// Staging's test mode: the code itself, shown at the code step.
   final String? testCode;
 
-  /// The ways offered at the prove step, and where to write at the no way
-  /// step (a picture of one step).
-  final ProofWays ways;
-  final String? support;
-
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
 }
@@ -80,10 +75,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
   late String? _testCode = widget.testCode;
   String? _ticket;
 
-  /// "Is this a new number for you?" was answered yes.
+  /// "Is this a new number for you?" was answered yes; the proofs a no asks
+  /// for; where to write with none.
   bool _newToMe = false;
-  late ProofWays _ways = widget.ways;
-  late String? _support = widget.support;
+  ProofWays _ways = const ProofWays();
+  String? _support;
   bool _adult = false;
   bool _terms = false;
   TermsAsked? _termsAsked;
@@ -263,227 +259,172 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
       });
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return ColoredBox(
-      color: TkLook.of(context).ground,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AuthSide(
-              line: _link?.card != null && taskiemChoice(_link!.card!)
-                  ? 'Sign in to chat with ${_link!.card!.name}.'
-                  : 'Chat with the businesses you buy from, and run your own.',
-            ),
-            AuthCard(
-              children: switch (_step) {
-                WelcomeStep.phone => _phoneStep(t),
-                WelcomeStep.code => _codeStep(t),
-                WelcomeStep.ask => _askStep(t),
-                WelcomeStep.prove => _proveStep(t),
-                WelcomeStep.noWay => _noWayStep(t),
-                WelcomeStep.create => _createStep(t),
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => switch (_step) {
+    WelcomeStep.phone => _phoneStep(),
+    WelcomeStep.code => _codeStep(),
+    WelcomeStep.ask => _askStep(),
+    WelcomeStep.prove => _proveStep(),
+    WelcomeStep.noWay => _noWayStep(),
+    WelcomeStep.create => _createStep(),
+  };
 
-  List<Widget> _phoneStep(TkTokens t) => [
-        if (_link?.card != null) ...[
-          ChatLinkCardView(card: _link!.card!),
-          const SizedBox(height: 20),
-          // Their own WhatsApp number (§11): no signing in needed for it.
-          // While they take no chats in Taskiem it is the way to them: the
-          // main button, and signing in is not for chatting with them.
-          if (whatsappChoice(_link!.card!) case final wa?) ...[
-            AuthButton(label: 'Chat on WhatsApp', soft: taskiemChoice(_link!.card!), onTap: () => chatOnWhatsApp(context, wa)),
-            const SizedBox(height: 20),
-          ],
-          if (!taskiemChoice(_link!.card!)) ...[
-            Text(
-              '${_link!.card!.name} isn’t taking chats in Taskiem right now.',
-              textAlign: TextAlign.center,
-              style: tkText(size: 14, color: t.muted),
+  Widget _phoneStep() {
+    final card = _link?.card;
+    final wa = card == null ? null : whatsappChoice(card);
+    // Taking no chats in Taskiem: their WhatsApp is the way to them (§11), and
+    // signing in is not for chatting with them.
+    final away = card != null && !taskiemChoice(card);
+    final chat = card != null && !away;
+    return WayIn(
+      title: chat ? 'Sign in to chat with ${card.name}' : 'Welcome to Taskiem',
+      line: chat ? '' : 'Chat with the businesses you buy from, and run your own.',
+      small: away,
+      bare: away,
+      // Come by a business's link, the page is about the business.
+      art: widget.chatCode == null,
+      busy: busy,
+      children: [
+        if (card != null) ...[
+          ChatLinkCardView(card: card),
+          const SizedBox(height: 18),
+          if (away) ...[
+            Builder(
+              builder: (context) => Text('${card.name} isn’t taking chats in Taskiem right now.', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted)),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
+            if (wa != null) AuthButton(label: 'Chat on WhatsApp', onTap: () => chatOnWhatsApp(context, wa)),
+            const TkGroupHead('Or sign in to Taskiem'),
           ],
         ],
-        if (_link?.gone != null) ...[LinkGone(words: _link!.gone!), const SizedBox(height: 16)],
-        const AuthTitle('Welcome to Taskiem', bottom: 8),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 18),
-          child: Text('Chat with the businesses you buy from, and run your own.', style: tkText(size: 14, color: t.muted)),
-        ),
+        if (_link?.gone != null) ...[LinkGone(words: _link!.gone!), const SizedBox(height: 22)],
         if (_note != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Semantics(liveRegion: true, child: Text(_note!, style: tkText(size: 14, color: t.text))),
+            padding: const EdgeInsets.only(bottom: 18),
+            child: Semantics(liveRegion: true, child: Builder(builder: (context) => Text(_note!, style: tkText(size: 15.5, lineHeight: 1.42, color: TkTheme.tokens(context).text)))),
           ),
         TkField(
           key: const ValueKey('phone'),
-          label: 'Your phone number',
+          label: chat ? 'Your phone number, to chat with them' : 'Your phone number',
           hint: '0803 123 4567',
           controller: _phone,
           keyboard: TextInputType.phone,
           autofill: const [AutofillHints.telephoneNumber],
-          minHeight: 44,
           onSubmitted: (_) => _send(),
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text('A Nigerian number can start with 0. For another country, start with + and its code.', style: tkHint(t)),
-        ),
-        if (error != null) ...[const SizedBox(height: 4), TkErrorBox(error!)] else const SizedBox(height: 16),
-        AuthButton(label: busy ? 'Sending…' : 'Continue', enabled: !busy, onTap: _send),
-        Padding(
-          // `.way-in-other`: 14 px above, nothing below.
-          padding: const EdgeInsets.only(top: 14),
-          child: Center(child: AuthLink(label: 'Sign in with email', onTap: widget.onEmail, size: 13.5)),
-        ),
+        const WayInHint('A Nigerian number can start with 0. For another country, start with + and its code.'),
+        WayInError(error),
+        AuthButton(label: busy ? 'Sending…' : 'Continue', soft: away && wa != null, enabled: !busy, onTap: _send),
+        const SizedBox(height: 6),
+        if (chat && wa != null) AuthLink(label: 'Chat on WhatsApp instead', onTap: () => chatOnWhatsApp(context, wa)),
+        AuthLink(label: 'Sign in with email', onTap: widget.onEmail),
         // Sign up your business with email, on its own line under it, when
         // the server takes email sign-ups (as the web's way in).
-        if (_signupOpen && widget.onSignUp != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Center(child: AuthLink(label: 'Sign up your business with email', onTap: widget.onSignUp, size: 13.5)),
-          ),
-      ];
+        if (_signupOpen && widget.onSignUp != null) AuthLink(label: 'Sign up your business with email', onTap: widget.onSignUp),
+      ],
+    );
+  }
 
-  List<Widget> _codeStep(TkTokens t) {
-    return [
-      const AuthTitle('Enter the code'),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Semantics(
-          liveRegion: true,
-          child: Text(
-            sentWords(_sentVia, _e164),
-            style: tkText(size: 14, color: t.text)),
-        ),
-      ),
+  Widget _codeStep() => WayIn(
+    small: true,
+    title: 'Enter the code',
+    line: sentWords(_sentVia, _e164),
+    live: true,
+    children: [
       if (_testCode case final code?)
         TestCodeCallout(code: code, onFill: busy ? null : () => setState(() => _code.text = code)),
-      // As main's sign-in draws a code: six boxes.
+      // As main's sign-in draws a code: a digit on each line.
       CodeBoxes(
         key: const ValueKey('code'),
+        lined: true,
+        wrong: error != null,
         controller: _code,
-        onChanged: (_) => setState(() {}),
+        onChanged: (_) => setState(() => error = null),
         onSubmitted: (_) => _verify(),
       ),
       // The web's line under the code: the new-code timer, then the links.
-      if (_left > 0)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text('You can ask for a new code in ${countdown(_left)}.', style: tkHint(t)),
-        ),
-      if (error != null) ...[const SizedBox(height: 4), TkErrorBox(error!)] else const SizedBox(height: 16),
+      if (_left > 0) WayInHint('You can ask for a new code in ${countdown(_left)}.', top: 14),
+      WayInError(error),
       AuthButton(label: busy ? 'Checking…' : 'Continue', enabled: !busy && _code.text.length == 6, onTap: _verify),
       const SizedBox(height: 6),
-      if (_sentVia != 'sms' && !testModeVia(_sentVia))
-        Center(child: AuthLink(label: 'Send by SMS instead', onTap: busy ? null : () => _send(sms: true))),
-      if (_left <= 0) Center(child: AuthLink(label: 'Send a new code', onTap: busy ? null : () => _send(sms: _sentVia == 'sms'))),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Center(child: AuthLink(label: 'Use another number', onTap: _back)),
+      if (_sentVia != 'sms' && !testModeVia(_sentVia)) AuthLink(label: 'Send by SMS instead', onTap: busy ? null : () => _send(sms: true)),
+      if (_left <= 0) AuthLink(label: 'Send a new code', onTap: busy ? null : () => _send(sms: _sentVia == 'sms')),
+      AuthLink(label: 'Use another number', onTap: _back),
+    ],
+  );
+
+  Widget _askStep() => WayIn(
+    small: true,
+    title: 'Is this a new number for you?',
+    line: '${showPhone(_e164)} is on a Taskiem account that has not been used for a long time. Phone networks give unused numbers to new people.',
+    children: [
+      AuthButton(
+        label: 'Yes, it\'s new to me',
+        enabled: !busy,
+        onTap: () => setState(() {
+          error = null;
+          _newToMe = true;
+          _step = WelcomeStep.create;
+        }),
       ),
-    ];
-  }
+      const SizedBox(height: 12),
+      AuthButton(label: busy ? 'Checking…' : 'No, it\'s still mine', soft: true, enabled: !busy, onTap: _mine),
+      if (error != null) WayInError(error),
+      const SizedBox(height: 6),
+      AuthLink(label: 'Use another number', onTap: busy ? null : _back),
+    ],
+  );
 
-  Widget _line(TkTokens t, String words, {Color? color, double bottom = 16}) =>
-      Padding(padding: EdgeInsets.only(bottom: bottom), child: Text(words, style: tkText(size: 14, lineHeight: 1.45, color: color ?? t.muted)));
+  Widget _proveStep() => WayIn(
+    small: true,
+    title: 'Prove it\'s you',
+    line: heldWhy,
+    children: [
+      if (widget.auth case final a?) SecondProof(auth: a, ways: _ways, inPage: true, onProved: a.openHeld),
+      const SizedBox(height: 6),
+      AuthLink(label: 'Not now', onTap: _ask),
+    ],
+  );
 
-  Widget _under(String label, VoidCallback? onTap) =>
-      Padding(padding: const EdgeInsets.only(top: 6, bottom: 12), child: Center(child: AuthLink(label: label, onTap: onTap)));
+  Widget _noWayStep() => WayIn(
+    small: true,
+    title: 'We can\'t open it yet',
+    line: 'A code is not enough to show the account is yours, and it has no other way to prove it. Its chats and orders stay hidden until it has one.',
+    children: [
+      _words('Still have your old phone? Sign in on it and add an email or a passkey in Settings, then come back here.'),
+      if (_support case final s?) ...[
+        _words('If not, write to $s and we\'ll help you.'),
+        const SizedBox(height: 8),
+        AuthButton(label: 'Write to us', onTap: () => openInBrowser(Uri(scheme: 'mailto', path: s))),
+      ],
+      const SizedBox(height: 6),
+      AuthLink(label: 'Back', onTap: _ask),
+    ],
+  );
 
-  List<Widget> _askStep(TkTokens t) => [
-        const AuthTitle('Is this a new number for you?', bottom: 8),
-        _line(t, '${showPhone(_e164)} is on a Taskiem account that has not been used for a long time. Phone networks give unused numbers to new people.'),
-        if (error != null) TkErrorBox(error!),
-        AuthButton(
-          label: 'Yes, it\'s new to me',
-          enabled: !busy,
-          onTap: () => setState(() {
-            error = null;
-            _newToMe = true;
-            _step = WelcomeStep.create;
-          }),
-        ),
-        const SizedBox(height: 10),
-        AuthButton(label: busy ? 'Checking…' : 'No, it\'s still mine', soft: true, enabled: !busy, onTap: _mine),
-        _under('Use another number', busy ? null : _back),
-      ];
+  Widget _words(String words) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Builder(builder: (context) => Text(words, textAlign: TextAlign.center, style: tkText(size: 15.5, lineHeight: 1.42, color: TkTheme.tokens(context).text))),
+  );
 
-  List<Widget> _proveStep(TkTokens t) => [
-        const AuthTitle('Prove it\'s you', bottom: 8),
-        if (widget.auth case final a?) SecondProof(auth: a, ways: _ways, why: heldWhy, inCard: true, onProved: a.openHeld),
-        _under('Not now', _ask),
-      ];
-
-  List<Widget> _noWayStep(TkTokens t) => [
-        const AuthTitle('We can\'t open it from here yet', bottom: 8),
-        _line(t, 'A code is not enough to show the account is yours, and it has no other way to prove it. Its chats and orders stay hidden until it has one.', bottom: 12),
-        _line(t, 'Still have your old phone? Sign in on it and add an email or a passkey in Settings, then come back here.', color: t.text, bottom: 12),
-        if (_support case final s?) ...[
-          _line(t, 'If not, write to $s and we\'ll help you.', color: t.text),
-          AuthButton(label: 'Write to us', soft: true, onTap: () => openInBrowser(Uri(scheme: 'mailto', path: s))),
-        ],
-        _under('Back', _ask),
-      ];
-
-  List<Widget> _createStep(TkTokens t) {
-    final words = tkText(size: 14, color: t.text);
-    final url = _termsAsked?.url;
-    return [
-      const AuthTitle('Make your account'),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Text(_newToMe ? 'A new account of your own, on this number. Tell us your name to finish.' : 'This number is new to Taskiem. Tell us your name to finish.', style: tkText(size: 14, color: t.muted)),
-      ),
+  Widget _createStep() => WayIn(
+    small: true,
+    title: 'Make your account',
+    line: _newToMe ? 'A new account of your own, on this number. Tell us your name to finish.' : 'This number is new to Taskiem. Tell us your name to finish.',
+    children: [
       TkField(
         key: const ValueKey('name'),
         label: 'Your name',
         controller: _name,
         autofocus: true,
         autofill: const [AutofillHints.name],
-        minHeight: 44,
       ),
-      const SizedBox(height: 16),
-      TkChoiceRow(
-        radio: false,
-        control: TkCheckbox(checked: _adult),
-        label: Text('I\'m 18 or over', style: words),
-        onTap: () => setState(() => _adult = !_adult),
-      ),
-      TkChoiceRow(
-        radio: false,
-        control: TkCheckbox(checked: _terms),
-        label: Text.rich(TextSpan(style: words, children: [
-          const TextSpan(text: 'I agree to Taskiem\'s '),
-          WidgetSpan(
-            alignment: PlaceholderAlignment.baseline,
-            baseline: TextBaseline.alphabetic,
-            child: GestureDetector(
-              onTap: url == null ? null : () => openInBrowser(Uri.parse(url)),
-              child: Text(
-                'terms and privacy notice',
-                style: words.copyWith(color: t.accent, decoration: TextDecoration.underline, decorationColor: t.accent),
-              ),
-            ),
-          ),
-        ])),
-        onTap: () => setState(() => _terms = !_terms),
-      ),
-      if (error != null) TkErrorBox(error!),
+      const SizedBox(height: 24),
+      WayInTick(on: _adult, words: 'I\'m 18 or over', onTap: () => setState(() => _adult = !_adult)),
+      WayInTerms(on: _terms, url: _termsAsked?.url, onTap: () => setState(() => _terms = !_terms)),
+      WayInError(error),
       AuthButton(label: busy ? 'Creating…' : 'Create', enabled: !busy, onTap: _create),
       const SizedBox(height: 6),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Center(child: AuthLink(label: 'Use another number', onTap: _back)),
-      ),
-    ];
-  }
+      AuthLink(label: 'Use another number', onTap: _back),
+    ],
+  );
 }

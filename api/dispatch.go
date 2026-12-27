@@ -939,6 +939,11 @@ func (s *Server) riderRemit(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if len(key) > 100 {
+		s.fail(w, r, fmt.Errorf("%w: an Idempotency-Key is 100 characters at most", errBadRequest))
+		return
+	}
 	p := principalFrom(r.Context())
 	var left int64
 	if err := s.tx(r, func(tx pgx.Tx) error {
@@ -946,6 +951,11 @@ func (s *Server) riderRemit(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var err error
+		if req.How == "cash" && key != "" {
+			// Sent twice (a reply lost on the way), it is counted once.
+			left, _, err = s.Dispatch.RemitCashTx(r.Context(), tx, p.TenantID, id, req.AmountKobo, key, p.Actor())
+			return err
+		}
 		left, err = s.Dispatch.RemitTx(r.Context(), tx, p.TenantID, id, req.AmountKobo, req.How, nil, p.Actor())
 		return err
 	}); err != nil {

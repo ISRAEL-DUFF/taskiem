@@ -69,18 +69,18 @@ void main() {
     expect(find.text('On'), findsOneWidget);
     await expectPressable(t);
 
-    // Off asks first; Cancel changes nothing.
+    // Off asks first; Keep it on changes nothing.
     await t.tap(find.text('Orders link'));
     await t.pumpAndSettle();
     expect(find.textContaining('’s orders link?'), findsOneWidget);
-    await t.tap(find.text('Cancel'));
+    await t.tap(find.text('Keep it on'));
     await t.pumpAndSettle();
     expect(puts, isEmpty);
 
     await _menu(t);
     await t.tap(find.text('Orders link'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Turn off'));
+    await t.tap(find.text('Turn off link'));
     await _settle(t);
     expect(puts.single, {'on': false});
     expect(find.text('Orders link off'), findsOneWidget);

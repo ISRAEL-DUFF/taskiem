@@ -2,6 +2,7 @@
 // Requested and Withdraw), an ask answered from its card, a linked
 // business messaged, a phone number offered a request, and nothing found.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -12,7 +13,7 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/app/openers.dart';
 import 'package:taskiem/chat/explore.dart';
 import 'package:taskiem/chat/find_look.dart' show FindAreaSheet, FindCard, FindEmpty;
-import 'package:taskiem/kit/mobile.dart' show TkListRow, TkTick;
+import 'package:taskiem/kit/mobile.dart' show TkListRow, TkRoundTick;
 import 'package:taskiem/chat/shop.dart' show ShopScreen;
 import 'package:taskiem/app/links.dart' show openInBrowser;
 import 'package:taskiem/kit/hours.dart' show tkHoursNow;
@@ -205,11 +206,69 @@ void main() {
       expect(await seen(), isTrue);
     });
 
+    http.Response found(String q) => _answer({
+      'results': [
+        {'business': q, 'name': 'Found $q', 'logo': false, 'photos': 0, 'captions': <Object>[], 'state': 'none', 'v': '1'},
+      ],
+      'near': <Object>[],
+      'near_more': false,
+      'fresh': <Object>[],
+      'more': false,
+      'delivery': <Object>[],
+      'delivery_more': false,
+    });
+
+    testWidgets('an answer to words typed before is let go', (t) async {
+      final gate = Completer<void>();
+      await open(
+        t,
+        also: (req) async {
+          final q = req.url.queryParameters['q'];
+          if (req.url.path != '/v1/explore' || q == null) return null;
+          if (q == 'ri') await gate.future;
+          return found(q);
+        },
+      );
+      for (final q in ['ri', 'rice']) {
+        await t.enterText(find.byType(EditableText), q);
+        await t.pump(const Duration(milliseconds: 300));
+        await _settle(t);
+      }
+      expect(find.text('Found rice'), findsOneWidget);
+      gate.complete();
+      await _settle(t);
+      expect(find.text('Found rice'), findsOneWidget);
+    });
+
+    testWidgets('a search that does not go says so, and is tried again', (t) async {
+      var up = false;
+      await open(
+        t,
+        also: (req) async {
+          final q = req.url.queryParameters['q'];
+          if (req.url.path != '/v1/explore' || q == null) return null;
+          if (!up) throw http.ClientException('no connection');
+          return found(q);
+        },
+      );
+      await t.enterText(find.byType(EditableText), 'rice');
+      await t.pump(const Duration(milliseconds: 300));
+      await _settle(t);
+      expect(find.text('The search did not go'), findsOneWidget);
+      up = true;
+      await t.tap(find.text('Try again'));
+      await _settle(t);
+      expect(find.text('Found rice'), findsOneWidget);
+      expect(find.text('The search did not go'), findsNothing);
+    });
+
     testWidgets('searched: a linked business messaged, in Explore\'s place', (t) async {
       final (_, opened) = await open(t);
       await t.enterText(find.byType(EditableText), 'rice');
       await t.pump(const Duration(milliseconds: 300));
       await _settle(t);
+      expect(find.text('1 found'), findsOneWidget);
+      await looks(t, 'find-search');
       await t.tap(find.bySemanticsLabel('Message Bayo Rice Mills'));
       await _settle(t);
       await t.pumpAndSettle();
@@ -236,11 +295,19 @@ void main() {
       await t.enterText(find.byType(EditableText), 'zzz');
       await t.pump(const Duration(milliseconds: 300));
       await _settle(t);
-      expect(find.text('No business found for “zzz”. Only businesses that chose to be found are listed.'), findsOneWidget);
+      expect(find.text('No business found for “zzz”'), findsOneWidget);
+      expect(find.bySemanticsLabel('Look anywhere in Nigeria'), findsOneWidget);
+      await looks(t, 'find-nothing');
+      // The cross empties the box: the start page again.
+      await t.tap(find.bySemanticsLabel('Clear the search'));
+      await _settle(t);
+      expect(find.text('No business found for “zzz”'), findsNothing);
+      expect(find.bySemanticsLabel('Clear the search'), findsNothing);
       await t.enterText(find.byType(EditableText), '08035550101');
       await t.pump(const Duration(milliseconds: 300));
       await _settle(t);
-      expect(find.text('Send a link request to +234 803 555 0101'), findsOneWidget);
+      expect(find.text('Ask +234 803 555 0101 to link?'), findsOneWidget);
+      await looks(t, 'find-number');
       await t.tap(find.bySemanticsLabel('Send request'));
       await _settle(t);
       expect(sent.single.$3, {'phone': '08035550101', 'role': 'both'});
@@ -306,7 +373,9 @@ void main() {
       await _settle(t);
       expect(jsonDecode(posted.single), {'business': akoka, 'role': 'both'});
       expect(find.text('Asked Akoka Print Hub to link'), findsOneWidget);
-      expect(inPage(find.text('Requested')), findsOneWidget);
+      expect(inPage(find.text('You asked to link')), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await looks(t, 'business-page-you-asked');
       await t.tap(inPage(find.bySemanticsLabel('Withdraw request to Akoka Print Hub')));
       await _settle(t);
       expect(sent.single.$2, '/v1/links/L9/cancel');
@@ -376,6 +445,17 @@ void main() {
       await t.pump(const Duration(seconds: 1)); // slid in
       await looks(t, 'business-page-find');
       await expectPressable(t);
+    });
+
+    testWidgets('they asked: said over Accept, with Not now under it', (t) async {
+      tkHoursNow = () => DateTime.utc(2026, 12, 10, 13);
+      await open(t);
+      await tapIn(t, find.text("Kola's Bakery"));
+      await t.pump(const Duration(seconds: 1)); // slid in
+      expect(inPage(find.text('They asked to link with you')), findsOneWidget);
+      expect(inPage(find.bySemanticsLabel("Accept Kola's Bakery's request to link")), findsOneWidget);
+      expect(inPage(find.bySemanticsLabel("Not now: say no to Kola's Bakery")), findsOneWidget);
+      await looks(t, 'business-page-they-asked');
     });
   });
 
@@ -478,7 +558,8 @@ void main() {
       await _settle(t);
       expect(asked.last, {'section': 'category', 'categories': 'food,farm'});
       expect(find.bySemanticsLabel('Filters, 2 on'), findsOneWidget);
-      expect(find.text('Food and drinks or Farm produce'), findsOneWidget);
+      expect(find.text('Across Nigeria'), findsOneWidget);
+      await looks(t, 'find-kind');
       expect(find.text('Mama Put Foods'), findsOneWidget);
       expect(find.text('Wholesale · Food and drinks'), findsNothing, reason: 'what it sells, its line; no chips on a row');
       expect(find.text('Featured'), findsNothing);
@@ -570,10 +651,12 @@ void main() {
     expect(find.text('Trusted on Taskiem'), findsOneWidget);
     expect(find.text('New on Taskiem'), findsOneWidget);
     expect(find.text('Businesses choose to be found here.'), findsOneWidget);
+    await looks(t, 'find-rows');
     // The shield after a trusted business's name, said with it.
     expect(find.bySemanticsLabel(RegExp('^Trusty Traders\\. trusted on Taskiem')), findsOneWidget);
     list.position.jumpTo(0);
     await t.pump();
+    await looks(t, 'find-covers');
 
     // The area: a chip in the search box saying where the page looks; Your
     // business in Explore is under ⋯, never the chip.
@@ -595,11 +678,19 @@ void main() {
     await t.pump(const Duration(seconds: 5));
 
     // A category chip: its businesses in the sections' place.
+    list.position.jumpTo(0);
+    await t.pump();
+    await t.ensureVisible(find.bySemanticsLabel('Food and drinks'));
+    await t.pump();
     await t.tap(find.bySemanticsLabel('Food and drinks'));
     await _settle(t);
     expect(asked.last, {'section': 'category', 'categories': 'food'});
+    // The one where we look as a cover, under its area with how many.
     expect(find.text('Mama Put Foods'), findsOneWidget);
-    expect(find.byType(FindCard), findsNothing);
+    expect(find.byType(FindCard), findsOneWidget);
+    expect(find.textContaining('In Yaba, Lagos', findRichText: true), findsOneWidget);
+    expect(find.text('Near you'), findsNothing);
+    await looks(t, 'find-kind-near');
     await t.tap(find.bySemanticsLabel('All'));
     await _settle(t);
     expect(find.byType(FindCard), findsNWidgets(2));
@@ -656,10 +747,9 @@ void main() {
           await t.pumpAndSettle();
           await _settle(t);
           expect(find.bySemanticsLabel('Filters: all categories'), findsOneWidget);
-          expect(find.text('Featured'), findsOneWidget);
           // Down the page: every section drawn without overflowing.
           final list = t.state<ScrollableState>(_list);
-          for (final title in ['Near you', 'Trusted on Taskiem', 'Popular']) {
+          for (final title in ['Near you', 'Featured', 'Trusted on Taskiem', 'Popular']) {
             while (find.textContaining(title, findRichText: true).evaluate().isEmpty && list.position.pixels < list.position.maxScrollExtent) {
               list.position.jumpTo((list.position.pixels + 300).clamp(0, list.position.maxScrollExtent));
               await t.pump();
@@ -721,6 +811,7 @@ void main() {
       // Found now, with no category: asked what it sells.
       expect(find.text('What do you sell?'), findsOneWidget);
       await t.pumpAndSettle();
+      await looks(t, 'explore-what-you-sell');
       await t.tap(find.bySemanticsLabel('Food and drinks'));
       await t.pump();
       await t.tap(find.bySemanticsLabel('Save'));
@@ -748,6 +839,7 @@ void main() {
       await t.pumpAndSettle();
       await _settle(t);
       expect(find.textContaining('No other business can be found yet'), findsOneWidget);
+      await looks(t, 'find-no-one');
       await t.tap(find.bySemanticsLabel('Let other businesses find me'));
       await _settle(t);
       expect((sent.last.$1, sent.last.$2), ('PUT', '/v1/link-settings'));
@@ -861,10 +953,11 @@ void main() {
       // Busy areas); Near my business takes the page back to our own.
       await chip(t, 'Ikorodu');
       expect(find.text('Recent'), findsOneWidget);
+      await looks(t, 'find-where');
       final inSheet = find.descendant(of: find.byType(FindAreaSheet), matching: find.text('Ikorodu'));
       expect(inSheet, findsOneWidget);
-      expect(find.descendant(of: find.ancestor(of: inSheet, matching: find.byType(TkListRow)), matching: find.byWidgetPredicate((w) => w is TkTick && w.on)), findsOneWidget);
-      expect(find.descendant(of: find.ancestor(of: find.text('Near my business'), matching: find.byType(TkListRow)), matching: find.byWidgetPredicate((w) => w is TkTick && w.on)), findsNothing);
+      expect(find.descendant(of: find.ancestor(of: inSheet, matching: find.byType(TkListRow)), matching: find.byWidgetPredicate((w) => w is TkRoundTick && w.on)), findsOneWidget);
+      expect(find.descendant(of: find.ancestor(of: find.text('Near my business'), matching: find.byType(TkListRow)), matching: find.byWidgetPredicate((w) => w is TkRoundTick && w.on)), findsNothing);
       await t.tap(find.text('Near my business'));
       await t.pumpAndSettle();
       await _settle(t);
@@ -893,8 +986,8 @@ void main() {
       await _settle(t);
       expect(asked.last, {'area': 'Lekki'});
       expect(find.byType(FindEmpty), findsOneWidget);
-      expect(find.text('No business in Lekki can be found yet. Try Anywhere in Nigeria.'), findsOneWidget);
-      await t.tap(find.bySemanticsLabel('Anywhere in Nigeria'));
+      expect(find.text('No business in Lekki can be found yet'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('Look anywhere in Nigeria'));
       await t.pumpAndSettle();
       await _settle(t);
       expect(asked.last, {'anywhere': 'true'});

@@ -126,7 +126,7 @@ void main() {
   });
 
   testWidgets('hide or show: a switch on each row, saved at once, with Undo', (t) async {
-    final sent = await _open(t, ProductsDo.hide);
+    final sent = await _open(t, ProductsDo.hide, height: 1100);
     expect(find.text('Hide or show'), findsOneWidget);
     expect(find.text('₦700 · hidden'), findsOneWidget);
     await looks(t, 'products-hide');
@@ -165,6 +165,22 @@ void main() {
     expect(sent.last, 'PATCH /v1/stock/items/jollof {"price_kobo":250000}');
     expect(find.text('Jollof Rice is now ₦2,500'), findsOneWidget);
     await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a count: more than now is only “counted wrong”; what is spoilt is fewer', (t) async {
+    final sent = await _open(t, ProductsDo.count, height: 1600);
+    await t.tap(find.text('Peanuts'));
+    await _settle(t);
+    await t.tap(find.bySemanticsLabel(RegExp('^One fewer')));
+    await t.pump();
+    await t.tap(find.text('Spoilt'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel(RegExp('^One more')));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel(RegExp('^One more')));
+    await _settle(t);
+    expect(find.text('Spoilt'), findsNothing);
+    expect(sent, isEmpty);
   });
 
   testWidgets('a price saved the shop does not show yet: the toast says so', (t) async {

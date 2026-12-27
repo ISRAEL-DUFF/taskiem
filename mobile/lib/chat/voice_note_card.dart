@@ -66,7 +66,7 @@ TaskiemMessage withoutRecording(TaskiemMessage m) {
 /// Deletes the note's recording, asked first; the message as it is now,
 /// or null when it was not deleted.
 Future<TaskiemMessage?> deleteTaskiemRecording(BuildContext context, Auth auth, TaskiemMessage m) async {
-  if (!await askSure(context, title: 'Delete the recording?', body: 'The note stays in the chat. Nobody can play the recording again.', ok: 'Delete', danger: true)) return null;
+  if (!await askSure(context, title: 'Delete the recording?', body: 'The note stays in the chat. Nobody can play the recording again.', ok: 'Delete recording', danger: true, icon: 'b-trash', cancel: 'Keep it')) return null;
   try {
     await auth.api.deleteTaskiemVoiceRecording(id: m.id);
     if (context.mounted) showTkToast(context, 'Recording deleted');

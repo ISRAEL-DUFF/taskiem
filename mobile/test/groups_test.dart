@@ -316,7 +316,7 @@ void main() {
       expect(opened, ['g1']);
       await press(t, find.bySemanticsLabel('Decline the invite to Choir'));
       expect(find.text('Bola Ige is not told.'), findsOneWidget);
-      await press(t, find.text('Decline').last);
+      await press(t, find.text('Decline invite'));
       expect(api.sent('POST', '/v1/me/groups/invites/g2/decline'), hasLength(1));
       expect(find.text('Choir'), findsNothing);
       await drain(t);
@@ -380,6 +380,8 @@ void main() {
       expect(find.text('Delivered to'), findsOneWidget);
       expect(find.text('Bola Ige'), findsWidgets);
       expect(find.text('1 member doesn’t have it yet'), findsOneWidget);
+      expect(find.text('Bring the book'), findsWidgets, reason: 'the message itself, as it stands in the chat');
+      await looks(t, 'group-message-info');
       await drain(t);
     });
 
@@ -396,6 +398,83 @@ void main() {
       await press(t, find.text('Delete for everyone'));
       expect(api.sent('DELETE', '/v1/me/groups/g1/messages/m3').single.url.queryParameters['for'], 'everyone');
       expect(find.text('This message was deleted'), findsOneWidget);
+      await drain(t);
+    });
+
+    testWidgets('a mention that could not go is tried again whole, with who it mentions; what was half typed comes back after an edit', (t) async {
+      phone(t);
+      // Written just now: Edit is offered for its 30 minutes.
+      final api = groupApi(messages: [...groupThread(), gm('m20', mine: true, body: 'Bring a pen', at: DateTime.now().toUtc().subtract(const Duration(minutes: 2)).toIso8601String())]);
+      var lost = true;
+      api.routes['POST /v1/me/groups/g1/messages'] = (r) => lost ? answer({'error': 'Unavailable'}, 503) : answer(gm('s1', mine: true, body: api.body(r)['text'] as String), 201);
+      final d = await openGroup(t, api);
+      await typeIn(t, find.bySemanticsLabel('Message Book club'), 'Hi @Ad');
+      await settle(t);
+      await press(t, find.bySemanticsLabel(RegExp('^Mention Ada Obi')));
+      await press(t, find.bySemanticsLabel('Send').last);
+      expect(find.bySemanticsLabel(RegExp('^Not sent. ')), findsOneWidget);
+      lost = false;
+      await press(t, find.bySemanticsLabel('Retry'));
+      final sent = [for (final r in api.sent('POST', '/v1/me/groups/g1/messages')) api.body(r)];
+      expect(sent, hasLength(2));
+      expect(sent[1], sent[0]);
+      expect(sent[1]['mentions'], ['p1']);
+      expect(d.messages!.where((x) => x.local), isEmpty);
+
+      await typeIn(t, find.bySemanticsLabel('Message Book club'), 'See you at');
+      await t.longPress(find.text('Bring a pen'));
+      await settle(t);
+      await chooseHeld(t, 'Edit');
+      await settle(t);
+      String box() => t.widget<EditableText>(find.descendant(of: find.bySemanticsLabel('Message Book club'), matching: find.byType(EditableText))).controller.text;
+      expect(box(), 'Bring a pen');
+      await press(t, find.bySemanticsLabel('Cancel the edit'));
+      expect(box(), 'See you at');
+      await drain(t);
+    });
+
+    testWidgets('a message deleted, and one told live, while the group was being read again', (t) async {
+      phone(t);
+      final api = groupApi();
+      api.routes['DELETE /v1/me/groups/g1/messages/m3'] = (_) => answer({}, 204);
+      final auth = api.auth();
+      final live = PeopleLive(auth.transport);
+      final d = await openGroup(t, api, live: live);
+      late final Completer<void> slow;
+      final page = api.routes['GET /v1/me/groups/g1/messages']!;
+      api.routes['GET /v1/me/groups/g1/messages'] = (r) => slow.future.then((_) => page(r));
+      await t.runAsync(() async {
+        slow = Completer<void>();
+        final read = d.refresh();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await d.delete(d.messages!.firstWhere((x) => x.id == 'm3').m, everyone: false);
+        hearLive(live, 'group_message', {'group_id': 'g1', 'message': gm('m9', body: 'Running late', at: '2026-11-17T10:28:00Z')});
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        slow.complete();
+        await read;
+      });
+      final ids = d.messages!.map((x) => x.id);
+      expect(ids, isNot(contains('m3')));
+      expect(ids, contains('m9'));
+      await drain(t);
+    });
+
+    testWidgets('many matching a mention, on a small phone with the keyboard up: the rest scroll', (t) async {
+      phone(t);
+      t.view.physicalSize = const Size(360, 640);
+      t.view.devicePixelRatio = 1;
+      t.view.viewInsets = const FakeViewPadding(bottom: 260);
+      addTearDown(t.view.reset);
+      final api = groupApi(messages: []);
+      api.routes['GET /v1/me/groups/g1/members'] = (_) => {
+        'invited': <Object>[], 'waiting': <Object>[],
+        'members': [member('p0', 'You Yourself', you: true), for (var i = 1; i < 9; i++) member('p$i', 'Ada Number$i', role: 'admin')],
+      };
+      await openGroup(t, api);
+      await typeIn(t, find.bySemanticsLabel('Message Book club'), 'Hi @A');
+      await settle(t);
+      expect(t.takeException(), isNull);
+      expect(find.bySemanticsLabel(RegExp('^Mention Ada')), findsWidgets);
       await drain(t);
     });
 
@@ -457,6 +536,8 @@ void main() {
       await press(t, find.text('Appeal'));
       await t.enterText(find.byType(EditableText).last, 'We are a real book club');
       await t.pump();
+      expect(find.text('23 of 2,000'), findsOneWidget);
+      await looks(t, 'group-appeal');
       await press(t, find.text('Send appeal'));
       expect(api.body(api.sent('POST', '/v1/me/groups/g1/appeal').single), {'text': 'We are a real book club'});
       await drain(t);
@@ -483,19 +564,31 @@ void main() {
       api.routes['PUT /v1/me/groups/g1/members/p1'] = (r) => {'person_id': 'p1', 'admin': api.body(r)['admin']};
       final d = GroupChatData(api.auth(), 'g1', follow: false, now: () => at);
       await t.runAsync(d.open);
-      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupInfoScreen(data: d)));
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupInfoScreen(data: d, openPerson: (_, {started}) async {})));
       await settle(t);
+      await looks(t, 'group-info');
       expect(find.text('3 members'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^You, admin')), findsOneWidget);
       expect(find.text('Waiting to join'), findsOneWidget);
       expect(find.text('Invited'), findsOneWidget);
       expect(find.textContaining('not end-to-end encrypted'), findsOneWidget);
+      await press(t, find.text('How groups are kept'));
+      expect(find.text(groupKeptWords), findsOneWidget);
+      await press(t, find.text('Done'));
       await press(t, find.bySemanticsLabel('Let Femi in'));
       expect(api.sent('POST', '/v1/me/groups/g1/joins/p8/approve'), hasLength(1));
       await press(t, find.text('Who can send messages'));
+      phone(t, 860);
+      await looks(t, 'group-who-can-write');
+      phone(t, 2400);
+      await settle(t);
       await press(t, find.text('Only admins').last);
       expect(api.body(api.sent('PUT', '/v1/me/groups/g1').single), {'admins_only_post': true});
       await press(t, find.text('Ada Obi'));
+      phone(t, 860);
+      await looks(t, 'group-one-member');
+      phone(t, 2400);
+      await settle(t);
       await press(t, find.text('Make admin'));
       expect(api.body(api.sent('PUT', '/v1/me/groups/g1/members/p1').single), {'admin': true});
       await drain(t);
@@ -559,10 +652,39 @@ void main() {
       await press(t, find.text('Add people'));
       await press(t, find.text('Chidi'));
       await press(t, find.text('Dayo'));
-      await press(t, find.text('Add (2)'));
+      phone(t, 860);
+      await looks(t, 'group-add-people');
+      phone(t, 2400);
+      await settle(t);
+      await press(t, find.text('Add 2 people'));
       expect(api.body(api.sent('POST', '/v1/me/groups/g1/members').single), {'person_ids': ['p5', 'p6']});
       expect(find.text('1 added, 1 invited'), findsOneWidget);
       expect(find.text('Invited: they’ll see it in their Requests'), findsOneWidget);
+      phone(t, 860);
+      await looks(t, 'group-people-added');
+      phone(t, 2400);
+      await settle(t);
+      await drain(t);
+    });
+
+    testWidgets('add people: neither list readable is said, never “No one to add yet”; Try again reads them', (t) async {
+      phone(t);
+      final api = groupApi();
+      api.routes['GET /v1/me/contacts'] = (_) => answer({'error': 'Not now.'}, 500);
+      api.routes['GET /v1/me/people'] = (_) => answer({'error': 'Not now.'}, 500);
+      final d = GroupChatData(api.auth(), 'g1', follow: false, now: () => at);
+      await t.runAsync(d.open);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupInfoScreen(data: d)));
+      await settle(t);
+      await press(t, find.text('Add people'));
+      expect(find.text('Couldn’t load your contacts'), findsOneWidget);
+      expect(find.text('No one to add yet'), findsNothing);
+      api.routes['GET /v1/me/contacts'] = (_) => {
+        'contacts': [{...card(id: 'p5', name: 'Chidi'), 'added_at': '2026-11-01T10:00:00Z', 'source': 'added'}],
+      };
+      await press(t, find.text('Try again'));
+      expect(find.text('Chidi'), findsOneWidget);
+      expect(find.text('Couldn’t load your contacts'), findsNothing);
       await drain(t);
     });
 
@@ -580,11 +702,21 @@ void main() {
       await press(t, find.text('Spam'));
       await press(t, find.text('Send report'));
       expect(find.textContaining('Agree to send the last 20 messages'), findsOneWidget);
+      phone(t, 860);
+      await looks(t, 'group-report');
+      phone(t, 2400);
+      await settle(t);
       await press(t, find.text(groupReportConsent));
       await press(t, find.text('Send report'));
       expect(api.body(api.sent('POST', '/v1/me/groups/g1/report').single), {'reason': 'spam', 'consent': true});
       expect(find.text('Thanks. Taskiem’s moderators will look at it.'), findsOneWidget);
       expect(find.text('Leave the group'), findsOneWidget);
+      phone(t, 860);
+      await looks(t, 'group-reported');
+      phone(t, 2400);
+      await settle(t);
+      await press(t, find.text('Done'));
+      expect(find.text('Reported'), findsNothing);
       await drain(t);
     });
 
@@ -603,14 +735,22 @@ void main() {
       await t.runAsync(d.open);
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupLinkScreen(data: d)));
       await settle(t);
+      phone(t, 860);
+      await looks(t, 'group-link-off');
+      phone(t, 2400);
+      await settle(t);
       await press(t, find.text('Turn on the link'));
-      expect(find.text('https://taskiem.app/g/code1'), findsOneWidget);
+      expect(find.text('taskiem.app/g/code1'), findsOneWidget);
       expect(find.bySemanticsLabel('QR code for the group’s link'), findsOneWidget);
+      phone(t, 860);
+      await looks(t, 'group-link');
+      phone(t, 2400);
+      await settle(t);
       await press(t, find.text('Replace the link'));
-      await press(t, find.text('Replace'));
-      expect(find.text('https://taskiem.app/g/code2'), findsOneWidget);
+      await press(t, find.text('Replace link'));
+      expect(find.text('taskiem.app/g/code2'), findsOneWidget);
       await press(t, find.text('Turn the link off'));
-      await press(t, find.text('Turn off'));
+      await press(t, find.text('Turn link off'));
       expect(api.sent('DELETE', '/v1/me/groups/g1/link'), hasLength(1));
       expect(find.text('The link is off'), findsWidgets);
       await drain(t);
@@ -624,8 +764,35 @@ void main() {
       await t.runAsync(d.open);
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupLinkScreen(data: d)));
       await settle(t);
-      expect(find.text('Taskiem’s moderators turned this group’s link off.'), findsOneWidget);
+      expect(find.text('Taskiem’s moderators turned this group’s link off'), findsOneWidget);
+      phone(t, 860);
+      await looks(t, 'group-link-stopped');
+      phone(t, 2400);
+      await settle(t);
       expect(find.text('Turn on the link'), findsNothing);
+      await drain(t);
+    });
+
+    testWidgets('edit the group: what fails is said in the sheet, what was typed kept', (t) async {
+      phone(t, 1200);
+      final api = groupApi();
+      var fails = true;
+      api.routes['PUT /v1/me/groups/g1'] = (r) => fails ? answer({'error': 'Try again later.'}, 503) : {...grp(), ...api.body(r)};
+      final d = GroupChatData(api.auth(), 'g1', follow: false, now: () => at);
+      await t.runAsync(d.open);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupInfoScreen(data: d)));
+      await settle(t);
+      await press(t, find.text('Edit'));
+      await t.enterText(find.byType(EditableText).first, 'Lagos book club');
+      await t.pump();
+      await press(t, find.text('Save'));
+      expect(find.text('Try again later.'), findsOneWidget);
+      expect(find.text('Lagos book club'), findsOneWidget);
+      await looks(t, 'group-edit');
+      fails = false;
+      await press(t, find.text('Save'));
+      expect(api.body(api.sent('PUT', '/v1/me/groups/g1').last), {'name': 'Lagos book club', 'description': 'We read one book a month'});
+      expect(find.text('Edit the group'), findsNothing);
       await drain(t);
     });
 
@@ -639,7 +806,7 @@ void main() {
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupInfoScreen(data: d, onClosed: () => closed = true)));
       await settle(t);
       await press(t, find.text('Leave this group'));
-      await press(t, find.text('Leave'));
+      await press(t, find.text('Leave group'));
       expect(api.sent('POST', '/v1/me/groups/g1/leave'), hasLength(1));
       expect(closed, isTrue);
       await drain(t);
@@ -664,7 +831,17 @@ void main() {
       await press(t, find.text('Add people'));
       await press(t, find.text('Chidi'));
       await press(t, find.text('Ada Obi'));
-      await press(t, find.text('Choose (2)'));
+      await press(t, find.text('Choose 2 people'));
+      expect(find.text('2 people'), findsOneWidget);
+      phone(t, 860);
+      await looks(t, 'group-new');
+      phone(t, 2400);
+      await settle(t);
+      await press(t, find.bySemanticsLabel('Remove Ada Obi'));
+      expect(find.text('1 person'), findsOneWidget);
+      await press(t, find.text('Add or remove'));
+      await press(t, find.text('Ada Obi'));
+      await press(t, find.text('Choose 2 people'));
       await press(t, find.text('Make the group'));
       expect(api.body(api.sent('POST', '/v1/me/groups').single), {'name': 'Book club', 'person_ids': ['p5', 'p1']});
       expect(find.text('Not on Taskiem'), findsOneWidget);
@@ -734,8 +911,8 @@ void main() {
       await settle(t);
       expect(find.text('Who can add me to groups'), findsOneWidget);
       expect(find.text('People you haven’t added send you an invite instead'), findsOneWidget);
-      await press(t, find.bySemanticsLabel('Who can add me to groups: My contacts. Change'));
-      await press(t, find.text('Nobody'));
+      await press(t, find.text('Who can add me to groups'));
+      await press(t, find.text('Nobody').last);
       expect(api.body(api.sent('PUT', '/v1/me/privacy/people').single), {'groups_add': 'nobody'});
       await drain(t);
     });

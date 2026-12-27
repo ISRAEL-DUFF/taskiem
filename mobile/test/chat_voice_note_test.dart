@@ -135,7 +135,7 @@ void main() {
     await chooseHeld(t, 'Delete the recording');
     await t.pumpAndSettle();
     expect(find.text('Delete the recording?'), findsOneWidget);
-    await t.tap(find.text('Delete').last);
+    await t.tap(find.text('Delete recording'));
     await t.pump();
     await settle(t);
     expect(asked.where((a) => a == 'DELETE /v1/taskiem-chat/$_note/recording'), hasLength(1));

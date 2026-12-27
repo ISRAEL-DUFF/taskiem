@@ -1,8 +1,9 @@
 // Smarto in the Taskiem chat (docs/spec/saved-smart-objects.md §16;
 // api/saved_smarto_chat.go; the web's pages/SmartoCard.tsx): what
-// "/smarto" shows. All of the person's Smartos, each opened with a tap;
-// one, its account, phone, email and address as tiles with Pay, Airtime,
-// Deliver and Invoice under them; and New Smarto. What a card holds is the
+// "/smarto" shows, as paper. All of the person's Smartos, a page of an
+// address book, each opened with a tap; one, a slip with its account, phone,
+// email and address as tiles, Pay, Airtime, Deliver and Invoice under its
+// seam; and New Smarto. What a card holds is the
 // server's, as it is now and masked, read again after a change. The
 // buttons start the sentence in the message box, so a payment is read and
 // asked about as when it is typed.
@@ -13,16 +14,13 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
-import '../kit/icon.dart';
-import '../kit/kit.dart' show TkLink, TkPress;
+import '../kit/kit.dart' show TkPress;
 import '../kit/look.dart';
-import '../kit/tap_area.dart';
+import '../kit/mobile.dart' show tkInitials;
+import '../kit/slip.dart';
 import '../kit/tiles.dart';
-import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'alerts.dart' show alertCardLook;
 import 'smarto_sheets.dart';
-import 'words.dart' show initialsOf;
 
 /// A part as a card shows it.
 typedef SmartoCardPart = ({String id, String name, String kind, String group, String label, String hint, bool main});
@@ -136,178 +134,128 @@ class _SmartoChatCardState extends State<SmartoChatCard> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     final c = widget.card;
-    final (String label, List<Widget> children) = switch (c.view) {
-      'list' => ('Your Smartos: ${c.count}', _list(context, t)),
-      'one' when c.gone => ('${c.title}: removed', [_said(t, 'The Smarto @${c.name} has been removed.')]),
-      'one' => ('${c.title}, a Smarto', _one(context, t)),
-      'add' => ('Add to @${c.name}', [
-        _head(t, c.title, '@${c.name} is one saved thing. Add something to it and it becomes a Smarto.'),
-        const SizedBox(height: 8),
-        _doIt(t, 'Add to @${c.name}', () => unawaited(_add())),
-      ]),
-      _ => ('New Smarto', [
-        _head(t, 'New Smarto', 'One name for everything about someone: accounts, phones, email, address.'),
-        const SizedBox(height: 8),
-        _doIt(t, c.title.isEmpty ? 'Make a Smarto' : 'Make ${c.title}', () => unawaited(_new())),
-      ]),
-    };
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 480),
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Semantics(
-          container: true,
-          explicitChildNodes: true,
-          label: label,
-          child: Container(
-            decoration: alertCardLook(t, dark),
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-          ),
-        ),
+    final (String label, Widget paper) = switch (c.view) {
+      'list' when c.smartos.isNotEmpty => ('Your Smartos: ${c.count}', _book(context)),
+      'list' => (
+        'Your Smartos: ${c.count}',
+        _note('No Smarto yet', 'A Smarto is one name for everything about someone: accounts, phones, email, address. Then "send 5k to @ade" is all you type.', 'New Smarto', _new),
       ),
-    );
+      'one' when c.gone => ('${c.title}: removed', TkSlip(child: TkSlipSmall('The Smarto @${c.name} has been removed.', size: 14.5))),
+      'one' => ('${c.title}, a Smarto', _one(context)),
+      'add' => ('Add to @${c.name}', _note(c.title, '@${c.name} is one saved thing. Add something to it and it becomes a Smarto.', 'Add to @${c.name}', _add)),
+      _ => ('New Smarto', _note('New Smarto', 'One name for everything about someone: accounts, phones, email, address.', c.title.isEmpty ? 'Make a Smarto' : 'Make ${c.title}', _new)),
+    };
+    return TkSlipFrame(width: 324, label: label, child: TkSlipGrow(child: paper));
   }
 
-  Widget _said(TkTokens t, String words) => Text(words, style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted));
-
-  Widget _head(TkTokens t, String title, String words) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(title, style: tkText(size: 17, weight: 600, lineHeight: 1.25, color: t.text)),
-      const SizedBox(height: 3),
-      Text(words, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
-    ],
+  /// What there is to do, and why, its answer at the foot.
+  Widget _note(String title, String words, String label, Future<void> Function() onTap) => TkSlip(
+    answers: true,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TkSlipHead(figure: title, title: true),
+        const SizedBox(height: 2),
+        TkSlipSmall(words, size: 14),
+        TkSlipAnswers([slipAnswer(label, () => unawaited(onTap()), icon: 'b-plus')]),
+      ],
+    ),
   );
 
-  /// "+ New Smarto": a grey square with a plus, its words the accent.
-  Widget _doIt(TkTokens t, String label, VoidCallback onTap) {
-    final look = TkLook.of(context);
-    return Semantics(
-      button: true,
-      label: label,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: TkPress(
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(12)),
-                child: TkIcon('b-plus', size: 20, stroke: 2, color: look.accent),
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: Text(label, style: tkText(size: 15.5, weight: 600, lineHeight: 1.25, color: look.accent))),
-            ],
-          ),
+  Widget _book(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final c = widget.card;
+    final shown = _all ? c.smartos : c.smartos.take(SmartoChatCard.rows).toList();
+    final names = [for (final x in c.smartos) x.name];
+    return TkBookPage(
+      rows: [
+        Padding(
+          padding: const EdgeInsets.only(top: 11, bottom: 8),
+          child: Text('Your Smartos · ${c.count}', style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
         ),
-      ),
+        for (final x in shown)
+          _SmartoLine(
+            key: ValueKey('smarto ${x.id}'),
+            row: x,
+            whose: names.where((n) => n == x.name).length > 1 ? (x.owner == 'mine' ? 'Yours' : 'The business’s') : null,
+            onTap: () => widget.onSay('/smarto ${x.name}'),
+          ),
+        if (_all && c.count > c.smartos.length) const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: TkSlipSmall('The rest are on the Saved page.')),
+        TkSlipAnswers([
+          if (shown.length < c.smartos.length) slipAnswer('See all ${c.smartos.length}', () => setState(() => _all = true)),
+          slipAnswer('New Smarto', () => unawaited(_new()), icon: 'b-plus'),
+        ]),
+      ],
     );
   }
 
-  List<Widget> _list(BuildContext context, TkTokens t) {
-    final c = widget.card;
-    if (c.smartos.isEmpty) {
-      return [
-        _head(t, 'No Smarto yet', 'A Smarto is one name for everything about someone: accounts, phones, email, address. Then "send 5k to @ade" is all you type.'),
-        const SizedBox(height: 8),
-        _doIt(t, 'New Smarto', () => unawaited(_new())),
-      ];
-    }
-    final shown = _all ? c.smartos : c.smartos.take(SmartoChatCard.rows).toList();
-    final names = [for (final x in c.smartos) x.name];
-    return [
-      Text('Your Smartos · ${c.count}', style: tkText(size: 13, weight: 500, color: t.muted)),
-      const SizedBox(height: 4),
-      for (final x in shown)
-        _SmartoLine(
-          key: ValueKey('smarto ${x.id}'),
-          row: x,
-          whose: names.where((n) => n == x.name).length > 1 ? (x.owner == 'mine' ? 'Yours' : 'The business’s') : null,
-          onTap: () => widget.onSay('/smarto ${x.name}'),
-        ),
-      if (shown.length < c.smartos.length)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: TapArea(
-            child: TkLink(label: 'See all ${c.smartos.length}', bold: true, onTap: () => setState(() => _all = true)),
-          ),
-        ),
-      if (_all && c.count > c.smartos.length) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: _said(t, 'The rest are on the Saved page.')),
-      const SizedBox(height: 4),
-      _doIt(t, 'New Smarto', () => unawaited(_new())),
-    ];
-  }
-
-  List<Widget> _one(BuildContext context, TkTokens t) {
+  Widget _one(BuildContext context) {
+    final t = TkTheme.tokens(context);
     final c = widget.card;
     final others = [for (final p in c.parts) if (!smartoTiles.any((k) => k.group == p.group)) p];
-    return [
-      Row(
-        children: [
-          TkFace(initialsOf(c.title), size: 44),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(c.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 18, weight: 600, lineHeight: 1.2, color: t.text)),
-                Text('@${c.name}', style: tkText(size: 13.5, lineHeight: 1.3, color: t.muted)),
-              ],
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            TkFace(tkInitials(c.title), name: c.title, size: 44),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(c.title, style: tkText(size: 17, weight: 650, lineHeight: 1.25, color: t.text)),
+                  Text('@${c.name}', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                ],
+              ),
             ),
-          ),
-          if (c.toChange) TapArea(child: TkLink(label: 'Edit', bold: true, onTap: () => unawaited(_edit()))),
-        ],
-      ),
-      const SizedBox(height: 12),
-      TkTileGrid([
-        for (final k in smartoTiles)
-          if (c.parts.where((p) => p.group == k.group).toList() case final ps when ps.isNotEmpty || c.toChange)
-            TkFactTile(
-              tone: k.tone,
-              icon: k.icon,
-              what: k.what,
-              title: ps.isEmpty ? null : smartoPartWords(ps.where((p) => p.main).firstOrNull ?? ps.first),
-              count: ps.length,
-              onTap: () => unawaited(ps.isEmpty ? _add(k.group) : _edit()),
-            ),
-      ]),
-      if (others.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Text('Also: ${[for (final p in others) [p.label, p.hint].where((w) => w.isNotEmpty).join(' ')].join(' · ')}', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+            if (c.toChange) ...[const SizedBox(width: 10), TkSlipWord(slipAnswer('Edit', () => unawaited(_edit()), said: 'Edit ${c.title}'))],
+          ],
         ),
-      if (c.can.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        TkDoRow([
-          for (final (act, label, icon) in const [('pay', 'Pay', 'b-send'), ('airtime', 'Airtime', 'b-phone'), ('deliver', 'Deliver', 'b-box'), ('invoice', 'Invoice', 'b-receipt')])
-            if (c.can.contains(act))
-              (
-                label: label,
-                icon: icon,
-                said: '$label, ${c.title}',
-                onTap: () {
-                  final (before, after) = smartoSentence(act, c.name);
-                  widget.onStart(before, after, c.name);
-                },
+        const SizedBox(height: 11),
+        TkTileGrid([
+          for (final k in smartoTiles)
+            if (c.parts.where((p) => p.group == k.group).toList() case final ps when ps.isNotEmpty || c.toChange)
+              TkFactTile(
+                key: ValueKey('tile ${k.group}'),
+                tone: k.tone,
+                icon: k.icon,
+                what: k.what,
+                title: ps.isEmpty ? null : smartoPartWords(ps.where((p) => p.main).firstOrNull ?? ps.first),
+                count: ps.length,
+                onTap: () => unawaited(ps.isEmpty ? _add(k.group) : _edit()),
               ),
         ]),
+        if (others.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: TkSlipSmall('Also: ${[for (final p in others) [p.label, p.hint].where((w) => w.isNotEmpty).join(' ')].join(' · ')}'),
+          ),
       ],
-    ];
+    );
+    if (c.can.isEmpty) return TkSlip(child: body);
+    return TkSlip(
+      under: TkDoRow([
+        for (final (act, label, icon) in const [('pay', 'Pay', 'b-send'), ('airtime', 'Airtime', 'b-phone'), ('deliver', 'Deliver', 'b-box'), ('invoice', 'Invoice', 'b-receipt')])
+          if (c.can.contains(act))
+            (
+              label: label,
+              icon: icon,
+              said: '$label, ${c.title}',
+              onTap: () {
+                final (before, after) = smartoSentence(act, c.name);
+                widget.onStart(before, after, c.name);
+              },
+            ),
+      ]),
+      child: body,
+    );
   }
 }
 
-/// A Smarto's row: its face, title, the labels it holds and how many, a
-/// hairline under the words.
+/// A Smarto's line in the book: its face, title, the labels it holds and
+/// how many (under them in large text).
 class _SmartoLine extends StatelessWidget {
   const _SmartoLine({super.key, required this.row, required this.onTap, this.whose});
   final SmartoCardRow row;
@@ -321,41 +269,37 @@ class _SmartoLine extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final things = row.count == 1 ? '1 thing' : '${row.count} things';
     final sub = [?whose, if (row.hint.isNotEmpty) row.hint].join(' · ');
+    final quiet = tkText(size: 13, lineHeight: 1.35, color: t.muted);
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     return Semantics(
+      container: true,
       button: true,
-      label: '${row.title}, $sub, $things',
+      label: [row.title, if (sub.isNotEmpty) sub, things].join(', '),
       onTap: onTap,
       excludeSemantics: true,
       child: TkPress(
+        scale: 0.985,
         onTap: onTap,
-        child: Row(
-          children: [
-            TkFace(initialsOf(row.title), size: 40),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 60),
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: TkLook.of(context).line))),
-                child: Row(
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 54),
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            children: [
+              TkFace(tkInitials(row.title), name: row.title, size: 36),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(row.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 16, weight: 500, lineHeight: 1.25, color: t.text)),
-                          if (sub.isNotEmpty) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13.5, lineHeight: 1.3, color: t.muted)),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(things, style: tkText(size: 13, weight: 500, color: t.muted)),
+                    Text(row.title, style: tkText(size: 15.5, weight: 550, lineHeight: 1.3, color: t.text)),
+                    if (sub.isNotEmpty) Text(sub, style: quiet),
+                    if (large) Text(things, style: quiet),
                   ],
                 ),
               ),
-            ),
-          ],
+              if (!large) ...[const SizedBox(width: 10), Text(things, style: quiet)],
+            ],
+          ),
         ),
       ),
     );

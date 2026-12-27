@@ -10,6 +10,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
+import 'open.dart' show TkOpen;
 import 'tap_area.dart';
 
 /// One round button: its word, its icon, what it does.
@@ -58,6 +59,10 @@ class TkRoundActions extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Column(
                             children: [
+                              // The open look: the icon on the page itself.
+                              if (TkOpen.on(context))
+                                SizedBox(height: 34, child: Center(child: TkIcon(a.icon, size: 27, stroke: 1.7, duo: true, color: look.accent)))
+                              else
                               Container(
                                 width: 48,
                                 height: 48,
@@ -66,7 +71,7 @@ class TkRoundActions extends StatelessWidget {
                                 child: TkIcon(a.icon, size: 22, stroke: 1.8, color: look.accent),
                               ),
                               const SizedBox(height: 6),
-                              Text(a.label, textAlign: TextAlign.center, style: tkText(size: 12.5, weight: 600, lineHeight: 1.25, color: look.accent)),
+                              Text(a.label, textAlign: TextAlign.center, style: tkText(size: TkOpen.on(context) ? 14 : 12.5, weight: 600, lineHeight: 1.25, color: look.accent)),
                             ],
                           ),
                         ),

@@ -52,4 +52,5 @@ In the app's dark theme, lime takes pine's place as the accent.
 - **The name is "taskiem"**, said "task-YEM". In sentences it is written "Taskiem".
 - **Lime belongs on pine.** On a white or mist page, lime appears only inside a pine shape.
 - **The mark is not redrawn.** Use the files: no new colours, outlines, shadows or rotations, and nothing inside the rounded square but the "t" and its dot.
+- **Two exceptions in the phone app's open look** (the founder, 23 December 2026): the microphone in the bottom bar is lime on the white bar, its icon pine; and the mark's own file, whole and unchanged, sits very large and faint behind the Wallet's balance, on the pine.
 - **On a business's pages, Taskiem steps back.** "Powered by Taskiem" is small, grey text; the business's own look leads ([themes](../decisions/0042-public-page-themes.md)).

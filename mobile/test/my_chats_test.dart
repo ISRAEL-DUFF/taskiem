@@ -9,7 +9,9 @@
 // out passing chat_code). Orders on You, Discover and saved addresses are
 // test/you_stage3_test.dart's.
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +27,7 @@ import 'package:taskiem/app/config.dart' show taskiemUrl;
 import 'package:taskiem/app/links.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/app/route.dart';
+import 'package:taskiem/chat/attachments.dart' show PickedFile;
 import 'package:taskiem/chat/book_sheet.dart' show forgetServices;
 import 'package:taskiem/chat/door.dart';
 import 'package:taskiem/chat/my_chat.dart';
@@ -344,7 +347,7 @@ void main() {
     await drain(t);
   });
 
-  testWidgets('writing: shown at once, sent with its client id; typing told; a refused message gives the words back', (t) async {
+  testWidgets('writing: shown at once, sent with its client id; typing told; a refused message stays, not sent', (t) async {
     phone(t);
     final api = conversation(c: chat(offers: 'no', ask: false));
     api.routes['POST /v1/me/chats/c1/typing'] = (_) => answer({}, 204);
@@ -370,7 +373,8 @@ void main() {
     await t.pump();
     await press(t, find.bySemanticsLabel('Send'));
     expect(find.text('You blocked this business. Unblock it to write to them.'), findsOneWidget);
-    expect((t.widget(find.byType(EditableText)) as EditableText).controller.text, 'And a drink');
+    expect(find.text('And a drink'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Not sent. You blocked this business.')), findsOneWidget);
     await drain(t);
   });
 
@@ -401,17 +405,26 @@ void main() {
     expect(api.sent('DELETE', '/v1/me/chats/c1/block'), hasLength(1));
     expect(find.byType(EditableText), findsOneWidget);
 
+    // The toast that said it was unblocked goes first.
+    await t.pump(const Duration(seconds: 6));
     await menu('Report Mama’s Kitchen');
     await press(t, find.text('Send report'));
     expect(find.text('Choose why you are reporting them.'), findsOneWidget);
     await press(t, find.text('A scam or fraud'));
     await press(t, find.text('Send report'));
     expect(find.textContaining('Agree to send the last 20 messages'), findsOneWidget);
+    await looks(t, 'chat-report');
     expect(api.sent('POST', '/v1/me/chats/c1/report'), isEmpty, reason: 'nothing sent without consent');
     await press(t, find.textContaining('Send the last 20 messages of this chat'));
     await press(t, find.text('Send report'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/report').single), {'reason': 'scam', 'consent': true});
     expect(find.textContaining('Taskiem’s moderators will look at this conversation'), findsOneWidget);
+    await looks(t, 'chat-reported');
+    // Blocking them is a tap away, asked first.
+    await press(t, find.text('Block Mama’s Kitchen'));
+    expect(find.text('Block Mama’s Kitchen?'), findsOneWidget);
+    await press(t, find.text('Block').last);
+    expect(api.sent('POST', '/v1/me/chats/c1/block'), hasLength(2));
     await drain(t);
   });
 
@@ -450,7 +463,7 @@ void main() {
     };
     await openChat(t, api);
     await press(t, find.bySemanticsLabel('Chat tools'));
-    expect(find.text('With Mama’s Kitchen', findRichText: true), findsOneWidget);
+    expect(find.text('Order, book and pay here in the chat'), findsOneWidget);
     await press(t, find.text('Their shop'));
     // The shop's screen: the items as photos, their marks and prices.
     expect(find.bySemanticsLabel('Jollof rice, ₦2,500, Only 3 left'), findsOneWidget);
@@ -481,8 +494,9 @@ void main() {
     await typeIn(t, find.ancestor(of: find.text('Address'), matching: find.byType(TkKitField)), '12 Herbert Macaulay Way');
     await press(t, find.text('Use this address'));
     expect(find.text('12 Herbert Macaulay Way'), findsOneWidget);
+    await looks(t, 'chat-check-order');
     // The foot: the items, the delivery to its area, the total.
-    expect(find.text('Delivery · Yaba'), findsOneWidget);
+    expect(find.text('Delivery to Yaba'), findsOneWidget);
     expect(find.text('₦6,000'), findsOneWidget);
     await press(t, find.text('Place order · ₦6,000'));
     expect(find.text('Too many tries. Wait a moment and try again.'), findsOneWidget);
@@ -637,6 +651,34 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('Your orders with them, and what is to pay: amounts, how far each got, Pay in words', (t) async {
+    phone(t);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    Map<String, Object?> order(String ref, String what, int total, {int due = 0, bool pay = false, String status = 'new', String kind = 'app'}) =>
+        {'reference': ref, 'kind': kind, 'status': status, 'summary': what, 'total_kobo': total, 'due_kobo': due, 'pay': pay, 'created_at': '2026-11-14T10:30:00Z'};
+    api.routes['GET /v1/me/chats/c1/orders'] = (_) => {
+      'orders': [
+        order('MK-1050', '2 × Jollof rice, 1 × Chapman', 600000, due: 600000, pay: true, status: 'accepted'),
+        order('MK-1041', 'Party tray for 20', 4500000, due: 2000000, pay: true, status: 'accepted'),
+        order('MK-1038', '1 × Meat pie', 80000, status: 'completed'),
+        order('MK-1030', '3 × Fried rice', 750000, status: 'cancelled'),
+      ],
+    };
+    await openChat(t, api);
+    await press(t, find.bySemanticsLabel('Chat tools'));
+    await press(t, find.text('Your orders with them'));
+    expect(find.text('Party tray for 20'), findsOneWidget);
+    expect(find.text('Pay ₦6,000'), findsOneWidget);
+    expect(find.text('Pay the rest, ₦20,000'), findsOneWidget);
+    await looks(t, 'chat-your-orders');
+    await press(t, find.bySemanticsLabel('Close'));
+    await press(t, find.bySemanticsLabel('Chat tools'));
+    await press(t, find.text('What’s due on your orders'));
+    expect(find.text('Pay Mama’s Kitchen'), findsOneWidget);
+    expect(find.text('1 × Meat pie'), findsNothing);
+    await drain(t);
+  });
+
   testWidgets('Book as a customer: their services and free times, no phone asked, one Idempotency-Key', (t) async {
     phone(t);
     final api = conversation(c: chat(offers: 'no', ask: false));
@@ -660,7 +702,7 @@ void main() {
     await press(t, find.text('Book'));
     await press(t, find.text('Braids'));
     await press(t, find.text('10:00'));
-    await press(t, find.textContaining('at 10:00'));
+    await press(t, find.bySemanticsLabel(RegExp('at 10:00')));
     expect(find.text('Phone number they can reach you on'), findsNothing);
     await press(t, find.text('Book').last);
     final b = api.sent('POST', '/v1/me/chats/c1/bookings').single;
@@ -701,8 +743,10 @@ void main() {
     await settle(t);
     expect(find.text('Jollof, small chops and cakes'), findsOneWidget);
     expect(find.text('Open now'), findsOneWidget);
-    expect(find.text('09:00–18:00'), findsOneWidget);
-    expect(find.text('Closed'), findsNWidgets(6));
+    // Days in a row with the same hours on one line.
+    expect(find.text('09:00 to 18:00'), findsOneWidget);
+    expect(find.text('Tue to Sun'), findsOneWidget);
+    expect(find.text('Closed'), findsOneWidget);
     await press(t, find.text('Chat with Mama’s Kitchen'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'code': 'k7m2q9x4pz'});
     expect(find.text('Mama’s Kitchen will see your name and phone number, for your orders and deliveries.'), findsOneWidget);
@@ -732,8 +776,7 @@ void main() {
     links.receive(Uri.parse('$taskiemUrl/m/k7m2q9x4pz'));
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, auth: auth, links: links));
     await settle(t);
-    expect(find.text('Sign in to chat with Mama’s Kitchen.'), findsOneWidget);
-    expect(find.text('Welcome to Taskiem'), findsOneWidget);
+    expect(find.text('Sign in to chat with Mama’s Kitchen'), findsOneWidget);
     await typeIn(t, find.byKey(const ValueKey('phone')), '0803 123 0000');
     await press(t, find.text('Continue'));
     expect(api.body(api.sent('POST', '/v1/auth/phone/start').single), {'phone': '+2348031230000', 'chat_code': 'k7m2q9x4pz'});
@@ -1096,9 +1139,13 @@ void main() {
     await t.enterText(find.byType(EditableText), 'Two packs please');
     await t.pump();
     await press(t, find.bySemanticsLabel('Send'));
-    expect((t.widget(find.byType(EditableText)) as EditableText).controller.text, 'Two packs please', reason: 'given back');
+    expect(find.text('Two packs please'), findsOneWidget, reason: 'still in the chat');
+    expect(find.bySemanticsLabel(RegExp('^Not sent. ')), findsOneWidget);
+    expect((t.widget(find.byType(EditableText)) as EditableText).controller.text, isEmpty);
     lost = false;
-    await press(t, find.bySemanticsLabel('Send'));
+    await press(t, find.bySemanticsLabel('Retry'));
+    expect(find.bySemanticsLabel(RegExp('^Not sent')), findsNothing);
+    expect(find.text('Two packs please'), findsOneWidget);
     final sent = api.sent('POST', '/v1/me/chats/c1/messages');
     expect(sent, hasLength(2));
     expect(api.body(sent[0])['client_id'], api.body(sent[1])['client_id']);
@@ -1107,6 +1154,66 @@ void main() {
     await t.pump();
     await press(t, find.bySemanticsLabel('Send'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/messages').last)['client_id'], isNot(api.body(sent[0])['client_id']));
+    await drain(t);
+  });
+
+  testWidgets('messages that could not go stay in the chat, all of them, and are there when it is opened again; Delete takes one away', (t) async {
+    phone(t);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    api.routes['POST /v1/me/chats/c1/messages'] = (_) => answer({'error': 'Bad gateway'}, 502);
+    api.routes['POST /v1/me/chats/c1/files'] = (_) => answer({'error': 'Bad gateway'}, 502);
+    final auth = api.auth();
+    Future<MyChatData> open() async {
+      final d = MyChatData(auth, 'c1', follow: false, now: () => at);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyChatScreen(key: UniqueKey(), data: d)));
+      await settle(t);
+      return d;
+    }
+
+    var d = await open();
+    for (final words in ['Two packs please', 'And a drink']) {
+      await t.enterText(find.byType(EditableText), words);
+      await t.pump();
+      await press(t, find.bySemanticsLabel('Send'));
+    }
+    await t.runAsync(() => d.send('', file: PickedFile(bytes: Uint8List.fromList(List.filled(64, 7)), name: 'list.pdf', type: 'application/pdf')));
+    await settle(t);
+    expect(d.messages!.where((x) => x.failed), hasLength(3));
+    // Read again: they are not lost.
+    await t.runAsync(d.refresh);
+    await settle(t);
+    expect(d.messages!.where((x) => x.failed), hasLength(3));
+
+    d = await open();
+    expect(d.messages!.where((x) => x.failed).map((x) => x.m.body), ['Two packs please', 'And a drink', '']);
+    expect(find.text('And a drink'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('Delete').first);
+    d = await open();
+    expect(d.messages!.where((x) => x.failed), hasLength(2));
+    await drain(t);
+  });
+
+  testWidgets('a message sent while the chat was being read again stays, and an edit is not undone', (t) async {
+    phone(t);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    api.routes['POST /v1/me/chats/c1/messages'] = (r) => answer({'id': 'm9', 'mine': true, 'kind': 'text', 'body': api.body(r)['text'], 'read_at': null, 'created_at': '2026-11-16T10:29:00Z'}, 201);
+    api.routes['PATCH /v1/me/chats/c1/messages/m1'] = (r) => {...messages.first, 'body': api.body(r)['text'], 'edits': 1, 'edited_at': '2026-11-16T10:29:00Z'};
+    final d = await openChat(t, api);
+    // The page is asked for first, and answers last, as it was then.
+    late final Completer<void> slow;
+    final page = api.routes['GET /v1/me/chats/c1/messages']!;
+    api.routes['GET /v1/me/chats/c1/messages'] = (r) => slow.future.then((_) => page(r));
+    await t.runAsync(() async {
+      slow = Completer<void>();
+      final read = d.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await d.send('Two packs please');
+      expect(await d.editMessage(d.messages!.firstWhere((x) => x.id == 'm1').m, 'Hello, any jollof left?'), isNull);
+      slow.complete();
+      await read;
+    });
+    expect(d.messages!.map((x) => x.id), contains('m9'));
+    expect(d.messages!.firstWhere((x) => x.id == 'm1').m.body, 'Hello, any jollof left?');
     await drain(t);
   });
 }

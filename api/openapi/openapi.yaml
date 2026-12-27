@@ -2066,6 +2066,12 @@ paths:
           type: integer
           minimum: 1
           maximum: 200
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+        description: Where the page starts, as the last page's next_offset says
       responses:
         '200':
           description: The invoices
@@ -2079,6 +2085,18 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/CustomerInvoice'
+                  next_offset:
+                    type: integer
+                    description: Where the next page starts; absent on the last
+                  owed:
+                    type: object
+                    description: What customers still owe over every invoice, not this page's
+                    required: [invoices, due_kobo, overdue, overdue_kobo]
+                    properties:
+                      invoices: {type: integer}
+                      due_kobo: {type: integer}
+                      overdue: {type: integer}
+                      overdue_kobo: {type: integer}
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -2319,6 +2337,12 @@ paths:
         schema:
           type: string
         description: The invoice's id or number
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 255
+        description: 'Makes the request safe to retry: the same key amends the invoice, or asks for the second person, once'
       requestBody:
         required: true
         content:
@@ -8475,7 +8499,7 @@ paths:
       tags:
       - Schools
       summary: Post money a family paid at the desk
-      description: 'Cash, a transfer to the school''s own account, a POS payment or another way, for a student (by id or admission number): a money log entry that is the student''s money, counted towards their open term invoices oldest first (then their siblings'' where the school shares family credit), with a receipt per part; what is left is the family''s credit. At or above the school''s cash threshold the posting is recorded as pending instead (202, code needs_approval, with the request): nothing reaches the fees until someone with school.approve who is not the requester approves it. An Idempotency-Key header makes a retry the same posting. Audited.'
+      description: 'Cash, a transfer to the school''s own account, a POS payment or another way, for a student (by id or admission number): a money log entry that is the student''s money, counted towards their open term invoices oldest first (then their siblings'' where the school shares family credit), with a receipt per part; what is left is the family''s credit. At or above the school''s cash threshold the posting is recorded as pending instead (202, code needs_approval, with the request): nothing reaches the fees until someone with school.approve who is not the requester approves it. An Idempotency-Key header makes a retry the same posting; the same key with another amount or student is refused (409). Audited.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -11694,6 +11718,13 @@ paths:
         required: false
         schema:
           type: string
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+        description: Where the page starts, as the last page's next_offset says
       responses:
         '200':
           description: Payments
@@ -11707,6 +11738,9 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Payment'
+                  next_offset:
+                    type: integer
+                    description: Where the next page starts; absent on the last
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -24930,6 +24964,14 @@ paths:
                   workflow_id:
                     type: [string, 'null']
                     format: uuid
+                  pay_day:
+                    type: integer
+                    minimum: 0
+                    maximum: 6
+                    description: The day the weekly payout starts (0 is Sunday), as last set; left out until it is set up
+                  pay_time:
+                    type: string
+                    description: When it starts that day, Lagos time (17:00)
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -25154,6 +25196,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 100
+        description: 'Makes cash handed in safe to send again: the same key is counted once'
       requestBody:
         required: true
         content:
@@ -25418,6 +25466,13 @@ paths:
                   type: integer
                 target_level:
                   type: integer
+                clear:
+                  type: array
+                  maxItems: 3
+                  description: The numbers it has none of now; one neither set nor named here is left as it is
+                  items:
+                    type: string
+                    enum: [cost_kobo, reorder_level, target_level]
                 supplier:
                   type: string
                 category:
@@ -26761,6 +26816,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+        description: Where the page starts, as the last page's next_offset says
       responses:
         '200':
           description: The orders
@@ -26774,6 +26835,21 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/PurchaseOrder'
+                  next_offset:
+                    type: integer
+                    description: Where the next page starts; absent on the last
+                  totals:
+                    type: object
+                    description: Where the orders stand over all of them, not this page's
+                    required: [open, on_order_kobo, owed_kobo, draft, sent, confirmed, coming]
+                    properties:
+                      open: {type: integer}
+                      on_order_kobo: {type: integer}
+                      owed_kobo: {type: integer}
+                      draft: {type: integer}
+                      sent: {type: integer}
+                      confirmed: {type: integer}
+                      coming: {type: integer}
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -34656,7 +34732,7 @@ paths:
       tags:
       - Payments
       summary: 'Change someone''s salary account'
-      description: 'A new salary account (payroll.prepare), checked with the bank and held until an approver other than this person approves it with Payrolla''s code; `words`: "Held until another approver approves it. They''re paid into ••6789 until then." The account number goes to Payrolla once and is not kept. 422 `invalid_bank`.'
+      description: 'A new salary account (payroll.prepare), checked with the bank and held until an approver other than this person approves it with Payrolla''s code; `words`: "Held until another approver approves it. They''re paid into ••6789 until then." (to the company''s only approver, "Held until you approve it in Account changes.") The account number goes to Payrolla once and is not kept. 422 `invalid_bank`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -35106,7 +35182,7 @@ paths:
       tags:
       - Payments
       summary: 'Payroll → Account changes'
-      description: 'P4b-2: the salary account changes waiting for an approver, read from Payrolla: each with the employee, the bank and its name for the new account, its last four digits, how it was asked (`in_taskiem`, `by_employee`, `in_payrolla`), who asked when it was someone in Taskiem, and whether this person asked (`mine`: they can''t approve it).'
+      description: 'P4b-2: the salary account changes waiting for an approver, read from Payrolla: each with the employee, the bank and its name for the new account, its last four digits, how it was asked (`in_taskiem`, `by_employee`, `in_payrolla`), who asked when it was someone in Taskiem, and whether this person asked (`mine`: they can''t approve it, unless `only_approver`: they are the company''s only approver, so they may).'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -50963,7 +51039,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [period, from, to, minutes, shifts, late_days, missed_days, sales, handovers, orders, tasks]
+                required: [period, from, to, minutes, shifts, came_days, late_days, missed_days, sales, handovers, orders, tasks]
                 properties:
                   period:
                     type: string
@@ -50978,6 +51054,12 @@ paths:
                     type: integer
                   shifts:
                     type: integer
+                  came_days:
+                    type: array
+                    description: The days they clocked in, late or not.
+                    items:
+                      type: string
+                      format: date
                   late_days:
                     type: array
                     items:
@@ -71764,6 +71846,9 @@ components:
         paid_kobo: {type: integer}
         waiting: {type: integer}
         failed: {type: integer}
+        rejected:
+          type: integer
+          description: Rows refused as it was sent, or by an owner; count and total_kobo leave them out
         fees_kobo:
           type: integer
           description: The fees quoted for the rows (paid fees once paid)
@@ -71928,6 +72013,7 @@ components:
         via: {type: string, enum: [in_taskiem, by_employee, in_payrolla]}
         asked_by: {type: string}
         mine: {type: boolean}
+        only_approver: {type: boolean}
         requested_at: {type: string}
     PayrollTeamMember:
       type: object
@@ -72371,6 +72457,9 @@ components:
         overridden:
           type: boolean
           description: This link's own price, not the list's
+        list_price_kobo:
+          type: integer
+          description: The list's price of one with this link's own, on the seller's view of one link
         breaks:
           type: array
           maxItems: 5
@@ -73391,7 +73480,7 @@ components:
         kind:
           type: string
           enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched, account_read, page_order, order_day, debtors, debt_paid, smarto]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day''s orders (one card a day, written with its first order to those who work the orders), its text the OrderDayCard JSON, the day''s counts when the chat is read and, once the day has ended, closed; debtors the Who owes you card under the answer to "who owes me", its text JSON `{total_kobo, count}` as it was asked, the list read live with GET /v1/debtors; debt_paid a payment recorded in the chat, its text JSON with `entry_id`, `customer_id`, `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`, `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe) and `credit_kobo` (what of this payment was kept as their credit); smarto what `/smarto` shows, its text JSON as it stands when the chat is read: `view` list (`count`, and `smartos`, each `id`, `owner` mine or business, `name`, `title`, `hint`, `count`), one (`id`, `owner`, `name`, `title`, `to_change`, `parts`, each `id`, `name`, `kind`, `group` account, phone, email, address or other, `label`, `hint` masked and `main`; `can`, of pay, airtime, deliver and invoice; `words`, the same in words; `gone` once removed), new (make one, its `name` and `title` when said) or add (a saved thing by `id` and `name`, a Smarto once something is added to it); `open` is the sheet the answer opens, new, edit or add.'
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day''s orders (one card a day, written with its first order to those who work the orders), its text the OrderDayCard JSON, the day''s counts when the chat is read and, once the day has ended, closed; debtors the Who owes you card under the answer to "who owes me", its text JSON `{total_kobo, count}` as it was asked, the list read live with GET /v1/debtors; debt_paid a payment recorded in the chat, its text JSON with `entry_id`, `customer_id`, `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`, `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe), `credit_kobo` (what of this payment was kept as their credit) and `undone` (true once the payment was taken back, as it stands when the chat is read); smarto what `/smarto` shows, its text JSON as it stands when the chat is read: `view` list (`count`, and `smartos`, each `id`, `owner` mine or business, `name`, `title`, `hint`, `count`), one (`id`, `owner`, `name`, `title`, `to_change`, `parts`, each `id`, `name`, `kind`, `group` account, phone, email, address or other, `label`, `hint` masked and `main`; `can`, of pay, airtime, deliver and invoice; `words`, the same in words; `gone` once removed), new (make one, its `name` and `title` when said) or add (a saved thing by `id` and `name`, a Smarto once something is added to it); `open` is the sheet the answer opens, new, edit or add.'
         text:
           type: string
         payment:
@@ -78065,7 +78154,7 @@ components:
         cash_kobo:
           type: integer
           format: int64
-          description: The cash to collect at the door while the rider holds it (the list and one).
+          description: The cash to collect at the door, while it is on offer and while the rider holds it (the list and one).
         not_home_at:
           type: string
           format: date-time

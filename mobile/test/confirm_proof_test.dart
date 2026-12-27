@@ -111,6 +111,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 500));
     expect(find.text('Location read by the rider’s phone, at the door'), findsOneWidget);
     expect(find.text('Photo taken in the app'), findsOneWidget);
+    expect(find.text('₦1,000 fee waits on your word'), findsOneWidget, reason: 'the proof is said once');
     expect(find.text('Signed by the customer'), findsOneWidget);
     expect(find.byWidgetPredicate((w) => w is Image && w.semanticLabel == 'The photo of delivery AD-7Q4K2P'), findsOneWidget);
     // Never the coordinates in words.

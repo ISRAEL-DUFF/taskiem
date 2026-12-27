@@ -5,6 +5,7 @@
 // own check step; a service's day and time, and Book; Find a business's
 // Connect to order; no stars without ratings; a tile with no photo.
 
+import 'package:http/http.dart' as http;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/chat/chats.dart';
@@ -115,9 +116,10 @@ void main() {
     expect(find.text('4.7 (128)'), findsOneWidget, reason: 'stars from 3 ratings');
     expect(find.text('4.0 (2)'), findsNothing, reason: 'under 3 ratings: no stars');
     expect(find.bySemanticsLabel(RegExp('^Small chops platter. ₦3,500. Kola’s Bakery')), findsOneWidget, reason: 'and none said');
-    expect(find.text('J'), findsWidgets, reason: 'no photo: the first letter on a soft tile');
-    expect(find.text('Comes to you', findRichText: true), findsNothing);
-    expect(find.text(' · Comes to you'), findsOneWidget, reason: 'a service that comes to you says so in place of how far');
+    expect(find.text('G'), findsWidgets, reason: 'no photo and no drawing: the first letter on a tint');
+    expect(find.text('J'), findsNothing, reason: 'food it knows is drawn');
+    expect(find.text('Comes to you'), findsOneWidget, reason: 'a service that comes to you says so in place of how far, on a line of its own: whole');
+    expect(find.text(' · Comes to you'), findsNothing);
 
     // See all: the category's page, asking for its products.
     await press(t, find.bySemanticsLabel('See all: Food across Nigeria'));
@@ -290,6 +292,87 @@ void main() {
     await t.pump(const Duration(seconds: 3));
     await settle(t);
     expect(opened, ['c1'], reason: 'placed: the chat opens');
+    await drain(t);
+  });
+
+  testWidgets('a shop that offers neither pickup nor delivery: the order goes, saying nothing of it', (t) async {
+    phone(t, 1600);
+    final api = marketApi();
+    api.routes['POST /v1/me/chats'] = (_) => chat(name: 'Ada’s Kitchen', offers: 'no', ask: false);
+    api.routes['POST /v1/me/chats/c1/orders'] = (_) => answer({
+      'order': {'reference': 'AK-1001', 'kind': 'app', 'status': 'sent', 'summary': '1 × Jollof rice & chicken', 'total_kobo': 300000, 'due_kobo': 0, 'pay': false, 'created_at': '2026-12-12T10:00:00Z'},
+    }, 201);
+    api.routes['GET /v1/discover/b1/items/p1'] = (_) {
+      final p = productPage();
+      (p['item'] as Map).remove('sizes');
+      return p;
+    };
+    api.routes['GET /v1/me/chats/c1/shop'] = (_) => {
+      'open': true,
+      'payment': 'after_accept',
+      'pickup': false,
+      'delivery': false,
+      'zones': <Object>[],
+      'items': [
+        {'id': 'p1', 'name': 'Jollof rice & chicken', 'price_kobo': 300000, 'available': true},
+      ],
+    };
+    await pump(t, MarketItemScreen(reader: PersonMarket(api.auth(), _open), business: 'b1', item: 'p1', kind: 'product'));
+    await press(t, find.bySemanticsLabel('Order from Ada’s Kitchen'));
+    expect(find.text('Ada’s Kitchen will tell you here how you get it.'), findsOneWidget);
+    await press(t, find.textContaining('Place order'));
+    expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').single).containsKey('fulfilment'), isFalse);
+    await t.pump(const Duration(seconds: 3));
+    await drain(t);
+  });
+
+  testWidgets('an item that did not load says so and is tried again; one taken out says it is gone', (t) async {
+    phone(t, 1600);
+    final api = marketApi();
+    final page = api.routes['GET /v1/discover/b1/items/p1']!;
+    api.routes['GET /v1/discover/b1/items/p1'] = (_) => throw http.ClientException('no connection');
+    await pump(t, MarketItemScreen(reader: PersonMarket(api.auth(), _open), business: 'b1', item: 'p1', kind: 'product'));
+    expect(find.text('Not here any more'), findsNothing);
+    expect(find.text('This did not load'), findsOneWidget);
+    api.routes['GET /v1/discover/b1/items/p1'] = page;
+    await press(t, find.text('Try again'));
+    expect(find.text('Sold by'), findsOneWidget);
+    await drain(t);
+    api.routes.remove('GET /v1/discover/b1/items/p1');
+    await pump(t, const SizedBox());
+    await pump(t, MarketItemScreen(reader: PersonMarket(api.auth(), _open), business: 'b1', item: 'p1', kind: 'product'));
+    expect(find.text('Not here any more'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('free times that did not load are not “no free times”: tried again', (t) async {
+    phone(t, 1600);
+    final api = marketApi();
+    const path = 'GET /v1/discover/b2/services/s1/times';
+    final times = api.routes[path]!;
+    api.routes[path] = (_) => answer({'error': 'Not now'}, 503);
+    await pump(t, MarketItemScreen(reader: PersonMarket(api.auth(), _open), business: 'b2', item: 's1', kind: 'service'));
+    expect(find.textContaining('No free times'), findsNothing);
+    expect(find.text('The free times did not load.'), findsOneWidget);
+    api.routes[path] = times;
+    await press(t, find.text('Try again'));
+    expect(find.text('Book today, 15:30'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('a category’s Businesses: the rest on Show more', (t) async {
+    phone(t, 1600);
+    final api = marketApi();
+    api.routes['POST /v1/discover/search'] = (r) => api.body(r)['offset'] == null
+        ? {'results': [openNear('b1', 'Ada’s Kitchen'), openNear('b3', 'FreshPress Juices')], 'more': true}
+        : {'results': [openNear('b3', 'FreshPress Juices'), openNear('b4', 'Kola’s Bakery')], 'more': false};
+    await pump(t, MarketCategoryScreen(reader: PersonMarket(api.auth(), _open), category: 'food', area: 'Yaba'));
+    await press(t, find.bySemanticsLabel('Businesses'));
+    await press(t, find.text('Show more businesses'));
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'area': 'Yaba', 'categories': ['food'], 'offset': 2});
+    expect(find.text('Kola’s Bakery'), findsOneWidget);
+    expect(find.text('FreshPress Juices'), findsOneWidget);
+    expect(find.text('Show more businesses'), findsNothing);
     await drain(t);
   });
 

@@ -8,6 +8,8 @@
 import 'package:flutter/widgets.dart';
 
 import '../kit/look.dart' show tkTabular;
+import '../kit/motion.dart' show TkIn;
+import '../kit/slip.dart' show TkSlipGrow;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -160,34 +162,34 @@ class _DiaryFoldState extends State<DiaryFold> {
               child: Semantics(
                 button: true,
                 expanded: _open,
-                child: Text(_open ? 'Hide the steps' : '$n steps · see them', style: tkText(size: 12, weight: 600, lineHeight: 1.35, color: accent)),
+                child: Text(_open ? 'Hide the steps' : '$n steps · see them', style: tkText(size: 13.6, weight: 600, lineHeight: 1.38, color: accent)),
               ),
             ),
             if (_open)
               Container(
-                margin: const EdgeInsets.only(top: 6),
-                padding: const EdgeInsets.only(top: 1),
-                decoration: BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))),
+                margin: const EdgeInsets.only(top: 7),
+                padding: const EdgeInsets.only(top: 2, bottom: 3),
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: TkPaperLook.of(context).rule))),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final e in entries)
                       Padding(
-                        padding: const EdgeInsets.only(top: 5),
+                        padding: const EdgeInsets.only(top: 4.5),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
                               child: Text(
                                 orderStepLabel(e.step, e.words),
-                                style: tkText(size: 12.5, weight: identical(e, lead) ? 600 : 400, lineHeight: 1.35, color: identical(e, lead) ? t.text : t.muted),
+                                style: tkText(size: 13.6, weight: identical(e, lead) ? 600 : 400, lineHeight: 1.35, color: identical(e, lead) ? t.text : t.muted),
                               ),
                             ),
                             const SizedBox(width: 10),
                             Text(
                               clock(e.at),
-                              style: tkText(size: 12.5, weight: identical(e, lead) ? 600 : 400, lineHeight: 1.35, color: identical(e, lead) ? t.text : t.muted).copyWith(fontFeatures: tkTabular),
+                              style: tkText(size: 13.6, weight: identical(e, lead) ? 600 : 400, lineHeight: 1.35, color: identical(e, lead) ? t.text : t.muted).copyWith(fontFeatures: tkTabular),
                             ),
                           ],
                         ),
@@ -211,20 +213,22 @@ class _DiaryFoldState extends State<DiaryFold> {
             padding: const EdgeInsets.only(top: 2),
             child: Text(
               _open ? 'Fold' : 'and ${rest.length} earlier ${rest.length == 1 ? 'change' : 'changes'}',
-              style: tkText(size: 12, weight: 600, lineHeight: 1.35, color: accent),
+              style: tkText(size: 13.6, weight: 600, lineHeight: 1.38, color: accent),
             ),
           ),
         ),
       ),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (_open)
-          for (final e in rest) e.line(),
-        lead.line(more: more),
-      ],
+    return TkSlipGrow(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_open)
+            for (final e in rest) TkIn(duration: const Duration(milliseconds: 220), dy: 4, child: e.line()),
+          lead.line(more: more),
+        ],
+      ),
     );
   }
 }

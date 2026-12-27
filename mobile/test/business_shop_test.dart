@@ -395,20 +395,19 @@ void main() {
       await open(t, checkout: checkout());
       await review(t);
       await press(t, find.bySemanticsLabel('Delivery'));
-      expect(find.text('Deliver to'), findsOneWidget);
       expect(find.text('14 Herbert Macaulay Way, Yaba'), findsOneWidget);
-      expect(find.text('0803 123 4567'), findsOneWidget);
+      expect(find.textContaining('0803 123 4567'), findsOneWidget);
       // The address says Yaba: that area, its fee at the foot.
-      expect(find.text('Delivery area'), findsOneWidget);
-      expect(find.text('Delivery · Yaba'), findsOneWidget);
+      expect(find.text('Area'), findsOneWidget);
+      expect(find.text('Delivery to Yaba'), findsOneWidget);
       expect(find.text('₦32,500'), findsOneWidget);
       // Another area, from the sheet.
-      await press(t, find.bySemanticsLabel(RegExp('^Yaba')));
+      await press(t, find.textContaining('Yaba · ₦'));
       expect(find.text('Where should Bayo Rice Mills deliver?'), findsOneWidget);
       expect(find.text('From Ikeja mill'), findsOneWidget);
       expect(find.text('Free'), findsOneWidget);
       await press(t, find.bySemanticsLabel(RegExp('^Ikeja')).last);
-      expect(find.text('Delivery · Ikeja'), findsOneWidget);
+      expect(find.text('Delivery to Ikeja'), findsOneWidget);
       expect(find.text('₦31,500'), findsOneWidget);
       await press(t, find.bySemanticsLabel('Place order'));
       expect(placed()['fulfilment'], 'delivery');
@@ -444,7 +443,7 @@ void main() {
       await press(t, find.bySemanticsLabel('Use this address'));
       expect(find.text('3 Allen Avenue, Ikeja'), findsOneWidget);
       // The address names Ikeja: that area.
-      expect(find.text('Delivery · Ikeja'), findsOneWidget);
+      expect(find.text('Delivery to Ikeja'), findsOneWidget);
       await press(t, find.bySemanticsLabel('Place order'));
       expect(placed()['fulfilment'], 'delivery');
       expect(placed()['zone'], 'Ikeja');

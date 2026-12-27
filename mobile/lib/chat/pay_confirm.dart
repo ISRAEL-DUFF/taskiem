@@ -24,6 +24,9 @@
 // proof is for this payment alone (its id), and "pay again" (the same
 // payment in the last day) goes with whichever way pays.
 
+import 'dart:async';
+
+import 'pay_diary.dart' show bankNameCase;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -31,10 +34,11 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
 import '../app/pay_key.dart';
-import '../kit/forms.dart' show errorWords;
+import '../kit/forms.dart' show FormProblem, errorWords;
 import '../kit/kit.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart';
+import '../kit/open_money.dart' show TkSending, showTkOpenSheet;
 import '../kit/sheet.dart';
 import '../screens/sign_in.dart' show CodeBoxes;
 import '../screens/you_pin.dart' show pinDigits;
@@ -57,6 +61,16 @@ const pinOneKobo = 10000000;
 /// Said before the passkey of a list (payment_batches.go takes nothing
 /// else).
 const severalNeedPasskey = 'Paying several people at once needs your passkey.';
+
+/// Said while it is not known whether a payment went.
+const payNotKnown = 'It may have gone. Taskiem is asked again; it is never sent twice.';
+
+/// The answer to a proof was lost (no answer, or the server failed): the
+/// payment may have gone.
+class _Lost implements Exception {
+  const _Lost(this.why);
+  final Object why;
+}
 
 /// How one payment is confirmed on this phone, and its state: the way
 /// chosen, why, the PIN or code typed, what went wrong. A sheet listens to
@@ -120,6 +134,15 @@ class PayConfirm extends ChangeNotifier {
   /// "Forgot PIN?" on the PIN sheet: the PIN's own page.
   VoidCallback? onForgotPin;
 
+  /// Told when a payment whose answer was lost turns out to have gone.
+  ValueChanged<Payment>? onWent;
+
+  /// A proof's answer was lost and what came of it is not known yet; the
+  /// payment is read every few seconds until it is.
+  bool get unknown => _maybe;
+  bool _maybe = false;
+  Timer? _check;
+
   bool _gone = false;
 
   void _changed() {
@@ -129,6 +152,7 @@ class PayConfirm extends ChangeNotifier {
   @override
   void dispose() {
     _gone = true;
+    _check?.cancel();
     pin.dispose();
     code.dispose();
     super.dispose();
@@ -169,6 +193,8 @@ class PayConfirm extends ChangeNotifier {
     _fpWords = null;
     _picked = null;
     tried = false;
+    _maybe = false;
+    _check?.cancel();
     error = null;
     pin.clear();
     code.clear();
@@ -341,6 +367,7 @@ class PayConfirm extends ChangeNotifier {
   /// wrong is in [error].
   Future<Payment?> pay({bool? tellPayee, bool? sendReceipt}) async {
     final shown = why;
+    _check?.cancel();
     busy = true;
     error = null;
     errorTitle = 'Not paid';
@@ -390,7 +417,11 @@ class PayConfirm extends ChangeNotifier {
         case PayWay.none:
           return null;
       }
+    } on _Lost catch (e) {
+      return await _settle(e.why);
     } on ApiError catch (e) {
+      // Sent after all by the try whose answer was lost.
+      if (_maybe && e.body['code'] == 'not_prepared') return await _settle(e);
       _refused(e);
       return null;
     } on PasskeyCancelled {
@@ -411,10 +442,11 @@ class PayConfirm extends ChangeNotifier {
   /// chosen on the sheet pays at once.
   Future<Payment?> _payByPad(Future<PinOutcome> Function(PinAsk ask) pad, {bool? tellPayee, bool? sendReceipt}) async {
     Payment? paid;
+    Object? lost;
     final limit = pinLimit;
     final outcome = await pad(
       PinAsk(
-        line: '${naira(_p.amountKobo)} to ${paymentName(_p)}',
+        line: 'Pay ${naira(_p.amountKobo)} to ${bankNameCase(paymentName(_p))}',
         note: limit == null ? null : 'Your PIN pays up to ${naira(limit)} now.',
         fingerprint: _can(PayWay.fingerprint),
         passkey: _passkeyUsable,
@@ -423,9 +455,16 @@ class PayConfirm extends ChangeNotifier {
             tried = true;
             paid = await _send(pin: digits, tellPayee: tellPayee, sendReceipt: sendReceipt);
             return const PinOk();
+          } on _Lost catch (e) {
+            lost = e.why;
+            return const PinStop();
           } on ApiError catch (e) {
             if (e.body['code'] == 'pin_wrong') return PinWrong(e.message);
-            _refused(e);
+            if (_maybe && e.body['code'] == 'not_prepared') {
+              lost = e;
+            } else {
+              _refused(e);
+            }
             return const PinStop();
           } on Object catch (e) {
             error = errorWords(e);
@@ -449,21 +488,92 @@ class PayConfirm extends ChangeNotifier {
         onForgotPin?.call();
         return null;
       case PinOutcome.cancelled:
-        return null;
+        final why = lost;
+        return why == null ? null : await _settle(why);
     }
   }
 
-  Future<Payment> _send({Map<String, dynamic>? passkey, String? totp, String? pin, bool? tellPayee, bool? sendReceipt}) async => (await auth.api.confirmPayment(
+  Future<Payment> _send({Map<String, dynamic>? passkey, String? totp, String? pin, bool? tellPayee, bool? sendReceipt}) => _proved(() async => (await auth.api.confirmPayment(
     id: _p.id,
     body: ConfirmPaymentRequest(passkey: passkey, totp: totp, pin: pin, again: again ? true : null, tellPayee: tellPayee, sendReceipt: sendReceipt),
-  )).payment;
+  )).payment);
+
+  /// Sends a proof; an answer that leaves it unknown whether it paid is
+  /// [_Lost], never a plain failure.
+  Future<Payment> _proved(Future<Payment> Function() send) async {
+    try {
+      return await send();
+    } on ApiError catch (e) {
+      if (e.status >= 500) throw _Lost(e);
+      rethrow;
+    } on Offline catch (e) {
+      throw _Lost(e);
+    } on FormatException catch (e) {
+      // Answered, in words this app could not read.
+      throw _Lost(e);
+    } on TypeError catch (e) {
+      throw _Lost(e);
+    }
+  }
+
+  /// The payment as it is now; null when it cannot be read.
+  Future<Payment?> _read() async {
+    try {
+      return (await auth.api.getPayment(id: _p.id)).payment;
+    } on Object {
+      return null;
+    }
+  }
+
+  bool _went(Payment p) => revote ? p.awaitsYourOk != true : p.status != 'prepared' && p.status != 'cancelled';
+
+  /// After a proof whose answer was lost: the payment read as it stands,
+  /// which is what is said. The payment when it went; null when it did not,
+  /// or while that is not known (then asked again until it is). Pay again
+  /// here is this same payment, which the server never sends twice.
+  Future<Payment?> _settle(Object e) async {
+    _maybe = true;
+    final now = await _read();
+    // Not answered in time, it may still be on its way there: "not gone"
+    // is believed only once it has stayed so for a while.
+    var waits = e is Offline && e.slow || e is ApiError && e.status == 504 ? 4 : 0;
+    if (now != null && (_went(now) || waits == 0)) return _known(now, e);
+    errorTitle = 'Not known yet';
+    error = payNotKnown;
+    _check?.cancel();
+    if (_gone) return null;
+    _check = Timer.periodic(const Duration(seconds: 3), (_) async {
+      final p = await _read();
+      if (p == null || _gone || busy || !_maybe) return;
+      if (!_went(p) && waits-- > 0) return;
+      _check?.cancel();
+      final went = _known(p, e);
+      _changed();
+      if (went != null) onWent?.call(went);
+    });
+    return null;
+  }
+
+  Payment? _known(Payment p, Object e) {
+    error = null;
+    _p = p;
+    if (_went(p)) {
+      _maybe = false;
+      return p;
+    }
+    if (revote || p.status == 'prepared') {
+      errorTitle = 'Not paid';
+      error = e is ApiError ? e.message : 'It has not gone. Pay again here: it is never sent twice.';
+    }
+    return null;
+  }
 
   /// The fingerprint: the server's words for this payment signed after it.
   /// Null when it cannot pay this one (the reason kept for the next way).
   Future<Payment?> _fingerprint({bool? tellPayee, bool? sendReceipt}) async {
     try {
       tried = true;
-      return await payByFingerprint(auth, _p, again: again, tellPayee: tellPayee, sendReceipt: sendReceipt);
+      return await _proved(() => payByFingerprint(auth, _p, again: again, tellPayee: tellPayee, sendReceipt: sendReceipt));
     } on ApiError catch (e) {
       final code = e.body['code'];
       if (code == 'no_fingerprint' || code == 'fingerprint_limit' || code == 'fingerprint_passkey_only') {
@@ -499,11 +609,11 @@ class PayConfirm extends ChangeNotifier {
       againWords = e.message;
     } else if (code == 'pin_wrong') {
       // The pad stays, emptied, with the tries left.
-      pin.clear();
+      if (!_gone) pin.clear();
       error = e.message;
     } else if (code is String && (code.startsWith('pin_') || code == 'no_pin')) {
       // The PIN cannot pay this one: the next way, with its words.
-      pin.clear();
+      if (!_gone) pin.clear();
       pinOffered = false;
       _pinWhy = code;
       _pinWords = e.message;
@@ -638,7 +748,7 @@ class PayConfirm extends ChangeNotifier {
 /// of a list whose own OK did not reach it): a small sheet with the same
 /// chooser. The payment once sent, or null.
 Future<Payment?> confirmPaymentInApp(BuildContext context, Auth auth, Payment p) =>
-    showTkSheet<Payment>(context, (_) => ConfirmPaymentSheet(auth: auth, payment: p));
+    showTkOpenSheet<Payment>(context, (_) => ConfirmPaymentSheet(auth: auth, payment: p));
 
 /// The small sheet [confirmPaymentInApp] opens: who and how much, then
 /// the chooser's parts and Confirm.
@@ -652,7 +762,7 @@ class ConfirmPaymentSheet extends StatefulWidget {
   State<ConfirmPaymentSheet> createState() => _ConfirmPaymentSheetState();
 }
 
-class _ConfirmPaymentSheetState extends State<ConfirmPaymentSheet> {
+class _ConfirmPaymentSheetState extends State<ConfirmPaymentSheet> with TkSending {
   late final PayConfirm _c = PayConfirm(widget.auth, widget.payment, revote: widget.payment.status != 'prepared');
   bool _sent = false;
 
@@ -666,6 +776,7 @@ class _ConfirmPaymentSheetState extends State<ConfirmPaymentSheet> {
     // The PIN on its own sheet, only when Pay is tapped.
     _c.pinPad = (ask) => askPin(context, ask);
     _c.onForgotPin = () => openPinSettings(context, widget.auth);
+    _c.onWent = _done;
   }
 
   @override
@@ -674,12 +785,30 @@ class _ConfirmPaymentSheetState extends State<ConfirmPaymentSheet> {
     super.dispose();
   }
 
+  /// Put away while it is confirmed, what came of it is still told
+  /// ([keeping]): the payment to who opened this, a refusal as a toast.
   Future<void> _pay() async {
-    final p = await _c.pay();
-    if (p == null || !mounted) return;
+    final route = ModalRoute.of(context);
+    try {
+      final out = await keeping<Object>(() async {
+        final p = await _c.pay();
+        if (p != null) return p;
+        final wrong = _c.error;
+        if (wrong != null && !(mounted && (route?.isActive ?? true))) throw FormProblem('${_c.errorTitle}: $wrong');
+        return false;
+      }());
+      if (out is Payment) await _done(out);
+    } on FormProblem {
+      // Said by who opened it.
+    }
+  }
+
+  Future<void> _done(Payment p) async {
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
     setState(() => _sent = true);
     await Future<void>.delayed(const Duration(milliseconds: 1200));
-    if (mounted) Navigator.of(context).pop(p);
+    if (mounted && (route?.isCurrent ?? true)) Navigator.of(context).pop(p);
   }
 
   @override

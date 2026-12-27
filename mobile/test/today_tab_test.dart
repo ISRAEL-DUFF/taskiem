@@ -3,8 +3,10 @@
 // runs, the set-up left, the workflows running; each leading to its screen,
 // the web's in the browser.
 
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -17,6 +19,7 @@ import 'package:taskiem/chat/today_tab.dart';
 import 'package:taskiem/screens/sign_in_way.dart' show SignInWayScreen;
 import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
+import 'package:taskiem/kit/mobile.dart' show TkCountUp;
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/voice/voice_list.dart' show VoiceTab;
 
@@ -310,7 +313,8 @@ void main() {
     expect(find.textContaining('₦25,000 ahead of a usual Thursday'), findsOneWidget);
     expect(find.text('A usual Thursday, last 4 weeks'), findsOneWidget);
     expect(find.textContaining('Good afternoon'), findsOneWidget);
-    expect(find.text('₦45,000'), findsNWidgets(2), reason: 'money in today, and its best hour: all of it came in one');
+    expect(find.byWidgetPredicate((w) => w is TkCountUp && w.kobo == 4500000), findsOneWidget, reason: 'money in today');
+    expect(find.text('₦45,000'), findsNWidgets(2), reason: 'and its best hour: all of it came in one');
     expect(find.text('Best hour, 9 am'), findsOneWidget);
     expect(find.text('3 payments today'), findsOneWidget, reason: 'on the best hour\'s row');
     expect(find.bySemanticsLabel(RegExp('^Orders today: 1, 1 waiting for you')), findsOneWidget);
@@ -318,7 +322,7 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('^Jobs done this week: 12')), findsOneWidget);
     expect(find.text('1 needs a look'), findsOneWidget);
     expect(find.text('Pay Bayo Rice Mills'), findsOneWidget);
-    expect(find.text('₦156,000 · asked 11:30'), findsOneWidget, reason: 'the amount on its line, the title whole');
+    expect(find.textContaining('· asked 11:30'), findsOneWidget, reason: 'the amount on its line, the title whole');
     expect(find.text('3'), findsOneWidget, reason: 'needs you: an approval, a payment to match, an order');
     expect(find.text('Match ₦7,000'), findsOneWidget);
     expect(find.text('Order from Tunde'), findsOneWidget);
@@ -383,12 +387,28 @@ void main() {
     await t.pump();
     await t.tap(find.descendant(of: menu, matching: find.text('Sales')));
     await settle(t);
+    await t.pump(const Duration(milliseconds: 600)); // the sheet arrives
+    await looks(t, 'today-topic');
     expect(find.byType(TkSheet), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp(r"^Today's sales\. ")));
     await settle(t);
     expect(asked, contains('POST /v1/chat/actions/sales.today/run'));
     expect(find.text('Sales today: ₦45,000 from 3 sales.'), findsOneWidget);
     expect(find.text("Today's sales"), findsWidgets, reason: 'the answer\'s title');
+  });
+
+  testWidgets('the amount to approve is read whole at any text size', (t) async {
+    await open(t);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final (w, k) in [(390.0, 1.0), (360.0, 1.4), (340.0, 2.0)]) {
+      t.view.physicalSize = Size(w, 4000);
+      t.platformDispatcher.textScaleFactorTestValue = k;
+      await settle(t);
+      final line = find.textContaining('₦156,000 · asked');
+      expect(line, findsOneWidget, reason: '$w wide, text $k');
+      expect(t.renderObject<RenderParagraph>(find.descendant(of: line, matching: find.byType(RichText))).didExceedMaxLines, isFalse, reason: '$w wide, text $k');
+      expect(find.text('Approve'), findsOneWidget);
+    }
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
@@ -411,6 +431,49 @@ void main() {
       ),
       drive: settle,
     );
+  });
+
+  testWidgets('"Nothing needs you" is said only once everything has answered, never for what could not be read', (t) async {
+    t.view.physicalSize = const Size(390, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    const nothing = 'Nothing needs you right now.';
+    http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
+    final held = Completer<void>();
+    var broken = true;
+    final auth = Fixture('chats').auth(
+      also: (req) async {
+        switch (req.url.path) {
+          case '/v1/form-requests':
+            await held.future;
+            return ok({'requests': []});
+          case '/v1/storefront/orders':
+            await held.future;
+            return broken ? http.Response('{"error":"The orders could not be read."}', 500) : ok({'orders': []});
+          case '/v1/money/unmatched':
+            return ok({'payments': []});
+          case '/v1/approvals':
+            return ok({'approvals': []});
+        }
+        return null;
+      },
+    );
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TodayTab(auth: auth, now: () => _now)));
+    await t.pump();
+    expect(find.text('Needs you'), findsOneWidget);
+    expect(find.text(nothing), findsNothing, reason: 'nothing is read yet');
+    expect(find.bySemanticsLabel('Loading what needs you…'), findsOneWidget);
+    held.complete();
+    await settle(t);
+    expect(find.text(nothing), findsNothing);
+    expect(find.text('The orders could not be read.'), findsOneWidget);
+    // Read again (every 30 seconds): all answered.
+    broken = false;
+    await t.pump(const Duration(seconds: 31));
+    await settle(t);
+    expect(find.text('The orders could not be read.'), findsNothing);
+    expect(find.text(nothing), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 }
 

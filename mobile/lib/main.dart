@@ -3,7 +3,9 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' show MaterialApp;
+import 'package:flutter/cupertino.dart' show CupertinoTheme, InheritedCupertinoTheme;
+import 'package:flutter/material.dart' show MaterialApp, TextSelectionTheme, TextSelectionThemeData;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -73,6 +75,7 @@ import 'school/results_sheets.dart' show SharedSheetPage;
 import 'school/results_words.dart' show ResultsCan, isSheetName, maxSheetBytes;
 import 'app/shared_files.dart' show SharedFile, shareInboxOn, sharedFiles;
 import 'screens/home_tabs.dart';
+import 'screens/second_proof.dart' show openSecondProofLink;
 import 'screens/signed_in.dart';
 import 'screens/you_pin.dart' show PinStepScreen;
 import 'screens/forgot_password.dart';
@@ -82,9 +85,11 @@ import 'screens/sign_up.dart';
 import 'screens/welcome.dart';
 import 'screens/you.dart';
 import 'screens/you_links.dart' show openYouPage;
+import 'theme/look.dart';
 import 'theme/theme.dart';
 import 'kit/mobile.dart' show TkRoute, tkPush;
-import 'kit/modal.dart' show showTkConfirm, showTkToast;
+import 'kit/modal.dart' show showTkToast;
+import 'chat/groups.dart' show askSure;
 
 /// A results sheet shared while on a personal account, kept for the school's.
 SharedFile? _sharedWaiting;
@@ -415,7 +420,7 @@ class _Themed extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = prefs;
-    if (p == null) return TkTheme(mode: fallback, child: child);
+    if (p == null) return TkTheme(mode: fallback, child: _TypingInks(child: child));
     return ListenableBuilder(
       listenable: p,
       builder: (context, _) {
@@ -424,8 +429,31 @@ class _Themed extends StatelessWidget {
           ThemeChoice.dark => true,
           ThemeChoice.system => MediaQuery.platformBrightnessOf(context) == Brightness.dark,
         };
-        return TkTheme(mode: dark ? TkMode.dark : TkMode.light, child: child);
+        return TkTheme(mode: dark ? TkMode.dark : TkMode.light, child: _TypingInks(child: child));
       },
+    );
+  }
+}
+
+/// The handle under what is typed and the words chosen, in the app's green:
+/// Android's own is purple, an iPhone's blue.
+class _TypingInks extends StatelessWidget {
+  const _TypingInks({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final green = TkLook.of(context).accent;
+    final typing = TextSelectionTheme(
+      data: TextSelectionThemeData(selectionHandleColor: green, selectionColor: green.withValues(alpha: 0.3)),
+      child: child,
+    );
+    if (defaultTargetPlatform != TargetPlatform.iOS) return typing;
+    // An iPhone's handle takes its colour from here. There alone: every list
+    // measures itself again when this changes, with the light or dark.
+    return InheritedCupertinoTheme(
+      theme: CupertinoTheme(data: CupertinoTheme.of(context).copyWith(primaryColor: green, selectionHandleColor: green), child: typing),
+      child: typing,
     );
   }
 }
@@ -605,7 +633,14 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       nav.push(TkRoute<void>(pageBuilder: (_, _, _) => ResetPasswordScreen(auth: widget.auth, token: reset, onDone: nav.pop)));
     }
     final page = widget.links?.take();
-    if (page != null) _openPath(page);
+    if (page == null) return;
+    // The email's link that confirms this phone opens no page: what is open
+    // stays.
+    if (page.startsWith('/second-proof')) {
+      unawaited(openSecondProofLink(context, widget.auth, page));
+      return;
+    }
+    _openPath(page);
   }
 
   /// A file shared to Taskiem: a results sheet opens its page, for whoever
@@ -709,12 +744,13 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
 
   Future<void> _askOnce(PhoneNotifications notify) async {
     _asking = true;
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Get a notification when a business or customer writes?',
       body: 'Taskiem tells you on this phone, even when the app is closed. You can change this in Settings.',
       ok: 'Yes',
       cancel: 'Not now',
+      icon: 'b-bell',
     );
     if (yes) {
       await notify.turnOn();

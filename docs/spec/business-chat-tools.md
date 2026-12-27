@@ -49,7 +49,10 @@ between them. Nothing between either of them and anyone else.
 
 ## 3. The tools panel in a business's conversation
 
-Their side first, then what is ours but about them.
+Their side first, then what is ours but about them. (In the phone app, since
+25 December 2026, a tray under the message box in place of the panel: Buying,
+Selling and Ask Taskiem, what is owed and the Statement on top;
+mobile-app-look.md, "In a business's chat".)
 
 | Tool | What it is |
 | --- | --- |

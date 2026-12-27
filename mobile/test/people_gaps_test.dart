@@ -130,7 +130,7 @@ void main() {
       final api = Api();
       api.routes['POST /v1/me/presence'] = (_) => answer({}, 204);
       final live = PeopleLive(Transport(base: 'http://localhost', token: 't', client: s.client()), timing: const LiveTiming(retry: Duration(milliseconds: 10)));
-      final p = Presence(api.auth().api, live: live, beat: const Duration(milliseconds: 20));
+      final p = Presence(api.auth().api, live: live, beat: const Duration(milliseconds: 200));
       p.start();
       await pumpEventQueue();
       expect(api.sent('POST', '/v1/me/presence').map(api.body), [{'online': true}], reason: 'at once, before the connection is ready');
@@ -138,7 +138,7 @@ void main() {
       await pumpEventQueue();
       expect(api.body(api.sent('POST', '/v1/me/presence').last), {'online': true, 'connection': 'conn-7'});
       final before = api.sent('POST', '/v1/me/presence').length;
-      await Future<void>.delayed(const Duration(milliseconds: 70));
+      await Future<void>.delayed(const Duration(milliseconds: 700));
       expect(api.sent('POST', '/v1/me/presence').length, before, reason: 'no heartbeat while the connection is open');
 
       p.didChangeAppLifecycleState(AppLifecycleState.paused);
@@ -153,7 +153,7 @@ void main() {
       expect(s.opens, hasLength(2));
       // Not ready (yet): the heartbeat stands in.
       final n = api.sent('POST', '/v1/me/presence').length;
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
       expect(api.sent('POST', '/v1/me/presence').length, greaterThan(n));
       expect(api.body(api.sent('POST', '/v1/me/presence').last), {'online': true});
       p.stop();
@@ -382,6 +382,7 @@ void main() {
       await settle(t);
       expect(api.sent('GET', '/v1/me/people/search').last.url.queryParameters['before'], 'n1');
       expect(find.text('Bola: Cakes!'), findsOneWidget);
+      await looks(t, 'people-search');
       await press(t, find.text('Ada Obi'));
       expect(opened, [('pc1', 'm5')]);
       await drain(t);
@@ -412,6 +413,7 @@ void main() {
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PeopleStarredScreen(auth: api.auth(), now: () => at, openAt: (c, m) async => opened.add((c, m)))));
       await settle(t);
       expect(find.text('Ada Obi: Yes, see you at 6'), findsOneWidget);
+      await looks(t, 'people-starred');
       await press(t, find.text('Bola'));
       expect(opened, [('pc2', 'x1')]);
       expect(api.sent('GET', '/v1/me/people/starred'), hasLength(2), reason: 'read again after, an unstarred one gone');
@@ -498,13 +500,21 @@ void main() {
       finder.problem = PlaceProblem.refusedForever;
       await press(t, find.text('Try again'));
       expect(find.text(placeProblemWords(PlaceProblem.refusedForever)), findsOneWidget);
+      phone(t, 860);
+      await looks(t, 'send-a-place-not-known');
+      phone(t);
+      await settle(t);
       await press(t, find.bySemanticsLabel('Open your phone’s settings'));
       expect(finder.settings, [PlaceProblem.refusedForever]);
       finder.problem = null;
       await press(t, find.text('Try again'));
       expect(find.text('Where you are now'), findsOneWidget, reason: 'seen before it goes');
-      expect(find.text('6.52440, 3.37920'), findsOneWidget);
-      expect(find.text('To within about 12 m'), findsOneWidget);
+      expect(find.textContaining('6.52440, 3.37920'), findsOneWidget);
+      expect(find.textContaining('To within about 12 m'), findsOneWidget);
+      phone(t, 860);
+      await looks(t, 'send-a-place');
+      phone(t);
+      await settle(t);
       expect(sent, isNull);
       await typeIn(t, find.byKey(const ValueKey('place-label')), 'Our gate');
       await press(t, find.text('Send this place'));
@@ -558,8 +568,11 @@ void main() {
         return null;
       });
       addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await press(t, find.text('Open their link'));
       await press(t, find.text('Paste'));
-      expect(api.sent('GET', '/v1/people/links/k7m2q9x4pz'), hasLength(2));
+      expect(api.sent('GET', '/v1/people/links/k7m2q9x4pz'), hasLength(2), reason: 'read once, shown on its page');
+      expect(find.text('Chat on Taskiem'), findsOneWidget);
+      expect(find.text('Ada Obi'), findsOneWidget);
       await drain(t);
     });
   });
@@ -696,10 +709,11 @@ void main() {
       expect(find.textContaining('Many people reported scam messages from you.'), findsOneWidget);
       expect(api.sent('POST', '/v1/me/standing/seen'), hasLength(1), reason: 'opened: seen');
       await looks(t, 'your-standing');
-      await press(t, find.bySemanticsLabel(RegExp(r'^Warning, ')));
-      expect(find.text('A moderator looked at your appeal and kept the decision. They said: The messages were spam.'), findsOneWidget);
+      await press(t, find.text('Warning'));
+      expect(find.text('A moderator kept the decision'), findsOneWidget);
+      expect(find.textContaining('They said: The messages were spam.'), findsOneWidget);
       await press(t, find.bySemanticsLabel('Close').last);
-      await press(t, find.bySemanticsLabel(RegExp(r'^Suspension, .*Open it to appeal')));
+      await press(t, find.text('Suspension'));
       await press(t, find.text('Appeal').last);
       await press(t, find.text('Send the appeal'));
       expect(find.text('Write why you think this decision is wrong.'), findsOneWidget);
@@ -710,8 +724,9 @@ void main() {
       await press(t, find.text('Send the appeal'));
       expect(api.body(api.sent('POST', '/v1/me/standing/appeals').last), {'action_id': 'a2', 'text': 'Those were my own family.'});
       expect(find.text('Your appeal was sent. A moderator will read it.'), findsOneWidget);
-      await press(t, find.bySemanticsLabel(RegExp(r'^Suspension, ')));
-      expect(find.text('You appealed. A moderator will read it and we will tell you what they decide.'), findsOneWidget);
+      await press(t, find.text('Suspension'));
+      expect(find.text('You appealed'), findsOneWidget);
+      expect(find.text('A moderator will read it and we will tell you what they decide.'), findsOneWidget);
       expect(find.text('Appeal'), findsNothing, reason: 'once');
       await press(t, find.bySemanticsLabel('Close').last);
 
@@ -722,7 +737,7 @@ void main() {
         return true;
       };
       addTearDown(() => openInBrowser = was);
-      await press(t, find.text('Requests from the authorities'));
+      await press(t, find.text('How many Taskiem received'));
       expect(opened.single.path, '/transparency');
       await drain(t);
     });
@@ -793,7 +808,7 @@ void main() {
       addTearDown(() => openInBrowser = was);
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PeoplePrivacyPage(auth: api.auth())));
       await settle(t);
-      await press(t, find.bySemanticsLabel('See how many requests from the authorities Taskiem received'));
+      await press(t, find.text('How many Taskiem received'));
       expect(opened.single.toString(), endsWith('/transparency'));
       await drain(t);
     });

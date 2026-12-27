@@ -17,16 +17,19 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/lock.dart' show stepOut;
-import '../kit/icon.dart' show TkIcon;
-import '../kit/kit.dart' show TkAppLook, TkTextButton;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
-import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show showTkOpenSheet, tkOnLine, TkQuiet;
+import '../kit/open_saved.dart' show TkCameOut, TkFileLine, TkFileRow;
+import '../kit/open_stock.dart' show TkDashedBox;
+import '../kit/sheet.dart' show TkCta, TkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'money_page.dart' show StatementPick;
 import 'my_chat.dart' show sayFailure;
 import 'saved_accounts.dart' show savedKinds;
+import 'saved_one.dart' show SavedRow;
 
 /// What one of a kind is called in a plan's row: the Saved page's word for
 /// one, without its "a" ("Bank account", "Account with a provider").
@@ -37,10 +40,20 @@ String savedImportKind(String kind) {
   return w.isEmpty ? kind : w[0].toUpperCase() + w.substring(1);
 }
 
-/// The columns the server reads, in a line under the file.
 /// The columns a file may have, in the order [savedImportColumns] says them.
 const savedImportColumnNames = [
   'title (or name)', 'kind', 'bank', 'account_number', 'phone', 'email', 'address', 'birthday', 'street', 'area', 'landmark', 'text', 'provider', 'type', 'number', 'name_on_it', 'note',
+];
+
+/// The same columns, by what each is for.
+const savedImportColumnsOf = [
+  ('Each line', 'title (or name), kind'),
+  ('An account', 'bank, account_number'),
+  ('A person', 'phone, email, address, birthday'),
+  ('A place', 'street, area, landmark'),
+  ('A text', 'text'),
+  ('A bill', 'provider, type, number, name_on_it'),
+  ('Any', 'note'),
 ];
 
 const savedImportColumns =
@@ -155,32 +168,42 @@ class _SavedImportSheetState extends State<SavedImportSheet> {
     }
   }
 
-  static String _lowerFirst(String s) => s.isEmpty ? s : '${s[0].toLowerCase()}${s.substring(1)}';
-
-  Widget _redLine(String words) => Semantics(
-    liveRegion: true,
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(padding: const EdgeInsets.only(top: 1), child: TkIcon('b-warn', size: 18, color: TkTheme.tokens(context).danger)),
-        const SizedBox(width: 8),
-        Expanded(child: Text(words, style: tkText(size: 14, weight: 500, lineHeight: 1.35, color: TkTheme.tokens(context).danger))),
-      ],
-    ),
-  );
-
-  Future<void> _columns() => showTkSheet<void>(
+  /// Every column a file may have, by what each is for.
+  Future<void> _columns() => showTkOpenSheet<void>(
     context,
-    (sheet) => TkAppLook(
-      child: TkFormSheet(
-        title: 'Columns it reads',
-        crumb: 'Import from a file',
-        action: 'Done',
-        onAction: () => Navigator.of(sheet).pop(),
-        children: [
-          Text(savedImportColumns, style: tkText(size: 15, lineHeight: 1.5, color: TkTheme.tokens(sheet).text)),
-        ],
-      ),
+    (sheet) => TkFormSheet(
+      title: 'Columns it reads',
+      fit: true,
+      crumb: 'Import from a file',
+      action: 'Done',
+      onAction: () => Navigator.of(sheet).pop(),
+      children: [
+        TkPanel(
+          inset: 12,
+          children: [
+            for (final (what, names) in savedImportColumnsOf)
+              MergeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 13, 4, 13),
+                  child: Builder(
+                    builder: (context) {
+                      final whose = Text(what, style: tkText(size: 16, weight: 550, lineHeight: 1.4, color: TkTheme.tokens(context).text));
+                      final columns = Text(names, style: tkText(size: 15.5, lineHeight: 1.45, color: TkTheme.tokens(context).muted));
+                      // With large text one under the other: "account_number"
+                      // is one word.
+                      if (MediaQuery.textScalerOf(context).scale(10) > 14) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [whose, columns]);
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [Expanded(flex: 10, child: whose), const SizedBox(width: 12), Expanded(flex: 19, child: columns)],
+                      );
+                    },
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const TkQuiet('Up to 200 lines.'),
+      ],
     ),
   );
 
@@ -188,154 +211,133 @@ class _SavedImportSheetState extends State<SavedImportSheet> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
+    if (_done case final done?) return _result(context, done);
     final raw = _plan;
     final p = raw == null ? null : SavedImport.fromJson(raw);
-    final rawDone = _done;
-    final done = rawDone == null ? null : SavedImport.fromJson(rawDone);
     final rows = [
       for (final x in _maps(raw?['rows'])) (row: SavedImportRowsItem.fromJson(x), warning: _str(x['warning']).trim(), skip: x['skip'] == true),
     ];
-    final added = done?.added ?? const <String>[];
-    final failed = done?.failed ?? const <SavedImportFailedItem>[];
-    final skipped = [for (final s in (rawDone?['skipped'] as List?) ?? const []) if (s is String) s];
-    final unchecked = [for (final u in _maps(rawDone?['unchecked'])) (line: _int(u['line']), name: _str(u['name']), problem: _str(u['problem']))];
-    final left = [for (final l in _maps(rawDone?['left'])) (line: _int(l['line']), name: _str(l['name']))];
     // What Save saves: the rows not saved already.
-    final n = rows.where((r) => !r.skip).length;
+    final fresh = [for (final r in rows) if (!r.skip) r];
+    final had = [for (final r in rows) if (r.skip) r];
+    final n = fresh.length;
     final String action;
     final VoidCallback? onAction;
-    if (done != null) {
-      (action, onAction) = ('Done', () => Navigator.of(context).pop(added.isNotEmpty));
-    } else if (_busy) {
+    if (_busy) {
       (action, onAction) = (p != null ? 'Saving…' : 'Checking…', null);
     } else if (p != null) {
       (action, onAction) = n == 0 ? ('Nothing new to save', null) : ('Save $n ${n == 1 ? 'thing' : 'things'}', _save);
     } else {
       (action, onAction) = (_name == null ? 'Choose a file' : 'Choose another file', _pick);
     }
-    final notSaved = [
+    final wrong = _refused ?? _error;
+    Widget row(({SavedImportRowsItem row, String warning, bool skip}) r) => SavedRow(
+      key: ValueKey('import ${r.row.line}'),
+      kind: r.row.kind,
+      title: r.row.title,
+      name: r.row.name,
+      hint: r.skip ? 'skipped' : [savedImportKind(r.row.kind), if (r.row.hint.isNotEmpty) r.row.hint].join(' · '),
+      warning: r.skip ? '' : r.warning,
+    );
+    return TkFormSheet(
+      title: 'Import from a file',
+      fit: true,
+      crumb: 'Saved',
+      action: action,
+      onAction: onAction,
+      second: 'Not now',
+      onSecond: () => Navigator.of(context).pop(false),
+      children: [
+        if (_name == null) ...[
+          TkDashedBox(label: 'Choose a CSV file', onTap: _busy ? null : _pick),
+          const TkQuiet('A CSV whose first line names the columns, up to 256\u00A0KB.'),
+        ] else
+          TkFileRow(
+            name: _name!,
+            sub: _busy && p == null
+                ? 'Checking the file…'
+                : _tooBig
+                ? 'Too big'
+                : wrong != null
+                ? 'Nothing was saved'
+                : p == null
+                ? 'Not read yet'
+                : '${p.total} ${p.total == 1 ? 'line' : 'lines'}',
+            subInk: _tooBig || (wrong != null && !_busy) ? t.danger : null,
+            onAct: _busy ? null : _pick,
+          ),
+        if (_tooBig) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'The file is too big: up to 256 KB.', sub: 'Nothing was sent', color: look.red),
+        if (wrong != null) Semantics(liveRegion: true, container: true, child: tkOnLine(Text(wrong, style: tkText(size: 16, lineHeight: 1.45, color: t.muted)))),
+        if (_refused != null && _problems.isNotEmpty)
+          TkSection(
+            title: 'What to fix',
+            count: _problems.length,
+            inset: 66,
+            children: [
+              for (final pr in _problems.take(50)) TkFileLine(line: pr.line, words: pr.message, ink: t.danger),
+              if (_problems.length > 50) Padding(padding: const EdgeInsets.fromLTRB(4, 12, 4, 12), child: Text('And ${_problems.length - 50} more lines', style: tkText(size: 15.5, color: t.muted))),
+            ],
+          ),
+        if (fresh.isNotEmpty) TkSection(title: 'To save', count: fresh.length, children: [for (final r in fresh) row(r)]),
+        if (had.isNotEmpty) TkSection(title: 'Saved already', count: had.length, children: [for (final r in had) Opacity(opacity: 0.6, child: row(r))]),
+        // The columns as a row, the whole list a tap away.
+        if (p == null)
+          TkListRow(
+            title: 'Columns it reads',
+            sub: '${savedImportColumnNames.take(3).join(', ')} and ${savedImportColumnNames.length - 3} more · up to 200 lines',
+            subLines: 3,
+            icon: 'b-file',
+            merge: false,
+            semanticsLabel: savedImportColumns,
+            trailing: TkInWords(label: 'See all', semantics: 'See all the columns it reads', size: 15.5, room: const EdgeInsets.symmetric(vertical: 10), onTap: () => unawaited(_columns())),
+          ),
+      ],
+    );
+  }
+
+  /// What saving did: what was saved, what was not and why, what is still
+  /// to be checked with the bank, and what was skipped.
+  Widget _result(BuildContext context, Map<String, dynamic> raw) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final done = SavedImport.fromJson(raw);
+    final added = done.added ?? const <String>[];
+    final failed = done.failed ?? const <SavedImportFailedItem>[];
+    final skipped = [for (final s in (raw['skipped'] as List?) ?? const []) if (s is String) s];
+    final unchecked = [for (final u in _maps(raw['unchecked'])) (line: _int(u['line']), name: _str(u['name']), problem: _str(u['problem']))];
+    final left = [for (final l in _maps(raw['left'])) (line: _int(l['line']), name: _str(l['name']))];
+    final title = added.isEmpty ? 'Nothing was saved' : '${added.length} ${added.length == 1 ? 'thing' : 'things'} saved';
+    final rest = [
       if (failed.isNotEmpty) '${failed.length} ${failed.length == 1 ? 'line was' : 'lines were'} not saved',
       if (left.isNotEmpty) '${left.length} not saved yet',
       if (skipped.isNotEmpty) '${skipped.length} saved already',
     ];
-    return TkFormSheet(
-      title: 'Import from a file',
-      crumb: 'Saved',
-      action: action,
-      onAction: onAction,
-      second: done != null ? null : 'Not now',
-      onSecond: () => Navigator.of(context).pop(false),
-      children: [
-        if (done == null) ...[
-          TkFormGroup(
-            children: [
-              TkKitField(
-                label: 'The file',
-                hint: 'A CSV whose first line names the columns, up to 256\u00A0KB',
-                field: false,
-                child: TkPickBox(
-                  label: 'The file',
-                  shown: _busy && p == null ? 'Checking ${_name ?? 'the file'}…' : (_name == null ? 'Choose a CSV file' : (p == null ? _name! : '$_name · ${p.total} ${p.total == 1 ? 'line' : 'lines'}')),
-                  onTap: _busy ? () {} : _pick,
-                ),
-              ),
-            ],
-          ),
-        ],
-        if (_tooBig) TkCallout(leading: TkSquare('b-warn', color: look.red), title: 'The file is too big: up to 256 KB.', sub: 'Nothing was sent', color: look.red),
-        // One red line each, its words whole (the review, 22 December 2026).
-        if (_error != null) _redLine('Nothing was saved · ${_lowerFirst(_error!)}'),
-        if (_refused != null) ...[
-          _redLine('Nothing was saved · ${_lowerFirst(_refused!)}'),
-          if (_problems.isNotEmpty)
-            TkSection(
-              title: 'What to fix',
-              inset: 56,
-              children: [
-                for (final pr in _problems.take(50)) TkListRow(title: 'Line ${pr.line}', sub: pr.message, subLines: 3, icon: 'b-warn', square: look.orange, chevron: false),
-                if (_problems.length > 50) TkListRow(title: 'And ${_problems.length - 50} more lines', icon: 'b-warn', square: look.orange, chevron: false),
-              ],
-            ),
-        ],
-        // The columns as a row, the whole list a tap away.
-        if (p == null && done == null)
-          TkListRow(
-            title: 'Columns it reads',
-            sub: '${savedImportColumnNames.take(3).join(', ')} and ${savedImportColumnNames.length - 3} more · up to 200 lines',
-            subLines: 2,
-            icon: 'b-file',
-            chevron: false,
-            semanticsLabel: savedImportColumns,
-            trailing: TkTextButton(label: 'See all', semantics: 'See all the columns it reads', onTap: () => unawaited(_columns())),
-          ),
-        if (p != null && rows.isNotEmpty)
-          TkSection(
-            title: 'To save',
-            inset: 56,
-            children: [
-              for (final r in rows)
-                TkListRow(
-                  key: ValueKey('import ${r.row.line}'),
-                  title: r.row.title,
-                  sub: [
-                    ['@${r.row.name}', savedImportKind(r.row.kind), if (r.row.hint.isNotEmpty) r.row.hint.replaceAll(' ', '\u00A0')].join(' · '),
-                    if (r.skip) 'Saved already: skipped' else if (r.warning.isNotEmpty) r.warning,
-                  ].join('\n'),
-                  subLines: r.skip || r.warning.isNotEmpty ? 4 : 2,
-                  icon: r.skip ? 'b-check' : (r.warning.isNotEmpty ? 'b-warn' : savedKinds[r.row.kind]?.icon ?? 'b-note'),
-                  square: r.skip
-                      ? look.violet
-                      : r.warning.isNotEmpty
-                      ? look.orange
-                      : (r.row.kind == 'bank_account' ? look.lime : look.teal),
-                  chevron: false,
-                ),
-            ],
-          ),
-        if (done != null) ...[
-          TkCallout(
-            leading: TkSquare(added.isEmpty ? 'b-warn' : 'b-check', color: added.isEmpty ? look.orange : look.lime),
-            title: added.isEmpty ? 'Nothing was saved' : '${added.length} ${added.length == 1 ? 'thing' : 'things'} saved',
-            sub: notSaved.isEmpty ? 'From $_name' : notSaved.join(', '),
-            color: added.isEmpty ? look.orange : look.lime,
-          ),
-          if (failed.isNotEmpty)
-            TkSection(
-              title: 'Not saved',
-              inset: 56,
-              children: [for (final f in failed) TkListRow(title: 'Line ${f.line}: @${f.name}', sub: f.message, subLines: 3, icon: 'b-warn', square: look.orange, chevron: false)],
-            ),
+    Widget names(List<String> xs, Color ink) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+      child: Wrap(spacing: 18, runSpacing: 8, children: [for (final x in xs) Text('@$x', style: tkText(size: 16, weight: 600, lineHeight: 1.35, color: ink))]),
+    );
+    return TkSheet(
+      title: title,
+      head: false,
+      fit: true,
+      bareFooter: true,
+      footer: TkCta(label: 'Done', onTap: () => Navigator.of(context).pop(added.isNotEmpty)),
+      body: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        children: [
+          TkCameOut(title, sub: rest.isEmpty ? 'From $_name' : rest.join(' · '), well: added.isNotEmpty),
+          if (failed.isNotEmpty) TkSection(title: 'Not saved', count: failed.length, children: [for (final f in failed) TkFileLine(line: f.line, words: '@${f.name} · ${f.message}', ink: t.danger)]),
           if (left.isNotEmpty)
-            TkSection(
-              title: 'Not saved yet: send the file again',
-              inset: 56,
-              children: [for (final l in left) TkListRow(title: 'Line ${l.line}: @${l.name}', icon: 'b-clock', square: look.orange, chevron: false)],
-            ),
+            TkSection(title: 'Not saved yet', count: left.length, lead: const TkQuiet('Send the file again.'), children: [for (final l in left) TkFileLine(line: l.line, words: '@${l.name}')]),
           if (unchecked.isNotEmpty) ...[
-            TkSection(
-              title: 'Not checked yet',
-              inset: 56,
-              children: [
-                for (final u in unchecked)
-                  TkListRow(title: 'Line ${u.line}: @${u.name}', sub: u.problem, subLines: 3, icon: 'b-bank', square: look.orange, chevron: false),
-              ],
-            ),
-            Text('Check names on the Saved page', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
+            TkSection(title: 'Not checked yet', count: unchecked.length, children: [for (final u in unchecked) TkFileLine(line: u.line, words: '@${u.name}${u.problem.isEmpty ? '' : ' · ${u.problem}'}', ink: look.orangeInk)]),
+            const TkQuiet('Check names on the Saved page.'),
           ],
-          if (skipped.isNotEmpty)
-            TkSection(
-              title: 'Saved already, skipped',
-              inset: 56,
-              children: [for (final s in skipped) TkListRow(title: '@$s', icon: 'b-check', square: look.violet, chevron: false)],
-            ),
-          if (added.isNotEmpty)
-            TkSection(
-              title: 'Added',
-              inset: 56,
-              children: [for (final a in added) TkListRow(title: '@$a', icon: 'b-check', square: look.lime, chevron: false)],
-            ),
+          if (added.isNotEmpty) TkSection(title: 'Saved', count: added.length, children: [names(added, look.accent)]),
+          if (skipped.isNotEmpty) TkSection(title: 'Saved already, skipped', count: skipped.length, children: [names(skipped, t.muted)]),
         ],
-      ],
+      ),
     );
   }
 }

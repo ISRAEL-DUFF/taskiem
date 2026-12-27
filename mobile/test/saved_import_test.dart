@@ -69,21 +69,22 @@ void main() {
     chooses(csv);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(permissions: ['saved.manage'], personal: false), mine: false)));
     await settle(t);
-    await press(t, find.text('Import from a file'));
+    await press(t, find.text('Import a file'));
     expect(find.text('Choose a CSV file'), findsOneWidget);
     await press(t, find.text('Choose a CSV file'));
     expect(api.body(api.sent('POST', '/v1/saved/import').single), {'csv': csv});
     expect(find.text('Ada Obi Stores'), findsOneWidget);
-    expect(find.text('@ada · Bank account · GTBank ••4321'), findsOneWidget);
+    expect(find.textContaining(RegExp('^@ada · Bank account · GTBank')), findsOneWidget);
     expect(find.text('@mum · Person · 0803•••4567'), findsOneWidget);
-    expect(find.text('saved.csv · 3 lines'), findsOneWidget);
+    expect(find.text('saved.csv'), findsOneWidget);
+    expect(find.text('3 lines'), findsOneWidget);
     await looks(t, 'saved-import-plan');
 
     await press(t, find.text('Save 3 things'));
     expect(api.body(api.sent('POST', '/v1/saved/import').last), {'csv': csv, 'confirm': 'h1'});
     expect(find.text('2 things saved'), findsOneWidget);
-    expect(find.text('Line 2: @ada'), findsOneWidget);
-    expect(find.text('GTBank does not know that account number: check it.'), findsOneWidget);
+    expect(find.text('Line 2'), findsOneWidget);
+    expect(find.text('@ada · GTBank does not know that account number: check it.'), findsOneWidget);
     expect(find.text('@warehouse'), findsOneWidget);
     await looks(t, 'saved-import-done');
 
@@ -108,9 +109,10 @@ void main() {
     chooses(csv);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(permissions: ['saved.manage'], personal: false), mine: false)));
     await settle(t);
-    await press(t, find.text('Import from a file'));
+    await press(t, find.text('Import a file'));
     await press(t, find.text('Choose a CSV file'));
-    expect(find.text('Nothing was saved · some lines cannot be saved: put them right and send the file again.'), findsOneWidget);
+    expect(find.text('Nothing was saved'), findsOneWidget);
+    expect(find.text('Some lines cannot be saved: put them right and send the file again.'), findsOneWidget);
     expect(find.text('Line 3'), findsOneWidget);
     expect(find.text('@bayo is saved already: give this one another name in the name column.'), findsOneWidget);
     expect(find.text('Line 4'), findsOneWidget);
@@ -127,12 +129,17 @@ void main() {
     chooses('', bytes: List.filled(savedImportMax + 1, 0x41), name: 'big.csv');
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(permissions: ['saved.manage'], personal: false), mine: false)));
     await settle(t);
-    await press(t, find.text('Import from a file'));
+    await press(t, find.text('Import a file'));
     expect(find.text('Save'), findsNothing);
+    await looks(t, 'saved-import');
     await press(t, find.text('Choose a file'));
     expect(find.text('The file is too big: up to 256 KB.'), findsOneWidget);
     expect(api.sent('POST', '/v1/saved/import'), isEmpty);
     expect(find.text('Choose another file'), findsOneWidget);
+    await looks(t, 'saved-import-too-big');
+    await press(t, find.text('See all'));
+    expect(find.text('bank, account_number'), findsOneWidget);
+    await looks(t, 'saved-import-columns');
   });
 
   testWidgets('a UTF-16 file (Excel’s Unicode text, with tabs): read as its text', (t) async {
@@ -149,7 +156,7 @@ void main() {
       await t.pumpWidget(const SizedBox());
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(permissions: ['saved.manage'], personal: false), mine: false)));
       await settle(t);
-      await press(t, find.text('Import from a file'));
+      await press(t, find.text('Import a file'));
       await press(t, find.text('Choose a CSV file'));
       expect(api.body(api.sent('POST', '/v1/saved/import').single), {'csv': text}, reason: little ? 'FF FE' : 'FE FF');
     }
@@ -190,21 +197,28 @@ void main() {
     chooses(csv);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(permissions: ['saved.manage'], personal: false), mine: false)));
     await settle(t);
-    await press(t, find.text('Import from a file'));
+    await press(t, find.text('Import a file'));
     await press(t, find.text('Choose a CSV file'));
-    expect(find.text('@ada · Bank account · GTBank ••4321\nThe bank could not be asked: its name is checked later.'), findsOneWidget);
-    expect(find.text('@mum · Person · 0803•••4567\nSaved already: skipped'), findsOneWidget);
-    expect(find.text('@nepa · Account with a provider · Ikeja Electric'), findsOneWidget);
+    expect(find.textContaining(RegExp('^@ada · Bank account · GTBank')), findsOneWidget);
+    expect(find.text('The bank could not be asked: its name is checked later.'), findsOneWidget);
+    expect(find.text('To save'), findsOneWidget);
+    expect(find.text('Saved already'), findsOneWidget);
+    expect(find.text('@mum · skipped'), findsOneWidget);
+    expect(find.text('@nepa · Account with a provider · Ikeja Electric'), findsOneWidget);
     expect(find.text('Save 2 things'), findsOneWidget, reason: 'the skipped row not counted');
+    await looks(t, 'saved-import-skips');
     await press(t, find.text('Save 2 things'));
     expect(find.text('1 thing saved'), findsOneWidget);
     expect(find.text('Not checked yet'), findsOneWidget);
-    expect(find.text('The bank did not answer.'), findsOneWidget);
-    expect(find.text('Check names on the Saved page'), findsOneWidget);
+    expect(find.text('@ada · The bank did not answer.'), findsOneWidget);
+    expect(find.text('Check names on the Saved page.'), findsOneWidget);
     expect(find.text('Saved already, skipped'), findsOneWidget);
     expect(find.text('@mum'), findsOneWidget);
-    expect(find.text('Not saved yet: send the file again'), findsOneWidget);
-    expect(find.text('Line 4: @nepa'), findsOneWidget);
+    expect(find.text('Not saved yet'), findsOneWidget);
+    expect(find.text('Send the file again.'), findsOneWidget);
+    expect(find.text('Line 4'), findsOneWidget);
+    expect(find.text('@nepa'), findsOneWidget);
+    await looks(t, 'saved-import-left');
   });
 
   test('the word for each kind is the Saved page’s', () {
@@ -219,7 +233,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: staff.auth(personal: false), mine: false)));
     await settle(t);
     expect(find.text('Bayo (rice)'), findsOneWidget);
-    expect(find.text('Import from a file'), findsNothing);
+    expect(find.text('Import a file'), findsNothing);
     expect(find.text('Save something'), findsNothing);
   });
 }

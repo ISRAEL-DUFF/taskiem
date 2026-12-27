@@ -209,10 +209,10 @@ void main() {
     await film.tap(inSheet('Matched'), then: 1.0);
     await film.hold(0.8);
 
-    film.say('Tap Apply. Only matched money in is left.');
-    await t.ensureVisible(find.text('Apply'));
+    film.say('Tap Show transactions. Only matched money in is left.');
+    await t.ensureVisible(find.textContaining(RegExp(r'^Show .*transactions?$')));
     await t.pump();
-    await film.tap(find.text('Apply'), then: 0.5);
+    await film.tap(find.textContaining(RegExp(r'^Show .*transactions?$')), then: 0.5);
     await loadAll(t);
     expect(lists.last, contains('direction=in'));
     expect(find.textContaining('INV-0014'), findsWidgets);

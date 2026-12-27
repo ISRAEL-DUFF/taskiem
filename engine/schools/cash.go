@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -224,7 +225,8 @@ func personOf(ctx context.Context, tx pgx.Tx, by string) (*uuid.UUID, error) {
 
 // PostPayment posts money a family paid at the desk for a student, or,
 // at or above the school's cash threshold, records it as pending and
-// returns ApprovalNeeded. The same key again answers the same posting.
+// returns ApprovalNeeded. The same key again answers the same posting, and
+// is refused for another amount or student.
 // Once this returns a posted Posting, call PostedAfter.
 func (s *Schools) PostPayment(ctx context.Context, tenant uuid.UUID, in PostingIn, by string) (Posting, []matching.CountedPart, error) {
 	if s.Invoices == nil {
@@ -242,9 +244,11 @@ func (s *Schools) PostPayment(ctx context.Context, tenant uuid.UUID, in PostingI
 			var id uuid.UUID
 			err := tx.QueryRow(ctx, `SELECT id FROM school_pending_postings WHERE tenant_id = $1 AND key = $2`, tenant, in.Key).Scan(&id)
 			if err == nil {
-				out, err = s.Posting(ctx, tx, tenant, id)
+				if out, err = s.Posting(ctx, tx, tenant, id); err != nil {
+					return err
+				}
 				pending = out.Status == StatePending
-				return err
+				return s.sameCash(ctx, tx, tenant, out, in)
 			}
 			if !errors.Is(err, pgx.ErrNoRows) {
 				return err
@@ -261,7 +265,7 @@ func (s *Schools) PostPayment(ctx context.Context, tenant uuid.UUID, in PostingI
 			return invalid("the amount is at least ₦1")
 		case !slices.Contains(PaymentHows, in.How):
 			return invalid("how is cash, transfer, pos or other")
-		case len(in.Note) > 200:
+		case utf8.RuneCountInString(in.Note) > 200:
 			return invalid("the note is up to 200 characters")
 		case in.Date != "":
 			d, ok := dateOnly(in.Date)
@@ -307,6 +311,31 @@ func (s *Schools) PostPayment(ctx context.Context, tenant uuid.UUID, in PostingI
 		return out, nil, &ApprovalNeeded{Request: out}
 	}
 	return out, parts, nil
+}
+
+// sameCash refuses a key sent again with another amount or student: the
+// money recorded under it is not the money asked for now, and answering
+// it as done would say so.
+func (s *Schools) sameCash(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, was Posting, in PostingIn) error {
+	same := was.Kind == KindCashPosting && was.AmountKobo == in.AmountKobo
+	if same && was.StudentID != nil {
+		st, err := s.student(ctx, tx, tenant, in.Student)
+		if err != nil {
+			return err
+		}
+		same = st.ID == *was.StudentID
+	}
+	if same {
+		return nil
+	}
+	done := "recorded"
+	switch was.Status {
+	case StatePending:
+		done = "sent for approval"
+	case StateDeclined:
+		done = "declined"
+	}
+	return refused("this payment was already %s as %s for admission no. %s; look at the school's payments before you post another", done, invoicing.Naira(was.AmountKobo), was.AdmissionNumber)
 }
 
 // PostedAfter does what a posting's parts need once their transaction
@@ -438,6 +467,23 @@ func (s *Schools) RequestDiscountAmendment(ctx context.Context, tx pgx.Tx, tenan
 	if err != nil {
 		return err
 	}
+	key := ""
+	if in.Key != "" {
+		// Asked for already: that request is the answer, not a second one.
+		key = "amendment:" + invoicing.AmendmentKeyed(x.ID, in.Key).String()
+		var id uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT id FROM school_pending_postings WHERE tenant_id = $1 AND key = $2`, tenant, key).Scan(&id)
+		if err == nil {
+			p, err := s.Posting(ctx, tx, tenant, id)
+			if err != nil {
+				return err
+			}
+			return &ApprovalNeeded{Request: p}
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+	}
 	l, err := in.Plan(x)
 	if err != nil {
 		return err
@@ -460,7 +506,7 @@ func (s *Schools) RequestDiscountAmendment(ctx context.Context, tx pgx.Tx, tenan
 	raw, _ := json.Marshal(in)
 	var am map[string]any
 	_ = json.Unmarshal(raw, &am)
-	id, err := s.request(ctx, tx, tenant, KindDiscountAmendment, StatePending, student, &x.ID, nil, reduction, map[string]any{"amendment": am, "reason": in.Reason}, "", by)
+	id, err := s.request(ctx, tx, tenant, KindDiscountAmendment, StatePending, student, &x.ID, nil, reduction, map[string]any{"amendment": am, "reason": in.Reason}, key, by)
 	if err != nil {
 		return err
 	}
@@ -648,7 +694,7 @@ func (s *Schools) Decide(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, a
 		return Decision{}, err
 	}
 	reason = strings.Join(strings.Fields(reason), " ")
-	if len(reason) > 300 {
+	if utf8.RuneCountInString(reason) > 300 {
 		return Decision{}, invalid("the reason is up to 300 characters")
 	}
 	if !approve && reason == "" {

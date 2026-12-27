@@ -123,7 +123,7 @@ void main() {
       expect(server.calls.where((c) => c.path == '/v1/me/password'), isEmpty);
       await typeIn(t, const ValueKey('way-password'), 'a long new password');
       await typeIn(t, const ValueKey('way-again'), 'a long new password');
-      await snap(t, 'sign-in-way-password-${mode.name}');
+      if (mode == TkMode.light) await looks(t, 'sign-in-way-password');
       await press(t, 'Set password');
       expect(server.calls.lastWhere((c) => c.path == '/v1/me/password').body, {'new_password': 'a long new password'});
       expect(auth.me?.user?.signInWayStep, isFalse);
@@ -159,7 +159,7 @@ void main() {
       await press(t, 'Send the link');
       expect(server.calls.lastWhere((c) => c.path == '/v1/me/email').body, {'email': 'tolu@example.com'});
       expect(find.text('We sent a link to tolu@example.com'), findsOneWidget);
-      await snap(t, 'sign-in-way-sent-${mode.name}');
+      if (mode == TkMode.light) await looks(t, 'sign-in-way-sent');
 
       // Not opened yet: said so.
       await press(t, 'I’ve opened the link');

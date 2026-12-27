@@ -72,7 +72,8 @@ void main() {
     await settle(t);
     expect(api.sent('POST', '/v1/me/saved/uploads'), hasLength(1));
     expect(find.byType(SavedFileSheet), findsOneWidget);
-    expect(find.text('Menu.pdf · 117 KB'), findsOneWidget);
+    expect(find.text('Menu.pdf'), findsWidgets);
+    expect(find.text('117 KB · checked'), findsOneWidget);
     await typeIn(t, field('Name to call it up by'), 'menu');
     await press(t, find.text('Save'));
     final body = api.body(api.sent('POST', '/v1/me/saved').last);
@@ -111,9 +112,12 @@ void main() {
     await settle(t);
     await press(t, find.text('Save something'));
     await press(t, find.text('A photo or document'));
+    await looks(t, 'saved-file-empty');
     await press(t, find.text('Choose a photo or PDF'));
+    await looks(t, 'saved-file-from');
     await press(t, find.text('A photo'));
-    expect(find.text('shop.jpg · 117 KB'), findsOneWidget);
+    expect(find.text('shop.jpg'), findsOneWidget);
+    expect(find.text('117 KB · checked'), findsOneWidget);
     await looks(t, 'saved-file-sheet');
     await typeIn(t, field('Name to call it up by'), 'shop');
     await typeIn(t, field('Title'), 'Shop front');

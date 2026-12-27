@@ -13,17 +13,22 @@ import '../api/api.g.dart' show ItemMemory, SpendLabel, SpendLabelName, StockIte
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
-import '../kit/forms.dart' show TkSwitchRow;
+import '../kit/forms.dart' show TkSwitch, TkSwitchRow;
 import '../kit/kit.dart' show TkAppLook, TkSmallButton, TkTextButton;
+import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine;
+import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet;
+import '../kit/shop_art.dart' show TkGoodsArt;
+import '../kit/sure.dart' show TkEvenText, TkSureIcon, TkSureSheet;
 import '../kit/list.dart' show TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/modal.dart' show showTkToast;
-import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkPanel, TkSection, TkTick;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkPanel, TkRoundTick, TkSection, TkTick;
 import '../kit/sheet.dart' show TkCta, TkGhostButton, TkKitField, TkPickBox, TkSheet, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'groups.dart' show choiceMatches, pickOneOf;
+import 'tools.dart' show tileLetters;
 import 'stock_items.dart' show soldAsLine;
 import 'stock_page.dart' show stockQuantity;
 
@@ -186,9 +191,10 @@ String treatWords(String how) => switch (how) {
   _ => 'Just record it',
 };
 
-/// A treatment in a few words: "Add to stock: Ankara fabric · Fabric".
-String treatLine(Treat t) =>
-    [t.how == 'stock' && t.stockItem.isNotEmpty ? 'Add to stock: ${t.stockItem}${t.uses > 1 ? ' (${t.uses} each)' : ''}' : treatWords(t.how), t.label.isEmpty ? 'Not labelled' : t.label].join(' · ');
+/// A treatment in a few words: "Add to stock: Ankara fabric · Fabric"; the
+/// open look's reads as a line ([into]: "Add to stock, into Ankara fabric").
+String treatLine(Treat t, {bool into = false}) =>
+    [t.how == 'stock' && t.stockItem.isNotEmpty ? 'Add to stock${into ? ', into' : ':'} ${t.stockItem}${t.uses > 1 ? ' (${t.uses} each)' : ''}' : treatWords(t.how), t.label.isEmpty ? 'Not labelled' : t.label].join(' · ');
 
 /// What the question offers: the business's stock items and labels, read
 /// once for a sheet or a page.
@@ -320,9 +326,11 @@ class TreatChoices extends ChangeNotifier {
 
 /// 409 track_ask: "Put 500 nylon bags on Things we have, one row each?"
 /// True: put them on; false: just record them; null: put away.
-Future<bool?> askTrackMany(BuildContext context, ApiError e) => showTkSheet<bool>(
+Future<bool?> askTrackMany(BuildContext context, ApiError e) {
+  final open = TkOpen.on(context);
+  return showTkSheet<bool>(
   context,
-  (context) => TkAppLook(
+  (context) => open ? TkAppLook(child: TkOpen(child: _TrackMany(quantity: _int(e.body['quantity']), item: _str(e.body['item'])))) : TkAppLook(
     child: TkSheet(
       title: 'Put ${_int(e.body['quantity'])} ${_str(e.body['item'])} on Things we have, one row each?',
       bareFooter: true,
@@ -346,7 +354,28 @@ Future<bool?> askTrackMany(BuildContext context, ApiError e) => showTkSheet<bool
       ),
     ),
   ),
-);
+  );
+}
+
+/// The same question in the open look: the sheet that asks, its two answers
+/// each saying what it does.
+class _TrackMany extends StatelessWidget {
+  const _TrackMany({required this.quantity, required this.item});
+  final int quantity;
+  final String item;
+
+  @override
+  Widget build(BuildContext context) => TkSureSheet(
+    title: 'Put $quantity $item on Things we have, one row each?',
+    mark: const TkSureIcon('b-hash'),
+    about: Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: TkEvenText('Each one gets its own row, to tell them apart later. Most businesses just record many small things.', style: tkText(size: 15.5, lineHeight: 1.45, color: TkTheme.tokens(context).muted)),
+    ),
+    ok: 'Put them on',
+    no: 'Just record them',
+  );
+}
 
 /// The server's answer to a line that cannot be tracked: 409 track_ask,
 /// 422 track_too_many or 409 line_locked; null for any other.
@@ -377,7 +406,15 @@ class TreatQuestion extends StatefulWidget {
     this.foot,
     this.quantity,
     this.unit,
+    this.named = true,
+    this.asks = true,
+    this.last = true,
   });
+
+  /// The open look: false on a sheet whose title is the item's name; [asks]
+  /// false under a heading that asks it already; [last] false where another
+  /// line follows (a hairline under it when it is shut).
+  final bool named, asks, last;
   final String item;
   final String supplier;
 
@@ -484,12 +521,15 @@ class _TreatQuestionState extends State<TreatQuestion> {
 
   void _set(Treat t) => widget.onChanged?.call(t);
 
+  Future<T?> _sheet<T>(WidgetBuilder builder) => TkOpen.on(context) ? showTkOpenSheet<T>(context, builder) : showTkSheet<T>(context, builder);
+
   Future<void> _pickStock() async {
     final c = widget.choices;
     final items = c.stock ?? const <StockItemRow>[];
     final pick = await pickOneOf(
       context,
       title: 'Which stock item?',
+      open: TkOpen.on(context),
       value: _v.stockItemId,
       searchHint: items.length > 8 ? 'Search your stock items' : null,
       choices: [('new', 'Make a new one', 'Asks whether you sell it'), for (final r in items) (r.id, r.name, '${stockQuantity(r.count, r.unit)} · ${soldAsLine(r)}')],
@@ -499,7 +539,7 @@ class _TreatQuestionState extends State<TreatQuestion> {
       _otherStock(pick, c.stockName(pick));
       return;
     }
-    final made = await showTkSheet<({String id, String name})>(context, (_) => NewStockItemSheet(auth: c.auth, name: widget.item));
+    final made = await _sheet<({String id, String name})>((_) => NewStockItemSheet(auth: c.auth, name: widget.item));
     if (made == null || !mounted) return;
     // Read again, so it is offered on the other lines too.
     await c.load();
@@ -507,7 +547,7 @@ class _TreatQuestionState extends State<TreatQuestion> {
   }
 
   Future<void> _pickLabel() async {
-    final got = await showTkSheet<({String? id, String name})>(context, (_) => LabelPickSheet(choices: widget.choices, item: widget.item, now: _v.labelId));
+    final got = await _sheet<({String? id, String name})>((_) => LabelPickSheet(choices: widget.choices, item: widget.item, now: _v.labelId));
     if (got == null || !mounted) return;
     _set(got.name.isEmpty ? _v.copyWith(noLabel: true) : _v.copyWith(labelId: got.id ?? '', label: got.name));
   }
@@ -531,10 +571,109 @@ class _TreatQuestionState extends State<TreatQuestion> {
           _ => TkLook.of(context).blue,
         },
         chevron: false,
-        trailing: TkTick(on),
+        trailing: TkOpen.on(context) ? TkRoundTick(on) : TkTick(on),
         semanticsLabel: '${treatWords(how)}: ${widget.item}',
         onTap: widget.onChanged == null ? null : () => _set(_v.copyWith(how: how)),
       ),
+    );
+  }
+
+  /// The open look: shut, its name and how in a few words with Change; open,
+  /// whose it is, the three answers ticked, and its fields on their lines.
+  Widget _openLook(TkTokens t, bool open) {
+    final quiet = tkText(size: 14, lineHeight: 1.4, color: t.muted);
+    if (!open) {
+      final said = treatLine(_v, into: true);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TkListRow(
+            title: widget.item,
+            titleLines: 3,
+            sub: widget.locked ? '$said · it came, so it stays' : said,
+            subLines: 4,
+            leading: const SizedBox(width: 0),
+            chevron: false,
+            trailing: widget.locked || widget.onChanged == null
+                ? null
+                : TkInWords(label: 'Change', size: 15, semantics: 'Change how ${widget.item} is treated', onTap: () => setState(() => _open = true)),
+          ),
+          if (!widget.last) const TkOpenLine(),
+        ],
+      );
+    }
+    final q = widget.quantity;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.named)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
+            child: Row(
+              children: [
+                TkGoodsArt(widget.item, letters: tileLetters(widget.item), side: 46),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: MergeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(widget.item, style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text)),
+                        Text('from ${widget.supplier}', style: quiet),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (widget.asks) Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text('How should we treat it?', style: quiet)),
+        Semantics(
+          container: true,
+          label: 'How should we treat ${widget.item}?',
+          explicitChildNodes: true,
+          child: TkPanel(
+            inset: 56,
+            children: [
+              _answer('record', 'An expense; nothing is counted'),
+              _answer('stock', _v.how == 'stock' && _v.stockItem.isNotEmpty ? 'Into ${_v.stockItem}' : 'Its count rises when it comes'),
+              _answer('track', q != null && q > 1 ? 'Each of the $q on Things we have' : 'Put on Things we have'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        TkFormGroup(
+          children: [
+            if (_v.how == 'stock')
+              TkKitField(
+                field: false,
+                label: 'Stock item',
+                child: TkPickBox(label: 'Stock item for ${widget.item}', shown: _v.stockItem.isEmpty ? 'Choose…' : _v.stockItem, empty: _v.stockItem.isEmpty, onTap: _pickStock),
+              ),
+            if (_asks)
+              TkKitField(
+                label: usesQuestion(_stockUnit!, widget.unit, widget.item),
+                hint: _badUses ? null : '${_v.stockItem.isEmpty ? 'It' : _v.stockItem} is counted in $_stockUnit. Said once, it is remembered.',
+                error: _badUses ? 'A whole number, like 1000.' : null,
+                child: TkTextBox(controller: _uses, max: 9, plain: true, hint: 'Like 1000'),
+              ),
+            TkKitField(
+              field: false,
+              label: 'Label',
+              child: TkPickBox(label: 'Label for ${widget.item}', shown: _v.label.isEmpty ? 'Not labelled' : _v.label, empty: _v.label.isEmpty, onTap: _pickLabel),
+            ),
+          ],
+        ),
+        if (widget.onRemember != null)
+          TkListRow(
+            title: 'Remember for next time',
+            leading: const SizedBox(width: 0),
+            chevron: false,
+            trailing: TkSwitch(label: 'Remember for next time', on: widget.remember, onChanged: widget.onRemember),
+          ),
+        if (widget.foot != null) Padding(padding: const EdgeInsets.fromLTRB(4, 14, 4, 0), child: widget.foot),
+        if (!widget.last) const SizedBox(height: 22),
+      ],
     );
   }
 
@@ -564,6 +703,7 @@ class _TreatQuestionState extends State<TreatQuestion> {
       ),
     );
     final open = _open && !widget.locked;
+    if (TkOpen.on(context)) return _openLook(t, open);
     if (!open) {
       return Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
@@ -727,16 +867,17 @@ class _LabelPickSheetState extends State<LabelPickSheet> {
         if (s.id != null) s.id,
     };
     final exact = have.contains(typed.toLowerCase());
+    final open = TkOpen.on(context);
     return TkAppLook(
       child: TkSheet(
         title: 'Label',
         crumb: widget.item,
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          padding: EdgeInsets.fromLTRB(open ? 16 : 14, 0, open ? 16 : 14, 16),
           children: [
             TkSearchBox(controller: _q, hint: 'Type or pick a label', label: 'Type or pick a label', margin: const EdgeInsets.only(bottom: 12)),
             if (_error != null) ...[
-              TkCallout(
+              if (open) TkWrong(_error!) else TkCallout(
                 leading: TkSquare('b-alert', color: look.red),
                 title: _error!,
                 color: look.red,
@@ -753,16 +894,16 @@ class _LabelPickSheetState extends State<LabelPickSheet> {
                 title: 'Your labels',
                 children: [
                   for (final l in labels)
-                    _row(l.id, l.name, [if (ownSuggested.contains(l.id)) 'Suggested', l.uses == 1 ? 'Used once' : (l.uses > 1 ? 'Used ${l.uses} times' : 'Not used yet')].join(' · ')),
+                    _row(l.id, l.name, [if (ownSuggested.contains(l.id)) 'Suggested', l.uses == 1 ? 'Used once' : (l.uses > 1 ? '${open && ownSuggested.contains(l.id) ? 'used' : 'Used'} ${l.uses} times' : 'Not used yet')].join(' · ')),
                 ],
               ),
             if (suggested.isNotEmpty) TkSection(title: 'Suggested', children: [for (final s in suggested) _row(null, s.name, 'A new label')]),
-            const SizedBox(height: 12),
+            if (open) const TkOpenLine() else const SizedBox(height: 12),
             TkPanel(
               children: [_row(null, 'No label', 'Its spending shows as Not labelled', icon: 'b-x', onTap: () => Navigator.of(context).pop((id: null, name: '')))],
             ),
             const SizedBox(height: 8),
-            Text('Spending is grouped by label in your money reports.', style: tkText(size: 13, color: t.muted)),
+            if (open) const TkQuiet('Spending is grouped by label in your money reports.') else Text('Spending is grouped by label in your money reports.', style: tkText(size: 13, color: t.muted)),
           ],
         ),
       ),
@@ -837,7 +978,7 @@ class _NewStockItemSheetState extends State<NewStockItemSheet> {
       icon: yes ? 'b-store' : 'b-box',
       square: yes ? TkLook.of(context).teal : TkLook.of(context).orange,
       chevron: false,
-      trailing: TkTick(_sell == yes),
+      trailing: TkOpen.on(context) ? TkRoundTick(_sell == yes) : TkTick(_sell == yes),
       onTap: () => setState(() => _sell = yes),
     ),
   );
@@ -852,6 +993,8 @@ class _NewStockItemSheetState extends State<NewStockItemSheet> {
       action: _busy ? 'Making…' : 'Make it',
       onAction: _busy || problem != null ? null : _save,
       second: 'Cancel',
+      secondUnder: TkOpen.on(context),
+      fit: TkOpen.on(context),
       onSecond: () => Navigator.of(context).pop(),
       children: [
         TkFormGroup(title: 'Do you sell it?', children: [_choice(true, 'Yes, I sell it', 'It goes in your products too'), _choice(false, 'No, I don’t', 'Counted only, as fabric or packaging')]),
@@ -888,19 +1031,20 @@ class LineMark extends StatelessWidget {
   final String how;
   final String label;
 
+  static String words(String how, String label) => '${switch (how) {
+    'stock' => 'To stock',
+    'track' => 'Things we have',
+    _ => 'Just recorded',
+  }} · ${label.isEmpty ? 'not labelled' : label}';
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     // Calm (21 December 2026): how it is treated and its label as one grey
     // line, never coloured chips.
-    final how = switch (this.how) {
-      'stock' => 'To stock',
-      'track' => 'Things we have',
-      _ => 'Just recorded',
-    };
     return Padding(
       padding: const EdgeInsets.only(top: 2),
-      child: Text('$how · ${label.isEmpty ? 'not labelled' : label}', style: tkText(size: 13, color: t.muted)),
+      child: Text(words(how, label), style: tkText(size: 13, color: t.muted)),
     );
   }
 }
@@ -930,7 +1074,10 @@ Future<List<Map<String, Object?>?>> confirmLines(TreatChoices c, List<Map<String
 /// time. Saved through `PATCH …/lines/{position}`; tracking many asks
 /// first; once something came, it stays.
 class OpenLineQuestion extends StatefulWidget {
-  const OpenLineQuestion({super.key, required this.auth, required this.purchase, required this.line, required this.choices, required this.onSaved, this.canChange = true});
+  const OpenLineQuestion({super.key, required this.auth, required this.purchase, required this.line, required this.choices, required this.onSaved, this.canChange = true, this.last = true});
+
+  /// False where another line follows it ([TreatQuestion.last]).
+  final bool last;
   final Auth auth;
   final Map<String, dynamic> purchase;
   final Map<String, dynamic> line;
@@ -1003,6 +1150,7 @@ class _OpenLineQuestionState extends State<OpenLineQuestion> {
       quantity: _int(_l['quantity']),
       unit: _str(_l['unit']),
       value: _v,
+      last: widget.last,
       choices: widget.choices,
       asked: _unconfirmed && !locked,
       locked: locked,
@@ -1020,32 +1168,6 @@ class _OpenLineQuestionState extends State<OpenLineQuestion> {
                 onPressed: _busy || !_v.ready || (!_unconfirmed && !changed && !_remember) ? null : _save,
               ),
             ),
-    );
-  }
-}
-
-/// A heading over the question's cards, as a form group's (no panel round
-/// them: each question is a card of its own).
-class TreatSection extends StatelessWidget {
-  const TreatSection({super.key, required this.title, required this.children});
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
-          child: Semantics(
-            header: true,
-            child: Text(title, style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
-          ),
-        ),
-        for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 10), children[i]],
-      ],
     );
   }
 }

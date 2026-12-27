@@ -125,6 +125,28 @@ func TestDebtors(t *testing.T) {
 	if card == nil || card["name"] != "ispend" || card["how"] != "cash" || card["credit_kobo"] != float64(20000) {
 		t.Fatalf("the card in the chat: %v", card)
 	}
+	// That one taken back: read again, its card says so, and as before else.
+	last := func(admin *client) map[string]any {
+		var c map[string]any
+		for _, m := range admin.must(200, "GET", "/v1/taskiem-chat", nil)["messages"].([]any) {
+			if m := m.(map[string]any); m["kind"] == "debt_paid" {
+				c = nil
+				_ = json.Unmarshal([]byte(m["text"].(string)), &c)
+			}
+		}
+		return c
+	}
+	if card["undone"] != nil {
+		t.Fatalf("not undone: %v", card)
+	}
+	admin.must(200, "POST", "/v1/debtors/payments/"+card["entry_id"].(string)+"/undo", nil)
+	if c := last(admin); c["undone"] != true || c["entry_id"] != card["entry_id"] || c["amount_kobo"] != card["amount_kobo"] || len(c["parts"].([]any)) != 2 {
+		t.Fatalf("the card once undone: %v", c)
+	}
+	admin.must(200, "POST", "/v1/debtors/payments", pay, "Idempotency-Key", "pay:2b")
+	if c := last(admin); c["undone"] != nil {
+		t.Fatalf("the next one is not undone: %v", c)
+	}
 	// Owing nothing, with ₦200 of credit, they pay ₦1,000: the card keeps
 	// the ₦1,000 this payment left, not the ₦1,200 they hold now.
 	more := map[string]any{"customer_id": ispend, "amount_kobo": 100000, "how": "cash", "in_chat": true}

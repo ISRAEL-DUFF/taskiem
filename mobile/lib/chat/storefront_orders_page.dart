@@ -7,6 +7,7 @@
 // how orders are offered to them.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
@@ -19,11 +20,13 @@ import '../app/links.dart';
 import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show CloseSoon, TkSwitch, TkSwitchRow, errorWords;
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkEmpty, TkLoading, TkRow;
+import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/modal.dart';
+import '../kit/icon.dart';
+import '../kit/open.dart';
 import '../kit/page.dart';
 import '../kit/polling.dart';
-import '../kit/sheet.dart' show TkCta, TkKitField, TkSavedTick, TkSheet, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkSavedTick, TkSheet;
 import 'pay_sheet.dart' show openPay, PaySheet, nairaTyped, refundPayAction;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -36,10 +39,13 @@ import 'trade_orders_page.dart' show TradeOrdersPage, openTradeOrder;
 import 'words.dart' show CardTone, Tone, naira;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
+import '../kit/open_money.dart' show TkGoes, TkWrong, showTkOpenSheet;
+import '../kit/open_settings.dart' show TkEndWords;
 import '../theme/look.dart';
 import 'pages_page.dart' show PlacedPages;
-import 'groups.dart' show askSure;
+import 'groups.dart' show askSure, pickOneOf;
 import 'sales.dart' show SalesWith, invoicedWords, openSales;
+import 'order_lines.dart' show OrderLines;
 import 'order_take.dart' show OrderTakeRow, orderTakeShows;
 import 'order_places.dart' show OrderPlaceRow;
 
@@ -235,6 +241,13 @@ String paymentSummary(Map<String, dynamic> o) {
   return '${payment == 'at_order' ? 'Pays when ordering' : 'Pays after you accept'} · $paid';
 }
 
+/// [paymentSummary] in a list, where the state is at the row's end: "Paid",
+/// or how they will.
+String payShort(Map<String, dynamic> o) {
+  if (_str(o['paid_at']).isEmpty) return paymentSummary(o).replaceFirst(' · not paid', '');
+  return _int(o['deposit_kobo']) > 0 ? 'Deposit ${naira(_int(o['deposit_kobo']))} paid' : 'Paid';
+}
+
 /// orders.ts refundLine.
 String refundLine(int kobo, String? paidBy) => paidBy != null && paidBy.isNotEmpty && paidBy != 'card'
     ? '${naira(kobo)} is due back to the customer. They paid by bank transfer, so send it back from your bank, then mark it refunded.'
@@ -381,29 +394,19 @@ void openStorefrontOrders(BuildContext context, Auth auth) => _push(context, Sto
 /// Opens one order from a customer on its own screen.
 void openStorefrontOrder(BuildContext context, Auth auth, String reference) => _push(context, StorefrontOrderPage(auth: auth, reference: reference));
 
-/// `.notice`: a line that needs reading, said once.
+/// What was just changed, in words, said once.
 class _Notice extends StatelessWidget {
-  const _Notice(this.words, {this.tone = Tone.ok});
+  const _Notice(this.words);
   final String words;
-  final Tone tone;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final (bg, ink) = switch (tone) {
-      Tone.warn => (t.tintWarn, t.tintWarnText),
-      Tone.danger => (t.tkDangerBg, t.tkDangerInk),
-      _ => (t.tkLimeSoft, t.text),
-    };
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
-        child: Text(words, style: tkText(size: 14, weight: 500, color: ink)),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      child: Text(words, style: tkText(size: 15, weight: 600, lineHeight: 1.4, color: TkLook.of(context).accent)),
+    ),
+  );
 }
 
 /// StorefrontOrders: the storefront's orders, newest first; a filter by
@@ -486,8 +489,11 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
 
   String? _frontName(String id) => _fronts.length > 1 ? _fronts.where((f) => f['id'] == id).map((f) => _str(f['name'])).firstOrNull : null;
 
+  // The open look (docs/spec/mobile-app-look.md, "The last pages").
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final orders = _orders;
     final now = _now;
     final share = _sf != null && _int(_sf!['published_version']) > 0 ? _str(_sf!['preview_url']) : '';
@@ -497,15 +503,18 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
       onRefresh: _load,
       under: TkChips<String>(label: 'Show', chips: orderFilters, on: _status, onPick: (pick) => pick == _status ? null : _filter(status: pick)),
       action: _fronts.length > 1
-          ? TkSmallButton(
+          ? TkInWords(
               label: _front.isEmpty ? 'Every front' : (_frontName(_front) ?? 'Every front'),
               semantics: 'From: ${_front.isEmpty ? 'Every front' : (_frontName(_front) ?? 'Every front')}',
-              onPressed: () async {
-                final pick = await showTkModalChoices(
+              size: 16,
+              caret: true,
+              onTap: () async {
+                final pick = await pickOneOf(
                   context,
                   title: 'From',
                   value: _front,
-                  choices: [('', 'Every front'), for (final f in _fronts) (_str(f['id']), _str(f['name']))],
+                  open: true,
+                  choices: [('', 'Every front', ''), for (final f in _fronts) (_str(f['id']), _str(f['name']), '')],
                 );
                 if (pick != null && pick != _front) _filter(front: pick);
               },
@@ -514,22 +523,25 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
       children: [
         if (_trade)
           TkPanel(
+            inset: 56,
             children: [
               TkListRow(
                 title: 'Orders from linked businesses',
                 sub: 'What is theirs alone',
-                icon: 'link',
+                icon: 'b-store',
+                iconColor: TkLook.of(context).accent,
                 onTap: () => openTradeOrders(context, _auth),
               ),
             ],
           ),
         if (_error != null) TkErrorBox(_error!),
         if (orders == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading orders…'),
-        if (orders != null && _none) const TkEmpty(icon: 'storefront', title: 'This Taskiem does not take storefront orders yet.'),
+        if (orders != null && _none) const TkEmpty(mark: 'b-bag', ring: true, title: 'This Taskiem does not take storefront orders yet'),
         if (orders != null && !_none && orders.isEmpty)
           TkEmpty(
-            icon: 'storefront',
-            title: _status == 'open' || _status == 'all' ? 'No orders yet' : 'Nothing with this status.',
+            mark: 'b-bag',
+            ring: true,
+            title: _status == 'open' || _status == 'all' ? 'No orders yet' : 'Nothing with this status',
             line: _status == 'open' || _status == 'all'
                 ? (share.isNotEmpty
                       ? 'Share your page: ${share.replaceFirst(RegExp(r'^https?://'), '')}'
@@ -546,32 +558,29 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                   final what = orderWhat(o);
                   final front = _frontName(_str(o['front_id']));
                   final extra = [
-                    paymentSummary(o),
+                    payShort(o),
                     if (o['status'] == 'awaiting_payment' && _str(o['expires_at']).isNotEmpty) 'Expires ${timeLeft(_str(o['expires_at']), now)}',
                     if (o['status'] == 'price_changed' && o['price_change'] != null) priceChangeLine(_map(o['price_change'])),
                     if (_str(o['note']).isNotEmpty) _str(o['note']),
-                    // How to refund is on the order's page.
-                    if (o['status'] == 'refund_due') '${naira(_int(o['total_kobo']))} due back to the customer',
                   ];
                   return TkListRow(
                     title: [_str(c['name']), _str(c['phone'])].firstWhere((x) => x.isNotEmpty, orElse: () => 'A customer'),
                     semanticsLabel: '${kindLabel[o['kind']] ?? o['kind']}${front != null ? ', $front' : ''}',
-                    icon: o['status'] == 'refund_due' ? 'refund' : (o['kind'] == 'booking' ? 'clock' : (ridersCarry(o['kind']) ? null : 'inbox')),
+                    // A question or a call back asked for: its own icon.
+                    icon: ridersCarry(o['kind']) || o['kind'] == 'booking' || o['status'] == 'refund_due' ? null : (o['kind'] == 'callback' ? 'b-phone' : 'b-chat'),
                     // As drawn (21 December 2026): who, then what and how it
                     // is paid and when; the phone and the order's code are on
                     // its own page, not crammed in the line.
                     sub: [
                       if (what.isNotEmpty) what,
-                      ...extra.where((x) => x.isNotEmpty),
-                      relativeAge(_str(o['created_at']), now),
-                    ].join(' · '),
-                    subLines: o['status'] == 'refund_due' || o['status'] == 'price_changed' ? 4 : 2,
+                      [...extra.where((x) => x.isNotEmpty), relativeAge(_str(o['created_at']), now)].join(' · '),
+                    ].join('\n'),
+                    subLines: 5,
                     amount: _int(o['total_kobo']) > 0 && (isShopOrder(o['kind']) || o['kind'] == 'booking') ? null : (orderTotal(o).isEmpty ? null : orderTotal(o)),
                     amountKobo: _int(o['total_kobo']) > 0 && (isShopOrder(o['kind']) || o['kind'] == 'booking') ? _int(o['total_kobo']) : null,
                     status: st.label,
                     statusTone: _pillTone(st.tone),
-                    // StorefrontOrders.tsx WAITING: the dot; a refund due, red.
-                    tone: o['status'] == 'refund_due' ? CardTone.danger : null,
+                    // StorefrontOrders.tsx WAITING: the dot.
                     waiting: const {'received', 'awaiting_payment', 'price_changed', 'refund_due'}.contains(o['status']),
                     onTap: () async {
                       await Navigator.of(context).push(
@@ -596,7 +605,7 @@ void openTradeOrders(BuildContext context, Auth auth) => _push(context, TradeOrd
 
 /// StorefrontOrder: one order, its customer's details for those who may
 /// see them.
-class StorefrontOrderPage extends StatefulWidget {
+class StorefrontOrderPage extends StatelessWidget {
   const StorefrontOrderPage({super.key, required this.auth, required this.reference, this.now, this.backLabel = 'Back', this.placeId = ''});
   final Auth auth;
   final String reference;
@@ -611,15 +620,25 @@ class StorefrontOrderPage extends StatefulWidget {
   /// a card or a chat.
   final String backLabel;
 
+  // The open look (docs/spec/mobile-app-look.md, "One order"; the founder,
+  // 24 December 2026): no cards; who and how much first.
   @override
-  State<StorefrontOrderPage> createState() => _StorefrontOrderPageState();
+  Widget build(BuildContext context) => TkOpen(child: _StorefrontOrder(this));
+}
+
+class _StorefrontOrder extends StatefulWidget {
+  const _StorefrontOrder(this.page);
+  final StorefrontOrderPage page;
+
+  @override
+  State<_StorefrontOrder> createState() => _StorefrontOrderState();
 }
 
 /// The orders whose new customer was saved in this session, by who is
 /// signed in (and their session): the offer does not come back on reopening.
 final _customersSaved = Expando<Set<String>>();
 
-class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling {
+class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
   Map<String, dynamic>? _view;
 
   /// The customer saved from here: the offer turned into "Saved as @name".
@@ -634,9 +653,10 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
   bool _busy = false;
   String? _actError;
 
-  Auth get _auth => widget.auth;
-  String get _ref => Uri.encodeComponent(widget.reference);
-  DateTime get _now => (widget.now ?? DateTime.now)();
+  StorefrontOrderPage get _page => widget.page;
+  Auth get _auth => _page.auth;
+  String get _ref => Uri.encodeComponent(_page.reference);
+  DateTime get _now => (_page.now ?? DateTime.now)();
 
   @override
   void initState() {
@@ -660,13 +680,13 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
   /// row sends it (Send invoice).
   bool _unsent = false;
 
-  SalesWith get _salesWith => SalesWith.doc(_auth, 'order:${widget.reference}');
+  SalesWith get _salesWith => SalesWith.doc(_auth, 'order:${_page.reference}');
 
   Future<void> _readSales() async {
     if (!(_auth.can('storefront.manage|order.handle') && _auth.can('invoice.read'))) return;
     try {
-      final list = await _salesWith.list(q: widget.reference);
-      final sale = list.sales.where((s) => s.kind == 'order' && s.references.firstOrNull == widget.reference).firstOrNull;
+      final list = await _salesWith.list(q: _page.reference);
+      final sale = list.sales.where((s) => s.kind == 'order' && s.references.firstOrNull == _page.reference).firstOrNull;
       var may = false, unsent = false;
       // An order of no invoice, not cancelled, with something left: the
       // sale's page says whether it may be invoiced (not a linked
@@ -688,12 +708,12 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
   /// server's words, and the ⋯ row stays as Send invoice.
   Future<void> _invoice() async {
     final yes = _unsent
-        ? await askSure(context, title: 'Send the invoice of order ${widget.reference}?', body: 'It was made but not sent to the customer.', ok: 'Send invoice')
-        : await askSure(context, title: 'Invoice order ${widget.reference}?', body: 'An invoice of what is left to pay, sent to the customer.', ok: 'Send the invoice');
+        ? await askSure(context, title: 'Send the invoice of order ${_page.reference}?', body: 'It was made but not sent to the customer.', ok: 'Send invoice', icon: 'b-receipt')
+        : await askSure(context, title: 'Invoice order ${_page.reference}?', body: 'An invoice of what is left to pay, sent to the customer.', ok: 'Send the invoice', icon: 'b-receipt');
     if (!yes || !mounted) return;
     setState(() => (_busy = true, _actError = null));
     try {
-      final r = await _auth.api.invoiceStorefrontOrder(body: const InvoiceStorefrontOrderRequest(), reference: widget.reference);
+      final r = await _auth.api.invoiceStorefrontOrder(body: const InvoiceStorefrontOrderRequest(), reference: _page.reference);
       if (mounted) showTkToast(context, invoicedWords(r), error: !r.sent);
       if (mounted) setState(() => (_invoiceable = !r.sent, _unsent = !r.sent));
       unawaited(_readSales());
@@ -734,7 +754,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
   Future<void> _writeInApp() async {
     setState(() => (_busy = true, _actError = null));
     try {
-      final chat = await _auth.api.openAppCustomerChat(body: OpenAppCustomerChatRequest(reference: widget.reference));
+      final chat = await _auth.api.openAppCustomerChat(body: OpenAppCustomerChatRequest(reference: _page.reference));
       if (!mounted) return;
       setState(() => _busy = false);
       final open = Openers.customer;
@@ -753,14 +773,19 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     final t = TkTheme.tokens(context);
     final o = _view == null ? null : _map(_view!['order']);
     return TkPageScreen(
-      title: '${o == null || isShopOrder(o['kind']) ? 'Order' : (kindLabel[o['kind']] ?? 'Order')} ${widget.reference}',
+      title: '${o == null || isShopOrder(o['kind']) ? 'Order' : (kindLabel[o['kind']] ?? 'Order')} ${_page.reference}',
       titleSize: 22,
-      backLabel: widget.backLabel,
+      backLabel: _page.backLabel,
       onRefresh: _load,
       // Where it is decided: under the head's About, not a paragraph at
       // the page's foot (21 December 2026).
       description: decideWhere,
-      action: _holder == null && !_invoiceable ? null : TkHeadButton(icon: 'b-more', label: 'More about this order', onTap: _more),
+      // What else can be done to it, in the head's one ⋯ with About.
+      menu: [
+        if (_invoiceable) (_unsent ? 'Send invoice' : 'Invoice this order', () => unawaited(_invoice())),
+        if (_holder != null) ('Take it back from $_holder', _takeBack),
+        if (_holder case final rider? when _also('delivered_for_rider')) ('Mark delivered for $rider', () => unawaited(_deliveredFor(rider))),
+      ],
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (o == null && _error == null) Text('Loading the order…', style: tkHint(t)),
@@ -776,7 +801,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
 
   /// Ready, out with the business, or delivered: POST /v1/orders/batch.
   Future<void> _step(String action, String said) => _run(() async {
-    final a = await _auth.transport.send('POST', '/v1/orders/batch', body: {'action': action, 'references': [widget.reference], 'key': _stepKey.of({'action': action})});
+    final a = await _auth.transport.send('POST', '/v1/orders/batch', body: {'action': action, 'references': [_page.reference], 'key': _stepKey.of({'action': action})});
     _stepKey.done();
     final not = a is Map ? _maps(a['not_moved']).firstOrNull : null;
     if (not != null) throw ApiError(409, {'error': _str(not['why'])});
@@ -786,18 +811,20 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
   Future<void> _deliveredFor(String rider) async {
     final sure = await askSure(
       context,
-      title: 'Mark ${widget.reference} delivered for $rider?',
+      title: 'Mark ${_page.reference} delivered for $rider?',
       body: 'Only when it reached the customer. They are told, and the order is done.',
       ok: 'It’s delivered',
       cancel: 'Not yet',
+      face: rider,
+      icon: 'b-bike',
     );
-    if (sure && mounted) await _step('done', '${widget.reference} is delivered');
+    if (sure && mounted) await _step('done', '${_page.reference} is delivered');
   }
 
   /// The one step the business itself takes now (a rider is given it
   /// under Delivery), and the other way.
   List<OrderAct> _steps() {
-    final ref = widget.reference;
+    final ref = _page.reference;
     void Function()? act(String action, String said) => _busy ? null : () => unawaited(_step(action, said));
     final self = act('deliver_self', 'You have $ref. The customer is told it’s on the way');
     return switch (_needs['next']) {
@@ -812,23 +839,10 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     };
   }
 
-  /// ⋯: what else can be done to it (take it back from its rider).
-  Future<void> _more() async {
+  /// ⋯: take it back from its rider.
+  void _takeBack() {
     final rider = _holder;
-    if (rider == null && !_invoiceable) return;
-    final pick = await showTkModalChoices(
-      context,
-      title: 'Order ${widget.reference}',
-      choices: [
-        if (_invoiceable) ('invoice', _unsent ? 'Send invoice' : 'Invoice this order'),
-        if (rider != null) ('back', 'Take it back from $rider'),
-        if (rider != null && _also('delivered_for_rider')) ('delivered', 'Mark delivered for $rider'),
-      ],
-    );
-    if (!mounted) return;
-    if (pick == 'invoice') await _invoice();
-    if (pick == 'delivered' && rider != null) await _deliveredFor(rider);
-    if (pick == 'back' && rider != null) await _delivery.currentState?.takeBack(rider);
+    if (rider != null) unawaited(_delivery.currentState?.takeBack(rider));
   }
 
   List<Widget> _order(TkTokens t, Map<String, dynamic> o) {
@@ -839,7 +853,13 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     final basket = _maps(o['basket']);
     final look = TkLook.of(context);
     final details = <Widget>[
-      if (_str(o['note']).isNotEmpty) TkListRow(title: 'Note', sub: _str(o['note']), icon: 'b-note', square: look.violet),
+      // Whole, however long: it is what to do.
+      if (_str(o['note']).isNotEmpty) TkListRow(title: 'Note', sub: _str(o['note']), subLines: 20, icon: 'b-note', square: look.violet),
+      // The top says Not paid; here, when it is paid.
+      // And where there is no total for it to stand under (tickets, a
+      // class), how it was paid.
+      if (!booking && ((_str(o['paid_at']).isEmpty && status != 'refund_due') || orderTotal(o) == '—'))
+        TkListRow(title: 'Payment', sub: _paid(o).paid ? _paid(o).words : paymentSummary(o), subLines: 2, icon: 'b-cash', square: look.lime),
       if (_str(o['fulfilment']).isNotEmpty)
         TkListRow(
           title: 'Fulfilment',
@@ -849,6 +869,9 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
         ),
       if (status == 'awaiting_payment' && _str(o['expires_at']).isNotEmpty)
         TkListRow(title: 'Payment expires', sub: whenLabel(_str(o['expires_at'])), icon: 'b-clock', square: look.orange),
+      // When it came, where no steps say it.
+      if (!booking && !(isShopOrder(kind) && _flowing.contains(status)) && _str(o['created_at']).isNotEmpty)
+        TkListRow(title: 'Ordered', sub: whenLabel(_str(o['created_at'])), icon: 'b-clock', square: look.blue),
       if (_str(o['decided_at']).isNotEmpty)
         TkListRow(
           title: 'Decided',
@@ -859,56 +882,97 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
       // The run's own page is the web's: here, whether it started.
       TkListRow(title: 'Workflow', icon: 'b-bolt', square: look.teal, status: _str(o['run_id']).isNotEmpty ? 'Started' : 'Not started yet'),
     ];
+    final handles = _auth.can('storefront.manage|order.handle');
+    final name = _str((_revealed ?? c)['name']);
+    // What else there is of them: their sales, their chat, saving them.
+    final them = <Widget>[
+      ?_salesRow(),
+      // Made in the Taskiem app: the customer's own conversation with you.
+      if (o['in_app'] == true && handles)
+        TkListRow(
+          title: 'Write to them in the app',
+          sub: 'Their chat with you in the Taskiem app',
+          icon: 'b-chat',
+          square: look.teal,
+          onTap: _busy ? null : _writeInApp,
+        ),
+      ?_saveCustomer(c, kind),
+    ];
     return [
+      _customer(t, c, o),
       _top(t, o),
+      if (_actError != null) TkErrorBox(_actError!),
       // I'm on it (docs/spec/busy-day.md, "Taking"), while it is open.
-      if (orderTakeShows(o) && _auth.can('storefront.manage|order.handle')) OrderTakeRow(auth: _auth, reference: widget.reference, order: o),
+      if (orderTakeShows(o) && handles) OrderTakeRow(auth: _auth, reference: _page.reference, order: o),
       // Handed to another place (phase 7), while it is open, with two or
       // more places.
-      if (orderTakeShows(o) && _str(o['kind']) != 'booking' && _auth.can('storefront.manage|order.handle'))
-        OrderPlaceRow(auth: _auth, reference: widget.reference, placeId: _str(o['place_id']).isNotEmpty ? _str(o['place_id']) : widget.placeId, onMoved: () => unawaited(_load())),
-      if (_actError != null) TkErrorBox(_actError!),
-      _customer(t, c),
-      ?_salesRow(),
-      ?_saveCustomer(c, kind),
-      // Made in the Taskiem app: the customer's own conversation with you.
-      if (o['in_app'] == true && _auth.can('storefront.manage|order.handle'))
-        TkSection(
-          inset: 56,
-          children: [
-            TkListRow(
-              title: 'Write to them in the app',
-              sub: 'Their chat with you in the Taskiem app',
-              icon: 'b-chat',
-              square: look.teal,
-              onTap: _busy ? null : _writeInApp,
-            ),
-          ],
-        ),
-      if (basket.isNotEmpty && !booking)
-        TkSection(
-          title: 'What they ordered',
-          children: [
-            TkBill(
-              lines: [
-                for (final l in basket)
-                  (
-                    name: '${_str(l['name'])}${((l['quantity'] as num?)?.toInt() ?? 1) == 1 ? '' : ' × ${(l['quantity'] as num).toInt()}'}',
-                    // A package of a form that sells (forms that sell §5.2):
-                    // its price is the package's, not each one's.
-                    sub: [lineExtras(l), packageLine(l)].where((x) => x.isNotEmpty).join(' · '),
-                    under: null,
-                    amount: l['line_kobo'] != null ? naira(_int(l['line_kobo'])) : '',
-                  ),
-                if (_str(o['zone']).isNotEmpty) (name: 'Delivery to ${o['zone']}', sub: '', under: null, amount: naira(_int(o['delivery_kobo']))),
-              ],
-              total: naira(_int(o['total_kobo'])),
-            ),
-          ],
-        ),
+      if (orderTakeShows(o) && _str(o['kind']) != 'booking' && handles)
+        OrderPlaceRow(auth: _auth, reference: _page.reference, placeId: _str(o['place_id']).isNotEmpty ? _str(o['place_id']) : _page.placeId, onMoved: () => unawaited(_load())),
+      if (basket.isNotEmpty && !booking) _items(o, basket),
       ?_money(t),
-      TkSection(inset: 56, children: details),
+      if (them.isNotEmpty) TkSection(title: name.isEmpty || isMasked(name) ? 'The customer' : name, inset: 56, children: them),
+      TkSection(title: booking ? 'About this booking' : 'About this order', inset: 56, children: details),
+      ?_cancelOrder(o),
     ];
+  }
+
+  /// What they ordered, a line each: its drawing, what and how many, its
+  /// money; the delivery; the total large.
+  Widget _items(Map<String, dynamic> o, List<Map<String, dynamic>> basket) {
+    final zone = _str(o['zone']);
+    return OrderLines(
+      title: 'What they ordered',
+      lines: [
+        for (final l in basket)
+          (
+            name: _str(l['name']),
+            n: switch ((l['quantity'] as num?)?.toInt() ?? 1) { 1 => null, final n => n },
+            // A package of a form that sells (forms that sell §5.2): its
+            // price is the package's, not each one's.
+            sub: [lineExtras(l), packageLine(l)].where((x) => x.isNotEmpty).join(' · '),
+            amount: l['line_kobo'] != null ? naira(_int(l['line_kobo'])) : '',
+            icon: null,
+          ),
+        // With a fee and no area picked, the fee still shows: the lines add
+        // up to the total.
+        if (zone.isNotEmpty || _int(o['delivery_kobo']) > 0) (name: zone.isEmpty ? 'Delivery' : 'Delivery to $zone', n: null, sub: '', amount: naira(_int(o['delivery_kobo'])), icon: 'b-bike'),
+      ],
+      total: naira(_int(o['total_kobo'])),
+    );
+  }
+
+  /// Cancel order, last on the page so it is never pressed by mistake: an
+  /// order taken that can no longer be fulfilled (no way for the customer
+  /// to pay, out of stock): cancelled, the customer told, never left stuck
+  /// waiting. Not once a rider has it, or was offered it: taken back first.
+  Widget? _cancelOrder(Map<String, dynamic> o) {
+    if (o['kind'] == 'booking' || o['kind'] == 'trade' || _holder != null || !_auth.can('storefront.manage|order.handle')) return null;
+    if (!const {'accepted', 'awaiting_payment', 'paid', 'price_changed'}.contains(_str(o['status']))) return null;
+    return Center(
+      child: TkTextButton(
+        label: 'Cancel order',
+        semantics: 'Cancel order ${_page.reference}',
+        danger: true,
+        onTap: _busy
+            ? null
+            : () async {
+                if (!await askSure(
+                  context,
+                  title: 'Cancel order ${_page.reference}?',
+                  body: 'The customer is told. If they paid, the money is due back to them, refunded from the order.',
+                  ok: 'Cancel order',
+                  danger: true,
+                  face: _str(_map(o['customer'])['name']),
+                  icon: 'b-bag',
+                  sum: _int(o['total_kobo']) > 0 ? ('Order total', naira(_int(o['total_kobo']))) : null,
+                  cancel: 'Keep it',
+                )) {
+                  return;
+                }
+                await _run(() => _auth.transport.send('POST', '/v1/storefront/orders/${_page.reference}/cancel', body: const {}), 'Cancelled. The customer is told');
+              },
+      ),
+    );
   }
 
   /// The customer's sales with the business ("Sales to Vedhub"), from
@@ -917,21 +981,17 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     final l = _sales;
     if (l == null || l.totals.sales == 0) return null;
     final n = l.totals.sales;
-    return TkSection(
-      inset: 56,
-      children: [
-        TkListRow(
-          title: l.title,
-          sub: '$n ${n == 1 ? 'sale' : 'sales'} · ${naira(l.totals.soldKobo)}',
-          icon: 'b-bag',
-          square: TkLook.of(context).teal,
-          onTap: () => unawaited(openSales(context, _salesWith, backLabel: 'Back to order ${widget.reference}')),
-        ),
-      ],
+    return TkListRow(
+      title: l.title,
+      titleLines: 2,
+      sub: '$n ${n == 1 ? 'sale' : 'sales'} · ${naira(l.totals.soldKobo)}',
+      icon: 'b-bag',
+      square: TkLook.of(context).teal,
+      onTap: () => unawaited(openSales(context, _salesWith, backLabel: 'Back to order ${_page.reference}')),
     );
   }
 
-  String get _savedKey => '${_auth.session}/${widget.reference}';
+  String get _savedKey => '${_auth.session}/${_page.reference}';
 
   /// A new customer's first order (saved objects S3): "Save Ngozi for
   /// next time", saved with one tap among the business's saved people, for
@@ -941,10 +1001,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     final look = TkLook.of(context);
     final saved = _savedAs;
     if (saved != null) {
-      return TkSection(
-        inset: 56,
-        children: [TkListRow(title: 'Saved as @$saved', sub: 'Among your saved people, for next time', icon: 'b-check', square: look.lime, chevron: false)],
-      );
+      return TkListRow(title: 'Saved as @$saved', titleLines: 2, sub: 'Among your saved people, for next time', subLines: 2, icon: 'b-check', square: look.lime, chevron: false);
     }
     // Saving them keeps their phone, email and address: for whoever may see
     // them (pii.reveal) as well as handle orders and manage saved things.
@@ -957,18 +1014,15 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     final known = !isMasked(name);
     final at = known ? savedNameFor(name) : '';
     final title = known ? 'Save $name for next time' : 'Save this customer for next time';
-    return TkSection(
-      inset: 56,
-      children: [
-        TkListRow(
-          title: title,
-          sub: at.isNotEmpty ? 'As @$at, with their phone, email and address' : 'Among your saved people, with their phone, email and address',
-          icon: 'b-person',
-          square: look.violet,
-          semanticsLabel: title,
-          onTap: _busy ? null : () => _saveTheCustomer(at),
-        ),
-      ],
+    return TkListRow(
+      title: title,
+      titleLines: 2,
+      sub: at.isNotEmpty ? 'As @$at, with their phone, email and address' : 'Among your saved people, with their phone, email and address',
+      subLines: 3,
+      icon: 'b-person',
+      square: look.violet,
+      semanticsLabel: title,
+      onTap: _busy ? null : () => _saveTheCustomer(at),
     );
   }
 
@@ -978,7 +1032,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
       final x = await saveOrAskName(
         context,
         name: name,
-        save: (n) async => (await _auth.api.saveOrderCustomer(reference: widget.reference, body: SaveOrderCustomerRequest(name: n))).saved,
+        save: (n) async => (await _auth.api.saveOrderCustomer(reference: _page.reference, body: SaveOrderCustomerRequest(name: n))).saved,
       );
       if (x != null && mounted) {
         (_customersSaved[_auth] ??= {}).add(_savedKey);
@@ -1013,9 +1067,36 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     }
   }
 
-  /// The top card: where the order stands in its stage's colour, its total
-  /// (a booking's time), how it is paid, how far it has gone, and what to
-  /// do now: its rider, a refund, Move or Cancel.
+  /// How it was paid, or will be, in a word or two: beside the total,
+  /// green once paid; not paid, the whole of it is About this order's
+  /// Payment.
+  ({String words, bool paid}) _paid(Map<String, dynamic> o) {
+    final paid = _str(o['paid_at']).isNotEmpty || _str(o['status']) == 'refund_due';
+    if (!paid) {
+      return (
+        words: switch (o['payment']) {
+          'on_delivery' => 'Pays at the door',
+          'none' => 'No online payment',
+          _ => 'Not paid',
+        },
+        paid: false,
+      );
+    }
+    return (
+      words: switch (o['paid_by']) {
+        'card' => 'Paid by card',
+        'transfer' => 'Paid by transfer',
+        _ => 'Paid',
+      },
+      paid: true,
+    );
+  }
+
+  /// Where an order's steps are shown: on its way, or done.
+  static const _flowing = {'received', 'awaiting_payment', 'paid', 'accepted', 'dispatched', 'on_the_way', 'arrived', 'completed'};
+
+  /// Where it stands (a booking's time): its stage, when, how far it has
+  /// gone, and what to do now: its rider, a refund, Move or Cancel.
   Widget _top(TkTokens t, Map<String, dynamic> o) {
     final look = TkLook.of(context);
     final now = _now;
@@ -1029,52 +1110,48 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     final card = paidBy == null || paidBy.isEmpty || paidBy == 'card';
     final delivery = o['fulfilment'] == 'delivery';
     final manage = _auth.can('storefront.manage');
+    // Amber waits, red is owed back; else as the page's other headings.
     final ink = switch (status) {
       'received' || 'awaiting_payment' || 'price_changed' => look.orangeInk,
-      'paid' || 'accepted' => look.tealInk,
-      'dispatched' || 'on_the_way' || 'arrived' || 'proposed' || 'changed' => look.blueInk,
-      'completed' => look.limeInk,
       'refund_due' => look.redInk,
-      _ => t.muted,
+      _ => t.text,
     };
-    // A booking that holds its time says its day; the rest their status.
-    var eyebrow = st.label;
-    var eyebrowInk = ink;
-    // At the end: the latest that happened to it, or when payment expires.
+    var title = st.label;
+    var titleInk = ink;
+    // A booking that holds its time says its day over the time.
+    var over = booking ? st.label : '';
     final decided = _str(o['decided_at']);
     final refused = const {'declined', 'refund_due', 'refunded'}.contains(status);
+    final flowing = _flowing.contains(status);
+    final ordered = 'ordered ${relativeAge(_str(o['created_at']), now)}';
+    // At the end: when payment expires, when it was declined, or how long
+    // ago it was ordered (its time is on the first step, or here).
     var trailing = status == 'awaiting_payment' && _str(o['expires_at']).isNotEmpty
         ? 'expires ${timeLeft(_str(o['expires_at']), now)}'
+        : flowing
+        ? ordered
         : decided.isNotEmpty
         ? '${refused ? 'declined' : 'accepted'} ${lagosTime(decided)}'
-        : 'ordered ${lagosTime(_str(o['created_at']))}';
-    var figure = orderTotal(o);
-    // How it was paid, and when it came in.
-    final paidHow = switch (paidBy) {
-      'card' => 'Paid by card',
-      'transfer' => 'Paid by transfer',
-      _ => 'Paid',
-    };
-    final ordered = 'ordered ${relativeAge(_str(o['created_at']), now)}';
-    final payLine = status == 'refund_due'
-        ? (manage ? '$paidHow · the customer is owed it back' : refundLine(refundKobo, paidBy))
-        : '${_str(o['paid_at']).isNotEmpty ? paidHow : paymentSummary(o)} · $ordered';
+        : ordered;
+    // The rest of when, under it, where the steps do not say it.
+    final line = status == 'refund_due'
+        ? (manage ? 'The customer is owed ${naira(refundKobo)} back.' : refundLine(refundKobo, paidBy))
+        : trailing == ordered
+        ? ''
+        : '${ordered[0].toUpperCase()}${ordered.substring(1)}';
     if (booking) {
       trailing = starts.isEmpty ? st.label : (timeLeft(starts, now) == 'now' ? whenLabel(starts) : timeLeft(starts, now));
+      titleInk = t.text;
       if (starts.isNotEmpty) {
         final day = lagosDay(starts);
         final today = lagosDay(now.toUtc().toIso8601String());
         final tomorrow = lagosDay(now.toUtc().add(const Duration(days: 1)).toIso8601String());
-        if (canChange(o)) {
-          eyebrow = day == today ? 'Today' : (day == tomorrow ? 'Tomorrow' : dayLabel(day));
-          eyebrowInk = look.blueInk;
-        }
-        figure = '${dayLabel(day).split(' ').first} ${lagosTime(starts)}';
+        if (canChange(o)) over = day == today ? 'Today' : (day == tomorrow ? 'Tomorrow' : dayLabel(day));
+        title = '${dayLabel(day).split(' ').first} ${lagosTime(starts)}';
       } else {
-        figure = 'No time';
+        title = 'No time';
       }
     }
-    final flowing = const {'received', 'awaiting_payment', 'paid', 'accepted', 'dispatched', 'on_the_way', 'arrived', 'completed'}.contains(status);
     // Paid after it was accepted, or waiting for that payment: accepted.
     final accepted = const {'accepted', 'paid', 'dispatched', 'on_the_way', 'arrived', 'completed'}.contains(status) || (status == 'awaiting_payment' && decided.isNotEmpty);
     final out = const {'dispatched', 'on_the_way', 'arrived', 'completed'}.contains(status);
@@ -1088,12 +1165,14 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
           onTap: _busy
               ? null
               : () async {
-                  if (!await showTkConfirm(
+                  if (!await askSure(
                     context,
-                    title: 'Refund ${naira(refundKobo)} to the customer now?',
+                    title: 'Refund the customer now?',
                     body: 'It comes from your Paystack balance.',
-                    ok: 'Refund',
+                    ok: 'Refund now',
                     cancel: 'Not now',
+                    icon: 'b-refund',
+                    sum: ('Refund', naira(refundKobo)),
                   )) {
                     return;
                   }
@@ -1127,12 +1206,14 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
         onTap: _busy
             ? null
             : () async {
-                if (!await showTkConfirm(
+                if (!await askSure(
                   context,
                   title: 'Mark ${o['reference']} refunded?',
-                  body: 'Only once you have sent ${naira(refundKobo)} back to the customer. They will be told.',
+                  body: 'Only once you have sent the money back to the customer. They will be told.',
                   ok: 'Mark refunded',
                   cancel: 'Not yet',
+                  icon: 'b-refund',
+                  sum: ('Sent back', naira(refundKobo)),
                 )) {
                   return;
                 }
@@ -1140,32 +1221,46 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
               },
       ),
     ];
-    final sub = tkText(size: 13, lineHeight: 1.4, color: t.muted);
-    return TkTopCard(
-      semanticsLabel: booking ? 'The booking' : 'The order',
+    final sub = tkText(size: 15, lineHeight: 1.4, color: t.muted);
+    Widget pad(Widget c) => Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: c);
+    final large = MediaQuery.textScalerOf(context).scale(10) > 15;
+    final head = Semantics(header: true, child: Text(title, style: tkOpenType(title, size: booking ? 26 : 22, lineHeight: 1.25, color: titleInk)));
+    final when = Text(trailing, style: tkText(size: 14, lineHeight: 1.35, color: t.muted));
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: booking ? 'The booking' : 'The order',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TkEyebrow(eyebrow, color: eyebrowInk, trailing: trailing),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: isShopOrder(kind) ? TkCountUp(_int(o['total_kobo']), style: tkFigure(context, size: 30)) : Text(figure, style: tkFigure(context, size: 30)),
+          const SizedBox(height: 8),
+          if (over.isNotEmpty) pad(Text(over, style: tkText(size: 14, weight: 500, lineHeight: 1.35, color: canChange(o) ? look.accent : t.muted))),
+          pad(
+            // Under a long one (Waiting for the customer to confirm…).
+            large || title.length > 24
+                ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [head, when])
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [Expanded(child: head), const SizedBox(width: 12), when],
+                  ),
           ),
           if (booking) ...[
-            Text(
-              [
-                _str(o['service_name']).isEmpty ? 'Booking' : _str(o['service_name']),
-                if (starts.isNotEmpty && _str(o['ends_at']).isNotEmpty)
-                  '${formatDuration(DateTime.parse(_str(o['ends_at'])).difference(DateTime.parse(starts)).inMinutes)}, to ${lagosTime(_str(o['ends_at']))}',
-              ].join(' · '),
-              style: sub,
+            pad(
+              Text(
+                [
+                  _str(o['service_name']).isEmpty ? 'Booking' : _str(o['service_name']),
+                  if (starts.isNotEmpty && _str(o['ends_at']).isNotEmpty)
+                    '${formatDuration(DateTime.parse(_str(o['ends_at'])).difference(DateTime.parse(starts)).inMinutes)}, to ${lagosTime(_str(o['ends_at']))}',
+                ].join(' · '),
+                style: sub,
+              ),
             ),
-            const SizedBox(height: 4),
-            // Its price and its state as rows, not tiles.
+            const SizedBox(height: 10),
+            // Its price and its state as rows.
             TkListRow(
               title: paymentSummary(o),
+              titleLines: 2,
               icon: 'b-cash',
               square: look.lime,
               chevron: false,
@@ -1174,73 +1269,46 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
             ),
             TkListRow(
               title: 'Booked ${whenLabel(_str(o['created_at']))}',
+              titleLines: 2,
               icon: 'b-clock',
               square: look.blue,
               chevron: false,
               status: st.label,
               statusTone: _pillTone(st.tone),
             ),
-          ] else
-            Text(payLine, style: sub),
+          ] else if (line.isNotEmpty)
+            pad(Text(line, style: sub)),
           if (status == 'price_changed' && o['price_change'] != null) ...[
             const SizedBox(height: 8),
-            Text(priceChangeLine(_map(o['price_change'])), style: tkText(size: 14, weight: 600, lineHeight: 1.4, color: t.text)),
-            Text('The customer is asked to agree to the new total before the order goes on.', style: sub),
+            pad(Text(priceChangeLine(_map(o['price_change'])), style: tkText(size: 16, weight: 600, lineHeight: 1.4, color: t.text))),
+            pad(Text('The customer is asked to agree to the new total before the order goes on.', style: sub)),
           ],
           if (isShopOrder(kind) && flowing) ...[
             const SizedBox(height: 14),
-            TkSteps(
-              steps: [
-                (label: 'Ordered', when: at('created_at'), done: true),
-                (label: 'Accepted', when: accepted ? at('decided_at') : '', done: accepted),
-                if (delivery) (label: 'With rider', when: '', done: out),
-                (label: delivery ? 'Delivered' : 'Done', when: '', done: status == 'completed'),
-              ],
+            pad(
+              TkSteps(
+                steps: [
+                  (label: 'Ordered', when: at('created_at'), done: true),
+                  (label: 'Accepted', when: accepted ? at('decided_at') : '', done: accepted),
+                  if (delivery) (label: 'With rider', when: '', done: out),
+                  (label: delivery ? 'Delivered' : 'Done', when: '', done: status == 'completed'),
+                ],
+              ),
             ),
           ],
           // Refunds are the owner's (storefront.manage, api/server.go).
           if (status == 'refund_due' && manage) ...[
             const SizedBox(height: 14),
             // The one filled: the first that pays it back, else Mark refunded.
-            orderActions([
+            pad(orderActions([
               for (final (i, a) in refund.indexed)
                 (label: a.label, semantics: a.semantics, primary: a.primary && refund.indexWhere((x) => x.primary) == i, onTap: a.onTap),
-            ]),
-          ],
-          // An order taken that can no longer be fulfilled (no way for the
-          // customer to pay, out of stock): cancelled, the customer told,
-          // never left stuck waiting.
-          // Not once a rider has it, or was offered it: taken back first.
-          if (!booking && o['kind'] != 'trade' && _holder == null && _auth.can('storefront.manage|order.handle') &&
-              const {'accepted', 'awaiting_payment', 'paid', 'price_changed'}.contains(status)) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TkTextButton(
-                label: 'Cancel order',
-                semantics: 'Cancel order ${widget.reference}',
-                danger: true,
-                onTap: _busy
-                    ? null
-                    : () async {
-                        if (!await askSure(
-                          context,
-                          title: 'Cancel order ${widget.reference}?',
-                          body: 'The customer is told. If they paid, the money is due back to them, refunded from the order.',
-                          ok: 'Cancel order',
-                          danger: true,
-                        )) {
-                          return;
-                        }
-                        await _run(() => _auth.transport.send('POST', '/v1/storefront/orders/${widget.reference}/cancel', body: const {}), 'Cancelled. The customer is told');
-                      },
-              ),
-            ),
+            ])),
           ],
           if (booking && canChange(o)) ...[
             const SizedBox(height: 12),
             if (_changed.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: _Notice(_changed)),
-            orderActions([
+            pad(orderActions([
               (
                 label: 'Move',
                 semantics: 'Move ${o['service_name'] ?? 'booking'} ${o['reference']}',
@@ -1268,18 +1336,19 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
                         }, 'Booking cancelled');
                       },
               ),
-            ]),
+            ])),
           ],
           if (kind == 'trade') ...[
             const SizedBox(height: 14),
-            TkCallout(
-              leading: TkSquare('b-people', color: look.violet),
+            TkListRow(
               title: 'From ${_str(_map(o['customer'])['name']).isEmpty ? 'a linked business' : _map(o['customer'])['name']}',
+              titleLines: 2,
               sub: 'Its items, a change and what was delivered are on the linked order',
-              color: look.violet,
-              button: 'Open',
-              semantics: 'Open the linked order',
-              onPressed: () => openTradeOrder(context, _auth, _str(o['reference'])),
+              subLines: 3,
+              icon: 'b-people',
+              square: look.violet,
+              merge: false,
+              trailing: TkInWords(label: 'Open', size: 15, semantics: 'Open the linked order', onTap: () => openTradeOrder(context, _auth, _str(o['reference']))),
             ),
           ],
           // No rider for an order that will not go out.
@@ -1290,76 +1359,170 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
                 if (mounted && r != _holder) setState(() => _holder = r);
               },
               auth: _auth,
-              reference: widget.reference,
+              reference: _page.reference,
               onChanged: _load,
               reads: _loads,
               manage: _auth.can('storefront.manage'),
               self: _needs['self'] == true,
               mayOffer: _needs['next'] != 'deliver_self',
             ),
-          if (_steps() case final steps when steps.isNotEmpty) ...[const SizedBox(height: 10), orderActions(steps)],
+          if (_steps() case final steps when steps.isNotEmpty) ...[const SizedBox(height: 14), pad(orderActions(steps))],
         ],
       ),
     );
   }
 
-  /// The customer on one card: Call, WhatsApp, Map and Email when their
-  /// details are shown; else one button to show them.
-  Widget _customer(TkTokens t, Map<String, dynamic> shown) {
+  /// The customer, first on the page: their face and name, how to reach
+  /// them, and the order's total with how it is paid at the end; under it
+  /// their address and Call, WhatsApp, Map, Email once their details are
+  /// shown, else Show.
+  Widget _customer(TkTokens t, Map<String, dynamic> shown, Map<String, dynamic> o) {
+    final look = TkLook.of(context);
     final c = _revealed ?? shown;
     final phone = _str(c['phone']);
     final email = _str(c['email']);
+    final address = _str(c['address']);
     final wa = whatsappLink(phone);
     final pin = _str(c['pin']);
     final name = _str(c['name']).isEmpty ? 'Customer' : _str(c['name']);
     final hidden = _revealed == null && [phone, email, name].any(isMasked);
-    final line = tkText(size: 13, lineHeight: 1.4, color: t.muted);
-    return TkPersonCard(
-      name: name,
-      sub: hidden ? 'Details hidden' : [
-        if (phone.isNotEmpty) groupedPhone(phone),
-        if (_str(c['address']).isNotEmpty) _str(c['address']),
-        if (phone.isEmpty && _str(c['address']).isEmpty && email.isNotEmpty) email,
-      ].join(' · ').ifEmpty(hidden ? 'Details hidden' : 'No details given'),
-      actions: [
-        if (phone.isNotEmpty && !isMasked(phone))
-          (icon: 'b-phone', label: 'Call', semantics: 'Call $phone', onTap: () => openOrSay(context, () => callPhone(phone), 'That number could not be called.')),
-        if (wa != null) (icon: 'b-chat', label: 'WhatsApp', semantics: 'WhatsApp', onTap: () => openOrSay(context, () => openOutside(Uri.parse(wa)), 'WhatsApp could not be opened.')),
-        if (pin.startsWith('https://'))
-          (icon: 'b-pin', label: 'Map', semantics: 'Open the map', onTap: () => openOrSay(context, () => openOutside(Uri.parse(pin)), 'The map could not be opened.')),
-        if (email.isNotEmpty && !isMasked(email))
-          (icon: 'b-mail', label: 'Email', semantics: email, onTap: () => openOrSay(context, () => mailTo(email), 'Your mail app could not be opened.')),
-      ],
+    final line = tkText(size: 14, lineHeight: 1.45, color: t.muted);
+    final sub = hidden ? 'Details hidden' : (phone.isNotEmpty ? groupedPhone(phone) : (address.isEmpty && email.isNotEmpty ? email : (address.isEmpty ? 'No details given' : '')));
+    final reveals = hidden && _auth.can('pii.reveal');
+    void show() => _run(() async {
+      final r = (await _auth.transport.send('GET', '/v1/storefront/orders/$_ref', query: {'reveal': 'true'}) as Map).cast<String, dynamic>();
+      if (mounted) setState(() => _revealed = _map(_map(r['order'])['customer']));
+    }, '');
+    // The face and its gap (75) and the page's sides (40) taken off: a name
+    // whose longest word is wider still is written smaller, not broken.
+    final beside = MediaQuery.sizeOf(context).width - 40 - 75;
+    final longest = tkWordsWide(context, name, tkOpenType(name, size: 24, color: t.text), word: true);
+    var nameSize = 24.0;
+    while (nameSize > 12 && tkWordsWide(context, name, tkOpenType(name, size: nameSize, color: t.text), word: true) > beside) {
+      nameSize -= 1;
+    }
+    final nameStyle = tkOpenType(name, size: nameSize, color: t.text);
+    Widget who = Row(
       children: [
-        for (final (k, v) in [
-          ('Landmark', _str(c['landmark'])),
-          if (!pin.startsWith('https://')) ('Location', pin),
-          ('Email', email.isNotEmpty && phone.isNotEmpty ? email : ''),
-          ('Message', _str(c['message'])),
-          ('Best time', _str(c['best_time'])),
-        ])
-          if (v.isNotEmpty && !(k == 'Email' && !isMasked(v))) Padding(padding: const EdgeInsets.only(top: 8), child: Text('$k: $v', style: line)),
-        if (hidden && _auth.can('pii.reveal')) ...[
-          const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TkTextButton(
-              label: 'Show customer’s details',
-              semantics: 'Show customer’s details. It is recorded in the audit log',
-              onTap: _busy
-                  ? null
-                  : () => _run(() async {
-                      final r = (await _auth.transport.send('GET', '/v1/storefront/orders/$_ref', query: {'reveal': 'true'}) as Map).cast<String, dynamic>();
-                      if (mounted) setState(() => _revealed = _map(_map(r['order'])['customer']));
-                    }, ''),
+        TkFace(tkInitials(name), size: 60, colors: tkFaceFor(name)),
+        const SizedBox(width: 15),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(header: true, child: Text(name, style: nameStyle)),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (sub.isNotEmpty) Text(reveals ? '$sub ·' : sub, style: line),
+                  if (reveals) TkInWords(label: 'Show', semantics: 'Show customer’s details. It is recorded in the audit log', onTap: _busy ? null : show),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    // Hidden, a press anywhere on them shows them: Show is a small word.
+    if (reveals) who = GestureDetector(behavior: HitTestBehavior.opaque, excludeFromSemantics: true, onTap: _busy ? null : show, child: who);
+    final paid = _paid(o);
+    // A booking's price is with its time, under it; one with no total
+    // (a linked business's) says none.
+    final money = o['kind'] == 'booking' || orderTotal(o) == '—'
+        ? null
+        : (bool end) => Column(
+            crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: isShopOrder(o['kind'])
+                    ? TkCountUp(_int(o['total_kobo']), style: tkOpenAmount(size: 26, weight: 700, color: t.text))
+                    : Text(orderTotal(o), maxLines: 1, style: tkOpenAmount(size: 26, weight: 700, color: t.text)),
+              ),
+              Text(paid.words, textAlign: end ? TextAlign.end : TextAlign.start, style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: paid.paid ? look.accent : t.muted)),
+            ],
+          );
+    final large = MediaQuery.textScalerOf(context).scale(10) > 15;
+    final wide = MediaQuery.sizeOf(context).width;
+    // A total too long to sit beside the name goes under it, whole; so does
+    // any that would break the name's longest word (the face takes 75).
+    final sum = tkOpenAmount(size: 26, weight: 700, color: t.text);
+    final end = math.max(tkWordsWide(context, orderTotal(o), sum), tkWordsWide(context, paid.words, tkText(size: 14, weight: 600)));
+    final under = large || !tkAmountFits(context, orderTotal(o), sum, share: 0.42) || longest > beside - 12 - end;
+    final acts = <(String, String, String, VoidCallback)>[
+      if (phone.isNotEmpty && !isMasked(phone)) ('b-phone', 'Call', 'Call $phone', () => openOrSay(context, () => callPhone(phone), 'That number could not be called.')),
+      if (wa != null) ('b-chat', 'WhatsApp', 'WhatsApp', () => openOrSay(context, () => openOutside(Uri.parse(wa)), 'WhatsApp could not be opened.')),
+      if (pin.startsWith('https://')) ('b-pin', 'Map', 'Open the map', () => openOrSay(context, () => openOutside(Uri.parse(pin)), 'The map could not be opened.')),
+      if (email.isNotEmpty && !isMasked(email)) ('b-mail', 'Email', email, () => openOrSay(context, () => mailTo(email), 'Your mail app could not be opened.')),
+    ];
+    final facts = [
+      if (!hidden && address.isNotEmpty) address,
+      // Given, though hidden: said so as the server masks it.
+      if (isMasked(email) && phone.isNotEmpty) 'Email: $email',
+      for (final (k, v) in [
+        ('Landmark', _str(c['landmark'])),
+        if (!pin.startsWith('https://')) ('Location', pin),
+        ('Message', _str(c['message'])),
+        ('Best time', _str(c['best_time'])),
+      ])
+        if (v.isNotEmpty) '$k: $v',
+      if (hidden && !_auth.can('pii.reveal')) 'The customer’s details are hidden. Someone who may see personal data can show them.',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: money == null || under
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [who, if (money != null) ...[const SizedBox(height: 14), money(false)]])
+              : Row(
+                  children: [
+                    Expanded(child: who),
+                    const SizedBox(width: 12),
+                    ConstrainedBox(constraints: BoxConstraints(maxWidth: wide * 0.38), child: money(true)),
+                  ],
+                ),
+        ),
+        if (facts.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          for (final f in facts) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(f, style: line)),
+        ],
+        if (acts.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          const TkOpenLine(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                for (final (icon, label, said, tap) in acts)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: said,
+                      excludeSemantics: true,
+                      onTap: tap,
+                      child: TkPress(
+                        onTap: tap,
+                        scale: 0.95,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Column(
+                            children: [
+                              TkIcon(icon, size: 27, stroke: 1.7, duo: true, color: look.icon),
+                              const SizedBox(height: 7),
+                              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 500, color: t.text)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
+          const TkOpenLine(),
         ],
-        if (hidden && !_auth.can('pii.reveal'))
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text('The customer’s details are hidden. Someone who may see personal data can show them.', style: line),
-          ),
       ],
     );
   }
@@ -1376,37 +1539,34 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     final look = TkLook.of(context);
     return TkSection(
       title: 'Money',
-      inset: 60,
+      inset: 56,
       children: [
         for (final r in rows)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TkListRow(
-                title: howMatchedOrder(_str(r.p['how']), _str(r.p['by'])),
-                sub: [whenLabel(_str(r.p['created_at'])), ...((r.p['reasons'] as List?) ?? const []).whereType<String>()].join(' · '),
-                icon: r.undone ? 'b-refund' : 'b-check',
-                square: look.lime,
-                chevron: false,
-                amountKobo: _int(r.p['amount_kobo']),
-                status: r.undone ? 'Undone' : null,
-              ),
-              if (manage && !r.undone && r.p['undoable'] == true)
-                Padding(
-                  // Under the row's words, lined up with them.
-                  padding: const EdgeInsets.only(left: 54),
-                  child: TkTextButton(
+          TkListRow(
+            title: howMatchedOrder(_str(r.p['how']), _str(r.p['by'])),
+            titleLines: 2,
+            sub: [whenLabel(_str(r.p['created_at'])), ...((r.p['reasons'] as List?) ?? const []).whereType<String>()].join(' · '),
+            subLines: 3,
+            icon: r.undone ? 'b-refund' : 'b-check',
+            square: look.lime,
+            chevron: false,
+            amountKobo: _int(r.p['amount_kobo']),
+            status: r.undone ? 'Undone' : null,
+            foot: !(manage && !r.undone && r.p['undoable'] == true)
+                ? null
+                : TkTextButton(
                     label: 'Undo the match',
                     onTap: _busy
                         ? null
                         : () async {
-                            if (!await showTkConfirm(
+                            if (!await askSure(
                               context,
                               title: 'Undo this match?',
                               body: 'The order goes back to unpaid, and the money waits to be matched again.',
                               ok: 'Undo the match',
                               cancel: 'Keep it',
                               danger: true,
+                              icon: 'undo',
                             )) {
                               return;
                             }
@@ -1416,8 +1576,6 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
                             );
                           },
                   ),
-                ),
-            ],
           ),
       ],
     );
@@ -1517,13 +1675,15 @@ class OrderDeliveryState extends State<OrderDelivery> {
 
   /// Takes the order back from its rider, after yes (the page's ⋯).
   Future<void> takeBack(String rider) async {
-    if (!await showTkConfirm(
+    if (!await askSure(
       context,
       title: 'Take ${widget.reference} back from $rider?',
       body: 'They are told, and you can offer it again.',
       ok: 'Take it back',
       cancel: 'Leave it with them',
       danger: true,
+      face: rider == 'the rider' ? null : rider,
+      icon: 'b-bike',
     )) {
       return;
     }
@@ -1534,7 +1694,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
   }
 
   Future<void> _choose() async {
-    final id = await showTkModal<String>(context, title: 'Choose the rider', builder: (_) => _ChooseRider(auth: widget.auth));
+    final id = await showTkOpenSheet<String>(context, (_) => _ChooseRider(auth: widget.auth, reference: _ref));
     if (id != null) await _offer(id);
   }
 
@@ -1551,7 +1711,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
         if (!identical(d, cur)) d,
     ];
     final notReady = _str(v?['not_ready']);
-    final small = tkText(size: 12.5, lineHeight: 1.4, color: t.muted);
+    final small = tkText(size: 14, lineHeight: 1.4, color: t.muted);
     final buttons = <OrderAct>[
       if (v != null && widget.mayOffer && notReady.isEmpty && (cur == null || cur['status'] == 'offered')) ...[
         (label: cur != null ? 'Offer to the next free rider' : 'Offer to a free rider', semantics: null, primary: !widget.self, onTap: _busy ? null : () => _offer()),
@@ -1588,99 +1748,64 @@ class OrderDeliveryState extends State<OrderDelivery> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 14),
+        SizedBox(height: cur == null ? 22 : 10),
         if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkErrorBox(_error!)),
         if (v == null && _error == null) Text('Loading the delivery…', style: small),
         if (_said.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: _Notice(_said)),
-        // The rider: who has it, where it is, and Call.
+        // The rider: who has it, the latest step with its time ("Picked up
+        // 11:40"), where to and the fee, and Call. A cashier gets the
+        // rider's phone masked: words, not a call.
         if (cur != null)
-          // Flat on the page, as a row: the rider, how far, and Call in words.
+          TkListRow(
+            title: _str(cur['rider']).isEmpty ? 'The rider' : _str(cur['rider']),
+            titleLines: 2,
+            letters: _str(cur['rider']).isEmpty ? '?' : tkInitials(_str(cur['rider'])),
+            sub: [
+              deliveryStepsOf(cur).isNotEmpty ? '${deliveryStepsOf(cur).last.label} ${deliveryStepsOf(cur).last.at}' : st!.label,
+              if (saidByVoice(cur, said)) 'said by voice',
+              if (isMasked(riderPhone)) riderPhone,
+              if (_str(cur['zone']).isNotEmpty) _str(cur['zone']),
+              if (_int(cur['fee_kobo']) > 0) 'fee ${naira(_int(cur['fee_kobo']))}',
+              if (_int(cur['rating']) > 0) 'rated ${cur['rating']} of 5',
+            ].join(' · '),
+            subLines: 8,
+            merge: false,
+            trailing: riderPhone.isEmpty || isMasked(riderPhone)
+                ? null
+                : TkInWords(
+                    label: 'Call',
+                    size: 15,
+                    semantics: 'Call $riderPhone',
+                    onTap: () => openOrSay(context, () => callPhone(riderPhone), 'That number could not be called.'),
+                  ),
+            under: cur['late'] == null
+                ? null
+                : Text(cur['late'] == 'pickup' ? 'Not picked up in time' : 'Not at the door in time', style: tkText(size: 14, weight: 600, color: look.redInk)),
+          ),
+        if (cur != null && (_str(cur['proof_url']).isNotEmpty || _str(cur['location']).isNotEmpty))
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            padding: const EdgeInsets.only(left: 60),
+            child: Wrap(
+              spacing: 12,
               children: [
-                Row(
-                  children: [
-                    TkSquare('b-bike', color: look.blue),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: MergeSemantics(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // A cashier gets the rider's phone masked: words, not a call.
-                            // Who, and the latest step with its time ("Tunde · picked up 11:40").
-                            Text(
-                              [
-                                _str(cur['rider']),
-                                if (isMasked(riderPhone)) riderPhone,
-                                if (deliveryStepsOf(cur).isNotEmpty)
-                                  '${deliveryStepsOf(cur).last.label[0].toLowerCase()}${deliveryStepsOf(cur).last.label.substring(1)} ${deliveryStepsOf(cur).last.at}'
-                                else
-                                  st!.label.toLowerCase(),
-                              ].where((x) => x.isNotEmpty).join(' · '),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: tkText(size: 16.5, lineHeight: 1.3, color: t.text),
-                            ),
-                            Wrap(
-                              spacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  [
-                                    if (saidByVoice(cur, said)) 'said by voice',
-                                    if (_str(cur['zone']).isNotEmpty) _str(cur['zone']),
-                                    if (_int(cur['fee_kobo']) > 0) 'fee ${naira(_int(cur['fee_kobo']))}',
-                                    if (_int(cur['rating']) > 0) 'rated ${cur['rating']} of 5',
-                                  ].join(' · '),
-                                  style: small,
-                                ),
-                                if (cur['late'] != null) Text(cur['late'] == 'pickup' ? 'Not picked up in time' : 'Not at the door in time', style: tkText(size: 12.5, weight: 600, color: look.redInk)),
-                              ],
-                            ),
-                          ],
+                if (_str(cur['proof_url']).isNotEmpty)
+                  TkTextButton(
+                    label: 'See the photo from the door',
+                    onTap: () => openOrSay(context, () => openInBrowser(Uri.parse(_str(cur['proof_url']))), 'The photo could not be opened.'),
+                  ),
+                if (_str(cur['location']).isNotEmpty)
+                  TkTextButton(
+                    label: 'Where the rider was',
+                    onTap: () => openOrSay(
+                      context,
+                      () => openOutside(
+                        Uri.parse(
+                          _str(cur['location']).startsWith('https://')
+                              ? _str(cur['location'])
+                              : 'https://maps.google.com/?q=${Uri.encodeQueryComponent(_str(cur['location']))}',
                         ),
                       ),
-                    ),
-                    if (riderPhone.isNotEmpty && !isMasked(riderPhone)) ...[
-                      const SizedBox(width: 8),
-                      TkTextButton(
-                        label: 'Call',
-                        semantics: 'Call $riderPhone',
-                        onTap: () => openOrSay(context, () => callPhone(riderPhone), 'That number could not be called.'),
-                      ),
-                    ],
-                  ],
-                ),
-                if (_str(cur['proof_url']).isNotEmpty || _str(cur['location']).isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 44, top: 6),
-                    child: Wrap(
-                      spacing: 12,
-                      children: [
-                        if (_str(cur['proof_url']).isNotEmpty)
-                          TkLink(
-                            label: 'See the photo from the door',
-                            onTap: () => openOrSay(context, () => openInBrowser(Uri.parse(_str(cur['proof_url']))), 'The photo could not be opened.'),
-                          ),
-                        if (_str(cur['location']).isNotEmpty)
-                          TkLink(
-                            label: 'Where the rider was',
-                            onTap: () => openOrSay(
-                              context,
-                              () => openOutside(
-                                Uri.parse(
-                                  _str(cur['location']).startsWith('https://')
-                                      ? _str(cur['location'])
-                                      : 'https://maps.google.com/?q=${Uri.encodeQueryComponent(_str(cur['location']))}',
-                                ),
-                              ),
-                              'The map could not be opened.',
-                            ),
-                          ),
-                      ],
+                      'The map could not be opened.',
                     ),
                   ),
               ],
@@ -1721,17 +1846,21 @@ class OrderDeliveryState extends State<OrderDelivery> {
         if (v != null && cur == null)
           Row(
             children: [
-              TkSquare('b-bike', color: t.muted, size: 30),
-              const SizedBox(width: 10),
-              Expanded(child: Text(notReady.isNotEmpty ? 'Not ready for a rider: $notReady.' : (widget.self ? 'You are delivering it yourself.' : 'No rider has it yet.'), style: tkText(size: 14, lineHeight: 1.35, color: t.text))),
+              const SizedBox(width: 4),
+              ExcludeSemantics(child: TkIcon('b-bike', size: 26, stroke: 1.7, duo: true, color: look.icon)),
+              const SizedBox(width: 16),
+              Expanded(child: Text(notReady.isNotEmpty ? 'Not ready for a rider: $notReady.' : (widget.self ? 'You are delivering it yourself.' : 'No rider has it yet.'), style: tkText(size: 16, lineHeight: 1.35, color: t.text))),
             ],
           ),
-        if (buttons.isNotEmpty) ...[const SizedBox(height: 10), orderActions(buttons)],
+        if (buttons.isNotEmpty) ...[const SizedBox(height: 14), Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: orderActions(buttons))],
         if (earlier.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Align(
+          // Under the rider's own words when there is one.
+          Padding(
+            padding: EdgeInsets.only(left: cur == null ? 0 : 60),
+            child: Align(
             alignment: Alignment.centerLeft,
             child: TkTextButton(label: '${_earlier ? 'Hide' : 'Show'} earlier offers (${earlier.length})', onTap: () => setState(() => _earlier = !_earlier)),
+            ),
           ),
           if (_earlier)
             for (final d in earlier)
@@ -1751,8 +1880,9 @@ class OrderDeliveryState extends State<OrderDelivery> {
 
 /// ChooseRider: the current riders, free first; pops the rider chosen.
 class _ChooseRider extends StatefulWidget {
-  const _ChooseRider({required this.auth});
+  const _ChooseRider({required this.auth, required this.reference});
   final Auth auth;
+  final String reference;
 
   @override
   State<_ChooseRider> createState() => _ChooseRiderState();
@@ -1780,44 +1910,49 @@ class _ChooseRiderState extends State<_ChooseRider> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final riders = _riders;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_error != null) TkErrorBox(_error!),
-        if (riders == null && _error == null) Text('Loading your riders…', style: tkHint(t)),
-        if (riders != null && riders.isEmpty) ...[
-          Text('No riders yet. Add the people who deliver your orders.', style: tkHint(t)),
-          Align(alignment: Alignment.centerLeft, child: TkLink(label: 'Riders', onTap: () => openRiders(context, widget.auth))),
-        ],
-        if (riders != null)
-          for (final r in riders)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: MergeSemantics(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(_str(r['name']), style: tkText(size: 15, weight: 600, color: t.text)),
-                          Text(((r['zones'] as List?) ?? const []).whereType<String>().join(', ').ifEmptyAll, style: tkHint(t)),
-                        ],
-                      ),
-                    ),
-                  ),
-                  TkSmallButton(label: 'Offer', semantics: 'Offer to ${r['name']}', onPressed: () => Navigator.of(context).pop(_str(r['id']))),
-                ],
-              ),
+    return TkSheet(
+      title: 'Choose the rider',
+      crumb: 'Order ${widget.reference}',
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 18 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          if (_error case final e?) TkWrong(e),
+          if (riders == null && _error == null) const TkLoading(rows: 2, label: 'Loading your riders…'),
+          if (riders != null && riders.isEmpty)
+            TkEmpty(
+              mark: 'b-bike',
+              ring: true,
+              title: 'No riders yet',
+              line: 'Add the people who deliver your orders.',
+              action: TkInWords(label: 'Riders', size: 16, onTap: () => openRiders(context, widget.auth)),
             ),
-        const SizedBox(height: 4),
-        Align(alignment: Alignment.centerLeft, child: TkButton(label: 'Cancel', onPressed: () => Navigator.of(context).pop())),
-      ],
+          if (riders != null && riders.isNotEmpty)
+            TkPanel(
+              inset: 66,
+              children: [
+                for (final r in riders)
+                  TkListRow(
+                    title: _str(r['name']),
+                    titleLines: 2,
+                    letters: _str(r['name']),
+                    sub: _zones(r),
+                    subLines: 2,
+                    chevron: false,
+                    trailing: TkEndWords('Offer', ink: TkLook.of(context).accent),
+                    semanticsLabel: 'Offer to ${r['name']}, ${_zones(r)}',
+                    onTap: () => Navigator.of(context).pop(_str(r['id'])),
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
+
+  static String _zones(Map<String, dynamic> r) => ((r['zones'] as List?) ?? const []).whereType<String>().join(', ').ifEmptyAll;
 }
 
 extension on String {
@@ -1899,12 +2034,13 @@ class _DeliveriesPageState extends State<DeliveriesPage> with Polling {
       } on ApiError catch (e) {
         if (e.body['code'] != 'replaces_workflow') rethrow;
         if (!mounted) return;
-        final yes = await showTkConfirm(
+        final yes = await askSure(
           context,
           title: 'Turn on deliveries?',
           body: 'Your order form starts your own workflow “${e.body['workflow'] ?? ''}”. Turning on deliveries takes it out of use.',
           ok: 'Go ahead',
           cancel: 'Not now',
+          icon: 'b-truck',
         );
         if (!yes) return;
         await _auth.transport.send('POST', '/v1/dispatch/workflow', body: {'replace': true});
@@ -2163,7 +2299,7 @@ const _offerWords = {'held': 'A rider has it already', 'no_rider': 'No rider cou
 /// Opens Assign rider for an order: the next in turn, or one by name;
 /// [onDone] once it is offered.
 Future<void> showRiderSheet(BuildContext context, {required Auth auth, required String reference, String line = '', VoidCallback? onDone}) =>
-    showTkSheet<void>(context, (_) => RiderSheet(auth: auth, reference: reference, line: line, onDone: onDone));
+    showTkOpenSheet<void>(context, (_) => RiderSheet(auth: auth, reference: reference, line: line, onDone: onDone));
 
 /// ChatAlerts.tsx RiderSheet.
 class RiderSheet extends StatefulWidget {
@@ -2220,29 +2356,39 @@ class _RiderSheetState extends State<RiderSheet> with CloseSoon {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final riders = _riders;
+    final look = TkLook.of(context);
+    Widget row(String name, String sub, {Widget? face, required VoidCallback onTap}) =>
+        TkListRow(title: name, letters: name, face: face, sub: sub, subLines: 2, trailing: const TkGoes(), chevron: false, onTap: _busy ? null : onTap);
     return TkSheet(
       title: 'A rider for ${widget.reference}',
+      crumb: widget.line.isEmpty ? null : widget.line,
+      fit: true,
       overlay: _saved == null ? null : TkSavedTick(words: _saved!),
       body: ListView(
+        shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
-          if (widget.line.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Text(widget.line, style: tkText(size: 15, color: t.text))),
-          if (_note != null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: _Notice(_note!, tone: Tone.warn)),
+          if (_note != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkCallout(leading: TkSquare('b-alert', color: look.orange), title: _note!, color: look.orange)),
           if (_error != null) TkErrorBox(_error!),
           if (riders == null && _error == null) const TkLoading(rows: 2, label: 'Loading your riders…'),
-          if (riders != null && riders.isEmpty) const TkEmpty(icon: 'store', title: 'No riders on duty', line: 'Add riders on the Riders page, under Deliveries.'),
-          if (riders != null && riders.isNotEmpty) ...[
-            TkRow(name: 'Next in turn', icon: 'loop', sub: 'Riders are asked one after another', onTap: _busy ? null : () => _offer()),
-            for (final r in riders)
-              TkRow(
-                name: _str(r['name']),
-                icon: 'store',
-                sub: ((r['zones'] as List?) ?? const []).whereType<String>().join(', ').ifEmptyAny,
-                onTap: _busy ? null : () => _offer(r),
-              ),
-          ],
+          if (riders != null && riders.isEmpty) const TkEmpty(mark: 'b-bike', ring: true, title: 'No riders on duty', line: 'Add riders on the Riders page, under Deliveries.'),
+          if (riders != null && riders.isNotEmpty)
+            TkPanel(
+              inset: 66,
+              children: [
+                row(
+                  'Next in turn',
+                  'Riders are asked one after another',
+                  face: DecoratedBox(
+                    decoration: BoxDecoration(color: look.accent.withValues(alpha: 0.1), shape: BoxShape.circle),
+                    child: Center(child: TkIcon('b-bike', size: 24, stroke: 1.7, color: look.accent)),
+                  ),
+                  onTap: _offer,
+                ),
+                for (final r in riders) row(_str(r['name']), ((r['zones'] as List?) ?? const []).whereType<String>().join(', ').ifEmptyAny, onTap: () => _offer(r)),
+              ],
+            ),
         ],
       ),
     );

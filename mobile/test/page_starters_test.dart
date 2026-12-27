@@ -152,8 +152,8 @@ void main() {
     await t.tap(find.text('Add it'));
     await settle(t);
     expect(api.sent['tickets-desk'], {'publish': true});
-    expect(find.text('Tickets: added'), findsOneWidget);
-    expect(find.textContaining('Tickets is ready, with its tools.'), findsOneWidget);
+    expect(find.text('Tickets is added'), findsOneWidget);
+    expect(find.textContaining('It is ready, with its tools.'), findsOneWidget);
     expect(find.text('Open the page'), findsOneWidget);
     await looks(t, 'page-starters-added');
   });

@@ -48,7 +48,7 @@ export function AskNew({ phone, busy, error, onNew, onMine, onBack }: { phone: s
 export function NoWay({ support, onAsk }: { support?: string; onAsk: () => void }) {
   return (
     <div className="login card way-in" data-testid="no-way">
-      <h1>We can't open it from here yet</h1>
+      <h1>We can't open it yet</h1>
       <p className="way-in-line">
         A code is not enough to show the account is yours, and it has no other way to prove it. Its chats and orders stay hidden until it has one.
       </p>

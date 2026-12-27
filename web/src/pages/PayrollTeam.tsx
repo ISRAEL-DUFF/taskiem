@@ -411,7 +411,7 @@ function BankSheet({ m, onClose, onDone }: { m: TeamMember; onClose: () => void;
   const save = useAction();
   return (
     <Modal title={`New salary account for ${m.name}`} onClose={onClose}>
-      <p className="hint">It waits until another approver approves it. They're paid into {m.bank ? masked(m.bank.last4) : "their current account"} until then.</p>
+      <p className="hint">It waits until another approver approves it, or you do if you're the only one. They're paid into {m.bank ? masked(m.bank.last4) : "their current account"} until then.</p>
       <AccountFields bankCode={bankCode} account={account} onBank={setBank} onAccount={setAccount} />
       <NameCheck bankCode={bankCode} account={account} />
       <ErrorBox error={save.error} />
@@ -595,6 +595,7 @@ function ApproveSheet({ c, onClose, onDone, onDeciding }: { c: BankChange; onClo
       <p>
         New account: <strong>{c.account_name}</strong>, {c.bank} {masked(c.last4)}. {viaWords(c)}.
       </p>
+      {c.mine && <p className="hint">You asked for this. You're the only approver, so you can approve it yourself.</p>}
       {!sent ? (
         <>
           <ErrorBox error={send.error} />
@@ -739,7 +740,7 @@ export function PayrollChangesPage() {
   return (
     <>
       <Crumbs />
-      <PageHeader title="Account changes" description="New salary accounts wait here until an approver other than whoever asked approves them." />
+      <PageHeader title="Account changes" description="New salary accounts wait here until an approver approves them. Whoever asked can't approve their own, unless they're the only approver." />
       {said && (
         <div className="notice" role="status" data-testid="payroll-said">
           {said}
@@ -765,7 +766,7 @@ export function PayrollChangesPage() {
             >
               {d.may.approve && (
                 <div className="toolbar">
-                  {c.mine ? (
+                  {c.mine && !c.only_approver ? (
                     <span className="hint">You asked for this, so someone else must approve it.</span>
                   ) : (
                     <button type="button" className="small primary" onClick={() => setSheet({ kind: "approve", c })} data-testid="payroll-change-approve">

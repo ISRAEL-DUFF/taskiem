@@ -362,6 +362,7 @@ func (s *Server) getLinkPrices(w http.ResponseWriter, r *http.Request) {
 		name, items, ok, err := links.LinkPricesTx(r.Context(), tx, p.TenantID, link)
 		if ok {
 			out.List, out.Items = name, items
+			err = links.ListPricesTx(r.Context(), tx, p.TenantID, link, items)
 		}
 		return err
 	}); err != nil {
@@ -413,6 +414,7 @@ func (s *Server) putLinkPrices(w http.ResponseWriter, r *http.Request) {
 		name, items, ok, err := links.LinkPricesTx(r.Context(), tx, p.TenantID, link)
 		if ok {
 			out.List, out.Items = name, items
+			err = links.ListPricesTx(r.Context(), tx, p.TenantID, link, items)
 		}
 		return err
 	}); err != nil {

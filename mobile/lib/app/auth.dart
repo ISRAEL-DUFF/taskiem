@@ -32,7 +32,9 @@ class Auth extends ChangeNotifier {
     // A session that ends while the app is open (signed out from another
     // phone, a password changed) signs this phone out at once.
     transport.onSessionEnded = () {
-      if (state == AuthState.signedIn) _forget();
+      // Moving to another business ends this session on the server: the one
+      // that takes its place is being opened.
+      if (state == AuthState.signedIn && _opening == 0) _forget();
     };
   }
 
@@ -76,6 +78,19 @@ class Auth extends ChangeNotifier {
   /// switching business and on signing out. What belongs to a session (the
   /// chats, the stream, the screens open on it) starts afresh with each.
   int session = 0;
+
+  /// This session itself: what is kept in memory for it (an Expando's key)
+  /// goes with it, so nothing of one business is met again in the next.
+  Object get thisSession {
+    if (_thisIs != session) {
+      _thisIs = session;
+      _this = Object();
+    }
+    return _this;
+  }
+
+  Object _this = Object();
+  int _thisIs = 0;
 
   /// What the phone keeps of this business's chats (lib/app/store.dart):
   /// open while signed in, once who is signed in is known; null before,
@@ -128,47 +143,78 @@ class Auth extends ChangeNotifier {
     }
   }
 
-  /// Who is signed in, kept on the phone: the store's name, and their
-  /// permissions read offline.
-  Future<void> _keepMe() async {
-    final m = me;
+  /// Moves on with each session taken up or let go, from the moment it
+  /// starts (`session` moves once it is in place): an answer about the one
+  /// before is then no longer wanted.
+  int _turn = 0;
+
+  /// Sessions being opened now (signing in, another business).
+  int _opening = 0;
+
+  /// The store of who [m] is, to open at the next start too, and whether the
+  /// session is a personal one; [open] when it is already the right one.
+  /// Null on the person's own side, or where the phone cannot keep it (the
+  /// screens then ask the server).
+  Future<LocalStore?> _storeOf(Me m, {LocalStore? open}) async {
+    final at = _turn;
     // The person's own side keeps no business's chats: what was kept of a
     // business is not opened on it (the next start asks the server). That
     // the session is a personal one is kept, so opening the app offline
     // opens You, not a business.
-    if (m?.personal == true) {
-      local?.close();
-      local = null;
-      _keptPersonal = true;
+    if (m.personal == true) {
       try {
         await store.keys.write('scope', null);
         await store.keys.write('personal', '1');
       } on Object {
         // Read again from the server next time.
       }
-      return;
+      return null;
     }
-    _keptPersonal = false;
     try {
       await store.keys.write('personal', null);
     } on Object {
       // As above.
     }
-    final tenant = m?.tenantId?.toString();
-    final user = m?.user?.id;
-    if (m == null || tenant == null || user == null) return;
+    final tenant = m.tenantId?.toString();
+    final user = m.user?.id;
+    if (tenant == null || user == null) return open;
     final scope = LocalStore.scopeOf(tenant, user);
+    LocalStore? s = open;
     try {
-      if (local?.scope != scope) {
-        local?.close();
-        local = await LocalStore.open(scope, store.keys);
-      }
-      local!.write('me', m.toJson());
-      await store.keys.write('scope', scope);
+      if (s?.scope != scope) s = await LocalStore.open(scope, store.keys);
+      s!.write('me', m.toJson());
+      // Never the store to open once another session is being taken up.
+      if (at == _turn) await store.keys.write('scope', scope);
+      return s;
     } on Object {
       // Not kept on this phone: the screens ask the server, as before.
-      local = null;
+      if (!identical(s, open)) s?.close();
+      return null;
     }
+  }
+
+  /// Who the server says this session is. Another business or person than
+  /// the one shown: the session starts afresh, so nothing of the one stays
+  /// under the other.
+  Future<void> _isMe(Me m) async {
+    final at = _turn;
+    final was = me;
+    final other =
+        (m.personal == true) != personal || (was != null && ('${was.tenantId}' != '${m.tenantId}' || (was.user != null && m.user != null && was.user!.id != m.user!.id)));
+    final open = other ? null : local;
+    final s = await _storeOf(m, open: open);
+    if (at != _turn) {
+      if (!identical(s, open)) s?.close();
+      return;
+    }
+    if (other) _leave();
+    if (!identical(s, local)) {
+      local?.close();
+      local = s;
+    }
+    me = m;
+    _keptPersonal = m.personal == true;
+    if (other) session++;
   }
 
   /// The store of the business last signed in, and who that was, as kept:
@@ -233,8 +279,7 @@ class Auth extends ChangeNotifier {
       _keptPersonal = false;
     }
     try {
-      me = await api.me();
-      await _keepMe();
+      await _isMe(await api.me());
       _set(AuthState.signedIn);
     } on ApiError catch (e) {
       // Only 401 means the session has ended. A 403 is a session that is
@@ -255,21 +300,20 @@ class Auth extends ChangeNotifier {
 
   /// Opened from what was kept: the server asked, its answer taking over.
   Future<void> _checkKept() async {
-    final at = session;
+    final at = _turn;
     try {
       final c = await api.appConfig();
-      if (at == session && olderThan(version, c.minVersion)) return _set(AuthState.outdated);
+      if (at == _turn && olderThan(version, c.minVersion)) return _set(AuthState.outdated);
     } on Object {
       // Asked again next time.
     }
     try {
       final m = await api.me();
-      if (at != session) return;
-      me = m;
-      await _keepMe();
-      notifyListeners();
+      if (at != _turn) return;
+      await _isMe(m);
+      if (at == _turn) notifyListeners();
     } on ApiError catch (e) {
-      if (at == session && e.status == 401) await _forgetQuietly();
+      if (at == _turn && e.status == 401) await _forgetQuietly();
     } on Object {
       // Offline: what was kept stands.
     }
@@ -436,10 +480,13 @@ class Auth extends ChangeNotifier {
 
   /// Who is signed in, read again (a way in added: me.factors).
   Future<void> refreshMe() async {
+    final at = _turn;
     try {
-      me = await api.me();
-      await _keepMe();
-      notifyListeners();
+      final m = await api.me();
+      // Another session meanwhile: this answer is about the one before.
+      if (at != _turn) return;
+      await _isMe(m);
+      if (at == _turn) notifyListeners();
     } on Object {
       // As it was; read again next time the app opens.
     }
@@ -474,31 +521,54 @@ class Auth extends ChangeNotifier {
   /// cannot be read just now (offline): You opens, not a business.
   Future<void> _signedIn(String? token, {bool personal = false}) async {
     if (token == null) throw ApiError(500, {'error': 'Signed in, but no session came back. Try again.'});
+    final at = ++_turn;
     _leave();
-    transport.token = token;
-    await store.keep(token);
-    _keptPersonal = personal;
+    _opening++;
+    Me? m;
+    LocalStore? kept;
     try {
-      await store.keys.write('personal', personal ? '1' : null);
-    } on Object {
-      // Read from the server when it can be.
+      // The store to open next time was the last business's: let go before
+      // the new session is kept, so one never opens with the other.
+      try {
+        await store.keys.write('scope', null);
+      } on Object {
+        // Written again once who it is is known.
+      }
+      if (at == _turn) await store.keep(token);
+      try {
+        await store.keys.write('personal', personal ? '1' : null);
+      } on Object {
+        // Read from the server when it can be.
+      }
+      // Asked with the new session on its own: the screens still open are
+      // the last business's, and must ask and keep nothing with it.
+      // Signed in: the session is good even if who-am-I cannot be read just
+      // now (offline, held, an answer not understood); it is read again.
+      try {
+        m = await TaskiemApi(transport.signedWith(token)).me();
+        if (at == _turn) kept = await _storeOf(m);
+      } on Object {
+        m = null;
+      }
+    } finally {
+      _opening--;
     }
+    // Signed out, or on to another business, meanwhile.
+    if (at != _turn) return kept?.close();
+    // All at once: the last business's store closed and the new session's
+    // in its place, before any screen is told.
+    local?.close();
+    local = kept;
+    transport.token = token;
+    me = m;
+    _keptPersonal = m == null ? personal : m.personal == true;
     restored = false;
     session++;
-    // Signed in: the session is good even if who-am-I cannot be read just
-    // now (offline, held); the screens read it again.
-    try {
-      me = await api.me();
-      await _keepMe();
-    } on ApiError {
-      me = null;
-    } on Offline {
-      me = null;
-    }
     _set(AuthState.signedIn);
   }
 
   Future<void> _forget() async {
+    _turn++;
     offerPin = false;
     _leave();
     voiceKept.clear();

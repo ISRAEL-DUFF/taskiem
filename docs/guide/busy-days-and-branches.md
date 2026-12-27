@@ -65,7 +65,7 @@ Skip this if you have one shop. You won't see anything about places until you ad
 
 On a busy day you may not want to accept every order by hand.
 
-- In **Orders settings › Places**, open a place and turn on **Accept orders by itself** (on the phone: the **Auto-accept** switch).
+- In **Orders settings › Places**, open a place and turn on **Accept orders by itself**.
 - From then on, every order there is accepted within seconds, day and night, and the customer is told. Orders already waiting are accepted too.
 - These orders show **Accepted by itself** in your list.
 

@@ -115,7 +115,7 @@
     "mobile/assets/fonts": {
       "ecosystem": "vendored",
       "licence": "OFL-1.1",
-      "reason": "The phone app's typeface: Inter, the console's, unpacked unchanged from the web's own @fontsource-variable/inter files (mobile/tool/fonts.py) so the app draws the same letters (docs/spec/mobile-app.md §4.1); the same font and basis as the npm @fontsource-variable/inter exception, approved by the founder on 2026-10-08."
+      "reason": "The phone app's typeface: Inter, the console's, unpacked unchanged from the web's own @fontsource-variable/inter files (mobile/tool/fonts.py) so the app draws the same letters (docs/spec/mobile-app.md §4.1); the same font and basis as the npm @fontsource-variable/inter exception, approved by the founder on 2026-10-08. Geologica (its titles and figures in the open look, chosen by the founder from drawings on 2026-12-23), unpacked unchanged from @fontsource-variable/geologica 5.3.1, OFL-1.1, its licence beside it."
     }
   },
   "vendored": {
@@ -135,7 +135,7 @@
     },
     "mobile/assets/fonts": {
       "licences": [],
-      "reason": "The phone app's Inter, from the web's @fontsource-variable/inter (mobile/tool/fonts.py), with its licence (LICENSE-OFL.txt), SIL OFL 1.1."
+      "reason": "The phone app's Inter, from the web's @fontsource-variable/inter (mobile/tool/fonts.py), with its licence (LICENSE-OFL.txt), SIL OFL 1.1; and Geologica, from @fontsource-variable/geologica, with its own (LICENSE-Geologica-OFL.txt), SIL OFL 1.1."
     }
   }
 }

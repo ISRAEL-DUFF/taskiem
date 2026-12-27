@@ -5,6 +5,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -17,6 +18,7 @@ import 'package:taskiem/chat/taskiem.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 void main() {
@@ -54,19 +56,19 @@ void main() {
     await taskiem(t);
     await t.enterText(find.bySemanticsLabel('Message to Taskiem'), '/st');
     await settle(t);
-    expect(find.text('Tools'), findsWidgets);
     expect(tile('Stock'), findsOneWidget);
     expect(tile('Products'), findsNothing);
     await t.enterText(find.bySemanticsLabel('Message to Taskiem'), '/zebra');
     await settle(t);
     expect(find.textContaining('No tool called “zebra”'), findsOneWidget);
-    // Not "/" and a word alone: the panel goes.
+    // Not "/" and a word alone: the row goes.
     await t.enterText(find.bySemanticsLabel('Message to Taskiem'), '/st now');
     await settle(t);
-    expect(find.text('Tools'), findsNothing);
+    expect(tile('Stock'), findsNothing);
+    expect(find.textContaining('No tool called'), findsNothing);
   });
 
-  testWidgets('a tile opens its sheet: the chips and the search narrow it; then it is among Recent', (t) async {
+  testWidgets('a tile opens its sheet: the chips and the search narrow it; then it is the tray’s first', (t) async {
     final prefs = await taskiem(t);
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
@@ -75,8 +77,12 @@ void main() {
     expect(find.bySemanticsLabel('Stock, In the store, 5 low'), findsOneWidget);
     await t.tap(tile('Products'));
     await settle(t);
+    // The tool is in the message box: the whole sheet is See all.
+    await t.tap(find.bySemanticsLabel('See all products'));
+    await settle(t);
     expect(find.text('Tools'), findsNothing, reason: 'the panel put away');
     expect(find.textContaining(RegExp(r'^Products.*34$'), findRichText: true), findsOneWidget, reason: 'the count by the title');
+    await looks(t, 'tool-products');
     expect(find.text('Afang soup and fufu'), findsOneWidget);
     // Low stock: its five.
     await t.tap(find.bySemanticsLabel('Low stock · 5'));
@@ -103,12 +109,13 @@ void main() {
     await settle(t);
     expect(find.bySemanticsLabel('Search products'), findsOneWidget);
     expect(prefs.recentTools, ['products']);
-    // Closed, and the panel opened again: Products among Recent.
+    // Closed, and the tray opened again: Products first.
     await t.tap(find.bySemanticsLabel('Close'));
     await settle(t);
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
-    expect(find.text('Recent'), findsOneWidget);
+    expect(t.getTopLeft(tile('Products')).dx, lessThan(t.getTopLeft(tile('Sell')).dx));
+    expect(t.getTopLeft(tile('Products')).dy, t.getTopLeft(tile('Sell')).dy);
   });
 
   testWidgets('Back goes up one level at a time, the phone\'s back too: a row to the list, the list to the tools; pulled, the sheet grows, shrinks and closes', (t) async {
@@ -116,6 +123,9 @@ void main() {
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
     await t.tap(tile('Products'));
+    await settle(t);
+    // The tool is in the message box: the whole sheet is See all.
+    await t.tap(find.bySemanticsLabel('See all products'));
     await settle(t);
     await t.tap(find.text('Asun'));
     await settle(t);
@@ -131,6 +141,9 @@ void main() {
     expect(find.text('Tools'), findsWidgets);
     // Pulled up by its head: the whole screen; down a little: its height.
     await t.tap(tile('Products'));
+    await settle(t);
+    // The tool is in the message box: the whole sheet is See all.
+    await t.tap(find.bySemanticsLabel('See all products'));
     await settle(t);
     final close = find.bySemanticsLabel('Close');
     final was = t.getTopLeft(close).dy;
@@ -162,31 +175,35 @@ void main() {
     await settle(t);
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
-    expect(find.text('With Bayo Rice Mills'), findsOneWidget);
     expect(find.bySemanticsLabel('Their shop, From Bayo Rice Mills'), findsOneWidget);
-    for (final k in ['Your orders', 'Bills', 'Invoices']) {
+    for (final k in ['Your orders', 'Bills']) {
       expect(tile(k), findsOneWidget, reason: k);
     }
     // Ours alone stay in Taskiem's conversation.
     for (final k in ['Products', 'Stock', 'Sell', 'Tables', 'Money']) {
       expect(tile(k), findsNothing, reason: k);
     }
-    expect(tile('Statement'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Statement')), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Selling'));
+    await settle(t);
+    expect(tile('Invoices'), findsOneWidget);
+    expect(tile('Money'), findsNothing);
   });
 
-  testWidgets('a panel opened by "/" and a word closes by its button, the word going too; Sell opens its own sheet', (t) async {
+  testWidgets('the tools button after "/" and a word: the tray, the word put away; Sell opens its own sheet', (t) async {
     await taskiem(t);
     await t.enterText(find.bySemanticsLabel('Message to Taskiem'), '/s');
     await settle(t);
-    expect(find.text('Tools'), findsWidgets);
-    await t.tap(find.bySemanticsLabel('Close tools'));
-    await settle(t);
-    expect(find.text('Tools'), findsNothing);
-    expect(find.text('/s'), findsNothing, reason: 'the "/" and word put away with it');
+    expect(tile('Sell'), findsOneWidget);
     // Sell has a sheet of its own, not a list of its rows.
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
+    expect(find.text('/s'), findsNothing, reason: 'the "/" and word put away');
+    expect(find.text('Ask Taskiem'), findsWidgets);
     await t.tap(tile('Sell'));
+    await settle(t);
+    // The tool is in the message box: the whole sheet is See all.
+    await t.tap(find.bySemanticsLabel('See all you sell'));
     await settle(t);
     expect(find.bySemanticsLabel('Search what you sell'), findsOneWidget);
     expect(find.text('Search sell'), findsNothing);
@@ -223,6 +240,8 @@ void main() {
     await settle(t);
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
+    if (find.bySemanticsLabel('Buying').evaluate().isNotEmpty) await t.tap(find.bySemanticsLabel('Buying'));
+    await settle(t);
     await t.tap(find.bySemanticsLabel(RegExp('^Their shop, ')));
     await settle(t);
   }
@@ -247,15 +266,21 @@ void main() {
     await settle(t);
     await t.tap(tile('Products'));
     await settle(t);
+    // The tool is in the message box: the whole sheet is See all.
+    await t.tap(find.bySemanticsLabel('See all products'));
+    await settle(t);
     await t.tap(find.bySemanticsLabel('Make one product with sizes and colours'));
     await t.pump();
     expect(find.bySemanticsLabel('Choose at least two'), findsOneWidget);
+    expect(t.getSemantics(find.bySemanticsLabel('Asun')).getSemanticsData().hasAction(SemanticsAction.tap), isTrue, reason: 'chosen with a screen reader too');
     await t.tap(find.bySemanticsLabel('Asun'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Afang soup and fufu'));
     await t.pump();
+    await looks(t, 'tool-choose-sizes');
     await t.tap(find.bySemanticsLabel('Make one product of 2'));
     await settle(t);
+    await looks(t, 'tool-make-one');
     expect(find.text('These 2 become one product’s sizes and colours. Each keeps its own stock, history and price.'), findsOneWidget);
   });
 }

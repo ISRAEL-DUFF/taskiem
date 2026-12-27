@@ -127,7 +127,8 @@ void main() {
       orderCard('P-K3M8Q1', {'stage': 'ready', 'name': 'Ready', 'line': 'Ready for pickup', 'steps': steps(2, names: pickup, stages: stages), 'pickup_from': _place()}),
     ]));
     expect(find.text('Pick up from Mama’s Kitchen'), findsNWidgets(2));
-    expect(find.text('14 Allen Avenue, Ikeja · Open until 18:00'), findsNWidgets(2));
+    expect(find.text('14 Allen Avenue, Ikeja'), findsNWidgets(2));
+    expect(find.text('Open until 18:00'), findsNWidgets(2));
     await looks(t, 'pickup-from-order-card');
     await press(t, find.text('Directions').first);
     expect(opened.single.toString(), 'https://www.google.com/maps/dir/?api=1&destination=14+Allen+Avenue%2C+Ikeja');
