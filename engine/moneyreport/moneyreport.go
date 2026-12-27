@@ -660,7 +660,7 @@ func ExportLogOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time
 		only = " AND m.movement = ANY($4)"
 	}
 	rows, err := tx.Query(ctx, `SELECT m.movement, COALESCE(m.occurred_at, m.recorded_at), m.recorded_at, m.direction, m.kind, m.status, m.amount,
-			COALESCE(m.fee_kobo, 0), m.currency, m.channel, m.reference, COALESCE(m.description, m.note, ''), COALESCE(m.vendor, ''), COALESCE(m.category, ''), m.source,
+			COALESCE(m.fee_kobo, 0), m.currency, m.channel, m.reference, `+f.Payees.feeWords("m", "COALESCE(m.description, m.note, '')")+`, COALESCE(m.vendor, ''), COALESCE(m.category, ''), m.source,
 			`+matchedInvoices+`, `+matchedOrders+`, `+fmt.Sprintf(whatItWas, WhatItWasSQL("y"))+`
 		FROM (`+latest+only+`) m ORDER BY COALESCE(m.occurred_at, m.recorded_at), m.movement`, args...)
 	if err != nil {
@@ -826,7 +826,7 @@ func ExportJournal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to ti
 		return err
 	}
 	rows, err := tx.Query(ctx, `SELECT m.movement, COALESCE(m.occurred_at, m.recorded_at), m.direction, m.kind, m.amount, COALESCE(m.fee_kobo, 0),
-			m.channel, m.reference, COALESCE(m.description, m.note, ''), COALESCE(m.category, ''),
+			m.channel, m.reference, `+FeeWordsSQL("m", "COALESCE(m.description, m.note, '')")+`, COALESCE(m.category, ''),
 			`+matchedInvoices+`, `+matchedOrders+`, `+invoicedKobo+`, `+orderedKobo+`, m.net, `+customersMoney+`, `+explainedJSON+`,
 			EXISTS (SELECT 1 FROM money_entry_reasons y WHERE y.tenant_id = $1 AND y.sent_back_entry = m.movement),
 			EXISTS (SELECT 1 FROM money_entry_reasons y WHERE y.tenant_id = $1 AND y.paired_entry = m.movement AND y.undoes IS NULL

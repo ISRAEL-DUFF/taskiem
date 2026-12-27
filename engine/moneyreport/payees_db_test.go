@@ -1,7 +1,9 @@
 package moneyreport_test
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -63,6 +65,10 @@ func TestMovementsSayWhoWasPaid(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, _, err := log.Record(ctx, e.Tenant, moneylog.FeeEntry(channel, "P-1", 1500, "Fee: Paid SADE OBI ₦900 (other) · Opay ••7700")); err != nil {
+		t.Fatal(err)
+	}
+
 	list := func(f moneyreport.Filter) map[string]moneyreport.Movement {
 		t.Helper()
 		out := map[string]moneyreport.Movement{}
@@ -99,7 +105,7 @@ func TestMovementsSayWhoWasPaid(t *testing.T) {
 	check := func(who string, p moneyreport.Payees, want map[string]row) {
 		t.Helper()
 		got := list(moneyreport.Filter{Payees: p})
-		if len(got) != 8 {
+		if len(got) != 9 {
 			t.Fatalf("%s: %d rows", who, len(got))
 		}
 		for ref, w := range want {
@@ -122,6 +128,39 @@ func TestMovementsSayWhoWasPaid(t *testing.T) {
 	check("who may only read", moneyreport.Payees{On: true}, map[string]row{"O-1 payout": {"", "", "Diesel", 70000}, "R-2 payout": {"", "", "Refund", 310000}, "P-1 payout": {"", "", "", -1}})
 	check("the log alone", moneyreport.Payees{}, map[string]row{"R-1 payout": {"", "", "", 300000}, "R-2 payout": {"", "", "", -1}})
 
+	// The fee of an owner's own payment, written before its line stopped
+	// naming who was paid: named to owners only, here and in the files.
+	for _, c := range []struct {
+		p    moneyreport.Payees
+		want string
+	}{
+		{owner, "Fee: Paid SADE OBI ₦900 (other) · Opay ••7700"},
+		{moneyreport.Payees{On: true, Names: true}, "Transfer fee"},
+		{moneyreport.Payees{}, "Transfer fee"},
+	} {
+		if got := list(moneyreport.Filter{Payees: c.p}); got["P-1 fee"].Description != c.want || !strings.Contains(got["R-1 fee"].Description, "ISRAEL DUFF") {
+			t.Errorf("the fees as %+v: %q, %q", c.p, got["P-1 fee"].Description, got["R-1 fee"].Description)
+		}
+		var csv strings.Builder
+		if err := db.InTenantTx(ctx, e.DB.App, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
+			return moneyreport.ExportLogOf(ctx, tx, e.Tenant, time.Now().Add(-time.Hour), time.Now().Add(time.Hour), moneyreport.Filter{Payees: c.p}, &csv)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if named := strings.Contains(csv.String(), "SADE OBI"); named != c.p.Personal || !strings.Contains(csv.String(), "Fee: Paid ISRAEL DUFF") {
+			t.Errorf("the log's file as %+v:\n%s", c.p, csv.String())
+		}
+	}
+	var journal strings.Builder
+	if err := db.InTenantTx(ctx, e.DB.App, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
+		return moneyreport.ExportJournal(ctx, tx, e.Tenant, time.Now().Add(-time.Hour), time.Now().Add(time.Hour), &journal)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if j := journal.String(); strings.Contains(j, "SADE") || !strings.Contains(j, "Transfer fee") || !strings.Contains(j, "ISRAEL DUFF") {
+		t.Errorf("the journal:\n%s", j)
+	}
+
 	// The search finds what the row says, and only for who may see it.
 	for _, c := range []struct {
 		q    string
@@ -132,7 +171,7 @@ func TestMovementsSayWhoWasPaid(t *testing.T) {
 		{"4821", owner, 1},
 		{"3,100", owner, 1},
 		{"data", owner, 1},
-		{"sade", owner, 1},
+		{"sade", owner, 2}, // the payout, and the fee's own words
 		{"sade", moneyreport.Payees{On: true, Names: true}, 0},
 		{"musa", moneyreport.Payees{On: true}, 0},
 		{"diesel", owner, 1},

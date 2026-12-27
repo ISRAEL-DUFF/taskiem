@@ -3,6 +3,8 @@ package moneyreport
 import (
 	"strings"
 	"unicode"
+
+	"github.com/israel-duff/taskiem/engine/moneylog"
 )
 
 // Who a payout paid and what it was for (docs/spec/transactions-page.md,
@@ -48,6 +50,23 @@ func (p Payees) payeeSQL() string {
 	    FROM bill_payments p JOIN bills l ON l.id = p.bill_id AND l.tenant_id = $1
 	   WHERE r.kind = 'payout' AND r.reference <> '' AND p.tenant_id = $1 AND p.payout_ref = r.reference
 	) t ORDER BY t.created_at DESC LIMIT 1)`
+}
+
+// FeeWordsSQL is words, the description of the money entry m, without who an
+// owner's own payment paid: its fee's line said so until 27 December 2026
+// ("Fee: Paid <name> …"), and the log is never rewritten. For readers who
+// are not owners, and files whose reader is not known. $1 is the tenant.
+func FeeWordsSQL(m, words string) string {
+	return `CASE WHEN ` + m + `.kind = 'fee' AND ` + words + ` LIKE 'Fee: %' AND EXISTS (SELECT 1 FROM payments own WHERE own.tenant_id = $1
+		AND own.personal AND own.provider_channel = ` + m + `.channel AND own.payout_ref = ` + m + `.reference) THEN '` + moneylog.PersonalFee + `' ELSE ` + words + ` END`
+}
+
+// feeWords is FeeWordsSQL for who may not see an owner's own payments.
+func (p Payees) feeWords(m, words string) string {
+	if p.Personal {
+		return words
+	}
+	return FeeWordsSQL(m, words)
 }
 
 // payeeWords is who was paid as a list says it: a name the bank wrote all

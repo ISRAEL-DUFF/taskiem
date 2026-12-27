@@ -304,6 +304,20 @@ func TestPayOnePersonFinished(t *testing.T) {
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE payments SET personal = true WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
+	// Its fee's line, written naming who was paid, names them to owners only.
+	for c, named := range map[*client]bool{owner: true, viewer: false} {
+		for _, q := range []string{"", "?movements=true"} {
+			fee := ""
+			for _, m := range c.must(200, "GET", "/v1/money/entries"+q, nil)["entries"].([]any) {
+				if x := m.(map[string]any); x["kind"] == "fee" {
+					fee, _ = x["description"].(string)
+				}
+			}
+			if strings.Contains(fee, "MUSA BELLO") != named || !named && fee != moneylog.PersonalFee {
+				t.Errorf("the fee of an owner's own payment%s, to an owner %v: %q", q, named, fee)
+			}
+		}
+	}
 	if rc := owner.must(200, "GET", "/v1/payments/"+id+"/receipt", nil); rc["url"] != "" {
 		t.Fatalf("an owner's own payment's link: %v", rc["url"])
 	}
@@ -402,6 +416,19 @@ func TestPayOnePersonFinished(t *testing.T) {
 	}
 	if n := count(`SELECT count(*) FROM money_entries WHERE tenant_id = $1 AND reference = 'po_early' AND (kind = 'fee' OR fee_kobo IS NOT NULL)`, biz); n != 1 {
 		t.Fatalf("the fee counted once: %d", n)
+	}
+
+	// The fee of an owner's own payment is written without who was paid.
+	own := owner.must(201, "POST", "/v1/payments", map[string]any{"rider_id": riderID, "amount_kobo": 210_000, "purpose": "delivery"})["payment"].(map[string]any)["id"].(string)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE payments SET personal = true WHERE id = $1`, own); err != nil {
+		t.Fatal(err)
+	}
+	sent3 := owner.must(202, "POST", "/v1/payments/"+own+"/confirm", map[string]any{"passkey": stepUp(t, owner, key, "money.pay", "payment:"+own)})["payment"].(map[string]any)
+	if _, err := w.srv.PaymentsOps().Finish(ctx, biz, uuid.MustParse(sent3["run_id"].(string)), uuid.MustParse(own), "paid", "MUSA BELLO", "po_own", "", ptr(int64(1075)), "bank"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(`SELECT count(*) FROM money_entries WHERE tenant_id = $1 AND reference = 'po_own' AND kind = 'fee' AND description = $2`, biz, moneylog.PersonalFee); n != 1 {
+		t.Fatalf("the fee of an owner's own payment, naming no one: %d", n)
 	}
 
 	// Taskiem wallet to Taskiem wallet: Bola Stores' wallet's number is

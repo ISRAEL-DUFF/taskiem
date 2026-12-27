@@ -196,7 +196,13 @@ payout it knows, so each row (and one transaction) carries:
 
 Who sees it: `paid_for` and the amount, everyone who sees Transactions
 (`invoice.read`); the names and banks, who may pay people (`money.pay`,
-as the Payments page); an owner's own payments, owners only. The search
+as the Payments page); an owner's own payments, owners only. So the fee
+line of an owner's own payment reads "Transfer fee" where any other says
+whom it was for ("Fee: Paid Musa …"): new ones are written so for everyone
+(the payment itself, beside it, names them to owners), and those written
+before 27 December 2026 are read so by everyone but owners, in the lists,
+the search and the log's file. The journal, whose reader is not known,
+always says "Transfer fee" for these. The search
 finds the same words for the same people, so the list, the totals and the
 exports agree; the exports' columns are as they were. The title is
 `paid_to`, else the description as before.

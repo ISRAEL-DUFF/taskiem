@@ -7,6 +7,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/moneyreport"
 )
 
 // The money log, listed (the chat's Money tool; docs/spec/chat-five-more-flows.md,
@@ -67,12 +69,17 @@ func (s *Server) listMoneyEntries(w http.ResponseWriter, r *http.Request) {
 		}
 		before = t
 	}
-	tenant := principalFrom(r.Context()).TenantID
+	p := principalFrom(r.Context())
+	tenant := p.TenantID
+	words := "COALESCE(e.description, '')"
+	if !isOwnerOf(p) {
+		words = moneyreport.FeeWordsSQL("e", words)
+	}
 	var list []moneyEntry
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT e.id, e.kind, e.direction, e.amount_kobo, e.fee_kobo, e.status,
 				COALESCE(e.channel, ''), COALESCE(e.reference, ''), COALESCE(e.occurred_at, e.recorded_at),
-				COALESCE(e.description, ''), COALESCE(e.vendor, ''), COALESCE(e.category, ''),
+				`+words+`, COALESCE(e.vendor, ''), COALESCE(e.category, ''),
 				CASE WHEN e.direction = 'in' THEN taskiem_money_entry_left(e.id) END,
 				COALESCE((SELECT string_agg(what, ', ' ORDER BY what) FROM (
 					SELECT 'invoice ' || i.number AS what FROM customer_invoice_payments p JOIN customer_invoices i ON i.id = p.invoice_id

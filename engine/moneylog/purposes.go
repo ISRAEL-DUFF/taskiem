@@ -66,6 +66,11 @@ func FeeEntry(channel, reference string, fee int64, description string) Entry {
 		Source: "step", Currency: "NGN", AmountKobo: &fee, Category: CategoryBankCharges, Description: clip(description, 300)}
 }
 
+// PersonalFee is what the fee line of an owner's own payment says: the log
+// is read by everyone who sees Transactions, who was paid only by owners
+// (on the payment and its payout's row).
+const PersonalFee = "Transfer fee"
+
 // reversedPaymentTx marks the payment to a person whose payout e says the
 // bank sent back after it was paid as reversed (paying people H7, Settled
 // 6), and queues the word to the person paid, when they were told it was

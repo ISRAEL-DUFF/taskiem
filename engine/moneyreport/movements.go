@@ -239,7 +239,7 @@ func movementsFrom(f Filter, args []any) (string, []any, error) {
 	SELECT m.movement, m.kind, m.direction, m.status, m.channel, m.reference, m.currency,
 	       COALESCE(m.amount_kobo, f.amount_kobo) AS amount, COALESCE(m.fee_kobo, f.fee_kobo) AS fee,
 	       COALESCE(f.occurred_at, f.recorded_at) AS at,
-	       COALESCE(m.description, f.description, '') AS description, COALESCE(m.vendor, f.vendor, '') AS vendor,
+	       ` + f.Payees.feeWords("m", "COALESCE(m.description, f.description, '')") + ` AS description, COALESCE(m.vendor, f.vendor, '') AS vendor,
 	       COALESCE(m.category, f.category, '') AS category, COALESCE(m.note, f.note, '') AS note,
 	       CASE WHEN m.direction = 'in' AND m.kind <> 'pos_withdrawal' THEN ` + payoutOfSales + ` ELSE 0 END AS payout,
 	       (SELECT x.id FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = m.movement OR x.corrects = m.movement)
