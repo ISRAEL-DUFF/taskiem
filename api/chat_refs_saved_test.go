@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -68,8 +69,10 @@ func TestSearchFindsSavedAndServices(t *testing.T) {
 	}
 	// Names and kinds only: nothing a saved thing holds or is titled.
 	raw, _ := json.Marshal(got)
+	// An id's random digits, or a time's, can hold a "2222" of their own.
+	said := regexp.MustCompile(`"(id|when)":"[0-9a-fTZ:.-]+",?`).ReplaceAllString(string(raw), "")
 	for _, secret := range []string{"Adebayo", "2222", "Allen", "0803", "Mum's shop", "Guaranty", "hint", "title", "details"} {
-		if strings.Contains(string(raw), secret) {
+		if strings.Contains(said, secret) {
 			t.Fatalf("%q in %s", secret, raw)
 		}
 	}
