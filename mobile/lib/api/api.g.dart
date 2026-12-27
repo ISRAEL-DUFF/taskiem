@@ -28415,7 +28415,7 @@ class ListMoneyEntriesResponse {
 }
 
 class ListMoneyEntriesResponseEntriesItem {
-  const ListMoneyEntriesResponseEntriesItem({this.amountKobo, this.category, this.channel, this.currency, this.description, required this.direction, this.feeKobo, required this.id, required this.kind, this.leftKobo, this.movement, this.reference, required this.status, this.statuses, required this.toMatch, this.towards, this.vendor, this.whatItWas, required this.when});
+  const ListMoneyEntriesResponseEntriesItem({this.amountKobo, this.category, this.channel, this.currency, this.description, required this.direction, this.feeKobo, required this.id, required this.kind, this.leftKobo, this.movement, this.paidFor, this.paidInto, this.paidTo, this.reference, required this.status, this.statuses, required this.toMatch, this.towards, this.vendor, this.whatItWas, required this.when});
 
   final int? amountKobo;
   final String? category;
@@ -28434,6 +28434,18 @@ class ListMoneyEntriesResponseEntriesItem {
   /// With movements. The movement's first entry; id is the entry that counts
   /// (its first settled money in), which matching by hand takes.
   final String? movement;
+  /// With movements. What a payout was for, where Taskiem made it, in a word:
+  /// Bill, Wages, Delivery, Refund, Stock, Airtime, Data, Electricity, TV, or
+  /// what was typed.
+  final String? paidFor;
+  /// With movements. The bank and the last four digits of the account paid_to
+  /// was paid into ("Opay ••5485"), where paid_to does not say it already.
+  final String? paidInto;
+  /// With movements. Who a payout paid, where Taskiem made it: a person or
+  /// business by name ("Bayo Rice Mills"), or the network and the number's last
+  /// four digits ("MTN ••4821"). Only for those who may pay people
+  /// (money.pay); an owner's own payment only for owners.
+  final String? paidTo;
   final String? reference;
   final String status;
   /// With movements. How many entries the movement has (a payout pending, then
@@ -28461,6 +28473,9 @@ class ListMoneyEntriesResponseEntriesItem {
         kind: j['kind'] as String,
         leftKobo: j['left_kobo'] == null ? null : (j['left_kobo'] as num).toInt(),
         movement: j['movement'] == null ? null : j['movement'] as String,
+        paidFor: j['paid_for'] == null ? null : j['paid_for'] as String,
+        paidInto: j['paid_into'] == null ? null : j['paid_into'] as String,
+        paidTo: j['paid_to'] == null ? null : j['paid_to'] as String,
         reference: j['reference'] == null ? null : j['reference'] as String,
         status: j['status'] as String,
         statuses: j['statuses'] == null ? null : (j['statuses'] as num).toInt(),
@@ -28483,6 +28498,9 @@ class ListMoneyEntriesResponseEntriesItem {
         'kind': kind,
         'left_kobo': ?leftKobo,
         'movement': ?movement,
+        'paid_for': ?paidFor,
+        'paid_into': ?paidInto,
+        'paid_to': ?paidTo,
         'reference': ?reference,
         'status': status,
         'statuses': ?statuses,
@@ -28573,7 +28591,7 @@ class GetMoneyEntryResponse {
 }
 
 class GetMoneyEntryResponseEntry {
-  const GetMoneyEntryResponseEntry({this.amountKobo, this.category, this.channel, required this.counts, this.currency, this.description, required this.direction, this.feeKobo, required this.history, required this.id, required this.kind, this.leftKobo, required this.movement, this.note, required this.recordedAt, this.reference, required this.source, required this.status, required this.statuses, required this.toMatch, this.towards, this.vendor, this.whatItWas, required this.when});
+  const GetMoneyEntryResponseEntry({this.amountKobo, this.category, this.channel, required this.counts, this.currency, this.description, required this.direction, this.feeKobo, required this.history, required this.id, required this.kind, this.leftKobo, required this.movement, this.note, this.paidFor, this.paidInto, this.paidTo, required this.recordedAt, this.reference, required this.source, required this.status, required this.statuses, required this.toMatch, this.towards, this.vendor, this.whatItWas, required this.when});
 
   final int? amountKobo;
   final String? category;
@@ -28594,6 +28612,18 @@ class GetMoneyEntryResponseEntry {
   final int? leftKobo;
   final String movement;
   final String? note;
+  /// What a payout was for, where Taskiem made it, in a word: Bill, Wages,
+  /// Delivery, Refund, Stock, Airtime, Data, Electricity, TV, or what was
+  /// typed.
+  final String? paidFor;
+  /// The bank and the last four digits of the account paid_to was paid into
+  /// ("Opay ••5485"), where paid_to does not say it already.
+  final String? paidInto;
+  /// Who a payout paid, where Taskiem made it: a person or business by name
+  /// ("Bayo Rice Mills"), or the network and the number's last four digits
+  /// ("MTN ••4821"). Only for those who may pay people (money.pay); an
+  /// owner's own payment only for owners.
+  final String? paidTo;
   /// When Taskiem first heard of it.
   final DateTime recordedAt;
   final String? reference;
@@ -28626,6 +28656,9 @@ class GetMoneyEntryResponseEntry {
         leftKobo: j['left_kobo'] == null ? null : (j['left_kobo'] as num).toInt(),
         movement: j['movement'] as String,
         note: j['note'] == null ? null : j['note'] as String,
+        paidFor: j['paid_for'] == null ? null : j['paid_for'] as String,
+        paidInto: j['paid_into'] == null ? null : j['paid_into'] as String,
+        paidTo: j['paid_to'] == null ? null : j['paid_to'] as String,
         recordedAt: DateTime.parse(j['recorded_at'] as String),
         reference: j['reference'] == null ? null : j['reference'] as String,
         source: j['source'] as String,
@@ -28653,6 +28686,9 @@ class GetMoneyEntryResponseEntry {
         'left_kobo': ?leftKobo,
         'movement': movement,
         'note': ?note,
+        'paid_for': ?paidFor,
+        'paid_into': ?paidInto,
+        'paid_to': ?paidTo,
         'recorded_at': recordedAt.toUtc().toIso8601String(),
         'reference': ?reference,
         'source': source,

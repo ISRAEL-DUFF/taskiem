@@ -11,6 +11,7 @@ import 'package:taskiem/chat/approve.dart' show TkTextBox;
 import 'package:taskiem/chat/chats.dart' show ChatsHead;
 import 'package:taskiem/chat/order_decide.dart';
 import 'package:taskiem/chat/shop.dart' show ShopBagBar;
+import 'package:taskiem/chat/words.dart' show CardTone;
 import 'package:taskiem/kit/forms.dart' show NairaGroups, groupNaira;
 import 'package:taskiem/kit/look.dart';
 import 'package:taskiem/kit/mobile.dart';
@@ -86,10 +87,37 @@ void main() {
     expect(await _pixels(t, at), home);
   });
 
-  testWidgets('a name in a money row is whole beside its amount and date', (t) async {
+  testWidgets('a money row is two lines whatever its words; its amount, state and time are whole', (t) async {
+    for (final w in [320.0, 340.0, 390.0]) {
+      _phone(t, w);
+      double? tall;
+      for (final name in ['Total', 'Fee: Paid OGUNLEYE OLUWADAMILOLA ABIGAIL ₦3,000 (refund) · Opay ••5485']) {
+        for (final (state, line) in [(null, 'Fee'), ('Failed', 'Refund · Paystack'), ('To match', 'A loan: From Mama Bisi for the shop · Paystack')]) {
+          for (final when in ['Yesterday 21:26', '23 Dec 2025, 14:32']) {
+            for (final amount in ['−₦10', '+₦25,000,000.50']) {
+              await t.pumpWidget(_on(Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkMoneyRow(title: name, sub: '$when · $line', when: when, amount: amount, into: false, status: state, statusTone: CardTone.danger)), 1));
+              await t.pumpAndSettle();
+              final about = '$name, $state, $line, $when, $amount, $w wide';
+              tall ??= t.getSize(find.byType(TkMoneyRow)).height;
+              expect(t.getSize(find.byType(TkMoneyRow)).height, tall, reason: about);
+              for (final whole in [amount, when]) {
+                expect(_words(t, whole).didExceedMaxLines, isFalse, reason: '$whole: $about');
+              }
+              // No part of the grey line is cut while another could go.
+              final grey = t.widgetList<RichText>(find.byType(RichText)).map((r) => r.text.toPlainText()).lastWhere((s) => s.contains(line.split(' · ').first));
+              expect('${state == null ? '' : '$state · '}$line', startsWith(grey), reason: about);
+              if (line == 'Refund · Paystack' && (w > 320 || when.startsWith('Y'))) expect(_words(t, grey).didExceedMaxLines, isFalse, reason: about);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('with large text a name in a money row is whole beside its amount and date', (t) async {
     for (final w in [340.0, 390.0]) {
       _phone(t, w);
-      for (final k in [1.0, 1.3, 1.5]) {
+      for (final k in [1.3, 1.5]) {
         for (final name in ['OGUNLEYE OLUWADAMILOLA ABIGAIL', 'Oluwadamilola Adeyemi', 'Chukwuemeka Okonkwo']) {
           for (final when in ['Yesterday 14:32', '23 Dec 2025, 14:32']) {
             await t.pumpWidget(_on(Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkMoneyRow(title: name, sub: '$when · Transfer · TRF-1234', when: when, amount: '+₦500', into: true)), k));

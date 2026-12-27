@@ -388,7 +388,19 @@ export function MoneyTransaction() {
             <dl className="kv">
               <dt>What</dt>
               <dd>{kindWords(m.kind)}</dd>
-              {who && (
+              {m.paid_for && (
+                <>
+                  <dt>What for</dt>
+                  <dd>{m.paid_for}</dd>
+                </>
+              )}
+              {m.paid_to && (
+                <>
+                  <dt>To</dt>
+                  <dd>{[m.paid_to, m.paid_into].filter(Boolean).join(" · ")}</dd>
+                </>
+              )}
+              {who && !m.paid_to && (
                 <>
                   <dt>{m.direction === "in" ? "From" : "To"}</dt>
                   <dd data-testid="tx-who">
@@ -423,7 +435,7 @@ export function MoneyTransaction() {
                   <dd>{m.description}</dd>
                 </>
               ) : null}
-              {m.category && (
+              {m.category && m.category.toLowerCase() !== m.paid_for?.toLowerCase() && (
                 <>
                   <dt>Label</dt>
                   <dd>{m.category}</dd>

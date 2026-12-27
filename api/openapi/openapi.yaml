@@ -3746,6 +3746,15 @@ paths:
                       what_it_was:
                         type: string
                         description: "What it was said to be when not for an invoice, such as \"A loan: From Mama Bisi\"; several joined by \"; \"."
+                      paid_to:
+                        type: string
+                        description: 'Who a payout paid, where Taskiem made it: a person or business by name ("Bayo Rice Mills"), or the network and the number''s last four digits ("MTN ••4821"). Only for those who may pay people (money.pay); an owner''s own payment only for owners.'
+                      paid_into:
+                        type: string
+                        description: 'The bank and the last four digits of the account paid_to was paid into ("Opay ••5485"), where paid_to does not say it already.'
+                      paid_for:
+                        type: string
+                        description: 'What a payout was for, where Taskiem made it, in a word: Bill, Wages, Delivery, Refund, Stock, Airtime, Data, Electricity, TV, or what was typed.'
                       currency:
                         type: string
                       statuses:
@@ -5084,7 +5093,7 @@ paths:
       - name: q
         in: query
         required: false
-        description: With movements. Words found in the description, vendor, category, note, reference, channel or what it counts towards (an invoice's number, an order's reference), or an amount in naira ("4,500") matched exactly. Who paid, as the rail said, is sealed and not searched.
+        description: With movements. Words found in the description, vendor, category, note, reference, channel or what it counts towards (an invoice's number, an order's reference), who a payout paid and what for (paid_to, paid_for), or an amount in naira ("4,500") matched exactly. Who paid, as the rail said, is sealed and not searched.
         schema:
           type: string
           maxLength: 100
@@ -5160,6 +5169,15 @@ paths:
                         what_it_was:
                           type: string
                           description: "With movements. What it was said to be when not for an invoice, such as \"Owner's money\" or \"A loan: From Mama Bisi\"."
+                        paid_to:
+                          type: string
+                          description: 'With movements. Who a payout paid, where Taskiem made it: a person or business by name ("Bayo Rice Mills"), or the network and the number''s last four digits ("MTN ••4821"). Only for those who may pay people (money.pay); an owner''s own payment only for owners.'
+                        paid_into:
+                          type: string
+                          description: 'With movements. The bank and the last four digits of the account paid_to was paid into ("Opay ••5485"), where paid_to does not say it already.'
+                        paid_for:
+                          type: string
+                          description: 'With movements. What a payout was for, where Taskiem made it, in a word: Bill, Wages, Delivery, Refund, Stock, Airtime, Data, Electricity, TV, or what was typed.'
                         currency:
                           type: string
                           description: The money's currency when it is not naira, such as "USD". Its amounts are then in that currency's smallest unit, nothing counts it towards an invoice or order, and it is in no naira total.

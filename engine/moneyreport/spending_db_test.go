@@ -108,6 +108,15 @@ func TestSpendingByLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Transactions says whose bill that payout paid.
+	in(func(tx pgx.Tx) error {
+		l, _, err := moneyreport.Movements(ctx, tx, tenant, moneyreport.Filter{Search: "total depot", Payees: moneyreport.Payees{On: true, Names: true}}, nil, 0)
+		if err == nil && (len(l) != 1 || l[0].PaidTo != "Total Depot" || l[0].PaidFor != "Bill") {
+			t.Errorf("the bill's payout: %+v", l)
+		}
+		return err
+	})
+
 	from, to := moneyreport.Day(time.Now())
 	report := func() moneyreport.Spending {
 		t.Helper()

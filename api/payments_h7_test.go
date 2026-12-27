@@ -214,6 +214,28 @@ func TestPayOnePersonFinished(t *testing.T) {
 	if n := count(`SELECT count(*) FROM money_entries WHERE tenant_id = $1 AND kind = 'payout' AND category = 'delivery' AND fee_kobo IS NULL AND reference = 'po_h7'`, biz); n != 1 {
 		t.Fatalf("the payout as a delivery: %d", n)
 	}
+	// Transactions says who was paid and what for, to who may pay people;
+	// to one who may only read money, what for alone.
+	viewer := addMember(t, w.world, owner, "vic", "viewer")
+	for c, want := range map[*client]string{owner: "Musa Bello", viewer: ""} {
+		row := map[string]any{}
+		for _, m := range c.must(200, "GET", "/v1/money/entries?movements=true&direction=out", nil)["entries"].([]any) {
+			if x := m.(map[string]any); x["kind"] == "payout" {
+				row = x
+			}
+		}
+		one := c.must(200, "GET", "/v1/money/entries/"+fmt.Sprint(row["id"]), nil)["entry"].(map[string]any)
+		for _, x := range []map[string]any{row, one} {
+			if to, _ := x["paid_to"].(string); to != want || x["paid_for"] != "Delivery" {
+				t.Fatalf("who was paid, wanted %q: %v", want, x)
+			}
+		}
+		found := c.must(200, "GET", "/v1/money/entries?movements=true&q=musa&status=settled", nil)["entries"].([]any)
+		status, _, body := c.rawGet(t, "/v1/money/exports/log?q=musa&status=settled")
+		if lines := strings.Count(strings.TrimSpace(body), "\n"); status != 200 || lines != len(found) || want != "" && len(found) != 2 || want == "" && len(found) != 1 {
+			t.Fatalf("a search for who was paid, wanted %q: %d found, %d lines in the CSV", want, len(found), lines)
+		}
+	}
 	if x := owner.must(200, "GET", "/v1/payments/"+id, nil)["payment"].(map[string]any); x["status"] != "paid" || x["fee_kobo"] != float64(2500) {
 		t.Fatalf("paid: %v", x)
 	}

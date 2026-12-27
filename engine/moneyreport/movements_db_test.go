@@ -225,7 +225,7 @@ func TestMovements(t *testing.T) {
 			return err
 		}
 		var err error
-		d, ok, err = moneyreport.MovementOf(ctx, tx, e.Tenant, reversal)
+		d, ok, err = moneyreport.MovementOf(ctx, tx, e.Tenant, reversal, moneyreport.Payees{})
 		return err
 	})
 	if !ok || d.Reference != "T-1" || len(d.History) != 2 || d.History[0].Status != "settled" || d.History[1].Status != "reversed" || d.Source != "event" {
@@ -233,7 +233,7 @@ func TestMovements(t *testing.T) {
 	}
 	in(func(tx pgx.Tx) error {
 		var err error
-		d, ok, err = moneyreport.MovementOf(ctx, tx, e.Tenant, got["P-1"].ID)
+		d, ok, err = moneyreport.MovementOf(ctx, tx, e.Tenant, got["P-1"].ID, moneyreport.Payees{})
 		return err
 	})
 	if !ok || len(d.Counts) != 1 || d.Counts[0].What != "invoice" || d.Counts[0].Number != x.Number || d.Counts[0].AmountKobo != 25000000 || d.Payer == nil {
@@ -241,7 +241,7 @@ func TestMovements(t *testing.T) {
 	}
 	in(func(tx pgx.Tx) error {
 		var err error
-		_, ok, err = moneyreport.MovementOf(ctx, tx, e.Tenant, uuid.New())
+		_, ok, err = moneyreport.MovementOf(ctx, tx, e.Tenant, uuid.New(), moneyreport.Payees{})
 		return err
 	})
 	if ok {

@@ -360,11 +360,22 @@ and agreed, calm still:
   the hero with its eye, the ledger line, the account with a Copy pill and
   Share. The round actions sit **under** the card on the page: the first
   (Add money) lime and filled, the others a green tint with a green icon.
-- **A money row** (`txRow`, built on `TkMoneyRow`): a round tinted icon
-  (green for money in, grey for out), who or what, "time · kind · where",
-  the signed amount (money in green once it has settled), and the state in
-  coloured words only when it is not plain success (Pending orange, Failed
-  red, Reversed grey, To match orange). No chevrons, no pills.
+- **A money row** (`txRow`, built on `TkMoneyRow`; the founder, 27
+  December 2026: long descriptions over many lines "doesn't look nice at
+  all"): its icon (green for money in, grey for out) and **two lines, the
+  same on every row**. First who or what on one line, ending in "…" when
+  long, with the signed amount (money in green once it has settled, one
+  that failed grey, with what was to be paid) at its end. Then, in grey,
+  the state in coloured words only when it is not plain success (Pending
+  and To match orange, Failed red, Reversed grey), what it was for
+  (Refund, Airtime, Stock, Transfer in, Fee) and the account where there is
+  room, with the time at its end. A part that does not fit is left out
+  whole, never cut; "Taskiem wallet" only where there is nothing else to
+  say. A payout names who was paid (docs/spec/transactions-page.md, "Who
+  was paid"); other descriptions stay as they are. The movement's own page
+  has all of it whole, and large text wraps instead of cutting. This
+  replaces "whole, in as many lines as they need" (22 December 2026) for
+  money rows. No chevrons, no pills.
 - **Transactions**: the search, All / Money in / Money out chips, money in
   and out on one soft panel split in two (`txInOut`), "Net … · N
   transactions" and what is pending under it, then the rows in **one

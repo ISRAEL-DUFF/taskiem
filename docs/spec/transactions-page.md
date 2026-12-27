@@ -177,6 +177,34 @@ account details "relegated to the bottom of the page". What changed:
   whole log). Its Money already opens on the wallet's card
   (`ReceiveMoneyCard`: the number, the balance, where withdrawals go).
 
+## Who was paid (27 December 2026)
+
+A payout read "Paid out · Taskiem wallet" whoever it paid, and one that
+failed "No amount": the rail's event says no more. Where Taskiem made the
+payout it knows, so each row (and one transaction) carries:
+
+- `paid_to`: the account's own name as the bank gave it, in ordinary
+  letters when it was all capitals; for airtime, data, light and TV the
+  saved person, or the network and the number's last four digits ("MTN
+  ••4821"); for a linked supplier's bill, the supplier.
+- `paid_into`: the bank and the last four digits, shown on the
+  transaction's own page.
+- `paid_for`: Bill, Wages, Delivery, Refund, Stock, Airtime, Data,
+  Electricity, TV, or the note typed.
+- `amount_kobo` of a payout the rail refused: what was to be paid. The
+  totals count settled and pending money only, as before.
+
+Who sees it: `paid_for` and the amount, everyone who sees Transactions
+(`invoice.read`); the names and banks, who may pay people (`money.pay`,
+as the Payments page); an owner's own payments, owners only. The search
+finds the same words for the same people, so the list, the totals and the
+exports agree; the exports' columns are as they were. The title is
+`paid_to`, else the description as before.
+
+Read from `payments`, `payment_bills` and `bill_payments` by the payout's
+reference (`engine/moneyreport/payees.go`; no migration). Tests:
+`payees_db_test.go`, `spending_db_test.go`, `api/payments_h7_test.go`.
+
 ## Not done
 
 - The statement carries no opening or closing balance: the money log

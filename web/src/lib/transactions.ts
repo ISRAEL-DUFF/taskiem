@@ -29,6 +29,11 @@ export interface Movement {
   to_match: boolean;
   /** What it was said to be when not for an invoice ("A loan: From Mama Bisi"). */
   what_it_was?: string;
+  /** Who a payout paid and what for, where Taskiem made it ("Musa Bello", "Refund"). */
+  paid_to?: string;
+  paid_for?: string;
+  /** The bank and last four digits it was paid into ("Opay ••5485"). */
+  paid_into?: string;
   currency?: string;
   statuses?: number;
 }
@@ -250,7 +255,7 @@ export const narrowed = (f: TxFilter) => !!(f.direction || f.status || f.channel
 
 const KIND_WORDS: Record<string, string> = {
   payment: "Payment",
-  account_credit: "Transfer to an account",
+  account_credit: "Transfer in",
   payout: "Paid out",
   refund: "Refund",
   pos_sale: "Card sale",
@@ -272,9 +277,9 @@ export function whereWords(channel: string | undefined): string {
   return channelWords(channel);
 }
 
-/** A row's title: what was typed or the vendor, else the kind. */
-export function txTitle(m: Pick<Movement, "description" | "vendor" | "kind">): string {
-  return m.description || m.vendor || kindWords(m.kind);
+/** A row's title: who a payout paid; else what was typed or the vendor, else the kind. */
+export function txTitle(m: Pick<Movement, "description" | "vendor" | "kind" | "paid_to">): string {
+  return m.paid_to || m.description || m.vendor || kindWords(m.kind);
 }
 
 /** Its amount with which way it went: "+₦4,500", "−₦1,200", "No amount". */
@@ -297,7 +302,7 @@ export function shownReference(ref?: string | null): string {
 
 /** A row's line: "Paystack (main) · P-1 · invoice INV-0104". */
 export function txSub(m: Movement): string {
-  const kind = m.description || m.vendor ? kindWords(m.kind) : "";
+  const kind = m.paid_for || (m.paid_to || m.description || m.vendor ? kindWords(m.kind) : "");
   const ref = shownReference(m.reference);
   // Matched in part and explained for the rest: the rest's words too.
   const said = m.towards && m.what_it_was ? m.what_it_was : "";
