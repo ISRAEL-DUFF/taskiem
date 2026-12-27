@@ -627,20 +627,64 @@ func (s *Server) SafetyTick(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// closeAccount carries out one closure that came due, all in one
-// transaction: the closure is locked and checked still due
-// (taskiem_people_closure_due: a lift, an appeal or its decision made
-// meanwhile wins), the account deleted as the person would delete it, and
-// the closure recorded done, audited people.account.close. If the
-// deletion fails nothing of it is kept: the closure stays in force (the
-// person stays unable to message anyone), the failure is audited
-// people.account.close.failed, and the next tick tries again.
+// closeAccount carries out one closure that came due. An account that owns
+// a business, or has a role in one, cannot be deleted: its closure waits,
+// said once (people.account.close.waits), shown to moderators with why,
+// and tried again each tick until the role ends. If the deletion fails
+// nothing of it is kept, and that is said once too
+// (people.account.close.failed) and shown. Meanwhile the closure stays in
+// force: the person stays unable to message anyone.
 func (s *Server) closeAccount(ctx context.Context, action, person uuid.UUID) error {
+	why, err := s.closureWaits(ctx, action, person, nil)
+	if err != nil {
+		return fmt.Errorf("people safety: closing an account: %w", err)
+	}
+	if why != "" {
+		return nil
+	}
+	if err = s.closeAccountNow(ctx, action, person); err == nil {
+		return nil
+	}
+	// A role they were given since it was looked at is a wait, no failure.
+	why, werr := s.closureWaits(ctx, action, person, err)
+	if werr == nil && why != "failed" && why != "" {
+		return nil
+	}
+	return errors.Join(fmt.Errorf("people safety: closing an account: %w", err), werr)
+}
+
+// closureWaits is what a due closure waits for, "" when nothing: a role in
+// a business, or, with cause, that it was tried and failed. It is written
+// down for moderators, and audited when it is new.
+func (s *Server) closureWaits(ctx context.Context, action, person uuid.UUID, cause error) (why string, err error) {
+	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{ops.PlatformChain}, func(tx pgx.Tx) error {
+		var news bool
+		err := tx.QueryRow(ctx, `SELECT why, news FROM taskiem_people_closure_wait($1, $2)`, action, cause != nil).Scan(&why, &news)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil || !news {
+			return err
+		}
+		if why == "failed" {
+			return ops.AuditTx(ctx, tx, "taskiem:safety", "people.account.close.failed", person.String(), map[string]any{"action": action, "error": cause.Error()})
+		}
+		return ops.AuditTx(ctx, tx, "taskiem:safety", "people.account.close.waits", person.String(), map[string]any{"action": action, "why": why})
+	})
+	return why, err
+}
+
+// closeAccountNow does it, all in one transaction: the closure is locked
+// and checked still due (taskiem_people_closure_due: a lift, an appeal or
+// its decision made meanwhile wins), the account deleted as the person
+// would delete it, and the closure recorded done, audited
+// people.account.close.
+func (s *Server) closeAccountNow(ctx context.Context, action, person uuid.UUID) error {
 	left, err := s.closedWallet(ctx, person)
 	if err != nil {
-		return fmt.Errorf("people safety: closing an account: its wallet: %w", err)
+		return fmt.Errorf("its wallet: %w", err)
 	}
-	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+	return db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_scope', $1, true)`, db.Scope(ops.PlatformChain)); err != nil {
 			return err
 		}
@@ -671,15 +715,6 @@ func (s *Server) closeAccount(ctx context.Context, action, person uuid.UUID) err
 		}
 		return ops.AuditTx(ctx, tx, "taskiem:safety", "people.account.close", person.String(), map[string]any{"action": action, "outcome": note})
 	})
-	if err == nil {
-		return nil
-	}
-	if aerr := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{ops.PlatformChain}, func(tx pgx.Tx) error {
-		return ops.AuditTx(ctx, tx, "taskiem:safety", "people.account.close.failed", person.String(), map[string]any{"action": action, "error": err.Error()})
-	}); aerr != nil {
-		return errors.Join(err, aerr)
-	}
-	return fmt.Errorf("people safety: closing an account: %w", err)
 }
 
 // sweepPeople prunes what the people chats keep a short while, for

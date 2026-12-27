@@ -47,6 +47,7 @@ import {
   type OpsPerson,
   type OpsReportMessage,
   type OpsVerdict,
+  type ClosureWait,
   type PeopleOverview,
 } from "./client";
 
@@ -61,6 +62,19 @@ function Tabs<T extends string>({ value, options, onChange, label }: { value: T;
       ))}
     </div>
   );
+}
+
+/** Why an account a moderator closed is not deleted yet, and what ends it. */
+export function closureWaitWords(w: Pick<ClosureWait, "why" | "businesses">): string {
+  const names = w.businesses.join(", ");
+  switch (w.why) {
+    case "owns_business":
+      return `They own ${names || "a business"}. The account is deleted once they close it or make someone else its owner.`;
+    case "in_business":
+      return `They have a role in ${names || "a business"}. The account is deleted once its owner removes them: ask the owner.`;
+    default:
+      return "Deleting the account failed. Taskiem tries again every 10 minutes: tell an engineer.";
+  }
 }
 
 const RECORDED =
@@ -84,6 +98,24 @@ export function PeopleSafety() {
             <Item to="/ops/people/appeals" icon="approvals" title="Appeals" side={String(data.open.appeals)} sub="People asking for a decision to be looked at again" />
             <Item to="/ops/lawful" icon="policies" title="Lawful requests" side={String(data.open.lawful_requests)} sub="Not yet answered or refused" />
           </Items>
+          {data.closures_waiting.length > 0 && (
+            <section className="card" aria-labelledby="closures-waiting" data-testid="ops-closures-waiting">
+              <h2 id="closures-waiting">Accounts that could not be closed yet</h2>
+              <p className="hint">Their closing day has passed. They still can't message anyone.</p>
+              <Items label="Accounts that could not be closed yet">
+                {data.closures_waiting.map((w) => (
+                  <Item
+                    key={w.action_id}
+                    to={`/ops/people/persons/${w.person_id}`}
+                    icon="lock"
+                    title={w.name || "No name"}
+                    side={<span className="hint">{fmtTime(w.since)}</span>}
+                    sub={closureWaitWords(w)}
+                  />
+                ))}
+              </Items>
+            </section>
+          )}
           <section className="card" aria-labelledby="people-storage" data-testid="ops-people-storage">
             <h2 id="people-storage">Storage</h2>
             <p>
@@ -742,6 +774,11 @@ export function PersonStanding() {
             Requests: {p.requests_waiting} waiting, {p.requests_accepted} accepted, {p.requests_refused} deleted or blocked
           </li>
         </ul>
+        {data.closures_waiting.map((w) => (
+          <div className="notice" key={w.action_id} data-testid="ops-closure-waits">
+            <strong>Not closed yet.</strong> {closureWaitWords(w)}
+          </div>
+        ))}
       </section>
       {!p.deleted && (
         <section className="card" aria-labelledby="take-action">
@@ -757,6 +794,12 @@ export function PersonStanding() {
             </select>
           </Field>
           <p className="hint">{actionHelp(action)}</p>
+          {action === "close" && data.in_business && (
+            <p className="hint" data-testid="ops-close-waits">
+              {data.in_business === "owns_business" ? "They own a business" : "They have a role in a business"}: they stop messaging at once, but the account is
+              deleted only once that ends.
+            </p>
+          )}
           <Field label="Reason (they are told it, in these words)">
             <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} rows={3} />
           </Field>

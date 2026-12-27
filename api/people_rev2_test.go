@@ -222,8 +222,11 @@ func TestPeopleClosureRetried(t *testing.T) {
 			t.Fatalf("standing after a failed closure: %v", s)
 		}
 	}
-	if a := platformAudits(t, w, "people.account.close.failed"); len(a) != 2 || !strings.Contains(a[0].Detail["error"].(string), "transient") {
-		t.Fatalf("the failures' records: %v", a)
+	if a := platformAudits(t, w, "people.account.close.failed"); len(a) != 1 || !strings.Contains(a[0].Detail["error"].(string), "transient") {
+		t.Fatalf("a closure that keeps failing is recorded once: %v", a)
+	}
+	if v := mod.must(200, "GET", "/v1/ops/people/overview", nil)["closures_waiting"].([]any); len(v) != 1 || v[0].(map[string]any)["why"] != "failed" {
+		t.Fatalf("a closure that failed is not shown: %v", v)
 	}
 	if a := platformAudits(t, w, "people.account.close"); len(a) != 0 {
 		t.Fatalf("recorded closed: %v", a)
@@ -539,5 +542,78 @@ func TestPeopleLiveAndTypingLimits(t *testing.T) {
 	_ = w.env.DB.Admin.QueryRow(ctx, `SELECT until FROM people_typing WHERE person_id = $1`, bolaID).Scan(&until2)
 	if until1.IsZero() || !until1.Equal(until2) {
 		t.Fatalf("typing passed on twice at once under memory pressure: %v %v", until1, until2)
+	}
+}
+
+// A closure of someone who owns a business, or has a role in one, comes due
+// like any other, and cannot delete the account: it waits, said once and
+// shown to moderators with why, stays in force, and is carried out once the
+// role ends.
+func TestPeopleClosureOfSomeoneInABusiness(t *testing.T) {
+	ctx := context.Background()
+	w := safetyWorld(t)
+	bola, bolaID := w.person(t, "+2348031132402", "Bola Ade")
+	w.older(t, bolaID)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, 'viewer')`, w.env.Tenant, bolaID)
+	mod := newModerator(t, w, "mod@taskiem.test")
+	target := bolaID.String()
+	page := func() map[string]any { return mod.must(200, "GET", "/v1/ops/people/persons/"+target, nil) }
+	waits := func() []any {
+		t.Helper()
+		return mod.must(200, "GET", "/v1/ops/people/overview", nil)["closures_waiting"].([]any)
+	}
+	if p := page(); p["in_business"] != "in_business" || len(p["closures_waiting"].([]any)) != 0 {
+		t.Fatalf("before a closure: %v", p)
+	}
+	cl := mod.write(201, "ops.people.close", target, "/v1/ops/people/persons/"+target+"/actions", map[string]any{"action": "close", "reason": "Scams"})
+	exec(`UPDATE people_moderation SET until = now() - interval '1 minute' WHERE id = $1`, cl["id"])
+	tick := func(n int) {
+		t.Helper()
+		for range n {
+			if err := w.srv.SafetyTick(ctx); err != nil {
+				t.Fatalf("tick: %v", err)
+			}
+		}
+	}
+	tick(3)
+	if a := platformAudits(t, w, "people.account.close.waits"); len(a) != 1 || a[0].Detail["why"] != "in_business" {
+		t.Fatalf("waiting is recorded once: %v", a)
+	}
+	if a := platformAudits(t, w, "people.account.close.failed"); len(a) != 0 {
+		t.Fatalf("a wait is no failure: %v", a)
+	}
+	got := waits()
+	if len(got) != 1 {
+		t.Fatalf("not shown to moderators: %v", got)
+	}
+	v := got[0].(map[string]any)
+	if v["why"] != "in_business" || v["person_id"] != target || v["name"] != "Bola Ade" || len(v["businesses"].([]any)) != 1 {
+		t.Fatalf("shown: %v", v)
+	}
+	if s := bola.must(200, "GET", "/v1/me/standing", nil); s["state"] != "closing" {
+		t.Fatalf("no longer in force: %v", s)
+	}
+	// Made its owner meanwhile: news, once.
+	exec(`UPDATE memberships SET role = 'owner' WHERE user_id = $1`, bolaID)
+	tick(2)
+	if a := platformAudits(t, w, "people.account.close.waits"); len(a) != 2 {
+		t.Fatalf("%d records", len(a))
+	}
+	if v := page()["closures_waiting"].([]any); len(v) != 1 || v[0].(map[string]any)["why"] != "owns_business" {
+		t.Fatalf("on their page: %v", v)
+	}
+	exec(`DELETE FROM memberships WHERE user_id = $1`, bolaID)
+	tick(1)
+	if n := w.adminCount(t, `SELECT count(*) FROM users WHERE id = $1 AND deleted_at IS NOT NULL`, bolaID); n != 1 {
+		t.Fatal("not closed once the role ended")
+	}
+	if got := waits(); len(got) != 0 {
+		t.Fatalf("closed, and still shown: %v", got)
 	}
 }

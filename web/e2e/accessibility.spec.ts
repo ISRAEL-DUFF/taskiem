@@ -1380,6 +1380,10 @@ for (const scheme of ["light", "dark"] as const)
       await ops("/me", { operator: { id: "o1", email: "mod@taskiem.test", name: "Mod", auth_method: "passkey", expires_at: later }, reviewer: false });
       await ops("/people/overview", {
         open: { people_reports: 2, customer_reports: 1, held: 3, appeals: 1, lawful_requests: 1 },
+        closures_waiting: [
+          { action_id: "a7", person_id: "p7", name: "Bola Ade", why: "owns_business", since: now, businesses: ["Mama's Kitchen"] },
+          { action_id: "a8", person_id: "p8", name: "Kunle Oni", why: "failed", since: now, businesses: [] },
+        ],
         storage: [
           { table: "people_files", rows: 1200, bytes: 734003200 },
           { table: "people_messages", rows: 98000, bytes: 52428800 },
@@ -1414,6 +1418,8 @@ for (const scheme of ["light", "dark"] as const)
       await ops("/people/persons/p2", {
         person: { id: "p2", name: "Dayo Ola", active: true, deleted: false, suspended: false, created_at: now, reports_against: 2, held: 3, verdicts_week: 4, device_accounts: 3, requests_waiting: 1, requests_accepted: 0, requests_refused: 5 },
         actions: [{ id: "a1", action: "limit", reason: "Many requests deleted", operator: "operator:ana@taskiem.test", report_id: null, until: later, lifted_at: null, lifted_by: null, lift_reason: null, closed_at: null, close_note: null, created_at: now, appeal_id: null, appeal_state: null, appeal_text: null, appeal_at: null }],
+        in_business: "in_business",
+        closures_waiting: [{ action_id: "a1", person_id: "p2", name: "Dayo Ola", why: "in_business", since: now, businesses: ["Mama's Kitchen"] }],
       });
       await page.route(/\/v1\/ops\/people\/appeals\?/, (r) =>
         r.fulfill(json({ appeals: [{ id: "ap1", action_id: "a1", person_id: "p2", name: "Dayo Ola", action: "limit", action_reason: "Many requests deleted", operator: "operator:ana@taskiem.test", until: later, text: "I sell clothes and message buyers who asked me to.", state: "open", created_at: now, decided_by: null, decided_at: null, decision_note: null }] })),

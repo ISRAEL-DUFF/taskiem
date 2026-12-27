@@ -48,6 +48,14 @@ A person's standing page shows their signals: how many people reported them, hel
 
 Every action records your reason, your name and the time, and the person is told in plain words: a notification on their devices and a notice on You opening **Your standing**, where they read the decision and can appeal it once. Write the reason to them, plainly and without quoting the reporter: "You sent several people messages asking for their bank codes." **Lift** ends a limit, suspension or closure early; they are told.
 
+**Closing someone in a business.** An account that owns a business, or has a role in one, cannot be deleted: the business's records name it. The closure is in force all the same, so they message no one, and once its day comes it waits under **Accounts that could not be closed yet** on People safety, and on their page, with why:
+
+- *They own a business*: they close it, or make someone else its owner, and no one at Taskiem can do that for them. If the business is part of the harm, suspend it in the console and tell the founders.
+- *They have a role in one*: ask the business's owner to remove them. Do not say what was reported.
+- *Deleting the account failed*: tell an engineer. It is tried again every 10 minutes.
+
+It is carried out by itself within 10 minutes of the reason ending.
+
 ## Groups
 
 People report a group, or one of its members, from inside the group (stage 5b). The report carries the last 20 messages the reporter could see (never from before they joined, nor anything they deleted for themselves), who sent each, the photos and files in them, and the group's name as it was then. It is listed among reports of people ("The whole group", or "A member, from a group") and opened the same way.

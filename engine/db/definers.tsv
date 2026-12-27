@@ -618,3 +618,6 @@ taskiem_ops_account(text,text,uuid)	@ISRAEL-DUFF (operator-console; to review)	O
 taskiem_ops_data_request_warned(bigint,uuid)	@ISRAEL-DUFF (operator-console; to review)	Records that an account's owner was written to that it will be deleted; only in a transaction of the platform's chain (01900)
 taskiem_ops_data_request_hold(bigint,uuid,interval)	@ISRAEL-DUFF (operator-console; to review)	Why an account may not be deleted for a request yet; only in a transaction of the platform's chain (01900)
 taskiem_ops_data_requests_due(date,integer)	@ISRAEL-DUFF (operator-console; to review)	How many data requests are due soon or late, and the first day; nothing of whose they are (01900)
+taskiem_ops_people_in_business(uuid)	@ISRAEL-DUFF (people; to review)	Moderators: whether a person owns a business or has a role in one, which keeps their account from being closed; not which (01910)
+taskiem_people_closure_wait(uuid,boolean)	@ISRAEL-DUFF (people; to review)	The safety job: writes down why a due closure cannot be carried out, and whether that is new (01910)
+taskiem_ops_people_closure_waits(uuid)	@ISRAEL-DUFF (people; to review)	Moderators: the closures that could not be carried out, with why and the businesses' names (01910)

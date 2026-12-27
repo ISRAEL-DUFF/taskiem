@@ -288,7 +288,18 @@ export interface OpsVerification {
 
 // --- people chats' safety (api/ops_people.go, api/lawful.go) ---
 
+/** A closure whose day came and that could not be carried out. */
+export interface ClosureWait {
+  action_id: string;
+  person_id: string;
+  name: string;
+  why: "owns_business" | "in_business" | "failed";
+  since: string;
+  businesses: string[];
+}
+
 export interface PeopleOverview {
+  closures_waiting: ClosureWait[];
   open: { people_reports: number; customer_reports: number; held: number; appeals: number; lawful_requests: number };
   storage: { table: string; rows: number; bytes: number }[];
   storage_words: string;
@@ -461,6 +472,9 @@ export interface OpsPerson {
     requests_refused: number;
   };
   actions: OpsPersonAction[];
+  /** Their role in businesses, which a closure waits for. */
+  in_business: "owns_business" | "in_business" | null;
+  closures_waiting: ClosureWait[];
 }
 
 export interface OpsAppeal {
