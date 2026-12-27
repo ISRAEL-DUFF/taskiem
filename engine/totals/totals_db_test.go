@@ -3,12 +3,14 @@ package totals_test
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/israel-duff/taskiem/engine/db/dbtest"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/totals"
 )
 
@@ -47,6 +49,12 @@ func (w *world) order(tenant uuid.UUID, status string, kobo int64, decided strin
 	w.exec(`INSERT INTO storefront_orders (id, tenant_id, kind, reference, status_hash, status, customer, subject_id, total_kobo, payment, decided_at)
 		VALUES ($1, $2, 'chat', $3::text, sha256(convert_to($3::text, 'UTF8')), $4, '{}', 'x', $5, 'none', $6::timestamptz)`, id, tenant, "R-"+id.String()[:8], status, kobo, decided)
 	return id
+}
+
+func (w *world) invoice(tenant uuid.UUID, number string, of *uuid.UUID) {
+	w.Helper()
+	w.exec(`INSERT INTO customer_invoices (id, tenant_id, number, status, customer, subject_id, lines, total_kobo, connection, fee_paid_by, allow_part_payments, page_token_hash, page_token, created_by, sent_at, order_id)
+			VALUES (gen_random_uuid(), $1, $2, 'sent', '{}', 'x', '[]', 10000, 'main', 'business', false, sha256(convert_to($2, 'UTF8')), '{}', 'x', '2027-03-09T23:16:00Z', $3)`, tenant, number, of)
 }
 
 func (w *world) money(tenant uuid.UUID, direction, kind, status string, kobo int64, at string, corrects *uuid.UUID) uuid.UUID {
@@ -95,14 +103,19 @@ func TestTotalsAddUpEveryBusiness(t *testing.T) {
 	w.order(other, "completed", 5_00, "2027-03-09T23:20:00Z")
 	w.order(closed, "completed", 3_00, "2027-02-01T10:00:00Z")
 	// An invoice made for the order is that sale; another is one of its own.
-	for i, of := range []*uuid.UUID{&taken, nil} {
-		w.exec(`INSERT INTO customer_invoices (id, tenant_id, number, status, customer, subject_id, lines, total_kobo, connection, fee_paid_by, allow_part_payments, page_token_hash, page_token, created_by, sent_at, order_id)
-			VALUES (gen_random_uuid(), $1, $2, 'sent', '{}', 'x', '[]', 10000, 'main', 'business', false, sha256(convert_to($2, 'UTF8')), '{}', 'x', '2027-03-09T23:16:00Z', $3)`, shop, []string{"A", "B"}[i], of)
-	}
+	w.invoice(shop, "A", &taken)
+	w.invoice(shop, "B", nil)
 	w.exec(`INSERT INTO stock_sales (id, tenant_id, reference, lines, amount_kobo, paid_how, status, actor, key, sold_at)
 		SELECT gen_random_uuid(), $1, 'S-' || lpad(n::text, 6, '0'), '[{}]', 100, 'transfer', 'waiting', 'x', n::text, '2027-03-08T12:00:00Z' FROM generate_series(1, 600) n`, shop)
 
 	w.exec(`INSERT INTO tenant_usage (tenant_id, day, runs_started) VALUES ($1, '2027-03-09', 4), ($2, '2027-03-09', 6)`, shop, quiet)
+
+	w.exec(`SELECT taskiem_put_plan('{"id":"starter","name":"S","tier":"starter","monthly_kobo":1000,"annual_kobo":10000,"limits":{},"features":{},"partner":{},"overage":{},"public":true,"active":true,"sort":1}', 'x')`)
+	for i, state := range []string{"paid", "open"} {
+		w.exec(`INSERT INTO invoices (id, tenant_id, number, kind, plan_id, billing_interval, bill_to, meta, period_start, period_end, currency, lines, subtotal_kobo, vat_rate_bp, vat_kobo, total_kobo, status, issued_at, due_at, paid_at)
+			VALUES (gen_random_uuid(), $1, $2, 'subscription', 'starter', 'monthly', '{}', '{}', now(), now(), 'NGN', '[]', 1000, 750, 75, 1075, $3::text, now(), now(), CASE WHEN $3::text = 'paid' THEN timestamptz '2027-03-09T23:20:00Z' END)`,
+			other, []string{"TKM-1", "TKM-2"}[i], state)
+	}
 
 	in := "2027-03-09T23:20:00Z"
 	w.money(shop, "in", "account_credit", "settled", 500_00, in, nil)
@@ -120,7 +133,7 @@ func TestTotalsAddUpEveryBusiness(t *testing.T) {
 	}
 	d := w.day("2027-03-10")
 	w.want("10th", d.Flows, map[string]int64{totals.NewBusinesses: 1, totals.Active: 2, totals.NewPeople: 2, totals.Orders: 2, totals.OrdersKobo: 105_00,
-		totals.SalesKobo: 205_00, totals.Runs: 0, totals.RunsFailed: 0, totals.WalletIn: 1, totals.WalletInKobo: 500_00, totals.WalletOut: 1, totals.WalletOutKobo: 200_00,
+		totals.SalesKobo: 205_00, totals.Runs: 0, totals.RunsFailed: 0, totals.RevenueKobo: 1075, totals.WalletIn: 1, totals.WalletInKobo: 500_00, totals.WalletOut: 1, totals.WalletOutKobo: 200_00,
 		totals.PersonalInKobo: 25_00, totals.PersonalOutKobo: 0})
 	w.want("10th", d.Levels, map[string]int64{totals.Businesses: 3, totals.Suspended: 1, totals.Active30: 3, totals.Spaces: 1, totals.Shops: 0,
 		totals.PlanPrefix + "self_hosted": 3, totals.AreaPrefix + "orders": 2})
@@ -128,7 +141,7 @@ func TestTotalsAddUpEveryBusiness(t *testing.T) {
 		t.Errorf("people %d, counted %d, missed %d", d.Levels[totals.People], d.Counted, d.Missed)
 	}
 	d = w.day("2027-03-09")
-	w.want("9th", d.Flows, map[string]int64{totals.Orders: 1, totals.SalesKobo: 40_00, totals.Runs: 10, totals.Active: 2})
+	w.want("9th", d.Flows, map[string]int64{totals.Orders: 1, totals.SalesKobo: 40_00, totals.Runs: 10, totals.Active: 2, totals.RevenueKobo: 0})
 	if d.Levels != nil {
 		t.Errorf("what there was on a day not counted: %v", d.Levels)
 	}
@@ -171,6 +184,114 @@ func TestTotalsSayWhoWasMissed(t *testing.T) {
 	w.want("the rest", d.Flows, map[string]int64{totals.SalesKobo: 5_00, totals.Orders: 1})
 	if d.Counted != 1 || d.Missed != 1 {
 		t.Errorf("counted %d, missed %d", d.Counted, d.Missed)
+	}
+}
+
+// An order cancelled after its invoice was made is no sale: the invoice it
+// leaves behind does not count in its place.
+func TestTotalsAnInvoicedOrderCancelled(t *testing.T) {
+	w := newWorld(t)
+	shop := w.tenant("business", "2026-01-01T00:00:00Z")
+	order := w.order(shop, "cancelled", 100_00, "2027-03-09T12:00:00Z")
+	w.invoice(shop, "A", &order)
+	if err := w.c.Count(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	w.want("9th", w.day("2027-03-09").Flows, map[string]int64{totals.SalesKobo: 0, totals.Orders: 0})
+	w.want("10th", w.day("2027-03-10").Flows, map[string]int64{totals.SalesKobo: 0, totals.Orders: 0})
+}
+
+// A transfer into a customer's own account number that the bank took back
+// names the credit, not the entry.
+func TestTotalsACreditTakenBack(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	shop := w.tenant("business", "2026-01-01T00:00:00Z")
+	heard := func(event string, fields map[string]any) {
+		t.Helper()
+		e, ok := moneylog.FromEvent(moneylog.WalletChannel, event, fields)
+		if !ok {
+			t.Fatal(event)
+		}
+		if _, _, err := (&moneylog.Log{Pool: w.d.App}).Record(ctx, shop, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, credit := range []string{"C1", "C2", "C3"} {
+		heard("virtual_account.credited", map[string]any{"reference": "VA1", "credit_id": credit, "amount_kobo": 500_00.0, "occurred_at": "2027-03-09T12:00:00Z"})
+	}
+	heard("payment.returned", map[string]any{"payment_id": "C1", "reason": "late"})
+	heard("payment.returned", map[string]any{"payment_id": "VA1", "credit_id": "C3", "reason": "late"})
+	if err := w.c.Count(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.want("9th", w.day("2027-03-09").Flows, map[string]int64{totals.WalletIn: 1, totals.WalletInKobo: 500_00})
+}
+
+func TestTotalsTwoSchedulers(t *testing.T) {
+	w := newWorld(t)
+	for range 5 {
+		w.tenant("business", "2026-01-01T00:00:00Z")
+	}
+	var wg sync.WaitGroup
+	for range 20 {
+		for range 2 {
+			wg.Go(func() {
+				if err := w.c.Count(context.Background()); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+	}
+	if d := w.day("2027-03-10"); d.Counted != 5 {
+		t.Errorf("counted %d", d.Counted)
+	}
+}
+
+// A round that could read fewer businesses leaves the figures of a fuller
+// one, for a day.
+func TestTotalsAWorseRound(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	a := w.tenant("business", "2026-01-01T00:00:00Z")
+	w.order(a, "accepted", 5_00, "2027-03-09T08:00:00Z")
+	if err := w.c.Count(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		w.money(a, "in", "account_credit", "settled", 9e18, "2027-03-09T08:00:00Z", nil)
+	}
+	if err := w.c.Count(ctx); err == nil {
+		t.Fatal("it was read")
+	}
+	if d := w.day("2027-03-09"); d.Flows[totals.SalesKobo] != 5_00 || d.Missed != 0 {
+		t.Errorf("after an hour's trouble: %v, missed %d", d.Flows, d.Missed)
+	}
+	w.exec(`UPDATE platform_totals SET counted_at = now() - interval '25 hours'`)
+	if err := w.c.Count(ctx); err == nil {
+		t.Fatal("it was read")
+	}
+	if d := w.day("2027-03-09"); d.Flows[totals.SalesKobo] != 0 || d.Missed != 1 {
+		t.Errorf("after a day of it: %v, missed %d", d.Flows, d.Missed)
+	}
+}
+
+func TestTotalsLeaveOutTaskiemsOwn(t *testing.T) {
+	w := newWorld(t)
+	w.tenant("business", "2026-01-01T00:00:00Z")
+	agent, probed := w.tenant("business", "2026-01-01T00:00:00Z"), w.tenant("business", "2026-01-01T00:00:00Z")
+	w.exec(`INSERT INTO users (id, email, name, status) VALUES (gen_random_uuid(), 'agent@x.test', 'A', 'active')`)
+	w.exec(`INSERT INTO agents (id, user_id, workspace_id, code, name, phone, region, status, checks, registered_by)
+		SELECT gen_random_uuid(), (SELECT id FROM users LIMIT 1), $1, 'AG-ABCDE', 'A', '+2348030000001', 'Lagos', 'active', '{}', 'x'`, agent)
+	w.exec(`INSERT INTO workflows (id, tenant_id, name, created_by) SELECT gen_random_uuid(), $1, 'taskiem-canary', id FROM users LIMIT 1`, probed)
+	if err := w.c.Count(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	d := w.day("2027-03-10")
+	w.want("10th", d.Levels, map[string]int64{totals.Businesses: 1})
+	if d.Counted != 1 {
+		t.Errorf("counted %d", d.Counted)
 	}
 }
 

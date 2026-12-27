@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/moneyreport"
+	"github.com/israel-duff/taskiem/engine/sales"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -270,8 +271,7 @@ func soldWhat(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 		UNION ALL
 		SELECT l->>'name', '', (l->>'quantity')::bigint, COALESCE((l->>'price_kobo')::bigint, 0) * (l->>'quantity')::bigint
 		  FROM storefront_orders o, jsonb_array_elements(o.basket) l
-		 WHERE $5 AND o.tenant_id = $1 AND o.kind IN ('order', 'chat', 'app', 'trade') AND o.decided_at >= $2 AND o.decided_at < $3
-		   AND o.status NOT IN ('declined', 'cancelled', 'expired', 'refunded', 'refund_due', 'proposed', 'changed', 'price_changed', 'received')
+		 WHERE $5 AND o.tenant_id = $1 AND o.decided_at >= $2 AND o.decided_at < $3 AND `+sales.AcceptedSQL+`
 		) s WHERE item IS NOT NULL GROUP BY lower(item) ORDER BY 4 DESC, 3 DESC, 1 LIMIT 6`, tenant, from, to, f.counter, f.orders)
 	if err != nil {
 		return nil, err

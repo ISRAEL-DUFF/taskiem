@@ -145,10 +145,12 @@ The menu groups the pages (Businesses, Trust and safety, Platform health, Growth
 
 Taskiem's own figures are saved a row for each day (`platform_totals`), so a page about the whole platform never reads a business's tables. The scheduler counts every hour ([`engine/totals`](../engine/totals/totals.go)): it reads each business in that business's own scope, as its own pages do, and writes only the sums.
 
-- **What happened on a day**: new businesses, businesses that did anything, new people, sales and orders (as a business's own briefing counts them: `engine/sales`), workflow runs and how many failed, AI tokens, and money in and out of Taskiem wallets, with people's own money spaces apart.
+- **What happened on a day**: new businesses, businesses that did anything, new people, sales and orders (as a business's own briefing counts them: `engine/sales`), workflow runs and how many failed, AI tokens, what businesses paid Taskiem (VAT included), and money in and out of Taskiem wallets, with people's own money spaces apart.
 - **What there was**: businesses, suspended ones, those that did anything in 30 days, open shops, people, money spaces, and businesses by plan, subscription and part of Taskiem.
 
-A day is a day in Lagos, except that runs are by UTC day, as plans count them. Each round counts the last 62 days again, so an order cancelled later comes off its day, and days the job was down fill in. What there was cannot be counted afterwards: it starts the day this first ran, and a day the job was down has none. A business that has closed since is still in the days it traded. One that could not be read is left out, and the day says how many were (`missed`); the scheduler's log names them.
+A day is a day in Lagos, except that runs are by UTC day, as plans count them. Each round counts the last 62 days again, so an order cancelled later comes off its day, and days the job was down fill in. Failed runs are the exception: they are counted for today and yesterday only. What there was cannot be counted afterwards: it starts the day this first ran, and a day the job was down has none. A business that has closed since is still in the days it traded. One that could not be read is tried once more, then left out, and the day says how many were (`missed`); the scheduler's log names them. A round that missed more than the one before does not replace its figures until they are a day old.
+
+Taskiem's own workspaces are not businesses: the field agents' and the one the [canary](reliability.md#synthetic-canary) probes are left out. Of people's own money spaces only the wallet is counted, not workflow runs or AI tokens.
 
 ## The platform audit chain
 

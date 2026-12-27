@@ -19,13 +19,14 @@ REVOKE ALL ON platform_totals FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE ON platform_totals TO taskiem_dispatch;
 
 -- Every business and money space, the closed ones too: what they did is
--- still in the days they did it.
+-- still in the days they did it. A field agent's workspace is not a business.
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_totals_tenants()
 RETURNS TABLE (id uuid, kind text, status text, created_at timestamptz, plan_id text, subscription_status text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT t.id, t.kind, t.status, t.created_at, s.plan_id, s.status
-    FROM tenants t LEFT JOIN subscriptions s ON s.tenant_id = t.id ORDER BY t.id
+    FROM tenants t LEFT JOIN subscriptions s ON s.tenant_id = t.id
+   WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.workspace_id = t.id) ORDER BY t.id
 $$;
 -- +goose StatementEnd
 
@@ -43,13 +44,17 @@ $$;
 -- +goose StatementEnd
 
 -- A figure not counted this time (flows) stays as it was; what there is
--- (levels) is replaced, or left when p_levels is null.
+-- (levels) is replaced, or left when p_levels is null. A round that missed
+-- more businesses than the last does not replace its day, until that is a
+-- day old: an hour's trouble does not lower the figures, and a business
+-- that can never be read does not stop them.
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_totals_put(p_day date, p_flows jsonb, p_levels jsonb, p_counted int, p_missed int)
 RETURNS void LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   INSERT INTO platform_totals AS p (day, flows, levels, counted, missed) VALUES (p_day, p_flows, p_levels, p_counted, p_missed)
   ON CONFLICT (day) DO UPDATE SET flows = p.flows || EXCLUDED.flows, levels = COALESCE(EXCLUDED.levels, p.levels),
     counted = EXCLUDED.counted, missed = EXCLUDED.missed, counted_at = now()
+    WHERE p.missed >= EXCLUDED.missed OR p.counted_at < now() - interval '1 day'
 $$;
 -- +goose StatementEnd
 

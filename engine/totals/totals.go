@@ -16,6 +16,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,6 +27,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/billing"
+	"github.com/israel-duff/taskiem/engine/canary"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/sales"
@@ -44,6 +48,8 @@ const (
 	Runs       = "runs"
 	RunsFailed = "runs_failed"
 	AITokens   = "ai_tokens"
+	// RevenueKobo is Taskiem's own invoices paid that day, VAT included.
+	RevenueKobo = "revenue_kobo"
 	// Money in and out of businesses' Taskiem wallets, and of people's own.
 	WalletIn        = "wallet_in"
 	WalletInKobo    = "wallet_in_kobo"
@@ -96,7 +102,7 @@ func (f Figures) add(g Figures) {
 // flows is a day with nothing in it: every figure is written, so that none
 // is mistaken for not counted.
 func flows() Figures {
-	return Figures{NewBusinesses: 0, Active: 0, NewPeople: 0, SalesKobo: 0, Orders: 0, OrdersKobo: 0, Runs: 0, AITokens: 0,
+	return Figures{NewBusinesses: 0, Active: 0, NewPeople: 0, SalesKobo: 0, Orders: 0, OrdersKobo: 0, Runs: 0, AITokens: 0, RevenueKobo: 0,
 		WalletIn: 0, WalletInKobo: 0, WalletOut: 0, WalletOutKobo: 0, PersonalInKobo: 0, PersonalOutKobo: 0}
 }
 
@@ -121,8 +127,8 @@ func (c *Counter) log() *slog.Logger {
 	return slog.Default()
 }
 
-// Run counts now and every hour until ctx ends. Two schedulers counting at
-// once write the same days twice: nothing is added to what was there.
+// Run counts now and every hour until ctx ends. With two schedulers, a
+// round one is on is left to it.
 func (c *Counter) Run(ctx context.Context) error {
 	tick := time.NewTicker(Every)
 	defer tick.Stop()
@@ -147,9 +153,34 @@ type tenant struct {
 	State     string
 }
 
-// Count counts the last Days days and writes them. A business that cannot
-// be read is left out and said so (Day.Missed), and the error names it.
+// alone runs fn unless another scheduler is counting.
+func (c *Counter) alone(ctx context.Context, fn func() error) error {
+	conn, err := c.Pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	var got bool
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended('taskiem platform totals', 0))`).Scan(&got); err != nil || !got {
+		return err
+	}
+	defer func() {
+		// ctx may be over: unlock regardless.
+		if _, err := conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtextextended('taskiem platform totals', 0))`); err != nil {
+			conn.Conn().Close(context.WithoutCancel(ctx)) //nolint:errcheck // closing the connection ends its locks
+		}
+	}()
+	return fn()
+}
+
+// Count counts the last Days days and writes them, unless another
+// scheduler is doing so. A business that cannot be read, twice, is left out
+// and said so (Day.Missed), and the error names it.
 func (c *Counter) Count(ctx context.Context) error {
+	return c.alone(ctx, func() error { return c.count(ctx) })
+}
+
+func (c *Counter) count(ctx context.Context) error {
 	now := c.now().In(lagos)
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, lagos)
 	from := today.AddDate(0, 0, 1-Days)
@@ -172,15 +203,19 @@ func (c *Counter) Count(ctx context.Context) error {
 	activeFrom := today.AddDate(0, 0, 1-activeDays).Format(dayFormat)
 	var errs []error
 	counted, missed := 0, 0
-	for _, t := range list {
-		if t.Kind != areas.TenantPersonal {
-			if day, ok := byDay[t.CreatedAt.In(lagos).Format(dayFormat)]; ok {
-				day[NewBusinesses]++
-			}
-		}
+	first := len(list)
+	for i := 0; i < len(list); i++ {
+		t := list[i]
 		days, there, err := c.tenant(ctx, t, from, to)
 		if ctx.Err() != nil {
 			return ctx.Err() // stopping: half a count is not written
+		}
+		if errors.Is(err, errOwn) {
+			continue
+		}
+		if err != nil && i < first {
+			list = append(list, t) // once more, after the rest
+			continue
 		}
 		if err != nil {
 			missed++
@@ -188,13 +223,18 @@ func (c *Counter) Count(ctx context.Context) error {
 			continue
 		}
 		counted++
+		if t.Kind != areas.TenantPersonal {
+			if day, ok := byDay[t.CreatedAt.In(lagos).Format(dayFormat)]; ok {
+				day[NewBusinesses]++
+			}
+		}
 		lately := false
 		for d, f := range days {
 			day, ok := byDay[d]
 			if !ok {
 				continue
 			}
-			if t.Kind != areas.TenantPersonal && f.any() {
+			if t.Kind != areas.TenantPersonal && f.busy() {
 				f[Active] = 1
 				lately = lately || d >= activeFrom
 			}
@@ -214,9 +254,11 @@ func (c *Counter) Count(ctx context.Context) error {
 	return errors.Join(append(errs, c.write(ctx, today.Format(dayFormat), byDay, levels, counted, missed))...)
 }
 
-func (f Figures) any() bool {
-	for _, v := range f {
-		if v != 0 {
+// busy reports whether the business did anything: its plan being paid for,
+// which a saved card does by itself, is not that.
+func (f Figures) busy() bool {
+	for k, v := range f {
+		if v != 0 && k != RevenueKobo {
 			return true
 		}
 	}
@@ -231,6 +273,9 @@ func (c *Counter) tenants(ctx context.Context) ([]tenant, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[tenant])
 }
 
+// errOwn is a business that is Taskiem's own.
+var errOwn = errors.New("totals: Taskiem's own")
+
 // tenant counts one: what happened by day, and what it adds to what there is.
 func (c *Counter) tenant(ctx context.Context, t tenant, from, to time.Time) (map[string]Figures, Figures, error) {
 	var days map[string]Figures
@@ -241,6 +286,14 @@ func (c *Counter) tenant(ctx context.Context, t tenant, from, to time.Time) (map
 			there[Spaces] = 1
 			days = map[string]Figures{}
 			return wallet(ctx, tx, t.ID, from, to, days, "", PersonalInKobo, "", PersonalOutKobo)
+		}
+		// The one the canary probes (engine/canary) runs every minute.
+		var own bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workflows WHERE tenant_id = $1 AND name = $2)`, t.ID, strings.TrimPrefix(canary.HookPath, "/")).Scan(&own); err != nil {
+			return err
+		}
+		if own {
+			return errOwn
 		}
 		if days, err = Business(ctx, tx, t.ID, from, to); err != nil {
 			return err
@@ -307,6 +360,8 @@ func Business(ctx context.Context, tx pgx.Tx, id uuid.UUID, from, to time.Time) 
 			AND started_at >= GREATEST($2::date, $3::date - 1)::timestamp AT TIME ZONE 'UTC' AND started_at < ($3::date + 1)::timestamp AT TIME ZONE 'UTC' GROUP BY 1`, []any{id, first, last}},
 		{AITokens, `SELECT (created_at AT TIME ZONE 'Africa/Lagos')::date::text, sum(total_tokens)::bigint FROM ai_interactions
 			WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3 GROUP BY 1`, []any{id, from, to}},
+		{RevenueKobo, `SELECT (paid_at AT TIME ZONE 'Africa/Lagos')::date::text, sum(total_kobo)::bigint FROM invoices
+			WHERE tenant_id = $1 AND status = 'paid' AND paid_at >= $2 AND paid_at < $3 GROUP BY 1`, []any{id, from, to}},
 	} {
 		if err := scan(ctx, tx, q.sql, q.args, func(d string, n int64) { at(d)[q.figure] = n }); err != nil {
 			return nil, err
@@ -373,7 +428,8 @@ func (c *Counter) people(ctx context.Context, from time.Time, byDay map[string]F
 
 func (c *Counter) write(ctx context.Context, today string, byDay map[string]Figures, levels Figures, counted, missed int) error {
 	return pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
-		for d, f := range byDay {
+		for _, d := range slices.Sorted(maps.Keys(byDay)) {
+			f := byDay[d]
 			raw, err := json.Marshal(f)
 			if err != nil {
 				return err

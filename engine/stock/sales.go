@@ -577,7 +577,8 @@ type LowSince struct {
 	Count int64  `json:"count"`
 }
 
-// DayTx adds up a business's sales on the Lagos day day.
+// DayTx adds up a business's sales on the Lagos day day: every one, though
+// Sales lists the latest 500.
 func DayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time) (Day, error) {
 	from := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, storefront.Lagos)
 	to := from.AddDate(0, 0, 1)
@@ -586,32 +587,36 @@ func DayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time) (Day
 	if d.Sales, err = SalesTx(ctx, tx, tenant, from, to); err != nil {
 		return d, err
 	}
-	top := map[string]*TopItem{}
-	var order []string
-	for _, x := range d.Sales {
-		d.TotalKobo += x.AmountKobo
-		d.ByHow[x.PaidHow] += x.AmountKobo
-		d.Count++
-		if x.Status == "waiting" {
-			d.Waiting++
-		}
-		for _, l := range x.Lines {
-			t := top[l.ItemID]
-			if t == nil {
-				t = &TopItem{Item: l.Item, Unit: l.Unit}
-				top[l.ItemID] = t
-				order = append(order, l.ItemID)
-			}
-			t.Quantity += l.Quantity
-			t.TotalKobo += l.LineKobo
-		}
+	rows, err := tx.Query(ctx, `SELECT paid_how, sum(amount_kobo)::bigint, count(*), count(*) FILTER (WHERE status = 'waiting')
+		FROM stock_sales WHERE tenant_id = $1 AND sold_at >= $2 AND sold_at < $3 AND undone_at IS NULL GROUP BY paid_how`, tenant, from, to)
+	if err != nil {
+		return d, err
 	}
-	for _, id := range order {
-		d.Top = append(d.Top, *top[id])
+	var how string
+	var kobo, n, waiting int64
+	if _, err = pgx.ForEachRow(rows, []any{&how, &kobo, &n, &waiting}, func() error {
+		d.ByHow[how] = kobo
+		d.TotalKobo += kobo
+		d.Count += int(n)
+		d.Waiting += int(waiting)
+		return nil
+	}); err != nil {
+		return d, err
 	}
-	sortTop(d.Top)
-	if len(d.Top) > 5 {
-		d.Top = d.Top[:5]
+	rows, err = tx.Query(ctx, `SELECT (array_agg(l->>'item' ORDER BY x.sold_at DESC, x.id DESC))[1], (array_agg(COALESCE(l->>'unit', '') ORDER BY x.sold_at DESC, x.id DESC))[1],
+		  sum((l->>'quantity')::bigint)::bigint, sum((l->>'line_kobo')::bigint)::bigint
+		FROM stock_sales x, jsonb_array_elements(x.lines) l
+		WHERE x.tenant_id = $1 AND x.sold_at >= $2 AND x.sold_at < $3 AND x.undone_at IS NULL
+		GROUP BY l->>'item_id' ORDER BY 4 DESC, 3 DESC, 1 LIMIT 5`, tenant, from, to)
+	if err != nil {
+		return d, err
+	}
+	var item TopItem
+	if _, err = pgx.ForEachRow(rows, []any{&item.Item, &item.Unit, &item.Quantity, &item.TotalKobo}, func() error {
+		d.Top = append(d.Top, item)
+		return nil
+	}); err != nil {
+		return d, err
 	}
 	if d.Unsold, err = UnsoldTx(ctx, tx, tenant, from, to); err != nil {
 		return d, err
@@ -623,12 +628,4 @@ func DayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time) (Day
 		d.Unsold = []Unsold{}
 	}
 	return d, nil
-}
-
-func sortTop(t []TopItem) {
-	for i := 1; i < len(t); i++ {
-		for j := i; j > 0 && (t[j].TotalKobo > t[j-1].TotalKobo || t[j].TotalKobo == t[j-1].TotalKobo && t[j].Quantity > t[j-1].Quantity); j-- {
-			t[j], t[j-1] = t[j-1], t[j]
-		}
-	}
 }
