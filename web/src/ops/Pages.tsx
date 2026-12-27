@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { actorLabel, impacts, isClosed, statusesFor, toRFC3339, updateTarget } from "../lib/ops";
 import { Badge, ErrorBox, Field, fmtTime, Json, useAction, useLoad } from "../ui";
-import { opsGet, withStepUp, type AuditEntry, type Incident, type OpsMe, type OpsVerification, type Publisher, type TenantRow } from "./client";
+import { opsGet, withStepUp, type Incident, type OpsMe, type OpsVerification, type Publisher, type TenantRow } from "./client";
 import { useCan } from "./can";
 import { SuspendCard } from "./Requests";
 import { FormsFound, VerificationCard } from "./Trust";
@@ -403,6 +403,11 @@ export function Tenant() {
           it is resumed.
         </p>
       )}
+      {can("audit") && (
+        <p>
+          <Link to={`/ops/audit?about=${data.tenant.id}`}>What staff did and looked at here</Link>
+        </p>
+      )}
       <SuspendCard tenant={data.tenant.id} name={data.tenant.name} status={data.tenant.status} onDone={reload} />
       {data.tenant.kind !== "personal" && can("trust") && data.verification && (
         <VerificationCard tenant={data.tenant.id} business={data.tenant.name} v={data.verification} onDone={reload} />
@@ -447,55 +452,6 @@ export function Tenant() {
       </table>
       <h2>Usage</h2>
       <Json value={data.limits.usage} />
-    </>
-  );
-}
-
-export function Audit() {
-  const { data, error } = useLoad(() => opsGet<{ entries: AuditEntry[] }>("/audit?limit=200"), []);
-  const verify = useLoad(() => opsGet<{ intact: boolean; first_broken_seq: number | null }>("/audit/verify"), []);
-  return (
-    <>
-      <h1>Platform audit</h1>
-      <p className="hint">
-        Every operator action, in the platform's hash chain: anchored and signed outside the database like every tenant's. Download it and check it
-        offline with <code>taskiem audit verify FILE</code>.
-      </p>
-      <div className="toolbar">
-        {verify.data && (verify.data.intact ? <Badge value="ok" /> : <Badge value="failed" />)}
-        <span className="hint">{verify.data ? (verify.data.intact ? "Chain intact" : `Broken at entry ${verify.data.first_broken_seq}`) : ""}</span>
-        <span className="grow" />
-        <a className="button" href="/v1/ops/audit/export">
-          Download export
-        </a>
-      </div>
-      <ErrorBox error={error ?? verify.error} />
-      {data && (
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>When</th>
-              <th>Who</th>
-              <th>Action</th>
-              <th>Target</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.entries.map((e) => (
-              <tr key={e.seq}>
-                <td>{e.seq}</td>
-                <td>{fmtTime(e.at)}</td>
-                <td>{e.actor_id}</td>
-                <td>{e.action}</td>
-                <td>
-                  <code>{e.target}</code>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
     </>
   );
 }

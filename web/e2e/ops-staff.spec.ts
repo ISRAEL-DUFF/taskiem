@@ -176,7 +176,7 @@ test("two Owners invite someone, who signs in from the email; one turns them off
     .find((m) => m.includes(`To: ${email}`) || m.includes(email))
     ?.match(/http:\/\/localhost:18080\/ops\/enrol#[\w-]+/)?.[0];
   expect(link, inbox.join("\n---\n")).toBeTruthy();
-  const chidi = await enrol(browser, link!, 390);
+  const chidi = await enrol(browser, link ?? "", 390);
 
   await second.goto(`${base}/ops/staff`);
   const row = second.getByTestId("ops-staff").filter({ hasText: email });
@@ -194,4 +194,25 @@ test("two Owners invite someone, who signs in from the email; one turns them off
   await chidi.goto(`${base}/ops/tenants`);
   await expect(chidi.getByRole("button", { name: /Sign in with a passkey|passkey/i }).first()).toBeVisible();
   await expect(chidi.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+});
+
+test("the record says who did what, by person and by business", async () => {
+  await owner.goto(`${base}/ops/tenants/${shop}`);
+  await owner.getByRole("link", { name: "What staff did and looked at here" }).click();
+  const rows = owner.getByRole("table", { name: "Entries" }).getByRole("row");
+  await expect(rows.filter({ hasText: "ops.tenant.suspend" }).filter({ hasText: "Three buyers paid and got nothing" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "ops.request.ask" }).filter({ hasText: `bola-${stamp}` })).toHaveCount(1);
+  await owner.getByLabel("What was done").selectOption({ label: "Businesses suspended or resumed" });
+  await owner.getByRole("button", { name: "Search" }).click();
+  await expect(rows.filter({ hasText: "ops.request.ask" })).toHaveCount(0);
+  await expect(rows.filter({ hasText: "ops.tenant.resume" })).toHaveCount(1);
+  await check(owner, "audit", 1280);
+  await owner.getByRole("button", { name: "Clear" }).click();
+  await owner.getByLabel("Who did it").fill(`bola-${stamp}`);
+  await owner.getByRole("button", { name: "Search" }).click();
+  await expect(rows.filter({ hasText: "ops.tenant.resume" })).toHaveCount(0);
+  await expect(rows.filter({ hasText: "operator.sign_in" }).first()).toBeVisible();
+  await owner.setViewportSize({ width: 390, height: 900 });
+  await check(owner, "audit", 390);
+  await owner.setViewportSize({ width: 1280, height: 900 });
 });

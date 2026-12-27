@@ -57,12 +57,12 @@ func TestEveryOpsRouteNamesItsPermission(t *testing.T) {
 func TestRolesPermissions(t *testing.T) {
 	want := map[ops.Role]string{
 		ops.Support:   "business.suspend.ask business.view health.view signed status.view",
-		ops.Finance:   "business.suspend.ask business.view health.view signed status.view",
+		ops.Finance:   "audit.money business.suspend.ask business.view health.view signed status.view",
 		ops.Moderator: "business.suspend business.view connectors.manage connectors.view health.view signed status.view trust",
 		ops.Engineer:  "business.view health.view signed status.manage status.view",
 		ops.Content:   "featured signed",
 		ops.ReadOnly:  "signed",
-		ops.Owner:     "audit business.suspend business.suspend.ask business.view connectors.manage connectors.view featured health.view lawful signed staff status.manage status.view trust",
+		ops.Owner:     "audit audit.money business.suspend business.suspend.ask business.view connectors.manage connectors.view featured health.view lawful signed staff status.manage status.view trust",
 	}
 	for _, r := range ops.Roles {
 		var got []string

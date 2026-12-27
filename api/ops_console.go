@@ -695,41 +695,6 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 
 // --- the platform audit chain ---
 
-func (s *Server) opsAudit(w http.ResponseWriter, r *http.Request) {
-	type entry struct {
-		Seq       int64           `json:"seq"`
-		ActorType string          `json:"actor_type"`
-		ActorID   string          `json:"actor_id"`
-		Action    string          `json:"action"`
-		Target    string          `json:"target"`
-		Detail    json.RawMessage `json:"detail"`
-		At        time.Time       `json:"at"`
-	}
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if limit <= 0 || limit > 500 {
-		limit = 100
-	}
-	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-	if before <= 0 {
-		before = 1 << 62
-	}
-	var out []entry
-	err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{ops.PlatformChain}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT chain_seq, actor_type, actor_id, action, target, detail, at FROM audit_log
-			WHERE tenant_id = $1 AND chain_seq < $2 ORDER BY chain_seq DESC LIMIT $3`, ops.PlatformChain, before, limit)
-		if err != nil {
-			return err
-		}
-		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[entry])
-		return err
-	})
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"chain": ops.PlatformChain, "entries": nonNil(out)})
-}
-
 func (s *Server) opsAuditVerify(w http.ResponseWriter, r *http.Request) {
 	var broken *int64
 	err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{ops.PlatformChain}, func(tx pgx.Tx) error {

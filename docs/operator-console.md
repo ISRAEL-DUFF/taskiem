@@ -39,7 +39,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Voice figures | Yes | View | View | View | View | — | — |
 | Featured in Explore | Yes | — | — | — | — | Yes | — |
 | Staff and roles | Yes | — | — | — | — | — | — |
-| Platform audit | Yes | — | Money changes | — | — | — | — |
+| [Platform audit](#the-record) | Yes | — | Money changes | — | — | — | — |
 
 The connector review queue is for Owners, Moderators and anyone on the reviewer list, and only someone on that list can decide. Read-only opens nothing yet: it is for the totals on Home, which come next. In code: [`engine/ops/roles.go`](../engine/ops/roles.go) says which roles have each permission, and [`api/ops_roles.go`](../api/ops_roles.go) which permission each route needs.
 
@@ -73,6 +73,16 @@ Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful
 - **Someone who comes back** is invited again with the same email. Nothing that signed them in before works.
 
 A lost passkey is replaced from the CLI (`operators reset`, then `operators enrol`), after checking it is really them. With two Owners, taking the role from one of them is done from the CLI too (`operators role`): the other has nobody to approve it.
+
+## The record
+
+**Platform audit** is everything staff did or looked at, newest first, in the platform's hash chain. Search it by:
+
+- **who did it**: any part of their email (`cli:` for the command line);
+- **what was done**: a kind, such as businesses suspended, lawful requests or what was refused;
+- **which business or staff member**: a business's name or id, or a staff member's whole email. A name that fits more than 20 businesses has to be written out further. A business's own page links to its entries.
+
+The search is in the page's address, and each search is itself recorded. Finance finds money changes only (actions that begin `money.` or `payment.`), whatever they search for, and cannot check or download the chain.
 
 ## Signing in
 

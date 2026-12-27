@@ -96,7 +96,7 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /explore/featured":          ops.FeaturedRow,
 	"POST /explore/featured/{id}/end": ops.FeaturedRow,
 
-	"GET /audit":        ops.AuditView,
+	"GET /audit":        ops.AuditMoney, // all of it with AuditView (opsAudit)
 	"GET /audit/verify": ops.AuditView,
 	"GET /audit/export": ops.AuditView,
 }

@@ -60,6 +60,8 @@ const (
 	Lawful      Permission = "lawful"
 	FeaturedRow Permission = "featured"
 	AuditView   Permission = "audit"
+	// AuditMoney is searching the record of money changes only (MoneyActions).
+	AuditMoney Permission = "audit.money"
 	// Staff is who works here and what they may do: inviting, roles, turning
 	// off.
 	Staff Permission = "staff"
@@ -80,8 +82,14 @@ var grants = map[Permission][]Role{
 	Lawful:             {},
 	FeaturedRow:        {Content},
 	AuditView:          {},
+	AuditMoney:         {Finance},
 	Staff:              {},
 }
+
+// MoneyActions is how the platform chain's money changes begin: what
+// Finance may search of it. A new action that moves or settles money starts
+// with one of these.
+var MoneyActions = []string{"money.", "payment."}
 
 // Can reports whether someone with these roles may do p. A permission not
 // in grants, or none at all, is Owners' only.
