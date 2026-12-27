@@ -818,6 +818,10 @@ export interface IswalletCreateWalletInput {
   /** An individual; a business holding other people's money (a school's fees), its own segregated account; a business holding only its own money, pooled */
   owner_type: Val<"client_end_user" | "client_end_user_business" | "client_end_business">;
 }
+export interface IswalletFindRequestInput {
+  /** The Idempotency-Key the payment was sent under */
+  reference: Val<string>;
+}
 export interface IswalletGetBalanceInput {
   wallet_id: Val<string>;
 }
@@ -904,6 +908,8 @@ export const iswallet = {
   create_dynamic_account: (input: IswalletCreateDynamicAccountInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "create_dynamic_account", input, extra),
   /** Create a wallet (idempotent_write) */
   create_wallet: (input: IswalletCreateWalletInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "create_wallet", input, extra),
+  /** Find what a payment became (read) */
+  find_request: (input: IswalletFindRequestInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "find_request", input, extra),
   /** Get wallet balance (read) */
   get_balance: (input: IswalletGetBalanceInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "get_balance", input, extra),
   /** Get a bill payment (read) */
@@ -4067,7 +4073,7 @@ export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "instagram@1": ["get_account", "get_conversation", "get_profile", "mark_seen", "send_message", "send_typing"],
   "interswitch@1": ["get_payment", "get_transfer", "list_banks", "resolve_account", "transfer"],
   "invoices@1": ["create", "customer_link", "get", "list", "notify_customer", "register_account", "send", "void"],
-  "iswallet@1": ["create_dynamic_account", "create_wallet", "get_balance", "get_bill_payment", "get_payout", "issue_virtual_account", "issue_virtual_accounts", "list_banks", "list_bill_plans", "list_billers", "list_providers", "list_transactions", "name_enquiry", "pay_bill", "payout", "transfer", "validate_bill"],
+  "iswallet@1": ["create_dynamic_account", "create_wallet", "find_request", "get_balance", "get_bill_payment", "get_payout", "issue_virtual_account", "issue_virtual_accounts", "list_banks", "list_bill_plans", "list_billers", "list_providers", "list_transactions", "name_enquiry", "pay_bill", "payout", "transfer", "validate_bill"],
   "lenco@1": ["create_virtual_account", "get_balance", "get_transfer", "list_accounts", "list_banks", "resolve_account", "transfer"],
   "link@1": ["get_bill", "get_order", "list_bills", "low_orders", "order_step", "pay_bill", "place_order", "price_of", "reply"],
   "mailchimp@1": ["add_or_update_member", "create_campaign", "get_account", "list_audiences", "send_campaign", "tag_member"],
