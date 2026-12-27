@@ -245,7 +245,8 @@ export function DeleteAccountPage() {
           <li>Confirm it is you, then press Delete my account.</li>
         </ol>
         <p>
-          If you cannot sign in, write to <WriteToUs email={email} /> from the phone number or email on your account, and we will delete it for you.
+          If you cannot sign in, write to <WriteToUs email={email} /> from the phone number or email on your account, and we will delete it for
+          you. We make sure it is you, write to that phone and email first, and delete it three days later.
         </p>
       </Section>
 

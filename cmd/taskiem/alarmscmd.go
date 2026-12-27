@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
 )
@@ -24,7 +25,8 @@ const alarmsUsage = `usage:
   taskiem alarms close ID --note HOW
       one was dealt with: say how (audited), and its alarm goes
   taskiem alarms check
-      a line for each kind of alarm up now, nothing when there is none (the server's own check)
+      a line for each kind of alarm up now, and one for data requests due within a week;
+      nothing when there is none (the server's own check)
 What to do about each: docs/runbooks/money-alarms.md`
 
 // alarmsCmd is an engineer's view of the money alarms (engine/moneywatch).
@@ -59,7 +61,13 @@ func parseAlarms(args []string) (func(context.Context, *pgxpool.Pool, io.Writer)
 			for _, l := range lines {
 				fmt.Fprintln(w, l)
 			}
-			return err
+			// Not money, but the same check tells a person: what people
+			// asked about their data has a day too.
+			due, err2 := api.DataRequestProblems(ctx, pool)
+			for _, l := range due {
+				fmt.Fprintln(w, l)
+			}
+			return errors.Join(err, err2)
 		}, nil
 	case len(args) < 2 || args[0] != "close":
 		return nil, usage

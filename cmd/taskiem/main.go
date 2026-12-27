@@ -101,6 +101,11 @@ Usage:
   taskiem alarms [check | close ID --note HOW]
                                      money only a person can put right (a business charged twice, money with no owner, a closed account's money)
                                      and money jobs that stopped: list them, say one was dealt with (audited; docs/runbooks/money-alarms.md)
+  taskiem people requests [--all | add KIND --from WHO --note WHAT | close N --done|--refused --note HOW]
+                                     what people asked about their data, each due in 30 days (audited; docs/runbooks/data-requests.md)
+  taskiem people find|warn|delete PHONE|EMAIL|ID [--request N] [--note HOW]
+                                     delete an account for a person who cannot sign in: look at it, write to its owner, delete it three days later
+                                     (audited; docs/runbooks/data-requests.md)
   taskiem people keep-number PHONE --note WHY
                                      a long unused number is still its owner's: let them sign in with a code (audited; docs/runbooks/reissued-numbers.md)
   taskiem canary setup|probe|run     set up and run the synthetic end-to-end probe (docs/reliability.md)
@@ -168,7 +173,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	case "billing":
 		return billingCmd(context.Background(), args[1:], stdout)
 	case "people":
-		return peopleCmd(args[1:], stdout)
+		return peopleCmd(context.Background(), args[1:], stdout)
 	case "alarms":
 		return alarmsCmd(context.Background(), args[1:], stdout)
 	case "payments":

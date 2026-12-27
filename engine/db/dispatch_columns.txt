@@ -2165,3 +2165,17 @@ form_endpoints.suspended_at
 form_endpoints.suspended_reason
 form_endpoints.suspended_by
 form_endpoints.suspended_from
+data_requests.id
+data_requests.kind
+data_requests.contact
+data_requests.note
+data_requests.received_on
+data_requests.due_on
+data_requests.recorded_at
+data_requests.recorded_by
+data_requests.person_id
+data_requests.warned_at
+data_requests.closed_at
+data_requests.closed_by
+data_requests.outcome
+data_requests.closing_note
